@@ -118,7 +118,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     <td>{{.Period}}</td>
     <td>{{.Issuer}}</td>
     <td>{{.IssuedOn}}</td>
-    <td>{{if .InForce}}<span class="state in-force"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.4 11.2 3 7.8l1.1-1.1 2.3 2.3 5.5-5.5L13 4.6z"/></svg>In force</span>{{else}}<span class="state expired"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.1 3 3 4.1 6.9 8 3 11.9 4.1 13 8 9.1l3.9 3.9 1.1-1.1L9.1 8 13 4.1 11.9 3 8 6.9z"/></svg>Expired</span>{{end}}</td>
+    <td>{{if .InForce}}<span class="state in-force"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.4 11.2 3 7.8l1.1-1.1 2.3 2.3 5.5-5.5L13 4.6z"/></svg>In force</span>{{else}}<span class="state expired"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.1 3 3 4.1 6.9 8 3 11.9 4.1 13 8 9.1l3.9 3.9 1.1-1.1L9.1 8 13 4.1 11.9 3 8 6.9z"/></svg>{{.Ended}}</span>{{end}}</td>
     <td>{{if .Available}}{{.Available}}{{else}}Ask, as below{{end}}</td>
   </tr>
   {{end}}

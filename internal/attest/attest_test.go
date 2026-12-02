@@ -219,3 +219,42 @@ func TestThePageIsAccessible(t *testing.T) {
 var reTags = regexp.MustCompile(`(?s)<style.*?</style>|<[^>]+>`)
 
 func textOf(html string) string { return reTags.ReplaceAllString(html, " ") }
+
+// A report is in force for twelve months after the end of the period it
+// covers, then lapsed, and says so; a certificate until it expires, then
+// expired. A report was in force for ever once issued.
+func TestAReportLapsesAYearAfterItsPeriod(t *testing.T) {
+	report := Attestation{Kind: "report", Issued: "2025-03-01", PeriodStart: "2024-01-01", PeriodEnd: "2024-12-31"}
+	cert := Attestation{Kind: "certificate", Issued: "2025-03-01", Expires: "2028-02-28"}
+	day := func(s string) time.Time {
+		d, _ := time.Parse(time.DateOnly, s)
+		return d.Add(12 * time.Hour)
+	}
+	for _, c := range []struct {
+		a    Attestation
+		at   string
+		want bool
+	}{
+		{report, "2025-02-28", false}, {report, "2025-03-01", true}, {report, "2025-12-31", true},
+		{report, "2026-01-01", false}, {cert, "2027-06-01", true}, {cert, "2028-03-01", false},
+	} {
+		if got := c.a.Current(day(c.at)); got != c.want {
+			t.Errorf("a %s on %s is in force: %v, want %v", c.a.Kind, c.at, got, c.want)
+		}
+	}
+	if report.Ended() != "Lapsed" || cert.Ended() != "Expired" {
+		t.Errorf("the words for ended: %q, %q", report.Ended(), cert.Ended())
+	}
+}
+
+// "Compliant" and "certified" spelled in look-alikes, fullwidth or with a
+// Cyrillic letter, are the claims, and refused where nothing backs them.
+func TestALookAlikeClaimIsTheClaim(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	for _, org := range []string{"Fernhollow, ｃｏｍｐｌｉａｎｔ", "Fernhollow, сertified", "Fernhollow, 𝐜𝐨𝐦𝐩𝐥𝐢𝐚𝐧𝐭"} {
+		f := &File{Organisation: org}
+		if len(f.Claims(now)) == 0 {
+			t.Errorf("%q passed the claims check", org)
+		}
+	}
+}

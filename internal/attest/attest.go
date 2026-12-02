@@ -302,18 +302,40 @@ func shown(v string) string {
 // needs (U+200E, U+200F and U+061C) turn no letter round, and are taken.
 func turnsRound(r rune) bool { return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 }
 
-// Current reports whether an attestation is in force at now: a report once
-// issued, a certificate until it expires.
+// ReportCurrent is how long a report is current after the period it covers
+// ends: a year, the period of the next report, by when a customer's
+// third-party review asks for that one.
+const ReportCurrent = 12 // months
+
+// Current reports whether an attestation is in force at now: a certificate
+// from its issue until it expires; a report from its issue until twelve
+// months after the end of the period it covers, when it has lapsed. A
+// report was in force for ever once issued, so a page went on showing a
+// report of 2023 as "In force" in 2027.
 func (a Attestation) Current(now time.Time) bool {
 	issued, err := time.Parse(time.DateOnly, a.Issued)
 	if err != nil || issued.After(now) {
 		return false
 	}
-	if a.Expires == "" {
-		return true
+	until := a.Expires
+	if until == "" {
+		end, err := time.Parse(time.DateOnly, a.PeriodEnd)
+		if err != nil {
+			return false
+		}
+		until = end.AddDate(0, ReportCurrent, 0).Format(time.DateOnly)
 	}
-	expires, err := time.Parse(time.DateOnly, a.Expires)
-	return err == nil && !now.After(expires.Add(24*time.Hour-time.Nanosecond))
+	ends, err := time.Parse(time.DateOnly, until)
+	return err == nil && !now.After(ends.Add(24*time.Hour-time.Nanosecond))
+}
+
+// Ended is the word for an attestation that is not in force: a certificate
+// has expired, and a report has lapsed.
+func (a Attestation) Ended() string {
+	if a.Expires == "" {
+		return "Lapsed"
+	}
+	return "Expired"
 }
 
 // Claims is every use of "compliant" or "certified" that nothing in the
