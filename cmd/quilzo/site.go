@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/vector"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -306,7 +307,8 @@ func cmdSite(root string, args []string) error {
 			return cerr
 		}
 		apiSrv := &api.Server{
-			Store: s, Policy: pol, Tokens: sh.gate(toks),
+			Origin: siteOrigin(cfg.Raw("site.base_url")),
+			Store:  s, Policy: pol, Tokens: sh.gate(toks),
 			OnBadToken: sh.badToken,
 			Shield:     func() (time.Time, bool) { return sh.off("api") },
 			Writable:   *apiWritable,
@@ -731,5 +733,30 @@ func (run siteRun) dress(st *public.Site) {
 		}
 		st.Shield = sh.feature
 		st.OnViolation = sh.violation
+	}
+}
+
+// siteOrigin is the site's own origin for a request, as a DPoP proof names
+// it: for a request to the host site.base_url names, that address's
+// scheme, which a proxy that ends TLS in front of the site takes from the
+// request; for any other, the request's own. A pipeline pushing evidence
+// signed its proof for https://, the site behind the proxy saw http://,
+// and every push was refused as a proof for another address. Nil when no
+// base address is set, which is the request's own.
+func siteOrigin(base string) func(*http.Request) string {
+	u, err := url.Parse(strings.TrimSpace(config.SiteBase(strings.TrimSpace(base))))
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil
+	}
+	scheme, host := strings.ToLower(u.Scheme), strings.ToLower(u.Host)
+	return func(r *http.Request) string {
+		if strings.ToLower(r.Host) == host {
+			return scheme + "://" + r.Host
+		}
+		own := "http"
+		if r.TLS != nil {
+			own = "https"
+		}
+		return own + "://" + r.Host
 	}
 }

@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"crypto/tls"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/render"
+	"net/http"
+	"net/http/httptest"
 )
 
 // Finding STACK-F11. The reference compose gives the site
@@ -76,5 +79,31 @@ func TestAnExportLeavesOutTheSchemesOwnPort(t *testing.T) {
 	}
 	if !found {
 		t.Error("no file of the export names the site at https://example.org/")
+	}
+}
+
+// Behind a proxy that ends TLS, the site's API takes the scheme of
+// site.base_url for a request to its host, so a DPoP proof signed for the
+// address a pipeline used is a proof for this request; a request to any
+// other host keeps its own scheme, and with no base address there is no
+// hook.
+func TestTheSitesOriginBehindAProxyIsItsBaseAddress(t *testing.T) {
+	o := siteOrigin("https://trust.example.org/")
+	req := func(host string, secure bool) *http.Request {
+		r := httptest.NewRequest("POST", "http://"+host+"/api/v1/evidence/import", nil)
+		r.Host = host
+		if secure {
+			r.TLS = &tls.ConnectionState{}
+		}
+		return r
+	}
+	if got := o(req("trust.example.org", false)); got != "https://trust.example.org" {
+		t.Errorf("the base host behind a proxy: %s", got)
+	}
+	if got := o(req("10.0.0.5:8090", false)); got != "http://10.0.0.5:8090" {
+		t.Errorf("another host: %s", got)
+	}
+	if siteOrigin("") != nil || siteOrigin("not a url") != nil {
+		t.Error("an origin hook with no base address")
 	}
 }
