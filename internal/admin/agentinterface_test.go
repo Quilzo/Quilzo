@@ -71,7 +71,7 @@ func newIfaceRig(t *testing.T) *ifaceRig {
 			s := mcp.NewServer("quilzo", "test")
 			s.Authorise = func(mcp.Operation) error { return nil }
 			s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-				func(map[string]any) (any, error) { return "you are " + c.Principal, nil })
+				func(context.Context, map[string]any) (any, error) { return "you are " + c.Principal, nil })
 			return s, nil
 		},
 	}
@@ -647,7 +647,9 @@ func TestABrowserGrantTakesAnAgentCredentialInPlaceOfAToken(t *testing.T) {
 		s := mcp.NewServer("quilzo-browser-"+name, "test")
 		s.Authorise = func(mcp.Operation) error { return nil }
 		s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-			func(map[string]any) (any, error) { return "you are " + c.Principal + " via " + c.Client, nil })
+			func(context.Context, map[string]any) (any, error) {
+				return "you are " + c.Principal + " via " + c.Client, nil
+			})
 		return s, nil
 	}
 	r.srv.Interface.Credential = func(req *http.Request, token, url, grant string) (auth.Token, error) {

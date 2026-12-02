@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"net/http"
@@ -31,7 +32,9 @@ func TestTheBrowserEndpointTakesAKeyBoundTokenAndAnAgentCredentialAlike(t *testi
 		s := mcp.NewServer("quilzo-browser-"+name, "test")
 		s.Authorise = func(mcp.Operation) error { return nil }
 		s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-			func(map[string]any) (any, error) { return "you are " + c.Principal + " via " + c.Client, nil })
+			func(context.Context, map[string]any) (any, error) {
+				return "you are " + c.Principal + " via " + c.Client, nil
+			})
 		return s, nil
 	}
 	const here = "http://example.com/mcp/browser/shop"

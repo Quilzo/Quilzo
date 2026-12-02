@@ -55,7 +55,7 @@ func quilzoServer(description string) *mcp.Endpoint {
 			s := mcp.NewServer("quilzo", description)
 			s.Authorise = func(mcp.Operation) error { return nil }
 			s.Register(mcp.Operation{Name: "list_pages", NeedsRole: "reader", Summary: "list"},
-				func(map[string]any) (any, error) { return "index, about", nil })
+				func(context.Context, map[string]any) (any, error) { return "index, about", nil })
 			return s, nil
 		},
 	}
