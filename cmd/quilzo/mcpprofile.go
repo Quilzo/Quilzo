@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mcp"
 )
@@ -24,7 +25,7 @@ func registerProfileOps(srv *mcp.Server, root string, caller *Caller) {
 			"OSCAL component. Read-only: switching a feature is a person's, with a reason.",
 		Keywords: []string{"profile", "feature", "least functionality", "cm-7", "switched off",
 			"manifest", "security profile"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		v, err := viewProfile(root)
 		if err != nil {
 			return nil, err
@@ -42,7 +43,7 @@ func registerProfileOps(srv *mcp.Server, root string, caller *Caller) {
 			"waiting, if one is. Read-only: setting, proposing and approving a publication are people's.",
 		Keywords: []string{"public instance", "attestation", "trust page", "soc 2", "iso 27001", "certificate",
 			"report", "policies", "published", "head feed"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		return viewPublic(root)
 	})
 }

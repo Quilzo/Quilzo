@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -460,7 +461,7 @@ func registerGenericOps(srv *mcp.Server, root string, caller *Caller, may func()
 		Args:     map[string]string{"id": "the record's identifier: 32 hexadecimal characters", "limit": "optional, how many changes"},
 		Types:    map[string]string{"limit": "number"},
 		Keywords: []string{"register", "history", "changes", "audit", "record"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -495,7 +496,7 @@ func registerGenericOps(srv *mcp.Server, root string, caller *Caller, may func()
 			"limit": "optional, how many rows, at most 1000"},
 		Types:    map[string]string{"top": "number", "limit": "number"},
 		Keywords: []string{"register", "export", "csv", "spreadsheet", "risks", "top risks"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -541,7 +542,7 @@ func registerGenericOps(srv *mcp.Server, root string, caller *Caller, may func()
 			"processing: the fields naming a person by pseudonym, the free text and raw files kept in the erasable " +
 			"side store, their retention, and the jobs and roles that may read each kind.",
 		Keywords: []string{"register", "inventory", "privacy", "personal data", "gdpr", "record of processing", "works council"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}

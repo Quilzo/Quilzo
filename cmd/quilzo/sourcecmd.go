@@ -514,8 +514,8 @@ func runDueSources(root string, now time.Time) (int, error) {
 // line or the Sources screen.
 func sourceOps(srv *mcp.Server, root string, caller *Caller) {
 	may := func() error { return registerMayRead(root, caller) }
-	list := func(stale bool) func(map[string]any) (any, error) {
-		return func(map[string]any) (any, error) {
+	list := func(stale bool) func(context.Context, map[string]any) (any, error) {
+		return func(context.Context, map[string]any) (any, error) {
 			if err := may(); err != nil {
 				return nil, err
 			}
@@ -548,7 +548,7 @@ func sourceOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "one source: its hosts, its last run and how fresh it is",
 		Args:     map[string]string{"name": "the source's machine name"},
 		Keywords: []string{"source", "connector", "run", "freshness"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -572,7 +572,7 @@ func sourceOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "source_recipes", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the recipes a connector runs, the least privilege each needs and how each was verified",
 		Keywords: []string{"recipes", "entra", "github", "google workspace", "okta", "least privilege"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -633,7 +634,7 @@ func registerEvidenceOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"offset": "optional, how many to skip", "limit": "optional, how many to return, at most 200"},
 		Types:    map[string]string{"offset": "number", "limit": "number"},
 		Keywords: []string{"evidence", "files", "import", "raw", "sealed", "grade"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(auth.ActView); err != nil {
 			return nil, err
 		}
@@ -655,7 +656,7 @@ func registerEvidenceOps(srv *mcp.Server, root string, caller *Caller) {
 			"the list of what was read from it. Name a file by its digest or identifier, or none for every file.",
 		Args:     map[string]string{"file": "optional, a sealed file's digest or identifier"},
 		Keywords: []string{"evidence", "verify", "seal", "integrity", "provenance"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(auth.ActView); err != nil {
 			return nil, err
 		}
@@ -685,7 +686,7 @@ func registerEvidenceOps(srv *mcp.Server, root string, caller *Caller) {
 			"preview": "optional, true to read and write nothing"},
 		Types:    map[string]string{"preview": "boolean"},
 		Keywords: []string{"evidence", "ingest", "import", "ocsf", "sbom", "sarif", "csaf", "vex", "dsse", "osquery", "csv", "xlsx"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(auth.ActEditDraft); err != nil {
 			return nil, err
 		}

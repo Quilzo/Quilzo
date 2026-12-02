@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/analytics"
@@ -23,7 +24,7 @@ func registerAnalyticsOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"days": "optional, 1 to 90, default 30"},
 		Types:    map[string]string{"days": "number"},
 		Keywords: []string{"analytics", "traffic", "views", "visitors", "conversions"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

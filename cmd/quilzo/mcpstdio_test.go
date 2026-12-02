@@ -11,10 +11,15 @@ import (
 	"strings"
 	"testing"
 
+	"bytes"
+	"context"
+	"errors"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/export"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/store"
+	"time"
 )
 
 // stdinFrom points standard input at a file holding in for the rest of the
@@ -185,5 +190,48 @@ func TestExportSiteAnswersInParts(t *testing.T) {
 	}
 	if parts < 4 {
 		t.Errorf("%d parts for 17 KB at a 3 KB bound", parts)
+	}
+}
+
+// A call cancelled on standard input stops: its handler's context ends,
+// nothing is answered for it, and the requests after it are answered. Read
+// one message at a time with the call in between, the cancellation was
+// read only once the call had finished, and a call waiting on a hung model
+// waited out its two minutes for a client that had gone.
+func TestACallCancelledOnStandardInputStops(t *testing.T) {
+	root, _ := storeWithTokenFor(t, auth.Binding{Principal: "ana", Role: auth.RoleAuthor, Resource: "/"})
+	srv := mcp.NewServer("quilzo", "test")
+	srv.Authorise = func(mcp.Operation) error { return nil }
+	stopped := make(chan error, 1)
+	srv.Register(mcp.Operation{Name: "wait_for_model", Summary: "waits", NeedsRole: "reader"},
+		func(ctx context.Context, _ map[string]any) (any, error) {
+			select {
+			case <-ctx.Done():
+				stopped <- ctx.Err()
+				return nil, ctx.Err()
+			case <-time.After(30 * time.Second):
+				stopped <- nil
+				return "the model answered", nil
+			}
+		})
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"quilzo_read","arguments":{"operation":"wait_for_model"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1,"reason":"the person closed the window"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"ping"}`,
+	}, "\n") + "\n"
+	var out bytes.Buffer
+	began := time.Now()
+	if err := serveStdio(root, srv, &Caller{Name: "ana", Kind: audit.KindHuman, Verified: true}, strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-stopped; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the call was not cancelled: %v", err)
+	}
+	if time.Since(began) > 10*time.Second {
+		t.Errorf("the cancelled call held the server for %s", time.Since(began))
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], `"id":2`) {
+		t.Errorf("answered %q; want only the ping", out.String())
 	}
 }

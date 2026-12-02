@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -229,7 +230,7 @@ func soaOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "soa_scopes", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the scopes the security programme is decided for, each with its approval",
 		Keywords: []string{"programme", "scope", "statement of applicability", "soa"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -247,7 +248,7 @@ func soaOps(srv *mcp.Server, root string, caller *Caller) {
 			"towards its requirement with its NIST IR 8477 relation, never the requirement met.",
 		Args:     map[string]string{"scope": "the scope's machine name, as soa_scopes names it"},
 		Keywords: []string{"programme", "statement of applicability", "soa", "requirements", "evidence"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}

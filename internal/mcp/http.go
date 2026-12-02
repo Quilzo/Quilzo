@@ -241,7 +241,7 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "tools/call":
 		tool, op := CallNames(req.Params)
-		result, rerr := srv.call(req.Params)
+		result, rerr := srv.call(r.Context(), req.Params)
 		if e.Called != nil {
 			e.Called(r, caller, tool, op, rerr)
 		}

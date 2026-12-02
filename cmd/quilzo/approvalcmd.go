@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -625,7 +626,7 @@ func registerApprovalOps(srv *mcp.Server, root string, caller *Caller) {
 			"it needs of how many people eligible, and the hash of what an approver is shown; each held decision " +
 			"with whether it was approved alone, its review, and whether it has lapsed. Read-only.",
 		Keywords: []string{"approvals", "approve", "decisions", "risk acceptance", "exceptions", "separation of duties"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -656,7 +657,7 @@ func registerApprovalOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "one waiting decision as an approver is shown it, with the hash of what it shows",
 		Args:     map[string]string{"id": "the decision's identifier: 32 hexadecimal characters"},
 		Keywords: []string{"approval", "surface", "hash", "decision"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -681,7 +682,7 @@ func registerApprovalOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "approval_policy", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the organisation's separation policy: who may approve each kind of decision, and how many of them",
 		Keywords: []string{"separation policy", "four eyes", "approvers", "second approver"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -702,7 +703,7 @@ func registerApprovalOps(srv *mcp.Server, root string, caller *Caller) {
 			"approves it instead.",
 		Args:     map[string]string{"id": "the decision's identifier"},
 		Keywords: []string{"approve", "approval", "passkey"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		id, _ := a["id"].(string)
 		return nil, &mcp.Refusal{Reason: "approving needs the person's passkey over the hash of what they are shown, which " +
 			"the agent interface cannot ask for; they approve it in the admin at /register/approvals/item/" +

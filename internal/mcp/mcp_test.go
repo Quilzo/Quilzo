@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -16,26 +17,26 @@ func testServer() *Server {
 	s.Register(Operation{
 		Name: "list_pages", Summary: "list the pages in the draft",
 		Keywords: []string{"pages", "list", "content"},
-	}, func(a map[string]any) (any, error) { return "index, about", nil })
+	}, func(ctx context.Context, a map[string]any) (any, error) { return "index, about", nil })
 
 	s.Register(Operation{
 		Name: "write_page", Summary: "create or change a page in the draft",
 		Writes: true, NeedsRole: "author",
 		Args:     map[string]string{"page": "page name", "fields": "object of field values"},
 		Keywords: []string{"write", "edit", "create", "page"},
-	}, func(a map[string]any) (any, error) { return "saved", nil })
+	}, func(ctx context.Context, a map[string]any) (any, error) { return "saved", nil })
 
 	s.Register(Operation{
 		Name: "publish", Summary: "make the draft live", Writes: true, Publishes: true,
 		NeedsRole: "publisher", Keywords: []string{"publish", "live", "release"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		return nil, &Refusal{Reason: "2 blocking accessibility failures"}
 	})
 
 	s.Register(Operation{
 		Name: "check_accessibility", Summary: "run the accessibility checks",
 		Keywords: []string{"check", "accessibility", "a11y"},
-	}, func(a map[string]any) (any, error) { return "no blocking failures", nil })
+	}, func(ctx context.Context, a map[string]any) (any, error) { return "no blocking failures", nil })
 	return s
 }
 
@@ -80,9 +81,9 @@ func TestOnlyFiveToolsAreEverPreloaded(t *testing.T) {
 	}
 	// Adding operations must not add tools, or the property is accidental.
 	s.Register(Operation{Name: "extra", Summary: "another one"},
-		func(map[string]any) (any, error) { return "", nil })
+		func(context.Context, map[string]any) (any, error) { return "", nil })
 	s.Register(Operation{Name: "extra_publish", Summary: "another way live", Writes: true, Publishes: true},
-		func(map[string]any) (any, error) { return "", nil })
+		func(context.Context, map[string]any) (any, error) { return "", nil })
 	r = s.Handle(Request{JSONRPC: "2.0", Method: "tools/list"})
 	if got := len(r.Result.(map[string]any)["tools"].([]Tool)); got != 5 {
 		t.Errorf("registering an operation added a tool: %d", got)
@@ -90,7 +91,7 @@ func TestOnlyFiveToolsAreEverPreloaded(t *testing.T) {
 	// And a server where nothing publishes offers no publish tool.
 	bare := NewServer("t", "0")
 	bare.Register(Operation{Name: "list_pages", Summary: "list"},
-		func(map[string]any) (any, error) { return "", nil })
+		func(context.Context, map[string]any) (any, error) { return "", nil })
 	for _, tl := range bare.Tools() {
 		if tl.Name == "quilzo_publish" {
 			t.Error("quilzo_publish was offered by a server with nothing to publish")
@@ -158,7 +159,7 @@ func TestFindNamesTheAreaARoleIsAskedIn(t *testing.T) {
 	s.Register(Operation{
 		Name: "site_report", Summary: "what the law asks of the site", NeedsRole: "reader",
 		Area: "/@compliance", Keywords: []string{"compliance"},
-	}, func(a map[string]any) (any, error) { return "clear", nil })
+	}, func(ctx context.Context, a map[string]any) (any, error) { return "clear", nil })
 	out := text(t, call(t, s, "tools/call", callParams{
 		Name: "quilzo_find", Arguments: map[string]any{"query": "compliance"}}))
 	if !strings.Contains(out, "needs role: reader on /@compliance") {
@@ -260,7 +261,7 @@ func TestAnInternalFailureIsNotDressedAsARefusal(t *testing.T) {
 	s := NewServer("t", "1")
 	s.Authorise = allowAll
 	s.Register(Operation{Name: "broken", Summary: "fails", Writes: true},
-		func(map[string]any) (any, error) { return nil, fmt.Errorf("disk on fire") })
+		func(context.Context, map[string]any) (any, error) { return nil, fmt.Errorf("disk on fire") })
 
 	r := call(t, s, "tools/call", callParams{
 		Name: "quilzo_write", Arguments: map[string]any{"operation": "broken"}})
@@ -359,10 +360,10 @@ func TestAnAnswerThatIsNotTextIsJSON(t *testing.T) {
 	s.Authorise = allowAll
 	for name, answer := range answers {
 		s.Register(Operation{Name: name, Summary: "answers"},
-			func(map[string]any) (any, error) { return answer, nil })
+			func(context.Context, map[string]any) (any, error) { return answer, nil })
 	}
 	s.Register(Operation{Name: "words", Summary: "answers"},
-		func(map[string]any) (any, error) { return "no blocking failures", nil })
+		func(context.Context, map[string]any) (any, error) { return "no blocking failures", nil })
 	for name, answer := range answers {
 		got := text(t, call(t, s, "tools/call", callParams{
 			Name: "quilzo_read", Arguments: map[string]any{"operation": name}}))
@@ -390,7 +391,7 @@ func TestAnAnswerThatIsNotTextIsJSON(t *testing.T) {
 func TestFindComparesWords(t *testing.T) {
 	s := NewServer("t", "1")
 	s.Authorise = allowAll
-	ok := func(map[string]any) (any, error) { return "", nil }
+	ok := func(context.Context, map[string]any) (any, error) { return "", nil }
 	s.Register(Operation{Name: "agent_activity", Summary: "what agents have been doing",
 		Keywords: []string{"agents", "activity", "audit"}}, ok)
 	s.Register(Operation{Name: "list_deciders", Summary: "the site's typed questions",
@@ -482,13 +483,17 @@ func TestArgumentsThatAreNotWhatIsTakenAreInvalidParams(t *testing.T) {
 	ran := 0
 	s.Register(Operation{Name: "read_page", Summary: "read a page",
 		Args: map[string]string{"page": "the page name"}},
-		func(a map[string]any) (any, error) { ran++; p, _ := a["page"].(string); return "read " + p, nil })
+		func(ctx context.Context, a map[string]any) (any, error) {
+			ran++
+			p, _ := a["page"].(string)
+			return "read " + p, nil
+		})
 	s.Register(Operation{Name: "search", Summary: "search",
 		Args:  map[string]string{"query": "the words", "limit": "optional, at most 20", "near": "anything"},
 		Types: map[string]string{"limit": "number", "near": "any"}},
-		func(map[string]any) (any, error) { ran++; return "found", nil })
+		func(context.Context, map[string]any) (any, error) { ran++; return "found", nil })
 	s.Register(Operation{Name: "list_pages", Summary: "list"},
-		func(map[string]any) (any, error) { ran++; return "listed", nil })
+		func(context.Context, map[string]any) (any, error) { ran++; return "listed", nil })
 
 	invalid := func(name string, p callParams, says ...string) {
 		t.Helper()
@@ -613,7 +618,7 @@ func TestAServerThatReadsItsOwnArgumentsIsHandedThemAsGiven(t *testing.T) {
 	s.ArgumentsAsGiven = true
 	var got map[string]any
 	s.Register(Operation{Name: "read_page", Summary: "read a page", Args: map[string]string{"page": "the page name"}},
-		func(a map[string]any) (any, error) { got = a; return "read", nil })
+		func(ctx context.Context, a map[string]any) (any, error) { got = a; return "read", nil })
 	r := call(t, s, "tools/call", callParams{Name: "quilzo_read", Arguments: map[string]any{
 		"operation": "read_page", "arguments": map[string]any{"name": "about", "depth": 2}}})
 	if r.Error != nil || got["name"] != "about" {

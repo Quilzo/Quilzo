@@ -31,7 +31,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "research_projects", NeedsRole: "reader",
 		Summary:  "the research projects here: each question, whether its plan is registered, its claims and sources",
 		Keywords: []string{"research", "science", "study", "project", "analysis"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return refuse(err)
 		}
@@ -61,7 +61,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"name": "the project"},
 		Keywords: []string{"research", "report", "claims", "citations", "provenance", "reproducibility"},
 		Required: []string{"name"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		p, fs, err := researchCheck(root, str(a, "name"), caller)
 		if err != nil {
 			return refuse(err)
@@ -101,7 +101,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"name": "the project"},
 		Keywords: []string{"research", "hypotheses", "ideas", "tournament", "ranking"},
 		Required: []string{"name"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return refuse(err)
 		}
@@ -141,12 +141,12 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Types:    map[string]string{"limit": "number"},
 		Keywords: []string{"literature", "papers", "search", "openalex", "pubmed", "arxiv", "citations"},
 		Required: []string{"query"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		n := 10
 		if f, ok := a["limit"].(float64); ok {
 			n = int(f)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		found, err := researchSearch(ctx, root, str(a, "query"), n, caller)
 		if err != nil {
@@ -163,8 +163,8 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"name": "the project", "id": "the work's identifier", "key": "optional citation key"},
 		Keywords: []string{"cite", "citation", "reference", "doi", "literature"},
 		Required: []string{"name", "id"},
-	}, func(a map[string]any) (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	}, func(ctx context.Context, a map[string]any) (any, error) {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		src, err := researchCite(ctx, root, str(a, "name"), str(a, "id"), str(a, "key"), caller)
 		if err != nil {
@@ -184,14 +184,14 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"idea":   "optional: the idea this computation tests, by id (research_ideas lists them)"},
 		Keywords: []string{"compute", "analysis", "python", "statistics", "reproducible", "run"},
 		Required: []string{"name", "script"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		var inputs []string
 		for _, in := range strings.Split(str(a, "inputs"), ",") {
 			if in = strings.TrimSpace(in); in != "" {
 				inputs = append(inputs, in)
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), researchTimeout+time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, researchTimeout+time.Minute)
 		defer cancel()
 		r, err := researchRunScript(ctx, root, str(a, "name"), str(a, "script"), inputs, "",
 			caller, str(a, "idea"))
@@ -209,7 +209,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"values": "optional comma-separated value names; every one it wrote when empty"},
 		Keywords: []string{"claim", "result", "number", "finding"},
 		Required: []string{"name", "run"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		var values []string
 		for _, v := range strings.Split(str(a, "values"), ",") {
 			if v = strings.TrimSpace(v); v != "" {
@@ -232,7 +232,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"name": "the project", "report": "the whole report"},
 		Keywords: []string{"report", "write", "draft", "paper", "manuscript"},
 		Required: []string{"name", "report"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		report, _ := a["report"].(string)
 		fs, err := researchWrite(root, str(a, "name"), report, caller)
 		if err != nil {

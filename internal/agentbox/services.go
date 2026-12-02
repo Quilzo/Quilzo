@@ -41,9 +41,9 @@ func RunServer(b *Bridge, m agent.Manifest, catalog []mcp.Operation, version str
 		byName[op.Name] = op
 	}
 	step := func(a agent.Action) mcp.Handler {
-		return func(args map[string]any) (any, error) {
+		return func(ctx context.Context, args map[string]any) (any, error) {
 			a.Input = args
-			r, err := b.Call(context.Background(), a)
+			r, err := b.Call(ctx, a)
 			switch {
 			case err != nil:
 				return nil, &mcp.Refusal{Reason: err.Error()}

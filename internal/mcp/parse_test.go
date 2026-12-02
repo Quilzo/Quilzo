@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -90,7 +91,7 @@ func TestARequiredArgumentLeftOutIsInvalidParams(t *testing.T) {
 		Args:     map[string]string{"name": "the thing", "limit": "optional"},
 		Types:    map[string]string{"limit": "number"},
 		Required: []string{"name"},
-	}, func(map[string]any) (any, error) { ran = true; return "ok", nil })
+	}, func(context.Context, map[string]any) (any, error) { ran = true; return "ok", nil })
 
 	for _, args := range []map[string]any{{}, {"name": nil}, {"limit": 3.0}} {
 		r := call(t, s, "tools/call", callParams{Name: "quilzo_read",
@@ -125,9 +126,9 @@ func TestAStoreStateIsARefusal(t *testing.T) {
 	s := NewServer("quilzo", "test")
 	s.Authorise = allowAll
 	s.Register(Operation{Name: "list_things", Summary: "list"},
-		func(map[string]any) (any, error) { return nil, stateError{} })
+		func(context.Context, map[string]any) (any, error) { return nil, stateError{} })
 	s.Register(Operation{Name: "list_broken", Summary: "list"},
-		func(map[string]any) (any, error) { return nil, errors.New("disk on fire") })
+		func(context.Context, map[string]any) (any, error) { return nil, errors.New("disk on fire") })
 
 	r := call(t, s, "tools/call", callParams{Name: "quilzo_read", Arguments: map[string]any{"operation": "list_things"}})
 	if data, _ := r.Error.Data.(map[string]any); r.Error == nil || r.Error.Code != CodeRefused || data["retryable"] != false {
@@ -136,5 +137,22 @@ func TestAStoreStateIsARefusal(t *testing.T) {
 	r = call(t, s, "tools/call", callParams{Name: "quilzo_read", Arguments: map[string]any{"operation": "list_broken"}})
 	if r.Error == nil || r.Error.Code != CodeInternal {
 		t.Errorf("a failure: %+v", r.Error)
+	}
+}
+
+// A tool call's handler is given the context the call came with, so a call
+// whose connection has closed, or that was cancelled, stops.
+func TestAHandlerIsGivenTheCallsContext(t *testing.T) {
+	s := NewServer("quilzo", "test")
+	s.Authorise = allowAll
+	var got error
+	s.Register(Operation{Name: "list_things", Summary: "list"},
+		func(ctx context.Context, _ map[string]any) (any, error) { got = ctx.Err(); return "done", nil })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	raw, _ := json.Marshal(callParams{Name: "quilzo_read", Arguments: map[string]any{"operation": "list_things"}})
+	s.HandleContext(ctx, Request{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: raw})
+	if !errors.Is(got, context.Canceled) {
+		t.Errorf("the handler saw %v", got)
 	}
 }

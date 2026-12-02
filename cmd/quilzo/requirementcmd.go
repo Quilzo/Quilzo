@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"sort"
@@ -292,7 +293,7 @@ func requirementOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "Each starter is a framework's requirements by the framework's own identifiers, each with a line in " +
 			"Quilzo's own words; no standard's text is copied. Installing one is a person's decision.",
 		Keywords: []string{"programme", "framework", "starter", "iso 27001", "nis2", "soc 2", "dora", "nist csf", "iso 42001"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -308,7 +309,7 @@ func requirementOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "the requirements of the installed starters, in each framework's own order",
 		Args:     map[string]string{"framework": "optional, one framework's requirements, as requirement_starters names it"},
 		Keywords: []string{"programme", "requirements", "framework", "clauses", "controls"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}

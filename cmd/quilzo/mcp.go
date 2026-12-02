@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -93,32 +94,124 @@ func cmdMCP(root string, args []string) error {
 	// stdio. A hosted deployment fronts this with streamable HTTP, and the
 	// framing is the only difference — the routing and the gates are identical,
 	// which is why they live in buildMCP rather than in a transport.
-	in := bufio.NewReaderSize(os.Stdin, 64*1024)
-	out := json.NewEncoder(os.Stdout)
+	return serveStdio(root, srv, caller, os.Stdin, os.Stdout)
+}
 
-	for {
-		line, tooLong, err := readMessageLine(in, stdioMaxMessage)
-		if err != nil && !errors.Is(err, io.EOF) {
-			return err
+// stdioLine is one message read on standard input, or the end of it.
+type stdioLine struct {
+	line    []byte
+	tooLong bool
+	err     error
+}
+
+// serveStdio answers the messages read from in, in order, on out.
+//
+// A reader reads ahead while a tool call runs, so a notifications/cancelled
+// for that call cancels it (the handler's context ends), and, as MCP asks,
+// nothing is answered for it. Every other message waits its turn. Read one
+// at a time with the call in between, a cancellation was read only once
+// the call it cancelled had finished, and a call waiting on a hung model
+// waited out its two minutes for a client that had gone.
+func serveStdio(root string, srv *mcp.Server, caller *Caller, stdin io.Reader, stdout io.Writer) error {
+	in := bufio.NewReaderSize(stdin, 64*1024)
+	out := json.NewEncoder(stdout)
+	lines := make(chan stdioLine, 8)
+	go func() {
+		defer close(lines)
+		for {
+			line, tooLong, err := readMessageLine(in, stdioMaxMessage)
+			lines <- stdioLine{line, tooLong, err}
+			if err != nil {
+				return
+			}
 		}
-		if tooLong {
+	}()
+	var waiting []stdioLine
+	next := func() (stdioLine, bool) {
+		if len(waiting) > 0 {
+			l := waiting[0]
+			waiting = waiting[1:]
+			return l, true
+		}
+		if lines == nil {
+			return stdioLine{}, false
+		}
+		l, ok := <-lines
+		return l, ok
+	}
+	for {
+		l, ok := next()
+		if !ok {
+			return nil
+		}
+		if l.err != nil && !errors.Is(l.err, io.EOF) {
+			return l.err
+		}
+		switch {
+		case l.tooLong:
 			// Answered and passed over, as HTTP answers a body past its
 			// limit. The scanner this replaced stopped at the first
 			// message over eight megabytes: the server exited 1, answered
 			// nothing, and every request after it on the stream was lost.
-			if encErr := out.Encode(mcp.Response{JSONRPC: "2.0", Error: &mcp.Error{Code: mcp.CodeInvalidRequest,
-				Message: fmt.Sprintf("a message is at most %d bytes", stdioMaxMessage)}}); encErr != nil {
-				return encErr
+			if err := out.Encode(mcp.Response{JSONRPC: "2.0", Error: &mcp.Error{Code: mcp.CodeInvalidRequest,
+				Message: fmt.Sprintf("a message is at most %d bytes", stdioMaxMessage)}}); err != nil {
+				return err
 			}
-		} else if len(bytes.TrimSpace(line)) > 0 {
-			if encErr := stdioAnswer(root, srv, caller, out, line); encErr != nil {
-				return encErr
+		case len(bytes.TrimSpace(l.line)) > 0:
+			req, bad := mcp.ParseMessage(l.line)
+			if bad != nil {
+				if err := out.Encode(bad); err != nil {
+					return err
+				}
+				break
 			}
-		}
-		if errors.Is(err, io.EOF) {
-			return nil
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan *mcp.Response, 1)
+			go func() { done <- stdioHandle(ctx, root, srv, caller, req) }()
+			var resp *mcp.Response
+			cancelled := false
+			for resp == nil {
+				select {
+				case resp = <-done:
+				case more, open := <-lines:
+					if !open {
+						lines = nil // read to the end; wait for the call
+						continue
+					}
+					if len(req.ID) > 0 && cancels(more.line, req.ID) {
+						cancelled = true
+						cancel()
+						continue
+					}
+					waiting = append(waiting, more)
+				}
+			}
+			cancel()
+			// A notification has no id and expects no reply, and a call
+			// cancelled is not answered.
+			if len(req.ID) > 0 && !cancelled {
+				if err := out.Encode(resp); err != nil {
+					return err
+				}
+			}
 		}
 	}
+}
+
+// cancels reports whether a line is MCP's notifications/cancelled for the
+// request with this id.
+func cancels(line []byte, id json.RawMessage) bool {
+	req, bad := mcp.ParseMessage(line)
+	if bad != nil || req.Method != "notifications/cancelled" || len(req.ID) > 0 {
+		return false
+	}
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(req.Params, &p) != nil {
+		return false
+	}
+	return bytes.Equal(bytes.TrimSpace(p.RequestID), bytes.TrimSpace(id))
 }
 
 // stdioMaxMessage bounds one message on standard input, as MaxBody bounds
@@ -149,19 +242,15 @@ func readMessageLine(r *bufio.Reader, limit int) (line []byte, tooLong bool, err
 	}
 }
 
-// stdioAnswer answers one message read on standard input: refused by the
-// rules HTTP holds a message to (mcp.ParseMessage) and by the revision it
-// names, or handled, recorded and answered.
-func stdioAnswer(root string, srv *mcp.Server, caller *Caller, out *json.Encoder, line []byte) error {
-	req, bad := mcp.ParseMessage(line)
-	if bad != nil {
-		return out.Encode(bad)
-	}
+// stdioHandle handles one request read on standard input, held to the
+// revision it names (mcp.StdioRevision), and records a tool call as HTTP
+// does, whatever became of it.
+func stdioHandle(ctx context.Context, root string, srv *mcp.Server, caller *Caller, req mcp.Request) *mcp.Response {
 	var resp *mcp.Response
 	if e := mcp.StdioRevision(req); e != nil {
 		resp = &mcp.Response{JSONRPC: "2.0", ID: req.ID, Error: e}
 	} else {
-		resp = srv.Handle(req)
+		resp = srv.HandleContext(ctx, req)
 	}
 	// Every call recorded, reads and refusals included, as over HTTP
 	// (wireInterface's Called): on standard input only a write left a
@@ -171,11 +260,7 @@ func stdioAnswer(root string, srv *mcp.Server, caller *Caller, out *json.Encoder
 		tool, op := mcp.CallNames(req.Params)
 		record(root, stdioCallRecord(caller, tool, op, resp.Error))
 	}
-	// A notification has no id and expects no reply.
-	if len(req.ID) == 0 {
-		return nil
-	}
-	return out.Encode(resp)
+	return resp
 }
 
 // quoteInput is something a caller sent, as a refusal quotes it: enough to
@@ -268,7 +353,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// and each page is then asked about its own path (pageauth.go).
 		Area:     "/",
 		Keywords: []string{"pages", "list", "content", "what"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		pages, err := site.PagesAt(s, site.RefDraft)
 		if err != nil {
 			return nil, err
@@ -290,7 +375,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Required: []string{"page"},
 		Area:     "/",
 		Keywords: []string{"read", "get", "page", "content", "fields"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		// No page is the call's mistake, not a page that is missing. Left
 		// out, or given as "" or null, it was read as the empty name, and an
@@ -346,7 +431,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Required: []string{"query"},
 		Area:     "/",
 		Keywords: []string{"search", "content", "pages", "words", "which page"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		query, _ := a["query"].(string)
 		if strings.TrimSpace(query) == "" {
 			return nil, &mcp.ArgumentError{Reason: "search_pages needs arguments.query, the words to look for"}
@@ -394,7 +479,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Required: []string{"page"},
 		Area:     "/",
 		Keywords: []string{"similar", "related", "like", "nearest", "duplicate"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		if strings.TrimSpace(name) == "" {
 			return nil, &mcp.ArgumentError{Reason: "similar_pages needs arguments.page, the page to compare with"}
@@ -433,7 +518,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Name: "diff", NeedsRole: "reader", Summary: "what differs between the draft and what is live",
 		Area:     "/",
 		Keywords: []string{"diff", "changes", "pending", "review"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		// No draft is the store's state, not a fault: it read the empty
 		// ref as an object and answered "not an object id" as an internal
 		// error.
@@ -493,7 +578,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Writes: true, NeedsRole: "author", Area: "/",
 		Keywords: []string{"write", "edit", "create", "update", "page", "change"},
 		Required: []string{"page", "fields"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		if strings.TrimSpace(name) == "" {
 			return nil, &mcp.Refusal{Reason: "no page name given"}
@@ -614,7 +699,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			"rewriting a page, as a person would look before starting on it.",
 		Area:     "/",
 		Keywords: []string{"lock", "locks", "claim", "claimed", "editing", "busy", "who"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		locks, err := loadLocks(root)
 		if err != nil {
 			return nil, err
@@ -643,7 +728,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			"either fails. There is no override here; that is a human decision.",
 		Writes: true, Publishes: true, NeedsRole: "publisher",
 		Keywords: []string{"publish", "live", "release", "deploy", "ship"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -774,7 +859,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	srv.Register(mcp.Operation{
 		Name: "check_accessibility", NeedsRole: "reader", Summary: "run the accessibility checks on the draft",
 		Keywords: []string{"check", "accessibility", "a11y", "wcag", "blocking"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := everyDraftPage(root, s, caller); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -796,7 +881,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	srv.Register(mcp.Operation{
 		Name: "check_provenance", NeedsRole: "reader", Summary: "which pages lack an AI-content mark",
 		Keywords: []string{"check", "provenance", "ai", "marked", "article 50"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := everyDraftPage(root, s, caller); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -826,7 +911,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Args:     map[string]string{"statement": "true for only the draft accessibility statement"},
 		Types:    map[string]string{"statement": "boolean"},
 		Keywords: []string{"compliance", "accessibility", "statement", "gdpr", "ai act", "eaa", "headers", "privacy", "site"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		rep, err := buildSiteReport(root, tplDir, time.Now())
 		if err != nil {
 			return nil, err

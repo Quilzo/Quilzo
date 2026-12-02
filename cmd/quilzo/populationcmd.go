@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -307,7 +308,7 @@ func populationOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "population_list", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the populations every coverage figure is counted against, each with its source, its cross-check and its labels",
 		Keywords: []string{"programme", "population", "denominator", "coverage", "cross-check"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -323,7 +324,7 @@ func populationOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "one population counted at the register's head: its members, the cross-check's, and the disagreement as its own number",
 		Args:     map[string]string{"name": "the population's machine name, as population_list names it"},
 		Keywords: []string{"programme", "population", "disagreement", "unexplained", "cross-check"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}

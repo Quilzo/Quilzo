@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -41,11 +42,11 @@ func endpoint(t *testing.T) (*Endpoint, *[]called) {
 				return nil
 			}
 			s.Register(Operation{Name: "list_pages", NeedsRole: "reader", Summary: "list"},
-				func(map[string]any) (any, error) { return "home, about", nil })
+				func(context.Context, map[string]any) (any, error) { return "home, about", nil })
 			s.Register(Operation{Name: "write_page", NeedsRole: "author", Writes: true, Summary: "write"},
-				func(map[string]any) (any, error) { return "written", nil })
+				func(context.Context, map[string]any) (any, error) { return "written", nil })
 			s.Register(Operation{Name: "forbidden", NeedsRole: "reader", Summary: "no"},
-				func(map[string]any) (any, error) { return "should not run", nil })
+				func(context.Context, map[string]any) (any, error) { return "should not run", nil })
 			return s, nil
 		},
 		SameOrigin: func(o string) bool { return o == "https://admin.example.org" },

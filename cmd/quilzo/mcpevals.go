@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"sort"
 	"time"
 
@@ -26,7 +27,7 @@ func registerEvalOps(srv *mcp.Server, root string, caller *Caller) {
 			"again because another model drives it now. " +
 			"Read-only. The cases themselves are not returned.",
 		Keywords: []string{"agents", "evaluation", "tests", "reliability", "injection", "pass^k"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

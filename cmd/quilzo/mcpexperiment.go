@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/analytics"
@@ -22,7 +23,7 @@ func registerExperimentOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "The verdict is only given once every variant has enough " +
 			"visitors; before that it says so. Do not report a leader early.",
 		Keywords: []string{"experiment", "ab test", "conversion", "variant"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

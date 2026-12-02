@@ -59,6 +59,7 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -175,7 +176,12 @@ func (op Operation) isCheck() bool {
 
 // Handler performs an operation. Returning an error whose message begins with a
 // refusal is surfaced to the agent as a refusal rather than a failure.
-type Handler func(args map[string]any) (any, error)
+//
+// ctx ends when the call is cancelled: the client sent
+// notifications/cancelled for it, or the connection it came on closed. A
+// handler that waits on anything (a model, another server, the network)
+// waits on ctx, so a call nobody is waiting for any more stops.
+type Handler func(ctx context.Context, args map[string]any) (any, error)
 
 // Refusal is a decision, not a malfunction.
 //
@@ -442,6 +448,11 @@ func (s *Server) find(query string) []Operation {
 
 // Handle processes one request.
 func (s *Server) Handle(req Request) *Response {
+	return s.HandleContext(context.Background(), req)
+}
+
+// HandleContext processes one request, whose tool call ends with ctx.
+func (s *Server) HandleContext(ctx context.Context, req Request) *Response {
 	resp := &Response{JSONRPC: "2.0", ID: req.ID}
 
 	switch req.Method {
@@ -461,7 +472,7 @@ func (s *Server) Handle(req Request) *Response {
 		resp.Result = map[string]any{"tools": s.tools()}
 
 	case "tools/call":
-		resp.Result, resp.Error = s.call(req.Params)
+		resp.Result, resp.Error = s.call(ctx, req.Params)
 
 	default:
 		resp.Error = &Error{Code: CodeMethodNotFound,
@@ -529,7 +540,7 @@ type callParams struct {
 	Arguments map[string]any `json:"arguments"`
 }
 
-func (s *Server) call(raw json.RawMessage) (any, *Error) {
+func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p callParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, &Error{Code: CodeInvalidParams,
@@ -641,7 +652,7 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 		}
 	}
 
-	result, err := s.handlers[opName](args)
+	result, err := s.handlers[opName](ctx, args)
 	if err != nil {
 		var ref *Refusal
 		var bad *ArgumentError

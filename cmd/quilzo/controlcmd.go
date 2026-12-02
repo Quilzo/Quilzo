@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -473,7 +474,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "control_list", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the controls of the security programme, each with how it stood at its newest run",
 		Keywords: []string{"programme", "controls", "status", "evidence", "tests"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -488,7 +489,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "control_tests", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the approved control tests, each with its newest run",
 		Keywords: []string{"programme", "control tests", "runs", "schedule"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -505,7 +506,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"run": "the run's identifier: 32 hexadecimal characters"},
 		Keywords: []string{"programme", "control test", "failure", "explanation", "run"},
 		Required: []string{"run"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -522,7 +523,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "a run of a control test done again from the register commit it read, and whether it gives the recorded run",
 		Args:     map[string]string{"run": "the run's identifier: 32 hexadecimal characters"},
 		Keywords: []string{"programme", "control test", "replay", "reproduce", "audit"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -550,7 +551,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Types:    map[string]string{"every": "number", "query": "object"},
 		Keywords: []string{"programme", "control test", "draft", "query", "propose"},
 		Required: []string{"control", "name", "population", "assertion", "query"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActEditDraft, register.Area); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

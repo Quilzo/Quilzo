@@ -70,8 +70,8 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		},
 		Keywords: []string{"website", "site", "build", "create", "new site", "landing", "homepage", "make"},
 		Required: []string{"description"},
-	}, func(a map[string]any) (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)
+	}, func(ctx context.Context, a map[string]any) (any, error) {
+		ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
 		defer cancel()
 		built, err := buildSite(ctx, root, feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
 			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}, false, agent)
@@ -101,12 +101,12 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Types:    map[string]string{"pages": "number"},
 		Keywords: []string{"import", "migrate", "move", "bring", "wix", "squarespace", "wordpress", "website"},
 		Required: []string{"address"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		pages := mcpSiteImportPages
 		if n, ok := a["pages"].(float64); ok && n >= 1 && n < float64(pages) {
 			pages = int(n)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		defer cancel()
 		// No pictures: they would be in the media library, which the public
 		// site serves by their hash, before anybody decided to keep them.
@@ -157,7 +157,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Types:    map[string]string{"package": "any"},
 		Keywords: []string{"feature", "package", "propose", "form", "booking", "directory", "install"},
 		Required: []string{"package"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		raw, ok := a["package"]
 		if !ok {
 			return refuse(errNoPackage)
@@ -207,7 +207,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"days": "optional: how many days ahead, at most 31; 7 by default"},
 		Types:    map[string]string{"days": "number"},
 		Keywords: []string{"booking", "appointment", "availability", "free", "times", "calendar", "slots"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		setup, err := loadBookingSetup(root)
 		if err != nil {
 			return refuse(err)
@@ -274,7 +274,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"in date order. To add one, write a record to the events collection (write_record); to set events " +
 			"up on a site, propose the package `quilzo events example` prints (propose_feature).",
 		Keywords: []string{"events", "calendar", "whats", "on", "upcoming", "dates", "gigs", "classes"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		rows, name, err := upcomingEvents(root)
 		if err != nil {
 			return refuse(err)
@@ -305,7 +305,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"screen. A page takes sign-ups with a newsletter section; to send one, write the issue as a page, " +
 			"publish it, and propose it with propose_issue.",
 		Keywords: []string{"newsletter", "mailing", "list", "subscribers", "issue", "email", "campaign"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		list, err := openNewsletter(root)
 		if err != nil {
 			return refuse(err)
@@ -349,7 +349,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"title by default", "note": "optional: a line for the person deciding, such as why now"},
 		Keywords: []string{"newsletter", "issue", "propose", "send", "email", "campaign"},
 		Required: []string{"page"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		page, _ := a["page"].(string)
 		subject, _ := a["subject"].(string)
 		note, _ := a["note"].(string)
@@ -368,7 +368,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "The facts a site package left blank rather than made up. A page holding one is not " +
 			"published until it is filled in.",
 		Keywords: []string{"blanks", "fill", "missing", "site", "facts", "todo"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		known, err := builderBlanks(root)
 		if err != nil {
 			return nil, err
@@ -397,7 +397,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Types:    map[string]string{"values": "object"},
 		Keywords: []string{"fill", "blanks", "address", "hours", "price", "site"},
 		Required: []string{"values"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		raw, _ := a["values"].(map[string]any)
 		values := map[string]string{}
 		for k, v := range raw {

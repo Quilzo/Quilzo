@@ -216,7 +216,7 @@ func TestAGrantsActionsTakeWhatTheBrowserReads(t *testing.T) {
 	srv.Authorise = func(mcp.Operation) error { return nil }
 	var got map[string]any
 	for _, op := range grantOperations(g) {
-		srv.Register(op, func(args map[string]any) (any, error) { got = args; return "done", nil })
+		srv.Register(op, func(ctx context.Context, args map[string]any) (any, error) { got = args; return "done", nil })
 	}
 	for _, tc := range []struct {
 		tool, op string

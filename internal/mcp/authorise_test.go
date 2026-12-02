@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ import (
 func TestNoAuthorisationHookRefusesEverything(t *testing.T) {
 	s := NewServer("t", "1")
 	s.Register(Operation{Name: "peek", Summary: "read", NeedsRole: "reader"},
-		func(map[string]any) (any, error) { return "the whole draft", nil })
+		func(context.Context, map[string]any) (any, error) { return "the whole draft", nil })
 
 	r := call(t, s, "tools/call", callParams{
 		Name: "quilzo_read", Arguments: map[string]any{"operation": "peek"}})
@@ -49,7 +50,7 @@ func TestARefusedOperationIsNotRetryable(t *testing.T) {
 	}
 	s.Register(Operation{Name: "inventory", Summary: "the bill of materials",
 		NeedsRole: "admin"},
-		func(map[string]any) (any, error) { return "components", nil })
+		func(context.Context, map[string]any) (any, error) { return "components", nil })
 
 	r := call(t, s, "tools/call", callParams{
 		Name: "quilzo_read", Arguments: map[string]any{"operation": "inventory"}})
@@ -77,7 +78,7 @@ func TestTheHookRunsBeforeTheHandler(t *testing.T) {
 	ran := false
 	s.Authorise = func(Operation) error { return fmt.Errorf("no") }
 	s.Register(Operation{Name: "peek", Summary: "read", NeedsRole: "reader"},
-		func(map[string]any) (any, error) {
+		func(context.Context, map[string]any) (any, error) {
 			ran = true
 			return "secret", nil
 		})

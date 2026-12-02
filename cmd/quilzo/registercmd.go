@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -456,7 +457,7 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 			"whether it is a decision that carries its approval, and its fields with their types. Read-only: " +
 			"records are written by the modules that own them, through one path that a model cannot take.",
 		Keywords: []string{"register", "security", "kinds", "schema", "controls", "evidence", "risks"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -478,7 +479,7 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 			"filter": "optional, FIELD=VALUE: only the records whose field holds the value"},
 		Types:    map[string]string{"offset": "number", "limit": "number"},
 		Keywords: []string{"register", "list", "records", "controls", "risks", "evidence"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
@@ -514,7 +515,7 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "one record of the security register, by its identifier, with the hash it is stored under",
 		Args:     map[string]string{"id": "the record's identifier: 32 hexadecimal characters"},
 		Keywords: []string{"register", "show", "record", "control", "risk", "evidence"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
 		}
