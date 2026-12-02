@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/translog"
 )
 
 // The kinds that hold what happened to approvals after they were given: the
@@ -130,45 +132,27 @@ func (b ApprovalBatch) index(r *Row) {
 var _ = define[ApprovalBatch]("Several approvals given by one assertion over the Merkle root of what was shown.",
 	ClassRestricted, immutable)
 
-// MerkleRoot is the root of a Merkle tree over surfaces, as RFC 6962 builds
-// one: a leaf is SHA-256 over a zero byte and the surface's 32 bytes, a node
-// SHA-256 over a one byte and its two children, and a tree of n leaves is
-// split at the largest power of two below n. The prefixes keep a leaf from
-// ever being taken for a node, so no list of surfaces has the root of
-// another. An empty list has no root.
+// MerkleRoot is the root of an RFC 6962 Merkle tree over surfaces, built by
+// internal/translog, the tree every log in Quilzo is: a leaf is SHA-256
+// over a zero byte and the surface's 32 bytes, a node over a one byte and
+// its two children, and a tree of n leaves is split at the largest power
+// of two below n. The prefixes keep a leaf from ever being taken for a
+// node, so no list of surfaces has the root of another. An empty list, or
+// one with a surface that is not a digest, has no root.
 func MerkleRoot(leaves []Digest) Digest {
 	if len(leaves) == 0 {
 		return ""
 	}
-	return asDigest(merkle(leaves))
-}
-
-// MerkleLeaf is the hash a surface is as a leaf.
-func MerkleLeaf(d Digest) [32]byte {
-	raw, _ := hex.DecodeString(string(d[len("sha256:"):]))
-	return sha256.Sum256(append([]byte{0}, raw...))
-}
-
-// MerkleNode is the hash of two children.
-func MerkleNode(left, right [32]byte) [32]byte {
-	return sha256.Sum256(append(append([]byte{1}, left[:]...), right[:]...))
-}
-
-func merkle(leaves []Digest) [32]byte {
-	if len(leaves) == 1 {
-		if !leaves[0].Valid() {
-			return [32]byte{}
+	t := translog.New()
+	for _, d := range leaves {
+		raw, err := hex.DecodeString(strings.TrimPrefix(string(d), "sha256:"))
+		if !d.Valid() || err != nil || len(raw) != sha256.Size {
+			return ""
 		}
-		return MerkleLeaf(leaves[0])
+		t.Append(raw)
 	}
-	k := 1
-	for k*2 < len(leaves) {
-		k *= 2
-	}
-	return MerkleNode(merkle(leaves[:k]), merkle(leaves[k:]))
+	return Digest("sha256:" + t.Head().Root)
 }
-
-func asDigest(sum [32]byte) Digest { return Digest("sha256:" + hex.EncodeToString(sum[:])) }
 
 // Covers reports whether the batch holds a surface as the leaf of a record.
 func (b ApprovalBatch) Covers(record ID, surface Digest) bool {

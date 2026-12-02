@@ -4,10 +4,12 @@
 package register
 
 import (
-	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/translog"
 )
 
 // A batch's root is the Merkle root of the items' surfaces in the order they
@@ -43,19 +45,22 @@ func TestBatchRootCoversItemsAsShown(t *testing.T) {
 		t.Errorf("a batch with a leaf the root does not cover was written: %v", err)
 	}
 
-	// The tree is RFC 6962's: a leaf is hashed with a zero byte in front and
-	// a node with a one, and a tree of three is split after the second.
-	leaf := func(d Digest) [32]byte { return MerkleLeaf(d) }
-	want := MerkleNode(MerkleNode(leaf(digest(11)), leaf(digest(12))), leaf(digest(13)))
-	if root != asDigest(want) {
-		t.Errorf("the root is %s, and RFC 6962 makes it %s", root, asDigest(want))
+	// The tree is RFC 6962's, as translog builds every log: a leaf is
+	// hashed with a zero byte in front and a node with a one, and a tree of
+	// three is split after the second.
+	leaf := func(d Digest) []byte {
+		raw, _ := hex.DecodeString(strings.TrimPrefix(string(d), "sha256:"))
+		return translog.HashLeaf(raw)
 	}
-	if one := MerkleRoot([]Digest{digest(11)}); one != asDigest(leaf(digest(11))) || one == digest(11) {
+	want := translog.HashNode(translog.HashNode(leaf(digest(11)), leaf(digest(12))), leaf(digest(13)))
+	if root != Digest("sha256:"+hex.EncodeToString(want)) {
+		t.Errorf("the root is %s, and RFC 6962 makes it %x", root, want)
+	}
+	if one := MerkleRoot([]Digest{digest(11)}); one != Digest("sha256:"+hex.EncodeToString(leaf(digest(11)))) || one == digest(11) {
 		t.Errorf("a tree of one is its leaf hash, not the surface itself: %s", one)
 	}
-	raw := sha256.Sum256([]byte{1})
-	if MerkleLeaf(digest(11)) == raw {
-		t.Error("a leaf hashed like a node")
+	if MerkleRoot([]Digest{digest(11), "sha256:nothex"}) != "" || MerkleRoot(nil) != "" {
+		t.Error("a list with a surface that is not a digest, or no surface, has a root")
 	}
 }
 
