@@ -1,8 +1,8 @@
 Installing Quilzo
 *****************
 
-From source, or from a release: a signed binary or a container image.  No
-release is published yet, so build it from source.
+From source, or from the latest release: a binary or a container image, each
+with an attestation of where it was built.
 
 
 From source
@@ -70,8 +70,8 @@ no interpreter, no libc.  It runs as nonroot, and carries LICENSE and NOTICE in
 From a release
 ==============
 
-None is published yet.  Each release will publish one static binary for each
-of linux, macOS and Windows on amd64 and arm64, and beside them:
+Each release publishes one static binary for each of linux, macOS and Windows
+on amd64 and arm64, and beside them:
 
      quilzo.cdx.json      CycloneDX 1.6 bill of materials
      quilzo.crypto.json   cryptographic inventory, with post-quantum status
@@ -106,12 +106,9 @@ Checking the build
 
      make check
 
-That runs the whole test suite: one hundred and eighty-six packages, including several that
-walk this program's own source and fail when a capability exists in one
-interface and not the others.
-
-A test counts the packages and fails naming the right number when this one is
-wrong.
+That runs the whole test suite, including several tests that walk this
+program's own source and fail when a capability exists in one interface and
+not the others.
 
 
 A first site

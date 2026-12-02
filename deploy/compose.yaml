@@ -41,12 +41,11 @@ name: quilzo
 x-quilzo: &quilzo
   # The image .env names, and no default.
   #
-  # It defaulted to ghcr.io/quilzo/quilzo:latest.
-  # No release is published yet, so that is an image the registry refuses to
-  # hand anybody, and the first setup step failed; and once there is a
-  # release, latest is whatever was pushed under that name last, which
-  # nobody here checked and which changes under a running stack at the next
-  # pull. So compose refuses to start until .env names an image: the one
+  # It defaulted to ghcr.io/quilzo/quilzo:latest, which before the first
+  # release was an image the registry refused to hand anybody, so
+  # the first setup step failed; and latest is whatever was pushed under that
+  # name last, which nobody here checked and which changes under a running
+  # stack at the next pull. So compose refuses to start until .env names an image: the one
   # deploy/README.md builds from this checkout, under a name of its own (an
   # image built here and tagged as the release's would be taken for it), or
   # a release's by its digest.

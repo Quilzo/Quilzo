@@ -3128,9 +3128,9 @@ OIDC discovery walk.
 
 ## Getting started
 
-No release is published yet: build from source, or build the container image
-from this repository. Each release will publish signed binaries and an image;
-[INSTALL](../INSTALL) says how to check them.
+Take the latest release (a binary for each platform, and the image
+`ghcr.io/quilzo/quilzo`), or build from source or the container image from this
+repository. [INSTALL](../INSTALL) says how to check a release before you run it.
 
 ### From source
 
