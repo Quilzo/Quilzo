@@ -4,8 +4,158 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
-Unreleased
-==========
+0.1.0 (2026-12-02)
+==================
+
+The first release.  Quilzo is a self-hosted platform where AI agents do
+real work, people decide, and every action can be proved: one Go binary,
+no dependencies beyond the standard library, Apache-2.0.  Every change
+listed below is in it; the newest are first.
+
+** A security record, built on the platform (preview)
+
+*** The register: an organisation's security records, kept one way.
+    Typed records (assets, people as pseudonyms, sources, observations,
+    controls, requirements, tests and their runs, evidence, risks,
+    exceptions, decisions, vendors, AI systems, incidents, policies) live
+    on their own ref and are written only through one path that checks
+    each kind's rules, asks the policy gate and records every write.  A
+    model's output is a proposal that a person accepts or rejects; it
+    never becomes a figure.  `quilzo register kinds|list|show|history|
+    export|inventory|proposals` reads it, as do the Register screens, MCP
+    and the content API.
+*** People are pseudonyms: who a pseudonym is lives in an erasable side
+    store outside the signed record, so a person can be erased and the
+    record still verifies; addresses are refused in plain fields; a data
+    inventory is generated for the record of processing.  Nothing more is
+    kept about a person once they are erased, and nothing written about
+    them in the moment of their erasure outlives it.
+*** Approvals in the record: a declared separation policy, which itself
+    waits for a second administrator; no approving what you raised; no
+    agent approving; "approved alone" shown with a review owed, for a
+    team of one and for the other of a team of two on a decision that
+    takes two; each approval bound by a fresh passkey to the hash of
+    exactly what was shown; phishing-resistant sign-in for approvers;
+    batch approval over a Merkle root with forced samples.  A review
+    whose evidence does not hold is refused.  Losing the second person
+    who could decide something starts a day in which the one left does
+    not decide it alone.
+*** Evidence comes in sealed, graded and read as hostile: `quilzo ingest`
+    reads CSV (however a spreadsheet saved it), XLSX (hidden sheets,
+    rows, columns and invisible cells marked), OCSF, CycloneDX, SPDX,
+    SARIF, CSAF and VEX, DSSE against pinned keys, osquery and Fleet
+    results, and any GRC tool's export through a saved column map.  Every
+    file is sealed by hash in the register's side store before it is
+    parsed, kept for the register's retention and erased by its upkeep,
+    every fact carries its grade and where it was read, and the Import
+    screen writes exactly what it showed.
+*** The programme: requirements from starters in Quilzo's own words
+    (ISO/IEC 27001:2022, NIS2 Article 21, SOC 2, DORA, NIST CSF 2.0,
+    ISO/IEC 42001), mapped by ID; a statement of applicability per scope;
+    control tests as typed queries a person approves once and code runs;
+    populations counted against a second source, with the disagreement
+    shown as its own number.
+*** Sources that collect on their own: read-only connectors for
+    Microsoft Entra ID, GitHub, Google Workspace and Okta (verified
+    against recorded responses), credentials sealed in a vault, a
+    credential granted more than its recipe needs refused, and a stale
+    source named and its owner told.  A GitHub Actions or GitLab job
+    pushes evidence with its own identity and no stored secret, through a
+    proxy that ends TLS too.
+*** A security install: `quilzo init --profile security` switches off at
+    runtime the features with no security use (payments, social posting,
+    the desktop portal, browser hands and the like), records them in a
+    signed feature manifest that counts as NIST CM-7 evidence, and lets
+    an administrator switch any back on with a recorded reason.  Nothing
+    is removed.
+*** A public instance: public pages are served by a separate instance
+    with no admin, no register and no secrets, which imports only
+    transfers signed by one pinned key, read once into its own copy.  Its
+    attestation page shows reports held, periods and auditors, is drafted
+    and published by people, two of them, shows a report as lapsed a year
+    after its period, and refuses "compliant" and "certified", however
+    spelled, without an attestation behind them.
+*** Posture opens on counts and coverage, not a score: `posture scan` and
+    the Security screen show findings by severity and "n of N rules
+    checked"; the 0-100 score stays in --json for scripts.  Framework
+    citations follow the lists as published now (OWASP LLM Top 10 2026,
+    the OWASP agentic Top 10, NIS2 Article 21(2)(a)-(j)).  A control's
+    evidence reaches a SIEM as an OCSF Compliance Finding, and in CEF as
+    the control's result in the compliance category, never as a denial.
+
+** The agent interface
+
+*** Standard input answers as HTTP does: a message over its limit is
+    refused and passed over rather than ending the server; a request with
+    no version, or a null or object id, is refused; a revision named in a
+    request is held to the list this server speaks.
+*** A cancelled call stops: over HTTP when its connection closes, and on
+    standard input on notifications/cancelled, with nothing answered for
+    it.
+*** A client of MCP 2025-03-26 may send a batch, as that revision asks.
+*** One answer for one mistake: a missing argument is invalid params on
+    every operation, an unknown tool too, and what the store is (no
+    draft, nothing published) a refusal; `export_site` answers in parts.
+*** quilzo_find leads everyday requests to their operation: a word counts
+    by how rare it is among the operations, and matches its other forms.
+*** A token an app asks for one gateway works at that gateway only.
+*** An agent's words in a list of proposals are quoted as the agent's.
+
+** Security
+
+*** A copied passkey or session is caught: a passkey whose counter stays
+    at zero is checked for a copy like any other; a sign-in session
+    pasted into the token form is no longer re-bound to the copier's
+    device; another site cannot sign a person out with a link; the idle
+    timeout holds across a restart of the admin.
+*** What strangers send is read as data: the PDF upload check reads the
+    document's structure; a visitor's question and a follower's address
+    reach the terminal as text; the prompt-injection screen folds
+    look-alike and fullwidth letters; an unquoted attribute value is
+    escaped for the attribute; a CSV with CR line endings is checked line
+    by line.
+*** Single sign-on and OAuth refuse, record and revoke as they say: a
+    refused OIDC sign-in is recorded; a sign-in by address and a SCIM
+    filter are read whatever the case; the admin and /mcp judge a
+    request's origin by the admin's own address; revoking an app's token
+    disconnects the app, and a token refresh no longer resets the /mcp
+    rate limit.
+*** The shield trusts no more than it should and hears every attack: it
+    reads a network as the network it names, trusts nothing wider than a
+    /8 of IPv4 or its IPv6 equal, keeps a playbook's hourly limit for
+    sources it can block, sees failed passkey sign-ins, records a decoy
+    token, and says how long and how many in words.
+*** Pinning approves only the tool named: `integrations pin NAME TOOL`
+    pins that tool alone; a remote server's tool names and results reach
+    the terminal as text; every page of tools/list is read; remote
+    arguments are checked with the JSON Schema rules as written.
+*** A limited token is limited everywhere, and a damaged store says so: a
+    token limited to types or languages stays within them on every
+    surface; an unreadable page object is reported as unreadable; a
+    backup checks the history it holds and refuses a directory inside the
+    store; offline mode holds when config.json does not load.
+*** No error a reader sees names where the store keeps its files.
+
+** The content API
+
+*** It honours publish windows and write preconditions: a page is not
+    served before its window opens; record ETags are content hashes;
+    DELETE honours If-Match; If-Match and If-None-Match follow RFC 9110;
+    a creation answers 201.
+*** It answers as its own document says: a 304 is not counted against
+    the rate limit; every 405 carries Allow; HEAD works wherever GET
+    does; every answer under /api/ is JSON; each server's openapi.json
+    describes what that server serves.
+
+** The command line
+
+*** It keeps its contract everywhere: a wrong command line exits 2, a
+    refusal 3, not found 4, a missing dependency 5; under --json a write
+    answers one document.
+*** `quilzo evidence expire` is gone: raw evidence is kept and erased by
+    the register's retention, which its upkeep enforces; `quilzo register
+    expire` runs it now.
+
 
 ** Rooms, calls and the AI note-taker are no longer in Quilzo
 
