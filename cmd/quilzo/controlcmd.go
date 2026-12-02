@@ -504,6 +504,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary:  "why a run of a control test came out as it did, in lines code writes from the assertion, the query and the failing members",
 		Args:     map[string]string{"run": "the run's identifier: 32 hexadecimal characters"},
 		Keywords: []string{"programme", "control test", "failure", "explanation", "run"},
+		Required: []string{"run"},
 	}, func(a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err
@@ -548,6 +549,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 			"every": "optional, seconds between runs, at least 3600", "query": "the typed query: of, member and terms"},
 		Types:    map[string]string{"every": "number", "query": "object"},
 		Keywords: []string{"programme", "control test", "draft", "query", "propose"},
+		Required: []string{"control", "name", "population", "assertion", "query"},
 	}, func(a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActEditDraft, register.Area); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}

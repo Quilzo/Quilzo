@@ -278,9 +278,10 @@ func TestUnknownOperationsAndToolsAreRefusedClearly(t *testing.T) {
 		t.Error("an unknown operation should point at how to discover the real ones")
 	}
 
+	// Invalid params, as MCP says: the method, tools/call, exists.
 	r = call(t, s, "tools/call", callParams{Name: "quilzo_delete_everything"})
-	if r.Error == nil || r.Error.Code != CodeMethodNotFound {
-		t.Error("an unknown tool should be a method-not-found")
+	if r.Error == nil || r.Error.Code != CodeInvalidParams {
+		t.Error("an unknown tool should be invalid params")
 	}
 }
 

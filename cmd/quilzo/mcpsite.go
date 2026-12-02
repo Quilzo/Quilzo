@@ -69,6 +69,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"scheme":      "optional: both (the default), dark or light; dark draws the site dark for every reader",
 		},
 		Keywords: []string{"website", "site", "build", "create", "new site", "landing", "homepage", "make"},
+		Required: []string{"description"},
 	}, func(a map[string]any) (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)
 		defer cancel()
@@ -99,6 +100,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		},
 		Types:    map[string]string{"pages": "number"},
 		Keywords: []string{"import", "migrate", "move", "bring", "wix", "squarespace", "wordpress", "website"},
+		Required: []string{"address"},
 	}, func(a map[string]any) (any, error) {
 		pages := mcpSiteImportPages
 		if n, ok := a["pages"].(float64); ok && n >= 1 && n < float64(pages) {
@@ -154,6 +156,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"package": "the package, as a JSON object"},
 		Types:    map[string]string{"package": "any"},
 		Keywords: []string{"feature", "package", "propose", "form", "booking", "directory", "install"},
+		Required: []string{"package"},
 	}, func(a map[string]any) (any, error) {
 		raw, ok := a["package"]
 		if !ok {
@@ -345,6 +348,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Args: map[string]string{"page": "the published page's name", "subject": "optional: the subject; the page's " +
 			"title by default", "note": "optional: a line for the person deciding, such as why now"},
 		Keywords: []string{"newsletter", "issue", "propose", "send", "email", "campaign"},
+		Required: []string{"page"},
 	}, func(a map[string]any) (any, error) {
 		page, _ := a["page"].(string)
 		subject, _ := a["subject"].(string)
@@ -392,6 +396,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"values": "object of blank (as site_blanks names it) to value"},
 		Types:    map[string]string{"values": "object"},
 		Keywords: []string{"fill", "blanks", "address", "hours", "price", "site"},
+		Required: []string{"values"},
 	}, func(a map[string]any) (any, error) {
 		raw, _ := a["values"].(map[string]any)
 		values := map[string]string{}

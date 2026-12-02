@@ -63,6 +63,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -136,8 +137,15 @@ type Operation struct {
 	// argument Args names is a string. An operation that names its
 	// arguments takes those and no others, of those types, and anything
 	// else is invalid params before its handler runs (checkArguments).
-	Types  map[string]string
-	Writes bool
+	Types map[string]string
+	// Required are the arguments in Args a call must give. One left out
+	// is invalid params before the handler runs, said one way for every
+	// operation: a missing query was an internal error from find, a
+	// refusal from search_pages and invalid params from read_page, so an
+	// agent could not tell its own mistake from the server breaking or a
+	// decision it should not retry.
+	Required []string
+	Writes   bool
 	// Publishes marks a write that reaches readers. It is called through
 	// quilzo_publish and no other tool, so the tool a host lets an agent
 	// draft with is not the one that makes the draft live.
@@ -185,6 +193,16 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return r.Reason }
+
+// State is an error that says what state the store is in, such as nothing
+// published or no draft yet, rather than that anything failed. It is
+// answered as a refusal a retry does not change until somebody acts, as the
+// checks answered it: list_pages and site_report answered the same state as
+// an internal error, which an agent reads as the server breaking.
+type State interface {
+	error
+	State()
+}
 
 // ArgumentError is an argument that is not one its operation can take, as
 // its handler found it: invalid params, as an argument of the wrong type
@@ -529,8 +547,12 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 			tool = &t
 		}
 	}
+	// An unknown tool is invalid params, as MCP says and as the public
+	// site's /mcp answers: the method, tools/call, was found. It was
+	// method-not-found here and at the gateway, so one mistake had two
+	// codes across Quilzo's servers.
 	if tool == nil {
-		return nil, &Error{Code: CodeMethodNotFound,
+		return nil, &Error{Code: CodeInvalidParams,
 			Message: fmt.Sprintf("no tool %s; the tools are %s", quoteName(p.Name),
 				strings.Join(names, ", "))}
 	}
@@ -632,6 +654,11 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 			return nil, &Error{Code: CodeRefused, Message: ref.Reason,
 				Data: map[string]any{"refused": true, "retryable": ref.Retryable}}
 		}
+		var st State
+		if errors.As(err, &st) {
+			return nil, &Error{Code: CodeRefused, Message: err.Error(),
+				Data: map[string]any{"refused": true, "retryable": false}}
+		}
 		return nil, &Error{Code: CodeInternal, Message: err.Error()}
 	}
 	text, err := answerText(result)
@@ -665,7 +692,16 @@ func (op Operation) checkArguments(args map[string]any) error {
 			props[name] = map[string]any{"type": t}
 		}
 	}
-	return fits(map[string]any{"type": "object", "properties": props}, args)
+	// What is not one of its arguments first, then what is missing: an
+	// argument under another name, {"name": …} for read_page's page, is
+	// told by the name it was sent under, which says why the one it needs
+	// is missing.
+	schema := map[string]any{"type": "object", "properties": props}
+	if err := fits(schema, args); err != nil || len(op.Required) == 0 {
+		return err
+	}
+	schema["required"] = op.Required
+	return fits(schema, args)
 }
 
 // fits checks arguments against a schema, by internal/jsonschema's rules:
@@ -738,7 +774,7 @@ func (s *Server) callDirect(p callParams) (any, *Error) {
 		}
 	}
 	if tool == nil {
-		return nil, &Error{Code: CodeMethodNotFound, Message: fmt.Sprintf("no tool %s here", quoteName(p.Name))}
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf("no tool %s here", quoteName(p.Name))}
 	}
 	if s.Direct.Call == nil {
 		return nil, &Error{Code: CodeInternal, Message: fmt.Sprintf(
@@ -872,11 +908,17 @@ func (s *Server) describe(ops []Operation) string {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				switch t := op.Types[k]; t {
-				case "", "any":
+				var notes []string
+				if t := op.Types[k]; t != "" && t != "any" {
+					notes = append(notes, t)
+				}
+				if slices.Contains(op.Required, k) {
+					notes = append(notes, "required")
+				}
+				if len(notes) == 0 {
 					fmt.Fprintf(&b, "    %s: %s\n", k, op.Args[k])
-				default:
-					fmt.Fprintf(&b, "    %s (%s): %s\n", k, t, op.Args[k])
+				} else {
+					fmt.Fprintf(&b, "    %s (%s): %s\n", k, strings.Join(notes, ", "), op.Args[k])
 				}
 			}
 		}

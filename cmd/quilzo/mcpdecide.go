@@ -65,6 +65,7 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		// asking for "triage a support ticket" was sent to agent_activity.
 		Keywords: []string{"decide", "classify", "route", "score", "gate", "triage",
 			"ticket", "label", "judge", "categorise", "categorize"},
+		Required: []string{"name", "state"},
 	}, func(a map[string]any) (any, error) {
 		// A read. What it spends is bounded by the gateway's budget for
 		// "decider:NAME", which is where a cost limit belongs.

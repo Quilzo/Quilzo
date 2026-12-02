@@ -108,6 +108,7 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 			"question": "what a visitor would ask",
 		},
 		Keywords: []string{"chatbot", "ask", "test", "rag", "answer"},
+		Required: []string{"name", "question"},
 	}, func(a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
@@ -172,6 +173,7 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 			"refusal": "optional: what it says when it does not know",
 		},
 		Keywords: []string{"chatbot", "create", "assistant", "build", "rag"},
+		Required: []string{"name", "title"},
 	}, func(a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}

@@ -236,6 +236,21 @@ func CommitOnto(s *store.Store, pages map[string]any, message, author,
 	return cid, err
 }
 
+// UnsetError is a ref that has never been set: nothing published, or no
+// draft yet. It is a state of the store, which a person changes by
+// publishing or writing a page, and not a fault in it; State says so to a
+// surface that tells the two apart. The agent interface answered it as an
+// internal error from some operations and a refusal from others.
+type UnsetError struct {
+	Ref string
+	Msg string
+}
+
+func (e *UnsetError) Error() string { return e.Msg }
+
+// State marks the error as the store's state rather than its failure.
+func (*UnsetError) State() {}
+
 // PagesAt reads every page at a ref or commit.
 //
 // Decoded once per commit and copied for each caller, who may change what
@@ -250,11 +265,11 @@ func PagesAt(s *store.Store, refOrCommit string) (map[string]any, error) {
 		// hunting for a corrupt store.
 		switch refOrCommit {
 		case RefLive:
-			return nil, fmt.Errorf("nothing is published yet; " +
-				"`quilzo publish` moves live to the draft")
+			return nil, &UnsetError{Ref: RefLive, Msg: "nothing is published yet; " +
+				"`quilzo publish` moves live to the draft"}
 		case RefDraft:
-			return nil, fmt.Errorf("there is no draft yet; " +
-				"`quilzo add NAME=FILE.json` starts one")
+			return nil, &UnsetError{Ref: RefDraft, Msg: "there is no draft yet; " +
+				"`quilzo add NAME=FILE.json` starts one"}
 		}
 		cid = refOrCommit
 	}

@@ -311,32 +311,84 @@ func ReadMessage(w http.ResponseWriter, r *http.Request, limit int64) (Request, 
 			Error: &Error{Code: CodeInvalidRequest, Message: fmt.Sprintf("a request is at most %d bytes", tooBig.Limit)}})
 		return Request{}, false
 	}
+	req, bad := ParseMessage(body)
+	if bad != nil {
+		writeRPC(w, http.StatusBadRequest, *bad)
+		return Request{}, false
+	}
+	return req, true
+}
+
+// ParseMessage reads body as one JSON-RPC 2.0 message, or answers with the
+// error that says why it is not one: a batch; not JSON, or more than one
+// value; JSON that is not a JSON-RPC 2.0 request (not an object, a member of
+// the wrong type, no version or no method); an id that is neither a string
+// nor a number. An answer repeats the request's id only when it is one.
+//
+// Both transports read through it, so standard input refuses what HTTP
+// refuses, in the same words. Standard input read each line with
+// encoding/json alone: a request with no version, or with a null, an object
+// or a boolean for its id, was answered as if it were a good one, and a
+// batch was a parse error rather than the refusal HTTP gives.
+func ParseMessage(body []byte) (Request, *Response) {
+	bad := func(code int, id json.RawMessage, msg string) (Request, *Response) {
+		if !validID(id) {
+			id = nil
+		}
+		return Request{}, &Response{JSONRPC: "2.0", ID: id, Error: &Error{Code: code, Message: msg}}
+	}
 	body = bytes.TrimSpace(body)
 	if len(body) > 0 && body[0] == '[' {
 		// Batches were removed in 2025-06-18, and a batch is several
 		// requests sharing one set of headers that can match only one.
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeInvalidRequest, Message: "one JSON-RPC message per request; batches are not accepted"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, nil, "one JSON-RPC message per request; batches are not accepted")
 	}
-	var req Request
+	var raw json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(body))
-	if err := dec.Decode(&req); err != nil || dec.More() {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeParse, Message: "the body is not one JSON-RPC message"}})
-		return Request{}, false
+	if err := dec.Decode(&raw); err != nil || dec.More() {
+		return bad(CodeParse, nil, "the body is not one JSON-RPC message")
+	}
+	// JSON, read as a request: anything that does not fit one is an
+	// invalid request, not a parse error, which JSON-RPC keeps for what is
+	// not JSON at all.
+	var req Request
+	if err := json.Unmarshal(raw, &req); err != nil {
+		var id struct {
+			ID json.RawMessage `json:"id"`
+		}
+		_ = json.Unmarshal(raw, &id)
+		return bad(CodeInvalidRequest, id.ID, "not a JSON-RPC 2.0 request")
 	}
 	if req.JSONRPC != "2.0" || req.Method == "" {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0", ID: req.ID,
-			Error: &Error{Code: CodeInvalidRequest, Message: "not a JSON-RPC 2.0 request"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, req.ID, "not a JSON-RPC 2.0 request")
 	}
 	if len(req.ID) > 0 && !validID(req.ID) {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeInvalidRequest, Message: "a request id is a string or a number"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, nil, "a request id is a string or a number")
 	}
-	return req, true
+	return req, nil
+}
+
+// StdioRevision checks the revision a request on standard input names in
+// its _meta, as Negotiate checks one over HTTP, where there are no headers
+// to hold it to: a revision this server does not speak is refused with the
+// list it does, and one that is not a string is refused as such. A request
+// that names none is answered as the handshake left it.
+func StdioRevision(req Request) *Error {
+	v, ok := metaOf(req.Params)[metaVersion]
+	if !ok {
+		return nil
+	}
+	asked, isString := v.(string)
+	if !isString {
+		return &Error{Code: CodeInvalidRequest, Message: "the protocol version in _meta is not a string"}
+	}
+	for _, have := range Supported() {
+		if asked == have {
+			return nil
+		}
+	}
+	return &Error{Code: CodeUnsupportedVersion, Message: "Unsupported protocol version",
+		Data: map[string]any{"supported": Supported(), "requested": asked}}
 }
 
 // Negotiate decides which revision a request speaks, and checks a modern

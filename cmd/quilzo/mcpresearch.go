@@ -60,6 +60,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"A problem in the check is something to fix before the report is final.",
 		Args:     map[string]string{"name": "the project"},
 		Keywords: []string{"research", "report", "claims", "citations", "provenance", "reproducibility"},
+		Required: []string{"name"},
 	}, func(a map[string]any) (any, error) {
 		p, fs, err := researchCheck(root, str(a, "name"), caller)
 		if err != nil {
@@ -99,6 +100,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"was written by a model.",
 		Args:     map[string]string{"name": "the project"},
 		Keywords: []string{"research", "hypotheses", "ideas", "tournament", "ranking"},
+		Required: []string{"name"},
 	}, func(a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return refuse(err)
@@ -138,6 +140,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args:     map[string]string{"query": "the words", "limit": "optional, at most 25"},
 		Types:    map[string]string{"limit": "number"},
 		Keywords: []string{"literature", "papers", "search", "openalex", "pubmed", "arxiv", "citations"},
+		Required: []string{"query"},
 	}, func(a map[string]any) (any, error) {
 		n := 10
 		if f, ok := a["limit"].(float64); ok {
@@ -159,6 +162,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"index has is refused, so a citation cannot be invented. The report cites it as [@key].",
 		Args:     map[string]string{"name": "the project", "id": "the work's identifier", "key": "optional citation key"},
 		Keywords: []string{"cite", "citation", "reference", "doi", "literature"},
+		Required: []string{"name", "id"},
 	}, func(a map[string]any) (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -179,6 +183,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"inputs": "optional comma-separated paths of the files it reads",
 			"idea":   "optional: the idea this computation tests, by id (research_ideas lists them)"},
 		Keywords: []string{"compute", "analysis", "python", "statistics", "reproducible", "run"},
+		Required: []string{"name", "script"},
 	}, func(a map[string]any) (any, error) {
 		var inputs []string
 		for _, in := range strings.Split(str(a, "inputs"), ",") {
@@ -203,6 +208,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 		Args: map[string]string{"name": "the project", "run": "the computation",
 			"values": "optional comma-separated value names; every one it wrote when empty"},
 		Keywords: []string{"claim", "result", "number", "finding"},
+		Required: []string{"name", "run"},
 	}, func(a map[string]any) (any, error) {
 		var values []string
 		for _, v := range strings.Split(str(a, "values"), ",") {
@@ -225,6 +231,7 @@ func registerResearchOps(srv *mcp.Server, root string, caller *Caller) {
 			"supported by its abstract or a quoted passage.",
 		Args:     map[string]string{"name": "the project", "report": "the whole report"},
 		Keywords: []string{"report", "write", "draft", "paper", "manuscript"},
+		Required: []string{"name", "report"},
 	}, func(a map[string]any) (any, error) {
 		report, _ := a["report"].(string)
 		fs, err := researchWrite(root, str(a, "name"), report, caller)

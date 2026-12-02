@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -35,8 +34,8 @@ func buildSiteReport(root, tplDir string, now time.Time) (sitereport.Report, err
 	}
 	live := s.GetRef(site.RefLive)
 	if live == "" {
-		return sitereport.Report{}, errors.New("nothing is published, so there is no site to report on; " +
-			"`quilzo publish` puts the draft live")
+		return sitereport.Report{}, &site.UnsetError{Ref: site.RefLive, Msg: "nothing is published, so there is no site to report on; " +
+			"`quilzo publish` puts the draft live"}
 	}
 	in := sitereport.Input{Site: siteName(root), Organisation: organisationOf(root),
 		Version: version, At: now, Live: live}

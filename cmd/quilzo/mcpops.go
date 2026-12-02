@@ -81,12 +81,13 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"limit": "optional, default 20",
 		},
 		Types:    map[string]string{"limit": "number"},
+		Required: []string{"query"},
 		Area:     "/",
 		Keywords: []string{"find", "search", "where", "lookup", "locate"},
 	}, func(a map[string]any) (any, error) {
 		query, _ := a["query"].(string)
 		if strings.TrimSpace(query) == "" {
-			return nil, fmt.Errorf("find needs a query")
+			return nil, &mcp.ArgumentError{Reason: "find needs arguments.query, the words to look for"}
 		}
 		limit := 20
 		if n, ok := a["limit"].(float64); ok && n > 0 {
@@ -323,6 +324,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		},
 		Types:    map[string]string{"where": "object", "limit": "number"},
 		Keywords: []string{"records", "query", "search", "rows", "find", "data"},
+		Required: []string{"collection"},
 	}, func(a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)
 		if err := authorise(root, caller, auth.ActView, auth.DataResource(name)); err != nil {
@@ -363,6 +365,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Types:  map[string]string{"fields": "object"},
 		Writes: true, NeedsRole: "author", Area: auth.AreaData,
 		Keywords: []string{"record", "write", "create", "update", "data", "row"},
+		Required: []string{"collection", "fields"},
 	}, func(a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)
 		if err := authorise(root, caller, auth.ActEditDraft, auth.DataResource(name)); err != nil {
@@ -928,7 +931,9 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"ref":       "which ref or commit to export; live by default, draft for the draft",
 			"licence":   "the SPDX URI an ro-crate deposit is under, which it requires",
 			"publisher": "who is depositing an ro-crate",
+			"from":      "optional: the file to start at, as the last answer names it; the first by default",
 		},
+		Types:    map[string]string{"from": "number"},
 		Keywords: []string{"export", "backup", "migrate", "portable", "leave"},
 	}, func(a map[string]any) (any, error) {
 		opts := exportOptions{Format: export.Markdown, Ref: site.RefLive}
@@ -947,16 +952,53 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
+		from := 0
+		if n, ok := a["from"].(float64); ok {
+			if n < 0 || n != float64(int(n)) || int(n) > len(ex.Files) {
+				return nil, &mcp.ArgumentError{Reason: fmt.Sprintf(
+					"export_site: from is a file's place, 0 to %d", len(ex.Files))}
+			}
+			from = int(n)
+		}
 		recordExport(root, caller, opts, ex, "mcp")
-		var b strings.Builder
-		for _, note := range ex.Notes {
+		return exportPart(ex.Notes, ex.Files, from, exportPartBytes), nil
+	})
+}
+
+// exportPartBytes bounds one answer of export_site. It answered with the
+// whole site in one tool result, 8.8 MB for six large pages, which no
+// client's context holds and which a reader's token could ask for in a
+// loop. An answer now carries files until the next would pass this, and
+// says where the next answer starts; a file larger than the bound is sent
+// alone, bounded as a page is by what the store takes.
+const exportPartBytes = 256 << 10
+
+// exportPart is the files of an export from the file at from, as many as
+// fit in limit bytes, with the notes on the first part, and a closing line
+// that says how many of how many files it carried and the from that asks
+// for the rest.
+func exportPart(notes []string, files []export.File, from, limit int) string {
+	var b strings.Builder
+	if from == 0 {
+		for _, note := range notes {
 			fmt.Fprintf(&b, "note: %s\n\n", note)
 		}
-		for _, file := range ex.Files {
-			fmt.Fprintf(&b, "===== %s =====\n%s\n\n", file.Path, file.Body)
+	}
+	next := from
+	for next < len(files) {
+		f := files[next]
+		piece := fmt.Sprintf("===== %s =====\n%s\n\n", f.Path, f.Body)
+		if next > from && b.Len()+len(piece) > limit {
+			break
 		}
-		return strings.TrimSpace(b.String()), nil
-	})
+		b.WriteString(piece)
+		next++
+	}
+	if next < len(files) {
+		fmt.Fprintf(&b, "files %d to %d of %d; the rest from %d (arguments.from)",
+			from+1, next, len(files), next)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // templatesAsked is the templates directory an operation reads: the one this

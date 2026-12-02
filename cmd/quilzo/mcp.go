@@ -5,10 +5,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strconv"
@@ -91,39 +93,89 @@ func cmdMCP(root string, args []string) error {
 	// stdio. A hosted deployment fronts this with streamable HTTP, and the
 	// framing is the only difference — the routing and the gates are identical,
 	// which is why they live in buildMCP rather than in a transport.
-	in := bufio.NewScanner(os.Stdin)
-	in.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	in := bufio.NewReaderSize(os.Stdin, 64*1024)
 	out := json.NewEncoder(os.Stdout)
 
-	for in.Scan() {
-		line := strings.TrimSpace(in.Text())
-		if line == "" {
-			continue
-		}
-		var req mcp.Request
-		if err := json.Unmarshal([]byte(line), &req); err != nil {
-			_ = out.Encode(mcp.Response{JSONRPC: "2.0",
-				Error: &mcp.Error{Code: mcp.CodeParse, Message: err.Error()}})
-			continue
-		}
-		resp := srv.Handle(req)
-		// Every call recorded, reads and refusals included, as over HTTP
-		// (wireInterface's Called): on standard input only a write left a
-		// record, so what a local agent read, and a publish it was refused,
-		// were invisible to the shield and to whoever reads the log.
-		if req.Method == "tools/call" {
-			tool, op := mcp.CallNames(req.Params)
-			record(root, stdioCallRecord(caller, tool, op, resp.Error))
-		}
-		// A notification has no id and expects no reply.
-		if len(req.ID) == 0 {
-			continue
-		}
-		if err := out.Encode(resp); err != nil {
+	for {
+		line, tooLong, err := readMessageLine(in, stdioMaxMessage)
+		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
+		if tooLong {
+			// Answered and passed over, as HTTP answers a body past its
+			// limit. The scanner this replaced stopped at the first
+			// message over eight megabytes: the server exited 1, answered
+			// nothing, and every request after it on the stream was lost.
+			if encErr := out.Encode(mcp.Response{JSONRPC: "2.0", Error: &mcp.Error{Code: mcp.CodeInvalidRequest,
+				Message: fmt.Sprintf("a message is at most %d bytes", stdioMaxMessage)}}); encErr != nil {
+				return encErr
+			}
+		} else if len(bytes.TrimSpace(line)) > 0 {
+			if encErr := stdioAnswer(root, srv, caller, out, line); encErr != nil {
+				return encErr
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
 	}
-	return in.Err()
+}
+
+// stdioMaxMessage bounds one message on standard input, as MaxBody bounds
+// one over HTTP: twice as much, since a local client writing a page is
+// not a stranger.
+const stdioMaxMessage = 2 * mcp.MaxBody
+
+// readMessageLine reads one line of at most limit bytes, without its end.
+// A longer line is read to its end and dropped, and tooLong says so, so the
+// message after it is read as the next one.
+func readMessageLine(r *bufio.Reader, limit int) (line []byte, tooLong bool, err error) {
+	for {
+		chunk, rerr := r.ReadSlice('\n')
+		if !tooLong {
+			if len(line)+len(chunk) > limit+2 { // the end of a line is not the message
+				tooLong, line = true, nil
+			} else {
+				line = append(line, chunk...)
+			}
+		}
+		if errors.Is(rerr, bufio.ErrBufferFull) {
+			continue
+		}
+		if tooLong {
+			return nil, true, rerr
+		}
+		return bytes.TrimRight(line, "\r\n"), false, rerr
+	}
+}
+
+// stdioAnswer answers one message read on standard input: refused by the
+// rules HTTP holds a message to (mcp.ParseMessage) and by the revision it
+// names, or handled, recorded and answered.
+func stdioAnswer(root string, srv *mcp.Server, caller *Caller, out *json.Encoder, line []byte) error {
+	req, bad := mcp.ParseMessage(line)
+	if bad != nil {
+		return out.Encode(bad)
+	}
+	var resp *mcp.Response
+	if e := mcp.StdioRevision(req); e != nil {
+		resp = &mcp.Response{JSONRPC: "2.0", ID: req.ID, Error: e}
+	} else {
+		resp = srv.Handle(req)
+	}
+	// Every call recorded, reads and refusals included, as over HTTP
+	// (wireInterface's Called): on standard input only a write left a
+	// record, so what a local agent read, and a publish it was refused,
+	// were invisible to the shield and to whoever reads the log.
+	if req.Method == "tools/call" {
+		tool, op := mcp.CallNames(req.Params)
+		record(root, stdioCallRecord(caller, tool, op, resp.Error))
+	}
+	// A notification has no id and expects no reply.
+	if len(req.ID) == 0 {
+		return nil
+	}
+	return out.Encode(resp)
 }
 
 // quoteInput is something a caller sent, as a refusal quotes it: enough to
@@ -235,6 +287,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	srv.Register(mcp.Operation{
 		Name: "read_page", NeedsRole: "reader", Summary: "read one page's fields",
 		Args:     map[string]string{"page": "the page name"},
+		Required: []string{"page"},
 		Area:     "/",
 		Keywords: []string{"read", "get", "page", "content", "fields"},
 	}, func(a map[string]any) (any, error) {
@@ -290,12 +343,13 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			"limit": "optional, default and maximum 20",
 		},
 		Types:    map[string]string{"limit": "number"},
+		Required: []string{"query"},
 		Area:     "/",
 		Keywords: []string{"search", "content", "pages", "words", "which page"},
 	}, func(a map[string]any) (any, error) {
 		query, _ := a["query"].(string)
 		if strings.TrimSpace(query) == "" {
-			return nil, &mcp.Refusal{Reason: "search_pages needs a query"}
+			return nil, &mcp.ArgumentError{Reason: "search_pages needs arguments.query, the words to look for"}
 		}
 		pages, err := site.PagesAt(s, site.RefDraft)
 		if err != nil {
@@ -337,12 +391,13 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			"limit": "optional, default and maximum 20",
 		},
 		Types:    map[string]string{"limit": "number"},
+		Required: []string{"page"},
 		Area:     "/",
 		Keywords: []string{"similar", "related", "like", "nearest", "duplicate"},
 	}, func(a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		if strings.TrimSpace(name) == "" {
-			return nil, &mcp.Refusal{Reason: "similar_pages needs a page"}
+			return nil, &mcp.ArgumentError{Reason: "similar_pages needs arguments.page, the page to compare with"}
 		}
 		if err := authorise(root, caller, auth.ActView, pageResource(name)); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
@@ -379,7 +434,15 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Area:     "/",
 		Keywords: []string{"diff", "changes", "pending", "review"},
 	}, func(map[string]any) (any, error) {
-		changes, err := site.Diff(s, s.GetRef(site.RefLive), s.GetRef(site.RefDraft))
+		// No draft is the store's state, not a fault: it read the empty
+		// ref as an object and answered "not an object id" as an internal
+		// error.
+		draft := s.GetRef(site.RefDraft)
+		if draft == "" {
+			return nil, &site.UnsetError{Ref: site.RefDraft, Msg: "there is no draft yet, so nothing differs; " +
+				"`quilzo add NAME=FILE.json` starts one"}
+		}
+		changes, err := site.Diff(s, s.GetRef(site.RefLive), draft)
 		if err != nil {
 			return nil, err
 		}
@@ -429,6 +492,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Types:  map[string]string{"fields": "object"},
 		Writes: true, NeedsRole: "author", Area: "/",
 		Keywords: []string{"write", "edit", "create", "update", "page", "change"},
+		Required: []string{"page", "fields"},
 	}, func(a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		if strings.TrimSpace(name) == "" {
