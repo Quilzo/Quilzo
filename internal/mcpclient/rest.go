@@ -7,9 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"math/rand/v2"
-	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -260,7 +258,7 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 		// Longer than a run waits in place, and it is neither slept on nor
 		// cut short: tried again before the time asked, it is turned away
 		// again, so the call fails saying when (below).
-		if asked, ok := askedWait(retryAfter, c.now()); ok && asked > MaxWait {
+		if asked, ok := fetch.RetryAfter(retryAfter, c.now()); ok && asked > MaxWait {
 			break
 		}
 		wait := c.Wait
@@ -286,7 +284,7 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 		// A far side that said when it will take the call again is said so,
 		// with the time, for a person or a later step to come back then.
 		now := c.now()
-		if asked, ok := askedWait(retryAfter, now); ok && transient(res, nil) {
+		if asked, ok := fetch.RetryAfter(retryAfter, now); ok && transient(res, nil) {
 			return "", fmt.Errorf("%s %s answered %d and asks to be tried again after %s: %s", in.Name, o.Name,
 				res.Status, now.Add(asked).UTC().Format(time.RFC3339), clamp(text, 300))
 		}
@@ -380,23 +378,6 @@ func rateLimited(res *fetch.Result) bool {
 // far side that asks for longer is not tried again in this call.
 const MaxWait = 10 * time.Second
 
-// askedWait is how long the far side asked to be left, from a Retry-After
-// header in either of its forms (RFC 9110 10.2.3): a number of seconds,
-// or a date, which a date gone by makes nothing.
-func askedWait(header string, now time.Time) (time.Duration, bool) {
-	header = strings.TrimSpace(header)
-	if header == "" {
-		return 0, false
-	}
-	if s, err := strconv.ParseInt(header, 10, 64); err == nil && s >= 0 {
-		return time.Duration(min(s, int64(math.MaxInt64/time.Second))) * time.Second, true
-	}
-	if at, err := http.ParseTime(header); err == nil {
-		return max(at.Sub(now), 0), true
-	}
-	return 0, false
-}
-
 // RetryAfter is how long to wait before another attempt: what the far side
 // asked, up to MaxWait, or else a time drawn at random up to a ceiling of
 // one second that doubles each attempt (full jitter). A fixed wait sent
@@ -407,7 +388,7 @@ func RetryAfter(attempt int, header string) time.Duration {
 }
 
 func retryWait(attempt int, header string, now time.Time) time.Duration {
-	if asked, ok := askedWait(header, now); ok {
+	if asked, ok := fetch.RetryAfter(header, now); ok {
 		return min(asked, MaxWait)
 	}
 	ceiling := min(time.Second<<min(max(attempt-1, 0), 4), MaxWait)

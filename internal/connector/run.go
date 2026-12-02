@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/fetch"
 )
 
 // Pulling pages, and the four places a pull goes wrong quietly.
@@ -371,7 +373,7 @@ func limited(h http.Header) bool {
 // backoffAt is backoff at a moment the session's clock gives, which a
 // reset written as a time is measured from.
 func backoffAt(res *http.Response, attempt int, now time.Time) time.Duration {
-	if d, ok := retryAfter(res.Header.Get("Retry-After")); ok {
+	if d, ok := fetch.RetryAfter(res.Header.Get("Retry-After"), now); ok {
 		return cap(d)
 	}
 	if d, ok := rateLimitReset(res.Header.Get("RateLimit")); ok {
@@ -407,21 +409,6 @@ func cap(d time.Duration) time.Duration {
 	default:
 		return d
 	}
-}
-
-// retryAfter parses RFC 9110 section 10.2.3: seconds, or an HTTP date.
-func retryAfter(v string) (time.Duration, bool) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return 0, false
-	}
-	if secs, err := strconv.Atoi(v); err == nil {
-		return time.Duration(secs) * time.Second, true
-	}
-	if when, err := http.ParseTime(v); err == nil {
-		return time.Until(when), true
-	}
-	return 0, false
 }
 
 // rateLimitReset reads the draft RateLimit field, in both spellings it has
