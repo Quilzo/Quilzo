@@ -324,7 +324,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"limit":      "optional, at most 1000, default 50",
 		},
 		Types:    map[string]string{"where": "object", "limit": "number"},
-		Keywords: []string{"records", "query", "search", "rows", "find", "data"},
+		Keywords: []string{"records", "query", "search", "rows", "find", "data", "products", "items", "entries", "catalogue", "shop", "list"},
 		Required: []string{"collection"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)
@@ -365,7 +365,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		},
 		Types:  map[string]string{"fields": "object"},
 		Writes: true, NeedsRole: "author", Area: auth.AreaData,
-		Keywords: []string{"record", "write", "create", "update", "data", "row"},
+		Keywords: []string{"record", "write", "create", "update", "data", "row", "add", "new", "product", "item", "entry", "catalogue"},
 		Required: []string{"collection", "fields"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)

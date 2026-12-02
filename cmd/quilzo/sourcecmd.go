@@ -541,7 +541,7 @@ func sourceOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
 		Name: "source_stale", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the stale sources, each named in a line code writes with when it last reported",
-		Keywords: []string{"sources", "stale", "freshness", "silent failure"},
+		Keywords: []string{"sources", "stale", "freshness", "silent failure", "stopped", "reporting", "silent", "late", "missing", "data"},
 	}, list(true))
 	srv.Register(mcp.Operation{
 		Name: "source_show", NeedsRole: "reader", Area: register.Area,

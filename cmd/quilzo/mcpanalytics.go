@@ -23,7 +23,7 @@ func registerAnalyticsOps(srv *mcp.Server, root string, caller *Caller) {
 			"apart from views.",
 		Args:     map[string]string{"days": "optional, 1 to 90, default 30"},
 		Types:    map[string]string{"days": "number"},
-		Keywords: []string{"analytics", "traffic", "views", "visitors", "conversions"},
+		Keywords: []string{"analytics", "traffic", "views", "visitors", "conversions", "visits", "week", "many", "came"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}

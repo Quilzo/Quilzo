@@ -63,8 +63,7 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		Types: map[string]string{"state": "any"},
 		// The words somebody uses for a judgement they want made: an agent
 		// asking for "triage a support ticket" was sent to agent_activity.
-		Keywords: []string{"decide", "classify", "route", "score", "gate", "triage",
-			"ticket", "label", "judge", "categorise", "categorize"},
+		Keywords: []string{"decide", "classify", "route", "score", "gate", "triage", "ticket", "label", "judge", "categorise", "categorize", "comment", "alert", "request", "lead"},
 		Required: []string{"name", "state"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		// A read. What it spends is bounded by the gateway's budget for

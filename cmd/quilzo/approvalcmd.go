@@ -625,7 +625,7 @@ func registerApprovalOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "Each waiting decision with the rule of the separation policy that decides it, how many approvals " +
 			"it needs of how many people eligible, and the hash of what an approver is shown; each held decision " +
 			"with whether it was approved alone, its review, and whether it has lapsed. Read-only.",
-		Keywords: []string{"approvals", "approve", "decisions", "risk acceptance", "exceptions", "separation of duties"},
+		Keywords: []string{"approvals", "approve", "decisions", "risk acceptance", "exceptions", "separation of duties", "waiting", "pending", "someone", "queue"},
 	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err

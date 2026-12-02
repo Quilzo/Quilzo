@@ -473,7 +473,7 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
 		Name: "control_list", NeedsRole: "reader", Area: register.Area,
 		Summary:  "the controls of the security programme, each with how it stood at its newest run",
-		Keywords: []string{"programme", "controls", "status", "evidence", "tests"},
+		Keywords: []string{"programme", "controls", "status", "evidence", "tests", "failing", "passing", "which"},
 	}, func(context.Context, map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err

@@ -63,6 +63,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -404,24 +405,51 @@ func opSchema(desc string) map[string]any {
 // matches the same word, or one that starts with it either way round, so
 // "deciders" finds decide and "pages" list_pages; the same word counts for
 // more.
+//
+// Weighted by how rare a word is among the operations (its inverse
+// document frequency): "site", "page", "list" and "show" are in dozens of
+// operations' names, and counted as much as the word that tells them apart
+// they decided the ranking, so "search the site for refunds" led to
+// export_site and "list the products" to approval_list. And a word
+// matches another form of itself ("changed", "changes"; "translating",
+// "translation"), which compared as written did not meet.
 func (s *Server) find(query string) []Operation {
 	words := findWords(query)
+	type doc struct {
+		op        Operation
+		name, hay []string
+	}
+	docs := make([]doc, 0, len(s.operations))
+	for _, op := range s.operations {
+		docs = append(docs, doc{op: op, name: findWords(strings.ReplaceAll(op.Name, "_", " ")),
+			hay: findWords(op.Name + " " + op.Summary + " " + strings.Join(op.Keywords, " "))})
+	}
+	// How rare each query word is: the share of operations it matches.
+	weight := make([]float64, len(words))
+	for i, w := range words {
+		df := 0
+		for _, d := range docs {
+			if findMatch(w, d.hay) > 0 {
+				df++
+			}
+		}
+		if df > 0 {
+			weight[i] = math.Log(float64(len(docs)+1) / float64(df))
+		}
+	}
 
 	type scored struct {
 		op    Operation
-		score int
+		score float64
 	}
 	var out []scored
-	for _, op := range s.operations {
-		score := 0
-		name := findWords(strings.ReplaceAll(op.Name, "_", " "))
-		hay := findWords(op.Name + " " + op.Summary + " " + strings.Join(op.Keywords, " "))
-		for _, w := range words {
-			score += 2 * findMatch(w, hay)
-			score += 3 * findMatch(w, name)
+	for _, d := range docs {
+		score := 0.0
+		for i, w := range words {
+			score += weight[i] * float64(2*findMatch(w, d.hay)+3*findMatch(w, d.name))
 		}
 		if score > 0 {
-			out = append(out, scored{op, score})
+			out = append(out, scored{d.op, score})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -882,15 +910,30 @@ var findLetterPair = regexp.MustCompile(`\b([a-z])/([a-z])\b`)
 // same word, 1 for one that starts with the other, four letters at least.
 func findMatch(w string, in []string) int {
 	best := 0
+	sw := findStem(w)
 	for _, h := range in {
+		sh := findStem(h)
 		switch {
-		case h == w:
+		case h == w || sh == sw:
 			return 2
-		case len(w) >= 4 && len(h) >= 4 && (strings.HasPrefix(h, w) || strings.HasPrefix(w, h)):
+		case len(sw) >= 4 && len(sh) >= 4 && (strings.HasPrefix(sh, sw) || strings.HasPrefix(sw, sh)):
 			best = 1
 		}
 	}
 	return best
+}
+
+// findStem is a word without the endings English adds to it, so the forms
+// of a word meet: changes and changed are chang, translating and
+// translated translat. Only a word of five letters or more loses one, and
+// never below four.
+func findStem(w string) string {
+	for _, end := range []string{"ing", "ed", "es", "s"} {
+		if len(w) >= 5 && len(w)-len(end) >= 4 && strings.HasSuffix(w, end) {
+			return w[:len(w)-len(end)]
+		}
+	}
+	return w
 }
 
 // describe renders operations for an agent that asked for them.

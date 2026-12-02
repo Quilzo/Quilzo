@@ -478,7 +478,7 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 			"limit":  "optional, how many to return, at most 200",
 			"filter": "optional, FIELD=VALUE: only the records whose field holds the value"},
 		Types:    map[string]string{"offset": "number", "limit": "number"},
-		Keywords: []string{"register", "list", "records", "controls", "risks", "evidence"},
+		Keywords: []string{"register", "list", "records", "controls", "risks", "evidence", "exceptions", "vendors", "decisions", "incidents", "show"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(); err != nil {
 			return nil, err

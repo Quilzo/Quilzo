@@ -685,7 +685,7 @@ func registerEvidenceOps(srv *mcp.Server, root string, caller *Caller) {
 			"source": "optional, the source the facts are filed under", "map": "optional, a confirmed column map's name",
 			"preview": "optional, true to read and write nothing"},
 		Types:    map[string]string{"preview": "boolean"},
-		Keywords: []string{"evidence", "ingest", "import", "ocsf", "sbom", "sarif", "csaf", "vex", "dsse", "osquery", "csv", "xlsx"},
+		Keywords: []string{"evidence", "ingest", "import", "ocsf", "sbom", "sarif", "csaf", "vex", "dsse", "osquery", "csv", "xlsx", "upload", "spreadsheet", "file"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := may(auth.ActEditDraft); err != nil {
 			return nil, err

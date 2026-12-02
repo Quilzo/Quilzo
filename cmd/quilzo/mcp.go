@@ -352,7 +352,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// Area "/": anybody who may read somewhere passes the first check,
 		// and each page is then asked about its own path (pageauth.go).
 		Area:     "/",
-		Keywords: []string{"pages", "list", "content", "what"},
+		Keywords: []string{"pages", "list", "content", "what", "site", "overview", "contents"},
 	}, func(context.Context, map[string]any) (any, error) {
 		pages, err := site.PagesAt(s, site.RefDraft)
 		if err != nil {
@@ -374,7 +374,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Args:     map[string]string{"page": "the page name"},
 		Required: []string{"page"},
 		Area:     "/",
-		Keywords: []string{"read", "get", "page", "content", "fields"},
+		Keywords: []string{"read", "get", "page", "content", "fields", "show", "see", "says", "text", "view"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
 		// No page is the call's mistake, not a page that is missing. Left
@@ -430,7 +430,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Types:    map[string]string{"limit": "number"},
 		Required: []string{"query"},
 		Area:     "/",
-		Keywords: []string{"search", "content", "pages", "words", "which page"},
+		Keywords: []string{"search", "content", "pages", "words", "which page", "site", "mention", "mentions", "anything"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		query, _ := a["query"].(string)
 		if strings.TrimSpace(query) == "" {
@@ -517,7 +517,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	srv.Register(mcp.Operation{
 		Name: "diff", NeedsRole: "reader", Summary: "what differs between the draft and what is live",
 		Area:     "/",
-		Keywords: []string{"diff", "changes", "pending", "review"},
+		Keywords: []string{"diff", "changes", "pending", "review", "since", "changed", "published", "last"},
 	}, func(context.Context, map[string]any) (any, error) {
 		// No draft is the store's state, not a fault: it read the empty
 		// ref as an object and answered "not an object id" as an internal
@@ -576,7 +576,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		},
 		Types:  map[string]string{"fields": "object"},
 		Writes: true, NeedsRole: "author", Area: "/",
-		Keywords: []string{"write", "edit", "create", "update", "page", "change"},
+		Keywords: []string{"write", "edit", "create", "update", "page", "change", "new", "add", "heading"},
 		Required: []string{"page", "fields"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["page"].(string)
@@ -727,7 +727,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Detail: "Runs the accessibility and provenance gates first and refuses if " +
 			"either fails. There is no override here; that is a human decision.",
 		Writes: true, Publishes: true, NeedsRole: "publisher",
-		Keywords: []string{"publish", "live", "release", "deploy", "ship"},
+		Keywords: []string{"publish", "live", "release", "deploy", "ship", "put", "go", "launch", "changes"},
 	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
