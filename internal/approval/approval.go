@@ -190,15 +190,26 @@ type Ask struct {
 	eligible map[string]bool
 	seconds  map[string]string
 	raisers  map[register.ID]bool
+	// short is a decision the rule asks two or more for, where the only
+	// people who may make it are whoever raised it and one other, and the
+	// policy names no second: the other makes it alone.
+	short bool
 }
 
 // AloneFor reports whether the person with this pseudonym would approve
 // the decision alone: they are the one person eligible, and either they
-// raised it themselves or the rule asks for more people than there are.
-// The one eligible person approving what somebody else raised, where one
-// approver is all the rule asks, is two people, and not alone.
+// raised it themselves or the rule asks for more people than there are;
+// or the rule asks two or more, and they are the only one eligible besides
+// whoever raised it (a team of two). The one eligible person approving
+// what somebody else raised, where one approver is all the rule asks, is
+// two people, and not alone.
+//
+// A team of two waited for ever on a decision that takes two approvers:
+// the one who raised it may not approve it, and the other's signature was
+// never enough. As a team of one does, the other makes it alone, the
+// record says so, and a review by somebody else is owed.
 func (a *Ask) AloneFor(subject register.ID) bool {
-	return a.Of == 1 && (a.raisers[subject] || a.Needed > 1)
+	return a.Of == 1 && (a.raisers[subject] || a.Needed > 1) || a.short && !a.raisers[subject]
 }
 
 // Yours reports whether a person, by name and pseudonym, would approve the
@@ -456,6 +467,7 @@ func (m *Approvals) ask(pol *Policy, p register.Proposal) (*Ask, error) {
 		}
 	}
 	a.Of = len(a.eligible) + len(a.seconds)
+	a.short = a.Needed > 1 && free == 1 && len(a.seconds) == 0 && a.Of == 2
 	if a.Of == 0 {
 		// A store with nobody granted anything is its owner's, and whoever
 		// is at it is the one person eligible.

@@ -835,3 +835,35 @@ func TestDecidersAreWhoMayApproveEachRule(t *testing.T) {
 		t.Fatal("no rule's deciders")
 	}
 }
+
+// A team of two and a decision that takes two: whoever raised it may not
+// approve it, and the other makes it alone, marked so, with a review by
+// somebody else owed. It waited for ever: the other's signature was never
+// the two the rule asks.
+func TestATeamOfTwoDecidesWhatTakesTwo(t *testing.T) {
+	b := newBench(t, holds("ana", auth.ActAcceptRisk), holds("bo", auth.ActAcceptRisk))
+	id := b.propose("ana", b.risk("R-90", "ana", 4))
+	a, err := b.m.Ask(id)
+	if err != nil || a.Needed != 2 || a.Of != 2 {
+		t.Fatalf("the ask: %+v %v", a, err)
+	}
+	if out, err := b.sign("ana", id); err == nil && out.Done {
+		t.Fatal("the person who raised it approved it")
+	}
+	out, err := b.sign("bo", id)
+	if err != nil || !out.Done || !out.Alone {
+		t.Fatalf("the other of a team of two: %+v %v", out, err)
+	}
+	e, _ := b.reg.Get(id)
+	ap := register.ApprovalOf(e.Record)
+	if ap == nil || !ap.Alone || ap.ReviewDue == 0 || ap.Of != 2 || ap.Signers[0].Subject != b.subject("bo") {
+		t.Errorf("the approval held: %+v", ap)
+	}
+
+	// With a third eligible, nobody decides alone.
+	b3 := newBench(t, holds("ana", auth.ActAcceptRisk), holds("bo", auth.ActAcceptRisk), holds("cy", auth.ActAcceptRisk))
+	id3 := b3.propose("ana", b3.risk("R-91", "ana", 4))
+	if out, err := b3.sign("bo", id3); err != nil || out.Done || out.Alone {
+		t.Fatalf("one of two others decided alone: %+v %v", out, err)
+	}
+}

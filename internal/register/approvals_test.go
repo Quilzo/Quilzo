@@ -114,3 +114,29 @@ func TestAnApprovalMadeAloneKeepsWhatTheRuleAsked(t *testing.T) {
 		t.Error("Lapsed is wrong about when an approval stops counting")
 	}
 }
+
+// A decision made alone is a team of one's, or, where it takes two, the
+// only person besides whoever asked; never the person who asked with
+// anybody else eligible, and never one of three.
+func TestAnApprovalMadeAloneIsATeamOfOneOrTheOtherOfTwo(t *testing.T) {
+	asker, other := ID("a0000000000000000000000000000001"), ID("a0000000000000000000000000000002")
+	alone := func(of, needed int, signer ID) *Approval {
+		return &Approval{Atom: "accept-risk", Rule: "risk-acceptance", Needed: needed, Of: of, Surface: digest(1),
+			Raised: asker, Alone: true, ReviewDue: 1_800_000_000,
+			Signers: []Signer{{Subject: signer, At: 1_790_000_000, Assertion: digest(2)}}}
+	}
+	for name, c := range map[string]struct {
+		a    *Approval
+		want bool
+	}{
+		"a team of one":                         {alone(1, 2, asker), true},
+		"the other of two, for one of two":      {alone(2, 2, other), true},
+		"the asker of two":                      {alone(2, 2, asker), false},
+		"the other of two, where one is enough": {alone(2, 1, other), false},
+		"one of three":                          {alone(3, 2, other), false},
+	} {
+		if err := c.a.check(); (err == nil) != c.want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

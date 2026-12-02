@@ -234,8 +234,9 @@ type Approval struct {
 	// Signers are the people who agreed, each with when and with the digest
 	// of their authentication evidence.
 	Signers []Signer `json:"signers" reg:"required" about:"who agreed, when, and on what authentication evidence"`
-	// Alone marks a decision made by the only person eligible, so Of is
-	// one. It is shown wherever the record is, and ReviewDue is when
+	// Alone marks a decision made by the only person eligible (Of is one),
+	// or, where it takes two, by the only one besides whoever asked (Of is
+	// two). It is shown wherever the record is, and ReviewDue is when
 	// somebody else has to have looked at it.
 	Alone     bool `json:"alone,omitempty" about:"the decision was made by the only person eligible"`
 	ReviewDue Time `json:"review_due,omitempty" about:"when a compensating review of a decision made alone is due"`
@@ -300,11 +301,13 @@ func (a *Approval) check() error {
 		if len(a.Signers) != 1 {
 			return fmt.Errorf("a decision made alone has one approver")
 		}
-		// Alone is a team of one. With anybody else eligible, the person
-		// who asked could approve their own decision by calling it alone,
-		// which is the one thing an approval exists to stop.
-		if a.Of != 1 {
-			return fmt.Errorf("a decision is made alone only by the only person eligible, and %d were", a.Of)
+		// Alone is a team of one, or a team of two where the one who did
+		// not ask decides what takes two. With anybody else eligible, the
+		// person who asked could approve their own decision by calling it
+		// alone, which is the one thing an approval exists to stop.
+		if a.Of > 2 || a.Of == 2 && (a.Needed < 2 || a.Signers[0].Subject == a.Raised) {
+			return fmt.Errorf("a decision is made alone only by the only person eligible, or the only one besides "+
+				"whoever asked for one that takes two, and %d were", a.Of)
 		}
 		if a.ReviewDue == 0 {
 			return fmt.Errorf("a decision made alone needs the date its compensating review is due")
