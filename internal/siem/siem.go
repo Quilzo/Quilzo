@@ -756,11 +756,26 @@ func msFrom(rfc3339 string) int64 {
 // escaping rules differ between the two halves, which is the part everyone gets
 // wrong: a pipe in a header field ends it, and an equals in an extension value
 // ends the value.
+//
+// Evidence of a control says the control's result as its outcome, in the
+// compliance category (cat), as OCSF files it as a Compliance Finding: the
+// audit log records a failed control as a denial, so the occasions
+// something did not work can be searched for, and that denial reached a
+// SOC reading CEF as an authorisation failure. JSONL is the signed record
+// itself and stays as it was written; its action names the result.
 func renderCEF(events []audit.Event, opt Options) (string, error) {
 	var b strings.Builder
 	for _, e := range events {
 		severity := 3
-		if e.Outcome == audit.Denied || e.Outcome == audit.Failure {
+		outcome, category := string(e.Outcome), ""
+		switch {
+		case controlEvent(e):
+			outcome, _ = strings.CutPrefix(audit.Canonical(e.Action), "control.")
+			category = "compliance"
+			if outcome == "failed" {
+				severity = 6
+			}
+		case e.Outcome == audit.Denied || e.Outcome == audit.Failure:
 			severity = 6
 		}
 		fmt.Fprintf(&b, "CEF:0|%s|%s|%s|%s|%s|%d|",
@@ -770,7 +785,8 @@ func renderCEF(events []audit.Event, opt Options) (string, error) {
 		pairs := []struct{ k, v string }{
 			{"rt", fmt.Sprintf("%d", msFrom(e.At))},
 			{"suser", principal(e, opt)},
-			{"outcome", string(e.Outcome)},
+			{"outcome", outcome},
+			{"cat", category},
 			{"cs1Label", "identityVerified"},
 			{"cs1", fmt.Sprintf("%t", e.Verified)},
 			{"cs2Label", "actorKind"},

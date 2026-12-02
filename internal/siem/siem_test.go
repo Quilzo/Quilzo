@@ -32,7 +32,7 @@ func log(t *testing.T, key []byte, records ...audit.Record) []audit.Event {
 			{Action: "publish", Resource: "/legal", Outcome: audit.Denied,
 				Principal: "kit", Kind: audit.KindHuman, Verified: false},
 			{Action: "mcp.write_page", Resource: "/news", Outcome: audit.Success,
-				Principal: "assistant", Kind: audit.KindAI, Model: "claude",
+				Principal: "assistant", Kind: audit.KindAI, Model: "ticket-triage-model",
 				Verified: false},
 		}
 	}
@@ -268,7 +268,7 @@ func TestAnAIActorIsNotReportedAsAService(t *testing.T) {
 		if actor["type"] == "AI" {
 			found = true
 			if um, ok := rec["unmapped"].(map[string]any); ok {
-				if um["model"] != "claude" {
+				if um["model"] != "ticket-triage-model" {
 					t.Errorf("the model was lost: %v", um["model"])
 				}
 			}

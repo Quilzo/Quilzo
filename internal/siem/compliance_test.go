@@ -4,6 +4,7 @@
 package siem
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -152,5 +153,43 @@ func TestAuthDenialStillAPIActivity(t *testing.T) {
 	}
 	if recs[3]["class_uid"] != float64(classComplianceFinding) {
 		t.Errorf("control: the failed control beside them is class %v", recs[3]["class_uid"])
+	}
+}
+
+// In CEF, evidence of a control says the control's result as its outcome,
+// in the compliance category, and never "denied": the audit log records a
+// failed control as a denial, and in CEF that read as an authorisation
+// failure to whoever triages access. A real denial is unchanged.
+func TestControlEventIsNotADenialInCEF(t *testing.T) {
+	events := log(t, nil,
+		controlEvidence("backups", assurance.Operated),
+		controlEvidence("backups", assurance.Failed),
+		controlEvidence("backups", assurance.NotObserved),
+		audit.Record{Action: "token.use", Resource: "/admin", Outcome: audit.Denied, Principal: "dana",
+			Kind: audit.KindHuman, Verified: true},
+	)
+	res, err := Export(CEF, events, Options{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(res.Body), "\n")
+	want := []struct{ outcome, cat, severity string }{
+		{"operated", "compliance", "3"}, {"failed", "compliance", "6"}, {"not-observed", "compliance", "3"},
+		{"denied", "", "6"},
+	}
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines for %d events", len(lines), len(want))
+	}
+	for i, w := range want {
+		line := lines[i]
+		if !strings.Contains(line, " outcome="+w.outcome) && !strings.Contains(line, "|outcome="+w.outcome) {
+			t.Errorf("line %d does not say outcome=%s: %s", i, w.outcome, line)
+		}
+		if got := strings.Contains(line, "cat=compliance"); got != (w.cat == "compliance") {
+			t.Errorf("line %d: compliance category %v: %s", i, got, line)
+		}
+		if strings.Split(line, "|")[6] != w.severity {
+			t.Errorf("line %d has severity %s, want %s", i, strings.Split(line, "|")[6], w.severity)
+		}
 	}
 }
