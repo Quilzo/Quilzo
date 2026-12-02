@@ -17,6 +17,12 @@ has the rest.
    it initialize and tools/list before anything is published.
 ** The image carries the label io.modelcontextprotocol.server.name, which
    the registry reads as proof the listing's publisher published it.
+** Each release carries its signed build provenance as a file,
+   quilzo.intoto.jsonl, so a downloaded binary is checked from what was
+   downloaded: gh attestation verify FILE --repo Quilzo/Quilzo --bundle
+   quilzo.intoto.jsonl.
+** The image's base images are pinned by digest, and the release workflow's
+   token holds only what each job needs.
 
 
 0.1.0 (2026-12-02)
