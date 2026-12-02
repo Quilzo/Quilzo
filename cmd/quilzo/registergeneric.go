@@ -123,18 +123,9 @@ func registerHistoryCmd(root string, args []string) error {
 			by = "a service"
 		}
 		fmt.Printf("  %s  %s%s%s %s by %s\n      %s%s, stored as %s%s\n", c.At.At().Format("2 Jan 2006 15:04 UTC"), bold,
-			shortHash(c.Commit), reset, what, by, dim, printable(c.Why), c.Object, reset)
+			short(c.Commit), reset, what, by, dim, printable(c.Why), c.Object, reset)
 	}
 	return nil
-}
-
-// shortHash is the first twelve characters of a hash, as the screens show
-// one beside its whole.
-func shortHash(h string) string {
-	if len(h) > 12 {
-		return h[:12]
-	}
-	return h
 }
 
 // registerExportCmd is `quilzo register export KIND [--filter F=V]...
