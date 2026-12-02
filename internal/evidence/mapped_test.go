@@ -204,3 +204,55 @@ func TestMapRefusesImporterFields(t *testing.T) {
 		}
 	}
 }
+
+// A CSV comes in however a spreadsheet program saved it, as every CSV in
+// Quilzo does (sheet.Decode): with semicolons as Excel writes them in much
+// of Europe, as Unicode text (UTF-16 with its mark), and in Windows-1252.
+// This importer took UTF-8 and commas only: the first came in as one
+// column, and the other two were refused.
+func TestACSVIsReadHoweverItWasSaved(t *testing.T) {
+	utf16le := func(s string) []byte {
+		out := []byte{0xff, 0xfe}
+		for _, r := range s {
+			out = append(out, byte(r), byte(r>>8))
+		}
+		return out
+	}
+	for name, body := range map[string][]byte{
+		"semicolons":   []byte("Serial;Encrypted\nC1;true\nC2;false\n"),
+		"unicode text": utf16le("Serial\tEncrypted\r\nC1\ttrue\r\nC2\tfalse\r\n"),
+		"windows-1252": []byte("Serial,Encrypted,Note\nC1,true,caf\xe9\nC2,false,\n"),
+		"utf-8 marked": []byte("\xef\xbb\xbfSerial,Encrypted\nC1,true\nC2,false\n"),
+	} {
+		m := laptopMap()
+		m.Facts = []register.MapFact{{Fact: "disk.encrypted", Column: "Encrypted"}}
+		m.Columns[0].Name = ""
+		b, err := Read(Input{Format: FormatCSV, Body: body, Map: m})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		got := map[string]string{}
+		for _, f := range b.Facts {
+			if f.Kind == register.KindObservation {
+				got[f.Place] = f.Value
+			}
+		}
+		if got["B2"] != "true" || got["B3"] != "false" {
+			t.Errorf("%s: read %v", name, got)
+		}
+	}
+}
+
+// A row wider than the importer reads is refused before encoding/csv
+// builds it, which it does whole however many cells it has.
+func TestACSVRowTooWideIsRefusedBeforeItIsBuilt(t *testing.T) {
+	body := []byte("Serial,Encrypted\nC1," + strings.Repeat(",", maxColumns+1) + "\n")
+	m := laptopMap()
+	m.Facts = []register.MapFact{{Fact: "disk.encrypted", Column: "Encrypted"}}
+	m.Columns[0].Name = ""
+	if _, err := Read(Input{Format: FormatCSV, Body: body, Map: m}); !errors.Is(err, ErrUnreadable) ||
+		!strings.Contains(err.Error(), "line 2") {
+		t.Errorf("a row of %d cells: %v", maxColumns+2, err)
+	}
+}

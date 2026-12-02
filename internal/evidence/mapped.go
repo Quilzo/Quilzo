@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
@@ -426,15 +425,27 @@ func firstTaint(ts ...register.Taint) register.Taint {
 // csvTable reads a CSV under the headings on its header row: of each row
 // the columns keep names (every column when it is nil), and with most more
 // than zero no more rows than that.
+//
+// Its bytes are read as every CSV in Quilzo is (sheet.Decode): UTF-8 with
+// or without its mark, UTF-16 as Excel saves "Unicode text", Windows-1252
+// as older Excel saves CSV, and the separator Excel's "sep=" line names or
+// the headings use. This had a reader of its own, as the newsletter's
+// import once did, which took UTF-8 and commas only: an export saved by
+// Excel in a European locale, with semicolons, came in as one column, and
+// one saved as Unicode text was refused. And a row is counted before
+// encoding/csv builds it (sheet.TooWide), which it does whole however wide.
 func csvTable(b []byte, header int, keep map[string]bool, most int) (*table, error) {
 	if header < 1 {
 		header = 1
 	}
-	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
-	if !utf8.Valid(b) {
-		return nil, fmt.Errorf("%w: it is not UTF-8 text", ErrUnreadable)
+	text, comma, _ := sheet.Decode(b)
+	if row, line, cells := sheet.TooWide(text, comma, maxColumns); row >= 0 {
+		return nil, fmt.Errorf("%w: the row on line %d has %d columns, and the most read is %d",
+			ErrUnreadable, line, cells, maxColumns)
 	}
-	r := csv.NewReader(bytes.NewReader(b))
+	r := csv.NewReader(strings.NewReader(text))
+	r.Comma = comma
+	r.LazyQuotes = true // as sheet.TooWide counts, and as every other CSV here is read
 	r.FieldsPerRecord = -1
 	r.ReuseRecord = true
 	t := &table{}
