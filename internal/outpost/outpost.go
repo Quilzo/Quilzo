@@ -251,7 +251,101 @@ type Receipt struct {
 
 // Import takes a transfer carried to the instance as a directory, and
 // serves it from the next request.
+//
+// The carried directory is read once, into a directory of the instance's
+// own (stage), and that copy is checked and served. It was checked where
+// it was carried and then read again to be served, so anybody who could
+// write to it, a shared folder or a medium handed over, could put another
+// file in its place between the two, and the instance served what nothing
+// had checked.
 func (in *Instance) Import(src string, now time.Time) (Receipt, error) {
+	staged, err := in.stage(src)
+	if err != nil {
+		return Receipt{}, err
+	}
+	defer os.RemoveAll(staged)
+	return in.importStaged(staged, now)
+}
+
+// stage copies a carried transfer into a new directory under the
+// instance's own, as the files a transfer may carry and nothing else:
+// plain files, each opened as the one listed (never a link), within the
+// limits a transfer is held to, counted as they are read.
+func (in *Instance) stage(src string) (string, error) {
+	lim := limits()
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return "", err
+	}
+	// Named first, as check names them: a transfer carrying anything but
+	// the projection is refused for what it carries, before it is counted.
+	for _, e := range entries {
+		if n := e.Name(); !slices.Contains(Projection, n) && n != marking.TransferName && n != marking.TransferSigName {
+			return "", refused("the transfer carries %s, and a public instance takes %s and nothing else",
+				n, strings.Join(Projection, ", "))
+		}
+	}
+	if len(entries) > lim.MaxObjects {
+		return "", refused("the transfer holds %d files, and a projection is at most %d", len(entries), lim.MaxObjects)
+	}
+	tmp, err := os.MkdirTemp(in.dir, "incoming-")
+	if err != nil {
+		return "", err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			os.RemoveAll(tmp)
+		}
+	}()
+	left := int64(lim.MaxBytes)
+	for _, e := range entries {
+		n := e.Name()
+		path := filepath.Join(src, n)
+		listed, err := os.Lstat(path)
+		if err != nil {
+			return "", err
+		}
+		if !listed.Mode().IsRegular() {
+			return "", refused("%s is not a plain file, and a transfer carries plain files only", n)
+		}
+		body, err := readListed(path, listed, left)
+		if err != nil {
+			return "", err
+		}
+		left -= int64(len(body))
+		if left < 0 {
+			return "", refused("the transfer is more than %d bytes, and a projection is at most that", lim.MaxBytes)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, n), body, 0o600); err != nil {
+			return "", err
+		}
+	}
+	ok = true
+	return tmp, nil
+}
+
+// readListed reads the file at path if it is still the one listed, at most
+// max bytes and one more: a file put in its place since, or a link, is
+// refused.
+func readListed(path string, listed os.FileInfo, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(listed, opened) {
+		return nil, refused("%s changed while it was read, and a transfer is read as it was carried", filepath.Base(path))
+	}
+	return io.ReadAll(io.LimitReader(f, max+1))
+}
+
+// importStaged takes a transfer from a directory of the instance's own.
+func (in *Instance) importStaged(src string, now time.Time) (Receipt, error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	s, err := in.check(src)
@@ -615,7 +709,7 @@ func (in *Instance) ImportEnvelope(r io.Reader, now time.Time) (Receipt, error) 
 			return Receipt{}, err
 		}
 	}
-	return in.Import(tmp, now)
+	return in.importStaged(tmp, now)
 }
 
 // Status is what the instance serves, for `quilzo public status` on its host.

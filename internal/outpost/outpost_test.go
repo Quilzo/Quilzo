@@ -501,3 +501,41 @@ func TestConcurrentTransfersAndReadsAreSafe(t *testing.T) {
 		t.Error("none of the transfers was taken")
 	}
 }
+
+// A carried transfer is read once, into the instance's own directory, and
+// that copy is checked and served: a link in its place is refused, a
+// carried file changed after the import changes nothing served, and no
+// copy is left behind, taken or refused.
+func TestACarriedTransferIsReadOnce(t *testing.T) {
+	internal := key(t, 1)
+	in := instance(t, internal)
+	src := projection(t, goodFiles(t, internal), when, internal)
+	if _, err := in.Import(src, when); err != nil {
+		t.Fatal(err)
+	}
+	served := get(t, in.Handler(), "/").Body.String()
+	if !strings.Contains(served, "Fernhollow") {
+		t.Fatal("the transfer is not served")
+	}
+	if err := os.WriteFile(filepath.Join(src, AttestationsFile), []byte("changed after"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, in.Handler(), "/").Body.String(); got != served {
+		t.Error("a carried file changed after the import changed what is served")
+	}
+
+	linked := projection(t, goodFiles(t, internal), when.Add(time.Hour), internal)
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	os.WriteFile(target, []byte("not the transfer"), 0o644)
+	os.Remove(filepath.Join(linked, AttestationsFile))
+	if err := os.Symlink(target, filepath.Join(linked, AttestationsFile)); err != nil {
+		t.Skip("this system makes no links")
+	}
+	if _, err := in.Import(linked, when.Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "plain file") {
+		t.Errorf("a link in a transfer was taken: %v", err)
+	}
+	left, _ := filepath.Glob(filepath.Join(in.dir, "incoming-*"))
+	if len(left) != 0 {
+		t.Errorf("staged copies left behind: %v", left)
+	}
+}
