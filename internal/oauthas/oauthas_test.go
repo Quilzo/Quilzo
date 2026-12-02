@@ -921,3 +921,91 @@ func TestRevokingAnAccessTokenEndsTheGrant(t *testing.T) {
 		t.Error("the refresh token still works")
 	}
 }
+
+// A token is issued for the endpoint it was asked for (RFC 8707): asked
+// for one gateway, whose own metadata names that address, the grant and its
+// tokens are for that gateway, and the token endpoint refuses to widen it to
+// /mcp or another gateway. Asked for /mcp, they cover every endpoint, as
+// they always have. Every token was issued for /mcp, so an app that asked
+// for one gateway was given the whole interface.
+func TestATokenAskedForAGatewayIsForThatGatewayOnly(t *testing.T) {
+	cfg := Config{Issuer: "https://admin.example.org"}
+	for given, want := range map[string]string{
+		"https://admin.example.org/mcp":                  "https://admin.example.org/mcp",
+		"HTTPS://Admin.Example.Org/mcp/":                 "https://admin.example.org/mcp",
+		"https://admin.example.org/mcp/gateway/tracker/": "https://admin.example.org/mcp/gateway/tracker",
+	} {
+		if got, ok := cfg.CanonicalResource(given); !ok || got != want {
+			t.Errorf("%s: %q %v", given, got, ok)
+		}
+	}
+	gw := "https://admin.example.org/mcp/gateway/tracker"
+	if !cfg.Covers(cfg.Resource(), gw) || !cfg.Covers(gw, gw) || cfg.Covers(gw, cfg.Resource()) ||
+		cfg.Covers(gw, "https://admin.example.org/mcp/gateway/other") {
+		t.Error("what a grant covers")
+	}
+
+	r := newRig(t)
+	verifier, challenge := pkce()
+	q := authQuery(challenge)
+	q.Set("resource", gw+"/")
+	req, err := r.Parse(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Resource != gw {
+		t.Fatalf("asked for the gateway, the request is for %q", req.Resource)
+	}
+	p, err := r.Hold(req, "dana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken, err := r.Take(p.ID, "dana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := r.Approve(taken, req.Scopes, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(to)
+	redeem := url.Values{"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")},
+		"client_id": {appID}, "redirect_uri": {"https://app.example.com/callback"}, "code_verifier": {verifier},
+		"resource": {"https://admin.example.org/mcp"}}
+	if code, out := r.post(t, r.Token, redeem); code != 400 || out["error"] != "invalid_target" {
+		t.Fatalf("a gateway's code redeemed for /mcp: %d %v", code, out)
+	}
+
+	// Again, redeemed for the gateway: the token is for it, and a refresh
+	// cannot widen it.
+	verifier, challenge = pkce()
+	q = authQuery(challenge)
+	q.Set("resource", gw)
+	if req, err = r.Parse(context.Background(), q); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = r.Hold(req, "dana"); err != nil {
+		t.Fatal(err)
+	}
+	if taken, err = r.Take(p.ID, "dana"); err != nil {
+		t.Fatal(err)
+	}
+	if to, err = r.Approve(taken, req.Scopes, true); err != nil {
+		t.Fatal(err)
+	}
+	u, _ = url.Parse(to)
+	redeem.Set("code", u.Query().Get("code"))
+	redeem.Set("code_verifier", verifier)
+	redeem.Set("resource", gw)
+	code, out := r.post(t, r.Token, redeem)
+	access, _ := out["access_token"].(string)
+	if code != 200 || r.toks.issued[access].Resource != gw {
+		t.Fatalf("redeemed for the gateway: %d %v, issued for %q", code, out, r.toks.issued[access].Resource)
+	}
+	refresh, _ := out["refresh_token"].(string)
+	wider := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {appID},
+		"resource": {"https://admin.example.org/mcp"}}
+	if code, out := r.post(t, r.Token, wider); code != 400 || out["error"] != "invalid_target" {
+		t.Fatalf("a gateway's grant refreshed for /mcp: %d %v", code, out)
+	}
+}

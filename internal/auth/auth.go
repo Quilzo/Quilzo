@@ -51,6 +51,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1460,15 +1461,17 @@ func (ts *TokenStore) Authenticate(secret string, now time.Time) (*Token, error)
 
 // AuthenticateFor is Authenticate at one resource: a token bound to an
 // audience is accepted only where that audience is the resource asked
-// about, and refused everywhere else, including by Authenticate.
-func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time) (*Token, error) {
+// about, or one of also, the resources whose tokens are accepted there too
+// (the agent interface's own address at one of its gateways), and refused
+// everywhere else, including by Authenticate.
+func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time, also ...string) (*Token, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
 	if err == nil && t.Key != "" {
 		return nil, ErrKeyBound
 	}
-	if err == nil && t.Audience != "" && (resource == "" || t.Audience != resource) {
+	if err == nil && !acceptsAudience(t.Audience, resource, also) {
 		return nil, audienceError(t.Audience)
 	}
 	if err == nil && t.StepUp != "" {
@@ -1512,7 +1515,7 @@ var ErrKeyBound = errors.New("this token is bound to a key and is accepted only 
 // AuthenticateProved is AuthenticateFor for a request that carried a proof,
 // already checked, made by the key with this thumbprint: the token must be
 // bound to that key.
-func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, now time.Time) (*Token, error) {
+func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, now time.Time, also ...string) (*Token, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
@@ -1523,7 +1526,7 @@ func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, no
 		return nil, errors.New("this token is not bound to a key; present it as a Bearer token")
 	case subtle.ConstantTimeCompare([]byte(t.Key), []byte(thumbprint)) != 1:
 		return nil, errors.New("the proof was made by another key than the one this token is bound to")
-	case t.Audience != "" && (resource == "" || t.Audience != resource):
+	case !acceptsAudience(t.Audience, resource, also):
 		return nil, audienceError(t.Audience)
 	case t.StepUp != "":
 		return t, ErrStepUp
@@ -1553,6 +1556,16 @@ func (ts *TokenStore) BindKey(id, thumbprint string) error {
 // ErrAudience is a token presented somewhere other than the one resource it
 // was issued for.
 var ErrAudience = errors.New("this token was issued for one resource only")
+
+// acceptsAudience reports whether a token issued for aud is accepted at
+// resource, whose tokens and also's are: a token for no audience is
+// accepted anywhere, and one for an audience only where it is named.
+func acceptsAudience(aud, resource string, also []string) bool {
+	if aud == "" {
+		return true
+	}
+	return resource != "" && (aud == resource || slices.Contains(also, aud))
+}
 
 func audienceError(aud string) error {
 	return fmt.Errorf("%w (%s) and is not accepted here", ErrAudience, aud)

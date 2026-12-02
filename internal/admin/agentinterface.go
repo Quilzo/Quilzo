@@ -151,16 +151,19 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its own metadata, for its own address: a client connecting here was
 	// sent to /mcp's, whose resource is not this, which RFC 9728 says it
-	// must not use. A token for the interface works here as at /mcp.
+	// must not use. A token for the interface works here as at /mcp, and
+	// one asked for this gateway works here and nowhere else.
 	resource, metadata, scope := "", "", ""
+	var also []string
 	if oauth {
-		resource, metadata, scope = cfg.Resource(), cfg.MetadataURLAt("/mcp/gateway/"+name), oauthas.DefaultScope
+		resource, metadata, scope = cfg.Issuer+"/mcp/gateway/"+name, cfg.MetadataURLAt("/mcp/gateway/"+name), oauthas.DefaultScope
+		also = []string{cfg.Resource()}
 	}
 	page := s.pageOrigin(r, cfg, oauth)
 	e := &mcp.Endpoint{
 		Metadata: metadata, DefaultScope: scope, DPoP: dpop.AlgorithmNames(),
 		Authenticate: func(r *http.Request, token string) (*mcp.Caller, error) {
-			return s.interfaceCaller(r, token, resource)
+			return s.interfaceCaller(r, token, resource, also...)
 		},
 		Build: func(r *http.Request, c *mcp.Caller) (*mcp.Server, error) {
 			return s.Interface.Gateway(r, c, name)
@@ -189,8 +192,10 @@ func (s *Server) handleBrowserMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its own metadata, as the gateway's is.
 	resource, metadata, scope := "", "", ""
+	var also []string
 	if oauth {
-		resource, metadata, scope = cfg.Resource(), cfg.MetadataURLAt("/mcp/browser/"+name), oauthas.DefaultScope
+		resource, metadata, scope = cfg.Issuer+"/mcp/browser/"+name, cfg.MetadataURLAt("/mcp/browser/"+name), oauthas.DefaultScope
+		also = []string{cfg.Resource()}
 	}
 	own, page := s.ownOrigin(r), s.pageOrigin(r, cfg, oauth)
 	e := &mcp.Endpoint{
@@ -210,7 +215,7 @@ func (s *Server) handleBrowserMCP(w http.ResponseWriter, r *http.Request) {
 				}
 				return &mcp.Caller{Principal: tok.Principal, Client: tok.Client, Data: tok}, nil
 			}
-			return s.interfaceCaller(r, token, resource)
+			return s.interfaceCaller(r, token, resource, also...)
 		},
 		Build: func(r *http.Request, c *mcp.Caller) (*mcp.Server, error) {
 			return s.Interface.Browser(r, c, name)
@@ -272,7 +277,7 @@ func (s *Server) handleA2A(w http.ResponseWriter, r *http.Request) {
 // resources (oauthas.Endpoint).
 var gatewayName = oauthas.EndpointName
 
-func (s *Server) interfaceCaller(r *http.Request, token, resource string) (*mcp.Caller, error) {
+func (s *Server) interfaceCaller(r *http.Request, token, resource string, also ...string) (*mcp.Caller, error) {
 	if s.ReloadTokens != nil {
 		s.ReloadTokens()
 	}
@@ -315,12 +320,12 @@ func (s *Server) interfaceCaller(r *http.Request, token, resource string) (*mcp.
 		// once the token is accepted, as proofOf says why.
 		var proof dpop.Proof
 		if proof, err = s.proofOf(r, token); err == nil {
-			if tok, err = toks.AuthenticateProved(token, resource, proof.Thumbprint, time.Now()); err == nil {
+			if tok, err = toks.AuthenticateProved(token, resource, proof.Thumbprint, time.Now(), also...); err == nil {
 				err = s.proofs.Spend(proof, time.Now())
 			}
 		}
 	} else {
-		tok, err = toks.AuthenticateFor(token, resource, time.Now())
+		tok, err = toks.AuthenticateFor(token, resource, time.Now(), also...)
 	}
 	if err != nil {
 		if s.OnBadToken != nil {

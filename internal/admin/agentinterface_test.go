@@ -940,7 +940,9 @@ func TestTheGatewayAndABrowserGrantAreResourcesOfTheirOwn(t *testing.T) {
 	}
 
 	// An app asks for the gateway, and the token it is given works there
-	// and at /mcp.
+	// and not at /mcp, whose refusal points at /mcp's own metadata, so a
+	// client that wants the whole interface asks for it (RFC 8707). It
+	// worked at /mcp: asking for one gateway gave the whole interface.
 	verifier := strings.Repeat("g", 64)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
@@ -970,7 +972,8 @@ func TestTheGatewayAndABrowserGrantAreResourcesOfTheirOwn(t *testing.T) {
 	if w := list("/mcp/gateway/tracker", access); w.Code != 200 || !strings.Contains(w.Body.String(), "create_issue") {
 		t.Fatalf("the token at the gateway: %d %s", w.Code, w.Body.String())
 	}
-	if w := r.mcpCall(t, access); w.Code != 200 {
-		t.Fatalf("the token at /mcp: %d %s", w.Code, w.Body.String())
+	if w := r.mcpCall(t, access); w.Code != 401 ||
+		!strings.Contains(w.Header().Get("WWW-Authenticate"), "/.well-known/oauth-protected-resource/mcp\"") {
+		t.Fatalf("the gateway's token at /mcp: %d %q %s", w.Code, w.Header().Get("WWW-Authenticate"), w.Body.String())
 	}
 }

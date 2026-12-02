@@ -283,16 +283,37 @@ func (c Config) ResourceMetadataAt(path, docs string) map[string]any {
 
 // SameResource compares a resource indicator with the interface's address,
 // or one of its endpoints' (Endpoint), accepting a capitalised scheme or
-// host and a trailing slash, as clients are told servers should. A token
-// asked for any of them is the interface's, named by Resource, and works
-// at each of them, as a token asked for /mcp always has.
+// host and a trailing slash, as clients are told servers should.
 func (c Config) SameResource(given string) bool {
+	_, ok := c.CanonicalResource(given)
+	return ok
+}
+
+// CanonicalResource is the endpoint a resource indicator names, written as
+// Resource and MetadataURLAt write it, and whether it names one of the
+// interface's (SameResource). A token is issued for the endpoint it was
+// asked for (RFC 8707): one asked for /mcp works there and at each gateway
+// and browser grant beneath it, as it always has, and one asked for a
+// gateway works at that gateway only. Every token was issued for /mcp, so
+// an app that asked for one gateway, whose own metadata names that
+// address, was given the whole interface.
+func (c Config) CanonicalResource(given string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(given))
 	if err != nil || u.Fragment != "" || u.User != nil || u.RawQuery != "" {
-		return false
+		return "", false
 	}
 	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	return origin == c.Issuer && Endpoint(strings.TrimSuffix(u.EscapedPath(), "/"))
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	if origin != c.Issuer || !Endpoint(path) {
+		return "", false
+	}
+	return c.Issuer + path, true
+}
+
+// Covers reports whether a token issued for granted may be asked for at
+// asked: the same endpoint, or any of the interface's under /mcp itself.
+func (c Config) Covers(granted, asked string) bool {
+	return granted == asked || granted == c.Resource()
 }
 
 // HostAllowed reports whether apps published from a host may connect.

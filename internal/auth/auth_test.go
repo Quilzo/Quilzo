@@ -1057,3 +1057,39 @@ func TestTheRoleHeldThroughoutAPartIsOneHeldOnEveryPageOfIt(t *testing.T) {
 		}
 	}
 }
+
+// Where a resource accepts another's tokens too (a gateway of the agent
+// interface accepts the interface's), a token for the wider one works
+// there, and a token for the narrower one works only there: one asked for
+// a gateway is refused at /mcp and at another gateway.
+func TestAnAudienceAcceptedAlsoIsNeverWidened(t *testing.T) {
+	ts := &TokenStore{}
+	now := time.Now()
+	const mcp, gw = "https://admin.example.org/mcp", "https://admin.example.org/mcp/gateway/tracker"
+	wide, _, err := ts.IssueForGrant("dana", RoleReader, Scope{}, "c1", "gr_1", mcp, time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow, _, err := ts.IssueForGrant("dana", RoleReader, Scope{}, "c2", "gr_2", gw, time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.AuthenticateFor(wide, gw, now, mcp); err != nil {
+		t.Errorf("the interface's token at its gateway: %v", err)
+	}
+	if _, err := ts.AuthenticateFor(narrow, gw, now, mcp); err != nil {
+		t.Errorf("the gateway's token at the gateway: %v", err)
+	}
+	for _, at := range []struct{ resource, also string }{{mcp, ""}, {"https://admin.example.org/mcp/gateway/other", mcp}} {
+		var also []string
+		if at.also != "" {
+			also = []string{at.also}
+		}
+		if _, err := ts.AuthenticateFor(narrow, at.resource, now, also...); !errors.Is(err, ErrAudience) {
+			t.Errorf("the gateway's token at %s: %v", at.resource, err)
+		}
+	}
+	if _, err := ts.AuthenticateFor(wide, gw, now); !errors.Is(err, ErrAudience) {
+		t.Errorf("the interface's token where only the gateway's is accepted: %v", err)
+	}
+}
