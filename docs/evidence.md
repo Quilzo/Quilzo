@@ -33,7 +33,9 @@ itself has gone.
    from (a cell such as `Devices!B4`, a row, or a JSON pointer such as
    `/1/status_code`) and, when that place is one a person opening the file
    would not see, a taint: a hidden sheet, row or column (a row given no
-   height and a column given no width count as hidden), a comment, a
+   height and a column given no width count as hidden), a cell that shows
+   nothing (a number format such as `;;;`, or text the colour of its
+   background), a comment, a
    formula's cached result or a CSV cell a spreadsheet would run as one, a
    cell a defined name points at, a link to another workbook.
 4. **What was read is kept beside the seal.** A list of every record the

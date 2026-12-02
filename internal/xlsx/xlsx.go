@@ -139,6 +139,10 @@ const (
 	HiddenSheet  Taint = "hidden-sheet"
 	HiddenRow    Taint = "hidden-row"
 	HiddenColumn Taint = "hidden-column"
+	// Invisible is a cell a person opening the workbook sees nothing in:
+	// its number format shows nothing for its value (";;;"), or its text
+	// is the colour of its background.
+	Invisible    Taint = "invisible"
 	Comment      Taint = "comment"
 	Formula      Taint = "formula"
 	DefinedName  Taint = "defined-name"
@@ -146,7 +150,7 @@ const (
 )
 
 // taintOrder is the order a cell's taints are listed in.
-var taintOrder = []Taint{HiddenSheet, HiddenRow, HiddenColumn, Comment, Formula, DefinedName, ExternalLink}
+var taintOrder = []Taint{HiddenSheet, HiddenRow, HiddenColumn, Invisible, Comment, Formula, DefinedName, ExternalLink}
 
 // Kind is what sort of value a cell holds.
 type Kind string
@@ -182,6 +186,8 @@ type Cell struct {
 	// Options are the answers a list validation limits the cell to.
 	Options []string
 	Taints  []Taint
+
+	invisible bool
 }
 
 // Row is one row that holds cells.
@@ -402,7 +408,7 @@ func (p *pkg) workbook() (*Workbook, error) {
 	if err != nil {
 		return nil, err
 	}
-	dates, err := p.dateStyles()
+	st, err := p.styles()
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +428,7 @@ func (p *pkg) workbook() (*Workbook, error) {
 		if sr.state != "visible" {
 			wb.Flags = append(wb.Flags, Flag{Taint: HiddenSheet, Where: sr.name})
 		}
-		if err := p.sheet(r.Target, sh, wb, shared, dates, named[sr.name]); err != nil {
+		if err := p.sheet(r.Target, sh, wb, shared, st, named[sr.name]); err != nil {
 			return nil, err
 		}
 		wb.Sheets = append(wb.Sheets, sh)
@@ -501,47 +507,178 @@ func stringItem(d *xml.Decoder, depth int) (string, error) {
 	return b.String(), nil
 }
 
-// dateStyles is which cell styles show a number as a date or a time, by
-// the style's index: the built-in date formats and any custom format whose
-// code counts days, months, years, hours or seconds.
-func (p *pkg) dateStyles() (map[int]bool, error) {
+// styles is what each cell style, by its index, does to how a value is
+// shown: whether it shows a number as a date or a time (the built-in date
+// formats and any custom format whose code counts days, months, years,
+// hours or seconds), the number format's sections, which can show nothing
+// at all (";;;"), and whether its font is the colour of its background.
+type styles struct {
+	date     map[int]bool
+	sections map[int][]string
+	unseen   map[int]bool
+}
+
+func (p *pkg) styles() (*styles, error) {
+	out := &styles{date: map[int]bool{}, sections: map[int][]string{}, unseen: map[int]bool{}}
 	const part = "xl/styles.xml"
 	b, err := p.part(part)
 	if err != nil || b == nil {
-		return nil, err
+		return out, err
 	}
-	custom := map[int]bool{}
-	var xfs []int
-	inXfs := false
+	custom := map[int]string{}
+	type xf struct{ numFmt, font, fill int }
+	var (
+		xfs                     []xf
+		fonts, fills            []string
+		in                      string // the list being read: cellXfs, fonts or fills
+		font, fill, fillPattern string
+		inFont, inFill          bool
+	)
 	err = p.walkAll(b, part, func(tok xml.Token) error {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "numFmt":
 				id, _ := strconv.Atoi(attr(t, "numFmtId"))
-				custom[id] = isDateFormat(attr(t, "formatCode"))
-			case "cellXfs":
-				inXfs = true
+				custom[id] = attr(t, "formatCode")
+			case "cellXfs", "fonts", "fills":
+				in = t.Name.Local
+			case "font":
+				if in == "fonts" {
+					inFont, font = true, ""
+				}
+			case "fill":
+				if in == "fills" {
+					inFill, fill, fillPattern = true, "", ""
+				}
+			case "patternFill":
+				if inFill {
+					fillPattern = attr(t, "patternType")
+				}
+			case "color":
+				if inFont {
+					font = colourOf(t)
+				}
+			case "fgColor":
+				if inFill {
+					fill = colourOf(t)
+				}
 			case "xf":
-				if inXfs {
-					id, _ := strconv.Atoi(attr(t, "numFmtId"))
-					xfs = append(xfs, id)
+				if in == "cellXfs" {
+					n, _ := strconv.Atoi(attr(t, "numFmtId"))
+					f, _ := strconv.Atoi(attr(t, "fontId"))
+					l, _ := strconv.Atoi(attr(t, "fillId"))
+					xfs = append(xfs, xf{n, f, l})
 				}
 			}
 		case xml.EndElement:
-			if t.Name.Local == "cellXfs" {
-				inXfs = false
+			switch t.Name.Local {
+			case "cellXfs", "fonts", "fills":
+				in = ""
+			case "font":
+				if inFont {
+					fonts, inFont = append(fonts, font), false
+				}
+			case "fill":
+				if inFill {
+					if fillPattern != "solid" {
+						fill = ""
+					}
+					fills, inFill = append(fills, fill), false
+				}
 			}
 		}
 		return nil
 	})
-	out := map[int]bool{}
-	for i, id := range xfs {
-		if builtinDate(id) || custom[id] {
-			out[i] = true
+	for i, x := range xfs {
+		code, isCustom := custom[x.numFmt]
+		out.date[i] = builtinDate(x.numFmt) || isCustom && isDateFormat(code)
+		if isCustom {
+			out.sections[i] = formatSections(code)
+		}
+		if x.font >= 0 && x.font < len(fonts) {
+			background := "FFFFFF" // a cell with no fill shows the sheet's own white
+			if x.fill >= 0 && x.fill < len(fills) && fills[x.fill] != "" {
+				background = fills[x.fill]
+			}
+			out.unseen[i] = fonts[x.font] != "" && fonts[x.font] == background
 		}
 	}
 	return out, err
+}
+
+// colourOf is a colour element as six hexadecimal digits, upper case, or
+// "" for one this does not resolve: an ARGB value without its alpha, the
+// first theme colour (the light background a sheet is drawn on), and the
+// legacy indexed white.
+func colourOf(t xml.StartElement) string {
+	if rgb := strings.ToUpper(attr(t, "rgb")); len(rgb) == 8 {
+		return rgb[2:]
+	} else if len(rgb) == 6 {
+		return rgb
+	}
+	if attr(t, "theme") == "0" || attr(t, "indexed") == "9" {
+		return "FFFFFF"
+	}
+	return ""
+}
+
+// formatSections is a number format's sections, split at the semicolons
+// outside quotes and escapes: positive, negative, zero and text.
+func formatSections(code string) []string {
+	var out []string
+	start, inQuote := 0, false
+	for i := 0; i < len(code); i++ {
+		switch c := code[i]; {
+		case c == '"':
+			inQuote = !inQuote
+		case inQuote:
+		case c == '\\':
+			i++
+		case c == ';':
+			out = append(out, code[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, code[start:])
+}
+
+// showsNothing reports whether a format section draws nothing: empty, or
+// spaces, or an empty quoted string.
+func showsNothing(section string) bool {
+	return strings.Trim(strings.ReplaceAll(section, `""`, ""), " ") == ""
+}
+
+// invisible reports whether a cell of a style shows a person nothing: its
+// text is the colour of its background, or its number format's section for
+// its value draws nothing. A number takes the first section, the second
+// when it is negative and there are two, the third when it is zero and
+// there are three; text takes the fourth, when there is one.
+func (st *styles) invisible(style int, c *Cell) bool {
+	if st == nil || c.Text == "" {
+		return false
+	}
+	if st.unseen[style] {
+		return true
+	}
+	secs := st.sections[style]
+	if len(secs) == 0 {
+		return false
+	}
+	switch c.Kind {
+	case Number, Date:
+		i := 0
+		switch {
+		case len(secs) >= 3 && c.Number == 0:
+			i = 2
+		case len(secs) >= 2 && c.Number < 0:
+			i = 1
+		}
+		return showsNothing(secs[i])
+	case String:
+		return len(secs) >= 4 && showsNothing(secs[3])
+	}
+	return false
 }
 
 // builtinDate is the built-in number formats that are dates or times.
@@ -673,7 +810,7 @@ func namedCells(names map[string]string) (map[string]*cover, error) {
 	return out, nil
 }
 
-func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, dates map[int]bool, named *cover) error {
+func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, st *styles, named *cover) error {
 	b, err := p.part(part)
 	if err != nil {
 		return err
@@ -738,7 +875,7 @@ func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, dates
 				return fmt.Errorf("the cell %s!%s holds %q, which is not a number", clip(sh.Name), c.Ref, clip(raw))
 			}
 			c.Kind, c.Text, c.Number = Number, raw, n
-			if dates[style] {
+			if st.date[style] {
 				if t, ok := serialDate(n, wb.Date1904); ok {
 					c.Kind, c.Date = Date, t
 					if t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 {
@@ -752,6 +889,7 @@ func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, dates
 		if text, ok := comments[c.Ref]; ok {
 			c.Comment = text
 		}
+		c.invisible = st.invisible(style, c)
 		row.Cells = append(row.Cells, *c)
 		cell = nil
 		return nil
@@ -908,6 +1046,7 @@ func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, dates
 				HiddenSheet:  sh.State != "visible",
 				HiddenRow:    r.Hidden,
 				HiddenColumn: hiddenCols[c.Col],
+				Invisible:    c.invisible,
 				Comment:      c.Comment != "",
 				Formula:      c.Formula != "",
 				DefinedName:  named.has(c.Col, r.N),
@@ -917,6 +1056,9 @@ func (p *pkg) sheet(part string, sh *Sheet, wb *Workbook, shared []string, dates
 				if has[t] {
 					c.Taints = append(c.Taints, t)
 				}
+			}
+			if c.invisible {
+				wb.Flags = append(wb.Flags, Flag{Taint: Invisible, Where: sh.Name + "!" + c.Ref})
 			}
 			if c.Comment != "" {
 				wb.Flags = append(wb.Flags, Flag{Taint: Comment, Where: sh.Name + "!" + c.Ref})

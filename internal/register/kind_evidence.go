@@ -28,7 +28,7 @@ type Taint string
 
 // Values lists the taints.
 func (Taint) Values() []string {
-	return []string{"hidden-sheet", "hidden-row", "hidden-column", "comment", "formula", "defined-name", "external-link"}
+	return []string{"hidden-sheet", "hidden-row", "hidden-column", "invisible", "comment", "formula", "defined-name", "external-link"}
 }
 
 // RawFile is a file as it was received, sealed by its hash in the raw
