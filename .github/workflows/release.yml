@@ -338,3 +338,115 @@ jobs:
           curl -sI http://127.0.0.1:8081/ | grep -qi "script-src 'none'" \
             || { echo "::error::the served CSP does not carry script-src 'none'"; exit 1; }
           echo "served CSP carries script-src 'none'"
+
+      # An MCP client starts this image the way the official MCP Registry's
+      # listing says (server.json): `docker run -i`, the volume at /srv, and
+      # `mcp`. So it is started that way here, from the published image and
+      # as a stranger, and asked what every client asks first: initialize,
+      # then tools/list. A listing whose image cannot answer is worse than no
+      # listing, and nothing else in this job starts the agent interface.
+      #
+      # The registry also reads the image's io.modelcontextprotocol.server.name
+      # label as proof that whoever publishes the listing published the image,
+      # and refuses the listing when it does not match server.json's name, so
+      # that is read back here first, where the fix is still a rebuild.
+      - name: The image must answer an MCP client as its listing starts it
+        run: |
+          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          img="ghcr.io/${repo}:${{ steps.meta.outputs.version }}"
+          cfg=$(mktemp -d); echo '{}' > "$cfg/config.json"
+          export DOCKER_CONFIG="$cfg"
+          docker pull -q "$img" >/dev/null
+
+          want=$(python3 -c "import json; print(json.load(open('server.json'))['name'])")
+          got=$(docker image inspect "$img" --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}')
+          if [ "$got" != "$want" ]; then
+            echo "::error::the image is labelled \"$got\" and server.json names \"$want\":"
+            echo "::error::the MCP Registry refuses a listing whose image does not say it is the listing's."
+            exit 1
+          fi
+          echo "the image is labelled $got"
+
+          docker run --rm -v mcp:/srv "$img" --root /srv/store init >/dev/null
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | docker run -i --rm --volume mcp:/srv "$img" mcp > mcp.out
+          python3 - mcp.out <<'PY'
+          import json, sys
+          got = {}
+          for line in open(sys.argv[1]):
+              m = json.loads(line)
+              got[m.get("id")] = m
+          init = got.get(1, {}).get("result")
+          tools = got.get(2, {}).get("result", {}).get("tools", [])
+          if not init or init.get("serverInfo", {}).get("name") != "quilzo" or not any(t["name"] == "quilzo_find" for t in tools):
+              print("::error::the image did not answer initialize and tools/list over stdio:", got)
+              sys.exit(1)
+          print("MCP over stdio:", init["serverInfo"], init["protocolVersion"], [t["name"] for t in tools])
+          PY
+
+  # The official MCP Registry (registry.modelcontextprotocol.io), where MCP
+  # clients and other registries find servers.
+  #
+  # Published as this workflow's own GitHub identity (OIDC): the registry
+  # grants the io.github.quilzo namespace to a workflow running in the quilzo
+  # organisation, so no token is kept anywhere. After the image job, which
+  # checks the image answers MCP and carries the label the registry reads.
+  #
+  # server.json in the tree names the release it was last changed for. The
+  # version and the image's tag are set here from the tag being released, so
+  # the file needs no edit for a release and cannot list one that was not.
+  mcp-registry:
+    runs-on: ubuntu-latest
+    needs: image
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      # The publisher is fetched from a pinned release and checked against the
+      # signature its own release workflow made, as the registry's guide says,
+      # rather than from a moving "latest".
+      - name: Fetch mcp-publisher, checked against its signature
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: The listing names this release
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          python3 - "$v" <<'PY'
+          import json, sys
+          v = sys.argv[1]
+          d = json.load(open("server.json"))
+          d["version"] = v
+          for p in d["packages"]:
+              repo, _, _ = p["identifier"].rpartition(":")
+              p["identifier"] = f"{repo}:{v}"
+          json.dump(d, open("server.json", "w"), indent=2)
+          print(d["name"], v, [p["identifier"] for p in d["packages"]])
+          PY
+          ./mcp-publisher validate server.json
+
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
