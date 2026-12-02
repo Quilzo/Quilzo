@@ -11,12 +11,17 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/vector"
 )
 
 // The description is served without a token, parses, and describes every
-// route the API serves: a route added without it is a test that fails.
+// route the API serves: a route added without it is a test that fails. Of a
+// server with records and a vector index, because a server without them
+// describes only what it serves (TestEachServerDescribesWhatItServes).
 func TestTheAPIDescribesItself(t *testing.T) {
-	s := &Server{}
+	s := &Server{Records: &Records{Tree: func() (string, error) { return "", nil }},
+		Vectors: func() *vector.Index { return nil }, Tokenise: strings.Fields}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil))
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
@@ -34,8 +39,17 @@ func TestTheAPIDescribesItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	re := regexp.MustCompile(`mux\.HandleFunc\("(/api/v1/[^"]*)"`)
+	var routes []string
 	for _, m := range re.FindAllStringSubmatch(string(src), -1) {
-		route := m[1]
+		routes = append(routes, m[1])
+	}
+	// And the routes the security modules register from their own files.
+	for _, m := range apiModules {
+		for _, r := range m.routes {
+			routes = append(routes, r.path)
+		}
+	}
+	for _, route := range routes {
 		if route == "/api/v1/" {
 			continue
 		}

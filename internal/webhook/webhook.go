@@ -53,7 +53,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	mrand "math/rand/v2"
 	"net/http"
 	"net/url"
@@ -329,31 +328,6 @@ func backoff(attempt int) time.Duration {
 // for seconds rather than minutes, and every attempt far inside Tolerance.
 const MaxRetryAfter = 10 * time.Second
 
-// askedWait is how long a Retry-After value asks for, counted from at, and
-// whether it is one: a number of seconds, or a date in any of the three forms
-// RFC 9110 has a recipient accept. A date already past asks for no wait.
-//
-// at is the clock Send signs with, which runs behind the real one by however
-// long the requests took, so a date is waited for at least as long as asked.
-func askedWait(v string, at time.Time) (time.Duration, bool) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return 0, false
-	}
-	if strings.Trim(v, "0123456789") == "" {
-		s, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || s > math.MaxInt64/int64(time.Second) {
-			// Digits, and too many of them for a Duration: a very long time.
-			return math.MaxInt64, true
-		}
-		return time.Duration(s) * time.Second, true
-	}
-	if t, err := http.ParseTime(v); err == nil {
-		return max(t.Sub(at), 0), true
-	}
-	return 0, false
-}
-
 // Waiter is a Sender that does its own waiting between attempts, which is
 // how a test gives Send a clock of its own. Any other Sender is waited for
 // with time.Sleep.
@@ -426,7 +400,7 @@ func Send(s Sender, e Endpoint, ev Event, now time.Time) []Delivery {
 		}
 		// Send's own wait, or the receiver's, when it asked for longer.
 		wait = backoff(attempt)
-		if asked, ok := askedWait(answer.Get("Retry-After"), at); ok {
+		if asked, ok := fetch.RetryAfter(answer.Get("Retry-After"), at); ok {
 			if asked > MaxRetryAfter {
 				out[len(out)-1].Error = fmt.Sprintf("the receiver asked to be "+
 					"tried again in %s (Retry-After), longer than the %s a "+

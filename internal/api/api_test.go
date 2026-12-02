@@ -409,10 +409,9 @@ func TestConditionalRequestsThatAnswer304AreCheap(t *testing.T) {
 	etag := req(t, s, "GET", "/api/v1/pages/index", tok, nil, nil).
 		Header().Get("ETag")
 
-	// The limiter counts requests, so this documents the current behaviour
-	// honestly: 304s are cheap for the *server*, and the header tells a client
-	// what its budget is. If the exemption is ever implemented, this test says
-	// what it should look like.
+	// A 304 is not counted against the budget, which
+	// TestA304IsNotCountedAgainstTheRateLimit holds it to, and still carries
+	// the headers that tell a client what its budget is.
 	w := req(t, s, "GET", "/api/v1/pages/index", tok, nil,
 		map[string]string{"If-None-Match": etag})
 	if w.Header().Get("RateLimit-Limit") == "" {
@@ -1061,10 +1060,11 @@ func TestAPageNameTheStoreCannotHoldIsRefusedAs400(t *testing.T) {
 			t.Errorf("PUT %s: the refusal says no fix: %s", path, w.Body)
 		}
 	}
-	// A name the store holds is still written.
+	// A name the store holds is still written. If-None-Match: * creates it;
+	// If-Match: * is true only of a page that exists (RFC 9110 §13.1.1).
 	w := req(t, s, "PUT", "/api/v1/pages/docs/About_Us.v1", tok, map[string]any{"title": "T"},
-		map[string]string{"If-Match": "*"})
-	if w.Code != http.StatusOK {
+		map[string]string{"If-None-Match": "*"})
+	if w.Code != http.StatusCreated {
 		t.Errorf("a name the store holds answered %d: %s", w.Code, w.Body)
 	}
 }

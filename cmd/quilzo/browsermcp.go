@@ -370,7 +370,7 @@ func browserMCPServer(r *http.Request, root, name string, tok auth.Token) (*mcp.
 		return nil
 	}
 	for _, op := range grantOperations(g) {
-		srv.Register(op, func(args map[string]any) (any, error) {
+		srv.Register(op, func(ctx context.Context, args map[string]any) (any, error) {
 			ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 			defer cancel()
 			return browserGrantCall(ctx, root, g, m, name, op.Name, args, caller, tok, time.Now())

@@ -160,9 +160,11 @@ func TestTheOIDCCallbackReadsTheStoreBeforeDeciding(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	start := strings.Index(src, "\nfunc (s *Server) handleOIDCCallback(")
+	// The decision is made where the callback finishes, once the provider
+	// has said who somebody is.
+	start := strings.Index(src, "\nfunc (s *Server) finishOIDC(")
 	if start < 0 {
-		t.Fatal("oidcauth.go has no handleOIDCCallback")
+		t.Fatal("oidcauth.go has no finishOIDC")
 	}
 	body := src[start:]
 	if end := strings.Index(body, "\n}\n"); end > 0 {
@@ -180,8 +182,10 @@ func TestTheOIDCCallbackReadsTheStoreBeforeDeciding(t *testing.T) {
 // TestSigningOutEndsAnIdentityProviderSession, the path that was broken.
 func TestSigningOutEndsAnIdentityProviderSession(t *testing.T) {
 	srv, _ := setup(t)
+	// An administrator's single sign-on, which said it used a method that
+	// cannot be phished, as theirs has to (approvalscreen.go).
 	secret, _, err := srv.Tokens.IssueSession("oidc:editor", "editor",
-		srv.roleFor("editor"), "/", DefaultSessionTTL, "admin", auth.MethodSSO)
+		srv.roleFor("editor"), "/", DefaultSessionTTL, "admin", auth.MethodSSO, auth.MethodSSOPhishingResistant)
 	if err != nil {
 		t.Fatal(err)
 	}

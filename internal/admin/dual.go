@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/scim"
@@ -452,4 +453,16 @@ func (s *Server) receiveCredential(w http.ResponseWriter, r *http.Request, p pri
 	}
 	// Shown in this response and never again, as on Provisioning.
 	s.renderProvisioning(w, r, p, token)
+}
+
+// separation is the separation policy whose deciders a change to the
+// access policy is noted against: the one declared beside the store, or
+// the default, which also stands for one that cannot be read.
+func (s *Server) separation() *approval.Policy {
+	if s.Store != nil {
+		if p, _, err := approval.LoadPolicy(s.Store.Root()); err == nil && p != nil {
+			return p
+		}
+	}
+	return approval.Default()
 }

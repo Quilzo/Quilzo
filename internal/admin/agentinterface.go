@@ -107,18 +107,16 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if oauth {
 		resource, metadata, scope = cfg.Resource(), cfg.MetadataURL(), oauthas.DefaultScope
 	}
-	own := s.ownOrigin(r)
+	page := s.pageOrigin(r, cfg, oauth)
 	e := &mcp.Endpoint{
 		Metadata: metadata, DefaultScope: scope, DPoP: dpop.AlgorithmNames(),
 		Authenticate: func(r *http.Request, token string) (*mcp.Caller, error) {
 			return s.interfaceCaller(r, token, resource)
 		},
-		Build:  s.Interface.Build,
-		Called: s.Interface.Called,
-		Allow:  s.interfaceAllow,
-		SameOrigin: func(o string) bool {
-			return sameorigin.Same(o, own) || (oauth && sameorigin.Same(o, cfg.Issuer))
-		},
+		Build:      s.Interface.Build,
+		Called:     s.Interface.Called,
+		Allow:      s.interfaceAllow,
+		SameOrigin: func(o string) bool { return sameorigin.Same(o, page) },
 	}
 	e.ServeHTTP(w, r)
 }
@@ -153,24 +151,25 @@ func (s *Server) handleGateway(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its own metadata, for its own address: a client connecting here was
 	// sent to /mcp's, whose resource is not this, which RFC 9728 says it
-	// must not use. A token for the interface works here as at /mcp.
+	// must not use. A token for the interface works here as at /mcp, and
+	// one asked for this gateway works here and nowhere else.
 	resource, metadata, scope := "", "", ""
+	var also []string
 	if oauth {
-		resource, metadata, scope = cfg.Resource(), cfg.MetadataURLAt("/mcp/gateway/"+name), oauthas.DefaultScope
+		resource, metadata, scope = cfg.Issuer+"/mcp/gateway/"+name, cfg.MetadataURLAt("/mcp/gateway/"+name), oauthas.DefaultScope
+		also = []string{cfg.Resource()}
 	}
-	own := s.ownOrigin(r)
+	page := s.pageOrigin(r, cfg, oauth)
 	e := &mcp.Endpoint{
 		Metadata: metadata, DefaultScope: scope, DPoP: dpop.AlgorithmNames(),
 		Authenticate: func(r *http.Request, token string) (*mcp.Caller, error) {
-			return s.interfaceCaller(r, token, resource)
+			return s.interfaceCaller(r, token, resource, also...)
 		},
 		Build: func(r *http.Request, c *mcp.Caller) (*mcp.Server, error) {
 			return s.Interface.Gateway(r, c, name)
 		},
-		Allow: s.interfaceAllow,
-		SameOrigin: func(o string) bool {
-			return sameorigin.Same(o, own) || (oauth && sameorigin.Same(o, cfg.Issuer))
-		},
+		Allow:      s.interfaceAllow,
+		SameOrigin: func(o string) bool { return sameorigin.Same(o, page) },
 	}
 	e.ServeHTTP(w, r)
 }
@@ -193,10 +192,12 @@ func (s *Server) handleBrowserMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Its own metadata, as the gateway's is.
 	resource, metadata, scope := "", "", ""
+	var also []string
 	if oauth {
-		resource, metadata, scope = cfg.Resource(), cfg.MetadataURLAt("/mcp/browser/"+name), oauthas.DefaultScope
+		resource, metadata, scope = cfg.Issuer+"/mcp/browser/"+name, cfg.MetadataURLAt("/mcp/browser/"+name), oauthas.DefaultScope
+		also = []string{cfg.Resource()}
 	}
-	own := s.ownOrigin(r)
+	own, page := s.ownOrigin(r), s.pageOrigin(r, cfg, oauth)
 	e := &mcp.Endpoint{
 		// DPoP offered in a refusal, as /mcp and the gateway offer it: a
 		// key-bound token is taken here too, through interfaceCaller, and a
@@ -214,15 +215,13 @@ func (s *Server) handleBrowserMCP(w http.ResponseWriter, r *http.Request) {
 				}
 				return &mcp.Caller{Principal: tok.Principal, Client: tok.Client, Data: tok}, nil
 			}
-			return s.interfaceCaller(r, token, resource)
+			return s.interfaceCaller(r, token, resource, also...)
 		},
 		Build: func(r *http.Request, c *mcp.Caller) (*mcp.Server, error) {
 			return s.Interface.Browser(r, c, name)
 		},
-		Allow: s.interfaceAllow,
-		SameOrigin: func(o string) bool {
-			return sameorigin.Same(o, own) || (oauth && sameorigin.Same(o, cfg.Issuer))
-		},
+		Allow:      s.interfaceAllow,
+		SameOrigin: func(o string) bool { return sameorigin.Same(o, page) },
 	}
 	e.ServeHTTP(w, r)
 }
@@ -239,13 +238,9 @@ func (s *Server) handleA2A(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// By Origin alone, as the transport has it at /mcp (mcp.Endpoint): a
-	// request with none is not a page's, and a page's is this admin's or
-	// its OAuth issuer's.
-	also := []string(nil)
-	if oauth {
-		also = []string{cfg.Issuer}
-	}
-	if !sameorigin.Check(r, s.ownOrigin(r), sameorigin.Policy{OriginOnly: true, Missing: true, Also: also}) {
+	// request with none is not a page's, and a page's is this admin's
+	// (pageOrigin).
+	if !sameorigin.Check(r, s.pageOrigin(r, cfg, oauth), sameorigin.Policy{OriginOnly: true, Missing: true}) {
 		http.Error(w, "not from another site's page", http.StatusForbidden)
 		return
 	}
@@ -282,7 +277,7 @@ func (s *Server) handleA2A(w http.ResponseWriter, r *http.Request) {
 // resources (oauthas.Endpoint).
 var gatewayName = oauthas.EndpointName
 
-func (s *Server) interfaceCaller(r *http.Request, token, resource string) (*mcp.Caller, error) {
+func (s *Server) interfaceCaller(r *http.Request, token, resource string, also ...string) (*mcp.Caller, error) {
 	if s.ReloadTokens != nil {
 		s.ReloadTokens()
 	}
@@ -325,16 +320,25 @@ func (s *Server) interfaceCaller(r *http.Request, token, resource string) (*mcp.
 		// once the token is accepted, as proofOf says why.
 		var proof dpop.Proof
 		if proof, err = s.proofOf(r, token); err == nil {
-			if tok, err = toks.AuthenticateProved(token, resource, proof.Thumbprint, time.Now()); err == nil {
+			if tok, err = toks.AuthenticateProved(token, resource, proof.Thumbprint, time.Now(), also...); err == nil {
 				err = s.proofs.Spend(proof, time.Now())
 			}
 		}
 	} else {
-		tok, err = toks.AuthenticateFor(token, resource, time.Now())
+		tok, err = toks.AuthenticateFor(token, resource, time.Now(), also...)
 	}
 	if err != nil {
 		if s.OnBadToken != nil {
 			s.OnBadToken(r, token, err)
+		}
+		// A real credential refused during a lockdown is told so, with
+		// when it ends, and is not counted: it guessed nothing, as the
+		// content API and the screens already answer it. Counted, a
+		// client polling with a token made before the lockdown throttled
+		// its own address within six calls, and was told "too many
+		// failed attempts from this address" from then on.
+		if errors.Is(err, auth.ErrLockedDown) {
+			return nil, err
 		}
 		// Refused for trying too often, and not counted again: the
 		// address is already being slowed down.
@@ -418,6 +422,23 @@ func (s *Server) ownOrigin(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
+}
+
+// pageOrigin is the origin of the pages the agent interface takes requests
+// from: the admin's own address as admin.base_url names it, which is the
+// OAuth issuer, and only when it is not set the address the request
+// reached (ownOrigin).
+//
+// Every door of the interface took its origin from the Host header alone,
+// with the issuer beside it. A page on a name pointed at this machine (DNS
+// rebinding) sends that name as both Host and Origin, so it was the
+// admin's own page, and the transport's one check against rebinding let
+// it through, although base_url said where the admin really is.
+func (s *Server) pageOrigin(r *http.Request, cfg oauthas.Config, oauth bool) string {
+	if oauth {
+		return cfg.Issuer
+	}
+	return s.ownOrigin(r)
 }
 
 func writeMetadata(w http.ResponseWriter, r *http.Request, doc map[string]any) {

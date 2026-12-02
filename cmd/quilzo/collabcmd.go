@@ -64,9 +64,13 @@ func claimsByOthers(root, who string, pages []string) []collab.Lock {
 // sayClaims tells whoever just wrote pages, in words, of the claims other
 // people hold on them. One function, so the next command that writes a page
 // has one line to add rather than a sentence to get the same.
+//
+// The holder, the page and the note are what somebody else wrote, so the
+// sentence is printed as text on one line (onOneLine), as lockList prints
+// them: an escape in a colleague's note cleared the line above.
 func sayClaims(claims []collab.Lock) {
 	for _, l := range claims {
-		w.Human("  %s%s%s\n", yellow, claimNotice(l), reset)
+		w.Human("  %s%s%s\n", yellow, onOneLine(claimNotice(l)), reset)
 	}
 }
 
@@ -119,6 +123,14 @@ func lockClaim(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo lock <page> [--note \"...\"]")}
 	}
+	// A name a page can have, as the store says one is: `lock ""` claimed
+	// the page called nothing, and `lock "not a page at all"` and `lock
+	// ../../etc` names no page can have, each listed by `lock list` as held
+	// and warning nobody. A page not written yet may be claimed, by the
+	// name it will have.
+	if err := store.CheckPath(pos[0]); err != nil {
+		return errMisused{err}
+	}
 
 	locks, err := loadLocks(root)
 	if err != nil {
@@ -138,9 +150,9 @@ func lockClaim(root string, args []string) error {
 	w.Human("%s is yours until %s\n", pos[0],
 		time.Unix(mine.Until, 0).Format("15:04"))
 	if existing != nil {
-		w.Human("  %s%s had it", yellow, existing.Holder)
+		w.Human("  %s%s had it", yellow, onOneLine(existing.Holder))
 		if existing.Note != "" {
-			w.Human(" — %s", existing.Note)
+			w.Human(" — %s", onOneLine(existing.Note))
 		}
 		w.Human("%s\n", reset)
 		w.Human("  %stalk to them. This is a courtesy, not a lock: if you both\n"+
@@ -174,7 +186,21 @@ func lockList(root string) error {
 	if err != nil {
 		return err
 	}
+	// Only the claims on pages this caller may read, as every list of pages
+	// they are shown leaves the rest out: a claim names its page, who holds
+	// it and what they said they were doing.
+	may, err := pageCheck(root, resolveCaller(root, ""), auth.ActView)
+	if err != nil {
+		return err
+	}
 	active := locks.Active(time.Now())
+	readable := active[:0]
+	for _, l := range active {
+		if may(l.Page) {
+			readable = append(readable, l)
+		}
+	}
+	active = readable
 	if w.JSON(map[string]any{"locks": active}) {
 		return nil
 	}
@@ -182,11 +208,14 @@ func lockList(root string) error {
 		w.Human("nobody has claimed anything\n")
 		return nil
 	}
+	// Whoever claimed a page named it and wrote the note, so each is
+	// printed as text on this line (onOneLine). Printed as kept, an escape
+	// in a colleague's note cleared the line above and wrote another.
 	for _, l := range active {
-		w.Human("  %-18s %s%s%s until %s", l.Page, bold, l.Holder, reset,
+		w.Human("  %-18s %s%s%s until %s", onOneLine(l.Page), bold, onOneLine(l.Holder), reset,
 			time.Unix(l.Until, 0).Format("15:04"))
 		if l.Note != "" {
-			w.Human("  %s%s%s", dim, l.Note, reset)
+			w.Human("  %s%s%s", dim, onOneLine(l.Note), reset)
 		}
 		w.Human("\n")
 	}
@@ -484,10 +513,15 @@ func reviewStatus(root string) error {
 	if people := prop.ForWhom(); len(people) > 0 {
 		by += " for " + strings.Join(people, ", ")
 	}
+	// The message the draft was saved with, who wrote it and the notes its
+	// approvals were given with are other people's words, printed as text
+	// (onOneLine, and indentedForTerminal for a message of several lines):
+	// an escape in a draft's message cleared a line of this and wrote
+	// another.
 	w.Human("%sdraft %s%s by %s (%s)\n", bold, short(prop.Content), reset,
-		by, prop.AuthorKind)
+		onOneLine(by), onOneLine(prop.AuthorKind))
 	if prop.Message != "" {
-		w.Human("  %s%s%s\n", dim, prop.Message, reset)
+		w.Human("  %s%s%s\n", dim, indentedForTerminal(prop.Message, "  "), reset)
 	}
 	w.Human("\n")
 	if pol.Required == 0 && !pol.RequireHumanForAI {
@@ -501,9 +535,9 @@ func reviewStatus(root string) error {
 		if a.Content != prop.Content {
 			continue
 		}
-		w.Human("  %sapproved%s by %s", green, reset, a.By)
+		w.Human("  %sapproved%s by %s", green, reset, onOneLine(a.By))
 		if a.Note != "" {
-			w.Human(" — %s", a.Note)
+			w.Human(" — %s", onOneLine(a.Note))
 		}
 		w.Human("\n")
 	}
@@ -513,9 +547,9 @@ func reviewStatus(root string) error {
 	}
 
 	w.Human("\n  %s%s%s\n", map[bool]string{true: green, false: yellow}[d.Allowed],
-		d.Reason, reset)
+		onOneLine(d.Reason), reset)
 	if !d.Allowed && len(d.Missing) > 0 {
-		w.Human("  %swaiting on: %s%s\n", dim, strings.Join(d.Missing, ", "), reset)
+		w.Human("  %swaiting on: %s%s\n", dim, onOneLine(strings.Join(d.Missing, ", ")), reset)
 	}
 	return nil
 }
@@ -689,9 +723,11 @@ func reviewRequire(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo review require <n> [--approvers a,b]")}
 	}
-	var n int
-	if _, err := fmt.Sscanf(pos[0], "%d", &n); err != nil || n < 0 {
-		return fmt.Errorf("the number of approvals must be zero or more")
+	// The whole word, as a number: Sscanf took the digits it found first,
+	// so `review require 2x` required two.
+	n, err := strconv.Atoi(pos[0])
+	if err != nil || n < 0 {
+		return errMisused{fmt.Errorf("the number of approvals must be zero or more")}
 	}
 
 	if *people > n {

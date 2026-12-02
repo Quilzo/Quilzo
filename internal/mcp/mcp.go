@@ -59,10 +59,13 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -136,8 +139,15 @@ type Operation struct {
 	// argument Args names is a string. An operation that names its
 	// arguments takes those and no others, of those types, and anything
 	// else is invalid params before its handler runs (checkArguments).
-	Types  map[string]string
-	Writes bool
+	Types map[string]string
+	// Required are the arguments in Args a call must give. One left out
+	// is invalid params before the handler runs, said one way for every
+	// operation: a missing query was an internal error from find, a
+	// refusal from search_pages and invalid params from read_page, so an
+	// agent could not tell its own mistake from the server breaking or a
+	// decision it should not retry.
+	Required []string
+	Writes   bool
 	// Publishes marks a write that reaches readers. It is called through
 	// quilzo_publish and no other tool, so the tool a host lets an agent
 	// draft with is not the one that makes the draft live.
@@ -149,6 +159,13 @@ type Operation struct {
 	// that the caller may act somewhere in the area, and the handler asks
 	// about the one it was given.
 	Area string
+	// AlsoIn are areas where holding the operation's role also admits the
+	// caller, for a read of the whole site that an area's screen shows as
+	// well, as its command's row has them (cmd/quilzo's need.alsoIn): the
+	// store's integrity, which a reader of the site has and Integrity shows
+	// the compliance area. Without them the operation refused there what
+	// its command allowed.
+	AlsoIn []string
 }
 
 // isCheck reports whether an operation is one of the checks that gate
@@ -160,7 +177,12 @@ func (op Operation) isCheck() bool {
 
 // Handler performs an operation. Returning an error whose message begins with a
 // refusal is surfaced to the agent as a refusal rather than a failure.
-type Handler func(args map[string]any) (any, error)
+//
+// ctx ends when the call is cancelled: the client sent
+// notifications/cancelled for it, or the connection it came on closed. A
+// handler that waits on anything (a model, another server, the network)
+// waits on ctx, so a call nobody is waiting for any more stops.
+type Handler func(ctx context.Context, args map[string]any) (any, error)
 
 // Refusal is a decision, not a malfunction.
 //
@@ -178,6 +200,16 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return r.Reason }
+
+// State is an error that says what state the store is in, such as nothing
+// published or no draft yet, rather than that anything failed. It is
+// answered as a refusal a retry does not change until somebody acts, as the
+// checks answered it: list_pages and site_report answered the same state as
+// an internal error, which an agent reads as the server breaking.
+type State interface {
+	error
+	State()
+}
 
 // ArgumentError is an argument that is not one its operation can take, as
 // its handler found it: invalid params, as an argument of the wrong type
@@ -373,24 +405,51 @@ func opSchema(desc string) map[string]any {
 // matches the same word, or one that starts with it either way round, so
 // "deciders" finds decide and "pages" list_pages; the same word counts for
 // more.
+//
+// Weighted by how rare a word is among the operations (its inverse
+// document frequency): "site", "page", "list" and "show" are in dozens of
+// operations' names, and counted as much as the word that tells them apart
+// they decided the ranking, so "search the site for refunds" led to
+// export_site and "list the products" to approval_list. And a word
+// matches another form of itself ("changed", "changes"; "translating",
+// "translation"), which compared as written did not meet.
 func (s *Server) find(query string) []Operation {
 	words := findWords(query)
+	type doc struct {
+		op        Operation
+		name, hay []string
+	}
+	docs := make([]doc, 0, len(s.operations))
+	for _, op := range s.operations {
+		docs = append(docs, doc{op: op, name: findWords(strings.ReplaceAll(op.Name, "_", " ")),
+			hay: findWords(op.Name + " " + op.Summary + " " + strings.Join(op.Keywords, " "))})
+	}
+	// How rare each query word is: the share of operations it matches.
+	weight := make([]float64, len(words))
+	for i, w := range words {
+		df := 0
+		for _, d := range docs {
+			if findMatch(w, d.hay) > 0 {
+				df++
+			}
+		}
+		if df > 0 {
+			weight[i] = math.Log(float64(len(docs)+1) / float64(df))
+		}
+	}
 
 	type scored struct {
 		op    Operation
-		score int
+		score float64
 	}
 	var out []scored
-	for _, op := range s.operations {
-		score := 0
-		name := findWords(strings.ReplaceAll(op.Name, "_", " "))
-		hay := findWords(op.Name + " " + op.Summary + " " + strings.Join(op.Keywords, " "))
-		for _, w := range words {
-			score += 2 * findMatch(w, hay)
-			score += 3 * findMatch(w, name)
+	for _, d := range docs {
+		score := 0.0
+		for i, w := range words {
+			score += weight[i] * float64(2*findMatch(w, d.hay)+3*findMatch(w, d.name))
 		}
 		if score > 0 {
-			out = append(out, scored{op, score})
+			out = append(out, scored{d.op, score})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -417,6 +476,11 @@ func (s *Server) find(query string) []Operation {
 
 // Handle processes one request.
 func (s *Server) Handle(req Request) *Response {
+	return s.HandleContext(context.Background(), req)
+}
+
+// HandleContext processes one request, whose tool call ends with ctx.
+func (s *Server) HandleContext(ctx context.Context, req Request) *Response {
 	resp := &Response{JSONRPC: "2.0", ID: req.ID}
 
 	switch req.Method {
@@ -436,7 +500,7 @@ func (s *Server) Handle(req Request) *Response {
 		resp.Result = map[string]any{"tools": s.tools()}
 
 	case "tools/call":
-		resp.Result, resp.Error = s.call(req.Params)
+		resp.Result, resp.Error = s.call(ctx, req.Params)
 
 	default:
 		resp.Error = &Error{Code: CodeMethodNotFound,
@@ -504,7 +568,7 @@ type callParams struct {
 	Arguments map[string]any `json:"arguments"`
 }
 
-func (s *Server) call(raw json.RawMessage) (any, *Error) {
+func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p callParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, &Error{Code: CodeInvalidParams,
@@ -522,8 +586,12 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 			tool = &t
 		}
 	}
+	// An unknown tool is invalid params, as MCP says and as the public
+	// site's /mcp answers: the method, tools/call, was found. It was
+	// method-not-found here and at the gateway, so one mistake had two
+	// codes across Quilzo's servers.
 	if tool == nil {
-		return nil, &Error{Code: CodeMethodNotFound,
+		return nil, &Error{Code: CodeInvalidParams,
 			Message: fmt.Sprintf("no tool %s; the tools are %s", quoteName(p.Name),
 				strings.Join(names, ", "))}
 	}
@@ -612,7 +680,7 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 		}
 	}
 
-	result, err := s.handlers[opName](args)
+	result, err := s.handlers[opName](ctx, args)
 	if err != nil {
 		var ref *Refusal
 		var bad *ArgumentError
@@ -624,6 +692,11 @@ func (s *Server) call(raw json.RawMessage) (any, *Error) {
 			// decision. Retrying a refusal turns one blocked action into many.
 			return nil, &Error{Code: CodeRefused, Message: ref.Reason,
 				Data: map[string]any{"refused": true, "retryable": ref.Retryable}}
+		}
+		var st State
+		if errors.As(err, &st) {
+			return nil, &Error{Code: CodeRefused, Message: err.Error(),
+				Data: map[string]any{"refused": true, "retryable": false}}
 		}
 		return nil, &Error{Code: CodeInternal, Message: err.Error()}
 	}
@@ -658,7 +731,16 @@ func (op Operation) checkArguments(args map[string]any) error {
 			props[name] = map[string]any{"type": t}
 		}
 	}
-	return fits(map[string]any{"type": "object", "properties": props}, args)
+	// What is not one of its arguments first, then what is missing: an
+	// argument under another name, {"name": …} for read_page's page, is
+	// told by the name it was sent under, which says why the one it needs
+	// is missing.
+	schema := map[string]any{"type": "object", "properties": props}
+	if err := fits(schema, args); err != nil || len(op.Required) == 0 {
+		return err
+	}
+	schema["required"] = op.Required
+	return fits(schema, args)
 }
 
 // fits checks arguments against a schema, by internal/jsonschema's rules:
@@ -731,7 +813,7 @@ func (s *Server) callDirect(p callParams) (any, *Error) {
 		}
 	}
 	if tool == nil {
-		return nil, &Error{Code: CodeMethodNotFound, Message: fmt.Sprintf("no tool %s here", quoteName(p.Name))}
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf("no tool %s here", quoteName(p.Name))}
 	}
 	if s.Direct.Call == nil {
 		return nil, &Error{Code: CodeInternal, Message: fmt.Sprintf(
@@ -828,15 +910,30 @@ var findLetterPair = regexp.MustCompile(`\b([a-z])/([a-z])\b`)
 // same word, 1 for one that starts with the other, four letters at least.
 func findMatch(w string, in []string) int {
 	best := 0
+	sw := findStem(w)
 	for _, h := range in {
+		sh := findStem(h)
 		switch {
-		case h == w:
+		case h == w || sh == sw:
 			return 2
-		case len(w) >= 4 && len(h) >= 4 && (strings.HasPrefix(h, w) || strings.HasPrefix(w, h)):
+		case len(sw) >= 4 && len(sh) >= 4 && (strings.HasPrefix(sh, sw) || strings.HasPrefix(sw, sh)):
 			best = 1
 		}
 	}
 	return best
+}
+
+// findStem is a word without the endings English adds to it, so the forms
+// of a word meet: changes and changed are chang, translating and
+// translated translat. Only a word of five letters or more loses one, and
+// never below four.
+func findStem(w string) string {
+	for _, end := range []string{"ing", "ed", "es", "s"} {
+		if len(w) >= 5 && len(w)-len(end) >= 4 && strings.HasSuffix(w, end) {
+			return w[:len(w)-len(end)]
+		}
+	}
+	return w
 }
 
 // describe renders operations for an agent that asked for them.
@@ -865,11 +962,17 @@ func (s *Server) describe(ops []Operation) string {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				switch t := op.Types[k]; t {
-				case "", "any":
+				var notes []string
+				if t := op.Types[k]; t != "" && t != "any" {
+					notes = append(notes, t)
+				}
+				if slices.Contains(op.Required, k) {
+					notes = append(notes, "required")
+				}
+				if len(notes) == 0 {
 					fmt.Fprintf(&b, "    %s: %s\n", k, op.Args[k])
-				default:
-					fmt.Fprintf(&b, "    %s (%s): %s\n", k, t, op.Args[k])
+				} else {
+					fmt.Fprintf(&b, "    %s (%s): %s\n", k, strings.Join(notes, ", "), op.Args[k])
 				}
 			}
 		}

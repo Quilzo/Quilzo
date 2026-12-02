@@ -105,7 +105,7 @@ func TestARetryAfterDateIsHonoured(t *testing.T) {
 	// attempt is not made before the date the far side named.
 	at := time.Now().Truncate(time.Second)
 	c, calls := answering(at,
-		fetch.Result{Status: 429, Body: []byte(`{}`), Header: http.Header{"Retry-After": {at.Add(2 * time.Second).Format(http.TimeFormat)}}},
+		fetch.Result{Status: 429, Body: []byte(`{}`), Header: http.Header{"Retry-After": {at.Add(2 * time.Second).UTC().Format(http.TimeFormat)}}},
 		fetch.Result{Status: 200, Body: []byte(`{"ok":true}`)})
 	c.Wait = nil
 	began := time.Now()

@@ -12,11 +12,11 @@
   ],
   "bytes": [
    "*",
+   "api",
    "chatbots",
    "import",
    "mcp",
-   "scim",
-   "uploads"
+   "scim"
   ],
   "cmp": [
    "*"
@@ -37,9 +37,9 @@
   "context": [
    "*",
    "chatbots",
+   "mcp",
    "search-answers",
-   "signals",
-   "uploads"
+   "signals"
   ],
   "crypto": [
    "*"
@@ -64,7 +64,8 @@
   ],
   "crypto/hmac": [
    "*",
-   "chatbots"
+   "chatbots",
+   "forms"
   ],
   "crypto/mldsa": [
    "*"
@@ -82,12 +83,12 @@
   ],
   "crypto/sha256": [
    "*",
+   "api",
    "boards",
    "chatbots",
    "forms",
    "signals",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "crypto/sha512": [
    "*"
@@ -133,26 +134,26 @@
    "*",
    "api",
    "chatbots",
+   "forms",
    "mcp",
    "signals",
    "signup"
   ],
   "encoding/binary": [
-   "*",
-   "uploads"
+   "*"
   ],
   "encoding/csv": [
    "*"
   ],
   "encoding/hex": [
    "*",
+   "api",
    "boards",
    "chatbots",
    "forms",
    "scim",
    "signals",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "encoding/json": [
    "*",
@@ -164,8 +165,7 @@
    "mcp",
    "scim",
    "signals",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "encoding/pem": [
    "*"
@@ -231,26 +231,22 @@
    "signup"
   ],
   "image": [
-   "*",
-   "uploads"
+   "*"
   ],
   "image/color": [
-   "*",
-   "uploads"
+   "*"
   ],
   "image/draw": [
    "*"
   ],
   "image/gif": [
-   "uploads"
+   "*"
   ],
   "image/jpeg": [
-   "*",
-   "uploads"
+   "*"
   ],
   "image/png": [
-   "*",
-   "uploads"
+   "*"
   ],
   "io": [
    "*",
@@ -264,15 +260,15 @@
    "uploads"
   ],
   "io/fs": [
-   "*",
-   "uploads"
+   "*"
   ],
   "maps": [
    "*"
   ],
   "math": [
    "*",
-   "chatbots"
+   "chatbots",
+   "mcp"
   ],
   "math/big": [
    "*"
@@ -334,12 +330,10 @@
    "chatbots",
    "forms",
    "scim",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "os/exec": [
-   "*",
-   "uploads"
+   "*"
   ],
   "os/signal": [
    "*"
@@ -356,21 +350,20 @@
    "boards",
    "chatbots",
    "forms",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "reflect": [
    "*"
   ],
   "regexp": [
    "*",
+   "api",
    "boards",
    "chatbots",
    "forms",
    "mcp",
    "scim",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "runtime": [
    "*"
@@ -382,6 +375,7 @@
    "*",
    "chatbots",
    "forms",
+   "mcp",
    "scim",
    "signals"
   ],
@@ -429,8 +423,7 @@
    "forms",
    "scim",
    "signals",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "sync/atomic": [
    "*"
@@ -471,8 +464,7 @@
    "boards",
    "chatbots",
    "mcp",
-   "signup",
-   "uploads"
+   "signup"
   ],
   "unsafe": [
    "*"

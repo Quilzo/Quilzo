@@ -45,6 +45,8 @@ func (t rigTokens) Issue(g oauthas.Grant, role auth.Role, ttl time.Duration, now
 
 func (t rigTokens) RevokeGrant(id string) error { t.srv.Tokens.RevokeGrant(id); return nil }
 
+func (t rigTokens) GrantOf(token string) (string, string) { return t.srv.Tokens.GrantOf(token) }
+
 func newIfaceRig(t *testing.T) *ifaceRig {
 	t.Helper()
 	srv, token := emptyStore(t)
@@ -69,7 +71,7 @@ func newIfaceRig(t *testing.T) *ifaceRig {
 			s := mcp.NewServer("quilzo", "test")
 			s.Authorise = func(mcp.Operation) error { return nil }
 			s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-				func(map[string]any) (any, error) { return "you are " + c.Principal, nil })
+				func(context.Context, map[string]any) (any, error) { return "you are " + c.Principal, nil })
 			return s, nil
 		},
 	}
@@ -645,7 +647,9 @@ func TestABrowserGrantTakesAnAgentCredentialInPlaceOfAToken(t *testing.T) {
 		s := mcp.NewServer("quilzo-browser-"+name, "test")
 		s.Authorise = func(mcp.Operation) error { return nil }
 		s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-			func(map[string]any) (any, error) { return "you are " + c.Principal + " via " + c.Client, nil })
+			func(context.Context, map[string]any) (any, error) {
+				return "you are " + c.Principal + " via " + c.Client, nil
+			})
 		return s, nil
 	}
 	r.srv.Interface.Credential = func(req *http.Request, token, url, grant string) (auth.Token, error) {
@@ -832,6 +836,9 @@ func TestATokensUseAtTheInterfaceIsToldToTheHost(t *testing.T) {
 // admin's own host in capitals was another site's page.
 func TestTheAgentInterfaceKnowsItsOwnOriginWhateverItsCase(t *testing.T) {
 	r := newIfaceRig(t)
+	// With no admin.base_url, the address the request reached is its own
+	// (pageOrigin); TestARebindingPageIsNotTheInterfacesOwn has it set.
+	r.oauth = false
 	for origin, want := range map[string]int{
 		"http://example.com":   http.StatusOK,
 		"http://EXAMPLE.com":   http.StatusOK,
@@ -935,7 +942,9 @@ func TestTheGatewayAndABrowserGrantAreResourcesOfTheirOwn(t *testing.T) {
 	}
 
 	// An app asks for the gateway, and the token it is given works there
-	// and at /mcp.
+	// and not at /mcp, whose refusal points at /mcp's own metadata, so a
+	// client that wants the whole interface asks for it (RFC 8707). It
+	// worked at /mcp: asking for one gateway gave the whole interface.
 	verifier := strings.Repeat("g", 64)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
@@ -965,7 +974,8 @@ func TestTheGatewayAndABrowserGrantAreResourcesOfTheirOwn(t *testing.T) {
 	if w := list("/mcp/gateway/tracker", access); w.Code != 200 || !strings.Contains(w.Body.String(), "create_issue") {
 		t.Fatalf("the token at the gateway: %d %s", w.Code, w.Body.String())
 	}
-	if w := r.mcpCall(t, access); w.Code != 200 {
-		t.Fatalf("the token at /mcp: %d %s", w.Code, w.Body.String())
+	if w := r.mcpCall(t, access); w.Code != 401 ||
+		!strings.Contains(w.Header().Get("WWW-Authenticate"), "/.well-known/oauth-protected-resource/mcp\"") {
+		t.Fatalf("the gateway's token at /mcp: %d %q %s", w.Code, w.Header().Get("WWW-Authenticate"), w.Body.String())
 	}
 }

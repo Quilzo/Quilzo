@@ -4,6 +4,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,12 +16,14 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/dpop"
 	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -97,6 +101,12 @@ type Server struct {
 	// OnWrite records a successful write, so the audit trail does not have a
 	// hole shaped like the API.
 	OnWrite func(principal, page, commit string)
+	// OnDelete records a successful deletion of a record, as collection/id.
+	// A deletion was told to OnWrite, so the audit log held api.write for
+	// it, with the same resource as the write that made the record, and
+	// nothing anywhere said it had been deleted. Nil tells OnWrite, so a
+	// host told of writes alone has no hole in its trail for deletions.
+	OnDelete func(principal, record, commit string)
 	// OnBadToken is told every credential presented that did not
 	// authenticate, and why, for the shield's decoys and guess counting
 	// (internal/shield). Nil tells nobody.
@@ -118,6 +128,9 @@ type Server struct {
 	Shield func() (until time.Time, on bool)
 
 	limiter *limiter
+	// proofs remembers the DPoP proofs spent at the routes that take a
+	// token bound to a key, so a proof is good for one request.
+	proofs dpop.Replays
 }
 
 // Handler routes the API.
@@ -134,10 +147,21 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/replica/ref/", s.replicaRef)
 	mux.HandleFunc("/api/v1/replica/object/", s.replicaObject)
 	mux.HandleFunc("/api/v1/search/vector", s.vectorSearch)
+	// The security modules' routes, each registered from its own file
+	// (modules.go) rather than written into this list.
+	s.mountModules(mux)
 	mux.HandleFunc("/api/v1/", s.notFound)
+	// Everything else this handler is given is not found here either, and
+	// says so in JSON. Left to the mux, /api/v1 was redirected to /api/v1/
+	// with an HTML body, and /api/ and /api/v2/pages were a plain-text
+	// "404 page not found", so a client parsing every answer as JSON failed
+	// on exactly the ones meant to tell it it had the address wrong.
+	mux.HandleFunc("/api/v1", s.notFound)
+	mux.HandleFunc("/", s.notFound)
 	inner := s.middleware(mux)
-	// The description is the same for every installation and says nothing
-	// about this one, so it needs no token; everything it describes does.
+	// The description is the same for every server of a kind and says
+	// nothing about the content behind it, so it needs no token; everything
+	// it describes does.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/openapi.json" {
 			s.openAPI(w, r)
@@ -196,7 +220,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
 		if r.Method == http.MethodOptions {
-			writeError(w, http.StatusMethodNotAllowed, Error{
+			s.notAllowed(w, r, Error{
 				Error: "cross-origin requests are not accepted",
 				Detail: "this API has no CORS configuration, so a browser on " +
 					"another origin cannot call it",
@@ -272,6 +296,23 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 
 		tok, err := s.authenticate(r)
 		if err != nil {
+			// A real credential refused during a lockdown is told so, and
+			// what to do, before the throttle is asked: it guessed nothing.
+			// It was answered "not authenticated ... send a token", which
+			// sent a program that had sent a valid token looking for what
+			// was wrong with it, while the admin's screens said it was the
+			// lockdown and when it ends. Saying so tells nobody a token is
+			// real who could not already find out at the sign-in form.
+			if errors.Is(err, auth.ErrLockedDown) {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="quilzo", error="invalid_token"`)
+				writeError(w, http.StatusUnauthorized, Error{
+					Error:  "locked down: this token was made before the lockdown began",
+					Detail: err.Error(),
+					Fix: "send a token made since the lockdown began, or wait until it ends; " +
+						"an administrator can end it on the Shield screen",
+				})
+				return
+			}
 			if throttled {
 				retryAfter(w, tdec)
 				writeError(w, http.StatusTooManyRequests, Error{
@@ -372,15 +413,21 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		// Limited per token rather than per address. Addresses are shared by
 		// everybody behind one office, and limiting them together means one
 		// busy client throttles their colleagues.
-		ok, remaining, reset := s.limiter.take(tok.ID, s.now())
+		//
+		// Per token that lasts (RateKey): a session is counted with the
+		// token it was exchanged from. Counted by its own id, every session
+		// was a new caller with a whole burst, and a token can be exchanged
+		// for another as often as its holder likes.
+		now, key := s.now(), tok.RateKey()
+		ok, remaining, reset := s.limiter.take(key, now)
 		w.Header().Set("RateLimit-Limit",
 			fmt.Sprintf("%d", s.Limits.withDefaults().PerMinute))
 		w.Header().Set("RateLimit-Remaining", fmt.Sprintf("%d", remaining))
-		w.Header().Set("RateLimit-Reset",
-			fmt.Sprintf("%d", int(time.Until(reset).Seconds())))
+		w.Header().Set("RateLimit-Reset", strconv.Itoa(secondsUntil(reset, now)))
 		if !ok {
-			w.Header().Set("Retry-After",
-				fmt.Sprintf("%d", int(time.Until(reset).Seconds())+1))
+			// The same instant as RateLimit-Reset, which a refusal has to
+			// wait for, and never less than a second.
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, secondsUntil(reset, now))))
 			writeError(w, http.StatusTooManyRequests, Error{
 				Error: "too many requests",
 				Detail: "conditional requests that answer 304 are not counted, " +
@@ -390,9 +437,39 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(withToken(r, tok)))
+		next.ServeHTTP(&uncounted304{ResponseWriter: w, give: func() {
+			left, full := s.limiter.give(key, now)
+			w.Header().Set("RateLimit-Remaining", strconv.Itoa(left))
+			w.Header().Set("RateLimit-Reset", strconv.Itoa(secondsUntil(full, now)))
+		}}, r.WithContext(withToken(r, tok)))
 	})
 }
+
+// uncounted304 gives back the rate limit's token for an answer that is a 304,
+// which the limiter does not count (limiter), and sets that answer's headers
+// to say so. Asked at WriteHeader, which is the first moment the status is
+// known and the last at which a header can still change.
+type uncounted304 struct {
+	http.ResponseWriter
+	give    func()
+	written bool
+}
+
+func (u *uncounted304) WriteHeader(code int) {
+	if !u.written && code == http.StatusNotModified {
+		u.give()
+	}
+	u.written = true
+	u.ResponseWriter.WriteHeader(code)
+}
+
+func (u *uncounted304) Write(b []byte) (int, error) {
+	u.written = true
+	return u.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the connection's own writer.
+func (u *uncounted304) Unwrap() http.ResponseWriter { return u.ResponseWriter }
 
 type ctxKey struct{}
 
@@ -440,6 +517,9 @@ func sourceOf(r *http.Request) string { return clientip.SourceFrom(r) }
 
 func (s *Server) authenticate(r *http.Request) (*auth.Token, error) {
 	raw, scheme := auth.Presented(r.Header.Get("Authorization"))
+	if scheme == "DPoP" {
+		return s.authenticateProved(r, raw)
+	}
 	if scheme != "Bearer" {
 		// The admin's session cookie, accepted only when this server is
 		// mounted inside the admin and only for a same-origin request.
@@ -476,6 +556,54 @@ func (s *Server) authenticate(r *http.Request) (*auth.Token, error) {
 	return tok, err
 }
 
+// authenticateProved is a token bound to a key, presented with the
+// request's one DPoP proof made by that key, at a route that takes one
+// (moduleProved); every other route refuses it, as it always has. The
+// proof is checked before the token is looked at, and spent only once the
+// token is accepted, as the admin's exchange does (internal/admin's
+// proofOf says why).
+func (s *Server) authenticateProved(r *http.Request, raw string) (*auth.Token, error) {
+	if !moduleProved(r.URL.Path) {
+		return nil, auth.ErrKeyBound
+	}
+	if s.Tokens == nil {
+		return nil, fmt.Errorf("no token store")
+	}
+	proofs := r.Header.Values("DPoP")
+	if len(proofs) != 1 {
+		return nil, fmt.Errorf("%w: a request carries exactly one DPoP proof", dpop.ErrProof)
+	}
+	now := s.now()
+	p, err := dpop.Verify(proofs[0], r.Method, s.requestURL(r), strings.TrimSpace(raw), now)
+	if err != nil {
+		return nil, err
+	}
+	tok, err := s.Tokens.AuthenticateProved(strings.TrimSpace(raw), "", p.Thumbprint, now)
+	if err != nil {
+		if s.OnBadToken != nil && !errors.Is(err, auth.ErrStepUp) {
+			s.OnBadToken(r, strings.TrimSpace(raw), err)
+		}
+		return nil, err
+	}
+	if err := s.proofs.Spend(p, now); err != nil {
+		return nil, err
+	}
+	return tok, nil
+}
+
+// requestURL is the address a request was made to, as a proof names it:
+// this server's origin as its host works it out, and the path.
+func (s *Server) requestURL(r *http.Request) string {
+	if s.Origin != nil {
+		return s.Origin(r) + r.URL.Path
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + r.URL.Path
+}
+
 // may checks a permission for the authenticated caller.
 func (s *Server) may(r *http.Request, act auth.Action, resource string) error {
 	tok := tokenFrom(r)
@@ -504,6 +632,37 @@ func (s *Server) may(r *http.Request, act auth.Action, resource string) error {
 	return nil
 }
 
+// mayInContent is may for a listing or a search, which then asks may of
+// every page it answers: whether the caller may act somewhere in the site's
+// content, through their credential.
+//
+// Both asked about "/", which a grant on /blog does not cover and a token
+// issued `--on /blog` does not reach, so whoever held part of the site was
+// refused the listing and the search of it. The content and not the areas
+// (auth.Policy.Anywhere), and the credential asked about its own path
+// rather than about "/". The refusal is the one may gives for "/".
+func (s *Server) mayInContent(r *http.Request, act auth.Action) error {
+	err := s.may(r, act, "/")
+	if err == nil {
+		return nil
+	}
+	tok := tokenFrom(r)
+	if tok == nil {
+		return err
+	}
+	within := strings.TrimSpace(tok.Resource)
+	if within == "" {
+		within = "/"
+	}
+	if auth.CheckCredential(tok.Role, tok.Resource, tok.Scope, act, within) != nil {
+		return err
+	}
+	if s.Policy != nil && !s.Policy.Anywhere(tok.Principal, act) {
+		return err
+	}
+	return nil
+}
+
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, Error{
 		Error: "no such endpoint",
@@ -511,13 +670,72 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// allow is the methods a path answers on this server, for the Allow header
+// RFC 9110 requires of every 405. Empty for a path that is not a route.
+//
+// One answer for every route, worked out from the path and this server's
+// configuration, so a read-only server does not offer the write it refuses.
+// Only a page's address set Allow, and it named PUT whether writes were on or
+// not; every other 405, the read-only PUT's among them, had none.
+func (s *Server) allow(p string) string {
+	const reads = "GET, HEAD"
+	records := s.Records != nil && s.Records.Tree != nil
+	vectors := s.Vectors != nil && s.Tokenise != nil
+	switch {
+	case p == "/api/v1/openapi.json", p == "/api/v1/pages",
+		strings.HasPrefix(p, "/api/v1/replica/ref/"), strings.HasPrefix(p, "/api/v1/replica/object/"),
+		moduleRoute(p):
+		return reads
+	case p == "/api/v1/collections":
+		if records {
+			return reads
+		}
+	case p == "/api/v1/search/vector", strings.HasPrefix(p, "/api/v1/similar/"):
+		if vectors {
+			return reads
+		}
+	case strings.HasPrefix(p, "/api/v1/pages/"):
+		if s.Writable {
+			return reads + ", PUT"
+		}
+		return reads
+	case strings.HasPrefix(p, "/api/v1/records/") && records:
+		_, id, _ := strings.Cut(strings.TrimPrefix(p, "/api/v1/records/"), "/")
+		switch {
+		case !s.Records.Writable:
+			return reads
+		case id == "":
+			return reads + ", POST"
+		}
+		return reads + ", PUT, DELETE"
+	}
+	// Not a route, or one this server was started without, which answers
+	// 404 to every method.
+	return ""
+}
+
+// notAllowed refuses a method with 405 and the Allow header that goes with it.
+func (s *Server) notAllowed(w http.ResponseWriter, r *http.Request, e Error) {
+	if a := s.allow(r.URL.Path); a != "" {
+		w.Header().Set("Allow", a)
+	}
+	writeError(w, http.StatusMethodNotAllowed, e)
+}
+
+// readMethod reports whether a request reads: GET, or HEAD, which RFC 9110
+// asks a server to answer wherever it answers GET. Seven reads took GET alone
+// and answered the HEAD a monitor or a cache sends with 405.
+func readMethod(r *http.Request) bool {
+	return r.Method == http.MethodGet || r.Method == http.MethodHead
+}
+
 // list returns a page of pages.
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		writeError(w, http.StatusMethodNotAllowed, Error{Error: "GET only"})
+	if !readMethod(r) {
+		s.notAllowed(w, r, Error{Error: "GET only"})
 		return
 	}
-	if err := s.may(r, auth.ActView, "/"); err != nil {
+	if err := s.mayInContent(r, auth.ActView); err != nil {
 		writeError(w, http.StatusForbidden, Error{Error: "not permitted",
 			Detail: err.Error()})
 		return
@@ -537,20 +755,25 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 			Fix:   "quilzo publish"})
 		return
 	}
-	// The listing's validator is the commit: if the site has not changed,
-	// neither has any listing of it. Exact rather than a hash of the response,
-	// because the commit already commits to every page in it.
-	etag := quote(commit + "-" + fmt.Sprintf("%d-%d", offset, limit))
-	if matches(r.Header.Get("If-None-Match"), etag) {
-		w.Header().Set("ETag", etag)
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 
 	pages, tree, err := s.pagesAt(commit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, Error{
 			Error: "the site could not be read", Detail: err.Error()})
+		return
+	}
+	withheld := s.withhold(pages)
+
+	// The listing's validator is the commit and the pages its publish
+	// windows withhold now: if neither has changed, neither has any listing
+	// of it. The commit alone was exact until the windows were asked, and
+	// then it was not: a page whose embargo lifts at noon changes the
+	// listing with the commit unchanged, and a client revalidating with the
+	// morning's validator was told 304 and never saw it.
+	etag := quote(commit + "-" + fmt.Sprintf("%d-%d", offset, limit) + withheldTag(withheld))
+	if matches(r.Header.Get("If-None-Match"), etag) {
+		w.Header().Set("ETag", etag)
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	names := sortedNames(pages)
@@ -559,41 +782,41 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	// full count to a scoped token both leaks how much is being hidden and
 	// makes paging incoherent: a client asked to fetch 400 items that it will
 	// only ever be shown 12 of.
-	visible := 0
+	//
+	// And offset, limit and next walk the same pages the total counts. They
+	// walked every page in the store, so a token limited to some types was
+	// handed pages with nothing on them where the hidden pages fell and a
+	// next link past the end of what it could see.
+	var visible []string
 	for _, n := range names {
 		if err := s.may(r, auth.ActView, "/"+n); err != nil {
-			continue
-		}
-		if ok, _ := s.visibleTo(tokenFrom(r), n, pages[n]); ok {
-			visible++
-		}
-	}
-	// Pages is [] when there are none on this page of the listing, as an
-	// empty list is on the command line and the machine interface: a nil
-	// slice was written "pages": null, and a client iterating it failed
-	// where it had nothing to do.
-	out := Listing{Pages: []Page{}, Total: visible, Offset: offset, Limit: limit,
-		Commit: commit}
-	for i := offset; i < len(names) && i < offset+limit; i++ {
-		name := names[i]
-		if err := s.may(r, auth.ActView, "/"+name); err != nil {
 			// A page the caller cannot see is omitted rather than refused. A
 			// listing that fails because one item is restricted tells the
 			// caller that item exists.
 			continue
 		}
-		fields, _ := pages[name].(map[string]any)
-		if ok, _ := s.visibleTo(tokenFrom(r), name, pages[name]); !ok {
+		if ok, _ := s.visibleTo(tokenFrom(r), n, pages[n]); !ok {
 			// Out of the token's scope, and omitted for the same reason as
 			// above: a listing that refuses because one item is out of scope
 			// tells the caller that item exists.
 			continue
 		}
+		visible = append(visible, n)
+	}
+	// Pages is [] when there are none on this page of the listing, as an
+	// empty list is on the command line and the machine interface: a nil
+	// slice was written "pages": null, and a client iterating it failed
+	// where it had nothing to do.
+	out := Listing{Pages: []Page{}, Total: len(visible), Offset: offset, Limit: limit,
+		Commit: commit}
+	for i := offset; i < len(visible) && i < offset+limit; i++ {
+		name := visible[i]
+		fields, _ := pages[name].(map[string]any)
 		out.Pages = append(out.Pages, Page{
 			Name: name, Fields: fields, ETag: tree[name],
 		})
 	}
-	if offset+limit < len(names) {
+	if offset+limit < len(visible) {
 		out.Next = fmt.Sprintf("/api/v1/pages?offset=%d&limit=%d",
 			offset+limit, limit)
 	}
@@ -617,9 +840,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		s.put(w, r, name)
 	default:
-		w.Header().Set("Allow", "GET, HEAD, PUT")
-		writeError(w, http.StatusMethodNotAllowed, Error{
-			Error: "method not allowed"})
+		s.notAllowed(w, r, Error{Error: "method not allowed"})
 	}
 }
 
@@ -664,14 +885,73 @@ func (s *Server) describe(name string, fields any) (typeName, locale string) {
 	return typeName, locale
 }
 
+// readRef is the commit a read of one page is answered from, and whether it
+// is the draft read for writing the page (?ref=draft), refusing what cannot
+// be had.
+//
+// A write replaces the page as the draft holds it, and GET serves it as it
+// is published. The two are one page until the first write, and after it
+// they are not: a client that read the page to edit it a second time was
+// given the published ETag, refused 412 by the write, told to read it again
+// and given the same ETag, for as long as nobody published. ?ref=draft is
+// the read that write is based on, and its ETag is what If-Match on the
+// write is compared with.
+//
+// Asked for rather than given to anybody who may write, because what GET
+// serves without it is what is published, and an integration that writes
+// with its token may read with it for somebody who should see nothing
+// else. On a server that takes writes, to a caller who may write the page
+// (get): a read-only API has no write to base on it. ref=live is what is
+// published, which is what a read without ref is unless the server was
+// started on another ref.
+func (s *Server) readRef(w http.ResponseWriter, r *http.Request) (commit string, editing, ok bool) {
+	switch r.URL.Query().Get("ref") {
+	case "":
+		return s.Store.GetRef(s.ref()), false, true
+	case site.RefLive:
+		return s.Store.GetRef(site.RefLive), false, true
+	case site.RefDraft:
+		if !s.Writable {
+			writeError(w, http.StatusForbidden, Error{
+				Error: "the draft is read here to write a page, and this API is read-only",
+				Fix:   writableFix,
+			})
+			return "", false, false
+		}
+		return s.draftHead(), true, true
+	}
+	writeError(w, http.StatusBadRequest, Error{
+		Error:  "ref is live or draft",
+		Detail: "without it a page is answered as it is published",
+	})
+	return "", false, false
+}
+
+// draftHead is the commit a write is made on: the draft, or what is live
+// where nothing has been written since.
+func (s *Server) draftHead() string {
+	if draft := s.Store.GetRef(site.RefDraft); draft != "" {
+		return draft
+	}
+	return s.Store.GetRef(site.RefLive)
+}
+
 func (s *Server) get(w http.ResponseWriter, r *http.Request, name string) {
-	if err := s.may(r, auth.ActView, "/"+name); err != nil {
+	commit, editing, ok := s.readRef(w, r)
+	if !ok {
+		return
+	}
+	// The draft is read to write the page, so it takes what writing does.
+	act := auth.ActView
+	if editing {
+		act = auth.ActEditDraft
+	}
+	if err := s.may(r, act, "/"+name); err != nil {
 		writeError(w, http.StatusForbidden, Error{Error: "not permitted",
 			Detail: err.Error()})
 		return
 	}
 
-	commit := s.Store.GetRef(s.ref())
 	pages, tree, err := s.pagesAt(commit)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, Error{
@@ -688,6 +968,14 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, name string) {
 	// issued precisely so it could not learn that, which turns every scoped
 	// token into a way to enumerate the pages it cannot read.
 	if visible, _ := s.visibleTo(tokenFrom(r), name, pages[name]); !visible {
+		writeError(w, http.StatusNotFound, Error{Error: "no such page"})
+		return
+	}
+	// Outside its publish window it is not published yet, or not any more,
+	// and answers as a page that is not there, as the public site does. Not
+	// for the draft read, which is the page somebody is writing, embargo and
+	// all.
+	if !editing && !inWindow(pages[name], s.now()) {
 		writeError(w, http.StatusNotFound, Error{Error: "no such page"})
 		return
 	}
@@ -723,7 +1011,7 @@ const writableFix = "quilzo site --api --api-writable --confine=false"
 
 func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 	if !s.Writable {
-		writeError(w, http.StatusMethodNotAllowed, Error{
+		s.notAllowed(w, r, Error{
 			Error: "this API is read-only",
 			Detail: "a read API and a write API are different products with " +
 				"different blast radii, so writes are off unless turned on",
@@ -762,21 +1050,24 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 
-	var fields map[string]any
-	if err := json.Unmarshal(body, &fields); err != nil {
+	fields, err := objectBody(body)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, Error{
 			Error: "the body is not a JSON object", Detail: err.Error()})
 		return
 	}
 
-	ifMatch := r.Header.Get("If-Match")
-	if ifMatch == "" {
+	// A precondition is required, and If-None-Match: * is one: it is how a
+	// page is created without overwriting one (precondition).
+	ifMatch, ifNone := r.Header.Get("If-Match"), r.Header.Get("If-None-Match")
+	if strings.TrimSpace(ifMatch) == "" && strings.TrimSpace(ifNone) != "*" {
 		writeError(w, http.StatusPreconditionRequired, Error{
 			Error: "If-Match is required",
 			Detail: "a write without a validator overwrites whatever is there " +
 				"now, including somebody else's edit made since you read it",
-			Fix: "GET the page, then PUT with If-Match set to its ETag. For a " +
-				"page that does not exist yet, use If-Match: *",
+			Fix: "GET the page with ?ref=draft, then PUT with If-Match set to " +
+				"its ETag. To create a page that does not exist yet, send " +
+				"If-None-Match: * instead",
 		})
 		return
 	}
@@ -798,12 +1089,10 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 		cid      string
 		conflict *Error
 		status   int
+		created  bool
 	)
 	lockErr := s.Store.WithRefLock(func() error {
-		draft := s.Store.GetRef(site.RefDraft)
-		if draft == "" {
-			draft = s.Store.GetRef(site.RefLive)
-		}
+		draft := s.draftHead()
 		pages := map[string]any{}
 		if draft != "" {
 			if existing, err := site.PagesAt(s.Store, draft); err == nil {
@@ -811,31 +1100,38 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 			}
 		}
 
-		if _, exists := pages[name]; exists {
+		_, exists := pages[name]
+		// A token limited to some content types or languages writes only
+		// what it may read: the page as it stands, answered as get answers
+		// it, and the page as it would be, whose language is the body's. A
+		// read was asked this and a write was not, so a token issued
+		// `--types policy` replaced the product page it was answered 404
+		// for, and one issued `--locales fr` wrote a page as English.
+		if visible, _ := s.visibleTo(tok, name, pages[name]); exists && !visible {
+			status, conflict = http.StatusNotFound, &Error{Error: "no such page"}
+			return nil
+		}
+		if visible, why := s.visibleTo(tok, name, fields); !visible {
+			status, conflict = http.StatusForbidden, &Error{Error: "not permitted", Detail: why}
+			return nil
+		}
+		current := ""
+		if exists {
 			tree, err := s.tree(draft)
 			if err != nil {
 				status, conflict = http.StatusInternalServerError, &Error{
 					Error: "the draft could not be read"}
 				return nil
 			}
-			if !matches(ifMatch, quote(tree[name])) {
-				status, conflict = http.StatusPreconditionFailed, &Error{
-					Error:  "the page has changed since you read it",
-					Detail: fmt.Sprintf("it is now %s", tree[name]),
-					Fix:    "GET it again, re-apply your change, and PUT with the new ETag",
-				}
-				return nil
-			}
-		} else if ifMatch != "*" {
-			// If-Match on a page that does not exist. RFC 9110 says this
-			// fails, and saying so is better than creating it and leaving the
-			// client believing it updated something.
-			status, conflict = http.StatusPreconditionFailed, &Error{
-				Error: "no such page, so nothing matches that validator",
-				Fix:   "use If-Match: * to create a page",
-			}
+			current = tree[name]
+		}
+		if e := precondition(ifMatch, ifNone, exists, current, "page",
+			"GET it again with ?ref=draft, re-apply your change, and PUT with "+
+				"the ETag it answers"); e != nil {
+			status, conflict = http.StatusPreconditionFailed, e
 			return nil
 		}
+		created = !exists
 
 		pages[name] = fields
 
@@ -853,6 +1149,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 					status, conflict = http.StatusUnprocessableEntity, &Error{
 						Error:  "the content does not satisfy its type",
 						Detail: strings.Join(detail, "; "),
+						Fix:    typeFix(types.Bound[name]),
 					}
 					return nil
 				}
@@ -913,7 +1210,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 			writeError(w, http.StatusUnprocessableEntity, Error{
 				Error:  "this content does not satisfy its type",
 				Detail: lockErr.Error(),
-				Fix:    "GET /api/v1/types to see what the type requires",
+				Fix:    s.typeFixFor(func(st *schema.Store) string { return st.Bound[name] }),
 			})
 			return
 		}
@@ -928,9 +1225,126 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 
 	tree, _ := s.tree(cid)
 	w.Header().Set("ETag", quote(tree[name]))
-	writeJSON(w, http.StatusOK, Page{
+	// 201 for a page the write made, which RFC 9110 §9.3.4 requires of a
+	// PUT that creates; both answered 200, so a client could not tell that
+	// its write had made a page rather than changed one.
+	code := http.StatusOK
+	if created {
+		code = http.StatusCreated
+	}
+	writeJSON(w, code, Page{
 		Name: name, Fields: fields, ETag: tree[name],
 	})
+}
+
+// objectBody reads a write's body as the JSON object it must be.
+//
+// null decodes into a map without an error, as a nil map, so it was taken:
+// a page written with the body null was stored with its fields null, and a
+// record with none, while every other body that is not an object was
+// refused. It is refused with them.
+func objectBody(body []byte) (map[string]any, error) {
+	var fields map[string]any
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, errors.New("the body is null; send {} for no fields")
+	}
+	return fields, nil
+}
+
+// precondition evaluates a write's If-Match and If-None-Match against what
+// it would replace, in the order RFC 9110 §13.2.2 gives, and says why the
+// write may not go ahead, or nil. exists is whether there is anything there,
+// current its ETag; what names it, and reread is how to read it again.
+//
+// Both are evaluated, and * means what §13.1 says. If-Match: * is true only
+// of something that exists, so it never creates: it created a page here,
+// which is the one thing a client sending it asks not to happen, as one
+// updating a page somebody has just deleted would. If-None-Match: * is true
+// only where nothing exists, which is how a client creates without
+// overwriting, and it was refused 428 as though no precondition had been
+// sent; beside an If-Match it was not looked at, and a write it should have
+// stopped went through.
+func precondition(ifMatch, ifNone string, exists bool, current, what, reread string) *Error {
+	ifMatch, ifNone = strings.TrimSpace(ifMatch), strings.TrimSpace(ifNone)
+	switch {
+	case ifMatch == "":
+	case !exists:
+		return &Error{
+			Error:  "no such " + what + ", so nothing matches If-Match",
+			Detail: "If-Match, * among them, is a condition that there is one",
+			Fix:    "send If-None-Match: * to create it",
+		}
+	case !matches(ifMatch, quote(current)):
+		return &Error{
+			Error:  "the " + what + " has changed since you read it",
+			Detail: fmt.Sprintf("it is now %s", current),
+			Fix:    reread,
+		}
+	}
+	switch {
+	case ifNone == "" || !exists:
+	case ifNone == "*":
+		return &Error{
+			Error: "there is such a " + what + " already, and If-None-Match: * " +
+				"writes only where there is none",
+			Detail: fmt.Sprintf("it is %s", current),
+			Fix:    "to replace it, send If-Match with its ETag",
+		}
+	case matches(ifNone, quote(current)):
+		return &Error{
+			Error:  "the " + what + " is one that If-None-Match names",
+			Detail: fmt.Sprintf("it is %s", current),
+		}
+	}
+	return nil
+}
+
+// inWindow reports whether a page's publish window is open at now: its
+// starts date passed, its expires date not reached (site.WindowOf).
+//
+// A window that cannot be read is closed, as on the public site. Open
+// would mean a mistyped date lifting an embargo, which is the mistake
+// nobody notices.
+func inWindow(body any, now time.Time) bool {
+	w, err := site.WindowOf(body)
+	return err == nil && w.Public(now)
+}
+
+// withhold takes the pages whose publish windows are closed now out of a
+// page set, and names them in order.
+//
+// Everything this API serves as published goes through this or inWindow.
+// It went through neither: the public site asks every page's window when
+// the page is asked for, so that an embargo cannot lift because a job was
+// wedged, and this API served a page set to start at noon from the moment
+// it was published, by name and in every listing, to any read token, and
+// a page past its expires date for as long as it stayed in the tree.
+func (s *Server) withhold(pages map[string]any) []string {
+	now := s.now()
+	var out []string
+	for name, body := range pages {
+		if !inWindow(body, now) {
+			delete(pages, name)
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// withheldTag is what a listing's validator carries for the pages withheld
+// from it: nothing when none are, so a site with no window closed keeps the
+// validators it had, and otherwise a hash of their names, which changes
+// whenever a window opens or closes.
+func withheldTag(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	h := sha256.Sum256([]byte(strings.Join(names, "\n")))
+	return "-" + hex.EncodeToString(h[:8])
 }
 
 func (s *Server) pagesAt(commit string) (map[string]any, map[string]string, error) {
@@ -967,8 +1381,8 @@ func (s *Server) Sweep(before time.Time) {
 
 // similar returns the pages nearest to a given one.
 func (s *Server) similar(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, Error{Error: "GET only"})
+	if !readMethod(r) {
+		s.notAllowed(w, r, Error{Error: "GET only"})
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/api/v1/similar/")
@@ -986,25 +1400,32 @@ func (s *Server) similar(w http.ResponseWriter, r *http.Request) {
 	if idx == nil {
 		return
 	}
-	v, ok := idx.Vectors[name]
+	pages, closed, ok := s.closedAt(w, idx)
 	if !ok {
+		return
+	}
+	v, ok := idx.Vectors[name]
+	visible, _ := s.visibleTo(tokenFrom(r), name, pages[name])
+	if !ok || closed[name] || !visible {
 		// Not indexed and not found answer alike, because distinguishing them
 		// tells a caller which pages exist but hold no text — which is a
-		// question about the store, not about similarity.
+		// question about the store, not about similarity. A page outside its
+		// publish window is not found either, as it is everywhere else, nor
+		// one out of a token's types or languages, as get answers it.
 		writeError(w, http.StatusNotFound, Error{
 			Error: "no such page, or it has no text to compare"})
 		return
 	}
-	s.answerNeighbours(w, r, idx, v, name)
+	s.answerNeighbours(w, r, idx, v, name, pages, closed)
 }
 
 // vectorSearch returns the pages nearest to a query.
 func (s *Server) vectorSearch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, Error{Error: "GET only"})
+	if !readMethod(r) {
+		s.notAllowed(w, r, Error{Error: "GET only"})
 		return
 	}
-	if err := s.may(r, auth.ActView, "/"); err != nil {
+	if err := s.mayInContent(r, auth.ActView); err != nil {
 		writeError(w, http.StatusForbidden, Error{Error: "not permitted",
 			Detail: err.Error()})
 		return
@@ -1027,7 +1448,11 @@ func (s *Server) vectorSearch(w http.ResponseWriter, r *http.Request) {
 	if idx == nil {
 		return
 	}
-	s.answerNeighbours(w, r, idx, idx.Embed(q, s.Tokenise), "")
+	pages, closed, ok := s.closedAt(w, idx)
+	if !ok {
+		return
+	}
+	s.answerNeighbours(w, r, idx, idx.Embed(q, s.Tokenise), "", pages, closed)
 }
 
 func (s *Server) index(w http.ResponseWriter) *vector.Index {
@@ -1051,16 +1476,44 @@ func (s *Server) index(w http.ResponseWriter) *vector.Index {
 	return idx
 }
 
+// closedAt is the pages of the commit an index was built from that their
+// publish windows withhold now, for leaving out of what it answers.
+//
+// The index holds every published page, the embargoed among them, so a
+// search for a word only an embargoed press release used named it, with
+// the words it shared, before its window opened. Asked here, at the time
+// of asking, because the index is built once a commit and the windows
+// open and close without one.
+//
+// And the pages whose windows are open, whose fields give each one's
+// language (visibleTo).
+func (s *Server) closedAt(w http.ResponseWriter, idx *vector.Index) (map[string]any, map[string]bool, bool) {
+	pages, err := site.PagesAt(s.Store, idx.Commit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, Error{
+			Error: "the index could not be queried", Detail: err.Error()})
+		return nil, nil, false
+	}
+	closed := map[string]bool{}
+	for _, name := range s.withhold(pages) {
+		closed[name] = true
+	}
+	return pages, closed, true
+}
+
 // answerNeighbours writes a result set, filtered by what the caller may see.
 func (s *Server) answerNeighbours(w http.ResponseWriter, r *http.Request,
-	idx *vector.Index, q vector.Vector, exclude string) {
+	idx *vector.Index, q vector.Vector, exclude string, pages map[string]any, closed map[string]bool) {
 
-	limit := 10
+	// Bounded by api.page.max, as every listing is. Similar pages and a
+	// search by meaning answered up to the compiled-in hundred whatever it
+	// was set to.
+	limit := min(10, s.pageMax())
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > MaxPageSize {
+		if err != nil || n < 1 || n > s.pageMax() {
 			writeError(w, http.StatusBadRequest, Error{
-				Error: fmt.Sprintf("limit must be 1 to %d", MaxPageSize)})
+				Error: fmt.Sprintf("limit must be 1 to %d", s.pageMax())})
 			return
 		}
 		limit = n
@@ -1082,10 +1535,16 @@ func (s *Server) answerNeighbours(w http.ResponseWriter, r *http.Request,
 		if len(out) >= limit {
 			break
 		}
+		if closed[n.Page] {
+			continue
+		}
 		if err := s.may(r, auth.ActView, "/"+n.Page); err != nil {
 			continue
 		}
-		if visible, _ := s.visibleTo(tok, n.Page, nil); !visible {
+		// With its fields, which give its language. Asked of none, which
+		// give no language, a token issued `--locales fr` was named the
+		// English pages, with the words each shared with what it asked.
+		if visible, _ := s.visibleTo(tok, n.Page, pages[n.Page]); !visible {
 			continue
 		}
 		out = append(out, n)

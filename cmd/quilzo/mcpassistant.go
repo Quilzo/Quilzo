@@ -39,7 +39,7 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 			"keeps unanswered questions (chatbot.gaps) and lets agents read them (chatbot.gaps_agents).",
 		Args:     map[string]string{"name": "the chatbot"},
 		Keywords: []string{"chatbot", "gaps", "unanswered", "questions", "missing", "content"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -80,7 +80,7 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "list_assistants", NeedsRole: "reader",
 		Summary:  "the site's chatbots, whether each is public, and what it may offer",
 		Keywords: []string{"chatbot", "assistant", "ask", "rag", "bot"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -108,7 +108,8 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 			"question": "what a visitor would ask",
 		},
 		Keywords: []string{"chatbot", "ask", "test", "rag", "answer"},
-	}, func(a map[string]any) (any, error) {
+		Required: []string{"name", "question"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -127,7 +128,7 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 		}
 		m, _ := assistantModelAs(root, bot, caller)
 		m = caller.chargedToRun(m)
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 		ans, err := assistant.Respond(ctx, bot, idx, m, q)
 		if err != nil {
@@ -172,7 +173,8 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 			"refusal": "optional: what it says when it does not know",
 		},
 		Keywords: []string{"chatbot", "create", "assistant", "build", "rag"},
-	}, func(a map[string]any) (any, error) {
+		Required: []string{"name"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

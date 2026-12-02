@@ -51,6 +51,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -746,6 +747,17 @@ type Token struct {
 	// minutes.
 	SignIn bool `json:"sign_in,omitempty"`
 
+	// Active is when a person last used this session as the admin's idle
+	// clock saw it (session.idle), in seconds: at the sign-in that made it,
+	// then at most once a minute (NoteActive). Zero when nothing recorded a
+	// use. The clock lived only in the admin's memory, and began a session
+	// it had not seen at that session's first request: every session after
+	// a restart, and one first used after the limit, so a session left
+	// signed in at the end of the day worked again after a restart, or
+	// whenever its cookie was first sent. A session the clock has not seen
+	// starts its idle period here instead.
+	Active int64 `json:"active,omitempty"`
+
 	// Kind is whose hands the token is for, as whoever issued it said:
 	// KindPerson for somebody's own, which they use themselves, and
 	// KindProgram for a CI job's, an integration's or an agent's (see
@@ -762,8 +774,9 @@ type Token struct {
 	Kind string `json:"kind,omitempty"`
 
 	// StepUp, when set, says why this session must prove its person before
-	// it may do anything else: an automation judged a sign-in, or something
-	// seen elsewhere, unlike them (internal/automate). Cleared when they do.
+	// it may do anything else: the sign-in policy judged a sign-in, or
+	// something seen elsewhere, unlike them (cmd/quilzo's signinpolicy.go).
+	// Cleared when they do.
 	StepUp string `json:"step_up,omitempty"`
 	// StepUpAt is when a step-up was last asked for and StepUpCleared when
 	// one was last passed, in nanoseconds. Two copies of the store meet when
@@ -796,6 +809,12 @@ type Token struct {
 	// the surfaces that check one, and refused everywhere else, so the
 	// token copied without its key is useless.
 	Key string `json:"key,omitempty"`
+
+	// Workload, on a token exchanged for a CI job's identity token, is
+	// what the job's platform signed about it: its issuer, its repository,
+	// its workflow, its branch and its run (WorkloadClaims). A pipeline's
+	// push is held to these, and to nothing the job says about itself.
+	Workload map[string]string `json:"workload,omitempty"`
 
 	// Inherits, on a session exchanged from a token bound to no key, is how
 	// long that token was issued to last, in seconds. Whoever holds the
@@ -980,6 +999,27 @@ func (ts *TokenStore) BindSession(id, bound string) error {
 // than somebody's own long-lived token: exchanged from one, or minted for a
 // sign-in an identity provider or passkey vouched for.
 func (t *Token) IsSession() bool { return t.Parent != "" || t.Session }
+
+// RateKey is the name a rate limit counts this token's requests under: the
+// credential that lasts, and not each token minted from it. An app's access
+// tokens are counted under its connection (the grant), a session exchanged
+// from a token under that token, and any other token under its own id.
+//
+// Each door counted by the token's own id. An app is given a new access
+// token at every refresh, and a token is exchanged for a session as often
+// as its holder likes, so each was a caller the limit had never seen and
+// took a whole burst: six refreshes in a third of a second gave one
+// connection six bursts at the agent interface, and the content API's
+// limit held nobody who exchanged. The rule is here, once, for both doors.
+func (t Token) RateKey() string {
+	switch {
+	case t.Grant != "":
+		return "grant:" + t.Grant
+	case t.Parent != "":
+		return t.Parent
+	}
+	return t.ID
+}
 
 // SignedIn reports whether this is a session somebody signed in to the
 // admin with, by passkey, identity provider or token: what the admin
@@ -1421,15 +1461,17 @@ func (ts *TokenStore) Authenticate(secret string, now time.Time) (*Token, error)
 
 // AuthenticateFor is Authenticate at one resource: a token bound to an
 // audience is accepted only where that audience is the resource asked
-// about, and refused everywhere else, including by Authenticate.
-func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time) (*Token, error) {
+// about, or one of also, the resources whose tokens are accepted there too
+// (the agent interface's own address at one of its gateways), and refused
+// everywhere else, including by Authenticate.
+func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time, also ...string) (*Token, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
 	if err == nil && t.Key != "" {
 		return nil, ErrKeyBound
 	}
-	if err == nil && t.Audience != "" && (resource == "" || t.Audience != resource) {
+	if err == nil && !acceptsAudience(t.Audience, resource, also) {
 		return nil, audienceError(t.Audience)
 	}
 	if err == nil && t.StepUp != "" {
@@ -1473,7 +1515,7 @@ var ErrKeyBound = errors.New("this token is bound to a key and is accepted only 
 // AuthenticateProved is AuthenticateFor for a request that carried a proof,
 // already checked, made by the key with this thumbprint: the token must be
 // bound to that key.
-func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, now time.Time) (*Token, error) {
+func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, now time.Time, also ...string) (*Token, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
@@ -1484,7 +1526,7 @@ func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, no
 		return nil, errors.New("this token is not bound to a key; present it as a Bearer token")
 	case subtle.ConstantTimeCompare([]byte(t.Key), []byte(thumbprint)) != 1:
 		return nil, errors.New("the proof was made by another key than the one this token is bound to")
-	case t.Audience != "" && (resource == "" || t.Audience != resource):
+	case !acceptsAudience(t.Audience, resource, also):
 		return nil, audienceError(t.Audience)
 	case t.StepUp != "":
 		return t, ErrStepUp
@@ -1514,6 +1556,16 @@ func (ts *TokenStore) BindKey(id, thumbprint string) error {
 // ErrAudience is a token presented somewhere other than the one resource it
 // was issued for.
 var ErrAudience = errors.New("this token was issued for one resource only")
+
+// acceptsAudience reports whether a token issued for aud is accepted at
+// resource, whose tokens and also's are: a token for no audience is
+// accepted anywhere, and one for an audience only where it is named.
+func acceptsAudience(aud, resource string, also []string) bool {
+	if aud == "" {
+		return true
+	}
+	return resource != "" && (aud == resource || slices.Contains(also, aud))
+}
 
 func audienceError(aud string) error {
 	return fmt.Errorf("%w (%s) and is not accepted here", ErrAudience, aud)
@@ -1549,6 +1601,36 @@ func (ts *TokenStore) IssueFederated(name, principal string, role Role, resource
 		}
 	}
 	return secret, t, nil
+}
+
+// WorkloadClaims are the claims of a job's identity token a federated
+// token keeps: those that say which repository, which workflow, which
+// branch and which run, as GitHub Actions and GitLab CI write them.
+var WorkloadClaims = []string{"repository", "workflow_ref", "job_workflow_ref", "project_path",
+	"ci_config_ref_uri", "ref", "run_id", "pipeline_id"}
+
+// NoteWorkload records, on a federated token, what its job's identity
+// token said of the job: the issuer and the claims WorkloadClaims names,
+// each as the issuer wrote it.
+func (ts *TokenStore) NoteWorkload(id, issuer string, claims map[string]any) error {
+	kept := map[string]string{"iss": issuer}
+	for _, k := range WorkloadClaims {
+		if v, ok := claims[k].(string); ok && v != "" && len(v) <= 512 {
+			kept[k] = v
+		}
+	}
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for i := range ts.Tokens {
+		if ts.Tokens[i].ID == id {
+			if ts.Tokens[i].Parent != "" || ts.Tokens[i].Kind != KindProgram {
+				return errors.New("only a token exchanged for a job's identity carries what the job is")
+			}
+			ts.Tokens[i].Workload = kept
+			return nil
+		}
+	}
+	return fmt.Errorf("no token %s", id)
 }
 
 // IssueForGrant mints an access token for an app a person consented to,
@@ -1604,6 +1686,27 @@ func (ts *TokenStore) RevokeGrant(grant string) int {
 		}
 	}
 	return n
+}
+
+// GrantOf is the grant an app's access token was issued under and the app
+// it was issued to, or empty for any other secret: for the revocation
+// endpoint, which an app may hand its access token as well as its refresh
+// token (RFC 7009). Found whether or not the token still works, because an
+// app revoking an expired one still means to disconnect, and compared in
+// constant time, as Authenticate compares.
+func (ts *TokenStore) GrantOf(secret string) (grant, client string) {
+	if !strings.HasPrefix(secret, TokenPrefix) {
+		return "", ""
+	}
+	want := []byte(hashToken(secret))
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for i := range ts.Tokens {
+		if subtle.ConstantTimeCompare([]byte(ts.Tokens[i].Hash), want) == 1 {
+			grant, client = ts.Tokens[i].Grant, ts.Tokens[i].Client
+		}
+	}
+	return grant, client
 }
 
 // errUnknown marks a secret that is no credential this store ever issued:
@@ -1801,6 +1904,26 @@ func (ts *TokenStore) NoteUsed(id string, at time.Time) bool {
 				return false
 			}
 			ts.Tokens[i].LastUsed = at.Unix()
+			return true
+		}
+	}
+	return false
+}
+
+// NoteActive records that a person used the session id at at, when the use
+// already recorded is at least every earlier, and reports whether it did
+// (Token's Active). The admin writes it down so that its idle clock
+// survives the process, and only every so often so that the file every
+// other process reloads is not rewritten on every page a person opens.
+func (ts *TokenStore) NoteActive(id string, at time.Time, every time.Duration) bool {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for i := range ts.Tokens {
+		if ts.Tokens[i].ID == id {
+			if at.Unix()-ts.Tokens[i].Active < int64(every/time.Second) {
+				return false
+			}
+			ts.Tokens[i].Active = at.Unix()
 			return true
 		}
 	}
@@ -2016,16 +2139,25 @@ func (ts *TokenStore) Snapshot() []Token {
 // saved: the admin replaced its copy whenever the file changed, and People
 // said of somebody signed in with a passkey and working that minute that
 // they had never used a credential.
+//
+// A person's last use of a session (Active) is kept the same way, or a
+// reload would put back an earlier one and the idle clock would start a
+// session it had not seen from there.
 func (ts *TokenStore) Replace(tokens []Token) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	used := make(map[string]int64, len(ts.Tokens))
+	active := make(map[string]int64, len(ts.Tokens))
 	for _, t := range ts.Tokens {
 		used[t.ID] = t.LastUsed
+		active[t.ID] = t.Active
 	}
 	for i := range tokens {
 		if at := used[tokens[i].ID]; at > tokens[i].LastUsed {
 			tokens[i].LastUsed = at
+		}
+		if at := active[tokens[i].ID]; at > tokens[i].Active {
+			tokens[i].Active = at
 		}
 	}
 	ts.Tokens = tokens
@@ -2065,9 +2197,10 @@ func mergeStepUp(m *Token, s Token) {
 // either as signed in to the admin with stays marked (a copy read before
 // the admin marked a pasted session wrote it back unmarked, and a server
 // with no idle clock took it again), a key bound in either stays bound,
-// the last use is the later one, and a step-up is the later of being asked
-// for and being passed (mergeStepUp); for everything else ts, the copy
-// being written, says what was meant.
+// the last use is the later one, and so is a person's last use of a
+// session (Active), and a step-up is the later of being asked for and
+// being passed (mergeStepUp); for everything else ts, the copy being
+// written, says what was meant.
 func (ts *TokenStore) MergeInto(stored *TokenStore, now time.Time) {
 	ts.mu.Lock()
 	mine := append([]Token(nil), ts.Tokens...)
@@ -2097,6 +2230,9 @@ func (ts *TokenStore) MergeInto(stored *TokenStore, now time.Time) {
 		}
 		if s.LastUsed > m.LastUsed {
 			m.LastUsed = s.LastUsed
+		}
+		if s.Active > m.Active {
+			m.Active = s.Active
 		}
 		mergeStepUp(&m, s)
 		stored.Tokens[i] = m

@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -38,7 +39,7 @@ func TestGuessingFromOneAddressLocksNobodyElseOut(t *testing.T) {
 			s := mcp.NewServer("quilzo", "test")
 			s.Authorise = func(mcp.Operation) error { return nil }
 			s.Register(mcp.Operation{Name: "whoami", NeedsRole: "reader", Summary: "who"},
-				func(map[string]any) (any, error) { return "you are " + c.Principal, nil })
+				func(context.Context, map[string]any) (any, error) { return "you are " + c.Principal, nil })
 			return s, nil
 		},
 	}

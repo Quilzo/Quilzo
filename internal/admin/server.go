@@ -62,10 +62,12 @@ import (
 	"github.com/quilzo/quilzo/internal/clientip"
 	"github.com/quilzo/quilzo/internal/dpop"
 	"github.com/quilzo/quilzo/internal/enrol"
+	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/lockout"
+	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"html/template"
 	"io"
@@ -84,6 +86,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/api"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -170,6 +173,20 @@ type Server struct {
 	Settings *Settings
 	// Parameters is the organisation's policy (parameters.go).
 	Parameters *Parameters
+	// SecurityProfile is which features this installation runs, and the
+	// signed manifest that records it (secprofile.go).
+	SecurityProfile *SecurityProfile
+	// PublicInstance is where the public instance is and what it is sent
+	// (publicinstance.go).
+	PublicInstance *PublicInstance
+	// SwitchedOff reports whether a screen belongs to a feature the
+	// security profile switches off, so the menu does not offer a door
+	// that answers "switched off". Nil switches nothing off.
+	SwitchedOff func(path string) bool
+	// ComponentEvidence adds what this store holds as evidence to the OSCAL
+	// component the Controls screen hands out: the signed feature manifest
+	// on CM-7. Nil adds nothing.
+	ComponentEvidence func(*oscal.ComponentDefinition)
 	// Version is the build's version, for documents the admin exports.
 	Version string
 	// Told tells the webhooks what happened to the live site — published,
@@ -479,6 +496,13 @@ type Server struct {
 	// it does not know where the log lives, and since the writer was separated
 	// out it must not.
 	Audit func(action, resource string, detail map[string]string)
+	// AuditRecord records a whole audit record, with its outcome and the
+	// kind of actor as the writer gave them: the register and its
+	// approvals write through it (approvalscreen.go), and AuditReady says
+	// whether the log can take an entry before they write. Nil records
+	// through Audit, and asks nothing first.
+	AuditRecord func(audit.Record) error
+	AuditReady  func() error
 	// OnSignIn records an authentication. Separate from the handler so the
 	// audit log stays the host's concern.
 	OnSignIn func(principal, tokenID string)
@@ -487,6 +511,15 @@ type Server struct {
 	// counts a secret never issued here as a guess (internal/shield). Nil
 	// tells nobody.
 	OnBadToken func(r *http.Request, presented string, err error)
+	// OnFailedSignIn is told of every passkey sign-in that proved nobody: a
+	// credential the store does not know, or one whose signature or counter
+	// does not verify, throttled or not. The shield counts it by where it
+	// came from, as it counts a guessed token (internal/shield's
+	// signin-failures): only tokens were told, so guessing at the passkey
+	// ceremony was slowed by the throttle and stopped by nothing. A key
+	// whose holder was not asked for a PIN is not told: it verified, and is
+	// its holder. Nil tells nobody.
+	OnFailedSignIn func(r *http.Request)
 	// OnStrongSignIn is told of a sign-in by passkey or single sign-on that
 	// nothing held back, so the shield never blocks its source from the
 	// admin. Nil tells nobody.
@@ -786,6 +819,10 @@ type principal struct {
 	Methods []string
 	Bearer  bool
 	Grace   string
+	// Active is when a person last used the session as the credential store
+	// records it (auth.Token's Active), where the idle clock starts a
+	// session this process has not seen (idle.go).
+	Active int64
 }
 
 // firstFactorOnly is what a session signed in with a token alone is told:
@@ -845,7 +882,8 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 	p := principal{
 		Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
 		Limits: tok.Scope, TokenID: tok.ID, Session: tok.IsSession(), StepUp: tok.StepUp,
-		Bound: tok.Bound, Level: tok.Level(), Methods: tok.Methods, Bearer: bearer}
+		Bound: tok.Bound, Level: tok.Level(), Methods: tok.Methods, Bearer: bearer,
+		Active: tok.Active}
 	// Two factors on every request a person makes (SP 800-63B-4 AAL2), not
 	// only at the sign-in form: a token pasted into the form, or sent in a
 	// header, is one, and the session it makes waits for a passkey as a
@@ -862,6 +900,15 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 		} else {
 			p.Grace = s.MFAFrom.UTC().Format("2 January 2006")
 		}
+	}
+	// Whoever may approve a decision, accept a risk, publish outside the
+	// organisation or administer signs in with a method that cannot be
+	// phished (approvalscreen.go). A single sign-on whose provider said
+	// only that it used two factors is two factors, and a code typed from
+	// a phone is typed as readily into a copy of this page: such a session
+	// waits for the person's passkey as a held one does.
+	if p.StepUp == "" && p.Session && p.Level >= 2 && !auth.PhishingResistant(p.Methods) && s.mustResistPhishing(p.Name) {
+		p.StepUp = phishableSignIn
 	}
 	return p, nil
 }
@@ -916,7 +963,11 @@ func (s *Server) can(w http.ResponseWriter, r *http.Request, p principal,
 	// administrator's reader-capped credential still cannot, because their
 	// approve comes from the role.
 	d := s.Policy.Evaluate(p.Name, act, resource)
-	if err := auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource); err != nil {
+	err := auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource)
+	if why := s.contentLimit(p, act, resource); err == nil && why != "" {
+		err = errors.New(why)
+	}
+	if err != nil {
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusForbidden,
 			"Title": "Not permitted", "Principal": p,
 			"Heading": "This credential cannot do that",
@@ -942,7 +993,78 @@ func (s *Server) allows(p principal, act auth.Action, resource string) bool {
 		return true
 	}
 	d := s.Policy.Evaluate(p.Name, act, resource)
-	return d.Allowed && auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource) == nil
+	return d.Allowed && auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource) == nil &&
+		s.contentLimit(p, act, resource) == ""
+}
+
+// contentLimit is why a credential limited to some content types or
+// languages may not act on a page, or "" when it may: by the type the page
+// is bound to and the language its own fields give, in the draft or else on
+// the live site, as the content API reads both.
+//
+// can and allows asked CheckCredential, which can answer for a collection
+// and not for a page, whose type and language only the store holds. So an
+// administrator's token issued `--types policy` saved the product pages
+// here, and one issued `--locales fr` the English ones, while the content
+// API refused the same token the same pages. The whole site and the areas
+// are no one type or language, and are not asked.
+func (s *Server) contentLimit(p principal, act auth.Action, resource string) string {
+	if !p.Limits.LimitsContent() || auth.IsArea(resource) || strings.Trim(resource, "/") == "" {
+		return ""
+	}
+	page := strings.Trim(resource, "/")
+	fields, ok := s.pageFieldsAt(site.RefDraft, page)
+	if !ok {
+		fields, _ = s.pageFieldsAt(site.RefLive, page)
+	}
+	return s.fieldsLimit(p, act, page, fields)
+}
+
+// fieldsLimit is contentLimit for a page as given rather than as stored: by
+// the type its name is bound to and the language these fields give. A save
+// asks it of the page as the form leaves it, as the content API's PUT asks
+// it of its body, because can asks about the page before the form is read:
+// a token issued `--locales fr` saved the French page as English, and
+// started English pages, here.
+func (s *Server) fieldsLimit(p principal, act auth.Action, page string, fields any) string {
+	if !p.Limits.LimitsContent() {
+		return ""
+	}
+	typeName := ""
+	if s.Types != nil && s.Types.Load != nil {
+		if st, err := s.Types.Load(); err == nil && st != nil {
+			typeName = st.Bound[page]
+		}
+	}
+	return p.Limits.Why(act, typeName, auth.PageLocale(fields))
+}
+
+// pageFieldsAt is one page as a ref holds it, read by itself. Not through
+// site.PagesAt, which answers a copy of every page: a screen asks allows of
+// each row it lists, and for a limited credential that copied the whole
+// draft once a row.
+func (s *Server) pageFieldsAt(ref, page string) (any, bool) {
+	cid := s.Store.GetRef(ref)
+	if cid == "" {
+		return nil, false
+	}
+	c, err := s.Store.GetCommit(cid)
+	if err != nil {
+		return nil, false
+	}
+	tree, err := s.Store.GetTree(c.Tree)
+	if err != nil {
+		return nil, false
+	}
+	oid, ok := tree[page]
+	if !ok || s.Store.IsTree(oid) {
+		return nil, false
+	}
+	var fields any
+	if err := s.Store.GetBlob(oid, &fields); err != nil {
+		return nil, false
+	}
+	return fields, true
 }
 
 // Asking the authorisation question about the page, and not about the site.
@@ -1005,26 +1127,40 @@ func (s *Server) canAnywhere(w http.ResponseWriter, r *http.Request,
 	return s.can(w, r, p, act, "/")
 }
 
-// allowsAnywhere is canAnywhere without an answer written: whether a person,
-// through this session, may do this somewhere in the site, for deciding
-// whether a screen offers a way into one that canAnywhere gates.
+// allowsAnywhere is canAnywhere without an answer written: whether somebody
+// may do this somewhere in the site's content, through this session, for
+// deciding what a screen offers before it names a page, and whether a screen
+// offers a way into one that canAnywhere gates.
+//
+// The content and not the areas, as auth.Policy.Anywhere reads it, so an
+// analyst's grant on /@security does not open the Pages list. The credential's
+// own limits still apply. Its role cap and its read-only and type dimensions
+// are site-wide by nature — a read-only token is read-only everywhere — so
+// they are asked here in full. Only its path dimension is asked about itself
+// rather than about "/", because a token scoped to /blog failing to cover
+// "/" is the same wrong question this function exists to stop asking.
+//
+// Each place is asked as can asks, the decision there capped by the
+// credential (auth.CheckGranted), so a permission granted on its own is
+// capped by the credential's path and limits rather than its role. Asked of
+// the role, a reader granted use-models, signed in with a reader's session,
+// was refused the question box the grant is for.
 func (s *Server) allowsAnywhere(p principal, act auth.Action) bool {
 	if s.Policy == nil {
 		return s.allows(p, act, "/")
 	}
-	// The credential's own limits still apply. Its role cap and its read-only
-	// and type dimensions are site-wide by nature — a read-only token is
-	// read-only everywhere — so they are asked here in full. Only its path
-	// dimension is asked about itself rather than about "/", because a token
-	// scoped to /blog failing to cover "/" is the same wrong question this
-	// function exists to stop asking.
 	within := strings.TrimSpace(p.Scope)
 	if within == "" {
 		within = "/"
 	}
-	if s.Policy.Anywhere(p.Name, act) &&
-		auth.CheckCredential(p.Role, p.Scope, p.Limits, act, within) == nil {
-		return true
+	for _, b := range s.Policy.Snapshot() {
+		if b.Principal != p.Name || b.Deny || auth.IsArea(b.Resource) {
+			continue
+		}
+		d := s.Policy.Evaluate(p.Name, act, b.Resource)
+		if d.Allowed && auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, within) == nil {
+			return true
+		}
 	}
 	return s.allows(p, act, "/")
 }
@@ -1321,6 +1457,8 @@ func FileBody(r *http.Request) int64 {
 		return MaxExportUpload + 1<<20
 	case recordUploadPath:
 		return MaxRecordUpload + 1<<20
+	case evidenceImportPath:
+		return evidence.MaxFile + 1<<20
 	}
 	return 0
 }
@@ -1498,6 +1636,23 @@ func (s *Server) readOnlyTokens(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// The content API's callers are programs that sent JSON and parse
+		// JSON back, so its writes are refused in its own shape (api.Error).
+		// They were refused with the page below, 45 KB of HTML, and a token
+		// issued --api is read-only: the integration that flag is for met
+		// this interface's markup on its first write.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(api.Error{
+				Error: "not permitted",
+				Detail: "this token was issued read-only (--read-only, or --api), " +
+					"so it refuses every write whatever the role it carries",
+				Fix: "write with a token issued without --read-only or --api",
+			})
+			return
+		}
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusForbidden,
 			"Title": "Not permitted", "Principal": p,
 			"Heading": "This credential cannot change anything",
@@ -1533,6 +1688,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/security/controls/component", s.handleControlsComponent)
 	mux.HandleFunc("/security/controls/ssp", s.handleControlsSSP)
 	mux.HandleFunc("/security/controls/ksi", s.handleControlsKSI)
+	mux.HandleFunc("/security/profile", s.handleSecurityProfile)
+	mux.HandleFunc("/security/profile/act", s.handleSecurityProfileAct)
+	mux.HandleFunc("/security/profile/manifest.json", s.handleSecurityProfileManifest)
+	mux.HandleFunc("/security/public", s.handlePublicInstance)
+	mux.HandleFunc("/security/public/act", s.handlePublicInstanceAct)
+	mux.HandleFunc("/security/public/key.json", s.handlePublicInstanceKeys)
 	mux.HandleFunc("/security/integrity", s.handleIntegrityScreen)
 	mux.HandleFunc("/security/verify", s.handleVerify)
 	mux.HandleFunc("/security/agents", s.handleAgentsScreen)
@@ -1788,6 +1949,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/start", s.handleStart)
 	mux.HandleFunc("/start/done", s.handleStartDone)
 	mux.HandleFunc("/playground", s.playground)
+	// The security modules' screens, each registered from its own file
+	// (modules.go) rather than written into this list.
+	s.mountModules(mux)
 	// The content API, mounted here so the playground can reach it.
 	//
 	// Its relative URLs resolve against this origin, and there is deliberately
@@ -1992,7 +2156,22 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		signInAgain(w, r, "unchecked")
 		return
 	}
-	s.signInDone(r, cookieTok.ID)
+	// A pasted session that is already bound keeps its binding: it was
+	// issued where it was bound, and this is the same session moved, which
+	// the next request puts to the rules (sessionMoved). It was bound again
+	// here, to wherever the form was used, so a passkey session copied off
+	// one machine and pasted on another became the copier's, with the
+	// passkey's two factors, and was never seen to have moved.
+	//
+	// Nor is pasting a session a use of it, for the idle clock: one
+	// nobody had used for session.idle would be new again for whoever
+	// pasted it. Only the session exchanged here is signed in to now.
+	switch {
+	case !tok.IsSession():
+		s.signInDone(r, cookieTok.ID)
+	case cookieTok.Bound == "":
+		s.bindSession(r, cookieTok.ID)
+	}
 
 	// Secure over TLS, or where the deployment says something in front of it
 	// is terminating TLS. Not unconditionally: a Secure cookie is refused on a
@@ -2209,7 +2388,14 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	if err == nil && p.Session {
 		via = s.sessionVia(p.TokenID)
 	}
-	if err == nil && !signOutAsked(r, p) {
+	// Asked whether or not the request names a session. A link or a script
+	// redirect on another site arrives without the cookie, which is
+	// SameSite=Strict, and was let through to clearing it: the browser takes
+	// a cookie cleared in answer to a navigation from anywhere, so any site
+	// signed a person out with a link, without the question, and left the
+	// session itself going, since nothing in the request named it to revoke.
+	// The question's form posts from this origin, with the cookie.
+	if !signOutAsked(r, p) {
 		data := map[string]any{"Title": "Sign out", "Who": p.Name}
 		if via != "" {
 			data["IdP"] = s.idpName(via)
@@ -2563,7 +2749,10 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 
 	draft := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
-	pages, _ := site.PagesAt(s.Store, site.RefDraft)
+	pages, ok := s.readableDraft(w, r, p)
+	if !ok {
+		return
+	}
 
 	// And then the listing is what they may read, page by page. A list that
 	// names pages somebody cannot open is a worse answer than a refusal: it
@@ -2665,7 +2854,39 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Unpublished": draft != "" && draft != live,
 		"CanEdit":     s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"CanPublish":  s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		// Whether there is anywhere they may start a page, which the address
+		// they give is then asked about (handleNewPage). Offered only to
+		// whoever could edit "/", it was hidden from an author of /blog.
+		"CanStart": s.allowsAnywhere(p, auth.ActEditDraft),
 	})
+}
+
+// readableDraft is the draft's pages for a screen that lists or opens them:
+// none when there is no draft yet, and a refusal, written to w, naming what
+// cannot be read when there is one that cannot be.
+//
+// The Pages screen and the editor took an unreadable draft for no pages.
+// One page object altered on disk stops the whole draft being read, and the
+// Pages screen said "No pages yet" of a store of twelve, and each editor
+// opened empty, as on a page nobody had written, inviting somebody to write
+// it again. The save refused already (handleSave); these say why first.
+func (s *Server) readableDraft(w http.ResponseWriter, r *http.Request, p principal) (map[string]any, bool) {
+	pages, err := site.PagesAt(s.Store, site.RefDraft)
+	if err == nil {
+		return pages, true
+	}
+	if s.Store.GetRef(site.RefDraft) == "" {
+		return map[string]any{}, true
+	}
+	s.render(w, r, "message.html", map[string]any{"Status": http.StatusInternalServerError,
+		"Nav": "pages", "Title": "The draft cannot be read", "Principal": p,
+		"Heading": "The draft cannot be read",
+		"Body": "Its pages are not shown, rather than shown as though there were none: " + err.Error() +
+			". quilzo verify names each object that does not check, and a backup made before the " +
+			"damage holds them. Nothing is saved over the draft until it can be read.",
+		"Back": crumb{Label: "History", Path: "/history"},
+	})
+	return nil, false
 }
 
 // handleNewPage starts a page: its address, made into a page name, and the
@@ -2676,7 +2897,12 @@ func (s *Server) handleNewPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.can(w, r, p, auth.ActEditDraft, "/") {
+	// Whether they may write anywhere, which is whether this has anything
+	// to answer them; the address they give is asked about once it is a
+	// name. This asked about "/", which an author granted /blog does not
+	// hold, so they were refused 403 for a page under /blog that the editor
+	// then let them write, and a deny on /legal was never asked at all.
+	if !s.canAnywhere(w, r, p, auth.ActEditDraft) {
 		return
 	}
 	raw := strings.Trim(strings.TrimSpace(r.URL.Query().Get("name")), "/")
@@ -2708,6 +2934,9 @@ func (s *Server) handleNewPage(w http.ResponseWriter, r *http.Request) {
 			"name can hold. Give the new page a shorter one, such as about-us"), http.StatusSeeOther)
 		return
 	}
+	if !s.canPage(w, r, p, auth.ActEditDraft, name) {
+		return
+	}
 	http.Redirect(w, r, "/page/"+name, http.StatusSeeOther)
 }
 
@@ -2730,7 +2959,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	// refused rather than silently overwritten.
 	base := s.Store.GetRef(site.RefDraft)
 
-	pages, _ := site.PagesAt(s.Store, site.RefDraft)
+	pages, ok := s.readableDraft(w, r, p)
+	if !ok {
+		return
+	}
 	body, exists := pages[name]
 
 	// Somebody who may only read is shown the page, and an address with no
@@ -3396,10 +3628,18 @@ func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The headline is the tally, counts by severity and coverage, and the
+	// score is not passed: see posture.Tally for why.
+	counts := rep.Tally()
+	var tally []tallyRow
+	for _, c := range counts.Severities {
+		tally = append(tally, tallyRow{Severity: string(c.Severity), Count: c.Count, Icon: severityIcon(c.Severity)})
+	}
+
 	s.render(w, r, "security.html", map[string]any{
 		"Nav":   "security",
 		"Title": "Security", "Principal": p, "Low": low,
-		"Report": rep, "Controls": controls, "Band": band(rep.Score),
+		"Report": rep, "Controls": controls, "Tally": tally, "Counts": counts,
 		"Throttled": s.throttled(), "Ran": ranAgo(rep.At),
 		"Holders":     s.tokenHolders(rep.Findings),
 		"OpensShield": s.opens(p, "shield"), "OpensSignins": s.opens(p, "signins"),
@@ -3462,15 +3702,27 @@ func (s *Server) throttled() []throttle.Snapshot {
 	return s.Throttle.State()
 }
 
-// band turns the score into a class name, so the colour is decided once.
-func band(score int) string {
-	switch {
-	case score >= 90:
-		return "ok"
-	case score >= 60:
-		return "warn"
+// tallyRow is one severity in the Security screen's headline: its word,
+// how many findings the scan reported at it, and the symbol drawn beside
+// the word, so the colour is never all that says how bad it is.
+type tallyRow struct {
+	Severity string
+	Count    int
+	Icon     string
+}
+
+// severityIcon is the symbol for a severity: the same symbols the screens'
+// bands use for the same steps, from most serious to least.
+func severityIcon(s posture.Severity) string {
+	switch s {
+	case posture.Critical:
+		return "dangerous"
+	case posture.High:
+		return "warning"
+	case posture.Medium:
+		return "error"
 	default:
-		return "bad"
+		return "info"
 	}
 }
 
@@ -3589,6 +3841,16 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	body := s.pageFromForm(pages, name, r.Form)
 	pages[name] = body
+	// The page as this save leaves it, whose language the form may change
+	// (fieldsLimit), as well as the page as it was (can).
+	if why := s.fieldsLimit(p, auth.ActEditDraft, name, body); why != "" {
+		s.render(w, r, "message.html", map[string]any{"Status": http.StatusForbidden,
+			"Title": "Not permitted", "Principal": p,
+			"Heading": "This credential cannot do that",
+			"Body":    why,
+		})
+		return
+	}
 
 	msg := r.FormValue("__message")
 	if strings.TrimSpace(msg) == "" {

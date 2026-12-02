@@ -58,6 +58,7 @@ import (
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/oidc"
 	"github.com/quilzo/quilzo/internal/posture"
+	"github.com/quilzo/quilzo/internal/profile"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/saml"
@@ -73,6 +74,15 @@ import (
 )
 
 func cmdServe(root string, args []string) error {
+	// A public instance is served by its own server, which has no admin;
+	// and the admin is not served on a public instance's root
+	// (outpostcmd.go).
+	if servesPublic(args) {
+		return servePublic(root, args)
+	}
+	if isPublicInstance(root) {
+		return errPublicInstance(root, "has no admin")
+	}
 	// Idle grant browsers close on a clock, not on traffic; the runs a
 	// restarted process left saying running are ended for what they are.
 	sweepCtx, sweepCancel := context.WithCancel(context.Background())
@@ -93,6 +103,11 @@ func cmdServe(root string, args []string) error {
 		"where the public site is served, for the posture scan")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
+	}
+	// The internal instance never faces the internet: said at start when it
+	// listens where the internet could reach it (outpostcmd.go).
+	if line := publicBindWarning(*addr); line != "" {
+		fmt.Fprintf(os.Stderr, "  %s%s%s\n", noteYellow, line, noteReset)
 	}
 
 	s, err := open(root)
@@ -183,6 +198,8 @@ func cmdServe(root string, args []string) error {
 	srv.Audit = func(action, resource string, detail map[string]string) {
 		record(root, adminRecord(action, resource, detail))
 	}
+	srv.AuditRecord = func(rec audit.Record) error { return recordE(root, rec) }
+	srv.AuditReady = func() error { return auditReady(root) }
 
 	srv.Settings = &admin.Settings{
 		Load: func() (*config.Config, error) { return loadConfig(root) },
@@ -823,6 +840,7 @@ func cmdServe(root string, args []string) error {
 	// through. Off until mcp.remote is set. See agentinterface.go.
 	wireInterface(root, s, srv, sh, *tplDir)
 	srv.OnBadToken = sh.badToken
+	srv.OnFailedSignIn = sh.failedSignIn
 	srv.OnStrongSignIn = sh.vouch
 	srv.Shield = sh.off
 	srv.Frozen = sh.frozen
@@ -862,6 +880,8 @@ func cmdServe(root string, args []string) error {
 		}
 		return json.MarshalIndent(plan, "", "  ")
 	}
+	// Which features run, on the Security profile screen (profilecmd.go).
+	wireProfile(srv, root, signedIn)
 	srv.Parameters = &admin.Parameters{Path: paramsPath(root), Organisation: organisationOf(root),
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) }}
 	srv.ShieldAdmin = &admin.ShieldAdmin{Root: root,
@@ -869,7 +889,8 @@ func cmdServe(root string, args []string) error {
 		History:     func(days int) ([]shield.Signal, error) { return history(root, days, time.Now()) },
 		Changed:     sh.guard.Refresh,
 		CanLockdown: func() bool { return canSignInStrongly(root) },
-		TellHold:    func(held bool, by, why string) { tellOfHold(root, held, by, why) }}
+		TellHold:    func(held bool, by, why string) { tellOfHold(root, held, by, why) },
+		TellTrust:   func(added bool, network, by string) { tellOfTrust(root, added, network, by) }}
 
 	// The audit log, read-only. This process cannot write it where the writer
 	// has been separated out, so there is no edit path to withhold.
@@ -960,6 +981,19 @@ func cmdServe(root string, args []string) error {
 				},
 			})
 		},
+		// A record deleted here is recorded as a deletion. It went through
+		// OnWrite, and the log said api.write for the record, with no
+		// commit, exactly as it said for the write that made it.
+		OnDelete: func(principal, rec, commit string) {
+			record(root, audit.Record{
+				Action: "api.delete", Resource: "/" + rec,
+				Outcome: audit.Success, Principal: principal,
+				Kind: audit.KindService, Verified: true,
+				Detail: map[string]string{
+					"commit": commit, "surface": "admin-api",
+				},
+			})
+		},
 		Records: &api.Records{
 			// Writable from the admin, because the admin is where somebody
 			// edits things and a console that can only read is a console
@@ -984,7 +1018,9 @@ func cmdServe(root string, args []string) error {
 			},
 		})
 	}
-	srv.API = apiSrv.Handler()
+	// With the security record's routes in front, behind the same door
+	// (apisecurity.go).
+	srv.API = securityAPI(root, apiSrv)
 	srv.OnAuthFailure = func(source string, failures int) {
 		// ASVS 5.0 asks for a reaction above five failures an hour. An audit
 		// record is the reaction: a SIEM rule can match it, and this program
@@ -1091,7 +1127,7 @@ func cmdServe(root string, args []string) error {
 			RedirectURI: cfg.RedirectURI, Claim: cfg.Claim,
 			RequireVerifiedEmail: cfg.RequireVerifiedEmail,
 			Label:                cfg.providerLabel(), Tenant: cfg.Tenant,
-			Domains: cfg.Domains, MFAACR: cfg.MFAACR,
+			Domains: cfg.Domains, MFAACR: cfg.MFAACR, PhishingACR: cfg.PhishingACR,
 		}
 		if cfg.Provider == "google" {
 			srv.OIDC.HostedDomains = cfg.Domains
@@ -1228,8 +1264,12 @@ func cmdServe(root string, args []string) error {
 	//
 	// Inside the guard, the design is looked at before each request, so the
 	// preview and the Design screen are of the design on disk (designWatch).
+	//
+	// And the security profile's gate, in front of the router: a screen of
+	// a feature it switches off answers that it is off (profilecmd.go).
 	httpSrv := &http.Server{Addr: *addr,
-		Handler: edge(root, "admin.trusted_proxy", sh.guard.Wrap(shield.Admin, dw.Wrap(srv.Handler())))}
+		Handler: edge(root, "admin.trusted_proxy", sh.guard.Wrap(shield.Admin,
+			dw.Wrap(profileGate(root, profile.AdminSurface, srv.Handler()))))}
 	hupCtx, stopHup := context.WithCancel(context.Background())
 	defer stopHup()
 	onHangup(hupCtx, "admin", dw.Reload)
@@ -1434,8 +1474,13 @@ func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
 	// And the identity provider's security event stream asked, once a
 	// day, to prove it still reaches here.
 	jobs = append(jobs, signalsJob(root))
+	// And the control tests a person approved, each when it is due.
+	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
-	return append(jobs, memoryJob(root))
+	jobs = append(jobs, memoryJob(root))
+	// And what the security modules registered, each from its own file
+	// (cliModule.jobs).
+	return append(jobs, moduleJobs(root)...)
 }
 
 // retentionJob sweeps submissions past the retention their form declares.

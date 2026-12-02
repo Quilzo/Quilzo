@@ -233,7 +233,10 @@ var settings = []Setting{
 			"integration. At least 1: there is no turning it off, and zero " +
 			"was taken and read as the default, so somebody who set it to " +
 			"mean off still had 120. The agent interface (/mcp) holds each " +
-			"token to the same rate and burst, counted apart from the API's.",
+			"token to the same rate and burst, counted apart from the API's. " +
+			"A session shares the allowance of the token it was exchanged " +
+			"from, and an app's access tokens share their connection's, so " +
+			"neither an exchange nor a refresh is a fresh one.",
 		Weaker: atMost(6000, "%s a minute is high enough that one token can "+
 			"saturate the server, which is a denial of service with a "+
 			"credential attached"),
@@ -303,7 +306,7 @@ var settings = []Setting{
 		Key: "publish.require_types", Kind: Bool, Default: "true",
 		Summary:  "content must satisfy its bound type before it is stored",
 		Controls: []string{"SI-10"},
-		OWASP:    "A03:2025 Injection",
+		OWASP:    "A05:2025 Injection",
 		Why: "The store is immutable, so an invalid page that lands in it is " +
 			"in the history for good.",
 		Weaker: offIsWeaker("unvalidated content is stored permanently"),
@@ -454,7 +457,7 @@ var settings = []Setting{
 		Key: "site.csp.mode", Kind: Text, Default: "enforce",
 		Summary:  "enforce | report-only | off",
 		Controls: []string{"SC-18"},
-		OWASP:    "A03:2025 Injection",
+		OWASP:    "A05:2025 Injection",
 		Why: "A Content-Security-Policy is the control that turns a content " +
 			"injection into a blocked request instead of script execution. " +
 			"report-only is for the week you are working out what your " +
@@ -776,6 +779,24 @@ var settings = []Setting{
 		Weaker: func(v string) (bool, string) {
 			if b, err := strconv.ParseBool(v); err == nil && b {
 				return true, "the agent interface answers at /mcp; every call still needs a token and is checked and recorded"
+			}
+			return false, ""
+		},
+	},
+	{
+		Key: "mcp.register_for_apps", Kind: Bool, Default: "false",
+		Summary:  "let apps connected through OAuth read the security register over the agent interface",
+		Controls: []string{"AC-3", "AC-21"},
+		Why: "The security register holds restricted records: incidents, board " +
+			"decisions, risks and who was erased. An app a person connects with " +
+			"a click is a model's vendor reading them under that person's grant, " +
+			"and which records a model route may be sent is decided by data " +
+			"classes routes do not yet declare. Off, an app reads none of it; a " +
+			"person's own client, holding their own token, reads what their role " +
+			"allows, as on every other surface.",
+		Weaker: func(v string) (bool, string) {
+			if b, err := strconv.ParseBool(v); err == nil && b {
+				return true, "apps connected through OAuth read the register's restricted records under their person's grant"
 			}
 			return false, ""
 		},
@@ -1542,7 +1563,7 @@ var settings = []Setting{
 		Key: "ext.require_pinned", Kind: Bool, Default: "true",
 		Summary:  "extensions must match a recorded hash",
 		Controls: []string{"SI-7", "CM-14"},
-		OWASP:    "A08:2025 Software and Data Integrity Failures",
+		OWASP:    "A08:2025 Software or Data Integrity Failures",
 		Why: "The binary that runs is the binary that was reviewed. Without " +
 			"this, replacing the file on disk replaces the code with no " +
 			"record and no signal.",

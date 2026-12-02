@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -41,11 +42,11 @@ func endpoint(t *testing.T) (*Endpoint, *[]called) {
 				return nil
 			}
 			s.Register(Operation{Name: "list_pages", NeedsRole: "reader", Summary: "list"},
-				func(map[string]any) (any, error) { return "home, about", nil })
+				func(context.Context, map[string]any) (any, error) { return "home, about", nil })
 			s.Register(Operation{Name: "write_page", NeedsRole: "author", Writes: true, Summary: "write"},
-				func(map[string]any) (any, error) { return "written", nil })
+				func(context.Context, map[string]any) (any, error) { return "written", nil })
 			s.Register(Operation{Name: "forbidden", NeedsRole: "reader", Summary: "no"},
-				func(map[string]any) (any, error) { return "should not run", nil })
+				func(context.Context, map[string]any) (any, error) { return "should not run", nil })
 			return s, nil
 		},
 		SameOrigin: func(o string) bool { return o == "https://admin.example.org" },
@@ -390,5 +391,48 @@ func TestATooLargeBodyIsToldTheLimitThatStoppedIt(t *testing.T) {
 	if code != http.StatusRequestEntityTooLarge || resp.Error == nil ||
 		!strings.Contains(resp.Error.Message, fmt.Sprintf("at most %d bytes", MaxBody)) {
 		t.Fatalf("over its own: %d %+v", code, resp.Error)
+	}
+}
+
+// A client of 2025-03-26, which names no revision or names that one, may
+// send a JSON-RPC batch, as that revision says a receiver must take: each
+// request is answered as it would be alone, in one array, a notification
+// with nothing, and a batch of notifications with 202. initialize is never
+// in a batch, and a batch is bounded. A later revision's batch is refused.
+func TestARevision20250326BatchIsAnswered(t *testing.T) {
+	e, _ := endpoint(t)
+	batch := hcall{token: "writer", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"},` +
+		`{"jsonrpc":"2.0","method":"notifications/initialized"},` +
+		`{"jsonrpc":"2.0","id":"b","method":"tools/list"},` +
+		`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-03-26"}},` +
+		`{"jsonrpc":"2.0","id":4,"method":"no/such"}]`}
+	w, _ := batch.do(t, e)
+	var got []Response
+	if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != 200 || err != nil {
+		t.Fatalf("%d %v %s", w.Code, err, w.Body.String())
+	}
+	if len(got) != 4 || string(got[0].ID) != "1" || got[0].Error != nil || string(got[1].ID) != `"b"` ||
+		got[2].Error == nil || got[2].Error.Code != CodeInvalidRequest || got[3].Error.Code != CodeMethodNotFound {
+		t.Fatalf("the answers: %s", w.Body.String())
+	}
+	named := hcall{token: "writer", version: "2025-03-26", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`}
+	if w, _ := named.do(t, e); w.Code != 200 {
+		t.Errorf("a batch naming 2025-03-26: %d", w.Code)
+	}
+	notes := hcall{token: "writer", body: `[{"jsonrpc":"2.0","method":"notifications/initialized"}]`}
+	if w, _ := notes.do(t, e); w.Code != 202 || w.Body.Len() != 0 {
+		t.Errorf("a batch of notifications: %d %q", w.Code, w.Body.String())
+	}
+	for name, body := range map[string]string{
+		"empty":    `[]`,
+		"too many": "[" + strings.Repeat(`{"jsonrpc":"2.0","id":1,"method":"ping"},`, MaxBatch) + `{"jsonrpc":"2.0","id":1,"method":"ping"}]`,
+	} {
+		if w, _ := (hcall{token: "writer", body: body}).do(t, e); w.Code != 400 {
+			t.Errorf("%s batch: %d", name, w.Code)
+		}
+	}
+	later := hcall{token: "writer", version: "2025-06-18", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`}
+	if w, _ := later.do(t, e); w.Code != 400 {
+		t.Errorf("a batch of 2025-06-18: %d", w.Code)
 	}
 }

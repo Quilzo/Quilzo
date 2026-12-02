@@ -121,6 +121,13 @@ var Purposes = []Purpose{
 		Without: "webhooks are not delivered. Nothing is queued or retried",
 	},
 	{
+		Name: "public-transfer",
+		What: "sending the public instance what was published to it, as a signed " +
+			"transfer posted to its intake: outbound only, and only from the internal instance",
+		Without: "the public instance is sent nothing over the network; a transfer is written " +
+			"to a directory instead and carried to it (quilzo public import)",
+	},
+	{
 		Name: "timestamp",
 		What: "asking a time-stamping authority to attest that a value existed " +
 			"at a moment (RFC 3161)",
@@ -253,6 +260,20 @@ var Purposes = []Purpose{
 			"its latest orders when somebody asks",
 		Without: "no payment link is made or retired, so a new price shows no " +
 			"Buy button and orders are read at the provider's own dashboard",
+	},
+	{
+		Name: "sources",
+		What: "a source's connector reading the tool it was added for (Microsoft Graph, GitHub, " +
+			"Google Workspace, Okta) at the hosts its recipe names and no others, read-only, with a " +
+			"credential from the vault",
+		Without: "no connector runs, and its source goes stale and is named on the Sources screen; " +
+			"files, imports and pipelines' pushes still bring evidence in",
+	},
+	{
+		Name: "push",
+		What: "a pipeline's job sending evidence to a Quilzo server (quilzo evidence push), " +
+			"with a token its platform signed exchanged there for one bound to a key the job holds",
+		Without: "a job cannot push evidence; a person brings the file in instead",
 	},
 	{
 		Name: "import",

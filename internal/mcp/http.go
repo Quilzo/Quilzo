@@ -184,8 +184,17 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	req, ok := ReadMessage(w, r, MaxBody)
+	body, ok := readBody(w, r, MaxBody)
 	if !ok {
+		return
+	}
+	if t := bytes.TrimSpace(body); len(t) > 0 && t[0] == '[' && legacyBatch(r) {
+		e.batch(w, r, caller, t)
+		return
+	}
+	req, bad := ParseMessage(body)
+	if bad != nil {
+		writeRPC(w, http.StatusBadRequest, *bad)
 		return
 	}
 
@@ -198,7 +207,9 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if len(req.ID) == 0 {
 		// A notification. The only ones a client sends are the legacy
-		// handshake's and cancellation, and neither needs anything done.
+		// handshake's and cancellation, and neither needs anything done:
+		// a cancelled call's own request is its connection, and closing it
+		// ends the call (its handler's context).
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -209,25 +220,33 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Error: &Error{Code: CodeInternal, Message: err.Error()}})
 		return
 	}
+	resp, scope := e.answer(r, caller, srv, req, modern)
+	switch {
+	case scope != nil:
+		e.insufficient(w, scope, req.ID)
+	case resp.Error != nil && resp.Error.Code == CodeMethodNotFound && modern:
+		writeRPC(w, http.StatusNotFound, resp)
+	default:
+		writeRPC(w, http.StatusOK, resp)
+	}
+}
 
+// answer is the response to one request, or the scope a tool call needed
+// and the token does not carry, which a single request is answered with a
+// challenge for.
+func (e *Endpoint) answer(r *http.Request, caller *Caller, srv *Server, req Request, modern bool) (Response, *ScopeError) {
+	ok := func(result any) Response { return Response{JSONRPC: "2.0", ID: req.ID, Result: result} }
 	switch req.Method {
-	case "initialize":
+	case "initialize", "ping":
 		if modern {
-			e.notFound(w, req, modern)
-			return
+			break
 		}
-		writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Result: srv.initialize(LegacyVersion(req))})
-		return
-	case "ping":
-		if modern {
-			e.notFound(w, req, modern)
-			return
+		if req.Method == "ping" {
+			return ok(map[string]any{}), nil
 		}
-		writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}})
-		return
+		return ok(srv.initialize(LegacyVersion(req))), nil
 	case "server/discover":
-		writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Result: srv.discover()})
-		return
+		return ok(srv.discover()), nil
 	case "tools/list":
 		res := map[string]any{"tools": srv.tools()}
 		if modern {
@@ -237,31 +256,104 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// shared cache must not hand one caller's list to another.
 			res["cacheScope"] = "private"
 		}
-		writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Result: res})
-		return
+		return ok(res), nil
 	case "tools/call":
 		tool, op := CallNames(req.Params)
-		result, rerr := srv.call(req.Params)
+		result, rerr := srv.call(r.Context(), req.Params)
 		if e.Called != nil {
 			e.Called(r, caller, tool, op, rerr)
 		}
 		if rerr != nil {
 			var se *ScopeError
 			if errors.As(rerr.cause, &se) {
-				e.insufficient(w, se, req.ID)
-				return
+				return Response{}, se
 			}
 			rerr.cause = nil
-			writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Error: rerr})
-			return
+			return Response{JSONRPC: "2.0", ID: req.ID, Error: rerr}, nil
 		}
-		if m, ok := result.(map[string]any); ok && modern {
+		if m, isMap := result.(map[string]any); isMap && modern {
 			result = srv.complete(m)
 		}
-		writeRPC(w, http.StatusOK, Response{JSONRPC: "2.0", ID: req.ID, Result: result})
+		return ok(result), nil
+	}
+	return Response{JSONRPC: "2.0", ID: req.ID,
+		Error: &Error{Code: CodeMethodNotFound, Message: fmt.Sprintf("no method %q", req.Method)}}, nil
+}
+
+// MaxBatch is the most requests a batch may hold.
+const MaxBatch = 32
+
+// legacyBatch reports whether a request may be a batch: it is of the
+// revision 2025-03-26, which named none, or named it, and which receivers
+// must take batches in. Later revisions removed them, and a batch in one
+// of those is refused as before.
+func legacyBatch(r *http.Request) bool {
+	v := strings.TrimSpace(r.Header.Get("MCP-Protocol-Version"))
+	return v == "" || v == "2025-03-26"
+}
+
+// batch answers a JSON-RPC batch from a 2025-03-26 client: each request as
+// it would be answered alone, in one array, with nothing for a
+// notification, and 202 with no body when the batch held only
+// notifications. The server offered 2025-03-26 and refused its batches,
+// which that revision says a receiver must take.
+func (e *Endpoint) batch(w http.ResponseWriter, r *http.Request, caller *Caller, body []byte) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(body, &items); err != nil {
+		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
+			Error: &Error{Code: CodeParse, Message: "the body is not one JSON-RPC batch"}})
 		return
 	}
-	e.notFound(w, req, modern)
+	if len(items) == 0 || len(items) > MaxBatch {
+		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0", Error: &Error{Code: CodeInvalidRequest,
+			Message: fmt.Sprintf("a batch holds from 1 to %d requests", MaxBatch)}})
+		return
+	}
+	var srv *Server
+	out := []Response{}
+	for _, item := range items {
+		req, bad := ParseMessage(item)
+		if bad != nil {
+			out = append(out, *bad)
+			continue
+		}
+		if len(req.ID) == 0 {
+			continue
+		}
+		if req.Method == "initialize" {
+			// 2025-03-26: the handshake is never part of a batch.
+			out = append(out, Response{JSONRPC: "2.0", ID: req.ID,
+				Error: &Error{Code: CodeInvalidRequest, Message: "initialize is sent alone, never in a batch"}})
+			continue
+		}
+		if srv == nil {
+			var err error
+			if srv, err = e.Build(r, caller); err != nil {
+				writeRPC(w, http.StatusInternalServerError, Response{JSONRPC: "2.0",
+					Error: &Error{Code: CodeInternal, Message: err.Error()}})
+				return
+			}
+		}
+		resp, scope := e.answer(r, caller, srv, req, false)
+		if scope != nil {
+			resp = Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: CodeRefused, Message: scope.Reason,
+				Data: map[string]any{"refused": true, "retryable": false, "scope": scope.Scope}}}
+		}
+		out = append(out, resp)
+	}
+	if len(out) == 0 {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		writeRPC(w, http.StatusInternalServerError, Response{JSONRPC: "2.0",
+			Error: &Error{Code: CodeInternal, Message: err.Error()}})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(b)
 }
 
 // Accepts reports whether a request is one the transport takes before
@@ -295,6 +387,21 @@ func Accepts(w http.ResponseWriter, r *http.Request) bool {
 // not JSON, or more than one message; not JSON-RPC 2.0; an id that is
 // neither a string nor a number.
 func ReadMessage(w http.ResponseWriter, r *http.Request, limit int64) (Request, bool) {
+	body, ok := readBody(w, r, limit)
+	if !ok {
+		return Request{}, false
+	}
+	req, bad := ParseMessage(body)
+	if bad != nil {
+		writeRPC(w, http.StatusBadRequest, *bad)
+		return Request{}, false
+	}
+	return req, true
+}
+
+// readBody is a request's body of at most limit bytes, or false once a
+// body that could not be read has been answered.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		// The limit that stopped the read, which need not be this one: the
@@ -305,38 +412,85 @@ func ReadMessage(w http.ResponseWriter, r *http.Request, limit int64) (Request, 
 		if !errors.As(err, &tooBig) {
 			writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
 				Error: &Error{Code: CodeInvalidRequest, Message: "the body could not be read"}})
-			return Request{}, false
+			return nil, false
 		}
 		writeRPC(w, http.StatusRequestEntityTooLarge, Response{JSONRPC: "2.0",
 			Error: &Error{Code: CodeInvalidRequest, Message: fmt.Sprintf("a request is at most %d bytes", tooBig.Limit)}})
-		return Request{}, false
+		return nil, false
+	}
+	return body, true
+}
+
+// ParseMessage reads body as one JSON-RPC 2.0 message, or answers with the
+// error that says why it is not one: a batch; not JSON, or more than one
+// value; JSON that is not a JSON-RPC 2.0 request (not an object, a member of
+// the wrong type, no version or no method); an id that is neither a string
+// nor a number. An answer repeats the request's id only when it is one.
+//
+// Both transports read through it, so standard input refuses what HTTP
+// refuses, in the same words. Standard input read each line with
+// encoding/json alone: a request with no version, or with a null, an object
+// or a boolean for its id, was answered as if it were a good one, and a
+// batch was a parse error rather than the refusal HTTP gives.
+func ParseMessage(body []byte) (Request, *Response) {
+	bad := func(code int, id json.RawMessage, msg string) (Request, *Response) {
+		if !validID(id) {
+			id = nil
+		}
+		return Request{}, &Response{JSONRPC: "2.0", ID: id, Error: &Error{Code: code, Message: msg}}
 	}
 	body = bytes.TrimSpace(body)
 	if len(body) > 0 && body[0] == '[' {
 		// Batches were removed in 2025-06-18, and a batch is several
 		// requests sharing one set of headers that can match only one.
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeInvalidRequest, Message: "one JSON-RPC message per request; batches are not accepted"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, nil, "one JSON-RPC message per request; batches are not accepted")
 	}
-	var req Request
+	var raw json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(body))
-	if err := dec.Decode(&req); err != nil || dec.More() {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeParse, Message: "the body is not one JSON-RPC message"}})
-		return Request{}, false
+	if err := dec.Decode(&raw); err != nil || dec.More() {
+		return bad(CodeParse, nil, "the body is not one JSON-RPC message")
+	}
+	// JSON, read as a request: anything that does not fit one is an
+	// invalid request, not a parse error, which JSON-RPC keeps for what is
+	// not JSON at all.
+	var req Request
+	if err := json.Unmarshal(raw, &req); err != nil {
+		var id struct {
+			ID json.RawMessage `json:"id"`
+		}
+		_ = json.Unmarshal(raw, &id)
+		return bad(CodeInvalidRequest, id.ID, "not a JSON-RPC 2.0 request")
 	}
 	if req.JSONRPC != "2.0" || req.Method == "" {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0", ID: req.ID,
-			Error: &Error{Code: CodeInvalidRequest, Message: "not a JSON-RPC 2.0 request"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, req.ID, "not a JSON-RPC 2.0 request")
 	}
 	if len(req.ID) > 0 && !validID(req.ID) {
-		writeRPC(w, http.StatusBadRequest, Response{JSONRPC: "2.0",
-			Error: &Error{Code: CodeInvalidRequest, Message: "a request id is a string or a number"}})
-		return Request{}, false
+		return bad(CodeInvalidRequest, nil, "a request id is a string or a number")
 	}
-	return req, true
+	return req, nil
+}
+
+// StdioRevision checks the revision a request on standard input names in
+// its _meta, as Negotiate checks one over HTTP, where there are no headers
+// to hold it to: a revision this server does not speak is refused with the
+// list it does, and one that is not a string is refused as such. A request
+// that names none is answered as the handshake left it.
+func StdioRevision(req Request) *Error {
+	v, ok := metaOf(req.Params)[metaVersion]
+	if !ok {
+		return nil
+	}
+	asked, isString := v.(string)
+	if !isString {
+		return &Error{Code: CodeInvalidRequest, Message: "the protocol version in _meta is not a string"}
+	}
+	for _, have := range Supported() {
+		if asked == have {
+			return nil
+		}
+	}
+	return &Error{Code: CodeUnsupportedVersion, Message: "Unsupported protocol version",
+		Data: map[string]any{"supported": Supported(), "requested": asked}}
 }
 
 // Negotiate decides which revision a request speaks, and checks a modern

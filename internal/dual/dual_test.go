@@ -375,3 +375,55 @@ func TestWhoSingleSignOnCouldSignIn(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who stops being able to approve a kind of decision, where two
+// could and fewer than two now can, starts the day in which the one left
+// does not approve alone, as an administrator leaving does; a set that
+// still has two, or never had two, does not. Two administrators again ends
+// an administrator's removal and not a decider's.
+func TestADeciderLeavingStartsTheDay(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	s := Store{Path: filepath.Join(t.TempDir(), "dual.json")}
+	set := func(names ...string) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range names {
+			out[n] = true
+		}
+		return out
+	}
+	risk := "accept-risk on /@compliance/sec_risk"
+	for name, c := range map[string]struct{ before, after map[string]bool }{
+		"three to two":   {set("ana", "bo", "cy"), set("ana", "bo")},
+		"one to none":    {set("ana"), set()},
+		"one more added": {set("ana"), set("ana", "bo")},
+	} {
+		if err := s.NoteDeciders(map[string]map[string]bool{risk: c.before}, map[string]map[string]bool{risk: c.after}, now); err != nil {
+			t.Fatal(err)
+		}
+		if rm, _ := s.Settling(now); rm != nil {
+			t.Fatalf("%s started the day: %+v", name, rm)
+		}
+	}
+	if err := s.NoteDeciders(map[string]map[string]bool{risk: set("ana", "bo")}, map[string]map[string]bool{risk: set("ana")}, now); err != nil {
+		t.Fatal(err)
+	}
+	rm, err := s.Settling(now.Add(time.Hour))
+	if err != nil || rm == nil || rm.Principal != "bo" || rm.What != risk {
+		t.Fatalf("two deciders to one: %+v %v", rm, err)
+	}
+	if why := rm.Refusal(); !strings.Contains(why, "could "+risk+" stopped being able to") {
+		t.Errorf("the refusal says %q", why)
+	}
+	if rm.Detail()["removed_from"] != risk {
+		t.Errorf("the record of a refusal does not say what was lost: %v", rm.Detail())
+	}
+	if err := s.NoteAdministrators(set("x"), set("x", "y"), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if rm, _ := s.Settling(now.Add(2 * time.Hour)); rm == nil {
+		t.Error("two administrators again ended a decider's day")
+	}
+	if rm, _ := s.Settling(now.Add(Settle + time.Minute)); rm != nil {
+		t.Error("the day did not end")
+	}
+}

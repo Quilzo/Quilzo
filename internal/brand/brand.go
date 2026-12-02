@@ -55,6 +55,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Term is one claim, and what would make it sayable.
@@ -200,7 +202,10 @@ func (r *Rules) Check(where string, fields map[string]any) []Finding {
 			// Demonstrated by writing the same sentence twice, at two depths,
 			// and watching one of them publish.
 			for _, text := range textsUnder(fields[name]) {
-				if m := t.re.FindString(text); m != "" {
+				// As a reader sees it: a claim spelled in look-alikes, a
+				// fullwidth or Cyrillic letter for a Latin one, is the
+				// claim, and passed the rule spelled so.
+				if m := t.re.FindString(plaintext.Skeleton(text)); m != "" {
 					out = append(out, Finding{
 						Where: where, Field: name, Term: m,
 						Why: t.Why, Needs: t.Needs})

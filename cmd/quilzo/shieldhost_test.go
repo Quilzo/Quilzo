@@ -68,6 +68,79 @@ func TestADecoyPresentedShutsItsHolderOutAndSaysWhereItWasPlanted(t *testing.T) 
 	}
 }
 
+// A decoy presented to the command line is a decoy touched: recorded with
+// where it was planted and who ran the command, once however often the
+// command asks who is running it, and told to the shield, which tells the
+// security contact and opens a case. Nothing is blocked: it came from this
+// machine, which the shield never blocks, and the command line is the way
+// out of anything the shield does. It is refused as any unknown token is.
+//
+// It was only "no such token": no record, no response, nobody told, so the
+// one place a decoy planted in a laptop's configuration is most likely to
+// be tried was the one place trying it went unheard.
+func TestADecoyPresentedToTheCommandLineIsTold(t *testing.T) {
+	t.Setenv("USER", "mallory")
+	root := shieldRoot(t)
+	secret, d, err := shield.AddDecoy(root, "the old laptop's quilzo token file", "dana", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if c := resolveCaller(root, secret); c.Verified || !strings.Contains(c.Why, "no such token") {
+			t.Fatalf("a decoy was taken as somebody, or said as something else: %+v", c)
+		}
+	}
+	finishBackground(10 * time.Second)
+	recs, err := audit.Read(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(auditKeyPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	touched := 0
+	for _, r := range recs {
+		if r.Action == "shield.decoy-touched" {
+			touched++
+			// The account that ran it, under the log's handle for it.
+			if r.Detail["decoy"] != d.ID || r.Detail["planted"] != d.Note || r.Principal != audit.Pseudonym(key, "mallory") ||
+				r.Detail["surface"] != "command line" || r.Detail["from"] != "--token" {
+				t.Errorf("the record does not say what was touched, where, or by whom: %+v", r)
+			}
+		}
+	}
+	if touched != 1 {
+		t.Fatalf("%d shield.decoy-touched records for one command", touched)
+	}
+	st, _ := shield.Load(root)
+	var resp *shield.Response
+	for i := range st.Responses {
+		if st.Responses[i].Playbook == "decoy-touched" {
+			resp = &st.Responses[i]
+		}
+	}
+	if resp == nil {
+		t.Fatalf("the shield did not respond: %+v", st.Responses)
+	}
+	did := strings.Join(resp.Did, "; ")
+	if !strings.Contains(did, "told the security contact") || !strings.Contains(did, "opened a case") ||
+		!strings.Contains(did, "this machine") || len(resp.Applied) != 0 {
+		t.Fatalf("the response: %+v", resp)
+	}
+	// The dry run sees it as the engine did: from this machine, which no
+	// playbook blocks, so not as a source it would have blocked.
+	sigs, err := history(root, 1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range sigs {
+		if s.Name == "decoy" && s.Handle != "" {
+			t.Fatalf("the dry run counts the command line as a source to block: %+v", s)
+		}
+	}
+}
+
 func TestANamedProxysOwnRequestIsCountedAndBlocked(t *testing.T) {
 	// Being named as a proxy is being believed about the people it
 	// forwards. A request it makes itself, with nobody forwarded, is its
@@ -148,6 +221,32 @@ func TestGuessesAreCountedAndLateCredentialsAreNot(t *testing.T) {
 	}
 	if _, b := h.guard.Blocked("198.51.100.9", shield.Admin, now); !b {
 		t.Fatal("five guesses were not stopped")
+	}
+}
+
+// Passkey sign-ins that prove nobody are failed sign-ins from their source,
+// as guessed tokens are: five within the hour and the source is stopped at
+// the admin. They were only slowed by the throttle, and the playbook for
+// repeated failed sign-ins never heard of them.
+func TestFailedPasskeySignInsFromOneSourceAreStopped(t *testing.T) {
+	root := shieldRoot(t)
+	h := newShieldHost(root)
+	h.where = shield.Admin
+	for i := 0; i < 4; i++ {
+		h.failedSignIn(fromAddr("198.51.100.20"))
+	}
+	h.guard.Refresh()
+	if _, b := h.guard.Blocked("198.51.100.20", shield.Admin, time.Now()); b {
+		t.Fatal("four failures were taken for an attack")
+	}
+	h.failedSignIn(fromAddr("198.51.100.20"))
+	h.guard.Refresh()
+	if _, b := h.guard.Blocked("198.51.100.20", shield.Admin, time.Now()); !b {
+		t.Fatal("five passkey sign-ins that proved nobody were not stopped")
+	}
+	st, _ := shield.Load(root)
+	if len(st.Responses) != 1 || st.Responses[0].Playbook != "signin-attack" {
+		t.Fatalf("%+v", st.Responses)
 	}
 }
 
@@ -389,5 +488,58 @@ func TestANewPageWinningEverythingIsACase(t *testing.T) {
 	if len(st.Responses) != 1 || st.Responses[0].Playbook != "knowledge-takeover" ||
 		!strings.Contains(strings.Join(st.Responses[0].Did, "; "), "case") {
 		t.Fatalf("%+v", st.Responses)
+	}
+}
+
+// The command line says what it did to a network, and to which.
+//
+// `shield trust remove` answered "no longer trusted" and exited 0 for a
+// network it did not remove: one never added, or one added from an address
+// inside it and kept in that spelling. A block of an IPv4 network written
+// inside IPv6 was taken, listed as in force and refused nobody.
+func TestTheShieldCommandsNameTheNetworkTheyActedOn(t *testing.T) {
+	root, token := accessStore(t)
+	o, e, code := cliRun(t, root, token, "shield", "trust", "add", "198.51.100.7/24")
+	if code != 0 || !strings.Contains(o, "never blocked: 198.51.100.0/24") {
+		t.Fatalf("trust add exited %d: %s%s", code, o, e)
+	}
+	if _, e, code = cliRun(t, root, token, "shield", "trust", "remove", "203.0.113.0/24"); code != 4 || !strings.Contains(e, "203.0.113.0/24 is not a trusted network") {
+		t.Fatalf("removing a network that was never trusted exited %d: %s", code, e)
+	}
+	if o, e, code = cliRun(t, root, token, "shield", "trust", "remove", "198.51.100.0/24"); code != 0 || !strings.Contains(o, "no longer trusted: 198.51.100.0/24") {
+		t.Fatalf("trust remove exited %d: %s%s", code, o, e)
+	}
+	if o, _, _ = cliRun(t, root, token, "shield", "trust", "list"); strings.Contains(o, "198.51.100") {
+		t.Fatalf("still listed: %s", o)
+	}
+	if _, e, code = cliRun(t, root, token, "shield", "trust", "remove", "198.51.100.0/24"); code != 4 {
+		t.Fatalf("removing it twice exited %d: %s", code, e)
+	}
+	if _, e, code = cliRun(t, root, token, "shield", "trust", "add", "0.0.0.0/0"); code == 0 || !strings.Contains(e, "wider than a /8") ||
+		!strings.Contains(e, "hold every playbook") {
+		t.Fatalf("trusting the internet exited %d: %s", code, e)
+	}
+	o, e, code = cliRun(t, root, token, "shield", "block", "::ffff:203.0.113.0/120", "--where", "site", "--reason", "probing")
+	if code != 0 || !strings.Contains(o, "blocked the network 203.0.113.0/24 on the site") {
+		t.Fatalf("a block written as IPv4 inside IPv6 exited %d: %s%s", code, o, e)
+	}
+	if _, e, code = cliRun(t, root, token, "shield", "block", "::ffff:127.0.0.1/128", "--reason", "x"); code == 0 || !strings.Contains(e, "this machine") {
+		t.Fatalf("blocking this machine, written as IPv6, exited %d: %s", code, e)
+	}
+}
+
+// How often a playbook was right is said with its counts in agreement:
+// `shield status` said "0 right, 1 mistakes".
+func TestAPlaybooksVerdictsAreCountedInWords(t *testing.T) {
+	for _, c := range []struct {
+		r    shield.Record
+		want string
+	}{
+		{shield.Record{Applied: 1, Mistakes: 1}, "0 right, 1 mistake:"},
+		{shield.Record{Applied: 3, Right: 1, Mistakes: 2}, "1 right, 2 mistakes:"},
+	} {
+		if got := precisionWords(c.r); !strings.Contains(got, c.want) {
+			t.Errorf("%q, not %q", got, c.want)
+		}
 	}
 }

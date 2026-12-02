@@ -1134,6 +1134,88 @@ too: entries removed from the end of the log leave a shorter chain that
 still verifies, so only a head taken while they were there shows they are
 gone, and a head saved after they went does not stand in for it.
 
+## The security install, and the public instance
+
+A security install is made with `quilzo init --profile security`, or an
+existing store is given the profile with `quilzo profile apply security
+--reason WHY`. The profile switches off, while the program runs, the
+features a security programme's record has no use for: payments and
+commerce, social posting to the fediverse, the desktop portal, browser
+hands, experiments, personalisation and member boards. Each is refused
+where it is reached: its commands before they run, its admin screens and
+site addresses with 404 in front of the routers, its operations at the
+agent interface, and an agent run asking for a browser. The menu leaves its
+screens out. Nothing is removed: `quilzo profile enable FEATURE --reason
+WHY` switches one back on, `disable` off again, each recorded in the audit
+log with who and why. A store with no profile runs every feature, as before.
+
+The state is written as a feature manifest, signed with the log's head keys
+under its own context, and `quilzo compliance component` (and the Controls
+screen's download) attaches it to CM-7, least functionality, in Quilzo's own
+OSCAL component: the manifest's digest, the key, and each feature that is
+off. `quilzo profile manifest` hands the manifest out and `quilzo profile
+verify FILE --keys head.pub.json` checks it anywhere. A manifest edited by
+hand does not verify and is not attached, and nor is one that no longer says
+what runs: the gates read `profile.json`, and when that file is changed or
+removed outside `quilzo profile` the manifest is left off CM-7 and every
+surface that shows it says so.
+
+The internal instance never faces the internet: the admin says at start when
+it listens on every interface or on a public address. The public faces are
+served by a fourth process, on a host of its own:
+
+```
+quilzo init --profile public --pin head.pub.json   make the public instance, pinned to one key
+quilzo serve --profile public                       serve it: the page, the head feed, security.txt
+```
+
+It holds no admin, no register and no secret. Its configuration is the
+internal instance's published head keys and nothing else, it refuses to
+start on a directory that holds any file but its own (tokens, a vault,
+sealed credentials, a signing key, a policy, a ref, or anything else a
+store keeps), it runs offline, so it opens no connection
+off its host, and the admin, the site and `init --admin` refuse its
+directory. It is sent its content one way: the internal instance signs a
+`marking/transfer` manifest of the projection with its head keys and posts
+it to the public instance's intake (`quilzo public target https://HOST`), or
+writes it to a directory for a person or a one-way link to carry
+(`quilzo public target /DIR`, then `quilzo public import DIR` on the public
+host). The public instance takes a transfer only when the pinned key signed
+it, only the three files of the projection (`attestations.json`,
+`heads.json` and `security.txt`), bounded in files and bytes before anything
+is read, each parsed and checked before any is served, never one older
+than what it serves, and never one whose head feed takes back a head it
+has published: a newer feed may add heads, and may not commit to fewer
+entries than the newest head served nor give a published size another root. The page is drawn by its own code from typed data, so a
+transfer carries no markup and no script.
+
+The page shows attestations only: the reports and certificates held, the
+period each covers, the auditor or certification body, how to obtain it, the
+policies in force, and the newest signed head of the record, with every head
+sent so far at `/heads.json`. It shows no operational figure: the file it is
+drawn from has no field for one, refuses a field it does not know, and
+refuses a percentage or a count of controls written into a description.
+"Compliant" is refused wherever no attestation backs it, and "certified"
+wherever no certificate in force does (internal/brand's attestation rules).
+`quilzo attest set FILE` keeps the file as the draft; `quilzo attest publish
+--reason WHY` proposes it, and a second administrator approves it on People
+or with `quilzo pending approve ID` before anything is sent. An approval
+sends only the draft that was proposed; a store with one administrator
+publishes alone, and the record says so. `quilzo public send` sends what was
+published again with a fresh head. The Security profile and Public instance
+screens, the agent interface's `profile_status` and `public_status`, and
+`/api/v1/profile` (with `/apply` and `/features/NAME`), `/api/v1/attestations`
+(with `/publish`), `/api/v1/public/target` and `/api/v1/public/send` do the
+same as the command line; the agent interface reads, and changes nothing.
+
+What is verified, and what is not. The tests run an internal instance and a
+public instance as two servers on one machine, posting and carrying
+transfers between them; they do not run two hosts, a firewall or a data
+diode between them, and the deploy directory has no unit for the public
+instance yet. The attestations are a file a person writes: the register,
+when it is in this tree, will produce the same file from its records, and
+the file's format is the contract between the two.
+
 ## What is in it
 
 **Content.** Pages and structured records. Content types with typed, validated
@@ -1439,7 +1521,16 @@ the media library, per row     re-read from disk -> read once per request
 a page over the wire           6,443 B -> 1,955 B  (70%, deflate at level 6)
 a second copy of a page        an ETag list is parsed as RFC 9110 says
 the sitemap and the feeds      1,054 B -> 304, and no body
+the security register's index  162,004 records as maps, about 200 MB ->
+                               80-byte typed rows, 12.4 MB (11.7 MB on disk)
+coverage over 1,000 controls   23.5 ms over maps -> 1.5 ms over typed rows
 ```
+
+The last two are of the register's scale probe (`internal/register`): ten
+thousand observations, a thousand controls and a hundred and fifty thousand
+test runs and pieces of evidence, made the same way every time, and the
+bounds the index was designed to, under 15 MB per 150,000 rows and under a
+second for coverage, are tests.
 
 Compression weakens an ETag to `W/`, because a compressed response is not the
 bytes a strong validator named — the same thing nginx does — and `Vary:
@@ -1654,10 +1745,58 @@ not reach what it was pointed at covers nothing — counting those windows as
 covered is the easiest way to make a gap disappear. A quarterly control with
 one occurrence in six months has been shown to have happened, not to operate.
 A control with forty passes and no failure is either one that always works or
-a check that cannot report one, and internal/detect refuses a rule that has
-never matched for the same reason. There is no percentage: a compliance score
+a check that cannot report one, for the reason a detection rule that has
+never matched is not trusted to catch anything. There is no percentage: a compliance score
 is controls-passing over controls-in-scope, and scope is chosen by whoever
 wants the number.
+
+**The security programme, in the register.** Starters bring a framework's
+requirements by the framework's own identifiers, each with a line in
+Quilzo's own words, never the standard's text: ISO/IEC 27001:2022 Annex A,
+NIS2 Article 21(2) (mapped to ISO 27001 by NIST IR 8477 relationship, with
+why), the SOC 2 Trust Services Criteria, DORA's articles on ICT risk,
+incidents, testing and third parties, the categories of NIST CSF 2.0 and
+ISO/IEC 42001:2023 Annex A. Taking one in or out is one decision with its
+approval (`quilzo requirement install`). A scope and each line of the
+statement of applicability are decisions too (`quilzo soa`), and a
+requirement nobody decided is shown undecided, never counted either way.
+Mapped controls are shown as evidence towards a requirement, with their
+relation; nothing is called compliant. A control test (`quilzo control`) is
+a typed query over the register's records and an assertion over a
+population: drafted by a person or by an agent filling the draft's schema,
+approved by somebody else, then run by the admin server when it is due.
+The approval covers the population as it was defined then, its source and
+the query that selects it, so a population redefined afterwards stops the
+test until somebody approves it again over the new one. Each run names the
+commit it read, so `quilzo control replay` does it again
+from the same facts, and a failure is explained by code from the query's
+terms and the failing members' identifiers. A population (`quilzo
+population`) says which source its count comes from, and so is drawn
+from records that name the source that reported them, is compared with a
+second source where there is one, and keeps the disagreement as its own
+number; one with a single source is labelled unchecked, and one not shown
+independent of the tool it measures is labelled circular. Links join two
+sources only on an identifier both report exactly. Every one of these
+decisions is raised and waits, and is approved through the approvals module
+as every decision in the register is: under the separation policy, by
+somebody other than whoever raised it unless they are the only person who
+may, on Sign-off with a passkey bound to the hash of what it shows, or at
+the console by typing that hash back (`quilzo requirement approve ID
+--surface HASH`, and the same for `soa` and `control`; `quilzo approval
+show ID` shows the decision and its hash).
+
+The admin's four programme screens (Requirements, Applicability, Control
+tests and Populations, under Assurance) and the content API under
+`/api/v1/requirements`, `/api/v1/soa`, `/api/v1/controls` and
+`/api/v1/populations` read the programme; each waiting decision is shown
+with the hash of exactly what would be approved, the hash Sign-off asks a
+passkey for, and a link to Sign-off, where it is decided. Adding a control, mapping it, defining and counting a
+population and running a test are done on the command line, and an agent
+drafts a test through the agent interface's `control_draft`, which waits
+like any other draft. Not built yet: the posture rows counted against these
+populations, and a replay that parses the sealed raw files again; a replay
+today reads the facts as the register held them at the run's commit, each
+fact naming the digest of the raw file it was read from.
 
 ## How this uses AI, and why it is not what everyone else means
 
@@ -2013,8 +2152,9 @@ endpoint: OpenAI, Mistral, Gemini, Ollama and most others serve one) and
 chatbots that answer with a model find passages by meaning too:
 
 ```
+quilzo gateway currency USD             # what a route's prices are in, once
 quilzo gateway route add vectors --provider openai --model MODEL --embeds --price-in 0.02
-quilzo config set chatbot.embeddings vectors --reason "find passages by meaning"
+quilzo config set chatbot.embeddings vectors --accept-risk "find passages by meaning"
 quilzo assistant embed                  # now; after each publish it is automatic
 ```
 
@@ -2086,6 +2226,7 @@ and `quilzo media film` asks it:
 
 ```
 quilzo secret set gemini < key.txt
+quilzo gateway currency USD             # what a route's prices are in, once
 quilzo gateway route add veo --provider google-veo --model veo-3.1-generate-preview --films --price-video 0.75
 quilzo media film "a slow pan over a bakery at dawn, steam rising" --aspect 9:16 --author dana
 ```
@@ -2548,6 +2689,125 @@ turning off and each day's request are `signals.connected`,
 `signals.disconnected` and `signals.verify-asked`, and each message to the
 security contact is `signals.told`.
 
+### Approvals in the security record
+
+A risk accepted, an exception granted, the board's appetite, a minuted
+decision, a test's query: each decision of the security record carries its
+approval inside the record, saying who raised it, who agreed, under which
+rule, how many of how many eligible, and the hash of exactly what they were
+shown. Sign-off in the admin (`/register/approvals`), `quilzo approval`, the
+agent interface's `approval_list`, `approval_show` and `approval_policy`, and
+`GET /api/v1/approvals` read them.
+
+**Who may approve** is the organisation's separation policy:
+`quilzo approval policy` shows it, and `quilzo approval policy set FILE`
+declares one, as JSON, at the console; an administrator of the register
+declares it in the admin too, on Sign-off's separation policy page
+(`/register/approvals/policy`), where one that cannot be applied is refused
+with the reason beside the field.
+Declaring it is an administrator's either way, because whoever can rewrite
+the policy can make themselves the only person it needs, and the audit
+entry `approval.policy` carries the hash of the policy declared. Each rule
+names a kind of record,
+the permission that makes somebody eligible (`accept-risk`,
+`approve-exception`, `sign-board-pack`, `publish-external`,
+`manage-connectors`, `read-evidence`, `run-crew`, `record-minute`, each
+grantable alone with `quilzo auth grant WHO PERMISSION --on
+/@compliance/register`), its autonomy level (three, or four for what reaches
+outside or cannot be undone, which takes two people), the thresholds above
+which a second approver is needed, where that second comes from (the
+organisation's executive, its risk function or an outside adviser, named in
+the policy whether or not they hold a role here), and how long the approval
+counts before it lapses. Until a store declares its own, the default applies:
+an impact of four or more, or an exception longer than a quarter, takes two
+people. What no policy changes: whoever raised or drafted a decision does not
+approve it, no agent approves anything, each person counts once, and a team
+of one approves alone only with the decision marked "Approved alone", a
+review by somebody else due within the policy's days (thirty by default), and
+not for a day after another administrator stopped being one. A review that
+has not come by then, and an approval that has lapsed, are posture problems
+(`approval.review-overdue`, `approval.lapsed`).
+
+A second approver need hold no role over the register. The head of risk
+granted `accept-risk` alone, or an adviser the policy names under `seconds`
+whom the access policy grants nothing that decides, opens Sign-off and is
+shown the decisions they are eligible for, the ones they approved and the
+ones made alone whose review could be theirs, and nothing else of the
+register. Signing in still needs the access policy to know them, as every
+sign-in does, and enrolling a guest by link is not built yet: grant an
+outside adviser something narrow, such as `read-evidence` on the register.
+A named second signs in as an approver does, with a method that cannot be
+phished, or is asked for their passkey first. Sign-off is not in their
+menu, which lists what a role reaches; the address is
+`/register/approvals`.
+
+**What a passkey signs.** The page shows the decision, what it cites by hash,
+what it changes field by field, and beside the button the SHA-256 of all
+three. The passkey signs a fresh challenge whose bytes are that hash and a
+nonce; the receipt of the write carries the hash under `approved`, and the
+audit entries `approval.signed` and `register.put` carry it too. The
+evidence (the assertion as the browser sent it, the public key, the site and
+the challenge) is kept beside the store under its digest, which is what the
+record holds, and `quilzo approval check ID` checks it again with nothing
+but those files. The register checks every approval written to it the same
+way, whichever surface wrote it, and holds it to the separation policy as
+well: an approval put together by hand that names another rule, asks fewer
+people than the rule does, or counts a signature from a request that has
+lapsed, is refused. Several decisions are approved by one
+assertion over the RFC 6962 Merkle root of their hashes in the order shown,
+once the approver has opened the spot-checks the batch chose at random
+(about the square root of how many); a batch shown again, in any order or
+beside other decisions, still asks for the spot-checks an earlier showing
+chose and nobody has opened, so the sample cannot be asked for until it
+leaves one out. The batch's record holds which were opened and the seconds
+spent on each, and every decision it approved says
+whether it was a spot-check opened or was approved beside them unopened. Two
+people who each approve the same decisions, as one that takes two of them
+asks, are each shown the batch with a sample of their own, sign the same
+root, and each has a batch record of their own.
+
+**At the console**, an administrator approves, rejects and reviews by typing
+back the hash `quilzo approval show ID` gave: `quilzo approval approve ID
+--surface HASH`. No passkey can be asked from a terminal, so the record says
+the approval was the console's, and the admin shows it as weaker. Over the
+agent interface and the API nothing is approved: `approval_approve` answers
+an administrator with where the person approves, and refuses anybody else
+before that, and a POST to the API's routes is refused. A reader of the
+register runs `quilzo approval`, `list`, `show`, `check` and `policy`; every
+other line of the command is an administrator's.
+
+**Signing in to decide.** Whoever may approve, accept a risk, publish outside
+the organisation or administer signs in with a passkey, or through single
+sign-on whose provider said the method cannot be phished: an `amr` of `hwk`,
+`phr` or `phrh`, an `acr` named with `quilzo oidc configure
+--phishing-resistant-acr`, or a SAML class named with `quilzo saml add
+--phishing-resistant-context` or on the Single sign-on screen, whose card for
+each provider says when its sign-ins are taken as phishing-resistant. An `amr` of `mfa` alone is two factors and can
+be phished, so such a session is asked for the passkey first; somebody with
+no passkey here is given one by an administrator's enrolment link
+(`quilzo auth enrol WHO`), since no administrator can let such a session
+in. The policy's
+`phishing_resistant` setting turns this off, and the change is in the audit
+log as `approval.policy`; every approval is still a fresh passkey signature.
+
+**One person, one pseudonym.** Approvals name people by the pseudonyms the
+register's own subject map holds, the map every surface names its writers
+by, so the person who raised a decision on the command line is its raiser
+on Sign-off, and the reverse. An older `approvals/people.json`, and the
+programme's own `programme/subjects` and `programme/text`, are moved into
+the side store the first time the register is opened, each person keeping
+the pseudonym the records already hold, and deleted. A person's erasure
+(`quilzo register erase`, or Erase a person in the admin) is raised as their
+request, entered on their behalf where somebody else enters it, and decided
+here like any other decision, by somebody who is neither the person erased
+nor, while anybody else may decide it, whoever asked or entered it.
+
+What is not yet built, and said so: the evidence files are not yet sealed
+with the store's keyring; and re-deriving a held decision's hash from the
+register as it stood before the write is the independent verifier's work,
+so `approval check` checks each signature and what it was over, not the
+surface again.
+
 ---
 
 ## Working on the same site at the same time
@@ -2644,7 +2904,22 @@ than for one that has to be described.
 - **`quilzo posture scan`** reads your actual deployment rather than a
   checklist, and every rule already names the NIST SP 800-53 controls it bears
   on and the OWASP category it belongs to. **57 controls have an automated
-  check.** `quilzo compliance controls` prints the map.
+  check.** `quilzo compliance controls` prints the map. It and the Security
+  screen open on the findings counted by severity, every severity with its
+  count, and on coverage, the rules that ran on the input they need of every
+  rule there is. Neither shows a score: one number out of a hundred puts a
+  world-readable key file and an input nobody supplied on one scale, and it
+  is the figure that gets argued about instead of the findings. `--json`
+  keeps the 0-100 `score` beside the same counts, for scripts that read it.
+- **`quilzo posture frameworks`** and the Frameworks screen read the same
+  scan against each framework, among them NIS2's Article 21(2), points (a)
+  to (j), OWASP's Top 10 for LLM Applications in its renumbered 2026
+  edition, and OWASP's Top 10 for Agentic Applications, ASI01 to ASI10.
+  Those three lists are carried whole, so each requirement is named as well
+  as numbered, and each is pinned in the tests to a copy of the published
+  list, with each check's citation pinned to the title it means: a list
+  renumbered under a citation fails the build instead of quietly pointing a
+  reader at another risk.
 - **OSCAL 1.2.3 assessment results**, generated from that scan. Not a claim of
   compliance — the output of an assessment, which is what the format is for and
   what an assessor can ingest.
@@ -2654,7 +2929,12 @@ than for one that has to be described.
   position.
 - **`quilzo siem`** exports the audit log as OCSF, CEF or JSON Lines with an
   integrity envelope, so the receiving system can tell whether events were
-  removed. Identifiers are pseudonymised unless somebody explicitly asks for
+  removed. In OCSF, evidence of a control (`control.operated`,
+  `control.failed`, `control.not-observed`) is a Compliance Finding, class
+  2003, with the control and Pass, Fail or Warning in its compliance object,
+  so a failed control reaches the SOC as a finding about the control and
+  never as a refused request; a request that was refused is still API
+  Activity, and a refused sign-in still Authentication. Identifiers are pseudonymised unless somebody explicitly asks for
   them, and asking is itself recorded. Every export of the log is recorded the
   same way, as `auditlog.export` with its format, how many events, their
   range and whether identifiers were asked for: `quilzo siem`, the export on
@@ -3019,8 +3299,11 @@ who it carries makes every visitor its address, so add it with
 them. The same holds for a container's published port: Docker's own proxy
 hands the container a connection from this machine as one from the bridge
 gateway, such as 172.17.0.1, so a browser on the host is that address and can
-be blocked like any other. `quilzo shield lift ID`, on this machine, ends any
-block.
+be blocked like any other. A trusted network is a /8 at the widest, or a /16
+of IPv6 (the unique-local fc00::/7 and link-local fe80::/10 ranges can be
+declared whole), the security contact is told of each one added or removed,
+and one wider than a /16 (a /48 of IPv6) is a finding in the posture scan
+until it is narrowed or accepted there. `quilzo shield lift ID`, on this machine, ends any block.
 
 ## Why you might choose this, and when you should not
 

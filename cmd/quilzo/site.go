@@ -12,9 +12,11 @@ import (
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/personalise"
+	"github.com/quilzo/quilzo/internal/profile"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/vector"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,6 +46,11 @@ import (
 // the internet at. Running both on one port would mean one misconfiguration
 // exposes the editing interface.
 func cmdSite(root string, args []string) error {
+	// A public instance's root serves only what it was sent, with its own
+	// server (outpostcmd.go).
+	if isPublicInstance(root) {
+		return errPublicInstance(root, "serves its own page and not a site")
+	}
 	if len(args) > 0 {
 		switch args[0] {
 		case "new":
@@ -300,7 +307,8 @@ func cmdSite(root string, args []string) error {
 			return cerr
 		}
 		apiSrv := &api.Server{
-			Store: s, Policy: pol, Tokens: sh.gate(toks),
+			Origin: siteOrigin(cfg.Raw("site.base_url")),
+			Store:  s, Policy: pol, Tokens: sh.gate(toks),
 			OnBadToken: sh.badToken,
 			Shield:     func() (time.Time, bool) { return sh.off("api") },
 			Writable:   *apiWritable,
@@ -377,15 +385,24 @@ func cmdSite(root string, args []string) error {
 		}
 		fmt.Fprintf(os.Stderr, "  %sapi: /api/v1, %s%s\n", noteDim, mode, noteReset)
 		if *apiWritable {
-			fmt.Fprintf(os.Stderr, "  %severy write needs If-Match, and goes "+
-				"through the same content-type gate as the CLI%s\n", noteDim, noteReset)
+			// If-None-Match: * named beside If-Match, because If-Match: *
+			// is true only of a page that exists (RFC 9110 §13.1.1) and no
+			// longer creates one: this said every write needs If-Match, and
+			// a page made by it was refused 412.
+			fmt.Fprintf(os.Stderr, "  %severy write needs If-Match, or "+
+				"If-None-Match: * to create a page, and goes through the same "+
+				"content-type gate as the CLI%s\n", noteDim, noteReset)
 		}
 	}
 
 	// Who each request came from is decided once, at the edge, for the
 	// site, the API and everything else on this listener (internal/clientip).
 	// Then the shield's guard, so a blocked source reaches nothing.
-	handler = edge(root, "site.trusted_proxy", sh.guard.Wrap(shield.Site, handler))
+	//
+	// And the security profile's gate: an address of a feature it switches
+	// off is not served (profilecmd.go).
+	handler = edge(root, "site.trusted_proxy", sh.guard.Wrap(shield.Site,
+		profileGate(root, profile.SiteSurface, handler)))
 
 	srv := &http.Server{Addr: *addr, Handler: handler}
 
@@ -395,7 +412,9 @@ func cmdSite(root string, args []string) error {
 	// nothing — until this started them. It runs only when an operator has set
 	// up an actor and a sender exists to send with; otherwise it returns at
 	// once and the site serves exactly as before.
-	if st.Federation != nil && st.Federation.Sender != nil {
+	// Not with social posting switched off by the security profile, whose
+	// addresses the gate above refuses as well.
+	if st.Federation != nil && st.Federation.Sender != nil && profileState(root).On("social") {
 		fedCtx, stopFed := context.WithCancel(context.Background())
 		defer stopFed()
 		go st.Federate(fedCtx, st.Federation.Sender, func(err error) {
@@ -690,10 +709,20 @@ func (run siteRun) dress(st *public.Site) {
 		st.Analytics = run.counter
 		// Read per request, so starting or stopping a test from the admin
 		// takes effect on the next visitor rather than on the next restart.
+		//
+		// With experiments or personalisation switched off by the security
+		// profile, the set is empty, and every visitor is served the same
+		// page (profilecmd.go).
 		st.Experiments = func() (*experiment.Set, error) {
+			if !profileState(root).On("experiments") {
+				return &experiment.Set{}, nil
+			}
 			return experiment.Load(experimentsPath(root))
 		}
 		st.Personalise = func() (*personalise.Set, error) {
+			if !profileState(root).On("personalisation") {
+				return &personalise.Set{}, nil
+			}
 			return personalise.Load(personalisePath(root))
 		}
 	}
@@ -704,5 +733,30 @@ func (run siteRun) dress(st *public.Site) {
 		}
 		st.Shield = sh.feature
 		st.OnViolation = sh.violation
+	}
+}
+
+// siteOrigin is the site's own origin for a request, as a DPoP proof names
+// it: for a request to the host site.base_url names, that address's
+// scheme, which a proxy that ends TLS in front of the site takes from the
+// request; for any other, the request's own. A pipeline pushing evidence
+// signed its proof for https://, the site behind the proxy saw http://,
+// and every push was refused as a proof for another address. Nil when no
+// base address is set, which is the request's own.
+func siteOrigin(base string) func(*http.Request) string {
+	u, err := url.Parse(strings.TrimSpace(config.SiteBase(strings.TrimSpace(base))))
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil
+	}
+	scheme, host := strings.ToLower(u.Scheme), strings.ToLower(u.Host)
+	return func(r *http.Request) string {
+		if strings.ToLower(r.Host) == host {
+			return scheme + "://" + r.Host
+		}
+		own := "http"
+		if r.TLS != nil {
+			own = "https"
+		}
+		return own + "://" + r.Host
 	}
 }

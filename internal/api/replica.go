@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/replica"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -64,8 +65,8 @@ import (
 //
 //	GET /api/v1/replica/ref/{name}
 func (s *Server) replicaRef(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, Error{
+	if !readMethod(r) {
+		s.notAllowed(w, r, Error{
 			Error:  "only GET",
 			Detail: "a replica reads; it does not push"})
 		return
@@ -95,6 +96,17 @@ func (s *Server) replicaRef(w http.ResponseWriter, r *http.Request) {
 				"Pair with that peer directly"})
 		return
 	}
+	// The security register's refs are its records, which are read where
+	// the register is: a credential for the whole site is not one for the
+	// compliance area's records, and the ref's commit is what every one of
+	// them is fetched from.
+	if register.Holds(s.Store, name) {
+		if err := s.may(r, auth.ActView, register.Area); err != nil {
+			writeError(w, http.StatusForbidden, Error{Error: "not permitted", Detail: err.Error(),
+				Fix: "the register is replicated with a credential that may read it"})
+			return
+		}
+	}
 	oid := s.Store.GetRef(name)
 	if oid == "" {
 		writeError(w, http.StatusNotFound, Error{
@@ -112,8 +124,8 @@ func (s *Server) replicaRef(w http.ResponseWriter, r *http.Request) {
 // travels with it in one response that cannot be half-read. An object is at
 // most a page; this is not the place to optimise.
 func (s *Server) replicaObject(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, Error{
+	if !readMethod(r) {
+		s.notAllowed(w, r, Error{
 			Error:  "only GET",
 			Detail: "a replica reads; it does not push"})
 		return

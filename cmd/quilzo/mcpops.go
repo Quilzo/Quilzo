@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -81,12 +82,13 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"limit": "optional, default 20",
 		},
 		Types:    map[string]string{"limit": "number"},
+		Required: []string{"query"},
 		Area:     "/",
 		Keywords: []string{"find", "search", "where", "lookup", "locate"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		query, _ := a["query"].(string)
 		if strings.TrimSpace(query) == "" {
-			return nil, fmt.Errorf("find needs a query")
+			return nil, &mcp.ArgumentError{Reason: "find needs arguments.query, the words to look for"}
 		}
 		limit := 20
 		if n, ok := a["limit"].(float64); ok && n > 0 {
@@ -141,7 +143,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Types:    map[string]string{"due": "boolean"},
 		Area:     "/",
 		Keywords: []string{"checked", "review", "stale", "accuracy", "audit", "due"},
-	}, func(arg map[string]any) (any, error) {
+	}, func(ctx context.Context, arg map[string]any) (any, error) {
 		may, err := pageCheck(root, caller, auth.ActView)
 		if err != nil {
 			return nil, err
@@ -221,7 +223,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Types:    map[string]string{"resolved": "boolean"},
 		Area:     "/",
 		Keywords: []string{"notes", "comments", "review", "feedback", "remarks"},
-	}, func(arg map[string]any) (any, error) {
+	}, func(ctx context.Context, arg map[string]any) (any, error) {
 		may, err := pageCheck(root, caller, auth.ActView)
 		if err != nil {
 			return nil, err
@@ -281,7 +283,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Name: "list_collections", NeedsRole: "reader", Area: auth.AreaData,
 		Summary:  "the record collections in this store and how many each holds",
 		Keywords: []string{"records", "collections", "data", "rows", "list"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		tree, err := draftTree(s)
 		if err != nil {
 			return nil, err
@@ -322,8 +324,9 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"limit":      "optional, at most 1000, default 50",
 		},
 		Types:    map[string]string{"where": "object", "limit": "number"},
-		Keywords: []string{"records", "query", "search", "rows", "find", "data"},
-	}, func(a map[string]any) (any, error) {
+		Keywords: []string{"records", "query", "search", "rows", "find", "data", "products", "items", "entries", "catalogue", "shop", "list"},
+		Required: []string{"collection"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)
 		if err := authorise(root, caller, auth.ActView, auth.DataResource(name)); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
@@ -362,8 +365,9 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		},
 		Types:  map[string]string{"fields": "object"},
 		Writes: true, NeedsRole: "author", Area: auth.AreaData,
-		Keywords: []string{"record", "write", "create", "update", "data", "row"},
-	}, func(a map[string]any) (any, error) {
+		Keywords: []string{"record", "write", "create", "update", "data", "row", "add", "new", "product", "item", "entry", "catalogue"},
+		Required: []string{"collection", "fields"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		name, _ := a["collection"].(string)
 		if err := authorise(root, caller, auth.ActEditDraft, auth.DataResource(name)); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
@@ -418,7 +422,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"a bound type is refused, and the refusal is easier to avoid than " +
 			"to interpret.",
 		Keywords: []string{"types", "schema", "fields", "shape", "validation"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		st, err := schema.Load(root)
 		if err != nil {
 			return nil, err
@@ -453,7 +457,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Name: "list_media", NeedsRole: "reader",
 		Summary:  "the images and files this site can use, with their descriptions",
 		Keywords: []string{"media", "images", "files", "assets", "uploads"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		lib, err := openMedia(root)
 		if err != nil {
 			return nil, err
@@ -490,7 +494,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Summary: "each environment, what it is serving, and what is waiting to go out",
 		Keywords: []string{"environments", "staging", "production", "promote",
 			"pipeline", "deploy", "schedule"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		envs, err := loadEnvs(root)
 		if err != nil {
 			return nil, err
@@ -525,7 +529,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Name: "check_translations", NeedsRole: "reader",
 		Summary:  "which pages are missing a translation or were translated from content that has since changed",
 		Keywords: []string{"languages", "locales", "translation", "stale", "i18n"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		cfg, err := loadLocales(root)
 		if err != nil || cfg == nil {
 			return "no languages are configured", nil
@@ -584,7 +588,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Args: map[string]string{"templates": "where page.html lives; defaults to the templates this " +
 			"server was started with, and from the agent interface can be nothing else"},
 		Keywords: []string{"scan", "security", "vulnerability", "secrets", "xss"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		dir, err := templatesAsked(a, caller, tplDir)
 		if err != nil {
 			return nil, err
@@ -606,12 +610,13 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 	})
 
 	// A reader's, as `quilzo verify` is: whether each object is still what
-	// its name says reveals nothing the reader cannot read already.
+	// its name says reveals nothing the reader cannot read already. And the
+	// compliance area's, where Integrity shows it, as the command's is.
 	srv.Register(mcp.Operation{
-		Name: "verify_store", NeedsRole: "reader",
+		Name: "verify_store", NeedsRole: "reader", AlsoIn: []string{auth.AreaCompliance},
 		Summary:  "re-hash every object and report whether each is still what its name says",
 		Keywords: []string{"verify", "integrity", "corruption", "check", "hash"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		n, err := s.Verify()
 		if err != nil {
 			return nil, err
@@ -627,7 +632,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"and the known flaws in this build",
 		Keywords: []string{"sbom", "compliance", "dependencies", "crypto",
 			"licences", "quantum", "vulnerabilities", "go", "self"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		sb, err := compliance.Generate(time.Now())
 		if err != nil {
 			return nil, err
@@ -662,7 +667,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Detail:   "Read-only. The statements are the software's own and public in its source; a reader may see them.",
 		Args:     map[string]string{"control": "a control id such as AC-7 or ac-2.5; omit for the list"},
 		Keywords: []string{"control", "800-53", "implementation", "ssp", "responsibility", "shared", "oscal", "nist"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		if id, _ := a["control"].(string); strings.TrimSpace(id) != "" {
 			im, ok := controls.Lookup(id)
 			if !ok {
@@ -696,7 +701,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Detail: "Read-only. Proposing and approving a value takes two administrators, on the " +
 			"Organisation policy screen or with quilzo policy; neither is offered here.",
 		Keywords: []string{"policy", "parameters", "odp", "nist", "800-53", "oscal", "session", "lockout", "compliance"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		pol, err := odp.Load(paramsPath(root))
 		if err != nil {
 			return nil, err
@@ -729,7 +734,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"an agent that can notice it is looping, and hiding it would not " +
 			"stop anybody determined from reading the log another way.",
 		Keywords: []string{"agents", "activity", "strikes", "refusals", "audit"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		events, err := auditEntries(root)
 		if err != nil {
 			return nil, err
@@ -760,7 +765,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		},
 		Types:    map[string]string{"args": "object"},
 		Keywords: []string{"listing", "query", "view", "rows", "report", "filter"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		set, err := loadListings(root)
 		if err != nil {
 			return nil, err
@@ -820,7 +825,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"becomes two thousand entries with three spellings of each idea.",
 		Keywords: []string{"taxonomy", "terms", "tags", "categories",
 			"vocabulary", "classify"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		set, err := loadVocabularies(root)
 		if err != nil {
 			return nil, err
@@ -857,7 +862,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"an editor and 404s for everybody else. Publishing refuses while " +
 			"that is true, so this is worth checking before proposing one.",
 		Keywords: []string{"menu", "navigation", "links", "nav", "broken"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		set, err := loadMenus(root)
 		if err != nil {
 			return nil, err
@@ -895,7 +900,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Args: map[string]string{"templates": "where page.html lives; defaults to the templates this " +
 			"server was started with, and from the agent interface can be nothing else"},
 		Keywords: []string{"ipfs", "cid", "permanent", "decentralised", "hash", "web3"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		dir, err := templatesAsked(a, caller, tplDir)
 		if err != nil {
 			return nil, err
@@ -927,9 +932,11 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			"ref":       "which ref or commit to export; live by default, draft for the draft",
 			"licence":   "the SPDX URI an ro-crate deposit is under, which it requires",
 			"publisher": "who is depositing an ro-crate",
+			"from":      "optional: the file to start at, as the last answer names it; the first by default",
 		},
+		Types:    map[string]string{"from": "number"},
 		Keywords: []string{"export", "backup", "migrate", "portable", "leave"},
-	}, func(a map[string]any) (any, error) {
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		opts := exportOptions{Format: export.Markdown, Ref: site.RefLive}
 		if f, _ := a["format"].(string); f != "" {
 			opts.Format = export.Format(f)
@@ -946,16 +953,53 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
+		from := 0
+		if n, ok := a["from"].(float64); ok {
+			if n < 0 || n != float64(int(n)) || int(n) > len(ex.Files) {
+				return nil, &mcp.ArgumentError{Reason: fmt.Sprintf(
+					"export_site: from is a file's place, 0 to %d", len(ex.Files))}
+			}
+			from = int(n)
+		}
 		recordExport(root, caller, opts, ex, "mcp")
-		var b strings.Builder
-		for _, note := range ex.Notes {
+		return exportPart(ex.Notes, ex.Files, from, exportPartBytes), nil
+	})
+}
+
+// exportPartBytes bounds one answer of export_site. It answered with the
+// whole site in one tool result, 8.8 MB for six large pages, which no
+// client's context holds and which a reader's token could ask for in a
+// loop. An answer now carries files until the next would pass this, and
+// says where the next answer starts; a file larger than the bound is sent
+// alone, bounded as a page is by what the store takes.
+const exportPartBytes = 256 << 10
+
+// exportPart is the files of an export from the file at from, as many as
+// fit in limit bytes, with the notes on the first part, and a closing line
+// that says how many of how many files it carried and the from that asks
+// for the rest.
+func exportPart(notes []string, files []export.File, from, limit int) string {
+	var b strings.Builder
+	if from == 0 {
+		for _, note := range notes {
 			fmt.Fprintf(&b, "note: %s\n\n", note)
 		}
-		for _, file := range ex.Files {
-			fmt.Fprintf(&b, "===== %s =====\n%s\n\n", file.Path, file.Body)
+	}
+	next := from
+	for next < len(files) {
+		f := files[next]
+		piece := fmt.Sprintf("===== %s =====\n%s\n\n", f.Path, f.Body)
+		if next > from && b.Len()+len(piece) > limit {
+			break
 		}
-		return strings.TrimSpace(b.String()), nil
-	})
+		b.WriteString(piece)
+		next++
+	}
+	if next < len(files) {
+		fmt.Fprintf(&b, "files %d to %d of %d; the rest from %d (arguments.from)",
+			from+1, next, len(files), next)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // templatesAsked is the templates directory an operation reads: the one this

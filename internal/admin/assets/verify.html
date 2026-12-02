@@ -34,12 +34,12 @@
     </div>{{end}}
     <div class="card">
       <h2>Ask an administrator</h2>
-      {{if .FirstFactor}}<p>{{if not .Passkey}}You have no passkey here yet. {{end}}An administrator can give you a link that adds a passkey for you, from <em>People</em> or with <code>quilzo auth enrol {{.Who}}</code> on the command line, where the store's only administrator gives themselves one with their token; you then confirm with it.</p>
+      {{if or .FirstFactor .Phishable}}<p>{{if not .Passkey}}You have no passkey here yet. {{end}}An administrator can give you a link that adds a passkey for you, from <em>People</em> or with <code>quilzo auth enrol {{.Who}}</code> on the command line, where the store's only administrator gives themselves one with their token; you then confirm with it.</p>
       {{else}}<p>Another administrator can let you in from <em>Sign-ins</em>, once they are sure it is you. Nobody can do it for their own session.</p>{{end}}
     </div>
     <div class="card notme">
       <h2>This wasn't me</h2>
-      <p>If you did not just sign in, say so: this session ends now, and your security team is told.</p>
+      <p>If you did not just sign in, say so: this session ends now, with every other you are signed in to here and the token it was signed in with, if it was, and your security team is told. Your other tokens, programs' among them, go on working until they decide.</p>
       <form method="post" action="/signin/verify/report"><button type="submit" class="danger">This wasn't me</button></form>
     </div>
     <p class="help">Not now? <a href="/signout">Sign out</a>, and nothing this session started will continue.</p>{{end}}

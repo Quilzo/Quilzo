@@ -32,6 +32,7 @@ import (
 	"github.com/quilzo/quilzo/internal/egress"
 	"github.com/quilzo/quilzo/internal/ext"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/profile"
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -93,7 +94,7 @@ var version = "dev"
 
 func init() { version = moduleVersion(version, debug.ReadBuildInfo) }
 
-func usage() { fmt.Print(usageText) }
+func usage() { fmt.Print(fullHelp()) }
 
 // lockPatience is how long a command waits for a lock another process
 // holds: QUILZO_LOCK_WAIT when it is set, a length of time as every other
@@ -132,6 +133,8 @@ const usageText = `quilzo — the self-hosted AI agent platform: a control plane
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo init [--admin NAME]               create a content store, and its first administrator
+  quilzo init [--profile security]         the security install: features with no security use switched off
+  quilzo init [--profile public --pin FILE]   a public instance, which serves only what the internal one sends it
   quilzo add NAME=FILE.json [...]          stage pages into a draft
   quilzo add ... --based-on ID --merge     keep both edits unless you collided
   quilzo find WORDS                        a page, screen, setting, type or file
@@ -172,8 +175,8 @@ importing
   quilzo form list | expire | erase VALUE [--yes]   forms, retention and erasure
   quilzo listing list | run NAME           declared queries a page can show
   quilzo terms list | check                the controlled vocabularies
-  quilzo menu list | check                 navigation, and whether it resolves
-  quilzo menu add NAME | remove NAME       edit it; a broken target is refused
+  quilzo menu list | check                 navigation, each entry by its id, and whether it resolves
+  quilzo menu add NAME | remove NAME ITEM-ID   edit it; a broken target is refused
   quilzo ipfs id                           what the permanent web will call this site
   quilzo ipfs write -o site                render it for 'ipfs add -r'
   quilzo ipfs write --base-path /d2       ...to live in a subdirectory
@@ -223,14 +226,17 @@ templates and design
 
 sharing a screen
   quilzo screen cost --width 1920          what a shared screen costs, losslessly; the codec's figures alone
-  quilzo annotate follow --scroll 128      marks that follow the content when the view scrolls
-  quilzo flow demo                         automation whose books have to add up
+  quilzo annotate follow --scroll 128      marks drawn on a shared screen keep to the content as it scrolls
+
+connected apps
   quilzo apps list                         apps connected to the agent interface, and what may connect
   quilzo apps allow|disallow HOST          let apps published from HOST ask people to connect; disallow ends theirs
   quilzo apps register NAME --redirect URI an app that cannot publish its own metadata; prints its client_id
   quilzo apps unregister ID | disconnect ID   remove a registered app, or end one connection
   quilzo apps receipt CONNECTION [-o FILE] every call an app made through one connection, with proofs and a signed head
   quilzo apps could CONNECTION OP [PAGE]   could the app do it, and why: asked of the code that admits its calls
+
+the shield (Quilzo defends itself)
   quilzo shield status | list [--all]      what Quilzo is doing to protect itself, its playbooks, and what ended
   quilzo self check | verify | vex         known flaws in this build, decided by what is linked; is the binary itself
   quilzo self update vulndb.zip            a newer Go vulnerability database, read offline
@@ -472,6 +478,17 @@ access
   quilzo saml list | show NAME | metadata NAME | presets | remove NAME
   quilzo network                           what this may connect to, and whether
   quilzo marking                           the classification scheme, if any
+  quilzo profile show | manifest [-o FILE]   which features run, and the signed manifest that says so
+  quilzo profile apply security|standard --reason WHY   the security profile switches off what has no security use
+  quilzo profile enable|disable FEATURE --reason WHY    switch one back on, or off, on the record
+  quilzo profile verify FILE [--keys head.pub.json]     check a manifest somebody was handed
+  quilzo attest show | set FILE            the attestations the public page shows: reports, certificates, policies
+  quilzo attest publish --reason WHY       publish them to the public instance; a second administrator approves
+  quilzo public status | key               where the public instance is, what was sent, and the key it pins
+  quilzo public target [URL|DIR]           where signed transfers go: its intake, or a directory to carry
+  quilzo public send [--reason WHY]        send what was published again, with a fresh head of the record
+  quilzo public import DIR                 on the public host: take a transfer carried to it
+  quilzo serve [--profile public] [--intake=false]   on a public instance: the page, the head feed, security.txt
   quilzo transfer record DIR --approved-by WHO   paperwork for carrying an export
   quilzo transfer verify DIR               check what arrived is what left
   quilzo move OLD NEW [--dry-run]          a page and everything under it
@@ -641,6 +658,7 @@ agents and integrations
   quilzo webhook add https://...           tell another system when you
                                             publish, or when a form arrives
   quilzo webhook list | remove URL | test  signed, timestamped, replay-proof
+  quilzo flow demo                         automation whose books have to add up
 
 security posture
   quilzo config show | list                everything settable, and its default
@@ -663,7 +681,8 @@ interface
                                              changes, and on SIGHUP
   quilzo site  [--addr HOST:PORT]          the published site, PWA-installable, confined (--prepare for systemd)
       --api                                 content API at /api/v1, read-only
-      --api-writable                        allow PUT; every write needs If-Match.
+      --api-writable                        allow PUT; every write needs If-Match,
+                                            or If-None-Match: * to create a page.
                                             Needs --confine=false: the confined site
                                             cannot write the draft, so it refuses this
       --base-url https://example.com        needed for /sitemap.xml and /feed.xml
@@ -856,8 +875,12 @@ func main() {
 		rest = append(rest, args[i])
 	}
 	if len(rest) == 0 {
-		usage()
-		os.Exit(2)
+		// As a command's page is (usagePage): `quilzo --json` wrote the whole
+		// help to stdout, which carries one document under --json.
+		if err := usagePage(fullHelp(), nil); err != nil {
+			w.Error(err)
+		}
+		os.Exit(out.ExitUsage)
 	}
 
 	cmd, cmdArgs := rest[0], rest[1:]
@@ -907,8 +930,12 @@ func main() {
 		commandHelp(cmd, cmdArgs[:1])
 		return
 	}
+	// Not for help itself, which answers `help --help` with its own lines
+	// below. The version is asked like any command: `quilzo version --help`
+	// went to the version, which takes nothing, and its flag set's "flag:
+	// help requested" was all it said, exit 1.
 	if _, known := lookupNeed(cmd, cmdArgs); known && helpAsked(cmdArgs) &&
-		!strings.HasPrefix(cmd, "__") && !helpOrVersion[cmd] {
+		!strings.HasPrefix(cmd, "__") && cmd != "help" && cmd != "--help" {
 		asked = true
 		commandHelp(cmd, cmdArgs)
 		if !helpGoesToTheCommand(cmd, cmdArgs) {
@@ -953,16 +980,22 @@ func main() {
 	// boundary that only the server honoured would be one somebody steps over
 	// by running a command.
 	//
-	// A mode that cannot be read leaves the default. Refusing to run because
-	// a config file is unreadable would make an unrelated fault look like a
-	// network policy.
-	if cfg, cerr := loadConfig(root); cerr == nil {
-		if m := strings.TrimSpace(cfg.Raw("network.mode")); m != "" {
-			if serr := egress.SetMode(egress.Mode(m)); serr != nil {
-				fmt.Fprintf(os.Stderr,
-					"network.mode is %q; it is open or offline\n", m)
-				os.Exit(2)
-			}
+	// A configuration that does not load still says the mode where it can,
+	// and one that cannot say holds the command offline and says so. The
+	// mode used to be read only from a configuration that loaded, and the
+	// default, open, taken otherwise: one unknown key, a value of the wrong
+	// type or a file cut off by a full disk ran every command at an offline
+	// deployment with the network on. The command still runs, because
+	// refusing to would make an unrelated fault look like a network policy;
+	// it runs without the network, which is what the file may have said.
+	if m, merr := configuredNetworkMode(root); merr != nil {
+		_ = egress.SetMode(egress.Offline)
+		fmt.Fprintf(os.Stderr, "%s%v%s\n", noteYellow, merr, noteReset)
+	} else if m != "" {
+		if serr := egress.SetMode(egress.Mode(m)); serr != nil {
+			fmt.Fprintf(os.Stderr,
+				"network.mode is %q; it is open or offline\n", m)
+			os.Exit(2)
 		}
 	}
 
@@ -987,6 +1020,14 @@ func main() {
 			w.Error(err)
 			os.Exit(exitCode(err))
 		}
+	}
+
+	// The security profile, asked once for every command as authorisation
+	// is: a command of a feature it switches off is refused before it
+	// runs, with the line that switches the feature back on.
+	if err := profileRefuses(root, cmd); err != nil {
+		w.Error(err)
+		os.Exit(exitCode(err))
 	}
 
 	var err error
@@ -1031,6 +1072,12 @@ func main() {
 		err = cmdNetwork(root, cmdArgs)
 	case "marking":
 		err = cmdMarking(root, cmdArgs)
+	case "profile":
+		err = cmdProfile(root, cmdArgs)
+	case "public":
+		err = cmdPublic(root, cmdArgs)
+	case "attest":
+		err = cmdAttest(root, cmdArgs)
 	case "transfer":
 		err = cmdTransfer(root, cmdArgs)
 	case "compliance":
@@ -1293,6 +1340,12 @@ func main() {
 			usage()
 		}
 	default:
+		// A security module's command, registered from the module's own
+		// file (modules.go) rather than written into this switch.
+		if m, ok := moduleCommand(cmd); ok {
+			err = m.run(root, cmdArgs)
+			break
+		}
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
 		usage()
 		os.Exit(2)
@@ -1514,17 +1567,29 @@ func splitFlags(args []string, valued map[string]bool) (flags, positional []stri
 	return flags, positional
 }
 
-// runInit is `quilzo init [--admin NAME]`.
+// runInit is `quilzo init [--admin NAME] [--profile security|public]`.
 //
 // The line is read before anything is made. `quilzo init mysite`, as git
 // takes a directory, made ./.quilzo and said so, and the store was not where
 // the next command, `quilzo --root mysite serve`, looked for it.
 func runInit(root string, args []string) error {
-	if _, err := initFlags(args); err != nil {
+	opts, err := initFlags(args)
+	if err != nil {
 		return err
+	}
+	if opts.profile == profile.Public {
+		return initPublicInstance(root, opts.pin)
+	}
+	if isPublicInstance(root) {
+		return errPublicInstance(root, "has no administrator and no content of its own")
 	}
 	created := !isStore(root)
 	if err := cmdInit(root); err != nil {
+		return err
+	}
+	// The profile before the administrator, so the first thing a person
+	// is shown in the admin is the installation as it is meant to run.
+	if err := applyProfileAtInit(root, opts.profile, created); err != nil {
 		return err
 	}
 	return initAdmin(root, args, created)
@@ -1677,7 +1742,7 @@ func cmdAdd(root string, args []string) error {
 	for _, spec := range fs.Args() {
 		name, path, ok := strings.Cut(spec, "=")
 		if !ok {
-			return fmt.Errorf("expected NAME=FILE.json, got %q", spec)
+			return errMisused{fmt.Errorf("expected NAME=FILE.json, got %q", spec)}
 		}
 		// NAME=- is the page piped in. Standard input is read once, so a
 		// second would be an empty page.
@@ -1723,6 +1788,15 @@ func cmdAdd(root string, args []string) error {
 		pages[name] = out
 	}
 
+	// Each page as it is to be written, in the language it is written in
+	// (writeLimits), which the gate could not ask before the files were read.
+	caller := resolveCaller(root, "")
+	for _, name := range changedNames(fs.Args()) {
+		if why := writeLimits(root, caller, name, pages[name]); why != "" {
+			return errBlocked{fmt.Errorf("%s: %s", name, why)}
+		}
+	}
+
 	types, err := gateWrite(root, pages)
 	if err != nil {
 		return err
@@ -1731,7 +1805,6 @@ func cmdAdd(root string, args []string) error {
 	// Recorded as the caller's, and --author naming somebody else credits
 	// them in the message (recordedAs): recorded under the name given, dana's
 	// change was lee's to every rule about who may approve it.
-	caller := resolveCaller(root, "")
 	who, message := caller.recordedAs(*author, *msg)
 	changed := changedNames(fs.Args())
 	var cid string
@@ -1892,17 +1965,21 @@ func readableDiff(root string, s *store.Store, from, to string) ([]site.Change, 
 	if err != nil {
 		return nil, err
 	}
-	may, err := pageCheck(root, resolveCaller(root, ""), auth.ActView)
+	caller := resolveCaller(root, "")
+	may, err := pageCheck(root, caller, auth.ActView)
 	if err != nil {
 		return nil, err
 	}
+	// The records are the whole site's: shown to whoever may read it, now
+	// that somebody who may read only part of it may run this as well.
+	whole := authorise(root, caller, auth.ActView, "/") == nil
 	kept := changes[:0]
 	for _, c := range changes {
 		id := c.After
 		if id == "" {
 			id = c.Before
 		}
-		if s.IsTree(id) || may(c.Path) {
+		if tree := s.IsTree(id); (tree && whole) || (!tree && may(c.Path)) {
 			kept = append(kept, c)
 		}
 	}
@@ -2560,8 +2637,11 @@ func cmdLog(root string, args []string) error {
 	if head == "" {
 		return errNotFound{fmt.Errorf("no ref %q", *ref)}
 	}
+	if err := mayReadRegisterAt(root, s, *ref); err != nil {
+		return err
+	}
 	live := s.GetRef(site.RefLive)
-	hist, err := s.History(head, *limit)
+	hist, err := readableHistory(root, s, head, *limit)
 	if err != nil {
 		return err
 	}
@@ -2582,6 +2662,91 @@ func cmdLog(root string, args []string) error {
 		fmt.Printf("  %s  %-10s %s%s\n", short(h.ID), h.Commit.Author, h.Commit.Message, mark)
 	}
 	return nil
+}
+
+// readableHistory is the commits a log shows the caller: the whole history
+// to whoever may read the whole site, and to somebody who may read only part
+// of it the commits that changed pages of that part and nothing else.
+//
+// A commit's message and author say what it changed, and its changes are
+// the whole site's when they reach a page out of the caller's reach or the
+// records, so a commit that touched one is left out whole rather than shown
+// with its message. As many commits as were asked for are shown when there
+// are that many among the last twenty times as many, which is as far back
+// as it looks.
+func readableHistory(root string, s *store.Store, head string, limit int) ([]struct {
+	ID     string
+	Commit store.Commit
+}, error) {
+	caller := resolveCaller(root, "")
+	// A credential limited to some content types or languages is let read
+	// "/", which is no one type or language, and may still not read the
+	// whole site: shown the whole history, a token issued `--types policy`
+	// was listed each commit to the product page that diff leaves out.
+	if authorise(root, caller, auth.ActView, "/") == nil && !caller.Limits.LimitsContent() &&
+		!deniedReadingSomewhere(root, caller) {
+		return s.History(head, limit)
+	}
+	may, err := pageCheck(root, caller, auth.ActView)
+	if err != nil {
+		return nil, err
+	}
+	// Bounded, so a long history with little of it readable is not walked
+	// to its first commit, each with a diff.
+	all, err := s.History(head, limit*20)
+	if err != nil {
+		return nil, err
+	}
+	kept := all[:0]
+	for _, h := range all {
+		if len(kept) == limit {
+			break
+		}
+		parent := ""
+		if len(h.Commit.Parents) > 0 {
+			parent = h.Commit.Parents[0]
+		}
+		changes, err := site.Diff(s, parent, h.ID)
+		if err != nil {
+			return nil, err
+		}
+		readable := len(changes) > 0
+		for _, c := range changes {
+			id := c.After
+			if id == "" {
+				id = c.Before
+			}
+			if s.IsTree(id) || !may(c.Path) {
+				readable = false
+				break
+			}
+		}
+		if readable {
+			kept = append(kept, h)
+		}
+	}
+	return kept, nil
+}
+
+// deniedReadingSomewhere reports whether the caller is denied reading some
+// part of the site's content, which being let read "/" does not show: a
+// deny on /legal does not reach "/". Shown the whole history for being let
+// read "/", a reader denied /legal was listed each commit to the terms by
+// its message and its author, which diff, find and lock list left out.
+//
+// Unreadable policy counts as a deny, so the log errs towards showing less.
+func deniedReadingSomewhere(root string, c *Caller) bool {
+	p, err := loadPolicy(root)
+	if err != nil {
+		return true
+	}
+	for _, b := range p.Snapshot() {
+		if b.Deny && strings.EqualFold(b.Principal, c.Name) && !auth.IsArea(b.Resource) &&
+			!p.Evaluate(c.Name, auth.ActView, b.Resource).Allowed {
+			return true
+		}
+	}
+	return false
 }
 
 func cmdRender(root string, args []string) error {

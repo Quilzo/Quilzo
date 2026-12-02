@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
@@ -36,7 +37,7 @@ func registerShieldOps(srv *mcp.Server, root string, caller *Caller) {
 			"line.",
 		Keywords: []string{"shield", "block", "protection", "lockdown", "freeze",
 			"playbook", "self-protection", "attack"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, auth.AreaSecurity); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

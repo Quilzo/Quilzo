@@ -423,6 +423,10 @@ func complianceComponent(root string, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The signed feature manifest, as CM-7's evidence (profilecmd.go).
+	if err := profileEvidence(root, &cd); err != nil {
+		fmt.Fprintf(os.Stderr, "  %s%v%s\n", noteYellow, err, noteReset)
+	}
 	body, err := json.MarshalIndent(cd, "", "  ")
 	if err != nil {
 		return err
@@ -492,8 +496,8 @@ func complianceSSP(root string, args []string) error {
 		return err
 	}
 	if *impact == "" {
-		return errors.New("say the system's impact level: quilzo compliance ssp --impact low|moderate|high " +
-			"(FIPS 199; it chooses the NIST baseline the plan is held to)")
+		return errMisused{errors.New("say the system's impact level: quilzo compliance ssp --impact low|moderate|high " +
+			"(FIPS 199; it chooses the NIST baseline the plan is held to)")}
 	}
 	id, err := systemID(root)
 	if err != nil {

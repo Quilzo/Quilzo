@@ -323,6 +323,9 @@ func (s *Server) samlACS(w http.ResponseWriter, r *http.Request, cfg *saml.Confi
 // meaning more than one factor. Anything else is one factor, and the
 // person confirms with their passkey here.
 func samlProof(cfg *saml.Config, a *saml.Assertion) ssoProof {
+	if cfg.PhishingResistant(a) {
+		return ssoProof{MFA: true, PhishingResistant: true, Said: "AuthnContext " + a.AuthnContext + ", phishing-resistant"}
+	}
 	if cfg.MFA(a) {
 		return ssoProof{MFA: true, Said: "AuthnContext " + a.AuthnContext}
 	}
@@ -335,33 +338,38 @@ func label(c *saml.Config) string { return c.Called() }
 // not in the access policy, otherwise a session of this program's own.
 func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, principal, how string,
 	ttl time.Duration, proof ssoProof, detail map[string]string, asked string, before func()) {
-	if s.suspended(principal) {
+	// Found in the policy whatever the case of the name (policyName).
+	principal = s.policyName(principal)
+	// Recorded as the refusals before it are (samlACS), naming who the
+	// provider said it was. These wrote nothing, so somebody suspended, or
+	// not in the access policy, was turned away and the log never said so.
+	refuse := func(reason, hint string) {
 		before()
-		s.refuseSignIn(w, r, principal+" is suspended here: the identity provider deactivated or removed them.", "")
+		s.audit("signin.saml.refused", "/", map[string]string{"provider": detail["provider"],
+			"principal": principal, "why": reason})
+		s.refuseSignIn(w, r, reason, hint)
+	}
+	if s.suspended(principal) {
+		refuse(principal+" is suspended here: the identity provider deactivated or removed them.", "")
 		return
 	}
 	if !s.knownPrincipal(principal) {
-		before()
-		s.refuseSignIn(w, r,
-			fmt.Sprintf("%s signed in successfully, but is not in the access policy for this site.", principal),
+		refuse(fmt.Sprintf("%s signed in successfully, but is not in the access policy for this site.", principal),
 			fmt.Sprintf("An administrator can add them:  quilzo auth grant %s author", principal))
 		return
 	}
 	if ttl < time.Minute {
-		before()
-		s.refuseSignIn(w, r, "The identity provider's own session ends in under a minute. Sign in there again.", "")
+		refuse("The identity provider's own session ends in under a minute. Sign in there again.", "")
 		return
 	}
-	secret, tok, err := s.Tokens.IssueSession(how+":"+principal, principal, s.roleFor(principal), "/", ttl, auth.RoleAdmin, proof.method())
+	secret, tok, err := s.Tokens.IssueSession(how+":"+principal, principal, s.roleFor(principal), "/", ttl, auth.RoleAdmin, proof.methods()...)
 	if err != nil {
-		before()
-		s.refuseSignIn(w, r, "the session could not be created: "+err.Error(), "")
+		refuse("the session could not be created: "+err.Error(), "")
 		return
 	}
 	if s.SaveTokens != nil {
 		if err := s.SaveTokens(s.Tokens); err != nil {
-			before()
-			s.refuseSignIn(w, r, "the session could not be stored: "+err.Error(), "")
+			refuse("the session could not be stored: "+err.Error(), "")
 			return
 		}
 	}
@@ -373,8 +381,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, principal, ho
 	s.auditProof(principal, tok.ID, proof)
 	stepUp, serr := s.signInCheck(r, principal, tok.ID, "sso", false)
 	if serr != nil {
-		before()
-		s.refuseSignIn(w, r, serr.Error(), "")
+		refuse(serr.Error(), "")
 		return
 	}
 	s.signInDone(r, tok.ID)
@@ -679,6 +686,13 @@ func (s *Server) samlFromForm(r *http.Request) (saml.Config, *saml.IdPMetadata, 
 	}
 	for _, b := range strings.Fields(r.FormValue("break_glass")) {
 		c.BreakGlass = append(c.BreakGlass, strings.ToLower(b))
+	}
+	// The classes that mean a method that cannot be phished, which whoever
+	// approves a decision here needs, as quilzo saml add takes them.
+	for _, v := range strings.Split(r.FormValue("phishing_contexts"), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			c.PhishingContexts = append(c.PhishingContexts, v)
+		}
 	}
 	raw := []byte(r.FormValue("metadata"))
 	if addr := strings.TrimSpace(r.FormValue("metadata_url")); addr != "" {

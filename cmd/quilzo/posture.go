@@ -36,6 +36,7 @@ import (
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/sandbox"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/shield"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/tmpl"
@@ -97,6 +98,8 @@ func Observe(root, tplDir string, srv posture.ServerFacts) posture.State {
 
 	s.Alerts = observeAlerts(root)
 	s.Self = observeSelf(root)
+	s.Shield = observeShield(root)
+	s.Approvals = observeApprovals(root)
 
 	// The agent interface: whether it answers, which apps may connect, and
 	// which connections hold administrator scope.
@@ -305,6 +308,23 @@ func observeAlerts(root string) posture.AlertFacts {
 func observeSelf(root string) posture.SelfFacts {
 	_, kev := loadKEV(root)
 	return posture.SelfFacts{Checked: true, Exploited: kev.Kept, ExploitedOf: kev.Of, Problem: kev.Problem}
+}
+
+// observeShield is the shield's own record as it stands: whether it can be
+// read, and the wide networks it is told never to block. A record that
+// cannot be read was said only on the Shield screen, to whoever opened
+// it, and nothing said that a network as wide as the internet had been
+// declared trusted; both are findings now, which the drift check tells
+// the security contact of when they are high.
+func observeShield(root string) posture.ShieldFacts {
+	f := posture.ShieldFacts{Checked: true}
+	st, err := shield.Load(root)
+	if err != nil {
+		f.Unreadable = err.Error()
+		return f
+	}
+	f.Wide, f.Most = st.TrustedWidely()
+	return f
 }
 
 // observeUpkeep counts the work that was supposed to have happened by now.
@@ -577,19 +597,23 @@ func postureScan(root string, args []string) error {
 		return exitFor(rep, posture.Severity(*failOn))
 	}
 
+	// The score is here and only here, for the scripts and dashboards that
+	// read it; the tally beside it is what a person is shown.
+	tally := rep.Tally()
 	if w.Mode == out.JSON {
 		w.JSON(map[string]any{
 			"at": rep.At, "score": rep.Score, "findings": shown,
 			"counts": rep.Counts, "rules_checked": rep.Checked,
 			"not_checked": rep.NotChecked, "suppressed": len(rep.Suppressed),
+			"tally": tally,
 		})
 		return exitFor(rep, posture.Severity(*failOn))
 	}
 
-	w.Human("%sposture %d/100%s   %s\n", bold, rep.Score, reset,
-		summarise(rep))
-	w.Human("  %s%d rules, %d suppressed%s\n\n",
-		dim, rep.Checked, len(rep.Suppressed), reset)
+	// Counts and coverage, and no score: see posture.Tally for why.
+	w.Human("%sposture%s   %s\n", bold, reset, summarise(tally))
+	w.Human("  %s%s, %d not checked for want of their input, %d suppressed%s\n\n",
+		dim, tally.Coverage(), tally.NotChecked, tally.Suppressed, reset)
 
 	if len(shown) == 0 {
 		w.Human("  %snothing at %s or above%s\n", green, floor, reset)
@@ -656,17 +680,21 @@ func countAtLeast(rep posture.Report, s posture.Severity) int {
 	return n
 }
 
-func summarise(rep posture.Report) string {
-	if len(rep.Findings) == 0 {
-		return green + "no findings" + reset
-	}
+// summarise is the findings counted by severity, every severity said with
+// its count, zero included, so a line that reads "0 critical" was checked
+// and not left out. Colour marks a count that is not zero; the words say
+// the same without it.
+func summarise(t posture.Tally) string {
 	var parts []string
-	for _, s := range []posture.Severity{
-		posture.Critical, posture.High, posture.Medium, posture.Low} {
-		if n := rep.Counts[string(s)]; n > 0 {
-			parts = append(parts, fmt.Sprintf("%s%d %s%s",
-				colourFor(s), n, s, reset))
+	for _, c := range t.Severities {
+		colour := green
+		if c.Count > 0 {
+			colour = colourFor(c.Severity)
 		}
+		parts = append(parts, fmt.Sprintf("%s%d %s%s", colour, c.Count, c.Severity, reset))
+	}
+	if t.Findings == 0 {
+		parts = append(parts, green+"(no findings)"+reset)
 	}
 	return strings.Join(parts, "  ")
 }
@@ -753,8 +781,8 @@ func postureSuppress(root string, args []string) error {
 			"--reason ... --by ... [--days N]")}
 	}
 	if strings.TrimSpace(*reason) == "" {
-		return fmt.Errorf("a suppression needs a reason. An exception nobody " +
-			"wrote down is indistinguishable from an oversight")
+		return errMisused{fmt.Errorf("a suppression needs a reason. An exception nobody " +
+			"wrote down is indistinguishable from an oversight")}
 	}
 	// Recorded as the verified caller's, with a name typed after --by
 	// credited beside them (Caller.namedBy). Only a store that knows nobody
@@ -1156,6 +1184,9 @@ func postureFrameworks(root string, args []string) error {
 		}
 		fmt.Printf("  %-14s %s%-11s%s %s\n", st.Ref.ID, colour, st.State, reset,
 			strings.Join(st.Rules, ", "))
+		if st.Title != "" {
+			fmt.Printf("                 %s%s%s\n", dim, st.Title, reset)
+		}
 		for _, f := range st.Findings {
 			fmt.Printf("                 %s%s%s\n", dim, onOneLine(f.Detail), reset)
 			if who := holders[f.Resource]; who != "" && f.Resource != "" {

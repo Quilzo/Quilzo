@@ -172,6 +172,9 @@ func CheckHost(h string) error {
 type Tokens interface {
 	Issue(g Grant, role auth.Role, ttl time.Duration, now time.Time) (string, error)
 	RevokeGrant(id string) error
+	// GrantOf is the grant an access token was issued under and the app it
+	// was issued to, or empty for a secret that is no app's access token.
+	GrantOf(token string) (grant, client string)
 }
 
 // Server is the authorization server.
@@ -284,8 +287,8 @@ func (s *Server) Parse(ctx context.Context, q url.Values) (Request, error) {
 	if q.Get("code_challenge_method") != "S256" || !validChallenge(challenge) {
 		return fail("invalid_request", "PKCE with S256 is required: code_challenge and code_challenge_method=S256")
 	}
-	resource := q.Get("resource")
-	if resource == "" || !cfg.SameResource(resource) {
+	resource, ok := cfg.CanonicalResource(q.Get("resource"))
+	if !ok {
 		return fail("invalid_target", "resource must name this server's agent interface, "+cfg.Resource())
 	}
 	scopes, err := normScopes(q.Get("scope"))
@@ -296,7 +299,7 @@ func (s *Server) Parse(ctx context.Context, q url.Values) (Request, error) {
 		scopes = []string{DefaultScope}
 	}
 	return Request{Client: client, RedirectURI: redirect, State: state, Challenge: challenge,
-		Scopes: scopes, Resource: cfg.Resource()}, nil
+		Scopes: scopes, Resource: resource}, nil
 }
 
 func validChallenge(c string) bool {
@@ -550,8 +553,9 @@ func (s *Server) redeem(f url.Values) (map[string]any, error) {
 		return nil, badRequest("invalid_grant", "redirect_uri is not the one the code was issued for")
 	}
 	cfg := s.Config()
-	if res := f.Get("resource"); res != "" && !cfg.SameResource(res) {
-		return nil, badRequest("invalid_target", "resource is not this server's agent interface")
+	if res := f.Get("resource"); res != "" && !resourceCovered(cfg, c.grant, res) {
+		return nil, badRequest("invalid_target", "resource is not the endpoint this app was given access to, "+
+			grantResource(cfg, c.grant))
 	}
 	verifier := f.Get("code_verifier")
 	sum := sha256.Sum256([]byte(verifier))
@@ -698,8 +702,9 @@ func (s *Server) refresh(f url.Values) (map[string]any, error) {
 			if h := (Client{ID: g.Client}).Host(); IsMetadataURL(g.Client) && !cfg.HostAllowed(h) {
 				return badRequest("invalid_grant", "apps from "+h+" are no longer allowed to connect here")
 			}
-			if res := f.Get("resource"); res != "" && !cfg.SameResource(res) {
-				return badRequest("invalid_target", "resource is not this server's agent interface")
+			if res := f.Get("resource"); res != "" && !resourceCovered(cfg, *g, res) {
+				return badRequest("invalid_target", "resource is not the endpoint this app was given access to, "+
+					grantResource(cfg, *g))
 			}
 			// Asking for less narrows the access token issued now and not
 			// the grant (RFC 6749 section 6): writing it into the grant
@@ -760,9 +765,17 @@ func (s *Server) refresh(f url.Values) (map[string]any, error) {
 	return s.tokenResponse(out, access, refresh), nil
 }
 
-// Revoke is the revocation endpoint (RFC 7009): a refresh token ends its
-// grant. It answers 200 whatever it was given, as the RFC asks, so it says
+// Revoke is the revocation endpoint (RFC 7009): a refresh token, or an
+// access token, ends its grant when the app it was issued to presents it.
+// It answers 200 whatever it was given, as the RFC asks, so it says
 // nothing about which tokens exist.
+//
+// Only a refresh token was looked for. An app signing out by revoking the
+// access token it used, which the RFC lets it, was answered 200 and nothing
+// was revoked: the access token kept working at /mcp and the refresh token
+// kept refreshing, while the app believed it was disconnected. Revoking an
+// access token may end its grant too (RFC 7009 section 2.1), and does here,
+// so either token means the same: this app, for this person, no longer.
 func (s *Server) Revoke(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
@@ -777,11 +790,20 @@ func (s *Server) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	presented := hashOf(r.PostForm.Get("token"))
 	client := r.PostForm.Get("client_id")
+	// Asked before the grant store's lock is taken, as refresh reads the
+	// configuration: the token store is another lock.
+	access := ""
+	if s.Tokens != nil {
+		if id, issuedTo := s.Tokens.GrantOf(r.PostForm.Get("token")); id != "" && issuedTo == client {
+			access = id
+		}
+	}
 	var grant Grant
 	_ = s.Store.changeGrants(s.now(), func(f *grantsFile) error {
 		for i := range f.Grants {
 			g := &f.Grants[i]
-			if g.Client == client && g.Ended.IsZero() && subtle.ConstantTimeCompare([]byte(g.Refresh), []byte(presented)) == 1 {
+			if g.Client == client && g.Ended.IsZero() &&
+				(subtle.ConstantTimeCompare([]byte(g.Refresh), []byte(presented)) == 1 || (access != "" && g.ID == access)) {
 				g.Ended, g.EndedBy, g.EndedWhy = s.now(), "app", "the app disconnected"
 				grant = *g
 			}
@@ -874,4 +896,21 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// grantResource is the endpoint a grant was given for: the one it names,
+// or the whole interface for a grant made before grants named theirs.
+func grantResource(cfg Config, g Grant) string {
+	if g.Resource == "" {
+		return cfg.Resource()
+	}
+	return g.Resource
+}
+
+// resourceCovered reports whether a resource asked for at the token
+// endpoint is one the grant covers (Config.Covers): asking there never
+// widens what the person agreed to.
+func resourceCovered(cfg Config, g Grant, asked string) bool {
+	canon, ok := cfg.CanonicalResource(asked)
+	return ok && cfg.Covers(grantResource(cfg, g), canon)
 }

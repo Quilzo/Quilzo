@@ -30,7 +30,7 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "Each decider with its questions, options and threshold, and, once " +
 			"evaluated, measured: when, by whom, and the model and route measured.",
 		Keywords: []string{"decide", "classify", "route", "score", "triage"},
-	}, func(map[string]any) (any, error) {
+	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
@@ -63,9 +63,9 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		Types: map[string]string{"state": "any"},
 		// The words somebody uses for a judgement they want made: an agent
 		// asking for "triage a support ticket" was sent to agent_activity.
-		Keywords: []string{"decide", "classify", "route", "score", "gate", "triage",
-			"ticket", "label", "judge", "categorise", "categorize"},
-	}, func(a map[string]any) (any, error) {
+		Keywords: []string{"decide", "classify", "route", "score", "gate", "triage", "ticket", "label", "judge", "categorise", "categorize", "comment", "alert", "request", "lead"},
+		Required: []string{"name", "state"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
 		// A read. What it spends is bounded by the gateway's budget for
 		// "decider:NAME", which is where a cost limit belongs.
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
@@ -93,7 +93,7 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
 		m, _ := deciderModel(root, d.Name)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		res, err := decide.Decide(ctx, d, m, a["state"])
 		if err != nil {

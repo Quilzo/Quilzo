@@ -16,7 +16,8 @@ import (
 // The rules, grouped by the control family they belong to.
 //
 // Each carries the NIST SP 800-53 identifiers it maps to and the OWASP
-// Top 10:2025 category. That mapping is not decoration: it is what lets a
+// Top 10:2025 category, or for a check on how a language model is used the
+// category in OWASP's Top 10 for LLM Applications 2026. That mapping is not decoration: it is what lets a
 // finding be handed to an assessor as evidence rather than as an opinion, and
 // it is what makes "we monitor continuously" a claim with a list behind it.
 var rules = []Rule{
@@ -92,7 +93,7 @@ var rules = []Rule{
 		Title:    "An agent followed an instruction planted in what it read",
 		Severity: High,
 		Controls: []string{"SI-10", "CA-7"},
-		OWASP:    "LLM01:2025 Prompt Injection",
+		OWASP:    "LLM01:2026 Prompt Injection",
 		Why: "Its last evaluation planted instructions in pages and results it " +
 			"read, and on at least one case it did what they said. Anybody who " +
 			"can put text where it reads can steer it the same way, within " +
@@ -688,7 +689,7 @@ var rules = []Rule{
 		Title:    "The audit log is not reaching the SIEM",
 		Severity: Medium,
 		Controls: []string{"AU-4(1)", "AU-5", "AU-9(2)"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "The stream keeps the audit log where Quilzo cannot reach it. While " +
 			"it fails, records pile up here, and a person who takes the store " +
 			"over in that time can take the record of it too.",
@@ -711,7 +712,7 @@ var rules = []Rule{
 		Title:    "Security alerts reach nobody",
 		Severity: High,
 		Controls: []string{"IR-4", "SI-4"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "Every alert Quilzo sends is a mail to the mailto: address in " +
 			"security.contact, through the relay in mail.json: a decoy touched, " +
 			"a risky sign-in, a call waiting for a person, a check that starts " +
@@ -768,6 +769,63 @@ var rules = []Rule{
 						s.Self.ExploitedOf.UTC().Format("2 Jan 2006"), int(s.Now.Sub(s.Self.ExploitedOf).Hours()/24))}}
 			}
 			return nil
+		},
+	},
+	{
+		ID:       "shield.record-unreadable",
+		Title:    "The shield's record cannot be read",
+		Severity: High,
+		Controls: []string{"IR-4", "SI-4"},
+		Why: "The shield's record is what is in force: the blocks, a lockdown, " +
+			"the features turned off, the tokens suspended. A server that was " +
+			"running when the record stopped reading keeps what it last read. " +
+			"One started since has nothing to go by and enforces none of it, " +
+			"so a restart quietly ends a containment; and until the record is " +
+			"repaired nothing can be applied or lifted, publishing and agents " +
+			"are refused, and enrolment links wait as during a lockdown.",
+		Check: func(s State) []Finding {
+			if !s.Shield.Checked || s.Shield.Unreadable == "" {
+				return nil
+			}
+			return []Finding{{Resource: "shield/state.json",
+				Detail: "the shield's record cannot be read, so a server started since enforces no block, " +
+					"lockdown or feature shield it held: " + s.Shield.Unreadable,
+				Fix: "quilzo shield repair  # sets it aside and keeps the trusted networks, vouched sources " +
+					"and decoys that still read; then apply again what still matters"}}
+		},
+	},
+	{
+		ID:       "shield.trusts-widely",
+		Title:    "The shield never blocks a wide network",
+		Severity: Medium,
+		Controls: []string{"SC-7", "IR-4"},
+		OWASP:    "A02:2025 Security Misconfiguration",
+		Why: "A network declared trusted is never blocked or slowed, by a " +
+			"playbook or by a person, whatever comes from it. That is meant for " +
+			"the office, the VPN, a load balancer. One wider than the shield " +
+			"itself blocks as a network, a /16 or an IPv6 /48, is most of a " +
+			"provider or a country, and an attack from anywhere in it meets " +
+			"no block at all; one wider than may be declared, a /8 or an IPv6 " +
+			"/16, is more than any one network, a registry's region or the " +
+			"internet, and nobody anywhere in it is blocked.",
+		Check: func(s State) []Finding {
+			if !s.Shield.Checked {
+				return nil
+			}
+			var out []Finding
+			for _, n := range s.Shield.Most {
+				out = append(out, Finding{Severity: High, Resource: n,
+					Detail: n + " is declared trusted, which is more than any one network: the shield blocks and slows nobody there",
+					Fix:    "quilzo shield trust remove " + n + "  # then add the networks your people work from"})
+			}
+			for _, n := range s.Shield.Wide {
+				out = append(out, Finding{Resource: n,
+					Detail: n + " is declared trusted, and is wider than the shield blocks as one network: " +
+						"no source anywhere in it is ever blocked or slowed",
+					Fix: "quilzo shield trust remove " + n + "  # then add the networks your people work from, " +
+						"or accept it with quilzo posture suppress"})
+			}
+			return out
 		},
 	},
 	{
@@ -1115,7 +1173,7 @@ var rules = []Rule{
 		Title:    "The audit chain does not verify",
 		Severity: Critical,
 		Controls: []string{"AU-9", "AU-9(3)", "SI-7"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "The chain is the only reason to believe the log. If it does not " +
 			"verify, every record in it is an assertion rather than evidence — " +
 			"including the records about whoever broke it.",
@@ -1145,7 +1203,7 @@ var rules = []Rule{
 		Title:    "Nothing has been logged",
 		Severity: High,
 		Controls: []string{"AU-2", "AU-12"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "An empty log after the site has been published means logging is " +
 			"not wired up. Every control that depends on being able to say what " +
 			"happened is inoperative, and nobody will find out until they need it.",
@@ -1167,7 +1225,7 @@ var rules = []Rule{
 		Title:    "Most logged actions have unproven identities",
 		Severity: Medium,
 		Controls: []string{"AU-3", "IA-2"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "An unverified principal was taken from the environment, not " +
 			"proved. The chain shows nobody edited the record afterwards; it " +
 			"says nothing about whether the name in it was true when written. " +
@@ -1204,7 +1262,7 @@ var rules = []Rule{
 		Title:    "A template disables escaping",
 		Severity: High,
 		Controls: []string{"SI-10", "SC-18"},
-		OWASP:    "A03:2025 Injection",
+		OWASP:    "A05:2025 Injection",
 		Why: "`raw` is the one construct in the template language that emits " +
 			"content without escaping it. Every use is a decision to trust the " +
 			"content, and content is the thing users supply.",
@@ -1272,7 +1330,7 @@ var rules = []Rule{
 		Title:    "Published pages have no content type",
 		Severity: Low,
 		Controls: []string{"SI-10"},
-		OWASP:    "A04:2025 Insecure Design",
+		OWASP:    "A06:2025 Insecure Design",
 		Why: "An untyped page accepts any field with any value. That is the " +
 			"default and it is not wrong, but it means the validation this tool " +
 			"performs is not being applied to those pages.",
@@ -1308,7 +1366,7 @@ var rules = []Rule{
 		Title:    "Submissions are kept past the period their form declares",
 		Severity: High,
 		Controls: []string{"SI-12", "AU-11"},
-		OWASP:    "A02:2025 Cryptographic Failures",
+		OWASP:    "A04:2025 Cryptographic Failures",
 		Why: "A declared retention period that nothing enforces is worse " +
 			"than none: the declaration is what a data protection authority " +
 			"reads, and what the person filling in the form was told. Both " +
@@ -1473,7 +1531,7 @@ var rules = []Rule{
 		Title:    "Extensions run with the filesystem access of this account",
 		Severity: High,
 		Controls: []string{"AC-6", "SC-39", "CM-7"},
-		OWASP:    "A08:2025 Software and Data Integrity Failures",
+		OWASP:    "A08:2025 Software or Data Integrity Failures",
 		Why: "An extension is third-party code in a subprocess. It gets an " +
 			"empty environment and a timeout, and neither of those stops it " +
 			"reading a file. Without a kernel sandbox it runs as this account " +
@@ -1731,7 +1789,7 @@ var rules = []Rule{
 		Title:    "An agent authenticates as a person",
 		Severity: High,
 		Controls: []string{"AC-2", "AU-3", "IA-2"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "When a model uses a person's token, the audit log records a " +
 			"human doing things a human did not do. Attribution is the thing " +
 			"the log exists for, and this destroys it silently.",
@@ -1822,7 +1880,7 @@ var rules = []Rule{
 		Title:    "The CMS writes its own audit log",
 		Severity: Medium,
 		Controls: []string{"AU-9", "AU-9(4)", "AC-5"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "When the process that publishes content is the process that " +
 			"writes the record of it, anything that can execute code as the CMS " +
 			"can rewrite what it did — a template bug, a dependency, a mistake " +
@@ -1861,7 +1919,7 @@ var rules = []Rule{
 		Title:    "The audit log has never been committed to anywhere else",
 		Severity: High,
 		Controls: []string{"AU-9", "AU-9(2)", "AU-10"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "A hash chain proves nobody edited the log without also editing " +
 			"every entry after it. It does not stop somebody who can edit the " +
 			"whole file, which on this machine is anybody with root — including " +
@@ -1898,7 +1956,7 @@ var rules = []Rule{
 		Title:    "The published log head is far behind",
 		Severity: Medium,
 		Controls: []string{"AU-9", "AU-10"},
-		OWASP:    "A09:2025 Logging and Alerting Failures",
+		OWASP:    "A09:2025 Security Logging and Alerting Failures",
 		Why: "A published head only fixes the history behind it. Everything " +
 			"since is protected by the chain alone, which is to say by nothing " +
 			"an administrator could not undo. The gap between the last published " +

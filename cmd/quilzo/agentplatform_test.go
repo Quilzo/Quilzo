@@ -31,6 +31,8 @@ var notForAgents = map[string]string{
 	"policy_status":  "an administrator's report",
 	"scan_content":   "an administrator's report",
 	"shield_status":  "an administrator's report",
+	"profile_status": "an administrator's report: which features run, and the manifest that records it",
+	"public_status":  "an administrator's report: what the public instance is sent, and by whom",
 	"site_report":    "an administrator's report",
 	"verify_store":   "an administrator's report",
 	"export_site":    "the whole site at once; a run reads it page by page",
@@ -57,6 +59,8 @@ func TestEveryOperationIsAnAgentsOrSaysWhyNot(t *testing.T) {
 		_, bridged := agentexec.Bridged[op.Name]
 		_, refused := agentexec.Refuses()[op.Name]
 		_, not := notForAgents[op.Name]
+		// A module says for all its operations, in its own file.
+		not = not || notForRuns(op.Name) != ""
 		switch {
 		case native[op.Name] && bridged:
 			t.Errorf("%s is performed twice over", op.Name)

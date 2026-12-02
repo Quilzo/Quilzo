@@ -31,6 +31,11 @@ import (
 func TestEveryMutatingCommandCanReachTheAuditLog(t *testing.T) {
 	fns, calls := callGraph(t)
 	dispatch := dispatchTargets(t)
+	// A module's command is dispatched to the function it registered
+	// (modules.go), and is held to this as main's own commands are.
+	for _, m := range cliModules {
+		dispatch[m.command] = funcName(m.run)
+	}
 
 	var missing []string
 	for cmd, n := range commandNeeds {
@@ -134,7 +139,10 @@ func callGraph(t *testing.T) (map[string]bool, map[string][]string) {
 }
 
 // dispatchTargets maps each case label in main's command switch to the
-// function it calls.
+// function it calls, and each command a module registers (registerCLI) to
+// its run function, which main dispatches without a case of its own. A
+// module's command whose own row of the privilege table asks for more than
+// a read is held to reaching the log as a command in the switch is.
 func dispatchTargets(t *testing.T) map[string]string {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
@@ -172,5 +180,11 @@ func dispatchTargets(t *testing.T) map[string]string {
 		}
 		return true
 	})
+	// A module's command is dispatched to the function it registered, as
+	// commandHandlers reads it, so a module that changes something is held
+	// to reaching the log as a command in main's switch is.
+	for _, m := range cliModules {
+		out[m.command] = funcName(m.run)
+	}
 	return out
 }

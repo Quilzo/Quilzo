@@ -10,6 +10,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/member"
@@ -32,6 +33,19 @@ type errNotFound struct{ error }
 
 func (e errNotFound) Unwrap() error { return e.error }
 
+// errUnavailable marks a refusal because something the command works with,
+// and does not make, is not there to use: no template directory to render
+// against. It exits 5, which the help documents as "a required dependency
+// was missing".
+//
+// The help listed 5 and nothing returned it. `ipfs id`, `a11y`, `site` and
+// `theme show` of a store with no templates exited 1, as a command that ran
+// and failed does, so a deployment script could not tell "start a site
+// first" from a render that broke.
+type errUnavailable struct{ error }
+
+func (e errUnavailable) Unwrap() error { return e.error }
+
 // exitCode is the code an error leaves the program with, and the one place
 // an error becomes one of the codes `quilzo help` documents.
 //
@@ -48,12 +62,13 @@ func exitCode(err error) int {
 	var blocked errBlocked
 	var misused errMisused
 	var missing errNotFound
+	var unavailable errUnavailable
 	switch {
 	case err == nil:
 		return out.OK
 	case errors.As(err, &blocked), errors.Is(err, dual.ErrRefused),
 		errors.Is(err, dual.ErrLastAdministrator), errors.Is(err, odp.ErrSameAdministrator),
-		errors.Is(err, shield.ErrSameProposer):
+		errors.Is(err, shield.ErrSameProposer), errors.Is(err, collection.ErrReserved):
 		return out.ExitBlocked
 	case errors.As(err, &misused):
 		return out.ExitUsage
@@ -64,10 +79,13 @@ func exitCode(err error) int {
 		errors.Is(err, memory.ErrNoEntry), errors.Is(err, schedule.ErrNothingPending),
 		errors.Is(err, research.ErrNotFound), errors.Is(err, research.ErrNoProject),
 		errors.Is(err, auth.ErrNoToken), errors.Is(err, shield.ErrNoProtection),
-		errors.Is(err, shield.ErrNoChange), errors.Is(err, oauthas.ErrNoConnection),
+		errors.Is(err, shield.ErrNoChange), errors.Is(err, shield.ErrNotTrusted),
+		errors.Is(err, oauthas.ErrNoConnection),
 		errors.Is(err, odp.ErrNoProposal), errors.Is(err, newsletter.ErrNoIssue),
 		errors.Is(err, audit.ErrNoEntry):
 		return out.ExitNotFound
+	case errors.As(err, &unavailable):
+		return out.ExitUnavailable
 	}
 	return out.ExitFailure
 }
