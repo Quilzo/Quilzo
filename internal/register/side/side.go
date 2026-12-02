@@ -95,6 +95,9 @@ var (
 	ErrMismatch = errors.New("the side entry does not match its digest")
 	// ErrNoSubject is a pseudonym the map has never named.
 	ErrNoSubject = errors.New("the subject map names nobody by that pseudonym")
+	// ErrSubjectErased is an entry about a person who was erased, which is
+	// not kept: their erasure is of everything about them, then and after.
+	ErrSubjectErased = errors.New("the person it is about was erased, and nothing more about them is kept")
 
 	reHex       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	rePseudonym = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -394,6 +397,13 @@ func (s *Store) Put(kind, media string, content []byte, subjects ...string) (str
 	hexd := hex.EncodeToString(sum[:])
 	digest := "sha256:" + hexd
 	err := s.locked(func() error {
+		// Under the lock an erasure takes, so an entry about a person is
+		// either there for their erasure to find, or refused after it.
+		for _, p := range subjects {
+			if s.SubjectErased(p) != nil {
+				return fmt.Errorf("%w: %s", ErrSubjectErased, p)
+			}
+		}
 		now := s.now().Unix()
 		e, err := s.entry(hexd)
 		var erased *Erased

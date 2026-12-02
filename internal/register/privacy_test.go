@@ -651,3 +651,28 @@ func TestAPersonIsErasedUnderEveryPseudonymTheMapHolds(t *testing.T) {
 		t.Error("the subject map still names Ada")
 	}
 }
+
+// Nothing more is kept about a person once they are erased, and an entry
+// written about them while their erasure is applied is either there for it
+// to find or refused: the people are erased before the entries about them
+// are listed, and a put about an erased person is refused under the lock
+// an erasure takes. The entries went first, from a list made before, so
+// one written about the person in that moment outlived them, and one
+// written after was kept about somebody erased.
+func TestNothingIsKeptAboutAPersonAfterTheirErasure(t *testing.T) {
+	b, ada, _ := withAda(t)
+	if _, err := erase(t, b, erasure(ada)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.PutText(dana, KindRisk, "More about Ada.", ada); !errors.Is(err, ErrErased) {
+		t.Errorf("words about an erased person were kept: %v", err)
+	}
+	// And the side store refuses them by itself, under the lock an erasure
+	// takes, for a write that passed the register's check a moment before.
+	if _, err := b.Side().Put(string(KindRisk), "text", []byte("Still more."), string(ada)); !errors.Is(err, side.ErrSubjectErased) {
+		t.Errorf("the side store kept words about an erased person: %v", err)
+	}
+	if about, err := b.Side().About(string(ada)); err != nil || len(about) != 0 {
+		t.Errorf("entries about the erased person: %d %v", len(about), err)
+	}
+}

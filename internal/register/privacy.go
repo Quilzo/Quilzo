@@ -152,6 +152,11 @@ func (r *Register) putSide(by Actor, kind Kind, media string, content []byte, ab
 		}
 	}
 	d, err := r.Side().Put(string(kind), media, content, people...)
+	if errors.Is(err, side.ErrSubjectErased) {
+		// Erased between the check above and the side store's lock, which
+		// the erasure holds: refused there, as it would have been here.
+		return "", fmt.Errorf("%w: %v", ErrErased, err)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -458,11 +463,14 @@ func (r *Register) erase(by Actor, p Proposal, a *Approval) (Receipt, error) {
 			return Receipt{}, fmt.Errorf("nobody was erased, because the audit log cannot record it: %w", err)
 		}
 	}
+	// The people first: from their tombstones on, nothing more about them
+	// is kept (side.Put refuses an erased subject), so the entries listed
+	// after them are every entry there will be about them. The entries
+	// were erased first, from a list made when the erasure was raised, and
+	// one written about the person in between outlived them.
 	s := r.Side()
-	if err := s.EraseEntries(x.entries, side.BasisSubject); err != nil {
-		return Receipt{}, err
-	}
-	for _, id := range append([]ID{proposed.Subject}, x.also...) {
+	ids := append([]ID{proposed.Subject}, x.also...)
+	for _, id := range ids {
 		if x.gone[id] {
 			continue
 		}
@@ -472,6 +480,23 @@ func (r *Register) erase(by Actor, p Proposal, a *Approval) (Receipt, error) {
 				return Receipt{}, err
 			}
 		}
+	}
+	var entries []side.Entry
+	seen := map[string]bool{}
+	for _, id := range ids {
+		about, err := s.About(string(id))
+		if err != nil {
+			return Receipt{}, err
+		}
+		for _, e := range about {
+			if !seen[e.Digest] {
+				seen[e.Digest] = true
+				entries = append(entries, e)
+			}
+		}
+	}
+	if err := s.EraseEntries(entries, side.BasisSubject); err != nil {
+		return Receipt{}, err
 	}
 	rc, err := r.Put(accepter, why, rec)
 	if err != nil && !errors.Is(err, ErrUnrecorded) {
@@ -483,7 +508,7 @@ func (r *Register) erase(by Actor, p Proposal, a *Approval) (Receipt, error) {
 	if aerr := r.Audit(audit.Record{Action: EraseAction, Resource: Area, Outcome: audit.Success, Principal: by.Name,
 		Kind: by.Kind, Model: by.Model, Verified: by.Verified,
 		Detail: map[string]string{"subject": string(proposed.Subject), "basis": string(proposed.Basis),
-			"entries": strconv.Itoa(len(x.entries)), "receipt": string(rc.Digest)}}); aerr != nil && err == nil {
+			"entries": strconv.Itoa(len(entries)), "receipt": string(rc.Digest)}}); aerr != nil && err == nil {
 		err = fmt.Errorf("%w: %v", ErrUnrecorded, aerr)
 	}
 	if derr := r.audit2(by, audit.Success, map[string]string{"decision": "accepted", "id": string(p.ID),
