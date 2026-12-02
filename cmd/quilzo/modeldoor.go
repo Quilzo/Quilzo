@@ -305,10 +305,11 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 			return reply, &admin.ModelRefusal{Code: http.StatusNotFound,
 				Why: fmt.Sprintf("no agent called %q here; GET /v1/models lists what may be named", clampString(name, 60))}
 		}
-		m, _, err := boundManifest(root, set, name, true, false, caller)
+		m, trail, err := boundManifest(root, set, name, true, false, caller)
 		if err != nil {
 			return reply, &admin.ModelRefusal{Code: http.StatusForbidden, Why: err.Error()}
 		}
+		noteGoLive(root, caller, name, trail)
 		consumer, detail["agent"] = "agent:"+name, name
 		kinds = map[string]bool{memory.Episodic: m.Memory.Episodic, memory.Semantic: m.Memory.Semantic}
 		if kinds[memory.Episodic] || kinds[memory.Semantic] {

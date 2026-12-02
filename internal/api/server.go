@@ -58,6 +58,12 @@ type Server struct {
 	// Types validates writes, so the API cannot put content into the store that
 	// the CLI and the admin would have refused.
 	Types func() (*schema.Store, error)
+
+	// AISystems is the AI systems as `quilzo ai list --json` gives them:
+	// each the register holds, each agent declared here that nobody has
+	// decided on, and whether the go-live gate refuses runs. Nil, the
+	// route answers that this server does not serve it.
+	AISystems func() (map[string]any, error)
 	// Index is the decoded-collection cache, shared with the admin when both
 	// run in one process. Nil means every listing pays the full scan, which is
 	// correct for a test and wrong for anything serving traffic.

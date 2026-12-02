@@ -4,6 +4,41 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
+Unreleased
+==========
+
+** AI systems, and the decision that an agent may go live
+
+*** `quilzo ai` keeps the AI systems the organisation uses: the agents
+    this instance runs and the systems that run elsewhere.  Each is
+    described by typed answers (`quilzo ai questions`), and its EU AI
+    Act category, the roles the organisation holds and each duty with
+    its article and the date it applies are worked out from them by
+    code, under Regulation (EU) 2024/1689 as Regulation (EU) 2026/1744
+    amended it.  A record whose category is not what its answers give is
+    refused.  A use that may be a prohibited practice is flagged for a
+    person and does not go live; the Article 6(3) exception is taken only
+    when the answers make it, never for a system that profiles people.
+    `quilzo ai assess` and the ai_assess operation answer without
+    writing anything.
+*** The go-live gate: `quilzo ai propose NAME` asks for an agent to go
+    live for what it may reach now (its model, purpose, capabilities,
+    tools, autonomy and the classes of data it handles), and a person
+    other than whoever asked approves it, bound to what they were shown,
+    for at most a year.  With agents.go_live on, every way of running an
+    agent (the command line, the admin, triggers, A2A, the model door, a
+    resumed run) is held to that decision: an agent with no decision,
+    with one suspended or ended, or with a tool, model or capability
+    changed since it was approved, does not run, exit 3, and the refusal
+    names what changed.  Off, the default for now, agents run and each
+    run without a decision is in the signed log.  Evaluations run either
+    way.  `quilzo ai suspend` stops one at once, with nobody else asked.
+*** The AI evidence screen lists every AI system with its category, its
+    status and its duties now and later, and for an agent here whether
+    the gate lets it run and why not.  GET /api/v1/ai/systems answers
+    what `quilzo ai list --json` does.
+
+
 0.1.1 (2026-12-02)
 ==================
 

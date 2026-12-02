@@ -146,6 +146,9 @@ var exemptions = map[string]string{
 	"feature": "a role a feature declares is standing: it is granted " +
 		"as auth bindings, held until revoked, and confers nothing " +
 		"those bindings do not",
+	"aigov": "a role is the organisation's under the EU AI Act " +
+		"(provider, deployer, ...), which decides the duties it owes; " +
+		"it confers nothing here",
 }
 
 // TestEveryPackageWithASituationalRoleIsRegistered.

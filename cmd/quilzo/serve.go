@@ -479,9 +479,13 @@ func cmdServe(root string, args []string) error {
 			return pageHashes(s, ref)
 		},
 	}
-	srv.AIEvidence = &admin.AIEvidence{Inputs: func(days int) (aievidence.Inputs, error) {
-		return aiEvidenceInputs(root, days, time.Now())
-	}}
+	srv.AIEvidence = &admin.AIEvidence{
+		Inputs: func(days int) (aievidence.Inputs, error) {
+			return aiEvidenceInputs(root, days, time.Now())
+		},
+		Systems:  func() ([]admin.AISystemRow, error) { return aiSystemRows(root, time.Now()) },
+		Enforced: func() bool { return mustConfig(root).Bool("agents.go_live") },
+	}
 	srv.Fleet = &admin.Fleet{
 		View: func(days int) (fleet.View, error) { return buildFleet(root, days, time.Now()) },
 		Register: func(cardURL, name string, by admin.Actor) error {
@@ -957,6 +961,13 @@ func cmdServe(root string, args []string) error {
 		MaxPage: cfg.Int("api.page.max"),
 		MaxBody: cfg.Int("api.body.max_bytes"),
 		Types:   func() (*schema.Store, error) { return schema.Load(root) },
+		AISystems: func() (map[string]any, error) {
+			views, err := aiSystems(root)
+			if err != nil {
+				return nil, err
+			}
+			return aiListing(root, views), nil
+		},
 		// Every write recorded, which it was not.
 		//
 		// api.Server documents OnWrite as existing "so the audit trail does

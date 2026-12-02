@@ -3,7 +3,12 @@
 
 package register
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/quilzo/quilzo/internal/aigov"
+)
 
 // The kinds that hold what the organisation depends on and answers for:
 // its vendors, the services that must keep running, the AI systems it uses,
@@ -72,19 +77,22 @@ var _ = define[Vendor]("An outside party the organisation depends on.", ClassCon
 type AIRole string
 
 // Values lists the roles.
-func (AIRole) Values() []string {
-	return []string{"provider", "deployer", "importer", "distributor"}
-}
+func (AIRole) Values() []string { return aigov.Roles() }
 
 // AIRisk is the category of duties an AI system falls under. It is worked
-// out by code from typed intake answers; a use that may be prohibited is
-// flagged for a person, never decided here.
+// out by code from typed intake answers (aigov.Assess), and a record whose
+// category is not what its answers give is refused; a use that may be
+// prohibited is flagged for a person, never decided here.
 type AIRisk string
 
 // Values lists the categories.
-func (AIRisk) Values() []string {
-	return []string{"prohibited-flagged", "high-risk", "transparency", "other"}
-}
+func (AIRisk) Values() []string { return aigov.Risks() }
+
+// AIUse is one typed intake answer about an AI system (aigov.Use).
+type AIUse string
+
+// Values lists the answers, in the order a person is asked them.
+func (AIUse) Values() []string { return aigov.Uses() }
 
 // AIStatus is where an AI system stands.
 type AIStatus string
@@ -110,7 +118,10 @@ type AISystem struct {
 	Vendor      ID          `json:"vendor,omitempty" reg:"ref=Vendor" about:"the vendor that supplies it"`
 	Purpose     Text        `json:"purpose,omitempty" about:"what it is used for, held as a digest"`
 	Role        AIRole      `json:"role" reg:"required" about:"the organisation's role for it under the EU AI Act"`
-	Risk        AIRisk      `json:"risk" reg:"required" about:"the category of duties it falls under, worked out by code"`
+	Risk        AIRisk      `json:"risk" reg:"required" about:"the category of duties it falls under, worked out by code from its answers"`
+	Uses        []AIUse     `json:"uses,omitempty" about:"the typed answers its category and duties are worked out from"`
+	Here        bool        `json:"here,omitempty" about:"an agent this instance runs, held to this decision where it runs"`
+	Reach       []string    `json:"reach,omitempty" reg:"label" about:"what it may reach as approved: its model, capabilities, tools, autonomy and classes of data"`
 	Classes     []Class     `json:"classes,omitempty" about:"the classes of data it handles"`
 	Status      AIStatus    `json:"status" reg:"required" about:"where it stands"`
 	Enforcement Enforcement `json:"enforcement" reg:"required" about:"how far the decision is enforced where its traffic is"`
@@ -124,7 +135,32 @@ const KindAISystem Kind = "AISystem"
 func (AISystem) Kind() Kind              { return KindAISystem }
 func (a AISystem) Key() (string, string) { return Local, a.Name }
 func (a AISystem) Check() error {
+	uses := make([]aigov.Use, len(a.Uses))
+	for i, u := range a.Uses {
+		uses[i] = aigov.Use(u)
+	}
+	if !slices.Equal(uses, aigov.Sorted(uses)) {
+		return fmt.Errorf("an AI system's answers are held once each, in the order they are asked")
+	}
+	if !slices.IsSorted(a.Reach) || len(slices.Compact(slices.Clone(a.Reach))) != len(a.Reach) {
+		return fmt.Errorf("what an AI system may reach is held once each, in order")
+	}
+	got, err := aigov.Assess(aigov.Role(a.Role), uses, a.Here)
+	if err != nil {
+		return err
+	}
+	if string(got.Risk) != string(a.Risk) {
+		return fmt.Errorf("an AI system's category is worked out from its answers, and these give %s, not %s: %s",
+			got.Risk, a.Risk, got.Why)
+	}
+	if a.Here && len(a.Reach) == 0 {
+		return fmt.Errorf("an agent this instance runs is approved for what it may reach; say what that is")
+	}
 	if a.Status == "live" {
+		if a.Risk == AIRisk(aigov.RiskProhibitedFlagged) {
+			return fmt.Errorf("a use flagged as possibly prohibited does not go live; a person who has decided it is not " +
+				"changes the answer that flagged it, and the change is on the record")
+		}
 		if a.Approval == nil {
 			return fmt.Errorf("an AI system does not go live without an approval")
 		}

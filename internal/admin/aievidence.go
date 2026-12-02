@@ -10,10 +10,47 @@ import (
 	"github.com/quilzo/quilzo/internal/aievidence"
 )
 
+// The AI evidence screen is the ai module's (`quilzo ai`): the AI systems
+// and the go-live gate, the EU AI Act's duties and ISO/IEC 42001, read from
+// what the agents did. It is reached from Frameworks rather than the menu.
+func init() {
+	registerScreens(screens{
+		module: "ai",
+		routes: []screenRoute{
+			{path: "/security/ai-evidence", handle: (*Server).handleAIEvidence},
+			{path: "/security/ai-evidence/aibom.json", handle: (*Server).handleAIEvidence},
+		},
+	})
+}
+
 // AIEvidence is the evidence an organisation using AI is asked for, from
 // what its agents did. See internal/aievidence.
 type AIEvidence struct {
 	Inputs func(days int) (aievidence.Inputs, error)
+	// Systems is the AI systems in the register and the agents declared
+	// here, with what the go-live gate finds for each; nil shows none.
+	Systems func() ([]AISystemRow, error)
+	// Enforced says whether the go-live gate refuses (agents.go_live).
+	Enforced func() bool
+}
+
+// AISystemRow is one AI system as the screen lists it.
+type AISystemRow struct {
+	Name, Title string
+	// Here is an agent this instance runs.
+	Here bool
+	// Risk is its category, worked out from its answers; empty for an
+	// agent nobody has assessed.
+	Risk   string
+	Status string
+	// Until is when its approval to go live ends, for one that is live.
+	Until string
+	// Duties is how many duties apply to it now, and Later how many apply
+	// from a date still to come.
+	Duties, Later int
+	// Gate is why the go-live gate stops it, for an agent here; empty when
+	// it runs.
+	Gate string
 }
 
 func (s *Server) handleAIEvidence(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +94,16 @@ func (s *Server) handleAIEvidence(w http.ResponseWriter, r *http.Request) {
 			m[it.Status]++
 		}
 		return m
+	}
+	if s.AIEvidence.Systems != nil {
+		rows, err := s.AIEvidence.Systems()
+		if err != nil {
+			data["SystemsError"] = err.Error()
+		}
+		data["Systems"] = rows
+		if s.AIEvidence.Enforced != nil {
+			data["Enforced"] = s.AIEvidence.Enforced()
+		}
 	}
 	duties, annex := aievidence.Deployer(in), aievidence.Annex(in)
 	data["Days"], data["Duties"], data["Annex"] = days, duties, annex
