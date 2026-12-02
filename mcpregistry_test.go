@@ -21,7 +21,10 @@ import (
 // here, where a change to one shows in the others before a release.
 
 type serverListing struct {
-	Name        string `json:"name"`
+	Name       string `json:"name"`
+	Repository struct {
+		URL string `json:"url"`
+	} `json:"repository"`
 	Description string `json:"description"`
 	Version     string `json:"version"`
 	Packages    []struct {
@@ -64,8 +67,19 @@ func TestTheMCPRegistryListingDescribesThisImage(t *testing.T) {
 	if label == nil {
 		t.Fatal("the Dockerfile carries no io.modelcontextprotocol.server.name label, which the registry reads as proof the image is the listing's")
 	}
-	if label[1] != l.Name || !strings.HasPrefix(l.Name, "io.github.quilzo/") {
-		t.Errorf("server.json names %q and the image is labelled %q; the registry refuses a listing unless both are the same name in the io.github.quilzo namespace", l.Name, label[1])
+	if label[1] != l.Name {
+		t.Errorf("server.json names %q and the image is labelled %q; the registry refuses a listing unless both are the same", l.Name, label[1])
+	}
+	// The release publishes as its own GitHub identity, which the registry
+	// grants io.github.OWNER/* with OWNER spelt as GitHub spells the login,
+	// and it compares case by case: io.github.quilzo/ is refused to a
+	// workflow in Quilzo/Quilzo. The repository's address carries the
+	// login's spelling, so the two are held to each other.
+	owner, _, _ := strings.Cut(strings.TrimPrefix(l.Repository.URL, "https://github.com/"), "/")
+	if owner == "" || !strings.HasPrefix(l.Repository.URL, "https://github.com/") {
+		t.Errorf("server.json's repository is %q; it is the GitHub repository that publishes the listing", l.Repository.URL)
+	} else if !strings.HasPrefix(l.Name, "io.github."+owner+"/") {
+		t.Errorf("server.json names %q; the release can publish only io.github.%s/..., spelt as the repository's owner is", l.Name, owner)
 	}
 	if len(l.Packages) != 1 {
 		t.Fatalf("server.json lists %d packages; it describes the one image", len(l.Packages))

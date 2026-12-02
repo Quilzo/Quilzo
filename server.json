@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.quilzo/quilzo",
+  "name": "io.github.Quilzo/quilzo",
   "title": "Quilzo",
   "description": "Self-hosted AI agent platform: each call held to a declaration, risky ones approved, all logged.",
   "repository": {
-    "url": "https://github.com/quilzo/quilzo",
+    "url": "https://github.com/Quilzo/Quilzo",
     "source": "github"
   },
   "websiteUrl": "https://quilzo.github.io",

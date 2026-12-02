@@ -45,7 +45,7 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 # The name the official MCP Registry lists this image under (server.json).
 # The registry reads it from the image as proof that whoever publishes the
 # listing publishes the image, so it must match server.json's name exactly.
-LABEL io.modelcontextprotocol.server.name="io.github.quilzo/quilzo"
+LABEL io.modelcontextprotocol.server.name="io.github.Quilzo/quilzo"
 COPY --from=build /out/quilzo /usr/local/bin/quilzo
 # The licence and the notices of the third-party material in the binary go
 # with every copy of it.

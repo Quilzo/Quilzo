@@ -8,7 +8,7 @@ has the rest.
 ==================
 
 ** Each release is published to the official MCP Registry, as
-   io.github.quilzo/quilzo.  An MCP client that reads the registry finds
+   io.github.Quilzo/quilzo.  An MCP client that reads the registry finds
    Quilzo there and starts it one of two ways: the image, with the volume
    that holds the installation at /srv, the command mcp and QUILZO_TOKEN;
    or an installation's own https://HOST/mcp, signing in with OAuth (or

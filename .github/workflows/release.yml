@@ -412,8 +412,10 @@ jobs:
   # clients and other registries find servers.
   #
   # Published as this workflow's own GitHub identity (OIDC): the registry
-  # grants the io.github.quilzo namespace to a workflow running in the quilzo
-  # organisation, so no token is kept anywhere. After the image job, which
+  # grants io.github.OWNER/* to a workflow running in a repository OWNER
+  # owns, so no token is kept anywhere. OWNER is the login as GitHub spells
+  # it, Quilzo, and the registry compares names case by case: a listing
+  # named io.github.quilzo/... is refused at the last step of a release. After the image job, which
   # checks the image answers MCP and carries the label the registry reads.
   #
   # server.json in the tree names the release it was last changed for. The
@@ -459,9 +461,14 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"
           python3 - "$v" <<'PY'
-          import json, sys
+          import json, os, sys
           v = sys.argv[1]
           d = json.load(open("server.json"))
+          # The registry grants this workflow io.github.OWNER/* and compares
+          # case by case; refused here, the reason is plain.
+          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
+          if not d["name"].startswith(f"io.github.{owner}/"):
+              sys.exit(f"server.json is named {d['name']}; this workflow may publish only io.github.{owner}/...")
           d["version"] = v
           for p in d["packages"]:
               repo, _, _ = p["identifier"].rpartition(":")
