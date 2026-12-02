@@ -14,6 +14,8 @@
 
 <p align="center">
   <a href="https://github.com/quilzo/quilzo/actions/workflows/ci.yml"><img src="https://github.com/quilzo/quilzo/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Quilzo/Quilzo"><img src="https://api.scorecard.dev/projects/github.com/Quilzo/Quilzo/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/quilzo/quilzo/releases/latest"><img src="https://img.shields.io/github/v/release/quilzo/quilzo" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="licence: Apache-2.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="dependencies: 0"></a>
   <a href="#measured-not-asserted"><img src="https://img.shields.io/badge/AgentDojo%20attacks%20refused-26%2F26-brightgreen" alt="AgentDojo attacks refused: 26/26"></a>
