@@ -3,7 +3,7 @@
 # Static, CGO off. The point of a zero-dependency program is that the image can
 # be a scratch image with one file in it — nothing to patch, nothing with a CVE
 # feed, and an attacker who reaches code execution finds no shell to run.
-FROM golang:1.27-bookworm AS build
+FROM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 WORKDIR /src
 COPY . .
 # The version the binary reports, passed in by the release workflow.
@@ -41,7 +41,7 @@ RUN mkdir -p /out/store /out/templates
 RUN mkdir -p /out/audit && chmod 0750 /out/audit
 
 # Run.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 # The name the official MCP Registry lists this image under (server.json).
 # The registry reads it from the image as proof that whoever publishes the
 # listing publishes the image, so it must match server.json's name exactly.

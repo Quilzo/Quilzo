@@ -32,17 +32,22 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Read-only unless a job says otherwise. Each job names the writes it needs
+# and nothing else does: a token that can push packages has no business in
+# the job that publishes the MCP listing, and a step compromised in one job
+# should hold that job's permissions, not the union of all of them.
 permissions:
-  contents: write
-  # Needed to publish an attestation binding the artefacts to this workflow run.
-  id-token: write
-  attestations: write
-  # Needed to push the container image to this repository's registry.
-  packages: write
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      # The release and its assets.
+      contents: write
+      # An attestation binding the artefacts to this workflow run.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,12 +104,24 @@ jobs:
         run: cd bin && sha256sum quilzo quilzo-* quilzo.cdx.json quilzo.crypto.json > SHA256SUMS
 
       - name: Attest the artefacts
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             bin/quilzo
             bin/quilzo-*
             bin/quilzo.cdx.json
+
+      # The attestation as a file of the release, beside what it attests.
+      # GitHub keeps it too, but finding it there takes GitHub's attestation
+      # API, and a binary somebody mirrored should be checkable from what
+      # they downloaded: `gh attestation verify FILE --repo Quilzo/Quilzo
+      # --bundle quilzo.intoto.jsonl`. One Sigstore bundle per line, the form
+      # `gh attestation download` writes.
+      - name: The provenance, as a release file
+        run: |
+          python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",", ":")))' \
+            "${{ steps.attest.outputs.bundle-path }}" > bin/quilzo.intoto.jsonl
 
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
@@ -119,6 +136,7 @@ jobs:
             bin/quilzo.cdx.json
             bin/quilzo.crypto.json
             bin/SHA256SUMS
+            bin/quilzo.intoto.jsonl
             LICENSE
             NOTICE
           body: |
@@ -128,7 +146,10 @@ jobs:
 
             `quilzo.cdx.json` is CycloneDX 1.6.
             `quilzo.crypto.json` is the cryptographic inventory, including
-            post-quantum status.
+            post-quantum status. `quilzo.intoto.jsonl` is the signed build
+            provenance of the binaries and the bill of materials, checkable
+            from the download itself: `gh attestation verify FILE --repo
+            Quilzo/Quilzo --bundle quilzo.intoto.jsonl`.
 
   # The image, published where somebody can actually pull it.
   #
@@ -229,8 +250,8 @@ jobs:
             echo "::error::the metadata step produced no version; nothing to check"
             exit 1
           fi
-          token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" \
-            | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || true)
+          curl -fsS -o pull-token.json "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" || true
+          token=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('token',''))" pull-token.json 2>/dev/null || true)
           if [ -n "$token" ] && curl -fsS -o /dev/null \
               -H "Authorization: Bearer $token" \
               -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json" \
@@ -406,6 +427,9 @@ jobs:
       id-token: write
     env:
       MCP_PUBLISHER_VERSION: v1.8.21
+      # The archive's SHA-256, so the publisher is pinned by what it is as
+      # well as by who signed it. Changed with the version, on purpose.
+      MCP_PUBLISHER_SHA256: ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -423,6 +447,7 @@ jobs:
           base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
           curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
           curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          echo "${MCP_PUBLISHER_SHA256}  $archive" | sha256sum -c -
           cosign verify-blob \
             --bundle "$archive.sigstore.json" \
             --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \

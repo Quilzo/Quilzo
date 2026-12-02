@@ -45,7 +45,10 @@ func TestTheReadmeDescribesTheContainerThisRepoBuilds(t *testing.T) {
 	if len(from) == 0 {
 		t.Fatal("no FROM in the Dockerfile; this test cannot check anything")
 	}
-	base := from[len(from)-1][1]
+	// The image by name: the Dockerfile pins it by digest as well, which
+	// Dependabot moves, and a README that had to repeat the digest would be
+	// out of date at every update for no reader's benefit.
+	base, _, _ := strings.Cut(from[len(from)-1][1], "@sha256:")
 
 	if strings.EqualFold(base, "scratch") {
 		// If the image ever really is scratch, the claim becomes true and this
