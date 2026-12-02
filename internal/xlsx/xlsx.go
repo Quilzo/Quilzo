@@ -516,6 +516,10 @@ type styles struct {
 	date     map[int]bool
 	sections map[int][]string
 	unseen   map[int]bool
+	// hides says some style can hide a value, worked out once: most
+	// workbooks have none, and their cells, which a range bomb makes
+	// millions of, are not asked one by one.
+	hides bool
 }
 
 func (p *pkg) styles() (*styles, error) {
@@ -603,6 +607,14 @@ func (p *pkg) styles() (*styles, error) {
 			}
 			out.unseen[i] = fonts[x.font] != "" && fonts[x.font] == background
 		}
+		if out.unseen[i] {
+			out.hides = true
+		}
+		for _, sec := range out.sections[i] {
+			if showsNothing(sec) {
+				out.hides = true
+			}
+		}
 	}
 	return out, err
 }
@@ -655,7 +667,7 @@ func showsNothing(section string) bool {
 // when it is negative and there are two, the third when it is zero and
 // there are three; text takes the fourth, when there is one.
 func (st *styles) invisible(style int, c *Cell) bool {
-	if st == nil || c.Text == "" {
+	if st == nil || !st.hides || c.Text == "" {
 		return false
 	}
 	if st.unseen[style] {
