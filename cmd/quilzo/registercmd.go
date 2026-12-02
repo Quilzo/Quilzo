@@ -396,11 +396,24 @@ func registerProposals(root string) error {
 		fmt.Printf("  %s%-14s%s %s  proposed by %s, %s\n", bold, p.Kind, reset, p.ID,
 			printable(proposerOf(p)), p.At.At().Format("2 Jan 2006 15:04 UTC"))
 		if p.Why != "" {
-			fmt.Printf("                 %s%s%s\n", dim, truncate(printable(p.Why), 100), reset)
+			fmt.Printf("                 %s%s%s\n", dim, agentsWords(p.Agent, p.Why, 100), reset)
 		}
 	}
 	fmt.Printf("\n  %snone of these is in the register, and no figure reads them, until a person accepts it%s\n", dim, reset)
 	return nil
+}
+
+// agentsWords is text as a list prints it, at most n bytes: as it is when
+// a person or code wrote it, and quoted and said to be the agent's when
+// an agent did, so a model's title or reason is never read as what the
+// record is or why it was raised. Lists printed an agent's words as their
+// own lines, beside the words the program wrote about the record.
+func agentsWords(agent, text string, n int) string {
+	text = truncate(printable(text), n)
+	if agent == "" || text == "" {
+		return text
+	}
+	return "“" + text + "” (" + printable(agent) + "'s words)"
 }
 
 // proposerOf is who proposed a record: an agent by its name, a person by

@@ -213,12 +213,16 @@ type waitingView struct {
 	Expires  register.Time     `json:"expires,omitempty"`
 	Approve  string            `json:"approve"`
 	Proposed string            `json:"proposed_by"`
+	// LabelBy names the agent whose words the label is, when an agent
+	// proposed the record: a title a model wrote, which a person reads as
+	// the agent's and not as the record's.
+	LabelBy string `json:"label_by,omitempty"`
 }
 
 func viewOf(a *approval.Ask, whole bool) waitingView {
 	v := waitingView{ID: a.Proposal.ID, Kind: a.Proposal.Kind, Label: register.Label(a.Proposal.Record), Rule: a.Rule.Name,
 		Atom: a.Rule.Atom, Who: a.Rule.Describe(), Needed: a.Needed, Of: a.Of, Over: a.Over, Signed: len(a.Signed),
-		Surface: a.Hash, Expires: a.Expires, Proposed: proposerOf(a.Proposal),
+		Surface: a.Hash, Expires: a.Expires, Proposed: proposerOf(a.Proposal), LabelBy: a.Proposal.Agent,
 		Approve: "in the admin at /register/approvals/item/" + string(a.Proposal.ID) + " with a passkey, or at the console: " +
 			"quilzo approval approve " + string(a.Proposal.ID) + " --surface " + string(a.Hash)}
 	if whole {
@@ -306,7 +310,7 @@ func approvalList(root string) error {
 		fmt.Println("  nothing waits for an approval")
 	}
 	for _, v := range views {
-		fmt.Printf("  %s%-12s%s %s  %s\n", bold, v.Kind, reset, v.ID, printable(truncate(v.Label, 50)))
+		fmt.Printf("  %s%-12s%s %s  %s\n", bold, v.Kind, reset, v.ID, agentsWords(v.LabelBy, v.Label, 50))
 		fmt.Printf("               %s%d of %d given, %d eligible, under %s; hash %s%s\n", dim, v.Signed, v.Needed, v.Of, v.Rule,
 			v.Surface, reset)
 	}
