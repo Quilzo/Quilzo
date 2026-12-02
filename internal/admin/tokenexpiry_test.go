@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,7 +37,10 @@ func TestAShortTokenOnThePeopleScreenEndsAtAnHour(t *testing.T) {
 			t.Fatalf("the People screen does not list %s", name)
 		}
 		end := strings.Index(body[i:], "</tr>")
-		return body[i : i+end]
+		// Read as a browser shows it: the template writes the plus of a
+		// zone such as +0545 as &#43;, so the hour is compared unescaped,
+		// and the test holds wherever the machine's clock is set.
+		return html.UnescapeString(body[i : i+end])
 	}
 	hour := time.Now().Add(time.Hour)
 	if want := hour.Format("15:04 MST"); !strings.Contains(row("ci-hour"), want) {
