@@ -78,38 +78,59 @@ func TestASideEntryIsNamedByItsHash(t *testing.T) {
 // checked against, so a file changed beside the store is caught where it
 // is read.
 func TestSideEntryDigestMismatchRefused(t *testing.T) {
-	s, _, dir := newSide(t)
+	s, _, _ := newSide(t)
 	d, err := s.Put("Risk", "text", []byte("The supplier holds our customers' addresses."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := s.entryPath(strings.TrimPrefix(d, "sha256:"))
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	changed := bytes.Replace(raw, []byte(`"content":"`), []byte(`"content":"QQ`), 1)
-	if bytes.Equal(changed, raw) {
-		t.Fatal("the test did not change the entry")
-	}
-	if err := os.WriteFile(path, changed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Get(d); !errors.Is(err, ErrMismatch) {
-		t.Fatalf("a changed entry read back with %v", err)
-	}
-	// And one moved to stand under another's name.
 	other, err := s.Put("Risk", "text", []byte("A second risk."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(s.entryPath(strings.TrimPrefix(other, "sha256:")), raw, 0o600); err != nil {
+	hexd, hexo := strings.TrimPrefix(d, "sha256:"), strings.TrimPrefix(other, "sha256:")
+	content, err := os.ReadFile(s.contentPath(hexd))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Get(other); !errors.Is(err, ErrMismatch) {
-		t.Fatalf("an entry under another's name read back with %v", err)
+	meta, err := os.ReadFile(s.entryPath(hexd))
+	if err != nil {
+		t.Fatal(err)
 	}
-	_ = dir
+	restore := func() {
+		os.WriteFile(s.contentPath(hexd), content, 0o600)
+		os.WriteFile(s.entryPath(hexd), meta, 0o600)
+	}
+	for name, tamper := range map[string]func(){
+		"its bytes changed": func() {
+			changed := append([]byte(nil), content...)
+			changed[len(changed)-1] ^= 1
+			os.WriteFile(s.contentPath(hexd), changed, 0o600)
+		},
+		"another's bytes under its name": func() {
+			b, _ := os.ReadFile(s.contentPath(hexo))
+			os.WriteFile(s.contentPath(hexd), b, 0o600)
+		},
+		"another's entry under its name": func() {
+			b, _ := os.ReadFile(s.entryPath(hexo))
+			os.WriteFile(s.entryPath(hexd), b, 0o600)
+		},
+		"its bytes gone": func() { os.Remove(s.contentPath(hexd)) },
+	} {
+		tamper()
+		if _, err := s.Get(d); !errors.Is(err, ErrMismatch) {
+			t.Errorf("%s: read back with %v", name, err)
+		}
+		restore()
+		if got, err := s.Get(d); err != nil || !strings.HasPrefix(string(got), "The supplier") {
+			t.Fatalf("restored after %s: %v", name, err)
+		}
+	}
+	// Listing reads what is known of each entry, never what it holds: the
+	// bytes can be gone and the entry is still listed.
+	os.Remove(s.contentPath(hexd))
+	if all, err := s.Entries(); err != nil || len(all) != 2 {
+		t.Errorf("listing read the bytes: %d %v", len(all), err)
+	}
 }
 
 // PLAN theme 7: when every kind that holds an entry has kept it for as

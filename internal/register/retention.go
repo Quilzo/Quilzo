@@ -26,8 +26,11 @@ import "time"
 // command line and the screens read one table, and the kinds' own files
 // are not edited to say them.
 var retention = map[Kind]int{
-	// A raw file a fact was read from: a year of an audit period, and a
-	// month to finish the audit in.
+	// A raw file evidence was read from, counted from the last time it was
+	// received: a year of an audit period, and a month to finish the audit
+	// in. A record of a kind that keeps longer keeps the file longer.
+	KindRawFile: 400,
+	// What a fact names beside it: as long as its raw file.
 	KindObservation: 400,
 	// What a model read out of a document, and the quote: as long as the
 	// facts it may become.

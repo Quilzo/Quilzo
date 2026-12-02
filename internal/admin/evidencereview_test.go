@@ -125,7 +125,6 @@ func TestAReaderWritesNothingFromTheEvidenceScreens(t *testing.T) {
 	for path, form := range map[string]url.Values{
 		"/evidence/keys":           {"name": {"release-signing"}, "key": {key}},
 		"/evidence/map":            {"map": {m}},
-		"/evidence/expire":         {},
 		"/evidence/import/confirm": {"file": {"sha256:" + strings.Repeat("0", 64)}, "format": {"ocsf"}},
 	} {
 		if w := postForm(t, srv, path, aud, form.Encode()); w.Code != http.StatusForbidden {

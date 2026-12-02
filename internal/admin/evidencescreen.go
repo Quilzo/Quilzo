@@ -54,7 +54,6 @@ func init() {
 			{path: "/evidence/import/confirm", handle: (*Server).handleEvidenceConfirm},
 			{path: "/evidence/map", handle: (*Server).handleEvidenceMap},
 			{path: "/evidence/keys", handle: (*Server).handleEvidenceKeys},
-			{path: "/evidence/expire", handle: (*Server).handleEvidenceExpire},
 			{path: "/evidence/file/", handle: (*Server).handleEvidenceFile},
 		},
 		nav: []navEntry{{
@@ -671,30 +670,4 @@ func statusOf(problems []seckit.Problem) int {
 		return http.StatusUnprocessableEntity
 	}
 	return http.StatusOK
-}
-
-// handleEvidenceExpire erases the raw files whose time to be kept is up, as
-// the person who asked, recorded in the audit log. Nothing is erased before
-// its time; the seals and the lists of what was read are kept.
-func (s *Server) handleEvidenceExpire(w http.ResponseWriter, r *http.Request) {
-	p, _, ok := s.evidenceReady(w, r, auth.ActEditDraft)
-	if !ok {
-		return
-	}
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	wr, by, err := s.evidenceWriter(p)
-	if err != nil {
-		s.evidenceUnreadable(w, r, p, err)
-		return
-	}
-	gone, err := wr.Expire(by)
-	if err != nil {
-		s.evidenceUnreadable(w, r, p, err)
-		return
-	}
-	http.Redirect(w, r, "/evidence?erased="+strconv.Itoa(len(gone)), http.StatusSeeOther)
 }

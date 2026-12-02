@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,23 +17,20 @@ import (
 	"github.com/quilzo/quilzo/internal/register"
 )
 
-// Ingester brings files into one register: it seals each in the raw
-// evidence store beside the register's store, reads it, and writes what it
-// read through register.Put.
+// Ingester brings files into one register: it seals each in the
+// register's side store, reads it, and writes what it read through
+// register.Put.
 type Ingester struct {
 	Reg *register.Register
 	Raw *Raw
-	// Keep is how long a raw file is kept after it was last received. Zero
-	// is DefaultKeep.
-	Keep time.Duration
 	// Now is the clock, for tests. Nil is the system's.
 	Now func() time.Time
 }
 
-// New is the ingester of a register, with its raw evidence store in the
-// store's directory, sealed with the store's own keyring.
+// New is the ingester of a register, with its raw evidence kept in the
+// register's side store, sealed with the store's own keyring.
 func New(reg *register.Register) *Ingester {
-	return &Ingester{Reg: reg, Raw: OpenRaw(filepath.Join(reg.Store.Root(), "evidence"), reg.Store)}
+	return &Ingester{Reg: reg, Raw: OpenRaw(reg.Side())}
 }
 
 func (g *Ingester) now() time.Time {
@@ -178,6 +174,18 @@ func (g *Ingester) Ingest(by register.Actor, why string, in Input) (Result, erro
 	if err != nil {
 		return res, err
 	}
+	// The file is kept for as long as any record read from it keeps what
+	// it names: a statement about a control read from it keeps it for as
+	// long as evidence is kept, longer than the file alone would be.
+	held := map[register.Kind]bool{register.KindRawFile: true}
+	for _, rec := range recs {
+		if k := rec.Kind(); !held[k] && register.RetentionOf(k) > 0 {
+			held[k] = true
+			if err := g.Raw.HoldFor(b.Digest, k); err != nil {
+				return res, fmt.Errorf("the file's facts were written, and the file is not kept for as long as they are: %w", err)
+			}
+		}
+	}
 	if fresh := g.unproposed(b.Proposals); len(fresh) > 0 {
 		clerk := register.Actor{Name: Clerk, Kind: audit.KindService, Verified: true, May: by.May}
 		prc, err := g.Reg.Propose(clerk, label("proposed by "+string(b.Format)+" file "+string(b.Digest)[7:19]), fresh...)
@@ -248,7 +256,7 @@ func (g *Ingester) mayFill(by register.Actor, body []byte) error {
 func (g *Ingester) sealAs(by register.Actor, body []byte) (Sealed, error) {
 	was, err := g.Raw.Meta(DigestOf(body))
 	fresh := errors.Is(err, ErrNotHeld) || err == nil && !was.Held()
-	sealed, err := g.Raw.Seal(body, g.now(), g.Keep)
+	sealed, err := g.Raw.Seal(body)
 	if err != nil {
 		return sealed, fmt.Errorf("the file could not be sealed, so it was not read: %w", err)
 	}
@@ -641,54 +649,4 @@ func (g *Ingester) known(name string, _ register.SubjectType) (register.ID, erro
 		return "", errors.New("the account has no pseudonym now; it was erased, or never named")
 	}
 	return register.ID(id), nil
-}
-
-// ExpireAction is the name an erasure of raw files whose time was up is
-// recorded under in the audit log.
-const ExpireAction = "evidence.expire"
-
-// Expire erases the bytes of the raw files whose time to be kept is up, as
-// by, and records it in the register's audit log. Like a write, it does
-// nothing while that log cannot take the entry: an erasure of evidence that
-// nobody can show was made, when and by whom is the one sort that must not
-// happen. The seals and the lists of what was read are kept, so every fact
-// still checks.
-func (g *Ingester) Expire(by register.Actor) ([]Sealed, error) {
-	if g.Reg.Audit == nil {
-		return nil, fmt.Errorf("the register has no audit log to record an erasure in, so nothing is erased")
-	}
-	if by.Kind != audit.KindHuman && by.Kind != audit.KindService {
-		return nil, fmt.Errorf("%w: erasing evidence, even at the end of its time, is a person's or a service's to do", register.ErrModel)
-	}
-	if by.May == nil {
-		return nil, fmt.Errorf("%w: this surface did not say how to ask it", register.ErrRefused)
-	}
-	spec, _ := register.SpecOf(string(register.KindRawFile))
-	if err := by.May(auth.ActEditDraft, spec.Resource()); err != nil {
-		return nil, fmt.Errorf("%w: %v", register.ErrRefused, err)
-	}
-	if g.Reg.Ready != nil {
-		if err := g.Reg.Ready(); err != nil {
-			return nil, fmt.Errorf("nothing was erased, because the audit log cannot record it: %w", err)
-		}
-	}
-	gone, err := g.Raw.Expire(g.now())
-	if err != nil || len(gone) == 0 {
-		return gone, err
-	}
-	var digests []string
-	for _, s := range gone {
-		digests = append(digests, string(s.Digest))
-	}
-	kind := by.Kind
-	if !kind.Valid() {
-		kind = audit.KindUnknown
-	}
-	err = g.Reg.Audit(audit.Record{Action: ExpireAction, Resource: register.Area, Outcome: audit.Success, Principal: by.Name,
-		Kind: kind, Model: by.Model, Verified: by.Verified && kind != audit.KindUnknown,
-		Detail: map[string]string{"erased": fmt.Sprint(len(gone)), "files": plaintext.Clip(strings.Join(digests, ","), 2000, "…")}})
-	if err != nil {
-		return gone, fmt.Errorf("%w: %v", register.ErrUnrecorded, err)
-	}
-	return gone, nil
 }

@@ -133,7 +133,6 @@ func TestAModulesWriteAnswersOneDocument(t *testing.T) {
 		{[]string{"soa", "approve", "ID", "--surface", "SURFACE"}, "receipt"},
 		{[]string{"soa", "show", "group", "--csv"}, "lines"},
 		{[]string{"ingest", "ocsf", evidenceFixturePath(t, "ocsf/prowler-1.2.0.json")}, "receipt"},
-		{[]string{"evidence", "expire"}, "erased"},
 		{[]string{"register", "expire"}, "expired"},
 		{[]string{"approval", "policy", "set", "POLICY"}, "policy"},
 		{[]string{"profile", "apply", "security", "--reason", "nothing here sells anything"}, "manifest"},

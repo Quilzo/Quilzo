@@ -60,7 +60,6 @@ func init() {
 			"  quilzo evidence show FILE                one sealed file, by its digest or identifier, with what was read\n" +
 			"  quilzo evidence verify [FILE]            check each seal, each list of what was read and every fact it\n" +
 			"                                            names, whether or not the raw file is still kept\n" +
-			"  quilzo evidence expire                   erase the raw files whose time to be kept is up; their facts still check\n" +
 			"  quilzo evidence maps | keys              the column maps a person confirmed, or the keys a person pinned\n" +
 			"  quilzo evidence draft-map FORMAT FILE --kind KIND [--name NAME] [--sheet NAME]  draft a column map\n" +
 			"                                            from a table's headings, with the rows it would read\n" +
@@ -82,7 +81,6 @@ func init() {
 			"evidence maps":        {action: auth.ActView},
 			"evidence keys":        {action: auth.ActView},
 			"evidence draft-map":   {action: auth.ActView},
-			"evidence expire":      {action: auth.ActEditDraft, hint: "erasing raw files changes what is kept beside the register"},
 			"evidence confirm-map": {action: auth.ActEditDraft, hint: "a confirmed column map is written to the register"},
 			"evidence pin":         {action: auth.ActEditDraft, hint: "a pinned key is written to the register"},
 			"evidence push": {why: "sends a file to another server, with a token that server issues for the job's own " +
@@ -300,11 +298,6 @@ func cmdEvidence(root string, args []string) error {
 			return err
 		}
 		return evidenceVerify(root, pos)
-	case "expire":
-		if err := noArguments(args[1:]); err != nil {
-			return err
-		}
-		return evidenceExpire(root)
 	case "maps", "keys":
 		if err := noArguments(args[1:]); err != nil {
 			return err
@@ -349,7 +342,7 @@ func cmdEvidence(root string, args []string) error {
 		}
 		return evidencePin(root, pos[0], pos[1], *keyid, *title)
 	default:
-		return errMisused{fmt.Errorf("unknown evidence command %q; try list, show, verify, expire, maps, keys, draft-map, confirm-map, pin or push", clip(args[0], 40))}
+		return errMisused{fmt.Errorf("unknown evidence command %q; try list, show, verify, maps, keys, draft-map, confirm-map, pin or push", clip(args[0], 40))}
 	}
 }
 
@@ -484,32 +477,6 @@ func evidenceVerify(root string, names []string) error {
 	if bad > 0 {
 		return fmt.Errorf("%d sealed file(s) do not check", bad)
 	}
-	return nil
-}
-
-func evidenceExpire(root string) error {
-	g, by, err := evidenceIngester(root, resolveCaller(root, flagToken))
-	if err != nil {
-		return err
-	}
-	gone, err := g.Expire(by)
-	if err != nil {
-		return registerError(err)
-	}
-	if gone == nil {
-		gone = []evidence.Sealed{}
-	}
-	if w.JSON(map[string]any{"erased": gone}) {
-		return nil
-	}
-	if len(gone) == 0 {
-		fmt.Println("  no raw file's time to be kept is up; nothing was erased")
-		return nil
-	}
-	for _, s := range gone {
-		fmt.Printf("  erased %s, received %s, kept until %s\n", s.Digest, s.Received.Format("2 Jan 2006"), s.Until.Format("2 Jan 2006"))
-	}
-	fmt.Printf("\n  %sthe seals and the lists of what was read are kept, so every fact still checks%s\n", dim, reset)
 	return nil
 }
 
@@ -705,29 +672,6 @@ func registerEvidenceOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
 		return map[string]any{"checks": checks}, err
-	})
-	srv.Register(mcp.Operation{
-		Name: "evidence_expire", NeedsRole: "author", Area: register.Area, Writes: true,
-		Summary: "erase the raw files whose time to be kept is up; their seals and what was read from them are kept",
-		Detail: "Nothing is erased before its time. Every fact a file yielded still checks after its bytes are erased, " +
-			"against the file's seal and the list of what was read from it. The erasure is recorded in the audit log.",
-		Keywords: []string{"evidence", "expire", "retention", "erase", "raw"},
-	}, func(map[string]any) (any, error) {
-		if err := may(auth.ActEditDraft); err != nil {
-			return nil, err
-		}
-		g, by, err := evidenceIngester(root, caller)
-		if err != nil {
-			return nil, err
-		}
-		gone, err := g.Expire(by)
-		if err != nil {
-			return nil, &mcp.Refusal{Reason: err.Error()}
-		}
-		if gone == nil {
-			gone = []evidence.Sealed{}
-		}
-		return map[string]any{"erased": gone}, nil
 	})
 	srv.Register(mcp.Operation{
 		Name: "evidence_ingest", NeedsRole: "author", Area: register.Area, Writes: true,

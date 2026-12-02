@@ -18,8 +18,9 @@
 //
 // # Files
 //
-//	side/entries/AB/CDEF…       one entry: what it holds, which kinds hold it, whom it is about
-//	side/erased/ABCDEF….json    what was erased, when and why; nothing of what it held
+//	side/entries/AB/CDEF…       one entry: its media, size, which kinds hold it and since when, whom it is about
+//	side/content/AB/CDEF…       what the entry holds: the words, or the file
+//	side/erased/ABCDEF….json    what was erased, when and why, and the entry without whom it was about; nothing of what it held
 //	side/subjects/ID            one person: the pseudonym, their name, what sort of account
 //	side/subjects/names/XX      a bucket of the name index: the names that hash to XX, each with its pseudonym
 //	side/subjects/erased/ID.json  an erased person: when and why; nothing of who they were
@@ -27,6 +28,10 @@
 //
 // An entry's name is the SHA-256 of what it holds, and reading one checks
 // the hash, so a file changed beside the store is refused where it is read.
+// What an entry holds is a file of its own, apart from what is known about
+// it, so a listing, a retention sweep or a screen reads the small file and
+// never the large one: a raw evidence file can be 64 MB, and was read whole
+// to list it.
 // On an encrypted store each file is sealed with the store's own keyring,
 // bound to its name, so nothing here is in the clear either. A tombstone is
 // in the clear on every store: it says only that something under a name
@@ -111,6 +116,11 @@ const (
 type Erased struct {
 	At    time.Time `json:"at"`
 	Basis string    `json:"basis"`
+	// Entry is what was known about the entry, without whom it was about:
+	// its media, size, and which kinds held it since when, so a screen and
+	// a check can still say what was erased. Nil for a person's own
+	// tombstone.
+	Entry *Entry `json:"entry,omitempty"`
 }
 
 func (e *Erased) Error() string {
@@ -125,6 +135,11 @@ type Entry struct {
 	// Media is "text" for words a person wrote, or the media type of a file.
 	Media string `json:"media"`
 	Size  int64  `json:"size"`
+	// First is when the entry was first put, in seconds since 1970. It is
+	// kept across an erasure, so what is put again after its bytes went is
+	// the same entry it was: a raw file sent again was received when it was
+	// first received.
+	First int64 `json:"first"`
 	// Kinds is each kind whose records hold the entry, with the last time a
 	// record of it was put, in seconds since 1970: what retention is
 	// counted from.
@@ -132,12 +147,6 @@ type Entry struct {
 	// Subjects are the pseudonyms of the people the entry is about, erased
 	// with them.
 	Subjects []string `json:"subjects,omitempty"`
-}
-
-// stored is an entry as its file holds it.
-type stored struct {
-	Entry
-	Content []byte `json:"content"`
 }
 
 // Person is one entry of the subject map: who a pseudonym stands for.
@@ -154,6 +163,9 @@ type Person struct {
 
 func (s *Store) entryPath(hexd string) string {
 	return filepath.Join(s.dir, "entries", hexd[:2], hexd[2:])
+}
+func (s *Store) contentPath(hexd string) string {
+	return filepath.Join(s.dir, "content", hexd[:2], hexd[2:])
 }
 func (s *Store) tombPath(hexd string) string { return filepath.Join(s.dir, "erased", hexd+".json") }
 func (s *Store) personPath(id string) string { return filepath.Join(s.dir, "subjects", id) }
@@ -251,9 +263,10 @@ func pathOp(op string) string {
 	}
 }
 
-func entryAAD(hexd string) []byte { return []byte("quilzo/side/entry/" + hexd) }
-func personAAD(id string) []byte  { return []byte("quilzo/side/subject/" + id) }
-func bucketAAD(b string) []byte   { return []byte("quilzo/side/names/" + b) }
+func entryAAD(hexd string) []byte   { return []byte("quilzo/side/entry/" + hexd) }
+func contentAAD(hexd string) []byte { return []byte("quilzo/side/content/" + hexd) }
+func personAAD(id string) []byte    { return []byte("quilzo/side/subject/" + id) }
+func bucketAAD(b string) []byte     { return []byte("quilzo/side/names/" + b) }
 
 // The name index: which pseudonym a name is, found without reading every
 // person in the map.
@@ -381,37 +394,49 @@ func (s *Store) Put(kind, media string, content []byte, subjects ...string) (str
 	hexd := hex.EncodeToString(sum[:])
 	digest := "sha256:" + hexd
 	err := s.locked(func() error {
-		st := stored{Entry: Entry{Digest: digest, Media: media, Size: int64(len(content)), Kinds: map[string]int64{}},
-			Content: content}
-		if was, err := s.entry(hexd); err == nil {
-			st.Entry = was
-			if st.Media == "" {
-				st.Media = media
+		now := s.now().Unix()
+		e, err := s.entry(hexd)
+		var erased *Erased
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrNotHeld), errors.As(err, &erased):
+			// New, or put again after it was erased: somebody wrote the
+			// same words, or sent the same file, a second time, and that
+			// is new.
+			e = Entry{Digest: digest, Media: media, Size: int64(len(content)), First: now, Kinds: map[string]int64{}}
+			if erased != nil && erased.Entry != nil && erased.Entry.First > 0 {
+				e.First = erased.Entry.First
 			}
-		} else if !errors.Is(err, ErrNotHeld) {
-			var erased *Erased
-			if !errors.As(err, &erased) {
+		default:
+			return err
+		}
+		// What it holds first, then what is known about it: an entry is
+		// never named without its bytes beside it. Bytes already here and
+		// checked are not written again.
+		if _, err := s.content(hexd, e.Size); err != nil {
+			if err := s.write(s.contentPath(hexd), content, contentAAD(hexd)); err != nil {
 				return err
 			}
 		}
-		st.Kinds[kind] = s.now().Unix()
+		if e.Media == "" {
+			e.Media = media
+		}
+		e.Kinds[kind] = now
 		for _, p := range subjects {
-			if !contains(st.Subjects, p) {
-				st.Subjects = append(st.Subjects, p)
+			if !contains(e.Subjects, p) {
+				e.Subjects = append(e.Subjects, p)
 			}
 		}
-		sort.Strings(st.Subjects)
-		payload, err := json.Marshal(st)
+		sort.Strings(e.Subjects)
+		payload, err := json.Marshal(e)
 		if err != nil {
 			return err
 		}
 		if err := s.write(s.entryPath(hexd), payload, entryAAD(hexd)); err != nil {
 			return err
 		}
-		// Put again after it was erased, it is kept again: somebody wrote
-		// the same words a second time, and that is new.
 		if err := os.Remove(s.tombPath(hexd)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return Pathless(err)
 		}
 		return nil
 	})
@@ -421,35 +446,69 @@ func (s *Store) Put(kind, media string, content []byte, subjects ...string) (str
 	return digest, nil
 }
 
-// load reads and checks one entry's file.
-func (s *Store) load(hexd string) (stored, error) {
+// Hold records that a kind's record names an entry already here, as Put
+// does for one it is given the bytes of, so the entry is kept for as long
+// as that kind keeps what it names, counted from now. An entry that is not
+// here, or was erased, is not held: its bytes are needed to keep it again.
+func (s *Store) Hold(digest, kind string) error {
+	if strings.TrimSpace(kind) == "" {
+		return fmt.Errorf("a side entry is held by a kind of record, and none was named")
+	}
+	hexd, err := hexOf(digest)
+	if err != nil {
+		return err
+	}
+	return s.locked(func() error {
+		e, err := s.entry(hexd)
+		if err != nil {
+			return err
+		}
+		e.Kinds[kind] = s.now().Unix()
+		payload, err := json.Marshal(e)
+		if err != nil {
+			return err
+		}
+		return s.write(s.entryPath(hexd), payload, entryAAD(hexd))
+	})
+}
+
+// entry reads what is known about one entry, or says it was erased
+// (*Erased) or never put here (ErrNotHeld).
+func (s *Store) entry(hexd string) (Entry, error) {
 	payload, err := s.read(s.entryPath(hexd), entryAAD(hexd))
 	if errors.Is(err, fs.ErrNotExist) {
 		if t, terr := s.tomb(s.tombPath(hexd)); terr == nil {
-			return stored{}, t
+			return Entry{}, t
 		}
-		return stored{}, ErrNotHeld
+		return Entry{}, ErrNotHeld
 	}
 	if err != nil {
-		return stored{}, fmt.Errorf("%w: %v", ErrMismatch, err)
+		return Entry{}, fmt.Errorf("%w: %v", ErrMismatch, err)
 	}
-	var st stored
-	if err := json.Unmarshal(payload, &st); err != nil {
-		return stored{}, fmt.Errorf("%w: it does not read as an entry", ErrMismatch)
+	var e Entry
+	if err := json.Unmarshal(payload, &e); err != nil || e.Digest != "sha256:"+hexd {
+		return Entry{}, fmt.Errorf("%w: it does not read as the entry it is filed as", ErrMismatch)
 	}
-	sum := sha256.Sum256(st.Content)
-	if hex.EncodeToString(sum[:]) != hexd || st.Digest != "sha256:"+hexd {
-		return stored{}, ErrMismatch
+	if e.Kinds == nil {
+		e.Kinds = map[string]int64{}
 	}
-	if st.Kinds == nil {
-		st.Kinds = map[string]int64{}
-	}
-	return st, nil
+	return e, nil
 }
 
-func (s *Store) entry(hexd string) (Entry, error) {
-	st, err := s.load(hexd)
-	return st.Entry, err
+// content is what an entry holds, checked against its name and its size.
+func (s *Store) content(hexd string, size int64) ([]byte, error) {
+	b, err := s.read(s.contentPath(hexd), contentAAD(hexd))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: what it holds is not here", ErrMismatch)
+		}
+		return nil, fmt.Errorf("%w: %v", ErrMismatch, err)
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != hexd || int64(len(b)) != size {
+		return nil, ErrMismatch
+	}
+	return b, nil
 }
 
 func (s *Store) tomb(path string) (*Erased, error) {
@@ -472,11 +531,11 @@ func (s *Store) Get(digest string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.load(hexd)
+	e, err := s.entry(hexd)
 	if err != nil {
 		return nil, err
 	}
-	return st.Content, nil
+	return s.content(hexd, e.Size)
 }
 
 // Entry is what the side store knows about one entry, without what it
@@ -556,17 +615,25 @@ func (s *Store) Erase(digest, basis string) error {
 }
 
 func (s *Store) erase(hexd, basis string) error {
-	if err := s.tombstone(s.tombPath(hexd), basis); err != nil {
+	var was *Entry
+	if e, err := s.entry(hexd); err == nil {
+		// What is known about it stays, without whom it was about.
+		e.Subjects = nil
+		was = &e
+	}
+	if err := s.tombstone(s.tombPath(hexd), basis, was); err != nil {
 		return err
 	}
-	if err := os.Remove(s.entryPath(hexd)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, path := range []string{s.contentPath(hexd), s.entryPath(hexd)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Pathless(err)
+		}
 	}
 	return nil
 }
 
-func (s *Store) tombstone(path, basis string) error {
-	b, err := json.Marshal(Erased{At: s.now(), Basis: basis})
+func (s *Store) tombstone(path, basis string, was *Entry) error {
+	b, err := json.Marshal(Erased{At: s.now(), Basis: basis, Entry: was})
 	if err != nil {
 		return err
 	}
@@ -841,7 +908,7 @@ func (s *Store) EraseSubject(pseudonym, basis string) error {
 		if err := s.indexed(); err != nil {
 			return err
 		}
-		if err := s.tombstone(s.personTomb(pseudonym), basis); err != nil {
+		if err := s.tombstone(s.personTomb(pseudonym), basis, nil); err != nil {
 			return err
 		}
 		if err := os.Remove(s.personPath(pseudonym)); err != nil {

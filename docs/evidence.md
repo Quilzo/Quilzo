@@ -6,9 +6,9 @@ itself has gone.
 
 ## What happens to a file
 
-1. **It is sealed first.** The file is kept in the raw evidence store beside
-   the store (`evidence/` under the store's directory), under its SHA-256,
-   before anything parses it. On an encrypted store it is sealed with the
+1. **It is sealed first.** The file is kept in the register's side store
+   (`side/` under the store's directory), under its SHA-256, before
+   anything parses it. On an encrypted store it is sealed with the
    store's own keyring. What is read is the file that was sealed. A file
    sealed for the first time is recorded in the audit log (`evidence.seal`)
    as whoever brought it, whether or not it can be read and whether or not
@@ -38,10 +38,13 @@ itself has gone.
    cell a defined name points at, a link to another workbook.
 4. **What was read is kept beside the seal.** A list of every record the
    file yielded, each with the hash of its fields, is kept for good, and its
-   digest is in the file's `RawFile` record. When the raw file's time to be
-   kept is up (thirteen months after it was last received) its bytes are
-   erased, and every fact it yielded still checks against the seal and the
-   list.
+   digest is in the file's `RawFile` record. The bytes are kept for 400
+   days after the file was last received, or for as long as a record read
+   from it keeps what it names if that is longer (a statement about a
+   control keeps its file for three years). The register's upkeep erases
+   them when that is up, as it does everything it keeps beside the record
+   (`quilzo register expire` runs it now), and every fact the file yielded
+   still checks against what was known of the file and the list.
 5. **It is written once.** The records go through `register.Put`, as the
    person or service who brought the file, in one commit, recorded in the
    audit log. A second import of the same file writes nothing.
@@ -106,16 +109,16 @@ never acted, or a figure nothing computed, for good.
 ## On every surface
 
 - `quilzo ingest FORMAT FILE [--source NAME] [--map NAME] [--preview]`
-- `quilzo evidence list | show FILE | verify [FILE] | expire | maps | keys |
+- `quilzo evidence list | show FILE | verify [FILE] | maps | keys |
   draft-map | confirm-map | pin`
 - The admin's **Evidence** screens: the files, one file with whether it
   checks, the import with a preview of every record before anything is
   written, column maps and pinned keys. Confirming an import writes what
   the preview showed or nothing: if the file reads otherwise by then (a
   column map changed in between), it says to look again.
-- The agent interface: `evidence_files`, `evidence_verify`,
-  `evidence_expire` and `evidence_ingest`; the last two write, and a model is
-  refused them as every write to the register refuses one.
+- The agent interface: `evidence_files`, `evidence_verify` and
+  `evidence_ingest`; the last writes, and a model is refused it as every
+  write to the register refuses one.
 - The content API reads: `/api/v1/evidence/formats`, `/files`,
   `/files/{id}` and `/verify`; and `POST /api/v1/evidence/import?format=`
   brings a file in under the checks `quilzo ingest` holds it to (the

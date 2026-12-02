@@ -9,8 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -183,8 +181,8 @@ func TestNothingSealedWhileTheAuditLogCannotRecord(t *testing.T) {
 		!strings.Contains(err.Error(), "audit log") {
 		t.Fatalf("an import the audit log could not record went ahead: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(w.g.Raw.Dir(), "raw")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a file was sealed for an import that could not be recorded: %v", err)
+	if n := rawHeld(t, w); n != 0 {
+		t.Errorf("%d files were sealed for an import that could not be recorded", n)
 	}
 }
 

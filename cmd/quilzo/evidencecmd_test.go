@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
 func evidenceFixturePath(t *testing.T, name string) string {
@@ -226,12 +227,19 @@ func TestIngestThroughTheAgentInterface(t *testing.T) {
 	if e == nil && !strings.Contains(out, "a model") {
 		t.Fatalf("a model's import was not refused: %s", firstLines(out, 5))
 	}
-	g, err := evidenceReader(root)
+	r, err := openRegister(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all, _ := g.Raw.List(); len(all) != 1 {
-		t.Errorf("the raw store holds %d files; a model's was sealed", len(all))
+	all, _ := r.Side().Entries()
+	raw := 0
+	for _, e := range all {
+		if _, ok := e.Kinds[string(register.KindRawFile)]; ok {
+			raw++
+		}
+	}
+	if raw != 1 {
+		t.Errorf("the side store holds %d raw files; a model's was sealed", raw)
 	}
 }
 

@@ -145,7 +145,7 @@ func TestImportSealsRawByHash(t *testing.T) {
 			t.Errorf("the seal's record is %+v", rf)
 		}
 
-		onDisk, err := os.ReadFile(filepath.Join(w.g.Raw.Dir(), "raw", string(want[7:9]), string(want[9:])))
+		onDisk, err := os.ReadFile(filepath.Join(w.reg.Side().Dir(), "content", string(want[7:9]), string(want[9:])))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,9 +190,8 @@ func TestReimportIdempotent(t *testing.T) {
 		t.Errorf("the seal says first received %v then %v, last %v then %v", first.Sealed.Received, again.Sealed.Received,
 			first.Sealed.Last, again.Sealed.Last)
 	}
-	all, _ := w.g.Raw.List()
-	if len(all) != 1 {
-		t.Errorf("the raw store holds %d files for one", len(all))
+	if n := rawHeld(t, w); n != 1 {
+		t.Errorf("the side store holds %d raw files for one", n)
 	}
 }
 
@@ -202,7 +201,6 @@ func TestReimportIdempotent(t *testing.T) {
 // and not by a later file, is found; so is a list changed beside the seal.
 func TestFactsVerifyAfterRawExpiry(t *testing.T) {
 	w := newWorld(t, false)
-	w.g.Keep = 30 * 24 * time.Hour
 	res := w.ingest(t, person, Input{Format: FormatCSV, Body: []byte(laptops), Map: laptopMap()})
 
 	checks, err := w.g.Verify()
@@ -212,20 +210,18 @@ func TestFactsVerifyAfterRawExpiry(t *testing.T) {
 	if c := checks[0]; !c.OK() || c.Seal != "checks" || c.Replay != "same" || c.Standing != c.Facts || c.Facts != 9 {
 		t.Fatalf("before expiry: %+v", c)
 	}
+	if s := checks[0].File.Sealed; s == nil || !s.Until.Equal(day0.Add(register.RetentionOf(register.KindRawFile))) {
+		t.Errorf("the file is kept until %+v, not for RawFile's retention", s)
+	}
 
-	if gone, _ := w.g.Expire(person); len(gone) != 0 {
+	// The register's retention, one sweep for everything it keeps beside
+	// it, erases the file and nothing else when its time is up.
+	if n, _ := w.reg.ExpireSide(); n != 0 {
 		t.Fatal("a raw file was erased before its time")
 	}
-	w.clock.t = w.clock.t.Add(31 * 24 * time.Hour)
-	gone, err := w.g.Expire(person)
-	if _, err := w.g.Expire(register.Actor{Name: "crew", Kind: audit.KindAI, May: allow}); !errors.Is(err, register.ErrModel) {
-		t.Fatalf("a model erased raw evidence: %v", err)
-	}
-	if err != nil || len(gone) != 1 {
-		t.Fatalf("expire: %v, %d", err, len(gone))
-	}
-	if last := w.audited[len(w.audited)-1]; last.Action != ExpireAction || last.Principal != person.Name {
-		t.Errorf("the erasure is recorded as %+v", last)
+	w.clock.t = w.clock.t.Add(register.RetentionOf(register.KindRawFile) + time.Hour)
+	if n, err := w.reg.ExpireSide(); err != nil || n != 1 {
+		t.Fatalf("expire: %v, %d", err, n)
 	}
 	var exp *Expired
 	if _, err := w.g.Raw.Open(res.Batch.Digest); !errors.As(err, &exp) {
@@ -254,7 +250,7 @@ func TestFactsVerifyAfterRawExpiry(t *testing.T) {
 
 	// A list changed beside the seal is found by its digest.
 	h, _ := hexOf(res.Batch.Raw.Yield)
-	if err := os.WriteFile(filepath.Join(w.g.Raw.Dir(), "yield", h), []byte("Asset x y\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(w.reg.Side().Dir(), "content", h[:2], h[2:]), []byte("Asset x y\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c = must(w.g.Verify())[0]
@@ -348,14 +344,30 @@ func TestModelFileRefusedBeforeSeal(t *testing.T) {
 	if _, err := w.g.Ingest(model, "", Input{Format: FormatCSV, Body: []byte(laptops), Map: laptopMap()}); !errors.Is(err, register.ErrModel) {
 		t.Fatalf("a model's file: %v", err)
 	}
-	if all, _ := w.g.Raw.List(); len(all) != 0 {
+	if n := rawHeld(t, w); n != 0 {
 		t.Error("a model's file was sealed")
 	}
 	refused := register.Actor{Name: "rita", Kind: audit.KindHuman, May: func(auth.Action, string) error { return errors.New("no") }}
 	if _, err := w.g.Ingest(refused, "", Input{Format: FormatCSV, Body: []byte(laptops), Map: laptopMap()}); !errors.Is(err, register.ErrRefused) {
 		t.Fatalf("a person the policy refuses: %v", err)
 	}
-	if all, _ := w.g.Raw.List(); len(all) != 0 {
+	if n := rawHeld(t, w); n != 0 {
 		t.Error("a refused person's file was sealed")
 	}
+}
+
+// rawHeld is how many raw files the register's side store holds.
+func rawHeld(t testing.TB, w *world) int {
+	t.Helper()
+	all, err := w.reg.Side().Entries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range all {
+		if _, ok := e.Kinds[string(register.KindRawFile)]; ok {
+			n++
+		}
+	}
+	return n
 }
