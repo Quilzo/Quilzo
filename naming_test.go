@@ -61,10 +61,16 @@ var forbiddenNames = []string{
 // A commit is history, and history is not rewritten here: a rewrite changes
 // the hash of every commit after it, and every clone, tag and release that
 // points at one. So these are let stand, by hash, and only these; any other
-// message that names one fails. Both are of 3 and 4 November 2026: the
-// commit that corrected the references to what had left Quilzo, and the
-// squashed merge that carried its message.
+// message that names one fails. Two are of 25 and 27 October 2026: the
+// squashed merges of #351, which moved security operations out of Quilzo,
+// and of #359. Two are of 3 and 4 November 2026: the commit that corrected
+// the references to what had left Quilzo, and the squashed merge that
+// carried its message. A pull request's check reads one commit, so only a
+// full clone, as the release's is, reads the October two, and without them
+// here the release's run of the suite would refuse every tag.
 var namedBefore = map[string]bool{
+	"85dc19cf5fb31bf4736b6697bb24dec9bafbd8f0": true,
+	"1ae5129787037b96d5d46eee8d87bf6e0c20e10b": true,
 	"b540d7666b1bc1e4807e99553f9bad2da58c54c3": true,
 	"e8a85ccd80fad6ed4c72c46efcfc5a089cf864d1": true,
 }
