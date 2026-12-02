@@ -67,6 +67,9 @@ func loadDraft(root string, now time.Time) (*attest.File, error) {
 // setDraft keeps a file of attestations as the draft, as c, after checking
 // it; recorded with its digest.
 func setDraft(root string, c *Caller, body []byte, surface string) (*attest.File, error) {
+	if err := personSpeaks(c); err != nil {
+		return nil, err
+	}
 	if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
 		return nil, err
 	}
@@ -86,6 +89,21 @@ func setDraft(root string, c *Caller, body []byte, surface string) (*attest.File
 	return f, atomicfile.Write(attestationsPath(root), enc, 0o600)
 }
 
+// personSpeaks refuses anybody but a person what the attestation page
+// says: the reports and certificates the organisation states it holds, to
+// anybody who reads the page. An agent, or a service, holding an
+// administrator's token could write the draft and ask for it to be
+// published; a model drafting what the organisation tells the world is
+// the thing the four eyes on publishing are there to stop, and the eyes
+// only see what is put in front of them.
+func personSpeaks(c *Caller) error {
+	if c.Kind != audit.KindHuman {
+		return errBlocked{errors.New("what the attestation page says is a person's to state: " +
+			"an agent or a service may read the draft, and not write or publish it")}
+	}
+	return nil
+}
+
 // proposePublication asks for the draft to be published, as c, with a
 // reason. It is sent at once only when c is the only administrator, and the
 // record says so; otherwise it waits for a second (quilzo pending approve).
@@ -100,6 +118,9 @@ func publishOrPropose(root string, c *Caller, reason string) (*publicSent, error
 	if strings.TrimSpace(reason) == "" {
 		return nil, errMisused{errors.New("a reason is required: publishing to the public instance is " +
 			"speaking for the organisation, and the record keeps why")}
+	}
+	if err := personSpeaks(c); err != nil {
+		return nil, err
 	}
 	if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
 		return nil, err
