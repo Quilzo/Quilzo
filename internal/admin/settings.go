@@ -432,6 +432,8 @@ func settingGroupLabel(key string) string {
 		return "Chatbots"
 	case "agents":
 		return "Agents"
+	case "ai":
+		return "AI systems that run elsewhere"
 	case "browser":
 		return "Agents' browser"
 	case "a2a":

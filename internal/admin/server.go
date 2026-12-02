@@ -88,6 +88,7 @@ import (
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/api"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/authzen"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/collection"
 	publishgate "github.com/quilzo/quilzo/internal/gate"
@@ -361,8 +362,11 @@ type Server struct {
 	// FeatureProgram checks and installs packages for a program's token,
 	// such as a CI job's (featureapi.go).
 	FeatureProgram *FeatureProgram
-	proofs         *dpop.Replays
-	admitted       *federate.Replays
+	// AuthZEN is the decision point gateways ask about AI systems that run
+	// elsewhere (authzen.go); nil serves none.
+	AuthZEN  *AuthZEN
+	proofs   *dpop.Replays
+	admitted *federate.Replays
 	// AppRoles are the roles the installed features declare for the people
 	// who work in them, which People and Provisioning can grant.
 	AppRoles func() ([]auth.AppRole, error)
@@ -1618,7 +1622,10 @@ func (s *Server) readOnlyTokens(next http.Handler) http.Handler {
 		// every POST would refuse a read-only token's reads.
 		switch r.URL.Path {
 		case "/mcp", "/oauth/token", "/oauth/revoke", "/token/exchange", "/features/check", "/features/install",
-			"/v1/chat/completions", "/v1/responses", "/v1/messages":
+			"/v1/chat/completions", "/v1/responses", "/v1/messages",
+			// An evaluation is a question and changes nothing; a gateway's
+			// read-only token asks it with POST, as the binding says.
+			authzen.EvaluationPath, authzen.EvaluationsPath:
 			next.ServeHTTP(w, r)
 			return
 		// A transmitter's push carries the stream's own bearer, which is no
@@ -1932,6 +1939,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/oauth/token", s.handleOAuthToken)
 	mux.HandleFunc("/token/exchange", s.handleTokenExchange)
 	mux.HandleFunc("/features/check", s.handleFeatureProgram)
+	mux.HandleFunc(authzen.EvaluationPath, s.handleAuthZEN)
+	mux.HandleFunc(authzen.EvaluationsPath, s.handleAuthZEN)
+	mux.HandleFunc(authzen.MetadataPath, s.handleAuthZENMetadata)
 	mux.HandleFunc("/features/install", s.handleFeatureProgram)
 	mux.HandleFunc("/oauth/revoke", s.handleOAuthRevoke)
 	mux.HandleFunc("/apps", s.handleApps)

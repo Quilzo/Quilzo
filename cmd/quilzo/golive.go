@@ -86,12 +86,8 @@ func goLiveFor(root, name string, m agent.Manifest, now time.Time) goLiveVerdict
 		v.Why = "its go-live decision is not an AI system record"
 	case !sys.Here:
 		v.Why = "the AI system called " + key + " in the register runs elsewhere, so it is not a decision about this agent"
-	case sys.Status != "live":
-		v.Why = "its go-live decision is " + string(sys.Status)
-	case sys.Expires != 0 && now.Unix() >= int64(sys.Expires):
-		v.Why = "its approval to go live ended on " + sys.Expires.At().Format("2 January 2006") + "; `quilzo ai propose " + name + "` asks again"
-	case sys.Approval.Lapsed(register.TimeOf(now)):
-		v.Why = "its approval to go live lapsed on " + sys.Approval.Expires.At().Format("2 January 2006") + "; `quilzo ai propose " + name + "` asks again"
+	case decisionWhy(sys, now) != "":
+		v.Why = decisionWhy(sys, now)
 	default:
 		classes := make([]string, len(sys.Classes))
 		for i, c := range sys.Classes {
@@ -111,6 +107,22 @@ func goLiveFor(root, name string, m agent.Manifest, now time.Time) goLiveVerdict
 		}
 	}
 	return v
+}
+
+// decisionWhy is why an AI system's decision does not let it go live now,
+// whatever it reaches, or "" when it does: the one test the go-live gate
+// and the decision point gateways ask (aiaccess.go) both make, so the two
+// cannot disagree about whether a system is live.
+func decisionWhy(sys register.AISystem, now time.Time) string {
+	switch {
+	case sys.Status != "live":
+		return "its go-live decision is " + string(sys.Status)
+	case sys.Expires != 0 && now.Unix() >= int64(sys.Expires):
+		return "its approval to go live ended on " + sys.Expires.At().Format("2 January 2006") + "; `quilzo ai propose " + sys.Name + "` asks again"
+	case sys.Approval.Lapsed(register.TimeOf(now)):
+		return "its approval to go live lapsed on " + sys.Approval.Expires.At().Format("2 January 2006") + "; `quilzo ai propose " + sys.Name + "` asks again"
+	}
+	return ""
 }
 
 // goLiveGate is the gate itself: nil for an agent that may run, a refusal

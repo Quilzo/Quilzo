@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/aigov"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/authzen"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -41,7 +42,10 @@ func init() {
 			"  quilzo ai show NAME                      one AI system: its answers, category, duties, reach and decision\n" +
 			"  quilzo ai propose NAME [--use USE]... [--class CLASS]... [--days N]  ask for an agent here to go live,\n" +
 			"                                           for what it may reach now; a person approves it\n" +
-			"  quilzo ai propose NAME --title T --role ROLE [--use USE]...  the same for a system that runs elsewhere\n" +
+			"  quilzo ai propose NAME --title T --role ROLE [--use USE]...  the same for a system that runs elsewhere;\n" +
+			"                                           with --client ID [--tool T]... [--model M]... [--server URL]...,\n" +
+			"                                           what its gateway knows it by and what it may reach there\n" +
+			"  quilzo ai check --agent ID --tool T|--model M|--server URL  the answer a gateway asking over AuthZEN gets\n" +
 			"  quilzo ai suspend NAME --why TEXT        stop it now; going live again is a new decision\n" +
 			"  quilzo ai retire NAME --why TEXT         it is no longer used\n",
 		run: cmdAI,
@@ -51,6 +55,7 @@ func init() {
 			"ai questions": {action: auth.ActView},
 			"ai assess":    {action: auth.ActView},
 			"ai show":      {action: auth.ActView},
+			"ai check":     {action: auth.ActView},
 			"ai propose": {action: auth.ActEditDraft, hint: "asking for an AI system to go live is for somebody who may draft in " +
 				"the register; a person who may approve decides it"},
 			"ai suspend": {action: auth.ActEditDraft, hint: "suspending an AI system is for somebody who may draft in the register"},
@@ -112,6 +117,10 @@ func cmdAI(root string, args []string) error {
 		fs.IntVar(&p.days, "days", 365, "how many days the decision holds before it is made again, at most 366")
 		fs.Var(&p.uses, "use", "an answer, as `quilzo ai questions` lists them; once for each")
 		fs.Var(&p.classes, "class", "a class of data it handles: "+strings.Join(register.Class("").Values(), ", ")+"; once for each")
+		fs.Var(&p.clients, "client", "for a system that runs elsewhere: the OAuth client_id its gateway knows it by; once for each")
+		fs.Var(&p.tools, "tool", "for a system that runs elsewhere: a tool it may call through its gateway; once for each")
+		fs.Var(&p.models, "model", "for a system that runs elsewhere: a model it may use through its gateway; once for each")
+		fs.Var(&p.servers, "server", "for a system that runs elsewhere: an MCP server it may reach (its resource address); once for each")
 		var pos []string
 		if err := parseFlags(fs, args[1:], &pos, 1); err != nil {
 			return err
@@ -121,6 +130,33 @@ func cmdAI(root string, args []string) error {
 		}
 		p.name = pos[0]
 		return aiPropose(root, p)
+	case "check":
+		fs := flag.NewFlagSet("ai check", flag.ContinueOnError)
+		agentID := fs.String("agent", "", "the agent, as its gateway names it: its OAuth client_id")
+		tool := fs.String("tool", "", "a tool it would call")
+		model := fs.String("model", "", "a model it would use")
+		server := fs.String("server", "", "an MCP server it would reach")
+		subject := fs.String("subject", "", "the person it acts for, as the gateway would name them")
+		var pos []string
+		if err := parseFlags(fs, args[1:], &pos, 0); err != nil {
+			return err
+		}
+		q := authzen.Request{Subject: authzen.Entity{Type: "identity", ID: *subject},
+			Context: map[string]any{"agent": *agentID}}
+		n := 0
+		for _, r := range []struct{ kind, id, action string }{{"tool", *tool, "tools/call"}, {"model", *model, "inference"},
+			{"mcp_server", *server, "tools/list"}} {
+			if r.id != "" {
+				q.Resource, q.Action, n = authzen.Entity{Type: r.kind, ID: r.id}, authzen.Action{Name: r.action}, n+1
+			}
+		}
+		if *agentID == "" || n != 1 {
+			return errMisused{fmt.Errorf("usage: quilzo ai check --agent ID --tool T|--model M|--server URL [--subject WHO]")}
+		}
+		if q.Subject.ID == "" {
+			q.Subject.ID = "-"
+		}
+		return aiCheck(root, q)
 	case "suspend", "retire":
 		fs := flag.NewFlagSet("ai "+args[0], flag.ContinueOnError)
 		why := fs.String("why", "", "why, in a sentence, for the record")
@@ -137,7 +173,7 @@ func cmdAI(root string, args []string) error {
 		}
 		return aiStop(root, pos[0], status, *why)
 	default:
-		return errMisused{fmt.Errorf("unknown ai command %q; try list, questions, assess, show, propose, suspend or retire", args[0])}
+		return errMisused{fmt.Errorf("unknown ai command %q; try list, questions, assess, show, propose, check, suspend or retire", args[0])}
 	}
 }
 
@@ -153,6 +189,12 @@ type aiView struct {
 	Gate string `json:"gate,omitempty"`
 	// Undecided is an agent declared here with no record at all.
 	Undecided bool `json:"undecided,omitempty"`
+	// Observed is how far its decision is seen enforced now (enforced,
+	// recorded or none), and ObservedBy what that is seen from: the gate
+	// for an agent here, a gateway's questions for a system elsewhere
+	// (observedEnforcement).
+	Observed   string `json:"observed,omitempty"`
+	ObservedBy string `json:"observed_by,omitempty"`
 }
 
 // aiSystems is every AI system in the register, by name, and the agents
@@ -189,17 +231,24 @@ func aiSystems(root string) ([]aiView, error) {
 		return nil, err
 	}
 	now := time.Now()
+	gateways, err := loadAsked(root)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		if m, ok := set.Agents[out[i].System.Name]; ok && out[i].System.Here {
 			out[i].Gate = goLiveFor(root, out[i].System.Name, m, now).Why
 		}
+		out[i].Observed, out[i].ObservedBy = observedEnforcement(root, out[i].System, gateways, now)
 	}
 	for name, m := range set.Agents {
 		if seen[name] {
 			continue
 		}
-		out = append(out, aiView{System: register.AISystem{Name: name, Title: name, Here: true},
-			Gate: goLiveFor(root, name, m, now).Why, Undecided: true})
+		v := aiView{System: register.AISystem{Name: name, Title: name, Here: true},
+			Gate: goLiveFor(root, name, m, now).Why, Undecided: true}
+		v.Observed, v.ObservedBy = observedEnforcement(root, v.System, gateways, now)
+		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].System.Name < out[j].System.Name })
 	return out, nil
@@ -227,7 +276,8 @@ func aiSystemRows(root string, now time.Time) ([]admin.AISystemRow, error) {
 	}
 	rows := make([]admin.AISystemRow, 0, len(views))
 	for _, v := range views {
-		row := admin.AISystemRow{Name: v.System.Name, Title: v.System.Title, Here: v.System.Here, Gate: v.Gate}
+		row := admin.AISystemRow{Name: v.System.Name, Title: v.System.Title, Here: v.System.Here, Gate: v.Gate,
+			Observed: v.Observed, ObservedBy: v.ObservedBy}
 		if !v.Undecided {
 			row.Risk, row.Status = string(v.System.Risk), string(v.System.Status)
 			if v.System.Status == "live" && v.System.Expires != 0 {
@@ -376,8 +426,8 @@ func aiShow(root, name string) error {
 		if v.Undecided {
 			fmt.Printf("  an agent declared here that nobody has assessed or decided may go live\n")
 		} else {
-			fmt.Printf("  %s; %s; enforcement %s\n", v.System.Status, map[bool]string{true: "an agent here", false: "runs elsewhere"}[v.System.Here],
-				v.System.Enforcement)
+			fmt.Printf("  %s; %s; enforcement %s (%s)\n", v.System.Status, map[bool]string{true: "an agent here", false: "runs elsewhere"}[v.System.Here],
+				v.Observed, printable(v.ObservedBy))
 			if len(v.System.Uses) > 0 {
 				fmt.Printf("  answers: %s\n", strings.Join(usesWords(v.System.Uses), ", "))
 			}
@@ -407,6 +457,9 @@ type aiProposal struct {
 	name, title, role, owner, purpose string
 	days                              int
 	uses, classes                     stringList
+	// For a system that runs elsewhere: what its gateway knows it by, and
+	// what it may reach there (aiaccess.go).
+	clients, tools, models, servers stringList
 }
 
 // inferredUses is what an agent's declaration already answers: an agent
@@ -453,6 +506,10 @@ func aiPropose(root string, p aiProposal) error {
 		return err
 	}
 	m, here := set.Agents[p.name]
+	if here && len(p.clients)+len(p.tools)+len(p.models)+len(p.servers) > 0 {
+		return errMisused{fmt.Errorf("%s is an agent this instance runs, and reaches what its declaration says; --client, --tool, "+
+			"--model and --server describe a system that runs elsewhere", p.name)}
+	}
 	sys := register.AISystem{Name: p.name, Title: p.title, Here: here, Classes: classes, Status: "live",
 		Expires: register.TimeOf(time.Now().Add(time.Duration(p.days) * 24 * time.Hour))}
 	sys.Enforcement = "recorded"
@@ -492,6 +549,21 @@ func aiPropose(root string, p aiProposal) error {
 				"(%s)", p.name, strings.Join(aigov.Roles(), ", "))}
 		}
 		sys.Role = register.AIRole(p.role)
+		if sys.Reach, err = elsewhereReach(p.clients, p.tools, p.models, p.servers); err != nil {
+			return errMisused{err}
+		}
+		if len(p.clients) > 0 {
+			views, err := aiSystems(root)
+			if err != nil {
+				return err
+			}
+			for _, c := range p.clients {
+				if other := clientHeld(views, p.name, c); other != "" {
+					return errMisused{fmt.Errorf("the client %s is already the AI system %s's: one agent is one system, or a "+
+						"gateway's answer would depend on which record it read; retire %s first", c, other, other)}
+				}
+			}
+		}
 	}
 	uses = aigov.Sorted(uses)
 	for _, u := range uses {
@@ -643,5 +715,39 @@ func registerAIOps(srv *mcp.Server, root string, caller *Caller) {
 			return nil, &mcp.ArgumentError{Reason: err.Error()}
 		}
 		return map[string]any{"assessment": got, "disclaimer": aigov.Disclaimer}, nil
+	})
+	srv.Register(mcp.Operation{
+		Name: "ai_check", NeedsRole: "reader", Area: register.Area,
+		Summary: "whether an AI system that runs elsewhere may call a tool or use a model, as its gateway would be told",
+		Detail: "The answer the AuthZEN decision point (/access/v1/evaluation) gives a gateway in front of the agent: true " +
+			"only while its go-live decision is live, and only for a tool, model or MCP server it was approved for, with " +
+			"the reason when false. The agent is named as its gateway names it, by its OAuth client_id. Recorded in the " +
+			"audit log like a gateway's question; changes nothing else.",
+		Args: map[string]string{
+			"agent":  "the agent's OAuth client_id, as its gateway knows it",
+			"tool":   "a tool it would call",
+			"model":  "a model it would use",
+			"server": "an MCP server it would reach, by its resource address",
+		},
+		Required: []string{"agent"},
+		Keywords: []string{"authzen", "gateway", "allowed", "may call", "tool", "agent", "go live", "enforce", "policy decision"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		agentID, _ := a["agent"].(string)
+		q := authzen.Request{Subject: authzen.Entity{Type: "identity", ID: caller.Name}, Context: map[string]any{"agent": agentID}}
+		n := 0
+		for _, r := range []struct{ arg, kind, action string }{{"tool", "tool", "tools/call"}, {"model", "model", "inference"},
+			{"server", "mcp_server", "tools/list"}} {
+			if id, _ := a[r.arg].(string); id != "" {
+				q.Resource, q.Action, n = authzen.Entity{Type: r.kind, ID: id}, authzen.Action{Name: r.action}, n+1
+			}
+		}
+		if agentID == "" || n != 1 {
+			return nil, &mcp.ArgumentError{Reason: "name the agent, and one of tool, model or server"}
+		}
+		decide, err := aiAccessDecider(root, caller, "")
+		if err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		return decide(q), nil
 	})
 }
