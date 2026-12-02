@@ -439,8 +439,10 @@ func TestADecisionAboutNoStateIsRefused(t *testing.T) {
 		"no state":   {"name": "ticket"},
 		"null state": {"name": "ticket", "state": nil},
 	} {
+		// Invalid params, as every operation answers an argument left
+		// out, and before any model is asked.
 		_, e := callTool(t, srv, "quilzo_read", "decide", args)
-		if e == nil || e.Code != mcp.CodeRefused || !strings.Contains(e.Message, "state") || !strings.Contains(e.Message, "name") {
+		if e == nil || e.Code != mcp.CodeInvalidParams || !strings.Contains(e.Message, "state") {
 			t.Errorf("%s: %+v", name, e)
 		}
 	}

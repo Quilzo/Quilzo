@@ -373,6 +373,7 @@
    "*",
    "chatbots",
    "forms",
+   "mcp",
    "scim",
    "signals"
   ],
