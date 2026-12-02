@@ -196,6 +196,11 @@ func (r *Register) prepare(ref string, by Actor, why string, recs []Record) ([]i
 		if err := r.approved(ref, spec, rec, id); err != nil {
 			return nil, err
 		}
+		if hold := holders[spec.Kind]; hold != nil && ref == Ref {
+			if err := hold(r, rec, id); err != nil {
+				return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, strings.ToLower(string(spec.Kind)), err)
+			}
+		}
 		fields, err := canonicalFields(rec)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, strings.ToLower(string(spec.Kind)), err)

@@ -178,6 +178,18 @@ func Canonical(rec Record) (json.RawMessage, error) { return canonicalFields(rec
 // the check that surface did not make.
 var approvalCheck func(*Register) func(rec Record, id ID, a *Approval) error
 
+// holders are the checks of a kind's records against what its module
+// keeps beside the register, such as the authentication evidence a review
+// names, which Put asks before it writes one on the register's ref. The
+// module that owns the kind sets its check once, at start (HoldWith).
+var holders = map[Kind]func(r *Register, rec Record, id ID) error{}
+
+// HoldWith sets how every register checks a kind's records against what
+// its module keeps beside the register, before Put writes one: a record
+// whose evidence does not hold is refused, not written and then ignored.
+// It is called from the owning module's init and nowhere else.
+func HoldWith(k Kind, check func(r *Register, rec Record, id ID) error) { holders[k] = check }
+
 // CheckApprovalsWith sets how every register opened from now on checks the
 // authentication evidence of the approvals written to it. It is called from
 // the approvals module's init and nowhere else; a program without that

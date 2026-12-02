@@ -38,6 +38,24 @@ func init() {
 			return Verify(r, rec, id, a)
 		}
 	})
+	// A review is written only on evidence that holds: one put together by
+	// hand, naming the approver's own evidence or none, was written and
+	// then not counted, and stood in the register as a review nobody made.
+	register.HoldWith(register.KindReview, func(r *register.Register, rec register.Record, _ register.ID) error {
+		rv, ok := rec.(register.Review)
+		if !ok {
+			return fmt.Errorf("it is not a review")
+		}
+		e, err := r.Get(rv.About)
+		if err != nil {
+			return fmt.Errorf("the decision it reviews is not in the register: %w", err)
+		}
+		a := register.ApprovalOf(e.Record)
+		if a == nil || a.Surface != rv.Surface {
+			return fmt.Errorf("it reviews an approval the decision does not carry")
+		}
+		return reviewHolds(r.Store.Root(), rv, a)
+	})
 	// What an approver is shown is this module's surface, for every
 	// register in the program: the hash the register holds a record to at
 	// Put is the hash the screen showed and the passkey signed.

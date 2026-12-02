@@ -739,14 +739,17 @@ func TestAReviewCountsOnlyWithItsEvidence(t *testing.T) {
 		t.Helper()
 		rv := register.Review{About: id, Surface: ap.Surface, Reviewer: reviewer, At: register.TimeOf(b.clock),
 			Outcome: "upheld", Assertion: assertion}
+		// Refused where it is written: it was written, and only not
+		// counted, so it stood in the register as a review nobody made.
 		if _, err := b.reg.Put(register.Actor{Name: "solo", Subject: b.subject("solo"), Kind: audit.KindHuman, May: allow},
-			"a test's write", rv); err != nil {
-			t.Fatal(err)
+			"a test's write", rv); !errors.Is(err, register.ErrInvalid) {
+			t.Fatalf("a review put together by hand was written: %v", err)
 		}
 	}
 	// The approver's own evidence, of their approval, named as a review by
-	// somebody else.
+	// somebody else; and no evidence at all.
 	forge(b.subject("stranger"), ap.Signers[0].Assertion)
+	forge(b.subject("stranger"), register.Digest("sha256:"+strings.Repeat("0", 64)))
 	overdue, _, err := b.m.Problems()
 	if err != nil || len(overdue) != 1 {
 		t.Fatalf("a review put together by hand cleared the decision made alone: %+v %v", overdue, err)
