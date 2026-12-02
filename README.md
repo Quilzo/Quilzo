@@ -95,9 +95,8 @@ export QUILZO_MODEL=llama3.1
 ./quilzo agent receipt RUN -o r.json # and proved, against a signed head of the log
 ```
 
-No release is published yet; everything below is on `main`.
-[Install](#install) says how to build the container image, and what each
-release will carry.
+Or take [the latest release](https://github.com/Quilzo/Quilzo/releases/latest):
+[Install](#install) says how to download it and check it.
 
 ## The security install
 
@@ -429,46 +428,42 @@ not yet a product of their own.
 | **Find anything** | A command palette over every screen, page, setting and type. | Ctrl K in the admin; `quilzo find WORDS` |
 | **Exit codes** | 3 when a gate refused, distinct from 1 when the command failed. | `--json` on every command |
 
-## Where it fits, and where it does not
-
-Libraries such as LangChain and LangGraph give you parts to assemble. Hyperscaler
-agent platforms govern agents on their own cloud. Quilzo is a self-hosted running
-system: the limits are enforced outside the model, in the program, the same way
-from the browser, the command line, MCP and A2A, whichever model or sandbox the
-agent uses.
-
-Choose something else if:
-
-- **You want a drag-and-drop canvas.** Agents are declared in a form or as text,
-  with a map drawn from the declaration.
-- **You want a Python or TypeScript SDK.** Quilzo is a binary you talk to over
-  HTTP, MCP, A2A or the command line.
-- **You need hundreds of ready-made integrations today.** Tools are reached
-  through MCP servers you approve and pin. There is no marketplace.
-- **You need commercial support or a 1.0.** There is one maintainer and no 1.0
-  yet. [GOVERNANCE.md](GOVERNANCE.md) says what it takes to change that.
-
 ## Install
 
-No release is published yet. Build from source, as in the quickstart above:
-`go.mod` has no `require` block, so there is nothing to download but the Go
-toolchain.
-
-**A container**, built from this repository on
-`gcr.io/distroless/static-debian12:nonroot`: the binary, CA certificates and a
-passwd entry. No shell and no package manager.
+**A release binary.** Each release publishes one static binary for Linux,
+macOS and Windows on amd64 and arm64, with a CycloneDX bill of materials, a
+cryptographic inventory, checksums and build-provenance attestations. Take the
+latest release and check it before you run it:
 
 ```bash
-docker build -t quilzo .
-docker run --rm -v quilzo:/srv quilzo --root /srv/store init
-docker run --rm -v quilzo:/srv quilzo --root /srv/store demo
-docker run -p 8081:8081 -v quilzo:/srv quilzo --root /srv/store site --addr 0.0.0.0:8081
+gh release download --repo Quilzo/Quilzo -p quilzo-linux-amd64 -p SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify quilzo-linux-amd64 --repo Quilzo/Quilzo
 ```
 
-Each release will publish signed binaries for Linux, macOS and Windows on amd64
-and arm64, and a container image. [INSTALL](INSTALL) says how to check them, and
-covers running Quilzo for real: the admin on loopback, the site on the
-interface that faces the internet, and what each process may touch.
+**A container**, `ghcr.io/quilzo/quilzo`, tagged with each release's version
+without its `v`, on `gcr.io/distroless/static-debian12:nonroot`: the binary, CA
+certificates and a passwd entry. No shell and no package manager. Check the
+image of the latest release, then run it:
+
+```bash
+v=$(gh release view --repo Quilzo/Quilzo --json tagName -q .tagName)
+img=ghcr.io/quilzo/quilzo:${v#v}
+gh attestation verify "oci://$img" --repo Quilzo/Quilzo
+docker run --rm -v quilzo:/srv "$img" --root /srv/store init
+docker run --rm -v quilzo:/srv "$img" --root /srv/store demo
+docker run -p 8081:8081 -v quilzo:/srv "$img" --root /srv/store site --addr 0.0.0.0:8081
+```
+
+For a deployment, run it by the digest you checked rather than by a tag:
+[INSTALL](INSTALL) says how.
+
+**From source**, as in the quickstart above: `go.mod` has no `require` block,
+so there is nothing to download but the Go toolchain, and `docker build -t
+quilzo .` builds the same image from a checkout.
+
+[INSTALL](INSTALL) covers running Quilzo for real: the admin on loopback, the site on the interface that faces
+the internet, and what each process may touch.
 
 ## Documentation
 

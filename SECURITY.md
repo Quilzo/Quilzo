@@ -256,7 +256,8 @@ it.
 
 ## Supported versions
 
-No release is published yet. Report against `main`, where fixes land.
+The latest release and `main`. Fixes land on `main` and go out in the
+next release; report against whichever you run, and say which.
 
 ## Our own claims, tested
 

@@ -42,9 +42,9 @@ docker compose up -d
 What each one is for:
 
 - `docker build` makes the image every Quilzo container runs, from this
-  checkout, under the name `.env` gives it (`quilzo:local`). No release is
-  published yet, so there is no image to pull, and `compose.yaml` names no
-  default: it refuses to start until `.env` names one. Built from `main` it
+  checkout, under the name `.env` gives it (`quilzo:local`). `compose.yaml`
+  names no default: it refuses to start until `.env` names one, the latest
+  release's or one built here. Built from `main` it
   says it is `dev` (`quilzo version`), which is what it is. For a release's
   image this step is left out (below).
 - `init` makes the store, on the `store` volume. Every Quilzo container
@@ -88,7 +88,7 @@ What each one is for:
 - `up -d` starts everything, and `restart: unless-stopped` brings it back
   after a reboot.
 
-Once there is a release, run its image by the digest you checked, as
+To run a release, run its image by the digest you checked, as
 [INSTALL](../INSTALL) says, so the stack runs that image and no other: in
 `.env`, `QUILZO_IMAGE=ghcr.io/quilzo/quilzo` and
 `QUILZO_VERSION=1.2.3@sha256:...`, and leave out the `docker build` step
@@ -216,8 +216,8 @@ make build
 sudo install -m 0755 bin/quilzo /usr/local/bin/quilzo
 ```
 
-Once there is a release, its binary for this machine does as well: it is
-static, so there is nothing to install alongside it.
+A release's binary for this machine does as well: it is static, so there is
+nothing to install alongside it.
 
 ### 3. The store
 
