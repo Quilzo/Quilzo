@@ -356,10 +356,16 @@ type file struct {
 // and say so before anything is approved on one person's word.
 const Settle = 24 * time.Hour
 
-// Removal is an administrator who stopped being one, and when.
+// Removal is an administrator who stopped being one, or somebody who
+// stopped being able to approve a kind of decision while one other still
+// could, and when.
 type Removal struct {
 	Principal string    `json:"principal"`
 	At        time.Time `json:"at"`
+	// What is what they stopped being able to do, as NoteDeciders names
+	// it, such as accept-risk on the security record; empty for
+	// administering the store.
+	What string `json:"what,omitempty"`
 }
 
 // Until is when approving alone is allowed again.
@@ -370,6 +376,11 @@ func (r Removal) Until() time.Time { return r.At.Add(Settle) }
 // copy it, and the person removed is in the record under an identity key.
 func (r Removal) Refusal() string {
 	const when = "15:04 MST on 2 Jan 2006"
+	if r.What != "" {
+		return fmt.Sprintf("approving alone is refused until %s: somebody who could %s stopped being able to at %s, "+
+			"and for a day after that the one person left who can does not approve alone. Somebody else who may "+
+			"approves it, or you do once the day is over", r.Until().UTC().Format(when), r.What, r.At.UTC().Format(when))
+	}
 	return fmt.Sprintf("approving alone is refused until %s: an administrator stopped being one at %s, "+
 		"and for a day after that the administrator left does not approve alone. Another administrator "+
 		"approves it, or you do once the day is over", r.Until().UTC().Format(when), r.At.UTC().Format(when))
@@ -379,8 +390,12 @@ func (r Removal) Refusal() string {
 // removed (an identity key, so the log pseudonymises them), when, and
 // until when approving alone is refused.
 func (r Removal) Detail() map[string]string {
-	return map[string]string{"subject": r.Principal, "removed_at": r.At.UTC().Format(time.RFC3339),
+	d := map[string]string{"subject": r.Principal, "removed_at": r.At.UTC().Format(time.RFC3339),
 		"until": r.Until().UTC().Format(time.RFC3339)}
+	if r.What != "" {
+		d["removed_from"] = r.What
+	}
+	return d
 }
 
 // Administrators are who pol lets administer the whole site now, by name
@@ -629,7 +644,9 @@ func (s Store) NoteAdministrators(before, after map[string]bool, now time.Time) 
 	}
 	return atomicfile.Update(s.Path, func(f *file) error {
 		if again {
-			if f.Removed == nil {
+			// Two administrators again ends an administrator's removal, and
+			// not the day a narrower set of deciders is waiting out.
+			if f.Removed == nil || f.Removed.What != "" {
 				return atomicfile.ErrUnchanged
 			}
 			f.Removed = nil
@@ -638,6 +655,57 @@ func (s Store) NoteAdministrators(before, after map[string]bool, now time.Time) 
 		f.Removed = &Removal{Principal: gone[0], At: now.UTC()}
 		return nil
 	})
+}
+
+// NoteDeciders records a change to who may approve each kind of decision,
+// from before to after, keyed by what they may do (approval.Deciders):
+// somebody who stopped being able to, where two or more could and fewer
+// than two now can, starts a day in which the one left does not approve
+// alone, as an administrator leaving does. Only an administrator leaving
+// started it, so removing the other person who could accept risk let the
+// one left accept every risk alone at once.
+//
+// Called by whatever writes the access policy, as NoteAdministrators is,
+// and before it: an administrator removed is the wider removal, and the
+// one recorded when both are.
+func (s Store) NoteDeciders(before, after map[string]map[string]bool, now time.Time) error {
+	whats := make([]string, 0, len(before))
+	for what := range before {
+		whats = append(whats, what)
+	}
+	sort.Strings(whats)
+	for _, what := range whats {
+		had, has := before[what], after[what]
+		if len(had) < 2 && len(has) >= 2 {
+			// Two who can again ends the day this set was waiting out.
+			if err := atomicfile.Update(s.Path, func(f *file) error {
+				if f.Removed == nil || f.Removed.What != what {
+					return atomicfile.ErrUnchanged
+				}
+				f.Removed = nil
+				return nil
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		if len(had) < 2 || len(has) >= 2 {
+			continue
+		}
+		var gone []string
+		for p := range had {
+			if !has[p] {
+				gone = append(gone, p)
+			}
+		}
+		if len(gone) == 0 {
+			continue
+		}
+		sort.Strings(gone)
+		rm := &Removal{Principal: gone[0], At: now.UTC(), What: what}
+		return atomicfile.Update(s.Path, func(f *file) error { f.Removed = rm; return nil })
+	}
+	return nil
 }
 
 // Settling is the removal the administrator left is still waiting out at

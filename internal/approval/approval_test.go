@@ -814,3 +814,24 @@ func TestASignatureLapsesWhenTheWaitIsShortened(t *testing.T) {
 		t.Fatalf("two signatures within the wait did not approve it: %+v %v", out, err)
 	}
 }
+
+// Who may decide each rule is who the access policy lets hold its atom on
+// its kind's resource, never an agent, as an approval counts them.
+func TestDecidersAreWhoMayApproveEachRule(t *testing.T) {
+	pol := &auth.Policy{}
+	for _, b := range []auth.Binding{holds("ana", auth.ActAcceptRisk), holds("bo", auth.ActAcceptRisk),
+		holds("agent/clerk", auth.ActAcceptRisk), holds("cy", auth.ActApproveException)} {
+		if err := pol.Grant(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := Deciders(pol, Default())
+	spec, _ := register.SpecOf(string(register.KindRisk))
+	risk := d[string(auth.ActAcceptRisk)+" on "+spec.Resource()]
+	if len(risk) != 2 || !risk["ana"] || !risk["bo"] {
+		t.Errorf("who may accept a risk: %v", risk)
+	}
+	if len(d) == 0 {
+		t.Fatal("no rule's deciders")
+	}
+}

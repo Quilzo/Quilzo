@@ -293,6 +293,11 @@ func (m *Approvals) isAgent(name string) bool {
 	if m.IsAgent != nil {
 		return m.IsAgent(name)
 	}
+	return agentNamed(name)
+}
+
+// agentNamed reports whether a principal goes by a name agents are given.
+func agentNamed(name string) bool {
 	key := auth.PersonKey(name)
 	for _, p := range agentPrefixes {
 		if strings.HasPrefix(key, p) {
@@ -300,6 +305,39 @@ func (m *Approvals) isAgent(name string) bool {
 		}
 	}
 	return false
+}
+
+// Deciders is, for each rule of the separation policy, the people the
+// access policy makes eligible to approve it, keyed by what they may do
+// ("accept-risk on /@compliance/…"): its atom on its kind's resource, as an
+// approval asks it, agents never counted. A writer of the access policy
+// hands what it was and what it is to dual.Store.NoteDeciders, so a change
+// that leaves one person able to decide what two could starts the day in
+// which they do not approve alone.
+func Deciders(access *auth.Policy, sep *Policy) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	if access == nil || sep == nil {
+		return out
+	}
+	names := access.Principals()
+	for _, r := range sep.Rules {
+		spec, ok := register.SpecOf(string(r.Kind))
+		if !ok {
+			continue
+		}
+		what := string(r.Atom) + " on " + spec.Resource()
+		if out[what] != nil {
+			continue
+		}
+		set := map[string]bool{}
+		for _, who := range names {
+			if !agentNamed(who) && access.Evaluate(who, r.Atom, spec.Resource()).Allowed {
+				set[auth.PersonKey(who)] = true
+			}
+		}
+		out[what] = set
+	}
+	return out
 }
 
 // Waiting is every proposal a rule of the separation policy decides, oldest

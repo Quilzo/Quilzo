@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -48,6 +49,8 @@ func updatePolicyKeeping(root string, change func(*auth.Policy) error, keep bool
 	err := atomicfile.Update(policyPath(root), func(p *auth.Policy) error {
 		out = p
 		before := dual.Administrators(p)
+		sep := separationOf(root)
+		deciders := approval.Deciders(p, sep)
 		// Nobody left able to administer a store somebody did is refused
 		// here, for every surface at once (dual.ErrLastAdministrator).
 		was := keep && dual.Administered(p)
@@ -57,12 +60,27 @@ func updatePolicyKeeping(root string, change func(*auth.Policy) error, keep bool
 		if err := dual.KeepsAnAdministrator(was, p); err != nil {
 			return err
 		}
-		return dualStore(root).NoteAdministrators(before, dual.Administrators(p), time.Now())
+		now := time.Now()
+		if err := dualStore(root).NoteDeciders(deciders, approval.Deciders(p, sep), now); err != nil {
+			return err
+		}
+		return dualStore(root).NoteAdministrators(before, dual.Administrators(p), now)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// separationOf is the separation policy whose deciders a change to the
+// access policy is noted against: the one declared, or the default, which
+// also stands for one that cannot be read, so a change is never let past
+// for want of it.
+func separationOf(root string) *approval.Policy {
+	if p, _, err := approval.LoadPolicy(root); err == nil && p != nil {
+		return p
+	}
+	return approval.Default()
 }
 
 // saveTokens writes a token store merged with the one stored now, so a

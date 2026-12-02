@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/enrol"
@@ -729,6 +730,8 @@ func (s *Server) changePolicy(change func(*auth.Policy) error) error {
 		// administer the store is refused before anybody is shut out
 		// (dual.ErrLastAdministrator), as UpdatePolicy refuses it on disk.
 		before := dual.Administrators(s.Policy)
+		sep := s.separation()
+		deciders := approval.Deciders(s.Policy, sep)
 		was := dual.Administered(s.Policy)
 		trial := &auth.Policy{Bindings: s.Policy.Snapshot()}
 		if err := change(trial); err != nil {
@@ -738,6 +741,11 @@ func (s *Server) changePolicy(change func(*auth.Policy) error) error {
 			return err
 		}
 		s.Policy.Replace(trial.Bindings)
+		if s.Dual != nil && s.Dual.Store != nil {
+			if err := s.Dual.Store.NoteDeciders(deciders, approval.Deciders(s.Policy, sep), time.Now()); err != nil {
+				return err
+			}
+		}
 		return s.noteAdministrators(before)
 	}
 	pol, err := s.UpdatePolicy(change)

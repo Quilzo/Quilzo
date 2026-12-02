@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"errors"
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/register"
 	"time"
 )
@@ -231,5 +233,49 @@ func TestASeparationPolicyWaitsForASecondAdministrator(t *testing.T) {
 	}
 	if approvedBy == "" || proposedBy == "" || approvedBy == proposedBy {
 		t.Errorf("the declaration is recorded as approved by %q, asked by %q", approvedBy, proposedBy)
+	}
+}
+
+// Taking away from the second of two people the power to accept a risk,
+// through the policy writer every surface uses, starts the day in which
+// the one left does not accept a risk alone.
+func TestRevokingTheSecondDeciderStartsTheDay(t *testing.T) {
+	// A store whose only deciders are the two of them: an administrator
+	// of the whole store may accept a risk too, and is counted.
+	if w == nil {
+		w = out.New(false)
+		t.Cleanup(func() { w = nil })
+	}
+	root := t.TempDir()
+	if err := cmdInit(root); err != nil {
+		t.Fatal(err)
+	}
+	accept := func(who string) auth.Binding {
+		return auth.Binding{Principal: who, Permission: auth.ActAcceptRisk, Resource: register.Area}
+	}
+	if _, err := updatePolicy(root, func(p *auth.Policy) error {
+		for _, who := range []string{"ana", "bo"} {
+			if err := p.Grant(accept(who)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rm, _ := dualStore(root).Settling(time.Now()); rm != nil {
+		t.Fatalf("granting started the day: %+v", rm)
+	}
+	if _, err := updatePolicy(root, func(p *auth.Policy) error {
+		if p.RevokeNamed("bo", string(auth.ActAcceptRisk), register.Area) != 1 {
+			return errors.New("nothing was revoked")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rm, err := dualStore(root).Settling(time.Now())
+	if err != nil || rm == nil || !strings.Contains(rm.What, string(auth.ActAcceptRisk)) {
+		t.Fatalf("the second decider removed: %+v %v", rm, err)
 	}
 }
