@@ -1,0 +1,62 @@
+# OpenSSF Scorecard: the supply-chain checks somebody outside can read.
+#
+# Everything this project says about its own supply chain (actions pinned by
+# commit, a token that reads unless a job says otherwise, branch protection, a
+# release that is signed and attested, no dependencies) was true and could
+# only be checked by reading the workflows. Scorecard checks the same things
+# the same way for every project it scores, and publishes the result where a
+# reviewer, a foundation or a user can look it up without trusting this
+# repository's own account of itself. A claim an outsider can check is worth
+# more than one they have to take on trust, which is the argument Quilzo
+# makes about agents.
+#
+# It runs on main and weekly, not on pull requests: publishing a score needs
+# the default branch, and a weekly run notices a setting that changed outside
+# any commit (branch protection, for one).
+#
+# Actions are pinned to commits, as release.yml explains; Dependabot keeps
+# them current.
+name: Scorecard
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "15 14 * * 0"
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
+    permissions:
+      # The results go to code scanning, beside CodeQL's.
+      security-events: write
+      # And are signed by this workflow's identity when published, so the
+      # published score is bound to this repository's run of it.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          fail_on_publish_error: true
+
+      - name: Upload to code scanning
+        if: ${{ always() }}
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: results.sarif
