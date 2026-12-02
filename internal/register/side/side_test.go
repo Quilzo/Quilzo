@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -478,5 +479,41 @@ func TestAnOlderPseudonymIsAdoptedUnchanged(t *testing.T) {
 	}
 	if p, _ := s.Who(older); p.Name != "Dana@example.com" {
 		t.Errorf("dana's pseudonym names %q now", p.Name)
+	}
+}
+
+// An error reading or writing a kept file says what failed without the
+// file's path, which is where the store is kept and how it is laid out,
+// and is still the error it was to errors.Is. One reached the API as
+// "open /srv/quilzo/…/raw/ab/cd…: permission denied".
+func TestAKeptFilesErrorNamesNoPath(t *testing.T) {
+	dir := t.TempDir()
+	_, err := os.ReadFile(filepath.Join(dir, "entries", "ab", "cdef"))
+	wrapped := fmt.Errorf("the side entry abcdef: %w", err)
+	got := Pathless(wrapped)
+	if strings.Contains(got.Error(), dir) || !strings.Contains(got.Error(), "the side entry abcdef: a kept file could not be read") {
+		t.Errorf("%q", got)
+	}
+	if !errors.Is(got, fs.ErrNotExist) {
+		t.Error("errors.Is no longer reads it")
+	}
+	if Pathless(nil) != nil || Pathless(ErrNotHeld) != ErrNotHeld {
+		t.Error("an error with no path changed")
+	}
+
+	if os.Geteuid() == 0 {
+		t.Skip("root writes where permissions say it may not")
+	}
+	s, _, root := newSide(t)
+	if _, err := s.Put("Note", "text", []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	entries := filepath.Join(root, "side", "entries")
+	if err := os.Chmod(entries, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(entries, 0o700)
+	if _, err := s.Put("Note", "text", []byte("words")); err == nil || strings.Contains(err.Error(), root) {
+		t.Errorf("a write the directory refuses: %v", err)
 	}
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/register"
+	"github.com/quilzo/quilzo/internal/register/side"
 )
 
 // The raw evidence store: each file as it was received, under its SHA-256,
@@ -120,14 +121,14 @@ func aad(what, h string) []byte { return []byte("quilzo evidence " + what + " " 
 
 func (r *Raw) locked(fn func() error) error {
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
-		return err
+		return side.Pathless(err)
 	}
 	unlock, err := atomicfile.Lock(filepath.Join(r.dir, ".lock"))
 	if err != nil {
-		return err
+		return side.Pathless(err)
 	}
 	defer unlock()
-	return fn()
+	return side.Pathless(fn())
 }
 
 func (r *Raw) write(path string, payload, ad []byte) error {
@@ -136,15 +137,15 @@ func (r *Raw) write(path string, payload, ad []byte) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return side.Pathless(err)
 	}
-	return atomicfile.Write(path, body, 0o600)
+	return side.Pathless(atomicfile.Write(path, body, 0o600))
 }
 
 func (r *Raw) read(path string, ad []byte) ([]byte, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, side.Pathless(err)
 	}
 	return r.seal.Unseal(body, ad)
 }
@@ -323,7 +324,7 @@ func (r *Raw) list() ([]Sealed, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, side.Pathless(err)
 	}
 	var out []Sealed
 	for _, e := range entries {

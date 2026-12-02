@@ -179,14 +179,14 @@ func clip(s string) string { return plaintext.Clip(s, 80, "…") }
 // two processes adding one entry, or enrolling one person, write one.
 func (s *Store) locked(fn func() error) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return err
+		return Pathless(err)
 	}
 	unlock, err := atomicfile.Lock(filepath.Join(s.dir, ".lock"))
 	if err != nil {
-		return err
+		return Pathless(err)
 	}
 	defer unlock()
-	return fn()
+	return Pathless(fn())
 }
 
 // write puts a sealed file in place, with only its owner able to read it.
@@ -196,18 +196,59 @@ func (s *Store) write(path string, payload, aad []byte) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return Pathless(err)
 	}
-	return atomicfile.Write(path, body, 0o600)
+	return Pathless(atomicfile.Write(path, body, 0o600))
 }
 
 // read is a sealed file's payload.
 func (s *Store) read(path string, aad []byte) ([]byte, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, Pathless(err)
 	}
 	return s.seal.Unseal(body, aad)
+}
+
+// Pathless is a file error without the file's path in it, which errors.Is
+// still reads (fs.ErrNotExist, fs.ErrPermission). Where a store keeps its
+// files is the host's to know: an error that reached a screen or the API
+// as "open /srv/quilzo/…/raw/ab/cd…: permission denied" told every reader
+// of it where the store is and how it is laid out.
+//
+// Only the part the operating system wrote changes: what the store said
+// around it, such as which entry, stays, and errors.Is and errors.As read
+// the error as they read the one it replaces.
+func Pathless(err error) error {
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		return err
+	}
+	plain := fmt.Sprintf("a kept file could not be %s: %v", pathOp(pe.Op), pe.Err)
+	return &pathless{msg: strings.Replace(err.Error(), pe.Error(), plain, 1), err: err}
+}
+
+type pathless struct {
+	msg string
+	err error
+}
+
+func (p *pathless) Error() string { return p.msg }
+func (p *pathless) Unwrap() error { return p.err }
+
+func pathOp(op string) string {
+	switch op {
+	case "open", "read":
+		return "read"
+	case "stat", "lstat":
+		return "looked at"
+	case "remove", "unlinkat":
+		return "removed"
+	case "rename":
+		return "replaced"
+	default:
+		return "used (" + op + ")"
+	}
 }
 
 func entryAAD(hexd string) []byte { return []byte("quilzo/side/entry/" + hexd) }
@@ -473,7 +514,7 @@ func (s *Store) Entries() ([]Entry, error) {
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Digest < out[j].Digest })
-	return out, err
+	return out, Pathless(err)
 }
 
 // About is every entry about the person a pseudonym stands for.
