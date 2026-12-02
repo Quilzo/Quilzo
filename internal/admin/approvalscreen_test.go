@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/oidc"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/saml"
@@ -822,5 +823,32 @@ func TestAnAgentsDraftIsFencedOnTheApprovalPage(t *testing.T) {
 		if f.Severity == a11y.Blocking {
 			t.Errorf("the agent's draft: %s", f)
 		}
+	}
+}
+
+// With a second administrator, a policy declared on the screen waits for
+// them: it is not in force, and the page says it waits.
+func TestASeparationPolicyOnTheScreenWaitsForASecondAdministrator(t *testing.T) {
+	b := newApprovalBench(t)
+	if err := b.srv.Policy.Grant(auth.Binding{Principal: "lee", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	admin, _, err := b.srv.Tokens.IssueSession("test", "editor", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol := approval.Default()
+	pol.Seconds = []approval.Second{{Principal: "head-of-risk", As: "risk"}}
+	good, _ := json.Marshal(pol)
+	w := postFormAuth(t, b.srv, admin, "/register/approvals/policy", url.Values{"policy": {string(good)}})
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "second+administrator") {
+		t.Fatalf("declaring a policy with a second administrator answered %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if _, declared, _ := approval.LoadPolicy(b.srv.Store.Root()); declared {
+		t.Fatal("one administrator's policy is in force")
+	}
+	pend, err := b.srv.Dual.Store.Pending(time.Now())
+	if err != nil || len(pend) != 1 || pend[0].Kind != dual.Separation {
+		t.Fatalf("what waits: %+v %v", pend, err)
 	}
 }

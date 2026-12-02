@@ -12,7 +12,9 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/register"
+	"time"
 )
 
 // proposeRisk raises an accepted risk as dana, on the store at root, and
@@ -179,5 +181,55 @@ func TestOnlyAnAdministratorDeclaresTheSeparationPolicy(t *testing.T) {
 	}
 	if _, _, code := cliRun(t, root, token, "approval", "policy", "set", good); code != 0 {
 		t.Fatal("the administrator could not declare the separation policy")
+	}
+}
+
+// The separation policy is under dual control, as every privileged change
+// is: with two administrators, one's declaration waits, they cannot approve
+// it themselves, and it is in force once the other approves it, recorded
+// under the request. One administrator declared a policy that applied at
+// once, so one person could make what took two people take one.
+func TestASeparationPolicyWaitsForASecondAdministrator(t *testing.T) {
+	root, dana, lee := twoAdmins(t)
+	pol := approval.Default()
+	pol.Seconds = []approval.Second{{Principal: "head-of-risk", As: "risk"}}
+	file := policyFile(t, pol)
+	if err := as(t, dana, func() error { return cmdApproval(root, []string{"policy", "set", file}) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, declared, err := approval.LoadPolicy(root); err != nil || declared {
+		t.Fatalf("one administrator's policy is in force: %v %v", declared, err)
+	}
+	pend, err := dualStore(root).Pending(time.Now())
+	if err != nil || len(pend) != 1 || pend[0].Kind != dual.Separation || pend[0].By != "dana" {
+		t.Fatalf("what waits: %+v %v", pend, err)
+	}
+	if err := as(t, dana, func() error { return cmdPending(root, []string{"approve", pend[0].ID}) }); err == nil {
+		t.Fatal("the administrator who asked approved it")
+	}
+	if err := as(t, lee, func() error { return cmdPending(root, []string{"approve", pend[0].ID}) }); err != nil {
+		t.Fatal(err)
+	}
+	got, declared, err := approval.LoadPolicy(root)
+	if err != nil || !declared || len(got.Seconds) != 1 || got.Seconds[0].Principal != "head-of-risk" {
+		t.Fatalf("after the second approval: %+v %v %v", got, declared, err)
+	}
+	events, err := audit.Read(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// People are named in the log by their pseudonyms: the declaration is
+	// recorded under the request, approved by somebody other than who asked.
+	var approvedBy, proposedBy string
+	for _, e := range events {
+		switch {
+		case e.Action == approval.AuditPolicy && e.Detail["request"] == pend[0].ID:
+			approvedBy = e.Detail["approved_by"]
+		case e.Action == "dual.approved" && e.Detail["request"] == pend[0].ID:
+			proposedBy = e.Detail["proposed_by"]
+		}
+	}
+	if approvedBy == "" || proposedBy == "" || approvedBy == proposedBy {
+		t.Errorf("the declaration is recorded as approved by %q, asked by %q", approvedBy, proposedBy)
 	}
 }

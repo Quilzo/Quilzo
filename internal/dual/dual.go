@@ -79,6 +79,12 @@ const (
 	// administrator lifting that for every run to come is a widening
 	// nobody else saw.
 	Sends = "unattended-sends"
+	// Separation is the separation policy of the security record: who may
+	// approve what, by how many people. One administrator loosening it,
+	// so that one person decides what took two, is the widening this
+	// package exists for; every declaration waits, as a team of one's is
+	// approved as it is made and recorded so.
+	Separation = "separation"
 )
 
 // ApprovalChange is an Approval request: the policy, as approval.json

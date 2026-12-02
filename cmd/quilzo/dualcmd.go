@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
@@ -244,6 +245,13 @@ func applyDual(root string, r dual.Request, by string) error {
 		return grantSends(root, ch, r.Why, r.By, by, r.Alone, resolveCaller(root, ""))
 	case dual.Token, dual.Enrol, dual.SCIMToken:
 		return nil
+	case dual.Separation:
+		p, err := approval.ParsePolicy(r.Payload)
+		if err != nil {
+			return err
+		}
+		return declareSeparation(root, &Caller{Name: r.By, Kind: audit.KindHuman, Verified: true}, p,
+			map[string]string{"request": r.ID, "approved_by": by})
 	case dualPublishExternal:
 		// A publication to the public instance (attestcmd.go).
 		return applyPublishExternal(root, r, by)

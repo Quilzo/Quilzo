@@ -8,12 +8,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/register"
@@ -553,13 +555,24 @@ func approvalPolicySet(root, path string) error {
 	if err := auditReady(root); err != nil {
 		return fmt.Errorf("the policy was not declared, because the audit log cannot record it: %w", err)
 	}
-	if err := approval.SavePolicy(root, p); err != nil {
-		return errMisused{err}
-	}
+	// Under dual control, as every privileged change is: one administrator
+	// declared a policy that applied at once, so one person could make
+	// what took two people take one.
 	c := resolveCaller(root, flagToken)
-	if err := recordE(root, audit.Record{Action: approval.AuditPolicy, Resource: register.Area, Outcome: audit.Success,
-		Principal: c.Name, Kind: c.Kind, Model: c.Model, Verified: c.Verified,
-		Detail: approval.PolicyDetail(p)}); err != nil {
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	apply, err := proposeSecond(root, c, dual.Separation,
+		fmt.Sprintf("declare a separation policy of %d rules", len(p.Rules)), json.RawMessage(payload), "")
+	if err != nil {
+		return err
+	}
+	if !apply {
+		w.JSON(map[string]any{"declared": false, "waiting": true})
+		return nil
+	}
+	if err := declareSeparation(root, c, p, nil); err != nil {
 		return err
 	}
 	if w.JSON(map[string]any{"declared": true, "policy": p}) {
@@ -567,6 +580,19 @@ func approvalPolicySet(root, path string) error {
 	}
 	fmt.Printf("  declared a separation policy of %d rules\n", len(p.Rules))
 	return nil
+}
+
+// declareSeparation puts a separation policy in force and records it, as
+// c, with the request it was approved under when it waited for a second
+// administrator.
+func declareSeparation(root string, c *Caller, p *approval.Policy, request map[string]string) error {
+	if err := approval.SavePolicy(root, p); err != nil {
+		return errMisused{err}
+	}
+	detail := approval.PolicyDetail(p)
+	maps.Copy(detail, request)
+	return recordE(root, audit.Record{Action: approval.AuditPolicy, Resource: register.Area, Outcome: audit.Success,
+		Principal: c.Name, Kind: c.Kind, Model: c.Model, Verified: c.Verified, Detail: detail})
 }
 
 // observeApprovals is what the approvals owe, for the posture: overdue

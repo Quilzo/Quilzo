@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/webauthn"
@@ -1076,6 +1077,24 @@ func (s *Server) declarePolicy(w http.ResponseWriter, r *http.Request, p princip
 			refuse("It was not declared, because the audit log cannot record it: " + err.Error())
 			return
 		}
+	}
+	// Under dual control, as every privileged change is: one
+	// administrator's policy applied at once, so one person could make
+	// what took two people take one.
+	payload, err := json.Marshal(pol)
+	if err != nil {
+		refuse(err.Error())
+		return
+	}
+	apply, msg, err := s.proposeSecond(p, dual.Separation,
+		fmt.Sprintf("Declare a separation policy of %d rules", len(pol.Rules)), json.RawMessage(payload), "")
+	if err != nil {
+		refuse(err.Error())
+		return
+	}
+	if !apply {
+		http.Redirect(w, r, "/register/approvals/policy?said="+url.QueryEscape(msg), http.StatusSeeOther)
+		return
 	}
 	if err := approval.SavePolicy(s.Store.Root(), pol); err != nil {
 		refuse(err.Error())
