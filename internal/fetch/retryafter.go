@@ -18,16 +18,23 @@ import (
 // neither.
 //
 // The one reading of the header for every client here: the MCP and REST
-// client and the connector engine each had their own, and the connector's
-// measured a date from the wall clock rather than its session's, took a
-// negative number of seconds, and overflowed on a large one.
+// client, the connector engine and the webhook sender each had their own,
+// and the connector's measured a date from the wall clock rather than its
+// session's, took a negative number of seconds, and overflowed on a large
+// one.
 func RetryAfter(header string, now time.Time) (time.Duration, bool) {
 	header = strings.TrimSpace(header)
 	if header == "" {
 		return 0, false
 	}
-	if s, err := strconv.ParseInt(header, 10, 64); err == nil && s >= 0 {
-		return time.Duration(min(s, int64(math.MaxInt64/time.Second))) * time.Second, true
+	if strings.Trim(header, "0123456789") == "" {
+		// Digits: seconds, and too many of them for a Duration is a very
+		// long time, not a header that says nothing.
+		s, err := strconv.ParseInt(header, 10, 64)
+		if err != nil || s > int64(math.MaxInt64/time.Second) {
+			return time.Duration(math.MaxInt64/time.Second) * time.Second, true
+		}
+		return time.Duration(s) * time.Second, true
 	}
 	if at, err := http.ParseTime(header); err == nil {
 		return max(at.Sub(now), 0), true

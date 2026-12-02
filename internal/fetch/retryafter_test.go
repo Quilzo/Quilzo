@@ -18,7 +18,7 @@ func TestRetryAfterReadsBothFormsFromTheMomentGiven(t *testing.T) {
 		" 120 ":                         2 * time.Minute,
 		"Wed, 02 Dec 2026 10:00:30 GMT": 30 * time.Second,
 		"Wed, 02 Dec 2026 09:59:00 GMT": 0,
-		"99999999999999999999":          -1, // past int64: not a number this reads
+		"99999999999999999999":          time.Duration(math.MaxInt64/time.Second) * time.Second, // a very long time
 		"9223372036854775807":           time.Duration(math.MaxInt64/time.Second) * time.Second,
 	} {
 		got, ok := RetryAfter(header, now)
