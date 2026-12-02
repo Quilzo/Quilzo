@@ -4,6 +4,27 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
+0.1.1 (2026-12-02)
+==================
+
+** Each release is published to the official MCP Registry, as
+   io.github.Quilzo/quilzo.  An MCP client that reads the registry finds
+   Quilzo there and starts it one of two ways: the image, with the volume
+   that holds the installation at /srv, the command mcp and QUILZO_TOKEN;
+   or an installation's own https://HOST/mcp, signing in with OAuth (or
+   with a Quilzo token, for a client that cannot).  The release starts the
+   published image exactly as the listing says, as a stranger, and asks
+   it initialize and tools/list before anything is published.
+** The image carries the label io.modelcontextprotocol.server.name, which
+   the registry reads as proof the listing's publisher published it.
+** Each release carries its signed build provenance as a file,
+   quilzo.intoto.jsonl, so a downloaded binary is checked from what was
+   downloaded: gh attestation verify FILE --repo Quilzo/Quilzo --bundle
+   quilzo.intoto.jsonl.
+** The image's base images are pinned by digest, and the release workflow's
+   token holds only what each job needs.
+
+
 0.1.0 (2026-12-02)
 ==================
 
