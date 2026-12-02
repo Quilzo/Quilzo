@@ -371,3 +371,33 @@ func rawHeld(t testing.TB, w *world) int {
 	}
 	return n
 }
+
+// Reading a file again to check it is done once for the same file, list,
+// source, map and keys, and said the same each time after; a connector's
+// run, read naming accounts by the pseudonyms held now, is read every time.
+func TestAReplayIsReadOnceForTheSameInputs(t *testing.T) {
+	saved := replays
+	replays = &replayMemo{said: map[[32]byte]string{}}
+	t.Cleanup(func() { replays = saved })
+	w := newWorld(t, false)
+	res := w.ingest(t, person, Input{Format: FormatCSV, Body: []byte(laptops), Map: laptopMap()})
+	before := len(replays.said)
+	first := must(w.g.Verify(string(res.Batch.RawID)))[0]
+	if len(replays.said) != before+1 || first.Replay != "same" {
+		t.Fatalf("the first check: %q, %d remembered", first.Replay, len(replays.said)-before)
+	}
+	again := must(w.g.Verify(string(res.Batch.RawID)))[0]
+	if len(replays.said) != before+1 || again.Replay != first.Replay {
+		t.Errorf("the second check: %q, %d remembered", again.Replay, len(replays.said)-before)
+	}
+	if _, keyed := replayKey(res.Batch.Raw, Input{pull: &pulled{}}, nil); keyed {
+		t.Error("a connector's run is remembered")
+	}
+	k1, _ := replayKey(res.Batch.Raw, Input{Format: FormatCSV, Map: laptopMap()}, []byte("a"))
+	other := laptopMap()
+	other.Facts = other.Facts[:1]
+	k2, _ := replayKey(res.Batch.Raw, Input{Format: FormatCSV, Map: other}, []byte("a"))
+	if k1 == k2 {
+		t.Error("another column map is remembered under the same key")
+	}
+}

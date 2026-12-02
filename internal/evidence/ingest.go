@@ -5,10 +5,12 @@ package evidence
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
@@ -628,14 +630,90 @@ func (g *Ingester) replay(rf register.RawFile, body, list []byte) string {
 		}
 		in.Keys = keys
 	}
+	key, keyed := replayKey(rf, in, list)
+	if keyed {
+		if said, ok := replays.get(key); ok {
+			return said
+		}
+	}
+	said := "same"
 	b, err := Read(in)
+	switch {
+	case err != nil:
+		said = "it no longer reads: " + err.Error()
+	case !bytes.Equal(b.yield, list):
+		said = fmt.Sprintf("%d records now, and %d then", len(b.Facts), strings.Count(string(list), "\n"))
+	}
+	if keyed {
+		replays.put(key, said)
+	}
+	return said
+}
+
+// replays remembers, in this process, what reading a file again said,
+// under the digest of everything the reading depends on: the file and the
+// list it yielded (by their digests, in its RawFile record), the source,
+// the column map and the pinned keys it is read with. Every check read
+// every file again, up to 64 MB each, on every request of the evidence
+// screen and the API's verify, which a reader's token could ask for in a
+// loop. Reading the same things again says the same thing, so it is read
+// once. A connector's run is not remembered: it is read naming accounts by
+// the pseudonyms the subject map holds now, which an erasure changes.
+var replays = &replayMemo{said: map[[32]byte]string{}}
+
+// maxReplays bounds what is remembered: the oldest is forgotten first.
+const maxReplays = 4096
+
+type replayMemo struct {
+	mu    sync.Mutex
+	said  map[[32]byte]string
+	order [][32]byte
+}
+
+func (m *replayMemo) get(k [32]byte) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	said, ok := m.said[k]
+	return said, ok
+}
+
+func (m *replayMemo) put(k [32]byte, said string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.said[k]; ok {
+		return
+	}
+	if len(m.order) >= maxReplays {
+		delete(m.said, m.order[0])
+		m.order = m.order[1:]
+	}
+	m.said[k] = said
+	m.order = append(m.order, k)
+}
+
+// replayKey is the digest of everything reading a file again depends on,
+// or false for a reading that is not remembered.
+func replayKey(rf register.RawFile, in Input, list []byte) ([32]byte, bool) {
+	if in.pull != nil {
+		return [32]byte{}, false
+	}
+	var workload *Workload
+	if in.pipeline != nil {
+		workload = &in.pipeline.job
+	}
+	b, err := json.Marshal(struct {
+		File     register.RawFile
+		List     register.Digest
+		Source   string
+		By       audit.Kind
+		Workload *Workload
+		Map      *register.ColumnMap
+		Keys     []register.PinnedKey
+	}{rf, digestOf(list), in.Source, in.By, workload, in.Map, in.Keys})
 	if err != nil {
-		return "it no longer reads: " + err.Error()
+		return [32]byte{}, false
 	}
-	if !bytes.Equal(b.yield, list) {
-		return fmt.Sprintf("%d records now, and %d then", len(b.Facts), strings.Count(string(list), "\n"))
-	}
-	return "same"
+	return sha256.Sum256(b), true
 }
 
 // known is the pseudonym an account was given, without giving one to an
