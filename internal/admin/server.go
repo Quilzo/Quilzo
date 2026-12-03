@@ -4216,9 +4216,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordPublishedDesign(p, pub, waived, reason, designChanged)
-	body := fmt.Sprintf("%d change%s are now live. The previous version is "+
+	verb := "are"
+	if len(pub.Changes) == 1 {
+		verb = "is"
+	}
+	body := fmt.Sprintf("%d change%s %s now live. The previous version is "+
 		"still stored, so rolling back moves a pointer.",
-		len(pub.Changes), plural(len(pub.Changes)))
+		len(pub.Changes), plural(len(pub.Changes)), verb)
 	switch {
 	case designChanged && len(pub.Changes) == 0 && pub.Previous == pub.Published:
 		body = "The design is live now. The pages were live already, so nothing a " +

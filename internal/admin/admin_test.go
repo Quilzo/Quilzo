@@ -1177,6 +1177,21 @@ func TestAPageThatExpiredWhileLiveIsNotAWaiverForTheNextPublish(t *testing.T) {
 	}
 }
 
+// The count and its verb agree. Publishing one page said "1 change are now
+// live", on the screen every editor sees after every publish.
+func TestPublishedCountAgreesWithItsVerb(t *testing.T) {
+	srv, token := setup(t)
+	if body := postForm(t, srv, "/publish", token, "reason=go").Body.String(); !strings.Contains(body, "2 changes are now live") {
+		t.Fatalf("two changes went live and the message does not say so:\n%s", firstLines(body, 30))
+	}
+	if w := postForm(t, srv, "/save", token, "__name=winter&title=Winter"); w.Code != http.StatusSeeOther {
+		t.Fatalf("saving a page answered %d\n%s", w.Code, firstLines(w.Body.String(), 8))
+	}
+	if body := postForm(t, srv, "/publish", token, "reason=go").Body.String(); !strings.Contains(body, "1 change is now live") {
+		t.Errorf("one change went live and the message does not say so:\n%s", firstLines(body, 30))
+	}
+}
+
 // A publish refused on Review shows what would go live, as Review did
 // before the button was pressed. The refusal for pages with no provenance,
 // the one that asks for a reason to publish anyway, was rendered without
