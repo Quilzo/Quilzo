@@ -160,6 +160,8 @@ func cmdAgent(root string, args []string) error {
 		return agentShow(root, args[1:])
 	case "new":
 		return agentNew(root, args[1:])
+	case "connect":
+		return agentConnect(root, args[1:])
 	case "probe":
 		return agentProbe(args[1:])
 	case "check":
@@ -394,18 +396,8 @@ func agentNew(root string, args []string) error {
 			"`quilzo agent show %s` to see it", name, name)
 	}
 
-	// The built-in kinds first; a kind this store's templates declare is
-	// as real as one shipped here, and comes the same way.
-	custom, cerr := loadCustomTemplates(root)
-	if cerr != nil {
-		return cerr
-	}
-	var m agent.Manifest
-	if t, ok := custom[agent.Kind(kind)]; ok {
-		if m, err = agent.From(t, name, knownCapabilities(root)); err != nil {
-			return err
-		}
-	} else if m, err = agent.New(agent.Kind(kind), name, knownCapabilities(root)); err != nil {
+	m, err := manifestOfKind(root, name, kind)
+	if err != nil {
 		return err
 	}
 	if err := updateAgents(root, func(set *agentSet) error {
@@ -444,6 +436,20 @@ func agentNew(root string, args []string) error {
 	w.Human("  %sedit %s to widen it; `quilzo agent check` re-validates%s\n",
 		dim, agentsPath(root), reset)
 	return nil
+}
+
+// manifestOfKind is a new declaration from a template. The built-in kinds
+// first; a kind this store's templates declare is as real as one shipped
+// here, and comes the same way.
+func manifestOfKind(root, name, kind string) (agent.Manifest, error) {
+	custom, err := loadCustomTemplates(root)
+	if err != nil {
+		return agent.Manifest{}, err
+	}
+	if t, ok := custom[agent.Kind(kind)]; ok {
+		return agent.From(t, name, knownCapabilities(root))
+	}
+	return agent.New(agent.Kind(kind), name, knownCapabilities(root))
 }
 
 func agentList(root string) error {
