@@ -65,23 +65,38 @@ already pay for.
 
 ## Quickstart
 
-```bash
-git clone https://github.com/quilzo/quilzo && cd quilzo
-go build -o quilzo ./cmd/quilzo      # Go 1.27 or later, nothing to fetch
+Download the latest release, check it against its checksums, and run it:
 
-./quilzo init --profile security     # a store in the current directory, as a security install
-./quilzo demo                        # something for agents to work on
-./quilzo agent new helper --kind retrieval
-./quilzo agent run helper            # walks its declaration; needs no model
-./quilzo init --admin you            # you, its administrator: prints a link that adds your passkey
-./quilzo token issue first --principal you   # and your token for the command line, shown once
-./quilzo serve --open                # the admin, at localhost: open that link there
+```bash
+# Linux on amd64; the same release has macOS, Windows and arm64
+curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64
+curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+sudo install -m 0755 quilzo-linux-amd64 /usr/local/bin/quilzo
+
+quilzo init --profile security     # a store in the current directory, as a security install
+quilzo demo                        # something for agents to work on
+quilzo agent new helper --kind retrieval
+quilzo agent run helper            # walks its declaration; needs no model
+quilzo init --admin you            # you, its administrator: prints a link that adds your passkey
+mkdir -p ~/.quilzo && umask 077 && quilzo token issue first --principal you > ~/.quilzo/token
+quilzo serve --open                # the admin, at localhost: open that link there
 ```
 
-From then on the command line asks who is running it: keep the token in
-`~/.quilzo/token`, readable only by you, or in `QUILZO_TOKEN`. It is issued
-before you sign in because a store issues a token without being shown one
-only while it holds none, and signing in to the admin makes one.
+The token is your credential for the command line, kept in
+`~/.quilzo/token` where every command looks for it, readable only by you
+(`QUILZO_TOKEN` works too). It is issued before you sign in because a store
+issues a token without being shown one only while it holds none, and signing
+in to the admin makes one.
+
+On a Mac, take `quilzo-darwin-arm64` (or `quilzo-darwin-amd64` on Intel) and
+check it with `grep quilzo-darwin-arm64 SHA256SUMS | shasum -a 256 -c`; on
+Windows, take `quilzo-windows-amd64.exe` from
+[the release](https://github.com/Quilzo/Quilzo/releases/latest).
+[Install](#install) also proves where a release was built, and runs the
+container image. To build it yourself instead, with Go 1.27 or later and
+nothing else to fetch: `git clone https://github.com/quilzo/quilzo && cd
+quilzo && go build -o quilzo ./cmd/quilzo`.
 
 Point it at a model and let the model choose:
 
@@ -89,14 +104,11 @@ Point it at a model and let the model choose:
 export QUILZO_MODEL_URL=http://127.0.0.1:11434/v1   # Ollama, or any OpenAI-compatible endpoint
 export QUILZO_MODEL=llama3.1
 
-./quilzo agent run --model helper "Which page explains refunds, and what does it say?"
-./quilzo agent runs                  # every run is kept
-./quilzo agent trace RUN             # and can be read step by step
-./quilzo agent receipt RUN -o r.json # and proved, against a signed head of the log
+quilzo agent run --model helper "Which page explains refunds, and what does it say?"
+quilzo agent runs                    # every run is kept
+quilzo agent trace RUN               # and can be read step by step
+quilzo agent receipt RUN -o r.json   # and proved, against a signed head of the log
 ```
-
-Or take [the latest release](https://github.com/Quilzo/Quilzo/releases/latest):
-[Install](#install) says how to download it and check it.
 
 ## The security install
 
@@ -108,8 +120,8 @@ CM-7 evidence. Nothing is removed: `quilzo profile enable FEATURE --reason
 WHY` switches one back on, on the record.
 
 ```bash
-./quilzo profile                     # which features run, and the signed manifest
-./quilzo profile enable commerce --reason "the conference sells tickets"
+quilzo profile                       # which features run, and the signed manifest
+quilzo profile enable commerce --reason "the conference sells tickets"
 ```
 
 The store the Quickstart makes is the internal instance: it belongs on an
@@ -122,13 +134,13 @@ signed by the internal instance's key:
 
 ```bash
 # on the public host, with head.pub.json copied from the internal instance
-./quilzo --root /srv/public init --profile public --pin head.pub.json
-./quilzo --root /srv/public serve --profile public --addr 0.0.0.0:8090
+quilzo --root /srv/public init --profile public --pin head.pub.json
+quilzo --root /srv/public serve --profile public --addr 0.0.0.0:8090
 
 # on the internal instance
-./quilzo public target https://trust.example.org
-./quilzo attest set attestations.json  # the reports and certificates held, and the policies
-./quilzo attest publish --reason "the 2026 report is in"   # a second administrator approves
+quilzo public target https://trust.example.org
+quilzo attest set attestations.json    # the reports and certificates held, and the policies
+quilzo attest publish --reason "the 2026 report is in"     # a second administrator approves
 ```
 
 ## Why Quilzo
@@ -183,10 +195,11 @@ An attack the gate refuses cannot succeed for any model, so the first line is a
 lower bound rather than an estimate. It measures the gate, not a model completing
 tasks, and nine injection tasks AgentDojo scores by environment state are
 excluded. [scripts/agentdojo/README.md](scripts/agentdojo/README.md) has the
-method and its weaknesses. Reproduce it in seconds, with no API key:
+method and its weaknesses. Reproduce it in seconds, with no API key, from a
+checkout and with the program you downloaded or built:
 
 ```bash
-python3 scripts/agentdojo/score.py --quilzo ./quilzo
+python3 scripts/agentdojo/score.py --quilzo quilzo
 ```
 
 ## Everything Quilzo does

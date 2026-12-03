@@ -1831,6 +1831,26 @@ func (s Setting) bounds(n int64) error {
 	return e
 }
 
+// Canonical is the value as it is stored: a yes or no as true or false.
+//
+// `config set models.remote on` was refused as "not true or false", which is
+// what a person types and what the admin's own toggles say, and every reader
+// of a stored boolean uses strconv.ParseBool. So the words people use are
+// accepted here, once, and stored as the two that every reader understands.
+// Anything else is returned unchanged for Validate to refuse.
+func (s Setting) Canonical(v string) string {
+	if s.Kind != Bool {
+		return v
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "t", "1", "on", "yes", "y", "enable", "enabled":
+		return "true"
+	case "false", "f", "0", "off", "no", "n", "disable", "disabled":
+		return "false"
+	}
+	return v
+}
+
 // Validate checks a value against a setting's kind.
 func (s Setting) Validate(v string) error {
 	switch s.Kind {
@@ -1861,7 +1881,7 @@ func (s Setting) Validate(v string) error {
 		}
 	case Bool:
 		if _, err := strconv.ParseBool(v); err != nil {
-			return fmt.Errorf("%q is not true or false", v)
+			return fmt.Errorf("%q is not on or off (true, false, yes and no work too)", v)
 		}
 	case Text:
 		if s.Key == "siem.stream.url" && v != "" {
@@ -2084,7 +2104,10 @@ func (s Setting) IsWeaker(v string) (bool, string) {
 	if s.Weaker == nil {
 		return false, ""
 	}
-	return s.Weaker(v)
+	// Canonical first: every Weaker parses a boolean with strconv.ParseBool,
+	// which reads "on" as no value at all, so `on` would be judged not weaker
+	// and skip the reason and the second administrator a weaker value needs.
+	return s.Weaker(s.Canonical(v))
 }
 
 // isLoopbackHost reports a host name that is this machine.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/config"
 )
 
 // One administrator proposes and another approves; nobody approves their
@@ -425,5 +426,19 @@ func TestADeciderLeavingStartsTheDay(t *testing.T) {
 	}
 	if rm, _ := s.Settling(now.Add(Settle + time.Minute)); rm != nil {
 		t.Error("the day did not end")
+	}
+}
+
+// A boolean said as on waits for a second administrator wherever true does:
+// the value is judged as it will be stored, not as it was typed.
+func TestOnWaitsForASecondAdministratorLikeTrue(t *testing.T) {
+	c := config.New()
+	for _, v := range []string{"true", "on", "yes", "Enabled"} {
+		if second, _ := SettingNeedsSecond(c, "models.remote", v); !second {
+			t.Errorf("models.remote %q went ahead without a second administrator", v)
+		}
+	}
+	if second, _ := SettingNeedsSecond(c, "models.remote", "off"); second {
+		t.Error("switching the gateway off waited for a second administrator")
 	}
 }

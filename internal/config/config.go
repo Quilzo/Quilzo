@@ -244,6 +244,12 @@ func Parse(body []byte) (*Config, error) {
 				"%q is not a setting this version knows about. Remove it, or "+
 					"check `quilzo config list` for the current name", key)
 		}
+		// A file edited by hand may say on or yes; stored, it says true,
+		// which is what every reader of a boolean parses.
+		if cv := s.Canonical(v); cv != v {
+			v = cv
+			c.file.Values[key] = v
+		}
 		if err := s.Validate(v); err != nil {
 			// Its default instead: the bounds are where a value stops being
 			// safe, and the default is inside them.
@@ -478,6 +484,7 @@ func (c *Config) Set(key, value, reason, by string) error {
 	if key == "site.base_url" {
 		value = SiteBase(value)
 	}
+	value = s.Canonical(value)
 	if err := s.Validate(value); err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
@@ -523,6 +530,7 @@ func (c *Config) Put(key, value, reason, by string) error {
 	if !ok {
 		return fmt.Errorf("%q is not a setting", key)
 	}
+	value = s.Canonical(value)
 	if err := s.Validate(value); err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}

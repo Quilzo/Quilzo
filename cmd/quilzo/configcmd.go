@@ -286,9 +286,14 @@ func configSet(root string, args []string) error {
 			"[--accept-risk \"reason\"]")}
 	}
 	key, value = rest[0], rest[1]
-	if _, ok := config.Lookup(key); !ok {
+	st, ok := config.Lookup(key)
+	if !ok {
 		return notASetting(key)
 	}
+	// As it will be stored, before anything asks whether it is weaker or
+	// needs a second administrator, so `on` is judged, recorded and echoed
+	// as the true it becomes.
+	value = st.Canonical(value)
 
 	c, err := loadConfig(root)
 	if err != nil {
