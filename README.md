@@ -94,9 +94,8 @@ check it with `grep quilzo-darwin-arm64 SHA256SUMS | shasum -a 256 -c`; on
 Windows, take `quilzo-windows-amd64.exe` from
 [the release](https://github.com/Quilzo/Quilzo/releases/latest).
 [Install](#install) also proves where a release was built, and runs the
-container image. To build it yourself instead, with Go 1.27 or later and
-nothing else to fetch: `git clone https://github.com/quilzo/quilzo && cd
-quilzo && go build -o quilzo ./cmd/quilzo`.
+container image, and [Build from source](#build-from-source) builds it
+yourself, with Go and nothing else to fetch.
 
 Point it at a model and let the model choose:
 
@@ -487,9 +486,42 @@ docker run -p 8081:8081 -v quilzo:/srv "$img" --root /srv/store site --addr 0.0.
 For a deployment, run it by the digest you checked rather than by a tag:
 [INSTALL](INSTALL) says how.
 
-**From source**, as in the quickstart above: `go.mod` has no `require` block,
-so there is nothing to download but the Go toolchain, and `docker build -t
-quilzo .` builds the same image from a checkout.
+### Build from source
+
+Quilzo is Go's standard library and nothing else: `go.mod` has no `require`
+block, so the only thing a build downloads is the Go toolchain itself, and
+`go` fetches the version `go.mod` names when the one installed is older. No
+C compiler, no Node, no generated code.
+
+The latest release, installed into `$(go env GOPATH)/bin`:
+
+```bash
+go install github.com/quilzo/quilzo/cmd/quilzo@latest
+quilzo version
+```
+
+From a checkout, built the way a release is:
+
+```bash
+git clone https://github.com/Quilzo/Quilzo.git
+cd Quilzo
+make build VERSION=dev       # bin/quilzo: -trimpath, stripped, the version stamped in
+sudo make install            # into /usr/local/bin; prefix= and DESTDIR= as packagers expect
+```
+
+Or with `go` alone, which is all `make` runs:
+
+```bash
+go build -o quilzo ./cmd/quilzo
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o quilzo-darwin-arm64 ./cmd/quilzo   # any other platform
+```
+
+`make build-all` builds every platform a release carries into `bin/`, and
+`docker build -t quilzo .` builds the same container image as a release.
+Before sending a change, `make test` runs the whole suite (`make check` is
+the same), and `go vet ./...` and `go run cmd/gofmt -l .` (the toolchain's own
+gofmt) are what CI runs besides, each printing nothing:
+[CONTRIBUTING](CONTRIBUTING.md) has the rest.
 
 [INSTALL](INSTALL) covers running Quilzo for real: the admin on loopback, the site on the interface that faces
 the internet, and what each process may touch.
