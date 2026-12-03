@@ -374,7 +374,7 @@ func TestARunSpeaksTheGenAIConventions(t *testing.T) {
 func TestAModelCallIsAChatSpanBookedToItsAgent(t *testing.T) {
 	start := time.Unix(1787000000, 0)
 	spans, err := FromCall(Call{ID: "c1", Shape: "openai", Model: "agent/concierge", Agent: "concierge",
-		Payer: "p_0123", In: 20, Out: 8, Start: start, End: start.Add(time.Second)})
+		Payer: "p_0123", In: 20, Out: 8, CacheRead: 12, CacheWrite: 3, Start: start, End: start.Add(time.Second)})
 	if err != nil || len(spans) != 1 {
 		t.Fatalf("%d spans: %v", len(spans), err)
 	}
@@ -385,7 +385,8 @@ func TestAModelCallIsAChatSpanBookedToItsAgent(t *testing.T) {
 	}
 	want := map[string]any{"gen_ai.operation.name": "chat", "gen_ai.agent.name": "concierge",
 		"gen_ai.request.model": "agent/concierge", "gen_ai.usage.input_tokens": int64(20),
-		"gen_ai.usage.output_tokens": int64(8), "quilzo.payer": "p_0123", "quilzo.call": "c1"}
+		"gen_ai.usage.output_tokens": int64(8), "quilzo.payer": "p_0123", "quilzo.call": "c1",
+		"gen_ai.usage.cache_read.input_tokens": int64(12), "gen_ai.usage.cache_creation.input_tokens": int64(3)}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %v, want %v", k, got[k], v)
@@ -398,7 +399,7 @@ func TestAModelCallIsAChatSpanBookedToItsAgent(t *testing.T) {
 	// A person's own call, from a store with no key: no agent, no payer.
 	spans, _ = FromCall(Call{ID: "c2", Shape: "anthropic", Start: start, End: start})
 	for _, a := range spans[0].Attrs {
-		if a.Key == "quilzo.payer" || strings.HasPrefix(a.Key, "gen_ai.agent.") {
+		if a.Key == "quilzo.payer" || strings.HasPrefix(a.Key, "gen_ai.agent.") || strings.HasPrefix(a.Key, "gen_ai.usage.cache_") {
 			t.Errorf("an attribute with nothing to say: %+v", a)
 		}
 	}

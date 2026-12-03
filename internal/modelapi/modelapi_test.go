@@ -177,3 +177,65 @@ func TestAResponsesRequestIsReadAsTheSameConversation(t *testing.T) {
 		}
 	}
 }
+
+// Where an Anthropic client marks its conversation for the provider to
+// keep, the mark is read onto what carries it, each system block its own
+// part; a mark the API does not have is refused, not sent on or dropped.
+func TestCacheMarksAreReadWhereTheyWere(t *testing.T) {
+	req, err := ReadAnthropic(strings.NewReader(`{"model":"m",
+		"system":[{"type":"text","text":"header"},{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral","ttl":"1h"}}],
+		"tools":[{"name":"look","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],
+		"messages":[{"role":"user","content":[{"type":"text","text":"Look."}]},
+			{"role":"assistant","content":[{"type":"text","text":"Looking."},{"type":"tool_use","id":"t1","name":"look","input":{},"cache_control":{"type":"ephemeral"}}]},
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"seen","cache_control":{"type":"ephemeral","ttl":"5m"}}]}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := req.Chat.Messages
+	if sys := m[0].Content; len(sys) != 2 || sys[0].Cache != "" || sys[1].Cache != assist.CacheLong ||
+		m[0].Text() != "header\nBe brief." {
+		t.Errorf("system %+v", sys)
+	}
+	if req.Chat.Tools[0].Cache != assist.CacheShort || m[2].Content[0].Cache != "" || m[2].ToolCalls[0].Cache != assist.CacheShort ||
+		m[3].Role != "tool" || m[3].Content[0].Cache != assist.CacheShort {
+		t.Errorf("%+v %+v", req.Chat.Tools, m)
+	}
+	for _, bad := range []string{`{"type":"persistent"}`, `{"type":"ephemeral","ttl":"1d"}`} {
+		_, err := ReadAnthropic(strings.NewReader(`{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":` + bad + `}]}]}`))
+		if err == nil || !strings.Contains(err.Error(), "cache_control") {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
+// What the provider read from its cache is said back in each shape's own
+// words: Anthropic's apart from input_tokens, OpenAI's as the part of the
+// prompt that was cached.
+func TestCachedInputIsSaidBackInEachShape(t *testing.T) {
+	reply := assist.ChatReply{Message: assist.ChatMessage{Role: "assistant", Content: []assist.Part{{Type: "text", Text: "ok"}}},
+		Usage: assist.Usage{In: 1000, Out: 5, CacheRead: 900, CacheWrite: 60, Reported: true}}
+	var anthropic struct {
+		Usage map[string]int `json:"usage"`
+	}
+	w := httptest.NewRecorder()
+	WriteAnthropic(w, "m", reply, false)
+	if json.Unmarshal(w.Body.Bytes(), &anthropic) != nil || anthropic.Usage["input_tokens"] != 40 ||
+		anthropic.Usage["cache_read_input_tokens"] != 900 || anthropic.Usage["cache_creation_input_tokens"] != 60 {
+		t.Errorf("anthropic %s", w.Body)
+	}
+	w = httptest.NewRecorder()
+	WriteAnthropic(w, "m", reply, true)
+	if !strings.Contains(w.Body.String(), `"cache_read_input_tokens":900`) || !strings.Contains(w.Body.String(), `"input_tokens":40`) {
+		t.Errorf("anthropic stream %s", w.Body)
+	}
+	w = httptest.NewRecorder()
+	WriteOpenAI(w, "m", reply, false)
+	if !strings.Contains(w.Body.String(), `"prompt_tokens":1000`) || !strings.Contains(w.Body.String(), `"cached_tokens":900`) {
+		t.Errorf("openai %s", w.Body)
+	}
+	w = httptest.NewRecorder()
+	WriteResponses(w, "m", reply, false)
+	if !strings.Contains(w.Body.String(), `"input_tokens":1000`) || !strings.Contains(w.Body.String(), `"cached_tokens":900`) {
+		t.Errorf("responses %s", w.Body)
+	}
+}

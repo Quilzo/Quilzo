@@ -36,8 +36,11 @@ type Call struct {
 	Payer string
 	// In and Out are the tokens the model reported, over every turn the
 	// gateway took for the call.
-	In, Out    int
-	Start, End time.Time
+	In, Out int
+	// CacheRead and CacheWrite are how much of In the provider read from
+	// its cache and wrote to it, when it said.
+	CacheRead, CacheWrite int
+	Start, End            time.Time
 	// Error is why it ended badly, Refused that the gateway said no before
 	// any model was asked.
 	Error   string
@@ -70,6 +73,11 @@ func FromCall(c Call) ([]Span, error) {
 		}}
 	if c.Model != "" {
 		s.Attrs = append(s.Attrs, String("gen_ai.request.model", c.Model))
+	}
+	// Part of input_tokens, not beside it, as GenAI's conventions count.
+	if c.CacheRead > 0 || c.CacheWrite > 0 {
+		s.Attrs = append(s.Attrs, Int("gen_ai.usage.cache_read.input_tokens", int64(c.CacheRead)),
+			Int("gen_ai.usage.cache_creation.input_tokens", int64(c.CacheWrite)))
 	}
 	if c.Agent != "" {
 		s.Attrs = append(s.Attrs, String("gen_ai.agent.name", c.Agent),

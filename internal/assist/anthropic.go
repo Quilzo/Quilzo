@@ -45,6 +45,16 @@ import (
 // AnthropicStreamAbove is streamed, as the API asks of long answers, and
 // read whole here.
 //
+// # What is kept
+//
+// Where whoever sent the conversation marked it for the provider to keep
+// (Cache), it is marked as they marked it: a client written for this API,
+// Claude Code among them, places its own marks, and knows best where its
+// conversation stops being the same from one request to the next. Where
+// nothing is marked, this marks it (anthropicCache). The provider reports
+// what it read from its cache and what it wrote, and both are counted as
+// input, as they are.
+//
 // # What is read
 //
 // Text and tool calls. Thinking, which the newest models return empty
@@ -110,7 +120,7 @@ func anthropicBody(model string, req ChatRequest, p Params, stream bool) (map[st
 		return nil, err
 	}
 	body := map[string]any{"model": model, "max_tokens": anthropicMaxTokens(req.MaxTokens), "messages": msgs}
-	if system != "" {
+	if len(system) > 0 {
 		body["system"] = system
 	}
 	if len(req.Tools) > 0 {
@@ -123,6 +133,9 @@ func anthropicBody(model string, req ChatRequest, p Params, stream bool) (map[st
 			tool := map[string]any{"name": t.Function.Name, "input_schema": schema}
 			if t.Function.Description != "" {
 				tool["description"] = t.Function.Description
+			}
+			if t.Cache != "" {
+				tool["cache_control"] = cacheControl(t.Cache)
 			}
 			tools = append(tools, tool)
 		}
@@ -150,19 +163,65 @@ func anthropicBody(model string, req ChatRequest, p Params, stream bool) (map[st
 	if stream {
 		body["stream"] = true
 	}
+	if !req.Cached() {
+		anthropicCache(body, system, msgs, req.Messages)
+	}
 	return body, nil
+}
+
+// cacheControl is a mark as the Messages API takes it.
+func cacheControl(c Cache) map[string]string {
+	if c == CacheLong {
+		return map[string]string{"type": "ephemeral", "ttl": "1h"}
+	}
+	return map[string]string{"type": "ephemeral"}
+}
+
+// anthropicCache marks a conversation nobody marked, where the next request
+// will start the same way: after the tools and the system prompt, which
+// every turn starts with; and, once the model has had a turn, after the
+// whole of the conversation so far, which the next turn starts with. A
+// conversation of one question is not marked at its end, because nothing
+// reads that back and a write costs more than reading it plain.
+//
+// A stretch shorter than the model will keep is not kept, and costs
+// nothing more for the mark; one that is kept is read at a fraction of
+// the price of input. Marks on the system prompt and on the conversation
+// are two of the four the API allows.
+func anthropicCache(body map[string]any, system []map[string]any, msgs []map[string]any, sent []ChatMessage) {
+	mark := map[string]string{"type": "ephemeral"}
+	if len(system) > 0 {
+		system[len(system)-1]["cache_control"] = mark
+	} else if tools, _ := body["tools"].([]map[string]any); len(tools) > 0 {
+		tools[len(tools)-1]["cache_control"] = mark
+	}
+	answered := false
+	for _, m := range sent {
+		answered = answered || m.Role == "assistant"
+	}
+	if !answered || len(msgs) == 0 {
+		return
+	}
+	if blocks, _ := msgs[len(msgs)-1]["content"].([]map[string]any); len(blocks) > 0 {
+		blocks[len(blocks)-1]["cache_control"] = mark
+	}
 }
 
 // anthropicMessages splits a conversation into the system prompt and the
 // turns, as the Messages API takes them: system and developer messages
-// joined into one system prompt; a tool's result in the user's turn; two
-// turns by the same speaker made one.
-func anthropicMessages(in []ChatMessage) (string, []map[string]any, error) {
+// gathered into one system prompt, a blank line between one and the next;
+// a tool's result in the user's turn; two turns by the same speaker made
+// one.
+//
+// The system prompt is a block for each part of each message, as it was
+// written, so that a mark on one part (Cache) stays at the end of that
+// part rather than taking in what follows it.
+func anthropicMessages(in []ChatMessage) ([]map[string]any, []map[string]any, error) {
 	type turn struct {
 		role   string
 		blocks []map[string]any
 	}
-	var system []string
+	var system []map[string]any
 	var turns []turn
 	add := func(role string, blocks []map[string]any) {
 		if len(blocks) == 0 {
@@ -177,19 +236,38 @@ func anthropicMessages(in []ChatMessage) (string, []map[string]any, error) {
 	for i, m := range in {
 		switch m.Role {
 		case "system", "developer":
-			if t := strings.TrimSpace(m.Text()); t != "" {
-				system = append(system, t)
+			if strings.TrimSpace(m.Text()) == "" {
+				continue
+			}
+			sep := ""
+			if len(system) > 0 {
+				sep = "\n\n"
+			}
+			for _, p := range m.Content {
+				switch {
+				case p.Type != "text":
+				case strings.TrimSpace(p.Text) != "":
+					b := map[string]any{"type": "text", "text": sep + p.Text}
+					if p.Cache != "" {
+						b["cache_control"] = cacheControl(p.Cache)
+					}
+					system, sep = append(system, b), ""
+				case p.Cache != "" && len(system) > 0:
+					// A blank part is left out, as the API refuses an empty
+					// block; its mark goes on what came before it.
+					system[len(system)-1]["cache_control"] = cacheControl(p.Cache)
+				}
 			}
 		case "user":
 			blocks, err := anthropicParts(m.Content)
 			if err != nil {
-				return "", nil, fmt.Errorf("message %d: %w", i, err)
+				return nil, nil, fmt.Errorf("message %d: %w", i, err)
 			}
 			add("user", blocks)
 		case "assistant":
 			blocks, err := anthropicParts(m.Content)
 			if err != nil {
-				return "", nil, fmt.Errorf("message %d: %w", i, err)
+				return nil, nil, fmt.Errorf("message %d: %w", i, err)
 			}
 			for _, c := range m.ToolCalls {
 				args := bytes.TrimSpace([]byte(c.Function.Arguments))
@@ -198,42 +276,55 @@ func anthropicMessages(in []ChatMessage) (string, []map[string]any, error) {
 				}
 				var obj map[string]any
 				if json.Unmarshal(args, &obj) != nil || obj == nil {
-					return "", nil, fmt.Errorf("message %d: the arguments of the call to %s are not a JSON object", i, c.Function.Name)
+					return nil, nil, fmt.Errorf("message %d: the arguments of the call to %s are not a JSON object", i, c.Function.Name)
 				}
 				if c.ID == "" || c.Function.Name == "" {
-					return "", nil, fmt.Errorf("message %d: a tool call has an id and a name", i)
+					return nil, nil, fmt.Errorf("message %d: a tool call has an id and a name", i)
 				}
-				blocks = append(blocks, map[string]any{"type": "tool_use", "id": c.ID, "name": c.Function.Name,
-					"input": json.RawMessage(args)})
+				use := map[string]any{"type": "tool_use", "id": c.ID, "name": c.Function.Name,
+					"input": json.RawMessage(args)}
+				if c.Cache != "" {
+					use["cache_control"] = cacheControl(c.Cache)
+				}
+				blocks = append(blocks, use)
 			}
 			add("assistant", blocks)
 		case "tool":
 			if m.ToolCallID == "" {
-				return "", nil, fmt.Errorf("message %d: a tool's result names the call it answers", i)
+				return nil, nil, fmt.Errorf("message %d: a tool's result names the call it answers", i)
 			}
 			result := map[string]any{"type": "tool_result", "tool_use_id": m.ToolCallID}
 			if m.Images() > 0 {
 				blocks, err := anthropicParts(m.Content)
 				if err != nil {
-					return "", nil, fmt.Errorf("message %d: %w", i, err)
+					return nil, nil, fmt.Errorf("message %d: %w", i, err)
+				}
+				// A mark inside a result is a mark on the result.
+				for _, b := range blocks {
+					delete(b, "cache_control")
 				}
 				result["content"] = blocks
 			} else if t := m.Text(); strings.TrimSpace(t) != "" {
 				result["content"] = t
 			}
+			for _, p := range m.Content {
+				if p.Cache != "" {
+					result["cache_control"] = cacheControl(p.Cache)
+				}
+			}
 			add("user", []map[string]any{result})
 		default:
-			return "", nil, fmt.Errorf("message %d: %q is not a role in a conversation", i, m.Role)
+			return nil, nil, fmt.Errorf("message %d: %q is not a role in a conversation", i, m.Role)
 		}
 	}
 	if len(turns) == 0 {
-		return "", nil, errors.New("the conversation has nothing to answer")
+		return nil, nil, errors.New("the conversation has nothing to answer")
 	}
 	out := make([]map[string]any, len(turns))
 	for i, t := range turns {
 		out[i] = map[string]any{"role": t.role, "content": t.blocks}
 	}
-	return strings.Join(system, "\n\n"), out, nil
+	return system, out, nil
 }
 
 // anthropicParts is a message's content as blocks. Text that is only
@@ -243,16 +334,27 @@ func anthropicParts(parts []Part) ([]map[string]any, error) {
 	for _, p := range parts {
 		switch p.Type {
 		case "text":
-			if strings.TrimSpace(p.Text) != "" {
-				out = append(out, map[string]any{"type": "text", "text": p.Text})
+			switch {
+			case strings.TrimSpace(p.Text) != "":
+				b := map[string]any{"type": "text", "text": p.Text}
+				if p.Cache != "" {
+					b["cache_control"] = cacheControl(p.Cache)
+				}
+				out = append(out, b)
+			case p.Cache != "" && len(out) > 0:
+				out[len(out)-1]["cache_control"] = cacheControl(p.Cache)
 			}
 		case "image_url":
 			if p.ImageURL == nil || !reImageData.MatchString(p.ImageURL.URL) {
 				return nil, errors.New("a picture is sent as a data: URL (PNG, JPEG, WebP or GIF)")
 			}
 			head, data, _ := strings.Cut(strings.TrimPrefix(p.ImageURL.URL, "data:"), ";base64,")
-			out = append(out, map[string]any{"type": "image",
-				"source": map[string]string{"type": "base64", "media_type": head, "data": data}})
+			img := map[string]any{"type": "image",
+				"source": map[string]string{"type": "base64", "media_type": head, "data": data}}
+			if p.Cache != "" {
+				img["cache_control"] = cacheControl(p.Cache)
+			}
+			out = append(out, img)
 		default:
 			return nil, fmt.Errorf("%q is not a part this sends; text and image_url are", p.Type)
 		}
@@ -293,7 +395,8 @@ type anthropicUsage struct {
 // chatReply is the reply as a ChatReply, or a Declined.
 func (r anthropicReply) chatReply(req ChatRequest, model string) (ChatReply, error) {
 	in := r.Usage.Input + r.Usage.CacheWrite + r.Usage.CacheRead
-	usage := Usage{In: in, Out: r.Usage.Output, Reported: in > 0 || r.Usage.Output > 0}
+	usage := Usage{In: in, Out: r.Usage.Output, CacheRead: r.Usage.CacheRead, CacheWrite: r.Usage.CacheWrite,
+		Reported: in > 0 || r.Usage.Output > 0}
 	if r.Model != "" {
 		model = r.Model
 	}
