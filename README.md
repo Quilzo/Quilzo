@@ -313,7 +313,7 @@ Help link opens its own.
 | **Fleet** | Every agent, app, tool server, model route and other vendor's agent (registered by its A2A card), who answers for each, and who called what from the log. | Fleet screen; `quilzo fleet`, `fleet add CARD_URL`, `fleet check` |
 | **Shadow AI** | Model providers an agent's own program reached around the gateway, from the log's record of its connections. | Fleet screen; `quilzo fleet shadow`; posture `ai.shadow-use` |
 | **Webhooks** | Signed, timestamped, replay-proof notifications when something is published or a form arrives. | `quilzo webhook add URL` |
-| **Traces and SIEM export** | OpenTelemetry GenAI spans for every run; the audit log as OCSF, CEF or JSON lines, still verifiable. | Setting `telemetry.otlp_endpoint`; `quilzo siem ocsf` |
+| **Traces and SIEM export** | OpenTelemetry GenAI spans for every run, and for every model call through `/v1`, by agent and by who paid; the audit log as OCSF, CEF or JSON lines, still verifiable. | Setting `telemetry.otlp_endpoint`; `quilzo siem ocsf` |
 
 <p align="center"><img src="docs/screenshots/gateway.png" alt="A call through the MCP gateway waiting for a person: the tool, who it is for, the app, and its arguments, with Approve and Decline" width="860"></p>
 
