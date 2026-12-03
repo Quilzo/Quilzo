@@ -4,7 +4,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -401,5 +404,51 @@ func TestTokenStaleKeepsEveryRowInItsColumns(t *testing.T) {
 	}
 	if at[0] != at[1] {
 		t.Errorf("\"never used\" stands at %d in one row and %d in the other:\n%s", at[0], at[1], printed)
+	}
+}
+
+// --save keeps the token where every command looks first, readable only by
+// its owner, and does not replace one already kept there. The quickstart
+// said to keep the first token in ~/.quilzo/token and nothing put it there,
+// so the command after it was refused for want of the token just printed.
+func TestSaveKeepsTheTokenWhereCommandsLook(t *testing.T) {
+	root := connectStore(t)
+	home := t.TempDir()
+	t.Setenv("QUILZO_TOKEN", "")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := cmdAuth(root, []string{"grant", "dana", "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tokenIssue(root, []string{"laptop", "--principal", "dana", "--save"}); err != nil {
+		t.Fatalf("the first token was not issued and saved: %v", err)
+	}
+	path := filepath.Join(home, ".quilzo", "token")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("nothing was saved: %v", err)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(string(b)), auth.TokenPrefix) {
+		t.Fatalf("what was saved is not a token: %q", b)
+	}
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+			t.Errorf("the token file is mode %04o; only its owner should read it", info.Mode().Perm())
+		}
+	}
+	if tok, from := findToken(""); tok != strings.TrimSpace(string(b)) || from != path {
+		t.Errorf("commands do not find the saved token: found %q from %q", tok, from)
+	}
+
+	// A second --save is refused before anything is issued.
+	if err := tokenIssue(root, []string{"again", "--principal", "dana", "--save"}); err == nil ||
+		!strings.Contains(err.Error(), "already holds a token") {
+		t.Fatalf("a second --save replaced the first, or said nothing: %v", err)
+	}
+	if ts, _ := loadTokens(root); len(ts.Tokens) != 1 {
+		t.Errorf("the refused --save still issued a token: %d tokens", len(ts.Tokens))
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(b) {
+		t.Error("the saved token was changed")
 	}
 }

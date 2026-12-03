@@ -920,6 +920,8 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		"short-lived and read-only: the shape an integration should hold")
 	keyFile := fs.String("key", "", "bind it to this public key (a JWK file, from quilzo token keygen): "+
 		"accepted only with a DPoP proof made by the key")
+	save := fs.Bool("save", false, "keep it in ~/.quilzo/token, readable only by you, where every command "+
+		"on this machine looks first; it is not printed")
 	person := fs.Bool("person", false, "the token is its holder's own, to use themselves; "+
 		"without it, it is a program's (the store's first token, for its only administrator, is theirs)")
 	rest, flags := leadingArgs(args, 1)
@@ -931,6 +933,23 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	}
 	if strings.TrimSpace(*principal) == "" {
 		return errMisused{fmt.Errorf("--principal is required: a token acts as somebody")}
+	}
+	// --save, checked before anything is issued: a token that cannot be kept
+	// where it was asked to go is not issued, rather than issued and lost.
+	//
+	// The quickstart said to keep the first token in ~/.quilzo/token, and
+	// nothing put it there: the token was printed, the next command asked for
+	// one, and the file it named did not exist. --save is that step.
+	savePath := ""
+	if *save {
+		savePath = tokenFile()
+		if savePath == "" {
+			return fmt.Errorf("there is no home directory to keep the token in; issue it without --save")
+		}
+		if b, err := os.ReadFile(savePath); err == nil && strings.TrimSpace(string(b)) != "" {
+			return fmt.Errorf("%s already holds a token, and --save does not replace one: "+
+				"move it aside first, or issue this one without --save", savePath)
+		}
 	}
 
 	// Without --role, the token acts as the principal actually can.
@@ -1110,21 +1129,47 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		},
 	})
 
+	// Kept where every command looks first, readable only by this account.
+	// If that fails, the token is printed after all: it is issued, and a
+	// token nobody holds is one an administrator has to find and revoke.
+	saved := false
+	var saveErr error
+	if savePath != "" {
+		if saveErr = os.MkdirAll(filepath.Dir(savePath), 0o700); saveErr == nil {
+			saveErr = atomicfile.Write(savePath, []byte(secret+"\n"), 0o600)
+		}
+		saved = saveErr == nil
+	}
+
 	// --json is global, so a program issuing a token reads it rather than
-	// scraping the line it was printed on.
-	if w.JSON(map[string]any{"token": secret, "id": tok.ID, "principal": tok.Principal,
+	// scraping the line it was printed on. A saved token is not repeated.
+	result := map[string]any{"id": tok.ID, "principal": tok.Principal,
 		"role": tok.Role, "resource": tok.Resource,
 		"expires": time.Unix(tok.ExpiresAt, 0).UTC().Format(time.RFC3339),
-		"key":     tok.Key, "scope": tok.Scope.String(), "kind": tok.Kind}) {
+		"key":     tok.Key, "scope": tok.Scope.String(), "kind": tok.Kind}
+	if saved {
+		result["saved"] = savePath
+	} else {
+		result["token"] = secret
+	}
+	if w.JSON(result) {
 		return nil
 	}
 	// The token alone on stdout, and what is said of it on stderr, so
 	// `> ci.tok` and `$(quilzo token issue ...)` capture a token that
 	// works. They captured a notice, the token and three lines of prose,
 	// and the token is not shown again.
-	fmt.Printf("%s%s%s\n", bold, secret, reset)
 	n := w.Notes()
 	dim, yellow, reset := n.Dim(), n.Yellow(), n.Reset()
+	if saved {
+		n.Human("saved to %s%s%s, readable only by you; commands on this machine use it from now on\n",
+			bold, savePath, reset)
+	} else {
+		fmt.Printf("%s%s%s\n", bold, secret, reset)
+		if saveErr != nil {
+			n.Human("  %scould not keep it in %s (%v), so it is shown here, once%s\n", yellow, savePath, saveErr, reset)
+		}
+	}
 	n.Human("\n  %sid %s · %s on %s · expires %s%s\n", dim, tok.ID, tok.Role,
 		tok.Resource, tokenExpiry(tok), reset)
 	// Whose it is goes with the rest of what is said of the token, on
@@ -1178,8 +1223,12 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		// cannot confirm the token is narrow will issue a wide one.
 		n.Human("  %sscope: %s%s\n", dim, tok.Scope, reset)
 	}
-	n.Human("  %sthis is the only time it is shown; only a hash is stored%s\n",
-		yellow, reset)
+	if saved {
+		n.Human("  %sonly a hash is stored here, so that file is the only copy%s\n", dim, reset)
+	} else {
+		n.Human("  %sthis is the only time it is shown; only a hash is stored%s\n",
+			yellow, reset)
+	}
 	return nil
 }
 
