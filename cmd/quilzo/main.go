@@ -2406,12 +2406,24 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 					"reason": "accessibility check could not run",
 					"detail": cerr.Error(),
 				}))
+			//
+			// A store with no templates at all is where an import leaves
+			// somebody: their pages are in, and nothing renders them. It
+			// said "create the template", and the command that writes one
+			// was not named.
+			fix := "  create the template, point --templates at it, or pass " +
+				"--no-a11y-check --reason \"...\" if this store is not what " +
+				"renders the pages"
+			var none errUnavailable
+			if errors.As(cerr, &none) {
+				fix = "  this store has no templates yet: `quilzo template use article --no-content` writes one " +
+					"without touching your pages (`quilzo template list` shows the others);\n" +
+					"  or point --templates at yours, or pass --no-a11y-check --reason \"...\" if this " +
+					"store is not what renders the pages"
+			}
 			return errBlocked{fmt.Errorf(
 				"the accessibility check could not run, so publishing would "+
-					"claim a check that did not happen: %v\n"+
-					"  create the template, point --templates at it, or pass "+
-					"--no-a11y-check --reason \"...\" if this store is not what "+
-					"renders the pages", cerr)}
+					"claim a check that did not happen: %v\n%s", cerr, fix)}
 		} else if n := a11y.BlockingCount(reports); n > 0 {
 			if w.Mode != out.JSON {
 				printA11y(reports)
