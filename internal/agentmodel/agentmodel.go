@@ -626,6 +626,16 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 			in[k] = text
 		}
 	}
+	for _, k := range numberInputs[op] {
+		if list, ok := c.Input[k].([]any); ok {
+			if nums, ok := numbers(list); ok {
+				if in == nil {
+					in = map[string]any{}
+				}
+				in[k] = nums
+			}
+		}
+	}
 	if op == "decide" {
 		if text, ok := stateText(c.Input["state"]); ok {
 			if in == nil {
@@ -673,6 +683,29 @@ func stateText(v any) (string, bool) {
 // or a field value; a nested structure of unbounded depth is not an input any
 // of them has, and accepting one would mean the executor is the thing deciding
 // what is reasonable.
+// numberInputs are the inputs an operation takes as a list of numbers,
+// kept when every entry is one: the spans a line of minutes cites. Any
+// other list is a shape no operation has, and is dropped (bounded); this
+// one was too, so the operation was told it had no anchors when the model
+// had sent them.
+var numberInputs = map[string][]string{"propose_minute": {"anchors"}}
+
+// numbers is a list that holds only numbers, at most MaxArgs of them.
+func numbers(list []any) ([]any, bool) {
+	if len(list) == 0 || len(list) > MaxArgs {
+		return nil, false
+	}
+	out := make([]any, 0, len(list))
+	for _, v := range list {
+		n, ok := v.(float64)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, n)
+	}
+	return out, true
+}
+
 func bounded(in map[string]any) map[string]any {
 	if len(in) == 0 {
 		return nil
@@ -690,7 +723,8 @@ func bounded(in map[string]any) map[string]any {
 			out[clamp(k, 64)] = t
 		case []any:
 			// One list: a command's arguments, each text, kept as given (an
-			// argument's spaces are part of it).
+			// argument's spaces are part of it). An operation that takes a
+			// list of numbers names it (numberInputs).
 			if k != "args" {
 				continue
 			}

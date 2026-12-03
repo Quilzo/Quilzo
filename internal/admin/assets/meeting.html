@@ -1,0 +1,105 @@
+{{template "head" .}}
+{{template "kit-header" .Header}}
+{{template "kit-live" .Said}}
+{{with .View}}
+{{if $.Keeper}}<section aria-labelledby="meeting-people">
+<h2 id="meeting-people">Who was there, and who has agreed</h2>
+<p>{{template "kit-badge" $.ReadBadge}} {{.ReadWhy}}.</p>
+<p class="hint">{{.RuleWhy}}. A starting table and not legal advice: anywhere it does not name counts as needing everybody.</p>
+<p>What everybody in it is told: {{$.Notice}}</p>
+<div class="table-wrap"><table class="kit-table">
+<caption>People in the meeting</caption>
+<thead><tr><th scope="col">Name</th><th scope="col">Where they were</th><th scope="col">Their answer</th><th scope="col">Who they are here</th><th scope="col">Spans</th></tr></thead>
+<tbody>{{range .People}}<tr><th scope="row">{{.Name}}</th><td>{{if .Where}}{{.Where}}{{else}}Not stated{{end}}</td><td>{{.Answer}}{{with .Recorded}} <span class="hint">recorded by {{.}}</span>{{end}}</td><td>{{if .Is}}{{.Is}}{{else}}Nobody yet{{end}}</td><td>{{.Spans}}</td></tr>
+{{end}}</tbody>
+</table></div>
+{{if $.CanEdit}}<details{{if .Missing}} open{{end}}><summary>Record somebody's answer<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/meetings/consent" class="param-form">
+<input type="hidden" name="id" value="{{.ID}}">
+<label for="meeting-consent-name">Who answered</label>
+<select id="meeting-consent-name" name="name">{{range .People}}{{if ne .Answer "erased"}}<option>{{.Name}}</option>{{end}}{{end}}</select>
+<label for="meeting-consent-where">Where they were</label>
+<select id="meeting-consent-where" name="where"><option value="">As recorded already, or not stated</option>{{range $.Places}}<option value="{{.Name}}">{{.Name}} ({{.Rule}})</option>{{end}}</select>
+<fieldset class="field"><legend>Their answer</legend>
+<label><input type="radio" name="answer" value="yes" checked> They agreed</label><br>
+<label><input type="radio" name="answer" value="no"> They did not, or withdrew</label>
+</fieldset>
+<div class="auto-controls"><button type="submit">Record the answer</button></div>
+</form></details>
+<details><summary>Say who somebody is here<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/meetings/who" class="param-form">
+<input type="hidden" name="id" value="{{.ID}}">
+<label for="meeting-who-name">Somebody in the meeting</label>
+<select id="meeting-who-name" name="name">{{range .People}}<option>{{.Name}}</option>{{end}}</select>
+<label for="meeting-who-principal">Who they are here</label>
+<input id="meeting-who-principal" name="principal" maxlength="128" autocomplete="off" aria-describedby="meeting-who-hint">
+<p class="hint" id="meeting-who-hint">The principal what they agree to waits for, on their own Approvals. Empty unlinks them.</p>
+<div class="auto-controls"><button type="submit">Say who they are</button></div>
+</form></details>{{end}}
+</section>
+<section aria-labelledby="meeting-minutes">
+<h2 id="meeting-minutes">The minutes</h2>
+{{if .Lines}}{{if $.Drafts}}<p class="notice warn">{{if eq $.Drafts 1}}A line here was{{else}}{{$.Drafts}} lines here were{{end}} proposed by a note-taker. None is part of the minutes, and no action in them waits for anybody, until a person accepts it.</p>
+{{if $.CanEdit}}<form method="post" action="/meetings/accept"><input type="hidden" name="id" value="{{.ID}}"><p class="actions"><button type="submit">Accept every proposed line</button></p></form>{{end}}{{end}}
+<ul class="kit-evidence">{{range .Lines}}<li id="l-{{.N}}"><span class="hint">{{.N}}.</span> <strong>{{.Kind}}</strong>{{with .Owner}}, {{.}}{{end}}{{with .Due}} by {{.}}{{end}}: {{.Text}} <span class="hint">written by {{.By}}{{with .AcceptedBy}}, accepted by {{.}}{{end}}</span>{{if .Draft}} <span class="wf-word">proposed, not accepted</span>{{end}}
+<ul>{{range .Quotes}}<li><span class="hint">{{.At}} {{.Speaker}}:</span> {{if .Erased}}<em>their words were taken out</em>{{else}}“{{.Text}}”{{end}}</li>{{end}}</ul>
+{{if and .Draft $.CanEdit}}<form method="post" action="/meetings/accept"><input type="hidden" name="id" value="{{$.View.ID}}"><input type="hidden" name="line" value="{{.N}}"><p class="actions"><button type="submit">Accept line {{.N}}</button> <button type="submit" formaction="/meetings/strike" class="danger">Strike line {{.N}}</button></p></form>{{end}}</li>
+{{end}}</ul>
+{{with .Thin}}<p class="notice warn">{{.}}.</p>{{end}}
+{{else}}<p>Nothing is written yet.{{if not .MayRead}} A note-taker writes nothing until the people in the meeting have agreed.{{end}}</p>{{end}}
+{{if $.CanEdit}}<details><summary>Write a line<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/meetings/write" class="param-form">
+<input type="hidden" name="id" value="{{.ID}}">
+<label for="meeting-write-kind">What it is</label>
+<select id="meeting-write-kind" name="kind">{{range $.Kinds}}<option>{{.}}</option>{{end}}</select>
+<label for="meeting-write-text">The line</label>
+<input id="meeting-write-text" name="text" maxlength="600" autocomplete="off">
+<label for="meeting-write-from">The spans it came from</label>
+<input id="meeting-write-from" name="from" autocomplete="off" aria-describedby="meeting-write-from-hint">
+<p class="hint" id="meeting-write-from-hint">By number, from the transcript below: 3, 4, 7. A line that names none is refused.</p>
+<label for="meeting-write-owner">For an action, who agreed to do it</label>
+<select id="meeting-write-owner" name="owner"><option value="">Nobody: not an action</option>{{range .People}}<option>{{.Name}}</option>{{end}}</select>
+<label for="meeting-write-due">For an action, when by</label>
+<input id="meeting-write-due" name="due" maxlength="80" autocomplete="off">
+<div class="auto-controls"><button type="submit">Write it</button></div>
+</form></details>{{end}}
+</section>{{end}}
+{{if .Commitments}}<section aria-labelledby="meeting-commitments">
+<h2 id="meeting-commitments">{{if $.Keeper}}What people agreed to do{{else}}What the minutes say you agreed to do{{end}}</h2>
+<ul class="kit-evidence">{{range $i, $c := .Commitments}}<li id="c-{{$c.N}}">{{template "kit-badge" index $.Badges $i}} <strong>{{$c.Owner}}</strong>: {{$c.Want}}{{with $c.Due}} <span class="hint">by {{.}}</span>{{end}}
+<p class="hint">{{$c.Why}}.</p>
+{{if eq (print $c.State) "proposed"}}{{if $.Keeper}}{{if $c.Held}}<p class="hint">It waits for nobody until the line it is in is accepted into the minutes.</p>{{else if not $c.Waits}}<p class="hint">It waits for nobody until somebody says who {{$c.Owner}} is here.</p>{{end}}{{end}}
+{{if and (index $.Answerable $c.N) (not $.ReadOnly)}}<form method="post" action="/meetings/answer" class="param-form">
+<input type="hidden" name="id" value="{{$.View.ID}}"><input type="hidden" name="n" value="{{$c.N}}">
+<label for="meeting-note-{{$c.N}}">A note with your answer</label>
+<input id="meeting-note-{{$c.N}}" name="note" maxlength="300" autocomplete="off">
+<div class="auto-controls"><button type="submit" name="answer" value="confirm">I will do it</button> <button type="submit" name="answer" value="decline">I won't</button></div>
+</form>{{end}}{{else}}{{with $c.By}}<p class="hint">Answered by {{.}}{{with $c.Note}}: {{.}}{{end}}.</p>{{end}}{{end}}
+</li>
+{{end}}</ul>
+</section>{{end}}
+{{if $.Keeper}}<section aria-labelledby="meeting-transcript">
+<h2 id="meeting-transcript">The transcript</h2>
+<p class="hint">{{len .Spans}} spans, read as {{.Format}}. A span marked as reading like an instruction to a machine may be quoted, and never makes anybody's work.</p>
+<ol class="kit-timeline" start="0">{{range .Spans}}<li id="s-{{.Index}}"><span class="hint">{{.Index}} · {{.At}}</span> <strong>{{.Speaker}}</strong>: {{if .Erased}}<em>their words were taken out</em>{{else}}{{.Text}}{{end}}{{if .Quarantined}} <span class="wf-word critical">reads as an instruction to a machine</span>{{end}}</li>
+{{end}}</ol>
+{{if not .Expires.IsZero}}<p class="hint">Deleted on <time datetime="{{.Expires.Format "2006-01-02T15:04:05Z07:00"}}">{{.Expires.Format "2 January 2006"}}</time>, transcript, minutes and all (<code>meeting.keep</code>).</p>{{end}}
+</section>
+{{if $.CanEdit}}<section aria-labelledby="meeting-erase">
+<h2 id="meeting-erase">Taking words out</h2>
+<form method="post" action="/meetings/erase" class="param-form">
+<input type="hidden" name="id" value="{{.ID}}">
+<label for="meeting-erase-name">Whose words come out</label>
+<select id="meeting-erase-name" name="name">{{range .People}}{{if ne .Answer "erased"}}<option>{{.Name}}</option>{{end}}{{end}}</select>
+<p class="hint">What they said leaves the disk. The lines of the minutes resting only on it are withdrawn, and a commitment drawn from it is marked as having nothing behind it. It cannot be undone.</p>
+<div class="auto-controls"><button type="submit" class="danger">Take their words out</button></div>
+</form>
+<form method="post" action="/meetings/remove" class="param-form">
+<input type="hidden" name="id" value="{{.ID}}">
+<p class="hint">Deleting the meeting deletes its transcript, minutes and commitments from the disk. It cannot be undone.</p>
+<div class="auto-controls"><button type="submit" class="danger">Delete the meeting</button></div>
+</form>
+</section>{{end}}{{end}}
+{{end}}
+<p><a href="{{if .Keeper}}/meetings{{else}}/approvals{{end}}">{{if .Keeper}}All meetings{{else}}Approvals{{end}}</a></p>
+{{template "foot" .}}

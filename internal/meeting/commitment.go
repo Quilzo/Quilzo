@@ -40,8 +40,10 @@ const (
 
 // Commitment is one action somebody agreed to.
 type Commitment struct {
-	// N is its number in the meeting, which is never reused.
-	N int `json:"n"`
+	// N is its number in the meeting, which is never reused, and Line the
+	// line of the minutes it is in.
+	N    int `json:"n"`
+	Line int `json:"line"`
 	// Owner is who agreed, by the name the transcript gives them.
 	Owner string `json:"owner"`
 	Want  string `json:"want"`
@@ -54,6 +56,9 @@ type Commitment struct {
 	By   string    `json:"by,omitempty"`
 	When time.Time `json:"when,omitzero"`
 	Note string    `json:"note,omitempty"`
+	// Held marks a commitment in a line a program proposed: it waits for
+	// nobody until a person accepts the line (Meeting.Accept).
+	Held bool `json:"held,omitempty"`
 }
 
 // Commitment is the meeting's commitment numbered n.
@@ -67,31 +72,49 @@ func (m *Meeting) Commitment(n int) (*Commitment, error) {
 }
 
 // Owes is who a commitment waits for: the principal its owner is, or ""
-// while nobody has said who they are here.
+// while nobody has said who they are here, or while the line it is in
+// waits to be accepted.
 func (m *Meeting) Owes(c *Commitment) string {
+	if c.Held {
+		return ""
+	}
 	if p, ok := m.Person(c.Owner); ok {
 		return p.Is
 	}
 	return ""
 }
 
+// Refused is a change the meeting turns down for who asked, or for what
+// has to happen first, rather than one that could not be done: a command
+// says so with the exit code of a gate, not of a failure.
+type Refused struct{ Reason string }
+
+func (r *Refused) Error() string { return r.Reason }
+
+func refused(format string, a ...any) error { return &Refused{Reason: fmt.Sprintf(format, a...)} }
+
 // AnswerCommitment is a commitment's owner confirming or declining it.
 //
 // principal is who is answering. Only the principal the owner was said to
 // be may: anybody else, an organiser or an administrator included, is
-// refused by name.
+// refused by name. A commitment in a line nobody has accepted yet waits
+// for nobody, and is not answered either.
 func (m *Meeting) AnswerCommitment(n int, principal string, confirm bool, note string, now time.Time) error {
 	c, err := m.Commitment(n)
 	if err != nil {
 		return err
 	}
+	if c.Held {
+		return refused("commitment %d is in a line a note-taker proposed, which nobody has accepted into the "+
+			"minutes yet: quilzo meeting accept %s", n, m.ID)
+	}
 	is := m.Owes(c)
 	if is == "" {
-		return fmt.Errorf("nobody has said who %s is here, so their commitment waits for nobody: "+
+		return refused("nobody has said who %s is here, so their commitment waits for nobody: "+
 			"quilzo meeting who %s %q PRINCIPAL", c.Owner, m.ID, c.Owner)
 	}
 	if !strings.EqualFold(strings.TrimSpace(principal), is) {
-		return fmt.Errorf("%s agreed to this, so it is %s's to answer, and not %s's: an answer from anybody "+
+		return refused("%s agreed to this, so it is %s's to answer, and not %s's: an answer from anybody "+
 			"else would turn a commitment somebody made into a task somebody was given", c.Owner, c.Owner, principal)
 	}
 	switch c.State {
@@ -145,4 +168,35 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// Owed is a commitment waiting for its owner, as a list of what waits for
+// somebody shows it.
+type Owed struct {
+	Meeting string
+	Title   string
+	N       int
+	// Is is the principal it waits for.
+	Is   string
+	Made time.Time
+}
+
+// Owed is every proposed commitment that waits for somebody: one whose
+// owner somebody has said is a principal here. A meeting that cannot be
+// read leaves the rest listed, and the error says which.
+func (s Store) Owed() ([]Owed, error) {
+	all, err := s.List()
+	var out []Owed
+	for _, m := range all {
+		for i := range m.Commitments {
+			c := &m.Commitments[i]
+			if c.State != Proposed {
+				continue
+			}
+			if is := m.Owes(c); is != "" {
+				out = append(out, Owed{Meeting: m.ID, Title: m.Title, N: c.N, Is: is, Made: c.Made})
+			}
+		}
+	}
+	return out, err
 }

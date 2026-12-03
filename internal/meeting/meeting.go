@@ -187,9 +187,10 @@ type Meeting struct {
 	// Commitments are the actions in the minutes, each waiting for the
 	// person who agreed to it.
 	Commitments []Commitment `json:"commitments"`
-	// Next is the number the next commitment takes; never reused, so a
-	// number in a message stays the commitment it named.
-	Next int `json:"next"`
+	// Next is the number the next commitment takes, and NextLine the next
+	// line; never reused, so a number in a message stays what it named.
+	Next     int `json:"next"`
+	NextLine int `json:"next_line"`
 }
 
 // New is a meeting from a transcript, before anybody has agreed to
@@ -226,7 +227,7 @@ func New(title string, held time.Time, setting Setting, does []Faculty, format s
 		return nil, err
 	}
 	m := &Meeting{ID: id, Title: title, Held: held.UTC(), Imported: now.UTC(), By: by, Format: format,
-		Setting: setting, Does: kept, Next: 1}
+		Setting: setting, Does: kept, Next: 1, NextLine: 1}
 	names := map[string]bool{}
 	for i, s := range spans {
 		s.Index = i

@@ -1,0 +1,8 @@
+{{template "head" .}}
+{{template "kit-header" .Header}}
+{{template "kit-live" .Said}}
+{{if .CanAdd}}<p class="actions"><a class="btn" href="/meetings/import">Bring in a transcript</a></p>{{end}}
+{{with .Empty}}{{template "kit-empty" .}}{{else}}{{template "kit-table" .Table}}{{end}}
+{{with .KeepText}}<p class="hint">Each meeting is deleted {{.}} after it is brought in, transcript, minutes and all (<code>meeting.keep</code>).</p>{{end}}
+<p class="hint">From a terminal: <code>quilzo meeting list</code>, <code>quilzo meeting import FILE --title TITLE --setting workplace</code>, and <code>quilzo meeting draft ID --agent NAME</code>, which has a note-taker agent (<code>quilzo agent new NAME --kind scribe</code>) write the minutes.</p>
+{{template "foot" .}}

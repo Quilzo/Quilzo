@@ -95,7 +95,6 @@ type SpanView struct {
 // LineView is a line of the minutes with the words behind it.
 type LineView struct {
 	Line
-	N      int        `json:"n"`
 	Quotes []SpanView `json:"quotes"`
 }
 
@@ -164,7 +163,7 @@ func (m *Meeting) View(who Reader, keep time.Duration) View {
 		v.Spans = append(v.Spans, spanView(s))
 	}
 	for i, l := range m.Lines {
-		lv := LineView{Line: l, N: i}
+		lv := LineView{Line: l}
 		for _, s := range m.Quote(i) {
 			lv.Quotes = append(lv.Quotes, spanView(s))
 		}
@@ -200,18 +199,20 @@ type Summary struct {
 	MayRead  bool      `json:"may_read"`
 	Missing  []string  `json:"missing"`
 	Proposed int       `json:"proposed"`
+	// Drafts is how many lines a note-taker proposed wait to be accepted.
+	Drafts int `json:"drafts"`
 }
 
 // Summarise is a meeting as a list shows it.
 func (m *Meeting) Summarise() Summary {
 	may, _ := m.MayRead()
 	s := Summary{ID: m.ID, Title: m.Title, Held: m.Held, Setting: m.Setting, People: len(m.People),
-		Spans: len(m.Spans), Lines: len(m.Lines), MayRead: may, Missing: m.Missing()}
+		Spans: len(m.Spans), Lines: len(m.Lines), MayRead: may, Missing: m.Missing(), Drafts: m.Drafts()}
 	if s.Missing == nil {
 		s.Missing = []string{}
 	}
 	for _, c := range m.Commitments {
-		if c.State == Proposed {
+		if c.State == Proposed && !c.Held {
 			s.Proposed++
 		}
 	}

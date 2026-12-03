@@ -341,12 +341,13 @@ var templates = map[Kind]Template{
 			Kind:    KindScribe,
 			Purpose: "Write the minutes of one meeting from its transcript, each line citing the words it came from.",
 			// The meeting and the minutes: nothing on the site, nothing
-			// outside. What it writes is a line of minutes, and an action in
-			// them waits for the person who agreed to it (internal/meeting).
-			Capabilities: []string{"meeting_show", "meeting_write"},
-			// Draft: a line of the minutes is not published anywhere, and a
-			// person approving each one would be reading the meeting twice.
-			Autonomy:  AutonomyDraft,
+			// outside. What it writes is a proposed line of the minutes,
+			// which a person accepts or strikes, and an action in one then
+			// waits for the person who agreed to it (internal/meeting).
+			Capabilities: []string{"meeting_show", "propose_minute"},
+			// Propose: everything it does is a proposal, so it needs no
+			// autonomy it would have to earn first.
+			Autonomy:  AutonomyPropose,
 			Retrieval: Retrieval{Ref: "live"},
 			// No memory: what was said in one meeting is not carried into the
 			// next one's minutes.

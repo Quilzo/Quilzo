@@ -20,7 +20,7 @@ func knownOps() map[string]bool {
 		"run_listing": true, "list_terms": true, "agent_activity": true,
 		"check_accessibility": true, "check_translations": true,
 		"search_pages": true, "similar_pages": true,
-		"meeting_show": true, "meeting_write": true,
+		"meeting_show": true, "propose_minute": true,
 	}
 }
 

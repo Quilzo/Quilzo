@@ -114,6 +114,9 @@ func waitingSources(root string, s *store.Store, c *Caller, now time.Time) waitl
 		Memories: memoryStore(root).List,
 		// Records proposed for the security register (registercmd.go).
 		Register: registerWaiting(held),
+		// Commitments from meetings' minutes (meetingcmd.go).
+		Commitments: meetingWaiting(root),
+		Minutes:     meetingDrafts(root),
 	}
 }
 

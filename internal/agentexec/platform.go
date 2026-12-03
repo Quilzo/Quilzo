@@ -61,7 +61,7 @@ var Bridged = map[string]bool{
 	// adds them here as every module does; they are written here as well
 	// because an archetype names them (agent.KindScribe), and what an
 	// archetype names is checked where no module is registered.
-	"meeting_show": false, "meeting_write": true,
+	"meeting_show": false, "propose_minute": true,
 }
 
 // BridgedNames are the bridged operations, sorted.

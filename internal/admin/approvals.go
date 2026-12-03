@@ -201,6 +201,9 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 	// Records proposed for the security register (registerscreen.go).
 	if s.Store != nil {
 		src.Register = s.registerWaiting
+		// Commitments from meetings' minutes (meetings.go).
+		src.Commitments = s.meetingsWaiting
+		src.Minutes = s.meetingsDrafted
 	}
 	return src
 }

@@ -276,3 +276,56 @@ func TestMeetingsAreKeptOneFileEach(t *testing.T) {
 		t.Error("expiry")
 	}
 }
+
+// What a program writes is a proposal: out of the minutes, and its
+// commitment waiting for nobody, until a person accepts the line; a
+// proposal nobody accepted may be struck, and a line in the minutes may
+// not, since people relied on it.
+func TestWhatANoteTakerWritesIsAProposalUntilAccepted(t *testing.T) {
+	m := sample(t)
+	if err := m.Link("Grace", "grace"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Propose(Draft{Kind: Decision, Text: "Ship on Friday", Anchors: []int{0}}, "agent:notes", t0); err != nil {
+		t.Fatal(err)
+	}
+	c, err := m.Propose(Draft{Kind: Action, Text: "Write the migration", Owner: "Grace", Anchors: []int{1}}, "agent:notes", t0)
+	if err != nil || !c.Held || c.Line != 2 {
+		t.Fatalf("a proposed action: %+v %v", c, err)
+	}
+	if m.Owes(c) != "" || m.Drafts() != 2 {
+		t.Errorf("a proposed commitment waits for %q; %d drafts", m.Owes(c), m.Drafts())
+	}
+	if err := m.AnswerCommitment(1, "grace", true, "", t0); err == nil || !strings.Contains(err.Error(), "accept") {
+		t.Errorf("a proposed commitment was answered: %v", err)
+	}
+	if _, err := m.Accept(nil, "", t0); err == nil {
+		t.Error("minutes accepted by nobody")
+	}
+	if _, err := m.Accept([]int{9}, "dana", t0); err == nil {
+		t.Error("a line that does not exist was accepted")
+	}
+	if err := m.Strike(1); err != nil {
+		t.Fatalf("striking a proposal: %v", err)
+	}
+	n, err := m.Accept(nil, "dana", t0)
+	if err != nil || n != 1 || m.Drafts() != 0 {
+		t.Fatalf("accepting: %d %v", n, err)
+	}
+	if c, _ := m.Commitment(1); c.Held || m.Owes(c) != "grace" {
+		t.Errorf("an accepted commitment: %+v waits for %q", c, m.Owes(c))
+	}
+	if err := m.Strike(2); err == nil {
+		t.Error("an accepted line was struck")
+	}
+	if _, err := m.Accept(nil, "dana", t0); err == nil {
+		t.Error("accepting with nothing proposed")
+	}
+	// Numbers are never reused: the next line is 3, though line 1 is gone.
+	if _, err := m.Write(Draft{Kind: Question, Text: "Is the API frozen?", Anchors: []int{3}}, "dana", t0); err != nil {
+		t.Fatal(err)
+	}
+	if last := m.Lines[len(m.Lines)-1]; last.N != 3 || last.Draft {
+		t.Errorf("a person's line: %+v", last)
+	}
+}
