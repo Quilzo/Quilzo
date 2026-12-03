@@ -687,9 +687,9 @@ func agentCheckRun(root string, args []string) error {
 			"capabilities — what it achieved, not what this store can "+
 			"answer%s\n", dim, reset)
 	default:
-		fmt.Printf("  %severy capability tried once, with no arguments and no "+
-			"model — this reports what this store answers, not what the agent "+
-			"would achieve%s\n", dim, reset)
+		fmt.Printf("  %severy capability tried once, with no model, on the first "+
+			"page it may read — this reports what this store answers, not what "+
+			"the agent would achieve%s\n", dim, reset)
 	}
 	// What it concluded, when something decided: a program's words were
 	// printed and a model's were not, so whoever ran it with --model had
@@ -1291,7 +1291,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// a capability that is refused here is refused for a reason the operator
 	// can read rather than one a model stumbled into.
 	plan := make([]agent.Action, 0, len(m.Capabilities)+len(m.Tools)+1)
-	for _, c := range m.Capabilities {
+	for _, c := range walkOrder(m.Capabilities) {
 		plan = append(plan, agent.Action{Op: c})
 	}
 	// And the tools, which the walk ignored.
@@ -1344,13 +1344,13 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// open batch — handed to the action cache, which answers for whole
 	// plans and must not leave half of an old one behind.
 	var forgetBatch func()
-	decide := func(context.Context, string, []agent.Observation) (agent.Action, error) {
+	decide := func(_ context.Context, _ string, seen []agent.Observation) (agent.Action, error) {
 		if i >= len(plan) {
 			return agent.Action{Say: "checked"}, nil
 		}
 		a := plan[i]
 		i++
-		return a, nil
+		return walkInput(a, seen), nil
 	}
 	if from.Program {
 		switch {
