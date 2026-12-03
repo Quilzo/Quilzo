@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/memory"
+	"github.com/quilzo/quilzo/internal/otlp"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -77,6 +79,33 @@ func modelDoor(root string, cc *configCache) *admin.ModelDoor {
 			return doorChat(r.Context(), root, remoteCaller(tok), c.Client, shape, model, req)
 		},
 	}
+}
+
+// traceCall sends a model call's span to the collector, when one is set
+// (telemetry.otlp_endpoint), without holding the call's answer up: the
+// export runs on its own, bounded by telemetry.timeout, and a failure is
+// said on the server's console, since whoever called is gone by then. The
+// person it was charged to goes as the handle the audit log gives them,
+// and not at all from a store with no key to make one.
+func traceCall(root string, c otlp.Call) {
+	exp := tracerFor(root)
+	if exp == nil {
+		return
+	}
+	if key, err := os.ReadFile(auditKeyPath(root)); err == nil && len(key) > 0 && c.Payer != "" {
+		c.Payer = audit.Pseudonym(key, c.Payer)
+	} else {
+		c.Payer = ""
+	}
+	go func() {
+		spans, err := otlp.FromCall(c)
+		if err == nil {
+			err = exp.Export(context.Background(), spans)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  the trace of model call %s was not sent: %v\n", c.ID, err)
+		}
+	}()
 }
 
 // doorAllowed refuses a caller the door does not serve.
@@ -245,12 +274,14 @@ func doorRemember(mem agentexec.Memory, kinds map[string]bool, c assist.ToolCall
 func doorChat(ctx context.Context, root string, caller *Caller, client, shape, model string,
 	req assist.ChatRequest) (reply assist.ChatReply, err error) {
 
-	id, err := newDoorCallID(time.Now())
+	began := time.Now()
+	id, err := newDoorCallID(began)
 	if err != nil {
 		return reply, err
 	}
 	detail := map[string]string{"shape": shape, "call": id, "on_behalf_of": caller.Name}
 	var total assist.Usage
+	paidBy := caller.Name
 	defer func() {
 		outcome := audit.Success
 		if err != nil {
@@ -270,6 +301,12 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		}
 		record(root, audit.Record{Action: "model.door", Resource: "/v1", Outcome: outcome,
 			Principal: who, Kind: audit.KindAI, Model: by, Verified: true, Detail: detail})
+		// And as a span, for a collector: which agent spent the tokens, and
+		// whose budget paid. After the record, which makes the log's key on
+		// a store's first entry, so the payer has a handle to go as.
+		traceCall(root, otlp.Call{ID: id, Shape: shape, Model: model, Agent: detail["agent"],
+			Payer: paidBy, In: total.In, Out: total.Out, Start: began, End: time.Now(),
+			Error: detail["error"], Refused: outcome == audit.Denied})
 	}()
 
 	// Refused calls are recorded too: a token knocking at a door it may not
@@ -338,9 +375,9 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		// An agent is nobody's person: what it spends is its sponsor's,
 		// who answers for it, and nobody's when it has none.
 		if isAgent {
-			payer = ""
+			payer, paidBy = "", ""
 			if id := set.identityOf(name); id != nil && id.Sponsor != "" {
-				payer, detail["on_behalf_of"] = "person:"+id.Sponsor, id.Sponsor
+				payer, paidBy, detail["on_behalf_of"] = "person:"+id.Sponsor, id.Sponsor, id.Sponsor
 			}
 		}
 		kinds = map[string]bool{memory.Episodic: m.Memory.Episodic, memory.Semantic: m.Memory.Semantic}

@@ -1401,12 +1401,15 @@ var settings = []Setting{
 	},
 	{
 		Key: "telemetry.otlp_endpoint", Kind: Text, Default: "",
-		Summary: "an OpenTelemetry collector to send agent traces to",
+		Summary: "an OpenTelemetry collector to send agent traces and model calls to",
 		Why: "Observability for agent runs: which step took the time, where " +
 			"the refusals fell, how a delegated run nests inside the one that " +
 			"asked for it. The audit log records what happened; a trace " +
 			"records its shape, which is the question somebody has at three " +
-			"in the morning. Empty means no traces are sent and nothing is " +
+			"in the morning. Every model call through the gateway at /v1 goes " +
+			"too, as one span naming the agent that spent the tokens and, by " +
+			"the audit log's handle rather than by name, the person who paid. " +
+			"Empty means no traces are sent and nothing is " +
 			"encoded. OTLP over HTTP with the JSON encoding, so there is no " +
 			"SDK in the binary.",
 	},
