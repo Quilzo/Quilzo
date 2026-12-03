@@ -3078,7 +3078,7 @@ Things worth trying once it is running:
 /product/brass-pen        one product, one URL, schema.org Product in the head
 /ranges?range=archive     a listing with a parameter, filtered at request time
 /available                filtered on the data, not on somebody remembering
-/sale                     404s until 24 November; its window has not opened
+/sale                     404s until a week after the demo is made; its window has not opened
 /wholesale                the one thing the public server may write
 ```
 
