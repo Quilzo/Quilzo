@@ -293,6 +293,11 @@ func startProgram(ctx context.Context, root string, m agent.Manifest, sess *agen
 		"QUILZO_RUN=" + runID, "QUILZO_AGENT=" + m.Name, "QUILZO_GOAL=" + goal, "QUILZO_RUN_TOKEN=" + secret,
 		"QUILZO_MCP_URL=http://127.0.0.1:" + strconv.Itoa(int(agentbox.PortMCP)) + "/mcp",
 		"OPENAI_BASE_URL=http://127.0.0.1:" + strconv.Itoa(int(agentbox.PortModel)) + "/v1", "OPENAI_API_KEY=" + secret,
+		// Anthropic's SDKs and Claude Code read these. The token, not
+		// ANTHROPIC_API_KEY: Claude Code sends it as a bearer credential
+		// without asking whether to trust it, and warns of a conflict when
+		// both are set.
+		"ANTHROPIC_BASE_URL=http://127.0.0.1:" + strconv.Itoa(int(agentbox.PortModel)), "ANTHROPIC_AUTH_TOKEN=" + secret,
 		"HTTP_PROXY=" + proxyURL, "HTTPS_PROXY=" + proxyURL, "http_proxy=" + proxyURL, "https_proxy=" + proxyURL,
 		"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost",
 	}

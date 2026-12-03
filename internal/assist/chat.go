@@ -177,10 +177,15 @@ type Chatter interface {
 // Limits on what one conversation may carry. A picture is at most a few
 // megabytes once encoded, and a screen is about one; twenty is more than a
 // computer-using agent keeps (the vendors advise the last three).
+//
+// A coding agent's session is the longest conversation: each of its turns
+// is a call and a result, several calls a turn, for hundreds of turns
+// before it summarises; what bounds the size of one is the request's
+// bytes, and this only the count.
 const (
 	MaxChatImages     = 20
 	MaxChatImageBytes = 8 << 20
-	MaxChatMessages   = 400
+	MaxChatMessages   = 4000
 	MaxChatTools      = 128
 )
 
