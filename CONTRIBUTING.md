@@ -74,7 +74,7 @@ Things worth trying, because they are the parts that are hard to believe:
 |---|---|
 | `/catalogue.json` on the site | Everything for sale, as a shopping agent reads it |
 | `/ranges?range=archive` | A declared listing with a parameter, filtered per request |
-| `/sale` | 404s until 24 November: the window is checked when the page is asked for, not by a job |
+| `/sale` | 404s for its first week: the window is checked when the page is asked for, not by a job |
 | `quilzo brand check` | Every claim, and what backs it up; take `guarantee_terms` off the brass pen and publishing stops |
 | Remove a page the menu points at | Refused, naming the menu entry |
 | `quilzo verify` | Every object re-hashed against the id it is filed under |
