@@ -900,6 +900,18 @@ var settings = []Setting{
 			"value is published to crawlers.",
 	},
 	{
+		Key: "site.offline", Kind: Bool, Default: "false",
+		Summary: "the site, installed as an app, opens the pages read on a device when the network is gone",
+		Why: "A site installs as an app from its manifest; reading it offline " +
+			"takes a service worker, which a page has to register, and the " +
+			"site runs no script. On, every page carries one fixed script " +
+			"that registers /sw.js, allowed by its hash, and nothing else " +
+			"runs. The worker answers from the network first, so a publish " +
+			"reaches everybody at once, and keeps no booking, conversation, " +
+			"search or members' page. Off, the worker removes itself and what " +
+			"it kept from every device that visits.",
+	},
+	{
 		Key: "site.feed", Kind: Text, Default: "",
 		Summary: "the listing published as a feed at /feed.xml and /feed.json",
 		Why: "A CMS with an article starter and a journal in every example " +

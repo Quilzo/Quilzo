@@ -432,7 +432,7 @@ not yet a product of their own.
 
 | Feature | What it does | How |
 |---|---|---|
-| **One binary** | The admin on loopback, the public site on its own listener, installable as an app; the command line does everything the screens do. | `quilzo serve`, `quilzo site` |
+| **One binary** | The admin on loopback, the public site on its own listener, installable as an app that opens the pages already read when the network is gone; the command line does everything the screens do. | `quilzo serve`, `quilzo site`; `site.offline` |
 | **Every connection named** | Each outbound connection has a declared purpose and is checked against the address actually dialled, after DNS. Offline mode refuses every connection that would leave the host, and names the feature that wanted it. | `quilzo network`; setting `network.mode` |
 | **Settings that explain themselves** | Every setting with what it is for and what it costs; one that weakens security needs a stated reason. | `quilzo config explain KEY`, `config set … --accept-risk "why"` |
 | **What a situation can hand somebody** | What a role can be handed by a situation, and what it cannot. | `quilzo standing list` |
