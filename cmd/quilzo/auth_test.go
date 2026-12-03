@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/out"
@@ -450,5 +452,50 @@ func TestSaveKeepsTheTokenWhereCommandsLook(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(b) {
 		t.Error("the saved token was changed")
+	}
+}
+
+// An agent's token is a program's, never a person's.
+//
+// `token issue --principal agent/NAME --person` was accepted, and a
+// person's own token is a person acting: the command line, the content API
+// and the sources API each recorded the agent as a human.
+func TestAnAgentsTokenIsNeverAPersons(t *testing.T) {
+	// auth does not import internal/agent, so it keeps the prefix itself:
+	// held to it here.
+	for _, tok := range []auth.Token{
+		{Principal: agent.Principal("bot"), Kind: auth.KindPerson},
+		{Principal: agent.Principal("bot"), Session: true},
+		{Principal: agent.Principal("bot"), Name: "cli"},
+	} {
+		if tok.Person() {
+			t.Errorf("%+v is judged a person's", tok)
+		}
+	}
+	if !(auth.Token{Principal: "dana", Kind: auth.KindPerson}).Person() {
+		t.Error("a person's own token is no longer a person's")
+	}
+
+	root := connectStore(t)
+	t.Setenv("QUILZO_TOKEN", "")
+	t.Setenv("HOME", t.TempDir())
+	for _, g := range [][]string{{"grant", "dana", "admin"}, {"grant", "agent/bot", "author"}} {
+		if err := cmdAuth(root, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := tokenIssue(root, []string{"bot", "--principal", "agent/bot", "--person"})
+	var misused errMisused
+	if !errors.As(err, &misused) {
+		t.Fatalf("an agent's token was issued as a person's: %v", err)
+	}
+	if err := tokenIssue(root, []string{"bot", "--principal", "agent/bot"}); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := loadTokens(root)
+	for _, tok := range ts.Tokens {
+		if tok.Principal == "agent/bot" && tok.Kind != auth.KindProgram {
+			t.Errorf("the agent's token is a %q's", tok.Kind)
+		}
 	}
 }
