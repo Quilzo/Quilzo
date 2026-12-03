@@ -36,6 +36,11 @@ import (
 // the person (door:NAME), or to the agent it named (agent:NAME), and to
 // the person (person:NAME), as an agent's run started by them is.
 //
+// A token issued to an agent (principal agent/NAME) is that agent at the
+// door, whatever model its client names: an SDK sends the model it was
+// written for, and the call is still the agent's, under its declaration,
+// its budget and its sponsor. It cannot name another agent.
+//
 // Naming an agent brings its memory, under its declaration as bounded for
 // the caller: what it remembers about the person is recalled into the
 // conversation, marked as information rather than instructions, and a
@@ -97,6 +102,10 @@ func doorModels(root string, caller *Caller) []string {
 	names := []string{"quilzo"}
 	if doorAllowed(root, caller) != nil {
 		return names
+	}
+	// An agent's own token names itself and nothing else; see doorChat.
+	if self, isAgent := strings.CutPrefix(caller.Name, agent.PrincipalPrefix); isAgent {
+		return append(names, "agent/"+self)
 	}
 	set, err := loadAgents(root)
 	if err != nil {
@@ -292,11 +301,26 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		detail["hidden_characters"] = strconv.Itoa(hidden)
 	}
 
-	consumer := "door:" + caller.Name
+	consumer, payer := "door:"+caller.Name, "person:"+caller.Name
 	var mem agentexec.Memory
 	var kinds map[string]bool
 	remembers := false
-	if name, named := strings.CutPrefix(model, "agent/"); named {
+	name, named := strings.CutPrefix(model, "agent/")
+	// A token issued to an agent is that agent here. Its calls went to
+	// door:agent/NAME and person:agent/NAME unless its client happened to
+	// send the model name agent/NAME, which no SDK does by itself, so the
+	// agent's declaration, budget and memory were not applied to its own
+	// calls; and it could name another agent and be booked as that one.
+	self, isAgent := strings.CutPrefix(caller.Name, agent.PrincipalPrefix)
+	if isAgent {
+		if named && name != self {
+			return reply, &admin.ModelRefusal{Code: http.StatusForbidden,
+				Why: fmt.Sprintf("this token is agent %s's, and an agent speaks only as itself: name agent/%s, "+
+					"or any model, which is the same", clampString(self, 60), clampString(self, 60))}
+		}
+		name, named = self, true
+	}
+	if named {
 		set, err := loadAgents(root)
 		if err != nil {
 			return reply, err
@@ -311,6 +335,14 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		}
 		noteGoLive(root, caller, name, trail)
 		consumer, detail["agent"] = "agent:"+name, name
+		// An agent is nobody's person: what it spends is its sponsor's,
+		// who answers for it, and nobody's when it has none.
+		if isAgent {
+			payer = ""
+			if id := set.identityOf(name); id != nil && id.Sponsor != "" {
+				payer, detail["on_behalf_of"] = "person:"+id.Sponsor, id.Sponsor
+			}
+		}
 		kinds = map[string]bool{memory.Episodic: m.Memory.Episodic, memory.Semantic: m.Memory.Semantic}
 		if kinds[memory.Episodic] || kinds[memory.Semantic] {
 			mem = runMemory(root, m, caller, id)
@@ -351,7 +383,11 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		}
 	}
 
-	chatter, ok := gw.For(consumer, "person:"+caller.Name).(assist.Chatter)
+	var also []string
+	if payer != "" {
+		also = append(also, payer)
+	}
+	chatter, ok := gw.For(consumer, also...).(assist.Chatter)
 	if !ok {
 		return reply, errors.New("the model gateway cannot take a whole conversation")
 	}

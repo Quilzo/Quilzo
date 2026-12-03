@@ -208,3 +208,80 @@ func TestEachPersonsClientAtTheDoorIsTheirs(t *testing.T) {
 		t.Errorf("the agent watch saw %d agent(s)", len(reports))
 	}
 }
+
+// A token issued to an agent is that agent at the door, whatever model its
+// client names, and only that agent.
+//
+// Its calls were booked to door:agent/NAME and person:agent/NAME unless the
+// client sent the model name agent/NAME, which no SDK does by itself, so
+// the agent's declaration, budget and memory did not apply to its own
+// calls. And it could name another agent here and be booked as that one.
+func TestAnAgentsTokenIsThatAgentAtTheDoor(t *testing.T) {
+	root, seen := doorRig(t, answerTurn)
+	other := agent.Manifest{Name: "clerk", Kind: agent.KindTask, Purpose: "file what it is handed",
+		Capabilities: []string{"list_pages"}, Autonomy: agent.AutonomyDraft,
+		Budget: agent.Budget{Steps: 10, Tools: 2, Duration: agent.Duration(time.Minute)}}
+	if err := declareAgent(root, other, true, true, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	pol, err := loadPolicy(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []auth.Binding{{Principal: "agent/concierge", Role: auth.RoleAuthor, Resource: "/"},
+		{Principal: "agent/concierge", Permission: auth.ActUseModels, Resource: "/"}} {
+		if err := pol.Grant(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := saveJSON(policyPath(root), pol); err != nil {
+		t.Fatal(err)
+	}
+	set, err := loadAgents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sponsor := ""
+	if id := set.identityOf("concierge"); id != nil {
+		sponsor = id.Sponsor
+	}
+	concierge := remoteCaller(auth.Token{Principal: "agent/concierge", Role: auth.RoleAuthor, Resource: "/"})
+
+	// The model its SDK was written for: still the concierge's call.
+	if _, err := doorChat(context.Background(), root, concierge, "", "openai", "gpt-4o", say("hi")); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(usagePath(root))
+	usage := string(b)
+	if !strings.Contains(usage, `"agent:concierge"`) || strings.Contains(usage, `"door:agent/concierge"`) ||
+		strings.Contains(usage, `"person:agent/concierge"`) {
+		t.Errorf("an agent's own call was booked as %s", usage)
+	}
+	if sponsor != "" && !strings.Contains(usage, `"person:`+sponsor+`"`) {
+		t.Errorf("its sponsor, %s, was not charged: %s", sponsor, usage)
+	}
+
+	// Another agent: refused, and nothing reaches a model.
+	before := len(seen())
+	_, err = doorChat(context.Background(), root, concierge, "", "openai", "agent/clerk", say("hi"))
+	var refused *admin.ModelRefusal
+	if !errors.As(err, &refused) || refused.Code != http.StatusForbidden {
+		t.Errorf("an agent spoke as another: %v", err)
+	}
+	if len(seen()) != before {
+		t.Error("the refused call reached a model")
+	}
+	b, _ = os.ReadFile(usagePath(root))
+	if strings.Contains(string(b), `"agent:clerk"`) {
+		t.Errorf("the clerk was charged for the concierge's call: %s", b)
+	}
+
+	// It is offered itself, and not every agent here.
+	if got := doorModels(root, concierge); !slices.Equal(got, []string{"quilzo", "agent/concierge"}) {
+		t.Errorf("the concierge was shown %v", got)
+	}
+	// A person is still offered every agent.
+	if got := doorModels(root, dana()); !slices.Contains(got, "agent/clerk") {
+		t.Errorf("dana was shown %v", got)
+	}
+}

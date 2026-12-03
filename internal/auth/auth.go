@@ -837,6 +837,10 @@ type Token struct {
 	AuthAt  int64    `json:"auth_at,omitempty"`
 }
 
+// agentPrincipalPrefix begins every agent's principal: internal/agent's
+// PrincipalPrefix, which a test in cmd/quilzo holds these to.
+const agentPrincipalPrefix = "agent/"
+
 // Whose hands a token is for (Token's Kind).
 const (
 	// KindPerson is somebody's own token, which they use themselves: at a
@@ -857,7 +861,16 @@ const (
 // before (an access review, a connected account), and nobody re-issues a
 // working credential to keep what it already does. Every token issued
 // since says which it is, and is never judged by its name.
+//
+// An agent's is never a person's, whatever it records: an agent is a
+// principal named agent/NAME (internal/agent's PrincipalPrefix, which this
+// package does not import), and one issued as a person's before that was
+// refused would have put an agent in the audit log as a human, past every
+// check only a person may make.
 func (t Token) Person() bool {
+	if strings.HasPrefix(t.Principal, agentPrincipalPrefix) {
+		return false
+	}
 	switch t.Kind {
 	case KindPerson:
 		return true

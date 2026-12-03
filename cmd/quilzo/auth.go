@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -934,6 +935,15 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	if strings.TrimSpace(*principal) == "" {
 		return errMisused{fmt.Errorf("--principal is required: a token acts as somebody")}
 	}
+	// An agent's token is a program's, always. A person's own is recorded
+	// as a person acting (Caller's Kind), so one issued to agent/NAME with
+	// --person put an agent in the audit log as a human, and let it past
+	// every check that only a person may make.
+	isAgent := strings.HasPrefix(*principal, agent.PrincipalPrefix)
+	if isAgent && *person {
+		return errMisused{fmt.Errorf("%s is an agent, and an agent's token is a program's: "+
+			"issue it without --person", *principal)}
+	}
 	// --save, checked before anything is issued: a token that cannot be kept
 	// where it was asked to go is not issued, rather than issued and lost.
 	//
@@ -981,7 +991,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	// those commands include. --person=false says otherwise.
 	first := bootstrapIssue(root, "token", append([]string{"issue"}, args...)) && onlyAdministrator(root, *principal)
 	kind := auth.KindProgram
-	if *person || (first && !explicitPerson) {
+	if (*person || (first && !explicitPerson)) && !isAgent {
 		kind = auth.KindPerson
 	}
 	// A role named wider than the principal holds is refused, as a token
@@ -1176,6 +1186,9 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	// stderr, so stdout still holds the token alone.
 	if tok.Kind == auth.KindPerson {
 		n.Human("  %s%s's own, for them to use themselves%s\n", dim, tok.Principal, reset)
+	} else if name, ok := strings.CutPrefix(tok.Principal, agent.PrincipalPrefix); ok {
+		n.Human("  %sthe agent %s's: at /v1 every call made with it is %s's, whatever model it names, "+
+			"and is charged to its sponsor%s\n", dim, name, name, reset)
 	} else {
 		n.Human("  %sa program's; issue it with --person if it is %s's own, to use themselves%s\n",
 			dim, tok.Principal, reset)
