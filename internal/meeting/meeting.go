@@ -295,8 +295,11 @@ type Erasure struct {
 	Spans int `json:"spans"`
 	// Withdrawn are the lines that rested only on their words.
 	Withdrawn []Line `json:"withdrawn,omitempty"`
-	// Orphaned are the commitments whose words are gone.
-	Orphaned []int `json:"orphaned,omitempty"`
+	// Orphaned are the commitments whose words are gone, and Runs the runs
+	// of the agents they were handed to, which have nothing left to carry
+	// out (Meeting.Stands) and are asked to stop.
+	Orphaned []int    `json:"orphaned,omitempty"`
+	Runs     []string `json:"runs,omitempty"`
 }
 
 // Erase takes somebody's words out: their spans keep that they spoke and
@@ -322,6 +325,11 @@ func (m *Meeting) Erase(name string, now time.Time) (Erasure, error) {
 		if c.From < len(m.Spans) && m.Spans[c.From].Erased && c.State != Orphaned {
 			c.orphan(now)
 			e.Orphaned = append(e.Orphaned, c.N)
+			for _, x := range c.Errands {
+				if x.Run != "" {
+					e.Runs = append(e.Runs, x.Run)
+				}
+			}
 		}
 	}
 	if p.Consent != nil && p.Consent.Withdrawn.IsZero() {

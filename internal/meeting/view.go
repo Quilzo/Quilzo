@@ -176,6 +176,15 @@ func (m *Meeting) View(who Reader, keep time.Duration) View {
 		cv.Waits = owes != ""
 		if who == Keeper {
 			cv.Owes = owes
+		} else {
+			// Who answered it, and who handed it on, is the principal its
+			// owner is: a keeper's business, as Is is.
+			cv.By = ""
+			cv.Errands = nil
+			for _, x := range c.Errands {
+				x.By = ""
+				cv.Errands = append(cv.Errands, x)
+			}
 		}
 		v.Commitments = append(v.Commitments, cv)
 	}

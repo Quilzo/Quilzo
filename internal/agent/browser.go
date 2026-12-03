@@ -243,14 +243,20 @@ func (s *Session) ReadStore(op string) {
 	s.note(FromSet, op, "")
 }
 
-// ReadVisitor records that the run starts with a visitor's words in its
-// goal: a request to a chatbot's agent. Somebody else's words, so the run
-// is tainted from its first step.
-func (s *Session) ReadVisitor(what string) {
+// ReadWords records that the run starts with somebody else's words in its
+// goal: who is whose they are ("visitor", "meeting") and what a phrase
+// saying what they were. A visitor's request to a chatbot's agent, or what
+// a meeting agreed that the run carries out: tainted from its first step,
+// and never read as published, since nobody published them.
+//
+// Recorded as a listing once, so a run that read only published pages
+// after a visitor's request was taken to have read only what is published,
+// and what it learnt was kept as learnt from published pages.
+func (s *Session) ReadWords(who, what string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tainted = true
-	s.note(FromSet, "visitor", what)
+	s.note(FromWords, who, what)
 }
 
 // browserSends is where a browser action would carry words the model chose:

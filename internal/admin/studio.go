@@ -260,6 +260,14 @@ func (s *Server) runAllowed(w http.ResponseWriter, r *http.Request, id string) (
 			return p, true
 		}
 	}
+	// And the person who handed a commitment of theirs to an agent reads
+	// the run it made, which the meeting's page links to: what was done
+	// in their name, about what they agreed to do.
+	if s.Agents != nil && s.Agents.RunGet != nil && agent.ValidRecordID(id) {
+		if rec, err := s.Agents.RunGet(id); err == nil && rec.Errand != "" && auth.SamePerson(rec.By, p.Name) {
+			return p, true
+		}
+	}
 	return p, s.can(w, r, p, auth.ActManageAgents, auth.AreaAgents)
 }
 

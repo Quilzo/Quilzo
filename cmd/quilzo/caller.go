@@ -93,9 +93,15 @@ type Caller struct {
 	// set each other off for ever (internal/event.MaxChain).
 	Chain []string
 	// Untrusted says a run starts with somebody else's words in its goal (a
-	// visitor's request to a chatbot's agent), so it is tainted from its
-	// first step, as reading a page would make it.
+	// visitor's request to a chatbot's agent, or what a meeting agreed), so
+	// it is tainted from its first step, as reading a page would make it.
 	Untrusted string
+	// Errand is the commitment a run carries out, "meeting/N", when its
+	// owner handed it to an agent (meetingcmd.go); Holds is what the run
+	// holds in private from its first step, the meeting. With somebody
+	// else's words in the goal that is two of the exfiltration breaker's
+	// three, so whatever would send outside waits for a person.
+	Errand, Holds string
 	// run is the agent run whose operations this caller performs through
 	// the agent interface, when it is one (agentplatform.go): a model an
 	// operation asks is charged to it.

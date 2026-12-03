@@ -329,3 +329,63 @@ func TestWhatANoteTakerWritesIsAProposalUntilAccepted(t *testing.T) {
 		t.Errorf("a person's line: %+v", last)
 	}
 }
+
+// Only the person who made a commitment hands it to an agent, once they
+// have confirmed it; the meeting says which run carries it out, and once
+// the words behind it are taken out there is nothing left to carry out,
+// and the erasure names the runs to stop.
+func TestOnlyItsOwnerHandsAConfirmedCommitmentOn(t *testing.T) {
+	m := sample(t)
+	for _, n := range m.Names() {
+		if err := m.Answer(n, "texas", true, "dana", t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.Write(Draft{Kind: Action, Text: "Write the migration", Owner: "Grace", Anchors: []int{1}}, "dana", t0); err != nil {
+		t.Fatal(err)
+	}
+	var refused *Refused
+	if _, err := m.MayHand(1, "grace"); !errors.As(err, &refused) {
+		t.Errorf("a commitment nobody linked was handed on: %v", err)
+	}
+	if err := m.Link("Grace", "grace"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.MayHand(1, "grace"); err == nil || !strings.Contains(err.Error(), "not confirmed yet") {
+		t.Errorf("an unconfirmed commitment was handed on: %v", err)
+	}
+	if err := m.AnswerCommitment(1, "grace", true, "", t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.MayHand(1, "dana"); !errors.As(err, &refused) || !strings.Contains(err.Error(), "theirs, and not dana's") {
+		t.Errorf("the organiser handed grace's commitment on: %v", err)
+	}
+	if c, err := m.MayHand(1, "Grace"); err != nil || c.N != 1 {
+		t.Fatalf("grace may not hand on her own commitment: %v", err)
+	}
+	if err := m.Handed(1, Errand{Agent: "builder", Run: "run-20261203-00000001", By: "grace", At: t0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Handed(7, Errand{Agent: "builder"}); err == nil {
+		t.Error("a commitment that does not exist was handed on")
+	}
+	if err := m.Stands(1); err != nil {
+		t.Errorf("a confirmed commitment does not stand: %v", err)
+	}
+	if got := m.ErrandRuns(); len(got) != 1 || got[0] != "run-20261203-00000001" {
+		t.Errorf("the errands' runs are %v", got)
+	}
+	e, err := m.Erase("Grace", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Runs) != 1 || e.Runs[0] != "run-20261203-00000001" {
+		t.Errorf("the erasure names the runs %v", e.Runs)
+	}
+	if err := m.Stands(1); !errors.As(err, &refused) || !strings.Contains(err.Error(), "taken out") {
+		t.Errorf("an orphaned commitment still stands: %v", err)
+	}
+	if _, err := m.MayHand(1, "grace"); err == nil {
+		t.Error("an orphaned commitment was handed on")
+	}
+}
