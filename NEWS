@@ -56,6 +56,16 @@ Unreleased
     a decision is seen enforced: by the go-live gate for an agent here,
     by a gateway that asked in the last day for one elsewhere.
 
+** No page may be called data or have an address under data/, where the
+   site's records are kept.  Such a page was read as a record: one at a
+   record's own address replaced what it said, at the next save for
+   good, and one at data/users/anything was listed as a user.  Every
+   write of the pages refuses one, and the content API (400), the admin,
+   `quilzo add`, `move`, `import` (before --dry-run reports; --prefix
+   moves the pages out), write_page and packages say so before anything
+   is written.  A store that already has such a page is refused each
+   save until it is moved out of data/ with `quilzo move`.
+
 
 0.1.1 (2026-12-02)
 ==================

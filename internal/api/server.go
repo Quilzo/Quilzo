@@ -1036,11 +1036,13 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 	// rule, before the lock is taken. It was met only at the commit, and
 	// answered 500 "the write failed" for Ürün, "a b" and -dash: a client
 	// retries a 5xx, and this refusal is the same however often it is sent.
-	if err := store.CheckPath(name); err != nil {
+	// The page rule, so a name under data/, where records are, is the same
+	// 400 rather than that 500 again (store.CheckPageName).
+	if err := store.CheckPageName(name); err != nil {
 		writeError(w, http.StatusBadRequest, Error{
 			Error: "that is not a page name the store can hold", Detail: err.Error(),
 			Fix: "name the page with ASCII letters, digits, dot, dash and " +
-				"underscore, such as about-us or tr/hakkimizda",
+				"underscore, outside data/, such as about-us or tr/hakkimizda",
 		})
 		return
 	}

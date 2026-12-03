@@ -128,7 +128,7 @@ func lockClaim(root string, args []string) error {
 	// ../../etc` names no page can have, each listed by `lock list` as held
 	// and warning nobody. A page not written yet may be claimed, by the
 	// name it will have.
-	if err := store.CheckPath(pos[0]); err != nil {
+	if err := store.CheckPageName(pos[0]); err != nil {
 		return errMisused{err}
 	}
 

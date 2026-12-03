@@ -74,6 +74,12 @@ func cmdMove(root string, args []string) error {
 			"%q is inside %q, so the move would have to happen to itself",
 			to, from)
 	}
+	// Said before anything is read: the save would refuse the whole moved
+	// set for it (store.BuildTree). Only the new place is asked, so a page
+	// left under data/ from before that rule can still be moved out.
+	if err := store.CheckPageName(to); err != nil {
+		return errMisused{err}
+	}
 
 	caller := resolveCaller(root, flagToken)
 	if err := authorise(root, caller, auth.ActEditDraft, "/"+from); err != nil {

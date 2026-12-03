@@ -2942,6 +2942,14 @@ func (s *Server) handleNewPage(w http.ResponseWriter, r *http.Request) {
 			"name can hold. Give the new page a shorter one, such as about-us"), http.StatusSeeOther)
 		return
 	}
+	// And by the page rule, which a usable address can still fail: under
+	// data/ is where records are, and the Save would be refused there.
+	if !store.ValidPageName(name) {
+		http.Redirect(w, r, "/?e="+urlQueryEscape("Addresses under data/ are where the site's "+
+			"records are kept, so no page can have one. Give the new page another, such as "+
+			"about-data"), http.StatusSeeOther)
+		return
+	}
 	if !s.canPage(w, r, p, auth.ActEditDraft, name) {
 		return
 	}
@@ -3815,13 +3823,19 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 	// so here, on a page of this screen, before anything is read or written.
 	// It was met only at the commit, and the save of an editor opened on such
 	// an address ended on a plain-text 500 with no way back.
-	if err := store.CheckPath(name); err != nil {
+	if err := store.CheckPageName(name); err != nil {
+		// What to do next depends on which rule it failed: a shorter
+		// address helps a long one, and not one under data/.
+		next := "Start the page again from Pages with a shorter address, such as about-us."
+		if store.ValidPath(name) {
+			next = "Start the page again from Pages with an address outside data/, " +
+				"such as about-data."
+		}
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusBadRequest,
 			"Nav": "pages", "Title": "Not saved", "Principal": p,
 			"Heading": "This address cannot be a page",
-			"Body": "Nothing was saved. " + err.Error() + ". Start the page again " +
-				"from Pages with a shorter address, such as about-us.",
-			"Back": crumb{Label: "Pages", Path: "/"},
+			"Body":    "Nothing was saved. " + err.Error() + ". " + next,
+			"Back":    crumb{Label: "Pages", Path: "/"},
 		})
 		return
 	}

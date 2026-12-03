@@ -102,7 +102,11 @@ var reTemplateName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 // Which is the property worth stating: no "/", so nothing an agent names can
 // reach outside the page namespace into the records under data/, and no
 // leading dot, so nothing it names is hidden from whoever reviews the diff.
-func ValidPageName(name string) bool { return !strings.Contains(name, "/") && store.ValidPath(name) }
+// Nor data itself, with no slash at all: a page there takes the place of
+// the tree every record hangs from (store.CheckPageName).
+func ValidPageName(name string) bool {
+	return !strings.Contains(name, "/") && store.ValidPageName(name)
+}
 
 // Proposal is what the assistant returns, before anyone accepts it.
 type Proposal struct {
