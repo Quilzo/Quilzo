@@ -1010,6 +1010,50 @@ whole, as it was written.) A model named by an alias, such as `sonnet`, is
 tried on a gateway route of that name. An agent another vendor runs, offered by
 an A2A card, is registered rather than imported: `quilzo fleet add CARD_URL`.
 
+## Holding an agent that runs elsewhere to its decision
+
+An agent that stays where it is (a vendor's assistant, one built on another
+framework) is decided on here like one Quilzo runs: proposed with its answers,
+its EU AI Act category worked out by code, approved by somebody other than
+whoever asked, for a year at most. What it may reach is part of the decision.
+Its gateway knows it by its OAuth client ID, so that is said too:
+
+```bash
+quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
+  --client hd-agent --tool search_tickets --tool reply --model gpt-5
+quilzo ai check --agent hd-agent --tool delete_ticket   # refused, exit 3, and why
+```
+
+The gateway in front of it enforces the decision by asking Quilzo before each
+call it forwards. Quilzo answers as an OpenID AuthZEN decision point, at
+`/access/v1/evaluation` and `/access/v1/evaluations` on the admin, once
+`ai.authzen` is on; with `admin.base_url` set to an https address it also
+publishes `/.well-known/authzen-configuration`. The gateway sends a Quilzo
+token whose holder may see the register, and asks the way the AuthZEN MCP
+binding maps a tool call:
+
+```json
+{"subject":  {"type": "identity", "id": "alice@example.com"},
+ "action":   {"name": "tools/call"},
+ "resource": {"type": "tool", "id": "reply"},
+ "context":  {"agent": "hd-agent"}}
+```
+
+The answer is `{"decision": true}` only while the decision is live and only for
+a tool, model (`"type": "model"`) or MCP server (`"type": "mcp_server"`) it was
+approved for. A tool nobody approved, a decision suspended, retired or past its
+end, an agent nobody decided on: each is `false`, with the reason in
+`context.reason`, and the gateway refuses the call. Every answer is in the audit
+log as `ai.access`, with the gateway's `X-Request-ID`. agentgateway can ask an
+AuthZEN decision point before it forwards a tool call; the example in its
+repository (`examples/mcp-authzen`) is the configuration to start from, with
+its path set to `/access/v1/evaluation` and a Quilzo token as its bearer.
+
+Under Security → Frameworks → AI evidence, the *Enforced* column says whether a
+gateway has asked about each system in the last day. A decision nobody's
+gateway asks about is recorded and not enforced, and the column says so rather
+than counting it as enforced.
+
 Export writes what the other platform has words for, and lists what it does
 not. Budgets, autonomy, asking first and which site an agent reads are this
 program's, so they are always on that list.

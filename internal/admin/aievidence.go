@@ -51,6 +51,9 @@ type AISystemRow struct {
 	// Gate is why the go-live gate stops it, for an agent here; empty when
 	// it runs.
 	Gate string
+	// Observed is how far its decision is seen enforced (enforced, recorded
+	// or none), and ObservedBy what that is seen from.
+	Observed, ObservedBy string
 }
 
 func (s *Server) handleAIEvidence(w http.ResponseWriter, r *http.Request) {

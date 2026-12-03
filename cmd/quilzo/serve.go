@@ -479,6 +479,7 @@ func cmdServe(root string, args []string) error {
 			return pageHashes(s, ref)
 		},
 	}
+	wireAuthZEN(root, srv)
 	srv.AIEvidence = &admin.AIEvidence{
 		Inputs: func(days int) (aievidence.Inputs, error) {
 			return aiEvidenceInputs(root, days, time.Now())

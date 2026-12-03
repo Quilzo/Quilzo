@@ -765,6 +765,18 @@ var settings = []Setting{
 			"runs agents today keeps running them; `quilzo ai list` names each agent the gate would stop.",
 	},
 	{
+		Key: "ai.authzen", Kind: Bool, Default: "false",
+		Summary:  "answer gateways that ask whether an AI system running elsewhere may make a call (OpenID AuthZEN, at /access/v1 on the admin)",
+		Controls: []string{"AC-3", "CA-6"},
+		Why: "An AI system that runs elsewhere is decided on in the register like an agent here, and a gateway in front " +
+			"of it (agentgateway, or any AuthZEN enforcement point) asks here before each call it forwards: may this " +
+			"agent call this tool, use this model, reach this server. The answer is true only while its decision is live " +
+			"and only for what was approved, and every answer is in the signed log. A gateway authenticates with a Quilzo " +
+			"token whose holder may see the register. Off by default, like every interface reached from outside: on, " +
+			"the admin answers POST /access/v1/evaluation and /access/v1/evaluations, and, when admin.base_url is https, " +
+			"publishes /.well-known/authzen-configuration.",
+	},
+	{
 		Key: "a2a.tasks", Kind: Bool, Default: "false",
 		Summary:  "let other agents hand tasks to this store's agents over A2A 1.0, at /a2a on the admin",
 		Controls: []string{"AC-17", "AC-3"},

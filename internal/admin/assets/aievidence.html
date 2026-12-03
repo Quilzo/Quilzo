@@ -35,15 +35,18 @@
 {{with .SystemsError}}<p class="notice bad">{{.}}</p>{{end}}
 <p class="hint">Each AI system's category and duties are worked out by code from typed answers. An agent this
   instance runs goes live on a person's approval of what it may reach: its model, tools, capabilities and data.
+  A system that runs elsewhere is enforced by a gateway that asks Quilzo before each call (<code>ai.authzen</code>);
+  the Enforced column says whether one has asked in the last day.
   {{if .Enforced}}The gate refuses any other run.{{else}}The gate records runs without a decision and does not refuse them:
   <code>agents.go_live</code> is off.{{end}} <code>quilzo ai propose NAME</code> asks for a decision.</p>
 {{if .Systems}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">System</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Duties</th><th scope="col">The gate</th></tr></thead>
+  <thead><tr><th scope="col">System</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Duties</th><th scope="col">Enforced</th><th scope="col">The gate</th></tr></thead>
   <tbody>{{range .Systems}}<tr>
     <th scope="row">{{.Title}}<div class="hint"><code>{{.Name}}</code> · {{if .Here}}an agent here{{else}}runs elsewhere{{end}}</div></th>
     <td>{{if .Risk}}<span class="wf-word {{if eq .Risk "prohibited-flagged"}}bad{{else if eq .Risk "high-risk"}}warning{{else}}unknown{{end}}">{{.Risk}}</span>{{else}}<span class="hint">not assessed</span>{{end}}</td>
     <td>{{if .Status}}{{.Status}}{{with .Until}}<div class="hint">until {{.}}</div>{{end}}{{else}}<span class="hint">undecided</span>{{end}}</td>
     <td>{{if .Risk}}{{.Duties}} now{{if .Later}}, {{.Later}} later{{end}}{{end}}</td>
+    <td>{{with .Observed}}<span class="wf-word {{if eq . "enforced"}}good{{else if eq . "none"}}bad{{else}}warning{{end}}">{{.}}</span>{{end}}<div class="hint">{{.ObservedBy}}</div></td>
     <td>{{if .Here}}{{if .Gate}}<span class="wf-word warning">stops</span> <span class="hint">{{.Gate}}</span>{{else}}<span class="wf-word good">runs</span>{{end}}{{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>{{else}}<p class="hint">No AI systems are recorded and no agents are declared here.</p>{{end}}

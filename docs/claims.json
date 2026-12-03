@@ -21,6 +21,28 @@
         "there is no image to pull",
         "latest follows releases"
       ]
+    },
+    {
+      "claim": "agentgateway can call an OpenID AuthZEN decision point (its extAuthz policy over HTTP, with the request body mapped from the MCP call) before it forwards an MCP tool call, and forwards it only when the answer's decision is true.",
+      "source": "agentgateway's repository, examples/mcp-authzen (README.md and config.yaml), added by agentgateway/agentgateway#3478 on 15 September 2026",
+      "date": "2026-12-02",
+      "recheck_by": "2027-03-02",
+      "says": "agentgateway can ask an AuthZEN decision point before it forwards a tool call",
+      "in": [
+        "docs/cms.md"
+      ],
+      "never": []
+    },
+    {
+      "claim": "The AuthZEN MCP binding (openid/authzen, profiles/authzen-coaz-mcp-binding-1_0.md) maps an MCP tools/call to an evaluation whose subject is {type identity, id the token's sub}, whose context.agent is the token's client_id, whose action is tools/call and whose resource is {type tool, id the tool's name}.",
+      "source": "openid/authzen on GitHub, profiles/authzen-coaz-mcp-binding-1_0.md, section Default Mappings, Tools",
+      "date": "2026-12-02",
+      "recheck_by": "2027-03-02",
+      "says": "asks the way the AuthZEN MCP binding maps a tool call",
+      "in": [
+        "docs/cms.md"
+      ],
+      "never": []
     }
   ]
 }

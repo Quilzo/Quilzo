@@ -38,6 +38,24 @@ Unreleased
     the gate lets it run and why not.  GET /api/v1/ai/systems answers
     what `quilzo ai list --json` does.
 
+** A gateway holds an AI system that runs elsewhere to its decision
+
+*** Quilzo answers as an OpenID AuthZEN decision point, at
+    /access/v1/evaluation and /access/v1/evaluations on the admin, with
+    ai.authzen on.  A gateway in front of an agent (agentgateway, or any
+    AuthZEN enforcement point) asks before each call whether the agent,
+    named by its OAuth client_id, may call this tool, use this model or
+    reach this MCP server, and is told true only while the agent's
+    decision is live and only for what was approved, with the reason
+    when not.  Every answer is in the signed log as ai.access.
+*** `quilzo ai propose NAME --client ID --tool T --model M --server URL`
+    decides on such a system with what its gateway knows it by and what
+    it may reach there; `quilzo ai check` and the ai_check operation give
+    the answer a gateway would get.
+*** The AI evidence screen's Enforced column, and `ai list`, say whether
+    a decision is seen enforced: by the go-live gate for an agent here,
+    by a gateway that asked in the last day for one elsewhere.
+
 
 0.1.1 (2026-12-02)
 ==================
