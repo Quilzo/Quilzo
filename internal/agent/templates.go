@@ -324,6 +324,37 @@ var templates = map[Kind]Template{
 			Budget: Budget{Steps: 20, Tools: 10, Duration: mins(5)},
 		},
 	},
+
+	KindScribe: {
+		Summary: "takes the minutes of a meeting from its transcript, and nothing else",
+		When: "After a meeting held in Teams, Zoom, Meet or anywhere else, once its transcript is " +
+			"brought in and everybody whose agreement the law asks for has given it. It writes the " +
+			"minutes and proposes the actions people agreed to; each person confirms their own.",
+		Research: "A note-taker is usually a vendor's service that one participant switched on, and " +
+			"whether everybody else agreed is somebody's assumption. In August 2025 a class action in " +
+			"California (Brewer v. Otter.ai) alleged exactly that: a note-taker in meetings recording " +
+			"people who had never agreed. So this one reads nothing until the strictest place anybody " +
+			"in the meeting was in is satisfied, cites the words behind every line it writes, cannot " +
+			"turn a remark that reads as an instruction to a machine into somebody's work, and never " +
+			"reads a voice or a face for how anybody felt (EU AI Act, Article 5(1)(f)).",
+		Manifest: Manifest{
+			Kind:    KindScribe,
+			Purpose: "Write the minutes of one meeting from its transcript, each line citing the words it came from.",
+			// The meeting and the minutes: nothing on the site, nothing
+			// outside. What it writes is a proposed line of the minutes,
+			// which a person accepts or strikes, and an action in one then
+			// waits for the person who agreed to it (internal/meeting).
+			Capabilities: []string{"meeting_show", "propose_minute"},
+			// Propose: everything it does is a proposal, so it needs no
+			// autonomy it would have to earn first.
+			Autonomy:  AutonomyPropose,
+			Retrieval: Retrieval{Ref: "live"},
+			// No memory: what was said in one meeting is not carried into the
+			// next one's minutes.
+			Memory: Memory{},
+			Budget: Budget{Steps: 60, Tools: 50, Duration: mins(10)},
+		},
+	},
 }
 
 // For returns the template for a kind.

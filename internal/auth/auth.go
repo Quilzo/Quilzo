@@ -220,10 +220,14 @@ const (
 	AreaInbox = "/@inbox"
 	// AreaBoards is moderating what a site's members write.
 	AreaBoards = "/@boards"
+	// AreaMeetings is the transcripts of meetings, their minutes and what
+	// people in them agreed to do.
+	AreaMeetings = "/@meetings"
 )
 
 // guardedAreas are the areas a role over the site reaches only if it is
-// administrator: the protection screens, the posture and the audit log.
+// administrator: the protection screens, the posture, the audit log, and
+// the transcripts of meetings.
 //
 // What is in them is a list of where the defences are thin and a record of
 // who did what, across everybody, and the screens for them always asked for
@@ -232,7 +236,13 @@ const (
 // could read the audit log from a terminal that the admin would not show
 // them. Somebody who should read one of these and change nothing — an
 // auditor — is granted reader on the area itself.
-var guardedAreas = []string{AreaSecurity, AreaCompliance, AreaLog}
+//
+// A meeting's transcript is what colleagues said to each other, word for
+// word, under a promise about who reads it. A reviewer of the site's pages
+// is not who that promise named, so a role over the site does not reach
+// it either; the note-taker and whoever keeps the minutes are granted a
+// role on /@meetings itself.
+var guardedAreas = []string{AreaSecurity, AreaCompliance, AreaLog, AreaMeetings}
 
 func guarded(target string) bool {
 	for _, a := range guardedAreas {

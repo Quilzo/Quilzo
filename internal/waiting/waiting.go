@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +56,7 @@ import (
 // the same thing.
 type Item struct {
 	// Source is where it waits: run, gateway, feature, review, newsletter,
-	// memory or register.
+	// memory, register or meeting.
 	Source string `json:"source"`
 	// Kind is what sort of wait a run's item is (agent.WaitAsk and the
 	// rest); empty for the other sources.
@@ -153,6 +154,37 @@ type Sources struct {
 	// (internal/register): records a crew, a model or a person proposed,
 	// which no figure reads until a person accepts them.
 	Register func() ([]Proposed, error)
+	// Commitments are the actions meetings' minutes say somebody agreed to,
+	// each waiting for the person who did (internal/meeting).
+	Commitments func() ([]Owed, error)
+	// Minutes are the meetings with lines a note-taker proposed, waiting for
+	// a keeper of the minutes to accept or strike them.
+	Minutes func() ([]Drafted, error)
+}
+
+// Drafted is a meeting whose minutes a note-taker proposed, by its title,
+// which a person typed, and how many lines wait.
+type Drafted struct {
+	Meeting, Title string
+	Lines          int
+	Since          time.Time
+}
+
+// Owed is a commitment from a meeting's minutes, waiting for the person who
+// made it.
+//
+// It carries the meeting's title, which a person typed, and not what the
+// commitment says, which a note-taker may have written: the list is a
+// security surface, and a model's words do not become a line on it. What
+// was agreed, and the words it came from, are read where it is answered.
+type Owed struct {
+	// Meeting is the meeting's id, Title its title and N the commitment's
+	// number in it.
+	Meeting, Title string
+	N              int
+	// Is is the principal it waits for.
+	Is   string
+	Made time.Time
 }
 
 // Proposed is a record proposed for the security register, waiting for a
@@ -319,6 +351,37 @@ func List(src Sources, now time.Time) ([]Item, error) {
 				Why:     why + "; nothing reaches the register until a person accepts it",
 				Commits: "writes", Since: p.At, Href: "/register/proposals#p-" + p.ID,
 				Decide: "quilzo register proposals"})
+		}
+	}
+	// A commitment, for the person the minutes say made it and nobody else:
+	// not the organiser, not an administrator. Answering it is answering
+	// for oneself, which no role grants (meeting.Meeting.AnswerCommitment).
+	if src.Commitments != nil {
+		owed, _ := src.Commitments()
+		for _, o := range owed {
+			if !auth.SamePerson(o.Is, src.Name) {
+				continue
+			}
+			id := fmt.Sprintf("%s/%d", o.Meeting, o.N)
+			out = append(out, Item{Source: "meeting", ID: id, Agent: "meeting",
+				What:    fmt.Sprintf("Confirm or decline what the minutes of “%s” say you agreed to do", clip(o.Title, 120)),
+				Why:     "commitment " + strconv.Itoa(o.N) + "; nothing is yours to do until you say it is",
+				Commits: "answers", Since: o.Made, Href: fmt.Sprintf("/meetings/item/%s#c-%d", o.Meeting, o.N),
+				Decide: fmt.Sprintf("quilzo meeting confirm %s %d", o.Meeting, o.N)})
+		}
+	}
+	// Minutes a note-taker proposed, for whoever keeps the minutes: what a
+	// model wrote about what people meant is not the minutes until a person
+	// has read it.
+	if src.Minutes != nil && src.may(auth.ActEditDraft, auth.AreaMeetings) {
+		drafted, _ := src.Minutes()
+		for _, d := range drafted {
+			out = append(out, Item{Source: "meeting", ID: d.Meeting, Agent: "meeting",
+				What: fmt.Sprintf("Accept or strike the minutes proposed for “%s”", clip(d.Title, 120)),
+				Why: map[bool]string{true: "a line proposed by a note-taker; it is not in the minutes, and no action in it waits for anybody, until a person accepts it",
+					false: fmt.Sprintf("%d lines proposed by a note-taker; none is in the minutes, and no action in them waits for anybody, until a person accepts it", d.Lines)}[d.Lines == 1],
+				Commits: "writes", Since: d.Since, Href: "/meetings/item/" + d.Meeting + "#meeting-minutes",
+				Decide: "quilzo meeting accept " + d.Meeting})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Since.Before(out[j].Since) })

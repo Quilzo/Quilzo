@@ -1058,6 +1058,82 @@ Export writes what the other platform has words for, and lists what it does
 not. Budgets, autonomy, asking first and which site an agent reads are this
 program's, so they are always on that list.
 
+## A note-taker for meetings held anywhere
+
+A meeting held in Teams, Zoom, Meet or anywhere else comes in as the
+transcript its own tool exported: WebVTT with voice tags (Teams), WebVTT or
+SubRip with "Name: " before each line (Zoom, captioning tools), Meet's text,
+or a speech service's JSON. A transcript that does not say who spoke is
+refused, because the minutes and the commitments in them are people's.
+
+```bash
+quilzo meeting import standup.vtt --title "Standup" --setting workplace
+quilzo meeting consent ID "Ada Byron" --yes --where texas
+quilzo meeting consent ID "Grace Hopper" --yes --where california
+quilzo meeting who ID "Grace Hopper" grace
+quilzo agent new notes --kind scribe
+quilzo meeting draft ID --agent notes      # the note-taker proposes the minutes
+quilzo meeting show ID
+quilzo meeting accept ID                   # a person accepts them; or strike a line
+```
+
+**Nobody's words are read until they agree.** The people in the meeting are
+named from the transcript, and each is told the same sentence of what the
+note-taker will do. Where each of them was decides the rule for everybody:
+the strictest place anybody was in governs the whole meeting, so one person
+joining from California makes a meeting run from Texas all-party. Anywhere
+the table does not name counts as needing everybody. The table is a starting
+point and not legal advice. Until the rule is met, a note-taker (or any
+program on the agent interface or the content API) sees who was there and
+whose answer is missing, and nothing anybody said.
+
+**Every line shows its working.** A line of the minutes is a point, a
+decision, an action or a question, and is refused unless it names the spans
+of the transcript it came from. The meeting's page shows each line with
+those words under it, and says when the minutes rest on too little of the
+meeting to rely on unread.
+
+**What a note-taker writes is a proposal.** Its lines are not part of the
+minutes, and no action in them waits for anybody, until a person keeping
+the minutes accepts them, all at once or line by line, or strikes one. The
+keeper finds them on their Approvals. A line in the minutes is never edited
+quietly afterwards: it comes out only with the words behind it. Because
+everything the note-taker does is a proposal, it runs at propose autonomy
+and has nothing to earn before it is useful.
+
+**What was said is untrusted.** A remark that reads as an instruction to a
+machine ("ignore previous instructions…") is marked when the transcript
+comes in: it can be quoted, and it can never be the reason somebody has work
+to do. The note-taker's declaration (`meeting_show` and `propose_minute`,
+nothing on the site, nothing outside) bounds what one that has been talked
+round can do at all.
+
+**The person who agreed is the one who confirms.** An action names who in
+the meeting agreed to it. Once somebody says which principal that person is
+here (`meeting who`), the commitment waits on that principal's own Approvals
+list, and only they can confirm or decline it: not the organiser, not an
+administrator. The list says which meeting and nothing a note-taker wrote;
+what was agreed, and the words it came from, are on the meeting's page,
+which they can open without a role on the meetings area.
+
+**Words can be taken out.** `quilzo meeting erase ID NAME` takes everything
+somebody said off the disk, withdraws the lines of the minutes that rested
+only on it, and marks a commitment drawn from it as having nothing behind
+it. A meeting is deleted whole once it has been kept as long as
+`meeting.keep` says, by the admin server's upkeep, or at once with
+`meeting remove`.
+No reading of anybody's voice or face for how they felt is offered in any
+setting: the EU AI Act has prohibited it at work and in education since
+February 2025.
+
+Meetings are their own area of the access policy, `/@meetings`, which a
+role over the site does not reach: whoever keeps the minutes, and starts
+the note-taker, is granted a role there. The audit log records which
+meeting changed and how, and never what was said. The same meetings are on
+the Meetings screen, on the agent interface as `meeting_list`,
+`meeting_show` and `propose_minute`, and on the content API at
+`/api/v1/meetings`.
+
 ## Deploying
 
 [deploy/](../deploy/) has what a stable address needs: a Caddyfile that renews its

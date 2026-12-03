@@ -88,12 +88,15 @@ const (
 	// KindOperator reaches outside this system to do errands on somebody's
 	// behalf, in the messaging apps they already use.
 	KindOperator Kind = "operator"
+	// KindScribe takes the minutes of a meeting from its transcript, once the
+	// people in it have agreed (internal/meeting).
+	KindScribe Kind = "scribe"
 )
 
 // Kinds in the order they are presented, simplest first.
 var Kinds = []Kind{
 	KindRetrieval, KindTask, KindCopilot, KindAutonomous,
-	KindSupervisor, KindArchivist, KindLearner, KindOperator,
+	KindSupervisor, KindArchivist, KindLearner, KindOperator, KindScribe,
 }
 
 func (k Kind) Valid() bool {

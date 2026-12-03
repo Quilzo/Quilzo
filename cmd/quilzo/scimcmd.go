@@ -617,7 +617,8 @@ func scimTell(root, subject, summary string) {
 // holdsArea reports whether somebody holds any grant on an area, which
 // Anywhere does not count.
 func holdsArea(p *auth.Policy, name string) bool {
-	for _, a := range []string{auth.AreaSecurity, auth.AreaCompliance, auth.AreaLog, auth.AreaInbox, auth.AreaBoards} {
+	for _, a := range []string{auth.AreaSecurity, auth.AreaCompliance, auth.AreaLog, auth.AreaInbox, auth.AreaBoards,
+		auth.AreaMeetings} {
 		if p.Evaluate(name, auth.ActView, a).Allowed {
 			return true
 		}
