@@ -422,8 +422,16 @@ func cmdDemo(root string, args []string) (err error) {
 		dim, reset)
 	w.Human("    /available               %sfiltered on the data, not on "+
 		"somebody remembering%s\n", dim, reset)
-	w.Human("    /sale                    %s404s until 24 November: its "+
-		"window has not opened%s\n", dim, reset)
+	// The date is read from the page. It was written here as 24 November,
+	// and said so after the sale had opened, and after it had closed.
+	saleOpens := "its window opens"
+	if sale, ok := d.Pages["sale"].(map[string]any); ok {
+		if win, werr := site.WindowOf(sale); werr == nil && !win.Starts.IsZero() {
+			saleOpens = win.Starts.UTC().Format("2 January")
+		}
+	}
+	w.Human("    /sale                    %s404s until %s: its "+
+		"window has not opened%s\n", dim, saleOpens, reset)
 	w.Human("    /wholesale               %sthe one thing the public server "+
 		"may write%s\n", dim, reset)
 	if len(d.Examples) > 0 {
