@@ -311,7 +311,8 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 		// whose budget paid. After the record, which makes the log's key on
 		// a store's first entry, so the payer has a handle to go as.
 		traceCall(root, otlp.Call{ID: id, Shape: shape, Model: model, Agent: detail["agent"],
-			Payer: paidBy, In: total.In, Out: total.Out, Start: began, End: time.Now(),
+			Payer: paidBy, In: total.In, Out: total.Out, CacheRead: total.CacheRead, CacheWrite: total.CacheWrite,
+			Start: began, End: time.Now(),
 			Error: detail["error"], Refused: outcome == audit.Denied})
 	}()
 
