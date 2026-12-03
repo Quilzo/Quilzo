@@ -74,7 +74,15 @@
 <label for="meeting-note-{{$c.N}}">A note with your answer</label>
 <input id="meeting-note-{{$c.N}}" name="note" maxlength="300" autocomplete="off">
 <div class="auto-controls"><button type="submit" name="answer" value="confirm">I will do it</button> <button type="submit" name="answer" value="decline">I won't</button></div>
-</form>{{end}}{{else}}{{with $c.By}}<p class="hint">Answered by {{.}}{{with $c.Note}}: {{.}}{{end}}.</p>{{end}}{{end}}
+</form>{{end}}{{else}}{{with $c.By}}<p class="hint">Answered by {{.}}{{with $c.Note}}: {{.}}{{end}}.</p>{{end}}
+{{if index $.Handable $c.N}}<form method="post" action="/meetings/hand" class="param-form">
+<input type="hidden" name="id" value="{{$.View.ID}}"><input type="hidden" name="n" value="{{$c.N}}">
+<label for="meeting-hand-{{$c.N}}">Hand it to an agent</label>
+<select id="meeting-hand-{{$c.N}}" name="agent" aria-describedby="meeting-hand-hint-{{$c.N}}">{{range $.Runnable}}<option>{{.}}</option>{{end}}</select>
+<p class="hint" id="meeting-hand-hint-{{$c.N}}">It works as you, writes drafts and publishes nothing; anything it would send outside the meeting waits for a person.</p>
+<div class="auto-controls"><button type="submit">Hand it on</button></div>
+</form>{{end}}{{end}}
+{{range $c.Errands}}<p class="hint">Handed to {{.Agent}}{{with .By}} by {{.}}{{end}}, {{.At.Format "2 January 2006 15:04 UTC"}}{{with .Run}}: <a href="/agents/run/{{.}}">what it did</a>{{end}}.</p>{{end}}
 </li>
 {{end}}</ul>
 </section>{{end}}

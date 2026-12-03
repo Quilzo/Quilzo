@@ -130,6 +130,18 @@ func TestAMeetingOnTheCommandLine(t *testing.T) {
 	if _, e, code := cliRun(t, root, grace, "meeting", "decline", id, "1"); code == 0 || !strings.Contains(e, "confirmed already") {
 		t.Errorf("a second answer exited %d: %s", code, e)
 	}
+	// Handing it to an agent is hers as well, and names an agent that
+	// exists (meetingerrand_test.go has what the run then does).
+	if _, e, code := cliRun(t, root, owner, "meeting", "hand", id, "1", "--agent", "notes"); code != 3 ||
+		!strings.Contains(e, "handing it on is theirs") {
+		t.Errorf("the administrator handed grace's commitment on: %d %s", code, e)
+	}
+	if _, _, code := cliRun(t, root, grace, "meeting", "hand", id, "1"); code != 2 {
+		t.Errorf("a hand-off naming no agent exited %d", code)
+	}
+	if _, e, code := cliRun(t, root, grace, "meeting", "hand", id, "1", "--agent", "nobody"); code != 4 {
+		t.Errorf("a hand-off to no such agent exited %d: %s", code, e)
+	}
 	// And grace, holding no role on the meetings area, reads none of it.
 	if _, _, code := cliRun(t, root, grace, "meeting", "show", id); code != 3 {
 		t.Errorf("a reader of the site read the meeting: exit %d", code)

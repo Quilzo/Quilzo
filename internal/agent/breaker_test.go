@@ -208,3 +208,25 @@ func TestADelegateHandsBackWhatItHeldInPrivate(t *testing.T) {
 		t.Fatalf("the supervisor does not hold what the delegate read: %q", why)
 	}
 }
+
+// Somebody else's words in a run's goal, a visitor's request or what a
+// meeting agreed, are not published reading: what the run learns after
+// them is not kept as learnt from published pages, and its sources say
+// what the words were rather than calling them a listing.
+func TestWordsInTheGoalAreNotPublishedReading(t *testing.T) {
+	s := NewSession(leaker("live"), nil)
+	if err := s.Retrieve("live", "pricing", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !s.OnlyPublished() {
+		t.Fatal("a published page is not published reading")
+	}
+	s.ReadWords("visitor", "a visitor's request to helper")
+	if s.OnlyPublished() || !s.Tainted() {
+		t.Errorf("a visitor's words were read as published, or left the run untainted")
+	}
+	got := Provenance(s.Sources(), 0)
+	if !strings.Contains(got, "a visitor's request to helper") || strings.Contains(got, "listing of visitor") {
+		t.Errorf("the sources read %q", got)
+	}
+}

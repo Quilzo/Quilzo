@@ -5,6 +5,7 @@ package admin
 
 import (
 	"bytes"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/meeting"
 )
@@ -235,5 +237,66 @@ func TestProposedMinutesAreAcceptedOrStruckFromTheScreen(t *testing.T) {
 	}
 	if w := get(t, srv, "/approvals", editor); strings.Contains(w.Body.String(), "Accept or strike the minutes proposed for") {
 		t.Error("accepted minutes still wait")
+	}
+}
+
+// Grace hands a commitment she confirmed to an agent she may run, from her
+// own view of the meeting, and reads the run it made; the form is offered
+// to nobody else, and only for agents she may run.
+func TestACommitmentIsHandedToAnAgentFromTheScreen(t *testing.T) {
+	srv, editor := setup(t)
+	id := withStandup(t, srv)
+	if err := meeting.At(srv.Store.Root()).Change(id, func(m *meeting.Meeting) error {
+		return m.AnswerCommitment(1, "grace", true, "", time.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const run = "run-20261203-0000e001"
+	var handed []string
+	srv.Agents = &Agents{
+		Load: func() (map[string]agent.Manifest, error) {
+			return map[string]agent.Manifest{"builder": {Name: "builder"}, "poster": {Name: "poster"}}, nil
+		},
+		Errand: func(mid string, n int, name string, by Actor) (string, error) {
+			handed = append(handed, fmt.Sprintf("%s/%d %s by %s", mid, n, name, by.Name))
+			return run, nil
+		},
+		RunGet: func(rid string) (agent.Record, error) {
+			if rid != run {
+				return agent.Record{}, fmt.Errorf("no run %s", rid)
+			}
+			return agent.Record{ID: run, Agent: "builder", By: "grace", Errand: id + "/1", Started: time.Now()}, nil
+		},
+		MayApprove: func(agent.Record, Actor) bool { return false },
+	}
+	// An author may run agents; a reader of the site may not, and is
+	// offered none.
+	reader := meetingSession(t, srv, "grace", auth.RoleReader, "/")
+	if page := get(t, srv, "/meetings/item/"+id, reader).Body.String(); strings.Contains(page, "Hand it to an agent") {
+		t.Error("a session that may run no agent is offered one")
+	}
+	grace := meetingSession(t, srv, "grace", auth.RoleAuthor, "/")
+
+	page := get(t, srv, "/meetings/item/"+id, grace).Body.String()
+	if !strings.Contains(page, "Hand it to an agent") || !strings.Contains(page, "<option>builder</option>") {
+		t.Fatalf("grace's page offers:\n%s", page)
+	}
+	accessible(t, "/meetings/item/ (hand)", page)
+	if strings.Contains(get(t, srv, "/meetings/item/"+id, editor).Body.String(), "Hand it to an agent") {
+		t.Error("the administrator is offered grace's commitment to hand on")
+	}
+	w := postMeeting(t, srv, grace, "/meetings/hand", url.Values{"id": {id}, "n": {"1"}, "agent": {"builder"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/agents/run/"+run {
+		t.Fatalf("hand: %d %s %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	if len(handed) != 1 || handed[0] != id+"/1 builder by grace" {
+		t.Errorf("handed %v", handed)
+	}
+	if w := get(t, srv, "/agents/run/"+run, grace); w.Code != http.StatusOK {
+		t.Errorf("grace cannot read the run she started: %d", w.Code)
+	}
+	sam := meetingSession(t, srv, "sam", auth.RoleAuthor, "/")
+	if w := get(t, srv, "/agents/run/"+run, sam); w.Code == http.StatusOK {
+		t.Error("somebody else read grace's errand")
 	}
 }

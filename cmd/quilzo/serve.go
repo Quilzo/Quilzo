@@ -355,6 +355,12 @@ func cmdServe(root string, args []string) error {
 		Stop: func(id string, by admin.Actor) error {
 			return stopRun(root, id, signedIn(by), time.Now())
 		},
+		Errand: func(id string, n int, name string, by admin.Actor) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
+			defer cancel()
+			run, _, err := handCommitment(ctx, root, id, n, name, signedIn(by))
+			return run, err
+		},
 		Person: func(id string, in admin.PersonInput, by string) error {
 			rec, err := loadAgentRun(root, id)
 			if err != nil {

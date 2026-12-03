@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,7 @@ func init() {
 			{path: "/meetings/accept", handle: (*Server).handleMeetingAccept},
 			{path: "/meetings/strike", handle: (*Server).handleMeetingStrike},
 			{path: "/meetings/answer", handle: (*Server).handleMeetingAnswer},
+			{path: "/meetings/hand", handle: (*Server).handleMeetingHand},
 			{path: "/meetings/erase", handle: (*Server).handleMeetingErase},
 			{path: "/meetings/remove", handle: (*Server).handleMeetingRemove},
 		},
@@ -214,17 +216,44 @@ func (s *Server) handleMeeting(w http.ResponseWriter, r *http.Request) {
 		v = meeting.View{ID: v.ID, Title: v.Title, Held: v.Held, Commitments: mine}
 	}
 	var badges []seckit.Badge
-	answerable := map[int]bool{}
+	answerable, handable := map[int]bool{}, map[int]bool{}
 	for _, c := range v.Commitments {
 		badges = append(badges, commitmentBadge(c))
-		answerable[c.N] = c.State == meeting.Proposed && c.Owes != "" && auth.SamePerson(c.Owes, p.Name)
+		mine := c.Owes != "" && auth.SamePerson(c.Owes, p.Name)
+		answerable[c.N] = c.State == meeting.Proposed && mine
+		handable[c.N] = c.State == meeting.Confirmed && mine
+	}
+	runnable := s.runnableAgents(p)
+	if len(runnable) == 0 {
+		handable = map[int]bool{}
 	}
 	edit := keeper && s.allows(p, auth.ActEditDraft, auth.AreaMeetings)
 	s.render(w, r, "meeting.html", map[string]any{"Title": m.Title, "Nav": "meetings", "Principal": p,
 		"Header": seckit.Header{Title: m.Title, Lead: "Held " + m.Held.Format("2 January 2006, 15:04 MST") + "."},
 		"Said":   meetingSaid(r.URL.Query().Get("said")), "View": v, "Keeper": keeper, "CanEdit": edit,
-		"Mine": mine, "Answerable": answerable, "Drafts": m.Drafts(), "Badges": badges, "ReadBadge": map[bool]seckit.Badge{true: mayReadBadge, false: waitingBadge}[v.MayRead],
+		"Mine": mine, "Answerable": answerable, "Handable": handable, "Runnable": runnable, "Drafts": m.Drafts(), "Badges": badges, "ReadBadge": map[bool]seckit.Badge{true: mayReadBadge, false: waitingBadge}[v.MayRead],
 		"Places": meeting.Places, "Kinds": meeting.Kinds, "Notice": m.Notice(""), "ReadOnly": p.Limits.ReadOnly})
+}
+
+// runnableAgents are the agents this person may run, by name, to hand a
+// commitment of theirs to: none when this host runs no agents for
+// meetings.
+func (s *Server) runnableAgents(p principal) []string {
+	if s.Agents == nil || s.Agents.Errand == nil || s.Agents.Load == nil || p.Limits.ReadOnly {
+		return nil
+	}
+	declared, err := s.Agents.Load()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for name := range declared {
+		if s.allows(p, auth.ActRunAgents, auth.AgentResource(name)) {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ownedBy is the commitments in a view waiting for, or answered by, the
@@ -519,16 +548,65 @@ func (s *Server) handleMeetingAnswer(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleMeetingHand is somebody handing a commitment they confirmed to an
+// agent. Like answering it, it asks no role on the meetings area: the
+// command line refuses anybody but its owner, and runs the agent under the
+// owner's own permission to run it (handCommitment there). What the run did
+// is on its page, which they may read.
+func (s *Server) handleMeetingHand(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.meetingPost(w, r, "")
+	if !ok {
+		return
+	}
+	if p.Limits.ReadOnly {
+		http.Error(w, "this session was issued read-only, and handing a commitment on runs an agent", http.StatusForbidden)
+		return
+	}
+	if s.Agents == nil || s.Agents.Errand == nil {
+		http.Error(w, "this server runs no agents for meetings", http.StatusServiceUnavailable)
+		return
+	}
+	n, err := strconv.Atoi(r.FormValue("n"))
+	if err != nil {
+		http.Error(w, "which commitment?", http.StatusUnprocessableEntity)
+		return
+	}
+	run, err := s.Agents.Errand(r.FormValue("id"), n, r.FormValue("agent"), p.actor())
+	if run == "" {
+		if err == nil {
+			err = errors.New("no run was made")
+		}
+		s.meetingProblem(w, r, p, http.StatusUnprocessableEntity, "The commitment was not handed on", err)
+		return
+	}
+	http.Redirect(w, r, "/agents/run/"+run, http.StatusSeeOther)
+}
+
 func (s *Server) handleMeetingErase(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.meetingPost(w, r, auth.ActEditDraft)
 	if !ok {
 		return
 	}
+	var runs []string
 	s.changeMeeting(w, r, p, "meeting.erased", "erased", func(m *meeting.Meeting) (map[string]string, error) {
 		e, err := m.Erase(r.FormValue("name"), time.Now())
+		runs = e.Runs
 		return map[string]string{"spans": strconv.Itoa(e.Spans), "withdrawn": strconv.Itoa(len(e.Withdrawn)),
 			"orphaned": strconv.Itoa(len(e.Orphaned))}, err
 	})
+	s.stopErrands(runs, p)
+}
+
+// stopErrands asks the runs carrying out commitments that are gone to stop.
+// One that is not going on has nothing to stop, and one waiting for a
+// person is refused when somebody lets it go on.
+func (s *Server) stopErrands(runs []string, p principal) {
+	if s.Agents == nil || s.Agents.Stop == nil {
+		return
+	}
+	for _, id := range runs {
+		_ = s.Agents.Stop(id, p.actor())
+	}
 }
 
 func (s *Server) handleMeetingRemove(w http.ResponseWriter, r *http.Request) {
@@ -537,11 +615,16 @@ func (s *Server) handleMeetingRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
+	var runs []string
+	if m, err := s.meetings().Get(id); err == nil {
+		runs = m.ErrandRuns()
+	}
 	if err := s.meetings().Remove(id); err != nil {
 		s.meetingProblem(w, r, p, http.StatusUnprocessableEntity, "The meeting was not deleted", err)
 		return
 	}
 	s.audit("meeting.removed", auth.AreaMeetings+"/"+id, map[string]string{"by": p.Name, "meeting": id})
+	s.stopErrands(runs, p)
 	http.Redirect(w, r, "/meetings?said=removed", http.StatusSeeOther)
 }
 
