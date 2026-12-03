@@ -400,25 +400,15 @@ func agentNew(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := updateAgents(root, func(set *agentSet) error {
-		if _, exists := set.Agents[name]; exists {
-			return fmt.Errorf("an agent called %q was declared here just now", name)
-		}
-		set.Agents[name] = m
-		return nil
-	}); err != nil {
+	// Declared as every other declaration is (declareAgent): checked
+	// against what this store offers, refused to a model, recorded, and
+	// answered for by whoever declared it until somebody names another
+	// sponsor. This wrote the manifest itself once, so an agent made here
+	// had nobody answering for it: the fleet said so, its triggers never
+	// started it, and the posture check listed it.
+	if err := declareAgent(root, m, true, false, resolveCaller(root, "")); err != nil {
 		return err
 	}
-
-	// A declaration of what a model may do is exactly the sort of change a log
-	// exists to preserve: it is the moment somebody decided the blast radius.
-	caller := resolveCaller(root, "")
-	record(root, caller.auditRecord("agent.declare", "/", audit.Success,
-		map[string]string{
-			"agent": name, "kind": kind,
-			"autonomy":     string(m.Autonomy),
-			"capabilities": strings.Join(m.Capabilities, " "),
-		}))
 
 	// The declaration under --json, as `agent show` answers it; this
 	// printed its prose whatever was asked for.
