@@ -4738,14 +4738,19 @@ func (s *Server) handleProvenance(w http.ResponseWriter, r *http.Request) {
 	// back "not an object id", which is a true statement about the lookup and
 	// tells somebody who has just run init that their new installation is
 	// broken. Nothing to describe is not a failure; it renders as no rows.
+	//
+	// Pages only, through site.PageIDsAt, for the reason the publish gate
+	// above gives: the raw tree carries a "data" entry once a record is
+	// written, and this screen listed it as an unrecorded page nobody wrote,
+	// one more than the Pages screen counts.
 	var tree map[string]string
 	if draft := s.Store.GetRef(site.RefDraft); draft != "" {
-		c, err := s.Store.GetCommit(draft)
+		t, err := site.PageIDsAt(s.Store, draft)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		tree, _ = s.Store.GetTree(c.Tree)
+		tree = t
 	}
 
 	type row struct {
@@ -4810,12 +4815,13 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	c, err := s.Store.GetCommit(draft)
+	// A page, not whatever else the tree holds: "data" is records, and a
+	// record of who wrote it would be a record about no page.
+	tree, err := site.PageIDsAt(s.Store, draft)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	tree, _ := s.Store.GetTree(c.Tree)
 	hash, exists := tree[page]
 	if !exists {
 		http.NotFound(w, r)
