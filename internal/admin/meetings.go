@@ -563,7 +563,7 @@ func (s *Server) handleMeetingHand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Agents == nil || s.Agents.Errand == nil {
-		http.Error(w, "this server runs no agents for meetings", http.StatusNotImplemented)
+		http.Error(w, "this server runs no agents for meetings", http.StatusServiceUnavailable)
 		return
 	}
 	n, err := strconv.Atoi(r.FormValue("n"))
