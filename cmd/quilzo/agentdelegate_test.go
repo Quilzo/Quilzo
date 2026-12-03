@@ -406,3 +406,47 @@ func TestADelegatesWriteIsForThePersonWhoStartedTheRun(t *testing.T) {
 		t.Errorf("the proposal for the delegate's write is for %q", got)
 	}
 }
+
+// The walk reads the page list first and hands its first page to the
+// capabilities that need one, so the Quickstart's first run is not listed as
+// failed for asking about no page at all.
+func TestTheWalkNamesAPageItWasAllowedToList(t *testing.T) {
+	got := walkOrder([]string{"read_page", "search_pages", "list_pages", "similar_pages"})
+	if strings.Join(got, ",") != "list_pages,read_page,search_pages,similar_pages" {
+		t.Fatalf("order = %v, want list_pages first and the rest as declared", got)
+	}
+
+	listed := []agent.Observation{{From: "list_pages", Body: "\n  about\nsale-notes\n"}}
+	if a := walkInput(agent.Action{Op: "read_page"}, listed); a.Input["page"] != "about" {
+		t.Errorf("read_page input = %v, want page about", a.Input)
+	}
+	if a := walkInput(agent.Action{Op: "similar_pages"}, listed); a.Input["page"] != "about" {
+		t.Errorf("similar_pages input = %v, want page about", a.Input)
+	}
+	second := []agent.Observation{{From: "list_pages", Body: "sale-notes\nabout"}}
+	if a := walkInput(agent.Action{Op: "search_pages"}, second); a.Input["query"] != "sale notes" {
+		t.Errorf("search_pages input = %v, want the page name in words", a.Input)
+	}
+
+	// Nothing to go on: no list, a refused list, or a line that is not a
+	// page name. The action is left as it was, and the gate answers it.
+	for _, seen := range [][]agent.Observation{
+		nil,
+		{{From: "list_pages", Err: fmt.Errorf("refused")}},
+		{{From: "list_pages", Body: "no pages here"}},
+		{{From: "read_page", Body: "about"}},
+	} {
+		if a := walkInput(agent.Action{Op: "read_page"}, seen); a.Input != nil {
+			t.Errorf("with %v, input = %v, want none", seen, a.Input)
+		}
+	}
+	// A capability that needs no page, or one already given its input, is
+	// not touched.
+	if a := walkInput(agent.Action{Op: "write_page"}, listed); a.Input != nil {
+		t.Errorf("write_page input = %v, want none", a.Input)
+	}
+	kept := map[string]any{"page": "sale-notes"}
+	if a := walkInput(agent.Action{Op: "read_page", Input: kept}, listed); a.Input["page"] != "sale-notes" {
+		t.Errorf("given input replaced: %v", a.Input)
+	}
+}

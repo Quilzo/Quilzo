@@ -246,7 +246,7 @@ func modelName(m assist.Model) string {
 // walkOf is the scripted plan: every capability and every tool, once.
 func walkOf(m agent.Manifest) agent.Decide {
 	plan := make([]agent.Action, 0, len(m.Capabilities)+len(m.Tools)+1)
-	for _, c := range m.Capabilities {
+	for _, c := range walkOrder(m.Capabilities) {
 		plan = append(plan, agent.Action{Op: c})
 	}
 	for _, t := range m.Tools {
@@ -261,14 +261,69 @@ func walkOf(m agent.Manifest) agent.Decide {
 	plan = append(plan, agent.Action{Say: "checked"})
 
 	i := 0
-	return func(context.Context, string, []agent.Observation) (agent.Action, error) {
+	return func(_ context.Context, _ string, seen []agent.Observation) (agent.Action, error) {
 		if i >= len(plan) {
 			return agent.Action{Say: "checked"}, nil
 		}
 		a := plan[i]
 		i++
-		return a, nil
+		return walkInput(a, seen), nil
 	}
+}
+
+// walkOrder is the manifest's capabilities with list_pages first, so the
+// capabilities that read a named page have a page to name.
+func walkOrder(caps []string) []string {
+	out := make([]string, 0, len(caps))
+	for _, c := range caps {
+		if c == "list_pages" {
+			out = append(out, c)
+		}
+	}
+	for _, c := range caps {
+		if c != "list_pages" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// walkInput gives a walked capability what it needs from what the walk has
+// already read: the first page list_pages answered, for read_page and
+// similar_pages, and that page's name in words for search_pages.
+//
+// The walk tried each of them with nothing at all, so the first run anybody
+// made, the Quickstart's, read "no page was named" three times and was
+// listed as failed, about a store that answers every one of them. The page
+// comes from what list_pages said this agent may read, never from a model,
+// so the plan is still the manifest's and costs nothing; each call still
+// passes the gate, which may refuse it.
+func walkInput(a agent.Action, seen []agent.Observation) agent.Action {
+	if len(a.Input) > 0 || (a.Op != "read_page" && a.Op != "similar_pages" && a.Op != "search_pages") {
+		return a
+	}
+	page := ""
+	for _, o := range seen {
+		if o.From != "list_pages" || o.Err != nil {
+			continue
+		}
+		for _, line := range strings.Split(o.Body, "\n") {
+			if l := strings.TrimSpace(line); l != "" && !strings.ContainsAny(l, " \t") {
+				page = l
+				break
+			}
+		}
+		break
+	}
+	if page == "" {
+		return a
+	}
+	if a.Op == "search_pages" {
+		a.Input = map[string]any{"query": strings.NewReplacer("-", " ", "_", " ", "/", " ").Replace(page)}
+	} else {
+		a.Input = map[string]any{"page": page}
+	}
+	return a
 }
 
 // manifestLoader reads a named agent's own declaration.
