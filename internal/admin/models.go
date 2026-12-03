@@ -6,9 +6,11 @@ package admin
 import (
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/provider"
@@ -102,6 +104,18 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	data["Known"] = known
 	if d := s.ModelDoor; d != nil && d.Enabled != nil {
 		data["Door"], data["DoorOn"], data["Origin"] = true, d.Enabled(), s.ownOrigin(r)
+		data["Connects"] = d.Connect != nil && !p.Limits.ReadOnly
+		data["Kinds"] = agent.Catalogue()
+		if s.Agents != nil && s.Agents.Load != nil {
+			if set, err := s.Agents.Load(); err == nil {
+				names := make([]string, 0, len(set))
+				for n := range set {
+					names = append(names, n)
+				}
+				sort.Strings(names)
+				data["Declared"] = names
+			}
+		}
 	}
 	data["Currency"] = ""
 	if cfg != nil {

@@ -1,6 +1,8 @@
 {{template "head" .}}
 <h1>{{.Heading}}</h1>
 <p>{{.Body}}</p>
+{{if .Settings}}<pre class="code whole" tabindex="0" aria-label="The settings, shown once"><code>{{.Settings}}</code></pre>{{end}}
+{{if .Notes}}<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Failures}}
 <div class="notice bad">
   <p>Nothing was saved. The store is immutable, so a page that fails its type is
