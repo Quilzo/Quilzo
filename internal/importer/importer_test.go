@@ -963,6 +963,55 @@ func TestALongWordPressSlugIsANameTheStoreHolds(t *testing.T) {
 	}
 }
 
+// A WordPress post with no slug of its own is named by its address, and an
+// address in folders is a name in folders: /2019/05/hello is the page
+// 2019/05/hello, so the address published in 2019 still answers and the
+// import needs no redirect for it. Whatever the address, the name is one the
+// store holds, and a traversal in the link is not a part of the name.
+//
+// The fuzzer found the first such link: a test said a page name never
+// carries a slash, which stopped being so when names came from links, and
+// the store has held names in folders since translations (tr/about).
+func TestAPostWithNoSlugKeepsItsAddressInFolders(t *testing.T) {
+	item := func(link string) string {
+		return `<item><title>Hello</title><link>` + link + `</link>` +
+			`<wp:post_type>post</wp:post_type><wp:status>publish</wp:status>` +
+			`<content:encoded>Words.</content:encoded></item>`
+	}
+	rep, err := Import(WordPress, strings.NewReader(wxrDoc(item("https://kafe.example.com/2019/05/hello/"))), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Pages) != 1 || rep.Pages[0].Name != "2019/05/hello" {
+		t.Fatalf("the post was brought as %+v", rep.Pages)
+	}
+	if len(rep.Redirects) != 0 {
+		t.Errorf("a page that kept its address was given redirects: %+v", rep.Redirects)
+	}
+
+	for _, link := range []string{
+		"https://kafe.example.com/a/../../etc/passwd",
+		"https://kafe.example.com/%2e%2e/%2e%2e/x/",
+		`https://kafe.example.com/a\b/c`,
+		"wp:/0/0",
+	} {
+		rep, err := Import(WordPress, strings.NewReader(wxrDoc(item(link))), now)
+		if err != nil {
+			t.Fatalf("%s: %v", link, err)
+		}
+		for _, p := range rep.Pages {
+			if err := store.CheckPath(p.Name); err != nil {
+				t.Errorf("%s: %v", link, err)
+			}
+			for _, seg := range strings.Split(p.Name, "/") {
+				if seg == ".." || seg == "." {
+					t.Errorf("%s: the page %q has a traversal in its name", link, p.Name)
+				}
+			}
+		}
+	}
+}
+
 // A Markdown file is held back however its mark is spelled, as a folder's
 // files are.
 //
