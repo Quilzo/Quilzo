@@ -83,7 +83,7 @@ func TestTheBoxSpeaksAnthropicsShapeToClaudeCode(t *testing.T) {
 				{ID: "toolu_1", Type: "function", Function: assist.FunctionCall{Name: "Bash", Arguments: `{"command":"go test ./..."}`}}}},
 				Usage: assist.Usage{In: 2100, Out: 12}}, nil
 		}}
-	body := `{"model":"claude-sonnet-x","max_tokens":32000,"stream":false,"thinking":{"type":"adaptive"},
+	body := `{"model":"its-model","max_tokens":32000,"stream":false,"thinking":{"type":"adaptive"},
 		"system":[{"type":"text","text":"x-anthropic-billing-header: cc"},{"type":"text","text":"You are Claude Code","cache_control":{"type":"ephemeral"}}],
 		"tools":[{"name":"Bash","description":"run a command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],
 		"metadata":{"user_id":"u"},
@@ -91,7 +91,7 @@ func TestTheBoxSpeaksAnthropicsShapeToClaudeCode(t *testing.T) {
 	ask := func(header, value string) (int, string) {
 		r := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))
 		r.Header.Set("Anthropic-Version", "2023-06-01")
-		r.Header.Set("Anthropic-Beta", "claude-code-20250219")
+		r.Header.Set("Anthropic-Beta", "a-beta,another-beta")
 		if header != "" {
 			r.Header.Set(header, value)
 		}

@@ -73,7 +73,7 @@ func programAgentMain() {
 	// As Claude Code and Anthropic's SDKs reach the model, from the
 	// settings they read: the same endpoint, in Anthropic's shape.
 	areq, _ := http.NewRequest("POST", os.Getenv("ANTHROPIC_BASE_URL")+"/v1/messages?beta=true",
-		strings.NewReader(`{"model":"claude-x","max_tokens":64,"system":[{"type":"text","text":"be brief",`+
+		strings.NewReader(`{"model":"its-model","max_tokens":64,"system":[{"type":"text","text":"be brief",`+
 			`"cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":"hello"}],"stream":true}`))
 	areq.Header.Set("Authorization", "Bearer "+os.Getenv("ANTHROPIC_AUTH_TOKEN"))
 	areq.Header.Set("Anthropic-Version", "2023-06-01")

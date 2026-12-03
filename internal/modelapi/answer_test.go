@@ -119,7 +119,7 @@ func TestARefusalKeepsItsStatusUnlessTheStreamHasBegun(t *testing.T) {
 // session could not go on. The picture now follows the results, in the
 // person's turn, where every route takes one.
 func TestAPictureAToolReturnedReachesTheModel(t *testing.T) {
-	req, err := ReadAnthropic(strings.NewReader(`{"model":"claude-x","max_tokens":100,
+	req, err := ReadAnthropic(strings.NewReader(`{"model":"its-model","max_tokens":100,
 		"system":[{"type":"text","text":"you code","cache_control":{"type":"ephemeral"}}],
 		"messages":[
 		 {"role":"user","content":"look at the screenshot"},
@@ -156,7 +156,7 @@ func TestAPictureAToolReturnedReachesTheModel(t *testing.T) {
 // messages), and was refused on its first call. It is kept where it was
 // said, so the start of the conversation is the same each turn.
 func TestASystemMessagePartwayIsKeptWhereItWasSaid(t *testing.T) {
-	req, err := ReadAnthropic(strings.NewReader(`{"model":"claude-x","max_tokens":64000,"stream":true,
+	req, err := ReadAnthropic(strings.NewReader(`{"model":"its-model","max_tokens":64000,"stream":true,
 		"thinking":{"type":"adaptive","display":"omitted"},"context_management":{"edits":[]},"output_config":{"effort":"high"},
 		"system":[{"type":"text","text":"x-anthropic-billing-header: cc"},{"type":"text","text":"You are Claude Code","cache_control":{"type":"ephemeral"}}],
 		"messages":[{"role":"user","content":[{"type":"text","text":"say hi"}]},
