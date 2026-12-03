@@ -164,13 +164,6 @@ func TestTheTemplateRendersEveryPage(t *testing.T) {
 // sentence, which turns the demonstration into a lie about the product.
 func TestTheSaleIsEmbargoedUntilItsWindowOpens(t *testing.T) {
 	d := Marginalia()
-	// Before the window opens.
-	before := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
-	// Inside it.
-	during := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	// After it closes.
-	after := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-
 	sale, ok := d.Pages["sale"].(map[string]any)
 	if !ok {
 		t.Fatal("there is no sale page, so nothing here demonstrates a window")
@@ -183,6 +176,14 @@ func TestTheSaleIsEmbargoedUntilItsWindowOpens(t *testing.T) {
 		t.Fatal("the sale carries no window, so every assertion below would " +
 			"pass against a page that is simply always public")
 	}
+	// Now, which the prose calls not on the site yet: the window was written
+	// down as dates, and once they passed the sale was on the site, and then
+	// past its end, so the demonstration refused to publish itself.
+	before := time.Now()
+	// Inside it.
+	during := w.Starts.Add(time.Hour)
+	// After it closes.
+	after := w.Expires.Add(time.Hour)
 
 	for _, c := range []struct {
 		when time.Time

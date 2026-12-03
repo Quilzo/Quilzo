@@ -539,6 +539,7 @@ func (s *Site) addStockists() {
 // actually needs from a sale, because a price that appears an hour early is a
 // price somebody pays.
 func (s *Site) addSale() {
+	starts, expires := saleWindow(time.Now())
 	s.Pages["sale"] = map[string]any{
 		"title":  "Winter sale",
 		"intro":  "Fifteen per cent off the archive range.",
@@ -550,9 +551,22 @@ func (s *Site) addSale() {
 		// RFC 3339 with a zone: a date with no timezone means something
 		// different to the person who typed it and the server that reads it,
 		// and for a sale that difference is priced in hours.
-		"starts":  "2026-11-24T09:00:00Z",
-		"expires": "2026-12-02T23:59:59Z",
+		"starts":  starts.Format(time.RFC3339),
+		"expires": expires.Format(time.RFC3339),
 	}
+}
+
+// saleWindow is when the sale runs: from 09:00 UTC a week after the
+// demonstration is made, to the end of the fifteenth day.
+//
+// Computed from the install, as lapsesSoon is. It was written down as 24
+// November to 2 December 2026, so from 24 November the sale the
+// demonstration calls not on the site yet was on it, and from 3 December the
+// demonstration held a page already past its end and refused to publish
+// itself.
+func saleWindow(now time.Time) (starts, expires time.Time) {
+	day := now.UTC().Truncate(24 * time.Hour)
+	return day.AddDate(0, 0, 7).Add(9 * time.Hour), day.AddDate(0, 0, 16).Add(-time.Second)
 }
 
 func (s *Site) addScreens() {
