@@ -752,6 +752,19 @@ var settings = []Setting{
 		Weaker: offIsWeaker("a model drives an agent at the autonomy its manifest declares, whatever its evaluations show"),
 	},
 	{
+		Key: "agents.go_live", Kind: Bool, Default: "false",
+		Summary:  "an agent runs only once a person has approved it to go live, for what it may reach now",
+		Controls: []string{"CM-3", "CA-6", "AC-6"},
+		Why: "The decision that an agent may go live is an AI system in the register, approved like any other " +
+			"decision, holding what the agent may reach: its model, purpose, capabilities, tools, autonomy and " +
+			"the classes of data it handles. On, every run is held to it: an agent with no decision, a decision " +
+			"suspended or ended, or a model, tool or capability changed since it was approved, does not run, " +
+			"and the refusal says which. Off, agents run and each run without a decision is in the signed log " +
+			"with the reason, so turning it on stops exactly what the log lists. Evaluations run either way. " +
+			"`quilzo ai propose NAME` asks for the decision. Off by default for now, so an install that " +
+			"runs agents today keeps running them; `quilzo ai list` names each agent the gate would stop.",
+	},
+	{
 		Key: "a2a.tasks", Kind: Bool, Default: "false",
 		Summary:  "let other agents hand tasks to this store's agents over A2A 1.0, at /a2a on the admin",
 		Controls: []string{"AC-17", "AC-3"},

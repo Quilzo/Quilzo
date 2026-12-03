@@ -1046,6 +1046,16 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	caller *Caller) (agent.Manifest, []narrowing, error) {
 
 	var trail []narrowing
+	// The go-live gate's note, when it records and does not refuse. It
+	// narrows nothing, so it comes after every narrowing that did: the
+	// first entry of a trail is still what cost the run something.
+	var live *narrowing
+	withLive := func() []narrowing {
+		if live == nil {
+			return trail
+		}
+		return append(trail, *live)
+	}
 	m, ok := set.Agents[name]
 	if !ok {
 		return m, nil, errNotFound{fmt.Errorf("no agent called %q; `quilzo agent list`", name)}
@@ -1067,6 +1077,13 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 				return m, nil, mayNotRun{fmt.Errorf("%s does not run: %w", name, err)}
 			}
 		}
+		// And a person decided it may go live, for what it may reach now
+		// (golive.go).
+		n, err := goLiveGate(root, name, m, time.Now())
+		if err != nil {
+			return m, nil, err
+		}
+		live = n
 	}
 	// Re-validated against this build before it runs. A manifest that was
 	// written when an operation existed and no longer does describes a
@@ -1118,7 +1135,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	// And by its own standing, when the access policy gives it one: an
 	// agent granted reader on /docs reads /docs, whoever starts it.
 	if own, err := agentGrants(root, name); err != nil {
-		return m, trail, err
+		return m, withLive(), err
 	} else if own != nil {
 		before = m
 		m = narrowedBy(m, own)
@@ -1167,9 +1184,9 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	m.Withheld = withheld
 	if len(m.Capabilities) == 0 {
 		if earnedWhy != "" {
-			return m, trail, fmt.Errorf("%s holds nothing it may do yet: %s (quilzo eval run %s)", name, earnedWhy, name)
+			return m, withLive(), fmt.Errorf("%s holds nothing it may do yet: %s (quilzo eval run %s)", name, earnedWhy, name)
 		}
-		return m, trail, fmt.Errorf(
+		return m, withLive(), fmt.Errorf(
 			"%s holds nothing once bounded by this token: the manifest and "+
 				"the token you are using have no capability in common", name)
 	}
@@ -1189,7 +1206,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 			}
 		}
 	}
-	return m, trail, nil
+	return m, withLive(), nil
 }
 
 func nonEmpty(s, fallback string) string {
@@ -1234,6 +1251,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		return out, err
 	}
 	m, trail, err := boundManifest(root, set, name, withModel, from.Eval != nil, caller)
+	if err == nil {
+		noteGoLive(root, caller, name, trail)
+	}
 	for _, n := range trail {
 		if n.By == "evaluations" {
 			out.Earned = n.Why

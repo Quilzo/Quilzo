@@ -1671,8 +1671,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/page/delete", s.handlePageDelete)
 	mux.HandleFunc("/security", s.handleSecurity)
 	mux.HandleFunc("/security/frameworks", s.handleFrameworks)
-	mux.HandleFunc("/security/ai-evidence", s.handleAIEvidence)
-	mux.HandleFunc("/security/ai-evidence/aibom.json", s.handleAIEvidence)
 	mux.HandleFunc("/security/frameworks/", s.handleFramework)
 	mux.HandleFunc("/security/rules", s.handleRules)
 	mux.HandleFunc("/security/rule/", s.handleRule)

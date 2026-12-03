@@ -119,6 +119,10 @@ var table = []Implementation{
 		Where:     []string{"internal/audit"}},
 
 	// -- assessment, configuration, contingency -------------------------------
+	{Control: "CA-6", Title: "Authorization", Responsibility: Shared,
+		Statement: "Each agent Quilzo runs is an AI system in the register, and goes live only on a decision: one administrator proposes it, with its EU AI Act category and duties worked out by code from typed answers, and another approves it for what it may reach (its model, purpose, capabilities, tools, autonomy and the classes of data it handles). With agents.go_live on, a run is refused when there is no decision, when the decision is suspended, retired or past its end date, or when what the agent may reach has changed since it was approved, and the refusal names the change. Off, each run without a decision is written to the signed log. Suspending or retiring a system takes effect at once and needs nobody else. AI systems that run elsewhere are recorded and assessed the same way; Quilzo does not enforce their decision.",
+		Customer:  "Names the administrators who approve AI systems, sets when each approval ends, turns agents.go_live on, and enforces its decisions for AI systems that run elsewhere.",
+		Where:     []string{"quilzo ai", "agents.go_live", "/security/ai-evidence", "internal/aigov", "cmd/quilzo/golive.go"}},
 	{Control: "CA-7", Title: "Continuous Monitoring", Responsibility: Quilzo,
 		Statement: "The posture scan runs on the admin server's schedule (quilzo serve) and records each check that starts failing, and its fix, in the audit log, telling the security contact of high and critical ones; that server checks its binary hourly against the Go vulnerability database; chatbots and agents are evaluated against planted instructions. The public site server runs none of these checks itself.",
 		Where:     []string{"quilzo serve", "quilzo posture scan", "quilzo self check", "quilzo eval"}},
