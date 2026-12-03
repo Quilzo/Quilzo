@@ -619,6 +619,10 @@ func NewHTTPModelAt(base, key, model string) (*HTTPModel, error) {
 // Usage is what one completion used, as the provider reported it.
 type Usage struct {
 	In, Out int
+	// CacheRead and CacheWrite are how much of In the provider read from
+	// its cache and wrote to it (Cache), when it says. They are part of In,
+	// not beside it: In is all the model read.
+	CacheRead, CacheWrite int
 	// Reported is false when the provider said nothing, and the counts are
 	// estimated from the length of the text.
 	Reported bool

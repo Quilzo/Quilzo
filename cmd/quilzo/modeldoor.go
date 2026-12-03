@@ -292,6 +292,12 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 			}
 		}
 		detail["in"], detail["out"] = strconv.Itoa(total.In), strconv.Itoa(total.Out)
+		// Of what it read, what the provider kept from an earlier request
+		// and what it kept for a later one: whether a client's long
+		// conversation is paid for once or every turn.
+		if total.CacheRead > 0 || total.CacheWrite > 0 {
+			detail["cache_read"], detail["cache_write"] = strconv.Itoa(total.CacheRead), strconv.Itoa(total.CacheWrite)
+		}
 		// The person's client, for the person, as at the agent interface
 		// (interfaceClient): recorded as one principal, model-client, every
 		// person's client was one agent to the agent watch.
@@ -432,6 +438,7 @@ func doorChat(ctx context.Context, root string, caller *Caller, client, shape, m
 	for round := 0; ; round++ {
 		reply, err = chatter.Chat(ctx, req)
 		total.In, total.Out = total.In+reply.Usage.In, total.Out+reply.Usage.Out
+		total.CacheRead, total.CacheWrite = total.CacheRead+reply.Usage.CacheRead, total.CacheWrite+reply.Usage.CacheWrite
 		if err != nil {
 			return reply, err
 		}

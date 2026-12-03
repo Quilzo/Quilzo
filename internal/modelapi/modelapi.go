@@ -114,7 +114,8 @@ func WriteOpenAI(w http.ResponseWriter, model string, reply assist.ChatReply, st
 	}
 	id := fmt.Sprintf("chatcmpl-%d", time.Now().UnixNano())
 	in, out := reply.Usage.In, reply.Usage.Out
-	usage := map[string]int{"prompt_tokens": in, "completion_tokens": out, "total_tokens": in + out}
+	usage := map[string]any{"prompt_tokens": in, "completion_tokens": out, "total_tokens": in + out,
+		"prompt_tokens_details": map[string]int{"cached_tokens": reply.Usage.CacheRead}}
 	message := map[string]any{"role": "assistant", "content": text}
 	if len(calls) > 0 {
 		message["tool_calls"] = calls
@@ -193,7 +194,34 @@ type anthropicTool struct {
 	InputSchema json.RawMessage `json:"input_schema"`
 	// Type is set only on a tool the provider runs itself (a web search,
 	// a computer), which nothing here can run.
+	Type         string        `json:"type"`
+	CacheControl *cacheControl `json:"cache_control"`
+}
+
+// cacheControl is where a client asks the provider to keep the
+// conversation so far (assist.Cache).
+type cacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl"`
+}
+
+// cache reads a mark. One of a kind or a lifetime the API does not have
+// is refused, as the provider would refuse it, rather than sent on to a
+// route that would, or dropped where it would not.
+func (c *cacheControl) cache() (assist.Cache, error) {
+	if c == nil {
+		return "", nil
+	}
+	if c.Type != "ephemeral" {
+		return "", fmt.Errorf("cache_control's type is ephemeral, not %q", c.Type)
+	}
+	switch c.TTL {
+	case "", "5m":
+		return assist.CacheShort, nil
+	case "1h":
+		return assist.CacheLong, nil
+	}
+	return "", fmt.Errorf("cache_control's ttl is 5m or 1h, not %q", c.TTL)
 }
 
 type anthropicBlock struct {
@@ -204,12 +232,13 @@ type anthropicBlock struct {
 		MediaType string `json:"media_type"`
 		Data      string `json:"data"`
 	} `json:"source"`
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Input     json.RawMessage `json:"input"`
-	ToolUseID string          `json:"tool_use_id"`
-	Content   json.RawMessage `json:"content"`
-	IsError   bool            `json:"is_error"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Input        json.RawMessage `json:"input"`
+	ToolUseID    string          `json:"tool_use_id"`
+	Content      json.RawMessage `json:"content"`
+	IsError      bool            `json:"is_error"`
+	CacheControl *cacheControl   `json:"cache_control"`
 }
 
 // blocks reads content given as a string or as a list of blocks.
@@ -228,18 +257,22 @@ func blocks(raw json.RawMessage) ([]anthropicBlock, error) {
 	return out, nil
 }
 
-// part is a text or picture block as a part of a message.
+// part is a text or picture block as a part of a message, with its mark.
 func part(b anthropicBlock) (assist.Part, error) {
+	cache, err := b.CacheControl.cache()
+	if err != nil {
+		return assist.Part{}, err
+	}
 	switch b.Type {
 	case "text":
-		return assist.Part{Type: "text", Text: b.Text}, nil
+		return assist.Part{Type: "text", Text: b.Text, Cache: cache}, nil
 	case "image":
 		if b.Source == nil || b.Source.Type != "base64" {
 			return assist.Part{}, errors.New("a picture is sent as base64 data, never as a web address: " +
 				"the provider would fetch it from wherever it points")
 		}
 		return assist.Part{Type: "image_url", ImageURL: &assist.ImageURL{
-			URL: "data:" + b.Source.MediaType + ";base64," + b.Source.Data}}, nil
+			URL: "data:" + b.Source.MediaType + ";base64," + b.Source.Data}, Cache: cache}, nil
 	}
 	return assist.Part{}, fmt.Errorf("%q is not a block this sends; text, image, tool_use and tool_result are", b.Type)
 }
@@ -255,19 +288,26 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 	if err != nil {
 		return Request{}, fmt.Errorf("system: %w", err)
 	}
-	var sys strings.Builder
+	// A part for each block, so a mark stays on the block it was on; each
+	// after the first begins on a line of its own, as the prompt read when
+	// its blocks were one text, and still reads on a route that takes it
+	// as one.
+	var sys []assist.Part
 	for _, b := range system {
 		if b.Type != "text" {
 			return Request{}, errors.New("the system prompt is text")
 		}
-		if sys.Len() > 0 {
-			sys.WriteString("\n")
+		p, err := part(b)
+		if err != nil {
+			return Request{}, fmt.Errorf("system: %w", err)
 		}
-		sys.WriteString(b.Text)
+		if len(sys) > 0 {
+			p.Text = "\n" + p.Text
+		}
+		sys = append(sys, p)
 	}
-	if sys.Len() > 0 {
-		out.Chat.Messages = append(out.Chat.Messages, assist.ChatMessage{Role: "system",
-			Content: []assist.Part{{Type: "text", Text: sys.String()}}})
+	if len(sys) > 0 {
+		out.Chat.Messages = append(out.Chat.Messages, assist.ChatMessage{Role: "system", Content: sys})
 	}
 	for _, m := range in.Messages {
 		bs, err := blocks(m.Content)
@@ -298,6 +338,21 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 				if err != nil {
 					return Request{}, fmt.Errorf("a tool's result: %w", err)
 				}
+				// A mark on the result, or on anything in it, is a mark
+				// at the result's end.
+				cache, err := b.CacheControl.cache()
+				if err != nil {
+					return Request{}, fmt.Errorf("a tool's result: %w", err)
+				}
+				for _, rb := range result {
+					c, err := rb.CacheControl.cache()
+					if err != nil {
+						return Request{}, fmt.Errorf("a tool's result: %w", err)
+					}
+					if cache == "" {
+						cache = c
+					}
+				}
 				var text strings.Builder
 				if b.IsError {
 					text.WriteString("(the tool failed) ")
@@ -322,7 +377,7 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 					fmt.Fprintf(&text, " (the %d picture(s) it returned follow, in the next message)", pictures)
 				}
 				out.Chat.Messages = append(out.Chat.Messages, assist.ChatMessage{Role: "tool", ToolCallID: b.ToolUseID,
-					Content: []assist.Part{{Type: "text", Text: text.String()}}})
+					Content: []assist.Part{{Type: "text", Text: text.String(), Cache: cache}}})
 			}
 			if len(shown) > 0 {
 				said = append(append([]assist.Part{{Type: "text", Text: "What the tools returned as pictures:"}},
@@ -334,9 +389,13 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 		case "assistant":
 			msg := assist.ChatMessage{Role: "assistant"}
 			for _, b := range bs {
+				cache, err := b.CacheControl.cache()
+				if err != nil {
+					return Request{}, err
+				}
 				switch b.Type {
 				case "text":
-					msg.Content = append(msg.Content, assist.Part{Type: "text", Text: b.Text})
+					msg.Content = append(msg.Content, assist.Part{Type: "text", Text: b.Text, Cache: cache})
 				case "thinking", "redacted_thinking":
 					// The model's own reasoning from an earlier turn, which
 					// another route could not read and does not need.
@@ -346,7 +405,7 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 						args = "{}"
 					}
 					msg.ToolCalls = append(msg.ToolCalls, assist.ToolCall{ID: b.ID, Type: "function",
-						Function: assist.FunctionCall{Name: b.Name, Arguments: args}})
+						Function: assist.FunctionCall{Name: b.Name, Arguments: args}, Cache: cache})
 				default:
 					return Request{}, fmt.Errorf("%q is not a block this sends in the model's turn", b.Type)
 				}
@@ -364,7 +423,11 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 				if b.Type != "text" {
 					return Request{}, errors.New("a system message partway through is text")
 				}
-				msg.Content = append(msg.Content, assist.Part{Type: "text", Text: b.Text})
+				p, err := part(b)
+				if err != nil {
+					return Request{}, err
+				}
+				msg.Content = append(msg.Content, p)
 			}
 			out.Chat.Messages = append(out.Chat.Messages, msg)
 		default:
@@ -375,7 +438,11 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 		if t.Type != "" && t.Type != "custom" {
 			return Request{}, fmt.Errorf("%s is a tool the provider runs itself, and nothing here runs it", t.Name)
 		}
-		out.Chat.Tools = append(out.Chat.Tools, assist.ChatTool{Type: "function",
+		cache, err := t.CacheControl.cache()
+		if err != nil {
+			return Request{}, fmt.Errorf("tool %s: %w", t.Name, err)
+		}
+		out.Chat.Tools = append(out.Chat.Tools, assist.ChatTool{Type: "function", Cache: cache,
 			Function: assist.ToolFunction{Name: t.Name, Description: t.Description, Parameters: t.InputSchema}})
 	}
 	if c := in.ToolChoice; c != nil {
@@ -417,7 +484,8 @@ func WriteAnthropic(w http.ResponseWriter, model string, reply assist.ChatReply,
 		stop = "max_tokens"
 	}
 	id := fmt.Sprintf("msg_%d", time.Now().UnixNano())
-	usage := map[string]int{"input_tokens": reply.Usage.In, "output_tokens": reply.Usage.Out}
+	usage := anthropicUsage(reply.Usage)
+	usage["output_tokens"] = reply.Usage.Out
 	msg := map[string]any{"id": id, "type": "message", "role": "assistant", "model": model,
 		"content": content, "stop_reason": stop, "stop_sequence": nil, "usage": usage}
 	w.Header().Set("Cache-Control", "no-store")
@@ -436,7 +504,7 @@ func WriteAnthropic(w http.ResponseWriter, model string, reply assist.ChatReply,
 		start[k] = v
 	}
 	start["content"], start["stop_reason"] = []any{}, nil
-	start["usage"] = map[string]int{"input_tokens": reply.Usage.In, "output_tokens": 0}
+	start["usage"] = anthropicUsage(reply.Usage)
 	event("message_start", map[string]any{"type": "message_start", "message": start})
 	for i, c := range content {
 		first := map[string]any{}
@@ -459,6 +527,14 @@ func WriteAnthropic(w http.ResponseWriter, model string, reply assist.ChatReply,
 		"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil},
 		"usage": map[string]int{"output_tokens": reply.Usage.Out}})
 	event("message_stop", map[string]any{"type": "message_stop"})
+}
+
+// anthropicUsage is what the model read, as the Messages API says it: the
+// input it read from its cache and wrote to it apart from the rest, which
+// is all input_tokens counts there. Output is nought until it is said.
+func anthropicUsage(u assist.Usage) map[string]int {
+	return map[string]int{"input_tokens": max(u.In-u.CacheRead-u.CacheWrite, 0), "output_tokens": 0,
+		"cache_read_input_tokens": u.CacheRead, "cache_creation_input_tokens": u.CacheWrite}
 }
 
 // AnthropicError writes a refusal as an Anthropic client reads one.
@@ -689,7 +765,7 @@ func WriteResponses(w http.ResponseWriter, model string, reply assist.ChatReply,
 		"tool_choice": "auto", "tools": []any{}, "store": false, "text": map[string]any{"format": map[string]any{"type": "text"}},
 		"truncation": "disabled", "temperature": nil, "top_p": nil,
 		"usage": map[string]any{"input_tokens": in, "output_tokens": out, "total_tokens": in + out,
-			"input_tokens_details": map[string]int{"cached_tokens": 0}, "output_tokens_details": map[string]int{"reasoning_tokens": 0}}}
+			"input_tokens_details": map[string]int{"cached_tokens": reply.Usage.CacheRead}, "output_tokens_details": map[string]int{"reasoning_tokens": 0}}}
 	w.Header().Set("Cache-Control", "no-store")
 	if !stream {
 		w.Header().Set("Content-Type", "application/json")
