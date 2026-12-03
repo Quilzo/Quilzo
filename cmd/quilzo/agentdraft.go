@@ -160,8 +160,7 @@ func draftSystemPrompt(known map[string]bool) string {
 	}
 	sort.Strings(caps)
 	var kinds []string
-	for _, k := range []agent.Kind{agent.KindRetrieval, agent.KindTask, agent.KindCopilot, agent.KindAutonomous,
-		agent.KindSupervisor, agent.KindArchivist, agent.KindLearner, agent.KindOperator} {
+	for _, k := range agent.Kinds {
 		if t, ok := agent.For(k); ok {
 			kinds = append(kinds, fmt.Sprintf("  %s: %s", k, t.Summary))
 		}

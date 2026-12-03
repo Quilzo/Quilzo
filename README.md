@@ -216,7 +216,7 @@ Help link opens its own.
 | Feature | What it does | How |
 |---|---|---|
 | **Declarations** | An agent's purpose, capabilities, the content it may read (live or draft, by type, locale and subtree), tools by host, delegates, memory, budget and autonomy (propose, draft, publish), enforced at one gate for every action. | `quilzo agent new NAME --kind KIND`, `agent declare FILE`, or Agents → Declare |
-| **Eight archetypes** | Narrow starting points: retrieval, task, copilot, autonomous, supervisor, archivist, learner, operator. | `quilzo agent templates` |
+| **Archetypes** | Narrow starting points: retrieval, task, copilot, autonomous, supervisor, archivist, learner, operator, scribe. | `quilzo agent templates` |
 | **Draft from a description** | A model drafts a declaration from a sentence; only a declaration's own fields are kept, never a tool or publishing, and the checker shows what it could do before anything is saved. | `quilzo agent draft "…" -o FILE`, or Declare → Or describe it |
 | **Could it?** | Whether an agent's run, or an app through one connection, could do something, and the exact chain of reasons, asked of the code that enforces it. | `quilzo agent could NAME OP [PAGE]`, `quilzo apps could CONNECTION OP` |
 | **Ask first** | Capabilities and tools that stop the run for a person; approving performs exactly the stored call. | `ask_first` in the declaration; `quilzo agent approve RUN STEP` or the run's page |

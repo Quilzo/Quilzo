@@ -900,6 +900,29 @@ var settings = []Setting{
 			"value is published to crawlers.",
 	},
 	{
+		Key: "meeting.keep", Kind: Duration, Default: "2160h",
+		Summary:  "how long a meeting's transcript and minutes are kept",
+		Controls: []string{"SI-12"},
+		Why: "Ninety days. A transcript is what colleagues said to each other, word for word; the " +
+			"minutes and the commitments that came from it are what is worth keeping, and a page or " +
+			"a task holds those. After this long the meeting is deleted from the disk, transcript, " +
+			"minutes and all, by the admin server's upkeep. Shorter is stricter.",
+		Weaker: func(v string) (bool, string) {
+			d, err := ParseDuration(v)
+			switch {
+			case err != nil:
+				return false, ""
+			case d == 0:
+				return true, "a meeting kept for ever keeps every word everybody in it said, long after " +
+					"anybody remembers agreeing to it"
+			case d > 365*24*time.Hour:
+				return true, fmt.Sprintf("a transcript kept %s outlives what anybody agreed to when "+
+					"they spoke", FormatDuration(d))
+			}
+			return false, ""
+		},
+	},
+	{
 		Key: "site.feed", Kind: Text, Default: "",
 		Summary: "the listing published as a feed at /feed.xml and /feed.json",
 		Why: "A CMS with an article starter and a journal in every example " +

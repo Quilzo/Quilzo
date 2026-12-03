@@ -57,6 +57,11 @@ var Bridged = map[string]bool{
 	"write_record": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
 	"research_cite": true, "research_claim": true, "research_run": true, "research_write": true,
 	"site_build": true, "site_fill": true,
+	// The note-taker's (internal/meeting). The module that registers them
+	// adds them here as every module does; they are written here as well
+	// because an archetype names them (agent.KindScribe), and what an
+	// archetype names is checked where no module is registered.
+	"meeting_show": false, "meeting_write": true,
 }
 
 // BridgedNames are the bridged operations, sorted.
