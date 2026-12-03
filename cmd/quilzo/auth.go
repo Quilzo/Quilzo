@@ -919,6 +919,8 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		"refuse every write regardless of role")
 	forAPI := fs.Bool("api", false,
 		"short-lived and read-only: the shape an integration should hold")
+	models := fs.Bool("models", false,
+		"reaches the model gateway at /v1 and nothing else: the key an agent built elsewhere holds")
 	keyFile := fs.String("key", "", "bind it to this public key (a JWK file, from quilzo token keygen): "+
 		"accepted only with a DPoP proof made by the key")
 	save := fs.Bool("save", false, "keep it in ~/.quilzo/token, readable only by you, where every command "+
@@ -1036,6 +1038,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		Types:    splitList(*types),
 		Locales:  splitList(*locales),
 		ReadOnly: *readOnly,
+		Models:   *models,
 	}
 	// --api is a shorthand for the shape an integration should hold, because
 	// the right answer is several flags and nobody types several flags. A

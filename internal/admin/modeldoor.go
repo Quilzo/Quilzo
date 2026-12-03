@@ -132,14 +132,8 @@ func (s *Server) handleModelDoor(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusMethodNotAllowed, "a conversation is sent with POST")
 		return
 	}
-	read, write, shape := modelapi.ReadOpenAI, modelapi.WriteOpenAI, "openai"
-	switch {
-	case anthropic:
-		read, write, shape = modelapi.ReadAnthropic, modelapi.WriteAnthropic, "anthropic"
-	case r.URL.Path == "/v1/responses":
-		read, write, shape = modelapi.ReadResponses, modelapi.WriteResponses, "responses"
-	}
-	req, err := read(r.Body)
+	shape, _ := modelapi.ShapeAt(r.URL.Path)
+	req, err := shape.Read(r.Body)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
@@ -148,14 +142,11 @@ func (s *Server) handleModelDoor(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "this build was started without the model gateway")
 		return
 	}
-	reply, err := d.Chat(r, c, shape, req.Model, req.Chat)
-	if err != nil {
-		fail(w, doorStatus(err), err.Error())
-		return
-	}
 	name := req.Model
 	if name == "" {
 		name = "quilzo"
 	}
-	write(w, name, reply, req.Stream)
+	modelapi.Answer(w, r, shape, name, req.Stream, func() (assist.ChatReply, error) {
+		return d.Chat(r, c, shape.Name, req.Model, req.Chat)
+	}, doorStatus)
 }

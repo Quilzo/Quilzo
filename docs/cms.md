@@ -1592,11 +1592,10 @@ who may do what, what code runs, or what the keys are.
 
 **On a device.** The published site is an installable app, and it can register
 as a share target so the operating system offers it in the share sheet — a share
-arriving as an ordinary form POST with no script in the path. It serves a
-network-first service worker at `/sw.js` and an offline page, but no page
-registers the worker: registering one takes a script, and the site's policy
-allows none that does (`script-src 'none'`), so a visitor who loses the network
-sees the browser's own error rather than a page they have read.
+arriving as an ordinary form POST with no script in the path. With
+`site.offline` on, it opens the pages read on the device when the network is
+gone: each page carries one fixed script that registers a network-first
+service worker, allowed by its hash, and no other script runs.
 
 **Decentralised publication.** Content-addressed storage maps onto IPFS
 naturally: `quilzo ipfs` computes CIDv1 identifiers and produces a bundle that
@@ -2913,16 +2912,26 @@ editing the page takes. Both are in the audit log.
 
 ## On a phone
 
-A published site is installable: a manifest and a display mode. It also serves
-an offline page and a service worker that is network-first, because publishing
-has to take effect at once and a cache that serves yesterday's page is a
-rollback nobody asked for — but no page registers that worker, so the site does
-not work offline. A worker runs only once a page's script registers it, and the
-site's policy allows no script that does (`script-src 'none'`, which
-`worker-src` falls back to). A layout that registers `/sw.js` needs a policy
-that allows that script and `worker-src 'self'`; the worker keeps no answer
-marked `no-store` or `private` and no address with a query, so a booking, a
-conversation or a members' page is not left on the device.
+A published site is installable: a manifest with an app identity, icons, a
+display mode, shortcuts from the main menu, and a launch handler, so a link to
+the site opened while it is open as an app goes to the window already open.
+
+It reads offline when you say so:
+
+```bash
+quilzo config set site.offline true
+```
+
+Every page then carries one script, which registers the service worker at
+`/sw.js` and does nothing else, and the site's policy allows exactly that
+script by its hash, and workers from the site (`worker-src 'self'`); no other
+script runs. The worker is network-first, because publishing has to take
+effect at once and a cache that serves yesterday's page is a rollback nobody
+asked for. It keeps no answer marked `no-store` or `private` and no address
+with a query, so a booking, a conversation or a members' page is not left on
+the device; a page not read there opens the offline page. Off, which is the
+default, `/sw.js` is a worker that deletes what an earlier one kept and
+unregisters itself, so turning it off clears the devices that visit.
 
 Point `share.form` at one of your forms and it registers as a share target, so
 the operating system offers your site in the share sheet. A share arrives as an ordinary form POST and becomes a submission —

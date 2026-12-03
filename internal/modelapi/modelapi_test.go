@@ -67,10 +67,10 @@ func TestAnAnthropicRequestIsReadAsTheSameConversation(t *testing.T) {
 		t.Errorf("tools %+v", c.Tools)
 	}
 	for name, body := range map[string]string{
-		"a picture by its web address": `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}]}]}`,
-		"a tool the provider runs":     `{"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"hi"}]}`,
-		"a document block":             `{"messages":[{"role":"user","content":[{"type":"document","source":{}}]}]}`,
-		"a system role in the list":    `{"messages":[{"role":"system","content":"hi"}]}`,
+		"a picture by its web address":     `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}]}]}`,
+		"a tool the provider runs":         `{"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"hi"}]}`,
+		"a document block":                 `{"messages":[{"role":"user","content":[{"type":"document","source":{}}]}]}`,
+		"a role Anthropic's shape has not": `{"messages":[{"role":"tool","content":"hi"}]}`,
 	} {
 		if _, err := ReadAnthropic(strings.NewReader(body)); err == nil {
 			t.Errorf("%s was accepted", name)
