@@ -175,6 +175,7 @@ func (k *keptRun) finish(out agentOutcome) error {
 		rec.Agent = k.rec.Agent
 	}
 	rec.From, rec.Answers, rec.Trigger, rec.ReadOnly = k.rec.From, k.rec.Answers, k.rec.Trigger, k.rec.ReadOnly
+	rec.Errand = k.rec.Errand
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	k.rec = rec
@@ -213,7 +214,7 @@ func runAgentKeptFor(ctx context.Context, root, name, goal string, withModel, pr
 		return "", agentOutcome{}, err
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name,
-		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, ReadOnly: caller.Limits.ReadOnly,
+		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, ReadOnly: caller.Limits.ReadOnly,
 		Bound: caller.bound(root)}}
 	if withModel {
 		if m, _ := agentRunModel(root, name); m != nil {
@@ -274,6 +275,14 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 		}
 	} else if err := authorise(root, caller, auth.ActRunAgents, auth.AgentResource(prior.Agent)); err != nil {
 		return none, nil, err
+	}
+	// A run carrying out a commitment from a meeting goes on only while
+	// there is one: not once its words are taken out, or the meeting is
+	// deleted. Declining what it waits for is always allowed.
+	if prior.Errand != "" && (v == nil || v.Approve) {
+		if err := errandStands(root, prior.Errand); err != nil {
+			return none, nil, err
+		}
 	}
 	// An evaluation's run read planted instructions and did nothing real;
 	// taken on, it would do for real what they asked.
@@ -491,6 +500,14 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	if prior.Eval != "" {
 		return nil, prior, fmt.Errorf("%s was made by an evaluation and is not run again; run the agent itself", id)
 	}
+	// Run again, it carries out the same commitment, so only while there is
+	// one; and it still reads the meeting it came from as private and as
+	// somebody else's words, from what the run it is made from recorded.
+	if prior.Errand != "" {
+		if err := errandStands(root, prior.Errand); err != nil {
+			return nil, prior, err
+		}
+	}
 	cut, err := prior.Trace.Upto(n)
 	if err != nil {
 		return nil, prior, err
@@ -522,7 +539,7 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: newID, Agent: prior.Agent,
 		Goal: prior.Goal, By: caller.Name, Model: prior.Model, Started: started,
-		From:     fmt.Sprintf("%s@%d", id, n),
+		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand,
 		ReadOnly: prior.ReadOnly || caller.Limits.ReadOnly, Bound: held.bound(root)}}
 	return k, from, nil
 }

@@ -59,6 +59,17 @@ type Commitment struct {
 	// Held marks a commitment in a line a program proposed: it waits for
 	// nobody until a person accepts the line (Meeting.Accept).
 	Held bool `json:"held,omitempty"`
+	// Errands are the agents its owner handed it to, oldest first.
+	Errands []Errand `json:"errands,omitempty"`
+}
+
+// Errand is a confirmed commitment handed to an agent by its owner: the
+// agent, the run it made, who handed it on and when.
+type Errand struct {
+	Agent string    `json:"agent"`
+	Run   string    `json:"run,omitempty"`
+	By    string    `json:"by"`
+	At    time.Time `json:"at"`
 }
 
 // Commitment is the meeting's commitment numbered n.
@@ -129,6 +140,72 @@ func (m *Meeting) AnswerCommitment(n int, principal string, confirm bool, note s
 		c.State = Confirmed
 	}
 	return nil
+}
+
+// MayHand says whether principal may hand commitment n to an agent: only
+// its owner, once they have confirmed it, and while the words it came from
+// are still there. Doing it is theirs as answering it is, and an organiser
+// handing somebody's work to an agent is giving them a task.
+func (m *Meeting) MayHand(n int, principal string) (*Commitment, error) {
+	c, err := m.Commitment(n)
+	if err != nil {
+		return nil, err
+	}
+	if is := m.Owes(c); is == "" || !strings.EqualFold(strings.TrimSpace(principal), is) {
+		return nil, refused("%s agreed to this, so handing it on is theirs, and not %s's", c.Owner, principal)
+	}
+	switch c.State {
+	case Confirmed:
+		return c, nil
+	case Proposed:
+		return nil, refused("commitment %d is not confirmed yet: confirm it first (quilzo meeting confirm %s %d)", n, m.ID, n)
+	case Orphaned:
+		return nil, refused("the words commitment %d came from were taken out of the transcript; there is nothing to carry out", n)
+	}
+	return nil, refused("commitment %d was %s, so there is nothing to carry out", n, c.State)
+}
+
+// Handed records that commitment n was handed to an agent. The run is
+// made before this is written, so a commitment whose words were taken out
+// meanwhile still says which run there was.
+func (m *Meeting) Handed(n int, e Errand) error {
+	c, err := m.Commitment(n)
+	if err != nil {
+		return err
+	}
+	e.At = e.At.UTC()
+	c.Errands = append(c.Errands, e)
+	return nil
+}
+
+// ErrandRuns are the runs every commitment in the meeting was handed to.
+func (m *Meeting) ErrandRuns() []string {
+	var out []string
+	for _, c := range m.Commitments {
+		for _, x := range c.Errands {
+			if x.Run != "" {
+				out = append(out, x.Run)
+			}
+		}
+	}
+	return out
+}
+
+// Stands says whether commitment n is still something to carry out:
+// confirmed, with the words it came from still there.
+func (m *Meeting) Stands(n int) error {
+	c, err := m.Commitment(n)
+	if err != nil {
+		return err
+	}
+	switch c.State {
+	case Confirmed:
+		return nil
+	case Orphaned:
+		return refused("the words commitment %d of %q came from were taken out of the transcript, so there is "+
+			"nothing left to carry out", n, m.Title)
+	}
+	return refused("commitment %d of %q is %s, not confirmed", n, m.Title, c.State)
 }
 
 // Link says who somebody in the meeting is here, so what they agreed to

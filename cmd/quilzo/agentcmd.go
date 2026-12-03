@@ -1271,7 +1271,10 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	}
 	sess := agent.NewSession(m, nil)
 	if caller != nil && caller.Untrusted != "" {
-		sess.ReadVisitor(caller.Untrusted)
+		sess.ReadWords(map[bool]string{true: "meeting", false: "visitor"}[caller.Errand != ""], caller.Untrusted)
+	}
+	if caller != nil && caller.Holds != "" {
+		sess.HoldsPrivate(caller.Holds)
 	}
 	if from.Prior != nil {
 		sess.Recall(from.Prior.Receipt.Sources, from.Prior.Receipt.Omitted)

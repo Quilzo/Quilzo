@@ -55,6 +55,9 @@ const (
 	FromTool SourceKind = "tool"
 	// FromDelegate is everything a delegated run read, folded upward.
 	FromDelegate SourceKind = "delegate"
+	// FromWords is somebody else's words in the run's goal (ReadWords):
+	// Name is whose, and Where what they were.
+	FromWords SourceKind = "words"
 )
 
 // Source is one thing a run read.
@@ -63,7 +66,8 @@ type Source struct {
 	// Name is the page, the ref, the tool or the delegate.
 	Name string `json:"name"`
 	// Where is the host a tool reached, empty for anything in this store,
-	// or the digest of the file a program decided from.
+	// the digest of the file a program decided from, or what somebody's
+	// words in the goal were (FromWords).
 	Where string `json:"where,omitempty"`
 }
 
@@ -78,6 +82,11 @@ func (s Source) String() string {
 		return "a listing of " + s.Name
 	case FromDelegate:
 		return "delegated to " + s.Name
+	case FromWords:
+		if s.Where != "" {
+			return s.Where
+		}
+		return "words from a " + s.Name
 	case FromProgram:
 		if s.Where != "" {
 			return "decided by the program " + s.Name + " (" + s.Where + ")"

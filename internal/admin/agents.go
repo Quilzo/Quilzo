@@ -62,6 +62,10 @@ type Agents struct {
 	Frame  func(id string, n int) ([]byte, error)
 	// Stop asks a run that is going on to stop, wherever it is.
 	Stop func(id string, by Actor) error
+	// Errand hands commitment n of a meeting to an agent, as the person who
+	// made and confirmed it, runs the agent and returns the run: empty when
+	// none was made. Nil when this host runs no agents for meetings.
+	Errand func(meeting string, n int, name string, by Actor) (string, error)
 	// Outputs are what a run's commands printed, kept, in order; Output is
 	// one of them, whole as kept. Nil when nothing is kept.
 	Outputs func(id string) []RunOutput

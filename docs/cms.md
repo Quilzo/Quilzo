@@ -1075,6 +1075,8 @@ quilzo agent new notes --kind scribe
 quilzo meeting draft ID --agent notes      # the note-taker proposes the minutes
 quilzo meeting show ID
 quilzo meeting accept ID                   # a person accepts them; or strike a line
+quilzo meeting confirm ID 1                # as Grace: what she agreed to is hers to confirm
+quilzo meeting hand ID 1 --agent builder   # and hers to hand to an agent
 ```
 
 **Nobody's words are read until they agree.** The people in the meeting are
@@ -1115,6 +1117,21 @@ list, and only they can confirm or decline it: not the organiser, not an
 administrator. The list says which meeting and nothing a note-taker wrote;
 what was agreed, and the words it came from, are on the meeting's page,
 which they can open without a role on the meetings area.
+
+**What somebody agreed to do, an agent can do for them.** Once they have
+confirmed it, the person who made a commitment, and nobody else, can hand it
+to an agent they may run (`quilzo meeting hand ID N --agent NAME`, or "Hand
+it to an agent" on the meeting's page). The run works as them, and starts
+holding the meeting as private and its commitment as somebody else's words.
+So it publishes nothing, and anything it would send outside the store, by a
+tool or by its hands, stops for a person to decide, with the reason naming
+the meeting: what was said in a meeting reaches nobody who was not in it
+unless somebody decides it should. An agent that posts as declared when
+started directly waits when it carries out a meeting's commitment. The
+meeting's page says which agent each commitment went to and links the run;
+taking the words behind it out, or deleting the meeting, asks its run to
+stop, and letting a run that waits go on, or running it again, is then
+refused.
 
 **Words can be taken out.** `quilzo meeting erase ID NAME` takes everything
 somebody said off the disk, withdraws the lines of the minutes that rested

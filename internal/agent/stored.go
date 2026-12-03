@@ -60,6 +60,11 @@ type Record struct {
 	// Trigger is what started it when no person did: a schedule, or an
 	// event and what it was about.
 	Trigger string `json:"trigger,omitempty"`
+	// Errand is the commitment a run carries out, "meeting/N": what
+	// somebody agreed to do in a meeting, which they confirmed and handed
+	// to the agent (internal/meeting). Kept so that a person letting the
+	// run go on is refused once the words it rests on are taken out.
+	Errand string `json:"errand,omitempty"`
 	// ReadOnly is a run whoever started it could only read for: a
 	// read-only credential, or a chatbot's request that only looks things
 	// up. Kept because a run that waited goes on as whoever answered it,

@@ -65,6 +65,8 @@ func init() {
 			"  quilzo meeting strike ID N               strike a proposed line nobody has accepted\n" +
 			"  quilzo meeting confirm ID N [--why TEXT]  confirm commitment N, which the minutes say you made\n" +
 			"  quilzo meeting decline ID N [--why TEXT]  decline it, which is an answer and not a failure\n" +
+			"  quilzo meeting hand ID N --agent NAME    hand a commitment you confirmed to an agent to carry out; what it\n" +
+			"                                            would send outside the meeting, or publish, waits for a person\n" +
 			"  quilzo meeting erase ID NAME [--yes]     take somebody's words out: the lines resting only on them are withdrawn,\n" +
 			"                                            and what they were the source of is orphaned\n" +
 			"  quilzo meeting remove ID [--yes]         delete a meeting from the disk, transcript, minutes and all\n",
@@ -88,6 +90,9 @@ func init() {
 			// a commitment holds no role on the meetings area for it.
 			"meeting confirm": {why: "only the principal who made the commitment may answer it, which the meeting checks against who they were said to be"},
 			"meeting decline": {why: "only the principal who made the commitment may answer it, which the meeting checks against who they were said to be"},
+			// Handed on by identity too, and the agent run under the
+			// person's own permission to run it (handCommitment).
+			"meeting hand": {why: "only the principal who made and confirmed the commitment may hand it on, and the agent runs under their own permission to run it"},
 		},
 		area:   auth.AreaMeetings,
 		reads:  [][]string{{"meeting", "list"}},
@@ -149,13 +154,15 @@ func cmdMeeting(root string, args []string) error {
 		return meetingStrike(root, pos[0], pos[1], caller)
 	case "confirm", "decline":
 		return meetingAnswer(root, args[0] == "confirm", args[1:], caller)
+	case "hand":
+		return meetingHand(root, args[1:], caller)
 	case "erase":
 		return meetingErase(root, args[1:], caller)
 	case "remove":
 		return meetingRemove(root, args[1:], caller)
 	}
 	return errMisused{fmt.Errorf("unknown meeting command %q; try list, import, show, consent, who, write, draft, "+
-		"accept, strike, confirm, decline, erase or remove", clip(args[0], 40))}
+		"accept, strike, confirm, decline, hand, erase or remove", clip(args[0], 40))}
 }
 
 // meetingError is a meeting's error as the command line's exits say it.
@@ -376,6 +383,10 @@ func meetingShow(root, id string) error {
 				}
 			}
 			fmt.Printf("    %d. %s: %s  (%s)\n", c.N, c.Owner, c.Want, owes)
+			for _, x := range c.Errands {
+				fmt.Printf("       %shanded to %s by %s on %s: quilzo agent trace %s%s\n", w.Dim(), x.Agent,
+					cmp.Or(x.By, "its owner"), x.At.Format("2006-01-02 15:04"), x.Run, w.Reset())
+			}
 		}
 	}
 	return nil
@@ -776,6 +787,7 @@ func meetingErase(root string, args []string, caller *Caller) error {
 		"withdrawn": strconv.Itoa(len(e.Withdrawn)), "orphaned": strconv.Itoa(len(e.Orphaned))}); err != nil {
 		return err
 	}
+	stopErrands(root, e.Runs, caller)
 	if w.JSON(e) {
 		return nil
 	}
@@ -800,12 +812,17 @@ func meetingRemove(root string, args []string, caller *Caller) error {
 	if erasureHeld(*yes, fmt.Sprintf("this would delete meeting %s: its transcript, minutes and commitments", onOneLine(pos[0]))) {
 		return nil
 	}
+	var runs []string
+	if m, err := meeting.At(root).Get(pos[0]); err == nil {
+		runs = m.ErrandRuns()
+	}
 	if err := meeting.At(root).Remove(pos[0]); err != nil {
 		return meetingError(err)
 	}
 	if err := meetingRecord(root, caller, "meeting.removed", pos[0], nil); err != nil {
 		return err
 	}
+	stopErrands(root, runs, caller)
 	if w.JSON(map[string]any{"removed": pos[0]}) {
 		return nil
 	}
@@ -1003,4 +1020,153 @@ func anchorsArg(v any) ([]int, error) {
 		return out, nil
 	}
 	return nil, bad
+}
+
+func meetingHand(root string, args []string, caller *Caller) error {
+	fs := flag.NewFlagSet("meeting hand", flag.ContinueOnError)
+	name := fs.String("agent", "", "the agent to carry it out: one you may run")
+	var pos []string
+	if err := parseFlags(fs, args, &pos, 2); err != nil {
+		return err
+	}
+	if len(pos) != 2 || *name == "" {
+		return errMisused{errors.New("usage: quilzo meeting hand ID N --agent NAME")}
+	}
+	n, err := strconv.Atoi(pos[1])
+	if err != nil {
+		return errMisused{fmt.Errorf("%q is not a commitment's number", pos[1])}
+	}
+	id, out, runErr := handCommitment(context.Background(), root, pos[0], n, *name, caller)
+	if id == "" {
+		return runErr
+	}
+	rec, err := loadAgentRun(root, id)
+	if err != nil {
+		return err
+	}
+	outcome := rec.OutcomeAt(time.Now())
+	result := map[string]any{"meeting": pos[0], "commitment": n, "agent": *name, "run": id, "outcome": outcome}
+	if runErr != nil {
+		result["error"] = runErr.Error()
+	}
+	if w.JSON(result) {
+		return runErr
+	}
+	if out.Model != "" {
+		fmt.Printf("  %s%s works with %s%s\n", w.Dim(), *name, out.Model, w.Reset())
+	}
+	fmt.Printf("  commitment %d handed to %s; the run is %s, %s (quilzo agent trace %s)\n", n, *name, id, outcome, id)
+	if wt := rec.Trace.Waiting; wt != nil {
+		fmt.Printf("  %sit waits for a person: %s%s\n", w.Yellow(), clip(wt.Why, 300), w.Reset())
+	}
+	return runErr
+}
+
+// handCommitment hands commitment n of a meeting to an agent, as the
+// person who made and confirmed it, and runs the agent: the one path for
+// the command line and the screen. It returns the run, empty when none
+// was made.
+//
+// The run starts with the meeting's words in its goal and the meeting as
+// something it holds in private (Caller.Untrusted, Caller.Holds). So it
+// publishes nothing (a tainted run's output is a person's to publish), and
+// a send outside, by a tool or its hands, completes the exfiltration
+// breaker and waits for a person: what came from a meeting reaches nobody
+// who was not in it unless somebody decides it should. It is kept with the
+// commitment (agent.Record.Errand), so letting it go on once the words
+// behind it are gone is refused (errandStands).
+func handCommitment(ctx context.Context, root, id string, n int, name string, caller *Caller) (string, agentOutcome, error) {
+	var none agentOutcome
+	if inUse, err := policyInUse(root); err != nil {
+		return "", none, err
+	} else if inUse && !caller.Verified {
+		return "", none, errBlocked{fmt.Errorf("a commitment is handed on by the person who made it, and who you "+
+			"are is not established: %s", caller.Why)}
+	}
+	m, err := meeting.At(root).Get(id)
+	if err != nil {
+		return "", none, meetingError(err)
+	}
+	c, err := m.MayHand(n, caller.Name)
+	if err != nil {
+		return "", none, meetingError(err)
+	}
+	set, err := loadAgents(root)
+	if err != nil {
+		return "", none, err
+	}
+	if _, ok := set.Agents[name]; !ok {
+		return "", none, errNotFound{fmt.Errorf("no agent is called %q; quilzo agent list", name)}
+	}
+	if err := authorise(root, caller, auth.ActRunAgents, auth.AgentResource(name)); err != nil {
+		return "", none, err
+	}
+	ec := *caller
+	ec.Untrusted = fmt.Sprintf("what %s agreed to do in %q", c.Owner, m.Title)
+	ec.Holds = fmt.Sprintf("the meeting %q", m.Title)
+	ec.Errand = fmt.Sprintf("%s/%d", m.ID, n)
+	run, out, runErr := runAgentKeptBy(ctx, root, name, errandGoal(m, c), true, false, &ec)
+	if run == "" {
+		return "", out, runErr
+	}
+	if err := meeting.At(root).Change(id, func(m *meeting.Meeting) error {
+		return m.Handed(n, meeting.Errand{Agent: name, Run: run, By: caller.Name, At: time.Now()})
+	}); err != nil {
+		return run, out, meetingError(err)
+	}
+	if err := meetingRecord(root, caller, "meeting.handed", id, map[string]string{"commitment": strconv.Itoa(n),
+		"agent": name, "run": run}); err != nil {
+		return run, out, err
+	}
+	return run, out, runErr
+}
+
+// errandGoal is what an agent handed a commitment is asked to do: the
+// commitment as the minutes put it, which a keeper accepted and its owner
+// confirmed, and not the words spoken, which the run can read only through
+// meeting_show if it is declared with it.
+func errandGoal(m *meeting.Meeting, c *meeting.Commitment) string {
+	due := ""
+	if c.Due != "" {
+		due = ", by " + c.Due
+	}
+	return fmt.Sprintf("Carry out what %s agreed to do in the meeting %q (id %s, commitment %d), which they have "+
+		"confirmed and handed to you: %s%s. Do that and nothing else. Write what you make as a draft and say where "+
+		"it is: you publish nothing, and anything that would reach somebody outside the meeting waits for a person "+
+		"to decide.", c.Owner, m.Title, m.ID, c.N, c.Want, due)
+}
+
+// errandStands refuses letting a run go on once what it carries out is
+// gone: the meeting deleted, or the words the commitment came from taken
+// out. Declining it is always allowed.
+func errandStands(root, ref string) error {
+	id, num, ok := strings.Cut(ref, "/")
+	n, err := strconv.Atoi(num)
+	if !ok || err != nil {
+		return fmt.Errorf("this run carries out %q, which names no commitment", ref)
+	}
+	m, err := meeting.At(root).Get(id)
+	if errors.Is(err, meeting.ErrNotFound) {
+		return errBlocked{errors.New("the meeting this run carries out a commitment from has been deleted, so " +
+			"there is nothing left to carry out; decline what it waits for")}
+	}
+	if err != nil {
+		return err
+	}
+	if err := m.Stands(n); err != nil {
+		return errBlocked{fmt.Errorf("%w; decline what it waits for", err)}
+	}
+	return nil
+}
+
+// stopErrands asks the runs carrying out commitments that are gone to
+// stop. A run that is not going on has nothing to stop: one waiting for a
+// person is refused when somebody lets it go on (errandStands).
+func stopErrands(root string, runs []string, caller *Caller) {
+	now := time.Now()
+	for _, id := range runs {
+		if rec, err := loadAgentRun(root, id); err == nil && goingOn(rec, now) {
+			_ = stopRun(root, id, caller, now)
+		}
+	}
 }
