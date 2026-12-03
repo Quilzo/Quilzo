@@ -19,7 +19,8 @@
 //
 // An answer is written whole. A request that asked for a stream gets the
 // whole answer as one stream, in the events its shape expects, which
-// every client that asked for a stream reads.
+// every client that asked for a stream reads; while it waits, the stream
+// says the model is still working (Answer).
 package modelapi
 
 import (
@@ -277,7 +278,13 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 		case "user":
 			// A tool's results come first, each its own message, as the
 			// other shape carries them; what the person said follows.
-			var said []assist.Part
+			//
+			// A picture a tool returned (a screenshot, a file that is an
+			// image) goes with what the person said, after every result:
+			// OpenAI's shape takes a picture only in the person's turn, and
+			// Anthropic's takes the results before anything else in it, so
+			// this is the one order every route sends.
+			var shown, said []assist.Part
 			for _, b := range bs {
 				if b.Type != "tool_result" {
 					p, err := part(b)
@@ -295,14 +302,31 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 				if b.IsError {
 					text.WriteString("(the tool failed) ")
 				}
+				pictures := 0
 				for _, rb := range result {
-					if rb.Type != "text" {
-						return Request{}, errors.New("a tool's result is passed on as text only")
+					switch rb.Type {
+					case "text":
+						text.WriteString(rb.Text)
+					case "image":
+						p, err := part(rb)
+						if err != nil {
+							return Request{}, fmt.Errorf("a tool's result: %w", err)
+						}
+						shown = append(shown, p)
+						pictures++
+					default:
+						return Request{}, fmt.Errorf("a tool's result is text and pictures, not %q", rb.Type)
 					}
-					text.WriteString(rb.Text)
+				}
+				if pictures > 0 {
+					fmt.Fprintf(&text, " (the %d picture(s) it returned follow, in the next message)", pictures)
 				}
 				out.Chat.Messages = append(out.Chat.Messages, assist.ChatMessage{Role: "tool", ToolCallID: b.ToolUseID,
 					Content: []assist.Part{{Type: "text", Text: text.String()}}})
+			}
+			if len(shown) > 0 {
+				said = append(append([]assist.Part{{Type: "text", Text: "What the tools returned as pictures:"}},
+					shown...), said...)
 			}
 			if len(said) > 0 {
 				out.Chat.Messages = append(out.Chat.Messages, assist.ChatMessage{Role: "user", Content: said})
@@ -328,8 +352,23 @@ func ReadAnthropic(r io.Reader) (Request, error) {
 				}
 			}
 			out.Chat.Messages = append(out.Chat.Messages, msg)
+		case "system":
+			// Said partway through, as Claude Code says what has changed
+			// since the system prompt (Anthropic's mid-conversation system
+			// messages). Kept where it was said: gathered into the prompt at
+			// the top, it would change the start of the conversation each
+			// turn, and a route that keeps what it has read of a
+			// conversation would read the whole of it again.
+			msg := assist.ChatMessage{Role: "system"}
+			for _, b := range bs {
+				if b.Type != "text" {
+					return Request{}, errors.New("a system message partway through is text")
+				}
+				msg.Content = append(msg.Content, assist.Part{Type: "text", Text: b.Text})
+			}
+			out.Chat.Messages = append(out.Chat.Messages, msg)
 		default:
-			return Request{}, fmt.Errorf("%q is not a role here: user or assistant, with the system prompt apart", m.Role)
+			return Request{}, fmt.Errorf("%q is not a role here: user, assistant or system", m.Role)
 		}
 	}
 	for _, t := range in.Tools {
@@ -424,25 +463,33 @@ func WriteAnthropic(w http.ResponseWriter, model string, reply assist.ChatReply,
 
 // AnthropicError writes a refusal as an Anthropic client reads one.
 func AnthropicError(w http.ResponseWriter, code int, msg string) {
-	kind := "api_error"
-	switch code {
-	case http.StatusBadRequest:
-		kind = "invalid_request_error"
-	case http.StatusUnauthorized:
-		kind = "authentication_error"
-	case http.StatusForbidden:
-		kind = "permission_error"
-	case http.StatusNotFound:
-		kind = "not_found_error"
-	case http.StatusTooManyRequests:
-		kind = "rate_limit_error"
-	case http.StatusServiceUnavailable:
-		kind = "overloaded_error"
-	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]any{"type": kind, "message": msg}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"type": "error",
+		"error": map[string]any{"type": anthropicKind(code), "message": msg}})
+}
+
+// anthropicKind is the kind of error an Anthropic client reads a status
+// as.
+func anthropicKind(code int) string {
+	switch code {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return "invalid_request_error"
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	case http.StatusRequestEntityTooLarge:
+		return "request_too_large"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error"
+	case http.StatusServiceUnavailable:
+		return "overloaded_error"
+	}
+	return "api_error"
 }
 
 // WriteAnthropicModels lists the models a caller may name, as an
