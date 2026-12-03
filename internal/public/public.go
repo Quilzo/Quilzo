@@ -303,6 +303,9 @@ type Site struct {
 	// The one deep OS integration this product can offer without client
 	// script: a manifest declaration and a form POST. See share.go.
 	Share *ShareTarget
+	// Offline is whether the site, installed as an app, keeps the pages read
+	// on a device for reading when the network is gone (offline.go).
+	Offline bool
 	// Media serves the asset library at /media/. Nil means the route 404s,
 	// which is right for a deployment with no library — and was, until this
 	// field existed, the behaviour of every deployment including the ones with
@@ -1007,6 +1010,9 @@ func (st *Site) securityHeaders(next http.Handler) http.Handler {
 				h.Set("Reporting-Endpoints", `csp="`+ReportsPath+`"`)
 			}
 			h.Set(name, value)
+			if st.Offline {
+				allowOffline(h)
+			}
 		}
 
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -1418,6 +1424,9 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	var b strings.Builder
 	b.WriteString(`<link rel="manifest" href="/manifest.webmanifest">` + "\n")
 	b.WriteString(st.iconLink())
+	if st.Offline {
+		b.WriteString(offlineTag)
+	}
 
 	// The catalogue, so an agent finds it without being told where to look.
 	//
@@ -1538,6 +1547,10 @@ func firstColour(configured, fallback string) string {
 // manifest describes the site to a browser being asked to install it.
 func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
 	doc := map[string]any{
+		// Its identity as an installed app, apart from where it starts: a
+		// browser that derives one from start_url treats the app as another
+		// app, installed again, the day start_url changes.
+		"id":               "/",
 		"name":             st.Name,
 		"short_name":       shorten(st.Name),
 		"description":      st.Description,
@@ -1547,9 +1560,12 @@ func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
 		"background_color": firstColour(st.Background, "#ffffff"),
 		"theme_color":      firstColour(st.ThemeColour, "#0b5c6b"),
 		// What an installed site is shown as, so it is not a letter on a
-		// tile the platform chose (icon.go). The comment here said this made
-		// the app work offline; nothing here does (serviceWorker).
+		// tile the platform chose (icon.go). It works offline only where
+		// the site keeps pages for that (site.offline, offline.go).
 		"icons": st.iconManifest(),
+		// A link to the site opened while it is open as an app goes to the
+		// window already open, rather than opening the app a second time.
+		"launch_handler": map[string]any{"client_mode": []string{"navigate-existing", "auto"}},
 	}
 	// Shortcuts, from the site's own navigation.
 	//
@@ -1618,17 +1634,10 @@ func (st *Site) shortcuts() []map[string]any {
 	return out
 }
 
-// serviceWorker is the worker a page may register to keep the pages it has
-// read for when the network is lost.
-//
-// No page of this site registers it. A worker runs only once a page calls
-// navigator.serviceWorker.register, which takes a script, and the site's
-// policy allows none that does (script-src 'none'; worker-src falls back to
-// it). The site and its start banner offered this address as the offline
-// mode, and a visitor who lost the network got the browser's error, never a
-// page they had read nor /offline. The address keeps answering, and says so
-// in its first lines, for a layout that registers it under a policy that
-// allows that script and worker-src 'self'.
+// serviceWorker is the worker that keeps the pages read on a device for
+// when the network is lost, registered by every page of a site that reads
+// offline (site.offline, offline.go); on any other site, the worker that
+// removes itself and what an earlier one kept.
 //
 // Deliberately small and deliberately conservative. A service worker is the one
 // piece of script a quilzo site ships, and a caching bug in one is uniquely
@@ -1643,10 +1652,8 @@ func (st *Site) serviceWorker(w http.ResponseWriter, r *http.Request) {
 	js := `// quilzo service worker. Network-first: publishing must take effect at once,
 // and a stale page is worse than a slow one.
 //
-// No page of this site registers this worker: registering one takes a script,
-// and the site's policy allows none that does (script-src 'none'). A layout
-// that registers it needs a policy that allows that script and worker-src
-// 'self'.
+// Registered by every page of this site, which keeps the pages read here
+// for reading offline (site.offline).
 //
 // quilzo-v2, not v1: the worker that filled quilzo-v1 kept every answer, a
 // booking, a conversation and a members' page among them. Activating deletes
@@ -1693,6 +1700,9 @@ self.addEventListener('fetch', (e) => {
   );
 });
 `
+	if !st.Offline {
+		js = retiringWorker
+	}
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(js))
@@ -1706,9 +1716,8 @@ func (st *Site) offline(w http.ResponseWriter, r *http.Request) {
 	// It said the page asked for "has not been visited on this device" and
 	// that "pages you have already opened remain available": the worker
 	// keeps no booking, conversation, search or members' page, so it shows
-	// this to somebody going back to one they opened a minute ago, and no
-	// page of the site registers the worker, so whoever opens this address
-	// was promised copies that nothing keeps.
+	// this to somebody going back to one they opened a minute ago, and on a
+	// site that does not read offline nothing keeps a copy at all.
 	html := `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

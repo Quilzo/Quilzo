@@ -513,6 +513,7 @@ access
   quilzo auth recover                      break-glass when every admin token is lost
   quilzo auth list | roles
   quilzo token issue NAME --principal WHO  an API credential, shown once
+      --models                             it reaches the model gateway at /v1 and nothing else
   quilzo token exchange                    trade a stored token for a short session
   quilzo token keygen FILE | proof --key FILE --url URL   a program's key, and a DPoP proof
   quilzo token list | revoke ID | stale
@@ -574,6 +575,8 @@ agents and integrations
   quilzo agent template [list|save FILE|remove KIND]   archetypes of this store's own, which new --kind knows
   quilzo agent capabilities                 everything an agent may be declared to do, by where it happens
   quilzo agent new NAME --kind KIND         declare what an agent may do
+  quilzo agent connect NAME [--kind KIND] > NAME.env   an agent built elsewhere: its key for the model
+                                           gateway alone, and the settings OpenAI's and Anthropic's SDKs read
   quilzo agent draft "what it is for" [-o F] a model drafts a declaration; the checker says what it could do; nothing is saved
   quilzo agent declare FILE                save a declaration written out, checked again on the way in
   quilzo agent import FILE [--save]        bring an agent from OpenAI, Claude, ADK, Copilot, Bedrock, CrewAI, AutoGen,
@@ -2403,12 +2406,24 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 					"reason": "accessibility check could not run",
 					"detail": cerr.Error(),
 				}))
+			//
+			// A store with no templates at all is where an import leaves
+			// somebody: their pages are in, and nothing renders them. It
+			// said "create the template", and the command that writes one
+			// was not named.
+			fix := "  create the template, point --templates at it, or pass " +
+				"--no-a11y-check --reason \"...\" if this store is not what " +
+				"renders the pages"
+			var none errUnavailable
+			if errors.As(cerr, &none) {
+				fix = "  this store has no templates yet: `quilzo template use article --no-content` writes one " +
+					"without touching your pages (`quilzo template list` shows the others);\n" +
+					"  or point --templates at yours, or pass --no-a11y-check --reason \"...\" if this " +
+					"store is not what renders the pages"
+			}
 			return errBlocked{fmt.Errorf(
 				"the accessibility check could not run, so publishing would "+
-					"claim a check that did not happen: %v\n"+
-					"  create the template, point --templates at it, or pass "+
-					"--no-a11y-check --reason \"...\" if this store is not what "+
-					"renders the pages", cerr)}
+					"claim a check that did not happen: %v\n%s", cerr, fix)}
 		} else if n := a11y.BlockingCount(reports); n > 0 {
 			if w.Mode != out.JSON {
 				printA11y(reports)

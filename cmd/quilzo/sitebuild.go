@@ -413,6 +413,8 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name
 		}
+		// Reading offline, when the site keeps pages for it.
+		st.Offline = cfg.Bool("site.offline")
 		// The A2A discovery document, when the operator publishes one.
 		//
 		// Built per request rather than once, because the manifests it

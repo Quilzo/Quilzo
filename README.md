@@ -110,6 +110,21 @@ quilzo agent trace RUN               # and can be read step by step
 quilzo agent receipt RUN -o r.json   # and proved, against a signed head of the log
 ```
 
+Or connect an agent you built elsewhere, with OpenAI's or Anthropic's SDK
+or any framework that takes a base URL:
+
+```bash
+quilzo gateway route add local --url http://127.0.0.1:11434/v1 --model llama3.1
+quilzo config set models.remote true --accept-risk "agents built elsewhere use the gateway"
+quilzo agent connect support --kind task > support.env
+```
+
+`support.env` holds `OPENAI_BASE_URL`, `OPENAI_API_KEY`,
+`ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, which both providers' SDKs
+and Claude Code read by themselves. Its key reaches the model gateway and nothing else. Every call
+made with it is that agent's, whatever model it names: under its
+declaration and budget, recorded, and charged to you as its sponsor.
+
 ## The security install
 
 A security install starts from the security profile, which switches off at
@@ -292,7 +307,7 @@ Help link opens its own.
 | **REST APIs as tools** | An OpenAPI 3 document's named operations become tools with the same pins, approvals and audit as MCP tools; calls carry only declared parameters, over https, with Quilzo's credential. An MCP registry server.json becomes a server declaration. | `quilzo integrations import FILE --uses A,B` |
 | **MCP client, pinned** | Agents call tools on servers you declared, only the tools agreed, and only while each tool's definition is still the one a person approved; a redefined tool is refused and told to the shield. | `quilzo integrations tools\|pin\|call` |
 | **Research projects** | A plan registered before the data, scripts run in a box with no network and recorded by digest, a report that states numbers only as claims linked to their computation, and citations only to works OpenAlex, Crossref or arXiv returned, each checked against its sentence; re-runs say whether results reproduce. Ideas a model proposes are judged in pairs both ways round, shown beside the computations that tested them and a person's verdict. | `quilzo research`, `research ideas`; Research screen; `research_*` over MCP |
-| **Model gateway for agents built anywhere** | OpenAI's chat completions and responses and Anthropic's messages at `/v1`: an agent made with ADK, Agent Framework, LangChain, CrewAI or OpenAI's Agents SDK, or Claude Code, uses a Quilzo token as its key, and each call is budgeted to its person, masked, recorded, and given the memory of the agent it names. A token issued to an agent is that agent, whatever model its client names: its declaration, budget and memory apply, its sponsor is charged, and it cannot speak as another agent. | `quilzo config set models.remote true`; `quilzo token issue NAME --principal agent/NAME`, or model `agent/NAME`; Models screen |
+| **Model gateway for agents built anywhere** | OpenAI's chat completions and responses and Anthropic's messages at `/v1`: an agent made with ADK, Agent Framework, LangChain, CrewAI or OpenAI's Agents SDK, or Claude Code, uses a Quilzo token as its key, and each call is budgeted to its person, masked, recorded, and given the memory of the agent it names. A token issued to an agent is that agent, whatever model its client names: its declaration, budget and memory apply, its sponsor is charged, and it cannot speak as another agent. | `quilzo agent connect NAME`; `quilzo config set models.remote true`; model `agent/NAME`; Models screen |
 | **Governed MCP gateway** | Your MCP servers offered to other vendors' agents through Quilzo: only pinned tools, per-role access, a daily count per caller, Quilzo's credential injected, tools a person approves call by call, every call recorded with an argument digest. | `quilzo integrations gateway NAME --role R`; `/mcp/gateway/NAME`; Integrations → Calls waiting for a person |
 | **A2A 1.0** | An agent card stating each agent's capabilities, budget and oversight, and tasks from other agents (SendMessage, GetTask, ListTasks, CancelTask), each run under the agent's declaration narrowed by the credential that sent it. | Settings `site.agent_card`, `a2a.tasks`; `/a2a` |
 | **Fleet** | Every agent, app, tool server, model route and other vendor's agent (registered by its A2A card), who answers for each, and who called what from the log. | Fleet screen; `quilzo fleet`, `fleet add CARD_URL`, `fleet check` |
@@ -432,7 +447,7 @@ not yet a product of their own.
 
 | Feature | What it does | How |
 |---|---|---|
-| **One binary** | The admin on loopback, the public site on its own listener, installable as an app; the command line does everything the screens do. | `quilzo serve`, `quilzo site` |
+| **One binary** | The admin on loopback, the public site on its own listener, installable as an app that opens the pages already read when the network is gone; the command line does everything the screens do. | `quilzo serve`, `quilzo site`; `site.offline` |
 | **Every connection named** | Each outbound connection has a declared purpose and is checked against the address actually dialled, after DNS. Offline mode refuses every connection that would leave the host, and names the feature that wanted it. | `quilzo network`; setting `network.mode` |
 | **Settings that explain themselves** | Every setting with what it is for and what it costs; one that weakens security needs a stated reason. | `quilzo config explain KEY`, `config set … --accept-risk "why"` |
 | **What a situation can hand somebody** | What a role can be handed by a situation, and what it cannot. | `quilzo standing list` |
