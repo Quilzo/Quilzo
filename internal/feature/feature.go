@@ -163,7 +163,9 @@ var (
 // validPage is a page's name as the store has it, by the store's own rule.
 // This said the same and was lower-case words joined by hyphens, so a site
 // with About_Us or docs/v1.2, which the store holds, could not be shipped.
-func validPage(name string) bool { return store.ValidPath(name) }
+// The page rule, so a package (a crawled site's among them) with a page
+// under data/ is refused when it is read rather than when it is installed.
+func validPage(name string) bool { return store.ValidPageName(name) }
 
 // Decode reads a package strictly: unknown fields are refused, because a
 // key this program does not know is a permission somebody believes they
@@ -274,7 +276,11 @@ func (p *Package) Validate(c Checks) error {
 	pages := map[string]any{}
 	for _, pg := range p.Pages {
 		unique("page", pg.Name)
-		if !validPage(pg.Name) || len(pg.Name) > 128 {
+		if store.ValidPath(pg.Name) && !validPage(pg.Name) {
+			// A path the store holds, refused for where it is: said, since
+			// the name does not say what is wrong with it.
+			bad("%v", store.CheckPageName(pg.Name))
+		} else if !validPage(pg.Name) || len(pg.Name) > 128 {
 			bad("page name %q is not usable", pg.Name)
 		}
 		if pg.Body == nil {

@@ -351,6 +351,47 @@ func CheckPath(name string) error {
 	return nil
 }
 
+// RecordsRoot is the entry at the root of a site's tree that its records
+// are kept under: data/<collection>/<aa>/<bb>/<id> (collection.Path).
+const RecordsRoot = "data"
+
+// ValidPageName reports whether a page may be called name (CheckPageName).
+func ValidPageName(name string) bool { return CheckPageName(name) == nil }
+
+// CheckPageName is CheckPath for a page: a path the store can hold, and one
+// outside the tree the records are kept in. BuildTree refuses any other, so
+// a surface that asks this first says so before anything is written.
+//
+// Pages and records share one root, and the root is read two ways. A page
+// is one key of it, so tr/about is a single entry; a record is a path down
+// trees nested from the data entry. GetNested flattens both into one map of
+// paths, and the record reader takes every path under data/ as a record. So
+// a page called data/users/ab/cd/<id> was that record: Get answered with the
+// page's fields, the next save carried them forward as the record's
+// (collection.Preserve), and what the record had said was gone. A page
+// called data/users/anything was listed and counted as a user, in a sec_
+// collection too, which no record writer may write. And a page called data
+// took the place of the subtree every record hangs from: the save was
+// refused with "is a blob, not a tree", or, on a store with no records yet,
+// every record write after it was.
+//
+// By name, where reading pages asks what the object is (site.PagesAt): a
+// page not yet written has no object to ask, and once written the two are
+// one path. All of data/ rather than the paths a record can have, because
+// the reader matches a collection by prefix, and a rule shaped like today's
+// record path would stop holding the day that path changes.
+func CheckPageName(name string) error {
+	if err := CheckPath(name); err != nil {
+		return err
+	}
+	if first, _, _ := strings.Cut(name, "/"); first == RecordsRoot {
+		return fmt.Errorf("%q cannot be a page: %s/ is where the site's records "+
+			"are kept, and a page there is read as one of them or hides them all; "+
+			"give the page an address outside %s/", name, RecordsRoot, RecordsRoot)
+	}
+	return nil
+}
+
 // checkTreeEntry validates one name and the id it points at.
 //
 // A key may be a path of segments, each of which must still be a usable
@@ -784,6 +825,14 @@ func CheckObject(oid string, body []byte, keys *vault.Keyring) error {
 }
 
 // BuildTree stores each page as a blob and gathers them into one tree.
+//
+// Every write of the page set builds its tree here, whichever surface sent
+// it, so this is where a page name is held to CheckPageName. PutTree holds
+// each key to CheckPath only, which a record's data entry has to pass. Every
+// name is asked before any page is stored, so a refused set leaves nothing
+// behind. A page already under data/ from before the rule is refused with
+// the rest of its set: carried forward it goes on being read as a record,
+// and moving it out of data/ is what lets the next save through.
 func BuildTree(s *Store, pages map[string]any) (string, error) {
 	entries := make(map[string]string, len(pages))
 	names := make([]string, 0, len(pages))
@@ -791,6 +840,11 @@ func BuildTree(s *Store, pages map[string]any) (string, error) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	for _, name := range names {
+		if err := CheckPageName(name); err != nil {
+			return "", err
+		}
+	}
 	for _, name := range names {
 		oid, err := s.PutBlob(pages[name])
 		if err != nil {
