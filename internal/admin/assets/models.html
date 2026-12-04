@@ -54,6 +54,25 @@
   <dt>Anthropic's clients</dt><dd>base address <code>{{.Origin}}</code></dd>
   <dt>Model</dt><dd><code>quilzo</code>, or <code>agent/NAME</code> to bring that agent's memory</dd>
 </dl>
+{{if .Connects}}
+<form method="post" action="/models/connect" class="card" id="connect">
+  <h3>Connect an agent</h3>
+  <p class="hint" id="connect-help">Gives an agent built elsewhere a key that reaches these routes and nothing else,
+    and shows the settings its SDK reads, once. Every call it makes is that agent's: under its declaration
+    and budget, recorded, and charged to whoever answers for it, which is you when nobody does yet.</p>
+  <div class="field"><label for="cname">Agent {{template "req"}}</label>
+    <input id="cname" name="name" required list="cdeclared" maxlength="41" pattern="[a-z0-9][a-z0-9\-]*"
+      aria-describedby="connect-help" autocomplete="off">
+    <datalist id="cdeclared">{{range .Declared}}<option value="{{.}}">{{end}}</datalist></div>
+  <div class="field"><label for="ckind">Kind, for an agent not declared yet</label>
+    <select id="ckind" name="kind" aria-describedby="ckind-help">
+      <option value="">Already declared here</option>
+      {{range .Kinds}}<option value="{{.Manifest.Kind}}">{{.Manifest.Kind}} — {{.Summary}}</option>{{end}}
+    </select>
+    <p class="hint" id="ckind-help">What it may do comes from its kind, and can be narrowed on the Agents screen.</p></div>
+  <button type="submit">Connect and show its key</button>
+</form>
+{{end}}
 {{else}}
 <p class="hint">Off. Turn on <code>models.remote</code> under <a href="/settings">Settings</a> to let
   agents made with any framework use these routes, with a Quilzo token as their key.</p>

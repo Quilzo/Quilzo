@@ -64,6 +64,28 @@ const rememberTool = "quilzo_remember"
 func modelDoor(root string, cc *configCache) *admin.ModelDoor {
 	return &admin.ModelDoor{
 		Enabled: func() bool { return cc.get().Bool("models.remote") },
+		Connect: func(name, kind, origin string, by admin.Actor) (admin.AgentConnection, error) {
+			c, err := connectAgent(root, name, kind, 0, origin, sessionCaller(by))
+			if err != nil {
+				return admin.AgentConnection{}, err
+			}
+			var settings strings.Builder
+			for _, kv := range c.env {
+				fmt.Fprintf(&settings, "%s=%s\n", kv[0], kv[1])
+			}
+			var done []string
+			if c.declared {
+				done = append(done, fmt.Sprintf("Declared as %s: the Agents screen says what it may do, and narrows it.", c.manifest.Kind))
+			}
+			done = append(done, fmt.Sprintf("Answered for by %s, who is charged for what it spends.", c.sponsor))
+			if c.granted != "" {
+				done = append(done, fmt.Sprintf("%s now holds %s on the whole site, which the gateway needs.", c.principal, c.granted))
+			}
+			done = append(done, fmt.Sprintf("Its key is %s, until %s; the People screen ends it.", c.tok.ID,
+				c.expires.Format("2 January 2006")),
+				fmt.Sprintf("Any model name it sends is %s's call; agent/%s says so.", c.name, c.name))
+			return admin.AgentConnection{Settings: settings.String(), Done: done}, nil
+		},
 		Models: func(c *mcp.Caller) []string {
 			tok, ok := c.Data.(auth.Token)
 			if !ok {
