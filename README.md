@@ -271,7 +271,7 @@ Help link opens its own.
 
 | Feature | What it does | How |
 |---|---|---|
-| **Model gateway** | Routes to any OpenAI-compatible endpoint (local or hosted) in fallback order, with prices, budgets per caller and a ledger of what each spent. | `quilzo gateway route add`, `gateway status`; Models screen |
+| **Model gateway** | Routes to models on this machine, from more than sixty providers, in Snowflake, Databricks or Oracle Cloud, and in your own cloud account (Amazon Bedrock, Vertex AI, Microsoft Foundry, Azure OpenAI), signed in there as the machine's own identity with no key to copy; in fallback order, with prices, budgets per caller and a ledger of what each spent. | `quilzo gateway providers`, `gateway route add`, `gateway route check`, `gateway status`; Models screen |
 | **Privacy guard** | Before a prompt leaves for a route that may not receive personal data, emails, phone numbers, IBANs and national identity numbers are replaced with placeholders and put back in the answer; cards and credentials never leave. Only counts are logged. | Routes marked `--personal` receive it; posture flags a hosted one |
 | **Credentials in prompts** | A key caught in a prompt is taken out, and the shield opens a case. | Automatic (`secret-in-prompt` playbook) |
 | **Invisible text removed** | Characters that draw nothing (the Unicode tag block, zero-width and bidirectional controls) are removed before any model reads text. | Automatic, everywhere text reaches a model |

@@ -2204,15 +2204,18 @@ quilzo gateway route add azure --provider azure-openai --param resource=contoso-
   --model gpt-prod --key-secret azure-prod
 ```
 
-The **built-in catalogue** has more than forty providers:
+The **built-in catalogue** has more than sixty providers:
 - runtimes on this machine (Ollama, llama.cpp, vLLM, LM Studio, SGLang, LocalAI);
 - the model makers (OpenAI, Anthropic, Google Gemini, xAI, Mistral, Cohere,
   Perplexity, AI21, DeepSeek);
 - open-model hosts (Groq, Together, Fireworks, Cerebras, SambaNova, DeepInfra,
   Hyperbolic, Nebius, Novita, NVIDIA);
 - routers (OpenRouter, Hugging Face, GitHub Models);
-- clouds (Azure OpenAI, Amazon Bedrock, Cloudflare Workers AI, OVHcloud,
-  Scaleway, Ollama Cloud);
+- clouds (Amazon Bedrock, Google Cloud's Vertex AI, Microsoft Foundry, Azure
+  OpenAI, Anthropic's Claude on AWS and on Google Cloud, Cloudflare Workers AI,
+  OVHcloud, Scaleway, Ollama Cloud);
+- data platforms that serve models inside an account (Snowflake Cortex,
+  Databricks Model Serving, Oracle Cloud Generative AI);
 - regional providers (Alibaba's Qwen, Moonshot's Kimi, Zhipu and Z.ai, MiniMax,
   SiliconFlow, Baidu, Volcengine, Sarvam, Upstage).
 
@@ -2231,9 +2234,68 @@ read.
 - a parameter such as an Azure resource or an AWS region is checked before it
   goes into a host name, so it cannot become a different host.
 
+**A cloud's route signs in as the machine.** On AWS, Google Cloud or Azure, a
+route to that cloud's models needs no key. Each request is signed with the
+identity the machine already has, found where the cloud's own tools find it:
+- AWS: the environment, a profile in `~/.aws`, a web identity token, the
+  container's or the instance's role;
+- Google Cloud: a `gcloud` login or application default credentials, the
+  metadata server;
+- Azure: a service principal or workload identity in the environment, a
+  managed identity.
+
+A region or a Google project left out is filled in from the same place, and
+adding the route says where it came from. Nothing runs a program and nothing
+is asked over the network to fill it in. A profile that signs in through a
+program (SSO, a credential process) is named, with what to do instead.
+
+```
+quilzo gateway route add nova --provider bedrock-converse --param region=eu-west-1 --model MODEL
+quilzo gateway route add gemini --provider vertex --param project=ink-press --model google/MODEL
+quilzo gateway route add opus --provider vertex-claude --param project=ink-press \
+  --param location=eu --model MODEL
+quilzo gateway route add deep --provider foundry --param resource=contoso --model MODEL
+```
+
+Somewhere else, or in another account:
+- `--role ARN` assumes an AWS role with the machine's identity, for models
+  in another account;
+- a key sealed under the name the provider's profile gives (`quilzo gateway
+  providers ID` says which) is used instead of the identity: a Bedrock or
+  Foundry API key, or a Google service account's JSON key, which signs for a
+  short-lived token here and is never sent;
+- tokens and assumed credentials are kept until shortly before they expire,
+  and never written down.
+
+**Every model a cloud serves is reached the way it serves it:**
+- Bedrock's Converse reaches every text model Bedrock serves, with tools and
+  pictures. Claude in Bedrock speaks the Messages API, and its InvokeModel
+  reaches every Claude model Bedrock serves, an older model with the API
+  version it takes. Bedrock's OpenAI-compatible endpoint serves the open
+  models it hosts.
+- Claude on Vertex AI speaks the Messages API. Vertex's OpenAI-compatible
+  endpoint serves Gemini and the open models in its Model Garden.
+- Claude in Microsoft Foundry speaks the Messages API, and Foundry Models
+  serves the rest of Foundry's catalogue, from many makers.
+- Anthropic runs Claude itself in AWS and in Google Cloud too (Claude
+  Platform on AWS, Claude on Google Cloud), reached with the cloud's identity
+  and a workspace.
+- Snowflake, Databricks and Oracle Cloud each serve several makers' models
+  inside the account, with the account's token.
+
+What a cloud lacks is refused where the route is made: Claude in Bedrock, on
+Vertex AI or in Foundry runs where the cloud's own settings say, so a route
+there takes no `--geo` and no server fallback, and Converse takes no effort.
+
+`quilzo gateway route check`, and Check beside each route on the Models
+screen, ask the cloud who the route signs in as and the model for one word.
+A failure says what usually fixes it: no identity here, an identity not
+allowed the model, or no model of that name in that region. Each check is in
+the audit log (`gateway.route-checked`).
+
 **Anthropic is spoken natively.** Nearly every provider serves OpenAI's chat
-completions, and a profile says which protocol it speaks. Anthropic's profile
-speaks its own Messages API, because what an operator chooses Anthropic for is
+completions, and a profile says which protocol it speaks. Anthropic's profile,
+and Claude's on each cloud, speak the Messages API, because what an operator chooses Anthropic for is
 missing from its OpenAI-compatible endpoint. A route to it can say:
 - how hard the model thinks (`--effort low|medium|high|xhigh|max`);
 - where it may run (`--geo us`, or `global`, the provider's default);

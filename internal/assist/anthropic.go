@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -445,11 +446,38 @@ func (h *HTTPModel) anthropicChat(ctx context.Context, req ChatRequest) (ChatRep
 	if err != nil {
 		return ChatReply{}, err
 	}
+	version := h.Version
+	if version == "" {
+		version = AnthropicVersion
+	}
+	// Vertex AI and Amazon Bedrock name the model in the address and take
+	// the version in the body; Bedrock streams at an address of its own,
+	// in its own framing (eventstream.go).
+	address := h.BaseURL + "/messages"
+	switch h.Wire {
+	case WireAnthropicVertex:
+		delete(body, "model")
+		body["anthropic_version"] = version
+		verb := ":rawPredict"
+		if stream {
+			verb = ":streamRawPredict"
+		}
+		address = h.BaseURL + "/" + url.PathEscape(h.Model) + verb
+	case WireAnthropicBedrock:
+		delete(body, "model")
+		delete(body, "stream")
+		body["anthropic_version"] = version
+		verb := "/invoke"
+		if stream {
+			verb = "/invoke-with-response-stream"
+		}
+		address = h.BaseURL + "/model/" + awsPathEscape(h.Model) + verb
+	}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return ChatReply{}, err
 	}
-	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, h.BaseURL+"/messages", bytes.NewReader(b))
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(b))
 	if err != nil {
 		return ChatReply{}, err
 	}
@@ -459,8 +487,8 @@ func (h *HTTPModel) anthropicChat(ctx context.Context, req ChatRequest) (ChatRep
 	}
 	// After the profile's headers: a profile that names no version still
 	// speaks this one, and one that names betas keeps them.
-	if hreq.Header.Get("anthropic-version") == "" {
-		hreq.Header.Set("anthropic-version", AnthropicVersion)
+	if h.Wire == WireAnthropic && hreq.Header.Get("anthropic-version") == "" {
+		hreq.Header.Set("anthropic-version", version)
 	}
 	if h.Params.Fallback {
 		beta := anthropicFallbackBeta
@@ -469,7 +497,10 @@ func (h *HTTPModel) anthropicChat(ctx context.Context, req ChatRequest) (ChatRep
 		}
 		hreq.Header.Set("anthropic-beta", beta)
 	}
-	if stream {
+	switch {
+	case stream && h.Wire == WireAnthropicBedrock:
+		hreq.Header.Set("Accept", eventStreamType)
+	case stream:
 		hreq.Header.Set("Accept", "text/event-stream")
 	}
 	resp, err := h.Client.Do(hreq)
@@ -485,9 +516,12 @@ func (h *HTTPModel) anthropicChat(ctx context.Context, req ChatRequest) (ChatRep
 		return ChatReply{}, &StatusError{Code: resp.StatusCode, Body: snippet}
 	}
 	var r anthropicReply
-	if stream {
+	switch {
+	case stream && h.Wire == WireAnthropicBedrock:
+		r, err = readBedrockInvokeStream(io.LimitReader(resp.Body, anthropicMaxReply))
+	case stream:
 		r, err = readAnthropicStream(io.LimitReader(resp.Body, anthropicMaxReply))
-	} else {
+	default:
 		err = json.NewDecoder(io.LimitReader(resp.Body, anthropicMaxReply)).Decode(&r)
 	}
 	if err != nil {
