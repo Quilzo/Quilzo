@@ -332,6 +332,9 @@ type Site struct {
 	Icon string
 	// IconInitial says the icon is the name's first letter.
 	IconInitial bool
+	// Screenshots are the media library ids of the pictures a browser's
+	// install dialog shows. See screenshot.go.
+	Screenshots []string
 	// MediaStat reads what an asset is without reading its bytes.
 	//
 	// Separate from Media because a page asking which narrower copies a
@@ -1566,6 +1569,11 @@ func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
 		// A link to the site opened while it is open as an app goes to the
 		// window already open, rather than opening the app a second time.
 		"launch_handler": map[string]any{"client_mode": []string{"navigate-existing", "auto"}},
+	}
+	// What the site looks like, so a browser shows its larger install
+	// dialog rather than a bare prompt (screenshot.go).
+	if sc := st.screenshotManifest(); len(sc) > 0 {
+		doc["screenshots"] = sc
 	}
 	// Shortcuts, from the site's own navigation.
 	//

@@ -446,11 +446,15 @@ func cmdSite(root string, args []string) error {
 		fmt.Printf("  %s%s%s\n", dim, line, reset)
 	}
 	fmt.Printf("  %sserving the %s environment; drafts are not public%s\n", dim, serving.Name, reset)
-	// This offered /sw.js as the site's offline mode, and no page registers
-	// the worker, because the site's policy allows no script that does
-	// (serviceWorker in internal/public): a visitor who loses the network
-	// keeps nothing.
-	fmt.Printf("  %sinstallable: /manifest.webmanifest · not offline: no page registers /sw.js%s\n", dim, reset)
+	// What installing the site offers, from the site as it was built
+	// (public.Install). This said "not offline" on every site, after a site
+	// could read offline (site.offline); and a screenshot the install
+	// dialog leaves out is said here, since the browser says nothing.
+	install := reloader.Site().Install()
+	fmt.Printf("  %s%s%s\n", dim, install.Summary(), reset)
+	for _, p := range install.Problems {
+		fmt.Printf("  %ssite.screenshots: %s, so it is left out%s\n", yellow, p, reset)
+	}
 	if fp := reloader.Site().Fingerprint(); fp != "" {
 		fmt.Printf("  %spublished fingerprint %s%s\n", dim, fp, reset)
 	} else {
