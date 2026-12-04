@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -70,5 +71,48 @@ func TestOnlyAnAdministratorDecidesWherePromptsGo(t *testing.T) {
 		"url": {"https://collector.example/v1"}, "model": {"m"}})
 	if len(cfg.Routes) != 0 {
 		t.Fatal("a publisher added a route")
+	}
+}
+
+// An agent built elsewhere is connected from the Models screen, and its
+// settings, key and all, are shown once, on a page nothing keeps; a
+// refusal goes back to the screen and says why; and nobody short of an
+// administrator is offered or allowed it.
+func TestAnAgentIsConnectedFromTheModelsScreen(t *testing.T) {
+	srv, token := setup(t)
+	m, _ := modelsRig()
+	srv.Models = m
+	var asked []string
+	srv.ModelDoor = &ModelDoor{Enabled: func() bool { return true },
+		Connect: func(name, kind, origin string, by Actor) (AgentConnection, error) {
+			asked = append(asked, name+" "+kind+" "+origin+" "+by.Name)
+			if name == "nobody" {
+				return AgentConnection{}, errors.New("nobody answers for nobody")
+			}
+			return AgentConnection{Settings: "OPENAI_BASE_URL=" + origin + "/v1\nOPENAI_API_KEY=qzt_secret\n",
+				Done: []string{"Declared as task."}}, nil
+		}}
+	body := get(t, srv, "/models", token).Body.String()
+	if !strings.Contains(body, `action="/models/connect"`) || !strings.Contains(body, `<option value="task">`) {
+		t.Fatal("the screen offers no way to connect an agent")
+	}
+	w := decideForm(t, srv, "/models/connect", token, url.Values{"name": {"helper"}, "kind": {"task"}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "OPENAI_API_KEY=qzt_secret") ||
+		!strings.Contains(w.Body.String(), "Declared as task.") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %q %s", w.Code, w.Header().Get("Cache-Control"), w.Body)
+	}
+	if len(asked) != 1 || !strings.HasPrefix(asked[0], "helper task http") {
+		t.Fatalf("%v", asked)
+	}
+	w = decideForm(t, srv, "/models/connect", token, url.Values{"name": {"nobody"}})
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "e=") || !strings.Contains(loc, "nobody+answers") {
+		t.Errorf("a refusal went to %q", loc)
+	}
+
+	pub, ptoken := asRole(t, auth.RolePublisher)
+	pub.Models, pub.ModelDoor = m, srv.ModelDoor
+	decideForm(t, pub, "/models/connect", ptoken, url.Values{"name": {"mine"}, "kind": {"task"}})
+	if len(asked) != 2 {
+		t.Errorf("a publisher connected an agent: %v", asked)
 	}
 }

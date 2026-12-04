@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/gateway"
@@ -146,4 +147,69 @@ func TestAgentConnectRefusesBeforeChangingAnything(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "quilzo auth grant agent/narrow author") {
 		t.Errorf("a narrower role was widened, or not said: %v", err)
 	}
+}
+
+// The Models screen connects an agent the same way the command does: the
+// settings it shows use the address the page was reached at, and somebody
+// who may not grant is refused before anything changes.
+func TestTheModelsScreenConnectsAnAgentAsTheCommandDoes(t *testing.T) {
+	root := connectRig(t, true, true)
+	door := modelDoor(root, &configCache{root: root})
+
+	if _, err := door.Connect("helper", "task", "http://127.0.0.1:8080",
+		admin.Actor{Name: "erin", Role: auth.RoleAuthor}); err == nil {
+		t.Fatal("somebody who may not grant connected an agent")
+	}
+	if set, _ := loadAgents(root); hasAgent(set, "helper") {
+		t.Fatal("a refusal declared the agent anyway")
+	}
+
+	got, err := door.Connect("helper", "task", "http://127.0.0.1:8080",
+		admin.Actor{Name: "dana", Role: auth.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(got.Settings), "\n")
+	want := []string{"OPENAI_BASE_URL=http://127.0.0.1:8080/v1", "OPENAI_API_KEY=qz_",
+		"ANTHROPIC_BASE_URL=http://127.0.0.1:8080", "ANTHROPIC_AUTH_TOKEN=qz_"}
+	if len(lines) != len(want) {
+		t.Fatalf("the settings are not the four an SDK reads:\n%s", got.Settings)
+	}
+	for i, p := range want {
+		if !strings.HasPrefix(lines[i], p) {
+			t.Errorf("line %d is %q, want %s…", i+1, lines[i], p)
+		}
+	}
+	if lines[2] != want[2] {
+		t.Errorf("Anthropic's SDK takes the address above /v1: %q", lines[2])
+	}
+	said := strings.Join(got.Done, " ")
+	for _, w := range []string{"Declared as task", "Answered for by dana", "the People screen ends it"} {
+		if !strings.Contains(said, w) {
+			t.Errorf("the page does not say %q:\n%s", w, said)
+		}
+	}
+
+	ts, _ := loadTokens(root)
+	var key *auth.Token
+	for i := range ts.Tokens {
+		if ts.Tokens[i].Principal == agent.Principal("helper") {
+			key = &ts.Tokens[i]
+		}
+	}
+	if key == nil || !key.Scope.Models {
+		t.Fatalf("no key for the gateway alone was issued: %+v", key)
+	}
+	if strings.Contains(said, strings.TrimPrefix(lines[1], "OPENAI_API_KEY=")) {
+		t.Error("the secret is in the sentences as well as the settings")
+	}
+	set, _ := loadAgents(root)
+	if id := set.identityOf("helper"); id == nil || id.Sponsor != "dana" {
+		t.Errorf("nobody answers for it: %+v", id)
+	}
+}
+
+func hasAgent(set *agentSet, name string) bool {
+	_, ok := set.Agents[name]
+	return ok
 }
