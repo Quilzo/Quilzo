@@ -3494,6 +3494,9 @@ td code, td .mono { overflow-wrap: break-word; }
 .media-shot { display: grid; place-items: center; aspect-ratio: 4 / 3;
   background: var(--surface-container-high); color: var(--on-surface-variant); }
 .media-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* A screenshot is shown whole: cropping it to the card would show
+   somebody a different picture from the one the install dialog shows. */
+.media-shot.whole img { object-fit: contain; }
 .media-shot .icon { width: 48px; height: 48px; }
 /* One column no wider than the card, whatever is in it: a rights tag that
    said "lapsing until 10 December 2026" on one line, and the crop grid's

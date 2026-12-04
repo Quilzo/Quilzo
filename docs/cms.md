@@ -3009,6 +3009,21 @@ A published site is installable: a manifest with an app identity, icons, a
 display mode, shortcuts from the main menu, and a launch handler, so a link to
 the site opened while it is open as an app goes to the window already open.
 
+Name pictures from the media library as its screenshots and a browser shows a
+larger install dialog, like an app store's listing, rather than a bare prompt:
+
+```bash
+quilzo config set site.screenshots ID,ID
+```
+
+They follow Chrome's rules: PNG or JPEG, each side between 320 and 3840 pixels,
+the longer side at most 2.3 times the shorter, one shape for each kind of
+screen, eight of each, and a description, which is read out as the label. A
+picture wider than it is tall is a desktop's; anything else is a phone's. A
+picture that breaks a rule is left out of the manifest. The browser would drop
+it without a word, so the Design screen's "Installed as an app" and `quilzo
+site`'s first lines say which one it is and why.
+
 It reads offline when you say so:
 
 ```bash

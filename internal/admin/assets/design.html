@@ -342,5 +342,33 @@
   <code>#1a73e8</code>.
 </p>
 
+{{with .Install}}
+<h2 id="install">Installed as an app</h2>
+<p class="hint">A browser offers to install the site from its manifest: a window, an icon and a
+  place in the launcher of its own, and no address bar. This is what it shows somebody about to
+  install it.</p>
+<dl class="kv">
+  <dt>Name</dt><dd>{{if .Name}}{{.Name}}{{else}}None yet: set <code>site.name</code>{{end}}</dd>
+  <dt>Description</dt><dd>{{if .Description}}{{.Description}}{{else}}None yet: set <code>site.description</code>{{end}}</dd>
+  <dt>Icon</dt><dd>{{if .Icon}}A picture from the media library{{else}}None, so the platform puts a letter on a tile: set <code>site.icon</code>{{end}}</dd>
+  <dt>Offline</dt><dd>{{if .Offline}}Keeps the pages read on a device for when the network is gone{{else}}Off: set <code>site.offline</code> to keep the pages read{{end}}</dd>
+  <dt>Install dialog</dt><dd>{{if .Shots}}The larger one, with {{plural $.InstallDesktop "screenshot" "screenshots"}} for a desktop and {{plural $.InstallPhone "screenshot" "screenshots"}} for a phone{{if not $.InstallDesktop}}; a desktop shows the small prompt until there is a wider-than-tall one{{else if not $.InstallPhone}}; a phone shows the small prompt until there is a taller-than-wide one{{end}}{{else}}The small prompt: name screenshots in <code>site.screenshots</code> for the larger one{{end}}</dd>
+</dl>
+{{if .Shots}}<ul class="media-grid" aria-label="Screenshots in the install dialog">
+  {{range .Shots}}<li class="media-card">
+    <div class="media-shot whole"><img src="/media/file/{{.ID}}" alt="{{.File.Alt}}" width="{{.File.Width}}" height="{{.File.Height}}" loading="lazy" decoding="async"></div>
+    <div class="media-body"><p class="hint">{{if .Wide}}Desktop{{else}}Phone{{end}}, {{.File.Width}}×{{.File.Height}}</p></div>
+  </li>{{end}}
+</ul>{{end}}
+{{if .Problems}}<div class="notice warn" role="note">
+  <p><strong>{{plural (len .Problems) "picture is" "pictures are"}} left out of the install dialog.</strong> The browser would not show {{if eq (len .Problems) 1}}it{{else}}them{{end}}, and would not say why.</p>
+  <ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul>
+</div>{{end}}
+<p>{{if $.SiteBase}}To install it, open <a href="{{$.SiteBase}}/" rel="noopener">{{$.SiteBase}}</a> in Chrome or Edge
+  and choose Install from the address bar or the menu; on a phone, Add to Home Screen.{{else}}Set
+  <code>site.base_url</code> to where the site is served, and this says where to open it to install it.{{end}}
+  The settings named here are under <a href="/settings">Settings</a>.</p>
+{{end}}
+
 {{end}}
 {{template "foot" .}}

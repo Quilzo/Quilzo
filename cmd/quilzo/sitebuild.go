@@ -358,6 +358,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if cfg, cerr := loadConfig(root); cerr == nil {
 		st.HSTS = cfg.Dur("site.hsts")
 		st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
+		st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
 		st.Members = siteMembers(root, cfg, st.BaseURL)
 		st.Boards = siteBoards(root)
 		st.IconInitial = cfg.Bool("site.icon_initial")
@@ -878,4 +879,26 @@ func securityContactFrom(cfg *config.Config) (*public.SecurityContact, error) {
 		Acknowledgments: strings.TrimSpace(cfg.Raw("security.acknowledgments")),
 		Encryption:      strings.TrimSpace(cfg.Raw("security.encryption")),
 	}, nil
+}
+
+// siteInstall is what a browser offers somebody installing the site, for
+// the Design screen: read from the settings and the library the site reads,
+// by the rules its manifest uses (public.Install), so the screen cannot
+// promise a screenshot the manifest leaves out.
+func siteInstall(root string) func() (public.Install, string) {
+	return func() (public.Install, string) {
+		st := &public.Site{}
+		if cfg, err := loadConfig(root); err == nil {
+			st.Name = strings.TrimSpace(cfg.Raw("site.name"))
+			st.Description = strings.TrimSpace(cfg.Raw("site.description"))
+			st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
+			st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
+			st.Offline = cfg.Bool("site.offline")
+		}
+		if lib, err := openMedia(root); err == nil {
+			st.Media = lib.Get
+			st.MediaStat = lib.Stat
+		}
+		return st.Install(), siteBaseURL(root)
+	}
 }

@@ -526,6 +526,19 @@ var settings = []Setting{
 			"ignored, and the site has no icon, as before.",
 	},
 	{
+		Key: "site.screenshots", Kind: Text, Default: "",
+		Summary: "the media library ids of the pictures a browser shows before it installs this site",
+		Why: "Asked to install a site, a browser shows a small prompt; given " +
+			"screenshots, Chrome shows a larger dialog, like an app store's " +
+			"listing, so somebody sees what they are installing. Name the " +
+			"pictures by their ids, separated by commas: PNG or JPEG, each " +
+			"side 320 to 3840 pixels, the longer no more than 2.3 times the " +
+			"shorter, one shape for each kind of screen, eight of each at " +
+			"most, with a description. Wider than tall is shown on a desktop, " +
+			"anything else on a phone. A picture that breaks a rule is left " +
+			"out, and the Design screen says why.",
+	},
+	{
 		Key: "site.members", Kind: Text, Default: "off",
 		Summary: "accounts for the site's visitors: off, open, or invite",
 		Why: "A site could publish to everybody and be edited by its staff, " +
