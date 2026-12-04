@@ -26,6 +26,9 @@ func TestTheWiresAreNamedAlike(t *testing.T) {
 	for _, names := range [][3]string{
 		{provider.WireAnthropic, assist.WireAnthropic, gateway.WireAnthropic},
 		{provider.WireOpenAI, assist.WireOpenAI, gateway.WireOpenAI},
+		{provider.WireAnthropicVertex, assist.WireAnthropicVertex, gateway.WireAnthropicVertex},
+		{provider.WireAnthropicBedrock, assist.WireAnthropicBedrock, gateway.WireAnthropicBedrock},
+		{provider.WireBedrockConverse, assist.WireBedrockConverse, gateway.WireBedrockConverse},
 	} {
 		if names[0] != names[1] || names[0] != names[2] {
 			t.Errorf("the protocols' names differ between packages: %v", names)

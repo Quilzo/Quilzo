@@ -184,6 +184,16 @@ var Purposes = []Purpose{
 			"is the usual arrangement here",
 	},
 	{
+		Name: "cloud-identity",
+		What: "asking a cloud's token service, or the metadata service of the " +
+			"machine this runs on, for a short-lived credential, for a model " +
+			"route that signs in to AWS, Google Cloud or Azure as this machine",
+		Without: "routes that sign in to a cloud as this machine, and every " +
+			"route to Google Cloud, get no credential and fail. A route with a " +
+			"sealed key the cloud takes as it is, such as a Bedrock or Foundry " +
+			"API key, does not need this",
+	},
+	{
 		Name: "mail",
 		What: "sending mail through the configured relay: the security " +
 			"contact told what the shield did or which sign-in had to be " +

@@ -4,11 +4,14 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -33,6 +36,113 @@ type Models struct {
 	// Providers are the providers a route can name (internal/provider),
 	// in the order a person reads them; nil offers only an address.
 	Providers func() []provider.Provider
+	// HasSecret says whether a sealed credential is kept: a cloud's route
+	// names the key its provider suggests only when it is, and otherwise
+	// signs with the machine's identity.
+	HasSecret func(name string) bool
+	// Fill completes a cloud's route from what the machine's cloud tools
+	// say (an AWS region, a Google Cloud project), saying where each came
+	// from; nil fills nothing.
+	Fill func(p provider.Provider, values map[string]string, keySecret string) (map[string]string, []string)
+	// Check tries a route for a person: who it signs in as, and whether
+	// its model answers. Nil offers no check.
+	Check func(ctx context.Context, route, by string) RouteCheck
+}
+
+// RouteCheck is what trying a route found.
+type RouteCheck struct {
+	Route   string `json:"route"`
+	Signs   string `json:"signs_as,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Asked   bool   `json:"asked"`
+	Answer  string `json:"answer,omitempty"`
+	Seconds string `json:"seconds,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Hint    string `json:"hint,omitempty"`
+}
+
+// Summary is the check in a sentence or two.
+func (c RouteCheck) Summary() string {
+	var parts []string
+	switch {
+	case c.Signs != "":
+		parts = append(parts, "Signs in as "+c.Signs+".")
+	case c.Key != "":
+		parts = append(parts, "Sends "+c.Key+".")
+	}
+	switch {
+	case c.Error != "":
+		parts = append(parts, "Failed: "+c.Error+".")
+		if c.Hint != "" {
+			parts = append(parts, "What usually fixes it: "+c.Hint+".")
+		}
+	case !c.Asked:
+		parts = append(parts, "Not asked anything: one call to it is charged as a whole picture, recording or video.")
+	case c.Answer != "":
+		parts = append(parts, "Answered in "+c.Seconds+" s: "+c.Answer)
+	default:
+		parts = append(parts, "Answered in "+c.Seconds+" s.")
+	}
+	return strings.Join(parts, " ")
+}
+
+// paramField is a field for a parameter some provider takes, and which
+// providers take it, for the form.
+type paramField struct {
+	Name      string
+	Label     string
+	Providers string
+	For       string
+	Hint      string
+}
+
+// paramFields are the parameters the catalogue's providers take, each
+// once, in the order first met.
+func (m *Models) paramFields() []paramField {
+	if m == nil || m.Providers == nil {
+		return nil
+	}
+	var out []paramField
+	at := map[string]int{}
+	for _, p := range m.Providers() {
+		for _, prm := range p.Params {
+			i, ok := at[prm.Name]
+			if !ok {
+				i = len(out)
+				at[prm.Name] = i
+				first, size := utf8.DecodeRuneInString(prm.Name)
+				out = append(out, paramField{Name: prm.Name, Hint: prm.Hint,
+					Label: string(unicode.ToUpper(first)) + prm.Name[size:]})
+			}
+			f := &out[i]
+			f.Providers = strings.TrimSpace(f.Providers + " " + p.ID)
+			if f.For != "" {
+				f.For += ", "
+			}
+			f.For += p.Name
+		}
+	}
+	return out
+}
+
+// identityWords is how a route to p with these keys signs in, when it
+// signs with its cloud's identity; empty when it sends a key.
+func identityWords(p provider.Provider, r gateway.Route) string {
+	if p.Identity == nil {
+		return ""
+	}
+	if p.Auth == provider.AuthIdentity && r.KeySecret != "" {
+		return "a service account key sealed as " + r.KeySecret
+	}
+	if r.KeySecret != "" || r.KeyEnv != "" {
+		return ""
+	}
+	words := map[string]string{provider.CloudAWS: "this machine's AWS identity",
+		provider.CloudGoogle: "this machine's Google Cloud identity", provider.CloudAzure: "this machine's Entra identity"}[p.Identity.Cloud]
+	if r.Role != "" {
+		words += ", as " + r.Role
+	}
+	return words
 }
 
 // providerChoice is a group of providers, for the form's list.
@@ -102,6 +212,15 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data["Known"] = known
+	signs := map[string]string{}
+	for _, h := range health {
+		if pv, ok := known[h.Route.Provider]; ok {
+			if words := identityWords(pv, h.Route); words != "" {
+				signs[h.Route.Name] = words
+			}
+		}
+	}
+	data["Signs"], data["ParamFields"], data["Checks"] = signs, s.Models.paramFields(), s.Models.Check != nil
 	if d := s.ModelDoor; d != nil && d.Enabled != nil {
 		data["Door"], data["DoorOn"], data["Origin"] = true, d.Enabled(), s.ownOrigin(r)
 		data["Connects"] = d.Connect != nil && !p.Limits.ReadOnly
@@ -154,6 +273,9 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 	}
 	op := r.FormValue("op")
 	name := strings.TrimSpace(r.FormValue("name"))
+	// What a change found out that a person should know, said with
+	// "Saved.": where a route's region came from, how it signs in.
+	var notes []string
 	switch op {
 	case "route-add", "route-remove", "route-first":
 		var kept []gateway.Route
@@ -209,28 +331,45 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 					back("e", id+" is not a provider here")
 					return
 				}
+				route.Role = strings.TrimSpace(r.FormValue("role"))
+				if route.Role != "" && (pv.Identity == nil || pv.Identity.Cloud != provider.CloudAWS) {
+					back("e", "a role is for a provider that signs with AWS, and "+pv.Name+" does not")
+					return
+				}
+				if route.KeySecret == "" && route.KeyEnv == "" && route.Role == "" && pv.Auth != "none" &&
+					(pv.Identity == nil || s.Models.HasSecret != nil && s.Models.HasSecret(pv.Key)) {
+					route.KeySecret = pv.Key
+				}
+				if route.Role != "" && (route.KeySecret != "" || route.KeyEnv != "") {
+					back("e", "a role is assumed with this machine's AWS identity, so a route with one names no key")
+					return
+				}
 				values := map[string]string{}
-				if len(pv.Params) > 0 {
-					values[pv.Params[0].Name] = strings.TrimSpace(r.FormValue("provider_param"))
+				for _, prm := range pv.Params {
+					values[prm.Name] = strings.TrimSpace(r.FormValue("param_" + prm.Name))
+				}
+				if s.Models.Fill != nil {
+					values, notes = s.Models.Fill(pv, values, route.KeySecret)
 				}
 				base, _, perr := pv.Endpoint(values)
 				if perr != nil {
 					back("e", perr.Error())
 					return
 				}
+				resolved, _ := pv.Resolve(values)
 				route.Provider = pv.ID
-				if err := route.CheckWire(pv.Wire); err != nil {
+				if err := route.CheckWire(pv.Wire, pv.Lacks...); err != nil {
 					back("e", err.Error())
 					return
 				}
-				if len(pv.Params) > 0 {
-					route.ProviderParams = values
+				if len(resolved) > 0 {
+					route.ProviderParams = resolved
 				}
 				if route.URL == "" {
 					route.URL = base
 				}
-				if route.KeySecret == "" && route.KeyEnv == "" && pv.Auth != "none" {
-					route.KeySecret = pv.Key
+				if words := identityWords(pv, route); words != "" {
+					notes = append(notes, "it signs in as "+words)
 				}
 			} else if route.URL == "" {
 				back("e", "choose a provider, or give the address of one")
@@ -310,5 +449,38 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 		back("e", err.Error())
 		return
 	}
-	back("m", "Saved.")
+	msg := "Saved."
+	if len(notes) > 0 {
+		msg = "Saved: " + strings.Join(notes, "; ") + "."
+		if op == "route-add" && s.Models.Check != nil {
+			msg += " Check it to see whether it works."
+		}
+	}
+	back("m", msg)
+}
+
+// handleModelsCheck tries one route, and says what it found.
+func (s *Server) handleModelsCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "takes a POST", http.StatusMethodNotAllowed)
+		return
+	}
+	p, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	if s.Models == nil || s.Models.Check == nil {
+		http.Error(w, "this build cannot check a route", http.StatusServiceUnavailable)
+		return
+	}
+	c := s.Models.Check(r.Context(), strings.TrimSpace(r.FormValue("name")), p.Name)
+	key := "m"
+	if c.Error != "" {
+		key = "e"
+	}
+	http.Redirect(w, r, "/models?"+key+"="+url.QueryEscape(c.Route+": "+c.Summary()), http.StatusSeeOther)
 }

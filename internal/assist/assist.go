@@ -55,7 +55,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -412,16 +414,51 @@ type HTTPModel struct {
 	// rather than QUILZO_IMAGE_MODEL.
 	Draws bool
 	// Wire is the protocol the endpoint speaks: OpenAI's chat completions
-	// when empty or WireOpenAI, Anthropic's Messages API when
-	// WireAnthropic (anthropic.go).
+	// when empty or WireOpenAI; Anthropic's Messages API when
+	// WireAnthropic, or as Vertex AI and Amazon Bedrock serve it
+	// (anthropic.go); Amazon Bedrock's Converse API (converse.go).
 	Wire string
+	// Version is the Anthropic API version a call is sent; empty is
+	// AnthropicVersion.
+	Version string
+	// Authorize, when set, signs a call in place of a key with a cloud's
+	// identity (internal/cloudauth), given the body it signs: after the
+	// address is checked and the profile's headers are on it.
+	Authorize func(req *http.Request, body []byte) error
 }
 
 // The protocols a model endpoint speaks.
 const (
-	WireOpenAI    = "openai-chat"
-	WireAnthropic = "anthropic-messages"
+	WireOpenAI           = "openai-chat"
+	WireAnthropic        = "anthropic-messages"
+	WireAnthropicVertex  = "anthropic-vertex"
+	WireAnthropicBedrock = "anthropic-bedrock"
+	WireBedrockConverse  = "bedrock-converse"
 )
+
+// anthropic says whether the endpoint speaks Anthropic's Messages API, in
+// any of the forms it is served in.
+func (h *HTTPModel) anthropic() bool {
+	return h.Wire == WireAnthropic || h.Wire == WireAnthropicVertex || h.Wire == WireAnthropicBedrock
+}
+
+// wordsOnly says whether the endpoint's API answers in words and nothing
+// else: no pictures, embeddings, transcripts or speech.
+func (h *HTTPModel) wordsOnly() bool { return h.anthropic() || h.Wire == WireBedrockConverse }
+
+// chatVia answers a conversation on an API other than OpenAI's, or says
+// it is OpenAI's.
+func (h *HTTPModel) chatVia(ctx context.Context, req ChatRequest) (ChatReply, bool, error) {
+	switch {
+	case h.anthropic():
+		r, err := h.anthropicChat(ctx, req)
+		return r, true, err
+	case h.Wire == WireBedrockConverse:
+		r, err := h.converseChat(ctx, req)
+		return r, true, err
+	}
+	return ChatReply{}, false, nil
+}
 
 // prepare puts the key and the profile's headers on a request, after
 // checking it goes where it may.
@@ -431,6 +468,24 @@ func (h *HTTPModel) prepare(req *http.Request) error {
 	}
 	for k, v := range h.Headers {
 		req.Header.Set(k, v)
+	}
+	if h.APIKey == "" && h.Authorize != nil {
+		var body []byte
+		if req.Body != nil && req.Body != http.NoBody {
+			if req.GetBody == nil {
+				return errors.New("a call signed with a cloud's identity carries a body that can be read twice")
+			}
+			rc, err := req.GetBody()
+			if err != nil {
+				return err
+			}
+			body, err = io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				return err
+			}
+		}
+		return h.Authorize(req, body)
 	}
 	if h.APIKey == "" {
 		return nil
@@ -649,11 +704,10 @@ func (h *HTTPModel) Complete(ctx context.Context, system, user string) (string, 
 // usage block every OpenAI-compatible server returns, or an estimate when
 // it returns none.
 func (h *HTTPModel) CompleteMetered(ctx context.Context, system, user string) (string, Usage, error) {
-	if h.Wire == WireAnthropic {
-		r, err := h.anthropicChat(ctx, ChatRequest{Messages: []ChatMessage{
-			{Role: "system", Content: []Part{{Type: "text", Text: system}}},
-			{Role: "user", Content: []Part{{Type: "text", Text: user}}},
-		}})
+	if r, ok, err := h.chatVia(ctx, ChatRequest{Messages: []ChatMessage{
+		{Role: "system", Content: []Part{{Type: "text", Text: system}}},
+		{Role: "user", Content: []Part{{Type: "text", Text: user}}},
+	}}); ok {
 		return r.Message.Text(), r.Usage, err
 	}
 	payload := map[string]any{

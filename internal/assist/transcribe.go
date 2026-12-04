@@ -44,7 +44,7 @@ var reLanguage = regexp.MustCompile(`^[a-z]{2}$`)
 // recording's file name, whose extension tells the endpoint its format;
 // lang, when given, is the language it is spoken in.
 func (h *HTTPModel) Transcribe(ctx context.Context, audio []byte, name, lang string) (string, Usage, error) {
-	if h.Wire == WireAnthropic {
+	if h.wordsOnly() {
 		return "", Usage{}, fmt.Errorf("%s answers in words and does not transcribe", h.Model)
 	}
 	if len(audio) == 0 || len(audio) > MaxTranscribeBytes {

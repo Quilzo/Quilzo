@@ -669,6 +669,38 @@
     });
   });
 
+  // A route's form shows the fields its provider takes: a cloud's
+  // parameters, and a role for one that signs with AWS. Without the
+  // script every field shows, each saying which providers take it.
+  document.querySelectorAll("select[name=provider]").forEach(function (sel) {
+    var form = sel.form;
+    if (!form) return;
+    var fields = form.querySelectorAll("[data-param-for]");
+    var show = function () {
+      var opt = sel.options[sel.selectedIndex];
+      var id = sel.value, cloud = opt ? opt.getAttribute("data-cloud") : "";
+      var hints = {};
+      (opt && opt.getAttribute("data-hints") || "").split("|").forEach(function (kv) {
+        var i = kv.indexOf("=");
+        if (i > 0) hints[kv.slice(0, i)] = kv.slice(i + 1);
+      });
+      fields.forEach(function (f) {
+        var takes = f.getAttribute("data-param-for").split(" ");
+        f.hidden = !(id && (takes.indexOf(id) >= 0 || (takes.indexOf("aws-identity") >= 0 && cloud === "aws")));
+        var input = f.querySelector("input"), help = f.querySelector("[data-param-help]");
+        var name = input && input.name.indexOf("param_") === 0 ? input.name.slice(6) : "";
+        if (name && hints[name]) {
+          input.placeholder = hints[name] +
+            ((cloud === "aws" && name === "region") || (cloud === "google" && name === "project") ?
+              " (empty is this machine's own)" : "");
+        }
+        if (help) help.hidden = true;
+      });
+    };
+    sel.addEventListener("change", show);
+    show();
+  });
+
   // The shortcut, shown where people look for search, in their platform's
   // spelling. Only once the script is running, since it is what makes it work.
   document.querySelectorAll("[data-palette]").forEach(function (b) {

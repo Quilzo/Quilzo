@@ -82,7 +82,7 @@ func ImageModel() string { return strings.TrimSpace(os.Getenv("QUILZO_IMAGE_MODE
 
 // Paint asks for one picture.
 func (h *HTTPModel) Paint(ctx context.Context, prompt, size string) (Picture, error) {
-	if h.Wire == WireAnthropic {
+	if h.wordsOnly() {
 		return Picture{}, fmt.Errorf("%s answers in words and does not draw", h.Model)
 	}
 	prompt = strings.TrimSpace(prompt)

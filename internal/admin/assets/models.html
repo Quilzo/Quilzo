@@ -27,11 +27,12 @@
     <th scope="row">{{$h.Route.Name}}<div class="hint mono">{{$h.Route.URL}}</div>
       {{with index $.Known $h.Route.Provider}}<div class="hint">{{.Name}} · {{.Where}} · trains on it: {{.Data.Trains}}</div>{{end}}</th>
     <td><code>{{$h.Route.Model}}</code>{{if $h.Route.Draws}} <span class="tag">draws pictures</span>{{end}}{{if $h.Route.Embeds}} <span class="tag">makes embeddings</span>{{end}}{{if $h.Route.Transcribes}} <span class="tag">transcribes</span>{{end}}{{if $h.Route.Speaks}} <span class="tag">speaks</span>{{end}}{{with $h.Route.Params.String}}<div class="hint">{{.}}</div>{{end}}</td>
-    <td data-label="Key">{{if $h.Route.KeySecret}}sealed as <code>{{$h.Route.KeySecret}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not kept</span>{{end}}{{else if $h.Route.KeyEnv}}<code>${{$h.Route.KeyEnv}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not set</span>{{end}}{{else}}<span class="hint">none — this network only</span>{{end}}</td>
+    <td data-label="Key">{{with index $.Signs $h.Route.Name}}<span class="hint">signs in as</span> {{.}}{{else}}{{if $h.Route.KeySecret}}sealed as <code>{{$h.Route.KeySecret}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not kept</span>{{end}}{{else if $h.Route.KeyEnv}}<code>${{$h.Route.KeyEnv}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not set</span>{{end}}{{else}}<span class="hint">none — this network only</span>{{end}}{{end}}</td>
     <td>{{if $h.Route.Personal}}<span class="tag tag-warn">sent</span>{{else}}<span class="tag tag-ok">masked</span>{{end}}</td>
     <td>{{if or $h.Route.PriceIn $h.Route.PriceOut}}{{or $h.Route.PriceIn "0"}} in, {{or $h.Route.PriceOut "0"}} out{{with $.Cfg}} {{.Currency}}{{end}}{{else}}<span class="hint">free</span>{{end}}</td>
     <td>{{if $h.Resting}}<span class="tag tag-warn">resting</span>{{else}}<span class="tag tag-ok">ready</span>{{end}}</td>
     <td><div class="btn-group">
+      {{if $.Checks}}<form method="post" action="/models/check"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="btn-text" type="submit" aria-describedby="check-help">Check</button></form>{{end}}
       {{if $i}}<form method="post" action="/models/change"><input type="hidden" name="op" value="route-first"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="btn-text" type="submit">Try first</button></form>{{end}}
       <form method="post" action="/models/change"><input type="hidden" name="op" value="route-remove"><input type="hidden" name="name" value="{{$h.Route.Name}}"><button class="danger" type="submit">Remove</button></form>
     </div></td>
@@ -40,6 +41,8 @@
   </tbody>
 </table>
 </div>
+{{if .Checks}}<p class="hint" id="check-help">Check signs in as the route does and asks its model for one word, so it costs a few tokens.
+  A route that draws, speaks, transcribes or makes video is only signed in, since a call to one is charged whole.</p>{{end}}
 {{end}}
 
 {{if .Door}}
@@ -87,12 +90,17 @@
   {{if .Choices}}<div class="field"><label for="rprov">Provider</label>
     <select id="rprov" name="provider" aria-describedby="rprov-help">
       <option value="">Another address, given below</option>
-      {{range .Choices}}<optgroup label="{{.Group}}">{{range .Providers}}<option value="{{.ID}}">{{.Name}} — {{.Where}}</option>{{end}}</optgroup>{{end}}
+      {{range .Choices}}<optgroup label="{{.Group}}">{{range .Providers}}<option value="{{.ID}}"{{with .Identity}} data-cloud="{{.Cloud}}"{{end}}{{with .Params}} data-hints="{{range .}}{{.Name}}={{.Hint}}{{with .Default}} (empty is {{.}}){{end}}|{{end}}"{{end}}>{{.Name}} — {{.Where}}</option>{{end}}</optgroup>{{end}}
     </select>
-    <p id="rprov-help" class="help">A provider's route reaches that provider and nothing else, and sends its key the way it takes it. <code>quilzo gateway providers ID</code> says what each keeps and where it processes it.</p></div>
-  <div class="field"><label for="rparam">The provider's resource, region or account</label>
-    <input id="rparam" name="provider_param" spellcheck="false" placeholder="contoso-ai, us-east-1" aria-describedby="rparam-help">
-    <p id="rparam-help" class="help">Only for a provider that needs one: Azure OpenAI's resource, Amazon Bedrock's region, Cloudflare's account id.</p></div>{{end}}
+    <p id="rprov-help" class="help">A provider's route reaches that provider and nothing else, and sends its key the way it takes it. <code>quilzo gateway providers ID</code> says what each keeps and where it processes it.
+      A route to Amazon Bedrock, Vertex AI, Microsoft Foundry or Azure OpenAI needs no key on that cloud: it signs in as the machine's own identity.</p></div>
+  {{range .ParamFields}}<div class="field" data-param-for="{{.Providers}}"><label for="rp-{{.Name}}">{{.Label}}</label>
+    <input id="rp-{{.Name}}" name="param_{{.Name}}" spellcheck="false" autocomplete="off" placeholder="{{.Hint}}" aria-describedby="rp-{{.Name}}-help">
+    <p id="rp-{{.Name}}-help" class="help" data-param-help>For {{.For}}. An AWS region or a Google Cloud project left empty is taken from the machine's own settings when it has them.</p></div>
+  {{end}}
+  <div class="field" data-param-for="aws-identity"><label for="rrole">AWS role to assume</label>
+    <input id="rrole" name="role" spellcheck="false" autocomplete="off" pattern="arn:aws[a-z\-]*:iam::[0-9]{12}:role/.+" placeholder="arn:aws:iam::111122223333:role/models" aria-describedby="rrole-help">
+    <p id="rrole-help" class="help">For a model in another AWS account: the role its calls are signed as, assumed with this machine's AWS identity. Leave the key empty.</p></div>{{end}}
   <div class="field"><label for="rurl">Address</label>
     <input id="rurl" name="url" type="url" placeholder="http://localhost:11434/v1" aria-describedby="rurl-help">
     <p id="rurl-help" class="help">{{if .Choices}}Taken from the provider when one is chosen. Otherwise, any{{else}}Any{{end}} endpoint speaking the OpenAI chat protocol: Ollama, vLLM, LM Studio, llama.cpp, or a hosted provider.</p></div>
@@ -107,7 +115,7 @@
   <p id="rprice-help" class="help numhelp">In the currency set below, from the provider's price list. Empty for a model that costs nothing per call.</p>
   <div class="field"><label for="rsecret">Key, sealed</label>
     <input id="rsecret" name="key_secret" pattern="[a-z0-9][a-z0-9._\-]{0,63}" spellcheck="false" placeholder="openai" aria-describedby="rsecret-help">
-    <p id="rsecret-help" class="help">The name of a sealed credential holding the key, kept encrypted with <code>quilzo secret set NAME &lt; keyfile</code> on the server. A provider suggests one when this is empty.</p></div>
+    <p id="rsecret-help" class="help">The name of a sealed credential holding the key, kept encrypted with <code>quilzo secret set NAME &lt; keyfile</code> on the server. A provider suggests one when this is empty; a cloud's route uses the one it suggests when it is kept, and otherwise signs in as the machine. For Google Cloud off Google Cloud, seal a service account's key file.</p></div>
   <div class="field"><label for="rkey">Or a key variable</label>
     <input id="rkey" name="key_env" pattern="[A-Z_][A-Z0-9_]{0,63}" placeholder="HOSTED_MODEL_KEY" aria-describedby="rkey-help">
     <p id="rkey-help" class="help">The name of an environment variable holding the key — never the key itself. A sealed key is safer: every process the server starts inherits its environment. Leave both empty for a model on this network.</p></div>

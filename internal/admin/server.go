@@ -1749,6 +1749,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/decisions/save", s.handleDeciderSave)
 	mux.HandleFunc("/decisions/remove", s.handleDeciderRemove)
 	mux.HandleFunc("/models/change", s.handleModelsChange)
+	mux.HandleFunc("/models/check", s.handleModelsCheck)
 	mux.HandleFunc("/models/connect", s.handleModelsConnect)
 	mux.HandleFunc("/inbox", s.handleInbox)
 	mux.HandleFunc("/members", s.handleMembers)

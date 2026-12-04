@@ -207,9 +207,23 @@ func gatewayStatus(root string) error {
 		return nil
 	}
 	w.Human("%sroutes, in fallback order%s\n", bold, reset)
+	cat, _ := loadProviders(root)
 	for _, h := range gw.Health() {
 		key := "no key needed"
+		if cat != nil {
+			if p, ok := cat.Get(h.Route.Provider); ok && p.Identity != nil &&
+				(p.Auth == provider.AuthIdentity || h.Route.KeySecret == "" && h.Route.KeyEnv == "") {
+				key = "signs in as " + cloudWords(p.Identity.Cloud)
+				if h.Route.KeySecret != "" {
+					key = "signs in with the service account key sealed as " + h.Route.KeySecret
+				}
+				if h.Route.Role != "" {
+					key += ", as " + h.Route.Role
+				}
+			}
+		}
 		switch {
+		case key != "no key needed":
 		case h.Route.KeySecret != "":
 			key = "key sealed as " + h.Route.KeySecret
 			if !h.KeySet {
@@ -321,8 +335,13 @@ func changeGateway(root, change, name string, edit func(*gateway.Config) error, 
 }
 
 func gatewayRoute(root string, args []string) error {
+	if len(args) >= 1 && args[0] == "check" {
+		return gatewayRouteCheck(root, args[1:])
+	}
 	if len(args) < 2 || (args[0] != "add" && args[0] != "remove") {
 		return errMisused{fmt.Errorf("usage: quilzo gateway route add NAME --provider ID --model M [--param name=value] [--key-secret NAME]\n" +
+			"       quilzo gateway route add NAME --provider bedrock-converse --model M [--param region=R] [--role ARN]\n" +
+			"         a cloud's route with no key signs with this machine's identity; --role assumes an AWS role\n" +
 			"       quilzo gateway route add NAME --url U --model M [--key-env VAR | --key-secret NAME] [--personal]\n" +
 			"       quilzo gateway route add NAME ... --draws [--price-picture 0.04] [--ask-base64]   a route that draws pictures\n" +
 			"       quilzo gateway route add NAME ... --embeds   a route that makes embeddings (chatbot.embeddings)\n" +
@@ -331,7 +350,8 @@ func gatewayRoute(root string, args []string) error {
 			"       quilzo gateway route add NAME --provider google-veo|fal --model M --films   one that makes video (quilzo media film)\n" +
 			"         [--max-tokens-field max_completion_tokens] [--temperature T] [--top-p P] [--timeout 300s] [--auto-tool-choice]\n" +
 			"         [--effort low|medium|high|xhigh|max] [--geo us|global] [--server-fallback]   Anthropic's Messages API only\n" +
-			"       quilzo gateway route remove NAME")}
+			"       quilzo gateway route remove NAME\n" +
+			"       quilzo gateway route check [NAME]   who a route signs in as, and whether its model answers")}
 	}
 	verb, name := args[0], args[1]
 	fs := flag.NewFlagSet("route", flag.ContinueOnError)
@@ -364,6 +384,7 @@ func gatewayRoute(root string, args []string) error {
 	pricePicture := fs.String("price-picture", "", "what one picture costs here, like 0.04")
 	prov := fs.String("provider", "", "a provider from quilzo gateway providers: the route reaches it and nothing else")
 	keySecret := fs.String("key-secret", "", "the sealed credential holding the key (quilzo secret set NAME)")
+	role := fs.String("role", "", "an AWS role the route's calls assume with this machine's AWS identity, arn:aws:iam::ACCOUNT:role/NAME")
 	var provParams multiFlag
 	fs.Var(&provParams, "param", "a provider's parameter, name=value (an Azure resource, an AWS region)")
 	if err := parseFlags(fs, args[2:], nil, 0); err != nil {
@@ -378,7 +399,7 @@ func gatewayRoute(root string, args []string) error {
 	if err := params.Check(); err != nil {
 		return err
 	}
-	wire := ""
+	wire, lacks := "", []string(nil)
 	// A provider's route: its address from the profile, checked now, and
 	// its key's credential named the way the profile suggests.
 	var pp map[string]string
@@ -399,19 +420,41 @@ func gatewayRoute(root string, args []string) error {
 			}
 			pp[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
+		if *role != "" && (p.Identity == nil || p.Identity.Cloud != provider.CloudAWS) {
+			return fmt.Errorf("--role is for a provider that signs with AWS, and %s does not", p.Name)
+		}
+		if *keySecret == "" && *keyEnv == "" && *role == "" {
+			*keySecret = routeKeyFor(root, p)
+		}
+		sealed := ""
+		if *keySecret != "" && p.Identity != nil && p.Identity.Cloud == provider.CloudGoogle {
+			sealed, _ = readSecret(root, *keySecret)
+		}
+		var notes []string
+		pp, notes = cloudFill(p, pp, sealed)
 		base, _, eerr := p.Endpoint(pp)
 		if eerr != nil {
 			return eerr
 		}
-		wire = p.Wire
+		if pp, eerr = p.Resolve(pp); eerr != nil {
+			return eerr
+		}
+		wire, lacks = p.Wire, p.Lacks
 		if *u == "" {
 			*u = base
 		}
-		if *keySecret == "" && *keyEnv == "" && p.Auth != "none" {
-			*keySecret = p.Key
-		}
 		if len(pp) == 0 {
 			pp = nil
+		}
+		for _, n := range notes {
+			w.Human("%s%s%s\n", dim, n, reset)
+		}
+		if p.Identity != nil && (*keySecret == "" && *keyEnv == "" || p.Auth == provider.AuthIdentity) {
+			signs := cloudWords(p.Identity.Cloud)
+			if *keySecret != "" {
+				signs = "the service account key sealed as " + *keySecret
+			}
+			w.Human("%ssigns in as %s; quilzo gateway route check %s says whether it works%s\n", dim, signs, name, reset)
 		}
 	}
 	return changeGateway(root, "route."+verb, name, func(c *gateway.Config) error {
@@ -429,12 +472,16 @@ func gatewayRoute(root string, args []string) error {
 			return nil
 		}
 		r := gateway.Route{Name: name, URL: *u, Model: *model, KeyEnv: *keyEnv, PriceIn: *priceIn, PriceOut: *priceOut,
-			Personal: *personal, Params: params, Provider: *prov, ProviderParams: pp, KeySecret: *keySecret,
+			Personal: *personal, Params: params, Provider: *prov, ProviderParams: pp, KeySecret: *keySecret, Role: strings.TrimSpace(*role),
 			Draws: *draws, PricePicture: *pricePicture, Embeds: *embeds,
 			Transcribes: *transcribes, PriceMinute: strings.TrimSpace(*priceMinute), Speaks: *speaks,
 			Films: *films, PriceVideo: strings.TrimSpace(*priceVideo)}
-		if err := r.CheckWire(wire); err != nil {
+		if err := r.CheckWire(wire, lacks...); err != nil {
 			return err
+		}
+		if r.Role != "" && !(verb == "add" && *prov != "" && *keySecret == "" && *keyEnv == "") {
+			return fmt.Errorf("--role is for a provider's route that signs with this machine's AWS identity, " +
+				"with no key")
 		}
 		if *first {
 			c.Routes = append([]gateway.Route{r}, kept...)
@@ -606,6 +653,17 @@ func gatewayCapability(root string) *admin.Models {
 			}
 			return cat.All()
 		},
+		HasSecret: func(name string) bool {
+			_, err := readSecret(root, name)
+			return err == nil
+		},
+		Fill: func(p provider.Provider, values map[string]string, keySecret string) (map[string]string, []string) {
+			sealed := ""
+			if keySecret != "" && p.Identity != nil && p.Identity.Cloud == provider.CloudGoogle {
+				sealed, _ = readSecret(root, keySecret)
+			}
+			return cloudFill(p, values, sealed)
+		},
 		Load: func() (*gateway.Config, []gateway.Health, []gateway.Spend, error) {
 			gw, cfg, err := modelGateway(root)
 			if err != nil || gw == nil {
@@ -616,6 +674,9 @@ func gatewayCapability(root string) *admin.Models {
 				return nil, nil, nil, err
 			}
 			return cfg, gw.Health(), ledger.Summary(*cfg, time.Now()), nil
+		},
+		Check: func(ctx context.Context, route, by string) admin.RouteCheck {
+			return checkRouteNamed(ctx, root, route, by)
 		},
 		Save: func(cfg *gateway.Config, by, change, name string) error {
 			if err := gateway.Save(gatewayPath(root), cfg); err != nil {
@@ -759,41 +820,68 @@ func routeKey(root string, r gateway.Route) (string, error) {
 // only an address is as it was: any https address with a key, this network
 // without one.
 func routeModel(root string, r gateway.Route) (*assist.HTTPModel, error) {
-	key, err := routeKey(root, r)
-	if err != nil {
-		return nil, err
-	}
+	m, _, err := routeModelSigner(root, r)
+	return m, err
+}
+
+// routeModelSigner is routeModel, with the cloud identity the route signs
+// with when it signs with one (cloudroute.go).
+func routeModelSigner(root string, r gateway.Route) (*assist.HTTPModel, *cloudSigner, error) {
 	if r.Provider == "" {
-		if err := r.CheckWire(""); err != nil {
-			return nil, err
+		if r.Role != "" {
+			return nil, nil, fmt.Errorf("route %s names a role, and no provider that signs with AWS", r.Name)
 		}
-		return assist.NewHTTPModelAt(r.URL, key, r.Model)
+		key, err := routeKey(root, r)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := r.CheckWire(""); err != nil {
+			return nil, nil, err
+		}
+		m, err := assist.NewHTTPModelAt(r.URL, key, r.Model)
+		return m, nil, err
 	}
 	cat, err := loadProviders(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p, ok := cat.Get(r.Provider)
 	if !ok {
-		return nil, fmt.Errorf("route %s names %s, which is not a provider here (quilzo gateway providers)", r.Name, r.Provider)
+		return nil, nil, fmt.Errorf("route %s names %s, which is not a provider here (quilzo gateway providers)", r.Name, r.Provider)
+	}
+	key, err := routeKey(root, r)
+	if err != nil {
+		return nil, nil, err
 	}
 	base, host, err := p.Endpoint(r.ProviderParams)
 	if err != nil {
-		return nil, fmt.Errorf("route %s: %w", r.Name, err)
+		return nil, nil, fmt.Errorf("route %s: %w", r.Name, err)
 	}
-	if err := r.CheckWire(p.Wire); err != nil {
-		return nil, err
+	headers, err := p.HeadersFor(r.ProviderParams)
+	if err != nil {
+		return nil, nil, fmt.Errorf("route %s: %w", r.Name, err)
+	}
+	if err := r.CheckWire(p.Wire, p.Lacks...); err != nil {
+		return nil, nil, err
+	}
+	identity := signsWithIdentity(p, key)
+	switch {
+	case r.Role != "" && (p.Identity == nil || p.Identity.Cloud != provider.CloudAWS):
+		return nil, nil, fmt.Errorf("route %s names a role, and %s does not sign with AWS", r.Name, p.Name)
+	case r.Role != "" && !identity:
+		return nil, nil, fmt.Errorf("route %s names both a key and a role: a role is assumed with this machine's "+
+			"AWS identity, and a key is sent as it is", r.Name)
 	}
 	if r.URL != "" {
 		u, perr := url.Parse(r.URL)
 		if perr != nil || !strings.EqualFold(u.Host, host) || (u.Scheme != "https" && !p.Local) {
-			return nil, fmt.Errorf("route %s is at %s and its provider, %s, is at %s: a route reaches its "+
+			return nil, nil, fmt.Errorf("route %s is at %s and its provider, %s, is at %s: a route reaches its "+
 				"provider and nothing else", r.Name, r.URL, p.Name, host)
 		}
 		base = strings.TrimSuffix(r.URL, "/")
 	}
-	if p.Auth != "none" && key == "" {
-		return nil, fmt.Errorf("route %s needs its key for %s: quilzo secret set %s < keyfile, then "+
+	if p.Auth != "none" && key == "" && !identity {
+		return nil, nil, fmt.Errorf("route %s needs its key for %s: quilzo secret set %s < keyfile, then "+
 			"--key-secret %s", r.Name, p.Name, p.Key, p.Key)
 	}
 	reach := fetch.Public
@@ -802,11 +890,19 @@ func routeModel(root string, r gateway.Route) (*assist.HTTPModel, error) {
 	}
 	m := &assist.HTTPModel{BaseURL: base, APIKey: key, Model: r.Model,
 		Client: fetch.Speaking("assistant", reach, assist.RequestTimeout),
-		Auth:   p.Auth, Headers: p.Headers, Host: host, Wire: p.Wire}
+		Auth:   p.Auth, Headers: headers, Host: host, Wire: p.Wire, Version: p.VersionFor(r.Model)}
 	if p.Auth == "none" && key != "" {
 		m.Auth = "bearer"
 	}
-	return m, nil
+	if !identity {
+		return m, nil, nil
+	}
+	s, err := routeSigner(p, r, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	m.APIKey, m.Authorize = "", s.sign
+	return m, s, nil
 }
 
 // providerMaxTokens is the output-limit field a route uses: its own, or
@@ -845,17 +941,29 @@ func gatewayProviders(root string, args []string) error {
 		w.Human("%s%s%s  (%s)\n", bold, p.Name, reset, p.ID)
 		w.Human("  %s, %s\n", provider.GroupName(p.Group), p.Where)
 		w.Human("  address   %s\n", p.Base)
-		if p.Wire == provider.WireAnthropic {
-			w.Human("  speaks    Anthropic's Messages API: --effort, --geo and --server-fallback apply\n")
+		switch {
+		case provider.Anthropic(p.Wire):
+			takes := "--effort, --geo and --server-fallback apply"
+			if len(p.Lacks) > 0 || p.Wire != provider.WireAnthropic {
+				takes = "--effort applies; --geo and --server-fallback do not here"
+			}
+			w.Human("  speaks    Anthropic's Messages API: %s\n", takes)
+		case p.Wire == provider.WireBedrockConverse:
+			w.Human("  speaks    Amazon Bedrock's Converse API: any text model Bedrock serves, by its id or inference profile\n")
 		}
 		auth := "Authorization: Bearer"
 		switch {
 		case p.Auth == "none":
 			auth = "no key"
+		case p.Auth == provider.AuthIdentity:
+			auth = "none: it takes only a Google Cloud identity"
 		case strings.HasPrefix(p.Auth, "header:"):
 			auth = strings.TrimPrefix(p.Auth, "header:") + " header"
 		}
 		w.Human("  key       %s\n", auth)
+		if p.Identity != nil {
+			w.Human("  or signs in as %s, with no key\n", cloudWords(p.Identity.Cloud))
+		}
 		w.Human("  trains on what it is sent: %s\n", p.Data.Trains)
 		w.Human("  keeps it: %s", p.Data.Retention)
 		if p.Data.ZeroRetention != "" {
@@ -865,12 +973,20 @@ func gatewayProviders(root string, args []string) error {
 		w.Human("  %saddress from %s; %s%s\n", dim, p.Verified, p.Docs, reset)
 		add := "quilzo gateway route add NAME --provider " + p.ID + " --model MODEL"
 		for _, prm := range p.Params {
-			add += " --param " + prm.Name + "=..."
+			if prm.Default == "" {
+				add += " --param " + prm.Name + "=..."
+			}
 		}
-		if p.Auth != "none" {
+		switch {
+		case p.Identity != nil:
+			w.Human("\n  on the cloud, with its identity:\n  %s\n", add)
+			w.Human("  %selsewhere, with a key: quilzo secret set %s < %s, then add --key-secret %s%s\n", dim, p.Key,
+				map[bool]string{true: "service-account.json", false: "keyfile"}[p.Identity.Cloud == provider.CloudGoogle], p.Key, reset)
+			return nil
+		case p.Auth != "none":
 			w.Human("\n  quilzo secret set %s < keyfile\n", p.Key)
 			add += " --key-secret " + p.Key
-		} else {
+		default:
 			w.Human("\n")
 		}
 		w.Human("  %s\n", add)

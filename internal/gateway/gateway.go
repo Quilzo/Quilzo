@@ -87,6 +87,10 @@ type Route struct {
 	// set NAME), which is kept encrypted where KeyEnv's is in the
 	// environment of every process the server starts. Used before KeyEnv.
 	KeySecret string `json:"key_secret,omitempty"`
+	// Role is an IAM role the route's calls are signed as, assumed with the
+	// AWS identity this machine has: a model in another AWS account. Only
+	// for a provider that signs with AWS.
+	Role string `json:"role,omitempty"`
 	// Draws says this route's model draws pictures (an images endpoint):
 	// it is used for pictures and for nothing else, and PricePicture is
 	// what one costs.
@@ -185,17 +189,22 @@ func (p RouteParams) Check() error {
 
 // The protocols a route's provider speaks (internal/provider).
 const (
-	WireOpenAI    = "openai-chat"
-	WireAnthropic = "anthropic-messages"
-	WireVeo       = "google-veo"
-	WireFalQueue  = "fal-queue"
+	WireOpenAI           = "openai-chat"
+	WireAnthropic        = "anthropic-messages"
+	WireAnthropicVertex  = "anthropic-vertex"
+	WireAnthropicBedrock = "anthropic-bedrock"
+	WireBedrockConverse  = "bedrock-converse"
+	WireVeo              = "google-veo"
+	WireFalQueue         = "fal-queue"
 )
 
 // CheckWire refuses parameters the route's protocol cannot carry: a route
 // with no provider speaks OpenAI's chat completions. A field a model
 // refuses fails every call through the route, and the route would rest
-// with nobody told why, so it is refused where the route is made.
-func (r Route) CheckWire(wire string) error {
+// with nobody told why, so it is refused where the route is made. Lacks
+// are the Messages API's parameters the route's provider does not take
+// (geo, fallback), as its profile says.
+func (r Route) CheckWire(wire string, lacks ...string) error {
 	p := r.Params
 	video := wire == WireVeo || wire == WireFalQueue
 	if r.Films && !video {
@@ -215,7 +224,7 @@ func (r Route) CheckWire(wire string) error {
 			return fmt.Errorf("route %s: effort, geo and server fallback are for a provider that speaks "+
 				"Anthropic's Messages API, and this one speaks OpenAI's chat completions", r.Name)
 		}
-	case WireAnthropic:
+	case WireAnthropic, WireAnthropicVertex, WireAnthropicBedrock:
 		if p.Temperature != nil || p.TopP != nil {
 			return fmt.Errorf("route %s: Anthropic's Messages API refuses temperature and top_p on every model", r.Name)
 		}
@@ -225,6 +234,31 @@ func (r Route) CheckWire(wire string) error {
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			return fmt.Errorf("route %s: Anthropic's models answer in words, and neither draw, make embeddings, "+
 				"transcribe nor speak", r.Name)
+		}
+		if wire != WireAnthropic {
+			lacks = append(lacks, "geo", "fallback")
+		}
+		for _, l := range lacks {
+			switch {
+			case l == "geo" && p.Geo != "":
+				return fmt.Errorf("route %s: its provider does not take geo; where the model runs is the "+
+					"region, location or inference profile the route names", r.Name)
+			case l == "fallback" && p.Fallback:
+				return fmt.Errorf("route %s: its provider does not answer a declined request with another "+
+					"model (server fallback); give the route a fallback route instead", r.Name)
+			}
+		}
+	case WireBedrockConverse:
+		if p.Effort != "" || p.Geo != "" || p.Fallback {
+			return fmt.Errorf("route %s: effort, geo and server fallback are Anthropic's Messages API's, and "+
+				"this route speaks Amazon Bedrock's Converse API", r.Name)
+		}
+		if p.MaxTokens != "" && p.MaxTokens != "max_tokens" {
+			return fmt.Errorf("route %s: Converse takes its own output limit, not %s", r.Name, p.MaxTokens)
+		}
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+			return fmt.Errorf("route %s: Converse answers in words, and neither draws, makes embeddings, "+
+				"transcribes nor speaks", r.Name)
 		}
 	default:
 		return fmt.Errorf("route %s: its provider speaks %q, which this build does not", r.Name, wire)
@@ -316,7 +350,9 @@ var (
 	// gives a person, an email address, so door:dana@quilzo.io and
 	// today:dana@quilzo.io can carry a budget as person: always could.
 	reWho    = regexp.MustCompile(`^(\*|[a-z][a-z0-9-]*(:[A-Za-z0-9._@+-]{1,254})?)$`)
-	reModelN = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,120}$`)
+	reModelN = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
+	// reRole is an IAM role's ARN, as internal/cloudauth takes it.
+	reRole = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
 )
 
 // Validate refuses a declaration that could not work.
@@ -366,8 +402,12 @@ func (c Config) validate(isCurrency func(string) bool) error {
 		if r.Provider != "" && !reProvider.MatchString(r.Provider) {
 			return fmt.Errorf("route %s: %q is not a provider (quilzo gateway providers)", r.Name, r.Provider)
 		}
+		if r.Role != "" && (r.Provider == "" || !reRole.MatchString(r.Role)) {
+			return fmt.Errorf("route %s: %q is not an IAM role's ARN (arn:aws:iam::ACCOUNT:role/NAME) on a "+
+				"provider's route", r.Name, r.Role)
+		}
 		for k, v := range r.ProviderParams {
-			if !reProvider.MatchString(k) || len(v) > 100 || strings.ContainsAny(v, "/?#@: \t\r\n") {
+			if !reProvider.MatchString(k) || len(v) > 200 || strings.ContainsAny(v, "/?#@: \t\r\n") {
 				return fmt.Errorf("route %s: %s=%q is not a provider's parameter", r.Name, k, v)
 			}
 		}
