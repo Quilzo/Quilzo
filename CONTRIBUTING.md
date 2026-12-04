@@ -98,6 +98,10 @@ go vet ./...               # must print nothing
 `go run cmd/gofmt` is the gofmt of the toolchain go.mod names. An older gofmt on
 your PATH can call a file clean that CI then rejects.
 
+New functionality comes with tests of it, in the same pull request, and a bug
+fix comes with a test that fails without the fix. A pull request that should add
+a test and does not is returned for one.
+
 CI runs formatting and vet, a build for every released platform, the published
 injection figure, govulncheck against the toolchain, the full suite, and a
 container build; beside them, the race detector over every package that starts
