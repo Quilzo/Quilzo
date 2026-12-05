@@ -125,10 +125,16 @@ func (b *signoff) approve(id string) *httptest.ResponseRecorder {
 }
 
 // ceremony is the person's passkey asked for a challenge at one address
-// and signing it to the other, as the page's script does.
+// and signing it to the other, as the page's script does. A challenge
+// refused is the answer, as the page shows it.
 func (b *signoff) ceremony(challengeAt, approveAt string) *httptest.ResponseRecorder {
 	b.t.Helper()
-	challenge, _ := b.json(challengeAt, nil)["challenge"].(string)
+	asked := b.do(http.MethodPost, challengeAt, "application/json", []byte("null"))
+	var c struct{ Challenge string }
+	if asked.Code != http.StatusOK || json.Unmarshal(asked.Body.Bytes(), &c) != nil || c.Challenge == "" {
+		return asked
+	}
+	challenge := c.Challenge
 	b.key.count++
 	cd, ad := b.clientData("webauthn.get", challenge), b.key.authData(signoffHost)
 	sum := sha256.Sum256(cd)

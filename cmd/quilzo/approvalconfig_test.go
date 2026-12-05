@@ -74,8 +74,8 @@ func TestTwoHumansAreActuallyRequired(t *testing.T) {
 	prop := collab.Proposal{
 		Content: content,
 		Approvals: []collab.Approval{
-			{Content: content, By: "importer", At: time.Now().Unix()},
-			{Content: content, By: "deployer", At: time.Now().Unix()},
+			{Content: content, By: "importer", At: time.Now().Unix(), Holds: true},
+			{Content: content, By: "deployer", At: time.Now().Unix(), Holds: true},
 		},
 	}
 	// Two approvals, both from machines, which is the case the setting exists

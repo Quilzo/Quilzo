@@ -36,10 +36,10 @@ func TestEditingContentInvalidatesItsApprovals(t *testing.T) {
 	p := NewPolicy()
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
 
-	if err := prop.Approve("sam", "looks right", now); err != nil {
+	if err := prop.Approve("sam", "looks right", signed, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := prop.Approve("kit", "agreed", now); err != nil {
+	if err := prop.Approve("kit", "agreed", signed, now); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(prop, people, now); !d.Allowed {
@@ -71,13 +71,13 @@ func TestEditingContentInvalidatesItsApprovals(t *testing.T) {
 
 func TestAnAuthorCannotApproveTheirOwnChange(t *testing.T) {
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
-	if err := prop.Approve("dana", "it's fine", now); err == nil {
+	if err := prop.Approve("dana", "it's fine", signed, now); err == nil {
 		t.Fatal("the author approved their own change")
 	}
 
 	// Even if one is forced into the record — a hand-edited file, a bug
 	// elsewhere — evaluation must not count it.
-	prop.Approvals = append(prop.Approvals, Approval{
+	prop.Approvals = append(prop.Approvals, Approval{Holds: true,
 		Content: "aaa", By: "dana", At: now.Unix()})
 	d := NewPolicy().Evaluate(prop, people, now)
 	if d.Allowed {
@@ -92,14 +92,14 @@ func TestAnAuthorCannotApproveTheirOwnChange(t *testing.T) {
 
 func TestOnePersonClickingTwiceIsStillOnePerson(t *testing.T) {
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
-	if err := prop.Approve("sam", "yes", now); err != nil {
+	if err := prop.Approve("sam", "yes", signed, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := prop.Approve("sam", "yes again", now); err == nil {
+	if err := prop.Approve("sam", "yes again", signed, now); err == nil {
 		t.Error("the same person approved twice")
 	}
 	// Forced in anyway, evaluation must still count one.
-	prop.Approvals = append(prop.Approvals, Approval{
+	prop.Approvals = append(prop.Approvals, Approval{Holds: true,
 		Content: "aaa", By: "sam", At: now.Unix()})
 	if d := NewPolicy().Evaluate(prop, people, now); d.Have != 1 {
 		t.Errorf("counted %d approvals from one person", d.Have)
@@ -111,8 +111,8 @@ func TestOnePersonClickingTwiceIsStillOnePerson(t *testing.T) {
 func TestOnlyNamedApproversCount(t *testing.T) {
 	p := Policy{Required: 2, Approvers: []string{"sam", "kit"}}
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
-	_ = prop.Approve("sam", "", now)
-	_ = prop.Approve("nobody-in-particular", "", now)
+	_ = prop.Approve("sam", "", signed, now)
+	_ = prop.Approve("nobody-in-particular", "", signed, now)
 
 	d := p.Evaluate(prop, people, now)
 	if d.Allowed {
@@ -131,7 +131,7 @@ func TestOnlyNamedApproversCount(t *testing.T) {
 func TestAnAIChangeNeedsAHumanEvenWithEnoughApprovals(t *testing.T) {
 	p := Policy{Required: 1, RequireHumanForAI: true}
 	prop := Proposal{Content: "aaa", Author: "assistant", AuthorKind: "ai"}
-	if err := prop.Approve("svc-deploy", "automated check passed", now); err != nil {
+	if err := prop.Approve("svc-deploy", "automated check passed", signed, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -143,7 +143,7 @@ func TestAnAIChangeNeedsAHumanEvenWithEnoughApprovals(t *testing.T) {
 		t.Errorf("the refusal does not say what is needed: %s", d.Reason)
 	}
 
-	if err := prop.Approve("dana", "read it, it's accurate", now); err != nil {
+	if err := prop.Approve("dana", "read it, it's accurate", signed, now); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(prop, people, now); !d.Allowed {
@@ -157,7 +157,7 @@ func TestAnAIChangeNeedsAHumanEvenWithEnoughApprovals(t *testing.T) {
 func TestTheAIRuleIsTheSelfApprovalRule(t *testing.T) {
 	p := Policy{Required: 1, RequireHumanForAI: false}
 	prop := Proposal{Content: "aaa", Author: "assistant", AuthorKind: "ai"}
-	prop.Approvals = append(prop.Approvals, Approval{
+	prop.Approvals = append(prop.Approvals, Approval{Holds: true,
 		Content: "aaa", By: "assistant", At: now.Unix()})
 
 	if d := p.Evaluate(prop, people, now); d.Allowed {
@@ -325,7 +325,7 @@ func TestDisablingTheThresholdDoesNotDisableTheHumanRequirement(t *testing.T) {
 func TestTheApprovalCountSurvivesSerialisation(t *testing.T) {
 	p := Policy{Required: 3}
 	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
-	_ = prop.Approve("sam", "", now)
+	_ = prop.Approve("sam", "", signed, now)
 
 	d := p.Evaluate(prop, people, now)
 	body, err := json.Marshal(d)
@@ -366,7 +366,7 @@ func TestWhatAMachineWroteForAPersonIsTheirsToRead(t *testing.T) {
 		if prop.OnBehalfOf != "dana" || prop.AuthorKind != "ai" {
 			t.Fatalf("a proposal for %q is %q for %q", message, prop.AuthorKind, prop.OnBehalfOf)
 		}
-		if err := prop.Approve("dana", "read it", now); err != nil {
+		if err := prop.Approve("dana", "read it", signed, now); err != nil {
 			t.Fatalf("dana may not read what %s wrote for her: %v", writer, err)
 		}
 		only := Policy{RequireHumanForAI: true}
@@ -409,7 +409,7 @@ func TestAnApprovalThatNoLongerCountsDoesNotOutvoteOneThatDoes(t *testing.T) {
 	m := &MachineChange{Commit: "aaa", Author: "dana", Message: "mcp: write index"}
 	prop := Proposal{Content: "aaa", Author: m.Writer(), CreatedAt: now.Unix()}
 	prop.MarkMachine(m)
-	if err := prop.Approve("dana", "read it", now); err != nil {
+	if err := prop.Approve("dana", "read it", signed, now); err != nil {
 		t.Fatal(err)
 	}
 	counted := Policy{Required: 1, RequireHumanForAI: true}
@@ -420,7 +420,7 @@ func TestAnApprovalThatNoLongerCountsDoesNotOutvoteOneThatDoes(t *testing.T) {
 		t.Fatalf("with a count set, dana's approval of what was written for her: %+v", d)
 	}
 
-	if err := prop.Approve("sam", "read it too", now); err != nil {
+	if err := prop.Approve("sam", "read it too", signed, now); err != nil {
 		t.Fatal(err)
 	}
 	if d := counted.Evaluate(prop, people, now); !d.Allowed || d.Have != 1 {
@@ -465,7 +465,7 @@ func TestEverybodyAMachineWroteForAskedForTheChange(t *testing.T) {
 		}
 		p := prop
 		p.Approvals = nil
-		if err := p.Approve(who, "read it", now); err != nil {
+		if err := p.Approve(who, "read it", signed, now); err != nil {
 			t.Fatal(err)
 		}
 		if d := counted.Evaluate(p, people, now); d.Allowed || !strings.Contains(d.Reason, "for "+who) {
@@ -569,27 +569,27 @@ func TestTheAuthorIsRecognisedWhateverTheCaseOfTheirName(t *testing.T) {
 	one := Policy{Required: 1}
 	prop := Proposal{Content: "aaa", Author: "Dana", AuthorKind: "human"}
 	for _, by := range []string{"dana", " DANA ", "mailto:dana"} {
-		if err := prop.Approve(by, "", now); err == nil {
+		if err := prop.Approve(by, "", signed, now); err == nil {
 			t.Fatalf("%q approved Dana's change", by)
 		}
 		if !one.Requested(prop, by) {
 			t.Errorf("%q is not who asked for Dana's change", by)
 		}
 	}
-	prop.Approvals = append(prop.Approvals, Approval{Content: "aaa", By: "dana", At: now.Unix()})
+	prop.Approvals = append(prop.Approvals, Approval{Holds: true, Content: "aaa", By: "dana", At: now.Unix()})
 	if d := one.Evaluate(prop, people, now); d.Allowed {
 		t.Fatalf("dana's approval of Dana's change counted: %+v", d)
 	}
 
 	two := Policy{Required: 2}
 	prop = Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
-	if err := prop.Approve("Sam", "", now); err != nil {
+	if err := prop.Approve("Sam", "", signed, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := prop.Approve("sam", "", now); err == nil {
+	if err := prop.Approve("sam", "", signed, now); err == nil {
 		t.Error("sam approved again as somebody else")
 	}
-	prop.Approvals = append(prop.Approvals, Approval{Content: "aaa", By: "sam", At: now.Unix()})
+	prop.Approvals = append(prop.Approvals, Approval{Holds: true, Content: "aaa", By: "sam", At: now.Unix()})
 	if d := two.Evaluate(prop, people, now); d.Allowed || d.Have != 1 {
 		t.Fatalf("Sam and sam counted as two people: %+v", d)
 	}
@@ -598,5 +598,36 @@ func TestTheAuthorIsRecognisedWhateverTheCaseOfTheirName(t *testing.T) {
 	written := Proposal{Content: "aaa", Author: "agent/tidy", AuthorKind: "ai", OnBehalfOf: "Dana"}
 	if !one.Requested(written, "dana") {
 		t.Error("dana is not who asked for what a model wrote for Dana")
+	}
+}
+
+// signed is a signature for the tests of who counts, which are not about
+// the hash.
+var signed = Signature{Surface: "sha256:" + strings.Repeat("ab", 32), Evidence: "sha256:" + strings.Repeat("cd", 32)}
+
+// An approval counts only when it holds: given with a signature just now,
+// or checked against its evidence by whoever read the proposal. One
+// written into the file, or given before approvals were signed, is
+// reported and counted for nothing, and an approval with no signature is
+// refused.
+func TestOnlyAnApprovalThatHoldsCounts(t *testing.T) {
+	now := time.Now()
+	prop := Proposal{Content: "aaa", Author: "dana", AuthorKind: "human"}
+	prop.Approvals = append(prop.Approvals, Approval{Content: "aaa", By: "sam", At: now.Unix()})
+	pol := Policy{Required: 1}
+	if d := pol.Evaluate(prop, nil, now); d.Allowed || d.Have != 0 {
+		t.Fatalf("an approval nobody checked counted: %+v", d)
+	}
+	if got := prop.Unchecked(); len(got) != 1 || got[0].By != "sam" {
+		t.Errorf("the approval that does not hold is not reported: %+v", got)
+	}
+	if err := prop.Approve("kit", "", Signature{}, now); err == nil {
+		t.Error("an approval with no signature was taken")
+	}
+	if err := prop.Approve("sam", "read it", signed, now); err != nil {
+		t.Fatalf("sam's unchecked approval kept sam from approving with a signature: %v", err)
+	}
+	if d := pol.Evaluate(prop, nil, now); !d.Allowed || d.Have != 1 {
+		t.Fatalf("an approval given with a signature did not count: %+v", d)
 	}
 }

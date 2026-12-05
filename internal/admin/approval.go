@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,9 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Dual authorisation, on the screen where publishing happens.
@@ -71,6 +76,12 @@ type Approvals struct {
 	// agent run wrote a draft approves it only when nobody else may
 	// publish. Nil approves as before.
 	SecondPerson func(prop collab.Proposal, by string) (alone bool, err error)
+	// Decide records an approval of a change as person, with their
+	// passkey's assertion over its hash (waiting.ReviewDecision), as the
+	// command line's approvals record every approval
+	// (approval.Approvals.Decide). Nil approves nothing here; the change is
+	// approved at the console.
+	Decide func(d approval.Decision, person approval.Person, proof approval.Proof, by Actor) (*approval.Decided, error)
 }
 
 // approvalState is what the review screen shows.
@@ -90,6 +101,14 @@ type approvalState struct {
 	// hidden: "your approval no longer counts and here is why" is the message
 	// somebody needs, and silently dropping it looks like the system lost it.
 	Stale []collab.Approval
+	// Unchecked are approvals of this content that do not hold: given
+	// before approvals were signed, or not signed over it.
+	Unchecked []collab.Approval
+	// Hash and Short are what approving signs, Ceremony says this server
+	// takes the passkey's signature, and Console is the command that
+	// approves the same hash.
+	Hash, Short, Console string
+	Ceremony             bool
 	// CanApprove is whether the person looking may add one.
 	CanApprove bool
 	// Why explains a no, so somebody is not left guessing whether it is a
@@ -213,10 +232,11 @@ func (s *Server) approvalFor(p principal, draft string) approvalState {
 	st.Stale = prop.Stale()
 
 	for _, a := range prop.Approvals {
-		if a.Content == prop.Content {
+		if a.Content == prop.Content && a.Holds {
 			st.Approvals = append(st.Approvals, a)
 		}
 	}
+	st.Unchecked = prop.Unchecked()
 
 	kindOf := s.Approvals.KindOf
 	if kindOf == nil {
@@ -258,10 +278,16 @@ func (s *Server) approvalFor(p principal, draft string) approvalState {
 				already = true
 			}
 		}
-		if already {
+		if d, err := waiting.ReviewDecision(*prop); already {
 			st.Why = "You have already approved this."
+		} else if err != nil {
+			st.Why = err.Error()
 		} else {
 			st.CanApprove = true
+			st.Hash = string(d.Digest())
+			st.Short = seckit.Short(st.Hash)
+			st.Console = "quilzo review approve --surface " + st.Hash
+			st.Ceremony = s.Approvals.Decide != nil
 		}
 	}
 	return st
@@ -396,61 +422,141 @@ func (s *Server) handlePropose(w http.ResponseWriter, r *http.Request) {
 	s.approvalRedirect(w, r, "proposed for review", "")
 }
 
-// handleApprove records one agreement.
+// handleApprove is the approve form posted with the page's script off,
+// which a passkey cannot sign: the console's way is given, with the hash.
 func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.approvalWriter(w, r, auth.ActPublish)
 	if !ok {
 		return
 	}
+	line := "quilzo review approve"
+	if prop, err := s.Approvals.Current(); err == nil && prop != nil {
+		if d, err := waiting.ReviewDecision(*prop); err == nil {
+			line += " --surface " + string(d.Digest())
+		}
+	}
+	s.withoutScript(w, r, p, line)
+}
+
+// reviewToApprove is the proposal p may approve now, and the decision it
+// is: the draft as it stands, from somebody whose approval counts, who is
+// not who it is for and has not approved it. Each re-checked here rather
+// than trusted from the screen: the button being absent is presentation.
+func (s *Server) reviewToApprove(p principal) (*collab.Proposal, approval.Decision, bool, error) {
+	fail := func(err error) (*collab.Proposal, approval.Decision, bool, error) {
+		return nil, approval.Decision{}, false, err
+	}
 	prop, err := s.Approvals.Current()
 	if err != nil || prop == nil {
-		s.approvalRedirect(w, r, "", "there is nothing proposed to approve")
-		return
+		return fail(errors.New("there is nothing proposed to approve"))
 	}
-	// Re-checked here rather than trusted from the screen. The button being
-	// absent is presentation; this is the control, and a POST does not need a
-	// button to have been rendered.
-	draft := s.Store.GetRef(site.RefDraft)
-	if prop.Content != draft {
-		s.approvalRedirect(w, r, "", "the draft has moved since this was "+
-			"proposed, so an approval now would name content nobody offered")
-		return
+	if prop.Content != s.Store.GetRef(site.RefDraft) {
+		return fail(errors.New("the draft has moved since this was proposed, so an approval now would name content nobody offered"))
 	}
-	// And from somebody whose approval counts, re-checked for the same
-	// reason: the screen not offering it is presentation, and a post
-	// recorded an approval that counted for nothing.
 	if s.Approvals.Policy != nil {
 		if pol, perr := s.Approvals.Policy(); perr == nil && !pol.Counts(p.Name) {
-			s.approvalRedirect(w, r, "", "only approvals from "+strings.Join(pol.Approvers, ", ")+
-				" count towards publishing this, so yours is not taken")
-			return
+			return fail(errors.New("only approvals from " + strings.Join(pol.Approvers, ", ") +
+				" count towards publishing this, so yours is not taken"))
 		}
 	}
 	alone := false
 	if s.Approvals.SecondPerson != nil {
 		var serr error
 		if alone, serr = s.Approvals.SecondPerson(*prop, p.Name); serr != nil {
-			s.approvalRedirect(w, r, "", serr.Error())
-			return
+			return fail(serr)
 		}
 	}
-	if err := prop.Approve(p.Name, strings.TrimSpace(r.FormValue("note")),
-		time.Now()); err != nil {
-		s.approvalRedirect(w, r, "", err.Error())
+	for _, a := range prop.Approvals {
+		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, p.Name) {
+			return fail(errors.New(p.Name + " has already approved this"))
+		}
+	}
+	if auth.SamePerson(p.Name, prop.Author) {
+		return fail(errors.New(p.Name + " wrote this change and cannot approve it"))
+	}
+	d, err := waiting.ReviewDecision(*prop)
+	if err != nil {
+		return fail(err)
+	}
+	return prop, d, alone, nil
+}
+
+// handleReviewCeremony is the passkey ceremony over an approval towards
+// publishing: /review/approval/challenge asks for a challenge over the
+// hash of the change as it is proposed (waiting.ReviewDecision), and
+// /review/approval/approve takes the passkey's assertion over it and
+// records the approval with it.
+//
+// Approving was a button, and the approval a name in a file: a session
+// somebody else held approved, and a line written into the file counted.
+func (s *Server) handleReviewCeremony(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.approvalWriter(w, r, auth.ActPublish)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	what := strings.TrimPrefix(r.URL.Path, "/review/approval/")
+	if what != "challenge" && what != "approve" {
+		http.NotFound(w, r)
+		return
+	}
+	if s.Approvals.Decide == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, errors.New("this server approves no change here: use quilzo review approve"))
+		return
+	}
+	prop, d, alone, err := s.reviewToApprove(p)
+	if what == "challenge" {
+		if err != nil {
+			writeJSONError(w, http.StatusForbidden, err)
+			return
+		}
+		s.startCeremony(w, r, p, approval.ForDecision, d.Digest())
+		return
+	}
+	if !fromScript(r) {
+		line := "quilzo review approve"
+		if err == nil {
+			line += " --surface " + string(d.Digest())
+		}
+		s.withoutScript(w, r, p, line)
+		return
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusForbidden, err)
+		return
+	}
+	var body ceremonyBody
+	if err := readJSON(r, &body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err)
+		return
+	}
+	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	if err != nil {
+		writeJSONError(w, code, err)
+		return
+	}
+	decided, err := s.Approvals.Decide(d, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	if err != nil {
+		approvalError(w, err)
+		return
+	}
+	if err := prop.Approve(p.Name, plaintext.Clip(strings.TrimSpace(body.Note), 1000, "…"), collab.Signature{
+		Surface: string(decided.Surface), Evidence: string(decided.Evidence)}, time.Now()); err != nil {
+		writeJSONError(w, http.StatusForbidden, err)
 		return
 	}
 	if err := s.Approvals.Save(prop); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, err)
 		return
 	}
 	marked := s.markReviewed(prop.Content, p.Name)
-	// review.approve, as `quilzo review approve` writes it. This wrote
-	// approval.approve, so whatever looked for an approval under the
-	// command line's name missed every one given in the browser.
+	// review.approve, as `quilzo review approve` writes it.
 	s.auditPub(p, "review.approve", "/", map[string]string{
-		"commit": shortHash(prop.Content), "alone": strconv.FormatBool(alone),
+		"commit": shortHash(prop.Content), "alone": strconv.FormatBool(alone), "surface": string(decided.Surface),
 		"reviewed": strconv.Itoa(len(marked))})
-	s.approvalRedirect(w, r, "recorded", "")
+	said := "Approved: your passkey signed " + string(decided.Surface) + ", the change as it is proposed."
+	writeJSON(w, map[string]any{"surface": decided.Surface, "said": said,
+		"next": signFlash(s.flashKey, "/review?m="+url.QueryEscape("recorded"))})
 }
 
 // markReviewed records name as the reviewer of each model-written page the

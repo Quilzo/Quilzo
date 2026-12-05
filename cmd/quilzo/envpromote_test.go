@@ -97,7 +97,7 @@ func TestPromotionIsCheckedOnWhatItPromotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdReview(root, []string{"approve"}); err != nil {
+	if err := approveReview(root); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", dana)

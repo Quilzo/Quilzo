@@ -1823,6 +1823,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/publish", s.handlePublish)
 	mux.HandleFunc("/review/propose", s.handlePropose)
 	mux.HandleFunc("/review/approve", s.handleApprove)
+	mux.HandleFunc("/review/approval/", s.handleReviewCeremony)
 	mux.HandleFunc("/access", s.handleAccess)
 	mux.HandleFunc("/theme", s.handleTheme)
 	mux.HandleFunc("/find", s.handleFind)
@@ -3978,9 +3979,19 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		// "no blocking failures" would have been reporting.
 		a11yUnavailable = a11yErr.Error()
 	}
+	st := s.approvalFor(p, draft)
+	var ceremony map[string]any
+	n := ""
+	if st.CanApprove && st.Ceremony {
+		n, _ = nonce()
+		ceremony = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+		s.passkeyPolicy(w, n)
+	}
 	s.render(w, r, "review.html", map[string]any{
 		"AccessibilityUnavailable": a11yUnavailable,
-		"Approval":                 s.approvalFor(p, draft),
+		"Approval":                 st,
+		"Ceremony":                 ceremony,
+		"Nonce":                    n,
 		"Message":                  r.URL.Query().Get("m"),
 		"Nav":                      "review",
 		"Title":                    "Review", "Principal": p, "Changes": changes,

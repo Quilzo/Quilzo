@@ -231,7 +231,7 @@ func TestAModelsDraftNobodyApprovedIsRefusedOnEverySurface(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := prop.Approve("lee", "read it", time.Now()); err != nil {
+			if err := prop.Approve("lee", "read it", signedBy(t, root, *prop, "lee"), time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			if err := saveProposal(root, s, prop); err != nil {
@@ -298,7 +298,7 @@ func TestTwoPeopleRequiredHoldAPersonsDraftOnEverySurface(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, who := range []string{"lee", "kim"} {
-				if err := prop.Approve(who, "read it", time.Now()); err != nil {
+				if err := prop.Approve(who, "read it", signedBy(t, root, *prop, who), time.Now()); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -457,7 +457,7 @@ func TestAModelsChangeUnderAPersonsLaterCommitIsRefusedOnEverySurface(t *testing
 			if prop.AuthorKind != "ai" {
 				t.Errorf("the proposal for a draft holding a model's change is %q, not ai", prop.AuthorKind)
 			}
-			if err := prop.Approve("lee", "read it", time.Now()); err != nil {
+			if err := prop.Approve("lee", "read it", signedBy(t, root, *prop, "lee"), time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			if err := saveProposal(root, s, prop); err != nil {
@@ -484,46 +484,15 @@ func TestAModelsChangeUnderAPersonsLaterCommitIsRefusedOnEverySurface(t *testing
 	}
 }
 
-// approveInTheBrowser is Review → Approve, by dana signed in to the admin,
-// with the approval hooks the server wires. It answers the refusal the
-// screen gives, or nothing when the approval was recorded.
-func approveInTheBrowser(t *testing.T, root, tpl string, s *store.Store) string {
+// approveInTheBrowser is Review → Approve with my passkey, by dana signed
+// in to the admin, with the approval hooks the server wires. It answers the
+// refusal the screen gives, or nothing when the approval was recorded.
+func approveInTheBrowser(t *testing.T, root, _ string, s *store.Store) string {
 	t.Helper()
-	pol, err := loadPolicy(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	toks, err := loadTokens(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, _, err := toks.IssueSession("passkey:dana", "dana", auth.RoleAdmin, "/", time.Hour,
-		auth.RoleAdmin, auth.MethodPasskey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	design, err := loadDesign(tpl)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, err := admin.New(s, pol, toks, design.Layouts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv.Approvals = approvalsHooks(root, s)
-	form := url.Values{"note": {"read it"}}
-	req := httptest.NewRequest(http.MethodPost, "/review/approve", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Sec-Fetch-Site", "same-origin")
-	req.Header.Set("Authorization", "Bearer "+secret)
-	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, req)
-	loc, _ := url.Parse(rec.Header().Get("Location"))
-	if rec.Code != http.StatusSeeOther || loc == nil || loc.Query().Get("m") == "" {
-		if loc != nil && loc.Query().Get("e") != "" {
-			return loc.Query().Get("e")
-		}
-		return rec.Body.String()
+	dana := signoffFor(t, root, "dana")
+	dana.srv.Approvals = approvalsHooks(root, s)
+	if w := dana.ceremony("/review/approval/challenge", "/review/approval/approve"); w.Code != http.StatusOK {
+		return w.Body.String()
 	}
 	return ""
 }
@@ -531,7 +500,7 @@ func approveInTheBrowser(t *testing.T, root, tpl string, s *store.Store) string 
 // approveOnTheCommandLine is `quilzo review approve`, as dana.
 func approveOnTheCommandLine(t *testing.T, root, _ string, _ *store.Store) string {
 	t.Helper()
-	if err := cmdReview(root, []string{"approve", "--note", "read it"}); err != nil {
+	if err := approveReview(root, "--note", "read it"); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -566,7 +535,12 @@ func TestTheOnePersonApprovesAModelsChangeTheyCommittedAfter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			secret, _, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+			// dana's own, as a person's token says: an approval at the console is a
+			// person's (consolePerson).
+			secret, tok, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+			if err == nil {
+				err = ts.RecordKind(tok.ID, auth.KindPerson)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -732,7 +706,12 @@ func TestThePersonApprovesWhatTheirClientWroteForThem(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				secret, _, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+				// dana's own, as a person's token says: an approval at the console is a
+				// person's (consolePerson).
+				secret, tok, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+				if err == nil {
+					err = ts.RecordKind(tok.ID, auth.KindPerson)
+				}
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -796,7 +775,7 @@ func TestThePersonApprovesWhatTheirClientWroteForThem(t *testing.T) {
 					t.Fatal(err)
 				}
 				// And an approval she gave anyway does not count.
-				prop.Approvals = append(prop.Approvals, collab.Approval{Content: prop.Content, By: "dana", At: time.Now().Unix()})
+				prop.Approvals = append(prop.Approvals, collab.Approval{Content: prop.Content, By: "dana", At: time.Now().Unix(), Holds: true})
 				if d := pol.Evaluate(*prop, kindOfPrincipal(root), time.Now()); d.Allowed {
 					t.Fatalf("with a count of approvals set, dana's approval of what a model wrote for her counted: %+v", d)
 				}
@@ -836,7 +815,7 @@ func TestAModelsChangeForAPersonGoesToSomebodyElseWhenThereIsOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := prop.Approve("lee", "read it", time.Now()); err != nil {
+	if err := prop.Approve("lee", "read it", signedBy(t, root, *prop, "lee"), time.Now()); err != nil {
 		t.Fatalf("lee may not approve dana's client's change: %v", err)
 	}
 	if err := saveProposal(root, s, prop); err != nil {
@@ -863,7 +842,12 @@ func TestAnApprovalGivenAloneDoesNotHoldBackTheOneACountAsksFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, _, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+	// dana's own, as a person's token says: an approval at the console is a
+	// person's (consolePerson).
+	secret, tok, err := ts.Issue("dana", "dana", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+	if err == nil {
+		err = ts.RecordKind(tok.ID, auth.KindPerson)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -890,7 +874,7 @@ func TestAnApprovalGivenAloneDoesNotHoldBackTheOneACountAsksFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := prop.Approve("lee", "read it", time.Now()); err != nil {
+	if err := prop.Approve("lee", "read it", signedBy(t, root, *prop, "lee"), time.Now()); err != nil {
 		t.Fatalf("lee may not approve dana's client's change: %v", err)
 	}
 	if err := saveProposal(root, s, prop); err != nil {
@@ -973,7 +957,7 @@ func TestNobodyAModelWroteForApprovesTheDraftWhenACountIsSet(t *testing.T) {
 				t.Helper()
 				p := *prop
 				p.Approvals = nil
-				if err := p.Approve(who, "read it", time.Now()); err != nil {
+				if err := p.Approve(who, "read it", signedBy(t, root, p, who), time.Now()); err != nil {
 					t.Fatalf("%s may not approve at all: %v", who, err)
 				}
 				return pol.Evaluate(p, kindOfPrincipal(root), time.Now())
@@ -1044,7 +1028,7 @@ func TestApprovingAModelsPageMarksItReviewed(t *testing.T) {
 	}
 
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdReview(root, []string{"approve", "--note", "read it"}); err != nil {
+	if err := approveReview(root, "--note", "read it"); err != nil {
 		t.Fatal(err)
 	}
 	idx, err := loadProvenance(root)

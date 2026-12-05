@@ -8,27 +8,30 @@ import (
 	"fmt"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
-// A call held at the gateway, an install waiting for a second person and a
-// privileged change waiting for a second administrator are decisions
-// outside the register, as a run's step is (step.go): what
+// A call held at the gateway, an install waiting for a second person, a
+// privileged change waiting for a second administrator and an approval
+// towards publishing are decisions outside the register, as a run's step is (step.go): what
 // approving each lets happen is written down, the approver's passkey signs
 // its hash or the console types it back, and the place that then acts
 // holds what it is about to do to that hash first. An approval was a click
 // on a row naming an ID, and nothing tied it to what then happened.
 
 // SourceGateway is what a call held at the gateway is called as a
-// decision, SourceFeature an install waiting for a second person, and
+// decision, SourceFeature an install waiting for a second person,
 // SourceDual a privileged change waiting for a second administrator
-// (internal/dual).
+// (internal/dual), and SourceReview an approval towards publishing a
+// change to the site (internal/collab).
 const (
 	SourceGateway = "gateway"
 	SourceFeature = "feature"
 	SourceDual    = "dual"
+	SourceReview  = "review"
 )
 
 // heldShown is what approving a held call lets happen: exactly that call,
@@ -128,4 +131,27 @@ func DualShows(r dual.Request) (register.Digest, error) {
 		return "", err
 	}
 	return d.Digest(), nil
+}
+
+// reviewShown is what approving a change to the site agrees to: the commit,
+// which names every byte publishing it puts live, who proposed it, and the
+// message it was saved with. Nothing a reading of the history works out
+// again (whether a model wrote some of it, and for whom), which may change
+// as the history is read and would leave an approval given in good faith
+// over a hash nobody can show again.
+type reviewShown struct {
+	Commit  string `json:"commit"`
+	Author  string `json:"author"`
+	Message string `json:"message,omitempty"`
+}
+
+// ReviewDecision is the decision an approval towards publishing a change
+// is, as its approver is shown it. Its ID is the commit, so the approvals
+// of one set of bytes are approvals of one decision.
+func ReviewDecision(prop collab.Proposal) (approval.Decision, error) {
+	if prop.Content == "" {
+		return approval.Decision{}, fmt.Errorf("there is nothing proposed to approve")
+	}
+	return approval.NewDecision(SourceReview, prop.Content, "/", reviewShown{Commit: prop.Content, Author: prop.Author,
+		Message: prop.Message})
 }

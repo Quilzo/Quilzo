@@ -429,6 +429,9 @@ type ceremonyBody struct {
 	Challenge string `json:"challenge"`
 	// Outcome is a review's: upheld or challenged.
 	Outcome string `json:"outcome,omitempty"`
+	// Note is why an approver of a change to the site agrees, which an
+	// auditor reads beside the approval; not part of what is signed.
+	Note string `json:"note,omitempty"`
 }
 
 // startCeremony answers a page's script asking for a challenge over a hash.
