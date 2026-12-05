@@ -70,17 +70,20 @@
 </section>
 {{end}}{{end}}
 {{with .Approval}}{{if and .Configured (not .Proposed)}}{{end}}{{end}}
-{{if .Expired}}
+{{if or .Expired .ExpiredHidden}}
 <div class="card bad">
-  <p><strong>{{plural (len .Expired) "page is" "pages are"}} already past the date they stop
-    being public.</strong> Publishing would put up content nobody can see.</p>
-  <ul>{{range .Expired}}<li>{{.}}</li>{{end}}</ul>
+  <p><strong>{{with .Expired}}{{plural (len .) "page is" "pages are"}}{{else}}{{plural .ExpiredHidden "page you may not read is" "pages you may not read are"}}{{end}}
+    already past the date they stop being public.</strong> Publishing would put
+    up content nobody can see.</p>
+  {{with .Expired}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{if and .Expired .ExpiredHidden}}<p class="hint">And {{plural .ExpiredHidden "page" "pages"}} you may not read.</p>{{end}}
 </div>
 {{end}}
 {{if .BrokenLinks}}
 <div class="card bad">
-  <p><strong>{{len .BrokenLinks}} navigation entr(y/ies) point at pages that
-    are not being published.</strong> They work for you and 404 for readers.</p>
+  <p><strong>{{plural (len .BrokenLinks) "navigation entry points" "navigation entries point"}}
+    at pages that are not being published.</strong> They work for you and 404
+    for readers.</p>
   <ul>{{range .BrokenLinks}}<li>{{.}}</li>{{end}}</ul>
 </div>
 {{end}}
@@ -175,7 +178,7 @@ human-written.</p>
 {{with .Promote}}<form method="post" action="/publishing/promote">
   <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">{{if .Skip}}<input type="hidden" name="skip" value="1">{{end}}
 {{else}}<form method="post" action="/publish">{{end}}
-  {{if or (gt .Blocking 0) .Unmarked .UnmarkedHidden}}
+  {{if or (gt .Blocking 0) .Unmarked .UnmarkedHidden .Expired .ExpiredHidden .BrokenLinks}}
   <div class="field">
     <label for="reason">Reason for publishing anyway {{template "req"}}</label>
     <input id="reason" name="reason" type="text" required aria-describedby="reason-help">
