@@ -3974,18 +3974,82 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		// "no blocking failures" would have been reporting.
 		a11yUnavailable = a11yErr.Error()
 	}
+	// The provenance gate, asked here as Publish will ask it. Review showed
+	// accessibility and not this, so an editor learnt of the Article 50 gate
+	// only from the refusal after pressing Publish, and was given the reason
+	// box there and not here.
+	unmarked, provErr := s.unmarkedPages(draft)
+	provUnavailable := ""
+	if provErr != nil {
+		// Said, as the accessibility error is: no list here would read as
+		// every page carrying its mark.
+		provUnavailable = provErr.Error()
+	}
+	unmarkedShown, unmarkedHidden := s.readablePages(p, unmarked)
+	// Pages already past their date and menu entries pointing at nothing,
+	// asked here as Publish will ask them: the reason box clears them as
+	// it clears the two above, and an editor met them only by being
+	// refused. Unreadable is no pages, as at publish; the accessibility
+	// check above says when the draft cannot be read.
+	var stale map[string]string
+	var broken []string
+	if draft != "" {
+		stale, _ = site.ExpiredOnPublishByPage(s.Store, draft, time.Now())
+		broken = s.brokenLinks(site.PagesOf(s.Store, draft))
+	}
+	expiredShown, expiredHidden := s.readableFindings(p, stale)
 	s.render(w, r, "review.html", map[string]any{
 		"AccessibilityUnavailable": a11yUnavailable,
+		"ProvenanceUnavailable":    provUnavailable,
 		"Approval":                 s.approvalFor(p, draft),
 		"Message":                  r.URL.Query().Get("m"),
 		"Nav":                      "review",
 		"Title":                    "Review", "Principal": p, "Changes": changes,
 		"HiddenChanges": hidden,
 		"Reports":       reports, "Blocking": a11y.BlockingCount(reports),
-		"Saved":      r.URL.Query().Get("saved"),
-		"CanPublish": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
-		"Nothing":    draft == "" || draft == live,
+		"Unmarked": unmarkedShown, "UnmarkedHidden": unmarkedHidden,
+		"Expired": expiredShown, "ExpiredHidden": expiredHidden,
+		"BrokenLinks": broken,
+		"Saved":       r.URL.Query().Get("saved"),
+		"CanPublish":  s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"Nothing":     draft == "" || draft == live,
 	})
+}
+
+// readablePages is pages as Review may tell p of them: the ones p may
+// read, named, and how many more there are. The pages with no provenance
+// are the whole draft and not only what changed, so the list named pages
+// a session confined away from them may not read, as the list of changes
+// once did.
+func (s *Server) readablePages(p principal, pages []string) ([]string, int) {
+	var shown []string
+	hidden := 0
+	for _, page := range pages {
+		if !s.allows(p, auth.ActView, pageResource(page)) {
+			hidden++
+			continue
+		}
+		shown = append(shown, page)
+	}
+	return shown, hidden
+}
+
+// readableFindings is findings keyed by the page each is about, as Review
+// may tell p of them: those about pages p may read, in page order, and how
+// many more there are. A finding names its page, so one about a page p
+// may not read is counted and not shown.
+func (s *Server) readableFindings(p principal, byPage map[string]string) ([]string, int) {
+	pages := make([]string, 0, len(byPage))
+	for page := range byPage {
+		pages = append(pages, page)
+	}
+	sort.Strings(pages)
+	shown, hidden := s.readablePages(p, pages)
+	out := make([]string, 0, len(shown))
+	for _, page := range shown {
+		out = append(out, byPage[page])
+	}
+	return out, hidden
 }
 
 // changesTo is what publishing commit would change on the live site, as
@@ -4286,9 +4350,32 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// Every refusal drawn on Review shows what would go live, as Review did
 	// before the button was pressed: here once rather than at each of the
 	// refusals below, which had all left it out.
+	//
+	// And the pages with no provenance, with the reason box they need, once
+	// the gate has found them. A refusal past that gate — an approval
+	// missing, a broken link — was drawn without them, so its Publish
+	// button, pressed again, was refused for the provenance nobody had been
+	// shown. A promotion into production is refused on this screen too.
+	//
+	// The same for pages already past their date and menu entries pointing
+	// at nothing, which the same box clears.
+	var unmarked, broken []string
+	var stale map[string]string
 	defer func() {
-		if refusal != nil && refusal.page == "review.html" && refusal.data["Changes"] == nil {
+		if refusal == nil || refusal.page != "review.html" {
+			return
+		}
+		if refusal.data["Changes"] == nil {
 			refusal.data["Changes"], refusal.data["HiddenChanges"] = s.changesTo(p, draft)
+		}
+		if len(unmarked) > 0 {
+			refusal.data["Unmarked"], refusal.data["UnmarkedHidden"] = s.readablePages(p, unmarked)
+		}
+		if len(stale) > 0 {
+			refusal.data["Expired"], refusal.data["ExpiredHidden"] = s.readableFindings(p, stale)
+		}
+		if len(broken) > 0 {
+			refusal.data["BrokenLinks"] = broken
 		}
 	}()
 	// Each page the publish would change, asked about its own path: a deny
@@ -4361,7 +4448,8 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// with a hole in whichever one people actually use — and the interface is
 	// the one an editor uses, which is exactly the person likely to be
 	// publishing what an assistant wrote.
-	unmarked, provErr := s.unmarkedPages(draft)
+	var provErr error
+	unmarked, provErr = s.unmarkedPages(draft)
 	if provErr != nil {
 		// Refused, not waived, and for the same reason the accessibility error
 		// above is: the reason box is for a judgement call about something
@@ -4389,7 +4477,7 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 		return waived, &publishRefusal{page: "review.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Nav":   "review",
 			"Title": "Review", "Principal": p, "Reports": reports,
-			"Blocking": blocking, "Unmarked": unmarked, "CanPublish": true,
+			"Blocking": blocking, "CanPublish": true,
 			"Error": fmt.Sprintf(
 				"%d page%s without provenance. EU AI Act Article 50 requires "+
 					"AI-generated content to carry a machine-readable mark, and "+
@@ -4397,6 +4485,17 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 				len(unmarked), plural(len(unmarked))),
 		}}
 	}
+
+	// The rest of what the reason box clears, found before any refusal
+	// below so that each one drawn on Review shows it with the box (the
+	// defer above). Each is still refused in its own place.
+	//
+	// Only a page this publish puts up or changes counts as expired: a live
+	// page that reached its date as scheduled asked for a reason on every
+	// publish after it. Unreadable is no pages, as PagesOf answers, for the
+	// content gates above have already refused a draft they cannot read.
+	stale, _ = site.ExpiredOnPublishByPage(s.Store, draft, time.Now())
+	broken = s.brokenLinks(site.PagesOf(s.Store, draft))
 
 	// Dual authorisation, and this one has no override.
 	//
@@ -4420,12 +4519,6 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// a month. Publishing it writes content that is invisible from the instant
 	// it goes live, which looks exactly like a broken publish and is very hard
 	// to diagnose from outside.
-	//
-	// Only a page this publish puts up or changes: a live page that reached
-	// its date as scheduled asked for a reason on every publish after it.
-	// Unreadable is no pages, as PagesOf answers, for the content gates
-	// above have already refused a draft they cannot read.
-	stale, _ := site.ExpiredOnPublish(s.Store, draft, time.Now())
 	if len(stale) > 0 {
 		waived = append(waived, "expired-pages")
 	}
@@ -4433,7 +4526,6 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 		return waived, &publishRefusal{page: "review.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Nav": "review", "Title": "Review", "Principal": p,
 			"Reports": reports, "Blocking": blocking, "CanPublish": true,
-			"Expired": stale,
 			"Error": fmt.Sprintf(
 				"%d page%s already past the date it stops being public. "+
 					"Publishing would put up content nobody can see.",
@@ -4502,7 +4594,6 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// the dangling-link bug that actually ships. Drupal has an open issue and
 	// five contributed modules for this; here it is the same kind of refusal
 	// as an inaccessible page, with the same override.
-	broken := s.brokenLinks(site.PagesOf(s.Store, draft))
 	if len(broken) > 0 {
 		waived = append(waived, "broken-links")
 	}
@@ -4510,11 +4601,8 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 		return waived, &publishRefusal{page: "review.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Nav": "review", "Title": "Review", "Principal": p,
 			"Reports": reports, "Blocking": blocking, "CanPublish": true,
-			"BrokenLinks": broken,
-			"Error": fmt.Sprintf(
-				"%d navigation entr%s point at pages that are not being "+
-					"published. They work for you and 404 for every reader.",
-				len(broken), map[bool]string{true: "y", false: "ies"}[len(broken) == 1]),
+			"Error": countOf(len(broken), "navigation entry points", "navigation entries point") +
+				" at pages that are not being published. They work for you and 404 for every reader.",
 		}}
 	}
 

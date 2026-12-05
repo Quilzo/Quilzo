@@ -230,19 +230,34 @@ func Windows(pages map[string]any, now time.Time) []Hidden {
 // went live, which looks like a broken publish and is very hard to diagnose
 // from outside. Refused with the same recorded override the other gates use.
 func AlreadyExpired(pages map[string]any, now time.Time) []string {
-	var out []string
+	return expiryFindings(alreadyExpiredByPage(pages, now))
+}
+
+// alreadyExpiredByPage is AlreadyExpired keyed by the page each finding
+// is about.
+func alreadyExpiredByPage(pages map[string]any, now time.Time) map[string]string {
+	out := map[string]string{}
 	for name, body := range pages {
 		w, err := WindowOf(body)
 		if err != nil {
-			out = append(out, fmt.Sprintf("%s has an unreadable date: %v",
-				name, err))
+			out[name] = fmt.Sprintf("%s has an unreadable date: %v", name, err)
 			continue
 		}
 		if !w.Expires.IsZero() && !now.Before(w.Expires) {
-			out = append(out, fmt.Sprintf(
+			out[name] = fmt.Sprintf(
 				"%s expired at %s, so publishing it would put up a page "+
-					"nobody can see", name, w.Expires.Format(time.RFC3339)))
+					"nobody can see", name, w.Expires.Format(time.RFC3339))
 		}
+	}
+	return out
+}
+
+// expiryFindings is the findings keyed by page, sorted as AlreadyExpired has
+// always listed them.
+func expiryFindings(byPage map[string]string) []string {
+	var out []string
+	for _, f := range byPage {
+		out = append(out, f)
 	}
 	sort.Strings(out)
 	return out
@@ -260,6 +275,14 @@ func AlreadyExpired(pages map[string]any, now time.Time) []string {
 // publish would put up already past its date. Compared by object id, as
 // Diff compares, so an unchanged page is provably unchanged unread.
 func ExpiredOnPublish(s *store.Store, commit string, now time.Time) ([]string, error) {
+	byPage, err := ExpiredOnPublishByPage(s, commit, now)
+	return expiryFindings(byPage), err
+}
+
+// ExpiredOnPublishByPage is ExpiredOnPublish keyed by the page each
+// finding is about, for a screen that names only the pages its reader
+// may read: the findings name the page they are about.
+func ExpiredOnPublishByPage(s *store.Store, commit string, now time.Time) (map[string]string, error) {
 	pages, err := PagesAt(s, commit)
 	if err != nil {
 		return nil, err
@@ -280,5 +303,5 @@ func ExpiredOnPublish(s *store.Store, commit string, now time.Time) ([]string, e
 			changed[name] = body
 		}
 	}
-	return AlreadyExpired(changed, now), nil
+	return alreadyExpiredByPage(changed, now), nil
 }
