@@ -3974,18 +3974,50 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		// "no blocking failures" would have been reporting.
 		a11yUnavailable = a11yErr.Error()
 	}
+	// The provenance gate, asked here as Publish will ask it. Review showed
+	// accessibility and not this, so an editor learnt of the Article 50 gate
+	// only from the refusal after pressing Publish, and was given the reason
+	// box there and not here.
+	unmarked, provErr := s.unmarkedPages(draft)
+	provUnavailable := ""
+	if provErr != nil {
+		// Said, as the accessibility error is: no list here would read as
+		// every page carrying its mark.
+		provUnavailable = provErr.Error()
+	}
+	unmarkedShown, unmarkedHidden := s.readablePages(p, unmarked)
 	s.render(w, r, "review.html", map[string]any{
 		"AccessibilityUnavailable": a11yUnavailable,
+		"ProvenanceUnavailable":    provUnavailable,
 		"Approval":                 s.approvalFor(p, draft),
 		"Message":                  r.URL.Query().Get("m"),
 		"Nav":                      "review",
 		"Title":                    "Review", "Principal": p, "Changes": changes,
 		"HiddenChanges": hidden,
 		"Reports":       reports, "Blocking": a11y.BlockingCount(reports),
+		"Unmarked": unmarkedShown, "UnmarkedHidden": unmarkedHidden,
 		"Saved":      r.URL.Query().Get("saved"),
 		"CanPublish": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
 	})
+}
+
+// readablePages is pages as Review may tell p of them: the ones p may
+// read, named, and how many more there are. The pages with no provenance
+// are the whole draft and not only what changed, so the list named pages
+// a session confined away from them may not read, as the list of changes
+// once did.
+func (s *Server) readablePages(p principal, pages []string) ([]string, int) {
+	var shown []string
+	hidden := 0
+	for _, page := range pages {
+		if !s.allows(p, auth.ActView, pageResource(page)) {
+			hidden++
+			continue
+		}
+		shown = append(shown, page)
+	}
+	return shown, hidden
 }
 
 // changesTo is what publishing commit would change on the live site, as
@@ -4286,9 +4318,22 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// Every refusal drawn on Review shows what would go live, as Review did
 	// before the button was pressed: here once rather than at each of the
 	// refusals below, which had all left it out.
+	//
+	// And the pages with no provenance, with the reason box they need, once
+	// the gate has found them. A refusal past that gate — an approval
+	// missing, a broken link — was drawn without them, so its Publish
+	// button, pressed again, was refused for the provenance nobody had been
+	// shown. A promotion into production is refused on this screen too.
+	var unmarked []string
 	defer func() {
-		if refusal != nil && refusal.page == "review.html" && refusal.data["Changes"] == nil {
+		if refusal == nil || refusal.page != "review.html" {
+			return
+		}
+		if refusal.data["Changes"] == nil {
 			refusal.data["Changes"], refusal.data["HiddenChanges"] = s.changesTo(p, draft)
+		}
+		if len(unmarked) > 0 {
+			refusal.data["Unmarked"], refusal.data["UnmarkedHidden"] = s.readablePages(p, unmarked)
 		}
 	}()
 	// Each page the publish would change, asked about its own path: a deny
@@ -4361,7 +4406,8 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// with a hole in whichever one people actually use — and the interface is
 	// the one an editor uses, which is exactly the person likely to be
 	// publishing what an assistant wrote.
-	unmarked, provErr := s.unmarkedPages(draft)
+	var provErr error
+	unmarked, provErr = s.unmarkedPages(draft)
 	if provErr != nil {
 		// Refused, not waived, and for the same reason the accessibility error
 		// above is: the reason box is for a judgement call about something
@@ -4389,7 +4435,7 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 		return waived, &publishRefusal{page: "review.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Nav":   "review",
 			"Title": "Review", "Principal": p, "Reports": reports,
-			"Blocking": blocking, "Unmarked": unmarked, "CanPublish": true,
+			"Blocking": blocking, "CanPublish": true,
 			"Error": fmt.Sprintf(
 				"%d page%s without provenance. EU AI Act Article 50 requires "+
 					"AI-generated content to carry a machine-readable mark, and "+
