@@ -36,12 +36,16 @@ var rules = []Rule{
 			var out []Finding
 			for _, c := range s.AI.Chatbots {
 				if c.Public && !c.Disclosed {
+					fix := c.DiscloseBy
+					if fix == "" {
+						fix = "add {{ ask.disclosure }} to the layout of the " +
+							"published \"ask\" page"
+					}
 					out = append(out, Finding{Resource: c.Name,
-						Detail: c.Name + " is public and its conversation page does " +
+						Detail: c.Name + " is public and a page it answers on does " +
 							"not tell the visitor they are talking to an " +
 							"automated assistant",
-						Fix: "add {{ ask.disclosure }} to the layout of the " +
-							"published \"ask\" page"})
+						Fix: fix})
 				}
 			}
 			return out

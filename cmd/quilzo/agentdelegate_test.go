@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -448,5 +449,51 @@ func TestTheWalkNamesAPageItWasAllowedToList(t *testing.T) {
 	kept := map[string]any{"page": "sale-notes"}
 	if a := walkInput(agent.Action{Op: "read_page", Input: kept}, listed); a.Input["page"] != "sale-notes" {
 		t.Errorf("given input replaced: %v", a.Input)
+	}
+}
+
+// A delegate decided by a model is told what it was declared with: its
+// instructions, and the agents it may hand work on to. It was told neither,
+// so it never followed the instructions it was declared with, and could not
+// hand work on though its dispatcher would have run the hand-off.
+func TestADelegatesModelIsToldWhatTheDelegateWasDeclaredWith(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := demoStore(t)
+	declaredAutonomy(t, root)
+	var mu sync.Mutex
+	var told []string
+	write := writesPages()
+	models := &pricedModels{choose: func(prompt string) string {
+		if strings.Contains(prompt, `Goal:\nwrite the pages`) {
+			mu.Lock()
+			told = append(told, prompt)
+			mu.Unlock()
+		}
+		return write(prompt)
+	}}
+	pricedGateway(t, root, models, false)
+	proof := handedWriter()
+	proof.Name, proof.Purpose = "proof", "Read the pages back for mistakes"
+	writer := handedWriter()
+	writer.Kind, writer.Delegates = agent.KindSupervisor, []string{"proof"}
+	writer.Instructions = "Title every page in sentence case. WRITER-RULE-7"
+	for _, m := range []agent.Manifest{proof, writer, boss("writer")} {
+		if err := declareAgent(root, m, true, true, asAdmin("dana")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runAgentOnce(root, "boss", "make the pages through the writer", true, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) == 0 {
+		t.Fatal("the writer's model was never asked anything")
+	}
+	if !strings.Contains(told[0], "WRITER-RULE-7") {
+		t.Error("the writer's model was not told the instructions the writer was declared with")
+	}
+	if !strings.Contains(told[0], "delegate:proof") {
+		t.Error("the writer's model was not told it may hand work to proof")
 	}
 }

@@ -5,6 +5,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/event"
@@ -173,5 +174,94 @@ func TestPromotingWhatProductionHoldsMovesNothing(t *testing.T) {
 	}
 	if s.GetRef(site.RefLive) != live {
 		t.Fatal("promoting what production already holds moved it")
+	}
+}
+
+// Once an environment comes before production, production takes only what
+// it holds: `quilzo publish` of anything else is refused and says how it
+// gets there, and going past it is asked for by name.
+//
+// Publish went from the draft to production whatever came before it, so
+// "what production serves is what staging served" held only for the people
+// who never typed publish.
+func TestPublishingPastStagingIsRefused(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root, dana, _ := twoAdmins(t)
+	t.Setenv("QUILZO_TOKEN", dana)
+	page := t.TempDir() + "/p.json"
+	edit := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(page, []byte(`{"title":"T","body":"`+body+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"add", "index=" + page, "-m", body},
+			{"provenance", "set", "index", "--source", "humanEdits", "--author", "dana"},
+		} {
+			if err := runCmd(t, root, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	publish := func() error {
+		return runPublish(t, root, "--no-a11y-check", "--reason", "no templates here")
+	}
+	edit("first")
+	if err := cmdEnv(root, []string{"add", "staging", "--before", "production"}); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := open(root)
+	err := publish()
+	if err == nil || !strings.Contains(err.Error(), "quilzo env promote draft staging") {
+		t.Fatalf("publishing past staging: %v", err)
+	}
+	if live := s.GetRef(site.RefLive); live != "" {
+		t.Fatal("the draft went live past staging")
+	}
+	// What staging holds is published.
+	if err := cmdEnv(root, []string{"promote", "draft", "staging"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(); err != nil {
+		t.Fatalf("what staging holds was refused: %v", err)
+	}
+	if live := s.GetRef(site.RefLive); live == "" || live != s.GetRef("env-staging") {
+		t.Fatalf("live is %q, staging %q", live, s.GetRef("env-staging"))
+	}
+	// A later draft is refused again, and goes past staging when that is
+	// asked for by name.
+	edit("second")
+	if err := publish(); err == nil {
+		t.Fatal("a draft staging does not hold was published")
+	}
+	if err := cmdEnv(root, []string{"promote", "draft", "production", "--skip", "--no-a11y-check", "--reason", "no templates here"}); err != nil {
+		t.Fatalf("skipping staging on purpose: %v", err)
+	}
+	if s.GetRef(site.RefLive) != s.GetRef(site.RefDraft) {
+		t.Fatal("skipping staging on purpose did not put the draft live")
+	}
+}
+
+// Adding an environment says how pages get there. It said quilzo publish
+// --to NAME, and publish has no --to.
+func TestAddingAnEnvironmentSaysHowPagesGetThere(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := newStoreWithDraft(t)
+	said, err := humanOutput(t, func() error {
+		return cmdEnv(root, []string{"add", "staging", "--before", "production"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(said, "--to") || !strings.Contains(said, "quilzo env promote draft staging") {
+		t.Fatalf("adding staging said %q", said)
+	}
+	if said, err = humanOutput(t, func() error {
+		return cmdEnv(root, []string{"add", "qa", "--before", "production"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(said, "quilzo env promote staging qa") {
+		t.Fatalf("adding qa after staging said %q", said)
 	}
 }

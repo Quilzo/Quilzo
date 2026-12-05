@@ -97,7 +97,7 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 			"nobody who started it, so there is nobody for it to act for", name)
 	}
 	m := child.Manifest()
-	decide, err := d.decider(child, m)
+	decide, err := d.decider(ctx, child, m)
 	if err != nil {
 		return "", err
 	}
@@ -215,14 +215,31 @@ func (d delegation) next(parent string) agentexec.Delegates {
 // the goal the person set, with what it was handed shown as an agent's
 // words: told that the supervisor's instruction was the person's goal, the
 // reviewer let through whatever the instruction asked for.
-func (d delegation) decider(child *agent.Session, m agent.Manifest) (agent.Decide, error) {
+//
+// Told what its parent's model is told of the parent: the delegate's own
+// instructions, the lessons adopted for it on this model, and the tools and
+// delegates it may choose, as its narrowed manifest holds them. It was told
+// none of them, so a delegate decided by a model never followed the
+// instructions it was declared with, never read a lesson, and could not
+// choose a tool or hand work on, though its dispatcher would have run either.
+func (d delegation) decider(ctx context.Context, child *agent.Session, m agent.Manifest) (agent.Decide, error) {
 	if d.model == nil {
 		return walkOf(m), nil
 	}
+	set, err := loadAgents(d.root)
+	if err != nil {
+		return nil, err
+	}
+	tools, delegates := modelChoices(ctx, d.root, m, set)
+	playbook, _ := lessonsPlaybook(d.root, m.Name, servedBy(d.model).Model, d.model.Name())
 	return reviewedBy(d.root, m.Name, child, agentmodel.Decider{
-		Model:   d.model,
-		Session: child,
-		Dialect: m.Dialect,
+		Model:        d.model,
+		Session:      child,
+		Instructions: m.Instructions,
+		Playbook:     playbook,
+		Tools:        tools,
+		Delegates:    delegates,
+		Dialect:      m.Dialect,
 		// What the provider reported and what the gateway priced it at,
 		// both, as the parent's are. Only the tokens were, so a delegate's
 		// money budget never tripped, Fold had no cost to bring back, and

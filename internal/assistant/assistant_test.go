@@ -1367,6 +1367,27 @@ func TestAFollowUpRemembersTheQuestionBefore(t *testing.T) {
 	if !strings.Contains(own.Text, "2019") {
 		t.Fatalf("a standalone question was dragged to the last topic: %q", own.Text)
 	}
+	// One about something no page mentions is not answered from the last
+	// topic: it found the delivery page on the delivery words alone, and
+	// a visitor asking about bicycles was told what delivery costs.
+	for _, q := range []string{"do you sell bicycles?", "and bicycles?"} {
+		other, err := RespondTo(ctx, helper, idx, nil, q, "how much does delivery cost")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !other.Refused || len(other.Sources) > 0 {
+			t.Errorf("%q after a question about delivery was answered from %d passages: %q",
+				q, len(other.Sources), other.Text)
+		}
+	}
+	// One that only points back is still asked with the question before.
+	back, err := RespondTo(ctx, helper, idx, nil, "and how much is it?", "how much does delivery cost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Refused {
+		t.Errorf("a follow-up naming nothing new lost the conversation: %q", back.Note)
+	}
 }
 
 func TestADocumentIsKnowledge(t *testing.T) {

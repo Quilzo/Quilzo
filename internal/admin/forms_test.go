@@ -6,8 +6,11 @@ package admin
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/form"
 )
 
 // Declaring a form keeps what was ticked.
@@ -59,5 +62,35 @@ func TestTheFormBuilderKeepsWhenAFieldIsAsked(t *testing.T) {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if f := formFieldFromRequest(r); f.When != nil {
 		t.Fatalf("a blank condition kept: %+v", f.When)
+	}
+}
+
+// What a form says once it is sent, and the page it sends the person to,
+// are set where the form is: when it is declared, and on a form declared
+// before. The list says which.
+func TestAFormIsToldWhatToDoOnceSent(t *testing.T) {
+	srv, token := fullyWired(t)
+	set := &form.Set{}
+	srv.Forms = wiredForms(t, set)
+	w := postForm(t, srv, "/forms/save", token, url.Values{"form": {"contact"}, "notice": {"we reply"},
+		"thanks": {"Merci, nous répondons sous deux jours."}, "field": {"name"}, "field_label": {"Name"},
+		"field_kind": {"line"}}.Encode())
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("declaring the form answered %d: %s", w.Code, w.Body.String())
+	}
+	f, ok := set.Get("contact")
+	if !ok || f.Thanks != "Merci, nous répondons sous deux jours." || f.Next != "" {
+		t.Fatalf("declared as %+v", f)
+	}
+	postForm(t, srv, "/forms/save", token, url.Values{"form": {"contact"}, "next": {"/merci"}}.Encode())
+	if f, _ = set.Get("contact"); f.Next != "merci" {
+		t.Fatalf("the page to send people to is %q", f.Next)
+	}
+	if body := get(t, srv, "/forms", token).Body.String(); !strings.Contains(body, `once sent, goes to <a href="/page/merci">merci</a>`) {
+		t.Errorf("the list does not say where the form sends people:\n%s", body)
+	}
+	w = postForm(t, srv, "/forms/save", token, url.Values{"form": {"contact"}, "next": {"https://evil.example/"}}.Encode())
+	if f, _ = set.Get("contact"); f.Next != "merci" {
+		t.Fatalf("a page that cannot be one was taken: %q (%d)", f.Next, w.Code)
 	}
 }

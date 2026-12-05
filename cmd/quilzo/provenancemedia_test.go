@@ -162,3 +162,40 @@ func TestTheSameImageTwiceIsTheSameBytes(t *testing.T) {
 		t.Error("two reads of one image produced different bytes")
 	}
 }
+
+// A picture whose record names itself, or two that name each other, as
+// what they were made from is served, with a manifest of its own.
+//
+// A store written before an edit that changed nothing was refused holds
+// one: a 16:9 crop of a 16:9 picture. Serving it signed its parent to
+// describe it, which was itself, until the server ran out of memory.
+func TestAPictureMadeFromItselfIsStillServed(t *testing.T) {
+	chain, priv, pub := testSigner(t)
+	a, b := testPNG("loop a"), testPNG("loop b")
+	fa, fb := fileFor(a, "png", media.Image), fileFor(b, "png", media.Image)
+	for name, files := range map[string]map[string]media.File{
+		"itself": {fa.ID: func() media.File { f := fa; f.EditOf = fa.ID; return f }()},
+		"each other": {
+			fa.ID: func() media.File { f := fa; f.EditOf = fb.ID; return f }(),
+			fb.ID: func() media.File { f := fb; f.RenditionOf = fa.ID; return f }(),
+		},
+	} {
+		bodies := map[string][]byte{fa.ID: a, fb.ID: b}
+		s := newSignedMedia(func(id string) (media.File, []byte, error) {
+			return files[id], bodies[id], nil
+		}, chain, priv, "Quilzo")
+		done := make(chan []byte, 1)
+		go func() {
+			_, out, _ := s.get(fa.ID)
+			done <- out
+		}()
+		select {
+		case out := <-done:
+			if _, err := c2pa.Verify(out, pub); err != nil {
+				t.Errorf("made from %s: the picture served does not verify: %v", name, err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("made from %s: serving the picture did not finish", name)
+		}
+	}
+}

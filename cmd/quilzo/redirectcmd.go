@@ -98,6 +98,13 @@ func removeSiteRedirect(root, from string) error {
 // at most once a second, and rebuilt only when what they hold changed. A
 // file that no longer holds together keeps the map that did, rather than
 // dropping every redirect.
+//
+// start is what the files held when it was read, which may be long before
+// now: a site rebuilt after a design change is handed the map read when the
+// process started. So the files are read on the first lookup whatever they
+// hold. They were taken as already read, as they were when this was made,
+// so a redirect added while the site ran was in the files and in no map,
+// and went from the site at its next rebuild.
 func reloadingRedirects(root, file string, start *seo.Map) func() *seo.Map {
 	var (
 		mu      sync.Mutex
@@ -120,7 +127,6 @@ func reloadingRedirects(root, file string, start *seo.Map) func() *seo.Map {
 		copy(out[:], h.Sum(nil))
 		return out
 	}
-	sum = digest()
 	return func() *seo.Map {
 		mu.Lock()
 		defer mu.Unlock()

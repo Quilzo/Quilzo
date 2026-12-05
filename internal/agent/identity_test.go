@@ -18,13 +18,20 @@ func TestAnIdentityHasASponsorAndAnEnd(t *testing.T) {
 	for name, bad := range map[string]func() (Identity, error){
 		"no sponsor":    func() (Identity, error) { return NewIdentity(" ", "dana", 0, now) },
 		"agent sponsor": func() (Identity, error) { return NewIdentity("agent/other", "dana", 0, now) },
-		"two words":     func() (Identity, error) { return NewIdentity("dana smith", "dana", 0, now) },
+		"a line break":  func() (Identity, error) { return NewIdentity("dana\nsmith", "dana", 0, now) },
+		"a control":     func() (Identity, error) { return NewIdentity("dana\x1b[2Jsmith", "dana", 0, now) },
 		"too long":      func() (Identity, error) { return NewIdentity("dana", "dana", MaxLifetime+time.Hour, now) },
 		"already over":  func() (Identity, error) { return NewIdentity("dana", "dana", -time.Hour, now) },
 	} {
 		if _, err := bad(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	// A name with a space in it, as quilzo init --admin "Dana Reyes" makes
+	// the first administrator: refused, the first administrator could
+	// sponsor no agent, so none could be declared.
+	if _, err := NewIdentity("Dana Reyes", "Dana Reyes", 0, now); err != nil {
+		t.Fatalf("a person whose name has a space in it: %v", err)
 	}
 	if err := id.MayRun(true, now); err != nil {
 		t.Fatal(err)

@@ -15,6 +15,10 @@ import (
 // CI. Anything that would fire on a page *about* the thing it looks for is
 // limited by Kind, which is most of the difference between a scanner people
 // keep and one they turn off in the first week.
+// reDataScript is a script element that holds data the browser does not
+// run: structured data, or JSON a page reads.
+var reDataScript = regexp.MustCompile(`(?i)\btype\s*=\s*["']?\s*application/(ld\+json|json)\b`)
+
 var rules = []Rule{
 	// -- cross-site scripting -------------------------------------------------
 	{
@@ -43,6 +47,28 @@ var rules = []Rule{
 		// script file served from this origin", which nobody could follow.
 		Fix: "remove it: the site serves no script of yours, so it can never run; " +
 			"a link, a form or a details element does most of what a handler is for, with no script",
+	},
+	{
+		// A layout's own script, which the event-handler rule's reasoning
+		// covers as much as a handler: under the site's policy it does not
+		// run, so it is dead markup or the policy is all that stops it. The
+		// content rule above saw it in a field and nowhere else, so a layout
+		// carrying a script tag scanned clean. Structured data is data,
+		// which the browser never runs, and is not a finding.
+		ID: "xss.script-in-template", Severity: High,
+		Kinds:   []Kind{Template},
+		Pattern: regexp.MustCompile(`(?i)<\s*script\b[^>]*>?`),
+		Confirm: func(m string) bool {
+			return !reDataScript.MatchString(m)
+		},
+		OWASP: "A05:2025 Injection",
+		Detail: "a layout carries a script tag. The site serves no script of " +
+			"yours (its Content-Security-Policy is script-src 'none'), so it " +
+			"never runs: either it is dead markup, or the policy is the only " +
+			"thing stopping it",
+		Fix: "remove it: a link, a form or a details element does most of what a " +
+			"script is for with none; structured data goes in a script of type " +
+			"application/ld+json, which is not a finding",
 	},
 	{
 		ID: "xss.script-in-content", Severity: Critical,

@@ -22,7 +22,8 @@
   {{range .Forms}}
   <tr>
     <th scope="row"><a href="/forms?f={{.Name}}">{{.Name}}</a>
-      {{if .Label}}<div class="hint">{{.Label}}</div>{{end}}</th>
+      {{if .Label}}<div class="hint">{{.Label}}</div>{{end}}
+      {{if .Next}}<div class="hint">once sent, goes to <a href="/page/{{.Next}}">{{.Next}}</a></div>{{else if .Thanks}}<div class="hint">once sent, says “{{.Thanks}}”</div>{{end}}</th>
     <td>{{.Count}}{{if .Oldest}}<div class="hint">oldest {{ago .Oldest}}</div>{{end}}</td>
     <td class="hint">{{.Retention}} days</td>
     <td>{{if .Closed}}<span class="tag tag-warn">closed</span>
@@ -169,6 +170,12 @@ the page, with its spam checks.</p>
     <p><label for="f-basis">Lawful basis</label>
       <select id="f-basis" name="basis"><option value="">—</option>{{range $k, $v := .Bases}}<option value="{{$k}}">{{$k}}: {{$v}}</option>{{end}}</select>
       <span class="hint">Consent needs a required box to tick.</span></p>
+    <p><label for="f-thanks">Once it is sent, say</label>
+      <input id="f-thanks" name="thanks" maxlength="500" placeholder="Thank you. We reply within two working days.">
+      <span class="hint">In the site's language. Empty says the message was received.</span></p>
+    <p><label for="f-next">Or send them to the page</label>
+      <input id="f-next" name="next" spellcheck="false" placeholder="thanks">
+      <span class="hint">A published page, in the site's design and language.</span></p>
     <p><label for="f-ret">Kept for, in days</label>
       <input id="f-ret" name="retention" inputmode="numeric" placeholder="90">
       <span class="hint">At most {{.MaxRetention}}.</span></p>
