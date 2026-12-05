@@ -158,6 +158,12 @@
   this screen is not saying the pages carry their marks: {{.ProvenanceUnavailable}}</p>
 {{end}}
 
+{{if .NavigationUnavailable}}
+<p class="notice bad" role="alert">The navigation check could not run, so
+  this screen is not saying every menu entry leads to a page being published:
+  {{.NavigationUnavailable}}</p>
+{{end}}
+
 {{if or .Unmarked .UnmarkedHidden}}
 <h2>Provenance</h2>
 <p class="notice bad" role="alert">
