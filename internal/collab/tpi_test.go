@@ -30,7 +30,7 @@ func proposal(author string, approvers ...string) collab.Proposal {
 	}
 	for _, a := range approvers {
 		p.Approvals = append(p.Approvals,
-			collab.Approval{By: a, Content: "abc123"})
+			collab.Approval{Holds: true, By: a, Content: "abc123"})
 	}
 	return p
 }

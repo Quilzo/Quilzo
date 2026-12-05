@@ -3056,7 +3056,7 @@ quilzo agent decline RUN STEP                  # takes no hash
 - `quilzo approvals` gives each step's command with its hash, and `--json`
   gives the hash as `surface`.
 
-### Held calls, installs and privileged changes are approved over their hash too
+### Held calls, installs, privileged changes and reviews are approved over their hash too
 
 A call through the MCP gateway that a person approves call by call, an
 install waiting for a second person, and a privileged change waiting for a
@@ -3074,6 +3074,8 @@ quilzo feature decline ID
 quilzo pending approve ID                      # shows the change and its hash
 quilzo pending approve ID --surface HASH
 quilzo pending decline ID
+quilzo review approve                          # shows the draft and its hash
+quilzo review approve --surface HASH --note "read it"
 ```
 
 - A held call's hash covers the integration, the tool, the person and the
@@ -3103,6 +3105,13 @@ quilzo pending decline ID
   request, so one edited after it was approved is not given. A store with
   one administrator still makes their change as they make it, and the record
   says alone.
+- An approval towards publishing covers the draft as it is proposed: its
+  commit, who wrote it and its message. Review shows the hash beside
+  "Approve with my passkey". Publishing, Review and `quilzo review status`
+  count only an approval the store recorded for exactly that draft, so one
+  written into the proposals file, copied under another name, or given
+  before the draft read otherwise counts for nothing. An approval given
+  before bound approvals is one of those: give it again.
 
 ---
 

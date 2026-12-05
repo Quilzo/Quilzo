@@ -87,6 +87,8 @@
         var body = { id: c.id, challenge: challenge, clientDataJSON: toText(c.response.clientDataJSON),
           authenticatorData: toText(c.response.authenticatorData), signature: toText(c.response.signature) };
         if (outcome) { body.outcome = outcome.value; }
+        var note = form.querySelector("[name=note]");
+        if (note) { body.note = note.value; }
         return post(at("data-approve"), body);
       }).then(function (done) {
         say(done.said || "Done.");

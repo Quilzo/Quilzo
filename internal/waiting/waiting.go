@@ -507,7 +507,7 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 		return Item{}, false
 	}
 	for _, a := range prop.Approvals {
-		if a.Content == prop.Content && auth.SamePerson(a.By, name) {
+		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, name) {
 			return Item{}, false
 		}
 	}
@@ -524,10 +524,15 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 	if prop.CreatedAt > 0 {
 		since = time.Unix(prop.CreatedAt, 0).UTC()
 	}
-	return Item{Source: "review", Agent: firstNonEmpty(prop.Author, "content"),
+	it := Item{Source: SourceReview, Agent: firstNonEmpty(prop.Author, "content"),
 		What:    "Approve the change to the site",
 		Why:     fmt.Sprintf("%d of %d approvals; %s", d.Have, need, clip(prop.Message, 160)),
-		Commits: "publishes", Since: since, Href: "/review", Decide: "quilzo review approve"}, true
+		Commits: "publishes", Since: since, Href: "/review", Decide: "quilzo review approve"}
+	if rd, err := ReviewDecision(prop); err == nil {
+		it.Surface = string(rd.Digest())
+		it.Decide += " --surface " + it.Surface
+	}
+	return it, true
 }
 
 func firstNonEmpty(s ...string) string {

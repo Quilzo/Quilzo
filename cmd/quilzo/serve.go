@@ -1622,5 +1622,13 @@ func approvalsHooks(root string, s *store.Store) *admin.Approvals {
 			// A person signed in to the admin, as sessionCaller makes one.
 			return secondPersonForDraft(root, s, prop, &Caller{Name: by, Kind: audit.KindHuman, Verified: true})
 		},
+		// Recorded as every approval is, by the command line's approvals.
+		Decide: func(d approval.Decision, person approval.Person, proof approval.Proof, by admin.Actor) (*approval.Decided, error) {
+			m, err := approvalsAt(root, sessionCaller(by))
+			if err != nil {
+				return nil, err
+			}
+			return m.Decide(person, d, proof)
+		},
 	}
 }

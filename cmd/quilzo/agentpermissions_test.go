@@ -417,7 +417,7 @@ func TestAReadersApprovalDoesNotCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", secret)
-	if err := cmdReview(root, []string{"approve"}); err == nil || !strings.Contains(err.Error(), "publish") {
+	if err := approveReview(root); err == nil || !strings.Contains(err.Error(), "publish") {
 		t.Fatalf("a reader approved a change for publication: %v", err)
 	}
 }
@@ -550,7 +550,7 @@ func TestThePersonWhoStartedARunAskedForWhatItWrote(t *testing.T) {
 		}
 		p := *prop
 		p.Approvals = nil
-		if err := p.Approve(who, "read it", time.Now()); err != nil {
+		if err := p.Approve(who, "read it", signedBy(t, root, p, who), time.Now()); err != nil {
 			t.Fatalf("%s may not approve at all: %v", who, err)
 		}
 		return pol.Evaluate(p, kindOfPrincipal(root), time.Now())
@@ -663,7 +663,7 @@ func TestWhatARunWritesThroughTheInterfaceIsForThePersonWhoStartedIt(t *testing.
 		t.Helper()
 		p := *prop
 		p.Approvals = nil
-		if err := p.Approve(who, "read it", time.Now()); err != nil {
+		if err := p.Approve(who, "read it", signedBy(t, root, p, who), time.Now()); err != nil {
 			t.Fatalf("%s may not approve at all: %v", who, err)
 		}
 		return pol.Evaluate(p, kindOfPrincipal(root), time.Now())

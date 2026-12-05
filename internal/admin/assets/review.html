@@ -48,6 +48,12 @@
     to, so nothing had to detect the change.
   </p>
   {{end}}
+  {{if .Unchecked}}
+  <p class="hint">
+    {{plural (len .Unchecked) "approval of this change does" "approvals of this change do"}} not count: given
+    before approvals were signed, or not signed over it. Each is given again, with a passkey or at the console.
+  </p>
+  {{end}}
   {{if not .Allowed}}<p class="hint">{{.Reason}}</p>{{end}}
   {{end}}
 
@@ -60,12 +66,14 @@
   {{end}}
 
   {{if .CanApprove}}
-  <form method="post" action="/review/approve" class="inline">
+  {{if .Ceremony}}<form method="post" action="/review/approve" class="inline" data-ceremony="review" data-challenge="/review/approval/challenge" data-approve="/review/approval/approve">
     <span class="pair"><label for="ap-note">Why you agree</label>
     <input id="ap-note" name="note" size="40"
            placeholder="the part an auditor reads"></span>
-    <button type="submit">Approve</button>
+    <p class="kit-approve-row"><button type="submit">Approve with my passkey</button> <span class="hint">Your passkey signs the hash of exactly this change as it is proposed, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and publishing counts only approvals that hold for it.</span></p>
   </form>
+  <p class="hint">Or at the console, typing the same hash back: <code>{{.Console}}</code></p>
+  {{else}}<p class="hint">This server takes no approval here. At the console: <code>{{.Console}}</code></p>{{end}}
   {{else if .Why}}<p class="hint">{{.Why}}</p>{{end}}
 </section>
 {{end}}{{end}}
@@ -183,4 +191,5 @@ human-written.</p>
 {{else}}
 <p class="notice">You can review but not publish.</p>
 {{end}}
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
 {{template "foot" .}}

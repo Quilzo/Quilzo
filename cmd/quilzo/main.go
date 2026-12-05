@@ -410,7 +410,7 @@ working together
   quilzo note add PAGE "..."               say what is wrong with a page
   quilzo note list | resolve | remove      the remarks, and finishing with one
   quilzo review status                     who has agreed to the current draft
-  quilzo review approve [--note "..."]     agree to it; authors cannot
+  quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
 
 publishing

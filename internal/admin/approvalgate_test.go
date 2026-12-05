@@ -6,7 +6,8 @@ package admin
 import (
 	"errors"
 	"net/http"
-	"net/url"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // defaultStorePolicy is the approval policy of a store nobody configured:
@@ -88,7 +90,7 @@ func TestTheBrowserRefusesToPublishAModelsDraftNobodyApproved(t *testing.T) {
 		}
 
 		// A person approving it is the way through.
-		if w := postForm(t, srv, "/review/approve", token, "note=read+it"); w.Code >= 400 {
+		if w := approveReviewOnScreen(t, srv, token, "read it"); w.Code >= 400 {
 			t.Fatalf("approving answered %d", w.Code)
 		}
 		if w := postForm(t, srv, "/publish", token, "reason=go"); w.Code != http.StatusOK {
@@ -217,7 +219,7 @@ func TestTheBrowserRefusesAModelsChangeUnderAPersonsLaterCommit(t *testing.T) {
 		}
 
 		// A person approving it is the way through.
-		if w := postForm(t, srv, "/review/approve", token, "note=read+it"); w.Code >= 400 {
+		if w := approveReviewOnScreen(t, srv, token, "read it"); w.Code >= 400 {
 			t.Fatalf("approving answered %d", w.Code)
 		}
 		if w := postForm(t, srv, "/publish", token, "reason=go"); w.Code != http.StatusOK {
@@ -339,14 +341,14 @@ func TestOfferingSomebodysChangeForReviewLeavesItTheirs(t *testing.T) {
 			if prop.Author != "dana" {
 				t.Errorf("offering dana's change for review made it %s's", prop.Author)
 			}
-			postForm(t, srv, "/review/approve", dana, "note=mine")
+			approveReviewOnScreen(t, srv, dana, "mine")
 			pol, _ := srv.Approvals.Policy()
 			if d := pol.Evaluate(*prop, srv.Approvals.KindOf, time.Now()); d.Allowed {
 				t.Fatalf("dana approved her own change, offered for review by editor, and it would "+
 					"publish: %s", d.Reason)
 			}
 			// Editor, who offered it and did not write it, is somebody else.
-			postForm(t, srv, "/review/approve", editor, "note=read+it")
+			approveReviewOnScreen(t, srv, editor, "read it")
 			if d := pol.Evaluate(*prop, srv.Approvals.KindOf, time.Now()); !d.Allowed {
 				t.Errorf("editor's approval of dana's change did not let it through: %s", d.Reason)
 			}
@@ -373,14 +375,14 @@ func TestTheReviewScreenOffersTheApprovalToTheApproversNamed(t *testing.T) {
 		KindOf: func(string) string { return "human" },
 	}
 	page := get(t, srv, "/review", token).Body.String()
-	if strings.Contains(page, `action="/review/approve"`) {
+	if strings.Contains(page, "quilzo review approve --surface") {
 		t.Error("the editor, whom the approvers do not name, is offered to approve")
 	}
 	if !strings.Contains(page, "approvals from lee") {
 		t.Error("the screen does not say whose approval counts")
 	}
 	approvers = []string{"editor", "lee"}
-	if page := get(t, srv, "/review", token).Body.String(); !strings.Contains(page, `action="/review/approve"`) {
+	if page := get(t, srv, "/review", token).Body.String(); !strings.Contains(page, "quilzo review approve --surface") {
 		t.Error("the editor, whom the approvers name, is not offered to approve")
 	}
 }
@@ -402,9 +404,9 @@ func TestAnApprovalPostedBySomebodyTheApproversLeaveOutIsRefused(t *testing.T) {
 		Save:   func(*collab.Proposal) error { saved++; return nil },
 		KindOf: func(string) string { return "human" },
 	}
-	w := postForm(t, srv, "/review/approve", token, "note=read+it")
-	if loc, _ := url.QueryUnescape(w.Header().Get("Location")); saved != 0 || !strings.Contains(loc, "lee") {
-		t.Errorf("the editor, whom the approvers leave out, approved: saved %d, %s", saved, loc)
+	w := approveReviewOnScreen(t, srv, token, "read it")
+	if saved != 0 || w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lee") {
+		t.Errorf("the editor, whom the approvers leave out, approved: saved %d, %d %s", saved, w.Code, w.Body.String())
 	}
 }
 
@@ -456,10 +458,77 @@ func TestApprovingAModelsPageInTheBrowserMarksItReviewed(t *testing.T) {
 		Save:    func(p *collab.Proposal) error { prop = p; return nil },
 		KindOf:  func(string) string { return "human" },
 	}
-	if w := postForm(t, srv, "/review/approve", token, "note=read+it"); w.Code >= 400 {
+	if w := approveReviewOnScreen(t, srv, token, "read it"); w.Code >= 400 {
 		t.Fatalf("approving answered %d", w.Code)
 	}
 	if rec, _ := idx.Get("index"); rec.ReviewedBy != "editor" {
 		t.Errorf("approved by editor, the model's page is marked %+v", rec)
+	}
+}
+
+// approveReviewOnScreen is the person holding token approving the change
+// on Review with a passkey, as the page's script does: a challenge over
+// the change's hash, signed, with the note beside it. The challenge's
+// answer comes back when it was refused.
+func approveReviewOnScreen(t *testing.T, srv *Server, token, note string) *httptest.ResponseRecorder {
+	t.Helper()
+	if srv.Approvals.Decide == nil {
+		srv.Approvals.Decide = decideSigned
+	}
+	if srv.Passkeys == nil {
+		srv.Passkeys = &Passkeys{}
+	}
+	key := newFake(t, "review-"+strconv.Itoa(len(srv.Passkeys.Credentials)))
+	key.register(t, srv, token)
+	w := postJSON(t, srv, "/review/approval/challenge", token, nil)
+	if w.Code != http.StatusOK {
+		return w
+	}
+	challenge, _ := decodeBody(t, w)["challenge"].(string)
+	body := key.assert(t, challenge)
+	body["note"] = note
+	return postJSON(t, srv, "/review/approval/approve", token, body)
+}
+
+// On Review a person's passkey signs the hash of the change as it is
+// proposed, and the approval saved carries that hash; a challenge taken
+// for the change before it read otherwise approves nothing once it does.
+// The screen recorded whatever note and name came with the post.
+func TestAReviewIsApprovedOnTheScreenOverItsHash(t *testing.T) {
+	srv, token := setup(t)
+	draft := draftWrittenBy(t, srv, "opening hours")
+	message := "opening hours"
+	var saved []*collab.Proposal
+	srv.Approvals = &Approvals{
+		Policy: func() (collab.Policy, error) { return collab.Policy{Required: 1}, nil },
+		Current: func() (*collab.Proposal, error) {
+			return &collab.Proposal{Content: draft, Author: "writer", AuthorKind: "human", Message: message}, nil
+		},
+		Save:   func(p *collab.Proposal) error { saved = append(saved, p); return nil },
+		KindOf: func(string) string { return "human" },
+	}
+	w := approveReviewOnScreen(t, srv, token, "read it")
+	if w.Code != http.StatusOK || len(saved) != 1 {
+		t.Fatalf("the approval on Review was not taken: %d %s", w.Code, w.Body.String())
+	}
+	d, err := waiting.ReviewDecision(collab.Proposal{Content: draft, Author: "writer", AuthorKind: "human", Message: message})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := saved[0].Approvals; len(a) != 1 || a[0].Surface != string(d.Digest()) || !a[0].Holds || a[0].Note != "read it" {
+		t.Fatalf("the approval saved is not over the change's hash: %+v", a)
+	}
+
+	saved = nil
+	key := newFake(t, "moved")
+	key.register(t, srv, token)
+	c := postJSON(t, srv, "/review/approval/challenge", token, nil)
+	if c.Code != http.StatusOK {
+		t.Fatal(c.Body.String())
+	}
+	challenge, _ := decodeBody(t, c)["challenge"].(string)
+	message = "opening hours, and the prices"
+	if w := postJSON(t, srv, "/review/approval/approve", token, key.assert(t, challenge)); w.Code == http.StatusOK || len(saved) != 0 {
+		t.Fatalf("a passkey that signed the change before it moved approved it after: %d %s", w.Code, w.Body.String())
 	}
 }

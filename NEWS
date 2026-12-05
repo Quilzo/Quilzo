@@ -93,6 +93,17 @@ Unreleased
 *** Approvals and `quilzo approvals` list the changes waiting for a second
     administrator, for whoever may grant.  They were only on People and in
     `quilzo pending`.
+*** An approval towards publishing is given the same way.  On Review,
+    "Approve with my passkey" signs the hash of the draft as it is
+    proposed: its commit, who wrote it and its message.  Publishing counts
+    only an approval that holds for that draft, so one written into
+    proposals.json, one copied under another name, or one given before the
+    draft read otherwise counts for nothing, and review status leaves it
+    out.
+*** Incompatible: `quilzo review approve` shows the draft and its hash and
+    approves nothing; type the hash back with --surface HASH.  Approvals
+    given before this version no longer count towards publishing; give
+    them again.
 
 ** AI systems, and the decision that an agent may go live
 

@@ -229,7 +229,24 @@ type Approval struct {
 	At      int64  `json:"at"`
 	// Note is why they agreed, which is the part an auditor reads.
 	Note string `json:"note,omitempty"`
+	// Surface is the hash of what its approver was shown
+	// (waiting.ReviewDecision) and Evidence their passkey's signature over
+	// it, or the hash typed back at the console, kept beside the store
+	// (internal/approval). An approval was a name and a hash in this file,
+	// and a line written into it counted as somebody's agreement.
+	Surface  string `json:"surface,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+	// Holds says the approval was checked against its evidence by whoever
+	// read the proposal (approval.Holds), or was given with it just now.
+	// Not stored: an approval nobody checked counts for nothing, so a
+	// surface that forgets to check refuses to publish rather than counts
+	// a line in a file.
+	Holds bool `json:"-"`
 }
+
+// Signature is what an approval is given with: the hash of what its
+// approver was shown and their evidence over it (Approval).
+type Signature struct{ Surface, Evidence string }
 
 // Proposal is a change waiting for the people who have to agree to it.
 type Proposal struct {
@@ -363,6 +380,9 @@ func (p Policy) Evaluate(prop Proposal, kindOf KindOf, now time.Time) Decision {
 		if a.Content != prop.Content {
 			continue // an approval of different bytes
 		}
+		if !a.Holds {
+			continue // not given with evidence that holds for it (Approval.Holds)
+		}
 		if p.Requested(prop, a.By) {
 			continue // self-approval, handled explicitly below
 		}
@@ -386,6 +406,9 @@ func (p Policy) Evaluate(prop Proposal, kindOf KindOf, now time.Time) Decision {
 	// broken rather than as the rule doing its job.
 	asked := ""
 	for _, a := range prop.Approvals {
+		if !a.Holds {
+			continue
+		}
 		if auth.SamePerson(a.By, prop.Author) && a.Content == prop.Content {
 			return Decision{
 				Have: len(valid), Need: p.Required,
@@ -482,11 +505,15 @@ func (p Policy) Evaluate(prop Proposal, kindOf KindOf, now time.Time) Decision {
 	}
 }
 
-// Approve records an agreement, refusing the cases that would make it
-// meaningless.
-func (prop *Proposal) Approve(by, note string, now time.Time) error {
+// Approve records an agreement given with sig, refusing the cases that
+// would make it meaningless. The signature has been checked by whoever
+// asks (approval.Approvals.Decide), so the approval holds as it is given.
+func (prop *Proposal) Approve(by, note string, sig Signature, now time.Time) error {
 	if strings.TrimSpace(by) == "" {
 		return fmt.Errorf("an approval needs a name")
+	}
+	if sig.Surface == "" || sig.Evidence == "" {
+		return fmt.Errorf("an approval is given over the hash of what it approves, with a passkey or at the console")
 	}
 	// The author, and an approver who has, under any spelling of their
 	// name (auth.SamePerson): compared exactly, "dana" approved "Dana"'s
@@ -495,14 +522,28 @@ func (prop *Proposal) Approve(by, note string, now time.Time) error {
 		return fmt.Errorf("%s wrote this change and cannot approve it", by)
 	}
 	for _, a := range prop.Approvals {
-		if auth.SamePerson(a.By, by) && a.Content == prop.Content {
+		if auth.SamePerson(a.By, by) && a.Content == prop.Content && a.Holds {
 			return fmt.Errorf("%s has already approved this", by)
 		}
 	}
 	prop.Approvals = append(prop.Approvals, Approval{
 		Content: prop.Content, By: by, At: now.Unix(), Note: note,
+		Surface: sig.Surface, Evidence: sig.Evidence, Holds: true,
 	})
 	return nil
+}
+
+// Unchecked reports the approvals of these bytes that do not hold: given
+// before approvals were signed, or written into the file, or signed over
+// something else. Reported, as Stale is, and not counted.
+func (prop Proposal) Unchecked() []Approval {
+	var out []Approval
+	for _, a := range prop.Approvals {
+		if a.Content == prop.Content && !a.Holds {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Stale reports approvals that no longer apply because the content changed.

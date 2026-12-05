@@ -263,14 +263,14 @@ func TestTheApproversNamedAreTheOnesWhoseApprovalCounts(t *testing.T) {
 	prop := collab.Proposal{Content: "abc", Author: "kit", AuthorKind: "human"}
 	people := func(string) string { return "human" }
 	byLee := prop
-	if err := byLee.Approve("lee", "", time.Now()); err != nil {
+	if err := byLee.Approve("lee", "", signedBy(t, root, byLee, "lee"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(byLee, people, time.Now()); d.Allowed {
 		t.Fatal("lee's approval counted, and only dana's should")
 	}
 	byDana := prop
-	if err := byDana.Approve("dana", "", time.Now()); err != nil {
+	if err := byDana.Approve("dana", "", signedBy(t, root, byDana, "dana"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(byDana, people, time.Now()); !d.Allowed {
@@ -377,7 +377,7 @@ func TestAnApprovalTheApproversLeaveOutIsNotTaken(t *testing.T) {
 	}
 
 	t.Setenv("QUILZO_TOKEN", lee)
-	err := cmdReview(root, []string{"approve"})
+	err := approveReview(root)
 	if err == nil || !strings.Contains(err.Error(), "kim") {
 		t.Errorf("lee, whom the approvers leave out, approved: %v", err)
 	}
@@ -394,7 +394,7 @@ func TestAnApprovalTheApproversLeaveOutIsNotTaken(t *testing.T) {
 	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmdReview(root, []string{"approve"}); err != nil {
+	if err := approveReview(root); err != nil {
 		t.Fatal(err)
 	}
 	if n := approvals(); n != 1 {

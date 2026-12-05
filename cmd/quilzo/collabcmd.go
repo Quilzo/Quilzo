@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -13,13 +14,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/out"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 func locksPath(root string) string { return filepath.Join(root, "locks.json") }
@@ -419,6 +423,7 @@ func proposalFor(root string, s *store.Store, draft string) (*collab.Proposal, *
 	for i := range f.Proposals {
 		if f.Proposals[i].Content == draft {
 			f.Proposals[i].MarkMachine(machine)
+			checkApprovals(root, s, &f.Proposals[i])
 			return &f.Proposals[i], f, nil
 		}
 	}
@@ -456,6 +461,25 @@ func proposalFor(root string, s *store.Store, draft string) (*collab.Proposal, *
 	prop := &f.Proposals[len(f.Proposals)-1]
 	prop.MarkMachine(machine)
 	return prop, f, nil
+}
+
+// checkApprovals marks each approval of a proposal's bytes that holds
+// (collab.Approval.Holds): its surface covers the proposal as it is
+// approved (waiting.ReviewDecision), its evidence is a signature over that
+// surface that checks by itself, and it was given by the person it names
+// (approval.Holds). Every surface reads proposals here, so one that asks
+// whether a change may publish counts only those.
+func checkApprovals(root string, s *store.Store, prop *collab.Proposal) {
+	d, err := waitlist.ReviewDecision(*prop)
+	if err != nil {
+		return
+	}
+	people := approval.SubjectMap{Register: register.Open(s)}
+	for i := range prop.Approvals {
+		a := &prop.Approvals[i]
+		a.Holds = a.Content == prop.Content && a.Surface != "" &&
+			approval.Holds(root, people, d, register.Digest(a.Surface), register.Digest(a.Evidence), a.By) == nil
+	}
 }
 
 // onlyAPersonIsAsked reports whether the policy sets no count of approvals,
@@ -532,7 +556,7 @@ func reviewStatus(root string) error {
 	}
 
 	for _, a := range prop.Approvals {
-		if a.Content != prop.Content {
+		if a.Content != prop.Content || !a.Holds {
 			continue
 		}
 		w.Human("  %sapproved%s by %s", green, reset, onOneLine(a.By))
@@ -545,6 +569,13 @@ func reviewStatus(root string) error {
 		w.Human("\n  %s%d approval(s) of an earlier version, kept as history%s\n",
 			dim, len(stale), reset)
 	}
+	if unchecked := prop.Unchecked(); len(unchecked) > 0 {
+		w.Human("\n  %s%d approval(s) of this version not counted: given before approvals were signed, or not "+
+			"signed over it; each is given again with quilzo review approve%s\n", dim, len(unchecked), reset)
+	}
+	if d, err := waitlist.ReviewDecision(*prop); err == nil {
+		w.Human("\n  hash          %s\n", d.Digest())
+	}
 
 	w.Human("\n  %s%s%s\n", map[bool]string{true: green, false: yellow}[d.Allowed],
 		onOneLine(d.Reason), reset)
@@ -554,7 +585,15 @@ func reviewStatus(root string) error {
 	return nil
 }
 
+// reviewApprove is `quilzo review approve --surface HASH`. Without the
+// hash it shows the change and its hash and approves nothing: at the
+// console an approval types back the hash of what it approves, so that it
+// is that change, and an approval was a command that named nothing.
 func reviewApprove(root string, args []string) error {
+	surface, args, err := surfaceFlag(args)
+	if err != nil {
+		return err
+	}
 	pos, flags := leadingArgs(args, 0)
 	_ = pos
 	fs := flag.NewFlagSet("approve", flag.ContinueOnError)
@@ -589,8 +628,35 @@ func reviewApprove(root string, args []string) error {
 	if err != nil {
 		return errBlocked{err}
 	}
-
-	if err := prop.Approve(caller.Name, *note, time.Now()); err != nil {
+	for _, a := range prop.Approvals {
+		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, caller.Name) {
+			return errBlocked{fmt.Errorf("%s has already approved this", caller.Name)}
+		}
+	}
+	d, err := waitlist.ReviewDecision(*prop)
+	if err != nil {
+		return err
+	}
+	if surface == "" {
+		showReview(*prop, d)
+		return errBlocked{errors.New("nothing was approved: at the console an approval types back the hash " +
+			"of what it approves, so that it is that change and nothing else")}
+	}
+	person, err := consolePerson(root, caller)
+	if err != nil {
+		return err
+	}
+	m, err := approvalsAt(root, caller)
+	if err != nil {
+		return err
+	}
+	decided, err := m.Decide(person, d, approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface),
+		Verified: caller.Verified}})
+	if err != nil {
+		return approvalErr(err)
+	}
+	if err := prop.Approve(caller.Name, *note, collab.Signature{Surface: string(decided.Surface),
+		Evidence: string(decided.Evidence)}, time.Now()); err != nil {
 		return errBlocked{err}
 	}
 	if err := saveJSON(proposalsPath(root), file); err != nil {
@@ -623,7 +689,7 @@ func reviewApprove(root string, args []string) error {
 			// This holds a hash, but the check is a substring match and it is
 			// right to be — a key that has to be argued about is a key that
 			// eventually carries the thing it was named after.
-			"approved": prop.Content, "author": prop.Author,
+			"approved": prop.Content, "author": prop.Author, "surface": string(decided.Surface),
 			"author_kind": prop.AuthorKind, "note": truncate(*note, 200),
 			"alone":    strconv.FormatBool(alone),
 			"reviewed": strconv.Itoa(len(marked)),
@@ -631,10 +697,10 @@ func reviewApprove(root string, args []string) error {
 	})
 
 	pol, _ := loadApprovalPolicy(root)
-	d := pol.Evaluate(*prop, kindOfPrincipal(root), time.Now())
+	ev := pol.Evaluate(*prop, kindOfPrincipal(root), time.Now())
 
 	if w.Mode == out.JSON {
-		w.JSON(map[string]any{"approved": prop.Content, "decision": d})
+		w.JSON(map[string]any{"approved": prop.Content, "surface": decided.Surface, "decision": ev})
 		return nil
 	}
 	w.Human("%s approved %s\n", caller.Name, short(prop.Content))
@@ -642,12 +708,28 @@ func reviewApprove(root string, args []string) error {
 		w.Human("  %smarked as reviewed by %s: %s%s\n", dim, caller.Name,
 			strings.Join(marked, ", "), reset)
 	}
-	w.Human("  %s%s%s\n", map[bool]string{true: green, false: dim}[d.Allowed],
-		d.Reason, reset)
-	if d.Allowed {
+	w.Human("  %s%s%s\n", map[bool]string{true: green, false: dim}[ev.Allowed],
+		ev.Reason, reset)
+	if ev.Allowed {
 		w.Human("  %squilzo publish%s\n", dim, reset)
 	}
 	return nil
+}
+
+// showReview prints the change an approval agrees to, as its approver is
+// shown it, and its hash.
+func showReview(prop collab.Proposal, d approval.Decision) {
+	hash := d.Digest()
+	if w.JSON(map[string]any{"commit": prop.Content, "surface": hash, "shows": d.What}) {
+		return
+	}
+	w.Human("%sdraft %s%s by %s\n", bold, short(prop.Content), reset, onOneLine(prop.Author))
+	if prop.Message != "" {
+		w.Human("  %s%s%s\n", dim, indentedForTerminal(prop.Message, "  "), reset)
+	}
+	w.Human("  commit        %s\n", prop.Content)
+	w.Human("  hash          %s\n", hash)
+	w.Human("  %sto approve exactly this, type its hash back: quilzo review approve --surface %s%s\n", dim, hash, reset)
 }
 
 // markReviewed records by as the reviewer of each model-written page the

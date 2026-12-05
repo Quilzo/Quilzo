@@ -120,7 +120,7 @@ func TestTheseActsInTheBrowserAreRecordedUnderTheCommandLinesNames(t *testing.T)
 		Save:    func(p *collab.Proposal) error { prop = p; return nil },
 		KindOf:  func(string) string { return "human" },
 	}
-	if w := postForm(t, srv, "/review/approve", token, "note=read+it"); w.Code >= 400 {
+	if w := approveReviewOnScreen(t, srv, token, "read it"); w.Code >= 400 {
 		t.Fatalf("approving answered %d", w.Code)
 	}
 
