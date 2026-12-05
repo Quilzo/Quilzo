@@ -393,13 +393,16 @@ func (s *Server) handlePeoplePending(w http.ResponseWriter, r *http.Request) {
 		s.peopleProblem(w, r, err.Error())
 		return
 	}
-	s.audit(map[string]string{"decline": "dual.declined", "withdraw": "dual.withdrawn"}[do], "/", decidedDetail(req, p.Name))
+	detail := decidedDetail(req)
+	detail["by"] = p.Name
+	s.audit(map[string]string{"decline": "dual.declined", "withdraw": "dual.withdrawn"}[do], "/", detail)
 	s.peopleBack(w, r, req.What+": "+dual.StateWords(req, now)+".")
 }
 
-// decidedDetail is what the audit log records of a request decided by by.
-func decidedDetail(req dual.Request, by string) map[string]string {
-	detail := map[string]string{"by": by, "request": req.ID, "kind": req.Kind, "what": req.What, "proposed_by": req.By}
+// decidedDetail is what the audit log records of a request decided, beside
+// who decided it.
+func decidedDetail(req dual.Request) map[string]string {
+	detail := map[string]string{"request": req.ID, "kind": req.Kind, "what": req.What, "proposed_by": req.By}
 	maps.Copy(detail, req.About())
 	if req.Alone {
 		detail["alone"] = "true"
@@ -501,7 +504,9 @@ func (s *Server) handlePeoplePendingCeremony(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	said, aerr := s.applyDual(req, p.Name)
-	s.audit("dual.approved", "/", decidedDetail(req, p.Name))
+	detail := decidedDetail(req)
+	detail["by"] = p.Name
+	s.audit("dual.approved", "/", detail)
 	msg := req.What + ": " + dual.StateWords(req, now) + ". Your passkey signed " + string(decided.Surface) + "."
 	if aerr != nil {
 		msg += " Making the change failed: " + aerr.Error()
