@@ -91,12 +91,16 @@ const (
 	// KindScribe takes the minutes of a meeting from its transcript, once the
 	// people in it have agreed (internal/meeting).
 	KindScribe Kind = "scribe"
+	// KindPipeline runs steps fixed in its declaration, each with a role:
+	// readers, checkers and deciders with a model and no tools, and one
+	// writer that acts. See pipeline.go.
+	KindPipeline Kind = "pipeline"
 )
 
 // Kinds in the order they are presented, simplest first.
 var Kinds = []Kind{
 	KindRetrieval, KindTask, KindCopilot, KindAutonomous,
-	KindSupervisor, KindArchivist, KindLearner, KindOperator, KindScribe,
+	KindSupervisor, KindPipeline, KindArchivist, KindLearner, KindOperator, KindScribe,
 }
 
 func (k Kind) Valid() bool {
@@ -110,19 +114,11 @@ func (k Kind) Valid() bool {
 
 // ValidWith says whether a kind is one of this program's, or one the
 // store's own templates declare: a kind a person wrote a template for is
-// as real as one shipped here, and nothing downstream special-cases a
-// kind except the supervisor's, which no template may claim.
+// as real as one shipped here. Only compiled kinds (the supervisor's
+// delegates, the pipeline's steps) unlock anything, and a template naming
+// one of those is refused when it is loaded.
 func (k Kind) ValidWith(custom map[Kind]bool) bool {
-	if k.Valid() {
-		return true
-	}
-	if k == KindSupervisor {
-		// Never, from a template: the supervisor's powers — naming
-		// delegates — are checked by kind, and a kind nobody compiled
-		// must not unlock them.
-		return false
-	}
-	return custom != nil && custom[k]
+	return k.Valid() || custom[k]
 }
 
 // CustomKindPattern is what a person's kind may be named, so a kind is a
@@ -382,6 +378,8 @@ type Manifest struct {
 	// Triggers start it without a person asking: at a time, or when
 	// something happens on the site. See trigger.go.
 	Triggers []Trigger `json:"triggers,omitempty"`
+	// Steps are a pipeline's, in order: see pipeline.go.
+	Steps []PipelineStep `json:"steps,omitempty"`
 }
 
 // MaxInstructions is how long an agent's instructions may be. They go to
@@ -419,9 +417,6 @@ func (m *Manifest) ValidateWith(known map[string]bool, customKinds map[Kind]bool
 		return fmt.Errorf("an agent needs a name, so a log entry can say which one acted")
 	}
 	if !m.Kind.ValidWith(customKinds) {
-		if m.Kind == KindSupervisor {
-			return fmt.Errorf("%q is not a kind a template may declare: a supervisor's powers are checked by kind, and this program's own template is the only source of one", m.Kind)
-		}
 		return fmt.Errorf("%q is not an agent kind; use one of %s, or a kind one of this store's templates declares",
 			m.Kind, kindList())
 	}
@@ -578,6 +573,9 @@ func (m *Manifest) ValidateWith(known map[string]bool, customKinds map[Kind]bool
 			"and a supervisor's hand-offs are named in its declaration", m.Name)
 	}
 	if err := m.Program.validate(m.Name); err != nil {
+		return err
+	}
+	if err := m.validatePipeline(); err != nil {
 		return err
 	}
 	if err := m.validateBrowser(); err != nil {

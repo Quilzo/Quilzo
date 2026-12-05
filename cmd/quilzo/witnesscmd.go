@@ -189,12 +189,6 @@ func witnessVKey(args []string) error {
 	return nil
 }
 
-// repeated is a flag given more than once.
-type repeated []string
-
-func (r *repeated) String() string     { return fmt.Sprint(*r) }
-func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
-
 // witnessFrom is the witness a key file, logs' keys and a state file make.
 func witnessFrom(keyPath string, logs []string, statePath string) (*witness.Witness, error) {
 	signers, err := loadWitnessKey(keyPath)
@@ -220,7 +214,7 @@ func witnessServe(args []string) error {
 	key := fs.String("key", "", "the witness's key file (quilzo witness keygen)")
 	state := fs.String("state", "", "where the witness keeps what it has cosigned")
 	addr := fs.String("addr", "127.0.0.1:7380", "listen address")
-	var logs repeated
+	var logs stringList
 	fs.Var(&logs, "log", "a log's verifier key; given once for each log witnessed")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err

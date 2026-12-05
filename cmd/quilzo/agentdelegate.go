@@ -101,6 +101,13 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 	if err != nil {
 		return "", err
 	}
+	// A pipeline handed a stage runs its steps first, as it does whoever
+	// starts it: its reader and checker on what it was handed, then its
+	// writer. Run as an ordinary delegate, its writer acted unchecked.
+	if m.Kind == agent.KindPipeline {
+		decide = agent.PipelineDecide(m, pipelineStages(d.root, m.Name, child, d.model, "", nil, 0,
+			personConsumer(caller)), decide)
+	}
 
 	runner := agent.Runner{
 		Decide:     decide,

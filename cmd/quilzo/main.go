@@ -597,6 +597,8 @@ agents and integrations
   quilzo agent run NAME                    a model chooses, inside the manifest
   quilzo agent run NAME --program "goal"   its own program decides, in a box: the run's interface,
                                            a model through the gateway, its hosts through a proxy
+  quilzo agent run NAME --model --page P "goal"   a pipeline reads page P, then its reader, checker and
+                                           decider steps answer with no tools, then its writer acts
   quilzo agent backends                    where programs can run here, and what each box enforces
   quilzo agent could NAME [--model|--program] [--as P] OP [PAGE] | tool:T | host:H   could a run do it, and why
   quilzo fleet [--days N]                  every agent, app, tool server and model route, and who called what

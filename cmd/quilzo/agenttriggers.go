@@ -594,14 +594,20 @@ func startTriggered(ctx context.Context, root string, s triggerStart) (string, e
 	// As long as its own budget allows, and no less than a run started from
 	// the screen: a triggered run has nobody waiting on it.
 	limit := agentRunTime
+	// A pipeline reads what the event is about, by the paths the event
+	// names: never anything a visitor wrote (internal/event).
+	var pages []string
 	if set, lerr := loadAgents(root); lerr == nil {
 		if d := time.Duration(set.Agents[s.Agent].Budget.Duration) + time.Minute; d > limit {
 			limit = d
 		}
+		if set.Agents[s.Agent].Kind == agent.KindPipeline && s.Event != nil {
+			pages = s.Event.Pages
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	id, _, runErr := runAgentKeptFor(ctx, root, s.Agent, triggerGoal(s), true, false, caller, s.describe())
+	id, _, runErr := runAgentKeptWith(ctx, root, s.Agent, triggerGoal(s), true, false, caller, s.describe(), pages)
 	if id == "" {
 		if runErr == nil {
 			runErr = errors.New("the run did not start")

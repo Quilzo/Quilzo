@@ -180,6 +180,7 @@ func (k *keptRun) finish(out agentOutcome) error {
 	rec.Errand = k.rec.Errand
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
+	rec.Pages = k.rec.Pages
 	k.rec = rec
 	if err := writeAgentRun(k.root, rec); err != nil {
 		return err
@@ -209,6 +210,13 @@ func runAgentKeptBy(ctx context.Context, root, name, goal string, withModel, pro
 // with what started it.
 func runAgentKeptFor(ctx context.Context, root, name, goal string, withModel, program bool,
 	caller *Caller, trigger string) (string, agentOutcome, error) {
+	return runAgentKeptWith(ctx, root, name, goal, withModel, program, caller, trigger, nil)
+}
+
+// runAgentKeptWith is runAgentKeptFor for a pipeline, with the pages it is
+// about.
+func runAgentKeptWith(ctx context.Context, root, name, goal string, withModel, program bool,
+	caller *Caller, trigger string, pages []string) (string, agentOutcome, error) {
 
 	started := time.Now().UTC()
 	id, err := newAgentRunID(started)
@@ -217,14 +225,14 @@ func runAgentKeptFor(ctx context.Context, root, name, goal string, withModel, pr
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name,
 		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, ReadOnly: caller.Limits.ReadOnly,
-		Bound: caller.bound(root)}}
+		Bound: caller.bound(root), Pages: pages}}
 	if withModel {
 		if m, _ := agentRunModel(root, name); m != nil {
 			k.rec.Model = m.Name()
 		}
 	}
 	out, runErr := executeAgentFrom(ctx, root, name, goal, withModel, caller,
-		&agentResume{Checkpoint: k.checkpoint, RunID: k.rec.ID, Program: program,
+		&agentResume{Checkpoint: k.checkpoint, RunID: k.rec.ID, Program: program, Pages: pages,
 			Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 	if out.Manifest.Name == "" {
 		// It never started. Nothing was checkpointed either.
@@ -553,7 +561,7 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: newID, Agent: prior.Agent,
 		Goal: prior.Goal, By: caller.Name, Model: prior.Model, Started: started,
-		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand,
+		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, Pages: prior.Pages,
 		ReadOnly: prior.ReadOnly || caller.Limits.ReadOnly, Bound: held.bound(root)}}
 	return k, from, nil
 }
@@ -788,6 +796,9 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 			return fmt.Errorf("%s would hand work to %s, which is not "+
 				"declared", m.Name, d)
 		}
+	}
+	if err := pipelineDecidersHere(root, m); err != nil {
+		return err
 	}
 	// What runs as an agent, with a run's reach, is an administrator's
 	// decision wherever it is made: here as much as quilzo agent program.
@@ -1095,17 +1106,22 @@ func printAgentRun(r agent.Record) {
 	for _, st := range r.Trace.Steps {
 		what := st.Action.Op
 		switch {
+		case st.Stage != "":
+			// A pipeline's model step, by its role and name.
+			what = string(st.Role) + " " + st.Stage
 		case st.Action.Tool != "":
 			what = st.Action.Tool
 		case st.Action.Delegate != "":
 			what = "to " + st.Action.Delegate
-		case st.Action.Done():
+		case st.Finished():
 			what = "finished"
 		}
 		word, said := "done", st.Result
 		switch {
 		case !st.Allowed:
 			word, said = "refused", st.Why
+		case st.Stage != "" && st.Err != "":
+			word, said = "stopped", st.Err
 		case st.Err != "":
 			word, said = "failed", st.Err
 		}
@@ -1115,6 +1131,9 @@ func printAgentRun(r agent.Record) {
 			truncate(printable(said), 100))
 		if st.Confidence != nil {
 			fmt.Printf("      %s%.2f sure%s\n", dim, *st.Confidence, reset)
+		}
+		if st.Served != "" {
+			fmt.Printf("      %sanswered by %s%s\n", dim, printable(st.Served), reset)
 		}
 		if st.Tokens > 0 || st.Cost > 0 {
 			fmt.Printf("      %s%d tokens, %s%s\n", dim, st.Tokens, formatCost(st.Cost, ""), reset)

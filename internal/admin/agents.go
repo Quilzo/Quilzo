@@ -154,6 +154,10 @@ type agentRow struct {
 	Retain       string
 	Tools        []agent.Tool
 	Approval     bool
+	// Steps are a pipeline's, each "role name", in order, and OneModel its
+	// checkers that check with the model that read.
+	Steps    []string
+	OneModel []string
 	// Sponsor is who answers for it, Ends when it stops, and Standing a
 	// word for the screen: ok, ending, ended, orphaned or unsponsored.
 	Sponsor  string
@@ -207,7 +211,10 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 		row := agentRow{
 			Name: name, Kind: string(m.Kind), Purpose: m.Purpose,
 			Autonomy: string(m.Autonomy), Capabilities: m.Capabilities,
-			Tools: m.Tools, Approval: m.HumanApproval,
+			Tools: m.Tools, Approval: m.HumanApproval, OneModel: m.OneModel(),
+		}
+		for _, st := range m.Steps {
+			row.Steps = append(row.Steps, string(st.Role)+" "+st.Name)
 		}
 		for _, c := range m.Capabilities {
 			if agent.IsWrite(c) {

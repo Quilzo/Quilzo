@@ -1097,3 +1097,22 @@ func TestComplianceScreensLinkOnlyWhereTheirReaderMayGo(t *testing.T) {
 		}
 	}
 }
+
+// Agents shows a pipeline's steps in order, and says which of its checkers
+// checks with the model that read.
+func TestAgentsShowsAPipelinesSteps(t *testing.T) {
+	srv, admin := setup(t)
+	st := wireStudio(srv)
+	m, err := agent.New(agent.KindPipeline, "drafter", map[string]bool{"read_page": true, "write_page": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.declared["drafter"] = m
+	body := get(t, srv, "/agents", admin).Body.String()
+	if !strings.Contains(body, "reader read → checker check → writer write") {
+		t.Errorf("the pipeline's steps are not shown in order:\n%s", body)
+	}
+	if !strings.Contains(body, "checked by the model that read it: check") {
+		t.Error("a checker on its reader's model is not labelled")
+	}
+}
