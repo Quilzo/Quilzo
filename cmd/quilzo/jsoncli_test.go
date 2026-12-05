@@ -773,7 +773,7 @@ func TestASecretShownOnceIsInTheJSONAnswer(t *testing.T) {
 			t.Fatalf("%d install(s) waiting for a second person, not 1: %v", len(pend), err)
 		}
 		doc := answer(t, "feature approve", func() error {
-			return decideFeature(root, pend[0].ID, true, asAdmin("sam"))
+			return approveInstallAtConsole(root, pend[0].ID, asAdmin("sam"))
 		})
 		if doc["installed"] != "hooky" || doc["approved_by"] != "sam" {
 			t.Errorf("feature approve answered %v installed, approved by %v", doc["installed"], doc["approved_by"])

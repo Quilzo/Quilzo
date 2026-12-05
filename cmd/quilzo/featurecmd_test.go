@@ -87,17 +87,17 @@ func TestAFeatureHoldingPersonalDataNeedsASecondPerson(t *testing.T) {
 		t.Fatalf("pending %v %v", pend, err)
 	}
 	id := pend[0].ID
-	if err := decideFeature(root, id, true, asAdmin("dana")); err == nil {
+	if err := approveInstallAtConsole(root, id, asAdmin("dana")); err == nil {
 		t.Fatal("the person who asked approved their own install")
 	}
 	model := asAdmin("helper")
 	model.Kind = audit.KindAI
-	if err := decideFeature(root, id, true, model); err == nil {
+	if err := approveInstallAtConsole(root, id, model); err == nil {
 		t.Fatal("a model approved an install")
 	}
 	reader := human("rae")
 	reader.Role = "reader"
-	if err := decideFeature(root, id, true, reader); err == nil {
+	if err := approveInstallAtConsole(root, id, reader); err == nil {
 		t.Fatal("a reader approved an install")
 	}
 
@@ -111,7 +111,7 @@ func TestAFeatureHoldingPersonalDataNeedsASecondPerson(t *testing.T) {
 		t.Errorf("the waiting install is not in sam's approvals: %+v", items)
 	}
 
-	if err := decideFeature(root, id, true, asAdmin("sam")); err != nil {
+	if err := approveInstallAtConsole(root, id, asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	got := owns(t, root, "lab-samples")

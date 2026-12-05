@@ -1,0 +1,24 @@
+{{template "head" .}}
+<h1>Calls waiting for a person</h1>
+<p class="lead">Other systems' agents asked to call a tool through the gateway that a person approves call by call, or wrote what the brand rules hold. Read each call whole. Approved, exactly that call goes through once, within the hour; anything else it sends is held again.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .HeldError}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+{{range .Held}}<section class="notice warn" id="{{.ID}}" aria-labelledby="h-{{.ID}}">
+  <h2 id="h-{{.ID}}"><code>{{.Tool}}</code> on {{.Integration}}</h2>
+  <p>For {{.For}}{{with .App}}, through {{.}}{{end}}. Held as <code>{{.ID}}</code>, {{.When}}.</p>
+  {{with .Why}}<p><strong>It was held because</strong> {{.}}.</p>{{end}}
+  {{if .Shown}}<pre class="code whole" tabindex="0" aria-label="The whole call's arguments"><code>{{.Shown}}</code></pre>{{end}}
+  {{if .Problem}}<p class="notice bad">{{.Problem}}</p>
+  {{else}}<form method="post" action="/integrations/held" data-ceremony="held" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="decision" value="approve">
+    <p class="kit-approve-row"><button type="submit">Let it through with my passkey</button> <span class="hint">Your passkey signs the hash of exactly this call, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and the call that comes back is checked against it before it goes through.</span></p>
+  </form>{{end}}
+  <form method="post" action="/integrations/held">
+    <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="decision" value="decline">
+    <p class="actions"><button type="submit" class="danger">Decline</button></p>
+  </form>
+</section>{{else}}<p>No call is waiting for you to decide.</p>{{end}}
+<p class="hint">A call made for you is decided by somebody else. At the console, <code>quilzo integrations approve ID</code> shows a call whole with its hash, and approves it when the hash is typed back.</p>
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
+{{template "foot" .}}

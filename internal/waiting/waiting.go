@@ -31,6 +31,7 @@
 package waiting
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -73,9 +74,10 @@ type Item struct {
 	// does.
 	Decide string `json:"decide"`
 	Href   string `json:"href,omitempty"`
-	// Surface is, for an action a run waits to have approved, the hash of
-	// what approving it lets happen (StepDecision), which the approval
-	// signs or types back.
+	// Surface is, for an action a run waits to have approved or a call
+	// held at the gateway, the hash of what approving it lets happen
+	// (StepDecision, HeldDecision), which the approval signs or types
+	// back.
 	Surface string `json:"surface,omitempty"`
 	// For a run: which run and step, whether it waits in its own process,
 	// whether it was asked too long ago to agree to, and how sure the
@@ -102,6 +104,11 @@ type Held struct {
 	// For is whose call it is, and App the app that made it, when one did.
 	For, App string
 	Asked    time.Time
+	// Args are the call's whole arguments, as JSON, and Why what the brand
+	// rules found in them when that is why it was held: what approving it
+	// lets happen (HeldDecision).
+	Args json.RawMessage
+	Why  string
 }
 
 // Proposal is a feature an agent drafted for a person to read and install.
@@ -237,10 +244,15 @@ func List(src Sources, now time.Time) ([]Item, error) {
 			if auth.SamePerson(h.For, src.Name) {
 				continue
 			}
-			out = append(out, Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
+			it := Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
 				What: h.Tool + " on " + h.Integration, Why: "for " + h.For + ", held until a second person decides",
-				Commits: "acts", Since: h.Asked, Href: "/integrations/held",
-				Decide: "quilzo integrations approve " + h.ID})
+				Commits: "acts", Since: h.Asked, Href: "/integrations/held#" + h.ID,
+				Decide: "quilzo integrations approve " + h.ID}
+			if d, err := HeldDecision(h); err == nil {
+				it.Surface = string(d.Digest())
+				it.Decide += " --surface " + it.Surface
+			}
+			out = append(out, it)
 		}
 	}
 	// An install waiting for a second person, and what agents drafted for

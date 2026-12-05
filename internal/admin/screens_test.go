@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentwatch"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/codescan"
@@ -36,6 +37,7 @@ import (
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/sitereport"
 	"github.com/quilzo/quilzo/internal/taxonomy"
+	"github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -343,6 +345,14 @@ func fullyWired(t *testing.T) (*Server, string) {
 			}}, nil
 		},
 		UpdateWebhooks: func(func([]webhook.Endpoint) ([]webhook.Endpoint, error)) error { return nil },
+		// One call held for somebody else, so its page is opened with a row
+		// and the ceremony over it, as a person deciding it sees it.
+		Held: func() ([]waiting.Held, error) {
+			return []waiting.Held{{ID: "gq_0123456789ab", Integration: "tracker", Tool: "create_issue", For: "rae",
+				Asked: time.Now().Add(-time.Minute), Args: []byte(`{"title":"Printer on fire"}`)}}, nil
+		},
+		Approve: func(string, approval.Person, approval.Proof, Actor) error { return nil },
+		Decline: func(string, Actor) error { return nil },
 		Extensions: func() ([]ext.Manifest, error) {
 			return []ext.Manifest{{
 				Name: "house-style", Version: "1.0.0",

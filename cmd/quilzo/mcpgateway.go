@@ -14,19 +14,24 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/mcpclient"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/shield"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // The governed MCP gateway: Quilzo in front of the company's MCP servers.
@@ -49,22 +54,31 @@ func gatewayDir(root string) string { return filepath.Join(root, "gateway") }
 
 // heldCall is a call waiting for, or decided by, a person.
 type heldCall struct {
-	ID          string    `json:"id"`
-	Integration string    `json:"integration"`
-	Tool        string    `json:"tool"`
-	Principal   string    `json:"principal"`
-	Client      string    `json:"client,omitempty"`
-	Digest      string    `json:"digest"`
-	Args        string    `json:"args"`
-	Asked       time.Time `json:"asked"`
-	Decided     time.Time `json:"decided,omitzero"`
-	By          string    `json:"by,omitempty"`
-	Approved    bool      `json:"approved,omitempty"`
-	Used        bool      `json:"used,omitempty"`
+	ID          string `json:"id"`
+	Integration string `json:"integration"`
+	Tool        string `json:"tool"`
+	Principal   string `json:"principal"`
+	Client      string `json:"client,omitempty"`
+	Digest      string `json:"digest"`
+	// Args is the start of the arguments, for a list to show; the whole
+	// of them, which is what is approved, is kept beside the state under
+	// the call's ID (heldArgsPath).
+	Args     string    `json:"args"`
+	Asked    time.Time `json:"asked"`
+	Decided  time.Time `json:"decided,omitzero"`
+	By       string    `json:"by,omitempty"`
+	Approved bool      `json:"approved,omitempty"`
+	Used     bool      `json:"used,omitempty"`
 	// Why is what the person deciding reads beside the arguments when it
 	// was held for what it says, and not because its tool is one they
 	// approve call by call: what the brand rules found (outwardClaims).
 	Why string `json:"why,omitempty"`
+	// Surface and Evidence are an approval's: the hash of the call as its
+	// approver was shown it (waiting.HeldDecision), and of their passkey's
+	// signature over it or the hash they typed back. The call that comes
+	// back is held to them before it goes through.
+	Surface  string `json:"surface,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // gatewayState is the held calls and each day's counts.
@@ -112,16 +126,25 @@ func saveGatewayState(root string, st *gatewayState, now time.Time) error {
 			delete(st.Days, d)
 		}
 	}
-	kept := st.Held[:0]
+	var kept, dropped []heldCall
 	for _, h := range st.Held {
 		if now.Sub(h.Asked) < 7*24*time.Hour {
 			kept = append(kept, h)
+		} else {
+			dropped = append(dropped, h)
 		}
 	}
 	if len(kept) > maxHeld {
+		dropped = append(dropped, kept[:len(kept)-maxHeld]...)
 		kept = kept[len(kept)-maxHeld:]
 	}
 	st.Held = kept
+	// A call no longer shown takes its arguments with it.
+	for _, h := range dropped {
+		if path, err := heldArgsPath(root, h.ID); err == nil {
+			_ = os.Remove(path)
+		}
+	}
 	b, err := mcpJSON(st)
 	if err != nil {
 		return err
@@ -329,29 +352,30 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 		return refuse(fmt.Sprintf("this caller has made %d calls to %s today, which is as many as a caller may", st.Days[day][key], in.Name))
 	}
 	if g.Asks(tool) || claims != "" {
-		id, ok, why, by := decideHeld(st, in.Name, tool, digest, tok, args, now)
-		held, decidedBy = id, by
-		if why == heldNew && claims != "" {
-			for i := range st.Held {
-				if st.Held[i].ID == id {
-					st.Held[i].Why = claims
-				}
-			}
+		id, ok, why, by, err := decideHeld(root, st, in.Name, tool, digest, tok, args, claims, now)
+		if err != nil {
+			gatewayMu.Unlock()
+			return "", err
 		}
+		held, decidedBy = id, by
 		if !ok {
 			err := saveGatewayState(root, st, now)
 			gatewayMu.Unlock()
 			if err != nil {
 				return "", err
 			}
+			again := ""
+			if strings.HasPrefix(why, heldAgain) {
+				again, why = strings.TrimPrefix(why, heldAgain)+". ", heldNew
+			}
 			switch {
 			case why == heldNew && claims != "":
 				tellHeld(root, in.Name, tool, id, tok)
-				return refuse(claims + ". This call is held as " + id + " for a person, who is shown that: " +
+				return refuse(again + claims + ". This call is held as " + id + " for a person, who is shown that: " +
 					"call again with the same arguments once they have decided")
 			case why == heldNew:
 				tellHeld(root, in.Name, tool, id, tok)
-				return refuse("a person approves each call of " + tool + " on " + in.Name + ". This one is held as " + id +
+				return refuse(again + "a person approves each call of " + tool + " on " + in.Name + ". This one is held as " + id +
 					": call again with the same arguments once they have decided")
 			}
 			return refuse(why)
@@ -375,12 +399,29 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	return out, err
 }
 
-const heldNew = "new"
+// What decideHeld says of a call it has just held: heldNew, or heldAgain
+// and why the approval it came back with did not hold.
+const (
+	heldNew   = "new"
+	heldAgain = "again:"
+)
 
 // decideHeld finds what a person decided about exactly this call, or
 // holds it: ok says it may go ahead, why says why not, and by is who
-// decided, when somebody has.
-func decideHeld(st *gatewayState, integration, tool, digest string, tok auth.Token, args map[string]any, now time.Time) (string, bool, string, string) {
+// decided, when somebody has. claims is what the brand rules found in it.
+//
+// An approval lets the call go through once it holds for the call as it
+// came back (approval.Holds): what the approver was shown, signed by them.
+// One that does not is spent, and the call is held again for somebody to
+// decide what it is now.
+func decideHeld(root string, st *gatewayState, integration, tool, digest string, tok auth.Token, args map[string]any,
+	claims string, now time.Time) (id string, ok bool, why, by string, err error) {
+
+	raw, err := json.Marshal(args) // map keys are sorted, as argsDigest writes them
+	if err != nil {
+		return "", false, "", "", err
+	}
+	again := ""
 	// Only the newest decision about exactly this call counts: one used,
 	// lapsed or long declined is asked again.
 newest:
@@ -391,21 +432,64 @@ newest:
 		}
 		switch {
 		case h.Decided.IsZero() && now.Sub(h.Asked) < heldWaits:
-			return h.ID, false, "still waiting for a person to decide about " + h.ID, ""
+			return h.ID, false, "still waiting for a person to decide about " + h.ID, "", nil
 		case !h.Decided.IsZero() && !h.Approved && now.Sub(h.Decided) < heldWaits:
-			return h.ID, false, h.ID + " was declined by " + h.By, h.By
+			return h.ID, false, h.ID + " was declined by " + h.By, h.By, nil
 		case h.Approved && !h.Used && now.Sub(h.Decided) < approvalLast:
 			h.Used = true
-			return h.ID, true, "", h.By
+			if err := heldApprovalHolds(root, *h, waitlist.Held{ID: h.ID, Integration: integration, Tool: tool,
+				For: tok.Principal, App: tok.Client, Args: raw, Why: claims}); err != nil {
+				again = heldAgain + "the approval of " + h.ID + " does not hold for this call: " + err.Error()
+				break newest
+			}
+			return h.ID, true, "", h.By, nil
 		}
 		break newest
 	}
-	b, _ := json.Marshal(args)
-	id := "gq_" + randomHex(6)
+	id = "gq_" + randomHex(6)
+	path, err := heldArgsPath(root, id)
+	if err != nil {
+		return "", false, "", "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", false, "", "", err
+	}
+	if err := atomicfile.Write(path, raw, 0o600); err != nil {
+		return "", false, "", "", err
+	}
 	st.Held = append(st.Held, heldCall{ID: id, Integration: integration, Tool: tool, Principal: tok.Principal,
-		Client: tok.Client, Digest: digest, Args: clip(string(b), 4000), Asked: now.UTC()})
-	return id, false, heldNew, ""
+		Client: tok.Client, Digest: digest, Args: clip(string(raw), 4000), Asked: now.UTC(), Why: claims})
+	if again != "" {
+		return id, false, again, "", nil
+	}
+	return id, false, heldNew, "", nil
 }
+
+// heldApprovalHolds checks an approved call's approval against the call as
+// it came back: what its approver was shown covers it, and the evidence is
+// their signature over that.
+func heldApprovalHolds(root string, h heldCall, now waitlist.Held) error {
+	d, err := waitlist.HeldDecision(now)
+	if err != nil {
+		return err
+	}
+	s, err := open(root)
+	if err != nil {
+		return err
+	}
+	return approval.Holds(root, approval.SubjectMap{Register: register.Open(s)}, d,
+		register.Digest(h.Surface), register.Digest(h.Evidence), h.By)
+}
+
+// heldArgsPath is where a held call's whole arguments are kept.
+func heldArgsPath(root, id string) (string, error) {
+	if !reHeldID.MatchString(id) {
+		return "", errNotFound{fmt.Errorf("%q is not a held call", clip(id, 40))}
+	}
+	return filepath.Join(gatewayDir(root), "held", id+".json"), nil
+}
+
+var reHeldID = regexp.MustCompile(`^gq_[0-9a-f]{12}$`)
 
 // tellHeld tells the security contact a call is waiting for them, in the
 // background (background.go), and records whether it reached them. The
@@ -417,7 +501,7 @@ func tellHeld(root, integration, tool, id string, tok auth.Token) {
 		by = tok.Client + " for " + tok.Principal
 	}
 	summary := fmt.Sprintf("%s asks to call %s on %s, which a person approves call by call (%s). "+
-		"Decide on Integrations, or with quilzo integrations approve %s.", by, tool, integration, id, id)
+		"Read it whole and decide on Calls waiting for a person, or with quilzo integrations approve %s.", by, tool, integration, id, id)
 	inBackground(func() {
 		did, err := tellSecurity(root, summary)
 		detail := map[string]string{"held": id, "integration": integration, "tool": tool, "did": did}
@@ -430,12 +514,116 @@ func tellHeld(root, integration, tool, id string, tok auth.Token) {
 	})
 }
 
-// gatewayDecide approves or declines a held call. Somebody other than the
-// person it acts for decides, holding approve over the store.
-func gatewayDecide(root, id string, approve bool, by *Caller, now time.Time) error {
+// heldToDecide is the call held as id, when the caller may decide it now:
+// they hold approve over the store, it is waiting, and it was not held for
+// them. Somebody other than the person it acts for decides it.
+func heldToDecide(root, id string, by *Caller, now time.Time) (heldCall, error) {
 	if err := authorise(root, by, auth.ActApprove, "/"); err != nil {
-		return fmt.Errorf("deciding what other systems' agents may do takes the approve permission: %w", err)
+		return heldCall{}, fmt.Errorf("deciding what other systems' agents may do takes the approve permission: %w", err)
 	}
+	if by.Kind == audit.KindAI {
+		return heldCall{}, errors.New("a call held for a person is decided by a person")
+	}
+	st, err := loadGatewayState(root)
+	if err != nil {
+		return heldCall{}, err
+	}
+	for _, h := range st.Held {
+		if h.ID == id {
+			return h, heldWaitsFor(h, by, now)
+		}
+	}
+	return heldCall{}, errNotFound{fmt.Errorf("no held call is %q", clip(id, 40))}
+}
+
+// heldWaitsFor says why a held call is not for this person to decide now,
+// or nothing when it is.
+func heldWaitsFor(h heldCall, by *Caller, now time.Time) error {
+	switch {
+	case !h.Decided.IsZero():
+		return fmt.Errorf("%s was already decided by %s", h.ID, h.By)
+	case now.Sub(h.Asked) >= heldWaits:
+		return fmt.Errorf("%s waited more than a day and has lapsed; the caller asks again", h.ID)
+	// Under any spelling of their name (auth.SamePerson), as every
+	// second-person check asks it: compared exactly, "dana" approved the
+	// call held for "Dana".
+	case auth.SamePerson(h.Principal, by.Name):
+		return errors.New("a call made for you is decided by somebody else")
+	}
+	return nil
+}
+
+// heldWaiting is a held call as the list of what waits and its approver
+// read it, with its whole arguments.
+func heldWaiting(root string, h heldCall) waitlist.Held {
+	out := waitlist.Held{ID: h.ID, Integration: h.Integration, Tool: h.Tool, For: h.Principal, App: h.Client,
+		Asked: h.Asked, Why: h.Why}
+	if path, err := heldArgsPath(root, h.ID); err == nil {
+		if raw, err := os.ReadFile(path); err == nil {
+			out.Args = raw
+		}
+	}
+	return out
+}
+
+// heldWaitingAll are the calls waiting for a person as the list of what
+// waits reads them, each with its whole arguments.
+func heldWaitingAll(root string, now time.Time) ([]waitlist.Held, error) {
+	held, err := heldCalls(root, now)
+	out := make([]waitlist.Held, 0, len(held))
+	for _, h := range held {
+		out = append(out, heldWaiting(root, h))
+	}
+	return out, err
+}
+
+// heldDecision is what approving the call held as id lets happen, for the
+// caller to decide now, and the call as its approver reads it.
+func heldDecision(root, id string, by *Caller, now time.Time) (waitlist.Held, approval.Decision, error) {
+	h, err := heldToDecide(root, id, by, now)
+	if err != nil {
+		return waitlist.Held{}, approval.Decision{}, err
+	}
+	hw := heldWaiting(root, h)
+	d, err := waitlist.HeldDecision(hw)
+	return hw, d, err
+}
+
+// gatewayApprove approves a held call as person, with their proof over
+// what it is (heldDecision): a passkey's signature in the admin, or the
+// hash typed back at the console. The approval is kept on the call, and
+// the call is held to it when it comes back.
+func gatewayApprove(root, id string, by *Caller, person approval.Person, proof approval.Proof, now time.Time) (register.Digest, error) {
+	_, d, err := heldDecision(root, id, by, now)
+	if err != nil {
+		return "", err
+	}
+	m, err := approvalsAt(root, by)
+	if err != nil {
+		return "", err
+	}
+	out, err := m.Decide(person, d, proof)
+	if err != nil {
+		return "", approvalErr(err)
+	}
+	err = settleHeld(root, id, by, now, func(h *heldCall) {
+		h.Approved, h.Surface, h.Evidence = true, string(out.Surface), string(out.Evidence)
+	})
+	return out.Surface, err
+}
+
+// gatewayDecline declines a held call: whatever it is, it does not go
+// through, and needs no hash.
+func gatewayDecline(root, id string, by *Caller, now time.Time) error {
+	if _, err := heldToDecide(root, id, by, now); err != nil {
+		return err
+	}
+	return settleHeld(root, id, by, now, func(*heldCall) {})
+}
+
+// settleHeld records a decision about a held call, checked again under the
+// lock: somebody else may have decided it meanwhile.
+func settleHeld(root, id string, by *Caller, now time.Time, decide func(*heldCall)) error {
 	gatewayMu.Lock()
 	defer gatewayMu.Unlock()
 	st, err := loadGatewayState(root)
@@ -447,25 +635,21 @@ func gatewayDecide(root, id string, approve bool, by *Caller, now time.Time) err
 		if h.ID != id {
 			continue
 		}
-		switch {
-		case !h.Decided.IsZero():
-			return fmt.Errorf("%s was already decided by %s", id, h.By)
-		case now.Sub(h.Asked) >= heldWaits:
-			return fmt.Errorf("%s waited more than a day and has lapsed; the caller asks again", id)
-		// Under any spelling of their name (auth.SamePerson), as every
-		// second-person check asks it: compared exactly, "dana" approved
-		// the call held for "Dana".
-		case auth.SamePerson(h.Principal, by.Name):
-			return errors.New("a call made for you is decided by somebody else")
+		if err := heldWaitsFor(*h, by, now); err != nil {
+			return err
 		}
-		h.Decided, h.By, h.Approved = now.UTC(), by.Name, approve
+		h.Decided, h.By = now.UTC(), by.Name
+		decide(h)
 		if err := saveGatewayState(root, st, now); err != nil {
 			return err
 		}
-		return recordE(root, by.auditRecord("mcp.gateway.decided", "/integrations/"+h.Integration, audit.Success,
-			map[string]string{"held": id, "tool": h.Tool, "approved": strconv.FormatBool(approve), "on_behalf_of": h.Principal}))
+		detail := map[string]string{"held": id, "tool": h.Tool, "approved": strconv.FormatBool(h.Approved), "on_behalf_of": h.Principal}
+		if h.Approved {
+			detail["surface"] = h.Surface
+		}
+		return recordE(root, by.auditRecord("mcp.gateway.decided", "/integrations/"+h.Integration, audit.Success, detail))
 	}
-	return errNotFound{fmt.Errorf("no held call is %q", id)}
+	return errNotFound{fmt.Errorf("no held call is %q", clip(id, 40))}
 }
 
 // heldCalls are the calls waiting for a person, oldest first.

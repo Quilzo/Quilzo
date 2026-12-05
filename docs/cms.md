@@ -3056,6 +3056,39 @@ quilzo agent decline RUN STEP                  # takes no hash
 - `quilzo approvals` gives each step's command with its hash, and `--json`
   gives the hash as `surface`.
 
+### A held call and an install are approved over their hash too
+
+A call through the MCP gateway that a person approves call by call, and an
+install waiting for a second person, are approved the same way: the
+approver's passkey signs the hash of what approving lets happen, or the hash
+is typed back at the console.
+
+```
+quilzo integrations approve ID                 # shows the whole call and its hash
+quilzo integrations approve ID --surface HASH
+quilzo integrations decline ID                 # takes no hash
+quilzo feature approve ID                      # shows the install and its hash
+quilzo feature approve ID --surface HASH
+quilzo feature decline ID
+```
+
+- A held call's hash covers the integration, the tool, the person and the
+  app it is for, the whole of its arguments, and what the brand rules found
+  in them. The call that comes back is held to that approval before it goes
+  through; an approval that does not hold for it is spent, and the call is
+  held again. Held calls are read whole and decided on Calls waiting for a
+  person (`/integrations/held`), by whoever holds approve over the store.
+- An install's hash covers the package by its digest, its card, who asked,
+  the records imported with it, and what installing it does to the site as
+  it is when the approval is asked for. Make shows that plan, not the one
+  the request was made with, and what is installed is exactly that.
+- Who may decide does not change: somebody other than the person a call is
+  for, or the person who asked for the install. Both are in the audit log as
+  `approval.decided` with the hash and the evidence, and the install's own
+  record carries the hash.
+- A new webhook's secret from an install approved in the admin is shown
+  once, on the page that approved it.
+
 ---
 
 ## Working on the same site at the same time

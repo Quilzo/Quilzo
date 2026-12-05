@@ -97,23 +97,19 @@ write.</p>
 <h2>Calls waiting for a person</h2>
 {{with .HeldError}}<p class="notice bad">{{.}}</p>{{end}}
 <p class="hint">Other systems' agents asked to call a tool through the gateway that a person
-  approves call by call, or wrote what the brand rules hold. Approved, exactly that call goes
-  through once, within the hour. Somebody other than the person it acts for decides.</p>
+  approves call by call, or wrote what the brand rules hold. Each is read whole and decided on
+  <a href="/integrations/held">Calls waiting for a person</a>, by somebody other than the person it acts for.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th scope="col">Call</th><th scope="col">For</th><th scope="col">Arguments</th>
-    <th scope="col">Asked</th><th scope="col"><span class="visually-hidden">Decide</span></th></tr></thead>
+    <th scope="col">Asked</th></tr></thead>
   <tbody>
   {{range .Held}}
   <tr>
-    <th scope="row"><code>{{.Tool}}</code> on {{.Integration}}<div class="hint"><code>{{.ID}}</code></div></th>
+    <th scope="row"><a href="/integrations/held#{{.ID}}"><code>{{.Tool}}</code> on {{.Integration}}</a><div class="hint"><code>{{.ID}}</code></div></th>
     <td>{{.For}}{{with .App}}<div class="hint">through {{.}}</div>{{end}}</td>
-    <td><code class="cmd">{{.Args}}</code>{{with .Why}}<div class="hint">{{.}}</div>{{end}}</td>
-    <td>{{when .Asked.Unix}}</td>
-    <td class="actions">
-      <form method="post" action="/integrations/held"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="decision" value="approve"><button type="submit" class="btn-tonal">Approve</button></form>
-      <form method="post" action="/integrations/held"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="decision" value="decline"><button type="submit" class="btn-text">Decline</button></form>
-    </td>
+    <td><code class="cmd">{{.Preview}}</code>{{with .Why}}<div class="hint">{{.}}</div>{{end}}</td>
+    <td>{{.When}}</td>
   </tr>
   {{end}}
   </tbody>

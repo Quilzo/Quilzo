@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -32,7 +34,9 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/out"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/schema"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
 	"github.com/quilzo/quilzo/internal/webimport"
 )
@@ -572,7 +576,7 @@ func requestFeature(root string, p *feature.Package, body []byte, caller *Caller
 				return out, err
 			}
 		}
-		out.Secrets, err = applyFeature(root, p, digest, out.Plan, caller, []string{caller.Name})
+		out.Secrets, err = applyFeature(root, p, digest, out.Plan, caller, []string{caller.Name}, "")
 		if err == nil && rows != nil {
 			out.Imported, err = putCheckedRecords(root, rows.Collection, rows.Records, caller)
 		}
@@ -656,6 +660,9 @@ type featureInstalled struct {
 	ApprovedBy  string              `json:"approved_by,omitempty"`
 	Imported    int                 `json:"imported"`
 	Webhooks    []map[string]string `json:"webhooks"`
+	// secrets are new webhooks' "URL  KEY" lines, shown once to the
+	// person who installed it, wherever they did.
+	secrets []string
 }
 
 // webhookKeys are a feature's new webhooks and their keys, as --json gives
@@ -692,7 +699,10 @@ func loadFeaturePackage(root, name, digest string) (*feature.Package, []byte, er
 	return p, body, nil
 }
 
-// featureDecide is `quilzo feature approve|decline ID`.
+// featureDecide is `quilzo feature approve ID --surface HASH` and `quilzo
+// feature decline ID`. An approval at the console types back the hash of
+// what installing does (installDecision); without it, the install is shown
+// with its hash and nothing is approved. Declining needs no hash.
 func featureDecide(root string, args []string, approve bool) error {
 	verb := "approve"
 	if !approve {
@@ -702,65 +712,139 @@ func featureDecide(root string, args []string, approve bool) error {
 	if err != nil {
 		return err
 	}
-	if len(args) != 1 {
-		return errMisused{fmt.Errorf("usage: quilzo feature %s ID", verb)}
+	surface := ""
+	if approve {
+		if surface, args, err = surfaceFlag(args); err != nil {
+			return err
+		}
 	}
-	return decideFeature(root, args[0], approve, resolveCaller(root, flagToken))
+	if len(args) != 1 {
+		if approve {
+			return errMisused{fmt.Errorf("usage: quilzo feature approve ID --surface HASH")}
+		}
+		return errMisused{fmt.Errorf("usage: quilzo feature decline ID")}
+	}
+	id, caller := args[0], resolveCaller(root, flagToken)
+	if !approve {
+		pend, err := declineFeature(root, id, caller)
+		if err != nil {
+			return err
+		}
+		if w.JSON(map[string]string{"declined": id, "feature": pend.Name, "version": pend.Version}) {
+			return nil
+		}
+		w.Human("declined %s %s\n", pend.Name, pend.Version)
+		return nil
+	}
+	pend, err := featureToApprove(root, id, caller)
+	if err != nil {
+		return err
+	}
+	if surface == "" {
+		d, _, plan, _, err := installDecision(root, pend)
+		if err != nil {
+			return err
+		}
+		showInstall(pend, plan, d)
+		return errBlocked{fmt.Errorf("nothing was approved: at the console an approval types back the hash " +
+			"of what it approves, so that it is that install and nothing else")}
+	}
+	person, err := consolePerson(root, caller)
+	if err != nil {
+		return err
+	}
+	return printApproved(approveFeature(root, id, caller, person,
+		approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface), Verified: caller.Verified}}))
 }
 
-// decideFeature approves or declines a waiting install.
-func decideFeature(root, id string, approve bool, caller *Caller) error {
-	if err := authorise(root, caller, auth.ActInstall, "/"); err != nil {
-		return fmt.Errorf("features are installed and changed by whoever may install them: %w", err)
+// printApproved says what an approved install did, at the console.
+func printApproved(doc featureInstalled, err error) error {
+	if doc.Installed == "" {
+		return err
 	}
-	verb := "approve"
-	if !approve {
-		verb = "decline"
+	// Under --json, one document: what was installed, by whom, and each new
+	// webhook's key. It is written however the records after it fared, as
+	// the keys are for a person, and there is no asking for them again.
+	if w.JSON(doc) {
+		return err
+	}
+	for _, sec := range doc.secrets {
+		w.Human("webhook secret, shown once: %s\n", sec)
+	}
+	if doc.Imported > 0 {
+		w.Human("imported %d record(s)\n", doc.Imported)
+	}
+	if err != nil {
+		return err
+	}
+	w.Human("installed %s %s, asked for by %s and approved by %s; its pages are in the draft\n",
+		doc.Installed, doc.Version, doc.RequestedBy, doc.ApprovedBy)
+	return nil
+}
+
+// featureToDecide is the install request id, when the caller may decide it
+// now: they may install features, they are a person, and it has not lapsed.
+func featureToDecide(root, id string, caller *Caller, verb string) (feature.Pending, error) {
+	if err := authorise(root, caller, auth.ActInstall, "/"); err != nil {
+		return feature.Pending{}, fmt.Errorf("features are installed and changed by whoever may install them: %w", err)
 	}
 	if caller.Kind == audit.KindAI {
-		return fmt.Errorf("a feature is %sd by a person", verb)
+		return feature.Pending{}, fmt.Errorf("a feature is %sd by a person", verb)
 	}
 	if !reFeatureID.MatchString(id) {
-		return errMisused{fmt.Errorf("%q is not a request id", id)}
+		return feature.Pending{}, errMisused{fmt.Errorf("%q is not a request id", id)}
 	}
 	var pend feature.Pending
 	body, err := os.ReadFile(featurePendingPath(root, id))
 	if err != nil {
-		return errNotFound{fmt.Errorf("no request %s is waiting", id)}
+		return feature.Pending{}, errNotFound{fmt.Errorf("no request %s is waiting", id)}
 	}
 	if err := json.Unmarshal(body, &pend); err != nil {
-		return err
+		return feature.Pending{}, err
 	}
 	if time.Since(pend.At) > feature.PendingTTL {
 		_ = os.Remove(featurePendingPath(root, id))
-		return fmt.Errorf("request %s lapsed after %s; ask again", id, feature.PendingTTL)
-	}
-	if !approve {
-		if err := os.Remove(featurePendingPath(root, id)); err != nil {
-			return err
-		}
 		_ = os.Remove(featurePendingPath(root, id) + ".rows")
-		record(root, caller.auditRecord("feature.declined", "/", audit.Success, map[string]string{
-			"feature": pend.Name, "version": pend.Version, "request": id, "by": caller.Name}))
-		w.Human("declined %s %s\n", pend.Name, pend.Version)
-		return nil
+		return feature.Pending{}, fmt.Errorf("request %s lapsed after %s; ask again", id, feature.PendingTTL)
+	}
+	return pend, nil
+}
+
+// featureToApprove is an install the caller may approve now: somebody
+// other than whoever asked for it approves it.
+func featureToApprove(root, id string, caller *Caller) (feature.Pending, error) {
+	pend, err := featureToDecide(root, id, caller, "approve")
+	if err != nil {
+		return feature.Pending{}, err
 	}
 	if auth.SamePerson(caller.Name, pend.RequestedBy) {
 		// Refused by the rule of two people, a gate, 3; it exited 1.
-		return errBlocked{fmt.Errorf("%s asked for this install, so somebody else approves it", pend.RequestedBy)}
+		return feature.Pending{}, errBlocked{fmt.Errorf("%s asked for this install, so somebody else approves it", pend.RequestedBy)}
+	}
+	return pend, nil
+}
+
+// installDecision is what approving a waiting install lets happen
+// (waiting.InstallDecision): the package by its digest, checked again now,
+// its card, the records imported with it, and what installing it does to
+// the site as it is now. It returns the package, that plan and those
+// records, which are what is then installed.
+func installDecision(root string, pend feature.Pending) (approval.Decision, *feature.Package, feature.Plan, *feature.Rows, error) {
+	fail := func(err error) (approval.Decision, *feature.Package, feature.Plan, *feature.Rows, error) {
+		return approval.Decision{}, nil, feature.Plan{}, nil, err
 	}
 	p, _, err := loadFeaturePackage(root, pend.Name, pend.Digest)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	// Checked again now: what is installed may have moved since the
 	// request, and the approval is for what happens now.
 	if err := p.Validate(featureChecks(root)); err != nil {
-		return err
+		return fail(err)
 	}
 	st, installed, err := featureStateWith(root, pend.TakeSite)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	var owned []feature.Ref
 	if in := installed[p.Name]; in != nil {
@@ -768,43 +852,113 @@ func decideFeature(root, id string, approve bool, caller *Caller) error {
 	}
 	plan := p.MakePlan(st, owned)
 	if len(plan.Conflicts) > 0 {
-		return fmt.Errorf("%s can no longer be installed: %s", p.Name, strings.Join(plan.Conflicts, "; "))
+		return fail(fmt.Errorf("%s can no longer be installed: %s", p.Name, strings.Join(plan.Conflicts, "; ")))
 	}
-	secrets, err := applyFeature(root, p, pend.Digest, plan, caller, []string{pend.RequestedBy, caller.Name})
-	if err != nil {
-		return err
-	}
-	// Under --json, one document: what was installed, by whom, and each new
-	// webhook's key. This wrote only for a person, so the keys, shown once,
-	// were shown to nobody. It is written however the records after it fare,
-	// as the keys are for a person, since there is no asking for them again.
-	doc := featureInstalled{Installed: p.Name, Version: p.Version, RequestedBy: pend.RequestedBy,
-		ApprovedBy: caller.Name, Webhooks: webhookKeys(secrets)}
-	for _, sec := range secrets {
-		w.Human("webhook secret, shown once: %s\n", sec)
-	}
-	_ = os.Remove(featurePendingPath(root, id))
+	var rows *feature.Rows
+	rowsDigest := ""
 	if pend.Rows > 0 {
-		var rows feature.Rows
-		if err := loadJSON(featurePendingPath(root, id)+".rows", &rows); err != nil {
-			w.JSON(doc)
-			return fmt.Errorf("%s is installed, and its records could not be read: %w", p.Name, err)
+		raw, err := os.ReadFile(featurePendingPath(root, pend.ID) + ".rows")
+		if err != nil {
+			return fail(fmt.Errorf("the records %s imports cannot be read, so it is not installed: %w", p.Name, err))
 		}
+		rows = &feature.Rows{}
+		if err := json.Unmarshal(raw, rows); err != nil {
+			return fail(fmt.Errorf("the records %s imports do not read, so it is not installed: %w", p.Name, err))
+		}
+		sum := sha256.Sum256(raw)
+		rowsDigest = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	pend.Card = p.MakeCard()
+	d, err := waitlist.InstallDecision(pend, plan, rowsDigest)
+	if err != nil {
+		return fail(err)
+	}
+	return d, p, plan, rows, nil
+}
+
+// approveFeature approves a waiting install as person, with their proof
+// over what it is (installDecision), and installs exactly that. The
+// document it returns names what was installed once it was, also when the
+// records imported with it then failed.
+func approveFeature(root, id string, caller *Caller, person approval.Person, proof approval.Proof) (featureInstalled, error) {
+	pend, err := featureToApprove(root, id, caller)
+	if err != nil {
+		return featureInstalled{}, err
+	}
+	d, p, plan, rows, err := installDecision(root, pend)
+	if err != nil {
+		return featureInstalled{}, err
+	}
+	m, err := approvalsAt(root, caller)
+	if err != nil {
+		return featureInstalled{}, err
+	}
+	approved, err := m.Decide(person, d, proof)
+	if err != nil {
+		return featureInstalled{}, approvalErr(err)
+	}
+	secrets, err := applyFeature(root, p, pend.Digest, plan, caller, []string{pend.RequestedBy, caller.Name}, approved.Surface)
+	if err != nil {
+		return featureInstalled{}, err
+	}
+	doc := featureInstalled{Installed: p.Name, Version: p.Version, RequestedBy: pend.RequestedBy,
+		ApprovedBy: caller.Name, Webhooks: webhookKeys(secrets), secrets: secrets}
+	_ = os.Remove(featurePendingPath(root, id))
+	if rows != nil {
 		n, err := putCheckedRecords(root, rows.Collection, rows.Records, caller)
 		if err != nil {
-			w.JSON(doc)
-			return fmt.Errorf("%s is installed, and its records were not imported: %w", p.Name, err)
+			return doc, fmt.Errorf("%s is installed, and its records were not imported: %w", p.Name, err)
 		}
 		_ = os.Remove(featurePendingPath(root, id) + ".rows")
 		doc.Imported = n
-		w.Human("imported %d record(s) into %s\n", n, rows.Collection)
 	}
-	if w.JSON(doc) {
-		return nil
+	return doc, nil
+}
+
+// declineFeature declines a waiting install: whatever it would do, it does
+// not happen.
+func declineFeature(root, id string, caller *Caller) (feature.Pending, error) {
+	pend, err := featureToDecide(root, id, caller, "decline")
+	if err != nil {
+		return feature.Pending{}, err
 	}
-	w.Human("installed %s %s, asked for by %s and approved by %s; its pages are in the draft\n",
-		p.Name, p.Version, pend.RequestedBy, caller.Name)
-	return nil
+	if err := os.Remove(featurePendingPath(root, id)); err != nil {
+		return feature.Pending{}, err
+	}
+	_ = os.Remove(featurePendingPath(root, id) + ".rows")
+	record(root, caller.auditRecord("feature.declined", "/", audit.Success, map[string]string{
+		"feature": pend.Name, "version": pend.Version, "request": id, "by": caller.Name}))
+	return pend, nil
+}
+
+// showInstall prints a waiting install as its approver is shown it, and
+// its hash.
+func showInstall(pend feature.Pending, plan feature.Plan, d approval.Decision) {
+	hash := d.Digest()
+	if w.JSON(map[string]any{"request": pend.ID, "surface": hash, "shows": d.What}) {
+		return
+	}
+	verb := "install"
+	if pend.Rollback {
+		verb = "go back to"
+	}
+	w.Human("%s%s%s asks to %s %s %s\n", bold, onOneLine(pend.RequestedBy), reset, verb, onOneLine(pend.Name), onOneLine(pend.Version))
+	w.Human("  risk          %s\n", pend.Card.Risk)
+	for _, b := range pend.Card.Because {
+		w.Human("  two approve   because %s\n", onOneLine(b))
+	}
+	if pend.TakeSite {
+		w.Human("  it takes over the site somebody set up by hand\n")
+	}
+	if pend.Rows > 0 {
+		w.Human("  imports       %d record(s) into %s\n", pend.Rows, onOneLine(pend.RowsCollection))
+	}
+	for _, st := range plan.Steps {
+		w.Human("  %-13s %s %s\n", st.Action, st.Ref.Kind, onOneLine(st.Ref.Name))
+	}
+	w.Human("  hash          %s\n", hash)
+	w.Human("  %sto approve exactly this, type its hash back: quilzo feature approve %s --surface %s%s\n",
+		dim, pend.ID, hash, reset)
 }
 
 var reFeatureID = regexp.MustCompile(`^[0-9a-f]{12}$`)
@@ -837,7 +991,8 @@ func featureNeeds(root string, caller *Caller, p *feature.Package) error {
 	return nil
 }
 
-func applyFeature(root string, p *feature.Package, digest string, plan feature.Plan, caller *Caller, by []string) ([]string, error) {
+func applyFeature(root string, p *feature.Package, digest string, plan feature.Plan, caller *Caller, by []string,
+	approved register.Digest) ([]string, error) {
 	if err := featureNeeds(root, caller, p); err != nil {
 		return nil, err
 	}
@@ -1252,6 +1407,11 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 	if len(by) > 1 {
 		detail["by"] = by[0]
 	}
+	// The hash of what the second person approved, which the approval's
+	// own record names with their evidence.
+	if approved != "" {
+		detail["surface"] = string(approved)
+	}
 	// What its card said, so the record shows how risky the install was
 	// judged and how many people it took, not only how much it changed.
 	card := p.MakeCard()
@@ -1438,7 +1598,7 @@ func removeFeature(root, name string, caller *Caller) error {
 	}
 	empty := &feature.Package{Format: feature.Format, Name: in.Name, Version: in.Version, Title: in.Title}
 	plan := empty.MakePlan(feature.State{}, in.Owns)
-	if _, err := applyFeature(root, empty, in.Digest, plan, caller, []string{caller.Name}); err != nil {
+	if _, err := applyFeature(root, empty, in.Digest, plan, caller, []string{caller.Name}, ""); err != nil {
 		return err
 	}
 	if err := os.Remove(featureInstalledPath(root, in.Name)); err != nil {
@@ -1790,8 +1950,21 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			}
 			return append(body, '\n'), id, len(in.Rows), in.Collection, in.Notes, nil
 		},
-		Decide: func(id string, approve bool, by admin.Actor) error {
-			return decideFeature(root, id, approve, signedIn(by))
+		Decision: func(id string, by admin.Actor) (approval.Decision, feature.Plan, error) {
+			pend, err := featureToApprove(root, id, signedIn(by))
+			if err != nil {
+				return approval.Decision{}, feature.Plan{}, err
+			}
+			d, _, plan, _, err := installDecision(root, pend)
+			return d, plan, err
+		},
+		Approve: func(id string, person approval.Person, proof approval.Proof, by admin.Actor) ([]string, error) {
+			doc, err := approveFeature(root, id, signedIn(by), person, proof)
+			return doc.secrets, err
+		},
+		Decline: func(id string, by admin.Actor) error {
+			_, err := declineFeature(root, id, signedIn(by))
+			return err
 		},
 		Site: func(b feature.SiteBrief, useModel bool, by admin.Actor) ([]byte, []string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)

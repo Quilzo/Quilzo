@@ -71,6 +71,7 @@ import (
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/taxonomy"
 	"github.com/quilzo/quilzo/internal/upkeep"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -507,18 +508,12 @@ func cmdServe(root string, args []string) error {
 		Check:  func() ([]string, error) { return fleetCheck(root, time.Now()) },
 	}
 	srv.Integrations = &admin.Integrations{
-		Held: func() ([]admin.GatewayHeld, error) {
-			held, err := heldCalls(root, time.Now())
-			var out []admin.GatewayHeld
-			for _, h := range held {
-				out = append(out, admin.GatewayHeld{ID: h.ID, Integration: h.Integration, Tool: h.Tool,
-					For: h.Principal, App: h.Client, Args: h.Args, Why: h.Why, Asked: h.Asked})
-			}
-			return out, err
+		Held: func() ([]waitlist.Held, error) { return heldWaitingAll(root, time.Now()) },
+		Approve: func(id string, person approval.Person, proof approval.Proof, by admin.Actor) error {
+			_, err := gatewayApprove(root, id, signedIn(by), person, proof, time.Now())
+			return err
 		},
-		Decide: func(id string, approve bool, by admin.Actor) error {
-			return gatewayDecide(root, id, approve, signedIn(by), time.Now())
-		},
+		Decline:     func(id string, by admin.Actor) error { return gatewayDecline(root, id, signedIn(by), time.Now()) },
 		Undelivered: func() ([]agentexec.Undelivered, error) { return loadUndelivered(root) },
 		Dismiss: func(n int, by string) error {
 			count, err := dismissUndelivered(root, n)
