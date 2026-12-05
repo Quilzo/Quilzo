@@ -31,7 +31,6 @@
 package waiting
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -74,6 +73,10 @@ type Item struct {
 	// does.
 	Decide string `json:"decide"`
 	Href   string `json:"href,omitempty"`
+	// Surface is, for an action a run waits to have approved, the hash of
+	// what approving it lets happen (StepDecision), which the approval
+	// signs or types back.
+	Surface string `json:"surface,omitempty"`
 	// For a run: which run and step, whether it waits in its own process,
 	// whether it was asked too long ago to agree to, and how sure the
 	// agent was of a question it asked.
@@ -83,21 +86,15 @@ type Item struct {
 	Expired    bool   `json:"expired,omitempty"`
 	Confidence string `json:"confidence,omitempty"`
 	// Batch is what makes two waiting actions the same, for letting
-	// several go ahead together on the screen; empty for anything that is
-	// decided one at a time.
+	// several go ahead together on the screen: what approving one lets
+	// happen, which approval.Together puts under one signature. Empty for
+	// anything that is decided one at a time.
 	Batch string `json:"-"`
 }
 
 // CommitsOrder is what deciding commits to, most urgent first: a question
 // holds a run up, and paying, deleting and publishing cannot be taken back.
 var CommitsOrder = []string{"answers", "installs", "pays", "deletes", "publishes", "sends", "writes", "acts", "reads"}
-
-// BatchKey is what makes two waiting actions the same: the agent, the
-// action with its input, and the reason it waits.
-func BatchKey(agentName string, w *agent.Pending) string {
-	in, _ := json.Marshal(w.Action.Input)
-	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", agentName, w.Kind, w.Action.Op, w.Action.Tool, in, w.Why)
-}
 
 // Held is a tool call held at the gateway until a second person decides.
 type Held struct {
@@ -437,10 +434,18 @@ func runItems(src Sources, now time.Time) ([]Item, error) {
 		default:
 			it.What = what
 		}
-		// Several runs may be let go ahead together only on the same
-		// action that merely reads or acts, asked first and still fresh.
-		if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired {
-			it.Batch = BatchKey(rec.Agent, w)
+		// An action is approved over the hash of what it is, so the
+		// command carries it, and the same thing waiting in several runs
+		// is the same surface. Several runs may be let go ahead together
+		// only on the same action that merely reads or acts, asked first
+		// and still fresh. A step that cannot be written down keeps the
+		// command without a hash, which says why.
+		if d, ok, derr := StepDecision(rec); derr == nil && ok {
+			it.Surface = string(d.Digest())
+			it.Decide = fmt.Sprintf("quilzo agent approve %s %d --surface %s", rec.ID, w.N, it.Surface)
+			if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired {
+				it.Batch = string(d.What)
+			}
 		}
 		out = append(out, it)
 	}

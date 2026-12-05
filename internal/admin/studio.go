@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/event"
-	"github.com/quilzo/quilzo/internal/plaintext"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -19,6 +17,10 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/seckit"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // The studio: declaring an agent, seeing what it may reach, trying it, and
@@ -1117,13 +1119,28 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		default:
 			pend.What, pend.Kind = wt.Action.Op, "capability"
 		}
+		// Shown whole: it is what letting the step go ahead approves.
 		if in := wt.Action.Shown(); len(in) > 0 {
 			if b, jerr := json.MarshalIndent(in, "", "  "); jerr == nil {
-				pend.Input = clipText(string(b), 8000)
+				pend.Input = string(b)
 			}
 			pend.Fields = readableInput(in)
 		}
 		data["Pending"] = pend
+		// Letting it go ahead is the person's passkey over the hash of
+		// exactly this step (stepapproval.go), offered to whoever may.
+		if s.Agents.Approve != nil && wt.Kind != agent.WaitQuestion && s.mayDecideRun(p, rec) {
+			if d, ok, derr := waiting.StepDecision(rec); derr == nil && ok {
+				one := []RunStep{{Run: rec.ID, Step: wt.N}}
+				n, _ := nonce()
+				data["Nonce"] = n
+				data["StepApproval"] = map[string]string{"Hash": string(d.Digest()), "Short": seckit.Short(string(d.Digest())),
+					"Challenge": stepsPath("challenge", one), "Approve": stepsPath("approve", one)}
+				data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": stepsPath("challenge", one),
+					"Approve": stepsPath("approve", one)}
+				s.passkeyPolicy(w, n)
+			}
+		}
 		data["Live"] = wt.Live
 		data["WaitKind"] = wt.Kind
 		if wt.Kind == agent.WaitQuestion {
@@ -1179,8 +1196,10 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "agent_run.html", data)
 }
 
-// handleRunAct is what a person does to a kept run: answer the action it is
-// waiting on, continue one that was cut off, or run it again from a step.
+// handleRunAct is what a person does to a kept run: decline the action it
+// is waiting on or answer its question, continue one that was cut off, or
+// run it again from a step. Letting an action go ahead is the passkey
+// ceremony (stepapproval.go).
 func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 	p principal, do string, back func(to, msg string, err error)) {
 
@@ -1198,8 +1217,10 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		verdict := r.FormValue("verdict")
-		if err != nil || (verdict != "approve" && verdict != "decline" && verdict != "answer") {
-			back(page, "", fmt.Errorf("say which step, and whether it may go ahead"))
+		if err != nil || (verdict != "decline" && verdict != "answer") {
+			// Letting a step go ahead is the person's passkey over its
+			// hash (stepapproval.go), and not a form's word for it.
+			back(page, "", fmt.Errorf("say which step, and decline it or answer it: a step goes ahead with your passkey"))
 			return
 		}
 		// A decider's question is answered field by field: a.NAME is the
@@ -1219,8 +1240,6 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 		}
 		if verdict == "answer" {
 			back(page, fmt.Sprintf("Step %d is answered, and the run goes on with your answer.", step), nil)
-		} else if verdict == "approve" {
-			back(page, fmt.Sprintf("Step %d went ahead, as it was shown.", step), nil)
 		} else {
 			back(page, fmt.Sprintf("Step %d was declined, and the agent was told.", step), nil)
 		}

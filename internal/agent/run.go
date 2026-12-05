@@ -115,9 +115,14 @@ type Step struct {
 	// kept apart from Why, which names them for whoever reads the run, so
 	// the audit log holds them as a person (decided_by), pseudonymised.
 	DecidedBy string `json:",omitempty"`
-	Result    string
-	Err       string
-	At        time.Time
+	// Approved and Evidence are what the person's approval was bound to:
+	// the hash of what they were shown, which is the hash of this step's
+	// action as it waited, and of their signature over it.
+	Approved string `json:",omitempty"`
+	Evidence string `json:",omitempty"`
+	Result   string
+	Err      string
+	At       time.Time
 	// Redirected records a tool call whose input named a different host from
 	// the one the tool declares.
 	//
@@ -299,9 +304,13 @@ func (r Runner) unearn(why string) {
 // process. It reports whether they approved it and, when not, why it is
 // refused. The run's record carries the question while it waits, marked
 // live, so the run's page and `quilzo agent approve` can answer it.
-func (r Runner) holdFor(ctx context.Context, t *Trace, s *Session, w Pending) (bool, string, string) {
+func (r Runner) holdFor(ctx context.Context, t *Trace, s *Session, w Pending, st *Step) bool {
 	v, ok, why := r.holdVerdict(ctx, t, s, w)
-	return ok, why, v.By
+	st.Why, st.DecidedBy = why, v.By
+	if ok {
+		st.Approved, st.Evidence = v.Surface, v.Evidence
+	}
+	return ok
 }
 
 // holdVerdict is holdFor with the person's verdict, for a question whose
@@ -365,16 +374,16 @@ var ErrNoDecide = errors.New("this runner has no Decide function")
 // it did, there would be two places that decide what an agent may do, and the
 // history of this project is that the two disagree.
 func (r Runner) Run(ctx context.Context, s *Session, goal string) (Trace, error) {
-	return r.run(ctx, s, Trace{Agent: s.Manifest().Name, Goal: goal}, nil, nil, Pending{})
+	return r.run(ctx, s, Trace{Agent: s.Manifest().Name, Goal: goal}, nil, nil, Pending{}, Verdict{})
 }
 
 // run is the loop, from the start or from where an earlier run stopped.
 //
 // seen is what the steps already taken returned, and first is an action
-// already chosen — the one a person has just approved — which goes through
-// the same gate as any other and is not asked about twice.
+// already chosen — the one a person has just approved, by decided — which
+// goes through the same gate as any other and is not asked about twice.
 func (r Runner) run(ctx context.Context, s *Session, t Trace,
-	seen []Observation, first *Action, held Pending) (Trace, error) {
+	seen []Observation, first *Action, held Pending, decided Verdict) (Trace, error) {
 
 	goal := t.Goal
 	if r.Decide == nil {
@@ -416,9 +425,13 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 
 		var action Action
 		var err error
+		// Who let the action go ahead and what they were shown, when a
+		// person did: carried to its step.
+		var by Step
 		approved := first != nil
 		if approved {
 			action, first = *first, nil
+			by = Step{DecidedBy: decided.By, Approved: decided.Surface, Evidence: decided.Evidence}
 		} else if action, err = r.Decide(ctx, goal, seen); err != nil {
 			// The reviewer's refusal is a hold on the exact action, for a
 			// person to let through; anything else ends the run.
@@ -441,18 +454,19 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 					break
 				}
 				refused := Step{N: turn, Action: action, At: w.Since}
-				if ok, why, by := r.holdFor(ctx, &t, s, w); !ok {
-					refused.Why, refused.DecidedBy = why, by
+				if !r.holdFor(ctx, &t, s, w, &refused) {
 					t.Steps = append(t.Steps, priced(refused))
-					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + why, Trusted: true})
+					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + refused.Why, Trusted: true})
 					r.checkpoint(t, s)
 					continue
 				}
 				approved = true
+				by = refused
 			}
 		}
 
-		step := Step{N: turn, Action: action, At: time.Now()}
+		step := Step{N: turn, Action: action, At: time.Now(),
+			DecidedBy: by.DecidedBy, Approved: by.Approved, Evidence: by.Evidence}
 
 		if action.Done() {
 			t.Answer = action.Say
@@ -493,7 +507,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				approved = true
 			} else if !r.Pause {
 				w := Pending{N: turn, Action: action, Since: step.At, Why: strings.Join(why, "; and ")}
-				if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+				if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 					t.Steps = append(t.Steps, priced(step))
 					seen = append(seen, Observation{From: "quilzo",
 						Body: "refused: " + step.Why, Trusted: true})
@@ -523,7 +537,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				w := Pending{N: turn, Action: action, Since: step.At, Why: why}
 				if note := r.earnedFor(s, action, why); note != "" {
 					step.Earned, approved = note, true
-				} else if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+				} else if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 					t.Steps = append(t.Steps, priced(step))
 					seen = append(seen, Observation{From: "quilzo",
 						Body: "refused: " + step.Why, Trusted: true})
@@ -541,7 +555,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				r.unearn("the exfiltration breaker stopped " + from(action))
 				if !r.Pause {
 					w := Pending{N: turn, Action: action, Since: step.At, Why: why}
-					if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+					if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 						t.Steps = append(t.Steps, priced(step))
 						seen = append(seen, Observation{From: "quilzo", Body: "refused: " + step.Why, Trusted: true})
 						r.checkpoint(t, s)

@@ -153,8 +153,11 @@ func answerAgentWhenAsked(t *testing.T, root, name string, approve bool, by stri
 			recs, _ := listAgentRuns(root, name, 0)
 			for _, r := range recs {
 				if w := r.Trace.Waiting; w != nil && w.Live {
-					_, err := continueAgentRun(context.Background(), root, r.ID,
-						&agent.Verdict{N: w.N, Approve: approve}, asAdmin(by))
+					v := &agent.Verdict{N: w.N}
+					if approve {
+						v = stepVerdict(root, r, asAdmin(by))
+					}
+					_, err := continueAgentRun(context.Background(), root, r.ID, v, asAdmin(by))
 					done <- err
 					return
 				}

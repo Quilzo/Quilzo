@@ -37,6 +37,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/aievidence"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -425,6 +426,9 @@ func cmdServe(root string, args []string) error {
 			_, err := continueAgentRun(ctx, root, id,
 				&agent.Verdict{N: step, Approve: approve, Answers: answers}, signedIn(by))
 			return err
+		},
+		Approve: func(steps []admin.RunStep, person approval.Person, proof approval.Proof, by admin.Actor) (int, error) {
+			return approveAndGoOn(root, steps, person, proof, signedIn(by))
 		},
 		Resume: func(id string, by admin.Actor) error {
 			return continueAgentRunLive(root, id, signedIn(by))

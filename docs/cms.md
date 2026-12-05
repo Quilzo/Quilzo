@@ -3006,6 +3006,45 @@ register as it stood before the write is the independent verifier's work,
 so `approval check` checks each signature and what it was over, not the
 surface again.
 
+### An agent's step is approved over its hash
+
+A step an agent stops to ask a person about (what `ask_first` names, a tool
+that writes elsewhere from a run nobody started, or a step the reviewer
+stopped) is approved the way a decision of the security record is. What
+approving it lets happen is written down: the agent, the action with its
+whole input, the instruction it hands on when it hands work to another
+agent, and why it waits. The approver's passkey signs the SHA-256 of that,
+shown beside the button on the run's page, or the hash is typed back at the
+console:
+
+```
+quilzo agent approve RUN STEP                  # shows the step and its hash, and approves nothing
+quilzo agent approve RUN STEP --surface HASH
+quilzo agent decline RUN STEP                  # takes no hash
+```
+
+- The run reads back what was approved, kept beside the store under its
+  hash, and holds the action it is about to take to it before taking it,
+  whether it is waiting in its own process or is taken on later. A step
+  that changed after it was shown, an approval of another step, and one
+  given by somebody other than the person going on with the run approve
+  nothing.
+- The step that went ahead carries the hash and its evidence's in the run's
+  record, and the audit log has `approval.decided` with both. The evidence
+  checks by itself, with nothing but those files.
+- Several runs waiting on the same action, asked first, that only reads or
+  acts, are let go ahead together on Approvals with one passkey over one
+  hash that names each run. Anything that writes, sends, pays, deletes or
+  publishes is approved on its own.
+- Who may decide does not change: the agent's sponsor, whoever holds approve
+  on the agent or on what it changes, and for a risky step somebody other
+  than whoever started the run, where there is somebody. The separation
+  policy's phishing-resistance applies, and no agent approves.
+- A question an agent asks is answered, not approved, and carries no hash:
+  `quilzo agent answer RUN STEP NAME=VALUE`.
+- `quilzo approvals` gives each step's command with its hash, and `--json`
+  gives the hash as `surface`.
+
 ---
 
 ## Working on the same site at the same time

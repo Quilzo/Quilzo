@@ -4,16 +4,18 @@
 package admin
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/waiting"
 )
@@ -44,9 +46,6 @@ type approvalItem struct {
 	Live, Expired     bool
 	Confidence, Batch string
 }
-
-// batchKey is what makes two waiting actions the same (waiting.BatchKey).
-func batchKey(agentName string, w *agent.Pending) string { return waiting.BatchKey(agentName, w) }
 
 // runApprovalsFor is what runs wait for that this session may decide: the
 // runs' part of the one list, which is what the screen showed, so letting
@@ -139,12 +138,7 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 		src.Writes = func(rec agent.Record, tool string) bool {
 			return installed.ToolWrites(declared[rec.Agent], tool)
 		}
-		src.MayDecide = func(rec agent.Record) bool {
-			if s.Agents.MayApprove == nil {
-				return s.allows(p, auth.ActApprove, auth.AreaAgents)
-			}
-			return s.Agents.MayApprove(rec, p.actor())
-		}
+		src.MayDecide = func(rec agent.Record) bool { return s.mayDecideRun(p, rec) }
 	}
 	if s.Integrations != nil && s.Integrations.Held != nil {
 		src.Held = func() ([]waiting.Held, error) {
@@ -208,6 +202,16 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 	return src
 }
 
+// mayDecideRun says whether this session may decide what a run waits for:
+// the command line's answer where it gives one, and otherwise the approve
+// permission on agents.
+func (s *Server) mayDecideRun(p principal, rec agent.Record) bool {
+	if s.Agents == nil || s.Agents.MayApprove == nil {
+		return s.allows(p, auth.ActApprove, auth.AreaAgents)
+	}
+	return s.Agents.MayApprove(rec, p.actor())
+}
+
 // commitsOrder is what deciding commits to, most urgent first
 // (waiting.CommitsOrder).
 var commitsOrder = waiting.CommitsOrder
@@ -220,10 +224,44 @@ type approvalGroup struct {
 	Batches []approvalBatch
 }
 
+// approvalBatch is the same action waiting in several runs, let go ahead
+// together with one passkey over the hash of all of them: what each lets
+// happen, exactly, and which runs (approval.Together).
 type approvalBatch struct {
 	Key, Title, Commits string
 	Count               int
 	Runs                []approvalItem
+	// Shows is what each lets happen, as the surface writes it; Hash the
+	// hash the passkey signs, and Challenge and Approve the ceremony's
+	// addresses (stepapproval.go).
+	Shows, Hash, Short, Challenge, Approve string
+}
+
+// sealBatch fills in what a batch's passkey signs, from what its runs
+// wait on as listed; the ceremony works it out again from the runs as
+// they are then, so a batch that changed meanwhile is not approved.
+func sealBatch(b *approvalBatch) error {
+	var ds []approval.Decision
+	steps := make([]RunStep, 0, len(b.Runs))
+	for _, it := range b.Runs {
+		d, err := approval.NewDecision(waiting.SourceRun, waiting.StepID(it.RunID, it.Step), "", json.RawMessage(b.Key))
+		if err != nil {
+			return err
+		}
+		ds = append(ds, d)
+		steps = append(steps, RunStep{Run: it.RunID, Step: it.Step})
+	}
+	all, err := approval.Together(ds)
+	if err != nil {
+		return err
+	}
+	var shows bytes.Buffer
+	if err := json.Indent(&shows, []byte(b.Key), "", "  "); err != nil {
+		return err
+	}
+	b.Shows, b.Hash, b.Short = shows.String(), string(all.Digest()), seckit.Short(string(all.Digest()))
+	b.Challenge, b.Approve = stepsPath("challenge", steps), stepsPath("approve", steps)
+	return nil
 }
 
 func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
@@ -281,8 +319,8 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 			b.Runs = append(b.Runs, it)
 		}
 		for _, k := range keys {
-			if seen[k].Count > 1 {
-				g.Batches = append(g.Batches, *seen[k])
+			if b := seen[k]; b.Count > 1 && len(b.Runs) <= maxStepsTogether && sealBatch(b) == nil {
+				g.Batches = append(g.Batches, *b)
 			}
 		}
 		groups = append(groups, *g)
@@ -299,63 +337,14 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data["Groups"], data["Chips"], data["Only"], data["Total"] = groups, chips, only, len(items)
+	for _, g := range groups {
+		if len(g.Batches) > 0 {
+			n, _ := nonce()
+			data["Nonce"] = n
+			data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+			s.passkeyPolicy(w, n)
+			break
+		}
+	}
 	s.render(w, r, "approvals.html", data)
-}
-
-// handleApprovalsAct approves identical actions waiting in several runs,
-// after checking again that each is still waiting, unchanged, on a class
-// of action that may be approved together.
-func (s *Server) handleApprovalsAct(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireAuth(w, r)
-	if !ok {
-		return
-	}
-	if r.Method != http.MethodPost {
-		http.Error(w, "post", http.StatusMethodNotAllowed)
-		return
-	}
-	back := func(msg string, err error) {
-		v := "m=" + url.QueryEscape(msg)
-		if err != nil {
-			v = "e=" + url.QueryEscape(err.Error())
-		}
-		http.Redirect(w, r, "/approvals?"+v, http.StatusSeeOther)
-	}
-	if s.Agents == nil || s.Agents.Answer == nil {
-		http.NotFound(w, r)
-		return
-	}
-	key := r.FormValue("batch")
-	if key == "" {
-		back("", fmt.Errorf("say which actions to let go ahead"))
-		return
-	}
-	now := time.Now().UTC()
-	wanted := map[string]bool{}
-	for _, v := range r.PostForm["run"] {
-		wanted[v] = true
-	}
-	done, failed := 0, 0
-	var why error
-	for _, it := range s.runApprovalsFor(p, now) {
-		if it.Batch != key || !wanted[it.RunID+":"+strconv.Itoa(it.Step)] || !agent.Batchable(it.Commits) {
-			continue
-		}
-		if err := s.Agents.Answer(it.RunID, it.Step, true, nil, p.actor()); err != nil {
-			failed++
-			why = err
-			continue
-		}
-		done++
-	}
-	switch {
-	case done == 0 && why != nil:
-		back("", why)
-	case done == 0:
-		back("", fmt.Errorf("none of those is still waiting as it was shown; look again"))
-	case failed > 0:
-		back(fmt.Sprintf("%d went ahead; %d could not: %v", done, failed, why), nil)
-	default:
-		back(fmt.Sprintf("%d went ahead, each exactly as it was shown.", done), nil)
-	}
 }

@@ -7,6 +7,25 @@ has the rest.
 Unreleased
 ==========
 
+** What an agent asks first is approved over its hash
+
+*** A step an agent stops to ask a person about is approved by the
+    person's passkey signing the SHA-256 of exactly that step: the agent,
+    the action with its whole input, and why it waits.  The run checks
+    the action it is about to take against it before taking it, so a
+    step that changed after it was shown, or an approval somebody else
+    gave, lets nothing happen.  The step that ran carries the hash and
+    the evidence's in the run's record, and the audit log has them as
+    approval.decided.
+*** Incompatible: `quilzo agent approve RUN STEP` now shows the step and
+    its hash and approves nothing, exiting as blocked.  Type the hash
+    back with --surface HASH to approve it.  `quilzo approvals` and the
+    hint after `agent run` give the whole command.  Declining is
+    unchanged.
+*** On a run's page, "Let it go ahead with my passkey" signs the hash
+    shown beside it.  On Approvals, the same read waiting in several runs
+    is let go ahead with one passkey over one hash naming each run.
+
 ** AI systems, and the decision that an agent may go live
 
 *** `quilzo ai` keeps the AI systems the organisation uses: the agents
