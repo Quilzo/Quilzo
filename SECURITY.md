@@ -68,9 +68,11 @@ vulnerability:
 - **The exfiltration breaker holds.** Any way a run that holds private material
   and has read content somebody else wrote sends something outside without a
   person deciding.
-- **A receipt proves what it says.** Any way to alter, add or leave out a record
-  and still have `quilzo agent verify-receipt` accept it against the published
-  keys.
+- **A proof bundle proves what it says.** Any way to alter or add a record, or
+  to pass off a record about something else, and still have `quilzo proof
+  verify` or `scripts/verify/verify.py` accept a bundle or a receipt against
+  the published keys; or any way the two give different verdicts on one file
+  checked against the same published keys.
 - **A program stays in its box.** Any way an agent's program reads the store,
   reaches a host its declaration does not name, or keeps a capability.
 - **A connected app acts as one person, and no more.** Any way an app does what

@@ -33,7 +33,7 @@ func memoryRig(t *testing.T) (*Server, string, string, *memory.Store) {
 		},
 		Receipt: func(about string) ([]byte, error) {
 			if about == "rae" {
-				return []byte(`{"format":"quilzo-memory-receipt/1","person":"rae"}`), nil
+				return []byte(`{"format":"quilzo-proof/1","subject":{"kind":"memory","id":"p_1","label":"rae"}}`), nil
 			}
 			return nil, nil
 		}}
@@ -146,7 +146,7 @@ func TestAPersonRewritesWhatIsRememberedAboutThemOnly(t *testing.T) {
 	// The receipt: your own, as a file; somebody else's is an administrator's.
 	w := memoryDo(srv, "GET", "/memory/receipt", rae, nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") ||
-		!strings.Contains(w.Body.String(), "quilzo-memory-receipt/1") {
+		!strings.Contains(w.Body.String(), "quilzo-proof/1") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	if w := memoryDo(srv, "GET", "/memory/receipt?about=sam", rae, nil); w.Code != http.StatusForbidden {

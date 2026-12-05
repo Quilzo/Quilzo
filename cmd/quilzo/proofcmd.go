@@ -1,0 +1,176 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/proof"
+)
+
+// Proof that something is in the log, for anything the log records.
+//
+// `quilzo proof KIND ID` is a bundle (internal/proof) of the log's records
+// about one publish, install, approval or write to the register, each with
+// its proof of inclusion and a head signed with the log's keys; an agent's
+// run, an app's connection and a person's memory have theirs from `agent
+// receipt`, `apps receipt` and `memory receipt`, in the same format. `quilzo
+// proof verify` checks any of them, and the receipts made before bundles,
+// against keys the person checking was given; scripts/verify/verify.py
+// does the same with Python and openssl and none of this program.
+
+func cmdProof(root string, args []string) error {
+	if len(args) == 0 {
+		return proofUsage()
+	}
+	switch args[0] {
+	case "verify":
+		return proofVerify("proof verify", args[1:])
+	case "publish":
+		return receiptCmd(root, "proof publish", "COMMIT", args[1:], buildPublishProof)
+	case "install":
+		return receiptCmd(root, "proof install", "FEATURE", args[1:], buildInstallProof)
+	case "approval":
+		return receiptCmd(root, "proof approval", "HASH", args[1:], buildApprovalProof)
+	case "decision":
+		return receiptCmd(root, "proof decision", "COMMIT|RECEIPT", args[1:], buildDecisionProof)
+	default:
+		return proofUsage()
+	}
+}
+
+func proofUsage() error {
+	return errMisused{errors.New("quilzo proof publish COMMIT | install FEATURE | approval HASH | decision COMMIT [-o FILE]\n" +
+		"       quilzo proof verify FILE [--keys head.pub.json]")}
+}
+
+var (
+	reCommit = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
+	reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
+
+// buildPublishProof is every publish of a commit, on any surface.
+func buildPublishProof(root, commit string, now time.Time) (*proof.Bundle, error) {
+	commit = strings.ToLower(commit)
+	if !reCommit.MatchString(commit) {
+		return nil, errMisused{fmt.Errorf("%q is not a commit (twelve or more hex characters, as quilzo log shows one)", commit)}
+	}
+	return provedOrNone(root, proof.Subject{Kind: proof.Publish, ID: commit}, now,
+		"the log holds no publish of "+short(commit))
+}
+
+// buildInstallProof is every install of one feature package.
+func buildInstallProof(root, name string, now time.Time) (*proof.Bundle, error) {
+	if name == "" || strings.ContainsAny(name, "\x00\r\n") {
+		return nil, errMisused{fmt.Errorf("%q is not a feature's name", name)}
+	}
+	return provedOrNone(root, proof.Subject{Kind: proof.Install, ID: name}, now,
+		"the log holds no install of "+onOneLine(name))
+}
+
+// buildApprovalProof is one approval, by the hash of what was approved:
+// what `quilzo approvals` and every approve line show.
+func buildApprovalProof(root, surface string, now time.Time) (*proof.Bundle, error) {
+	if !reDigest.MatchString(surface) {
+		return nil, errMisused{fmt.Errorf("%q is not an approval's hash (sha256:…)", surface)}
+	}
+	return provedOrNone(root, proof.Subject{Kind: proof.Approval, ID: surface}, now,
+		"the log holds no approval of "+surface)
+}
+
+// buildDecisionProof is one write to the register, by its commit or its
+// receipt's digest.
+func buildDecisionProof(root, id string, now time.Time) (*proof.Bundle, error) {
+	if !reCommit.MatchString(id) && !reDigest.MatchString(id) {
+		return nil, errMisused{fmt.Errorf("%q is not a register commit or a receipt's digest (sha256:…)", id)}
+	}
+	return provedOrNone(root, proof.Subject{Kind: proof.Decision, ID: id}, now,
+		"the log holds no write to the register as "+id)
+}
+
+func provedOrNone(root string, s proof.Subject, now time.Time, none string) (*proof.Bundle, error) {
+	b, err := proveRecords(root, s, now)
+	if err != nil {
+		return nil, err
+	}
+	if len(b.Entries) == 0 {
+		return nil, errors.New(none)
+	}
+	return b, nil
+}
+
+// proofVerify is `quilzo proof verify FILE [--keys FILE]`, and `quilzo
+// agent verify-receipt`, which is the same check by its older name.
+func proofVerify(name string, args []string) error {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	keysPath := fs.String("keys", "", "the public keys you were given (head.pub.json); without it, the file's own")
+	args, err := parseAnywhere(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(args) != 1 {
+		return errMisused{fmt.Errorf("quilzo %s FILE [--keys head.pub.json]", name)}
+	}
+	body, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	b, err := proof.Read(body)
+	if err != nil {
+		return fmt.Errorf("%s: %w", args[0], err)
+	}
+	var keys *proof.Keys
+	if *keysPath != "" {
+		kb, err := os.ReadFile(*keysPath)
+		if err != nil {
+			return err
+		}
+		k, err := proof.ReadKeys(kb)
+		if err != nil {
+			return fmt.Errorf("%s: %w", *keysPath, err)
+		}
+		keys = &k
+	}
+	r := proof.Check(b, keys)
+	if w.JSON(r) {
+		if !r.OK() {
+			return errors.New("the bundle does not verify")
+		}
+		return nil
+	}
+	if !r.OK() {
+		for _, p := range r.Problems {
+			w.Human("  %s%s%s\n", red, onOneLine(p), reset)
+		}
+		return errors.New("the bundle does not verify")
+	}
+	w.Human("%sverified%s  %s of %s\n", bold, reset, count(r.Records, "record"), onOneLine(r.Subject.What()))
+	if len(r.Steps) > 0 {
+		w.Human("  steps %v\n", r.Steps)
+	}
+	w.Human("  %seach is in the log under a head signed by %s%s\n", dim, r.KeyID, reset)
+	if len(r.Missing) > 0 {
+		w.Human("  %ssteps %v are not in this bundle%s\n", yellow, r.Missing, reset)
+	}
+	if r.Format != proof.Format {
+		w.Human("  %sa receipt made before proof bundles (%s), checked by the rule it was made under%s\n",
+			dim, r.Format, reset)
+	}
+	if r.OwnKeys {
+		w.Human("\n  %schecked against the keys the file brought, which proves it agrees\n"+
+			"  with itself. Check it against keys you were given: --keys head.pub.json%s\n", yellow, reset)
+	}
+	return nil
+}
+
+// agentVerifyReceipt is `quilzo agent verify-receipt FILE [--keys FILE]`.
+func agentVerifyReceipt(_ string, args []string) error {
+	return proofVerify("agent verify-receipt", args)
+}

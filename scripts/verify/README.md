@@ -1,0 +1,71 @@
+# Checking a proof bundle without Quilzo
+
+`verify.py` checks a Quilzo proof bundle, or a receipt made before bundles,
+with Python 3's standard library and the `openssl` command line, and nothing
+of Quilzo. Hand it the bundle and the store's `head.pub.json`:
+
+```
+python3 verify.py publish.json --keys head.pub.json
+```
+
+It recomputes every record's hash the way Quilzo writes it. It then checks
+the record's inclusion proof against the head (RFC 9162, section 2.1.3.2),
+holds every record to the bundle's subject, and verifies both of the head's
+signatures: Ed25519, and ML-DSA-65 under the context `quilzo/audit-head/v1`.
+It exits 0 when the bundle verifies, 1 when it does not, and 2 when it cannot
+read what it was given. It writes nothing.
+
+- ML-DSA-65 needs openssl 3.5 or later. With an older one the check fails and
+  says why. `--ed25519-only` checks the rest and reports that the
+  post-quantum half was not checked.
+- Without `--keys` the bundle is checked against the keys it brings. That
+  proves only that the file agrees with itself, and the output says so.
+- `--json` prints the report as JSON.
+
+## Read strictly
+
+Quilzo reads a bundle with Go's JSON decoder, and that decoder is lenient in
+ways Python's is not. It matches `"Action"` to `action`, keeps the last of
+two keys that are the same, and reads a byte that is not UTF-8 as U+FFFD.
+A file leaning on any of those would be one record to Quilzo and another
+here, so both refuse it as unreadable before reading a record:
+- a file that is not UTF-8;
+- an object holding one key twice;
+- outside a record's detail, a key that is not one of the format's names
+  but that Go would read as one;
+- nesting deeper than 32;
+- a number longer than 32 characters;
+- `NaN`, or a second value after the first.
+
+Every value is then read as the type Quilzo reads it as, and a null as that
+type's zero. Base64 and hexadecimal are read as Go reads them. Keys the
+format does not have are passed over by both, so a later bundle that carries
+more still reads.
+
+## The fixtures
+
+`testdata/` pins the format, `quilzo-proof/1`:
+- a valid bundle of every kind;
+- a tampered detail, a tampered hash field, a swapped proof hash and a wrong
+  index;
+- a record of another run slipped in;
+- a head without its ML-DSA half;
+- a head signed by other keys;
+- a subject the format has no rule for;
+- an agent receipt made before bundles;
+- files edited by hand, one for each rule above that makes a file
+  unreadable, and some that both still read alike: a null, a key the format
+  does not have, a proof hash in capitals or with a space in it, and a
+  signature broken over lines.
+
+`expected.json` gives each file's verdict. `go test ./internal/proof` checks
+every file with Quilzo's own checker and with this script, and both must
+agree. The keys in `testdata/keys.json` come from fixed seeds and belong to
+no store.
+
+The files were written once, by
+`go test ./internal/proof -run TestWriteFixtures -update`, and are not
+rewritten (each record is written with the time it was written at, so
+writing them again changes every hash and every head). A change that stops one of them verifying is a change to the
+format, which would be a new format, and readers of this one keep reading
+these.

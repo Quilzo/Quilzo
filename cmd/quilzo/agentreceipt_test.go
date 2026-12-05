@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/proof"
 )
 
 func keptRunOf(t *testing.T) (root, id string) {
@@ -82,20 +83,20 @@ func TestAReceiptVerifiesAndTamperingShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 || !c.OwnKeys || len(c.Missing) != 0 || c.Agent != "tidy" {
+	if c := proof.Check(*rf, nil); len(c.Problems) != 0 || !c.OwnKeys || len(c.Missing) != 0 || c.Subject.Label != "tidy" {
 		t.Fatalf("a fresh receipt: %+v", c)
 	}
 	// Against the store's published keys, as an auditor would.
 	signer, _ := headSigner(root)
 	ed, ml := signer.Verifier().PublicKeys()
 	keys := &publishedKeys{Ed25519: base64.StdEncoding.EncodeToString(ed), MLDSA: base64.StdEncoding.EncodeToString(ml)}
-	if c := checkReceipt(rf, keys); len(c.Problems) != 0 || c.OwnKeys {
+	if c := proof.Check(*rf, keys); len(c.Problems) != 0 || c.OwnKeys {
 		t.Fatalf("against published keys: %+v", c)
 	}
 
 	// A record altered after the fact.
 	altered := *rf
-	altered.Entries = append([]receiptEntry(nil), rf.Entries...)
+	altered.Entries = append([]proof.Entry(nil), rf.Entries...)
 	e := altered.Entries[0]
 	d := map[string]string{}
 	for k, v := range e.Entry.Detail {
@@ -104,16 +105,16 @@ func TestAReceiptVerifiesAndTamperingShows(t *testing.T) {
 	d["op"] = "publish"
 	e.Entry.Detail = d
 	altered.Entries[0] = e
-	if c := checkReceipt(&altered, nil); len(c.Problems) == 0 {
+	if c := proof.Check(altered, nil); len(c.Problems) == 0 {
 		t.Fatal("an altered record verified")
 	}
 	// A record left out: it verifies, and says which step is missing.
 	short := *rf
-	short.Entries = append([]receiptEntry(nil), rf.Entries[1:]...)
+	short.Entries = append([]proof.Entry(nil), rf.Entries[1:]...)
 	if rf.Entries[0].Entry.Detail["step"] != "1" || len(short.Entries) == 0 {
 		t.Fatalf("the run's first record is not step 1: %+v", rf.Entries[0].Entry.Detail)
 	}
-	if c := checkReceipt(&short, nil); len(c.Problems) != 0 || len(c.Missing) != 1 || c.Missing[0] != 1 {
+	if c := proof.Check(short, nil); len(c.Problems) != 0 || len(c.Missing) != 1 || c.Missing[0] != 1 {
 		t.Fatalf("a missing step went unremarked: %+v", c)
 	}
 	// A head re-signed by somebody else's keys.
@@ -124,19 +125,19 @@ func TestAReceiptVerifiesAndTamperingShows(t *testing.T) {
 	}
 	forged := *rf
 	forged.Head, _ = forger.Sign(rf.Head.Head)
-	if c := checkReceipt(&forged, keys); len(c.Problems) == 0 {
+	if c := proof.Check(forged, keys); len(c.Problems) == 0 {
 		t.Fatal("a head signed by another key verified against the published keys")
 	}
 	// And it brings its own keys: that only proves it agrees with itself.
 	fe, fm := forger.Verifier().PublicKeys()
 	forged.Keys = publishedKeys{Ed25519: base64.StdEncoding.EncodeToString(fe), MLDSA: base64.StdEncoding.EncodeToString(fm)}
-	if c := checkReceipt(&forged, nil); len(c.Problems) != 0 || !c.OwnKeys {
+	if c := proof.Check(forged, nil); len(c.Problems) != 0 || !c.OwnKeys {
 		t.Fatalf("self-consistent forgery: %+v", c)
 	}
 	// A record from another run slipped in.
 	mixed := *rf
-	mixed.Run = "run-20260101-00000000"
-	if c := checkReceipt(&mixed, nil); len(c.Problems) == 0 {
+	mixed.Subject.ID = "run-20260101-00000000"
+	if c := proof.Check(mixed, nil); len(c.Problems) == 0 {
 		t.Fatal("records of another run were accepted")
 	}
 	if _, err := buildReceipt(root, "../etc", time.Now()); err == nil {
@@ -182,10 +183,11 @@ func TestAnAppsReceiptHoldsOnlyItsConnectionsCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rf.Entries) != 2 || rf.App != "https://app.example.com/meta" || rf.Format != appReceiptFormat {
-		t.Fatalf("%d entries, app %q, format %q", len(rf.Entries), rf.App, rf.Format)
+	if len(rf.Entries) != 2 || rf.Subject.Label != "https://app.example.com/meta" || rf.Format != proof.Format ||
+		rf.Subject.Kind != proof.App {
+		t.Fatalf("%d entries, subject %+v, format %q", len(rf.Entries), rf.Subject, rf.Format)
 	}
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 || c.Connection != mine {
+	if c := proof.Check(*rf, nil); len(c.Problems) != 0 || c.Subject.ID != mine {
 		t.Fatalf("a fresh app receipt: %+v", c)
 	}
 	// Another connection's call slipped in still proves it is in the log,
@@ -195,8 +197,8 @@ func TestAnAppsReceiptHoldsOnlyItsConnectionsCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	mixed := *rf
-	mixed.Entries = append(append([]receiptEntry(nil), rf.Entries...), other.Entries...)
-	if c := checkReceipt(&mixed, nil); len(c.Problems) == 0 {
+	mixed.Entries = append(append([]proof.Entry(nil), rf.Entries...), other.Entries...)
+	if c := proof.Check(mixed, nil); len(c.Problems) == 0 {
 		t.Fatal("another connection's call was accepted")
 	}
 	for _, bad := range []string{"../etc", "gr_xyz", "run-20260101-00000000"} {
@@ -228,14 +230,14 @@ func TestAReplayBundleCarriesStepsPicturesAndProof(t *testing.T) {
 		"tidy the about page",
 		"<th>It tried</th>",
 		`<script type="application/json" id="receipt">`,
-		"quilzo agent verify-receipt",
+		"quilzo proof verify",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the bundle does not carry %q", want)
 		}
 	}
 	// The receipt inside is the receipt the verifier checks.
-	var rf agentReceiptFile
+	var rf proof.Bundle
 	i := strings.Index(page, `<script type="application/json" id="receipt">`)
 	if i < 0 {
 		t.Fatal("no receipt block")
@@ -248,8 +250,8 @@ func TestAReplayBundleCarriesStepsPicturesAndProof(t *testing.T) {
 			t.Fatalf("the embedded receipt does not parse: %v", err)
 		}
 	}
-	if rf.Run != id || len(rf.Entries) == 0 {
-		t.Fatalf("the embedded receipt: %+v", rf.Run)
+	if rf.Subject.ID != id || len(rf.Entries) == 0 || !proof.Check(rf, nil).OK() {
+		t.Fatalf("the embedded bundle: %+v", rf.Subject)
 	}
 }
 

@@ -261,6 +261,15 @@ var commandNeeds = map[string]need{
 	"agent program": {action: auth.ActGrant},
 	// Checking a receipt reads only the file and keys it is given.
 	"agent verify-receipt": {why: "checks a file against public keys; it reads nothing in the store"},
+	// A proof bundle is records from the audit log with their proofs, as a
+	// receipt is: what reading the log needs. Checking one reads only the
+	// file and keys it is given.
+	"proof":          {why: "prints its usage; each kind of proof, and verify, has a row of its own"},
+	"proof publish":  {action: auth.ActView},
+	"proof install":  {action: auth.ActView},
+	"proof approval": {action: auth.ActView},
+	"proof decision": {action: auth.ActView},
+	"proof verify":   {why: "checks a file against public keys; it reads nothing in the store"},
 	// Writing the signing key and reading the follower list are both
 	// administrative: the key is the credential that speaks for the whole site
 	// to everybody following it, and the follower list names people who read
@@ -1675,6 +1684,8 @@ var commandAreas = map[string]string{
 	// A receipt is records from the log, with their proofs: read where the
 	// log is read.
 	"agent receipt": auth.AreaLog, "apps receipt": auth.AreaLog,
+	"proof publish": auth.AreaLog, "proof install": auth.AreaLog,
+	"proof approval": auth.AreaLog, "proof decision": auth.AreaLog,
 	// The agents, which a permission on /@agents covers; a command naming one
 	// agent is asked about that agent (commandArea).
 	"agent": auth.AreaAgents, "eval": auth.AreaAgents,

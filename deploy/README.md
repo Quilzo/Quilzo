@@ -165,8 +165,8 @@ authority of whoever scheduled it, checked when it fires.
 `logd` holds the key that signs the audit log's heads, in the `audit` volume:
 `head.key`, which only `logd` can read, and `head.pub.json`, the public half,
 both made when it first starts. The admin cannot write that volume and never
-holds the key, so `auditlog head --save`, `agent receipt`, `apps receipt`, the
-audit stream, `engagement issue`, `feature export --sign` and research plans
+holds the key, so `auditlog head --save`, `agent receipt`, `apps receipt`,
+`memory receipt`, the `proof` bundles, the audit stream, `engagement issue`, `feature export --sign` and research plans
 are all signed by `logd`, over its socket; `logd status` says so. It signs
 for the admin only (`--sign-gid 65532`): the site runs in a group of its own
 and hands `logd` its records, and nothing it asks for is signed. While
@@ -183,7 +183,8 @@ docker compose run --rm -T -e QUILZO_TOKEN admin agent receipt RUN > receipt.jso
 ```
 
 They check it anywhere, against the keys you gave them rather than the ones
-the receipt brought: `quilzo agent verify-receipt receipt.json --keys
+the receipt brought: `quilzo proof verify receipt.json --keys head.pub.json`,
+or, without Quilzo, `python3 scripts/verify/verify.py receipt.json --keys
 head.pub.json`.
 
 ### What the containers do not do
