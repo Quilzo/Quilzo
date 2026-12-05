@@ -25,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/httpsig"
 	"github.com/quilzo/quilzo/internal/logd"
 	"github.com/quilzo/quilzo/internal/out"
+	"github.com/quilzo/quilzo/internal/proof"
 	"github.com/quilzo/quilzo/internal/render"
 )
 
@@ -294,7 +295,7 @@ func TestAHeadAndEveryReceiptAreSignedByTheWriter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent receipt: %v", err)
 	}
-	if c := checkReceipt(rf, pub); len(c.Problems) != 0 || c.OwnKeys {
+	if c := proof.Check(*rf, pub); len(c.Problems) != 0 || c.OwnKeys {
 		t.Errorf("the agent's receipt against the writer's keys: %+v", c)
 	}
 
@@ -308,7 +309,7 @@ func TestAHeadAndEveryReceiptAreSignedByTheWriter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apps receipt: %v", err)
 	}
-	if c := checkReceipt(app, pub); len(c.Problems) != 0 {
+	if c := proof.Check(*app, pub); len(c.Problems) != 0 {
 		t.Errorf("the app's receipt against the writer's keys: %+v", c)
 	}
 

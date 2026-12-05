@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/logd"
+	"github.com/quilzo/quilzo/internal/proof"
 )
 
 // The key that signs audit heads, and the file that publishes its public half.
@@ -50,12 +51,9 @@ type storedSeeds struct {
 	MLDSA   string `json:"mldsa_seed"`
 }
 
-type publishedKeys struct {
-	KeyID   string `json:"key_id"`
-	Ed25519 string `json:"ed25519"`
-	MLDSA   string `json:"mldsa"`
-	Note    string `json:"note"`
-}
+// publishedKeys is head.pub.json, the log's public keys as this store
+// publishes them: the keys a proof bundle is checked against.
+type publishedKeys = proof.Keys
 
 // headSigning is what signs for the log: the key itself, or the log writer
 // that holds it.

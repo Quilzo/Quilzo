@@ -481,7 +481,11 @@ var coverage = map[string]surfaces{
 	"assist":    {GUI: "/assist", NoMCP: "asks a model to write a site, and this surface is already being driven by one"},
 	"anchor":    {GUI: "/security/integrity", NoMCP: "submits to an external calendar and costs real time; verify_store answers the question an agent has"},
 	"timestamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
-	"stamp":     {GUI: "/security/integrity", NoMCP: "as anchor"},
+	"proof": {Why: "writes a file of the log's records and their proofs for somebody outside the store to " +
+		"check without it; the memory screen hands a person the proof of what was done with theirs",
+		NoMCP: "a bundle is evidence for somebody outside the store, and an agent is inside it; " +
+			"agent_activity gives an agent its own record"},
+	"stamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
 
 	// -- deliberately not in the interface either -----------------------------
 	"init": {Why: "creates the store, which is what you do before there is an " +

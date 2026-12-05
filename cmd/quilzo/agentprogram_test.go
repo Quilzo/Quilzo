@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentbox"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/proof"
 )
 
 // programAgentMain is the program in the box: an agent written by somebody
@@ -251,7 +252,7 @@ func TestAnAgentsProgramDecidesInItsBoxThroughTheRunsGate(t *testing.T) {
 	if kinds["agent.egress"] != 1 || kinds["agent.program"] != 1 || kinds["agent.run"] != 1 {
 		t.Fatalf("the receipt holds %v", kinds)
 	}
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 {
+	if c := proof.Check(*rf, nil); len(c.Problems) != 0 {
 		t.Fatalf("%+v", c.Problems)
 	}
 }

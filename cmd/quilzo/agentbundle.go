@@ -145,8 +145,8 @@ func bundleHTML(root, run string, now time.Time) ([]byte, error) {
 	}
 	proof, err := json.MarshalIndent(rf, "", "  ")
 	if rerr == nil && err == nil {
-		fmt.Fprintf(&b, "<h2>The proof</h2>\n<p class=\"hint\">The receipt this bundle carries, with each record's inclusion proof "+
-			"against a head of %d signed by %s. Checking it is <code>quilzo agent verify-receipt</code> "+
+		fmt.Fprintf(&b, "<h2>The proof</h2>\n<p class=\"hint\">The proof bundle this replay carries, with each record's inclusion proof "+
+			"against a head of %d signed by %s. Checking it is <code>quilzo proof verify</code> or <code>scripts/verify/verify.py</code> "+
 			"against the public keys you were given; a file cannot verify itself, and this one does not claim to.</p>\n",
 			rf.Head.Size, esc(rf.Head.KeyID))
 		fmt.Fprintf(&b, "<script type=\"application/json\" id=\"receipt\">\n%s\n</script>\n", proof)

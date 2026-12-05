@@ -44,6 +44,27 @@ Unreleased
 *** A form says its own thanks in the site's language, or sends the
     person to a page of the site ("thanks", "next"; on the Forms screen).
 
+** Proof of anything the log records, checked without Quilzo
+
+*** quilzo proof publish COMMIT, proof install FEATURE, proof approval
+    HASH and proof decision COMMIT write a proof bundle: the log's records
+    about it, each with its proof of inclusion, and a head signed with the
+    log's keys.  Agent, app and memory receipts are proof bundles too, in
+    the same format, quilzo-proof/1.
+*** quilzo proof verify FILE --keys head.pub.json checks any of them, and
+    the receipts made before bundles.  quilzo agent verify-receipt is the
+    same check by its older name.
+*** scripts/verify/verify.py checks a bundle with Python and the openssl
+    command line and nothing of Quilzo: each record's hash, its inclusion
+    proof, that it is about the bundle's subject, and both signatures
+    (ML-DSA-65 needs openssl 3.5 or later).  Both read a file by the same
+    strict rules, so no file is one record to Quilzo and another to the
+    script, and both are held to the same verdicts on the files in
+    scripts/verify/testdata.
+*** A publish or a promotion the admin refused is recorded as refused.  It
+    was written to the log as a success, with the refusal only in its
+    detail.
+
 ** What an agent asks first is approved over its hash
 
 *** A step an agent stops to ask a person about is approved by the

@@ -1,0 +1,203 @@
+[
+ {
+  "file": "approval.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "decision.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "run.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "app.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "memory.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "publish.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "install.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
+  "file": "tampered-detail.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a record's detail changed after it was written"
+ },
+ {
+  "file": "tampered-hash.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a record's hash field changed to match nothing"
+ },
+ {
+  "file": "wrong-proof.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a proof with one hash swapped"
+ },
+ {
+  "file": "wrong-index.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a record proved at another index"
+ },
+ {
+  "file": "other-subject.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a record of another run, in the log, slipped in"
+ },
+ {
+  "file": "missing-mldsa.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a head carrying Ed25519 alone"
+ },
+ {
+  "file": "forged-head.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a head signed by other keys, checked against the store's"
+ },
+ {
+  "file": "forged-head.json",
+  "ok": true,
+  "why": "the same forgery against the keys it brought: it agrees with itself, and only that"
+ },
+ {
+  "file": "unknown-kind.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a subject this format has no rule for"
+ },
+ {
+  "file": "legacy-run.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "an agent receipt made before proof bundles"
+ },
+ {
+  "file": "twice.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a record holding its action twice, which Go reads as the last and Python may not"
+ },
+ {
+  "file": "case.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "\"Action\" for \"action\", which Go reads as the field and Python does not"
+ },
+ {
+  "file": "kelvin.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "the subject's kind spelt with U+212A KELVIN SIGN, which Go folds to k"
+ },
+ {
+  "file": "not-utf8.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a byte that is not UTF-8, which Go reads as U+FFFD and Python refuses"
+ },
+ {
+  "file": "nan.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "NaN, which is not JSON and which Python reads"
+ },
+ {
+  "file": "float-index.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "an index of 8.0, which Go will not read as a whole number"
+ },
+ {
+  "file": "deep.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a key neither reads, nested deeper than Python's decoder follows"
+ },
+ {
+  "file": "long-number.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a number of 41 digits under a key neither reads"
+ },
+ {
+  "file": "two-values.json",
+  "keys": "keys.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a bundle with another value after it"
+ },
+ {
+  "file": "publish.json",
+  "keys": "keys-case.json",
+  "ok": false,
+  "unreadable": true,
+  "why": "a key file with \"Ed25519\" for \"ed25519\""
+ },
+ {
+  "file": "null-model.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a null where a record has no model, which both read as the empty string"
+ },
+ {
+  "file": "later-key.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a key this format does not have, which both pass over"
+ },
+ {
+  "file": "upper-hex.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a proof hash in capitals, which is the same hash to both"
+ },
+ {
+  "file": "spaced-hex.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a proof hash with a space in it, which Go refuses and Python's fromhex took"
+ },
+ {
+  "file": "newline-base64.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a signature broken over lines, which Go's base64 reads"
+ }
+]

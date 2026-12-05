@@ -1258,8 +1258,8 @@ There is no setting. Where the log is the admin's own (in the store, or a
 writer running as the same account) the key is beside the log and loaded
 there, as it always was. Heads saved with `auditlog head --save` stay in the
 store, in `log-heads.json`. `head.pub.json` is the file to hand whoever
-checks a head or a receipt: `quilzo auditlog verify-head FILE --keys
-head.pub.json`, `quilzo agent verify-receipt FILE --keys head.pub.json`. The
+checks a head or a proof bundle: `quilzo auditlog verify-head FILE --keys
+head.pub.json`, `quilzo proof verify FILE --keys head.pub.json`. The
 audit log screen says when the writer signs the heads, and where that file
 is.
 
@@ -1270,6 +1270,56 @@ screen and posture check the log against every head in `log-heads.json`
 too: entries removed from the end of the log leave a shorter chain that
 still verifies, so only a head taken while they were there shows they are
 gone, and a head saved after they went does not stand in for it.
+
+### Proof bundles: what is in the log, checked without Quilzo
+
+A proof bundle is the records of the log about one thing, each with its
+proof of inclusion, and a head they are proved against, signed with the
+log's keys. Whoever holds the file and `head.pub.json`, and nothing else, can
+check that these are records the log holds, unaltered, without seeing the
+rest of the log.
+
+```
+quilzo agent receipt RUN -o run.json          # an agent's run
+quilzo apps receipt CONNECTION -o app.json     # what an app did through one connection
+quilzo memory receipt -o memory.json           # what was forgotten or rewritten about you
+quilzo proof publish COMMIT -o publish.json    # every publish of a commit, on any surface
+quilzo proof install FEATURE -o install.json   # every install of a feature package
+quilzo proof approval HASH -o approval.json    # one approval, by the hash of what was approved
+quilzo proof decision COMMIT -o decision.json  # one write to the register, or by its receipt
+quilzo proof verify FILE --keys head.pub.json
+python3 scripts/verify/verify.py FILE --keys head.pub.json
+```
+
+- Every kind is the same format, `quilzo-proof/1`, and differs only in
+  which records belong: a run's records name the run, a publish's name the
+  commit it put live and succeeded, an approval's carry the hash approved.
+  The check holds every record to that rule, so a record about something
+  else, though it is in the log, is refused.
+- `scripts/verify/verify.py` needs Python 3 and the openssl command line,
+  and nothing of Quilzo. It recomputes each record's hash as Quilzo writes it,
+  the inclusion proof (RFC 9162) and both signatures. ML-DSA-65 needs
+  openssl 3.5 or later; with an older one it fails and says so, and
+  `--ed25519-only` checks the rest and says the post-quantum half was not
+  checked.
+- Both read a file strictly and by the same rules: a file Go's decoder and
+  Python's would read differently is refused by both, as unreadable (a key
+  twice, `"Action"` for `action`, a byte that is not UTF-8). The rules are in
+  `scripts/verify/README.md`.
+- The format is frozen. The files in `scripts/verify/testdata` (bundles of
+  every kind, the tampered and forged ones, a receipt from before bundles,
+  and files edited by hand for each strict rule) are checked by both
+  verifiers in every test run, with the verdict `expected.json` gives each,
+  and a change that stops one verifying is a new format.
+- Without `--keys` a bundle is checked against the keys it brings, which
+  proves only that it agrees with itself; both verifiers say so.
+- Receipts made before bundles (`quilzo-agent-receipt/1`, `-app-`,
+  `-memory-`) still check with both. `quilzo agent verify-receipt` is
+  `quilzo proof verify` by its older name.
+- What a bundle does not prove: that it holds every record about its
+  subject. Leaving one out leaves no mark, except an agent run's steps, which
+  number themselves, and there the check names the missing ones. Nor does it
+  prove when it was made: the head's time is the signer's clock.
 
 ## The security install, and the public instance
 

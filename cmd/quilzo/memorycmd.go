@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/memory"
+	"github.com/quilzo/quilzo/internal/proof"
 	"github.com/quilzo/quilzo/internal/upkeep"
 )
 
@@ -273,21 +273,7 @@ func cmdMemory(root string, args []string) error {
 		if rf == nil {
 			return fmt.Errorf("nothing has been forgotten, deleted or rewritten about %s", *about)
 		}
-		body, err := json.MarshalIndent(rf, "", " ")
-		if err != nil {
-			return err
-		}
-		if toStdout(*out) {
-			_, err = os.Stdout.Write(append(body, '\n'))
-			return err
-		}
-		if err := os.WriteFile(*out, body, 0o600); err != nil {
-			return err
-		}
-		w.Human("%s about %s, each with its proof, against a head of %d signed by %s\n",
-			count(len(rf.Entries), "record"), *about, rf.Head.Size, rf.Head.KeyID)
-		w.Human("  %scheck it anywhere: quilzo agent verify-receipt %s --keys head.pub.json%s\n", dim, *out, reset)
-		return nil
+		return writeBundle(rf, *out, 0o600)
 	case "forget":
 		fs := flag.NewFlagSet("memory forget", flag.ContinueOnError)
 		about := fs.String("about", "", "the person; yourself unless you administer")
@@ -408,18 +394,14 @@ func memoryDetail(e memory.Entry) map[string]string {
 	return d
 }
 
-// memoryReceiptFormat is the receipt of what was forgotten, deleted or
-// rewritten about one person.
-const memoryReceiptFormat = "quilzo-memory-receipt/1"
-
-// buildMemoryReceipt is every record of memory about somebody being
-// forgotten, deleted or rewritten, each with its proof; nil when there is
-// none.
+// buildMemoryReceipt is a proof bundle of every record of memory about
+// somebody being forgotten, deleted or rewritten, each with its proof; nil
+// when there is none.
 //
-// The log names the person by a handle only its key makes, so the receipt
+// The log names the person by a handle only its key makes, so the bundle
 // carries the handle as its subject, which is what anybody checking it
 // compares, and the name for the person reading it.
-func buildMemoryReceipt(root, about string, now time.Time) (*agentReceiptFile, error) {
+func buildMemoryReceipt(root, about string, now time.Time) (*proof.Bundle, error) {
 	log, err := openAudit(root)
 	if err != nil {
 		return nil, err
@@ -428,16 +410,9 @@ func buildMemoryReceipt(root, about string, now time.Time) (*agentReceiptFile, e
 	if log.Pseudonymous() {
 		handle = audit.Pseudonym(log.Key(), about)
 	}
-	rf := &agentReceiptFile{Format: memoryReceiptFormat, Subject: handle, Person: about, Made: now.UTC()}
-	// By the act's name now, so a deletion recorded as memory.deleteed
-	// before the name was corrected is in the receipt as well.
-	err = proveRecords(root, rf, now, func(e audit.Event) bool {
-		return memoryReceiptAction[audit.Canonical(e.Action)] && e.Detail["subject"] == handle
-	})
-	if err != nil || len(rf.Entries) == 0 {
+	b, err := proveRecords(root, proof.Subject{Kind: proof.Memory, ID: handle, Label: about}, now)
+	if err != nil || len(b.Entries) == 0 {
 		return nil, err
 	}
-	return rf, nil
+	return b, nil
 }
-
-var memoryReceiptAction = map[string]bool{"memory.forgotten": true, "memory.deleted": true, "memory.edited": true}

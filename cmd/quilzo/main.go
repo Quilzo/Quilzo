@@ -592,8 +592,8 @@ agents and integrations
                                            a person deciding each call; a grant waits for a second administrator
   quilzo agent trigger NAME [add|remove N] what starts it on its own: an event, or --every 24h --at 07:30
   quilzo agent trigger events              the events an agent can start from
-  quilzo agent receipt RUN [-o FILE]       every action of a run from the log, with proofs and a signed head
-  quilzo agent verify-receipt FILE [--keys head.pub.json]   check one anywhere, against keys you were given
+  quilzo agent receipt RUN [-o FILE]       every action of a run from the log, as a proof bundle
+  quilzo agent verify-receipt FILE [--keys head.pub.json]   the same check as quilzo proof verify
   quilzo agent run NAME                    a model chooses, inside the manifest
   quilzo agent run NAME --program "goal"   its own program decides, in a box: the run's interface,
                                            a model through the gateway, its hosts through a proxy
@@ -721,6 +721,13 @@ log transparency
   quilzo auditlog verify-head FILE         check a saved commitment's signatures, and
                                             that the log here still holds it
   quilzo auditlog prove SEQ                one entry is in the log, in ~20 hashes
+  quilzo proof publish COMMIT [-o FILE]    every publish of a commit, as a proof bundle: the records,
+                                            each with its proof, and a head signed with the log's keys
+  quilzo proof install FEATURE             every install of one feature package
+  quilzo proof approval HASH               one approval, by the hash of what was approved
+  quilzo proof decision COMMIT             one write to the register, by its commit or receipt
+  quilzo proof verify FILE [--keys head.pub.json]   check any bundle or receipt, against keys you were
+                                            given; scripts/verify/verify.py checks one without Quilzo
   quilzo auditlog consistency              nothing before a published head moved
       --head FILE                           against a head kept off this machine
                                             (auditlog head --json), checked by --keys FILE
@@ -1223,6 +1230,8 @@ func main() {
 		err = cmdEntity(root, cmdArgs)
 	case "engagement":
 		err = cmdEngagement(root, cmdArgs)
+	case "proof":
+		err = cmdProof(root, cmdArgs)
 	case "screen":
 		err = cmdScreen(cmdArgs)
 	case "annotate":
@@ -1447,7 +1456,7 @@ var storeless = map[string]bool{
 	// receipt or a transfer checked by somebody who was sent it.
 	"backup key": true, "backup verify": true, "backup restore": true,
 	"token keygen": true, "token proof": true,
-	"agent verify-receipt": true, "transfer verify": true,
+	"agent verify-receipt": true, "proof verify": true, "transfer verify": true,
 	// A declaration and its calls on standard input, and nothing of a store.
 	"agent probe": true,
 

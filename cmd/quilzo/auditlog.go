@@ -1234,7 +1234,8 @@ func adminRecord(action, resource string, detail map[string]string) audit.Record
 		r.Principal, r.Kind, r.Verified = "anonymous", audit.KindUnknown, false
 	}
 	switch {
-	case strings.HasSuffix(action, "refused") || strings.HasSuffix(action, ".denied"):
+	case strings.HasSuffix(action, "refused") || strings.HasSuffix(action, ".denied") ||
+		detail["outcome"] == "refused" || detail["outcome"] == "denied":
 		r.Outcome = audit.Denied
 	case detail["outcome"] == "failed" || strings.HasSuffix(action, "-failed") || strings.HasSuffix(action, ".failed"):
 		r.Outcome = audit.Failure

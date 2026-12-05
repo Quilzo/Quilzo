@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/memory"
+	"github.com/quilzo/quilzo/internal/proof"
 )
 
 // programCallsMain makes the calls it is given, through its run, and
@@ -283,8 +284,8 @@ func TestAPersonRewritesForgetsAndHasAReceipt(t *testing.T) {
 			t.Fatalf("what it said is in the receipt: %v", e.Entry.Detail)
 		}
 	}
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 || c.Subject != "dana" || !strings.HasPrefix(rf.Subject, "p_") {
-		t.Fatalf("%+v %s", c, rf.Subject)
+	if c := proof.Check(*rf, nil); len(c.Problems) != 0 || c.Subject.Label != "dana" || !strings.HasPrefix(rf.Subject.ID, "p_") {
+		t.Fatalf("%+v %s", c, rf.Subject.ID)
 	}
 	// Claimed for somebody else, it does not verify.
 	other, _ := buildMemoryReceipt(root, "sam", time.Now())
@@ -292,8 +293,8 @@ func TestAPersonRewritesForgetsAndHasAReceipt(t *testing.T) {
 		t.Fatal("sam has a receipt")
 	}
 	l, _ := openAudit(root)
-	rf.Subject = audit.Pseudonym(l.Key(), "sam")
-	if c := checkReceipt(rf, nil); len(c.Problems) == 0 {
+	rf.Subject.ID = audit.Pseudonym(l.Key(), "sam")
+	if c := proof.Check(*rf, nil); len(c.Problems) == 0 {
 		t.Fatal("dana's receipt verified as sam's")
 	}
 	// Sam has none.
@@ -426,7 +427,7 @@ func TestAMemoryDeletionRecordedUnderTheOldNameIsInTheReceipt(t *testing.T) {
 	}
 	// And the receipt that holds it checks: it was refused by its own
 	// check as a record that "is not about dana's memory".
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 {
+	if c := proof.Check(*rf, nil); len(c.Problems) != 0 {
 		t.Errorf("the receipt does not check: %v", c.Problems)
 	}
 }

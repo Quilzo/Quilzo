@@ -481,6 +481,7 @@ func init() {
 		"media list", "media origin", "media remove", "media renditions",
 		"media replace", "media speak", "media transcribe", "memory forget",
 		"memory history", "memory list", "memory receipt", "menu add", "menu remove",
+		"proof approval", "proof decision", "proof install", "proof publish", "proof verify",
 		"move", "note add", "note list", "oidc check", "oidc configure", "pay enable",
 		"pay orders", "personalise add", "personalise test", "policy export",
 		"policy import", "policy propose", "posture frameworks", "posture scan",

@@ -256,7 +256,7 @@ func agentUsage() error {
   renew NAME [--for D]   another stretch before it has to be renewed (90 days unless said)
   receipt RUN [-o FILE] [--bundle F]  what a run did, from the log, with proofs anybody can check;
                          --bundle writes one file that replays it: steps, pictures, proof
-  verify-receipt FILE    check a receipt against the public keys you were given
+  verify-receipt FILE    the same check as quilzo proof verify
   list                   what is declared here
   show NAME              one manifest in full
   check                  re-validate every manifest against this build
