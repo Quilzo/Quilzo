@@ -7,6 +7,43 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: nine reported faults
+
+*** An edit that leaves a picture as it was (a 16:9 crop of a 16:9
+    picture) is refused and stores nothing, and one that comes back to a
+    picture already stored hands that one back untouched.  The first was
+    stored over the original as made from itself, and serving it ran the
+    server out of memory; a picture stored so before this is served again,
+    signed with no parent.
+*** A delegate decided by a model is told its own instructions, the
+    lessons adopted for it, and the tools and agents it may choose.  It
+    was told none of them.
+*** A person whose name has a space in it (quilzo init --admin "Dana
+    Reyes") can sponsor agents, so the first administrator can declare
+    one.  A name with a control character, or spaces round it, is refused
+    when it is granted.
+*** A redirect added while the site runs is still sent after the site is
+    built again (a design change, a publish, SIGHUP).
+*** A chatbot asked about something no page mentions, after a question
+    it could answer, says so rather than answering the question before.
+*** Incompatible: once an environment comes before production, production
+    takes only what it holds.  quilzo publish, an agent's publish and a
+    scheduled publish of anything else are refused and say how it gets
+    there; Review offers to promote the draft to that environment.
+    Going past it is still asked for by name: quilzo env promote draft
+    production --skip.
+*** The code scan finds a script tag in a layout, as it finds one in a
+    content field; structured data (application/ld+json) is not a
+    finding.
+*** quilzo env add says quilzo env promote FROM NAME, not a publish --to
+    that does not exist.
+*** The posture finding for a chatbot that does not say it is automated
+    names the page that says nothing and the variable its layout takes:
+    {{ answer.disclosure }} for a search page, {{ ask.disclosure }} for an
+    ask page.
+*** A form says its own thanks in the site's language, or sends the
+    person to a page of the site ("thanks", "next"; on the Forms screen).
+
 ** What an agent asks first is approved over its hash
 
 *** A step an agent stops to ask a person about is approved by the

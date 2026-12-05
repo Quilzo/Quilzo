@@ -1093,3 +1093,23 @@ func TestAnAudienceAcceptedAlsoIsNeverWidened(t *testing.T) {
 		t.Errorf("the interface's token where only the gateway's is accepted: %v", err)
 	}
 }
+
+// A person's name may have a space in it, and nothing round it or
+// unprintable in it: two names that read the same, or a name that rewrites
+// the line of the log it is printed on, are refused when they are granted.
+func TestAPrincipalIsANameAPersonCanRead(t *testing.T) {
+	for _, ok := range []string{"dana", "Dana Reyes", "dana@example.com", "Zoë Ångström"} {
+		if err := ValidPrincipal(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "  ", " dana", "dana ", "dana\nadmin", "dana\x1b[2J", strings.Repeat("d", 255)} {
+		if err := ValidPrincipal(bad); err == nil {
+			t.Errorf("%q was taken for a principal", bad)
+		}
+		p := &Policy{}
+		if err := p.Grant(Binding{Principal: bad, Role: RoleAuthor, Resource: "/"}); err == nil {
+			t.Errorf("%q was granted a role", bad)
+		}
+	}
+}

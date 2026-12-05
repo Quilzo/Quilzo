@@ -166,6 +166,7 @@ human-written.</p>
 
 {{if .CanPublish}}
 <h2>Publish</h2>
+{{with .Staged}}<p class="notice">{{.}}</p>{{end}}
 {{with .Promote}}<form method="post" action="/publishing/promote">
   <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">{{if .Skip}}<input type="hidden" name="skip" value="1">{{end}}
 {{else}}<form method="post" action="/publish">{{end}}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Who answers for an agent, and until when it may run.
@@ -68,7 +69,13 @@ func (id Identity) Validate(now time.Time) error {
 	if strings.HasPrefix(id.Sponsor, PrincipalPrefix) {
 		return errors.New("an agent is sponsored by a person, not by another agent")
 	}
-	if strings.ContainsAny(id.Sponsor, " \t\r\n") || len(id.Sponsor) > 254 {
+	// A person's name as the access policy holds it, which may have a
+	// space in it: quilzo init --admin "Dana Reyes" makes that person the
+	// first administrator. Refused for a space, it was the one name that
+	// could sponsor nothing, so the first administrator could declare no
+	// agent at all.
+	if id.Sponsor != strings.TrimSpace(id.Sponsor) || strings.ContainsFunc(id.Sponsor, unicode.IsControl) ||
+		len(id.Sponsor) > 254 {
 		return fmt.Errorf("%q is not a principal", id.Sponsor)
 	}
 	if !id.Expires.After(now) {

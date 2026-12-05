@@ -5,10 +5,12 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/seo"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // A redirect added from the command line is in the site's map, replaces
@@ -161,4 +163,47 @@ func TestARedirectFromAnAddressThatIsNotUTF8IsKeptAsTyped(t *testing.T) {
 	if err := cmdRedirect(root, []string{"remove", "/caf%e9"}); err != nil {
 		t.Fatalf("the rule is not removed: %v", err)
 	}
+}
+
+// A redirect added while the site runs is still sent after the site is
+// built again, as it is on SIGHUP, a design change or a publish.
+//
+// The rebuilt site was handed the map read when the process started and
+// took the files as already read, so the redirect was in the files and in
+// no map, and went from the site until it was restarted.
+func TestARedirectAddedWhileTheSiteRunsOutlivesARebuild(t *testing.T) {
+	root, tpl := fontSite(t)
+	design, err := loadDesign(tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := testRun(t, root)
+	if run.redirects, err = servedRedirects(root, ""); err != nil {
+		t.Fatal(err)
+	}
+	st, err := run.build(design, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := newSiteReloader(root, tpl, run.store, site.RefLive, design, st, run.build)
+	rl.every = 0
+	rl.say = func(string, ...any) {}
+	if _, err := humanOutput(t, func() error {
+		return cmdRedirect(root, []string{"add", "/moved-away", "/shop"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	sent := func(when string) {
+		t.Helper()
+		w := served(rl, "/moved-away")
+		if loc := w.Header().Get("Location"); w.Code/100 != 3 || !strings.HasSuffix(loc, "/shop") {
+			t.Fatalf("%s: /moved-away answered %d, Location %q", when, w.Code, loc)
+		}
+	}
+	sent("while the site runs")
+	if err := rl.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	sent("after the site was built again")
 }

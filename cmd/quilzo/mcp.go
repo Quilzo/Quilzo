@@ -754,6 +754,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// error since the day somebody noticed the same shape there, and the
 		// comment it carries says why at length: a gate that cannot run must
 		// not exit like a gate that passed.
+		// Past the environment before production by promotion only, as
+		// from the command line and the browser.
+		if uerr := unstagedPublish(root, s, draft); uerr != nil {
+			return nil, &mcp.Refusal{Reason: uerr.Error()}
+		}
 		checked, reports, err := checkAccessibilityOf(root, s, draft, tplDir)
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: fmt.Sprintf(

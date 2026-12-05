@@ -1447,7 +1447,12 @@ is not going live.
 **Publishing.** Draft and live refs, diff, instant rollback, staged environments
 with promotion, scheduled publication, and content that carries its own publish
 window — checked when the page is served, so an embargo cannot lift because a
-cron job was wedged.
+cron job was wedged. Once an environment comes before production
+(`quilzo env add staging --before production`), production takes only what it
+holds: Review sends the draft there, `quilzo env promote staging production`
+or the Publishing screen takes it on, and `publish`, an agent or a schedule
+putting anything else live is refused. Going past it is asked for by name
+(`--skip`, or the box on Publishing) and recorded.
 
 **Gates before publication.** Accessibility, checked by rendering the page and
 not by inspecting the content. Provenance, because the EU AI Act requires
@@ -1564,6 +1569,12 @@ form's markup pasted in, or a public chatbot that may fill it in. A page for
 members counts while membership is open or by invitation. A form declared and
 placed nowhere, or on a page still in draft or past its date, answers not found,
 so it cannot collect anything the owner is not asking for.
+
+Once it is sent, a form says its own thanks (`"thanks"`, in the site's
+language) on a plain page, or sends the person to a page of the site
+(`"next": "thanks"`) in its design and language; both are set on the Forms
+screen. A page that is not published yet falls back to the plain page rather
+than a 404 after a message that went through.
 
 A form can take a file — a CV, a photograph of the damage, a signed letter —
 with a field of kind `file` (`"accept": ["image"]` to narrow it; images and

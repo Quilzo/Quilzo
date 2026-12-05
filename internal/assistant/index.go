@@ -402,6 +402,21 @@ func keyIndex(key string) int {
 	return n
 }
 
+// namesNothingNew reports whether every word a question asks about is one
+// some passage holds: a question that points back at the one before it,
+// rather than one about something no page here mentions.
+func (idx *Index) namesNothingNew(question string) bool {
+	if idx == nil {
+		return false
+	}
+	for _, t := range informative(tokens(question), idx.df, len(idx.Passages)) {
+		if idx.df[t] == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // Coverage is the share of a question's informative terms a passage must
 // contain to be retrieved at all.
 const Coverage = 0.5

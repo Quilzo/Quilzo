@@ -94,6 +94,14 @@ func Respond(ctx context.Context, a Assistant, idx *Index, m Model,
 // retrieves nothing on its own, it is asked again with the previous one
 // beside it. Only then: a follow-up that stands on its own is answered on
 // its own, rather than dragged back towards the last topic.
+//
+// And only when it names nothing this site never mentions (namesNothingNew).
+// "Do you sell bicycles?" after a question about delivery retrieves nothing
+// because no page is about bicycles, and asked again beside the delivery
+// question it found the delivery page on the delivery words alone, and was
+// answered with the cost of delivery. A question that points back ("and how
+// long does it take?", "how much is it?") names nothing new, and is asked
+// again as it was.
 func RespondTo(ctx context.Context, a Assistant, idx *Index, m Model,
 	question, previous string) (Answer, error) {
 
@@ -110,7 +118,7 @@ func RespondTo(ctx context.Context, a Assistant, idx *Index, m Model,
 	previous = boundText(oneLine(previous), MaxQuestion)
 	asked := question
 	hits := idx.Retrieve(question, a.depth())
-	if len(hits) == 0 && previous != "" {
+	if len(hits) == 0 && previous != "" && idx.namesNothingNew(question) {
 		asked = previous + " " + question
 		hits = idx.Retrieve(asked, a.depth())
 	}

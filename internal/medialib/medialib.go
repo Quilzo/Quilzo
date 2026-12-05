@@ -118,6 +118,12 @@ func (l *Library) Put(f media.File, body []byte) error {
 				"not its address", f.ID[:12], got.ID[:12])
 	}
 
+	// A file is not made from itself. Every reader that follows what a
+	// file was made from follows it until it stops.
+	if f.EditOf == f.ID || f.RenditionOf == f.ID {
+		return fmt.Errorf("%s names itself as the file it was made from", ShortID(f.ID))
+	}
+
 	// Dropped before anything is written, not after. A write that fails
 	// half-way through must not leave the memo holding what the file said
 	// before it — and "before" is the only moment at which that is certain.

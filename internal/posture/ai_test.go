@@ -195,3 +195,15 @@ func TestAChatbotMeasuredOnAnotherModelIsFound(t *testing.T) {
 		t.Errorf("an extractive chatbot was found for its model: %+v", f)
 	}
 }
+
+// The finding gives the advice the facts carry, which name the page that
+// says nothing.
+func TestAnUndisclosedChatbotIsToldWhichPageToChange(t *testing.T) {
+	s := clean(t)
+	s.AI.Chatbots[0].Disclosed = false
+	s.AI.Chatbots[0].DiscloseBy = `add {{ answer.disclosure }} to the layout of the published "search" page`
+	f, ok := findingFor(Scan(s, nil), "ai.chatbot-undisclosed:help")
+	if !ok || f.Fix != s.AI.Chatbots[0].DiscloseBy {
+		t.Fatalf("the advice is %q", f.Fix)
+	}
+}

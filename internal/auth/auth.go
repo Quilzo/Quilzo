@@ -56,6 +56,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Role is a rung on the ladder. Higher includes everything below it.
@@ -584,13 +585,27 @@ func (p *Policy) EvaluateOwned(principal string, action Action, resource,
 	return d
 }
 
+// ValidPrincipal says whether a name can be a principal's: a person's name
+// may have a space in it, and nothing round it or unprintable in it, which
+// would make two names that read the same and a log line that lies.
+// internal/agent asks the same of an agent's sponsor.
+func ValidPrincipal(name string) error {
+	switch {
+	case strings.TrimSpace(name) == "":
+		return fmt.Errorf("a binding needs a principal")
+	case name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) || len(name) > 254:
+		return fmt.Errorf("%q is not a principal: a name has no space round it and nothing unprintable in it", name)
+	}
+	return nil
+}
+
 // Grant adds a binding. Refuses a duplicate rather than stacking one.
 func (p *Policy) Grant(b Binding) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if strings.TrimSpace(b.Principal) == "" {
-		return fmt.Errorf("a binding needs a principal")
+	if err := ValidPrincipal(b.Principal); err != nil {
+		return err
 	}
 	switch {
 	case b.Permission != "" && b.Role != "":

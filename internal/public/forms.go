@@ -436,29 +436,61 @@ func readSubmission(w http.ResponseWriter, r *http.Request, f *form.Form) (map[s
 // on a static page this server did not render and cannot add a message to. The
 // page is deliberately plain: it is served to anybody on the internet and
 // carries nothing about the site's state.
+//
+// Unless the form names a page to send the person to once it is sent
+// (form.Form.Next), which carries the site's design and language: the plain
+// page was the one page of the site in neither, English on a site in
+// another language and declared English whatever it said. When it is not
+// published, the plain page is shown rather than a 404 after a message that
+// was sent. The plain page says the form's own thanks, in the site's
+// language, and marks the words this program wrote as the English they are.
 func (st *Site) formResult(w http.ResponseWriter, r *http.Request,
 	f *form.Form, problem string) {
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// Never cached. A stored copy of "thank you" served to the next person is
 	// a confusing outcome, and a stored copy of an error is worse.
 	w.Header().Set("Cache-Control", "no-store")
+	if problem == "" && f.Next != "" && st.servesPage(f.Next) {
+		http.Redirect(w, r, "/"+f.Next, http.StatusSeeOther)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 
-	title, body := "Thank you", "Your message has been received."
+	lang, dir, en := "en", "ltr", ""
+	if st.Locales != nil && st.Locales.Default != "" {
+		lang, dir = string(st.Locales.Default), st.Locales.Default.Dir()
+	}
+	if lang != "en" && !strings.HasPrefix(lang, "en-") {
+		en = ` lang="en" dir="ltr"`
+	}
+	title, body, bodyLang := "Thank you", "Your message has been received.", en
+	if t := strings.TrimSpace(f.Thanks); t != "" {
+		body, bodyLang = t, ""
+	}
 	if problem != "" {
-		title, body = "Not sent", problem
+		title, body, bodyLang = "Not sent", problem, en
 	}
 	fmt.Fprintf(w, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="%s" dir="%s"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s</title><link rel="stylesheet" href="/site.css"></head>
-<body><main><h1>%s</h1><p>%s</p><p><a href="/">Back to the site</a></p>
+<title%s>%s</title><link rel="stylesheet" href="/site.css"></head>
+<body><main><h1%s>%s</h1><p%s>%s</p><p><a href="/"%s>Back to the site</a></p>
 </main></body></html>`,
-		escape(title), escape(title), escape(body))
+		escape(lang), escape(dir), en, escape(title), en, escape(title), bodyLang, escape(body), en)
+}
+
+// servesPage reports whether the site serves a page of that name now.
+func (st *Site) servesPage(name string) bool {
+	pages, _, err := st.pages()
+	if err != nil {
+		return false
+	}
+	_, ok := pages[name]
+	return ok
 }
 
 // escape is enough for the five characters that matter in element content and

@@ -84,6 +84,10 @@ var parityCases = []parityCase{
 	{Q: "how much is delivery to the EU"},
 	{Q: "What about returns?", Prev: "how much is delivery"},
 	{Q: "and to France?", Prev: "how much is delivery"},
+	// Something no page mentions, after a question that has an answer: not
+	// answered from the question before.
+	{Q: "and bicycles?", Prev: "how much is delivery"},
+	{Q: "and how much is it?", Prev: "how much is delivery"},
 	{Q: "when does the workshop open on saturdays"},
 	{Q: "is parking available near the workshop"},
 	{Q: "what happens if my class is cancelled"},

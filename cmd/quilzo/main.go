@@ -2164,6 +2164,9 @@ func publishLine(root string, args []string, answer bool) error {
 type publishFlags struct {
 	force, skip, forceUnmarked, answer bool
 	reason, tplDir                     string
+	// promoted is a publication env promote planned, past the environments
+	// before production in order or skipping one on purpose.
+	promoted bool
 }
 
 // beforeLiveMoves, when set, is called after every check a publish makes has
@@ -2214,6 +2217,15 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 	if target == "" {
 		return fmt.Errorf("there is nothing to publish: no page has been " +
 			"drafted yet. quilzo add NAME=FILE.json drafts one")
+	}
+	// Past the environment before production by promotion only, which
+	// plans the move itself and lets one be skipped on purpose.
+	if !opts.promoted {
+		if err := unstagedPublish(root, s, target); err != nil {
+			record(root, caller.auditRecord("publish", "/", audit.Denied,
+				map[string]string{"reason": "unstaged"}))
+			return err
+		}
 	}
 	// Each page the publish would change, asked about its own path: a deny
 	// of publishing on /legal is not seen by a check on "/".

@@ -3968,6 +3968,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	changes, hidden := s.changesTo(p, draft)
 
 	reports, a11yErr := s.checkAll(draft)
+	staged, promote := s.stagedFirst(draft)
 	a11yUnavailable := ""
 	if a11yErr != nil {
 		// Said on the screen rather than left as an empty list, which is what
@@ -3985,7 +3986,32 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		"Saved":      r.URL.Query().Get("saved"),
 		"CanPublish": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
+		"Staged":     staged,
+		"Promote":    promote,
 	})
+}
+
+// stagedFirst is how Review sends the draft on once an environment comes
+// before production (site.Unstaged): why it is not published from here,
+// and the promotion into that environment, which Publishing takes on to
+// production. Empty when the draft may be published as it is; a reason
+// and no promotion when the environments could not be read, which refuses
+// rather than skipping a check that did not run.
+func (s *Server) stagedFirst(draft string) (string, map[string]any) {
+	if s.Publishing == nil || s.Publishing.Envs == nil {
+		return "", nil
+	}
+	e, err := s.Publishing.Envs()
+	if err != nil {
+		return "The environments could not be read, so publishing would skip a check that did not run: " + err.Error(), nil
+	}
+	if site.Unstaged(s.Store, e, draft) == nil {
+		return "", nil
+	}
+	before, _ := e.BeforeProduction()
+	return fmt.Sprintf("%s comes before %s, so the draft goes to %s first, and on to %s from Publishing once it has been looked at there.",
+			before.Name, e.Production().Name, before.Name, e.Production().Name),
+		map[string]any{"From": "draft", "To": before.Name}
 }
 
 // changesTo is what publishing commit would change on the live site, as
@@ -4195,6 +4221,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	draft := s.Store.GetRef(site.RefDraft)
+	if staged, promote := s.stagedFirst(draft); staged != "" {
+		s.audit("publish", "/", map[string]string{"outcome": "refused", "by": p.Name, "reason": "unstaged"})
+		changes, hidden := s.changesTo(p, draft)
+		s.render(w, r, "review.html", map[string]any{"Status": http.StatusConflict,
+			"Nav": "review", "Title": "Review", "Principal": p,
+			"Changes": changes, "HiddenChanges": hidden,
+			"Blocking": 0, "CanPublish": promote != nil, "Promote": promote, "Error": staged})
+		return
+	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	// The design as the checks find it, so the publish records that one.
 	checked := s.designDigest()

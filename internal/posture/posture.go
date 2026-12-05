@@ -294,6 +294,9 @@ type ChatbotFact struct {
 	// Disclosed is whether a visitor is told they are talking to an
 	// automated assistant on the page that serves it.
 	Disclosed bool `json:"disclosed"`
+	// DiscloseBy is what would make it disclosed when it is not: the page
+	// that says nothing, and what its layout needs.
+	DiscloseBy string `json:"disclose_by,omitempty"`
 	// LastEval is when it was last measured, zero for never.
 	LastEval time.Time `json:"last_eval,omitempty"`
 	// EvalModel is the model its last evaluation measured and Model the

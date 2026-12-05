@@ -746,6 +746,11 @@ func carrySiteState(prev, next *public.Site) {
 	// Started once with the process (cmdSite), so the site that holds the
 	// queue the loop empties is the one every later site uses.
 	next.Federation = prev.Federation
+	// The redirects as the running site has followed them, and the last
+	// map that held together when a file since does not.
+	if next.RedirectsAt != nil && prev.RedirectsAt != nil {
+		next.RedirectsAt = prev.RedirectsAt
+	}
 	if next.Signals != nil && prev.Signals != nil {
 		next.Signals = prev.Signals
 	}

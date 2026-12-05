@@ -909,11 +909,12 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			}
 		}
 	}
-	disclosed := askPageDiscloses(root, tplDir)
+	disclosed, discloseBy := askPageDiscloses(root, tplDir)
 	for _, a := range set.Assistants {
 		f := posture.ChatbotFact{
 			Name: a.Name, Public: a.Public, UseModel: a.UseModel,
-			Disclosed: disclosed, LastEval: lastEval[a.Name], EvalModel: lastModel[a.Name]}
+			Disclosed: disclosed, DiscloseBy: discloseBy,
+			LastEval: lastEval[a.Name], EvalModel: lastModel[a.Name]}
 		if a.UseModel {
 			m, _ := assistantModelAt(root, a)
 			f.Model = servedBy(m).String()
@@ -1053,31 +1054,36 @@ func agentProgramFacts(root string, agents *agentSet) []posture.AgentProgramFact
 }
 
 // askPageDiscloses reports whether the pages visitors see answers on say
-// they come from an automated assistant. The built-in pages always do; an
-// owner's published "ask" page does when its layout carries
-// {{ ask.disclosure }}, and an owner's "search" page, which shows AI answers
-// too, when its layout carries {{ answer.disclosure }}.
+// they come from an automated assistant, and when they do not, what would
+// make them. The built-in pages always do; an owner's published "ask" page
+// does when its layout carries {{ ask.disclosure }}, and an owner's
+// "search" page, which shows AI answers too, when its layout carries
+// {{ answer.disclosure }}.
 //
 // What cannot be read is not disclosed: a store or a layout this cannot
 // read is a check that did not run, and reporting it as passing is the
 // direction that hides a breach of Article 50.
-func askPageDiscloses(root, tplDir string) bool {
+func askPageDiscloses(root, tplDir string) (bool, string) {
 	st, err := open(root)
 	if err != nil {
-		return false
+		return false, "the store could not be read to check its pages: " + err.Error()
 	}
 	pages, err := site.PagesAt(st, site.RefLive)
 	if err != nil {
-		return false
+		return false, "the published pages could not be read to check them: " + err.Error()
 	}
+	// Each page that does not, with the variable that page's layout takes.
+	// One answer named {{ ask.disclosure }} and the "ask" page whichever
+	// page it was, so an owner whose search page said nothing was told to
+	// change a page that was fine, with a variable the search page has not.
+	var missing []string
 	if body, custom := pages["search"]; custom && !layoutCarries(tplDir, body, "answer.disclosure") {
-		return false
+		missing = append(missing, `add {{ answer.disclosure }} to the layout of the published "search" page`)
 	}
-	body, custom := pages["ask"]
-	if !custom {
-		return true
+	if body, custom := pages["ask"]; custom && !layoutCarries(tplDir, body, "ask.disclosure") {
+		missing = append(missing, `add {{ ask.disclosure }} to the layout of the published "ask" page`)
 	}
-	return layoutCarries(tplDir, body, "ask.disclosure")
+	return len(missing) == 0, strings.Join(missing, ", and ")
 }
 
 // layoutCarries reports whether the layout a page uses mentions a variable.
