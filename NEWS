@@ -44,6 +44,22 @@ Unreleased
 *** A form says its own thanks in the site's language, or sends the
     person to a page of the site ("thanks", "next"; on the Forms screen).
 
+** Witnesses: a head somebody else holds the log to
+
+*** quilzo auditlog witness add NAME URL VKEY asks a witness to cosign the
+    log's heads, and auditlog witness run offers it one; the server does
+    so from its timer, hourly at most, when the log has grown.  A witness
+    cosigns a head only if it holds the last one it cosigned, so a head
+    one has cosigned cannot be taken back with the store's key alone.
+*** quilzo witness serve is a witness, for Quilzo logs or any other that
+    speaks c2sp.org/tlog-witness; it needs no store.  It cosigns with
+    Ed25519 and ML-DSA-44, and keeps the checkpoints it refused to cosign
+    as one history, which quilzo witness show lists.
+*** A proof bundle made after a round is proved against the cosigned head
+    and carries the cosignatures; quilzo proof verify --witness VKEY
+    [--quorum N] and scripts/verify/verify.py check them.  The integrity
+    screen lists them.
+
 ** Proof of anything the log records, checked without Quilzo
 
 *** quilzo proof publish COMMIT, proof install FEATURE, proof approval
@@ -61,6 +77,10 @@ Unreleased
     strict rules, so no file is one record to Quilzo and another to the
     script, and both are held to the same verdicts on the files in
     scripts/verify/testdata.
+*** quilzo proof verify and agent verify-receipt count a run's steps
+    only from records that belong and are proved, and list at most a
+    thousand missing.  A receipt with a record claiming a step in the
+    billions had it count to that number, and run until stopped.
 *** A publish or a promotion the admin refused is recorded as refused.  It
     was written to the log as a success, with the refusal only in its
     detail.

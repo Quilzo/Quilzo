@@ -456,9 +456,11 @@ func cmdAuditLog(root string, args []string) error {
 			return err
 		}
 		return auditAnchor(root)
+	case "witness":
+		return auditWitness(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown auditlog command %q; try show, verify, "+
-			"export, head, verify-head, prove, consistency or anchor", args[0])}
+			"export, head, verify-head, prove, consistency, anchor or witness", args[0])}
 	}
 }
 

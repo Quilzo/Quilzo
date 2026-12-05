@@ -284,7 +284,7 @@ func TestAPersonRewritesForgetsAndHasAReceipt(t *testing.T) {
 			t.Fatalf("what it said is in the receipt: %v", e.Entry.Detail)
 		}
 	}
-	if c := proof.Check(*rf, nil); len(c.Problems) != 0 || c.Subject.Label != "dana" || !strings.HasPrefix(rf.Subject.ID, "p_") {
+	if c := proof.Check(*rf, nil, proof.Witnesses{}); len(c.Problems) != 0 || c.Subject.Label != "dana" || !strings.HasPrefix(rf.Subject.ID, "p_") {
 		t.Fatalf("%+v %s", c, rf.Subject.ID)
 	}
 	// Claimed for somebody else, it does not verify.
@@ -294,7 +294,7 @@ func TestAPersonRewritesForgetsAndHasAReceipt(t *testing.T) {
 	}
 	l, _ := openAudit(root)
 	rf.Subject.ID = audit.Pseudonym(l.Key(), "sam")
-	if c := proof.Check(*rf, nil); len(c.Problems) == 0 {
+	if c := proof.Check(*rf, nil, proof.Witnesses{}); len(c.Problems) == 0 {
 		t.Fatal("dana's receipt verified as sam's")
 	}
 	// Sam has none.
@@ -427,7 +427,7 @@ func TestAMemoryDeletionRecordedUnderTheOldNameIsInTheReceipt(t *testing.T) {
 	}
 	// And the receipt that holds it checks: it was refused by its own
 	// check as a record that "is not about dana's memory".
-	if c := proof.Check(*rf, nil); len(c.Problems) != 0 {
+	if c := proof.Check(*rf, nil, proof.Witnesses{}); len(c.Problems) != 0 {
 		t.Errorf("the receipt does not check: %v", c.Problems)
 	}
 }

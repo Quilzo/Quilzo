@@ -33,8 +33,17 @@
 // carries are in the log; leaving one out leaves no mark, except where the
 // records number themselves (an agent run's steps), and there the check
 // says which numbers are missing. Nor does it prove when: the head's time is
-// the signer's clock. Witnesses and timestamps answer that, and they are
-// added to a bundle, not taken on its word.
+// the signer's clock.
+//
+// # Witnesses
+//
+// A head this store signs is the store's word, and whoever holds its key can
+// sign a second history. A bundle made after `quilzo auditlog witness run` is
+// proved against the newest head witnesses cosigned, and carries their
+// cosignatures (c2sp.org/tlog-cosignature): each witness says it saw that
+// head, and cosigns no other history of the log, by the time it gives. They
+// are checked against the witnesses' keys the person checking relies on,
+// never the file's, and only when that person names them (Witnesses).
 package proof
 
 import (
@@ -49,6 +58,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -135,6 +145,10 @@ type Bundle struct {
 	Made    string           `json:"made"`
 	Entries []Entry          `json:"entries"`
 	Head    audit.SignedHead `json:"head"`
+	// Cosignatures are witnesses' signature lines over the head's
+	// checkpoint, as they gave them: none when no witness has cosigned a
+	// head holding these records.
+	Cosignatures []string `json:"cosignatures,omitempty"`
 	// Keys are the signing keys' public halves, as the store publishes
 	// them. Checking against these proves only that the file agrees with
 	// itself; checking against keys from somewhere else proves more.
@@ -298,11 +312,16 @@ type Report struct {
 	Format  string  `json:"format"`
 	Subject Subject `json:"subject"`
 	Records int     `json:"records"`
-	// Steps and Missing are an agent run's step numbers: those the bundle
-	// holds, and those below the highest it holds that it does not.
+	// Steps and Missing are an agent run's step numbers: those of the
+	// records that belong and are proved, and the first maxMissing below
+	// the highest of them that are not there.
 	Steps   []int  `json:"steps,omitempty"`
 	Missing []int  `json:"missing,omitempty"`
 	KeyID   string `json:"key_id"`
+	// Cosignatures is how many the bundle carries, and Cosigned the
+	// witnesses asked about whose cosignature over the head verified.
+	Cosignatures int        `json:"cosignatures,omitempty"`
+	Cosigned     []Cosigned `json:"cosigned,omitempty"`
 	// OwnKeys says the head was checked against the keys the file brought,
 	// which proves the file agrees with itself and nothing about who
 	// signed it.
@@ -316,10 +335,37 @@ func (r Report) OK() bool { return len(r.Problems) == 0 }
 // ErrNoKeys is a key file that holds no keys.
 var ErrNoKeys = errors.New("the key file holds no keys")
 
+// Witnesses is what the person checking asks of a bundle's cosignatures:
+// the keys of the witnesses they rely on, as each witness publishes them
+// (`quilzo witness vkey`), and how many of those witnesses must have
+// cosigned the head, where 0 is every one of them.
+type Witnesses struct {
+	Keys   []checkpoint.Verifier
+	Quorum int
+}
+
+// Cosigned is a witness whose cosignature over the head verified, and the
+// time it says it cosigned, by its own clock: the head was signed, and the
+// records under it were in the log, by then.
+type Cosigned struct {
+	Witness string `json:"witness"`
+	At      string `json:"at"`
+}
+
+// maxCosignatures is the most cosignatures a bundle is read with. A head
+// has one or two from each witness, and a file with thousands is checked
+// line by line against each key for nothing.
+const maxCosignatures = 100
+
+// maxMissing is the most missing step numbers a report lists: a step
+// number far beyond the rest is not a reason to list every number below it.
+const maxMissing = 1000
+
 // Check verifies every record's inclusion, that each is about the
-// bundle's subject, and the head's two signatures. keys nil means the
-// file's own.
-func Check(b Bundle, keys *Keys) Report {
+// bundle's subject, the head's two signatures and its checkpoint's, and
+// the cosignatures of the witnesses wit names. keys nil means the file's
+// own.
+func Check(b Bundle, keys *Keys, wit Witnesses) Report {
 	r := Report{Format: b.Format, Subject: b.Subject, Records: len(b.Entries), KeyID: b.Head.KeyID}
 	switch b.Format {
 	case Format, LegacyRun, LegacyApp, LegacyMemory:
@@ -356,33 +402,124 @@ func Check(b Bundle, keys *Keys) Report {
 	if err := v.Verify(b.Head); err != nil {
 		r.Problems = append(r.Problems, "the head's signature does not verify: "+err.Error())
 	}
-	seen := map[int]bool{}
-	highest := 0
+	witnessed(&r, b, v, wit)
+	// A step counts only from a record that belongs and is proved: a step
+	// number is what the file says until then, and a forged one far beyond
+	// the rest is not a reason to count to it.
+	steps := map[int]bool{}
 	for _, e := range b.Entries {
-		if !belongs(b, e.Entry) {
+		proved := belongs(b, e.Entry)
+		if !proved {
 			r.Problems = append(r.Problems, fmt.Sprintf("record %d is not about %s %s", e.Entry.Seq,
 				b.Subject.Kind, b.Subject.ID))
 		}
 		if err := audit.VerifyInclusion(e.Entry, e.Index, e.Proof, b.Head.Head); err != nil {
 			r.Problems = append(r.Problems, fmt.Sprintf("record %d is not proved to be in the log: %v", e.Entry.Seq, err))
+			proved = false
 		}
-		if b.Subject.Kind != Run || e.Entry.Action != "agent.action" {
+		if !proved || b.Subject.Kind != Run || e.Entry.Action != "agent.action" {
 			continue
 		}
-		if n, err := strconv.Atoi(e.Entry.Detail["step"]); err == nil {
-			seen[n] = true
-			highest = max(highest, n)
+		if n, err := strconv.Atoi(e.Entry.Detail["step"]); err == nil && n >= 1 {
+			steps[n] = true
 		}
 	}
-	for n := 1; n <= highest; n++ {
-		if seen[n] {
-			r.Steps = append(r.Steps, n)
-		} else {
-			r.Missing = append(r.Missing, n)
-		}
+	for n := range steps {
+		r.Steps = append(r.Steps, n)
 	}
 	sort.Ints(r.Steps)
+	prev := 0
+	for _, n := range r.Steps {
+		for m := prev + 1; m < n && len(r.Missing) < maxMissing; m++ {
+			r.Missing = append(r.Missing, m)
+		}
+		prev = n
+	}
 	return r
+}
+
+// witnessed checks the head's checkpoint signature, when it carries one,
+// and the bundle's cosignatures against the witnesses wit names.
+func witnessed(r *Report, b Bundle, v *audit.HeadVerifier, wit Witnesses) {
+	if b.Head.Checkpoint != "" {
+		if p := checkpointProblem(b.Head, v); p != "" {
+			r.Problems = append(r.Problems, p)
+		}
+	}
+	r.Cosignatures = len(b.Cosignatures)
+	if len(b.Cosignatures) > maxCosignatures {
+		r.Problems = append(r.Problems, fmt.Sprintf("the bundle carries %d cosignatures, and at most %d are read",
+			len(b.Cosignatures), maxCosignatures))
+		return
+	}
+	var sigs []checkpoint.Signature
+	for i, line := range b.Cosignatures {
+		s, err := checkpoint.ParseSignature(line)
+		if err != nil {
+			r.Problems = append(r.Problems, fmt.Sprintf("cosignature %d is not a signature line", i+1))
+			continue
+		}
+		sigs = append(sigs, s)
+	}
+	if len(wit.Keys) == 0 {
+		return
+	}
+	c, err := audit.CheckpointOf(b.Head)
+	if err != nil {
+		r.Problems = append(r.Problems, "the head cannot be read as the checkpoint witnesses cosign: "+err.Error())
+		return
+	}
+	text := c.Text()
+	asked := map[string]bool{}
+	at := map[string]time.Time{}
+	for _, k := range wit.Keys {
+		asked[k.Name()] = true
+		for _, s := range sigs {
+			if s.Name != k.Name() || s.ID != k.ID() {
+				continue
+			}
+			// A line under a key the person relies on that does not verify
+			// is refused, as c2sp.org/signed-note has it, rather than passed
+			// over: it is that witness's name on something it did not sign.
+			if !k.Verify(text, s.Sig) {
+				r.Problems = append(r.Problems, fmt.Sprintf("a cosignature of %s does not verify", k.Name()))
+				continue
+			}
+			t, _ := checkpoint.CosignedAt(s)
+			if old, ok := at[k.Name()]; !ok || t.Before(old) {
+				at[k.Name()] = t
+			}
+		}
+	}
+	for name, t := range at {
+		r.Cosigned = append(r.Cosigned, Cosigned{Witness: name, At: t.Format(time.RFC3339)})
+	}
+	sort.Slice(r.Cosigned, func(i, j int) bool { return r.Cosigned[i].Witness < r.Cosigned[j].Witness })
+	want := wit.Quorum
+	if want <= 0 {
+		want = len(asked)
+	}
+	if len(at) < want {
+		r.Problems = append(r.Problems, fmt.Sprintf("%d of the %d witnesses asked about cosigned this head, and %d must",
+			len(at), len(asked), want))
+	}
+}
+
+// checkpointProblem is what is wrong with the head's checkpoint signature,
+// the log's own over the head as witnesses read it, or "".
+func checkpointProblem(sh audit.SignedHead, v *audit.HeadVerifier) string {
+	note, err := sh.Note()
+	if err != nil {
+		return "the head's checkpoint signature cannot be read: " + err.Error()
+	}
+	cv, err := v.CheckpointVerifier()
+	if err != nil {
+		return "the head's checkpoint signature cannot be checked: " + err.Error()
+	}
+	if s := note.Sigs[0]; s.ID != cv.ID() || !cv.Verify(note.Text, s.Sig) {
+		return "the head's checkpoint signature does not verify"
+	}
+	return ""
 }
 
 // What is a sentence naming the subject, for a person.

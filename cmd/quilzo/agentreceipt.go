@@ -105,6 +105,9 @@ func writeBundle(b *proof.Bundle, path string, mode os.FileMode) error {
 	}
 	w.Human("%s of %s, each with its proof, against a head of %d signed by %s\n",
 		count(len(b.Entries), "record"), onOneLine(b.Subject.What()), b.Head.Size, b.Head.KeyID)
+	if len(b.Cosignatures) > 0 {
+		w.Human("  %s by witnesses, which a checker relies on with --witness VKEY\n", count(len(b.Cosignatures), "cosignature"))
+	}
 	w.Human("  %scheck it anywhere: quilzo proof verify %s --keys head.pub.json, or scripts/verify/verify.py%s\n",
 		dim, path, reset)
 	return nil
@@ -146,6 +149,10 @@ var reConnection = regexp.MustCompile(`^gr_[0-9a-f]{16}$`)
 // proveRecords is a bundle of the log's records about subject, each with
 // its proof, and a head they are proved against signed with the log's
 // keys. It holds no records, and no head, when the log has none.
+//
+// The head is the newest one witnesses cosigned, with their cosignatures,
+// when that head holds every record; otherwise a head signed now, which
+// no witness has seen.
 func proveRecords(root string, subject proof.Subject, now time.Time) (*proof.Bundle, error) {
 	events, err := auditEntries(root)
 	if err != nil {
@@ -163,7 +170,24 @@ func proveRecords(root string, subject proof.Subject, now time.Time) (*proof.Bun
 	if err != nil {
 		return nil, err
 	}
-	if b.Head, err = signer.Sign(head); err != nil {
+	wh, ok, err := newestWitnessed(root, signer.Verifier().KeyID(), entries[len(entries)-1].Index)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		if wh.Head.Size > len(events) {
+			return nil, fmt.Errorf("witnesses cosigned this log at %s and it holds %s: entries they saw are gone "+
+				"(quilzo auditlog verify)", count(wh.Head.Size, "entry"), count(len(events), "entry"))
+		}
+		if b.Entries, head, err = proof.Collect(events[:wh.Head.Size], subject, now); err != nil {
+			return nil, err
+		}
+		if head.Root != wh.Head.Root || len(b.Entries) != len(entries) {
+			return nil, fmt.Errorf("the log's first %s no longer make the head witnesses cosigned: "+
+				"entries the witnesses saw have changed (quilzo auditlog verify)", count(wh.Head.Size, "entry"))
+		}
+		b.Head, b.Cosignatures = wh.Head, wh.Cosignatures
+	} else if b.Head, err = signer.Sign(head); err != nil {
 		return nil, err
 	}
 	ed, ml := signer.Verifier().PublicKeys()

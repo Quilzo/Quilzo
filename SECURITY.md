@@ -71,8 +71,12 @@ vulnerability:
 - **A proof bundle proves what it says.** Any way to alter or add a record, or
   to pass off a record about something else, and still have `quilzo proof
   verify` or `scripts/verify/verify.py` accept a bundle or a receipt against
-  the published keys; or any way the two give different verdicts on one file
-  checked against the same published keys.
+  the published keys, or count a cosignature for a witness that did not make
+  it over that head; or any way the two give different verdicts on one file
+  checked against the same published keys and witnesses.
+- **A witness holds a log to one history.** Any way `quilzo witness serve`
+  cosigns two checkpoints of one log that are not one history: two roots of
+  one size, or a tree that does not hold the last one it cosigned.
 - **A program stays in its box.** Any way an agent's program reads the store,
   reaches a host its declaration does not name, or keeps a capability.
 - **A connected app acts as one person, and no more.** Any way an app does what

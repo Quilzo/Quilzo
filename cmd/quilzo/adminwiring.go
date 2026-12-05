@@ -4,13 +4,17 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/anchor"
+	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/medialib"
@@ -218,7 +222,49 @@ func evidenceRows(root string) ([]admin.Evidence, error) {
 			})
 		}
 	}
+	out = append(out, witnessRows(root)...)
 	return out, nil
+}
+
+// witnessRows are the cosignatures witnesses gave this log's heads, a row
+// for each witness and head, newest head first.
+func witnessRows(root string) []admin.Evidence {
+	wf := &witnessedFile{}
+	if loadJSON(witnessedPath(root), wf) != nil {
+		return nil
+	}
+	var out []admin.Evidence
+	for i := len(wf.Heads) - 1; i >= 0; i-- {
+		h := wf.Heads[i]
+		var names []string
+		algs := map[string][]string{}
+		at := map[string]time.Time{}
+		for _, line := range h.Cosignatures {
+			s, err := checkpoint.ParseSignature(line)
+			if err != nil {
+				continue
+			}
+			if _, seen := algs[s.Name]; !seen {
+				names = append(names, s.Name)
+			}
+			alg := "ML-DSA-44"
+			if len(s.Sig) == 8+ed25519.SignatureSize {
+				alg = "Ed25519"
+			}
+			algs[s.Name] = append(algs[s.Name], alg)
+			if t, ok := checkpoint.CosignedAt(s); ok && (at[s.Name].IsZero() || t.Before(at[s.Name])) {
+				at[s.Name] = t
+			}
+		}
+		for _, n := range names {
+			out = append(out, admin.Evidence{
+				Kind: "witness cosignature", Subject: h.Head.Root, Authority: n,
+				State: "cosigned at " + count(h.Head.Size, "entry"), Detail: strings.Join(algs[n], " and "),
+				At: at[n].Format(time.RFC3339),
+			})
+		}
+	}
+	return out
 }
 
 func describeStampAnchor(a *timestamp.Anchor) string {

@@ -20,6 +20,15 @@ read what it was given. It writes nothing.
   post-quantum half was not checked.
 - Without `--keys` the bundle is checked against the keys it brings. That
   proves only that the file agrees with itself, and the output says so.
+- A head that carries its checkpoint signature (c2sp.org/tlog-checkpoint,
+  under the origin `quilzo/audit/` and the key id) has it checked with the
+  head's Ed25519 key.
+- `--witness VKEY`, once for each witness relied on, checks the bundle's
+  cosignatures (c2sp.org/tlog-cosignature) against those keys, Ed25519 or
+  ML-DSA-44, and never the file's. Every witness named must have cosigned,
+  or `--quorum N` of them. A line under a key given that does not verify is
+  refused, not passed over. An ML-DSA-44 key needs the same openssl as
+  ML-DSA-65; under `--ed25519-only` it is said not to have been checked.
 - `--json` prints the report as JSON.
 
 ## Read strictly
@@ -56,16 +65,23 @@ more still reads.
 - files edited by hand, one for each rule above that makes a file
   unreadable, and some that both still read alike: a null, a key the format
   does not have, a proof hash in capitals or with a space in it, and a
-  signature broken over lines.
+  signature broken over lines;
+- a witnessed bundle, checked with each witness, both, the ML-DSA-44 key
+  alone, a witness that did not cosign and a quorum; cosignatures over
+  another tree, altered, not signature lines, or too many; an altered
+  checkpoint signature;
+- a run with a step far beyond the one before it, and a step number forged
+  into a record.
 
-`expected.json` gives each file's verdict. `go test ./internal/proof` checks
-every file with Quilzo's own checker and with this script, and both must
-agree. The keys in `testdata/keys.json` come from fixed seeds and belong to
+`expected.json` gives each file's verdict, and the witnesses it is checked
+with. `go test ./internal/proof` checks every file with Quilzo's own checker
+and with this script, and both must agree on the verdict and on the steps. The keys in `testdata/keys.json` come from fixed seeds and belong to
 no store.
 
-The files were written once, by
-`go test ./internal/proof -run TestWriteFixtures -update`, and are not
-rewritten (each record is written with the time it was written at, so
-writing them again changes every hash and every head). A change that stops one of them verifying is a change to the
-format, which would be a new format, and readers of this one keep reading
-these.
+`go test ./internal/proof -run TestWriteFixtures -update` writes the files
+that are not there yet, and `expected.json`, and never rewrites one that is
+(each record is written with the time it was written at, so writing one
+again would change every hash and every head). Later fixtures are made from
+the files already written. A change that stops one of them verifying is a
+change to the format, which would be a new format, and readers of this one
+keep reading these.

@@ -48,7 +48,7 @@ const (
 // audit.Event, audit.SignedHead and Keys.
 var names = []string{
 	// Bundle and legacy.
-	"format", "subject", "made", "entries", "head", "keys",
+	"format", "subject", "made", "entries", "head", "cosignatures", "keys",
 	"run", "agent", "connection", "app", "person",
 	// Subject.
 	"kind", "id", "label",
@@ -58,7 +58,7 @@ var names = []string{
 	"seq", "at", "prev", "hash", "action", "resource", "source", "outcome",
 	"principal", "verified", "detail", "model",
 	// audit.SignedHead.
-	"size", "root", "ed25519", "mldsa", "key_id", "algorithms",
+	"size", "root", "ed25519", "mldsa", "key_id", "algorithms", "checkpoint",
 	// Keys.
 	"note",
 }

@@ -135,6 +135,14 @@ var Purposes = []Purpose{
 			"signed, and the date on them is this machine's own word",
 	},
 	{
+		Name: "witness",
+		What: "offering the audit log's head to the witnesses it is asked to " +
+			"cosign by (c2sp.org/tlog-witness), each only if it holds the last",
+		Without: "heads are not witnessed. They are still signed and anchored, " +
+			"and a second history signed with this store's key is caught only " +
+			"against a head somebody else kept",
+	},
+	{
 		Name: "anchor",
 		What: "publishing an audit head where the operator cannot alter it",
 		Without: "heads are not anchored. Rewriting history stays detectable " +

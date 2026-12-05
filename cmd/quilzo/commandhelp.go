@@ -502,7 +502,7 @@ func init() {
 		"theme unset", "timestamp export", "timestamp stamp", "token exchange",
 		"token issue", "token proof", "token stale", "transfer record", "trust add",
 		"type bind", "type bind-collection", "vault enable", "vault rewrap",
-		"vault rotate", "webhook add",
+		"vault rotate", "webhook add", "witness serve", "witness show",
 	} {
 		answersOwnHelp[key] = true
 	}

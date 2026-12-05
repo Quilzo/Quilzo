@@ -660,6 +660,14 @@ var commandNeeds = map[string]need{
 	// writes what they return: an act, not a read, so an auditor who may
 	// read the log may not do it.
 	"auditlog anchor": {action: auth.ActGrant},
+	// Asking a witness sends the log's head out and keeps what comes back;
+	// choosing the witnesses decides where it goes. Both are acts.
+	"auditlog witness":        {action: auth.ActView},
+	"auditlog witness list":   {action: auth.ActView},
+	"auditlog witness vkey":   {action: auth.ActView},
+	"auditlog witness add":    {action: auth.ActGrant},
+	"auditlog witness remove": {action: auth.ActGrant},
+	"auditlog witness run":    {action: auth.ActGrant},
 
 	// -- changing what the public sees
 	"publish": {action: auth.ActPublish},
@@ -930,8 +938,13 @@ var commandNeeds = map[string]need{
 	"vault status": {action: auth.ActView},
 	// A program's own key and its proofs are made on the program's machine
 	// from a file given as an argument; neither opens the store.
-	"token keygen": {why: "writes a new key to a file given as an argument and never opens the store"},
-	"token proof":  {why: "signs a proof with a key file given as an argument and never opens the store"},
+	"token keygen":   {why: "writes a new key to a file given as an argument and never opens the store"},
+	"witness":        {why: "prints its usage, and opens no store"},
+	"witness keygen": {why: "writes a witness's new keys to a file given as an argument and never opens the store"},
+	"witness vkey":   {why: "reads a witness's key file given as an argument, and no store"},
+	"witness serve":  {why: "a witness of other logs, with a key file and a state file of its own and no store"},
+	"witness show":   {why: "reads a witness's state file given as an argument, and no store"},
+	"token proof":    {why: "signs a proof with a key file given as an argument and never opens the store"},
 }
 
 // Which page a command is about, so that a binding scoped to part of the site
