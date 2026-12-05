@@ -90,6 +90,19 @@
         return post(at("data-approve"), body);
       }).then(function (done) {
         say(done.said || "Done.");
+        // Secrets shown once (a new webhook's signing key) stay on the
+        // page for the person to copy, and the page is not left.
+        if (done.secrets && done.secrets.length) {
+          var list = document.createElement("ul");
+          done.secrets.forEach(function (s) {
+            var item = document.createElement("li"), code = document.createElement("code");
+            code.textContent = s;
+            item.appendChild(code);
+            list.appendChild(item);
+          });
+          said.appendChild(list);
+          return;
+        }
         if (done.next) { window.setTimeout(function () { window.location.href = done.next; }, 1500); }
       }).catch(function (err) {
         if (button) { button.disabled = false; }

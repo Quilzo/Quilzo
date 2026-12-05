@@ -17,10 +17,12 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentexec"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/ext"
 	"github.com/quilzo/quilzo/internal/siem"
+	"github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -71,10 +73,14 @@ type Integrations struct {
 	// was granted is visible without reading JSON over somebody's shoulder,
 	// which is a different job from granting it.
 	Declared func() (agent.Integrations, error)
-	// Held are calls through the MCP gateway waiting for a person, and
-	// Decide approves or declines one; nil when nothing is held here.
-	Held   func() ([]GatewayHeld, error)
-	Decide func(id string, approve bool, by Actor) error
+	// Held are calls through the MCP gateway waiting for a person, each
+	// with its whole arguments; nil when nothing is held here. Approve
+	// approves one as a person, with their passkey's signature over the
+	// hash of the call (waiting.HeldDecision), and Decline declines one
+	// (gatewayheld.go).
+	Held    func() ([]waiting.Held, error)
+	Approve func(id string, person approval.Person, proof approval.Proof, by Actor) error
+	Decline func(id string, by Actor) error
 	// Undelivered are writes agents made that did not get through, oldest
 	// first, and Dismiss takes one off the list (by its place, from 1) or,
 	// given 0, all of them; nil when this build keeps none.
@@ -120,13 +126,6 @@ func (s *Server) handleUndeliveredDismiss(w http.ResponseWriter, r *http.Request
 		return
 	}
 	back("m", "Taken off the list.")
-}
-
-// GatewayHeld is a call through the gateway waiting for a person. Why is
-// what was found in what it says, when that is why it waits.
-type GatewayHeld struct {
-	ID, Integration, Tool, For, App, Args, Why string
-	Asked                                      time.Time
 }
 
 func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +198,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			data["HeldError"] = err.Error()
 		}
-		data["Held"] = held
+		data["Held"] = gatewayRows(held, p.Name)
 	}
 	if s.Interface != nil && s.Interface.Gateway != nil {
 		data["GatewayBase"] = s.ownOrigin(r) + "/mcp/gateway/"
@@ -442,37 +441,6 @@ func (s *Server) handleExtensionSave(w http.ResponseWriter, r *http.Request) {
 	s.auditPub(p, "ext.add", "/", map[string]string{"extension": m.Name,
 		"sha256": shortHash(m.SHA256), "optional": fmt.Sprint(m.Optional)})
 	s.intRedirect(w, r, "registered "+m.Name+", pinned to "+shortHash(m.SHA256), "")
-}
-
-// handleGatewayHeld approves or declines a call through the gateway that
-// a person approves call by call.
-func (s *Server) handleGatewayHeld(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	p, ok := s.requireAuth(w, r)
-	if !ok || !s.can(w, r, p, auth.ActApprove, "/") {
-		return
-	}
-	if s.Integrations == nil {
-		s.unwired(w, r, p, "Integrations", "webhooks, extensions and log forwarding")
-		return
-	}
-	if s.Integrations.Decide == nil {
-		s.intRedirect(w, r, "", "nothing is held in this build")
-		return
-	}
-	id, approve := r.FormValue("id"), r.FormValue("decision") == "approve"
-	if err := s.Integrations.Decide(id, approve, p.actor()); err != nil {
-		s.intRedirect(w, r, "", err.Error())
-		return
-	}
-	said := "declined " + id
-	if approve {
-		said = "approved " + id + ": the same call goes through once, within the hour"
-	}
-	s.intRedirect(w, r, said, "")
 }
 
 func (s *Server) handleExtensionRemove(w http.ResponseWriter, r *http.Request) {

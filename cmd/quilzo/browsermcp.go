@@ -569,8 +569,11 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 	// rule, same approval screen — because a call that waits for a person
 	// over MCP waits the way every other one does.
 	if why != "" {
-		id, ok, wwhy, by := decideHeld(st, "browser/"+grant, op, digest, tok,
-			map[string]any{"args": args, "why": why}, now)
+		id, ok, wwhy, by, herr := decideHeld(root, st, "browser/"+grant, op, digest, tok, args, why, now)
+		if herr != nil {
+			gatewayMu.Unlock()
+			return "", herr
+		}
 		held, decidedBy = id, by
 		if !ok {
 			if serr := saveGatewayState(root, st, now); serr != nil {
@@ -578,9 +581,13 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 				return "", serr
 			}
 			gatewayMu.Unlock()
+			again := ""
+			if strings.HasPrefix(wwhy, heldAgain) {
+				again, wwhy = strings.TrimPrefix(wwhy, heldAgain)+". ", heldNew
+			}
 			if wwhy == heldNew {
 				tellHeld(root, "browser/"+grant, op, id, tok)
-				return "", &mcp.Refusal{Reason: "a person approves each press that commits to something on " +
+				return "", &mcp.Refusal{Reason: again + "a person approves each press that commits to something on " +
 					grant + "'s browser. This one is held as " + id + " (" + why +
 					"): call again with the same arguments once they have decided"}
 			}

@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 type featureCalls struct {
@@ -26,6 +28,8 @@ type featureCalls struct {
 	drafted   []string
 	fromName  string
 	decided   []string
+	approved  []string
+	proofs    []approval.Proof
 	removed   []string
 	secrets   []string
 	pending   []feature.Pending
@@ -64,9 +68,23 @@ func wireFeatures(srv *Server) *featureCalls {
 			c.fromName = name
 			return feature.Example(), "0123456789abcdef01234567", 3, "samples", nil, nil
 		},
-		Decide: func(id string, approve bool, act Actor) error {
-			by := act.Name
-			c.decided = append(c.decided, id+" "+by)
+		Decision: func(id string, _ Actor) (approval.Decision, feature.Plan, error) {
+			for _, p := range c.pending {
+				if p.ID == id {
+					plan := feature.Plan{Steps: []feature.Step{{Ref: feature.Ref{Kind: "page", Name: "samples"}, Action: feature.Add}}}
+					d, err := waiting.InstallDecision(p, plan, "")
+					return d, plan, err
+				}
+			}
+			return approval.Decision{}, feature.Plan{}, errors.New("no such request")
+		},
+		Approve: func(id string, person approval.Person, proof approval.Proof, act Actor) ([]string, error) {
+			c.approved = append(c.approved, id+" "+act.Name)
+			c.proofs = append(c.proofs, proof)
+			return c.secrets, nil
+		},
+		Decline: func(id string, act Actor) error {
+			c.decided = append(c.decided, id+" "+act.Name)
 			return nil
 		},
 		Remove: func(name string, _ Actor) error {
@@ -167,10 +185,18 @@ func TestMakeOffersApprovalOnlyToSomebodyElse(t *testing.T) {
 	if !strings.Contains(approvals, "Install Lab sample tracker 1.0.0") || !strings.Contains(approvals, "installs") {
 		t.Error("the approvals screen does not list the waiting install")
 	}
-	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"approve"}, "id": {"0123456789ab"}})
-	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"approve"}, "id": {"../../etc"}})
+	// Approving is a passkey's signature over what installing does, which
+	// the form with the script off cannot give: it is told the console's
+	// way, with the hash, and nothing is installed.
+	off := postForm(t, srv, "/make/act", token, url.Values{"do": {"approve"}, "id": {"0123456789ab"}}.Encode())
+	if off.Code != http.StatusUnprocessableEntity || !strings.Contains(off.Body.String(), "quilzo feature approve 0123456789ab --surface sha256:") ||
+		len(calls.approved) != 0 {
+		t.Errorf("approving with the script off answered %d, approved %v", off.Code, calls.approved)
+	}
+	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"decline"}, "id": {"0123456789ab"}})
+	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"decline"}, "id": {"../../etc"}})
 	if len(calls.decided) != 1 || calls.decided[0] != "0123456789ab editor" {
-		t.Errorf("decided %v", calls.decided)
+		t.Errorf("declined %v", calls.decided)
 	}
 	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"remove"}, "name": {"Lab Samples/.."}})
 	postFormLoc(t, srv, token, "/make/act", url.Values{"do": {"remove"}, "name": {"lab-samples"}})

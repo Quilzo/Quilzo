@@ -353,7 +353,8 @@ features (one package of blocks, installed as one decision)
   quilzo feature install FILE [--keys K] [--rows R]   install it; personal data or sending waits for a second person
                                            a package with a "site" block is a whole site: its name, layouts and look
                                            (--templates DIR; --take-site over a site somebody set up by hand)
-  quilzo feature approve | decline ID      the second person decides
+  quilzo feature approve ID [--surface HASH]   the second person: shows the install and its hash, approves it typed back
+  quilzo feature decline ID
   quilzo feature pending | list | show NAME   what is waiting, and what is installed
   quilzo feature proposals [--dismiss ID]  what agents drafted for you to read and install (site_build, site_import)
   quilzo feature remove | rollback NAME    take it back, or go back a version
@@ -650,7 +651,8 @@ agents and integrations
   quilzo integrations gateway NAME --role R [--daily N] [--ask T,...] | --off
                                            offer an MCP server to other systems' agents through Quilzo, checked and recorded
   quilzo integrations held                 calls through the gateway waiting for a person
-  quilzo integrations approve|decline ID   decide one; somebody other than the person it acts for
+  quilzo integrations approve ID [--surface HASH]   shows the whole call and its hash; approves it typed back
+  quilzo integrations decline ID           somebody other than the person it acts for decides
   quilzo rights [REF]                      image licences: expired, lapsing, undeclared
   quilzo brand init                        claim rules: what needs substantiating
   quilzo brand list | check                what this shop may not say unbacked

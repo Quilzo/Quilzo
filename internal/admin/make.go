@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/listen"
@@ -65,7 +66,15 @@ type FeatureHooks struct {
 	// FromData makes a package from a spreadsheet or JSON list, keeping
 	// its rows under an id until the install.
 	FromData func(name string, data []byte, by Actor) (body []byte, rows string, count int, into string, notes []string, err error)
-	Decide   func(id string, approve bool, by Actor) error
+	// Decision is what approving an install waiting for a second person
+	// lets happen, for the person signed in to approve now
+	// (waiting.InstallDecision), and what installing it does to the site
+	// as it is now, which is what that approves. Approve installs it as
+	// that person, with their passkey's signature over that hash, and
+	// returns new webhooks' secrets; Decline declines one (makeapproval.go).
+	Decision func(id string, by Actor) (approval.Decision, feature.Plan, error)
+	Approve  func(id string, person approval.Person, proof approval.Proof, by Actor) ([]string, error)
+	Decline  func(id string, by Actor) error
 	Remove   func(name string, by Actor) error
 	Rollback func(name string, by Actor) (string, error)
 	// Site builds a whole site package from a brief; useModel asks a model
@@ -130,17 +139,18 @@ func (s *Server) handleMake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	type waiting struct {
-		feature.Pending
-		Mine bool
-		When string
-	}
 	if pend, err := s.Features.Pending(); err == nil {
-		var list []waiting
-		for _, pd := range pend {
-			list = append(list, waiting{pd, strings.EqualFold(pd.RequestedBy, p.Name), agoText(now.Sub(pd.At))})
-		}
+		list := s.installRows(p, pend, now)
 		data["Pending"] = list
+		for _, row := range list {
+			if row.Hash != "" {
+				n, _ := nonce()
+				data["Nonce"] = n
+				data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+				s.passkeyPolicy(w, n)
+				break
+			}
+		}
 	}
 	installed := map[string]bool{}
 	if in, err := s.Features.Installed(); err == nil {
@@ -636,15 +646,32 @@ func (s *Server) handleMakeAct(w http.ResponseWriter, r *http.Request) {
 		}
 	case "approve", "decline":
 		id := r.FormValue("id")
-		if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(id) {
+		if !reInstallID.MatchString(id) {
 			makeBack(w, r, "", errors.New("that is not a request"))
 			return
 		}
-		if err := s.Features.Decide(id, do == "approve", p.actor()); err != nil {
+		// Approving is the passkey's signature over what installing does
+		// (makeapproval.go), which only the page's script can ask for: the
+		// form posted with it off is given the console's way instead.
+		if do == "approve" {
+			line := "quilzo feature approve " + id
+			if s.Features.Decision != nil {
+				if d, _, err := s.Features.Decision(id, p.actor()); err == nil {
+					line += " --surface " + string(d.Digest())
+				}
+			}
+			s.withoutScript(w, r, p, line)
+			return
+		}
+		if s.Features.Decline == nil {
+			makeBack(w, r, "", errors.New("nothing is declined in this build"))
+			return
+		}
+		if err := s.Features.Decline(id, p.actor()); err != nil {
 			makeBack(w, r, "", err)
 			return
 		}
-		makeBack(w, r, map[bool]string{true: "Approved and installed.", false: "Declined."}[do == "approve"], nil)
+		makeBack(w, r, "Declined.", nil)
 	case "remove", "rollback":
 		name := r.FormValue("name")
 		if !reFeatureName.MatchString(name) {

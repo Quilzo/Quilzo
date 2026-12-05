@@ -27,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/vault"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // What waits for a person is one list, read by the command line, Approvals,
@@ -189,15 +190,7 @@ func hookedAdmin(t *testing.T, root string, s *store.Store, pol *auth.Policy, to
 		},
 	}
 	srv.Integrations = &admin.Integrations{
-		Held: func() ([]admin.GatewayHeld, error) {
-			held, err := heldCalls(root, time.Now())
-			var out []admin.GatewayHeld
-			for _, h := range held {
-				out = append(out, admin.GatewayHeld{ID: h.ID, Integration: h.Integration, Tool: h.Tool,
-					For: h.Principal, App: h.Client, Args: h.Args, Asked: h.Asked})
-			}
-			return out, err
-		},
+		Held: func() ([]waitlist.Held, error) { return heldWaitingAll(root, time.Now()) },
 		Declared: func() (agent.Integrations, error) {
 			set, err := loadIntegrations(root)
 			if err != nil {

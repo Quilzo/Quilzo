@@ -141,15 +141,7 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 		src.MayDecide = func(rec agent.Record) bool { return s.mayDecideRun(p, rec) }
 	}
 	if s.Integrations != nil && s.Integrations.Held != nil {
-		src.Held = func() ([]waiting.Held, error) {
-			held, err := s.Integrations.Held()
-			var out []waiting.Held
-			for _, h := range held {
-				out = append(out, waiting.Held{ID: h.ID, Integration: h.Integration, Tool: h.Tool,
-					For: h.For, App: h.App, Asked: h.Asked})
-			}
-			return out, err
-		}
+		src.Held = s.Integrations.Held
 	}
 	if s.Features != nil {
 		src.Pending = s.Features.Pending

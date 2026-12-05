@@ -4,7 +4,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,12 +17,15 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/mcpclient"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/register"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Declaring the outside systems this install may reach, and reaching them.
@@ -97,14 +102,19 @@ func cmdIntegrations(root string, args []string) error {
 		return integrationsUndelivered(root, args[1:])
 	case "template":
 		return integrationsTemplate(root, args[1:])
-	case "approve", "decline":
+	case "approve":
+		return integrationsApprove(root, args[1:])
+	case "decline":
 		if len(args) != 2 {
-			return errMisused{fmt.Errorf("quilzo integrations %s ID", args[0])}
+			return errMisused{fmt.Errorf("quilzo integrations decline ID")}
 		}
-		if err := gatewayDecide(root, args[1], args[0] == "approve", resolveCaller(root, flagToken), time.Now()); err != nil {
+		if err := gatewayDecline(root, args[1], resolveCaller(root, flagToken), time.Now()); err != nil {
 			return err
 		}
-		fmt.Printf("%sd %s\n", args[0], args[1])
+		if w.JSON(map[string]string{"declined": args[1]}) {
+			return nil
+		}
+		w.Human("declined %s\n", args[1])
 		return nil
 	default:
 		return errMisused{fmt.Errorf(
@@ -619,6 +629,73 @@ func integrationsHeld(root string) error {
 			w.Human("    %s%s%s\n", yellow, onOneLine(h.Why), reset)
 		}
 	}
-	w.Human("  %squilzo integrations approve ID, or decline ID%s\n", dim, reset)
+	w.Human("  %squilzo integrations approve ID shows the whole call and the hash that approves it; "+
+		"quilzo integrations decline ID declines it%s\n", dim, reset)
 	return nil
+}
+
+// integrationsApprove is `quilzo integrations approve ID --surface HASH`.
+// An approval at the console types back the hash of the whole call
+// (waiting.HeldDecision); without it, the call is shown with its hash and
+// nothing is approved.
+func integrationsApprove(root string, args []string) error {
+	surface, rest, err := surfaceFlag(args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return errMisused{fmt.Errorf("quilzo integrations approve ID --surface HASH")}
+	}
+	id, caller, now := rest[0], resolveCaller(root, flagToken), time.Now()
+	h, d, err := heldDecision(root, id, caller, now)
+	if err != nil {
+		return err
+	}
+	if surface == "" {
+		showHeld(h, d)
+		return errBlocked{fmt.Errorf("nothing was approved: at the console an approval types back the hash " +
+			"of what it approves, so that it is that call and nothing else")}
+	}
+	person, err := consolePerson(root, caller)
+	if err != nil {
+		return err
+	}
+	got, err := gatewayApprove(root, id, caller, person,
+		approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface), Verified: caller.Verified}}, now)
+	if err != nil {
+		return err
+	}
+	if w.JSON(map[string]any{"approved": id, "surface": got}) {
+		return nil
+	}
+	w.Human("approved %s as %s: exactly that call goes through once, within the hour\n", id, got)
+	return nil
+}
+
+// showHeld prints a held call as its approver is shown it, whole, and its
+// hash. What another system's agent sent is printed as JSON, and as
+// content on its way to a terminal.
+func showHeld(h waitlist.Held, d approval.Decision) {
+	hash := d.Digest()
+	if w.JSON(map[string]any{"held": h.ID, "surface": hash, "shows": d.What}) {
+		return
+	}
+	by := h.For
+	if h.App != "" {
+		by = h.App + " for " + h.For
+	}
+	w.Human("%s%s%s on %s, held as %s, asked by %s at %s\n", bold, onOneLine(h.Tool), reset, h.Integration, h.ID,
+		onOneLine(by), h.Asked.UTC().Format("2006-01-02 15:04 UTC"))
+	if h.Why != "" {
+		w.Human("  held because  %s%s%s\n", yellow, onOneLine(h.Why), reset)
+	}
+	// Indented as they are, not decoded and written again: a number is
+	// shown as the digits that are approved.
+	var in bytes.Buffer
+	if json.Indent(&in, h.Args, "                ", "  ") == nil {
+		w.Human("  arguments     %s\n", forTerminal(in.String()))
+	}
+	w.Human("  hash          %s\n", hash)
+	w.Human("  %sto approve exactly this, type its hash back: quilzo integrations approve %s --surface %s%s\n",
+		dim, h.ID, hash, reset)
 }

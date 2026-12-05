@@ -57,7 +57,7 @@ func builtAndInstalled(t *testing.T, root string, b feature.SiteBrief, useModel 
 	if err != nil || len(pend) != 1 {
 		t.Fatalf("waiting: %v %v", pend, err)
 	}
-	if err := decideFeature(root, pend[0].ID, true, asAdmin("sam")); err != nil {
+	if err := approveInstallAtConsole(root, pend[0].ID, asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	return built
