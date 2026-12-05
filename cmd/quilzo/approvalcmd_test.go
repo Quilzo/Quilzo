@@ -206,10 +206,10 @@ func TestASeparationPolicyWaitsForASecondAdministrator(t *testing.T) {
 	if err != nil || len(pend) != 1 || pend[0].Kind != dual.Separation || pend[0].By != "dana" {
 		t.Fatalf("what waits: %+v %v", pend, err)
 	}
-	if err := as(t, dana, func() error { return cmdPending(root, []string{"approve", pend[0].ID}) }); err == nil {
+	if err := as(t, dana, func() error { return approvePending(root, pend[0].ID) }); err == nil {
 		t.Fatal("the administrator who asked approved it")
 	}
-	if err := as(t, lee, func() error { return cmdPending(root, []string{"approve", pend[0].ID}) }); err != nil {
+	if err := as(t, lee, func() error { return approvePending(root, pend[0].ID) }); err != nil {
 		t.Fatal(err)
 	}
 	got, declared, err := approval.LoadPolicy(root)

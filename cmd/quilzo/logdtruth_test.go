@@ -5,22 +5,17 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/quilzo/quilzo/internal/admin"
-	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/posture"
-	"github.com/quilzo/quilzo/internal/render"
 )
 
 // `quilzo logd` asked for help after its flags prints the help, as root or
@@ -156,7 +151,7 @@ func TestApprovingAMoveOfTheAuditLogSaysWhichKeysCheckWhatWasSignedBefore(t *tes
 	var said bytes.Buffer
 	w = &out.Writer{Out: &said, Err: &bytes.Buffer{}}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
 	if auditDir(root) != logs {
@@ -190,45 +185,21 @@ func TestApprovingAMoveOfTheAuditLogOnPeopleSaysWhichKeysCheckWhatWasSignedBefor
 	}
 	id := waiting(t, root).ID
 
-	s, err := open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pol, err := loadPolicy(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	toks, err := loadTokens(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lee, _, err := toks.IssueSession("passkey:lee", "lee", auth.RoleAdmin, "/", time.Hour,
-		auth.RoleAdmin, auth.MethodPasskey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, err := admin.New(s, pol, toks, render.Layouts{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv.Dual = dualHooks(root)
-	form := url.Values{"id": {id}, "do": {"approve"}}
-	req := httptest.NewRequest(http.MethodPost, "/people/pending", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Sec-Fetch-Site", "same-origin")
-	req.Header.Set("Authorization", "Bearer "+lee)
-	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, req)
-	loc, err := url.Parse(rec.Header().Get("Location"))
-	if rec.Code != http.StatusSeeOther || err != nil {
+	// lee approves it on People with a passkey, through the wiring the
+	// server uses.
+	lee := signoffFor(t, root, "lee")
+	lee.srv.Dual = dualHooks(root)
+	rec := lee.ceremony("/people/pending/challenge?id="+id, "/people/pending/approve?id="+id)
+	var done struct{ Said string }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &done) != nil {
 		t.Fatalf("approving on People: %d %s", rec.Code, rec.Body.String())
 	}
 	if auditDir(root) != logs {
-		t.Fatalf("approved on People, and the log did not move: %s (%s)", auditDir(root), loc.Query().Get("m"))
+		t.Fatalf("approved on People, and the log did not move: %s (%s)", auditDir(root), done.Said)
 	}
-	if said := loc.Query().Get("m"); !strings.Contains(said, old) {
+	if !strings.Contains(done.Said, old) {
 		t.Errorf("approving the move on People does not say what was signed before it checks against %s: %q",
-			old, said)
+			old, done.Said)
 	}
 }
 

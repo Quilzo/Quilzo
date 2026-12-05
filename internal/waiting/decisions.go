@@ -8,21 +8,27 @@ import (
 	"fmt"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
-// A call held at the gateway and an install waiting for a second person
-// are decisions outside the register, as a run's step is (step.go): what
+// A call held at the gateway, an install waiting for a second person and a
+// privileged change waiting for a second administrator are decisions
+// outside the register, as a run's step is (step.go): what
 // approving each lets happen is written down, the approver's passkey signs
 // its hash or the console types it back, and the place that then acts
 // holds what it is about to do to that hash first. An approval was a click
 // on a row naming an ID, and nothing tied it to what then happened.
 
 // SourceGateway is what a call held at the gateway is called as a
-// decision, and SourceFeature an install waiting for a second person.
+// decision, SourceFeature an install waiting for a second person, and
+// SourceDual a privileged change waiting for a second administrator
+// (internal/dual).
 const (
 	SourceGateway = "gateway"
 	SourceFeature = "feature"
+	SourceDual    = "dual"
 )
 
 // heldShown is what approving a held call lets happen: exactly that call,
@@ -85,4 +91,41 @@ func InstallDecision(p feature.Pending, plan feature.Plan, rowsDigest string) (a
 	return approval.NewDecision(SourceFeature, p.ID, "/", installShown{Name: p.Name, Version: p.Version, Digest: p.Digest,
 		RequestedBy: p.RequestedBy, Rollback: p.Rollback, TakeSite: p.TakeSite, Rows: p.Rows, RowsCollection: p.RowsCollection,
 		RowsDigest: rowsDigest, Card: p.Card, Plan: steps})
+}
+
+// dualShown is what approving a privileged change lets happen: the change
+// itself, as whoever applies it reads it, the sentence its approver reads,
+// who asked and why, and whose approvals an approval policy would count.
+type dualShown struct {
+	Kind      string          `json:"kind"`
+	What      string          `json:"what"`
+	Payload   json.RawMessage `json:"payload"`
+	Why       string          `json:"why,omitempty"`
+	By        string          `json:"by"`
+	Approvers string          `json:"approvers,omitempty"`
+}
+
+// DualDecision is the decision a privileged change waits for, as its
+// approver is shown it (internal/dual): `config --accept-risk`, a grant
+// that makes somebody an administrator, an administrator's token, a move
+// of the audit log, and the rest of the kinds that wait for a second
+// administrator. The payload is the change as it is applied, so a request
+// whose change was edited after it was shown is not the one approved.
+func DualDecision(r dual.Request) (approval.Decision, error) {
+	if len(r.Payload) == 0 || !json.Valid(r.Payload) {
+		return approval.Decision{}, fmt.Errorf("request %s does not say what it changes, so it cannot be shown to approve; "+
+			"decline it, and ask again", r.ID)
+	}
+	return approval.NewDecision(SourceDual, r.ID, "/", dualShown{Kind: r.Kind, What: r.What, Payload: r.Payload,
+		Why: r.Why, By: r.By, Approvers: r.Approvers()})
+}
+
+// DualShows is the hash of a request as its approver is shown it, which
+// the store holds an approval to (dual.Bound).
+func DualShows(r dual.Request) (register.Digest, error) {
+	d, err := DualDecision(r)
+	if err != nil {
+		return "", err
+	}
+	return d.Digest(), nil
 }

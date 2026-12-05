@@ -6,7 +6,7 @@
 
 {{if .Pending}}<h2>Waiting for a second administrator</h2>
 <p class="hint">Making somebody an administrator, an administrator's token or passkey enrolment link, the provisioning token while a group makes administrators, a weaker setting, fewer approvers and moving the audit log each take two administrators: one asks, another approves.</p>
-<ul class="auto-list">{{range .Pending}}<li class="auto-card waiting">
+<ul class="auto-list">{{range .Pending}}<li class="auto-card waiting" id="pending-{{.ID}}">
   <div class="auto-head"><span class="wf-band as-written warning"><span class="wf-icon">{{icon "error"}}</span>Waiting</span><strong>{{.What}}</strong></div>
   <p>Asked by {{.By}} at {{.At.UTC.Format "15:04 2 Jan"}}{{if .Why}}: “{{.Why}}”{{end}}. {{.Words}}.</p>
   {{with .Approvers}}<p>Approving this counts approvals only from {{.}}.</p>{{end}}
@@ -15,13 +15,16 @@
   <ul>{{range .Tokens}}<li>{{.Words}}.</li>{{end}}</ul>
   <p class="hint">If that is not who should hold it, decline, or revoke it first on Provisioning.</p>
   {{else}}<p>No provisioning token works now; one made from now on takes two administrators.</p>{{end}}{{end}}
+  {{if .CanDecide}}{{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
+  {{if .Hash}}<form method="post" action="/people/pending" data-ceremony="dual" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do" value="approve">
+    <p class="kit-approve-row"><button type="submit" class="btn-tonal">Approve with my passkey<span class="visually-hidden"> {{.What}}</span></button> <span class="hint">Your passkey signs the hash of exactly this change, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and what is made is checked against it.</span></p></form>{{end}}{{end}}
   <form method="post" action="/people/pending" class="auto-controls"><input type="hidden" name="id" value="{{.ID}}">
-    {{if .CanDecide}}<button type="submit" name="do" value="approve" class="btn-tonal">Approve<span class="visually-hidden"> {{.What}}</span></button>
-    <button type="submit" name="do" value="decline" class="btn-outlined">Decline<span class="visually-hidden"> {{.What}}</span></button>{{end}}
+    {{if .CanDecide}}<button type="submit" name="do" value="decline" class="btn-outlined">Decline<span class="visually-hidden"> {{.What}}</span></button>{{end}}
     {{if .CanReceive}}<button type="submit" name="do" value="receive" class="btn-tonal">Receive {{.Gives}}<span class="visually-hidden"> {{.What}}</span></button>{{end}}
     {{if .CanTakeBack}}<button type="submit" name="do" value="withdraw" class="btn-text">Withdraw<span class="visually-hidden"> {{.What}}</span></button>{{end}}
   </form>
-</li>{{end}}</ul>{{end}}
+</li>{{end}}</ul>
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}{{end}}
 
 {{with .Review}}<h2 id="review">Review who has access</h2>
 <p class="hint">Every grant made by hand, what each identity provider group means here and every long-lived token, put in front of an administrator who keeps or revokes each one. A revoke applies at once. Nobody decides their own access, and keeping privileged access needs a reason. One is due every {{.Every}}.</p>

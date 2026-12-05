@@ -42,6 +42,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/newsletter"
@@ -164,6 +165,11 @@ type Sources struct {
 	// Minutes are the meetings with lines a note-taker proposed, waiting for
 	// a keeper of the minutes to accept or strike them.
 	Minutes func() ([]Drafted, error)
+	// Dual are the privileged changes waiting for a second administrator
+	// (internal/dual), and Alone says the person looking is the only
+	// administrator, who approves their own (dual.MayApprove).
+	Dual  func() ([]dual.Request, error)
+	Alone bool
 }
 
 // Drafted is a meeting whose minutes a note-taker proposed, by its title,
@@ -287,6 +293,32 @@ func List(src Sources, now time.Time) ([]Item, error) {
 						Why:     pr.What + ", proposed by an agent for " + pr.For + "; nothing is installed until you install it",
 						Commits: "installs", Since: pr.At, Href: "/make/proposal?id=" + pr.ID, Decide: "quilzo feature proposals"})
 				}
+			}
+		}
+	}
+	// A privileged change waiting for a second administrator, for whoever
+	// may grant, and not for whoever asked for it unless they are the only
+	// administrator: `config --accept-risk`, making somebody an
+	// administrator, an administrator's token. It was listed by `quilzo
+	// pending` and on People, and on neither Approvals nor `quilzo
+	// approvals`, the list of what waits for a person.
+	if src.Dual != nil && src.may(auth.ActGrant, "/") {
+		if pend, err := src.Dual(); err == nil {
+			for _, r := range pend {
+				if dual.MayApprove(r, src.Name, src.Alone, now) != nil {
+					continue
+				}
+				why := "asked by " + r.By + "; waits for a second administrator"
+				if r.Why != "" {
+					why = clip(r.Why, 160) + "; " + why
+				}
+				it := Item{Source: SourceDual, Kind: r.Kind, ID: r.ID, Agent: r.By, What: r.What, Why: why,
+					Commits: "grants", Since: r.At, Href: "/people#pending-" + r.ID, Decide: "quilzo pending approve " + r.ID}
+				if sh, err := DualShows(r); err == nil {
+					it.Surface = string(sh)
+					it.Decide += " --surface " + it.Surface
+				}
+				out = append(out, it)
 			}
 		}
 	}

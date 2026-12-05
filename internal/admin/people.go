@@ -264,14 +264,27 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(names)
 
-	s.render(w, r, "people.html", map[string]any{
+	pending := s.pendingRows(p, now)
+	data := map[string]any{
 		"Nav": "people", "Title": "People", "Principal": p, "People": people, "Enrol": s.Enrol != nil,
-		"Waiting": s.enrolWaiting(now), "Pending": s.pendingRows(p, now), "Review": s.reviewSection(r, p, now),
+		"Waiting": s.enrolWaiting(now), "Pending": pending, "Review": s.reviewSection(r, p, now),
 		"Roles": auth.Roles, "Jobs": auth.Jobs, "Permissions": auth.Permissions, "AppRoles": s.appRoles(),
 		"ActiveWithin": activeWithin.String(),
 		"Known":        names, "Message": r.URL.Query().Get("m"),
 		"Error": r.URL.Query().Get("e"),
-	})
+	}
+	// The passkey ceremony over a request's hash, when one may be approved
+	// here (handlePeoplePendingCeremony).
+	for _, row := range pending {
+		if row.Hash != "" {
+			n, _ := nonce()
+			data["Nonce"] = n
+			data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+			s.passkeyPolicy(w, n)
+			break
+		}
+	}
+	s.render(w, r, "people.html", data)
 }
 
 // appRoles is the roles the installed features declare, or none when they

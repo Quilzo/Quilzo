@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/waiting"
@@ -142,6 +143,10 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 	}
 	if s.Integrations != nil && s.Integrations.Held != nil {
 		src.Held = s.Integrations.Held
+	}
+	if s.Dual != nil && s.Dual.Store != nil {
+		src.Dual = func() ([]dual.Request, error) { return s.Dual.Store.Pending(time.Now()) }
+		src.Alone = s.onlyAdministrator(p.Name)
 	}
 	if s.Features != nil {
 		src.Pending = s.Features.Pending

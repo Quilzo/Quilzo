@@ -56,7 +56,7 @@ func TestAMappingThatMakesAdministratorsShowsTheLiveProvisioningTokens(t *testin
 	}
 
 	// Approved; a new token now takes two, and replaces the first.
-	if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", dana)
@@ -65,7 +65,7 @@ func TestAMappingThatMakesAdministratorsShowsTheLiveProvisioningTokens(t *testin
 	}
 	asked := waiting(t, root)
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", asked.ID}); err != nil {
+	if err := approvePending(root, asked.ID); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", dana)
@@ -224,7 +224,7 @@ func TestAProvisioningTokenMadeWhileAMappingWaitsTakesTwo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", mapping.ID}); err != nil {
+	if err := approvePending(root, mapping.ID); err != nil {
 		t.Fatal(err)
 	}
 	if live, err := liveSCIMTokens(root, time.Now()); err != nil || len(live) != 0 {

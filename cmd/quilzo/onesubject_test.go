@@ -121,7 +121,14 @@ func (b *signoff) json(path string, body any) map[string]any {
 // passkey, over the challenge the page asked for.
 func (b *signoff) approve(id string) *httptest.ResponseRecorder {
 	b.t.Helper()
-	challenge, _ := b.json("/register/approvals/item/"+id+"/challenge", nil)["challenge"].(string)
+	return b.ceremony("/register/approvals/item/"+id+"/challenge", "/register/approvals/item/"+id+"/approve")
+}
+
+// ceremony is the person's passkey asked for a challenge at one address
+// and signing it to the other, as the page's script does.
+func (b *signoff) ceremony(challengeAt, approveAt string) *httptest.ResponseRecorder {
+	b.t.Helper()
+	challenge, _ := b.json(challengeAt, nil)["challenge"].(string)
 	b.key.count++
 	cd, ad := b.clientData("webauthn.get", challenge), b.key.authData(signoffHost)
 	sum := sha256.Sum256(cd)
@@ -132,7 +139,7 @@ func (b *signoff) approve(id string) *httptest.ResponseRecorder {
 	}
 	raw, _ := json.Marshal(map[string]any{"id": b64(b.key.id), "challenge": challenge, "clientDataJSON": b64(cd),
 		"authenticatorData": b64(ad), "signature": b64(sig)})
-	return b.do(http.MethodPost, "/register/approvals/item/"+id+"/approve", "application/json", raw)
+	return b.do(http.MethodPost, approveAt, "application/json", raw)
 }
 
 // surfaceOf is the hash `quilzo approval show` gives a waiting decision.

@@ -4,6 +4,9 @@
 package dual
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,7 +15,56 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
+	"github.com/quilzo/quilzo/internal/register"
 )
+
+// signed is an approval over whatever a request is, for the tests of the
+// rule of two people, which are not about the hash.
+func signed() Bound {
+	d := register.Digest("sha256:" + strings.Repeat("ab", 32))
+	return Bound{Surface: d, Evidence: d, Shows: func(Request) (register.Digest, error) { return d, nil }}
+}
+
+// An approval is bound to what its approver was shown: the store holds the
+// request, as it stands when the approval is written, to the hash signed,
+// and keeps the hash and the evidence on it. A request changed since, and
+// an approval with no hash, are refused, and nothing is approved.
+func TestAnApprovalIsBoundToWhatWasShown(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "dual.json")}
+	now := time.Now()
+	r, err := s.Propose(Setting, "allow inline script", SettingChange{Key: "site.js", Value: "on"}, "", "dana", false, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := register.Digest("sha256:" + strings.Repeat("01", 32))
+	shows := func(got Request) (register.Digest, error) {
+		var flat bytes.Buffer
+		if json.Compact(&flat, got.Payload) == nil && flat.String() == `{"key":"site.js","value":"on"}` {
+			return shown, nil
+		}
+		return register.Digest("sha256:" + strings.Repeat("02", 32)), nil
+	}
+	if _, err := s.Approve(r.ID, "lee", false, Bound{}, now); !errors.Is(err, ErrRefused) {
+		t.Errorf("an approval with no hash was not refused: %v", err)
+	}
+	other := Bound{Surface: register.Digest("sha256:" + strings.Repeat("03", 32)), Evidence: shown, Shows: shows}
+	if _, err := s.Approve(r.ID, "lee", false, other, now); !errors.Is(err, ErrChanged) || !errors.Is(err, ErrRefused) {
+		t.Errorf("an approval of something else was not refused as a change: %v", err)
+	}
+	if got, _ := s.Get(r.ID); got.State != Waiting || got.Surface != "" {
+		t.Fatalf("a refused approval changed the request: %+v", got)
+	}
+	got, err := s.Approve(r.ID, "lee", false, Bound{Surface: shown, Evidence: "sha256:" + register.Digest(strings.Repeat("04", 32)), Shows: shows}, now)
+	if err != nil || got.State != Done || got.Surface != shown || got.Evidence == "" {
+		t.Fatalf("approving what was shown: %+v %v", got, err)
+	}
+	if kept, _ := s.Get(r.ID); kept.Surface != shown || kept.Evidence != got.Evidence {
+		t.Errorf("the approval's hash and evidence were not kept: %+v", kept)
+	}
+	if err := MayApprove(got, "kim", false, now); err == nil {
+		t.Error("a request already approved may be approved again")
+	}
+}
 
 // One administrator proposes and another approves; nobody approves their
 // own, unless they are the only one, and then the record says so.
@@ -23,13 +75,13 @@ func TestAChangeWaitsForASecondAdministrator(t *testing.T) {
 	if err != nil || r.State != Waiting {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if _, err := s.Decide(r.ID, "dana", true, false, now); err == nil {
+	if _, err := s.Approve(r.ID, "dana", false, signed(), now); err == nil {
 		t.Fatal("dana approved her own request")
 	}
-	if got, err := s.Decide(r.ID, "lee", true, false, now); err != nil || got.State != Done || got.DecidedBy != "lee" || got.Alone {
+	if got, err := s.Approve(r.ID, "lee", false, signed(), now); err != nil || got.State != Done || got.DecidedBy != "lee" || got.Alone {
 		t.Fatalf("lee approving: %+v %v", got, err)
 	}
-	if _, err := s.Decide(r.ID, "lee", true, false, now); err == nil {
+	if _, err := s.Approve(r.ID, "lee", false, signed(), now); err == nil {
 		t.Error("a request was decided twice")
 	}
 
@@ -39,11 +91,11 @@ func TestAChangeWaitsForASecondAdministrator(t *testing.T) {
 	}
 
 	late, _ := s.Propose(AuditLog, "move the log", nil, "", "dana", false, now)
-	if _, err := s.Decide(late.ID, "lee", true, false, now.Add(Wait+time.Minute)); err == nil {
+	if _, err := s.Approve(late.ID, "lee", false, signed(), now.Add(Wait+time.Minute)); err == nil {
 		t.Error("an expired request was approved")
 	}
 	declined, _ := s.Propose(Grant, "x", nil, "", "dana", false, now)
-	if got, _ := s.Decide(declined.ID, "lee", false, false, now); got.State != Declined {
+	if got, _ := s.Decline(declined.ID, "lee", now); got.State != Declined {
 		t.Errorf("declined: %+v", got)
 	}
 	if pend, _ := s.Pending(now); len(pend) != 1 || pend[0].ID != late.ID {
@@ -59,7 +111,7 @@ func TestAnApprovedTokenIsRedeemedOnceByWhoeverAsked(t *testing.T) {
 	if _, err := s.Redeem(r.ID, "dana", now); err == nil {
 		t.Fatal("a token was issued before anybody approved it")
 	}
-	if got, _ := s.Decide(r.ID, "lee", true, false, now); got.State != Approved {
+	if got, _ := s.Approve(r.ID, "lee", false, signed(), now); got.State != Approved {
 		t.Fatalf("approved: %+v", got)
 	}
 	if _, err := s.Redeem(r.ID, "lee", now); err == nil {
@@ -109,7 +161,7 @@ func TestAnApprovedEnrolmentLinkWaitsForWhoeverAsked(t *testing.T) {
 	if r.About()["for"] != "lee" {
 		t.Errorf("about: %v", r.About())
 	}
-	if got, _ := s.Decide(r.ID, "lee", true, false, now); got.State != Approved {
+	if got, _ := s.Approve(r.ID, "lee", false, signed(), now); got.State != Approved {
 		t.Fatalf("approved: %+v", got)
 	}
 	if _, err := s.Redeem(r.ID, "lee", now); err == nil {
@@ -197,11 +249,11 @@ func TestTheProposerIsNotTheirOwnSecondAdministratorWhateverTheSpelling(t *testi
 		t.Fatal(err)
 	}
 	for _, by := range []string{"dana", " DANA ", "mailto:dana"} {
-		if got, err := s.Decide(r.ID, by, true, false, now); err == nil {
+		if got, err := s.Approve(r.ID, by, false, signed(), now); err == nil {
 			t.Fatalf("%q approved Dana's request as somebody else: %+v", by, got)
 		}
 	}
-	got, err := s.Decide(r.ID, "mailto:dana", true, true, now)
+	got, err := s.Approve(r.ID, "mailto:dana", true, signed(), now)
 	if err != nil || !got.Alone {
 		t.Fatalf("the only administrator approving their own request: %+v %v", got, err)
 	}

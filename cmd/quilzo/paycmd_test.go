@@ -376,7 +376,7 @@ func TestPaymentsWaitForASecondAdministrator(t *testing.T) {
 	if err != nil || len(pend) != 1 {
 		t.Fatalf("%v %v", pend, err)
 	}
-	r, err := dualStore(root).Decide(pend[0].ID, "sam", true, false, time.Now())
+	r, err := dualStore(root).Approve(pend[0].ID, "sam", false, signedAny(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
