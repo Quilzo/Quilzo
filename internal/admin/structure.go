@@ -427,19 +427,28 @@ func (s *Server) structRedirect(w http.ResponseWriter, r *http.Request, msg, err
 // warning here — it is the same class of refusal, because the link works for
 // the person who made it and 404s for every reader, which is the version of
 // this that ships.
-func (s *Server) brokenLinks(pages map[string]any) []string {
+//
+// The error is whether the menus could be read at all. It returned only the
+// list, and nothing for a menus file it could not read, which the publish
+// handler took for no broken links and published over menus it had never
+// looked at — the hole checkAll and unmarkedPages each had, and closed. A
+// build with no menus is no menu entries to break, and not an error.
+func (s *Server) brokenLinks(pages map[string]any) ([]string, error) {
 	if s.Structure == nil || s.Structure.Menus == nil {
-		return nil
+		return nil, nil
 	}
 	set, err := s.Structure.Menus()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("the menus could not be read: %w", err)
+	}
+	if set == nil {
+		return nil, nil
 	}
 	var out []string
 	for _, p := range set.Broken(pages) {
 		out = append(out, p.String())
 	}
-	return out
+	return out, nil
 }
 
 var _ = fmt.Sprintf

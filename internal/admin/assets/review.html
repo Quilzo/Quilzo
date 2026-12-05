@@ -153,11 +153,23 @@
   this screen is not saying the pages pass it: {{.AccessibilityUnavailable}}</p>
 {{end}}
 
-{{if .Unmarked}}
+{{if .ProvenanceUnavailable}}
+<p class="notice bad" role="alert">The provenance check could not run, so
+  this screen is not saying the pages carry their marks: {{.ProvenanceUnavailable}}</p>
+{{end}}
+
+{{if .NavigationUnavailable}}
+<p class="notice bad" role="alert">The navigation check could not run, so
+  this screen is not saying every menu entry leads to a page being published:
+  {{.NavigationUnavailable}}</p>
+{{end}}
+
+{{if or .Unmarked .UnmarkedHidden}}
 <h2>Provenance</h2>
 <p class="notice bad" role="alert">
-  {{plural (len .Unmarked) "page has" "pages have"}} no usable provenance:
-  {{range .Unmarked}}<code>{{.}}</code> {{end}}
+  {{with .Unmarked}}{{plural (len .) "page has" "pages have"}} no usable provenance:
+  {{range .}}<code>{{.}}</code> {{end}}{{end}}
+  {{with .UnmarkedHidden}}{{if $.Unmarked}}And {{end}}{{plural . "page you may not read has" "pages you may not read have"}} no usable provenance{{if $.Unmarked}} either{{end}}.{{end}}
 </p>
 <p><a href="/provenance">Record it</a> — Article 50 requires AI-generated
 content to carry a machine-readable mark, and unrecorded is not the same as
@@ -169,7 +181,7 @@ human-written.</p>
 {{with .Promote}}<form method="post" action="/publishing/promote">
   <input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="to" value="{{.To}}">{{if .Skip}}<input type="hidden" name="skip" value="1">{{end}}
 {{else}}<form method="post" action="/publish">{{end}}
-  {{if or (gt .Blocking 0) .Unmarked}}
+  {{if or (gt .Blocking 0) .Unmarked .UnmarkedHidden}}
   <div class="field">
     <label for="reason">Reason for publishing anyway {{template "req"}}</label>
     <input id="reason" name="reason" type="text" required aria-describedby="reason-help">
