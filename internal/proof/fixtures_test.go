@@ -5,14 +5,22 @@ package proof
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"maps"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,8 +63,12 @@ type fixtureCase struct {
 	MLDSA44 bool     `json:"mldsa44,omitempty"`
 	// Missing is how many missing steps the report lists, where it is
 	// worth pinning.
-	Missing int    `json:"missing,omitempty"`
-	Why     string `json:"why"`
+	Missing int `json:"missing,omitempty"`
+	// TSA is the timestamp authorities' certificates verify.py checks the
+	// file's timestamps against. Check cannot read a token, so for these
+	// it verifies the file whatever OK says, the rest of it being sound.
+	TSA string `json:"tsa_ca,omitempty"`
+	Why string `json:"why"`
 }
 
 func seed(s string) []byte {
@@ -281,7 +293,132 @@ func TestWriteFixtures(t *testing.T) {
 
 	cases = append(cases, witnessFixtures(t, write, signer, keys)...)
 	cases = append(cases, stepFixtures(t, write, signer, keys)...)
+	cases = append(cases, stampFixtures(t, write)...)
 	write("expected.json", cases)
+}
+
+// stampFixtures are run.json stamped by a timestamp authority made here,
+// once, with openssl: its root's certificate is tsa-ca.pem, and
+// tsa-other-ca.pem is a root it is not under.
+func stampFixtures(t *testing.T, write func(string, any)) []fixtureCase {
+	t.Helper()
+	cases := []fixtureCase{
+		{File: "stamped.json", Keys: "keys.json", OK: true, Why: "a timestamp, and no authority given: it is not checked"},
+		{File: "stamped.json", Keys: "keys.json", OK: true, TSA: "tsa-ca.pem", Why: "a timestamp by the authority relied on"},
+		{File: "stamped.json", Keys: "keys.json", TSA: "tsa-other-ca.pem", Why: "a timestamp by an authority not relied on"},
+		{File: "stamped-other-head.json", Keys: "keys.json", TSA: "tsa-ca.pem",
+			Why: "a timestamp over another head, by the authority relied on"},
+		{File: "stamp-garbage.json", Keys: "keys.json", Why: "a timestamp that is not a token"},
+		{File: "run.json", Keys: "keys.json", TSA: "tsa-ca.pem", Why: "an authority relied on, and no timestamp"},
+	}
+	if _, err := os.Stat(filepath.Join(testdata, "stamped.json")); err == nil {
+		return cases
+	}
+	stamp, ca, other := localTSA(t)
+	r := pinnedRun(t)
+	text, err := StampedText(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := r
+	b.Timestamps = []Timestamp{{Authority: "tsa.example", Token: base64.StdEncoding.EncodeToString(stamp(text))}}
+	write("stamped.json", b)
+	b.Timestamps = []Timestamp{{Authority: "tsa.example", Token: base64.StdEncoding.EncodeToString(stamp(text + "x"))}}
+	write("stamped-other-head.json", b)
+	b.Timestamps = []Timestamp{{Authority: "tsa.example", Token: "not a token"}}
+	write("stamp-garbage.json", b)
+	for name, pemBytes := range map[string][]byte{"tsa-ca.pem": ca, "tsa-other-ca.pem": other} {
+		if err := os.WriteFile(filepath.Join(testdata, name), pemBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cases
+}
+
+// localTSA is a timestamp authority for the fixtures: a root and the
+// authority's certificate under it, made here (its extended key usage is
+// timeStamping and critical, as RFC 3161 has it), and openssl ts -reply to
+// sign with it. It returns a function that stamps text, the root's
+// certificate, and another root's.
+func localTSA(t *testing.T) (func(string) []byte, []byte, []byte) {
+	t.Helper()
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Fatal("writing the timestamp fixtures needs the openssl command")
+	}
+	dir := t.TempDir()
+	from, until := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2126, 1, 1, 0, 0, 0, 0, time.UTC)
+	root := func(name string) (*x509.Certificate, *ecdsa.PrivateKey, []byte) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name},
+			NotBefore: from, NotAfter: until, IsCA: true, BasicConstraintsValid: true,
+			KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, _ := x509.ParseCertificate(der)
+		return cert, key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	}
+	caCert, caKey, caPEM := root("Quilzo fixture timestamp root; never a real authority")
+	_, _, otherPEM := root("Quilzo fixture root that signed no authority")
+	tsaKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eku, err := asn1.Marshal([]asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsaDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(2),
+		Subject: pkix.Name{CommonName: "Quilzo fixture timestamp authority"}, NotBefore: from, NotAfter: until,
+		KeyUsage:        x509.KeyUsageDigitalSignature,
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Critical: true, Value: eku}}},
+		caCert, &tsaKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(tsaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"tsa.pem": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tsaDER}),
+		"tsa.key": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}),
+		"serial":  []byte("01\n"),
+		"tsa.cnf": []byte("[ tsa ]\ndefault_tsa = fixture\n[ fixture ]\nserial = " + filepath.Join(dir, "serial") +
+			"\nsigner_digest = sha256\ndefault_policy = 1.3.6.1.4.1.4146.2.3\ndigests = sha256\n" +
+			"ess_cert_id_alg = sha256\naccuracy = secs:1\nordering = no\ntsa_name = no\n"),
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stamp := func(text string) []byte {
+		t.Helper()
+		data, req, tok := filepath.Join(dir, "data"), filepath.Join(dir, "req.tsq"), filepath.Join(dir, "token.der")
+		if err := os.WriteFile(data, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"ts", "-query", "-data", data, "-sha256", "-cert", "-no_nonce", "-out", req},
+			{"ts", "-reply", "-config", filepath.Join(dir, "tsa.cnf"), "-queryfile", req, "-signer",
+				filepath.Join(dir, "tsa.pem"), "-inkey", filepath.Join(dir, "tsa.key"), "-token_out", "-out", tok},
+		} {
+			if out, err := exec.Command("openssl", args...).CombinedOutput(); err != nil {
+				t.Fatalf("openssl %s: %v %s", args[1], err, out)
+			}
+		}
+		raw, err := os.ReadFile(tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	return stamp, caPEM, otherPEM
 }
 
 // pinnedRun is run.json as it was written, which the later fixtures are
@@ -475,7 +612,7 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 47 {
+	if len(cases) < 53 {
 		t.Fatalf("expected.json lists %d cases", len(cases))
 	}
 	python, pyErr := exec.LookPath("python3")
@@ -522,7 +659,7 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 				}
 			} else if err != nil || keyErr != nil {
 				t.Fatal(err, keyErr)
-			} else if r = Check(b, keys, wit); r.OK() != c.OK {
+			} else if r = Check(b, keys, wit); r.OK() != (c.OK || c.TSA != "") {
 				t.Errorf("Check says %v for %s (%s): %v", r.OK(), c.File, c.Why, r.Problems)
 			} else if c.Missing != 0 && len(r.Missing) != c.Missing {
 				t.Errorf("Check lists %d missing steps for %s, not %d", len(r.Missing), c.File, c.Missing)
@@ -543,6 +680,9 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 			}
 			if c.Quorum != 0 {
 				args = append(args, "--quorum", strconv.Itoa(c.Quorum))
+			}
+			if c.TSA != "" {
+				args = append(args, "--tsa-ca", filepath.Join(testdata, c.TSA))
 			}
 			if !mldsa {
 				args = append(args, "--ed25519-only")

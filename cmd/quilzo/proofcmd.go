@@ -4,6 +4,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,8 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/proof"
+	"github.com/quilzo/quilzo/internal/timestamp"
 )
 
 // Proof that something is in the log, for anything the log records.
@@ -35,6 +39,8 @@ func cmdProof(root string, args []string) error {
 	switch args[0] {
 	case "verify":
 		return proofVerify("proof verify", args[1:])
+	case "stamp":
+		return proofStamp(args[1:])
 	case "publish":
 		return receiptCmd(root, "proof publish", "COMMIT", args[1:], buildPublishProof)
 	case "install":
@@ -50,7 +56,8 @@ func cmdProof(root string, args []string) error {
 
 func proofUsage() error {
 	return errMisused{errors.New("quilzo proof publish COMMIT | install FEATURE | approval HASH | decision COMMIT [-o FILE]\n" +
-		"       quilzo proof verify FILE [--keys head.pub.json] [--witness VKEY ...] [--quorum N]")}
+		"       quilzo proof verify FILE [--keys head.pub.json] [--witness VKEY ...] [--quorum N]\n" +
+		"       quilzo proof stamp FILE [--tsa URL]")}
 }
 
 var (
@@ -173,6 +180,11 @@ func proofVerify(name string, args []string) error {
 		w.Human("  %sit carries %s, not checked: --witness VKEY for each witness you rely on%s\n",
 			dim, count(r.Cosignatures, "cosignature"), reset)
 	}
+	if r.Timestamps > 0 {
+		w.Human("  %sit carries %s, which this program does not check: scripts/verify/verify.py\n"+
+			"  --tsa-ca FILE checks them with openssl, against the authorities you rely on%s\n",
+			dim, count(r.Timestamps, "RFC 3161 timestamp"), reset)
+	}
 	if len(r.Missing) > 0 {
 		w.Human("  %ssteps %v are not in this bundle%s\n", yellow, r.Missing, reset)
 	}
@@ -184,6 +196,80 @@ func proofVerify(name string, args []string) error {
 		w.Human("\n  %schecked against the keys the file brought, which proves it agrees\n"+
 			"  with itself. Check it against keys you were given: --keys head.pub.json%s\n", yellow, reset)
 	}
+	return nil
+}
+
+// proofStamp is `quilzo proof stamp FILE [--tsa URL]`: an RFC 3161 token
+// over the bundle's head, added to the file. Anybody holding a bundle can
+// stamp it, the person it was given to as well as the store that made it,
+// so it needs no store.
+func proofStamp(args []string) error {
+	fs := flag.NewFlagSet("proof stamp", flag.ContinueOnError)
+	tsa := fs.String("tsa", timestamp.DefaultTSA, "the timestamp authority")
+	args, err := parseAnywhere(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(args) != 1 {
+		return errMisused{errors.New("quilzo proof stamp FILE [--tsa URL]")}
+	}
+	path := args[0]
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	b, err := proof.Read(raw)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if b.Format != proof.Format {
+		return fmt.Errorf("%s is a receipt made before proof bundles (%s), which carries no timestamp: make it again", path, b.Format)
+	}
+	if len(b.Timestamps) >= proof.MaxTimestamps {
+		return fmt.Errorf("%s carries %d timestamps already, the most a bundle is read with", path, len(b.Timestamps))
+	}
+	// A stamp on a bundle that does not verify would say when something
+	// nobody can check existed.
+	if r := proof.Check(b, nil, proof.Witnesses{}); !r.OK() {
+		return fmt.Errorf("%s does not verify, so a timestamp on it would prove nothing: %s", path, r.Problems[0])
+	}
+	text, err := proof.StampedText(b)
+	if err != nil {
+		return err
+	}
+	w.Human("asking %s to stamp the head of %s...\n", authorityHost(*tsa), path)
+	st, err := stampRequest(nil, *tsa, text)
+	if err != nil {
+		return err
+	}
+	// The file is written back with every field it had, one this program
+	// does not know included, and the timestamps with the new one.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	b.Timestamps = append(b.Timestamps, proof.Timestamp{Authority: authorityHost(st.Authority),
+		Token: base64.StdEncoding.EncodeToString(st.Token)})
+	if fields["timestamps"], err = json.Marshal(b.Timestamps); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(fields, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(path, append(out, '\n'), info.Mode().Perm()); err != nil {
+		return err
+	}
+	if w.JSON(map[string]any{"file": path, "authority": authorityHost(st.Authority), "timestamps": len(b.Timestamps)}) {
+		return nil
+	}
+	w.Human("stamped by %s; the time it gives is inside the token\n", authorityHost(st.Authority))
+	w.Human("  %scheck it: python3 scripts/verify/verify.py %s --keys head.pub.json --tsa-ca CHAIN.pem,\n"+
+		"  with the authority's certificates; this program does not read the token%s\n", dim, path, reset)
 	return nil
 }
 

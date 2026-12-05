@@ -29,6 +29,12 @@ read what it was given. It writes nothing.
   or `--quorum N` of them. A line under a key given that does not verify is
   refused, not passed over. An ML-DSA-44 key needs the same openssl as
   ML-DSA-65; under `--ed25519-only` it is said not to have been checked.
+- `--tsa-ca FILE`, with the certificates of the timestamp authorities relied
+  on, checks the bundle's RFC 3161 timestamps with `openssl ts -verify`. Each
+  must be over the head's checkpoint text and signed under a certificate in
+  FILE, and there must be at least one. It prints the time each gives.
+  Without it they are counted, and the output says they were not checked.
+  Quilzo does not read the tokens, so this is the one check of them.
 - `--json` prints the report as JSON.
 
 ## Read strictly
@@ -71,12 +77,17 @@ more still reads.
   another tree, altered, not signature lines, or too many; an altered
   checkpoint signature;
 - a run with a step far beyond the one before it, and a step number forged
-  into a record.
+  into a record;
+- a stamped bundle, checked against its authority's certificate
+  (`tsa-ca.pem`) and another's (`tsa-other-ca.pem`); a timestamp over
+  another head; a token that is not base64.
 
-`expected.json` gives each file's verdict, and the witnesses it is checked
-with. `go test ./internal/proof` checks every file with Quilzo's own checker
-and with this script, and both must agree on the verdict and on the steps. The keys in `testdata/keys.json` come from fixed seeds and belong to
-no store.
+`expected.json` gives each file's verdict, and the witnesses and the
+authorities' certificates it is checked with. Quilzo's checker does not read
+a timestamp's token, so a file only a timestamp makes fail passes it. `go test ./internal/proof` checks every file with Quilzo's own checker
+and with this script, and both must agree on the verdict and on the steps. The keys in
+`testdata/keys.json` come from fixed seeds and belong to no store, as do the
+authority and its certificates, made for the fixtures with openssl.
 
 `go test ./internal/proof -run TestWriteFixtures -update` writes the files
 that are not there yet, and `expected.json`, and never rewrites one that is

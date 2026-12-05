@@ -28,6 +28,11 @@ checked only against witnesses' keys given with --witness, never the file's:
 --quorum is how many of the witnesses named must have cosigned; all of
 them by default.
 
+--tsa-ca FILE checks the bundle's RFC 3161 timestamps with `openssl ts
+-verify`, against the authorities' certificates in FILE: every one must
+verify, over the head's checkpoint text, and there must be one. Quilzo
+itself does not read the tokens, so this is the one check of them.
+
 ML-DSA needs openssl 3.5 or later. With an older one the check fails and
 says why, unless --ed25519-only is given, which checks the rest and reports
 that the post-quantum half was not checked.
@@ -90,7 +95,7 @@ NAMES = [
     "seq", "at", "prev", "hash", "action", "resource", "source", "outcome",
     "principal", "verified", "detail", "model",
     "size", "root", "ed25519", "mldsa", "key_id", "algorithms", "checkpoint",
-    "note", "cosignatures",
+    "note", "cosignatures", "timestamps", "authority", "token",
 ]
 
 
@@ -239,6 +244,8 @@ def shape_bundle(v):
     if fmt == FORMAT:
         common["subject"] = lambda x, w: _shape(x, {"kind": _str, "id": _str, "label": _str}, w)
         common["cosignatures"] = _strs
+        common["timestamps"] = lambda x, w: [_shape(t, {"authority": _str, "token": _str}, "a timestamp")
+                                             for t in _list(x, w)]
     elif fmt in (LEGACY_RUN, LEGACY_APP, LEGACY_MEMORY):
         for name in ("run", "agent", "connection", "app", "subject", "person"):
             common[name] = _str
@@ -649,6 +656,67 @@ def check_witnessed(doc, head, ed, ml, witnesses, quorum, ed25519_only, report, 
                         ("; the ML-DSA-44 key of %s was not checked" % ", ".join(sorted(unchecked)) if unchecked else ""))
 
 
+MAX_TIMESTAMPS = 16
+
+
+def openssl_ts_verify(token, data, ca_file):
+    """Whether an RFC 3161 token verifies over data against the certificates
+    in ca_file, and the time it gives as openssl writes it."""
+    with tempfile.TemporaryDirectory() as d:
+        tok, dat = os.path.join(d, "token.der"), os.path.join(d, "data")
+        with open(tok, "wb") as f:
+            f.write(token)
+        with open(dat, "wb") as f:
+            f.write(data)
+        p = subprocess.run(["openssl", "ts", "-verify", "-token_in", "-in", tok, "-data", dat, "-CAfile", ca_file],
+                           capture_output=True, text=True)
+        if p.returncode != 0 or "Verification: OK" not in p.stdout:
+            return False, ""
+        q = subprocess.run(["openssl", "ts", "-reply", "-token_in", "-in", tok, "-text"], capture_output=True, text=True)
+        at = ""
+        for line in q.stdout.splitlines():
+            if line.startswith("Time stamp:"):
+                at = line.split(":", 1)[1].strip()
+        return True, at
+
+
+def check_stamped(doc, head, tsa_ca, report, problems):
+    """The bundle's RFC 3161 timestamps: each there to check, and with
+    --tsa-ca, each verified with openssl over the head's checkpoint text."""
+    stamps = doc.get("timestamps") or []
+    report["timestamps"] = len(stamps)
+    if len(stamps) > MAX_TIMESTAMPS:
+        problems.append("the bundle carries %d timestamps, and at most %d are read" % (len(stamps), MAX_TIMESTAMPS))
+        return
+    tokens = []
+    for i, s in enumerate(stamps):
+        try:
+            tok = go_b64(s["token"])
+        except ValueError:
+            tok = b""
+        if not tok:
+            problems.append("timestamp %d is not a token in base64" % (i + 1))
+            continue
+        tokens.append((s["authority"], tok))
+    if not tsa_ca:
+        return
+    if not stamps:
+        problems.append("--tsa-ca was given, and the bundle carries no timestamp")
+        return
+    try:
+        _, _, _, text = checkpoint_of(head)
+    except ValueError as err:
+        problems.append("the head cannot be read as the checkpoint a timestamp is over: %s" % err)
+        return
+    report["timestamped"] = []
+    for authority, tok in tokens:
+        ok, at = openssl_ts_verify(tok, text.encode("utf-8"), tsa_ca)
+        if ok:
+            report["timestamped"].append({"authority": authority, "at": at})
+        else:
+            problems.append("the timestamp from %s does not verify over the head against %s" % (authority, tsa_ca))
+
+
 # --- which records belong ----------------------------------------------------
 
 COMMIT_ID = re.compile(r"[0-9a-f]{12,64}")
@@ -702,7 +770,7 @@ def read_bundle(doc):
 
 # --- the check ---------------------------------------------------------------
 
-def check(doc, keys, ed25519_only=False, witnesses=(), quorum=0):
+def check(doc, keys, ed25519_only=False, witnesses=(), quorum=0, tsa_ca=None):
     """Returns (report, problems)."""
     problems = []
     fmt, subject = read_bundle(doc)
@@ -763,6 +831,7 @@ def check(doc, keys, ed25519_only=False, witnesses=(), quorum=0):
         else:
             report["mldsa_checked"] = True
     check_witnessed(doc, head, ed, ml, witnesses, quorum, ed25519_only, report, problems)
+    check_stamped(doc, head, tsa_ca, report, problems)
 
     steps = set()
     for item in entries:
@@ -827,10 +896,15 @@ def main(argv):
                     help="a witness's key you rely on (quilzo witness vkey); given once for each")
     ap.add_argument("--quorum", type=int, default=0,
                     help="how many of the witnesses given must have cosigned; every one of them when 0")
+    ap.add_argument("--tsa-ca", metavar="FILE",
+                    help="the certificates of the timestamp authorities you rely on (PEM); checks the bundle's timestamps")
     ap.add_argument("--json", action="store_true", help="the report as JSON")
     a = ap.parse_args(argv)
     try:
         witnesses = [parse_witness(v) for v in a.witness]
+        if a.tsa_ca:
+            with open(a.tsa_ca, "rb"):
+                pass
         named = len({w["name"] for w in witnesses})
         if not 0 <= a.quorum <= named:
             raise ValueError("--quorum %d, of %d witness(es) given" % (a.quorum, named))
@@ -840,7 +914,7 @@ def main(argv):
         if a.keys:
             with open(a.keys, "rb") as f:
                 keys = shape_keys(load_strict(f.read()))
-        report, problems = check(doc, keys, a.ed25519_only, witnesses, a.quorum)
+        report, problems = check(doc, keys, a.ed25519_only, witnesses, a.quorum, a.tsa_ca)
     except (OSError, ValueError) as err:
         print("verify.py: %s" % err, file=sys.stderr)
         return 2
@@ -858,6 +932,11 @@ def main(argv):
             print("  cosigned by %s, which saw the head by %s" % (c["witness"], c["at"]))
         for n in report.get("witnesses_unchecked", []):
             print("  the ML-DSA-44 cosignature of %s was not checked: this openssl has no ML-DSA (--ed25519-only)" % n)
+        for s in report.get("timestamped", []):
+            print("  timestamped at %s by an authority in %s (the file names %s)" % (s["at"], a.tsa_ca, s["authority"]))
+        if report.get("timestamps") and not a.tsa_ca:
+            print("  it carries %d RFC 3161 timestamp(s), not checked: --tsa-ca FILE, the authorities' certificates"
+                  % report["timestamps"])
         if report.get("cosignatures") and not witnesses:
             print("  it carries %d cosignature(s), not checked: --witness VKEY for each witness you rely on"
                   % report["cosignatures"])

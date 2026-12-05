@@ -1287,8 +1287,9 @@ quilzo proof publish COMMIT -o publish.json    # every publish of a commit, on a
 quilzo proof install FEATURE -o install.json   # every install of a feature package
 quilzo proof approval HASH -o approval.json    # one approval, by the hash of what was approved
 quilzo proof decision COMMIT -o decision.json  # one write to the register, or by its receipt
+quilzo proof stamp FILE                        # an RFC 3161 timestamp on its head, by whoever holds it
 quilzo proof verify FILE --keys head.pub.json
-python3 scripts/verify/verify.py FILE --keys head.pub.json
+python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
 ```
 
 - Every kind is the same format, `quilzo-proof/1`, and differs only in
@@ -1320,6 +1321,17 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json
   file's; every witness named must have cosigned, or `--quorum N` of them.
   Without `--witness` they are counted and not checked, and both verifiers
   say so.
+- `quilzo proof stamp FILE` asks a timestamp authority for an RFC 3161
+  token over the bundle's head, as the checkpoint text a witness cosigns,
+  and adds it to the file, keeping every field the file had. It needs no
+  store, so whoever was handed the bundle can stamp it, and it stamps only a
+  bundle that verifies against its own keys. The default authority is a free
+  public one with no legal standing; `--tsa URL` names another, and the file
+  names each authority by its host alone. `verify.py --tsa-ca CHAIN.pem`,
+  with the certificates of the authorities the person checking relies on,
+  checks every token with openssl, over this head, and prints the time each
+  gives. `quilzo proof verify` counts them and says it does not check them:
+  Go's standard library reads no CMS.
 - Receipts made before bundles (`quilzo-agent-receipt/1`, `-app-`,
   `-memory-`) still check with both. `quilzo agent verify-receipt` is
   `quilzo proof verify` by its older name.
@@ -1328,8 +1340,8 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json
   number themselves, and there the check names the missing ones (a step
   counts only from a record that belongs and is proved). Nor does its head
   prove when: the head's time is the signer's clock. A witness's cosignature
-  does, by the witness's clock: the head, and every record under it, existed
-  by then.
+  does, by the witness's clock, and a timestamp does, by the authority's:
+  the head, and every record under it, existed by then.
 
 ### Witnesses: a head somebody else holds the log to
 

@@ -396,7 +396,7 @@ access to every other system belongs with the tool that reviews those.
 |---|---|---|
 | **A signed log** | Every action, hash-chained, identifiers pseudonymised, a refused secret never written; heads signed with Ed25519 and ML-DSA; inclusion and consistency proofs. | `quilzo auditlog verify\|prove\|consistency\|head` |
 | **Written by its own account** | The log writer can run as a separate user the content platform cannot impersonate, and then holds the key that signs the log's heads and receipts: the platform asks it for a head and cannot choose the root. | `quilzo logd`, `quilzo logd status` |
-| **Anchored in time** | Heads anchored where the operator cannot alter them, and RFC 3161 timestamps of what was published. | `quilzo auditlog anchor`, `quilzo timestamp` |
+| **Anchored in time** | Heads anchored where the operator cannot alter them, and RFC 3161 timestamps of what was published and of any proof bundle. | `quilzo auditlog anchor`, `quilzo timestamp`, `quilzo proof stamp` |
 | **Witnessed** | Heads cosigned by witnesses, an auditor's or any that speak the transparency logs' witness protocol, which cosign no other history of the log; proof bundles carry the cosignatures, and Quilzo is a witness for other logs too. | `quilzo auditlog witness add\|run`, `quilzo witness serve` |
 | **Encrypted at rest** | Objects sealed on disk with rotatable keys. | `quilzo vault enable\|rotate` |
 

@@ -44,11 +44,11 @@ const (
 )
 
 // names is every key a bundle, a receipt made before bundles, a record, a
-// head or a key file has: the json tags of Bundle, legacy, Subject, Entry,
-// audit.Event, audit.SignedHead and Keys.
+// head, a timestamp or a key file has: the json tags of Bundle, legacy,
+// Subject, Entry, audit.Event, audit.SignedHead, Timestamp and Keys.
 var names = []string{
 	// Bundle and legacy.
-	"format", "subject", "made", "entries", "head", "cosignatures", "keys",
+	"format", "subject", "made", "entries", "head", "cosignatures", "timestamps", "keys",
 	"run", "agent", "connection", "app", "person",
 	// Subject.
 	"kind", "id", "label",
@@ -61,6 +61,8 @@ var names = []string{
 	"size", "root", "ed25519", "mldsa", "key_id", "algorithms", "checkpoint",
 	// Keys.
 	"note",
+	// Timestamp.
+	"authority", "token",
 }
 
 // strictJSON says what in data a strict reader refuses, or nil.
