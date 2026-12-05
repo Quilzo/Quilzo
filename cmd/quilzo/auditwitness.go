@@ -154,7 +154,7 @@ func witnessVerifiers(name string, vkeys []string) ([]checkpoint.Verifier, error
 
 func auditWitnessAdd(root string, args []string) error {
 	fs := flag.NewFlagSet("auditlog witness add", flag.ContinueOnError)
-	var reach repeated
+	var reach stringList
 	fs.Var(&reach, "reach", "a private range the witness is on; given once for each")
 	pos, err := parseAnywhere(fs, args)
 	if err != nil {

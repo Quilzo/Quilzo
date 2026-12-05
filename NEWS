@@ -44,6 +44,22 @@ Unreleased
 *** A form says its own thanks in the site's language, or sends the
     person to a page of the site ("thanks", "next"; on the Forms screen).
 
+** Pipelines: an agent that reads, checks, then writes
+
+*** An agent of kind pipeline runs steps fixed in its declaration:
+    readers, checkers and deciders with a model and no tools, then one
+    writer that acts through the gate as any run does.  quilzo agent new
+    NAME --kind pipeline declares one; quilzo agent run NAME --model
+    --page PAGE runs it on a page, and a trigger runs it on the pages its
+    event names.
+*** The checker refutes unless it can be read saying every statement is
+    supported, and a refutation stops the run before the writer is asked.
+    A decider step asks one of the store's deciders and hands what it is
+    unsure of to a person.  With no model, the run stops at its first step.
+*** Each step is kept in the run with its role and the model that
+    answered; quilzo agent trace shows them.  Taking a checker out of a
+    pipeline is a widening.
+
 ** A timestamp on a proof bundle, by whoever holds it
 
 *** quilzo proof stamp FILE [--tsa URL] adds an RFC 3161 timestamp over

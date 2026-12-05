@@ -61,6 +61,9 @@ vulnerability:
   declaration, the agent's own role, or the access of the person who started it
   does not allow, whether a model, the agent's own program, a delegate or a task
   from another agent (A2A) chose it.
+- **A pipeline's reader acts on nothing.** Any way a pipeline's reader,
+  checker or decider step performs an action, or its writer acts after its
+  checker refuted or its decider handed the question to a person.
 - **A model cannot approve its own work.** Any path by which a model or an agent
   approves a step, declares or widens an agent, or publishes without a person.
 - **Asking first holds.** Any way the call that runs after approval differs from

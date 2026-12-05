@@ -64,6 +64,10 @@ type Action struct {
 	Input map[string]any
 	// Say is the model's answer when it is finished.
 	Say string
+	// Stage is a pipeline's model step, as it ran: kept in the trace with
+	// its role, performing nothing. Set by PipelineDecide alone, and never
+	// read from anything a model or a program wrote.
+	Stage *Staged `json:"-"`
 }
 
 // Done reports whether this action ends the run.
@@ -77,7 +81,7 @@ type Action struct {
 // delegate. A probe walking a manifest reported three capabilities and no
 // pipeline, and looked exactly like a supervisor with nothing to do.
 func (a Action) Done() bool {
-	return a.Op == "" && a.Tool == "" && a.Delegate == ""
+	return a.Op == "" && a.Tool == "" && a.Delegate == "" && a.Stage == nil
 }
 
 // Observation is the result of an action, fed back for the next decision.
@@ -144,7 +148,16 @@ type Step struct {
 	// Earned says the step ran without asking because the agent had
 	// earned that, and how.
 	Earned string `json:",omitempty"`
+	// Stage and Role name a pipeline's model step, which this step was,
+	// and Served the model that answered it, as the host names it.
+	Stage  string `json:",omitempty"`
+	Role   Role   `json:",omitempty"`
+	Served string `json:",omitempty"`
 }
+
+// Finished says this step is where the run ended with its answer: not a
+// pipeline's model step, whose action, once kept, names nothing either.
+func (st Step) Finished() bool { return st.Stage == "" && st.Action.Done() }
 
 // Trace is what a run produced, and is the audit record.
 //
@@ -467,6 +480,36 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 
 		step := Step{N: turn, Action: action, At: time.Now(),
 			DecidedBy: by.DecidedBy, Approved: by.Approved, Evidence: by.Evidence}
+
+		// A pipeline's model step: it asked a model and performs nothing,
+		// so it is kept as it came, spent as a step, and what it said is
+		// handed on as data. One that stopped ends the run with why.
+		if g := action.Stage; g != nil {
+			if s.Manifest().Kind != KindPipeline {
+				t.Stopped = "a pipeline's step was offered to a " + string(s.Manifest().Kind)
+				break
+			}
+			step.Stage, step.Role, step.Served, step.Confidence = g.Name, g.Role, g.Served, g.Confidence
+			if err := s.spend("stage/" + g.Name); err != nil {
+				step.Why = err.Error()
+				t.Steps = append(t.Steps, priced(step))
+				t.Stopped = err.Error()
+				break
+			}
+			step.Allowed = true
+			step.Result = g.Output
+			if g.Stop != "" {
+				step.Err = g.Stop
+			}
+			t.Steps = append(t.Steps, priced(step))
+			if g.Stop != "" {
+				t.Stopped = g.Stop
+				break
+			}
+			seen = append(seen, Observation{From: "stage/" + g.Name, Body: g.Output})
+			r.checkpoint(t, s)
+			continue
+		}
 
 		if action.Done() {
 			t.Answer = action.Say
@@ -794,6 +837,8 @@ func isBudget(err error) bool {
 // string, which is the one label a model cannot use to tell two results apart.
 func from(a Action) string {
 	switch {
+	case a.Stage != nil:
+		return "stage/" + a.Stage.Name
 	case a.Delegate != "":
 		return "delegate/" + a.Delegate
 	case a.Tool != "":

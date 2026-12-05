@@ -126,7 +126,7 @@ func (t Trace) Receipt(s *Session) Receipt {
 			// Found by running an agent whose manifest had been widened to
 			// hold write_page against an executor that only reads: the write
 			// errored and the receipt reported five operations done.
-			if step.Action.Done() {
+			if step.Finished() || step.Stage != "" {
 				continue
 			}
 			if step.Err != "" {

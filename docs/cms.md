@@ -2190,6 +2190,47 @@ worker in the path, no JavaScript, no SDK. It lands as a submission with a
 retention period and a privacy notice, because content anybody with a URL can
 create is the vulnerability every CMS with open registration has had.
 
+### A pipeline: read, check, then write
+
+A pipeline is an agent whose steps are fixed in its declaration, each with a
+role: readers, checkers, deciders and one writer, in that order. No model
+chooses who works next. Readers, checkers and deciders are handed a model and
+nothing else, so the model that reads what somebody else wrote has nothing to
+act with. The writer is the one step with tools, and it runs as any agent's
+run does, through the same gate, budget, asking first and receipt.
+
+```
+quilzo agent new drafter --kind pipeline
+quilzo agent run drafter --model --page about "Draft an opening hours page"
+quilzo agent trace RUN        # each step with its role, and the model that answered
+```
+
+- What it reads is named, never handed over: the pages a run is asked about
+  (`--page`, by name), or, for a run a trigger started, the pages its event
+  names. Code reads them with `read_page`, under the declaration's retrieval
+  rules, before the first step, so a trigger cannot put words in front of the
+  reader that the declaration would not let it read.
+- Each step is shown the material and what the steps before it said, as
+  fenced data. The checker refutes unless it answers, in JSON it can be read
+  from, that every statement is supported: an answer it cannot read, any
+  other verdict, or more than it was asked for refutes. A refutation ends the
+  run before the writer is asked anything.
+- A decider step asks one of the store's deciders (`quilzo decide`), with its
+  samples and its threshold. An answer it is not sure enough of goes to a
+  person, and the run stops there, naming the question.
+- With no model, every step hands its work to a person, and the run stops at
+  the first. A step's `model` names the model it was written for. A checker
+  written for its reader's model is labelled on the agents screen: a check by
+  the model that read is a second look, not a second opinion.
+- A supervisor may hand a stage to a pipeline, which runs its steps on what
+  it was handed before its writer acts, as it does whoever starts it.
+- A run taken on after its writer waited for a person does not ask its steps
+  again or read its pages again. Taking a checker or a decider out of a
+  pipeline, or giving it a writer, is a widening, declared with `--widen`.
+- The declaration's capabilities are its writer's. A pipeline with no writer
+  may hold only what reads its material, and ends with what its last step
+  said.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30

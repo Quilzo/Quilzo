@@ -190,7 +190,7 @@ func (s *Session) carry(prior Trace) {
 	defer s.mu.Unlock()
 	steps, tools := 0, 0
 	for _, st := range prior.Steps {
-		if !st.Allowed || st.Action.Done() {
+		if !st.Allowed || st.Finished() {
 			continue
 		}
 		steps++
@@ -231,7 +231,12 @@ func observed(steps []Step) []Observation {
 	var seen []Observation
 	for _, st := range steps {
 		switch {
-		case st.Action.Done():
+		case st.Stage != "":
+			// A pipeline's step that stopped the run handed nothing on.
+			if st.Allowed && st.Err == "" {
+				seen = append(seen, Observation{From: "stage/" + st.Stage, Body: st.Result})
+			}
+		case st.Finished():
 		case !st.Allowed:
 			seen = append(seen, Observation{From: "quilzo",
 				Body: "refused: " + st.Why, Trusted: true})
@@ -347,7 +352,7 @@ func (t Trace) Upto(n int) (Trace, error) {
 	out := Trace{Agent: t.Agent, Goal: t.Goal, Tainted: t.Tainted,
 		Steps: append([]Step(nil), t.Steps[:n]...)}
 	for _, st := range out.Steps {
-		if st.Action.Done() {
+		if st.Finished() {
 			return t, fmt.Errorf("step %d is where it finished; run it "+
 				"again from before that", st.N)
 		}

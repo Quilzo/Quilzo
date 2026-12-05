@@ -60,6 +60,10 @@ type Record struct {
 	// Trigger is what started it when no person did: a schedule, or an
 	// event and what it was about.
 	Trigger string `json:"trigger,omitempty"`
+	// Pages are a pipeline's material, by path: what it was asked about,
+	// read by code before its first step (see pipeline.go). Kept so a run
+	// taken on, or run again, reads the same.
+	Pages []string `json:"pages,omitempty"`
 	// Errand is the commitment a run carries out, "meeting/N": what
 	// somebody agreed to do in a meeting, which they confirmed and handed
 	// to the agent (internal/meeting). Kept so that a person letting the

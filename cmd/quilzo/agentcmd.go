@@ -260,7 +260,8 @@ func agentUsage() error {
   list                   what is declared here
   show NAME              one manifest in full
   check                  re-validate every manifest against this build
-  run NAME ["goal"]      exercise one against its manifest, and record it
+  run NAME ["goal"]      exercise one against its manifest, and record it;
+                         --page NAME, for a pipeline, names a page it reads first
   runs [NAME]            the runs that are kept, newest first
   earned NAME [--reset]  which kinds of action it has earned running without asking
   credential issue NAME --grant browser:G [--act] (--holder did:key:… | --generate FILE) [--for D]
@@ -609,12 +610,14 @@ func agentCheckRun(root string, args []string) error {
 		"let a model choose the actions, instead of walking the manifest")
 	program := fs.Bool("program", false,
 		"run the agent's own program, in its box, deciding the actions")
+	var pages stringList
+	fs.Var(&pages, "page", "a page a pipeline is about, by name, read before its first step (repeatable)")
 	if err := parseOnce(fs, rest); err != nil {
 		return err
 	}
 	args = append(pos, fs.Args()...)
 	if len(args) == 0 {
-		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [\"what it should do\"]")}
+		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [--page NAME]... [\"what it should do\"]")}
 	}
 	if len(args) > 2 {
 		return fmt.Errorf("the goal is one argument, so quote it, and flags " +
@@ -626,8 +629,8 @@ func agentCheckRun(root string, args []string) error {
 		goal = args[1]
 	}
 
-	id, out, runErr := runAgentKeptBy(context.Background(), root, name, goal,
-		*withModel, *program, resolveCaller(root, ""))
+	id, out, runErr := runAgentKeptWith(context.Background(), root, name, goal,
+		*withModel, *program, resolveCaller(root, ""), "", pages)
 	if out.Manifest.Name == "" {
 		return runErr
 	}
@@ -676,6 +679,12 @@ func agentCheckRun(root string, args []string) error {
 	// none. Left saying "no model" while a model was deciding, which is a
 	// line somebody would quote in a report.
 	switch {
+	case m.Kind == agent.KindPipeline && *withModel:
+		fmt.Printf("  %sits pages were read, its steps answered with no tools, and then a model "+
+			"chose the writer's actions from the manifest's capabilities%s\n", dim, reset)
+	case m.Kind == agent.KindPipeline:
+		fmt.Printf("  %sits pages were read, and with no model its first step handed its work "+
+			"to a person%s\n", dim, reset)
 	case *program:
 		fmt.Printf("  %sits program chose each action, in its box; each one went "+
 			"through the manifest as a step%s\n", dim, reset)
@@ -705,6 +714,10 @@ func agentCheckRun(root string, args []string) error {
 			what := step.Action.Op
 			if what == "" {
 				what = step.Action.Tool
+			}
+			if step.Stage != "" {
+				// A pipeline's step that stopped the run, by its role.
+				what = string(step.Role) + " " + step.Stage
 			}
 			fmt.Printf("  %s%-22s%s %s\n", dim, what, reset, step.Err)
 		}
@@ -992,6 +1005,9 @@ type agentResume struct {
 	// Since is when this stretch of the run was asked for: a request to
 	// stop it made after that is for it (agentstop.go).
 	Since time.Time
+	// Pages are a pipeline's material, for a run starting now; one taken
+	// on reads its record's.
+	Pages []string
 }
 
 // startedBy is who started the run this stretch carries on, as its record
@@ -1325,6 +1341,10 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	plan = append(plan, agent.Action{Say: "checked"})
 
 	var delegateModel assist.Model
+	// The model a pipeline's steps ask, and the route a run is held to,
+	// when a model decides (see agentpipeline.go).
+	var stageModel assist.Model
+	var stageHeld string
 	// The run's browser, when it holds one; made below, and asked for
 	// pictures by the model's decisions.
 	var rb *runBrowser
@@ -1382,6 +1402,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 			held = ""
 		}
 		out.Model = model.Name()
+		stageModel, stageHeld = model, held
 		// Handed to delegates as well. A supervisor deciding with a model
 		// and children walking their manifests would be a pipeline where the
 		// stages that do the work cannot choose anything.
@@ -1400,7 +1421,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		out.Lessons = playbookIDs
 		decide, forgetBatch = agentmodel.Decider{
 			Playbook:     playbook,
-			Instructions: m.Instructions,
+			Instructions: writerInstructions(m),
 			Model:        model,
 			Session:      sess,
 			// The dialect the manifest names, when the model was taught to
@@ -1440,6 +1461,23 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		if decide, err = reviewedBy(root, name, sess, decide, agentmodel.Reviewed, payers...); err != nil {
 			return out, err
 		}
+	}
+
+	// A pipeline reads its material and runs its model steps before its
+	// writer decides anything, outside the reviewer: reading goes through
+	// the gate as any read does, and a model step performs nothing.
+	if m.Kind == agent.KindPipeline {
+		pages, done := from.Pages, 0
+		if p := from.Prior; p != nil {
+			pages, done = p.Pages, len(p.Trace.Steps)
+			if p.Trace.Waiting != nil {
+				done++
+			}
+		}
+		if len(pages) > agent.MaxPipelinePages {
+			return out, fmt.Errorf("a pipeline reads at most %d pages a run, and %d were named", agent.MaxPipelinePages, len(pages))
+		}
+		decide = agent.PipelineDecide(m, pipelineStages(root, name, sess, stageModel, stageHeld, pages, done, payers), decide)
 	}
 
 	runner := agent.Runner{
