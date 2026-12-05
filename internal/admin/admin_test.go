@@ -87,7 +87,7 @@ func setup(t *testing.T) (*Server, string) {
 	// the real set; a nil one is refused by handlePublish, because a build
 	// that cannot run the checks must not report that they passed.
 	srv.ContentGates = noGates
-	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(dir, "dual.json")}}
+	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(dir, "dual.json")}, Decide: decideSigned, Holds: heldSigned}
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
 	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }

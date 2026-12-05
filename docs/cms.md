@@ -3056,12 +3056,13 @@ quilzo agent decline RUN STEP                  # takes no hash
 - `quilzo approvals` gives each step's command with its hash, and `--json`
   gives the hash as `surface`.
 
-### A held call and an install are approved over their hash too
+### Held calls, installs and privileged changes are approved over their hash too
 
-A call through the MCP gateway that a person approves call by call, and an
-install waiting for a second person, are approved the same way: the
-approver's passkey signs the hash of what approving lets happen, or the hash
-is typed back at the console.
+A call through the MCP gateway that a person approves call by call, an
+install waiting for a second person, and a privileged change waiting for a
+second administrator are approved the same way: the approver's passkey signs
+the hash of what approving lets happen, or the hash is typed back at the
+console.
 
 ```
 quilzo integrations approve ID                 # shows the whole call and its hash
@@ -3070,6 +3071,9 @@ quilzo integrations decline ID                 # takes no hash
 quilzo feature approve ID                      # shows the install and its hash
 quilzo feature approve ID --surface HASH
 quilzo feature decline ID
+quilzo pending approve ID                      # shows the change and its hash
+quilzo pending approve ID --surface HASH
+quilzo pending decline ID
 ```
 
 - A held call's hash covers the integration, the tool, the person and the
@@ -3088,6 +3092,17 @@ quilzo feature decline ID
   record carries the hash.
 - A new webhook's secret from an install approved in the admin is shown
   once, on the page that approved it.
+- A privileged change's hash covers the change as it is made (the setting
+  and value `config --accept-risk` weakens, the grant, the token's
+  arguments, the directory the audit log moves to), the sentence the
+  approver reads, who asked, why, and whose approvals an approval policy
+  would count. People shows it beside "Approve with my passkey", and
+  Approvals and `quilzo approvals` list the request with the whole command.
+  The request keeps the hash and the evidence; a token, an enrolment link or
+  a provisioning token is given only while the approval still holds for the
+  request, so one edited after it was approved is not given. A store with
+  one administrator still makes their change as they make it, and the record
+  says alone.
 
 ---
 

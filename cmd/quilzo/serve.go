@@ -1576,7 +1576,19 @@ func dualHooks(root string) *admin.Dual {
 				return keysLeftBehind(oldKeys, auditDir(root)), nil
 			}
 			return "", nil
-		}}
+		},
+		// Recorded as every approval is, by the command line's approvals,
+		// and checked by them before a credential approved on People is
+		// given there.
+		Decide: func(d approval.Decision, person approval.Person, proof approval.Proof, by admin.Actor) (*approval.Decided, error) {
+			m, err := approvalsAt(root, sessionCaller(by))
+			if err != nil {
+				return nil, err
+			}
+			return m.Decide(person, d, proof)
+		},
+		Holds: func(r dual.Request) error { return dualHolds(root, r) },
+	}
 }
 
 // approvalsHooks gives the admin the approval policy and the proposals the

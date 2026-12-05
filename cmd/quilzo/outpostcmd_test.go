@@ -145,12 +145,12 @@ func TestPublishIsL4(t *testing.T) {
 	if _, body := getURL(t, srv.URL+"/"); strings.Contains(body, "Fernhollow") {
 		t.Fatal("the public page shows the attestations before a second administrator approved")
 	}
-	if err := cmdPending(root, []string{"approve", req.ID}); !errors.Is(err, dual.ErrRefused) {
+	if err := approvePending(root, req.ID); !errors.Is(err, dual.ErrRefused) {
 		t.Errorf("dana approved her own publication: %v", err)
 	}
 
 	flagToken = tokens["sam"]
-	if err := cmdPending(root, []string{"approve", req.ID}); err != nil {
+	if err := approvePending(root, req.ID); err != nil {
 		t.Fatal(err)
 	}
 	if posts.Load() != 1 {
@@ -182,7 +182,7 @@ func TestPublishIsL4(t *testing.T) {
 		t.Fatal(err)
 	}
 	flagToken = tokens["sam"]
-	if err := cmdPending(root, []string{"approve", req.ID}); err == nil {
+	if err := approvePending(root, req.ID); err == nil {
 		t.Error("an approval sent a draft that changed after it was proposed")
 	}
 	if posts.Load() != 1 {
@@ -206,7 +206,7 @@ func TestSendingAgainSendsOnlyWhatTwoPublished(t *testing.T) {
 	}
 	req := waitingRequest(t, root)
 	flagToken = tokens["sam"]
-	if err := cmdPending(root, []string{"approve", req.ID}); err != nil {
+	if err := approvePending(root, req.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -242,7 +242,7 @@ func TestSendingAgainSendsOnlyWhatTwoPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	flagToken = tokens["sam"]
-	if err := cmdPending(root, []string{"approve", req.ID}); err == nil {
+	if err := approvePending(root, req.ID); err == nil {
 		t.Error("an approval sent a publication after the public instance's address changed")
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) > 0 || posts.Load() != 2 {
@@ -643,7 +643,7 @@ func TestTheTargetAndSendingAgainAreOnTheAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	flagToken = tokens["sam"]
-	if err := cmdPending(root, []string{"approve", waitingRequest(t, root).ID}); err != nil {
+	if err := approvePending(root, waitingRequest(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := call(http.MethodPost, "/api/v1/public/send", kit, `{"reason": "mine"}`); rec.Code != http.StatusForbidden {

@@ -247,11 +247,11 @@ func TestUnattendedSendsAreGrantedByASecondAdministrator(t *testing.T) {
 	// Not by the one who proposed it.
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "dana", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err == nil {
+	if err := approvePending(root, pend[0].ID); err == nil {
 		t.Fatal("the administrator who proposed it approved it")
 	}
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ := audit.Read(auditPath(root))
@@ -472,7 +472,7 @@ func TestAHandIsGrantedUnattendedAsAToolIs(t *testing.T) {
 	}
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := startOnBlog(t, root, "scout"); len(*read) != 1 || rec.Trace.Waiting != nil || !rec.Trace.Complete {
@@ -683,7 +683,7 @@ func TestATriggeredRunsResearchDoesNotReachOutOnItsOwn(t *testing.T) {
 	}
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := startOnBlog(t, root, "librarian"); count() != 3 || rec.Trace.Waiting != nil {

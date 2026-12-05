@@ -568,7 +568,8 @@ compliance evidence
   quilzo policy show | params              the organisation's NIST parameters, declared and in effect
   quilzo policy propose ac-12_odp="8 hours" --reason "…"   a change, approved by a second administrator
   quilzo policy approve | decline | withdraw ID
-  quilzo pending [list] | show | approve | decline | withdraw | redeem ID   privileged changes, approved by a second administrator
+  quilzo pending [list] | show | decline | withdraw | redeem ID   privileged changes, approved by a second administrator
+  quilzo pending approve ID [--surface HASH]   shows the change and its hash; approves it typed back
   quilzo policy import ssp.json --reason "…" | export   OSCAL in (profile, SSP, component), OSCAL out
 
 agents and integrations

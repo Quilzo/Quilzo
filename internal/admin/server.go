@@ -1878,6 +1878,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/people/enrol", s.handlePeopleEnrol)
 	mux.HandleFunc("/people/enrol/revoke", s.handlePeopleEnrolRevoke)
 	mux.HandleFunc("/people/pending", s.handlePeoplePending)
+	mux.HandleFunc("/people/pending/", s.handlePeoplePendingCeremony)
 	mux.HandleFunc("/people/review/start", s.handleReviewStart)
 	mux.HandleFunc("/people/review/decide", s.handleReviewDecide)
 	mux.HandleFunc("/people/review/close", s.handleReviewClose)

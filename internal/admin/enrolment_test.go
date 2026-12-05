@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -204,7 +203,7 @@ func TestOneAdministratorCannotEnrolAPasskeyForAnother(t *testing.T) {
 			mine.count++
 			if as := cookieFrom(mine.signIn(t, srv)); as != "" {
 				for _, r := range srv.pendingRows(principal{Name: "dana"}, time.Now()) {
-					postFormAs(t, srv, "/people/pending", as, url.Values{"id": {r.ID}, "do": {"approve"}})
+					approveOnPeople(t, srv, as, r.ID)
 				}
 			}
 		}
@@ -233,7 +232,7 @@ func TestOneAdministratorCannotEnrolAPasskeyForAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	postForm(t, srv, "/people/pending", danaSession, "do=approve&id="+id)
+	approveOnPeople(t, srv, danaSession, id)
 	// Approved, it is the asker's to receive, once, and nobody else's.
 	if w := postForm(t, srv, "/people/pending", danaSession, "do=receive&id="+id); linkIn(w.Body.String()) != "" {
 		t.Fatal("the approver received the link somebody else asked for")

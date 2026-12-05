@@ -15,9 +15,31 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/out"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/scim"
 	"github.com/quilzo/quilzo/internal/shield"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
+
+// approvePending approves request id at the console as `quilzo pending
+// approve` asks it to be approved: with the hash `pending show` gives
+// typed back.
+func approvePending(root, id string) error {
+	args := []string{"approve", id}
+	if r, err := dualStore(root).Get(id); err == nil {
+		if d, err := waitlist.DualDecision(r); err == nil {
+			args = append(args, "--surface", string(d.Digest()))
+		}
+	}
+	return cmdPending(root, args)
+}
+
+// signedAny is an approval over whatever a request is, for a test that
+// approves on the store itself and is not about the hash.
+func signedAny() dual.Bound {
+	d := register.Digest("sha256:" + strings.Repeat("ab", 32))
+	return dual.Bound{Surface: d, Evidence: d, Shows: func(dual.Request) (register.Digest, error) { return d, nil }}
+}
 
 func waiting(t *testing.T, root string) dual.Request {
 	t.Helper()
@@ -46,11 +68,11 @@ func TestAPrivilegedChangeWaitsForASecondAdministrator(t *testing.T) {
 		t.Fatal("pat became an administrator on one administrator's word")
 	}
 	r := waiting(t, root)
-	if err := cmdPending(root, []string{"approve", r.ID}); err == nil {
+	if err := approvePending(root, r.ID); err == nil {
 		t.Fatal("dana approved her own request")
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil {
+	if err := approvePending(root, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if !isAdmin() {
@@ -65,7 +87,7 @@ func TestAPrivilegedChangeWaitsForASecondAdministrator(t *testing.T) {
 		t.Fatal("a weaker setting took effect on one administrator's word")
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
 	if mustConfig(root).Bool("publish.require_a11y") {
@@ -145,7 +167,7 @@ func TestALimitOrSwitchThatGivesSomethingUpWaitsForASecondAdministrator(t *testi
 			t.Fatalf("%s = %s took effect on one administrator's word", key, got)
 		}
 		t.Setenv("QUILZO_TOKEN", lee)
-		if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+		if err := approvePending(root, waiting(t, root).ID); err != nil {
 			t.Fatal(err)
 		}
 		if got := mustConfig(root).Raw(key); got != value {
@@ -177,7 +199,7 @@ func TestAnAdministratorsTokenWaitsAndGoesToWhoeverAsked(t *testing.T) {
 	}
 	r := waiting(t, root)
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil {
+	if err := approvePending(root, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmdPending(root, []string{"redeem", r.ID}); err == nil {
@@ -315,11 +337,11 @@ func TestMappingAGroupToAdministratorTakesTwo(t *testing.T) {
 	if pend[0].Kind != dual.Mapping || !strings.Contains(pend[0].What, `"Ops admin"`) {
 		t.Fatalf("the request: %+v", pend[0])
 	}
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err == nil {
+	if err := approvePending(root, pend[0].ID); err == nil {
 		t.Fatal("dana approved her own mapping")
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if m := mapped(); m["Ops admin"] != "admin" || len(m) != 2 {
@@ -351,7 +373,7 @@ func TestAProvisioningTokenThatMakesAdministratorsTakesTwo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
 	mallory := func(token string) bool {
@@ -392,7 +414,7 @@ func TestAProvisioningTokenThatMakesAdministratorsTakesTwo(t *testing.T) {
 		t.Fatal("the token was received before anybody approved it")
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil {
+	if err := approvePending(root, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmdPending(root, []string{"redeem", r.ID}); err == nil {
@@ -468,7 +490,7 @@ func TestRemovingTheOtherAdministratorDoesNotLetTheOneLeftApproveAlone(t *testin
 		t.Fatal(err)
 	}
 
-	err := cmdPending(root, []string{"approve", r.ID})
+	err := approvePending(root, r.ID)
 	if isAdmin("pat") {
 		t.Fatal("dana removed the other administrator and approved her own request alone")
 	}
@@ -489,11 +511,11 @@ func TestRemovingTheOtherAdministratorDoesNotLetTheOneLeftApproveAlone(t *testin
 	}
 
 	removalAt(t, root, 23*time.Hour)
-	if err := cmdPending(root, []string{"approve", r.ID}); err == nil || isAdmin("pat") {
+	if err := approvePending(root, r.ID); err == nil || isAdmin("pat") {
 		t.Fatalf("approved alone 23 hours after the removal: %v", err)
 	}
 	removalAt(t, root, 24*time.Hour+time.Minute)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil || !isAdmin("pat") {
+	if err := approvePending(root, r.ID); err != nil || !isAdmin("pat") {
 		t.Fatalf("still refused a day after the removal: %v", err)
 	}
 }

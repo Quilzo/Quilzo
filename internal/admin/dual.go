@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/scim"
+	"github.com/quilzo/quilzo/internal/seckit"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Privileged changes that wait for a second administrator (internal/dual):
@@ -31,6 +34,16 @@ type Dual struct {
 	// audit log says which public keys check what was signed before it, as
 	// `quilzo pending approve` does.
 	Apply func(r dual.Request, by string) (string, error)
+	// Decide records an approval of a request as person, with their
+	// passkey's assertion over its hash (waiting.DualDecision), as the
+	// command line's approvals record every approval
+	// (approval.Approvals.Decide): the surface and the evidence kept beside
+	// the store, and approval.decided in the audit log. Nil approves
+	// nothing here; the request is approved at the console.
+	Decide func(d approval.Decision, person approval.Person, proof approval.Proof, by Actor) (*approval.Decided, error)
+	// Holds checks that an approved request's approval holds for it as it
+	// is now (approval.Holds), before what it asked for is given.
+	Holds func(r dual.Request) error
 }
 
 // onlyAdministrator reports whether name is the only person who could
@@ -252,6 +265,10 @@ type pendingRow struct {
 	Mapping      bool
 	Tokens       []scim.LiveToken
 	TokensUnread string
+	// Hash and Short are what approving it signs, and Challenge and
+	// Approve the ceremony over it; Problem says why it cannot be approved
+	// here instead.
+	Hash, Short, Challenge, Approve, Problem string
 }
 
 // pendingRows are the requests waiting, for the People screen, with what p
@@ -278,6 +295,18 @@ func (s *Server) pendingRows(p principal, now time.Time) []pendingRow {
 			CanDecide: r.Open(now) && (!auth.SamePerson(r.By, p.Name) || alone), CanTakeBack: mine,
 			CanReceive: mine && r.Redeemable(now) && receivedHere(r),
 			Gives:      map[bool]string{true: "the link", false: "the token"}[r.Kind == dual.Enrol]}
+		if row.CanDecide {
+			if d, err := waiting.DualDecision(r); err != nil {
+				row.Problem = err.Error()
+			} else if s.Dual.Decide == nil {
+				row.Problem = "This server approves nothing here: quilzo pending approve " + r.ID + " --surface " + string(d.Digest())
+			} else {
+				row.Hash = string(d.Digest())
+				row.Short = seckit.Short(row.Hash)
+				q := "?id=" + url.QueryEscape(r.ID)
+				row.Challenge, row.Approve = "/people/pending/challenge"+q, "/people/pending/approve"+q
+			}
+		}
 		if r.Kind == dual.Mapping {
 			if !read {
 				tokens, unread = s.liveTokens()
@@ -338,24 +367,20 @@ func (s *Server) handlePeoplePending(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	var req dual.Request
 	var err error
-	said := ""
 	switch do {
-	case "approve", "decline":
-		// Their own request, approved alone: not for a day after another
-		// administrator stopped being one.
-		if mine, gerr := s.Dual.Store.Get(id); do == "approve" && gerr == nil && auth.SamePerson(mine.By, p.Name) {
-			if rm := s.aloneRefusal(p.Name, now); rm != nil {
-				s.peopleProblem(w, r, s.refuseAlone(p, rm, map[string]string{"request": mine.ID, "kind": mine.Kind}))
-				return
+	case "approve":
+		// Posted by the form with the page's script off, which a passkey
+		// cannot sign: the console's way is given, with the hash.
+		line := "quilzo pending approve " + id
+		if mine, err := s.Dual.Store.Get(id); err == nil {
+			if d, err := waiting.DualDecision(mine); err == nil {
+				line += " --surface " + string(d.Digest())
 			}
 		}
-		req, err = s.Dual.Store.Decide(id, p.Name, do == "approve", s.onlyAdministrator(p.Name), now)
-		if err == nil && do == "approve" {
-			var aerr error
-			if said, aerr = s.applyDual(req, p.Name); aerr != nil {
-				err = fmt.Errorf("approved, and making the change failed: %w", aerr)
-			}
-		}
+		s.withoutScript(w, r, p, line)
+		return
+	case "decline":
+		req, err = s.Dual.Store.Decline(id, p.Name, now)
 	case "withdraw":
 		req, err = s.Dual.Store.Withdraw(id, p.Name, now)
 	case "receive":
@@ -368,27 +393,158 @@ func (s *Server) handlePeoplePending(w http.ResponseWriter, r *http.Request) {
 		s.peopleProblem(w, r, err.Error())
 		return
 	}
-	detail := map[string]string{"by": p.Name, "request": req.ID, "kind": req.Kind, "what": req.What, "proposed_by": req.By}
+	s.audit(map[string]string{"decline": "dual.declined", "withdraw": "dual.withdrawn"}[do], "/", decidedDetail(req, p.Name))
+	s.peopleBack(w, r, req.What+": "+dual.StateWords(req, now)+".")
+}
+
+// decidedDetail is what the audit log records of a request decided by by.
+func decidedDetail(req dual.Request, by string) map[string]string {
+	detail := map[string]string{"by": by, "request": req.ID, "kind": req.Kind, "what": req.What, "proposed_by": req.By}
 	maps.Copy(detail, req.About())
 	if req.Alone {
 		detail["alone"] = "true"
 	}
-	s.audit(map[string]string{"approve": "dual.approved", "decline": "dual.declined", "withdraw": "dual.withdrawn"}[do], "/", detail)
-	msg := req.What + ": " + dual.StateWords(req, now) + "."
+	if req.Surface != "" {
+		detail["surface"] = string(req.Surface)
+	}
+	return detail
+}
+
+// handlePeoplePendingCeremony is the passkey ceremony over a request that
+// waits for a second administrator: /people/pending/challenge asks for a
+// challenge over the hash of the request as it is now
+// (waiting.DualDecision), and /people/pending/approve takes the passkey's
+// assertion over it, approves the request bound to that hash (dual.Bound)
+// and makes the change.
+//
+// Approving was a button naming the request's ID, and the change made was
+// whatever the request held when the click arrived.
+func (s *Server) handlePeoplePendingCeremony(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireAuth(w, r)
+	if !ok || !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	what := strings.TrimPrefix(r.URL.Path, "/people/pending/")
+	if what != "challenge" && what != "approve" || s.Dual == nil || s.Dual.Store == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "this is a ceremony endpoint and takes a POST", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.Dual.Decide == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, errors.New("this server approves no request here: use quilzo pending approve"))
+		return
+	}
+	now := time.Now()
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	req, err := s.Dual.Store.Get(id)
+	// Their own request, approved alone: not for a day after another
+	// administrator stopped being one.
+	if err == nil && auth.SamePerson(req.By, p.Name) {
+		if rm := s.aloneRefusal(p.Name, now); rm != nil {
+			err = refusedHere{s.refuseAlone(p, rm, map[string]string{"request": req.ID, "kind": req.Kind})}
+		}
+	}
+	alone := s.onlyAdministrator(p.Name)
+	if err == nil {
+		err = dual.MayApprove(req, p.Name, alone, now)
+	}
+	var d approval.Decision
+	if err == nil {
+		d, err = waiting.DualDecision(req)
+	}
+	if what == "challenge" {
+		if err != nil {
+			dualError(w, err)
+			return
+		}
+		s.startCeremony(w, r, p, approval.ForDecision, d.Digest())
+		return
+	}
+	if !fromScript(r) {
+		line := "quilzo pending approve " + id
+		if err == nil {
+			line += " --surface " + string(d.Digest())
+		}
+		s.withoutScript(w, r, p, line)
+		return
+	}
+	if err != nil {
+		dualError(w, err)
+		return
+	}
+	var body ceremonyBody
+	if err := readJSON(r, &body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err)
+		return
+	}
+	proof, code, err := s.passkeyProof(r, p, approval.ForDecision, body)
+	if err != nil {
+		writeJSONError(w, code, err)
+		return
+	}
+	decided, err := s.Dual.Decide(d, s.approver(p), approval.Proof{Passkey: proof}, p.actor())
+	if err != nil {
+		approvalError(w, err)
+		return
+	}
+	// Held, as it stands when the approval is written, to the hash the
+	// passkey signed: a request changed since the challenge is refused.
+	req, err = s.Dual.Store.Approve(id, p.Name, alone, dual.Bound{Surface: decided.Surface, Evidence: decided.Evidence,
+		Shows: waiting.DualShows}, now)
+	if err != nil {
+		dualError(w, err)
+		return
+	}
+	said, aerr := s.applyDual(req, p.Name)
+	s.audit("dual.approved", "/", decidedDetail(req, p.Name))
+	msg := req.What + ": " + dual.StateWords(req, now) + ". Your passkey signed " + string(decided.Surface) + "."
+	if aerr != nil {
+		msg += " Making the change failed: " + aerr.Error()
+	}
 	if said != "" {
 		msg += " " + said
 	}
-	if do == "approve" && req.Kind == dual.Token {
-		msg += " " + req.By + " receives it with quilzo pending redeem " + req.ID + ", within a day."
-	}
-	if do == "approve" && dual.Received(req.Kind) && req.Kind != dual.Token {
+	if dual.Received(req.Kind) {
 		if receivedHere(req) {
 			msg += " " + req.By + " receives it here, within a day."
 		} else {
 			msg += " " + req.By + " receives it with quilzo pending redeem " + req.ID + ", within a day."
 		}
 	}
-	s.peopleBack(w, r, msg)
+	key := "m"
+	if aerr != nil {
+		key = "e"
+	}
+	writeJSON(w, map[string]any{"surface": decided.Surface, "said": msg,
+		"next": signFlash(s.flashKey, "/people?"+key+"="+url.QueryEscape(msg))})
+}
+
+// refusedHere is a refusal the screen has already put in words and
+// recorded, as refuseAlone does.
+type refusedHere struct{ msg string }
+
+func (e refusedHere) Error() string { return e.msg }
+
+// dualError answers a ceremony over a request that cannot be approved:
+// one that is not there, not waiting, the caller's own, or changed since
+// it was shown.
+func dualError(w http.ResponseWriter, err error) {
+	var here refusedHere
+	switch {
+	case errors.Is(err, dual.ErrNoRequest):
+		writeJSONError(w, http.StatusNotFound, err)
+	case errors.Is(err, dual.ErrChanged):
+		writeJSONError(w, http.StatusConflict, err)
+	case errors.Is(err, dual.ErrRefused), errors.As(err, &here):
+		writeJSONError(w, http.StatusForbidden, err)
+	default:
+		writeJSONError(w, http.StatusUnprocessableEntity, err)
+	}
 }
 
 // receivedHere reports whether an approved request is received on People:
@@ -427,6 +583,13 @@ func (s *Server) receiveCredential(w http.ResponseWriter, r *http.Request, p pri
 		}
 	case s.SCIM == nil || s.SCIM.NewToken == nil:
 		err = errors.New("this build has no provisioning")
+	}
+	// What is given is what was approved: the request as its approver
+	// signed it, by that approver.
+	if err == nil && s.Dual.Holds == nil {
+		err = errors.New("this server cannot check the approval, so nothing is given here: quilzo pending redeem " + req.ID)
+	} else if err == nil {
+		err = s.Dual.Holds(req)
 	}
 	if err == nil {
 		req, err = s.Dual.Store.Redeem(id, p.Name, now)

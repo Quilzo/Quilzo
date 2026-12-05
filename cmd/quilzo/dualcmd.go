@@ -19,7 +19,9 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/scim"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Privileged changes that wait for a second administrator (internal/dual):
@@ -319,56 +321,38 @@ func cmdPending(root string, args []string) error {
 		sayInstallsWaiting(root)
 		return nil
 	}
-	if len(args) != 2 {
-		return errMisused{errors.New("usage: quilzo pending [list] | show ID | approve ID | decline ID | withdraw ID | redeem ID")}
+	// `approve` alone takes more than the request: --surface HASH.
+	if len(args) < 2 || (len(args) != 2 && args[0] != "approve") {
+		return errMisused{errors.New("usage: quilzo pending [list] | show ID | approve ID --surface HASH | decline ID | withdraw ID | redeem ID")}
 	}
 	id := args[1]
 	switch args[0] {
 	case "show":
 		return showPending(root, id, now)
-	case "approve", "decline":
-		approve := args[0] == "approve"
-		if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
-			return err
-		}
-		// Their own request, approved alone: not for a day after another
-		// administrator stopped being one.
-		if mine, gerr := store.Get(id); approve && gerr == nil && auth.SamePerson(mine.By, c.Name) {
-			if rm := aloneRefusal(root, c.Name, now); rm != nil {
-				return refuseAlone(root, c, rm, map[string]string{"request": mine.ID, "kind": mine.Kind})
-			}
-		}
-		r, err := store.Decide(id, c.Name, approve, onlyAdministrator(root, c.Name), now)
+	case "approve":
+		surface, rest, err := surfaceFlag(args[1:])
 		if err != nil {
 			return err
 		}
-		// Where the head keys were, for a move of the audit log, which the
-		// approver is told of as its proposer would be (sayKeysLeftBehind).
-		oldKeys := headKeysPath(root)
-		if approve {
-			if err := applyDual(root, r, c.Name); err != nil {
-				return fmt.Errorf("approved, and applying it failed: %w", err)
-			}
+		if len(rest) != 1 {
+			return errMisused{errors.New("usage: quilzo pending approve ID --surface HASH")}
 		}
-		detail := map[string]string{"request": r.ID, "kind": r.Kind, "what": r.What, "proposed_by": r.By}
-		maps.Copy(detail, r.About())
-		if r.Alone {
-			detail["alone"] = "true"
+		return pendingApprove(root, rest[0], surface, c, now)
+	case "decline":
+		if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
+			return err
 		}
-		if err := recordE(root, c.auditRecord(map[bool]string{true: "dual.approved", false: "dual.declined"}[approve],
-			"/", audit.Success, detail)); err != nil {
+		r, err := store.Decline(id, c.Name, now)
+		if err != nil {
+			return err
+		}
+		if err := recordE(root, c.auditRecord("dual.declined", "/", audit.Success, dualDetail(r))); err != nil {
 			return err
 		}
 		if w.JSON(r) {
 			return nil
 		}
 		w.Human("%s: %s\n", dual.StateWords(r, now), r.What)
-		if approve && r.Kind == dual.AuditLog {
-			sayKeysLeftBehind(oldKeys, auditDir(root))
-		}
-		if approve && dual.Received(r.Kind) {
-			w.Human("  %s%s receives it with quilzo pending redeem %s, within a day%s\n", dim, r.By, r.ID, reset)
-		}
 		return nil
 	case "withdraw":
 		r, err := store.Withdraw(id, c.Name, now)
@@ -382,6 +366,13 @@ func cmdPending(root string, args []string) error {
 		r, err := store.Get(id)
 		if err != nil {
 			return err
+		}
+		// What is given is what was approved: the request as its approver
+		// signed it, by that approver.
+		if dual.Received(r.Kind) {
+			if err := dualHolds(root, r); err != nil {
+				return errBlocked{err}
+			}
 		}
 		if r.Kind == dual.Enrol {
 			return redeemEnrolment(root, r, c, now)
@@ -420,7 +411,130 @@ func cmdPending(root string, args []string) error {
 		}
 		return tokenIssueAs(root, ch.Args, true)
 	}
-	return errMisused{errors.New("usage: quilzo pending [list] | show ID | approve ID | decline ID | withdraw ID | redeem ID")}
+	return errMisused{errors.New("usage: quilzo pending [list] | show ID | approve ID --surface HASH | decline ID | withdraw ID | redeem ID")}
+}
+
+// pendingApprove is `quilzo pending approve ID --surface HASH`. Without
+// the hash it shows the request and its hash and approves nothing: at the
+// console an approval types back the hash of what it approves, so that it
+// is that change, and an approval was the request's ID alone.
+func pendingApprove(root, id, surface string, c *Caller, now time.Time) error {
+	if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
+		return err
+	}
+	if surface == "" {
+		r, err := dualStore(root).Get(id)
+		if err != nil {
+			return err
+		}
+		if err := dual.MayApprove(r, c.Name, onlyAdministrator(root, c.Name), now); err != nil {
+			return err
+		}
+		if err := showPending(root, id, now); err != nil {
+			return err
+		}
+		return errBlocked{errors.New("nothing was approved: at the console an approval types back the hash " +
+			"of what it approves, so that it is that change and nothing else")}
+	}
+	person, err := consolePerson(root, c)
+	if err != nil {
+		return err
+	}
+	// Where the head keys were, for a move of the audit log, which the
+	// approver is told of as its proposer would be (sayKeysLeftBehind).
+	oldKeys := headKeysPath(root)
+	r, err := approveDual(root, id, c, person,
+		approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface), Verified: c.Verified}}, now)
+	if err != nil {
+		return err
+	}
+	if w.JSON(r) {
+		return nil
+	}
+	w.Human("%s: %s\n", dual.StateWords(r, now), r.What)
+	if r.Kind == dual.AuditLog {
+		sayKeysLeftBehind(oldKeys, auditDir(root))
+	}
+	if dual.Received(r.Kind) {
+		w.Human("  %s%s receives it with quilzo pending redeem %s, within a day%s\n", dim, r.By, r.ID, reset)
+	}
+	return nil
+}
+
+// approveDual approves request id as person, with their proof over what it
+// is (waiting.DualDecision), makes the change and records it: the one way a
+// request is approved at the console. The store holds the request, as it
+// stands when the approval is written, to the hash that was signed
+// (dual.Bound), so a request changed after it was shown is refused.
+func approveDual(root, id string, c *Caller, person approval.Person, proof approval.Proof, now time.Time) (dual.Request, error) {
+	store := dualStore(root)
+	r, err := store.Get(id)
+	if err != nil {
+		return dual.Request{}, err
+	}
+	// Their own request, approved alone: not for a day after another
+	// administrator stopped being one.
+	if auth.SamePerson(r.By, c.Name) {
+		if rm := aloneRefusal(root, c.Name, now); rm != nil {
+			return dual.Request{}, refuseAlone(root, c, rm, map[string]string{"request": r.ID, "kind": r.Kind})
+		}
+	}
+	alone := onlyAdministrator(root, c.Name)
+	if err := dual.MayApprove(r, c.Name, alone, now); err != nil {
+		return dual.Request{}, err
+	}
+	d, err := waitlist.DualDecision(r)
+	if err != nil {
+		return dual.Request{}, err
+	}
+	m, err := approvalsAt(root, c)
+	if err != nil {
+		return dual.Request{}, err
+	}
+	decided, err := m.Decide(person, d, proof)
+	if err != nil {
+		return dual.Request{}, approvalErr(err)
+	}
+	if r, err = store.Approve(id, c.Name, alone, dual.Bound{Surface: decided.Surface, Evidence: decided.Evidence,
+		Shows: waitlist.DualShows}, now); err != nil {
+		return dual.Request{}, err
+	}
+	if err := applyDual(root, r, c.Name); err != nil {
+		return r, fmt.Errorf("approved, and applying it failed: %w", err)
+	}
+	return r, recordE(root, c.auditRecord("dual.approved", "/", audit.Success, dualDetail(r)))
+}
+
+// dualDetail is what the audit log records of a request decided.
+func dualDetail(r dual.Request) map[string]string {
+	detail := map[string]string{"request": r.ID, "kind": r.Kind, "what": r.What, "proposed_by": r.By}
+	maps.Copy(detail, r.About())
+	if r.Alone {
+		detail["alone"] = "true"
+	}
+	if r.Surface != "" {
+		detail["surface"] = string(r.Surface)
+	}
+	return detail
+}
+
+// dualHolds checks that an approved request's approval holds for it as it
+// is now (approval.Holds): its surface covers the request, the evidence is
+// a signature over that surface, and it was given by whoever the request
+// says decided it. A token, a link or a provisioning token is given only
+// then: the request is kept in a file, and a token approved for one
+// person's narrow role and edited afterwards was otherwise issued as
+// edited.
+func dualHolds(root string, r dual.Request) error {
+	d, err := waitlist.DualDecision(r)
+	if err != nil {
+		return err
+	}
+	s, err := open(root)
+	if err != nil {
+		return err
+	}
+	return approval.Holds(root, approval.SubjectMap{Register: register.Open(s)}, d, r.Surface, r.Evidence, r.DecidedBy)
 }
 
 // sayInstallsWaiting says, below the requests `pending list` lists, how
@@ -473,9 +587,27 @@ func showPending(root, id string, now time.Time) error {
 			return fmt.Errorf("the provisioning token could not be read, and approving this lets it make administrators: %w", err)
 		}
 	}
-	if w.JSON(map[string]any{"request": r, "state": dual.StateWords(r, now), "provisioning_tokens": live}) {
+	// The hash of what approving it lets happen, while it waits: what
+	// `pending approve` types back.
+	var hash register.Digest
+	if r.Open(now) {
+		d, err := waitlist.DualDecision(r)
+		if err != nil {
+			return err
+		}
+		hash = d.Digest()
+	}
+	if w.JSON(map[string]any{"request": r, "state": dual.StateWords(r, now), "provisioning_tokens": live,
+		"surface": hash}) {
 		return nil
 	}
+	defer func() {
+		if hash != "" {
+			w.Human("  hash          %s\n", hash)
+			w.Human("  %sto approve exactly this, type its hash back: quilzo pending approve %s --surface %s%s\n",
+				dim, r.ID, hash, reset)
+		}
+	}()
 	w.Human("%s%s%s  %s\n  %sasked by %s at %s; %s%s\n", bold, r.ID, reset, r.What, dim, r.By,
 		r.At.UTC().Format("15:04 2 Jan 2006 UTC"), dual.StateWords(r, now), reset)
 	if r.Why != "" {

@@ -39,6 +39,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/scim"
 )
 
@@ -265,6 +266,13 @@ type Request struct {
 	DecidedBy string    `json:"decided_by,omitempty"`
 	DecidedAt time.Time `json:"decided_at,omitzero"`
 	Alone     bool      `json:"alone,omitempty"`
+	// Surface and Evidence are what its approver approved (Bound): the
+	// hash of the request as they were shown it, and their signature over
+	// that hash, which whoever applies or receives it holds it to. A
+	// request approved alone as it was made has neither: nobody else was
+	// asked.
+	Surface  register.Digest `json:"surface,omitempty"`
+	Evidence register.Digest `json:"evidence,omitempty"`
 }
 
 // About is who a request is about, under the identity keys an audit
@@ -743,6 +751,9 @@ type refused struct{ error }
 
 func (refused) Is(target error) bool { return target == ErrRefused }
 
+// Unwrap is the refusal in its own words, which may say more (ErrChanged).
+func (r refused) Unwrap() error { return r.error }
+
 // Propose records a request. alone says the proposer is the only
 // administrator, so it is decided as it is made, done, for them to apply.
 func (s Store) Propose(kind, what string, payload any, why, by string, alone bool, now time.Time) (Request, error) {
@@ -769,35 +780,90 @@ func (s Store) Propose(kind, what string, payload any, why, by string, alone boo
 	return r, err
 }
 
-// Decide approves or declines a waiting request. Nobody decides their own,
-// unless alone says they are the only administrator. An approved token or
-// enrolment link waits for whoever asked to redeem it; anything else
-// approved is done, for the approver to apply.
-func (s Store) Decide(id, by string, approve, alone bool, now time.Time) (Request, error) {
+// Bound is an approval of a request over the hash of what it is: the
+// surface its approver was shown and the evidence they gave over it
+// (internal/approval), and how a request is shown, so that the store holds
+// the request, as it stands when the approval is written, to what was
+// approved. An approval was a name and a click, and nothing tied it to the
+// change then made.
+type Bound struct {
+	Surface, Evidence register.Digest
+	// Shows is the hash of a request as its approver is shown it
+	// (waiting.DualDecision).
+	Shows func(Request) (register.Digest, error)
+}
+
+// ErrChanged is a request that is no longer what its approver was shown.
+var ErrChanged = errors.New("the request changed after it was shown")
+
+// MayApprove reports why by may not approve r at now, or nil: it waits,
+// and it is somebody else's, unless alone says by is the only
+// administrator. Asked before an approval is signed, so that nothing is
+// recorded as approved that the store then refuses; Approve asks it again.
+func MayApprove(r Request, by string, alone bool, now time.Time) error {
+	if !r.Open(now) {
+		return fmt.Errorf("request %s is %s, not waiting", r.ID, stateWords(r, now))
+	}
+	// One rule for who is the same person, everywhere a second one is
+	// asked for (auth.SamePerson).
+	if auth.SamePerson(r.By, by) && !alone {
+		return refused{fmt.Errorf("request %s is yours: another administrator approves it", r.ID)}
+	}
+	return nil
+}
+
+// Approve approves a waiting request, bound to what its approver was shown
+// (Bound). Nobody approves their own, unless alone says they are the only
+// administrator. An approved token or enrolment link waits for whoever
+// asked to redeem it; anything else approved is done, for the approver to
+// apply.
+func (s Store) Approve(id, by string, alone bool, b Bound, now time.Time) (Request, error) {
+	if b.Surface == "" || b.Evidence == "" || b.Shows == nil {
+		return Request{}, refused{errors.New("a request is approved over the hash of what it is, with a passkey or at the console")}
+	}
+	return s.decide(id, by, now, func(r *Request) error {
+		if err := MayApprove(*r, by, alone, now); err != nil {
+			return err
+		}
+		if shown, err := b.Shows(*r); err != nil {
+			return err
+		} else if shown != b.Surface {
+			return refused{fmt.Errorf("%w: what was approved (%s) is not request %s as it is now (%s). "+
+				"Nothing was approved; show it again and approve what it shows", ErrChanged, b.Surface, r.ID, shown)}
+		}
+		r.Alone = alone && auth.SamePerson(r.By, by)
+		r.Surface, r.Evidence = b.Surface, b.Evidence
+		r.State = Done
+		if Received(r.Kind) {
+			r.State = Approved
+		}
+		return nil
+	})
+}
+
+// Decline declines a waiting request: what it asks for does not happen.
+func (s Store) Decline(id, by string, now time.Time) (Request, error) {
+	return s.decide(id, by, now, func(r *Request) error {
+		if !r.Open(now) {
+			return fmt.Errorf("request %s is %s, not waiting", r.ID, stateWords(*r, now))
+		}
+		r.State = Declined
+		return nil
+	})
+}
+
+// decide records by's decision of request id at now, as set makes it.
+func (s Store) decide(id, by string, now time.Time, set func(*Request) error) (Request, error) {
 	var out Request
 	err := atomicfile.Update(s.Path, func(f *file) error {
 		r := find(f.Requests, id)
 		if r == nil {
 			return ErrNoRequest
 		}
-		if !r.Open(now) {
-			return fmt.Errorf("request %s is %s, not waiting", r.ID, stateWords(*r, now))
-		}
-		// One rule for who is the same person, everywhere a second one is
-		// asked for (auth.SamePerson).
-		if approve && auth.SamePerson(r.By, by) && !alone {
-			return refused{fmt.Errorf("request %s is yours: another administrator approves it", r.ID)}
+		if err := set(r); err != nil {
+			return err
 		}
 		r.DecidedBy, r.DecidedAt = by, now.UTC()
-		r.Alone = alone && auth.SamePerson(r.By, by)
-		switch {
-		case !approve:
-			r.State = Declined
-		case Received(r.Kind):
-			r.State = Approved
-		default:
-			r.State = Done
-		}
 		out = *r
 		return nil
 	})

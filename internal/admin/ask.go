@@ -222,7 +222,7 @@ func readAsk(answer string, src askSources) (string, []AskCard, []string) {
 }
 
 var askCommits = map[string]bool{"answers": true, "installs": true, "pays": true, "deletes": true,
-	"publishes": true, "sends": true, "writes": true, "acts": true, "reads": true}
+	"publishes": true, "sends": true, "writes": true, "acts": true, "reads": true, "grants": true}
 
 var askOutcomes = map[string]bool{"complete": true, "failed": true, "waiting": true, "running": true}
 
