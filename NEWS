@@ -44,6 +44,14 @@ Unreleased
 *** A form says its own thanks in the site's language, or sends the
     person to a page of the site ("thanks", "next"; on the Forms screen).
 
+** A timestamp on a proof bundle, by whoever holds it
+
+*** quilzo proof stamp FILE [--tsa URL] adds an RFC 3161 timestamp over
+    a bundle's head to the file; it needs no store, and stamps only a
+    bundle that verifies.  scripts/verify/verify.py --tsa-ca CHAIN.pem
+    checks the timestamps against the authorities relied on and prints
+    the time each gives; quilzo proof verify counts them.
+
 ** Witnesses: a head somebody else holds the log to
 
 *** quilzo auditlog witness add NAME URL VKEY asks a witness to cosign the

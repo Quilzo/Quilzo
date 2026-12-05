@@ -44,6 +44,16 @@
 // head, and cosigns no other history of the log, by the time it gives. They
 // are checked against the witnesses' keys the person checking relies on,
 // never the file's, and only when that person names them (Witnesses).
+//
+// # Timestamps
+//
+// Anybody holding a bundle can have an RFC 3161 authority stamp its head
+// (`quilzo proof stamp`): a token over the head's checkpoint text, which
+// says the head existed by the authority's time, and which a qualified
+// authority gives legal weight. A token is CMS, which Go's standard library
+// cannot read, so this package checks only that each is there to check;
+// scripts/verify/verify.py verifies them with openssl against the
+// authorities' certificates the person checking gives it.
 package proof
 
 import (
@@ -149,6 +159,9 @@ type Bundle struct {
 	// checkpoint, as they gave them: none when no witness has cosigned a
 	// head holding these records.
 	Cosignatures []string `json:"cosignatures,omitempty"`
+	// Timestamps are RFC 3161 tokens over the head's checkpoint text
+	// (StampedText), added by whoever stamped the bundle.
+	Timestamps []Timestamp `json:"timestamps,omitempty"`
 	// Keys are the signing keys' public halves, as the store publishes
 	// them. Checking against these proves only that the file agrees with
 	// itself; checking against keys from somewhere else proves more.
@@ -322,6 +335,9 @@ type Report struct {
 	// witnesses asked about whose cosignature over the head verified.
 	Cosignatures int        `json:"cosignatures,omitempty"`
 	Cosigned     []Cosigned `json:"cosigned,omitempty"`
+	// Timestamps is how many RFC 3161 tokens the bundle carries, which
+	// this package does not verify (see the package's doc).
+	Timestamps int `json:"timestamps,omitempty"`
 	// OwnKeys says the head was checked against the keys the file brought,
 	// which proves the file agrees with itself and nothing about who
 	// signed it.
@@ -342,6 +358,28 @@ var ErrNoKeys = errors.New("the key file holds no keys")
 type Witnesses struct {
 	Keys   []checkpoint.Verifier
 	Quorum int
+}
+
+// Timestamp is one RFC 3161 token over the head's checkpoint text.
+type Timestamp struct {
+	// Authority is the host of the authority that issued it, as it was
+	// asked: said, never checked. Who signed it is in the token.
+	Authority string `json:"authority"`
+	// Token is the TimeStampToken, DER, in base64.
+	Token string `json:"token"`
+}
+
+// MaxTimestamps is the most timestamps a bundle is read with.
+const MaxTimestamps = 16
+
+// StampedText is what a bundle's timestamps are over: its head as a
+// checkpoint (c2sp.org/tlog-checkpoint), the text witnesses cosign.
+func StampedText(b Bundle) (string, error) {
+	c, err := audit.CheckpointOf(b.Head)
+	if err != nil {
+		return "", err
+	}
+	return c.Text(), nil
 }
 
 // Cosigned is a witness whose cosignature over the head verified, and the
@@ -403,6 +441,7 @@ func Check(b Bundle, keys *Keys, wit Witnesses) Report {
 		r.Problems = append(r.Problems, "the head's signature does not verify: "+err.Error())
 	}
 	witnessed(&r, b, v, wit)
+	stamped(&r, b)
 	// A step counts only from a record that belongs and is proved: a step
 	// number is what the file says until then, and a forged one far beyond
 	// the rest is not a reason to count to it.
@@ -502,6 +541,22 @@ func witnessed(r *Report, b Bundle, v *audit.HeadVerifier, wit Witnesses) {
 	if len(at) < want {
 		r.Problems = append(r.Problems, fmt.Sprintf("%d of the %d witnesses asked about cosigned this head, and %d must",
 			len(at), len(asked), want))
+	}
+}
+
+// stamped counts the bundle's timestamps, and refuses one that is not there
+// to check: a token that is not base64, or is empty.
+func stamped(r *Report, b Bundle) {
+	r.Timestamps = len(b.Timestamps)
+	if len(b.Timestamps) > MaxTimestamps {
+		r.Problems = append(r.Problems, fmt.Sprintf("the bundle carries %d timestamps, and at most %d are read",
+			len(b.Timestamps), MaxTimestamps))
+		return
+	}
+	for i, t := range b.Timestamps {
+		if tok, err := base64.StdEncoding.DecodeString(t.Token); err != nil || len(tok) == 0 {
+			r.Problems = append(r.Problems, fmt.Sprintf("timestamp %d is not a token in base64", i+1))
+		}
 	}
 }
 

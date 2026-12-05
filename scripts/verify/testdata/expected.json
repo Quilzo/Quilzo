@@ -322,5 +322,45 @@
   "keys": "keys.json",
   "ok": false,
   "why": "a step number forged into a record, which is then not proved and not counted"
+ },
+ {
+  "file": "stamped.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a timestamp, and no authority given: it is not checked"
+ },
+ {
+  "file": "stamped.json",
+  "keys": "keys.json",
+  "ok": true,
+  "tsa_ca": "tsa-ca.pem",
+  "why": "a timestamp by the authority relied on"
+ },
+ {
+  "file": "stamped.json",
+  "keys": "keys.json",
+  "ok": false,
+  "tsa_ca": "tsa-other-ca.pem",
+  "why": "a timestamp by an authority not relied on"
+ },
+ {
+  "file": "stamped-other-head.json",
+  "keys": "keys.json",
+  "ok": false,
+  "tsa_ca": "tsa-ca.pem",
+  "why": "a timestamp over another head, by the authority relied on"
+ },
+ {
+  "file": "stamp-garbage.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a timestamp that is not a token"
+ },
+ {
+  "file": "run.json",
+  "keys": "keys.json",
+  "ok": false,
+  "tsa_ca": "tsa-ca.pem",
+  "why": "an authority relied on, and no timestamp"
  }
 ]

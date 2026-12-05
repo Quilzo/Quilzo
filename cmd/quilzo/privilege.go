@@ -270,6 +270,7 @@ var commandNeeds = map[string]need{
 	"proof approval": {action: auth.ActView},
 	"proof decision": {action: auth.ActView},
 	"proof verify":   {why: "checks a file against public keys; it reads nothing in the store"},
+	"proof stamp":    {why: "adds a timestamp to a bundle file it is given; it reads nothing in the store"},
 	// Writing the signing key and reading the follower list are both
 	// administrative: the key is the credential that speaks for the whole site
 	// to everybody following it, and the follower list names people who read

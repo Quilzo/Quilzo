@@ -729,6 +729,8 @@ log transparency
   quilzo proof verify FILE [--keys head.pub.json]   check any bundle or receipt, against keys you were
                                             given; scripts/verify/verify.py checks one without Quilzo
       --witness VKEY [--quorum N]           and the cosignatures of the witnesses you rely on
+  quilzo proof stamp FILE [--tsa URL]      an RFC 3161 timestamp on a bundle's head, by anybody
+                                            holding it; verify.py --tsa-ca checks it
   quilzo auditlog consistency              nothing before a published head moved
       --head FILE                           against a head kept off this machine
                                             (auditlog head --json), checked by --keys FILE
@@ -1476,7 +1478,7 @@ var storeless = map[string]bool{
 	// A witness is a server of its own, with a key file and a state file
 	// it is given, and no store.
 	"witness": true, "witness keygen": true, "witness vkey": true, "witness serve": true, "witness show": true,
-	"agent verify-receipt": true, "proof verify": true, "transfer verify": true,
+	"agent verify-receipt": true, "proof verify": true, "proof stamp": true, "transfer verify": true,
 	// A declaration and its calls on standard input, and nothing of a store.
 	"agent probe": true,
 
