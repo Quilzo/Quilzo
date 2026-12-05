@@ -105,6 +105,9 @@ type Answer struct {
 	At      time.Time `json:"at"`
 	// Answers are what a person answered a decider's question with.
 	Answers map[string]string `json:"answers,omitempty"`
+	// Surface and Evidence are what an approval was bound to (Verdict's).
+	Surface  string `json:"surface,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // Running is the state of a run a process is working on.

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/store"
@@ -176,7 +175,7 @@ func TestAnAgentsRunIsToldOfAClaimOnThePageItWrote(t *testing.T) {
 	}
 	n := rec.Trace.Waiting.N
 	done, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: n, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}

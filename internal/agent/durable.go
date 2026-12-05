@@ -90,6 +90,12 @@ type Verdict struct {
 	By string
 	// Answers are a person's answers to a question, by its name.
 	Answers map[string]string `json:",omitempty"`
+	// Surface and Evidence are what an approval was bound to: the hash of
+	// what the person was shown, and of their signature over it
+	// (internal/approval). The step that runs carries both, so its record
+	// says what was approved as well as who approved it.
+	Surface  string `json:",omitempty"`
+	Evidence string `json:",omitempty"`
 }
 
 // ErrNotWaiting is returned for a verdict on a run with no question open.
@@ -277,7 +283,7 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 				"to continue")
 		}
 		carry()
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	case prior.Waiting == nil:
 		return prior, ErrNotWaiting
 	case v.N != prior.Waiting.N:
@@ -311,7 +317,7 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 		t.Steps = append(t.Steps, st)
 		seen = append(seen, Observation{From: from(w.Action), Body: st.Result, Trusted: true})
 		r.checkpoint(t, s)
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	}
 	if !v.Approve {
 		why := "a person declined this"
@@ -324,10 +330,10 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 		seen = append(seen, Observation{From: "quilzo",
 			Body: "refused: " + why, Trusted: true})
 		r.checkpoint(t, s)
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	}
 	a := prior.Waiting.Action
-	return r.run(ctx, s, t, seen, &a, *prior.Waiting)
+	return r.run(ctx, s, t, seen, &a, *prior.Waiting, *v)
 }
 
 // Upto is a trace cut back to its first n steps, for running again from

@@ -32,6 +32,7 @@ import (
 	"github.com/quilzo/quilzo/internal/otlp"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/store"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Declaring agents from the command line.
@@ -735,7 +736,7 @@ func agentCheckRun(root string, args []string) error {
 		fmt.Printf("  %skept as %s%s\n", dim, id, reset)
 	}
 	if w := trace.Waiting; w != nil {
-		printPending(id, w)
+		printPending(id, trace.Agent, w)
 	}
 	return runErr
 }
@@ -1865,8 +1866,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	return out, runErr
 }
 
-// printPending says what a run stopped at and how to answer it.
-func printPending(id string, w *agent.Pending) {
+// printPending says what a run stopped at and how to answer it: an action
+// is approved by typing back the hash of what it is (boundstep.go).
+func printPending(id, agentName string, w *agent.Pending) {
 	what := w.Action.Name()
 	if w.Kind == agent.WaitQuestion {
 		fmt.Printf("\n  %swaiting for a person to answer%s  step %d: %s\n", bold, reset, w.N, printable(w.Why))
@@ -1903,7 +1905,11 @@ func printPending(id string, w *agent.Pending) {
 			fmt.Printf("    with %s\n", truncate(string(b), 600))
 		}
 	}
-	fmt.Printf("    quilzo agent approve %s %d\n", id, w.N)
+	if d, ok, err := waitlist.StepDecision(agent.Record{ID: id, Agent: agentName, Trace: agent.Trace{Waiting: w}}); err == nil && ok {
+		fmt.Printf("    quilzo agent approve %s %d --surface %s\n", id, w.N, d.Digest())
+	} else {
+		fmt.Printf("    quilzo agent approve %s %d\n", id, w.N)
+	}
 	fmt.Printf("    quilzo agent decline %s %d\n", id, w.N)
 }
 

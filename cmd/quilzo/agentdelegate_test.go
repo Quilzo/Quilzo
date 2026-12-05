@@ -340,14 +340,14 @@ func TestAHandOffTheReviewerRefusesWaitsForAPerson(t *testing.T) {
 		t.Errorf("the waiting hand-off is listed as %+v", waiting)
 	}
 	_, read := captureStdout(t)
-	printPending(id, w)
+	printPending(id, "boss", w)
 	if said := read(); !strings.Contains(said, "wants delegate/writer") || !strings.Contains(said, "write the pages") {
 		t.Errorf("the waiting hand-off is put to a person as:\n%s", said)
 	}
 	// And a person may still let it go ahead, as with anything the
 	// reviewer refused.
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("dana")); err != nil {
+		approvedStep(t, root, id, asAdmin("dana")), asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
 	if n := pagesWritten(t, root); n == 0 {

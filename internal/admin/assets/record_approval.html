@@ -75,8 +75,10 @@
       var outcome = form.querySelector("input[name=outcome]:checked");
       if (button) { button.disabled = true; }
       say("Waiting for your passkey. It signs the hash shown beside the button.");
+      // A form may name its own ceremony, where a page offers several.
+      function at(name) { return form.getAttribute(name) || config.getAttribute(name); }
       var challenge = null;
-      post(config.getAttribute("data-challenge")).then(function (start) {
+      post(at("data-challenge")).then(function (start) {
         challenge = start.challenge;
         return navigator.credentials.get({ publicKey: { challenge: toBytes(start.challenge), rpId: start.rpId,
           userVerification: "required", timeout: 120000 } });
@@ -85,7 +87,7 @@
         var body = { id: c.id, challenge: challenge, clientDataJSON: toText(c.response.clientDataJSON),
           authenticatorData: toText(c.response.authenticatorData), signature: toText(c.response.signature) };
         if (outcome) { body.outcome = outcome.value; }
-        return post(config.getAttribute("data-approve"), body);
+        return post(at("data-approve"), body);
       }).then(function (done) {
         say(done.said || "Done.");
         if (done.next) { window.setTimeout(function () { window.location.href = done.next; }, 1500); }

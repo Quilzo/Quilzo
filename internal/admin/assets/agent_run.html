@@ -40,11 +40,14 @@
   {{if .Picture}}<figure class="shot"><img src="{{.Picture}}" alt="The page the agent has open, with what it would press outlined in red">
     <figcaption>The page as it is now, with what it would press outlined in red.</figcaption></figure>{{end}}
   {{if .Live}}<p><strong>The run is waiting on this now,</strong> and goes on as soon as you answer. If nobody answers before the run's time is up, it is refused.</p>{{end}}
+  {{if not .Expired}}{{with .StepApproval}}<form method="post" action="{{.Approve}}" data-ceremony="step" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+    <p class="kit-approve-row"><button type="submit">Let it go ahead with my passkey</button> <span class="hint">Your passkey signs the hash of exactly this step, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and the run checks what it is about to do against it before doing it.</span></p>
+  </form>{{end}}{{end}}
   <form method="post" action="/agents/act">
     <input type="hidden" name="do" value="answer"><input type="hidden" name="run" value="{{.R.ID}}"><input type="hidden" name="step" value="{{.Pending.N}}">
-    <p class="actions">{{if not .Expired}}<button type="submit" name="verdict" value="approve">Let it go ahead</button>{{end}}
-    <button type="submit" name="verdict" value="decline" class="danger">Decline</button></p>
+    <p class="actions"><button type="submit" name="verdict" value="decline" class="danger">Decline</button></p>
   </form>
+  {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
   {{if .Takeover}}<details class="takeover">
     <summary>Take the page over and do it yourself<span class="chev">{{icon "expand_more"}}</span></summary>
     <p class="hint">Your hands go into the agent's page, and each thing you do is recorded as yours — never as the agent's or the model's. The page's rule still holds: this browser reaches only what <code>{{.R.Agent}}</code> declared. When you are done, answer the question above; decline it if you finished by hand.</p>

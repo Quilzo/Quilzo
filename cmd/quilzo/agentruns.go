@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
 // Runs, kept: every run of a declared agent, so that what it did can be
@@ -298,6 +300,9 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 			return none, nil, fmt.Errorf("%s is waiting for a person to decide; continuing it "+
 				"without an answer would be one", id)
 		}
+		if err := stepBound(root, prior, *v, caller.Name); err != nil {
+			return none, nil, err
+		}
 		if err := answerLive(root, prior, *v, caller.Name, now); err != nil {
 			return none, nil, err
 		}
@@ -329,6 +334,14 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 	case prior.Trace.Waiting != nil && prior.Trace.Waiting.Live:
 		release()
 		return none, nil, fmt.Errorf("%s began waiting in its own process just now; answer it again", id)
+	}
+	// An approval holds for the step as it is now that the run is held,
+	// and for nothing it was not shown as.
+	if v != nil {
+		if err := stepBound(root, prior, *v, caller.Name); err != nil {
+			release()
+			return none, nil, err
+		}
 	}
 	return prior, release, nil
 }
@@ -395,7 +408,8 @@ func continueHeld(ctx context.Context, root string, prior agent.Record, v *agent
 	if v != nil {
 		v.By = caller.Name
 		k.rec.Answers = append(append([]agent.Answer(nil), prior.Answers...),
-			agent.Answer{N: v.N, Approve: v.Approve, By: caller.Name, At: now, Answers: v.Answers})
+			agent.Answer{N: v.N, Approve: v.Approve, By: caller.Name, At: now, Answers: v.Answers,
+				Surface: v.Surface, Evidence: v.Evidence})
 	}
 	out, runErr := executeAgentFrom(ctx, root, prior.Agent, prior.Goal,
 		prior.Model != "", caller,
@@ -1124,7 +1138,7 @@ func printAgentRun(r agent.Record) {
 		fmt.Printf("  %sstep %d %s by %s%s\n", dim, a.N, word, a.By, reset)
 	}
 	if w := r.Trace.Waiting; w != nil {
-		printPending(r.ID, w)
+		printPending(r.ID, r.Agent, w)
 	}
 }
 
@@ -1194,23 +1208,88 @@ func agentAnswerQuestion(root string, args []string) error {
 	return err
 }
 
+// agentAnswer is `quilzo agent approve RUN STEP --surface HASH` and
+// `quilzo agent decline RUN STEP`. An approval at the console types back
+// the hash of what the step is (boundstep.go); without it, the step is
+// shown with its hash and nothing is approved. Declining needs no hash:
+// whatever the step had become, it does not happen.
 func agentAnswer(root string, approve bool, args []string) error {
-	word := "decline"
+	usage := "decline RUN STEP"
 	if approve {
-		word = "approve"
+		usage = "approve RUN STEP --surface HASH"
 	}
-	id, n, err := runAndStep(args, word+" RUN STEP")
+	surface, rest, err := surfaceFlag(args)
 	if err != nil {
 		return err
 	}
+	id, n, err := runAndStep(rest, usage)
+	if err != nil {
+		return err
+	}
+	caller := resolveCaller(root, "")
+	v := &agent.Verdict{N: n, Approve: approve}
+	if !approve && surface != "" {
+		return errMisused{fmt.Errorf("declining takes no hash: whatever step %d is, it does not happen", n)}
+	}
+	if approve {
+		rec, err := loadAgentRun(root, id)
+		if err != nil {
+			return err
+		}
+		d, err := stepToApprove(rec, n)
+		if err != nil {
+			return err
+		}
+		if err := mayApprove(root, caller, rec); err != nil {
+			return err
+		}
+		if surface == "" {
+			showStep(rec, d)
+			return errBlocked{fmt.Errorf("nothing was approved: at the console an approval types back the hash " +
+				"of what it approves, so that it is that and nothing else")}
+		}
+		person, err := consolePerson(root, caller)
+		if err != nil {
+			return err
+		}
+		vs, err := approveSteps(root, caller, person, []runStep{{Run: id, Step: n}},
+			approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface), Verified: caller.Verified}})
+		if err != nil {
+			return err
+		}
+		v = &vs[0]
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
 	defer cancel()
-	rec, err := continueAgentRun(ctx, root, id,
-		&agent.Verdict{N: n, Approve: approve}, resolveCaller(root, ""))
+	rec, err := continueAgentRun(ctx, root, id, v, caller)
 	if rec.ID != "" {
 		printAgentRun(rec)
 	}
 	return err
+}
+
+// surfaceFlag takes --surface HASH out of a command line.
+func surfaceFlag(args []string) (string, []string, error) {
+	var surface string
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--surface":
+			if i+1 >= len(args) {
+				return "", nil, errMisused{fmt.Errorf("--surface takes the hash the step was shown with")}
+			}
+			surface = args[i+1]
+			i++
+		case strings.HasPrefix(args[i], "--surface="):
+			surface = strings.TrimPrefix(args[i], "--surface=")
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	if surface != "" && !register.Digest(surface).Valid() {
+		return "", nil, errMisused{fmt.Errorf("%q is not a hash; the step is shown with one that begins sha256:", clip(surface, 80))}
+	}
+	return surface, rest, nil
 }
 
 func agentResumeCmd(root string, args []string) error {
