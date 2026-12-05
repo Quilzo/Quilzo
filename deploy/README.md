@@ -166,8 +166,10 @@ authority of whoever scheduled it, checked when it fires.
 `head.key`, which only `logd` can read, and `head.pub.json`, the public half,
 both made when it first starts. The admin cannot write that volume and never
 holds the key, so `auditlog head --save`, `agent receipt`, `apps receipt`,
-`memory receipt`, the `proof` bundles, the audit stream, `engagement issue`, `feature export --sign` and research plans
-are all signed by `logd`, over its socket; `logd status` says so. It signs
+`memory receipt`, the `proof` bundles, the heads offered to witnesses, the
+audit stream, `engagement issue`, `feature export --sign` and research plans
+are all signed by `logd`, over its socket; `logd status` says so. The admin
+reaches the witnesses; `logd`, with no network, never does. It signs
 for the admin only (`--sign-gid 65532`): the site runs in a group of its own
 and hands `logd` its records, and nothing it asks for is signed. While
 `logd` is stopped none of them can be made, and each says to start it; so

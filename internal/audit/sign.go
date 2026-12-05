@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/checkpoint"
 )
 
 // Signing the head, twice, with algorithms that fail differently.
@@ -86,6 +88,48 @@ type SignedHead struct {
 	// truncation. A head signed under the FIPS 140-3 module v1.0.0 carries
 	// Ed25519 alone -- ML-DSA is not in that module -- and says so here.
 	Algorithms []string `json:"algorithms,omitempty"`
+	// Checkpoint is the same head as transparency logs write one
+	// (c2sp.org/tlog-checkpoint), signed with the Ed25519 key as a note:
+	// base64 of the key's id and the signature, the line a witness reads
+	// (internal/checkpoint). Empty on a head signed before checkpoints.
+	Checkpoint string `json:"checkpoint,omitempty"`
+}
+
+// CheckpointOf is the head as a checkpoint, under the origin its key id
+// names.
+func CheckpointOf(sh SignedHead) (checkpoint.Checkpoint, error) {
+	root, err := hex.DecodeString(sh.Root)
+	if err != nil || len(root) != sha256.Size {
+		return checkpoint.Checkpoint{}, fmt.Errorf("the head's root is not a SHA-256 in hexadecimal")
+	}
+	if sh.KeyID == "" || sh.Size < 0 {
+		return checkpoint.Checkpoint{}, fmt.Errorf("the head names no key, or no size")
+	}
+	c := checkpoint.Checkpoint{Origin: checkpoint.Origin(sh.KeyID), Size: int64(sh.Size)}
+	copy(c.Root[:], root)
+	return c, nil
+}
+
+// Note is the head as a signed checkpoint: what a witness is sent.
+func (sh SignedHead) Note() (checkpoint.Note, error) {
+	if sh.Checkpoint == "" {
+		return checkpoint.Note{}, fmt.Errorf("this head carries no checkpoint signature: it was signed by a build before them")
+	}
+	c, err := CheckpointOf(sh)
+	if err != nil {
+		return checkpoint.Note{}, err
+	}
+	sig, err := checkpoint.ParseSignature("\u2014 " + c.Origin + " " + sh.Checkpoint + "\n")
+	if err != nil {
+		return checkpoint.Note{}, err
+	}
+	return checkpoint.Note{Text: c.Text(), Sigs: []checkpoint.Signature{sig}}, nil
+}
+
+// CheckpointVerifier is the verifier key witnesses are given for this log:
+// its origin and the Ed25519 half of the key that signs its heads.
+func (v *HeadVerifier) CheckpointVerifier() (checkpoint.Verifier, error) {
+	return checkpoint.LogVerifier(checkpoint.Origin(v.KeyID()), v.ed)
 }
 
 // HeadSigner holds both private keys.
@@ -234,7 +278,7 @@ func NewHeadVerifier(ed, ml []byte) (*HeadVerifier, error) {
 	return v, nil
 }
 
-// Sign produces both signatures over a head.
+// Sign produces both signatures over a head, and the checkpoint's.
 func (s *HeadSigner) Sign(h Head) (SignedHead, error) {
 	msg := headMessage(h)
 
@@ -242,12 +286,12 @@ func (s *HeadSigner) Sign(h Head) (SignedHead, error) {
 	// the head says what signed it rather than leaving a verifier to infer it
 	// from an absent field.
 	if s.ml == nil {
-		return SignedHead{
+		return s.withCheckpoint(SignedHead{
 			Head:       h,
 			Ed25519:    base64.StdEncoding.EncodeToString(ed25519.Sign(s.ed, msg)),
 			KeyID:      s.Verifier().KeyID(),
 			Algorithms: []string{"ed25519"},
-		}, nil
+		})
 	}
 
 	// Deterministic, so signing the same head twice produces the same bytes.
@@ -261,13 +305,40 @@ func (s *HeadSigner) Sign(h Head) (SignedHead, error) {
 		return SignedHead{}, fmt.Errorf("the ML-DSA signature failed: %w", err)
 	}
 
-	return SignedHead{
+	return s.withCheckpoint(SignedHead{
 		Head:       h,
 		Ed25519:    base64.StdEncoding.EncodeToString(ed25519.Sign(s.ed, msg)),
 		MLDSA:      base64.StdEncoding.EncodeToString(mlSig),
 		KeyID:      s.Verifier().KeyID(),
 		Algorithms: []string{"ed25519", "ml-dsa-65"},
-	}, nil
+	})
+}
+
+// withCheckpoint adds the checkpoint's signature to a signed head.
+//
+// The same Ed25519 key signs both, which is safe because no bytes are both:
+// headMessage begins with this package's context and a zero byte, and a
+// checkpoint, being a note, can hold no zero byte (internal/checkpoint).
+//
+// A head whose root is not a SHA-256 has no checkpoint, since a checkpoint's
+// root is one, and is signed without: no log makes such a head, and the two
+// signatures over it still say what they always said.
+func (s *HeadSigner) withCheckpoint(sh SignedHead) (SignedHead, error) {
+	c, err := CheckpointOf(sh)
+	if err != nil {
+		return sh, nil
+	}
+	ls, err := checkpoint.LogSigner(c.Origin, s.ed)
+	if err != nil {
+		return SignedHead{}, err
+	}
+	sig, err := ls.Sign(c.Text())
+	if err != nil {
+		return SignedHead{}, err
+	}
+	line := sig.Line()
+	sh.Checkpoint = strings.TrimSuffix(line[strings.LastIndexByte(line, ' ')+1:], "\n")
+	return sh, nil
 }
 
 // Verify checks a signed head. Both signatures must verify.

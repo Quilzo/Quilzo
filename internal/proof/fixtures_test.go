@@ -5,26 +5,33 @@ package proof
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/checkpoint"
 )
 
 // The files in scripts/verify/testdata pin the format. Each is checked by
 // Check and, where Python and openssl are on the machine, by verify.py, and
-// both must give the verdict expected.json gives it. They were written once
-// by `go test ./internal/proof -run TestWriteFixtures -update` and are not
-// rewritten: a change that stops one verifying is a change to the format,
+// both must give the verdict expected.json gives it, and the same steps.
+// `go test ./internal/proof -run TestWriteFixtures -update` writes the
+// files that are not there yet, and expected.json, and never rewrites one
+// that is: a change that stops one verifying is a change to the format,
 // which is a new format, and a reader of this one keeps reading these.
 
 var update = flag.Bool("update", false, "write scripts/verify/testdata afresh")
@@ -39,8 +46,17 @@ type fixtureCase struct {
 	OK   bool   `json:"ok"`
 	// Unreadable is a file both checkers refuse to read at all, as
 	// strict.go says, rather than read and find wrong.
-	Unreadable bool   `json:"unreadable,omitempty"`
-	Why        string `json:"why"`
+	Unreadable bool `json:"unreadable,omitempty"`
+	// Witness is the witnesses' keys it is checked with, and Quorum how
+	// many of them must have cosigned; MLDSA44 says one is ML-DSA-44,
+	// which verify.py checks only with an openssl that has it.
+	Witness []string `json:"witness,omitempty"`
+	Quorum  int      `json:"quorum,omitempty"`
+	MLDSA44 bool     `json:"mldsa44,omitempty"`
+	// Missing is how many missing steps the report lists, where it is
+	// worth pinning.
+	Missing int    `json:"missing,omitempty"`
+	Why     string `json:"why"`
 }
 
 func seed(s string) []byte {
@@ -125,15 +141,25 @@ func TestWriteFixtures(t *testing.T) {
 		}
 		return Bundle{Format: Format, Subject: s, Made: at.Format(time.RFC3339), Entries: entries, Head: sh, Keys: keys}
 	}
+	// put writes a fixture that is not there yet; expected.json alone is
+	// written afresh.
+	put := func(name string, data []byte) {
+		t.Helper()
+		path := filepath.Join(testdata, name)
+		if _, err := os.Stat(path); err == nil && name != "expected.json" {
+			return
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	write := func(name string, v any) {
 		t.Helper()
 		b, err := json.MarshalIndent(v, "", " ")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(testdata, name), append(b, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		put(name, append(b, '\n'))
 	}
 	if err := os.MkdirAll(testdata, 0o755); err != nil {
 		t.Fatal(err)
@@ -149,8 +175,8 @@ func TestWriteFixtures(t *testing.T) {
 		"approval.json": bundle(Subject{Kind: Approval, ID: surface}),
 		"decision.json": bundle(Subject{Kind: Decision, ID: "sha256:" + strings.Repeat("d", 64)}),
 	}
-	for name, b := range good {
-		write(name, b)
+	for _, name := range slices.Sorted(maps.Keys(good)) {
+		write(name, good[name])
 		cases = append(cases, fixtureCase{File: name, Keys: "keys.json", OK: true, Why: "a bundle as a store makes it"})
 	}
 	r := good["run.json"]
@@ -214,10 +240,7 @@ func TestWriteFixtures(t *testing.T) {
 		if !bytes.Contains(text, []byte(from)) {
 			t.Fatalf("%s: %q is not in the file", name, from)
 		}
-		out := bytes.Replace(text, []byte(from), []byte(to), 1)
-		if err := os.WriteFile(filepath.Join(testdata, name), out, 0o644); err != nil {
-			t.Fatal(err)
-		}
+		put(name, bytes.Replace(text, []byte(from), []byte(to), 1))
 		c.File, c.Keys = name, keysFile
 		cases = append(cases, c)
 	}
@@ -255,7 +278,190 @@ func TestWriteFixtures(t *testing.T) {
 		proofHash, pub, proofHash[:2]+" "+proofHash[2:])
 	edit("newline-base64.json", "keys.json", fixtureCase{OK: true, Why: "a signature broken over lines, which Go's base64 reads"},
 		edSig, pub, edSig[:20]+"\\n"+edSig[20:])
+
+	cases = append(cases, witnessFixtures(t, write, signer, keys)...)
+	cases = append(cases, stepFixtures(t, write, signer, keys)...)
 	write("expected.json", cases)
+}
+
+// pinnedRun is run.json as it was written, which the later fixtures are
+// made from so that it never changes.
+func pinnedRun(t *testing.T) Bundle {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(testdata, "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// fixtureWitness is a witness's signers from fixed seeds: Ed25519, and
+// ML-DSA-44 when both is set.
+func fixtureWitness(t *testing.T, name string, both bool) []checkpoint.Signer {
+	t.Helper()
+	at := func() time.Time { return time.Date(2026, 12, 5, 12, 5, 0, 0, time.UTC) }
+	ed, err := checkpoint.Cosigner(name, ed25519.NewKeyFromSeed(seed(name+" ed25519")), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []checkpoint.Signer{ed}
+	if both {
+		mk, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), seed(name+" ml-dsa-44"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ml, err := checkpoint.Cosigner(name, mk, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, ml)
+	}
+	return out
+}
+
+func cosign(t *testing.T, text string, signers ...checkpoint.Signer) []string {
+	t.Helper()
+	var lines []string
+	for _, s := range signers {
+		sig, err := s.Sign(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, sig.Line())
+	}
+	return lines
+}
+
+// witnessFixtures are run.json's records under its head signed again, now
+// with its checkpoint signature, and cosigned by witnesses.
+func witnessFixtures(t *testing.T, write func(string, any), signer *audit.HeadSigner, keys Keys) []fixtureCase {
+	t.Helper()
+	r := pinnedRun(t)
+	sh, err := signer.Sign(r.Head.Head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sh.Checkpoint == "" {
+		t.Fatal("the head was signed without its checkpoint")
+	}
+	c, err := audit.CheckpointOf(sh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w1 := fixtureWitness(t, "witness.example/w1", true)
+	w2 := fixtureWitness(t, "witness.example/w2", false)
+	w3 := fixtureWitness(t, "witness.example/w3", false)
+	vk := func(s checkpoint.Signer) string { return s.Verifier().VKey() }
+	w1ed, w1ml, w2ed, w3ed := vk(w1[0]), vk(w1[1]), vk(w2[0]), vk(w3[0])
+
+	at := func(cosignatures []string, change func(b *Bundle)) Bundle {
+		b := r
+		b.Keys, b.Head, b.Cosignatures = keys, sh, cosignatures
+		if change != nil {
+			change(&b)
+		}
+		return b
+	}
+	good := cosign(t, c.Text(), append(w1, w2...)...)
+	write("witnessed.json", at(good, nil))
+	other := c
+	other.Size++
+	other.Root[0] ^= 1
+	write("cosigned-other-tree.json", at(cosign(t, other.Text(), w1[0]), nil))
+	altered := slices.Clone(good)
+	flip := func(line string) string {
+		s, err := checkpoint.ParseSignature(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Sig = slices.Clone(s.Sig)
+		s.Sig[len(s.Sig)-1] ^= 1
+		return s.Line()
+	}
+	altered[0] = flip(altered[0])
+	write("cosignature-altered.json", at(altered, nil))
+	write("cosignature-garbage.json", at([]string{"not a signature line"}, nil))
+	many := make([]string, 0, maxCosignatures+1)
+	for len(many) <= maxCosignatures {
+		many = append(many, good[2])
+	}
+	write("cosignatures-too-many.json", at(many, nil))
+	write("checkpoint-altered.json", at(nil, func(b *Bundle) {
+		raw, _ := base64.StdEncoding.DecodeString(b.Head.Checkpoint)
+		raw[len(raw)-1] ^= 1
+		b.Head.Checkpoint = base64.StdEncoding.EncodeToString(raw)
+	}))
+
+	k := func(c fixtureCase) fixtureCase { c.Keys = "keys.json"; return c }
+	return []fixtureCase{
+		k(fixtureCase{File: "witnessed.json", OK: true, Why: "cosignatures, and no witness asked about: they are not checked"}),
+		k(fixtureCase{File: "witnessed.json", OK: true, Witness: []string{w1ed}, Why: "cosigned by the one witness asked about"}),
+		k(fixtureCase{File: "witnessed.json", OK: true, Witness: []string{w1ed, w2ed}, Why: "cosigned by both witnesses asked about"}),
+		k(fixtureCase{File: "witnessed.json", OK: true, Witness: []string{w1ml}, MLDSA44: true,
+			Why: "the witness's ML-DSA-44 cosignature, relied on alone"}),
+		k(fixtureCase{File: "witnessed.json", Witness: []string{w3ed}, Why: "a witness asked about that did not cosign"}),
+		k(fixtureCase{File: "witnessed.json", OK: true, Witness: []string{w1ed, w3ed}, Quorum: 1,
+			Why: "one of two witnesses asked about cosigned, and one must"}),
+		k(fixtureCase{File: "witnessed.json", Witness: []string{w1ed, w3ed}, Why: "one of two witnesses asked about cosigned, and both must"}),
+		k(fixtureCase{File: "cosigned-other-tree.json", Witness: []string{w1ed},
+			Why: "a cosignature over another tree of the same log"}),
+		k(fixtureCase{File: "cosignature-altered.json", Witness: []string{w1ed}, Why: "an altered cosignature of the witness relied on"}),
+		k(fixtureCase{File: "cosignature-altered.json", OK: true, Witness: []string{w2ed},
+			Why: "an altered cosignature of a witness not relied on, passed over"}),
+		k(fixtureCase{File: "cosignature-garbage.json", Why: "a cosignature that is not a signature line"}),
+		k(fixtureCase{File: "cosignatures-too-many.json", Why: "more cosignatures than are read"}),
+		k(fixtureCase{File: "checkpoint-altered.json", Why: "the head's checkpoint signature altered"}),
+	}
+}
+
+// stepFixtures are a run's step numbers: one far beyond the rest, proved,
+// and one forged into a record that is then not proved.
+func stepFixtures(t *testing.T, write func(string, any), signer *audit.HeadSigner, keys Keys) []fixtureCase {
+	t.Helper()
+	log, err := audit.New(audit.Options{Path: filepath.Join(t.TempDir(), "audit.jsonl"), Source: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const run = "run-20261205-00000003"
+	for _, step := range []string{"1", "5000"} {
+		if _, err := log.Append(audit.Record{Action: "agent.action", Resource: "/about", Outcome: audit.Success,
+			Principal: "agent:tidy", Kind: audit.KindAI, Model: "a-model",
+			Detail: map[string]string{"run": run, "agent": "tidy", "step": step, "op": "read_page"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, err := log.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	entries, head, err := Collect(events, Subject{Kind: Run, ID: run}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh, err := signer.Sign(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("step-far.json", Bundle{Format: Format, Subject: Subject{Kind: Run, ID: run, Label: "tidy"},
+		Made: at.Format(time.RFC3339), Entries: entries, Head: sh, Keys: keys})
+
+	r := pinnedRun(t)
+	forged := r.Entries[1]
+	forged.Entry.Detail = maps.Clone(forged.Entry.Detail)
+	forged.Entry.Detail["step"] = "9000000000000000000"
+	r.Entries = append(slices.Clone(r.Entries), forged)
+	write("step-forged.json", r)
+	return []fixtureCase{
+		{File: "step-far.json", Keys: "keys.json", OK: true, Missing: maxMissing,
+			Why: "a step far beyond the one before it: the missing numbers are listed up to a limit"},
+		{File: "step-forged.json", Keys: "keys.json",
+			Why: "a step number forged into a record, which is then not proved and not counted"},
+	}
 }
 
 // TestTheFixturesGiveTheirVerdicts checks every fixture with Check and,
@@ -269,7 +475,7 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 32 {
+	if len(cases) < 47 {
 		t.Fatalf("expected.json lists %d cases", len(cases))
 	}
 	python, pyErr := exec.LookPath("python3")
@@ -289,6 +495,15 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var wit Witnesses
+			for _, vk := range c.Witness {
+				v, err := checkpoint.ParseVKey(vk)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wit.Keys = append(wit.Keys, v)
+			}
+			wit.Quorum = c.Quorum
 			var keys *Keys
 			var keyErr error
 			if c.Keys != "" {
@@ -300,22 +515,34 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 				keys, keyErr = &k, err
 			}
 			b, err := Read(body)
+			var r Report
 			if c.Unreadable {
 				if err == nil && keyErr == nil {
 					t.Errorf("Read took %s (%s)", c.File, c.Why)
 				}
 			} else if err != nil || keyErr != nil {
 				t.Fatal(err, keyErr)
-			} else if r := Check(b, keys); r.OK() != c.OK {
+			} else if r = Check(b, keys, wit); r.OK() != c.OK {
 				t.Errorf("Check says %v for %s (%s): %v", r.OK(), c.File, c.Why, r.Problems)
+			} else if c.Missing != 0 && len(r.Missing) != c.Missing {
+				t.Errorf("Check lists %d missing steps for %s, not %d", len(r.Missing), c.File, c.Missing)
 			}
 
 			if pyErr != nil || sslErr != nil {
 				t.Skip("python3 or openssl is not on this machine, so verify.py was not run")
 			}
+			if c.MLDSA44 && !mldsa {
+				t.Skip("this openssl has no ML-DSA, so verify.py cannot check an ML-DSA-44 cosignature")
+			}
 			args := []string{"../../scripts/verify/verify.py", "--json", filepath.Join(testdata, c.File)}
 			if c.Keys != "" {
 				args = append(args, "--keys", filepath.Join(testdata, c.Keys))
+			}
+			for _, vk := range c.Witness {
+				args = append(args, "--witness", vk)
+			}
+			if c.Quorum != 0 {
+				args = append(args, "--quorum", strconv.Itoa(c.Quorum))
 			}
 			if !mldsa {
 				args = append(args, "--ed25519-only")
@@ -332,12 +559,18 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 			var rep struct {
 				Problems     []string `json:"problems"`
 				MLDSAChecked bool     `json:"mldsa_checked"`
+				Steps        []int    `json:"steps"`
+				Missing      []int    `json:"missing"`
 			}
 			if jerr := json.Unmarshal(out, &rep); jerr != nil {
 				t.Fatalf("verify.py said nothing readable: %v %s", err, out)
 			}
 			if ok := len(rep.Problems) == 0; ok != c.OK || (err == nil) != c.OK {
 				t.Errorf("verify.py says %v (exit %v) for %s (%s): %v", ok, err, c.File, c.Why, rep.Problems)
+			}
+			if !slices.Equal(rep.Steps, r.Steps) || !slices.Equal(rep.Missing, r.Missing) {
+				t.Errorf("for %s verify.py counts steps %v, missing %d, and Check %v, missing %d",
+					c.File, rep.Steps, len(rep.Missing), r.Steps, len(r.Missing))
 			}
 			if c.OK && rep.MLDSAChecked != mldsa {
 				t.Errorf("verify.py checked ML-DSA %v with an openssl that has it %v", rep.MLDSAChecked, mldsa)

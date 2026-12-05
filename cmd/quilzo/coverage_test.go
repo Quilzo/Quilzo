@@ -504,6 +504,8 @@ var coverage = map[string]surfaces{
 		NoMCP: "starts a server, and a model has no screen to record"},
 	"logd": {Why: "runs as another account and must not be startable from this one",
 		NoMCP: "runs as another account"},
+	"witness": {Why: "is a server for other people's logs, run by whoever vouches for them; it has no store, and so no screen in one",
+		NoMCP: "is run outside the store it witnesses: an agent in that store cosigning its own log would be no witness"},
 	"mcp": {Why: "is the machine interface; it does not appear inside itself",
 		NoMCP: "is this surface"},
 	"audit": {Why: "reads template files given as arguments and never opens the store",

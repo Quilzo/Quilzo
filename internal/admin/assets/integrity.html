@@ -37,9 +37,9 @@
   directory.</p>
 {{end}}
 
-<h2>Timestamps and anchors</h2>
+<h2>Timestamps, anchors and witnesses</h2>
 {{if not .Evidence}}
-<p>Nothing has been timestamped or anchored.</p>
+<p>Nothing has been timestamped, anchored or witnessed.</p>
 {{else}}
 <div class="table-wrap">
 <table>
@@ -72,5 +72,12 @@
   it is in a block, entries before it cannot be rewritten without failing
   consistency. <code>quilzo anchor export</code> writes any anchor as a file the
   OpenTimestamps client verifies.
+</p>
+<p class="hint">
+  A witness cosignature is another party saying it saw the audit log at that
+  head, by its own clock, and that it cosigns no other history of the log:
+  this store's key alone cannot take the head back. <code>quilzo auditlog
+  witness</code> asks the witnesses, and a proof bundle made afterwards carries
+  their cosignatures for whoever checks it.
 </p>
 {{template "foot" .}}

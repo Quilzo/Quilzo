@@ -1496,6 +1496,8 @@ func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And the log's head offered to its witnesses, when it has any.
+	jobs = append(jobs, witnessJob(root))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)

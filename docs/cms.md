@@ -1313,13 +1313,74 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json
   and a change that stops one verifying is a new format.
 - Without `--keys` a bundle is checked against the keys it brings, which
   proves only that it agrees with itself; both verifiers say so.
+- A bundle made after a witnessed round is proved against the newest head
+  the witnesses cosigned, when that head holds every record it carries, and
+  carries their cosignatures. `--witness VKEY`, once for each witness the
+  person checking relies on, checks them against those keys and never the
+  file's; every witness named must have cosigned, or `--quorum N` of them.
+  Without `--witness` they are counted and not checked, and both verifiers
+  say so.
 - Receipts made before bundles (`quilzo-agent-receipt/1`, `-app-`,
   `-memory-`) still check with both. `quilzo agent verify-receipt` is
   `quilzo proof verify` by its older name.
 - What a bundle does not prove: that it holds every record about its
   subject. Leaving one out leaves no mark, except an agent run's steps, which
-  number themselves, and there the check names the missing ones. Nor does it
-  prove when it was made: the head's time is the signer's clock.
+  number themselves, and there the check names the missing ones (a step
+  counts only from a record that belongs and is proved). Nor does its head
+  prove when: the head's time is the signer's clock. A witness's cosignature
+  does, by the witness's clock: the head, and every record under it, existed
+  by then.
+
+### Witnesses: a head somebody else holds the log to
+
+A head is signed with this store's key, and whoever holds the key can sign a
+second history: one head shown to an auditor, another to everybody else. A
+witness is another party, an auditor, a customer, a regulator or one of the
+witnesses transparency logs share, that cosigns a head of a log only if it
+holds the last head of that log the witness cosigned, and keeps what it
+cosigned. A head a witness has cosigned cannot be taken back with this
+store's key alone.
+
+```
+# the witness: anywhere, with no store
+quilzo witness keygen witness.example/w1 w1.key        # prints its keys
+quilzo witness serve --key w1.key --state w1.json --log VKEY
+quilzo witness show --state w1.json
+
+# the store
+quilzo auditlog witness vkey                            # the VKEY the witness is given
+quilzo auditlog witness add witness.example/w1 https://w1.example W1KEY [W1KEY] [--reach RANGE]
+quilzo auditlog witness run
+quilzo auditlog witness list
+```
+
+- It is the protocol transparency logs use, c2sp.org/tlog-witness, with
+  their checkpoints, signed notes and cosignatures: any witness that speaks
+  it witnesses a Quilzo log, and `quilzo witness serve` witnesses any log
+  that does. The log is named `quilzo/audit/` and its key id, and its key is
+  the Ed25519 half of the key that signs its heads; every head it signs
+  carries the checkpoint signature a witness reads.
+- A witness cosigns with Ed25519, which every checker of checkpoints reads,
+  and ML-DSA-44, the post-quantum one; `witness keygen` makes both, and a
+  store or a checker relies on either or both.
+- A round signs a head of the log as it is and sends it to each witness with
+  a consistency proof from the size that witness last cosigned. A witness
+  that holds another size says which, and the round goes on from there once.
+  The cosignatures that verify against the witness's keys are kept, with the
+  head, in `log-witnessed.json`, and the head joins `log-heads.json`, so
+  `auditlog verify` holds the log to it. Every round is recorded, as
+  `auditlog.witnessed`, and one any witness refused exits as blocked.
+- The server offers its witnesses a head from its timer, once an hour at
+  most and only when the log has grown; `auditlog witness run` does it now.
+- A witness refuses a head of the size it cosigned with another root, or a
+  larger one without a proof that it holds the one cosigned, and keeps both
+  checkpoints as the log signed them. Two roots of one size are the log
+  contradicting itself under its own key. `witness show` lists what it kept
+  and exits as blocked.
+- A witness is reached as an MCP server is: over https, and on the internet
+  unless `--reach` names the private range it is on. `witness serve` speaks
+  plain HTTP on its address and is served over TLS from a proxy in front.
+- The integrity screen lists each witness's cosignature of each head.
 
 ## The security install, and the public instance
 

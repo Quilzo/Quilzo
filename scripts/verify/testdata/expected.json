@@ -1,5 +1,11 @@
 [
  {
+  "file": "app.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
   "file": "approval.json",
   "keys": "keys.json",
   "ok": true,
@@ -12,13 +18,7 @@
   "why": "a bundle as a store makes it"
  },
  {
-  "file": "run.json",
-  "keys": "keys.json",
-  "ok": true,
-  "why": "a bundle as a store makes it"
- },
- {
-  "file": "app.json",
+  "file": "install.json",
   "keys": "keys.json",
   "ok": true,
   "why": "a bundle as a store makes it"
@@ -36,7 +36,7 @@
   "why": "a bundle as a store makes it"
  },
  {
-  "file": "install.json",
+  "file": "run.json",
   "keys": "keys.json",
   "ok": true,
   "why": "a bundle as a store makes it"
@@ -199,5 +199,128 @@
   "keys": "keys.json",
   "ok": true,
   "why": "a signature broken over lines, which Go's base64 reads"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "cosignatures, and no witness asked about: they are not checked"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": true,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x"
+  ],
+  "why": "cosigned by the one witness asked about"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": true,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x",
+   "witness.example/w2+ce505d09+BCjeHKStAamdB4UWM8aIzDUChc3zL5JzaXVSFsKT8eq+"
+  ],
+  "why": "cosigned by both witnesses asked about"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": true,
+  "witness": [
+   "witness.example/w1+627a6c7e+BjKPHdzupkTxUZgtngACLJ2C9BxTml/wQqtiZZSfQ4e+w+2FoGEHa4+PUhoOmoEvhAsBSiGvOmG/WWsgMGJnTmXtX6ZMRiaYDe+RpQZw+/maRj4Mi2SO+cmhLr+Kv1er1k9vOPpXK0MnF7SztS1XE9SabXBfSLoceEnvHiYvEjAEjsxhSz3xjZeQ74/wd0ZR28OVvyWg8Y/wm8xQy01GJf+Lw6oWvzE1YS7R+ztK75geZRzdFXyR8PCCP9vAMF8FP81uVX0E2AoPTuOLMpECPHeTvGwiiqZ00X00AajZXKun3mv5/Qh5ZEaSB7oDlzFJYrVoLdoH5dWffJEZaNqfBgsLuFrj72l/AvSrB25PpH3rxZrfjqLtqYptdSG7zhg3yfL0A7kfd8WEjAR0Jh4tGAWK6bWd7CD1mtselv41++A6yzN6Oxb/U/0GKsOwZoDzYGOeLLy3VUZDWZUlj1OZ5nbPAyTO0pQrVa7YlAzcutYGsXuqLpMcaBPpY3E/6XqTOY9YjJqCZE0NU5Sn1oqBT1+JQQAtgJICznUDP8TR5hUN+zE4PwQ6ySeyB4Bp9hEfnJIYU9CZljYe8Ij/Iwg0s/Cr1wdfgTKzKdhU071uxrDONe3oqhqaup2UTdXfs/aeflylXzJevMjZz56x06jasyL1j5WlyUBpqjjcKaBKLtgpf5rr6msF6Mn05OPJWt5ycspzrmu/MmCepvIe3YdhK2JYX3aNI47mF6F9D2umPKzpe0JmBnjfEh3hZ2kPXkI6myNnacZMo4HjwyxcioD+lgolrY7ENJwpVOWBoBEBZSMo6+DckOamnptsHjjnVMALKQZxoU8HotWISkBnJhVMKXqRj2XV5LmpVF4itR/yBKDI4s1ykHOk7GoQ3pYeU7k7XVTM+He9MZLTk3Tojj04uteZ0wzGrOk8C4GjZ8xPlriNKAaigu41x6Z7hVKHyctJs3dDnHtDPTII2Hdf0xgpxyLT8g7y9CKR8aqHPigbj5GNLEu0yGZ9cFNWiTYZAjTcM8YhiC8gYCd2JaoGhqqw3IV3Emv+m2m85/I0TaRdCmDJfvbKG1xnlnUrmNpcq3ZLY6gjWOwaGTS2r6/6KQnULpXFaTF9QiwFSCv+BtNAXIU4iWjg3BsySaCXxt3dpsE7VuAOnrit19+GFtHjkhU0K6KaV0ocz/KJ8bQaATPTthkn/tiPrAjIxob266RKKOfyDH6S5thWkBKMMcxglA/wgQffffwVLySRYk7oTae1EzLYp/zXKGXl4WjoSUbmtGUtgZkyaR0qgaODG5nlaSkbmCraT7XjXD/wN/Ym5qJEJC5h3b6EAslMHVbDHEYR4jUAZAjNdwfzqqBDdxDvLxrtenbrKmqfaSF+OVEI0EuFxWCDQy7/5wpEA1MJeRQSQJWJXgZHab5rERqRI3WF32wgFHMVH+C4aKPNRvfpfaH1lyo7qozZrNnIqyYbUmCOrbB5mSnISgUT5zW/D3AJThQlEXHqUMGFksJuWeytxHwAhZPdrW8cLwR40LCQlK6iWFqbnVgCf8pkV0GX7gf874IqCxMsvGXbnCjLhUCkYhir+Xxc38xZ1V5HtAKXyejS3EazUN32s911rSHYHKgmVdKogfkI0Lxhjv7dXcfvgCM/tUYskCxo5F0TQmyQSvGUKxtkwEtI1N4NOcC48IUD2MOWFF5sOyySZ+d5npps0yk4pV8VMx9oi+xJS84/+oeofOHUJdBQlpevhKqCJ7vac2lKCx8="
+  ],
+  "mldsa44": true,
+  "why": "the witness's ML-DSA-44 cosignature, relied on alone"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": false,
+  "witness": [
+   "witness.example/w3+fca1a7ee+BPN6pz+qirVA6TLsOHE+0bF4Evu4SZHGhfqpixwFGbR8"
+  ],
+  "why": "a witness asked about that did not cosign"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": true,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x",
+   "witness.example/w3+fca1a7ee+BPN6pz+qirVA6TLsOHE+0bF4Evu4SZHGhfqpixwFGbR8"
+  ],
+  "quorum": 1,
+  "why": "one of two witnesses asked about cosigned, and one must"
+ },
+ {
+  "file": "witnessed.json",
+  "keys": "keys.json",
+  "ok": false,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x",
+   "witness.example/w3+fca1a7ee+BPN6pz+qirVA6TLsOHE+0bF4Evu4SZHGhfqpixwFGbR8"
+  ],
+  "why": "one of two witnesses asked about cosigned, and both must"
+ },
+ {
+  "file": "cosigned-other-tree.json",
+  "keys": "keys.json",
+  "ok": false,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x"
+  ],
+  "why": "a cosignature over another tree of the same log"
+ },
+ {
+  "file": "cosignature-altered.json",
+  "keys": "keys.json",
+  "ok": false,
+  "witness": [
+   "witness.example/w1+e96f7843+BEtk8o85SQ2N2W4rcDKTp0HA6H06Io7RLen852pL2r/x"
+  ],
+  "why": "an altered cosignature of the witness relied on"
+ },
+ {
+  "file": "cosignature-altered.json",
+  "keys": "keys.json",
+  "ok": true,
+  "witness": [
+   "witness.example/w2+ce505d09+BCjeHKStAamdB4UWM8aIzDUChc3zL5JzaXVSFsKT8eq+"
+  ],
+  "why": "an altered cosignature of a witness not relied on, passed over"
+ },
+ {
+  "file": "cosignature-garbage.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a cosignature that is not a signature line"
+ },
+ {
+  "file": "cosignatures-too-many.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "more cosignatures than are read"
+ },
+ {
+  "file": "checkpoint-altered.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "the head's checkpoint signature altered"
+ },
+ {
+  "file": "step-far.json",
+  "keys": "keys.json",
+  "ok": true,
+  "missing": 1000,
+  "why": "a step far beyond the one before it: the missing numbers are listed up to a limit"
+ },
+ {
+  "file": "step-forged.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a step number forged into a record, which is then not proved and not counted"
  }
 ]

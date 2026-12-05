@@ -728,11 +728,26 @@ log transparency
   quilzo proof decision COMMIT             one write to the register, by its commit or receipt
   quilzo proof verify FILE [--keys head.pub.json]   check any bundle or receipt, against keys you were
                                             given; scripts/verify/verify.py checks one without Quilzo
+      --witness VKEY [--quorum N]           and the cosignatures of the witnesses you rely on
   quilzo auditlog consistency              nothing before a published head moved
       --head FILE                           against a head kept off this machine
                                             (auditlog head --json), checked by --keys FILE
   quilzo auditlog anchor                   put the head in Bitcoin, so rewriting
                                             history contradicts a block
+  quilzo auditlog witness [list]           the witnesses asked to cosign this log's heads
+  quilzo auditlog witness add NAME URL VKEY [VKEY ...] [--reach RANGE]
+                                            ask a witness that speaks c2sp.org/tlog-witness
+  quilzo auditlog witness remove NAME      stop asking one
+  quilzo auditlog witness vkey             this log's checkpoint key, which a witness is given
+  quilzo auditlog witness run              sign a head and have every witness cosign it, each
+                                            only if it extends the last that witness cosigned;
+                                            the server does it hourly, when the log has grown
+  quilzo witness keygen NAME FILE          be a witness: its Ed25519 and ML-DSA-44 keys
+  quilzo witness vkey FILE                 the witness's keys, as logs and verifiers take them
+  quilzo witness serve --key FILE --log VKEY [--log VKEY ...] --state FILE [--addr A]
+                                            cosign those logs' checkpoints, each only if it holds
+                                            the last cosigned, keeping any it refused
+  quilzo witness show --state FILE         what it has cosigned, and checkpoints it kept and refused
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
   quilzo anchor submit | status | upgrade  one hash over a whole publication
   quilzo anchor export [--dir DIR]         each proof as an .ots file, for ots verify
@@ -1075,6 +1090,8 @@ func main() {
 		err = cmdAudit(cmdArgs)
 	case "auditlog":
 		err = cmdAuditLog(root, cmdArgs)
+	case "witness":
+		err = cmdWitness(cmdArgs)
 	case "assist":
 		err = cmdAssist(root, cmdArgs)
 	case "fediverse":
@@ -1456,6 +1473,9 @@ var storeless = map[string]bool{
 	// receipt or a transfer checked by somebody who was sent it.
 	"backup key": true, "backup verify": true, "backup restore": true,
 	"token keygen": true, "token proof": true,
+	// A witness is a server of its own, with a key file and a state file
+	// it is given, and no store.
+	"witness": true, "witness keygen": true, "witness vkey": true, "witness serve": true, "witness show": true,
 	"agent verify-receipt": true, "proof verify": true, "transfer verify": true,
 	// A declaration and its calls on standard input, and nothing of a store.
 	"agent probe": true,

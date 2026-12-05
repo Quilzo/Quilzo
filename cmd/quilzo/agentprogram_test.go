@@ -252,7 +252,7 @@ func TestAnAgentsProgramDecidesInItsBoxThroughTheRunsGate(t *testing.T) {
 	if kinds["agent.egress"] != 1 || kinds["agent.program"] != 1 || kinds["agent.run"] != 1 {
 		t.Fatalf("the receipt holds %v", kinds)
 	}
-	if c := proof.Check(*rf, nil); len(c.Problems) != 0 {
+	if c := proof.Check(*rf, nil, proof.Witnesses{}); len(c.Problems) != 0 {
 		t.Fatalf("%+v", c.Problems)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/proof"
 )
 
@@ -23,8 +24,9 @@ import (
 // run, an app's connection and a person's memory have theirs from `agent
 // receipt`, `apps receipt` and `memory receipt`, in the same format. `quilzo
 // proof verify` checks any of them, and the receipts made before bundles,
-// against keys the person checking was given; scripts/verify/verify.py
-// does the same with Python and openssl and none of this program.
+// against keys the person checking was given, and the cosignatures of the
+// witnesses they rely on; scripts/verify/verify.py does the same with
+// Python and openssl and none of this program.
 
 func cmdProof(root string, args []string) error {
 	if len(args) == 0 {
@@ -48,7 +50,7 @@ func cmdProof(root string, args []string) error {
 
 func proofUsage() error {
 	return errMisused{errors.New("quilzo proof publish COMMIT | install FEATURE | approval HASH | decision COMMIT [-o FILE]\n" +
-		"       quilzo proof verify FILE [--keys head.pub.json]")}
+		"       quilzo proof verify FILE [--keys head.pub.json] [--witness VKEY ...] [--quorum N]")}
 }
 
 var (
@@ -106,17 +108,25 @@ func provedOrNone(root string, s proof.Subject, now time.Time, none string) (*pr
 	return b, nil
 }
 
-// proofVerify is `quilzo proof verify FILE [--keys FILE]`, and `quilzo
-// agent verify-receipt`, which is the same check by its older name.
+// proofVerify is `quilzo proof verify FILE [--keys FILE] [--witness VKEY
+// ...] [--quorum N]`, and `quilzo agent verify-receipt`, which is the same
+// check by its older name.
 func proofVerify(name string, args []string) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	keysPath := fs.String("keys", "", "the public keys you were given (head.pub.json); without it, the file's own")
+	var witnessKeys repeated
+	fs.Var(&witnessKeys, "witness", "a witness's key you rely on (quilzo witness vkey); given once for each")
+	quorum := fs.Int("quorum", 0, "how many of the witnesses given must have cosigned; every one of them when 0")
 	args, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(args) != 1 {
-		return errMisused{fmt.Errorf("quilzo %s FILE [--keys head.pub.json]", name)}
+		return errMisused{fmt.Errorf("quilzo %s FILE [--keys head.pub.json] [--witness VKEY ...] [--quorum N]", name)}
+	}
+	wit, err := witnessesAsked(witnessKeys, *quorum)
+	if err != nil {
+		return err
 	}
 	body, err := os.ReadFile(args[0])
 	if err != nil {
@@ -138,7 +148,7 @@ func proofVerify(name string, args []string) error {
 		}
 		keys = &k
 	}
-	r := proof.Check(b, keys)
+	r := proof.Check(b, keys, wit)
 	if w.JSON(r) {
 		if !r.OK() {
 			return errors.New("the bundle does not verify")
@@ -156,6 +166,13 @@ func proofVerify(name string, args []string) error {
 		w.Human("  steps %v\n", r.Steps)
 	}
 	w.Human("  %seach is in the log under a head signed by %s%s\n", dim, r.KeyID, reset)
+	for _, c := range r.Cosigned {
+		w.Human("  cosigned by %s, which saw the head by %s\n", onOneLine(c.Witness), c.At)
+	}
+	if r.Cosignatures > 0 && len(wit.Keys) == 0 {
+		w.Human("  %sit carries %s, not checked: --witness VKEY for each witness you rely on%s\n",
+			dim, count(r.Cosignatures, "cosignature"), reset)
+	}
 	if len(r.Missing) > 0 {
 		w.Human("  %ssteps %v are not in this bundle%s\n", yellow, r.Missing, reset)
 	}
@@ -168,6 +185,28 @@ func proofVerify(name string, args []string) error {
 			"  with itself. Check it against keys you were given: --keys head.pub.json%s\n", yellow, reset)
 	}
 	return nil
+}
+
+// witnessesAsked reads the witnesses' keys given to verify: each a
+// witness's, and a quorum no larger than the witnesses they name.
+func witnessesAsked(vkeys []string, quorum int) (proof.Witnesses, error) {
+	wit := proof.Witnesses{Quorum: quorum}
+	names := map[string]bool{}
+	for _, vk := range vkeys {
+		v, err := checkpoint.ParseVKey(vk)
+		if err != nil {
+			return wit, errMisused{err}
+		}
+		if !v.Cosigner() {
+			return wit, errMisused{fmt.Errorf("%s is a log's key; --witness takes a witness's (quilzo witness vkey)", v.Name())}
+		}
+		names[v.Name()] = true
+		wit.Keys = append(wit.Keys, v)
+	}
+	if quorum < 0 || quorum > len(names) {
+		return wit, errMisused{fmt.Errorf("--quorum %d, of %s given", quorum, count(len(names), "witness"))}
+	}
+	return wit, nil
 }
 
 // agentVerifyReceipt is `quilzo agent verify-receipt FILE [--keys FILE]`.

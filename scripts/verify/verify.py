@@ -13,10 +13,20 @@ command line and nothing of Quilzo:
   * that every record hashes to what the bundle says it does,
   * that every record is in the tree under the head (RFC 9162 inclusion),
   * that every record is about the bundle's subject,
-  * that both signatures over the head verify against the keys given.
+  * that both signatures over the head verify against the keys given, and
+    the log's checkpoint signature over it when the head carries one,
+  * with --witness, that the witnesses named cosigned the head
+    (c2sp.org/tlog-cosignature), each with Ed25519 or ML-DSA-44.
 
 Without --keys it checks against the keys the file brings, which proves
-only that the file agrees with itself, and it says so.
+only that the file agrees with itself, and it says so. Cosignatures are
+checked only against witnesses' keys given with --witness, never the file's:
+
+    python3 verify.py BUNDLE.json --keys head.pub.json \
+        --witness 'witness.example/w1+1a2b3c4d+BK...' [--quorum N]
+
+--quorum is how many of the witnesses named must have cosigned; all of
+them by default.
 
 ML-DSA needs openssl 3.5 or later. With an older one the check fails and
 says why, unless --ed25519-only is given, which checks the rest and reports
@@ -28,6 +38,7 @@ It reads the bundle and the keys and writes nothing.
 
 import argparse
 import base64
+import datetime
 import hashlib
 import json
 import os
@@ -78,8 +89,8 @@ NAMES = [
     "entry", "index", "proof",
     "seq", "at", "prev", "hash", "action", "resource", "source", "outcome",
     "principal", "verified", "detail", "model",
-    "size", "root", "ed25519", "mldsa", "key_id", "algorithms",
-    "note",
+    "size", "root", "ed25519", "mldsa", "key_id", "algorithms", "checkpoint",
+    "note", "cosignatures",
 ]
 
 
@@ -206,7 +217,7 @@ EVENT = {"seq": _int, "at": _str, "prev": _str, "hash": _str, "action": _str, "r
          "source": _str, "outcome": _str, "principal": _str, "kind": _str, "verified": _bool,
          "detail": _detail, "model": _str}
 HEAD = {"size": _int, "root": _str, "at": _str, "ed25519": _str, "mldsa": _str, "key_id": _str,
-        "algorithms": _strs}
+        "algorithms": _strs, "checkpoint": _str}
 KEYS = {"key_id": _str, "ed25519": _str, "mldsa": _str, "note": _str}
 
 
@@ -227,6 +238,7 @@ def shape_bundle(v):
               "head": lambda x, w: _shape(x, HEAD, w), "keys": lambda x, w: _shape(x, KEYS, w)}
     if fmt == FORMAT:
         common["subject"] = lambda x, w: _shape(x, {"kind": _str, "id": _str, "label": _str}, w)
+        common["cosignatures"] = _strs
     elif fmt in (LEGACY_RUN, LEGACY_APP, LEGACY_MEMORY):
         for name in ("run", "agent", "connection", "app", "subject", "person"):
             common[name] = _str
@@ -410,6 +422,7 @@ def spki(oid_der, key):
 
 
 ED25519_OID = bytes.fromhex("06032b6570")
+MLDSA44_OID = bytes.fromhex("0609608648016503040311")
 MLDSA65_OID = bytes.fromhex("0609608648016503040312")
 
 
@@ -444,6 +457,196 @@ def openssl_has_mldsa():
     except FileNotFoundError:
         return False
     return "ML-DSA-65" in p.stdout
+
+
+# --- checkpoints and witnesses ------------------------------------------------
+#
+# c2sp.org/tlog-checkpoint, signed-note and tlog-cosignature, as
+# internal/checkpoint reads them: a head is also a checkpoint under the
+# origin quilzo/audit/<key id>, signed with the head's Ed25519 key, and a
+# witness cosigns that checkpoint with Ed25519 or ML-DSA-44.
+
+ORIGIN_PREFIX = "quilzo/audit/"
+MAX_COSIGNATURES = 100
+TYPE_ED25519, TYPE_COSIGN_ED25519, TYPE_COSIGN_MLDSA44 = 0x01, 0x04, 0x06
+MLDSA44_SIG = 2420
+
+# What Go's unicode.IsSpace takes for space, which is not what str.isspace
+# does: a name with U+001C in it is one name to Go and refused here
+# otherwise.
+GO_SPACE = set("\t\n\v\f\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000") | {chr(c) for c in range(0x2000, 0x200B)}
+
+
+def go_control(ch):
+    """Go's unicode.IsControl: the C0 and C1 controls and DEL."""
+    return ord(ch) < 0x20 or 0x7F <= ord(ch) < 0xA0
+
+
+def go_b64_strict(s):
+    """Base64 as Go's base64.StdEncoding.Strict() reads it: as go_b64 does,
+    and written the one way it can be, with no bits set past the last byte."""
+    t = s.replace("\r", "").replace("\n", "")
+    raw = base64.b64decode(t, validate=True)
+    if base64.b64encode(raw).decode("ascii") != t:
+        raise ValueError("%r is not base64 as it is written" % s)
+    return raw
+
+
+def valid_key_name(s):
+    return s != "" and "+" not in s and not any(ch in GO_SPACE for ch in s)
+
+
+def valid_name(s):
+    return valid_key_name(s) and len(s.encode("utf-8")) <= 255 and not any(go_control(ch) for ch in s)
+
+
+def note_key_id(name, typ, pub):
+    """c2sp.org/signed-note's key id: four bytes of SHA-256 over the name, a
+    newline, the signature type and the public key."""
+    return int.from_bytes(hashlib.sha256(name.encode("utf-8") + b"\n" + bytes([typ]) + pub).digest()[:4], "big")
+
+
+def parse_signature(line):
+    """One signature line, newline included, as (name, key id, signature)."""
+    if not line.endswith("\n") or "\n" in line[:-1]:
+        raise ValueError("not a signature line: it is not one line")
+    body = line[:-1]
+    if not body.startswith("\u2014 "):
+        raise ValueError("not a signature line: it does not begin with an em dash and a space")
+    name, _, b64 = body[2:].partition(" ")
+    try:
+        raw = go_b64_strict(b64)
+    except ValueError:
+        raw = b""
+    if b64 == "" or len(raw) < 5 or not valid_key_name(name):
+        raise ValueError("not a signature line: %r" % line)
+    return name, int.from_bytes(raw[:4], "big"), raw[4:]
+
+
+def parse_witness(s):
+    """A witness's verifier key, name+id+base64(type||key), as `quilzo
+    witness vkey` writes it."""
+    name, _, rest = s.partition("+")
+    id16, _, b64 = rest.partition("+")
+    try:
+        raw = go_b64_strict(b64)
+    except ValueError:
+        raw = b""
+    if not re.fullmatch(r"[0-9a-f]{8}", id16) or len(raw) < 2:
+        raise ValueError("%r is not a verifier key: name+id+key" % s)
+    typ, key = raw[0], raw[1:]
+    if typ == TYPE_ED25519:
+        raise ValueError("%s is a log's key; --witness takes a witness's" % name)
+    if (typ, len(key)) not in ((TYPE_COSIGN_ED25519, 32), (TYPE_COSIGN_MLDSA44, 1312)):
+        raise ValueError("%r is neither a witness's Ed25519 key nor its ML-DSA-44 one" % s)
+    if not valid_name(name):
+        raise ValueError("%r cannot name a witness" % name)
+    if note_key_id(name, typ, key) != int(id16, 16):
+        raise ValueError("%r says its id is %s, and its name and key make it %08x" % (s, id16, note_key_id(name, typ, key)))
+    return {"name": name, "type": typ, "key": key, "id": int(id16, 16)}
+
+
+def checkpoint_of(head):
+    """The head as a checkpoint: (origin, size, root, text)."""
+    root = go_hex(head["root"])
+    if len(root) != 32:
+        raise ValueError("the head's root is not a SHA-256 in hexadecimal")
+    if not head["key_id"] or head["size"] < 0:
+        raise ValueError("the head names no key, or no size")
+    origin = ORIGIN_PREFIX + head["key_id"]
+    return origin, head["size"], root, "%s\n%d\n%s\n" % (origin, head["size"], base64.b64encode(root).decode("ascii"))
+
+
+def checkpoint_problem(head, ed, ml):
+    """What is wrong with the head's checkpoint signature, the log's own over
+    the head as witnesses read it, or None."""
+    try:
+        origin, _, _, text = checkpoint_of(head)
+        _, kid, sig = parse_signature("\u2014 " + origin + " " + head["checkpoint"] + "\n")
+    except ValueError as err:
+        return "the head's checkpoint signature cannot be read: %s" % err
+    if kid != note_key_id(ORIGIN_PREFIX + key_id(ed, ml), TYPE_ED25519, ed) or len(sig) != 64:
+        return "the head's checkpoint signature does not verify"
+    ok, _ = openssl_verify(spki(ED25519_OID, ed), text.encode("utf-8"), sig)
+    return None if ok else "the head's checkpoint signature does not verify"
+
+
+def cosignature_verifies(w, origin, size, root, text, sig):
+    """Whether sig, under the witness key w, cosigns the checkpoint."""
+    if len(sig) != 8 + (64 if w["type"] == TYPE_COSIGN_ED25519 else MLDSA44_SIG):
+        return False
+    t = int.from_bytes(sig[:8], "big")
+    if t >= 1 << 63:
+        return False
+    if w["type"] == TYPE_COSIGN_ED25519:
+        msg = b"cosignature/v1\ntime %d\n" % t + text.encode("utf-8")
+        ok, _ = openssl_verify(spki(ED25519_OID, w["key"]), msg, sig[8:])
+        return ok
+    name, o = w["name"].encode("utf-8"), origin.encode("utf-8")
+    if not (1 <= len(name) <= 255 and 1 <= len(o) <= 255):
+        return False
+    msg = (b"subtree/v1\n\x00" + bytes([len(name)]) + name + t.to_bytes(8, "big") + bytes([len(o)]) + o +
+           (0).to_bytes(8, "big") + size.to_bytes(8, "big") + root)
+    ok, _ = openssl_verify(spki(MLDSA44_OID, w["key"]), msg, sig[8:])
+    return ok
+
+
+def rfc3339(t):
+    try:
+        return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, ValueError, OSError):
+        return "%d seconds after 1970" % t
+
+
+def check_witnessed(doc, head, ed, ml, witnesses, quorum, ed25519_only, report, problems):
+    """The head's checkpoint signature, and the cosignatures of witnesses."""
+    if head.get("checkpoint"):
+        p = checkpoint_problem(head, ed, ml)
+        if p:
+            problems.append(p)
+    cosigs = doc.get("cosignatures") or []
+    report["cosignatures"] = len(cosigs)
+    if len(cosigs) > MAX_COSIGNATURES:
+        problems.append("the bundle carries %d cosignatures, and at most %d are read" % (len(cosigs), MAX_COSIGNATURES))
+        return
+    sigs = []
+    for i, line in enumerate(cosigs):
+        try:
+            sigs.append(parse_signature(line))
+        except ValueError:
+            problems.append("cosignature %d is not a signature line" % (i + 1))
+    if not witnesses:
+        return
+    try:
+        origin, size, root, text = checkpoint_of(head)
+    except ValueError as err:
+        problems.append("the head cannot be read as the checkpoint witnesses cosign: %s" % err)
+        return
+    asked, at, unchecked = set(), {}, set()
+    for w in witnesses:
+        asked.add(w["name"])
+        if w["type"] == TYPE_COSIGN_MLDSA44 and not openssl_has_mldsa():
+            if not ed25519_only:
+                problems.append("this openssl cannot check ML-DSA-44 (it needs 3.5 or later); "
+                                "--ed25519-only checks the rest and says what was not checked")
+            unchecked.add(w["name"])
+            continue
+        for name, kid, sig in sigs:
+            if name != w["name"] or kid != w["id"]:
+                continue
+            if not cosignature_verifies(w, origin, size, root, text, sig):
+                problems.append("a cosignature of %s does not verify" % name)
+                continue
+            t = int.from_bytes(sig[:8], "big")
+            if name not in at or t < at[name]:
+                at[name] = t
+    report["cosigned"] = [{"witness": n, "at": rfc3339(at[n])} for n in sorted(at)]
+    if unchecked:
+        report["witnesses_unchecked"] = sorted(unchecked)
+    want = quorum or len(asked)
+    if len(at) < want:
+        problems.append("%d of the %d witnesses asked about cosigned this head, and %d must" % (len(at), len(asked), want) +
+                        ("; the ML-DSA-44 key of %s was not checked" % ", ".join(sorted(unchecked)) if unchecked else ""))
 
 
 # --- which records belong ----------------------------------------------------
@@ -499,7 +702,7 @@ def read_bundle(doc):
 
 # --- the check ---------------------------------------------------------------
 
-def check(doc, keys, ed25519_only=False):
+def check(doc, keys, ed25519_only=False, witnesses=(), quorum=0):
     """Returns (report, problems)."""
     problems = []
     fmt, subject = read_bundle(doc)
@@ -559,6 +762,7 @@ def check(doc, keys, ed25519_only=False):
             problems.append("the ML-DSA signature does not verify" + (": " + why.splitlines()[0] if why else ""))
         else:
             report["mldsa_checked"] = True
+    check_witnessed(doc, head, ed, ml, witnesses, quorum, ed25519_only, report, problems)
 
     steps = set()
     for item in entries:
@@ -619,16 +823,24 @@ def main(argv):
     ap.add_argument("--keys", help="the public keys you were given (head.pub.json); without it, the file's own")
     ap.add_argument("--ed25519-only", action="store_true",
                     help="with an openssl that has no ML-DSA, check the rest and say the post-quantum half was not")
+    ap.add_argument("--witness", action="append", default=[], metavar="VKEY",
+                    help="a witness's key you rely on (quilzo witness vkey); given once for each")
+    ap.add_argument("--quorum", type=int, default=0,
+                    help="how many of the witnesses given must have cosigned; every one of them when 0")
     ap.add_argument("--json", action="store_true", help="the report as JSON")
     a = ap.parse_args(argv)
     try:
+        witnesses = [parse_witness(v) for v in a.witness]
+        named = len({w["name"] for w in witnesses})
+        if not 0 <= a.quorum <= named:
+            raise ValueError("--quorum %d, of %d witness(es) given" % (a.quorum, named))
         with open(a.bundle, "rb") as f:
             doc = shape_bundle(load_strict(f.read()))
         keys = None
         if a.keys:
             with open(a.keys, "rb") as f:
                 keys = shape_keys(load_strict(f.read()))
-        report, problems = check(doc, keys, a.ed25519_only)
+        report, problems = check(doc, keys, a.ed25519_only, witnesses, a.quorum)
     except (OSError, ValueError) as err:
         print("verify.py: %s" % err, file=sys.stderr)
         return 2
@@ -642,6 +854,13 @@ def main(argv):
     else:
         s = report["subject"]
         print("verified  %d record(s) of %s %s" % (report["records"], s.get("kind"), s.get("id")))
+        for c in report.get("cosigned", []):
+            print("  cosigned by %s, which saw the head by %s" % (c["witness"], c["at"]))
+        for n in report.get("witnesses_unchecked", []):
+            print("  the ML-DSA-44 cosignature of %s was not checked: this openssl has no ML-DSA (--ed25519-only)" % n)
+        if report.get("cosignatures") and not witnesses:
+            print("  it carries %d cosignature(s), not checked: --witness VKEY for each witness you rely on"
+                  % report["cosignatures"])
         if report.get("missing"):
             print("  steps %s are not in this bundle" % report["missing"])
         if not report["mldsa_checked"]:
