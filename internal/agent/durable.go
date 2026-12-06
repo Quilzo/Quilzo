@@ -245,7 +245,7 @@ func observed(steps []Step) []Observation {
 				Body: "failed: " + st.Err, Err: errors.New(st.Err)})
 		default:
 			seen = append(seen, Observation{From: from(st.Action),
-				Body: st.Result})
+				Body: st.Result, Source: citable(st.Action)})
 		}
 	}
 	return seen

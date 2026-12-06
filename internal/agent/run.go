@@ -70,7 +70,6 @@ type Action struct {
 	Stage *Staged `json:"-"`
 }
 
-// Done reports whether this action ends the run.
 // Done reports that the model has finished.
 //
 // Every field that carries work has to be named here, and this is the second
@@ -95,6 +94,21 @@ type Observation struct {
 	Body    string
 	Trusted bool
 	Err     error
+	// Source names what a read that succeeded was of, as a claim cites it:
+	// page:NAME for a page. Empty for every other observation.
+	Source string
+}
+
+// citable is the source an action reads, when it reads one a claim may
+// cite: the page a read_page names.
+func citable(a Action) string {
+	if a.Op != "read_page" || a.Tool != "" || a.Delegate != "" {
+		return ""
+	}
+	if p, ok := a.Input["page"].(string); ok && strings.TrimSpace(p) != "" {
+		return "page:" + p
+	}
+	return ""
 }
 
 // Decide proposes the next action. Supplied by the host; treated as untrusted.
@@ -746,7 +760,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			}
 			// Untrusted, always. It came out of the store or off a tool.
 			seen = append(seen, Observation{
-				From: from(action), Body: out, Trusted: false,
+				From: from(action), Body: out, Trusted: false, Source: citable(action),
 			})
 		}
 		t.Steps = append(t.Steps, priced(step))

@@ -223,15 +223,17 @@ var templates = map[Kind]Template{
 		When: "Work where what somebody else wrote is read before anything is " +
 			"written: a page drafted from the pages it summarises, an answer " +
 			"from a document. Use when the stages are known in advance; the " +
-			"model that reads has no tools, and nothing it said is acted on " +
-			"until a checker that refutes by default has looked.",
+			"model that reads has no tools, every claim it makes quotes the " +
+			"page it rests on and code finds the quote there, and nothing is " +
+			"acted on until a checker that refutes by default has looked.",
 		Research: "CaMeL (arXiv:2503.18813) defeats prompt injection by design: " +
 			"a quarantined model reads untrusted data with no tool access, and " +
 			"what acts reads its output only as data. The steps are named here, " +
-			"so no model decides who works next.",
+			"so no model decides who works next, and the writer is shown the " +
+			"claims that stood, not the pages.",
 		Manifest: Manifest{
 			Kind:    KindPipeline,
-			Purpose: "Read the pages it is asked about, check what was read, and draft a page from it.",
+			Purpose: "Read the pages it is asked about, check each claim against the words it quotes, and draft a page from what stands.",
 			// The writer's: the reader and the checker hold nothing. read_page
 			// is how code reads the material the run is about, under the
 			// retrieval rules below.
@@ -242,10 +244,10 @@ var templates = map[Kind]Template{
 			Budget:       Budget{Steps: 20, Tools: 10, Duration: mins(15)},
 			Steps: []PipelineStep{
 				{Name: "read", Role: RoleReader,
-					Instructions: "Say what the material holds that bears on the goal, as short statements, each saying which page it is from."},
+					Instructions: "Claim what the material holds that bears on the goal, in short statements, each quoting the words it rests on."},
 				{Name: "check", Role: RoleChecker},
 				{Name: "write", Role: RoleWriter,
-					Instructions: "Write the draft from what the reader said and the checker found supported, and nothing else."},
+					Instructions: "Write the draft from the claims that stood, and nothing else."},
 			},
 		},
 	},

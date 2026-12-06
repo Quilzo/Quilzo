@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/claim"
 	"github.com/quilzo/quilzo/internal/waiting"
 )
 
@@ -1114,5 +1115,10 @@ func TestAgentsShowsAPipelinesSteps(t *testing.T) {
 	}
 	if !strings.Contains(body, "checked by the model that read it: check") {
 		t.Error("a checker on its reader's model is not labelled")
+	}
+	m.Steps[0].Fields = []claim.Field{{Name: "opens", Type: claim.TypeDate}, {Name: "fee", Type: claim.TypeMoney}}
+	st.declared["drafter"] = m
+	if body := get(t, srv, "/agents", admin).Body.String(); !strings.Contains(body, "reader read: reads opens (date), fee (money) → checker check") {
+		t.Errorf("a reader's fields are not shown:\n%s", body)
 	}
 }

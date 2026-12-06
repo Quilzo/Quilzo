@@ -70,8 +70,8 @@ type delegation struct {
 }
 
 // Run carries out one delegated run and returns what the delegate answered.
-func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
-	instruction string) (string, error) {
+func (d delegation) Run(ctx context.Context, name string, child *agent.Session, h agentexec.Handoff) (string, error) {
+	instruction := h.Instruction
 	if d.depth >= MaxDelegateDepth {
 		return "", fmt.Errorf(
 			"work has been handed on %d times and this is as far as it goes. "+
@@ -102,10 +102,10 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 		return "", err
 	}
 	// A pipeline handed a stage runs its steps first, as it does whoever
-	// starts it: its reader and checker on what it was handed, then its
-	// writer. Run as an ordinary delegate, its writer acted unchecked.
+	// starts it: its reader and checker on the pages it was handed, then
+	// its writer. Run as an ordinary delegate, its writer acted unchecked.
 	if m.Kind == agent.KindPipeline {
-		decide = agent.PipelineDecide(m, pipelineStages(d.root, m.Name, child, d.model, "", nil, 0,
+		decide = agent.PipelineDecide(m, pipelineStages(d.root, m.Name, child, d.model, "", h.Pages, 0,
 			personConsumer(caller)), decide)
 	}
 
@@ -191,7 +191,14 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 		return "", runErr
 	}
 	answer := strings.TrimSpace(trace.Answer)
-	if answer == "" {
+	switch {
+	case !trace.Complete && trace.Stopped != "":
+		// Said as a stop, with why: a delegate whose reader had nothing to
+		// read, or whose budget ran out, was reported as having finished
+		// and said nothing, and its supervisor went on as if it had.
+		answer = fmt.Sprintf("%s stopped after %d step(s), without finishing: %s",
+			m.Name, len(trace.Steps), trace.Stopped)
+	case answer == "":
 		answer = fmt.Sprintf("%s finished %d step(s) and said nothing",
 			m.Name, len(trace.Steps))
 	}

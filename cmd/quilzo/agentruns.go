@@ -1125,10 +1125,17 @@ func printAgentRun(r agent.Record) {
 		case st.Err != "":
 			word, said = "failed", st.Err
 		}
+		lines := claimLines(st)
+		if len(lines) > 0 && st.Err == "" {
+			said = lines[0]
+		}
 		// One line each, and with nothing in it that moves the cursor: what
 		// came back is content.
 		fmt.Printf("  %2d  %-20s %-8s %s\n", st.N, what, word,
 			truncate(printable(said), 100))
+		for _, l := range lines[min(1, len(lines)):] {
+			fmt.Printf("      %s%s%s\n", dim, truncate(printable(l), 120), reset)
+		}
 		if st.Confidence != nil {
 			fmt.Printf("      %s%.2f sure%s\n", dim, *st.Confidence, reset)
 		}
@@ -1339,4 +1346,81 @@ func agentReplay(root string, args []string) error {
 		w.Human("  %skept as %s%s\n", dim, newID, reset)
 	}
 	return err
+}
+
+// claimLines is a pipeline reader's or checker's step as a person reads it:
+// a line saying what it did, then the claims it made, each with the words it
+// quotes, or those it refuted, each with why. Nothing for any other step.
+func claimLines(st agent.Step) []string {
+	if st.Role != agent.RoleReader && st.Role != agent.RoleChecker {
+		return nil
+	}
+	c, ok := agent.ReadClaims(st.Result)
+	if !ok {
+		return nil
+	}
+	var lines []string
+	if st.Role == agent.RoleReader {
+		stood, refused := 0, 0
+		var each []string
+		for _, cl := range c.Stood {
+			if cl.By == st.Stage {
+				stood++
+				each = append(each, "stands: "+cl.Text)
+				for _, sp := range cl.Spans {
+					each = append(each, fmt.Sprintf("  %s: %q", sp.Source, sp.Text))
+				}
+			}
+		}
+		for _, cl := range c.Refused {
+			if cl.By == st.Stage {
+				refused++
+				each = append(each, "refused: "+cl.Text+" — "+cl.Why)
+			}
+		}
+		return append([]string{fmt.Sprintf("claimed %d: %d stand, %d refused", stood+refused, stood, refused)}, each...)
+	}
+	refuted := 0
+	var each []string
+	for _, cl := range c.Refused {
+		if n := len(cl.Checks); n > 0 && strings.HasPrefix(cl.Checks[n-1], st.Stage+": refuted") {
+			refuted++
+			each = append(each, "refuted: "+cl.Text+" — "+cl.Why)
+		}
+	}
+	lines = append(lines, fmt.Sprintf("supported %d, refuted %d", len(c.Stood), refuted))
+	return append(lines, each...)
+}
+
+// lastClaims is the claims a pipeline's run ended with: those its last
+// reader or checker handed on.
+func lastClaims(tr agent.Trace) (agent.Claims, bool) {
+	for i := len(tr.Steps) - 1; i >= 0; i-- {
+		st := tr.Steps[i]
+		if st.Role == agent.RoleReader || st.Role == agent.RoleChecker {
+			return agent.ReadClaims(st.Result)
+		}
+	}
+	return agent.Claims{}, false
+}
+
+// printClaimCount says how many of a pipeline's claims stood, and why the
+// first few of the others were refused.
+func printClaimCount(c agent.Claims) {
+	stood := fmt.Sprintf("%d claims stood", len(c.Stood))
+	if len(c.Stood) == 1 {
+		stood = "1 claim stood"
+	}
+	refused := fmt.Sprintf("%d were refused", len(c.Refused))
+	if len(c.Refused) == 1 {
+		refused = "1 was refused"
+	}
+	fmt.Printf("  %s, %s\n", stood, refused)
+	for i, cl := range c.Refused {
+		if i == 5 {
+			fmt.Printf("  %sand %d more (agent trace RUN)%s\n", dim, len(c.Refused)-5, reset)
+			break
+		}
+		fmt.Printf("  %srefused: %s — %s%s\n", dim, truncate(printable(cl.Text), 60), truncate(printable(cl.Why), 100), reset)
+	}
 }

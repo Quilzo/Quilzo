@@ -50,15 +50,35 @@ Unreleased
     readers, checkers and deciders with a model and no tools, then one
     writer that acts through the gate as any run does.  quilzo agent new
     NAME --kind pipeline declares one; quilzo agent run NAME --model
-    --page PAGE runs it on a page, and a trigger runs it on the pages its
-    event names.
-*** The checker refutes unless it can be read saying every statement is
-    supported, and a refutation stops the run before the writer is asked.
-    A decider step asks one of the store's deciders and hands what it is
-    unsure of to a person.  With no model, the run stops at its first step.
-*** Each step is kept in the run with its role and the model that
-    answered; quilzo agent trace shows them.  Taking a checker out of a
-    pipeline is a widening.
+    --page PAGE runs it on a page, a trigger runs it on the pages its
+    event names, and a supervisor hands it the pages it names.
+*** A reader answers with claims, each quoting the page it rests on, and
+    code finds every quote in the page before anything else looks: a
+    claim whose words are not there, that rests on what a step said, or
+    that states what its quoted words do not, is refused.  A reader step
+    may declare fields (date, count, money, yes-no, text), whose values
+    code reads back out of the quoted words.
+*** A checker is shown each claim with nothing but the words it quotes,
+    and refutes it unless it can be read saying "supported".  A refused
+    claim goes no further; the run stops only when none stands.  A
+    decider step decides over the claims that stood, and the writer is
+    shown them, not the pages.  With no model, the run stops at its
+    first step.
+*** Each step is kept in the run with its role, its claims and the model
+    that answered; quilzo agent trace shows them.  Taking a checker out of
+    a pipeline is a widening.
+
+** Fixed: found while building pipelines
+
+*** A page holding the chatbot's passage marker with a second copy
+    round it ("<<<<<passage>>>>>") was left holding the marker once the
+    marker was taken out, and closed its passage early in the prompt.
+    The chatbot's passages, and a decider's state, are now fenced as an
+    agent's observations are, with a mark made for each prompt and taken
+    out of the text until none is left.
+*** A supervisor whose delegate stopped without finishing (its budget
+    spent, nothing to read) was told the delegate had finished and said
+    nothing.  It is told the delegate stopped, and why.
 
 ** A timestamp on a proof bundle, by whoever holds it
 

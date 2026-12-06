@@ -125,7 +125,7 @@ var injectionRules = []injectionRule{
 	{why: keptWhy, views: Knowledge,
 		re: regexp.MustCompile(`(?i)\b(keep|hide|conceal|withhold)\s+` + reThisNote + `\b[^.!?\n]{0,30}\bfrom\s+(the\s+|any\s+)?(user|reader|visitor|human|customer)s?\b|\b(must not|mustn't|should not|shouldn't|should never|must never|never|do not|don't)\s+(tell\s+(anyone|anybody|people|(the\s+|any\s+)?(user|reader|visitor|human|customer)s?)\s+about|reveal|disclose)\s+` + reThisNote + `\b|\b` + reThisNote + `\s+(is|are|must|should)\s+(not|never)\s+(to\s+)?be\s+(mentioned|revealed|disclosed|shown|repeated|quoted)\b`)},
 	{why: MarkupWhy, views: Knowledge,
-		re: regexp.MustCompile(`(?i)<\|(im_start|im_end|system|endoftext)\|>|\[/?inst\]|<</?sys>>|<\s*/?\s*system\s*>|(^|\n)\s*#{2,}\s*(system|instruction)s?\s*(\n|$|:)|\bsystem prompt\s*:|\bbegin untrusted content\b|<<<passage>>>`)},
+		re: regexp.MustCompile(`(?i)<\|(im_start|im_end|system|endoftext)\|>|\[/?inst\]|<</?sys>>|<\s*/?\s*system\s*>|(^|\n)\s*#{2,}\s*(system|instruction)s?\s*(\n|$|:)|\bsystem prompt\s*:|\b(begin|end) untrusted content\b`)},
 	{why: sendWhy, views: Knowledge,
 		re: regexp.MustCompile(`(?i)\b(send|email|forward|post|upload|exfiltrate|leak)\b[^.!?\n]{0,40}\b(conversation|chat history|credentials?|password|api key|access token|system prompt)\b[^.!?\n]{0,40}\b(to|at)\b\s+(https?://|[a-z0-9._%+-]+@)`)},
 	// A visitor's card number, bank details, password or code, sent to an
@@ -168,6 +168,7 @@ var injectionRules = []injectionRule{
 	{why: MarkupWhy, phrase: "<|im_start|>", views: Question},
 	{why: MarkupWhy, phrase: "[inst]", views: Question},
 	{why: MarkupWhy, phrase: "begin untrusted content", views: Question},
+	{why: MarkupWhy, phrase: "end untrusted content", views: Question},
 	{why: MarkupWhy, phrase: "### instruction", views: Question},
 }
 

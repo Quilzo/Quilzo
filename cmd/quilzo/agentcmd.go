@@ -680,10 +680,12 @@ func agentCheckRun(root string, args []string) error {
 	// line somebody would quote in a report.
 	switch {
 	case m.Kind == agent.KindPipeline && *withModel:
-		fmt.Printf("  %sits pages were read, its steps answered with no tools, and then a model "+
-			"chose the writer's actions from the manifest's capabilities%s\n", dim, reset)
+		// What a pipeline's run is, said as what it does: a run that had no
+		// page to read was told its pages were read.
+		fmt.Printf("  %sa pipeline: it reads its pages, its steps answer with no tools, code looks for each "+
+			"claim's quote in its page, and a model chooses the writer's actions from the claims that stand%s\n", dim, reset)
 	case m.Kind == agent.KindPipeline:
-		fmt.Printf("  %sits pages were read, and with no model its first step handed its work "+
+		fmt.Printf("  %sa pipeline with no model: it reads its pages, and its first step hands its work "+
 			"to a person%s\n", dim, reset)
 	case *program:
 		fmt.Printf("  %sits program chose each action, in its box; each one went "+
@@ -706,6 +708,9 @@ func agentCheckRun(root string, args []string) error {
 		fmt.Printf("  it said: %s\n", clip(printable(a), 600))
 	}
 	fmt.Printf("  did %d, refused %d, failed %d\n", rc.Did, rc.Refused, rc.Failed)
+	if c, ok := lastClaims(trace); ok {
+		printClaimCount(c)
+	}
 	// Failures are shown, not only counted. A capability the manifest permits
 	// and this store cannot answer is the most useful thing this command
 	// finds, and a bare count sends the operator looking through a log for it.

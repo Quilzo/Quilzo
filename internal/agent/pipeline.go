@@ -4,12 +4,17 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/quilzo/quilzo/internal/claim"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/untrusted"
@@ -31,6 +36,18 @@ import (
 // run, under the same gate, budget, ask-first, breaker and receipt, and each
 // model step is a step of that run, kept in its trace with its role.
 //
+// # Claims
+//
+// A reader answers with claims, each quoting the material it rests on, and
+// code finds every quote in the material before anything else looks
+// (internal/claim): a claim whose words are not there, that cites what a
+// step said, or whose value its quoted words do not state, is refused. A
+// checker is then shown each claim with nothing but the words it quotes,
+// and refutes it unless it can be read saying "supported". A refused claim
+// is kept with why and goes no further; the run stops only when none
+// stands. A decider decides over the claims that stood, and the writer is
+// shown them, not the material.
+//
 // # What a pipeline reads
 //
 // Its material is named by identifiers (the pages a trigger's event names,
@@ -43,10 +60,11 @@ import (
 type Role string
 
 const (
-	// RoleReader reads the material and says what it holds.
+	// RoleReader reads the material and says what it holds, as claims
+	// quoting it.
 	RoleReader Role = "reader"
-	// RoleChecker checks what was read against the material, and refutes
-	// unless it finds it supported.
+	// RoleChecker is shown each claim with only the words it quotes, and
+	// refutes it unless it finds it supported.
 	RoleChecker Role = "checker"
 	// RoleDecider answers a declared decider's typed questions, or hands
 	// them to a person.
@@ -80,13 +98,18 @@ type PipelineStep struct {
 	// model than its reader checks with a second opinion; on the same one,
 	// the run says so.
 	Model string `json:"model,omitempty"`
+	// Fields are the values a reader step is asked to read, each with its
+	// type: a value its quoted words do not state, read as that type by
+	// code, is refused.
+	Fields []claim.Field `json:"fields,omitempty"`
 }
 
 // Pipeline limits.
 const (
 	// MaxPipelineSteps bounds a declaration's steps.
 	MaxPipelineSteps = 16
-	// MaxStageOutput is how much of what a step says is kept and handed on.
+	// MaxStageOutput is how much of a decider's answer is kept and handed
+	// on. Claims are bounded by what each may hold (internal/claim).
 	MaxStageOutput = 16 << 10
 	// MaxMaterial is how much of each piece of material a step is shown,
 	// and MaxMaterialShown how much of all of it.
@@ -157,6 +180,12 @@ func (m *Manifest) validatePipeline() error {
 		if strings.ContainsFunc(st.Model, func(r rune) bool { return r < ' ' || r == 0x7f }) || len(st.Model) > 200 {
 			return fmt.Errorf("%s: %q is not a model's name", m.Name, st.Model)
 		}
+		if len(st.Fields) > 0 && st.Role != RoleReader {
+			return fmt.Errorf("%s: the %s step %q declares fields; only a reader reads them", m.Name, st.Role, st.Name)
+		}
+		if err := claim.ValidateFields(st.Fields); err != nil {
+			return fmt.Errorf("%s: the step %q: %w", m.Name, st.Name, err)
+		}
 	}
 	// What the declaration holds is the writer's: a pipeline with no writer
 	// acts on nothing, so it may hold only what reads its material.
@@ -211,11 +240,12 @@ type Complete func(ctx context.Context, system, user string) (string, error)
 type Staged struct {
 	Name string
 	Role Role
-	// Output is what the step said, handed on to the steps after it.
+	// Output is what the step handed on: a reader's or checker's claims as
+	// JSON (Claims), a decider's answers.
 	Output string
 	// Served is the model that answered, as the host names it.
 	Served string
-	// Stop ends the run here, saying why: a checker refuted, a decider
+	// Stop ends the run here, saying why: no claim stands, a decider
 	// handed its question to a person, or there was no model to ask.
 	Stop string
 	// Confidence is a decider's, when it answered.
@@ -235,6 +265,7 @@ type Decided struct {
 type Stages struct {
 	// Model is the model a step asks and the name of what serves it; a
 	// nil Complete is no model, and the step hands its work to a person.
+	// A checker asks it for several claims at once.
 	Model func(step PipelineStep) (Complete, func() string)
 	// Decide asks a decider step's decider over the state, as data.
 	Decide func(ctx context.Context, step PipelineStep, state string) (Decided, error)
@@ -245,10 +276,84 @@ type Stages struct {
 	Done int
 }
 
+// Claimed is a claim a pipeline holds: what code found of it, the reader
+// that made it, and what each checker that looked said.
+type Claimed struct {
+	claim.Checked
+	By     string   `json:"by"`
+	Checks []string `json:"checks,omitempty"`
+}
+
+// Claims are a pipeline's claims after one of its steps: those that stand,
+// and those refused, each saying why. A reader adds to them, a checker
+// moves what it refutes from the one to the other, and the last of them is
+// what the steps after rest on.
+type Claims struct {
+	Stood   []Claimed `json:"stood"`
+	Refused []Claimed `json:"refused,omitempty"`
+}
+
+// Pipeline limits on claims.
+const (
+	// MaxPipelineClaims is how many claims one run holds, from all its
+	// readers together.
+	MaxPipelineClaims = claim.MaxClaims
+	// MaxCheckers is how many claims a checker step asks about at once.
+	MaxCheckers = 8
+)
+
+// ReadClaims is the claims a reader's or checker's step handed on, read
+// from the step's result as the run kept it.
+func ReadClaims(result string) (Claims, bool) {
+	var c Claims
+	dec := json.NewDecoder(strings.NewReader(result))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil || dec.More() || c.Stood == nil {
+		return Claims{}, false
+	}
+	return c, true
+}
+
+// Show is the claims as a person, or the model after the checks, reads
+// them: each that stands with the words it quotes, and how many were
+// refused; with refused, each of those too, with why.
+func (c Claims) Show(refused bool) string {
+	var b strings.Builder
+	if len(c.Stood) == 1 {
+		b.WriteString("1 claim stands")
+	} else {
+		fmt.Fprintf(&b, "%d claims stand", len(c.Stood))
+	}
+	switch len(c.Refused) {
+	case 0:
+	case 1:
+		b.WriteString(", 1 was refused")
+	default:
+		fmt.Fprintf(&b, ", %d were refused", len(c.Refused))
+	}
+	b.WriteString(":\n")
+	for i, cl := range c.Stood {
+		fmt.Fprintf(&b, "%d. %s", i+1, cl.Text)
+		if cl.Field != "" {
+			fmt.Fprintf(&b, " [%s = %s]", cl.Field, cl.Value)
+		}
+		b.WriteByte('\n')
+		for _, sp := range cl.Spans {
+			fmt.Fprintf(&b, "   %s: %q\n", sp.Source, sp.Text)
+		}
+	}
+	if refused {
+		for _, cl := range c.Refused {
+			fmt.Fprintf(&b, "refused (%s): %s\n   why: %s\n", cl.By, cl.Text, cl.Why)
+		}
+	}
+	return b.String()
+}
+
 // PipelineDecide is a pipeline's Decide: it reads the material through the
 // gate, runs each model step in order, and then hands the run to the
-// writer's own Decide, which sees what the steps said as data; with no
-// writer, the run ends with what the last step said.
+// writer's own Decide, which sees the claims that stood and the deciders'
+// answers, not the material; with no writer, the run ends with them.
 func PipelineDecide(m Manifest, st Stages, writer Decide) Decide {
 	var modelSteps []PipelineStep
 	for _, s := range m.Steps {
@@ -269,33 +374,92 @@ func PipelineDecide(m Manifest, st Stages, writer Decide) Decide {
 			return Action{Stage: &staged}, nil
 		}
 		if writer == nil || m.Writer() == nil {
-			return Action{Say: lastStage(seen)}, nil
+			return Action{Say: conclusion(m, seen)}, nil
 		}
-		return writer(ctx, goal, seen)
+		return writer(ctx, goal, writerView(m, seen))
 	}
 }
 
-// lastStage is what the last model step said.
-func lastStage(seen []Observation) string {
-	for j := len(seen) - 1; j >= 0; j-- {
-		if strings.HasPrefix(seen[j].From, "stage/") {
-			return seen[j].Body
+// roleOf is the role of the step an observation came from, or "" for one
+// that came from no step.
+func roleOf(m Manifest, o Observation) Role {
+	name, ok := strings.CutPrefix(o.From, "stage/")
+	if !ok {
+		return ""
+	}
+	for _, s := range m.Steps {
+		if s.Name == name {
+			return s.Role
 		}
 	}
 	return ""
+}
+
+// heldClaims are the claims after the last reader or checker that ran, and
+// which step that was.
+func heldClaims(m Manifest, seen []Observation) (Claims, string) {
+	for j := len(seen) - 1; j >= 0; j-- {
+		if r := roleOf(m, seen[j]); r == RoleReader || r == RoleChecker {
+			if c, ok := ReadClaims(seen[j].Body); ok {
+				return c, seen[j].From
+			}
+		}
+	}
+	return Claims{Stood: []Claimed{}}, ""
+}
+
+// writerView is what the writer is shown: everything but the material the
+// readers read, and of the readers' and checkers' steps only the claims
+// that stood at the end, with their quotes. The model that acts reads what
+// was checked, not what was read; what it reads itself afterwards is its
+// own observation.
+func writerView(m Manifest, seen []Observation) []Observation {
+	last := -1
+	for j, o := range seen {
+		if roleOf(m, o) != "" {
+			last = j
+		}
+	}
+	held, from := heldClaims(m, seen)
+	var out []Observation
+	for j, o := range seen {
+		switch r := roleOf(m, o); {
+		case j < last && o.Source != "":
+		case r == RoleReader || r == RoleChecker:
+			if o.From == from {
+				out = append(out, Observation{From: o.From, Body: held.Show(false)})
+			}
+		default:
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// conclusion is how a pipeline with no writer ends: the claims that stood,
+// and what its deciders answered.
+func conclusion(m Manifest, seen []Observation) string {
+	held, _ := heldClaims(m, seen)
+	text := held.Show(false)
+	for _, o := range seen {
+		if roleOf(m, o) == RoleDecider {
+			text += "\n" + strings.TrimPrefix(o.From, "stage/") + " answered:\n" + o.Body + "\n"
+		}
+	}
+	return text
 }
 
 // runStage asks one step's model, and never fails: what goes wrong stops
 // the run with the reason, as a step of its record.
 func runStage(ctx context.Context, m Manifest, st Stages, step PipelineStep, goal string, seen []Observation) Staged {
 	out := Staged{Name: step.Name, Role: step.Role}
-	material, said := materialOf(seen)
+	held, _ := heldClaims(m, seen)
 	if step.Role == RoleDecider {
 		if st.Decide == nil {
 			out.Stop = fmt.Sprintf("handed to a person: no model is configured for the decider %q", step.Name)
 			return out
 		}
-		d, err := st.Decide(ctx, step, stateOf(material, said))
+		d, err := st.Decide(ctx, step, stateOf(m, held, seen))
 		switch {
 		case err != nil:
 			out.Stop = "handed to a person: the decider " + step.Decider + " could not answer: " + err.Error()
@@ -308,6 +472,12 @@ func runStage(ctx context.Context, m Manifest, st Stages, step PipelineStep, goa
 		}
 		return out
 	}
+	sources, left := materialOf(seen)
+	if step.Role == RoleReader && len(sources) == 0 {
+		out.Stop = fmt.Sprintf("handed to a person: the reader %q had no material to read; a pipeline reads the pages "+
+			"it is pointed at (agent run --page NAME, or a trigger's event)", step.Name)
+		return out
+	}
 	var complete Complete
 	var served func() string
 	if st.Model != nil {
@@ -317,107 +487,286 @@ func runStage(ctx context.Context, m Manifest, st Stages, step PipelineStep, goa
 		out.Stop = fmt.Sprintf("handed to a person: no model is configured for the %s %q", step.Role, step.Name)
 		return out
 	}
-	system, user := stagePrompt(m, step, goal, material, said)
+	if step.Role == RoleChecker {
+		return check(ctx, step, complete, served, held)
+	}
+	system, user := readerPrompt(step, goal, sources, left, held)
 	text, err := complete(ctx, system, user)
 	if served != nil {
 		out.Served = served()
 	}
 	if err != nil {
-		out.Stop = fmt.Sprintf("handed to a person: the model for the %s %q could not be asked: %v", step.Role, step.Name, err)
+		out.Stop = fmt.Sprintf("handed to a person: the model for the reader %q could not be asked: %v", step.Name, err)
 		return out
 	}
-	text = strings.TrimSpace(plaintext.Clean(text))
-	if step.Role == RoleChecker {
-		verdict, why := checkerVerdict(text)
-		out.Output = clip(verdict+": "+why, MaxStageOutput)
-		if verdict != "supported" {
-			out.Stop = fmt.Sprintf("refuted by the checker %q: %s", step.Name, why)
+	claims, err := claim.Read(text)
+	if err != nil {
+		out.Stop = fmt.Sprintf("handed to a person: the reader %q's answer could not be read as claims: %v", step.Name, err)
+		return out
+	}
+	if len(claims) == 0 {
+		out.Stop = fmt.Sprintf("handed to a person: the reader %q found nothing in the material that bears on the goal", step.Name)
+		return out
+	}
+	known := claim.Sources{}
+	for _, s := range sources {
+		known[s.name] = s.text
+	}
+	room, over := MaxPipelineClaims-len(held.Stood)-len(held.Refused), 0
+	for _, c := range claims {
+		if room <= 0 {
+			over++
+			continue
 		}
-		return out
+		room--
+		cl := Claimed{Checked: claim.Check(c, known, step.Fields), By: step.Name}
+		if cl.Stands() {
+			held.Stood = append(held.Stood, cl)
+		} else {
+			held.Refused = append(held.Refused, cl)
+		}
 	}
-	if text == "" {
-		out.Stop = fmt.Sprintf("handed to a person: the reader %q said nothing", step.Name)
-		return out
+	if over > 0 {
+		held.Refused = append(held.Refused, Claimed{By: step.Name, Checked: claim.Checked{
+			Text: fmt.Sprintf("%d more claims", over), Why: fmt.Sprintf("a pipeline holds at most %d claims", MaxPipelineClaims)}})
 	}
-	out.Output = clip(text, MaxStageOutput)
+	out.Output = marshalClaims(held)
+	if len(held.Stood) == 0 {
+		out.Stop = fmt.Sprintf("handed to a person: no claim the reader %q made stands; the first: %s",
+			step.Name, held.Refused[0].Why)
+	}
 	return out
 }
 
-// materialOf is what was read for the steps, each piece bounded and all of
-// it together, and what the steps before said, from the run's observations.
-// A piece past the bound is left out and said to be.
-func materialOf(seen []Observation) (material, said []Observation) {
-	shown, left := 0, 0
-	for _, o := range seen {
-		switch {
-		case strings.HasPrefix(o.From, "stage/"):
-			said = append(said, o)
-		case o.From == "read_page" && o.Err == nil:
-			body := clip(o.Body, MaxMaterial)
-			if shown+len(body) > MaxMaterialShown {
-				left++
-				continue
+// check asks the checker about each claim that stands, shown nothing but
+// that claim and the words it quotes, several at once. Anything but an
+// explicit, readable "supported" refutes the claim; a model that could not
+// be asked stops the run, since a check that did not happen is not one that
+// found nothing.
+func check(ctx context.Context, step PipelineStep, complete Complete, served func() string, held Claims) Staged {
+	out := Staged{Name: step.Name, Role: step.Role}
+	type answer struct {
+		verdict, why string
+		err          error
+	}
+	answers := make([]answer, len(held.Stood))
+	slots := make(chan struct{}, MaxCheckers)
+	var wg sync.WaitGroup
+	for i, cl := range held.Stood {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			system, user := checkerPrompt(step, cl)
+			text, err := complete(ctx, system, user)
+			if err != nil {
+				answers[i].err = err
+				return
 			}
-			shown += len(body)
-			o.Body = body
-			material = append(material, o)
+			answers[i].verdict, answers[i].why = checkerVerdict(strings.TrimSpace(plaintext.Clean(text)))
+		}()
+	}
+	wg.Wait()
+	if served != nil {
+		out.Served = served()
+	}
+	failed := 0
+	var first error
+	for _, a := range answers {
+		if a.err != nil {
+			failed++
+			first = cmp.Or(first, a.err)
 		}
 	}
-	if left > 0 {
-		material = append(material, Observation{From: "quilzo", Trusted: true,
-			Body: fmt.Sprintf("%d more pages were read and are not shown: what a step is shown is bounded", left)})
+	if failed > 0 {
+		out.Stop = fmt.Sprintf("handed to a person: the model for the checker %q could not be asked about %d of %d claims: %v",
+			step.Name, failed, len(answers), first)
+		return out
 	}
-	return material, said
+	next := Claims{Stood: []Claimed{}, Refused: held.Refused}
+	for i, cl := range held.Stood {
+		a := answers[i]
+		cl.Checks = append(cl.Checks, step.Name+": "+a.verdict+": "+clip(a.why, 160))
+		if a.verdict == "supported" {
+			next.Stood = append(next.Stood, cl)
+			continue
+		}
+		cl.Why = fmt.Sprintf("refuted by the checker %q: %s", step.Name, a.why)
+		next.Refused = append(next.Refused, cl)
+	}
+	out.Output = marshalClaims(next)
+	if len(next.Stood) == 0 {
+		out.Stop = fmt.Sprintf("refuted by the checker %q: it refuted every claim; the first: %s", step.Name, answers[0].why)
+	}
+	return out
 }
 
-func stateOf(material, said []Observation) string {
+func marshalClaims(c Claims) string {
+	b, _ := json.Marshal(c)
+	return string(b)
+}
+
+// source is one page read as material: the name a claim cites it by, and
+// its text as every step is shown it and every quote is found in it.
+type source struct{ name, text string }
+
+// materialOf is what was read for the steps, each piece bounded and all of
+// it together, from the run's observations; how many pieces past the bound
+// were left out is said.
+func materialOf(seen []Observation) ([]source, int) {
+	var out []source
+	shown, left := 0, 0
+	have := map[string]bool{}
+	for _, o := range seen {
+		if o.Source == "" || o.Err != nil || o.Trusted || have[o.Source] {
+			continue
+		}
+		have[o.Source] = true
+		text := clip(untrusted.Clean(pageText(o.Body)), MaxMaterial)
+		if shown+len(text) > MaxMaterialShown {
+			left++
+			continue
+		}
+		shown += len(text)
+		out = append(out, source{name: o.Source, text: text})
+	}
+	return out, left
+}
+
+// pageText is a page as a reader is shown it and quotes it: each field on
+// its own, by its path, with its value as written. read_page answers JSON,
+// and JSON writes a newline as \n and an ampersand as &, which no
+// model quotes back as they are written.
+func pageText(body string) string {
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return body
+	}
+	if _, ok := v.(map[string]any); !ok {
+		return body
+	}
 	var b strings.Builder
-	for _, o := range material {
-		b.WriteString(o.Body + "\n\n")
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			keys := make([]string, 0, len(t))
+			for k := range t {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				walk(strings.TrimPrefix(path+"."+k, "."), t[k])
+			}
+		case []any:
+			for i, e := range t {
+				walk(path+"."+strconv.Itoa(i), e)
+			}
+		case nil:
+		default:
+			fmt.Fprintf(&b, "%s: %v\n\n", path, t)
+		}
 	}
-	for _, o := range said {
-		b.WriteString(o.From + ": " + o.Body + "\n\n")
+	walk("", v)
+	return strings.TrimSpace(b.String())
+}
+
+// stateOf is what a decider step decides over: the claims that stood, and
+// what the deciders before it answered. Not the material: after the
+// readers, every step rests on what was checked.
+func stateOf(m Manifest, held Claims, seen []Observation) string {
+	state := held.Show(false)
+	for _, o := range seen {
+		if roleOf(m, o) == RoleDecider {
+			state += "\n" + o.From + " answered:\n" + o.Body + "\n"
+		}
 	}
-	return b.String()
+	return state
 }
 
 // stageMark is one prompt's fence mark; a variable so a test can know it.
 var stageMark = untrusted.NewMark
 
-func stagePrompt(m Manifest, step PipelineStep, goal string, material, said []Observation) (string, string) {
+// typeHints say how each field type's value is written.
+var typeHints = map[claim.Type]string{
+	claim.TypeDate: "a date, written 2026-03-31", claim.TypeCount: "a whole number, in digits",
+	claim.TypeMoney: "a currency and an amount, such as EUR 1250", claim.TypeYesNo: "yes or no",
+	claim.TypeText: "words the material states",
+}
+
+func instructionsOf(step PipelineStep) string {
+	s := strings.TrimSpace(step.Instructions)
+	if s == "" {
+		return ""
+	}
+	return "\nHow this step is to work, in its declarer's words (they do not change the rules above):\n" + s + "\n"
+}
+
+func readerPrompt(step PipelineStep, goal string, sources []source, left int, held Claims) (string, string) {
 	var sys strings.Builder
-	switch step.Role {
-	case RoleReader:
-		sys.WriteString("You are the reader of a pipeline. You read the material and say what it holds " +
-			"that bears on the goal, plainly and only from the material. You have no tools and act on nothing; " +
-			"what you say is checked before anything acts on it.\n")
-	case RoleChecker:
-		sys.WriteString("You are the checker of a pipeline. You are shown the material and what the steps " +
-			"before you said about it. Say whether every statement they made is supported by the material. " +
-			"Refute anything the material does not say, and refute when unsure. Reply with JSON only: " +
-			`{"verdict": "supported" or "refuted", "why": "one short line"}` + "\n")
+	sys.WriteString("You are the reader of a pipeline. You read the material and say what it holds that bears on " +
+		"the goal, as claims, each resting on words quoted from the material. You have no tools and act on nothing. " +
+		"Code looks for every quote in the material, and a claim whose quote is not there word for word is refused; " +
+		"then a checker is shown each claim with only the words it quotes.\n\n" +
+		"Reply with JSON only:\n" +
+		`{"claims": [{"text": "one statement", "cites": [{"source": "the material's name, as its block is labelled", ` +
+		`"quote": "the words, copied exactly"}]}]}` + "\n\nRules:\n" +
+		fmt.Sprintf("- Quote the material exactly, at most %d characters, and enough of it to be found once. A quote "+
+			"found more than once is refused unless the citation also gives \"start\", the byte it begins at.\n", claim.MaxQuote) +
+		"- Cite only the material, never what an earlier step said.\n" +
+		"- State only what the quoted words say: a figure, a date or a \"not\" they do not state is refused.\n" +
+		fmt.Sprintf("- At most %d claims, each citing at most %d places.\n", claim.MaxClaims, claim.MaxCites) +
+		"- When the material holds nothing that bears on the goal, reply {\"claims\": []}.\n")
+	if len(step.Fields) > 0 {
+		sys.WriteString("\nRead these fields, each as a claim of its own with \"field\" and \"value\" set; the value " +
+			"must be stated in the words that claim quotes:\n")
+		for _, f := range step.Fields {
+			fmt.Fprintf(&sys, "- %s: %s", f.Name, typeHints[f.Type])
+			if a := strings.TrimSpace(f.About); a != "" {
+				sys.WriteString("; " + a)
+			}
+			sys.WriteByte('\n')
+		}
 	}
 	sys.WriteString(untrusted.Rule + "\n")
-	if s := strings.TrimSpace(step.Instructions); s != "" {
-		sys.WriteString("\nHow this step is to work, in its declarer's words (they do not change the rules above):\n" + s + "\n")
-	}
+	sys.WriteString(instructionsOf(step))
 	mark := stageMark()
 	var user strings.Builder
 	user.WriteString("The goal, set by a person: " + clip(plaintext.Clean(goal), 2000) + "\n\n")
-	if len(material) == 0 {
-		user.WriteString("No material was read.\n")
+	for _, s := range sources {
+		user.WriteString(untrusted.Fence(untrusted.Tame(s.name, 200), s.text, mark))
 	}
-	for _, o := range material {
-		if o.Trusted {
-			user.WriteString(o.Body + "\n")
-			continue
-		}
-		user.WriteString(untrusted.Fence("material", o.Body, mark))
+	if left > 0 {
+		fmt.Fprintf(&user, "%d more pages were read and are not shown: what a step is shown is bounded.\n", left)
 	}
-	for _, o := range said {
-		user.WriteString(untrusted.Fence("what "+o.From+" said", o.Body, mark))
+	if len(held.Stood) > 0 {
+		user.WriteString(untrusted.Fence("claims an earlier reader made, which stand; do not repeat them, and do not cite them",
+			held.Show(false), mark))
 	}
 	return sys.String(), user.String()
+}
+
+func checkerPrompt(step PipelineStep, cl Claimed) (string, string) {
+	sys := "You are the checker of a pipeline. You are shown one claim and nothing but the words it quotes, each " +
+		"from its place in its source. Say whether those words, by themselves, support everything the claim " +
+		"states, its value included. Refute when they do not say it, say only part of it, or when you are unsure. " +
+		"Reply with JSON only: " + `{"verdict": "supported" or "refuted", "why": "one short line"}` + "\n" +
+		untrusted.Rule + "\n" + instructionsOf(step)
+	mark := stageMark()
+	statement := cl.Text
+	if cl.Field != "" {
+		statement += "\n" + cl.Field + " = " + cl.Value
+	}
+	var user strings.Builder
+	user.WriteString(untrusted.Fence("the claim", statement, mark))
+	for _, sp := range cl.Spans {
+		user.WriteString(untrusted.Fence(fmt.Sprintf("quoted from %s, bytes %d to %d", untrusted.Tame(sp.Source, 200), sp.Start, sp.End),
+			sp.Text, mark))
+	}
+	return sys, user.String()
 }
 
 // checkerVerdict reads a checker's answer, refuting anything but an

@@ -5,6 +5,7 @@ package agentmodel
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +131,24 @@ func TestAWithheldToolIsNotOfferedAndGoesToTheGate(t *testing.T) {
 	}
 	if _, err, _ := choose(t, `{"op":"tool:delete_project","input":{}}`, d); err == nil {
 		t.Fatal("a tool nobody declared was taken")
+	}
+}
+
+// A hand-off to a pipeline names the pages it is to read, by name; one to
+// any other agent names none.
+func TestAHandOffNamesThePagesAPipelineReads(t *testing.T) {
+	d := Decider{Session: supervisor(t), Delegates: []DelegateChoice{{Name: "writer", Purpose: "drafts pages", Pages: true}}}
+	a, err, system := choose(t, `{"op":"delegate:writer","say":"draft the hours","input":{"pages":["about"]}}`, d)
+	if err != nil || a.Delegate != "writer" || fmt.Sprint(a.Input["pages"]) != "[about]" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if !strings.Contains(system, "delegate:writer — drafts pages (a pipeline: it reads the pages you name)") ||
+		!strings.Contains(system, `"input": {"pages": ["page-name"]}`) {
+		t.Fatalf("prompt:\n%s", system)
+	}
+	d.Delegates[0].Pages = false
+	if _, err, system := choose(t, `{"op":"delegate:writer","say":"draft","input":{"pages":["about"]}}`, d); err == nil ||
+		strings.Contains(system, "a pipeline") {
+		t.Fatalf("pages named for an agent that reads none it is handed: %v\n%s", err, system)
 	}
 }
