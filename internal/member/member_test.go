@@ -316,3 +316,37 @@ func TestAMemberSignsInAgainWithinThirtyDays(t *testing.T) {
 		t.Errorf("a member's sign-in lasts %s, idle %s", SessionMax, SessionIdle)
 	}
 }
+
+// Two sign-ins with one passkey checked at once are each checked against
+// the counter read before either was recorded, so the store checks the
+// counter again as it writes it (webauthn.CounterAdvanced). It wrote
+// whatever it was given: a copy of the key signing in beside it was let
+// in, and the lower of the two counters could be written over the higher.
+func TestACounterIsCheckedAgainstTheOneHeldWhenItIsWritten(t *testing.T) {
+	s, _ := newStore(t)
+	k := key("k1")
+	k.SignCount = 5
+	m, _, err := s.Create("Ada", k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := k, k // both checked against 5
+	first.SignCount, second.SignCount = 7, 6
+	if err := s.Used(m.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Used(m.ID, second); !errors.Is(err, webauthn.ErrCounterWentBack) {
+		t.Fatalf("a counter below the one held was written: %v", err)
+	}
+	if _, held, _ := s.ByCredential([]byte("k1")); held.SignCount != 7 {
+		t.Fatalf("the counter held is %d", held.SignCount)
+	}
+	none := key("k2")
+	m2, _, err := s.Create("Bea", none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Used(m2.ID, none); err != nil {
+		t.Fatalf("a key that keeps no counter was refused: %v", err)
+	}
+}

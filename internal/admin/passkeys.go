@@ -151,6 +151,11 @@ func (p *Passkeys) noteUse(id []byte, used webauthn.Credential, at time.Time) er
 			return errPasskeyGone
 		}
 		c := &(*creds)[i]
+		// Against the counter held now, not the one the signature was
+		// checked against (webauthn.CounterAdvanced).
+		if err := webauthn.CounterAdvanced(c.SignCount, used.SignCount); err != nil {
+			return err
+		}
 		c.SignCount = used.SignCount
 		c.UserVerified = used.UserVerified
 		c.BackupEligible = used.BackupEligible
@@ -744,6 +749,26 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	// this request claims to be.
 	party.ID = cred.RelyingParty
 	used, err := party.Verify(cred.Credential, c.value, body.Assertion)
+	if err == nil {
+		// The counter has to be written back, or the clone check compares
+		// against a number that never moves and stops meaning anything; the
+		// flags, so the record says whether the key is synced as of its last
+		// use. Written before the refusals below are judged, since it checks
+		// the counter again against the one held now, and refuses as
+		// Verify does when another sign-in with this key was recorded
+		// meanwhile.
+		err = s.Passkeys.noteUse(cred.ID, used, time.Now())
+		if errors.Is(err, errPasskeyGone) {
+			// Removed while this sign-in was being checked: it signs in
+			// nobody, as it would have a moment later.
+			refuse()
+			return
+		}
+		if err != nil && !errors.Is(err, webauthn.ErrCounterWentBack) {
+			writeJSONError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
 	if errors.Is(err, webauthn.ErrUserNotVerified) {
 		// The one failure that is said as itself: the signature verified,
 		// so this is the key's own holder, and what they need is to know
@@ -771,20 +796,6 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 			s.lockoutFail(r, held)
 		}
 		refuse()
-		return
-	}
-
-	// The counter has to be written back, or the clone check compares against
-	// a number that never moves and stops meaning anything; the flags, so
-	// the record says whether the key is synced as of its last use.
-	if err := s.Passkeys.noteUse(cred.ID, used, time.Now()); err != nil {
-		if errors.Is(err, errPasskeyGone) {
-			// Removed while this sign-in was being checked: it signs in
-			// nobody, as it would have a moment later.
-			refuse()
-			return
-		}
-		writeJSONError(w, http.StatusInternalServerError, err)
 		return
 	}
 

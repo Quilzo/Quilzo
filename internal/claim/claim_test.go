@@ -106,6 +106,50 @@ func TestAQuoteIsFoundWordForWord(t *testing.T) {
 	}
 }
 
+// A quote is whole words of its source: found inside a word, it would say
+// what the source does not, "5 incidents" of "15 incidents" and "safe" of
+// "unsafe", and the checks after it read the quoted words alone.
+func TestAQuoteIsWholeWords(t *testing.T) {
+	for _, tc := range []struct {
+		source, quote string
+		ok            bool
+	}{
+		{"We had 15 incidents this year.", "5 incidents", false},
+		{"We had 15 incidents this year.", "15 incidents", true},
+		{"The product is unsafe.", "safe", false},
+		{"The product is unsafe.", "unsafe", true},
+		{"Invoices left unpaid: 3", "paid: 3", false},
+		{"The cafe\u0301 opened.", "cafe", false}, // a combining accent is part of its word
+		{"Status: (open)", "open)", true},         // punctuation is an edge
+		{"Status: (open)", "(open", true},
+		{"well-known", "known", true}, // a hyphen is an edge
+		{"本日は晴天なり", "晴天", true},       // no spaces to hold to
+		{"สวัสดีครับ", "ครับ", true},
+	} {
+		if _, _, err := Locate(tc.source, tc.quote, -1); (err == nil) != tc.ok {
+			t.Errorf("Locate(%q, %q) = %v, want found %v", tc.source, tc.quote, err, tc.ok)
+		}
+	}
+	// A match inside a word does not hide a whole one it overlaps: "a a"
+	// first matches from inside "ba", and is whole only at byte 3.
+	if s, e, err := Locate("ba a a", "a a", -1); err != nil || s != 3 || e != 6 {
+		t.Fatalf("the whole quote behind one inside a word: %d %d %v", s, e, err)
+	}
+	if _, _, err := Locate("15 incidents", "5 incidents", 1); err == nil || !strings.Contains(err.Error(), "inside a word") {
+		t.Fatalf("a quote said to begin inside a word: %v", err)
+	}
+	if _, _, err := Locate("The product is unsafe.", "safe", -1); err == nil || !strings.Contains(err.Error(), "only inside other words") {
+		t.Fatalf("a quote inside a word: %v", err)
+	}
+	// And a claim resting on one does not stand.
+	sources := Sources{"page:stats": "We had 15 incidents this year."}
+	c := Check(Claim{Text: "There were 5 incidents.", Field: "incidents", Value: "5",
+		Cites: []Citation{{Source: "page:stats", Quote: "5 incidents"}}}, sources, []Field{{Name: "incidents", Type: TypeCount}})
+	if c.Stands() {
+		t.Fatalf("a count quoted from inside another stood: %+v", c)
+	}
+}
+
 func TestParserMustReproduceValue(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

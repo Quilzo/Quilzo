@@ -482,6 +482,21 @@ func (st *Site) signinFinish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	used, err := st.Members.Party.Verify(cred, in.Challenge, in.Assertion)
+	if err == nil && !m.Disabled {
+		// Written before a session is started, and checked again against
+		// the counter held now (member.Store.Used): another sign-in with
+		// this key recorded since it was read is refused as a counter that
+		// went back, and a counter that is not written leaves the clone
+		// check comparing against a number that never moves.
+		if uerr := st.Members.Store.Used(m.ID, used); uerr != nil {
+			if !errors.Is(uerr, webauthn.ErrCounterWentBack) {
+				// The store failed, which says nothing against the key.
+				refuse(m.ID)
+				return
+			}
+			err = uerr
+		}
+	}
 	if errors.Is(err, webauthn.ErrUserNotVerified) && !m.Disabled {
 		// Said as itself, because the signature verified: this is the
 		// member's own key, and they need to know what it is missing.
@@ -511,7 +526,6 @@ func (st *Site) signinFinish(w http.ResponseWriter, r *http.Request) {
 			_ = st.Members.Store.FailedBefore(m.ID, since)
 		}
 	}
-	_ = st.Members.Store.Used(m.ID, used)
 	token, err := st.Members.Store.StartSession(m.ID)
 	if err != nil {
 		refuse(m.ID)

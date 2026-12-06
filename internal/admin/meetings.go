@@ -615,16 +615,13 @@ func (s *Server) handleMeetingRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
-	var runs []string
-	if m, err := s.meetings().Get(id); err == nil {
-		runs = m.ErrandRuns()
-	}
-	if err := s.meetings().Remove(id); err != nil {
+	gone, err := s.meetings().Remove(id)
+	if err != nil {
 		s.meetingProblem(w, r, p, http.StatusUnprocessableEntity, "The meeting was not deleted", err)
 		return
 	}
 	s.audit("meeting.removed", auth.AreaMeetings+"/"+id, map[string]string{"by": p.Name, "meeting": id})
-	s.stopErrands(runs, p)
+	s.stopErrands(gone.ErrandRuns(), p)
 	http.Redirect(w, r, "/meetings?said=removed", http.StatusSeeOther)
 }
 

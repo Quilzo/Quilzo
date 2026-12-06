@@ -10,8 +10,11 @@ python3 verify.py publish.json --keys head.pub.json
 
 It recomputes every record's hash the way Quilzo writes it. It then checks
 the record's inclusion proof against the head (RFC 9162, section 2.1.3.2),
-holds every record to the bundle's subject, and verifies both of the head's
-signatures: Ed25519, and ML-DSA-65 under the context `quilzo/audit-head/v1`.
+holds every record to the bundle's subject, refuses a record listed twice, and
+verifies both of the head's signatures: Ed25519, and ML-DSA-65 under the
+context `quilzo/audit-head/v1`. What it prints from the bundle, it prints with
+every control character written as its code point, so a file cannot draw over
+the verdict.
 It exits 0 when the bundle verifies, 1 when it does not, and 2 when it cannot
 read what it was given. It writes nothing.
 
@@ -63,7 +66,7 @@ more still reads.
 - a valid bundle of every kind;
 - a tampered detail, a tampered hash field, a swapped proof hash and a wrong
   index;
-- a record of another run slipped in;
+- a record of another run slipped in, and one record listed twice;
 - a head without its ML-DSA half;
 - a head signed by other keys;
 - a subject the format has no rule for;

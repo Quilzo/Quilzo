@@ -27,6 +27,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -255,6 +257,11 @@ func Check(c Claim, sources Sources, fields []Field) Checked {
 // at 0 or more the quote must begin there; with start below 0 it must be
 // found once, and a quote found more than once must say where or quote
 // more.
+//
+// A quote is whole words: it neither begins nor ends inside a word of its
+// source (wordEdge). Found inside words, "5 incidents" stood quoted from
+// "15 incidents", with the value 5, and "safe" from "unsafe", since the
+// checks after this one read the quoted span alone.
 func Locate(source, quote string, start int) (int, int, error) {
 	words := strings.Fields(quote)
 	switch {
@@ -276,17 +283,62 @@ func Locate(source, quote string, start int) (int, int, error) {
 		if loc == nil {
 			return 0, 0, fmt.Errorf("the quote is not at byte %d of its source", start)
 		}
+		if !wordEdge(source, start) || !wordEdge(source, start+loc[1]) {
+			return 0, 0, fmt.Errorf("the quote at byte %d begins or ends inside a word of its source", start)
+		}
 		return spanned(start, start+loc[1])
 	}
+	// Every place it is found, each tried from one character past where the
+	// last began, so a match inside a word does not hide a whole one it
+	// overlaps.
 	re := regexp.MustCompile(pattern)
-	locs := re.FindAllStringIndex(source, 2)
-	switch len(locs) {
+	var found [][2]int
+	inWord := false
+	for pos := 0; pos <= len(source) && len(found) < 2; {
+		loc := re.FindStringIndex(source[pos:])
+		if loc == nil {
+			break
+		}
+		s, e := pos+loc[0], pos+loc[1]
+		if wordEdge(source, s) && wordEdge(source, e) {
+			found = append(found, [2]int{s, e})
+		} else {
+			inWord = true
+		}
+		_, size := utf8.DecodeRuneInString(source[s:])
+		pos = s + max(size, 1)
+	}
+	switch len(found) {
 	case 0:
+		if inWord {
+			return 0, 0, errors.New("the quote is in its source only inside other words: quote whole words")
+		}
 		return 0, 0, errors.New("the quote is not in its source, word for word")
 	case 1:
-		return spanned(locs[0][0], locs[0][1])
+		return spanned(found[0][0], found[0][1])
 	}
 	return 0, 0, errors.New("the quote is in its source more than once: quote enough to say which, or say where it starts")
+}
+
+// wordEdge reports whether byte i of source is not inside a word: the
+// characters on either side of it are not both a letter, a digit or a mark.
+// Scripts written without spaces between words have no edge to hold to, so
+// a quote may begin or end anywhere among their characters.
+func wordEdge(source string, i int) bool {
+	if i <= 0 || i >= len(source) {
+		return true
+	}
+	before, _ := utf8.DecodeLastRuneInString(source[:i])
+	after, _ := utf8.DecodeRuneInString(source[i:])
+	return !inWord(before) || !inWord(after) || unspaced(before) || unspaced(after)
+}
+
+func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
+
+// unspaced is a character of a script written without spaces between words.
+func unspaced(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao,
+		unicode.Khmer, unicode.Myanmar, unicode.Tibetan)
 }
 
 // spanned refuses a span longer than a quote may be: white space matches

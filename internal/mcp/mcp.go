@@ -846,8 +846,15 @@ func (s *Server) once(ctx context.Context, opName, key string, args map[string]a
 				return idempotency.Answer{}, false, err
 			}
 			result = r
+			// Done, whether or not its answer can be written as text: the
+			// key is kept, so sending it again does not do it again. It was
+			// forgotten with the answer, and a write whose answer held a
+			// value JSON has no word for was done again on every retry.
 			text, err := answerText(r)
-			return idempotency.Answer{Body: []byte(text)}, err == nil, err
+			if err != nil {
+				text = "done; its answer could not be written as text: " + err.Error()
+			}
+			return idempotency.Answer{Body: []byte(text)}, true, nil
 		})
 	switch {
 	case errors.Is(err, idempotency.ErrOtherRequest):

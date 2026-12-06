@@ -95,6 +95,12 @@
   "why": "a subject this format has no rule for"
  },
  {
+  "file": "record-twice.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "one record listed twice, which would be counted twice"
+ },
+ {
   "file": "legacy-run.json",
   "keys": "keys.json",
   "ok": true,

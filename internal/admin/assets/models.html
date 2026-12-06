@@ -26,7 +26,7 @@
   {{range $i, $h := .Health}}
   <tr>
     <th scope="row">{{$h.Route.Name}}<div class="hint mono">{{$h.Route.URL}}</div>
-      {{with index $.Known $h.Route.Provider}}<div class="hint">{{.Name}} · {{.Where}} · trains on it: {{.Data.Trains}}</div>{{end}}</th>
+      {{with index $.Known $h.Route.Provider}}{{if .ID}}<div class="hint">{{.Name}} · {{.Where}} · trains on it: {{.Data.Trains}}</div>{{end}}{{end}}</th>
     <td><code>{{$h.Route.Model}}</code>{{if $h.Route.Draws}} <span class="tag">draws pictures</span>{{end}}{{if $h.Route.Embeds}} <span class="tag">makes embeddings</span>{{end}}{{if $h.Route.Transcribes}} <span class="tag">transcribes</span>{{end}}{{if $h.Route.Speaks}} <span class="tag">speaks</span>{{end}}{{with $h.Route.Params.String}}<div class="hint">{{.}}</div>{{end}}</td>
     <td data-label="Key">{{with index $.Signs $h.Route.Name}}<span class="hint">signs in as</span> {{.}}{{else}}{{if $h.Route.KeySecret}}sealed as <code>{{$h.Route.KeySecret}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not kept</span>{{end}}{{else if $h.Route.KeyEnv}}<code>${{$h.Route.KeyEnv}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not set</span>{{end}}{{else}}<span class="hint">none — this network only</span>{{end}}{{end}}</td>
     <td>{{if $h.Route.Personal}}<span class="tag tag-warn">sent</span>{{else}}<span class="tag tag-ok">masked</span>{{end}}</td>
