@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // What an agent run achieved, in a form somebody can be billed for.
@@ -95,7 +97,10 @@ type Receipt struct {
 	// what steered it, provable afterwards without the memory itself.
 	Recalled   []string `json:"recalled,omitempty"`
 	Remembered []string `json:"remembered,omitempty"`
-	Spend      Spend
+	// Class is the highest class of data the run read (class.go), which
+	// every model call after it carried.
+	Class dataclass.Class `json:",omitempty"`
+	Spend Spend
 }
 
 // Receipt summarises a run.
@@ -103,7 +108,7 @@ func (t Trace) Receipt(s *Session) Receipt {
 	r := Receipt{
 		Agent: t.Agent, Goal: t.Goal,
 		Complete: t.Complete, Stopped: t.Stopped,
-		Tainted: t.Tainted, Spend: t.Spent,
+		Tainted: t.Tainted, Class: t.Class, Spend: t.Spent,
 	}
 	if s != nil {
 		r.Kind = s.Manifest().Kind
@@ -209,6 +214,11 @@ func (r Receipt) Detail() map[string]string {
 	// provenance was lost rather than one that read nothing.
 	if len(r.Private) > 0 {
 		d["private"] = strings.Join(r.Private, "; ")
+	}
+	// Only when it read something classed, so a run's record says what it
+	// always said unless it did.
+	if r.Class != "" {
+		d["class"] = string(r.Class)
 	}
 	if len(r.Recalled) > 0 {
 		d["recalled"] = strings.Join(r.Recalled, " ")

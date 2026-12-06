@@ -1765,7 +1765,7 @@ licence and the commit the bytes came from, for a deposit somebody has to
 verify later.
 
 **Evidence for an assessor.** A posture scan over the real deployment mapped to
-57 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
+58 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
 CycloneDX SBOM from the build, an audit-log export as OCSF or CEF with an
 integrity envelope, and a crypto inventory with post-quantum positions.
 
@@ -2429,6 +2429,54 @@ read.
 - redirects are refused;
 - a parameter such as an Azure resource or an AWS region is checked before it
   goes into a host name, so it cannot become a different host.
+
+**A route says how far what it is sent may travel.** Data has four classes,
+least restricted first:
+
+- `public`: what the organisation has published;
+- `internal`: the working record, such as drafts, controls and tests;
+- `confidential`: what is held under an agreement, such as vendor reports;
+- `restricted`: board, incident and vulnerability material, and anything
+  about a person.
+
+Every kind of record in the security register declares its class, which
+`quilzo register kinds` and the Register screen show. A route accepts
+`internal` unless it is added with `--accepts confidential` or
+`--accepts restricted`, which the Models screen shows beside it:
+
+```
+quilzo gateway route add inhouse --url http://localhost:11434/v1 --model MODEL --accepts restricted
+```
+
+An agent's run is labelled with the highest class it has read, and the label
+never goes down:
+
+- Every model call the run makes after a read goes only to a route that
+  accepts the label. That covers its own model, a pipeline's steps, a decider,
+  a delegate, and an operation it asks for that calls a model itself.
+- A read whose class no route accepts is refused before it is made, and the
+  refusal says what to declare, since what it read could be sent to no model.
+- A delegate starts with its supervisor's label, and what it read comes back
+  to the supervisor with its answer.
+- A run continued or run again keeps the label its record holds.
+- What a run remembers keeps the label it had. Recalled, by a run or at the
+  model door, it labels what recalls it, and what was learnt from data no
+  model there accepts is not recalled. The Memory screen and
+  `quilzo memory list` say what each memory was learnt from.
+- The run's page, `quilzo agent trace` and the run's receipt say what class
+  it read.
+
+What a run writes is not labelled. A draft it writes from restricted records
+is the working record to whoever reads it next, a later run included, so a
+person reads such a draft before it is published or handed on.
+
+The one model configured without the gateway (`QUILZO_MODEL_URL`) accepts
+`restricted` when it is on this network and `internal` anywhere else. A route
+outside the organisation that accepts more than `internal` is a posture
+finding (`model.classified-data-leaves`), since it is right only under an
+agreement that covers that data. An app connected through OAuth runs its
+vendor's model, which no route covers, so it reads the register only once
+`mcp.register_for_apps` is switched on.
 
 **A cloud's route signs in as the machine.** On AWS, Google Cloud or Azure, a
 route to that cloud's models needs no key. Each request is signed with the
@@ -3490,7 +3538,7 @@ than for one that has to be described.
 
 - **`quilzo posture scan`** reads your actual deployment rather than a
   checklist, and every rule already names the NIST SP 800-53 controls it bears
-  on and the OWASP category it belongs to. **57 controls have an automated
+  on and the OWASP category it belongs to. **58 controls have an automated
   check.** `quilzo compliance controls` prints the map. It and the Security
   screen open on the findings counted by severity, every severity with its
   count, and on coverage, the rules that ran on the input they need of every

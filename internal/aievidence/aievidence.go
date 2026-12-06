@@ -41,10 +41,11 @@ const (
 	Yours = "yours"
 )
 
-// Route is a model route.
+// Route is a model route. Accepts is the highest class of data it may be
+// sent (internal/dataclass).
 type Route struct {
-	Name, Model, Host string
-	Personal, Local   bool
+	Name, Model, Host, Accepts string
+	Personal, Local            bool
 }
 
 // Chatbot is a chatbot and what it answers from.

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 var (
@@ -280,5 +282,26 @@ func TestAPersonRewritesWhatIsRememberedAboutThem(t *testing.T) {
 	}
 	if _, err := s.Edit("m_nothing", "x", "dana", t0); err == nil {
 		t.Fatal("a missing memory was edited")
+	}
+}
+
+// What was learnt keeps the class of what its run had read, and learnt
+// again in a run that read less it is the same words, as restricted as
+// before.
+func TestWhatWasLearntKeepsTheClassItWasLearntUnder(t *testing.T) {
+	s := store(t)
+	first, err := s.Remember(Entry{Agent: "help", About: "dana", Kind: Semantic, Text: "Dana handles the outage review",
+		Run: "r1", By: "dana", Class: dataclass.Restricted}, time.Hour, t0)
+	if err != nil || first.Class != dataclass.Restricted {
+		t.Fatalf("%+v %v", first, err)
+	}
+	again, err := s.Remember(Entry{Agent: "help", About: "dana", Kind: Semantic, Text: "Dana handles the outage review",
+		Run: "r2", By: "dana"}, time.Hour, t0.Add(time.Minute))
+	if err != nil || again.ID != first.ID || again.Class != dataclass.Restricted {
+		t.Fatalf("learnt again: %+v %v", again, err)
+	}
+	got, _ := s.Recall("help", "dana", "", map[string]bool{Semantic: true}, 10, t0.Add(2*time.Minute))
+	if len(got) != 1 || got[0].Class != dataclass.Restricted {
+		t.Fatalf("recalled %+v", got)
 	}
 }

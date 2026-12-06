@@ -7,6 +7,24 @@ has the rest.
 Unreleased
 ==========
 
+** New: what a model is sent holds to its class
+
+*** A gateway route says the most it may be sent: quilzo gateway route
+    add ... --accepts internal|confidential|restricted, or the Models
+    screen.  A route that says nothing accepts internal.
+*** An agent's run reads the security register, the controls' tests,
+    populations and sealed evidence, labelled with the highest class
+    it has read.  Every model call after that, its own, a pipeline's,
+    a decider's or a delegate's, goes only to a route that accepts it.
+    A read no route accepts is refused, with what to declare.  The
+    run's page, quilzo agent trace and the receipt say what it read.
+*** What a run remembers keeps that class.  Recalled, by a run or at
+    the model door, it labels what recalls it, and what was learnt
+    from data no model there accepts is not recalled.
+*** quilzo register kinds shows each kind's class.  The posture check
+    model.classified-data-leaves finds a provider outside the
+    organisation that accepts more than internal.
+
 ** New: one side effect for one intent
 
 *** A write whose answer was lost is kept in doubt rather than failed,

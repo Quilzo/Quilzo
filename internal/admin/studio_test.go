@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/claim"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/waiting"
 )
 
@@ -56,7 +57,7 @@ func wireStudio(srv *Server) *studio {
 			by := act.Name
 			st.asked = append(st.asked, fmt.Sprintf("%s|%s|%v|%s", name, goal, model, by))
 			id := fmt.Sprintf("run-20260930-%08x", len(st.runs)+1)
-			tr := agent.Trace{Agent: name, Goal: goal, Complete: true,
+			tr := agent.Trace{Agent: name, Goal: goal, Complete: true, Class: dataclass.Confidential,
 				Steps: []agent.Step{
 					{N: 1, Action: agent.Action{Op: "search",
 						Input: map[string]any{"q": "refunds"}}, Allowed: true,
@@ -253,7 +254,8 @@ func TestARunFromTheScreenIsKeptAndReadStepByStep(t *testing.T) {
 	body := get(t, srv, loc, token).Body.String()
 	whole(t, body)
 	for _, want := range []string{"search", "refused",
-		"write_page is not in this agent", "three pages", "editor"} {
+		"write_page is not in this agent", "three pages", "editor",
+		"<dt>Data it read</dt><dd>confidential</dd>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the run page is missing %q", want)
 		}

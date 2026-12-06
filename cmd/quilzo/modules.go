@@ -13,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/upkeep"
@@ -86,6 +87,13 @@ type cliModule struct {
 	// Empty, they are performed for a run like the store's own reads and
 	// proposals (agentexec.Bridged), and registerCLI adds them there.
 	notForRuns string
+	// runReads are the module's reads a run performs although notForRuns
+	// keeps the rest from it, each with the class of data its answer holds
+	// (internal/dataclass): the run is labelled with it before the read,
+	// and the read is refused when no model the run may use accepts it.
+	// Empty for a read that says it itself, by the record it reads
+	// (Caller.readClass).
+	runReads map[string]dataclass.Class
 }
 
 // cliModules is every module's commands, in the order of their names.
@@ -116,11 +124,23 @@ func registerCLI(m cliModule) {
 	if names := operationsOf(m); len(names) > 0 {
 		register.Offer(m.module, register.SurfaceMCP, names...)
 	}
-	if m.notForRuns == "" {
-		for _, op := range operationList(m) {
+	for _, op := range operationList(m) {
+		if _, reads := m.runReads[op.Name]; m.notForRuns == "" || reads {
 			agentexec.Bridged[op.Name] = op.Writes
 		}
 	}
+}
+
+// runReadClass is the class of data a module's read opened to runs holds
+// (cliModule.runReads), and whether op is one: "" for one that says it
+// itself.
+func runReadClass(op string) (dataclass.Class, bool) {
+	for _, m := range cliModules {
+		if c, ok := m.runReads[op]; ok {
+			return c, true
+		}
+	}
+	return "", false
 }
 
 // operationsOf is the names of the operations a module registers, found by
@@ -148,7 +168,7 @@ func operationList(m cliModule) []mcp.Operation {
 func notForRuns(op string) string {
 	for _, m := range cliModules {
 		for _, name := range operationsOf(m) {
-			if name == op {
+			if _, reads := m.runReads[op]; name == op && !reads {
 				return m.notForRuns
 			}
 		}
@@ -208,6 +228,26 @@ func checkCLIModule(m cliModule) error {
 	for _, line := range append(append([][]string{}, m.reads...), m.absent) {
 		if len(line) > 0 && line[0] != m.command {
 			return fmt.Errorf("the line %q a test runs is not quilzo %s", strings.Join(line, " "), m.command)
+		}
+	}
+	// A read opened to runs is one of the module's reads, and its class one
+	// of the classes: a write opened this way would be performed with
+	// nothing but a read's check.
+	if len(m.runReads) > 0 {
+		ops := map[string]mcp.Operation{}
+		for _, op := range operationList(m) {
+			ops[op.Name] = op
+		}
+		for name, c := range m.runReads {
+			op, ok := ops[name]
+			switch {
+			case !ok:
+				return fmt.Errorf("quilzo %s opens %q to runs, and has no such operation", m.command, name)
+			case op.Writes:
+				return fmt.Errorf("quilzo %s opens %q to runs as a read, and it writes", m.command, name)
+			case c != "" && !c.Valid():
+				return fmt.Errorf("quilzo %s says %q holds %q, which is not a class of data", m.command, name, string(c))
+			}
 		}
 	}
 	return nil

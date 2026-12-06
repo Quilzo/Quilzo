@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
@@ -45,8 +46,10 @@ func init() {
 		reads:  [][]string{{"requirement", "starters"}, {"requirement", "list"}},
 		absent: []string{"requirement", "show", "iso-27001", "A.0.0"},
 		ops:    requirementOps,
-		notForRuns: "the programme is the compliance area's record, which a run reads under the data classes its " +
-			"model route accepts, and those are not yet declared",
+		notForRuns: "which frameworks the programme takes on is a person's decision; a run reads the requirements under " +
+			"the class of data its model accepts",
+		runReads: map[string]dataclass.Class{"requirement_starters": dataclass.Internal,
+			"requirement_list": dataclass.Internal},
 	})
 }
 

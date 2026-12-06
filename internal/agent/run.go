@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 )
 
@@ -210,6 +211,10 @@ type Trace struct {
 	// Lessons are the lessons the run's model read (internal/lessons), by
 	// id, so a run's record says what advice it was given.
 	Lessons []string `json:",omitempty"`
+	// Class is the highest class of data the run had read
+	// (internal/dataclass): every model call after it carried it, and went
+	// only to a route accepting it. See class.go.
+	Class dataclass.Class `json:",omitempty"`
 }
 
 // Spend is what the run cost.
@@ -352,7 +357,7 @@ func (r Runner) keepsKeys(a Action) bool {
 
 // begin writes down that an action has begun, before it is done.
 func (r Runner) begin(t Trace, s *Session) error {
-	t.Tainted = s.Tainted()
+	t.Tainted, t.Class = s.Tainted(), s.Class()
 	t.Spent = spendOf(s)
 	if r.Begin != nil {
 		return r.Begin(t)
@@ -475,6 +480,9 @@ func (r Runner) Run(ctx context.Context, s *Session, goal string) (Trace, error)
 func (r Runner) run(ctx context.Context, s *Session, t Trace,
 	seen []Observation, first *Action, held Pending, decided Verdict) (Trace, error) {
 
+	// Every model call made for the run carries the class of what it has
+	// read by then (class.go).
+	ctx = dataclass.WithFloor(ctx, s.Class)
 	goal := t.Goal
 	if r.Decide == nil {
 		// Recorded too. A runner wired without a way to decide anything is a
@@ -910,7 +918,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			"stopped after %d turns without finishing; the model kept "+
 				"proposing actions rather than an answer", maxTurns)
 	}
-	t.Tainted = s.Tainted()
+	t.Tainted, t.Class = s.Tainted(), s.Class()
 	t.Spent = spendOf(s)
 	r.record(t, s)
 	return t, nil

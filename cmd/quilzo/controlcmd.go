@@ -16,6 +16,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
@@ -61,8 +62,13 @@ func init() {
 		reads:  [][]string{{"control", "list"}, {"control", "tests"}, {"control", "schema"}},
 		absent: []string{"control", "explain", "00000000000000000000000000000000"},
 		ops:    controlOps,
-		notForRuns: "the controls and their evidence are the compliance area's record, which a run reads under the data " +
-			"classes its model route accepts, and those are not yet declared",
+		notForRuns: "a control test is proposed by a person and approved by another, and a run that drafted one would " +
+			"approve its own check; a run reads the programme under the class of data its model accepts",
+		// How each control stands is counts; a test's newest run, its
+		// explanation and its replay name the members that failed.
+		runReads: map[string]dataclass.Class{"control_list": dataclass.Internal,
+			"control_tests": dataclass.Restricted, "control_explain": dataclass.Restricted,
+			"control_replay": dataclass.Restricted},
 	})
 }
 

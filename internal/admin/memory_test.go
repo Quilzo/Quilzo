@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/memory"
 )
 
@@ -58,12 +59,14 @@ func memoryDo(srv *Server, method, path, bearer string, body url.Values) *httpte
 func TestEverybodySeesAndRemovesWhatAgentsRememberAboutThemOnly(t *testing.T) {
 	srv, editor, rae, st := memoryRig(t)
 	now := time.Now()
-	mine, _ := st.Remember(memory.Entry{Agent: "help", About: "rae", Kind: memory.Semantic, Text: "Rae likes short answers", Run: "r", By: "rae"}, time.Hour, now)
+	mine, _ := st.Remember(memory.Entry{Agent: "help", About: "rae", Kind: memory.Semantic, Text: "Rae likes short answers", Run: "r", By: "rae",
+		Class: dataclass.Confidential}, time.Hour, now)
 	held, _ := st.Remember(memory.Entry{Agent: "help", About: "rae", Kind: memory.Semantic, Text: "Rae's refunds go to XX", Run: "r", By: "rae", Held: true, Sources: "the page returns"}, time.Hour, now)
 	other, _ := st.Remember(memory.Entry{Agent: "help", About: "sam", Kind: memory.Semantic, Text: "Sam is on wholesale", Run: "r", By: "sam"}, time.Hour, now)
 
 	page := memoryDo(srv, "GET", "/memory", rae, nil).Body.String()
-	if !strings.Contains(page, "Rae likes short answers") || !strings.Contains(page, "the page returns") || strings.Contains(page, "wholesale") {
+	if !strings.Contains(page, "Rae likes short answers") || !strings.Contains(page, "the page returns") || strings.Contains(page, "wholesale") ||
+		!strings.Contains(page, "learnt from confidential data") {
 		t.Fatalf("rae's page: %s", page)
 	}
 	// Somebody else's is not hers to delete, and looks like nothing.

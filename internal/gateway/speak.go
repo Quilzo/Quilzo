@@ -59,6 +59,10 @@ func (g *Gateway) Speak(ctx context.Context, consumers []string, text, voice str
 		if !r.Speaks {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 		_, said, _ := visible("", text)
 		said = mask.Mask(said, r.Personal)

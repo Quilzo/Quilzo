@@ -75,6 +75,10 @@ func (g *Gateway) Transcribe(ctx context.Context, consumers []string, audio []by
 		if !r.Transcribes || !r.Personal {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()

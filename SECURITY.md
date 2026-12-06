@@ -81,6 +81,12 @@ vulnerability:
   person deciding; or a write sent again with its idempotency key, at the agent
   interface, the content API or the Data screen, is done twice, or answered
   with another caller's answer.
+- **What a model is sent holds to its class.** Any way an agent's run sends a
+  model route data of a class above what the route accepts: a read of the
+  register's confidential or restricted records reaching such a route through
+  the run's own model, a pipeline step, a decider, a delegate or an operation
+  the run asks for, what a run remembers recalled where its class is not
+  accepted, or a run continued with a lower label than its record holds.
 - **The exfiltration breaker holds.** Any way a run that holds private material
   and has read content somebody else wrote sends something outside without a
   person deciding.

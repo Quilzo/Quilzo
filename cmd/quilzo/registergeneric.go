@@ -395,9 +395,10 @@ func registerJobs(root string) []upkeep.Job {
 //
 // The register holds restricted records (incidents, board decisions, who
 // was erased), and an app a person connected with a click is a model's
-// vendor reading them under that person's grant. Which of its records a
-// model route may be sent is decided by data classes it does not yet
-// declare, so until it does, an app reads nothing here without a recorded
+// vendor reading them under that person's grant. An agent's own run reads
+// them only where a model route it may use accepts their class
+// (Caller.readClass); an app's model is its vendor's, which no route here
+// declares anything for, so an app reads nothing here without a recorded
 // decision: the mcp.register_for_apps setting.
 func registerMayRead(root string, c *Caller) error {
 	if err := authorise(root, c, auth.ActView, register.Area); err != nil {
