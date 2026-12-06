@@ -608,7 +608,7 @@ func reviewApprove(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	prop, file, err := currentProposal(root, s)
+	prop, _, err := currentProposal(root, s)
 	if err != nil {
 		return err
 	}
@@ -661,7 +661,7 @@ func reviewApprove(root string, args []string) error {
 		Evidence: string(decided.Evidence)}, time.Now()); err != nil {
 		return errBlocked{err}
 	}
-	if err := saveJSON(proposalsPath(root), file); err != nil {
+	if err := saveProposal(root, s, prop); err != nil {
 		return err
 	}
 	// A person's approval is the review a model's page is marked with
@@ -907,24 +907,62 @@ func reviewRequire(root string, args []string) error {
 // proposal is edited in place — rebasing changes its content hash and adding
 // an approval changes its list — and an append-only record of edits would
 // leave the reader to work out which version is current.
+//
+// On the file as it is stored now, under its lock, and with every approval
+// already stored kept. The command line approved on the proposals it had
+// read before deciding, and wrote all of them back, so an approval given on
+// the review screen meanwhile was lost while the record said it was given;
+// two people approving one proposal at once kept one of the two. An
+// approval is never taken out (a rebase keeps the old ones as history, and
+// one counts only while its evidence holds, collab.Approval.Holds), so
+// keeping both loses nothing that should go.
 func saveProposal(root string, s *store.Store, prop *collab.Proposal) error {
-	f := &proposalFile{}
-	if err := loadJSON(proposalsPath(root), f); err != nil {
-		return err
+	return atomicfile.Update(proposalsPath(root), func(f *proposalFile) error {
+		at := -1
+		for i := range f.Proposals {
+			if f.Proposals[i].Author == prop.Author &&
+				f.Proposals[i].CreatedAt == prop.CreatedAt {
+				at = i
+				break
+			}
+		}
+		// The same bytes proposed from two places at once are one proposal.
+		for i := range f.Proposals {
+			if at < 0 && f.Proposals[i].Content == prop.Content {
+				at = i
+			}
+		}
+		if at < 0 {
+			f.Proposals = append(f.Proposals, *prop)
+			return nil
+		}
+		merged := *prop
+		merged.Approvals = keptApprovals(f.Proposals[at].Approvals, prop.Approvals)
+		f.Proposals[at] = merged
+		return nil
+	})
+}
+
+// keptApprovals is the approvals stored, and those given since that are not
+// among them, in that order.
+func keptApprovals(stored, given []collab.Approval) []collab.Approval {
+	type key struct {
+		content, by, surface, evidence string
+		at                             int64
 	}
-	replaced := false
-	for i := range f.Proposals {
-		if f.Proposals[i].Author == prop.Author &&
-			f.Proposals[i].CreatedAt == prop.CreatedAt {
-			f.Proposals[i] = *prop
-			replaced = true
-			break
+	seen := map[key]bool{}
+	out := make([]collab.Approval, 0, len(stored)+len(given))
+	for _, list := range [][]collab.Approval{stored, given} {
+		for _, a := range list {
+			k := key{a.Content, a.By, a.Surface, a.Evidence, a.At}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, a)
 		}
 	}
-	if !replaced {
-		f.Proposals = append(f.Proposals, *prop)
-	}
-	return saveJSON(proposalsPath(root), f)
+	return out
 }
 
 // principalKind says whether a name belongs to a person, a service or a model.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -173,15 +174,30 @@ func liveTree(s *store.Store) (string, error) {
 	return c.Tree, nil
 }
 
-// paySyncMu keeps one process from syncing twice at once; across
-// processes, the provider's idempotency keys make the same link once.
-var paySyncMu sync.Mutex
+// holdPay takes the lock that every change to payments holds for the whole
+// of it, in every process: reading the state and the book of links, the
+// calls to the provider, and writing them back. It was a lock of one
+// process, and the server syncs on its own while the command line and the
+// admin turn payments off. Turned off while a sync was making links, the
+// links it made were left out of the book that turning off retired, or
+// made after turning off had read the book, and either way they went on
+// selling with payments off. The provider's idempotency keys still make
+// one link of the same offer made twice.
+func holdPay(root string) (func(), error) {
+	if err := os.MkdirAll(payDir(root), 0o700); err != nil {
+		return nil, err
+	}
+	return atomicfile.Lock(filepath.Join(payDir(root), "pay.lock"))
+}
 
 // syncPay brings the links into line with the live catalogue, and records
 // how that went. It does nothing when payments are off.
 func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) {
-	paySyncMu.Lock()
-	defer paySyncMu.Unlock()
+	unlock, err := holdPay(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
 	st, err := loadPayState(root)
 	if err != nil || st.Provider == "" {
 		return nil, nil, err
@@ -449,6 +465,11 @@ func requestPay(root string, ch dual.PayChange, why string, caller *Caller) (boo
 // applyPay turns payments on, as approved. The links are made by whoever
 // called it, which says how that went.
 func applyPay(root string, ch dual.PayChange, by []string, caller *Caller) error {
+	unlock, err := holdPay(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	st, err := loadPayState(root)
 	if err != nil {
 		return err
@@ -480,6 +501,11 @@ func payDisable(root string, caller *Caller) error {
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return err
 	}
+	unlock, err := holdPay(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	st, err := loadPayState(root)
 	if err != nil {
 		return err

@@ -804,7 +804,7 @@ func pageGate(root string) func(string, map[string]any) error {
 // machine-written one needs a human — are already written against this queue.
 func proposeCommit(root string, s *store.Store, agentName string, cause *Caller) func(string, string) error {
 	return func(commit, message string) error {
-		prop, file, err := currentProposal(root, s)
+		prop, _, err := currentProposal(root, s)
 		if err != nil {
 			return err
 		}
@@ -821,7 +821,7 @@ func proposeCommit(root string, s *store.Store, agentName string, cause *Caller)
 		if message != "" && prop.Message == "" {
 			prop.Message = message
 		}
-		if err := saveJSON(proposalsPath(root), file); err != nil {
+		if err := saveProposal(root, s, prop); err != nil {
 			return err
 		}
 		// Proposed for review: something a reviewing agent may start from,
