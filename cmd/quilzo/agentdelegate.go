@@ -155,6 +155,7 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 				Call:        newMCPClientFor(d.root, actingFor(caller)),
 				Pay:         payer{root: d.root},
 				Undelivered: keepUndelivered(d.root),
+				Settled:     settleUndelivered(d.root),
 			},
 			d.next(m.Name),
 			// The deciders, for a delegate as for its parent: a typed
@@ -174,6 +175,10 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 		// A delegate's actions are refused while the log could not hold
 		// them, as its parent's are (auditReady).
 		Admit: func(agent.Action) error { return auditReady(d.root) },
+		// Its writes are kept in doubt, and sent again, as its parent's are
+		// (agentonce.go). It is not kept, so a repeat that would wait for a
+		// person is refused, with why.
+		Changes: changesAt(d.root, m), KeepsKeys: keepsKeysAt(d.root),
 		Record: func(rc agent.Receipt) {
 			detail := rc.Detail()
 			// The half that makes this delegation with accountability rather

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/fetch"
 )
 
@@ -32,9 +33,11 @@ func flaky(statuses ...int) (*Client, *[]sent) {
 }
 
 // A write named by its step carries its key, and is tried again when the
-// far side was busy; a write with no key is never repeated; a read is.
+// far side was busy; when it may have been done, only where the far side
+// keeps keys; a write with no key is never repeated; a read is.
 func TestAWriteIsRepeatedOnlyWithItsKey(t *testing.T) {
 	in := billing()
+	in.KeepsKeys = true
 	keyed := WithIdempotencyKey(context.Background(), "qz-abc")
 	c, calls := flaky(503, 0, 201)
 	if _, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); err != nil {
@@ -47,6 +50,26 @@ func TestAWriteIsRepeatedOnlyWithItsKey(t *testing.T) {
 		if s.headers["Idempotency-Key"] != "qz-abc" {
 			t.Fatalf("a repeat without its key: %v", s.headers)
 		}
+	}
+	// Nothing saying the far side keeps keys: a write that may have been
+	// done is not sent again, and its failure says it may have been done;
+	// one the far side turned away as busy is sent again.
+	in.KeepsKeys = false
+	for _, st := range []int{503, 0, 500, 409} {
+		c, calls = flaky(st, 201)
+		_, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}})
+		if len(*calls) != 1 || !errors.Is(err, agent.ErrInDoubt) {
+			t.Fatalf("%d: a write that may have been done: %d tries, %v", st, len(*calls), err)
+		}
+	}
+	c, calls = flaky(429, 201)
+	if _, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); err != nil || len(*calls) != 2 {
+		t.Fatalf("a write turned away as busy: %d tries, %v", len(*calls), err)
+	}
+	c, calls = flaky(422)
+	if _, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); err == nil ||
+		errors.Is(err, agent.ErrInDoubt) {
+		t.Fatalf("a refusal: %v", err)
 	}
 	c, calls = flaky(503, 201)
 	if _, err := c.Call(context.Background(), in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); err == nil || len(*calls) != 1 {
@@ -62,8 +85,10 @@ func TestAWriteIsRepeatedOnlyWithItsKey(t *testing.T) {
 	if _, ok := (*calls)[0].headers["Idempotency-Key"]; ok {
 		t.Fatal("a read carries a key")
 	}
+	in.KeepsKeys = true
 	c, calls = flaky(503)
-	if _, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); err == nil || len(*calls) != MaxAttempts {
+	if _, err := c.Call(keyed, in, "createInvoice", map[string]any{"body": map[string]any{"amount": 5}}); !errors.Is(err, agent.ErrInDoubt) ||
+		len(*calls) != MaxAttempts {
 		t.Fatalf("%d tries, %v", len(*calls), err)
 	}
 	c, calls = flaky(400, 201)

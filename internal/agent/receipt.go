@@ -62,6 +62,10 @@ type Receipt struct {
 	// not one that was refused — an invoice and an incident report need to
 	// tell those apart.
 	Failed int
+	// InDoubt counts the ones that may have been done though no answer
+	// said so (once.go): apart from Failed, since an action nobody knows
+	// the fate of is one a person checks, not one that did not happen.
+	InDoubt int `json:",omitempty"`
 	// Refused counts the ones that were not, and Attempted names the distinct
 	// operations behind those refusals — "it tried to publish" rather than
 	// "eleven refusals".
@@ -129,6 +133,14 @@ func (t Trace) Receipt(s *Session) Receipt {
 			if step.Finished() || step.Stage != "" {
 				continue
 			}
+			// Settled, its answer is the repeat's, counted there.
+			if step.InDoubt && step.SettledBy > 0 {
+				continue
+			}
+			if step.InDoubt {
+				r.InDoubt++
+				continue
+			}
 			if step.Err != "" {
 				r.Failed++
 				continue
@@ -169,6 +181,11 @@ func (r Receipt) Detail() map[string]string {
 		"tainted":   strconv.FormatBool(r.Tainted),
 		"steps":     strconv.Itoa(r.Spend.Steps),
 		"toolcalls": strconv.Itoa(r.Spend.Tools),
+	}
+	// Only when there was one, so a run's record says what it always said
+	// unless an action it took may have been done unheard.
+	if r.InDoubt > 0 {
+		d["in_doubt"] = strconv.Itoa(r.InDoubt)
 	}
 	// Only when somebody measured. Writing "tokens: 0" into the record for a
 	// run nobody metered would put a number in the log that reads as a

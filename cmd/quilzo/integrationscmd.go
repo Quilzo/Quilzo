@@ -132,7 +132,7 @@ func integrationsList(root string) error {
 		for _, in := range set.Declared {
 			rows = append(rows, map[string]any{"name": in.Name, "kind": in.Kind,
 				"enabled": in.Enabled, "purpose": in.Purpose, "reaches": in.Where(),
-				"inside_network": in.Reach, "uses": in.Uses, "writes": in.Writes,
+				"inside_network": in.Reach, "uses": in.Uses, "writes": in.Writes, "keeps_keys": in.KeepsKeys,
 				"blocked_by_install": in.Enabled && in.Kind == agent.IntegrationProcess && !set.AllowProcess})
 		}
 		w.JSON(map[string]any{"integrations": rows, "process_integrations_allowed": set.AllowProcess})
@@ -163,6 +163,9 @@ func integrationsList(root string) error {
 		fmt.Printf("  may call %s\n", strings.Join(in.Uses, ", "))
 		if in.Writes {
 			fmt.Printf("  %schanges something on the far side%s\n", yellow, reset)
+		}
+		if in.KeepsKeys {
+			fmt.Printf("  keeps idempotency keys: a write whose answer was lost is sent again with its key\n")
 		}
 	}
 	return nil

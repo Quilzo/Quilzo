@@ -86,6 +86,11 @@ type Integrations struct {
 	// given 0, all of them; nil when this build keeps none.
 	Undelivered func() ([]agentexec.Undelivered, error)
 	Dismiss     func(n int, by string) error
+	// Resend sends one again with the key it was first sent with, as a
+	// person, and returns what the far side answered; checked says the
+	// person looked there and it was not done, which a far side that keeps
+	// no keys needs before a write is sent to it again.
+	Resend func(key string, checked bool, by Actor) (string, error)
 }
 
 // undeliveredRow is one undelivered write and its place in the list.
@@ -126,6 +131,39 @@ func (s *Server) handleUndeliveredDismiss(w http.ResponseWriter, r *http.Request
 		return
 	}
 	back("m", "Taken off the list.")
+}
+
+// handleUndeliveredResend sends an undelivered write again, with its key.
+func (s *Server) handleUndeliveredResend(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "use POST", http.StatusMethodNotAllowed)
+		return
+	}
+	p, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if !s.can(w, r, p, auth.ActGrant, "/") {
+		return
+	}
+	back := func(key, msg string) {
+		http.Redirect(w, r, "/integrations?"+key+"="+url.QueryEscape(msg)+"#undelivered", http.StatusSeeOther)
+	}
+	if s.Integrations == nil || s.Integrations.Resend == nil {
+		back("e", "this build does not send writes again")
+		return
+	}
+	key := strings.TrimSpace(r.FormValue("key"))
+	if key == "" {
+		back("e", "which one?")
+		return
+	}
+	if _, err := s.Integrations.Resend(key, r.FormValue("checked") == "1", p.actor()); err != nil {
+		back("e", err.Error())
+		return
+	}
+	back("m", "Sent again with its key, and answered. Taken off the list.")
 }
 
 func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {

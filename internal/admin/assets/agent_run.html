@@ -66,15 +66,23 @@
 {{else if eq .State "interrupted"}}<section class="notice warn" aria-labelledby="cut">
   <h2 id="cut">It was cut off</h2>
   <p>The process running it stopped after step {{len .Steps}}. What it had done is kept below.</p>
+  {{with .Begun}}<p><strong>It was doing step {{.N}} when it stopped:</strong> the {{.Kind}} <code>{{.What}}</code>.
+    Whether that was done is not known. Continued, the step is kept in doubt and the model is told so; asked for
+    again, it is sent with the same key, and waits for a person unless where it goes answers a repeat as the first time.
+    Look there first if you can.</p>{{end}}
   <form method="post" action="/agents/act"><input type="hidden" name="do" value="resume"><input type="hidden" name="run" value="{{.R.ID}}">
     <button type="submit">Continue from there</button></form>
 </section>
 {{else if .R.Trace.Stopped}}<p class="notice warn"><strong>It stopped before finishing:</strong> {{.R.Trace.Stopped}}</p>{{end}}
+{{if .Row.InDoubt}}<p class="notice warn" role="note"><strong>{{if eq .Row.InDoubt 1}}One step{{else}}{{.Row.InDoubt}} steps{{end}} got no answer</strong>
+  (marked in doubt below): each changes something, and whether it was done is not known. Look where it went before
+  doing it again; <a href="/integrations#undelivered">Writes that did not get through</a> lists those sent to other systems, with their keys.</p>{{end}}
 
 <dl class="stats-row">
   <div><dt>Did</dt><dd>{{.Row.Did}}</dd></div>
   <div{{if .Row.Refused}} class="serious"{{end}}><dt>Refused</dt><dd>{{.Row.Refused}}</dd><dd class="wf-note">asked for, and outside its declaration</dd></div>
   <div{{if .Row.Failed}} class="critical"{{end}}><dt>Failed</dt><dd>{{.Row.Failed}}</dd><dd class="wf-note">allowed, and did not work</dd></div>
+  {{if .Row.InDoubt}}<div class="serious"><dt>In doubt</dt><dd>{{.Row.InDoubt}}</dd><dd class="wf-note">no answer came back; may have been done</dd></div>{{end}}
   <div><dt>Took</dt><dd>{{.Row.Took}}</dd>{{if .Metered}}<dd class="wf-note">{{.Tokens}} tokens</dd>{{end}}</div>
 </dl>
 

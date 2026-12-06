@@ -183,6 +183,9 @@ func taskOf(rec agent.Record, now time.Time) a2a.Task {
 		Metadata: map[string]any{"quilzo.agent": rec.Agent, "quilzo.run": rec.ID,
 			"quilzo.receipt": "quilzo agent receipt " + rec.ID,
 			"quilzo.tainted": rec.Receipt.Tainted, "quilzo.refused": rec.Receipt.Refused}}
+	if n := rec.Receipt.InDoubt; n > 0 {
+		t.Metadata["quilzo.in_doubt"] = n
+	}
 	at := rec.Beat
 	if at.IsZero() {
 		at = rec.Started
@@ -203,8 +206,14 @@ func taskOf(rec agent.Record, now time.Time) a2a.Task {
 		t.Status.State, t.Status.Message = a2a.StateWorking, say(why)
 	case outcome == "running":
 		t.Status.State = a2a.StateWorking
+	case outcome == "interrupted" && rec.Trace.Begun != nil:
+		t.Status.State, t.Status.Message = a2a.StateWorking, say(fmt.Sprintf("interrupted while doing step %d, "+
+			"so whether that was done is not known; a person here can resume it", rec.Trace.Begun.N))
 	case outcome == "interrupted":
 		t.Status.State, t.Status.Message = a2a.StateWorking, say("interrupted; a person here can resume it")
+	case rec.Trace.Complete && rec.Receipt.InDoubt > 0:
+		t.Status.State, t.Status.Message = a2a.StateCompleted, say(fmt.Sprintf("finished, and %d step(s) that "+
+			"change something got no answer, so whether they were done is not known", rec.Receipt.InDoubt))
 	case rec.Trace.Complete:
 		t.Status.State = a2a.StateCompleted
 	default:

@@ -515,6 +515,11 @@ func cmdServe(root string, args []string) error {
 		},
 		Decline:     func(id string, by admin.Actor) error { return gatewayDecline(root, id, signedIn(by), time.Now()) },
 		Undelivered: func() ([]agentexec.Undelivered, error) { return loadUndelivered(root) },
+		Resend: func(key string, checked bool, by admin.Actor) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			return resendUndelivered(ctx, root, key, signedIn(by), checked)
+		},
 		Dismiss: func(n int, by string) error {
 			count, err := dismissUndelivered(root, n)
 			if err != nil {

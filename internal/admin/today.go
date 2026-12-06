@@ -105,7 +105,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 	}
 	if visible["agents"] && s.Agents != nil && s.Agents.Runs != nil {
 		if runs, err := s.Agents.Runs(""); err == nil {
-			done, wrong, going := 0, 0, 0
+			done, wrong, going, doubt := 0, 0, 0, 0
 			for _, rec := range runs {
 				if rec.Eval != "" || now.Sub(rec.Started) > 24*time.Hour {
 					continue
@@ -115,6 +115,8 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 					done++
 				case "failed", "refused", "interrupted", "stopped":
 					wrong++
+				case "in doubt":
+					doubt++
 				case agent.Running:
 					going++
 				}
@@ -122,6 +124,8 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(going, "Agent run going now", "Agent runs going now", "/agents", false)
 			add(done, "Agent run finished in the last day", "Agent runs finished in the last day", "/agents", false)
 			add(wrong, "Agent run failed, was refused or stopped in the last day", "Agent runs failed, were refused or stopped in the last day", "/agents", true)
+			add(doubt, "Agent run in the last day sent something that got no answer, so it may have been done",
+				"Agent runs in the last day sent something that got no answer, so it may have been done", "/agents", true)
 		}
 	}
 	// What an evaluation earned holds only on the model it measured, and

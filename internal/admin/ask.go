@@ -378,7 +378,8 @@ func (s *Server) drawCard(p principal, c AskCard, now time.Time) shownCard {
 				continue
 			}
 			outcome := rec.OutcomeAt(now)
-			if c.Outcome == "failed" && (outcome == "refused" || outcome == "interrupted" || outcome == "stopped") {
+			if c.Outcome == "failed" && (outcome == "refused" || outcome == "interrupted" || outcome == "stopped" ||
+				outcome == "in doubt") {
 				outcome = "failed"
 			}
 			if c.Outcome != "" && outcome != c.Outcome && !(c.Outcome == "running" && outcome == agent.Running) {

@@ -995,8 +995,10 @@ type agentResume struct {
 	Prior *agent.Record
 	// Verdict answers the action Prior is waiting on.
 	Verdict *agent.Verdict
-	// Checkpoint is handed the trace after every step.
+	// Checkpoint is handed the trace after every step, and Begin before an
+	// action that changes something is done (agent.Runner.Begin).
 	Checkpoint func(agent.Trace)
+	Begin      func(agent.Trace) error
 	// RunID names the kept run, for the record each action leaves.
 	RunID string
 	// Eval makes the run an evaluation's: see evalcmd.go.
@@ -1549,6 +1551,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				Call:        newMCPClientFor(root, actingFor(caller)),
 				Pay:         payer{root: root, run: func() string { return from.RunID }},
 				Undelivered: keepUndelivered(root),
+				Settled:     settleUndelivered(root),
 			},
 			// The delegate surface, which had no executor either.
 			//
@@ -1609,7 +1612,11 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 
 	// A run here can be held for a person and continued: every run made
 	// through this function is kept, which is what makes that possible.
-	runner.Pause, runner.Checkpoint = true, from.Checkpoint
+	runner.Pause, runner.Checkpoint, runner.Begin = true, from.Checkpoint, from.Begin
+	// What changes something, so it is written down as begun before it is
+	// done and kept in doubt when no answer comes back; and where a write
+	// sent again with its key is answered as the first time (agentonce.go).
+	runner.Changes, runner.KeepsKeys = changesAt(root, m), keepsKeysAt(root)
 	// What the agent has earned by its record lets a kind of action skip
 	// asking, and trouble drops it. Not in an evaluation, which measures
 	// the agent rather than relying on it.

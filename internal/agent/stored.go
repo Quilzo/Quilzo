@@ -140,6 +140,11 @@ func Keep(id, by, model string, started time.Time, t Trace, r Receipt) Record {
 		w.Action = keptAction(w.Action)
 		kept.Waiting = &w
 	}
+	if kept.Begun != nil {
+		b := *kept.Begun
+		b.Action = keptAction(b.Action)
+		kept.Begun = &b
+	}
 	kept.Answer = plaintext.Clip(kept.Answer, MaxStored, "…")
 	return Record{ID: id, Agent: t.Agent, Kind: r.Kind, Goal: t.Goal, By: by,
 		Model: model, Started: started.UTC(), Trace: kept, Receipt: r}
@@ -188,6 +193,8 @@ func (r Record) OutcomeAt(now time.Time) string {
 		return "running"
 	case r.Receipt.Refused > 0 && r.Receipt.Did == 0:
 		return "refused"
+	case r.Receipt.InDoubt > 0:
+		return "in doubt"
 	case r.Receipt.Failed > 0:
 		return "failed"
 	case !r.Trace.Complete:

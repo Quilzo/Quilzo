@@ -73,6 +73,12 @@ vulnerability:
   approves a step, declares or widens an agent, or publishes without a person.
 - **Asking first holds.** Any way the call that runs after approval differs from
   the call a person approved.
+- **One intent, one side effect.** Any way one approval lets a step that
+  changes something happen twice; a run continued after it stopped part way
+  through such a step goes on as if that step had not been tried; or a step
+  asking again for what a step in doubt asked for is sent with another key,
+  or goes ahead to an integration not declared as keeping keys without a
+  person deciding.
 - **The exfiltration breaker holds.** Any way a run that holds private material
   and has read content somebody else wrote sends something outside without a
   person deciding.

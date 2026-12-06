@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -92,9 +93,12 @@ type Tools struct {
 	// means this build cannot check a payment, and a paying call is refused.
 	Pay Payer
 	// Undelivered is told of a write that did not get through after it was
-	// tried as often as was safe: kept for a person to see and settle,
-	// never sent again by itself. Nil keeps nothing.
+	// tried as often as was safe: kept for a person to see and settle. Nil
+	// keeps nothing. Settled is told of one sent again with its key, to a
+	// far side that keeps keys, that went through: that answer is the
+	// first one's, so it is no longer undelivered.
 	Undelivered func(Undelivered)
+	Settled     func(key string)
 }
 
 // Undelivered is a write an agent made that did not get through.
@@ -109,6 +113,13 @@ type Undelivered struct {
 	// key, a far side that keeps them will not do it twice.
 	Key   string `json:"key,omitempty"`
 	Error string `json:"error"`
+	// InDoubt says no answer came back, or one saying the far side failed
+	// part way: it may have been done all the same (agent.ErrInDoubt).
+	InDoubt bool `json:"in_doubt,omitempty"`
+	// KeepsKeys says the integration was declared as one that keeps
+	// idempotency keys when it was sent, so sending it again with its key
+	// does not do it twice.
+	KeepsKeys bool `json:"keeps_keys,omitempty"`
 }
 
 // writeKey names one write of one step of one run.
@@ -175,29 +186,41 @@ func (t Tools) Perform(s *agent.Session) func(context.Context, agent.Action) (st
 		}
 
 		op, isOp := in.Operation(name)
-		args, err := boundArgs(a.Input, isOp && len(op.Body) > 0)
+		args, err := Args(in, name, a.Input)
 		if err != nil {
 			return "", err
 		}
-		// A paying call is charged before it is made: within a mandate, or
-		// on a person's approval of this step, and never otherwise.
-		// A write is named by its step, so repeating it is recognised.
+		// A write is named by its step, so repeating it is recognised: the
+		// step it repeats when it asks again for what one in doubt asked
+		// for (agent.KeyStep), so the far side is sent the same key.
 		writes := !isOp || op.Writes()
 		key := ""
-		if run, n, ok := agent.StepOf(ctx); ok && writes {
+		if run, n, ok := agent.KeyStep(ctx); ok && writes {
 			key = writeKey(run, n, in.Name, name)
 			ctx = mcpclient.WithIdempotencyKey(ctx, key)
 		}
 		undelivered := func(err error) {
-			if err == nil || !writes || t.Undelivered == nil || ctx.Err() != nil {
+			if !writes {
+				return
+			}
+			if err == nil {
+				if _, _, repeat := agent.RepeatOf(ctx); repeat && key != "" && in.KeepsKeys && t.Settled != nil {
+					t.Settled(key)
+				}
+				return
+			}
+			if t.Undelivered == nil || ctx.Err() != nil && !errors.Is(err, agent.ErrInDoubt) {
 				return
 			}
 			run, n, _ := agent.StepOf(ctx)
 			msg := err.Error()
 			msg = plaintext.Clip(msg, 300, "")
 			t.Undelivered(Undelivered{At: time.Now().UTC(), Agent: s.Manifest().Name, Run: run, Step: n,
-				Integration: in.Name, Tool: name, Key: key, Error: msg})
+				Integration: in.Name, Tool: name, Key: key, Error: msg, InDoubt: errors.Is(err, agent.ErrInDoubt),
+				KeepsKeys: in.KeepsKeys})
 		}
+		// A paying call is charged before it is made: within a mandate, or
+		// on a person's approval of this step, and never otherwise.
 		if isOp && op.Pays != nil {
 			if t.Pay == nil {
 				return "", fmt.Errorf("%q pays, and this build has no way to check a payment", name)
@@ -233,6 +256,15 @@ func (t Tools) Perform(s *agent.Session) func(context.Context, agent.Action) (st
 func sameHost(declared, endpoint string) bool {
 	h := strings.ToLower(strings.TrimSpace(declared))
 	return h != "" && h == strings.ToLower(strings.TrimSpace(endpoint))
+}
+
+// Args are what a call to tool on in sends for an action's input, as
+// Perform sends it: within limits, without a host the model gave, and with
+// a REST operation's body as its declaration takes it. A write sent again
+// by a person (quilzo integrations undelivered --resend) sends the same.
+func Args(in agent.Integration, tool string, input map[string]any) (map[string]any, error) {
+	op, isOp := in.Operation(tool)
+	return boundArgs(input, isOp && len(op.Body) > 0)
 }
 
 // boundArgs copies what a model asked to send, within limits.

@@ -105,6 +105,10 @@ func bundleHTML(root, run string, now time.Time) ([]byte, error) {
 		switch {
 		case !st.Allowed:
 			outcome, tone = "refused: "+st.Why, "denied"
+		case st.InDoubt && st.SettledBy > 0:
+			outcome = fmt.Sprintf("settled: no answer came back, and step %d sent it again with its key and was answered as the first time", st.SettledBy)
+		case st.InDoubt:
+			outcome, tone = "in doubt: no answer came back, so it may have been done", "denied"
 		case st.Err != "":
 			outcome, tone = "failed", "denied"
 		}

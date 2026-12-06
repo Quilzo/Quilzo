@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/mcpclient"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -147,6 +148,10 @@ func (p payer) Charge(ctx context.Context, agentName string, in agent.Integratio
 		return nil, fmt.Errorf("%s pays and %w", op.Name, err)
 	}
 	approved := agent.ApprovedByPerson(ctx)
+	// Named by the key its call carries, so the same payment sent again
+	// after no answer came back takes up its receipt rather than paying
+	// out of the mandate twice.
+	pay.Key, _ = mcpclient.IdempotencyKeyOf(ctx)
 	var rc spend.Receipt
 	err = withBook(p.root, func(b *spend.Book) error {
 		if m, _ := b.Cover(pay, time.Now()); m != nil && m.Ask && !approved {
@@ -169,14 +174,18 @@ func (p payer) Charge(ctx context.Context, agentName string, in agent.Integratio
 	record(p.root, audit.Record{Action: "agent.paying", Resource: auth.AgentResource(agentName), Outcome: audit.Success,
 		Principal: "agent/" + agentName, Kind: audit.KindAI, Model: "agent", Verified: true, Detail: detail})
 	return func(cerr error) {
-		_ = withBook(p.root, func(b *spend.Book) error { b.Settle(rc.ID, cerr); return nil })
+		doubt := errors.Is(cerr, agent.ErrInDoubt)
+		_ = withBook(p.root, func(b *spend.Book) error { b.Settle(rc.ID, cerr, doubt); return nil })
 		outcome := audit.Success
 		if cerr != nil {
 			outcome = audit.Failure
 		}
+		paid := map[string]string{"receipt": rc.ID, "amount": detail["amount"], "payee": pay.Payee}
+		if doubt {
+			paid["in_doubt"] = "no answer came back, so it may have been paid"
+		}
 		record(p.root, audit.Record{Action: "agent.paid", Resource: auth.AgentResource(agentName), Outcome: outcome,
-			Principal: "agent/" + agentName, Kind: audit.KindAI, Model: "agent", Verified: true,
-			Detail: map[string]string{"receipt": rc.ID, "amount": detail["amount"], "payee": pay.Payee}})
+			Principal: "agent/" + agentName, Kind: audit.KindAI, Model: "agent", Verified: true, Detail: paid})
 	}, nil
 }
 

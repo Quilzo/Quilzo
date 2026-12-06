@@ -161,6 +161,9 @@ func actionRecord(caller *Caller, m agent.Manifest, model assist.Model, run stri
 	case st.Err != "":
 		outcome, d["error"] = audit.Failure, clip(st.Err, 300)
 	}
+	if st.InDoubt {
+		d["in_doubt"] = "no answer came back, so it may have been done"
+	}
 	if st.Redirected != "" {
 		d["redirected"] = clip(st.Redirected, 200)
 	}

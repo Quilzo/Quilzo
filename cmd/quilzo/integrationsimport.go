@@ -27,11 +27,13 @@ func integrationsImport(root string, args []string) error {
 	endpoint := fs.String("endpoint", "", "the server to reach, when the document names none or names another")
 	uses := fs.String("uses", "", "the operations or tools this install may call, comma-separated")
 	secret := fs.String("secret", "", "the name of the credential it authenticates with, as quilzo secret set keeps it")
+	keeps := fs.Bool("keeps-keys", false, "its documentation says it answers a write sent again with the same idempotency key "+
+		"as the first time, without doing it again")
 	if err := parseFlags(fs, flags, &pos, 1); err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errMisused{errors.New("usage: quilzo integrations import openapi.json|server.json|agent-card.json [--name N] [--endpoint HOST] [--uses A,B] [--secret NAME]")}
+		return errMisused{errors.New("usage: quilzo integrations import openapi.json|server.json|agent-card.json [--name N] [--endpoint HOST] [--uses A,B] [--secret NAME] [--keeps-keys]")}
 	}
 	body, err := readBounded(pos[0], apiimport.MaxDocument)
 	if err != nil {
@@ -58,6 +60,7 @@ func integrationsImport(root string, args []string) error {
 	if len(opts.Uses) == 0 {
 		return listOnOffer(root, imp)
 	}
+	in.KeepsKeys = *keeps
 	set, err := loadIntegrations(root)
 	if err != nil {
 		return err
@@ -82,6 +85,9 @@ func integrationsImport(root string, args []string) error {
 	}
 	w.Human("declared %s%s%s (%s) reaching %s, switched off\n", bold, in.Name, reset, in.Kind, in.Where())
 	w.Human("  may call %s\n", strings.Join(in.Uses, ", "))
+	if in.KeepsKeys {
+		w.Human("  keeps idempotency keys: a write whose answer was lost is sent again with its key\n")
+	}
 	for _, n := range imp.Notes {
 		w.Human("  %s%s%s\n", dim, n, reset)
 	}
