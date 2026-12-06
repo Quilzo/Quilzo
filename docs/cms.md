@@ -2202,34 +2202,55 @@ run does, through the same gate, budget, asking first and receipt.
 ```
 quilzo agent new drafter --kind pipeline
 quilzo agent run drafter --model --page about "Draft an opening hours page"
-quilzo agent trace RUN        # each step with its role, and the model that answered
+quilzo agent trace RUN        # each step with its role, its claims, and the model that answered
 ```
 
 - What it reads is named, never handed over: the pages a run is asked about
-  (`--page`, by name), or, for a run a trigger started, the pages its event
-  names. Code reads them with `read_page`, under the declaration's retrieval
-  rules, before the first step, so a trigger cannot put words in front of the
-  reader that the declaration would not let it read.
-- Each step is shown the material and what the steps before it said, as
-  fenced data. The checker refutes unless it answers, in JSON it can be read
-  from, that every statement is supported: an answer it cannot read, any
-  other verdict, or more than it was asked for refutes. A refutation ends the
-  run before the writer is asked anything.
-- A decider step asks one of the store's deciders (`quilzo decide`), with its
-  samples and its threshold. An answer it is not sure enough of goes to a
-  person, and the run stops there, naming the question.
+  (`--page`, by name), the pages a trigger's event names, or the pages a
+  supervisor names when it hands the pipeline a stage. Code reads them with
+  `read_page`, under the declaration's retrieval rules, before the first
+  step, so nobody can put words in front of the reader that the declaration
+  would not let it read. A reader with nothing to read is not asked.
+- A reader answers with claims, each quoting the words of a page it rests
+  on. Code looks for every quote in the page, word for word (white space
+  aside), and refuses a claim whose quote is not there, is there more than
+  once without saying where, runs past 600 characters, rests on what a step
+  said rather than on a page, or states a figure, a negation or anything else
+  its quoted words do not: the check the chatbot holds its sentences to.
+- A reader step may declare fields, each with a type: `date`, `count`,
+  `money`, `yes-no` or `text`. A claim giving a field's value is refused
+  unless code reads that value back out of the words it quotes. Two readings
+  of a date such as 03/04/2026 are both refused rather than guessed between,
+  and a currency is the one the words name (`$` stays `$`).
+- A checker is shown one claim at a time with nothing but the words it
+  quotes: not the page around them, not the goal, not the other claims. It
+  refutes unless it answers, in JSON it can be read from, "supported"; an
+  answer it cannot read, any other verdict, or more than it was asked for
+  refutes. It asks about up to eight claims at once. A checker whose model
+  cannot be asked stops the run: a check that did not happen found nothing.
+- A refused or refuted claim goes no further, and the step keeps it with
+  why. The run stops, before anything after it is asked, only when no claim
+  stands. `agent run` says how many stood and why the others were refused.
+- A decider step asks one of the store's deciders (`quilzo decide`) about
+  the claims that stood, with its samples and its threshold. An answer it is
+  not sure enough of goes to a person, and the run stops there, naming the
+  question.
+- The writer is shown the claims that stood, with their quotes, and what
+  the deciders answered: not the pages. What it reads itself afterwards is
+  its own reading, fenced as any agent's is.
 - With no model, every step hands its work to a person, and the run stops at
   the first. A step's `model` names the model it was written for. A checker
   written for its reader's model is labelled on the agents screen: a check by
   the model that read is a second look, not a second opinion.
-- A supervisor may hand a stage to a pipeline, which runs its steps on what
-  it was handed before its writer acts, as it does whoever starts it.
+- A supervisor may hand a stage to a pipeline, naming the pages it reads;
+  the pipeline runs its steps before its writer acts, as it does whoever
+  starts it, and a supervisor whose delegate stopped is told why.
 - A run taken on after its writer waited for a person does not ask its steps
   again or read its pages again. Taking a checker or a decider out of a
   pipeline, or giving it a writer, is a widening, declared with `--widen`.
 - The declaration's capabilities are its writer's. A pipeline with no writer
-  may hold only what reads its material, and ends with what its last step
-  said.
+  may hold only what reads its material, and ends with the claims that
+  stood and what its deciders answered.
 
 ### Agents that start on their own
 

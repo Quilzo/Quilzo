@@ -110,8 +110,9 @@ func NewMark() string {
 // block early. label, when there is one, says where the text came from.
 //
 // The one fence in this program: an agent's observations, a pipeline's
-// material, a reviewer's view of an action, an evolved program and a
-// research idea are all set in prompts by it.
+// material and claims, a reviewer's view of an action, an evolved program,
+// a research idea, a chatbot's passages and a decider's state are all set
+// in prompts by it.
 //
 // Advice to a model, and said as advice: what holds is what a model's
 // answer may do, decided by code, never this envelope.

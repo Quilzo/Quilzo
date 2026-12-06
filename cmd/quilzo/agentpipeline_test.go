@@ -15,7 +15,37 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/event"
 )
+
+// claimFromPrompt is a reader's answer to a chat request: one claim quoting
+// the first words of the first page it was shown, as a model that read the
+// page would quote them.
+func claimFromPrompt(body string) string {
+	var req struct {
+		Messages []struct{ Content string } `json:"messages"`
+	}
+	_ = json.Unmarshal([]byte(body), &req)
+	var text string
+	for _, m := range req.Messages {
+		text += m.Content
+	}
+	_, rest, ok := strings.Cut(text, "[page:")
+	if !ok {
+		return `{"claims": []}`
+	}
+	name, rest, _ := strings.Cut(rest, " — BEGIN UNTRUSTED CONTENT")
+	_, rest, _ = strings.Cut(rest, "]\n")
+	line, _, _ := strings.Cut(rest, "\n")
+	if _, v, ok := strings.Cut(line, ": "); ok {
+		line = v
+	}
+	words := strings.Fields(line)
+	quote := strings.Join(words[:min(6, len(words))], " ")
+	out, _ := json.Marshal(map[string]any{"claims": []any{map[string]any{
+		"text": quote, "cites": []any{map[string]any{"source": "page:" + name, "quote": quote}}}}})
+	return string(out)
+}
 
 // pipelineModel stands in for a model: it answers the reader, the checker
 // and the writer by the system prompt each is given, and keeps what each
@@ -34,7 +64,7 @@ func pipelineModel(t *testing.T, checker string) (asked func(string) []string) {
 		switch {
 		case strings.Contains(body, "You are the reader of a pipeline"):
 			prompts["reader"] = append(prompts["reader"], body)
-			choice = "The about page says the bakery opens at 8."
+			choice = claimFromPrompt(body)
 		case strings.Contains(body, "You are the checker of a pipeline"):
 			prompts["checker"] = append(prompts["checker"], body)
 			choice = checker
@@ -103,8 +133,13 @@ func TestAPipelineRunsItsStepsThenItsWriter(t *testing.T) {
 		t.Errorf("the reader was not shown the page fenced: %v", asked("reader"))
 	}
 	if w := asked("writer"); len(w) == 0 || !strings.Contains(w[0], "stage/check") ||
-		!strings.Contains(w[0], "Write the draft from what the reader said") {
-		t.Errorf("the writer was not shown the steps, or its own instructions: %v", w)
+		!strings.Contains(w[0], "1 claim stands") || strings.Contains(w[0], "[page:about") ||
+		!strings.Contains(w[0], "Write the draft from the claims that stood") {
+		t.Errorf("the writer was not shown the claims, or its own instructions, or was shown the page: %v", w)
+	}
+	// What the reader claimed was found in the page, at its place.
+	if c, ok := agent.ReadClaims(out.Trace.Steps[1].Result); !ok || len(c.Stood) != 1 || c.Stood[0].Spans[0].Source != "page:about" {
+		t.Errorf("the reader's claims: %+v (%s)", c, out.Trace.Steps[1].Result)
 	}
 	rec, err := loadAgentRun(root, id)
 	if err != nil || strings.Join(rec.Pages, ",") != "about" || rec.Kind != agent.KindPipeline {
@@ -112,6 +147,19 @@ func TestAPipelineRunsItsStepsThenItsWriter(t *testing.T) {
 	}
 	if rec.Trace.Steps[1].Role != agent.RoleReader || rec.Trace.Steps[1].Served == "" {
 		t.Errorf("the kept reader step: %+v", rec.Trace.Steps[1])
+	}
+	// The trace says what each step claimed or refuted, in words.
+	_, got := captureStdout(t)
+	printAgentRun(rec)
+	shown := got()
+	for _, want := range []string{"reader read", "claimed 1: 1 stand, 0 refused", "stands: ", "page:about: ",
+		"checker check", "supported 1, refuted 0"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("the trace does not say %q:\n%s", want, shown)
+		}
+	}
+	if strings.Contains(shown, `{"stood"`) {
+		t.Errorf("the trace shows the claims as JSON:\n%s", shown)
 	}
 }
 
@@ -195,6 +243,7 @@ func TestAPipelineHandedAStageRunsItsSteps(t *testing.T) {
 	}
 	lead := boss("drafter")
 	lead.Name = "lead"
+	lead.Capabilities = append(lead.Capabilities, "read_page")
 	declareBoss(t, root, lead, p)
 
 	var mu sync.Mutex
@@ -208,7 +257,7 @@ func TestAPipelineHandedAStageRunsItsSteps(t *testing.T) {
 		switch {
 		case strings.Contains(body, "You are the reader of a pipeline"):
 			asked["reader"]++
-			choice = "Nothing was read; the goal asks for an hours page."
+			choice = claimFromPrompt(body)
 		case strings.Contains(body, "You are the checker of a pipeline"):
 			asked["checker"]++
 			choice = `{"verdict": "supported", "why": "it says only what the goal says"}`
@@ -219,7 +268,7 @@ func TestAPipelineHandedAStageRunsItsSteps(t *testing.T) {
 				choice = `{"op":"write_page","input":{"page":"hours","fields":{"title":"Hours","body":"Ask us."}}}`
 			}
 		case strings.Contains(body, "Nothing has been done yet"):
-			choice = `{"op":"delegate:drafter","say":"draft an hours page"}`
+			choice = `{"op":"delegate:drafter","say":"draft an hours page","input":{"pages":["about"]}}`
 		default:
 			choice = `{"op":"done","say":"handed on"}`
 		}
@@ -240,11 +289,58 @@ func TestAPipelineHandedAStageRunsItsSteps(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if asked["reader"] != 1 || asked["checker"] != 1 || asked["writer"] != 2 {
-		t.Errorf("the delegated pipeline asked its reader %d, checker %d and writer %d times",
-			asked["reader"], asked["checker"], asked["writer"])
+		t.Errorf("the delegated pipeline asked its reader %d, checker %d and writer %d times\n%s",
+			asked["reader"], asked["checker"], asked["writer"], describeRun(out.Trace))
 	}
 	if _, ok := draftPage(t, root, "hours"); !ok {
 		t.Error("the pipeline's writer did not write once its steps had run")
+	}
+}
+
+// A supervisor whose delegate stopped is told so, and why: a pipeline
+// handed pages its supervisor may not read has nothing to read, and stops
+// there, which its supervisor hears as a stop and not as an answer.
+func TestASupervisorHearsWhyItsDelegateStopped(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := demoStore(t)
+	declaredAutonomy(t, root)
+	p, err := manifestOfKind(root, "drafter", "pipeline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := boss("drafter")
+	lead.Name = "lead"
+	declareBoss(t, root, lead, p)
+	var mu sync.Mutex
+	var heard string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body := string(b)
+		mu.Lock()
+		defer mu.Unlock()
+		choice := `{"op":"done","say":"handed on"}`
+		switch {
+		case strings.Contains(body, "Nothing has been done yet"):
+			choice = `{"op":"delegate:drafter","say":"draft an hours page","input":{"pages":["about"]}}`
+		case strings.Contains(body, "delegate/drafter"):
+			heard = body
+		}
+		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"role": "assistant", "content": choice}}}})
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(out)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("QUILZO_MODEL_URL", srv.URL+"/v1")
+	t.Setenv("QUILZO_MODEL", "stand-in")
+	t.Setenv("QUILZO_MODEL_KEY", "")
+	if _, out, err := runAgentKept(context.Background(), root, "lead", "hand it on", true, asAdmin("dana")); err != nil || !out.Trace.Complete {
+		t.Fatalf("the supervisor's run: %v\n%s", err, describeRun(out.Trace))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(heard, "drafter stopped after") || !strings.Contains(heard, "had no material to read") {
+		t.Errorf("the supervisor heard:\n%s", heard)
 	}
 }
 
@@ -263,15 +359,24 @@ func TestATriggeredPipelineReadsTheEventsPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := pipelineModel(t, `{"verdict": "supported", "why": "it says so"}`)
-	rec := startOnBlog(t, root, "drafter")
-	if strings.Join(rec.Pages, ",") != "blog/hello" {
+	s := triggerStart{Agent: "drafter", Trigger: onBlog, Event: &event.Event{ID: "ev_1", Type: event.PagePublished,
+		Pages: []string{"about"}}, Runner: asAdmin("sam")}
+	id, err := startTriggered(context.Background(), root, s)
+	if id == "" {
+		t.Fatalf("the run did not start: %v", err)
+	}
+	rec, err := loadAgentRun(root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(rec.Pages, ",") != "about" {
 		t.Errorf("the run's pages: %v", rec.Pages)
 	}
 	if len(rec.Trace.Steps) == 0 || rec.Trace.Steps[0].Action.Op != "read_page" ||
-		rec.Trace.Steps[0].Action.Input["page"] != "blog/hello" {
+		rec.Trace.Steps[0].Action.Input["page"] != "about" {
 		t.Fatalf("the run did not read the event's page first: %+v", rec.Trace.Steps)
 	}
-	if len(asked("reader")) != 1 {
-		t.Errorf("the reader was asked %d times", len(asked("reader")))
+	if len(asked("reader")) != 1 || !strings.Contains(asked("reader")[0], "[page:about") {
+		t.Errorf("the reader was asked %d times: %s", len(asked("reader")), describeRun(rec.Trace))
 	}
 }

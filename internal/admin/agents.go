@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -214,7 +215,15 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 			Tools: m.Tools, Approval: m.HumanApproval, OneModel: m.OneModel(),
 		}
 		for _, st := range m.Steps {
-			row.Steps = append(row.Steps, string(st.Role)+" "+st.Name)
+			step := string(st.Role) + " " + st.Name
+			if len(st.Fields) > 0 {
+				var fs []string
+				for _, f := range st.Fields {
+					fs = append(fs, f.Name+" ("+string(f.Type)+")")
+				}
+				step += ": reads " + strings.Join(fs, ", ")
+			}
+			row.Steps = append(row.Steps, step)
 		}
 		for _, c := range m.Capabilities {
 			if agent.IsWrite(c) {
