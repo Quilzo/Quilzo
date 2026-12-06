@@ -39,14 +39,20 @@ func changesAt(root string, m agent.Manifest) func(agent.Action) bool {
 	}
 }
 
-// keepsKeysAt reports whether a tool action goes to an integration
-// declared as keeping idempotency keys, as the install declares it now.
-// One that cannot be read keeps none, so a repeat waits for a person.
+// keepsKeysAt reports whether an action goes where a write sent again with
+// its key is answered as the first time: one of the agent interface's
+// writes, whose key the store keeps (internal/idempotency, platformCall),
+// or a tool of an integration declared as keeping idempotency keys, as the
+// install declares it now. One whose integrations cannot be read keeps
+// none, so a repeat waits for a person.
 func keepsKeysAt(root string) func(agent.Action) bool {
 	return func(a agent.Action) bool {
 		name := strings.TrimSpace(a.Tool)
-		if name == "" || a.Delegate != "" {
+		switch {
+		case a.Delegate != "":
 			return false
+		case name == "":
+			return agentexec.Bridged[a.Op]
 		}
 		set, err := loadIntegrations(root)
 		if err != nil || set == nil {

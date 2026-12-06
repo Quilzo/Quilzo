@@ -6,6 +6,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/quilzo/quilzo/internal/idempotency"
 )
 
 // The API's own description, as OpenAPI 3.1, at /api/v1/openapi.json: what
@@ -95,7 +97,33 @@ func OpenAPI() map[string]any {
 	for tmpl, item := range moduleDescriptions() {
 		paths[tmpl] = item
 	}
+	keyedDescribed(paths)
 	return doc
+}
+
+// keyedDescribed adds the Idempotency-Key header to every POST and PATCH
+// (keyed.go).
+func keyedDescribed(paths map[string]any) {
+	key := param("Idempotency-Key", "header", "names this request, so it is done once: sent again with the same "+
+		"key, method, path, query and body within a day, it is answered as the first time, with "+
+		ReplayedHeader+": true, and not done again. The same key with another request is answered 422, and "+
+		"one whose first request did not finish 409, since it may have been done. An answer of 400 or more "+
+		"is not kept, so the key may be sent again", false,
+		map[string]any{"type": "string", "minLength": 1, "maxLength": idempotency.MaxKey})
+	for _, item := range paths {
+		ops, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, method := range []string{"post", "patch"} {
+			o, ok := ops[method].(map[string]any)
+			if !ok {
+				continue
+			}
+			params, _ := o["parameters"].([]any)
+			o["parameters"] = append(params, key)
+		}
+	}
 }
 
 // openAPI is the description of the routes Handler serves of its own.

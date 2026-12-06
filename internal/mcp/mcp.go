@@ -71,6 +71,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/jsonschema"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -197,6 +198,9 @@ type Handler func(ctx context.Context, args map[string]any) (any, error)
 type Refusal struct {
 	Reason    string
 	Retryable bool
+	// InDoubt says what was asked may have been done all the same: a write
+	// sent again with the key of one whose process stopped part way.
+	InDoubt bool
 }
 
 func (r *Refusal) Error() string { return r.Reason }
@@ -260,6 +264,14 @@ type Server struct {
 	// params, and the step, with its place in the budget and the record,
 	// never happened.
 	ArgumentsAsGiven bool
+
+	// Once remembers what a write sent with an idempotency key answered
+	// (internal/idempotency), under Scope, the caller this server was
+	// built for: quilzo_write sent again with the same key, operation and
+	// arguments is answered as the first time and not done twice. Nil
+	// takes no key, and refuses one rather than ignore it.
+	Once  *idempotency.Store
+	Scope string
 
 	operations map[string]Operation
 	handlers   map[string]Handler
@@ -336,7 +348,7 @@ func (s *Server) tools() []Tool {
 			Name: "quilzo_write",
 			Description: "Change a draft. Never publishes. Content written here is " +
 				"recorded as AI-generated.",
-			InputSchema: opSchema("a write operation name from quilzo_find"),
+			InputSchema: s.writeSchema(),
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
 		},
 		{
@@ -388,6 +400,24 @@ func opSchema(desc string) map[string]any {
 		},
 		"required": []string{"operation"},
 	}
+}
+
+// IdempotencyKey is the argument of quilzo_write that names a write, so
+// the same write sent again is answered as the first time.
+const IdempotencyKey = "idempotency_key"
+
+// writeSchema is quilzo_write's input: an operation, its arguments, and,
+// where this server keeps keys, one naming the write.
+func (s *Server) writeSchema() map[string]any {
+	schema := opSchema("a write operation name from quilzo_find")
+	if s.Once != nil {
+		schema["properties"].(map[string]any)[IdempotencyKey] = map[string]any{
+			"type": "string", "minLength": 1, "maxLength": idempotency.MaxKey,
+			"description": "optional: sent again within a day with the same operation and arguments, " +
+				"answered as the first time instead of written twice",
+		}
+	}
+	return schema
 }
 
 // find matches operations against a query.
@@ -680,7 +710,26 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 		}
 	}
 
-	result, err := s.handlers[opName](ctx, args)
+	key, _ := p.Arguments[IdempotencyKey].(string)
+	switch {
+	case key != "" && kind != "write":
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
+			"%s is taken by quilzo_write alone: %s does nothing more when it is sent again", IdempotencyKey, p.Name)}
+	case key != "" && s.Once == nil:
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
+			"this server keeps no %s, so the write would be done again each time it is sent; send it without one",
+			IdempotencyKey)}
+	}
+	var result any
+	var err error
+	if key == "" {
+		result, err = s.handlers[opName](ctx, args)
+	} else {
+		var replayed bool
+		if result, replayed, err = s.once(ctx, opName, key, args); err == nil && replayed {
+			return textResult(result.(string)), nil
+		}
+	}
 	if err != nil {
 		var ref *Refusal
 		var bad *ArgumentError
@@ -690,8 +739,11 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 		if asRefusal(err, &ref) {
 			// A refusal carries its own code so an agent does not retry a
 			// decision. Retrying a refusal turns one blocked action into many.
-			return nil, &Error{Code: CodeRefused, Message: ref.Reason,
-				Data: map[string]any{"refused": true, "retryable": ref.Retryable}}
+			data := map[string]any{"refused": true, "retryable": ref.Retryable}
+			if ref.InDoubt {
+				data["in_doubt"] = true
+			}
+			return nil, &Error{Code: CodeRefused, Message: ref.Reason, Data: data}
 		}
 		var st State
 		if errors.As(err, &st) {
@@ -775,6 +827,41 @@ func Fits(schema map[string]any, args map[string]any) *Error {
 		return &Error{Code: CodeInvalidParams, Message: err.Error()}
 	}
 	return nil
+}
+
+// once does a write sent with an idempotency key once (internal/idempotency):
+// the same key, operation and arguments sent again answer as the first
+// time did, the text it answered, and replayed says so. A write that
+// failed is forgotten, so it may be sent again with the same key.
+func (s *Server) once(ctx context.Context, opName, key string, args map[string]any) (any, bool, error) {
+	given, err := json.Marshal(args)
+	if err != nil {
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	}
+	var result any
+	a, replayed, err := s.Once.Do(s.Scope, key, idempotency.Digest([]byte(opName), given),
+		func() (idempotency.Answer, bool, error) {
+			r, err := s.handlers[opName](ctx, args)
+			if err != nil {
+				return idempotency.Answer{}, false, err
+			}
+			result = r
+			text, err := answerText(r)
+			return idempotency.Answer{Body: []byte(text)}, err == nil, err
+		})
+	switch {
+	case errors.Is(err, idempotency.ErrOtherRequest):
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	case errors.Is(err, idempotency.ErrUnfinished):
+		return nil, false, &Refusal{Reason: err.Error(), InDoubt: true}
+	case err != nil && idempotency.ValidKey(key) != nil:
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	case err != nil:
+		return nil, false, err
+	case replayed:
+		return string(a.Body), true, nil
+	}
+	return result, false, nil
 }
 
 // answerText is an operation's answer as the text an agent reads: a string

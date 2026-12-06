@@ -26,7 +26,10 @@
 //   * in the editor, the preview beside the form shows what is typed a
 //     moment after typing stops, by pressing the form's own preview button;
 //     and what is typed and not saved is kept for the tab, offered back
-//     after a reload, and leaving with it unsaved asks first.
+//     after a reload, and leaving with it unsaved asks first;
+//   * a form that saves is sent once: a second click while the first is on
+//     its way does nothing. Without the script the second is sent, and a
+//     new record's form is saved once all the same, by the server.
 //
 // The palette is a native <dialog> with the ARIA combobox pattern: the
 // input owns a listbox, arrow keys move the active option, Enter opens it,
@@ -699,6 +702,30 @@
     };
     sel.addEventListener("change", show);
     show();
+  });
+
+  // A form that saves, sent once. Asked last, so a form whose own handler
+  // sends it some other way (and prevents this) is left to that handler; a
+  // form that posts into a frame or another tab leaves this page where it
+  // is, and is left alone too. One still here a while later (a download,
+  // an answer that never came) may be sent again, as may one the history
+  // brings back.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || String(form.method).toLowerCase() !== "post") return;
+    var target = (e.submitter && e.submitter.getAttribute("formtarget")) || form.getAttribute("target") || "";
+    if (target && target !== "_self") return;
+    if (form.dataset.sending) { e.preventDefault(); return; }
+    form.dataset.sending = "1";
+    form.setAttribute("aria-busy", "true");
+    setTimeout(function () { release(form); }, 8000);
+  });
+  function release(form) {
+    delete form.dataset.sending;
+    form.removeAttribute("aria-busy");
+  }
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted) document.querySelectorAll("form[data-sending]").forEach(release);
   });
 
   // The shortcut, shown where people look for search, in their platform's

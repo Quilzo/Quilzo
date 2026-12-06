@@ -292,6 +292,8 @@ func draftRefusal(err error) *mcp.Refusal {
 
 func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.Server {
 	srv := mcp.NewServer("quilzo", version)
+	// quilzo_write takes an idempotency key, kept as the caller's.
+	srv.Once, srv.Scope = keysAt(root), caller.mcpScope()
 
 	// Every operation is authorised here, from the role it declares.
 	//
