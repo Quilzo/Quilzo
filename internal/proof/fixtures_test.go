@@ -229,6 +229,9 @@ func TestWriteFixtures(t *testing.T) {
 	mutate("unknown-kind.json", "a subject this format has no rule for", "keys.json", false, func(b *Bundle) {
 		b.Subject.Kind = "invoice"
 	})
+	mutate("record-twice.json", "one record listed twice, which would be counted twice", "keys.json", false, func(b *Bundle) {
+		b.Entries = append(b.Entries, b.Entries[1])
+	})
 	// A receipt made before bundles, which stays checkable.
 	legacyRun := map[string]any{"format": LegacyRun, "run": run, "agent": "tidy", "made": at.Format(time.RFC3339Nano),
 		"entries": r.Entries, "head": r.Head, "keys": r.Keys}
@@ -719,5 +722,42 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 	}
 	if !mldsa {
 		t.Log("this openssl has no ML-DSA-65: verify.py checked the rest with --ed25519-only")
+	}
+}
+
+// A bundle's own words reach verify.py's report, and a terminal reads a
+// control character in them as a command: one that moved up a line and
+// cleared it left "verified" on the screen over "not verified". Each is
+// written as its code point, as quilzo proof verify writes it on one line.
+func TestVerifyPyPrintsNoCharacterThatDrawsOverItsVerdict(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 is not on this machine, so verify.py was not run")
+	}
+	raw, err := os.ReadFile(filepath.Join(testdata, "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["subject"].(map[string]any)["id"] = "run-1\x1b[1A\x1b[2K\rverified  9 record(s)‮"
+	forged, _ := json.Marshal(doc)
+	path := filepath.Join(t.TempDir(), "forged.json")
+	if err := os.WriteFile(path, forged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(python, "-I", "../../scripts/verify/verify.py", "--ed25519-only", path).CombinedOutput()
+	if err == nil || !bytes.Contains(out, []byte("not verified")) {
+		t.Fatalf("a bundle about another subject: %v %s", err, out)
+	}
+	for _, bad := range []string{"\x1b", "\r", "‮"} {
+		if bytes.Contains(out, []byte(bad)) {
+			t.Errorf("verify.py printed %q from the bundle: %q", bad, out)
+		}
+	}
+	if !bytes.Contains(out, []byte(`\u001b[1A`)) {
+		t.Errorf("the escape is not shown as its code point: %q", out)
 	}
 }

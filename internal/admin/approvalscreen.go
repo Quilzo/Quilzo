@@ -485,12 +485,17 @@ func (s *Server) passkeyProof(r *http.Request, p principal, purpose approval.Pur
 	}
 	party.ID = cred.RelyingParty
 	used, err := party.Verify(cred.Credential, body.Challenge, body.Assertion)
+	if err == nil {
+		// Checked again against the counter held now (noteUse), so a copy
+		// of this key signing at the same moment is refused as Verify
+		// refuses it.
+		if err = s.Passkeys.noteUse(cred.ID, used, time.Now()); err != nil && !errors.Is(err, webauthn.ErrCounterWentBack) {
+			return nil, http.StatusConflict, err
+		}
+	}
 	if err != nil {
 		s.audit("approval.passkey-refused", register.Area, map[string]string{"by": p.Name, "why": err.Error()})
 		return nil, http.StatusUnauthorized, fmt.Errorf("your passkey's signature did not verify: %w", err)
-	}
-	if err := s.Passkeys.noteUse(cred.ID, used, time.Now()); err != nil {
-		return nil, http.StatusConflict, err
 	}
 	return &approval.PasskeyProof{RelyingParty: cred.RelyingParty, Origin: party.Origin, Credential: cred.ID,
 		PublicKey: cred.PublicKey, Algorithm: cred.Algorithm, Challenge: body.Challenge, Assertion: body.Assertion}, 0, nil

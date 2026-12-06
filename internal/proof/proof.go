@@ -446,7 +446,16 @@ func Check(b Bundle, keys *Keys, wit Witnesses) Report {
 	// number is what the file says until then, and a forged one far beyond
 	// the rest is not a reason to count to it.
 	steps := map[int]bool{}
+	// A record is in a bundle once: the same one again is proved again,
+	// and counted again, so twelve records verified were three listed four
+	// times each.
+	at := map[int]bool{}
 	for _, e := range b.Entries {
+		if at[e.Index] {
+			r.Problems = append(r.Problems, fmt.Sprintf("record %d is in the bundle more than once", e.Entry.Seq))
+			continue
+		}
+		at[e.Index] = true
 		proved := belongs(b, e.Entry)
 		if !proved {
 			r.Problems = append(r.Problems, fmt.Sprintf("record %d is not about %s %s", e.Entry.Seq,

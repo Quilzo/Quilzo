@@ -106,6 +106,24 @@ func (e counterError) Error() string {
 
 func (e counterError) Is(target error) bool { return target == ErrCounterWentBack }
 
+// CounterAdvanced is the clone check: nil when an authenticator's counter
+// moved from was to now as a key that exists in one place moves it, and
+// ErrCounterWentBack otherwise. Zero both times is a key that keeps no
+// counter.
+//
+// Verify applies it to the credential it was given, which is a copy read
+// before the signature was checked. A store applies it again when it
+// writes the new counter, against the counter it holds then: two sign-ins
+// with the same credential checked at once each pass against the copy, so
+// without that the copy and its original both sign in, and the lower of
+// the two counters can be written over the higher.
+func CounterAdvanced(was, now uint32) error {
+	if (was != 0 || now != 0) && now <= was {
+		return counterError{was: was, now: now}
+	}
+	return nil
+}
+
 // authDataMinimum is rpIdHash (32) + flags (1) + signCount (4).
 const authDataMinimum = 37
 
@@ -346,8 +364,8 @@ func (p Party) Verify(cred Credential, challenge string, a Assertion) (Credentia
 	// check whenever the assertion said zero let a copy sign in every time by
 	// reporting zero, and stored that zero, which turned the check off for
 	// the original too.
-	if (cred.SignCount != 0 || count != 0) && count <= cred.SignCount {
-		return Credential{}, counterError{was: cred.SignCount, now: count}
+	if err := CounterAdvanced(cred.SignCount, count); err != nil {
+		return Credential{}, err
 	}
 
 	used := cred

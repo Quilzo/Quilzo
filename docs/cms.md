@@ -1129,9 +1129,9 @@ the meeting: what was said in a meeting reaches nobody who was not in it
 unless somebody decides it should. An agent that posts as declared when
 started directly waits when it carries out a meeting's commitment. The
 meeting's page says which agent each commitment went to and links the run;
-taking the words behind it out, or deleting the meeting, asks its run to
-stop, and letting a run that waits go on, or running it again, is then
-refused.
+taking the words behind it out, or deleting the meeting, by hand or at the
+end of `meeting.keep`, asks its run to stop, and letting a run that waits go
+on, or running it again, is then refused.
 
 **Words can be taken out.** `quilzo meeting erase ID NAME` takes everything
 somebody said off the disk, withdraws the lines of the minutes that rested
@@ -1385,10 +1385,13 @@ quilzo auditlog witness list
 - The server offers its witnesses a head from its timer, once an hour at
   most and only when the log has grown; `auditlog witness run` does it now.
 - A witness refuses a head of the size it cosigned with another root, or a
-  larger one without a proof that it holds the one cosigned, and keeps both
-  checkpoints as the log signed them. Two roots of one size are the log
-  contradicting itself under its own key. `witness show` lists what it kept
-  and exits as blocked.
+  larger one without a proof that it holds the one cosigned.
+  - Two roots of one size are the log contradicting itself under its own key.
+    The witness keeps both checkpoints as the log signed them, and
+    `witness show` lists them and exits as blocked.
+  - A larger head with a wrong proof is refused and not kept. Anybody may
+    send a log's checkpoints with any proof, so a wrong one says nothing
+    about the log.
 - A witness is reached as an MCP server is: over https, and on the internet
   unless `--reach` names the private range it is on. `witness serve` speaks
   plain HTTP on its address and is served over TLS from a proxy in front.

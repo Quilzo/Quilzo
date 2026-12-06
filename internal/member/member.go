@@ -282,6 +282,9 @@ func (s *Store) ByCredential(credID []byte) (Member, webauthn.Credential, error)
 // Used records a passkey's use: the credential as the sign-in left it (its
 // counter, and what its authenticator said about verifying and backing up)
 // and when. Only those fields, so a label renamed meanwhile stays renamed.
+// A counter that does not advance on the one held now is refused with
+// webauthn.ErrCounterWentBack, and nothing is written: another sign-in with
+// the same credential was recorded since this one was checked.
 func (s *Store) Used(id string, cred webauthn.Credential) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -293,6 +296,9 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 	for i := range m.Passkeys {
 		if string(m.Passkeys[i].ID) == string(cred.ID) {
 			k := &m.Passkeys[i]
+			if err := webauthn.CounterAdvanced(k.SignCount, cred.SignCount); err != nil {
+				return err
+			}
 			k.SignCount = cred.SignCount
 			k.UserVerified = cred.UserVerified
 			k.BackupEligible = cred.BackupEligible

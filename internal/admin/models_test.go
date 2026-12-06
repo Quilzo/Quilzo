@@ -52,6 +52,11 @@ func TestRoutesAndBudgetsAreChangedOnTheScreen(t *testing.T) {
 			t.Errorf("the screen does not show %q", want)
 		}
 	}
+	// A route made without a provider's profile is described as none: it
+	// was described as an empty one, " ·  · trains on it: ", under each.
+	if strings.Contains(body, "trains on it") {
+		t.Error("a route with no provider is described as one")
+	}
 	// A key pasted where its variable's name belongs is refused, with why.
 	w := decideForm(t, srv, "/models/change", token, url.Values{"op": {"route-add"}, "name": {"x"},
 		"url": {"https://api.example/v1"}, "model": {"m"}, "key_env": {"sk-live-123"}})

@@ -195,9 +195,11 @@ func TestAStoresLogIsWitnessed(t *testing.T) {
 	}
 }
 
-// A witness shown a history that does not hold the one it cosigned refuses,
-// and keeps both; the store says it was not cosigned, keeps nothing as
-// cosigned, and exits as blocked.
+// A witness shown a history that does not hold the one it cosigned refuses;
+// the store says it was not cosigned, keeps nothing as cosigned, and exits
+// as blocked. The witness keeps nothing as a fork: a larger head whose proof
+// fails says nothing about the log, since anybody may send its checkpoints
+// with any proof.
 func TestAWitnessCatchesAHistoryRewritten(t *testing.T) {
 	root := demoStore(t)
 	wit := startWitness(t, root)
@@ -240,8 +242,8 @@ func TestAWitnessCatchesAHistoryRewritten(t *testing.T) {
 	if n := len(witnessed(t, root).Heads); n != 1 {
 		t.Errorf("%d heads kept as cosigned; the refused one is not", n)
 	}
-	if err := witnessShow([]string{"--state", wit.state}); !errors.As(err, &blocked) {
-		t.Errorf("the witness does not show what it caught: %v", err)
+	if err := witnessShow([]string{"--state", wit.state}); err != nil {
+		t.Errorf("the witness keeps a refused proof as a fork: %v", err)
 	}
 	events, _ := auditEntries(root)
 	last := events[len(events)-1]

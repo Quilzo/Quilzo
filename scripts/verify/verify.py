@@ -51,6 +51,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 FORMAT = "quilzo-proof/1"
 LEGACY_RUN = "quilzo-agent-receipt/1"
@@ -659,6 +660,17 @@ def check_witnessed(doc, head, ed, ml, witnesses, quorum, ed25519_only, report, 
 MAX_TIMESTAMPS = 16
 
 
+def shown(s):
+    """s as a terminal shows it, character for character: a control or
+    format character, or a line or paragraph separator, is written as its
+    code point. A bundle's own words (its subject, an authority's name)
+    reach the report, and an escape sequence or a carriage return in them
+    drew over what this printed, so a bundle that did not verify could
+    leave "verified" on the screen."""
+    return "".join("\\u%04x" % ord(c) if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+                   else c for c in str(s))
+
+
 def openssl_ts_verify(token, data, ca_file):
     """Whether an RFC 3161 token verifies over data against the certificates
     in ca_file, and the time it gives as openssl writes it."""
@@ -834,9 +846,16 @@ def check(doc, keys, ed25519_only=False, witnesses=(), quorum=0, tsa_ca=None):
     check_stamped(doc, head, tsa_ca, report, problems)
 
     steps = set()
+    at = set()
     for item in entries:
         e = item["entry"]
         seq = e["seq"]
+        # A record is in a bundle once, or it is counted as many times as
+        # it is listed.
+        if item["index"] in at:
+            problems.append("record %s is in the bundle more than once" % seq)
+            continue
+        at.add(item["index"])
         proved = belongs(fmt, subject, e)
         if not proved:
             problems.append("record %s is not about %s %s" % (seq, subject.get("kind"), subject.get("id")))
@@ -916,24 +935,26 @@ def main(argv):
                 keys = shape_keys(load_strict(f.read()))
         report, problems = check(doc, keys, a.ed25519_only, witnesses, a.quorum, a.tsa_ca)
     except (OSError, ValueError) as err:
-        print("verify.py: %s" % err, file=sys.stderr)
+        print("verify.py: %s" % shown(err), file=sys.stderr)
         return 2
     report["problems"] = problems
     if a.json:
         print(json.dumps(report, indent=1, ensure_ascii=False))
     elif problems:
         for p in problems:
-            print("  " + p)
+            print("  " + shown(p))
         print("not verified")
     else:
         s = report["subject"]
-        print("verified  %d record(s) of %s %s" % (report["records"], s.get("kind"), s.get("id")))
+        print("verified  %d record(s) of %s %s" % (report["records"], shown(s.get("kind")), shown(s.get("id"))))
         for c in report.get("cosigned", []):
-            print("  cosigned by %s, which saw the head by %s" % (c["witness"], c["at"]))
+            print("  cosigned by %s, which saw the head by %s" % (shown(c["witness"]), shown(c["at"])))
         for n in report.get("witnesses_unchecked", []):
-            print("  the ML-DSA-44 cosignature of %s was not checked: this openssl has no ML-DSA (--ed25519-only)" % n)
+            print("  the ML-DSA-44 cosignature of %s was not checked: this openssl has no ML-DSA (--ed25519-only)"
+                  % shown(n))
         for s in report.get("timestamped", []):
-            print("  timestamped at %s by an authority in %s (the file names %s)" % (s["at"], a.tsa_ca, s["authority"]))
+            print("  timestamped at %s by an authority in %s (the file names %s)"
+                  % (shown(s["at"]), shown(a.tsa_ca), shown(s["authority"])))
         if report.get("timestamps") and not a.tsa_ca:
             print("  it carries %d RFC 3161 timestamp(s), not checked: --tsa-ca FILE, the authorities' certificates"
                   % report["timestamps"])

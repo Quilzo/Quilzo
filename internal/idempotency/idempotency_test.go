@@ -5,6 +5,7 @@ package idempotency
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -158,8 +159,15 @@ func TestAnAnswerIsSealedWhereTheStoreIs(t *testing.T) {
 	s := &Store{Dir: dir, Keyring: func() (*vault.Keyring, error) { return kr, nil }}
 	m := &made{}
 	s.Do("rest:dana", "k", "d", m.do)
+	// Read as what is kept, not searched for two letters: "r1" is in one
+	// sealed answer in a dozen by chance, base64 being made of letters and
+	// digits, and the body in the clear is base64 too, so it never said it.
 	b, _ := os.ReadFile(filepath.Join(dir, nameOf("rest:dana", "k")+".json"))
-	if strings.Contains(string(b), "r1") || strings.Contains(string(b), "/r/1") {
+	var kept map[string]json.RawMessage
+	if err := json.Unmarshal(b, &kept); err != nil {
+		t.Fatal(err)
+	}
+	if _, clear := kept["Answer"]; clear || len(kept["Sealed"]) == 0 || bytes.Contains(b, []byte(`"/r/1"`)) {
 		t.Fatalf("kept in the clear: %s", b)
 	}
 	if a, replayed, err := s.Do("rest:dana", "k", "d", m.do); err != nil || !replayed || string(a.Body) != `{"id":"r1"}` {

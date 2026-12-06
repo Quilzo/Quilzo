@@ -6,6 +6,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -108,5 +109,27 @@ func TestAKeyIsNeverIgnored(t *testing.T) {
 	r = call(t, s, "tools/call", keyedWrite("k-6", map[string]any{"item": "tea"}))
 	if r.Error == nil || *made != 1 {
 		t.Fatalf("a server keeping no keys wrote: %+v, made %d", r.Error, *made)
+	}
+}
+
+// A write done is kept under its key even when its answer cannot be
+// written as text, so sending it again does not do it again.
+func TestAWriteWhoseAnswerCannotBeWrittenIsStillDoneOnce(t *testing.T) {
+	s, _ := keyedServer(t)
+	done := 0
+	s.Register(Operation{Name: "write_ratio", Summary: "write a ratio", Writes: true, NeedsRole: "author"},
+		func(ctx context.Context, a map[string]any) (any, error) {
+			done++
+			return map[string]any{"ratio": math.NaN()}, nil
+		})
+	send := func() *Error {
+		return call(t, s, "tools/call", map[string]any{"name": "quilzo_write", "arguments": map[string]any{
+			"operation": "write_ratio", IdempotencyKey: "k-nan"}}).Error
+	}
+	if err := send(); err == nil || err.Code != CodeInternal {
+		t.Fatalf("the first time: %+v", err)
+	}
+	if err := send(); err != nil || done != 1 {
+		t.Fatalf("sent again: %+v, done %d times", err, done)
 	}
 }

@@ -458,20 +458,41 @@ func (s Store) List() ([]*Meeting, error) {
 	return out, nil
 }
 
-// Remove takes a meeting off the disk.
-func (s Store) Remove(id string) error {
+// Remove takes a meeting off the disk, and returns it as it stood when it
+// went, for whoever ends what it started: the runs carrying out its
+// commitments (ErrandRuns). One that cannot be read is removed all the
+// same, and returned empty.
+//
+// Under the meeting's lock, as a change is. Removed without it, a change
+// that had read the meeting before it went wrote it back afterwards, so a
+// meeting deleted, or let go at the end of meeting.keep, came back with
+// everybody's words in it; and its runs, read before it went, missed one
+// handed on in between. A change waiting on the lock finds no meeting
+// once it has it, and writes nothing (Change).
+func (s Store) Remove(id string) (Meeting, error) {
 	p, err := s.path(id)
 	if err != nil {
-		return err
+		return Meeting{}, err
+	}
+	unlock, err := atomicfile.Lock(p + ".lock")
+	if err != nil {
+		return Meeting{}, err
+	}
+	defer unlock()
+	var m Meeting
+	if got, err := s.Get(id); err == nil {
+		m = *got
+	} else if errors.Is(err, ErrNotFound) {
+		return Meeting{}, ErrNotFound
 	}
 	if err := os.Remove(p); err != nil {
 		if os.IsNotExist(err) {
-			return ErrNotFound
+			return Meeting{}, ErrNotFound
 		}
-		return err
+		return Meeting{}, err
 	}
 	os.Remove(p + ".lock")
-	return nil
+	return m, nil
 }
 
 // At is the meetings of the store at root.

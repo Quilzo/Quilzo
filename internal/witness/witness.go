@@ -19,10 +19,13 @@
 // A checkpoint the log did not sign; one smaller than the last it cosigned;
 // one of the same size with another root; one larger without a proof that it
 // extends the last. Two roots of one size are the log contradicting itself,
-// signed by its own key, which is the evidence a witness exists to catch. A
-// larger one without the proof is that, or a log that cannot prove what an
-// honest one can. Both checkpoints are kept, as the log signed them, in the
-// witness's state file, and `quilzo witness show` shows them.
+// signed by its own key, which is the evidence a witness exists to catch:
+// both checkpoints are kept, as the log signed them, in the witness's state
+// file, and `quilzo witness show` shows them. A larger one without the proof
+// is refused and not kept. The proof is the sender's, and anybody may send a
+// log's checkpoints, which are public: one sent with a wrong proof proves
+// nothing about the log, and keeping it let anybody who could reach the
+// witness have it report a fork, and fill the room kept for real ones.
 //
 // The old size the log sends must be the size the witness last cosigned;
 // otherwise the answer is 409 with that size, so a log that lost count, or
@@ -76,12 +79,11 @@ type Latest struct {
 }
 
 // Fork is two checkpoints a log signed that this witness could not cosign
-// as one history, kept as the log signed them.
+// as one history, kept as the log signed them: the same size with two
+// roots, a contradiction under the log's own key.
 type Fork struct {
 	Origin string `json:"origin"`
-	// Why says which: the same size with two roots, which is a
-	// contradiction under the log's own key, or a larger tree offered
-	// without a proof that it holds the one cosigned.
+	// Why says what the two contradict.
 	Why string `json:"why"`
 	// Cosigned is the checkpoint this witness had cosigned; Offered is the
 	// one the log sent after it.
@@ -279,8 +281,7 @@ func (w *Witness) Add(req Request) ([]checkpoint.Signature, error) {
 			return nil, fmt.Errorf("the state holds a root that is not base64: %w", err)
 		}
 		if err := translog.VerifyConsistency(int(req.Old), int(c.Size), req.Proof, old, c.Root[:]); err != nil {
-			w.fork(c.Origin, "a larger tree offered without a proof that it holds the one cosigned: "+err.Error(),
-				last.Note, string(req.Note))
+			// Refused, and not kept: the proof is the sender's.
 			return nil, refuse(http.StatusUnprocessableEntity,
 				"the checkpoint of %d entries does not extend the one of %d this witness cosigned: %v", c.Size, req.Old, err)
 		}
@@ -313,6 +314,11 @@ func (w *Witness) Add(req Request) ([]checkpoint.Signature, error) {
 func (w *Witness) fork(origin, why, cosigned, offered string) {
 	n := 0
 	for _, f := range w.state.Forks {
+		// The same pair sent again is the evidence already kept, and kept
+		// again it would take the room of another.
+		if f.Origin == origin && f.Cosigned == cosigned && f.Offered == offered {
+			return
+		}
 		if f.Origin == origin {
 			n++
 		}

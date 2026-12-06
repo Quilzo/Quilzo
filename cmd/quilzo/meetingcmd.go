@@ -812,17 +812,14 @@ func meetingRemove(root string, args []string, caller *Caller) error {
 	if erasureHeld(*yes, fmt.Sprintf("this would delete meeting %s: its transcript, minutes and commitments", onOneLine(pos[0]))) {
 		return nil
 	}
-	var runs []string
-	if m, err := meeting.At(root).Get(pos[0]); err == nil {
-		runs = m.ErrandRuns()
-	}
-	if err := meeting.At(root).Remove(pos[0]); err != nil {
+	gone, err := meeting.At(root).Remove(pos[0])
+	if err != nil {
 		return meetingError(err)
 	}
 	if err := meetingRecord(root, caller, "meeting.removed", pos[0], nil); err != nil {
 		return err
 	}
-	stopErrands(root, runs, caller)
+	stopErrands(root, gone.ErrandRuns(), caller)
 	if w.JSON(map[string]any{"removed": pos[0]}) {
 		return nil
 	}
@@ -853,7 +850,11 @@ func expireMeetings(root string, keep time.Duration, now time.Time) (int, error)
 		if !m.Expired(keep, now) {
 			continue
 		}
-		if err := store.Remove(m.ID); err != nil && !errors.Is(err, meeting.ErrNotFound) {
+		was, err := store.Remove(m.ID)
+		if errors.Is(err, meeting.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -861,6 +862,9 @@ func expireMeetings(root string, keep time.Duration, now time.Time) (int, error)
 		record(root, audit.Record{Action: "meeting.expired", Resource: auth.AreaMeetings + "/" + m.ID,
 			Outcome: audit.Success, Principal: "quilzo", Kind: audit.KindService, Verified: true,
 			Detail: map[string]string{"meeting": m.ID, "kept": keep.String()}})
+		// A meeting let go ends what it started, as one deleted by hand does:
+		// a run still carrying out one of its commitments is asked to stop.
+		stopErrands(root, was.ErrandRuns(), &Caller{Name: "quilzo", Kind: audit.KindService, Verified: true})
 	}
 	return gone, errors.Join(errs...)
 }

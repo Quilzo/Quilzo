@@ -109,7 +109,8 @@ func status(err error) int {
 
 // A witness cosigns a log's first checkpoint, and after it only checkpoints
 // proved to extend the last; it refuses a checkpoint it cannot cosign as the
-// same history and keeps both as evidence; and it remembers across a restart.
+// same history, keeping as evidence only what the log's own key contradicts;
+// and it remembers across a restart.
 func TestAWitnessCosignsOnlyAHistoryThatGrows(t *testing.T) {
 	log := newLog(t, "the log")
 	path := filepath.Join(t.TempDir(), "witness.json")
@@ -149,13 +150,19 @@ func TestAWitnessCosignsOnlyAHistoryThatGrows(t *testing.T) {
 	if _, err := w.Add(fork.request(5)); status(err) != http.StatusUnprocessableEntity {
 		t.Fatalf("two roots at one size: %v", err)
 	}
+	// Sent again, it is the evidence already kept.
+	if _, err := w.Add(fork.request(5)); status(err) != http.StatusUnprocessableEntity {
+		t.Fatalf("two roots at one size, again: %v", err)
+	}
 	// And one that grows a rewritten history from the size the witness
-	// holds, with the proof that history has, is caught too.
+	// holds, with the proof that history has, is refused, and not kept: a
+	// proof that does not hold proves nothing about the log, since anybody
+	// may send its checkpoints with any proof.
 	fork.grow(2, "b")
 	if _, err := w.Add(fork.request(5)); status(err) != http.StatusUnprocessableEntity {
 		t.Fatalf("a rewritten history: %v", err)
 	}
-	if f := w.State().Forks; len(f) != 2 || f[0].Origin != origin || f[0].Cosigned == f[0].Offered {
+	if f := w.State().Forks; len(f) != 1 || f[0].Origin != origin || f[0].Cosigned == f[0].Offered {
 		t.Fatalf("the evidence kept: %+v", f)
 	}
 
@@ -190,16 +197,28 @@ func TestAWitnessCosignsOnlyAHistoryThatGrows(t *testing.T) {
 	if _, err := w.Add(bad); status(err) != http.StatusUnprocessableEntity {
 		t.Errorf("a proof altered: %v", err)
 	}
+	// Anybody sending the log's real checkpoints with wrong proofs has the
+	// witness report no fork, however often, and the log's own request
+	// with the right proof is cosigned after them.
+	for range maxForks + 1 {
+		if _, err := w.Add(bad); status(err) != http.StatusUnprocessableEntity {
+			t.Fatalf("a proof altered: %v", err)
+		}
+	}
+	if f := w.State().Forks; len(f) != 1 {
+		t.Fatalf("wrong proofs kept as forks: %d", len(f))
+	}
+	cosigned(log.request(5))
 
 	// Restarted, it remembers.
 	again, err := New(ws, []checkpoint.Verifier{log.key.Verifier()}, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := again.Add(log.request(0)); status(err) != http.StatusConflict {
+	if _, err := again.Add(log.request(0)); status(err) != http.StatusConflict || err.(*Refusal).Size != 9 {
 		t.Errorf("a witness restarted forgot what it cosigned: %v", err)
 	}
-	if len(again.State().Forks) != 3 {
+	if len(again.State().Forks) != 1 {
 		t.Errorf("the evidence after a restart: %d", len(again.State().Forks))
 	}
 }
