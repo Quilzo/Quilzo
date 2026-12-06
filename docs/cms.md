@@ -2744,19 +2744,23 @@ it as each person who connected, in Your accounts.
 
 A write an agent makes elsewhere is named by the step of the run that makes it:
 an `Idempotency-Key` header, the same for that step however often it is sent —
-a run picked up again from its record included — so a service that keeps them
-does it once. A call that met a busy service or no answer at all (408, 425,
-429, 502, 503, 504, a rate limit TikTok answers as a 400 or Google's APIs as a
-403, or a dropped connection) is tried again, up to three times; a read always,
-a write only when it carries its key. It waits as `Retry-After` asks, in seconds
-or as a date, or else a random time up to one second and then two, so callers
-turned away together do not all come back together. One that asks for more
-than ten seconds is not tried again within the run: the call fails saying the
-time it may be tried again. One that still did not get through is kept on the
-Integrations screen and by `quilzo integrations undelivered`: which agent, run
-and step, which integration and tool, the key, and what came back — never the
-arguments, which the run's own record holds. Nothing there is sent again by
-itself; a person settles it at the far side and takes it off the list.
+a run picked up again from its record, and a step asking again for what one in
+doubt asked for, included — so a service that keeps them does it once. A call
+that met a busy service or no answer at all (408, 425, 429, 502, 503, 504, a
+rate limit TikTok answers as a 400 or Google's APIs as a 403, or a dropped
+connection) is tried again, up to three times: a read always; a write only when
+it carries its key, and when it may have been done (no answer, a 5xx) only to
+an integration declared as keeping keys. It waits as `Retry-After` asks, in
+seconds or as a date, or else a random time up to one second and then two, so
+callers turned away together do not all come back together. One that asks for
+more than ten seconds is not tried again within the run: the call fails saying
+the time it may be tried again. One that still did not get through is kept on
+the Integrations screen and by `quilzo integrations undelivered`: which agent,
+run and step, which integration and tool, the key, whether it may have been
+done all the same, and what came back — never the arguments, which the run's
+own record holds. Nothing there is sent again by itself: a person settles it
+at the far side and takes it off the list, or sends it again with its key (see
+One side effect for one intent).
 
 How it is kept safe:
 - **The flow:** authorization code with PKCE (S256), a state that finishes
@@ -3240,6 +3244,47 @@ quilzo agent decline RUN STEP                  # takes no hash
   `quilzo agent answer RUN STEP NAME=VALUE`.
 - `quilzo approvals` gives each step's command with its hash, and `--json`
   gives the hash as `surface`.
+
+### One side effect for one intent
+
+A write can be done and not heard back from: the far side made the post and
+the answer was lost, or the process stopped between doing it and writing down
+that it had. Told it failed, a model asks for it again. So a run keeps three
+things apart:
+
+- **Begun.** Before a step that changes something (a write to the store, a
+  tool that writes by the manifest or by its integration, one of the agent
+  interface's writes, a hand-off, a hand acting on a page), the run's record
+  says it has begun. A run that stops there is continued with that step in
+  doubt, never as if it had not been tried. A step that cannot be written down
+  first is not done. An approved step's answer is in the same write, so an
+  approval is used once: after a crash the run is no longer waiting, and a
+  second approval of that step is refused.
+- **In doubt.** A write that got no answer (a timeout or a reset after it was
+  sent, a 5xx, a 409, an answer that is not one) is kept *in doubt*, not
+  failed: the run's page, `quilzo agent trace`, the replay bundle, the audit
+  record and a task asked for over A2A say so, and so does the run's outcome.
+  The model is told it may have been done. A call that never left (the name
+  did not resolve, nothing took the connection) or that the far side refused
+  is a failure. A chatbot's run with a step in doubt hands the visitor to a
+  person rather than showing its last words.
+- **Sent again.** A step asking for exactly what a step in doubt asked for is
+  sent as that step was, with its idempotency key. Where the integration says
+  it keeps keys, it goes at once, and its answer settles the first step;
+  anywhere else a person decides, told why, and that wait is never earned
+  away. Payments sent again take up their receipt and are not debited twice.
+
+An integration says it keeps keys with `"keeps_keys": true`, from the far
+side's own documentation (`quilzo integrations import FILE --uses A,B
+--keeps-keys`); only a REST API that writes, which sends `Idempotency-Key`,
+and another agent, which is sent the key as the message's id, can. Nothing
+here can find out for itself. A person sends an undelivered write again from
+the Integrations screen or with `quilzo integrations undelivered --resend
+KEY`: the call the run's record holds, with the key it was first sent with.
+To a far side that keeps no keys it goes only once the person says they looked
+there and it was not done (`--checked`, or the box beside the button); never
+while its run is going on or waits on that very step; and a write that went
+with somebody's connected account only by them.
 
 ### Held calls, installs, privileged changes and reviews are approved over their hash too
 

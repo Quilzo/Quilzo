@@ -5,9 +5,13 @@ package mcpclient
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net"
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -243,8 +247,10 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 	}
 	// Tried again, a little later, when the far side was busy or did not
 	// answer; only a call that is safe to repeat: a read, or a write that
-	// carries its key.
-	safe := !o.Writes() || keyed
+	// carries its key and either did nothing (it never left, or the far
+	// side said busy) or goes to a far side that keeps keys. Sent again
+	// anywhere else, a write whose answer was lost is done twice.
+	doubt := false
 	var res *fetch.Result
 	retryAfter := ""
 	for attempt := 1; ; attempt++ {
@@ -253,6 +259,9 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 		if res != nil && res.Header != nil {
 			retryAfter = res.Header.Get("Retry-After")
 		}
+		maybe := o.Writes() && mayHaveDone(res, err)
+		doubt = doubt || maybe
+		safe := !o.Writes() || keyed && (!maybe || in.KeepsKeys)
 		if !safe || attempt >= MaxAttempts || !transient(res, err) || ctx.Err() != nil {
 			break
 		}
@@ -271,11 +280,19 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 		case <-time.After(wait(attempt, retryAfter)):
 		}
 	}
-	if guarded(err) {
+	// A write none of whose tries was answered as done, and one of which
+	// may have been, may have been done.
+	failed := func(err error) error {
+		if doubt {
+			return agent.InDoubt(err)
+		}
+		return err
+	}
+	if guarded(err) && !doubt {
 		return "", refuse(fmt.Errorf("%s %s: %w", in.Name, o.Name, err))
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s %s: %w", in.Name, o.Name, err)
+		return "", failed(fmt.Errorf("%s %s: %w", in.Name, o.Name, err))
 	}
 	text := string(res.Body)
 	text = plaintext.Clip(text, MaxResult, "")
@@ -284,10 +301,10 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 		// with the time, for a person or a later step to come back then.
 		now := c.now()
 		if asked, ok := fetch.RetryAfter(retryAfter, now); ok && transient(res, nil) {
-			return "", fmt.Errorf("%s %s answered %d and asks to be tried again after %s: %s", in.Name, o.Name,
-				res.Status, now.Add(asked).UTC().Format(time.RFC3339), clamp(text, 300))
+			return "", failed(fmt.Errorf("%s %s answered %d and asks to be tried again after %s: %s", in.Name, o.Name,
+				res.Status, now.Add(asked).UTC().Format(time.RFC3339), clamp(text, 300)))
 		}
-		return "", fmt.Errorf("%s %s answered %d: %s", in.Name, o.Name, res.Status, clamp(text, 300))
+		return "", failed(fmt.Errorf("%s %s answered %d: %s", in.Name, o.Name, res.Status, clamp(text, 300)))
 	}
 	if text == "" {
 		text = fmt.Sprintf("%d, with nothing in the answer", res.Status)
@@ -307,6 +324,43 @@ func WithIdempotencyKey(ctx context.Context, key string) context.Context {
 func IdempotencyKeyOf(ctx context.Context) (string, bool) {
 	k, ok := ctx.Value(idempotencyKey{}).(string)
 	return k, ok && k != ""
+}
+
+// mayHaveDone reports whether a call that failed may have done what it
+// asked for: it was sent and no answer came back, or the far side answered
+// that it failed part way (a 5xx) or that it has had the same already, or
+// is still doing it (409, which a far side keeping keys answers a repeat
+// of a write it has not finished with). A call never sent, a refusal, and
+// an answer saying busy did nothing.
+func mayHaveDone(res *fetch.Result, err error) bool {
+	if err != nil {
+		return !unsent(err)
+	}
+	switch s := res.Status; {
+	case s == http.StatusConflict:
+		return true
+	case s >= 500 && s != http.StatusNotImplemented && s != http.StatusHTTPVersionNotSupported:
+		return true
+	}
+	return false
+}
+
+// unsent reports whether a call failed before anything of it was sent:
+// this side refused to reach the address, the name did not resolve,
+// nothing took the connection, or the far side's certificate was not one
+// to trust or it did not speak TLS. Anything else may have reached it.
+func unsent(err error) bool {
+	var dns *net.DNSError
+	var op *net.OpError
+	var cert *tls.CertificateVerificationError
+	var plain tls.RecordHeaderError
+	switch {
+	case guarded(err), errors.As(err, &dns), errors.As(err, &cert), errors.As(err, &plain):
+		return true
+	case errors.As(err, &op):
+		return op.Op == "dial"
+	}
+	return false
 }
 
 // MaxAttempts is how many times a call safe to repeat is made, at most.

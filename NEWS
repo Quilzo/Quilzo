@@ -7,6 +7,30 @@ has the rest.
 Unreleased
 ==========
 
+** New: one side effect for one intent
+
+*** A write whose answer was lost is kept in doubt rather than failed,
+    and the run's model is told it may have been done.  Asked for
+    again, it is sent with the first one's idempotency key, and waits
+    for a person unless the integration says it keeps keys
+    ("keeps_keys": true, or quilzo integrations import --keeps-keys),
+    where it goes at once and its answer settles the first.  The run's
+    page, quilzo agent trace, the replay bundle, A2A task status and
+    Today say when a run has a step in doubt.
+*** A step that changes something is written down as begun before it
+    is done, with any approval it carries, so an approval is used once:
+    a run continued after a crash keeps that step in doubt, and a
+    second approval of it is refused.  One that cannot be written down
+    first is not done.
+*** Incompatible: a write that may have been done (no answer, a 5xx)
+    is tried again within the call only where the integration says it
+    keeps keys.  It used to be tried again wherever it carried its key.
+*** A write that did not get through is sent again from the
+    Integrations screen or with quilzo integrations undelivered
+    --resend KEY, with its key; to a far side that keeps no keys only
+    once the person says they looked (--checked).  A payment sent
+    again takes up its receipt and is not debited twice.
+
 ** Fixed: nine reported faults
 
 *** An edit that leaves a picture as it was (a 16:9 crop of a 16:9

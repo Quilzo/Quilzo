@@ -1702,6 +1702,11 @@ td.ident code { overflow-wrap: normal; word-break: normal; }
 /* A link drawn as a button keeps the button's own layout, which centres its
    label; inline-block would set the label at the top of the 48px target. */
 td.actions > a.btn, th.actions > a.btn { display: inline-flex; }
+/* Sending a write again to a far side that keeps no keys asks the person to
+   say they looked first. The box's words wrap under the buttons rather than
+   widening the cell, which cut off the table's other columns. */
+td.actions > form.resend { display: block; white-space: normal; max-width: 15rem; margin: 0.25rem 0 0; }
+td.actions > form.resend label { display: flex; gap: 0.4rem; align-items: flex-start; }
 
 /* Status tags, on the access, log, people, provenance and pages screens.
  *

@@ -43,7 +43,8 @@ write.</p>
     <td>{{.Kind}}</td>
     <td>{{if .Endpoint}}<code>{{.Where}}</code>{{else}}<code class="cmd">{{.Command}}</code>{{end}}
       {{if .Reach}}<div class="hint">on your own network, inside {{range $i, $r := .Reach}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</div>{{end}}
-      {{if .Writes}}<div class="hint warn">changes something on the far side</div>{{end}}</td>
+      {{if .Writes}}<div class="hint warn">changes something on the far side</div>{{end}}
+      {{if .KeepsKeys}}<div class="hint">keeps idempotency keys: a write whose answer was lost is sent again with its key</div>{{end}}</td>
     {{/*
       Named, never "everything it offers". This is the control that answers
       tool poisoning: a server can add or redefine a tool after the day
@@ -71,8 +72,9 @@ write.</p>
 <h2 id="undelivered">Writes that did not get through</h2>
 {{with .UndeliveredError}}<p class="notice bad">{{.}}</p>{{end}}
 <p class="hint">Calls agents made to change something elsewhere that failed after being tried as often as was safe.
-  None is sent again by itself: settle each at the far side, then take it off the list. Each was sent with an
-  idempotency key, so the same call sent again is not done twice by a service that keeps them.</p>
+  None is sent again by itself: settle each at the far side and take it off the list, or send it again from here.
+  Sent again, it carries the idempotency key it was first sent with, so a service declared as keeping keys answers
+  it as the first time. To one that is not, a call that was done is done twice: look there first, and say you did.</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th scope="col">Call</th><th scope="col">By</th><th scope="col">What it answered</th>
@@ -82,10 +84,13 @@ write.</p>
   <tr>
     <th scope="row"><code>{{$u.Tool}}</code> on {{$u.Integration}}{{with $u.Key}}<div class="hint"><code>{{.}}</code></div>{{end}}</th>
     <td>{{$u.Agent}}{{with $u.Run}}<div class="hint">run {{.}}, step {{$u.Step}}</div>{{end}}</td>
-    <td>{{$u.Error}}</td>
+    <td>{{$u.Error}}{{if $u.InDoubt}}<div class="hint warn">no answer came back, so it may have been done all the same</div>{{end}}</td>
     <td>{{when $u.At.Unix}}</td>
     <td class="actions"><form method="post" action="/integrations/undelivered"><input type="hidden" name="n" value="{{$u.N}}">
-      <button type="submit" class="btn-text">Settled</button></form></td>
+      <button type="submit" class="btn-text">Settled</button></form>
+      {{if and $u.Run $u.Key}}<form method="post" action="/integrations/undelivered/resend" class="resend"><input type="hidden" name="key" value="{{$u.Key}}">
+      {{if not $u.KeepsKeys}}<label class="hint"><input type="checkbox" name="checked" value="1" required> <span>I looked at {{$u.Integration}} and it was not done</span></label>{{end}}
+      <button type="submit" class="btn-text">Send again</button></form>{{end}}</td>
   </tr>
   {{end}}
   </tbody>

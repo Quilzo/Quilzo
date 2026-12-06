@@ -844,7 +844,20 @@ func (c *Client) post(ctx context.Context, in agent.Integration, msg rpc, versio
 	// Integration.Validate refuses a URL — so the scheme is this package's
 	// to choose and there is one right answer.
 	res, err := do(ctx, in.URL(), body, headers)
+	// A tool called and not answered may have done what it was asked: no
+	// answer came back, the server failed part way, or what came back was
+	// not an answer to this call. A refusal, in a status or in JSON-RPC, is
+	// an answer, and so is a tool's own report of failing.
+	unanswered := func(err error) error {
+		if method == "tools/call" {
+			return agent.InDoubt(err)
+		}
+		return err
+	}
 	if err != nil {
+		if !unsent(err) {
+			return nil, nil, unanswered(fmt.Errorf("%s: %w", in.Name, err))
+		}
 		if len(in.Reach) == 0 && guarded(err) {
 			return nil, nil, refuse(fmt.Errorf("%s: %w. If the server is on your own network, "+
 				"name its range in the integration's reach", in.Name, err))
@@ -859,34 +872,38 @@ func (c *Client) post(ctx context.Context, in agent.Integration, msg rpc, versio
 		return nil, res, nil
 	}
 	if res.Status < 200 || res.Status > 299 {
-		return nil, res, fmt.Errorf("%s answered %d", in.Name, res.Status)
+		err := fmt.Errorf("%s answered %d", in.Name, res.Status)
+		if mayHaveDone(res, nil) {
+			err = unanswered(err)
+		}
+		return nil, res, err
 	}
 	if res.Truncated || int64(len(res.Body)) > MaxResult {
-		return nil, res, fmt.Errorf(
+		return nil, res, unanswered(fmt.Errorf(
 			"%s answered more than %d bytes; a tool result goes "+
 				"into a model's context and onto somebody's bill",
-			in.Name, MaxResult)
+			in.Name, MaxResult))
 	}
 	data := res.Body
 	if strings.HasPrefix(strings.ToLower(res.ContentType), "text/event-stream") {
 		if data, err = answerInStream(res.Body, msg.ID); err != nil {
-			return nil, res, fmt.Errorf("%s: %w", in.Name, err)
+			return nil, res, unanswered(fmt.Errorf("%s: %w", in.Name, err))
 		}
 	}
 	var r reply
 	if err := json.Unmarshal(data, &r); err != nil {
-		return nil, res, fmt.Errorf(
-			"%s did not answer with JSON-RPC this can read: %w", in.Name, err)
+		return nil, res, unanswered(fmt.Errorf(
+			"%s did not answer with JSON-RPC this can read: %w", in.Name, err))
 	}
 	if string(r.ID) != strconv.FormatInt(msg.ID, 10) {
-		return nil, res, fmt.Errorf("%s answered another request than the one asked", in.Name)
+		return nil, res, unanswered(fmt.Errorf("%s answered another request than the one asked", in.Name))
 	}
 	if r.Error != nil {
 		return nil, res, fmt.Errorf("%s refused: %s (code %d)",
 			in.Name, clamp(r.Error.Message, 300), r.Error.Code)
 	}
 	if len(r.Result) == 0 {
-		return nil, res, fmt.Errorf("%s answered with no result", in.Name)
+		return nil, res, unanswered(fmt.Errorf("%s answered with no result", in.Name))
 	}
 	return r.Result, res, nil
 }

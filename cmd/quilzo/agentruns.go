@@ -152,13 +152,20 @@ func (k *keptRun) letGo() {
 
 // checkpoint writes the run as it stands after a step. A write that fails
 // does not stop the run: the final write says so if it fails too.
-func (k *keptRun) checkpoint(t agent.Trace) {
+func (k *keptRun) checkpoint(t agent.Trace) { _ = k.begin(t) }
+
+// begin writes the run as it stands before an action that changes
+// something is done, saying it has begun (agent.Trace.Begun), and says so
+// when that could not be written: the action is then not done, since a
+// stop after it would leave nothing saying it may have been. An approved
+// action's answer is in the same write, so the approval is used once.
+func (k *keptRun) begin(t agent.Trace) error {
 	rec := k.rec
 	rec.Trace = agent.Keep(rec.ID, rec.By, rec.Model, rec.Started, t,
 		rec.Receipt).Trace
 	rec.State = agent.Running
 	k.running(&rec)
-	_ = writeAgentRun(k.root, rec)
+	return writeAgentRun(k.root, rec)
 }
 
 // finish writes the run as it ended this stretch.
@@ -232,7 +239,7 @@ func runAgentKeptWith(ctx context.Context, root, name, goal string, withModel, p
 		}
 	}
 	out, runErr := executeAgentFrom(ctx, root, name, goal, withModel, caller,
-		&agentResume{Checkpoint: k.checkpoint, RunID: k.rec.ID, Program: program, Pages: pages,
+		&agentResume{Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Program: program, Pages: pages,
 			Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 	if out.Manifest.Name == "" {
 		// It never started. Nothing was checkpointed either.
@@ -421,7 +428,7 @@ func continueHeld(ctx context.Context, root string, prior agent.Record, v *agent
 	}
 	out, runErr := executeAgentFrom(ctx, root, prior.Agent, prior.Goal,
 		prior.Model != "", caller,
-		&agentResume{Prior: &prior, Verdict: v, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: now,
+		&agentResume{Prior: &prior, Verdict: v, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: now,
 			Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 	if out.Manifest.Name == "" {
 		return none, runErr
@@ -503,7 +510,7 @@ func replayAgentRun(ctx context.Context, root, id string, n int,
 	}
 	out, runErr := executeAgentFrom(ctx, root, from.Agent, from.Goal,
 		from.Model != "", caller,
-		&agentResume{Prior: &from, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: k.rec.Started})
+		&agentResume{Prior: &from, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: k.rec.Started})
 	if out.Manifest.Name == "" {
 		return "", runErr
 	}
@@ -541,6 +548,13 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	from := prior
 	from.Trace = cut
+	// Each step kept is still the step of the run that took it, so asking
+	// again for what one in doubt may have done sends that run's key.
+	for i := range from.Trace.Steps {
+		if from.Trace.Steps[i].Run == "" {
+			from.Trace.Steps[i].Run = id
+		}
+	}
 	// Run again by a person, it is their run and no trigger's, as its own
 	// record says: what it sends is decided as in a run a person starts,
 	// and not held as in one nobody started (agentsends.go).
@@ -597,7 +611,7 @@ func replayAgentRunLive(root, id string, n int, caller *Caller) (string, error) 
 	}
 	return k.rec.ID, goLive(time.Duration(m.Budget.Duration), func(ctx context.Context) {
 		out, err := executeAgentFrom(ctx, root, from.Agent, from.Goal, from.Model != "", caller,
-			&agentResume{Prior: &from, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: k.rec.Started})
+			&agentResume{Prior: &from, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: k.rec.Started})
 		finishLive(k, out, err)
 	})
 }
@@ -982,7 +996,7 @@ func startAgentRunLive(root, name, goal string, caller *Caller, m agent.Manifest
 	}
 	err = goLive(time.Duration(m.Budget.Duration), func(ctx context.Context) {
 		out, err := executeAgentFrom(ctx, root, name, goal, true, caller,
-			&agentResume{Checkpoint: k.checkpoint, RunID: id, Since: started,
+			&agentResume{Checkpoint: k.checkpoint, Begin: k.begin, RunID: id, Since: started,
 				Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 		finishLive(k, out, err)
 	})
@@ -1122,6 +1136,11 @@ func printAgentRun(r agent.Record) {
 			word, said = "refused", st.Why
 		case st.Stage != "" && st.Err != "":
 			word, said = "stopped", st.Err
+		case st.InDoubt && st.SettledBy > 0:
+			word, said = "settled", fmt.Sprintf("no answer came back; sent again at step %d with its key, and answered "+
+				"as the first time", st.SettledBy)
+		case st.InDoubt:
+			word, said = "in doubt", st.Err
 		case st.Err != "":
 			word, said = "failed", st.Err
 		}
@@ -1162,6 +1181,23 @@ func printAgentRun(r agent.Record) {
 			word = "approved"
 		}
 		fmt.Printf("  %sstep %d %s by %s%s\n", dim, a.N, word, a.By, reset)
+	}
+	if b := r.Trace.Begun; b != nil {
+		what := b.Action.Op
+		if b.Action.Tool != "" {
+			what = b.Action.Tool
+		} else if b.Action.Delegate != "" {
+			what = "to " + b.Action.Delegate
+		}
+		fmt.Printf("  %sit was doing step %d (%s) when it stopped, so whether that was done is not known. "+
+			"Continued (quilzo agent resume %s), the step is kept in doubt and the model is told; asked for again, "+
+			"it is sent with the same key and waits for a person unless where it goes answers a repeat as the first "+
+			"time%s\n", yellow, b.N, what, r.ID, reset)
+	}
+	if r.Receipt.InDoubt > 0 {
+		fmt.Printf("  %s%d step(s) got no answer, so whether they were done is not known: look where they went "+
+			"before doing them again (quilzo integrations undelivered lists writes to other systems, with their keys)%s\n",
+			yellow, r.Receipt.InDoubt, reset)
 	}
 	if w := r.Trace.Waiting; w != nil {
 		printPending(r.ID, r.Agent, w)

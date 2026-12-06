@@ -155,6 +155,16 @@ type Integration struct {
 	// the reviewer does not have to infer it from the tool names.
 	Writes bool `json:"writes,omitempty"`
 
+	// KeepsKeys says the far side answers a write that carries the key of
+	// one it has already had as it answered that one, without doing it
+	// again: a REST API that keeps Idempotency-Key headers, or an agent
+	// that keeps message ids. A person says so, from the far side's own
+	// documentation; nothing here can find out. It lets a write whose
+	// answer was lost be sent again with its key at once, in the call and
+	// in the run; without it, a write that may have been done is sent
+	// again only when a person says so.
+	KeepsKeys bool `json:"keeps_keys,omitempty"`
+
 	// Secret names the credential in the vault. Never the value: this is
 	// stored in a content-addressed object, and an object cannot be deleted.
 	Secret string `json:"secret,omitempty"`
@@ -560,6 +570,13 @@ func (in *Integration) validate(stored bool) error {
 		if !rePin.MatchString(pin) {
 			return fmt.Errorf("%s pins %q with %q, which is not a SHA-256", in.Name, tool, pin)
 		}
+	}
+	switch {
+	case in.KeepsKeys && in.Kind != IntegrationHTTP && in.Kind != IntegrationA2A:
+		return fmt.Errorf("%s is a %s integration, whose calls carry no key to keep; only a REST API sends one, "+
+			"as Idempotency-Key, and another agent, as the message's id", in.Name, in.Kind)
+	case in.KeepsKeys && !in.Writes && in.Kind == IntegrationHTTP:
+		return fmt.Errorf("%s changes nothing on the far side, so there is no write for it to keep a key for", in.Name)
 	}
 	if in.Connection != "" {
 		switch {

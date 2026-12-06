@@ -1785,6 +1785,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/integrations/held", s.handleGatewayHeld)
 	mux.HandleFunc("/integrations/held/", s.handleGatewayHeldCeremony)
 	mux.HandleFunc("/integrations/undelivered", s.handleUndeliveredDismiss)
+	mux.HandleFunc("/integrations/undelivered/resend", s.handleUndeliveredResend)
 	mux.HandleFunc("/forms", s.handleForms)
 	mux.HandleFunc("/forms/save", s.handleFormSave)
 	mux.HandleFunc("/forms/close", s.handleFormClose)

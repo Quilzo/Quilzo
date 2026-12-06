@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -117,13 +118,22 @@ func (c *Client) a2aDo(ctx context.Context, in agent.Integration, method, u, ver
 		return nil, refuse(fmt.Errorf("%s: %w", in.Name, err))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", in.Name, err)
+		err = fmt.Errorf("%s: %w", in.Name, err)
+	} else if res.Status < 200 || res.Status > 299 {
+		err = fmt.Errorf("%s answered %d", in.Name, res.Status)
 	}
-	if res.Status < 200 || res.Status > 299 {
-		return nil, fmt.Errorf("%s answered %d", in.Name, res.Status)
+	if err != nil && mayHaveDone(res, err) {
+		return nil, noAnswer{err}
 	}
-	return res, nil
+	return res, err
 }
+
+// noAnswer is a request to another agent that may have reached it and was
+// not answered as done: no answer came back, it failed part way, or what
+// came back cannot be read. What a message asked for may have been done.
+type noAnswer struct{ error }
+
+func (e noAnswer) Unwrap() error { return e.error }
 
 // card reads the far agent's card and where it is spoken to.
 func (c *Client) a2aCardOf(ctx context.Context, in agent.Integration) (a2aCard, a2aService, error) {
@@ -248,21 +258,28 @@ func (c *Client) a2aCall(ctx context.Context, in agent.Integration, skill string
 			"parts": []any{map[string]any{"text": clamp(text, 20000)}}}
 	}
 	res, err := c.a2aRPC(ctx, in, svc, send, params)
+	var unanswered noAnswer
+	if errors.As(err, &unanswered) {
+		return "", agent.InDoubt(err)
+	}
 	if err != nil {
 		return "", err
 	}
+	// Taken on: from here what it was asked may be done, or being done,
+	// so not hearing how it ended leaves it in doubt.
 	deadline := time.Now().Add(A2AWait)
 	for res.Kind == "task" && (res.Status.State == "submitted" || res.Status.State == "working") {
 		if time.Now().After(deadline) {
-			return "", fmt.Errorf("%s took on the task (%s) and had not finished it after %s", in.Name, clamp(res.ID, 64), A2AWait)
+			return "", agent.InDoubt(fmt.Errorf("%s took on the task (%s) and had not finished it after %s", in.Name,
+				clamp(res.ID, 64), A2AWait))
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", agent.InDoubt(ctx.Err())
 		case <-time.After(a2aPoll):
 		}
 		if res, err = c.a2aRPC(ctx, in, svc, get, map[string]any{"id": res.ID}); err != nil {
-			return "", err
+			return "", agent.InDoubt(err)
 		}
 	}
 	var parts []a2aPart
@@ -356,13 +373,13 @@ func (c *Client) a2aRPC(ctx context.Context, in agent.Integration, svc a2aServic
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(res.Body, &out); err != nil {
-		return a2aResult{}, fmt.Errorf("%s answered %s with something this cannot read", in.Name, method)
+		return a2aResult{}, noAnswer{fmt.Errorf("%s answered %s with something this cannot read", in.Name, method)}
 	}
 	if out.Error != nil {
 		return a2aResult{}, fmt.Errorf("%s refused %s: %s", in.Name, method, clamp(out.Error.Message, 300))
 	}
 	if len(out.Result) == 0 || string(out.Result) == "null" {
-		return a2aResult{}, fmt.Errorf("%s answered %s with nothing", in.Name, method)
+		return a2aResult{}, noAnswer{fmt.Errorf("%s answered %s with nothing", in.Name, method)}
 	}
 	var result a2aResult
 	if svc.Version == "1.0" {
@@ -371,7 +388,7 @@ func (c *Client) a2aRPC(ctx context.Context, in agent.Integration, svc a2aServic
 		err = json.Unmarshal(out.Result, &result)
 	}
 	if err != nil {
-		return a2aResult{}, fmt.Errorf("%s answered %s with something this cannot read", in.Name, method)
+		return a2aResult{}, noAnswer{fmt.Errorf("%s answered %s with something this cannot read", in.Name, method)}
 	}
 	return result, nil
 }

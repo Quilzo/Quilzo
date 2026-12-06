@@ -237,6 +237,8 @@ func observed(steps []Step) []Observation {
 				seen = append(seen, Observation{From: "stage/" + st.Stage, Body: st.Result})
 			}
 		case st.Finished():
+		case st.InDoubt:
+			seen = append(seen, inDoubtSeen(st.Action, errors.New(st.Err))...)
 		case !st.Allowed:
 			seen = append(seen, Observation{From: "quilzo",
 				Body: "refused: " + st.Why, Trusted: true})
@@ -263,6 +265,15 @@ func observed(steps []Step) []Observation {
 func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 	v *Verdict, now time.Time) (Trace, error) {
 
+	// An action begun and not answered may have been done: it is a step
+	// in doubt from here, so the model is told so, a repeat of it is sent
+	// as it was, and its spend is carried with the rest.
+	if b := prior.Begun; b != nil {
+		st := *b
+		st.Allowed, st.InDoubt, st.Err, st.Result = true, true, stoppedWhileDoing, ""
+		prior.Steps = append(append([]Step(nil), prior.Steps...), st)
+		prior.Begun = nil
+	}
 	t := Trace{Agent: s.Manifest().Name, Goal: prior.Goal,
 		Steps: append([]Step(nil), prior.Steps...)}
 	if prior.Agent != t.Agent {
