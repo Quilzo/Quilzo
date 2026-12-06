@@ -30,6 +30,13 @@ Unreleased
     --resend KEY, with its key; to a far side that keeps no keys only
     once the person says they looked (--checked).  A payment sent
     again takes up its receipt and is not debited twice.
+*** A write sent with an idempotency key is done once for it, for a
+    day: quilzo_write's idempotency_key, the content API's
+    Idempotency-Key header on a POST or a PATCH, and a new record's
+    form on the Data screen.  Sent again, it is answered as the first
+    time (Idempotent-Replayed: true); the same key with another
+    request is refused.  A run's own writes through the agent
+    interface carry their step's key.
 
 ** Fixed: nine reported faults
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/search"
@@ -265,6 +266,14 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 			}
 		}
 	}
+	// A new record's form names itself, so sending it twice (a second
+	// click, a reload that sends it again, an answer that never came back)
+	// saves one record (handleRecordSave).
+	if s.Once != nil {
+		if once, err := randomToken(18); err == nil {
+			data["Once"] = once
+		}
+	}
 	// A record that was refused: the refusal said as one, and what was
 	// typed, on the record it was typed for. Said whatever collection the
 	// screen is on, since a refusal that is not said reads as a save; what
@@ -463,7 +472,7 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 		}
 		form := url.Values{}
 		for k, v := range r.Form {
-			if k != "collection" && k != "id" {
+			if k != "collection" && k != "id" && k != "once" {
 				form[k] = v
 			}
 		}
@@ -484,19 +493,39 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err := s.Store.WithRefLock(func() error {
-		tree, err := s.Data.Tree()
-		if err != nil {
-			return err
+	write := func() error {
+		return s.Store.WithRefLock(func() error {
+			tree, err := s.Data.Tree()
+			if err != nil {
+				return err
+			}
+			next, _, err := collection.Put(s.Store, tree, coll,
+				collection.Record{ID: id, Fields: fields}, time.Now(),
+				schema.RecordGate(s.typeLoader()))
+			if err != nil {
+				return err
+			}
+			return s.Data.Commit(next, "admin: write "+coll, p.Name)
+		})
+	}
+	var err error
+	if once := strings.TrimSpace(r.FormValue("once")); id == "" && once != "" && s.Once != nil {
+		// A new record, sent with the form's own name: saved once however
+		// often the form is sent (internal/idempotency). What it was sent
+		// with is not compared, since a person may change a field before
+		// sending it again, and the record is saved by then.
+		var replayed bool
+		_, replayed, err = s.Once.Do("admin:"+p.Name, once, "", func() (idempotency.Answer, bool, error) {
+			err := write()
+			return idempotency.Answer{}, err == nil, err
+		})
+		if err == nil && replayed {
+			s.recordsBack(w, r, coll, "saved once: this form was sent again, and nothing was saved twice")
+			return
 		}
-		next, _, err := collection.Put(s.Store, tree, coll,
-			collection.Record{ID: id, Fields: fields}, time.Now(),
-			schema.RecordGate(s.typeLoader()))
-		if err != nil {
-			return err
-		}
-		return s.Data.Commit(next, "admin: write "+coll, p.Name)
-	})
+	} else {
+		err = write()
+	}
 	if err != nil {
 		kept := keptRecord{ID: id, Fields: fields, AsJSON: asJSON, JSON: raw, Problem: err.Error()}
 		var invalid *schema.Invalid

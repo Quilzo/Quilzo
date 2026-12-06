@@ -122,6 +122,16 @@ type Undelivered struct {
 	KeepsKeys bool `json:"keeps_keys,omitempty"`
 }
 
+// StepKey is the idempotency key a write performed under ctx is sent with:
+// named by its step, or the step it repeats (agent.KeyStep), and where it
+// goes; empty outside a run's step.
+func StepKey(ctx context.Context, integration, tool string) string {
+	if run, n, ok := agent.KeyStep(ctx); ok {
+		return writeKey(run, n, integration, tool)
+	}
+	return ""
+}
+
 // writeKey names one write of one step of one run.
 func writeKey(run string, n int, integration, tool string) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%s\x00%s", run, n, integration, tool)))
@@ -195,8 +205,10 @@ func (t Tools) Perform(s *agent.Session) func(context.Context, agent.Action) (st
 		// for (agent.KeyStep), so the far side is sent the same key.
 		writes := !isOp || op.Writes()
 		key := ""
-		if run, n, ok := agent.KeyStep(ctx); ok && writes {
-			key = writeKey(run, n, in.Name, name)
+		if writes {
+			key = StepKey(ctx, in.Name, name)
+		}
+		if key != "" {
 			ctx = mcpclient.WithIdempotencyKey(ctx, key)
 		}
 		undelivered := func(err error) {

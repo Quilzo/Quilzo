@@ -444,6 +444,8 @@ func cmdServe(root string, args []string) error {
 		Save:  func(st *schema.Store) error { return st.Save() },
 		Pages: func() (map[string]any, error) { return draftPages(root) },
 	}
+	// A new record's form sent twice saves one record.
+	srv.Once = keysAt(root)
 	srv.Data = &admin.Data{
 		Tree: func() (string, error) { return draftTree(s) },
 		Commit: func(tree, message, author string) error {
@@ -924,6 +926,8 @@ func cmdServe(root string, args []string) error {
 	// --confine=false` is where writes are turned on deliberately.
 	apiSrv := &api.Server{
 		Store: s, Policy: pol, Tokens: toks,
+		// A POST sent with an Idempotency-Key is done once for it.
+		Once: keysAt(root),
 		// The admin's own limiter and token reloader, not a second set and
 		// not nothing.
 		//

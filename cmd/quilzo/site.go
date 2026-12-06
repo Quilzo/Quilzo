@@ -309,6 +309,7 @@ func cmdSite(root string, args []string) error {
 		apiSrv := &api.Server{
 			Origin: siteOrigin(cfg.Raw("site.base_url")),
 			Store:  s, Policy: pol, Tokens: sh.gate(toks),
+			Once:       keysAt(root),
 			OnBadToken: sh.badToken,
 			Shield:     func() (time.Time, bool) { return sh.off("api") },
 			Writable:   *apiWritable,

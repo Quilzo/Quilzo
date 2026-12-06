@@ -3286,6 +3286,33 @@ there and it was not done (`--checked`, or the box beside the button); never
 while its run is going on or waits on that very step; and a write that went
 with somebody's connected account only by them.
 
+Callers from outside are kept to the same rule:
+
+- **The agent interface:** `quilzo_write` takes an `idempotency_key`. Sent again
+  within a day with the same key, operation and arguments, it answers as the
+  first time did, and nothing is written twice. The same key with other
+  arguments is refused as invalid params. A run's own writes through the
+  interface carry their step's key, so a repeat of one in doubt goes at once
+  and gets the first answer.
+- **The content API:** a POST or a PATCH takes an `Idempotency-Key` header, as
+  the IETF draft writes it. Sent again with the same key, method, path, query
+  and body, it is answered as the first time, with `Idempotent-Replayed: true`.
+  The same key with another request is answered 422. PUT and DELETE say what is
+  to be there, so they need no key.
+- **The Data screen:** a new record's form names itself, so a second click or a
+  reload that sends it again saves one record, and says so. The page also stops
+  a second click while the first is on its way.
+
+A key is its caller's and is kept for a day. One sent while the first is still
+being done waits for it, then gets its answer. An answer saying nothing was
+done (a refusal, a 4xx or 5xx) is not kept, so the key may be sent again once
+the request is put right. A key whose first request stopped part way, because
+the process died, is answered as in doubt: 409 from the content API, and a
+refusal marked `in_doubt` at the interface. Under that key it is neither
+answered nor done again: somebody looks, and sends it with a new key if it was
+not done. When the store is encrypted, the answers kept are sealed with its
+keyring.
+
 ### Held calls, installs, privileged changes and reviews are approved over their hash too
 
 A call through the MCP gateway that a person approves call by call, an

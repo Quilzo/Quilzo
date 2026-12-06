@@ -78,7 +78,9 @@ vulnerability:
   through such a step goes on as if that step had not been tried; or a step
   asking again for what a step in doubt asked for is sent with another key,
   or goes ahead to an integration not declared as keeping keys without a
-  person deciding.
+  person deciding; or a write sent again with its idempotency key, at the agent
+  interface, the content API or the Data screen, is done twice, or answered
+  with another caller's answer.
 - **The exfiltration breaker holds.** Any way a run that holds private material
   and has read content somebody else wrote sends something outside without a
   person deciding.

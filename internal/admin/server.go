@@ -66,6 +66,7 @@ import (
 	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/icons"
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/throttle"
@@ -397,6 +398,10 @@ type Server struct {
 	// no access rather than showing an empty list, because empty and absent
 	// look identical and mean opposite things.
 	Data *Data
+	// Once keeps the name a new record's form is sent with, so a form sent
+	// twice saves one record (internal/idempotency). Nil saves one for each
+	// time it is sent.
+	Once *idempotency.Store
 	// API is the content API, served under /api/ so the playground can call
 	// it same-origin. Nil means the routes 404, which is what a server built
 	// without one should do.

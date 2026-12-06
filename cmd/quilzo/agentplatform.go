@@ -32,7 +32,7 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		once sync.Once
 		srv  *mcp.Server
 	)
-	return func(_ context.Context, op string, writes bool, args map[string]any) (string, error) {
+	return func(ctx context.Context, op string, writes bool, args map[string]any) (string, error) {
 		once.Do(func() {
 			inRun := *caller
 			inRun.run, inRun.runFor = sess, startedBy
@@ -42,14 +42,26 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		if writes {
 			tool = "quilzo_write"
 		}
-		params, err := json.Marshal(map[string]any{"name": tool, "arguments": map[string]any{
-			"operation": op, "arguments": args}})
+		call := map[string]any{"operation": op, "arguments": args}
+		// A write is sent with its step's key, so a step asking again for
+		// what one in doubt asked for is answered as the first time, as a
+		// far side keeping keys answers it (keepsKeysAt).
+		if key := agentexec.StepKey(ctx, "quilzo", op); writes && key != "" {
+			call[mcp.IdempotencyKey] = key
+		}
+		params, err := json.Marshal(map[string]any{"name": tool, "arguments": call})
 		if err != nil {
 			return "", err
 		}
 		resp := srv.Handle(mcp.Request{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 		if resp.Error != nil {
-			return "", errors.New(resp.Error.Message)
+			err := errors.New(resp.Error.Message)
+			if data, ok := resp.Error.Data.(map[string]any); ok && data["in_doubt"] == true {
+				// The first time began and did not finish: it may have been
+				// done.
+				return "", agent.InDoubt(err)
+			}
+			return "", err
 		}
 		b, err := json.Marshal(resp.Result)
 		if err != nil {
