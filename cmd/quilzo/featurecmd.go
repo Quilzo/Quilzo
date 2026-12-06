@@ -1246,13 +1246,14 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 	if err := types.Save(); err != nil {
 		return nil, err
 	}
-	for _, step := range []struct {
-		path string
-		v    any
-	}{{listingPath(root), listings}, {formsPath(root), forms}, {menuPath(root), menus}} {
-		if err := saveJSON(step.path, step.v); err != nil {
-			return nil, err
-		}
+	if err := saveListings(root, listings); err != nil {
+		return nil, err
+	}
+	if err := saveForms(root, forms); err != nil {
+		return nil, err
+	}
+	if err := saveMenus(root, menus); err != nil {
+		return nil, err
 	}
 	if len(addHooks) > 0 || len(changeHooks) > 0 || len(goneHooks) > 0 {
 		if err := updateHooks(root, func(f *hookFile) error {

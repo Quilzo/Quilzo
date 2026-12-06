@@ -18,8 +18,8 @@ import (
 func localesPath(root string) string { return filepath.Join(root, "locales.json") }
 
 func loadLocales(root string) (*i18n.Config, error) {
-	c := &i18n.Config{}
-	if err := loadJSON(localesPath(root), c); err != nil {
+	c, err := heldLocales.load(localesPath(root))
+	if err != nil {
 		return nil, err
 	}
 	if c.Default == "" {
@@ -68,7 +68,7 @@ func langInit(root string, args []string) error {
 			existing.Default)
 	}
 	c := i18n.NewConfig(l)
-	if err := saveJSON(localesPath(root), c); err != nil {
+	if err := saveLocales(root, c); err != nil {
 		return err
 	}
 	// The languages under --json; it answered nothing, exit 0.
@@ -100,7 +100,7 @@ func langAdd(root string, args []string) error {
 	if err := c.Add(l); err != nil {
 		return err
 	}
-	if err := saveJSON(localesPath(root), c); err != nil {
+	if err := saveLocales(root, c); err != nil {
 		return err
 	}
 
@@ -260,7 +260,7 @@ func langTranslated(root string, args []string) error {
 		who += " (" + credit(credited) + ")"
 	}
 	c.Record(pos[0], l, sourceHash, who, time.Now())
-	if err := saveJSON(localesPath(root), c); err != nil {
+	if err := saveLocales(root, c); err != nil {
 		return err
 	}
 

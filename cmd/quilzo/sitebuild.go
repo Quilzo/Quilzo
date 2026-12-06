@@ -689,6 +689,13 @@ func federationFrom(root string, cfg *config.Config, baseURL string) (
 			}
 			return list.Blocks(actor)
 		},
+		Refuses: func() (func(string) bool, error) {
+			list, err := loadBlocklist(root)
+			if err != nil {
+				return nil, err
+			}
+			return list.Blocks, nil
+		},
 		OnBlocked: func(actor, activity string) {
 			record(root, audit.Record{
 				Action: "fediverse.refused", Resource: "/",

@@ -236,7 +236,7 @@ func cmdMove(root string, args []string) error {
 			changedMenus += set.Retarget(was, now)
 		}
 		if changedMenus > 0 {
-			if serr := saveJSON(menuPath(root), set); serr != nil {
+			if serr := saveMenus(root, set); serr != nil {
 				return fmt.Errorf(
 					"the pages moved and the menus did not: %w\n"+
 						"  quilzo menu check — the entries still name the old "+

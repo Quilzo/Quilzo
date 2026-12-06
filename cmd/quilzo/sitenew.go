@@ -9,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -58,27 +57,25 @@ func rememberBuilt(root string, p *feature.Package, model string) error {
 	if err != nil {
 		return err
 	}
-	var f builtFile
-	if err := loadJSON(builtPath(root), &f); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if f.Packages == nil {
-		f.Packages = map[string]builtRecord{}
-	}
-	f.Packages[digest] = builtRecord{Model: model, At: time.Now().UTC()}
-	for len(f.Packages) > 100 {
-		oldest, at := "", time.Time{}
-		for d, r := range f.Packages {
-			if oldest == "" || r.At.Before(at) {
-				oldest, at = d, r.At
-			}
+	// Into the record as it is, under its lock: a site built from the
+	// command line while an assistant built another over MCP lost one, and
+	// that one's pages could no longer say they were written by software.
+	return atomicfile.Update(builtPath(root), func(f *builtFile) error {
+		if f.Packages == nil {
+			f.Packages = map[string]builtRecord{}
 		}
-		delete(f.Packages, oldest)
-	}
-	if err := os.MkdirAll(featuresDir(root), 0o700); err != nil {
-		return err
-	}
-	return saveJSON(builtPath(root), f)
+		f.Packages[digest] = builtRecord{Model: model, At: time.Now().UTC()}
+		for len(f.Packages) > 100 {
+			oldest, at := "", time.Time{}
+			for d, r := range f.Packages {
+				if oldest == "" || r.At.Before(at) {
+					oldest, at = d, r.At
+				}
+			}
+			delete(f.Packages, oldest)
+		}
+		return nil
+	})
 }
 
 // readyPackage is one of the features that come with Quilzo, as the bytes

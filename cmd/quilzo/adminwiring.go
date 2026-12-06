@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/anchor"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/form"
@@ -62,10 +63,7 @@ func formStampKey(root string) []byte {
 	return key
 }
 
-func loadForms(root string) (*form.Set, error) {
-	s := &form.Set{}
-	return s, loadJSON(formsPath(root), s)
-}
+func loadForms(root string) (*form.Set, error) { return heldForms.load(formsPath(root)) }
 
 func openSubmissions(root string) (*form.Store, error) {
 	return form.Open(submissionDir(root))
@@ -83,6 +81,21 @@ func loadProfiles(root string) (map[string]admin.PersonDetails, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// changeDetails changes what one person says about themselves, in the
+// details as they are stored when it is made, so two people saving theirs
+// at once each keep their own.
+func changeDetails(root, name string, change func(*admin.PersonDetails)) error {
+	return atomicfile.Update(profilesPath(root), func(m *map[string]admin.PersonDetails) error {
+		if *m == nil {
+			*m = map[string]admin.PersonDetails{}
+		}
+		d := (*m)[name]
+		change(&d)
+		(*m)[name] = d
+		return nil
+	})
 }
 
 // loadHooks is the endpoints and every delivery recorded, wherever it was

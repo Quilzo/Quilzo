@@ -38,9 +38,13 @@ import (
 
 // Profile is the person-supplied part of an account.
 type Profile struct {
-	// Load and Save hold display names, keyed by principal.
+	// Load holds display names, keyed by principal.
 	Load func() (map[string]PersonDetails, error)
-	Save func(map[string]PersonDetails) error
+	// Change changes one person's details as they are stored when it is
+	// made. Saving everybody's as this screen had read them lost what
+	// somebody else saved meanwhile, and wrote one person over everybody
+	// when the file could not be read.
+	Change func(name string, change func(*PersonDetails)) error
 }
 
 // PersonDetails is what somebody may say about themselves.
@@ -281,7 +285,7 @@ func (s *Server) arrangement(r *http.Request, p principal) []navRow {
 
 // saveProfile records what somebody says about themselves.
 func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request, p principal) {
-	if s.Profile == nil || s.Profile.Save == nil {
+	if s.Profile == nil || s.Profile.Change == nil {
 		s.profileRedirect(w, r, "", "this build cannot store profile details")
 		return
 	}
@@ -290,27 +294,19 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request, p principal
 		return
 	}
 
-	all := map[string]PersonDetails{}
-	if s.Profile.Load != nil {
-		if existing, err := s.Profile.Load(); err == nil && existing != nil {
-			all = existing
-		}
-	}
 	// Keyed by the authenticated principal, taken from the session and never
 	// from the form. A profile screen that accepts "which account am I editing"
 	// as a parameter is a profile screen that edits somebody else's.
-	d := all[p.Name]
-	d.DisplayName = clip(strings.TrimSpace(r.FormValue("display_name")), MaxDetail)
-	d.Contact = clip(strings.TrimSpace(r.FormValue("contact")), MaxDetail)
-	d.UpdatedAt = time.Now().Unix()
-	all[p.Name] = d
-
-	if err := s.Profile.Save(all); err != nil {
+	display := clip(strings.TrimSpace(r.FormValue("display_name")), MaxDetail)
+	contact := clip(strings.TrimSpace(r.FormValue("contact")), MaxDetail)
+	if err := s.Profile.Change(p.Name, func(d *PersonDetails) {
+		d.DisplayName, d.Contact, d.UpdatedAt = display, contact, time.Now().Unix()
+	}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.auditPub(p, "profile.update", "/"+p.Name, map[string]string{
-		"display_name": d.DisplayName})
+		"display_name": display})
 	s.profileRedirect(w, r, "saved", "")
 }
 

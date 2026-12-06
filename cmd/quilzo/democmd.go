@@ -268,13 +268,13 @@ func cmdDemo(root string, args []string) (err error) {
 			return fmt.Errorf("listing %s: %w", l.Name, aerr)
 		}
 	}
-	if werr := saveJSON(listingPath(root), set); werr != nil {
+	if werr := saveListings(root, set); werr != nil {
 		return werr
 	}
-	if werr := saveJSON(menuPath(root), d.Menus); werr != nil {
+	if werr := saveMenus(root, d.Menus); werr != nil {
 		return werr
 	}
-	if werr := saveJSON(vocabPath(root), d.Vocabularies); werr != nil {
+	if werr := saveVocabularies(root, d.Vocabularies); werr != nil {
 		return werr
 	}
 	forms := &form.Set{}
@@ -283,7 +283,7 @@ func cmdDemo(root string, args []string) (err error) {
 			return fmt.Errorf("form %s: %w", f.Name, aerr)
 		}
 	}
-	if werr := saveJSON(formsPath(root), forms); werr != nil {
+	if werr := saveForms(root, forms); werr != nil {
 		return werr
 	}
 

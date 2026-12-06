@@ -80,47 +80,46 @@ type redirectFile struct {
 // from a page the site has, since redirects are served before pages and it
 // would hide the page.
 func putSiteRedirects(root string, prior *sitePrior, want []seo.Redirect, pages []string) (left int, err error) {
-	var f redirectFile
-	if err := loadRedirectFile(storeRedirectsPath(root), &f); err != nil {
-		return 0, err
-	}
 	mine := map[string]bool{}
 	for _, from := range prior.Redirects {
 		mine[from] = true
 	}
-	taken := map[string]bool{}
-	for _, name := range pages {
-		taken[feature.PagePath(name)] = true
-	}
-	var next []seo.Redirect
-	for _, r := range f.Redirects {
-		if mine[r.From] {
-			continue
+	var made []string
+	err = changeRedirects(root, func(f *redirectFile) error {
+		left, made = 0, nil
+		taken := map[string]bool{}
+		for _, name := range pages {
+			taken[feature.PagePath(name)] = true
 		}
-		if from, err := seo.Path(r.From); err == nil {
-			taken[from] = true
+		var next []seo.Redirect
+		for _, r := range f.Redirects {
+			if mine[r.From] {
+				continue
+			}
+			if from, err := seo.Path(r.From); err == nil {
+				taken[from] = true
+			}
+			next = append(next, r)
 		}
-		next = append(next, r)
-	}
-	prior.Redirects = nil
-	for _, r := range want {
-		if from, err := seo.Path(r.From); err != nil || taken[from] {
-			left++
-			continue
+		for _, r := range want {
+			if from, err := seo.Path(r.From); err != nil || taken[from] {
+				left++
+				continue
+			}
+			next = append(next, r)
+			made = append(made, r.From)
 		}
-		next = append(next, r)
-		prior.Redirects = append(prior.Redirects, r.From)
-	}
-	if _, err := seo.NewMap(next); err != nil {
-		return 0, fmt.Errorf("the site's redirects would not hold together: %w", err)
-	}
-	if len(next) == 0 {
-		if err := os.Remove(storeRedirectsPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return 0, err
+		if _, err := seo.NewMap(next); err != nil {
+			return fmt.Errorf("the site's redirects would not hold together: %w", err)
 		}
-		return left, nil
+		f.Redirects = next
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
-	return left, saveJSON(storeRedirectsPath(root), redirectFile{Redirects: next})
+	prior.Redirects = made
+	return left, nil
 }
 
 // siteRedirects is the site's own redirect map with the files given laid
