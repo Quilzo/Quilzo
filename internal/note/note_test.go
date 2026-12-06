@@ -286,3 +286,39 @@ func TestPagesListsEachPageOnce(t *testing.T) {
 		}
 	}
 }
+
+// A note removed while it is being resolved stays removed: resolving reads
+// and writes it under the page's lock, which removing takes too. Read
+// without it, the note removed meanwhile was written back resolved.
+func TestANoteRemovedWhileItIsResolvedStaysRemoved(t *testing.T) {
+	st := store(t)
+	n, err := st.Add(a("hello", "first"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := st.dirFor("hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockPage(dir) // a resolve, part way
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan error, 1)
+	go func() { removed <- st.Remove("hello", n.ID) }()
+	select {
+	case err := <-removed:
+		t.Fatalf("the removal did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	unlock()
+	if err := <-removed; err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Resolve("hello", n.ID, "bea", time.Now()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a removed note was resolved: %v", err)
+	}
+	if notes, _ := st.List("hello"); len(notes) != 0 {
+		t.Fatalf("the removed note is back: %+v", notes)
+	}
+}

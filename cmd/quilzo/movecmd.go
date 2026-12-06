@@ -11,8 +11,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -186,17 +188,26 @@ func cmdMove(root string, args []string) error {
 	// The type bindings follow the names, or a moved page stops being
 	// validated and a later page of the old name is silently bound to
 	// something nobody chose.
+	//
+	// Moved in the store as it is now (schema.Store.Keep): the pages are
+	// already stored under their new names, so a type added meanwhile is
+	// neither refused nor written over.
 	if types != nil {
 		moved := false
-		for was, now := range renames {
-			if bound, is := types.Bound[was]; is {
-				delete(types.Bound, was)
-				types.Bound[now] = bound
+		for was := range renames {
+			if _, is := types.Bound[was]; is {
 				moved = true
 			}
 		}
 		if moved {
-			if serr := types.Save(); serr != nil {
+			if serr := types.Keep(func(cur *schema.Store) {
+				for was, now := range renames {
+					if bound, is := cur.Bound[was]; is {
+						delete(cur.Bound, was)
+						cur.Bound[now] = bound
+					}
+				}
+			}); serr != nil {
 				return fmt.Errorf("the pages moved and their type bindings "+
 					"did not: %w", serr)
 			}
@@ -327,10 +338,6 @@ func sayOldAddresses(renames map[string]string) {
 func carryProvenance(root string, s *store.Store, base, commit string,
 	renames map[string]string, written []string, next map[string]any) (int, error) {
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return 0, err
-	}
 	before, err := site.PageIDsAt(s, base)
 	if err != nil {
 		return 0, err
@@ -361,32 +368,37 @@ func carryProvenance(root string, s *store.Store, base, commit string,
 			touched[name] = name
 		}
 	}
+	// On the index as it is now (changeProvenance).
 	carried := 0
-	for now, was := range touched {
-		rec, ok := idx.Get(was)
-		if !ok || before[was] == "" || rec.ContentHash != before[was] || after[now] == "" {
-			continue
+	err = changeProvenance(root, func(idx *provenance.Index) error {
+		carried = 0
+		for now, was := range touched {
+			rec, ok := idx.Get(was)
+			if !ok || before[was] == "" || rec.ContentHash != before[was] || after[now] == "" {
+				continue
+			}
+			if !sameBody(landed[now], next[now]) {
+				continue
+			}
+			if now == was && after[now] == rec.ContentHash {
+				continue
+			}
+			if after[now] != rec.ContentHash {
+				rec.Note = strings.TrimSpace(rec.Note + " The move to " + now +
+					" rewrote only the names of pages it points at.")
+			}
+			rec.ContentHash = after[now]
+			if err := idx.Set(now, rec); err != nil {
+				return err
+			}
+			carried++
 		}
-		if !sameBody(landed[now], next[now]) {
-			continue
+		if carried == 0 {
+			return atomicfile.ErrUnchanged
 		}
-		if now == was && after[now] == rec.ContentHash {
-			continue
-		}
-		if after[now] != rec.ContentHash {
-			rec.Note = strings.TrimSpace(rec.Note + " The move to " + now +
-				" rewrote only the names of pages it points at.")
-		}
-		rec.ContentHash = after[now]
-		if err := idx.Set(now, rec); err != nil {
-			return carried, err
-		}
-		carried++
-	}
-	if carried == 0 {
-		return 0, nil
-	}
-	return carried, saveJSON(provPath(root), idx)
+		return nil
+	})
+	return carried, err
 }
 
 // sameBody reports whether two page bodies hold the same thing.

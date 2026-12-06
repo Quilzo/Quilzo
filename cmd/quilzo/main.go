@@ -1889,7 +1889,7 @@ func cmdAdd(root string, args []string) error {
 	// the two leaves a page with no record rather than a record for a page that
 	// was never stored. Unrecorded reads as unvalidated, which is the safe way
 	// round.
-	if err := types.Save(); err != nil {
+	if err := types.Keep(nil); err != nil {
 		return err
 	}
 	// The most ordinary write in the program, and it recorded nothing. AU-3

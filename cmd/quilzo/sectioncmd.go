@@ -403,7 +403,7 @@ func editSections(root, page string,
 	if err != nil {
 		return err
 	}
-	if err := types.Save(); err != nil {
+	if err := types.Keep(nil); err != nil {
 		return err
 	}
 	record(root, caller.auditRecord("section.edit", "/"+page, audit.Success,

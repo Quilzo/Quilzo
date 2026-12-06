@@ -90,7 +90,7 @@ func setup(t *testing.T) (*Server, string) {
 	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(dir, "dual.json")}, Decide: decideSigned, Holds: heldSigned}
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 	return srv, secret
 }
 

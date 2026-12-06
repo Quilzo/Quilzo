@@ -28,7 +28,7 @@ func TestTheProvenanceScreenListsPagesAndNotRecords(t *testing.T) {
 	srv, token := setup(t)
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(next *provenance.Index) error { idx = next; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 
 	// Records beside the pages, as `quilzo records add` leaves them.
 	draft := srv.Store.GetRef(site.RefDraft)

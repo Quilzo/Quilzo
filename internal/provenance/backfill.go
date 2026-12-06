@@ -267,6 +267,12 @@ func whyUndecidable(as []Appearance) string {
 func (p Plan) Apply(idx *Index) (int, error) {
 	n := 0
 	for _, prop := range p.Inferred {
+		// Recorded for this content since the plan was made, on an index
+		// changed meanwhile: that record is somebody's statement, and an
+		// inference does not replace it.
+		if r, ok := idx.Get(prop.Page); ok && r.ContentHash == prop.Record.ContentHash {
+			continue
+		}
 		if err := idx.Set(prop.Page, prop.Record); err != nil {
 			return n, fmt.Errorf("%s: %w", prop.Page, err)
 		}

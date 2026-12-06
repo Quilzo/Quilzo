@@ -159,6 +159,36 @@ func Open(dir string) (*Store, error) {
 	return &Store{Dir: dir}, nil
 }
 
+// hold holds the store for a change, against this process and every other
+// that has it open. The admin, the public site and the command line each
+// open their own Store on the same directory, and a change reads a file
+// and writes it back: held by this process alone, a member signing in as
+// an administrator disabled them wrote their account back as it was read,
+// enabled, and a session refreshed as it was ended was written back. The
+// lock is the directory's (atomicfile.Lock), and a lock that cannot be had
+// is an error, with nothing changed. Reading needs no lock: every file is
+// replaced whole.
+func (s *Store) hold() (func(), error) {
+	s.mu.Lock()
+	unlock, err := atomicfile.Lock(filepath.Join(s.Dir, ".lock"))
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	return func() { unlock(); s.mu.Unlock() }, nil
+}
+
+// holdAnyway is hold for what is done whether or not the directory's lock
+// can be had: ending sessions, which is never refused, and a session's
+// use. Without that lock it holds this process's alone, as it always did.
+func (s *Store) holdAnyway() func() {
+	if done, err := s.hold(); err == nil {
+		return done
+	}
+	s.mu.Lock()
+	return s.mu.Unlock
+}
+
 func (s *Store) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
@@ -198,8 +228,11 @@ func (s *Store) Create(name string, cred webauthn.Credential) (Member, []string,
 	if len(cred.ID) == 0 || len(cred.PublicKey) == 0 {
 		return Member{}, nil, fmt.Errorf("an account needs a passkey")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return Member{}, nil, err
+	}
+	defer done()
 
 	if _, err := s.readIndex("keys", hashOf(cred.ID)); err == nil {
 		return Member{}, nil, fmt.Errorf("that passkey already belongs to an account")
@@ -286,8 +319,11 @@ func (s *Store) ByCredential(credID []byte) (Member, webauthn.Credential, error)
 // webauthn.ErrCounterWentBack, and nothing is written: another sign-in with
 // the same credential was recorded since this one was checked.
 func (s *Store) Used(id string, cred webauthn.Credential) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -313,8 +349,11 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 // FailedBefore records how many failed sign-ins came before the one just
 // made, for the account page to say.
 func (s *Store) FailedBefore(id string, n int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -328,8 +367,11 @@ func (s *Store) FailedBefore(id string, n int) error {
 
 // AddPasskey gives a member another passkey.
 func (s *Store) AddPasskey(id string, cred webauthn.Credential) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -355,8 +397,11 @@ func (s *Store) AddPasskey(id string, cred webauthn.Credential) error {
 // RemovePasskey takes one away. The last one cannot go: an account with no
 // passkey is one nobody can sign in to, which is what deleting it is for.
 func (s *Store) RemovePasskey(id string, credID []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -383,8 +428,11 @@ func (s *Store) RemovePasskey(id string, credID []byte) error {
 
 // NewRecoveryCodes replaces a member's recovery codes with fresh ones.
 func (s *Store) NewRecoveryCodes(id string) ([]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return nil, err
@@ -400,8 +448,11 @@ func (s *Store) NewRecoveryCodes(id string) ([]string, error) {
 
 // Recover uses a recovery code, once, and returns whose it was.
 func (s *Store) Recover(code string) (Member, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return Member{}, err
+	}
+	defer done()
 	h := hashOf([]byte(normaliseCode(code)))
 	id, err := s.readIndex("recovery", h)
 	if err != nil {
@@ -428,8 +479,11 @@ func (s *Store) Recover(code string) (Member, error) {
 
 // SetDisabled disables or enables an account. Disabling ends its sessions.
 func (s *Store) SetDisabled(id string, disabled bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -447,8 +501,11 @@ func (s *Store) Rename(id, name string) error {
 	if err := ValidName(name); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -459,8 +516,11 @@ func (s *Store) Rename(id, name string) error {
 
 // Delete erases an account and everything that pointed at it.
 func (s *Store) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return err
@@ -488,8 +548,11 @@ func (s *Store) StartRecoverySession(id string) (string, error) {
 }
 
 func (s *Store) startSession(id string, recovery bool) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	m, err := s.read(id)
 	if err != nil {
 		return "", err
@@ -536,8 +599,7 @@ func (s *Store) session(token string) (Member, bool, error) {
 	if !reToken.MatchString(token) {
 		return Member{}, false, ErrNotFound
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.holdAnyway()()
 	path := s.sessionPath(token)
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -571,15 +633,13 @@ func (s *Store) EndSession(token string) {
 	if !reToken.MatchString(token) {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.holdAnyway()()
 	_ = os.Remove(s.sessionPath(token))
 }
 
 // EndSessions signs a member out everywhere.
 func (s *Store) EndSessions(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.holdAnyway()()
 	s.dropSessionsFor(id)
 }
 
@@ -598,8 +658,7 @@ func (s *Store) Sessions(id string) int {
 
 // Sweep removes sessions past their limits and invitations past theirs.
 func (s *Store) Sweep() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.holdAnyway()()
 	now := s.now()
 	s.eachSession(func(path string, sess Session) {
 		if now.Sub(sess.Seen) > SessionIdle || now.Sub(sess.Created) > SessionMax {
@@ -621,8 +680,11 @@ func (s *Store) NewInvite(by, note string) (string, Invite, error) {
 	if err != nil {
 		return "", Invite{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return "", Invite{}, err
+	}
+	defer done()
 	now := s.now()
 	inv := Invite{Hash: hashOf([]byte(normaliseCode(code))), By: by,
 		Note: strings.TrimSpace(note), Created: now, Expires: now.Add(InviteLife)}
@@ -642,8 +704,11 @@ func (s *Store) Invites() []Invite {
 
 // RevokeInvite withdraws an invitation by its hash, or a prefix of it.
 func (s *Store) RevokeInvite(prefix string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	var match []Invite
 	for _, inv := range s.invites() {
 		if prefix != "" && strings.HasPrefix(inv.Hash, prefix) {
@@ -666,8 +731,11 @@ func (s *Store) CheckInvite(code string) error {
 
 // UseInvite spends an invitation.
 func (s *Store) UseInvite(code string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	inv, err := s.invite(code)
 	if err != nil {
 		return err

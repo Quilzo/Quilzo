@@ -566,6 +566,10 @@ func kindOf(d Decider, q string) Kind {
 // Set is every decider a site declares.
 type Set struct {
 	Deciders []Decider `json:"deciders"`
+
+	// seen is the file as Load found it, so Save writes only over what the
+	// set was made from (atomicfile.WriteOver).
+	seen atomicfile.Seen
 }
 
 // Get finds one.
@@ -610,6 +614,7 @@ func Load(path string) (*Set, error) {
 	s := &Set{}
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
+		s.seen = atomicfile.Saw(nil)
 		return s, nil
 	}
 	if err != nil {
@@ -623,14 +628,29 @@ func Load(path string) (*Set, error) {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 	}
+	s.seen = atomicfile.Saw(b)
 	return s, nil
 }
 
-// Save writes a set.
+// ErrChanged is a set saved over a file that changed since it was read: by
+// the admin and the command line at once, or by two people.
+var ErrChanged = errors.New("the deciders were changed by somebody else while this change was being made, " +
+	"so nothing was saved: make the change again")
+
+// Save writes a set. One read with Load is written only over the file it was
+// read from, under the file's lock: the admin and the command line each
+// wrote back the whole of what they had read, so a change made from one
+// while the other was saving was lost with no error. The later is refused
+// with ErrChanged, and made again on what is there.
 func Save(path string, s *Set) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, b, 0o600)
+	if err := atomicfile.WriteOver(path, b, 0o600, &s.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
+		return err
+	}
+	return nil
 }

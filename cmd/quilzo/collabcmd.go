@@ -15,11 +15,13 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/out"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -745,15 +747,17 @@ func markReviewed(root string, s *store.Store, commit, by string) ([]string, err
 			return nil, err
 		}
 	}
-	idx, err := loadProvenance(root)
-	if err != nil {
+	var marked []string
+	if err := changeProvenance(root, func(idx *provenance.Index) error {
+		marked = idx.Reviewed(proposed, live, by)
+		if len(marked) == 0 {
+			return atomicfile.ErrUnchanged
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	marked := idx.Reviewed(proposed, live, by)
-	if len(marked) == 0 {
-		return nil, nil
-	}
-	return marked, saveJSON(provPath(root), idx)
+	return marked, nil
 }
 
 // kindOfPrincipal answers whether an approver is a person.

@@ -1009,3 +1009,41 @@ func TestATokenAskedForAGatewayIsForThatGatewayOnly(t *testing.T) {
 		t.Fatalf("a gateway's grant refreshed for /mcp: %d %v", code, out)
 	}
 }
+
+// The admin server and quilzo apps each open their own Store on one
+// directory, so a change to the grants through one waits for a change
+// through the other, and neither is written over. Each held a lock of its
+// own process alone: a refresh that read the grants before quilzo apps
+// disconnect ended one wrote it back live.
+func TestAChangeToTheGrantsWaitsForOneMadeThroughAnotherStore(t *testing.T) {
+	dir := t.TempDir()
+	server, cli := &Store{Dir: dir}, &Store{Dir: dir}
+	now := time.Now()
+	ended := make(chan error, 1)
+	err := server.changeGrants(now, func(f *grantsFile) error {
+		go func() {
+			ended <- cli.changeGrants(now, func(f *grantsFile) error {
+				f.Grants = append(f.Grants, Grant{ID: "cli", Expires: now.Add(time.Hour), Ended: now})
+				return nil
+			})
+		}()
+		select {
+		case err := <-ended:
+			t.Errorf("the other store's change did not wait: %v", err)
+			ended <- err
+		case <-time.After(200 * time.Millisecond):
+		}
+		f.Grants = append(f.Grants, Grant{ID: "server", Expires: now.Add(time.Hour)})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	gs, err := server.Grants()
+	if err != nil || len(gs) != 2 {
+		t.Fatalf("a change was written over: %v %+v", err, gs)
+	}
+}

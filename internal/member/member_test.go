@@ -350,3 +350,46 @@ func TestACounterIsCheckedAgainstTheOneHeldWhenItIsWritten(t *testing.T) {
 		t.Fatalf("a key that keeps no counter was refused: %v", err)
 	}
 }
+
+// The admin, the public site and the command line each open their own
+// Store on one directory, so a change through one waits for a change
+// through another. Each held a lock of its own process alone: a member
+// signing in through the site as an administrator disabled them wrote
+// their account back as the site had read it, enabled.
+func TestAChangeWaitsForOneMadeThroughAnotherStore(t *testing.T) {
+	site, _ := newStore(t)
+	m, _, err := site.Create("Ada", key("k1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := Open(site.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := site.hold() // the site, part way through a sign-in
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled := make(chan error, 1)
+	go func() { disabled <- admin.SetDisabled(m.ID, true) }()
+	select {
+	case err := <-disabled:
+		t.Fatalf("the administrator's change did not wait for the site's: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	done()
+	if err := <-disabled; err != nil {
+		t.Fatal(err)
+	}
+	k := key("k1")
+	k.SignCount = 1
+	if err := site.Used(m.ID, k); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := admin.Get(m.ID); err != nil || !got.Disabled {
+		t.Fatalf("the sign-in after it undid the disabling: %v %+v", err, got.Disabled)
+	}
+	if _, err := site.StartSession(m.ID); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("a disabled member was signed in: %v", err)
+	}
+}

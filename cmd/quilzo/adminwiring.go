@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/medialib"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/timestamp"
@@ -124,7 +125,7 @@ func saveDraft(root string, s *store.Store, pages map[string]any,
 	// leaves a page with no record rather than a record for a page that was
 	// never stored. Unrecorded reads as unvalidated, which is the safe way
 	// round.
-	return types.Save()
+	return types.Keep(nil)
 }
 
 // saveDraftOver is saveDraft for a writer that read the draft itself:
@@ -140,7 +141,7 @@ func saveDraftOver(root string, s *store.Store, pages map[string]any,
 	if _, _, err := site.SaveDraftOver(s, pages, message, author, read); err != nil {
 		return err
 	}
-	return types.Save()
+	return types.Keep(nil)
 }
 
 // recordAssisted marks pages as model-generated.
@@ -153,10 +154,6 @@ func saveDraftOver(root string, s *store.Store, pages map[string]any,
 func recordAssisted(root string, s *store.Store, pages []string,
 	model, author string) error {
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	c, err := s.GetCommit(s.GetRef(site.RefDraft))
 	if err != nil {
 		return err
@@ -165,16 +162,18 @@ func recordAssisted(root string, s *store.Store, pages []string,
 	if err != nil {
 		return err
 	}
-	for _, page := range pages {
-		hash, there := tree[page]
-		if !there {
-			return fmt.Errorf("%s is not in the draft that was just written", page)
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		for _, page := range pages {
+			hash, there := tree[page]
+			if !there {
+				return fmt.Errorf("%s is not in the draft that was just written", page)
+			}
+			if err := idx.Set(page, admin.AssistProvenance(model, author, hash)); err != nil {
+				return err
+			}
 		}
-		if err := idx.Set(page, admin.AssistProvenance(model, author, hash)); err != nil {
-			return err
-		}
-	}
-	return saveJSON(provPath(root), idx)
+		return nil
+	})
 }
 
 // evidenceRows flattens timestamps and anchors into one list: a

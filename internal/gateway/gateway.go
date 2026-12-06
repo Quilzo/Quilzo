@@ -350,6 +350,10 @@ type Config struct {
 	// Currency is what the prices and money budgets are in: ISO 4217, like
 	// USD or EUR. Required once anything has a price.
 	Currency string `json:"currency,omitempty"`
+
+	// seen is the file Load read this from, which Save holds the file to
+	// (atomicfile.WriteOver); zero for a declaration not read from one.
+	seen atomicfile.Seen
 }
 
 var (
@@ -553,10 +557,20 @@ func Load(path string) (*Config, error) {
 	if err := c.validate(storedCurrency); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.seen = atomicfile.Saw(b)
 	return &c, nil
 }
 
-// Save writes a declaration.
+// ErrChanged is a declaration saved over a file that changed since it was
+// read: by the admin and the command line at once, or two administrators.
+var ErrChanged = errors.New("the gateway declaration was changed by somebody else while this change was " +
+	"being made, so nothing was saved: make the change again")
+
+// Save writes a declaration. One read with Load is written only over the
+// file it was read from, under the file's lock: a change made from the
+// admin and another from the command line at once each wrote what it had
+// read, and the first was lost, a route removed coming back with it. The
+// later one is refused with ErrChanged, and made again on what is there.
 func Save(path string, c *Config) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -565,7 +579,12 @@ func Save(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, b, 0o600)
+	if err := atomicfile.WriteOver(path, b, 0o600, &c.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Model is what callers use: the same two methods as internal/assist's.

@@ -350,6 +350,7 @@
    "boards",
    "chatbots",
    "forms",
+   "scim",
    "signup"
   ],
   "reflect": [
