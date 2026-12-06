@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/seo"
@@ -45,22 +46,21 @@ func addSiteRedirect(root string, r seo.Redirect) error {
 	if utf8.ValidString(from) {
 		r.From = from
 	}
-	var f redirectFile
-	if err := loadRedirectFile(storeRedirectsPath(root), &f); err != nil {
-		return err
-	}
-	next := make([]seo.Redirect, 0, len(f.Redirects)+1)
-	for _, x := range f.Redirects {
-		if p, err := seo.Path(x.From); err == nil && p == from {
-			continue
+	return changeRedirects(root, func(f *redirectFile) error {
+		next := make([]seo.Redirect, 0, len(f.Redirects)+1)
+		for _, x := range f.Redirects {
+			if p, err := seo.Path(x.From); err == nil && p == from {
+				continue
+			}
+			next = append(next, x)
 		}
-		next = append(next, x)
-	}
-	next = append(next, r)
-	if _, err := seo.NewMap(next); err != nil {
-		return fmt.Errorf("that redirect would not hold together with the others: %w", err)
-	}
-	return saveJSON(storeRedirectsPath(root), redirectFile{Redirects: next})
+		next = append(next, r)
+		if _, err := seo.NewMap(next); err != nil {
+			return fmt.Errorf("that redirect would not hold together with the others: %w", err)
+		}
+		f.Redirects = next
+		return nil
+	})
 }
 
 // removeSiteRedirect takes one away.
@@ -69,29 +69,50 @@ func removeSiteRedirect(root, from string) error {
 	if err != nil {
 		return err
 	}
-	var f redirectFile
-	if err := loadRedirectFile(storeRedirectsPath(root), &f); err != nil {
+	return changeRedirects(root, func(f *redirectFile) error {
+		var next []seo.Redirect
+		found := false
+		for _, x := range f.Redirects {
+			if p, err := seo.Path(x.From); err == nil && p == from {
+				found = true
+				continue
+			}
+			next = append(next, x)
+		}
+		if !found {
+			return errNotFound{fmt.Errorf("no redirect from %s", from)}
+		}
+		f.Redirects = next
+		return nil
+	})
+}
+
+// changeRedirects makes a change to the site's redirects as they are when
+// it is made, under their lock. The admin's analytics screen, the command
+// line and a site package's install each change them, and each wrote back
+// the list it had read, losing a redirect another added meanwhile. A list
+// left empty takes the file away.
+func changeRedirects(root string, change func(*redirectFile) error) error {
+	path := storeRedirectsPath(root)
+	unlock, err := atomicfile.Lock(path + ".lock")
+	if err != nil {
 		return err
 	}
-	var next []seo.Redirect
-	found := false
-	for _, x := range f.Redirects {
-		if p, err := seo.Path(x.From); err == nil && p == from {
-			found = true
-			continue
-		}
-		next = append(next, x)
+	defer unlock()
+	var f redirectFile
+	if err := loadRedirectFile(path, &f); err != nil {
+		return err
 	}
-	if !found {
-		return errNotFound{fmt.Errorf("no redirect from %s", from)}
+	if err := change(&f); err != nil {
+		return err
 	}
-	if len(next) == 0 {
-		if err := os.Remove(storeRedirectsPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if len(f.Redirects) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	return saveJSON(storeRedirectsPath(root), redirectFile{Redirects: next})
+	return saveJSON(path, f)
 }
 
 // reloadingRedirects is the redirect map as the files say now: read again

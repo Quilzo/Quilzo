@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -82,14 +83,7 @@ func fleetRegister(root, cardURL, name string, by *Caller, now time.Time) (fleet
 		e.Name = name
 	}
 	e.Sponsor, e.Added, e.Checked = by.Name, now.UTC(), now.UTC()
-	reg, err := loadFleet(root)
-	if err != nil {
-		return e, err
-	}
-	if err := reg.Add(e); err != nil {
-		return e, err
-	}
-	if err := saveJSON(fleetPath(root), reg); err != nil {
+	if err := changeFleet(root, func(reg *fleet.Registry) error { return reg.Add(e) }); err != nil {
 		return e, err
 	}
 	return e, recordE(root, by.auditRecord("fleet.registered", "/fleet", audit.Success,
@@ -101,44 +95,81 @@ func fleetUnregister(root, name string, by *Caller) error {
 	if err := authorise(root, by, auth.ActGrant, "/"); err != nil {
 		return fmt.Errorf("removing another vendor's agent is an administrator's: %w", err)
 	}
-	reg, err := loadFleet(root)
-	if err != nil {
-		return err
-	}
-	if !reg.Remove(name) {
-		return errNotFound{fmt.Errorf("no agent called %s is registered", name)}
-	}
-	if err := saveJSON(fleetPath(root), reg); err != nil {
+	if err := changeFleet(root, func(reg *fleet.Registry) error {
+		if !reg.Remove(name) {
+			return errNotFound{fmt.Errorf("no agent called %s is registered", name)}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	return recordE(root, by.auditRecord("fleet.removed", "/fleet", audit.Success, map[string]string{"agent": name}))
 }
 
+// changeFleet makes a change to the registry as it is when the change is
+// made, under its lock. The admin's screen and the command line both
+// register and remove agents.
+func changeFleet(root string, change func(*fleet.Registry) error) error {
+	return atomicfile.Update(fleetPath(root), change)
+}
+
 // fleetCheck reads every registered card again and marks the ones that
 // say something else now.
+//
+// The cards are read outside the registry's lock, for as long as that
+// takes, and what they said is written into the registry as it is by
+// then. Writing back the registry the check began with lost an agent
+// registered meanwhile, and put back one removed.
 func fleetCheck(root string, now time.Time) ([]string, error) {
 	reg, err := loadFleet(root)
 	if err != nil {
 		return nil, err
 	}
-	var changed []string
-	for i := range reg.Agents {
-		e := &reg.Agents[i]
+	now = now.UTC()
+	read := map[[2]string]string{} // name and card address: the digest now, "" when unreadable
+	for _, e := range reg.Agents {
 		body, err := cardFetch(context.Background(), e.CardURL)
 		if err != nil {
 			continue // unreachable today is not changed
 		}
-		now := now.UTC()
-		e.Checked = now
-		if got, err := fleet.ReadCard(body, e.CardURL); err == nil && got.Digest != e.Digest && !e.Changed {
-			e.Changed = true
-			changed = append(changed, e.Name)
-			record(root, audit.Record{Action: "fleet.card-changed", Resource: "/fleet", Outcome: audit.Success,
-				Principal: "quilzo", Kind: audit.KindService, Verified: true,
-				Detail: map[string]string{"agent": e.Name, "card_sha256": got.Digest, "was": e.Digest}})
+		digest := ""
+		if got, err := fleet.ReadCard(body, e.CardURL); err == nil {
+			digest = got.Digest
 		}
+		read[[2]string{e.Name, e.CardURL}] = digest
 	}
-	return changed, saveJSON(fleetPath(root), reg)
+	type change struct{ name, now, was string }
+	var changes []change
+	if err := changeFleet(root, func(cur *fleet.Registry) error {
+		changes = changes[:0]
+		checked := false
+		for i := range cur.Agents {
+			e := &cur.Agents[i]
+			digest, ok := read[[2]string{e.Name, e.CardURL}]
+			if !ok {
+				continue
+			}
+			e.Checked, checked = now, true
+			if digest != "" && digest != e.Digest && !e.Changed {
+				e.Changed = true
+				changes = append(changes, change{e.Name, digest, e.Digest})
+			}
+		}
+		if !checked {
+			return atomicfile.ErrUnchanged
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	var changed []string
+	for _, c := range changes {
+		changed = append(changed, c.name)
+		record(root, audit.Record{Action: "fleet.card-changed", Resource: "/fleet", Outcome: audit.Success,
+			Principal: "quilzo", Kind: audit.KindService, Verified: true,
+			Detail: map[string]string{"agent": c.name, "card_sha256": c.now, "was": c.was}})
+	}
+	return changed, nil
 }
 
 // pseudonyms resolves the log's handles for people back to names, for an
