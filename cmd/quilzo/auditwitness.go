@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -387,23 +388,18 @@ func witnessRound(root string, f *witnessesFile, events []audit.Event, by *Calle
 		}
 	}
 	if len(lines) > 0 {
-		wf := &witnessedFile{}
-		if err := loadJSON(witnessedPath(root), wf); err != nil {
+		// Both as they are stored now (keepHeads): the server's timer and
+		// the command line run rounds of their own.
+		if err := atomicfile.Update(witnessedPath(root), func(wf *witnessedFile) error {
+			wf.Heads = append(wf.Heads, witnessedHead{Head: sh, Cosignatures: lines})
+			if len(wf.Heads) > keptWitnessed {
+				wf.Heads = wf.Heads[len(wf.Heads)-keptWitnessed:]
+			}
+			return nil
+		}); err != nil {
 			return sh, outcomes, err
 		}
-		wf.Heads = append(wf.Heads, witnessedHead{Head: sh, Cosignatures: lines})
-		if len(wf.Heads) > keptWitnessed {
-			wf.Heads = wf.Heads[len(wf.Heads)-keptWitnessed:]
-		}
-		if err := saveJSON(witnessedPath(root), wf); err != nil {
-			return sh, outcomes, err
-		}
-		hf := &headFile{}
-		if err := loadJSON(headsPath(root), hf); err != nil {
-			return sh, outcomes, err
-		}
-		hf.Heads = append(hf.Heads, head)
-		if err := saveJSON(headsPath(root), hf); err != nil {
+		if err := keepHeads(root, head); err != nil {
 			return sh, outcomes, err
 		}
 	}

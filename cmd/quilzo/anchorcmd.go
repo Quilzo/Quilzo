@@ -185,8 +185,10 @@ func anchorSubmit(root string, args []string) error {
 			"no calendar accepted the digest, so nothing was recorded anywhere")}
 	}
 
-	file.Proofs = append(file.Proofs, proofs...)
-	if err := saveJSON(anchorPath(root), file); err != nil {
+	if err := changeAnchors(root, func(f *anchorFile) error {
+		f.Proofs = append(f.Proofs, proofs...)
+		return nil
+	}); err != nil {
 		return err
 	}
 
@@ -227,6 +229,7 @@ func anchorUpgrade(root string) error {
 	sub := anchorCalendars()
 
 	var upgraded, waiting int
+	answered := map[int]anchor.Proof{}
 	for i := range file.Proofs {
 		if file.Proofs[i].Anchored() {
 			continue
@@ -245,9 +248,23 @@ func anchorUpgrade(root string) error {
 			w.Human("  %sanchored%s  %s  block %d\n",
 				green, reset, out.Calendar, out.Height)
 		}
-		file.Proofs[i] = out
+		answered[i] = out
 	}
-	if err := saveJSON(anchorPath(root), file); err != nil {
+	// Each answer over its proof in the file as it is now (changeAnchors),
+	// found by what it proves and where, not by where it was in the list.
+	if err := changeAnchors(root, func(cur *anchorFile) error {
+		for i, out := range answered {
+			was := file.Proofs[i]
+			for j := range cur.Proofs {
+				if cur.Proofs[j].Digest == was.Digest && cur.Proofs[j].Calendar == was.Calendar &&
+					!cur.Proofs[j].Anchored() {
+					cur.Proofs[j] = out
+					break
+				}
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	// Upgrading asks the calendars about each pending proof and writes what

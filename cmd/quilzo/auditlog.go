@@ -891,6 +891,26 @@ type headFile struct {
 	Heads []audit.Head `json:"heads"`
 }
 
+// keepHeads adds heads to the ones saved, as they are stored now, under the
+// file's lock. The server's witness rounds save heads on their own timer,
+// and a head saved from the command line at the same time was written over
+// by the round's copy of the file, or wrote over it: a head lost is one the
+// log is no longer held to.
+func keepHeads(root string, heads ...audit.Head) error {
+	return atomicfile.Update(headsPath(root), func(f *headFile) error {
+		f.Heads = append(f.Heads, heads...)
+		return nil
+	})
+}
+
+// changeAnchors changes the anchor proofs as they are stored now, under the
+// file's lock: a proof is asked for over the network, which takes seconds,
+// and a file read before that and written after it lost what another
+// command added meanwhile.
+func changeAnchors(root string, change func(*anchorFile) error) error {
+	return atomicfile.Update(anchorPath(root), change)
+}
+
 // savedHeads is every head saved beside the log, by `auditlog head --save`
 // or `anchor`: what verify, posture, consistency and the audit log screen
 // check the log against, as well as along its chain (audit.AgainstHeads).
@@ -946,12 +966,7 @@ func auditHead(root string, args []string) error {
 	}
 
 	if *save {
-		f := &headFile{}
-		if err := loadJSON(headsPath(root), f); err != nil {
-			return err
-		}
-		f.Heads = append(f.Heads, head)
-		if err := saveJSON(headsPath(root), f); err != nil {
+		if err := keepHeads(root, head); err != nil {
 			return err
 		}
 	}
@@ -1177,21 +1192,13 @@ func auditAnchor(root string) error {
 
 	// The head is saved alongside, because a proof about a root nobody kept is
 	// a proof about a number nobody can reconstruct.
-	f := &headFile{}
-	if err := loadJSON(headsPath(root), f); err != nil {
+	if err := keepHeads(root, head); err != nil {
 		return err
 	}
-	f.Heads = append(f.Heads, head)
-	if err := saveJSON(headsPath(root), f); err != nil {
-		return err
-	}
-
-	af, err := loadAnchors(root)
-	if err != nil {
-		return err
-	}
-	af.Proofs = append(af.Proofs, proofs...)
-	if err := saveJSON(anchorPath(root), af); err != nil {
+	if err := changeAnchors(root, func(af *anchorFile) error {
+		af.Proofs = append(af.Proofs, proofs...)
+		return nil
+	}); err != nil {
 		return err
 	}
 	// Sending the log's head out is an act, as `anchor submit` sending the
