@@ -449,7 +449,7 @@ func TestApprovingAModelsPageInTheBrowserMarksItReviewed(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 	prop := &collab.Proposal{Content: draft, Author: "writer", AuthorKind: "ai",
 		CreatedAt: time.Now().Unix(), Message: collab.AgentPrefix + "rewrote the homepage"}
 	srv.Approvals = &Approvals{

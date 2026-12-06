@@ -1231,6 +1231,23 @@ func TestTheSetRoundTrips(t *testing.T) {
 	if got, ok := back.Get("helper"); !ok || len(got.Actions) != 2 {
 		t.Fatalf("round trip lost the assistant: %+v", back)
 	}
+
+	// Read twice, and saved from the first: the second is refused, not
+	// written over the first's change.
+	stale, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back.Remove("helper")
+	if err := Save(path, back); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(path, stale); !errors.Is(err, ErrChanged) {
+		t.Fatalf("a set saved over a change made since it was read: %v", err)
+	}
+	if again, _ := Load(path); len(again.Assistants) != 0 {
+		t.Error("the assistant removed came back")
+	}
 }
 
 // -- evaluation: the true and false positives of RAG --------------------------

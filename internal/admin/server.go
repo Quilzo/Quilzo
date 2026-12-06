@@ -456,10 +456,13 @@ type Server struct {
 	live atomic.Pointer[liveDesign]
 	tpl  *template.Template
 
-	// Provenance is loaded and saved by the host, so the admin does not need to
-	// know where the store keeps it.
-	LoadProvenance func() (*provenance.Index, error)
-	SaveProvenance func(*provenance.Index) error
+	// Provenance is read and changed by the host, so the admin does not need
+	// to know where the store keeps it. A change is made to the index as it
+	// is stored then, under its lock: the command line and agents writing
+	// pages record theirs at the same time, and an index loaded early and
+	// saved whole lost theirs.
+	LoadProvenance   func() (*provenance.Index, error)
+	ChangeProvenance func(change func(*provenance.Index) error) error
 
 	// CheckTypes validates a page set against the site's content types, and is
 	// wired to the same schema.Store the CLI uses. Nil means no types are
@@ -4889,11 +4892,6 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idx, err := s.LoadProvenance()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
 	rec := provenance.Record{
 		ContentHash: hash,
 		SourceType:  provenance.SourceType(r.FormValue("source")),
@@ -4904,14 +4902,18 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		Author:     p.Name,
 		ReviewedBy: strings.TrimSpace(r.FormValue("reviewed_by")),
 	}
-	if err := idx.Set(page, rec); err != nil {
+	if s.ChangeProvenance == nil {
+		http.Error(w, "this build cannot record provenance", http.StatusServiceUnavailable)
+		return
+	}
+	if err := rec.Check(); err != nil {
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Title": "Not recorded", "Principal": p,
 			"Heading": "That provenance could not be recorded", "Body": err.Error(),
 		})
 		return
 	}
-	if err := s.SaveProvenance(idx); err != nil {
+	if err := s.ChangeProvenance(func(idx *provenance.Index) error { return idx.Set(page, rec) }); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

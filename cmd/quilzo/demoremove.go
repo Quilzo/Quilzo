@@ -29,6 +29,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/research"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -1280,18 +1281,23 @@ func (p *demoRemoval) apply(root string, s *store.Store, caller *Caller) (err er
 
 	// Now nothing live uses the rest.
 	if len(p.pages) > 0 {
-		if idx, err := loadProvenance(root); err == nil {
-			changed := false
-			for _, page := range p.pages {
-				if _, has := idx.Records[page]; has {
-					delete(idx.Records, page)
-					changed = true
+		// Left as it is when it cannot be read, as before; changed on what
+		// is stored now when it can (changeProvenance).
+		if _, rerr := loadProvenance(root); rerr == nil {
+			if err := changeProvenance(root, func(idx *provenance.Index) error {
+				changed := false
+				for _, page := range p.pages {
+					if _, has := idx.Records[page]; has {
+						delete(idx.Records, page)
+						changed = true
+					}
 				}
-			}
-			if changed {
-				if err := saveJSON(provPath(root), idx); err != nil {
-					return err
+				if !changed {
+					return atomicfile.ErrUnchanged
 				}
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 	}

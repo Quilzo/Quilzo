@@ -1073,7 +1073,7 @@ func cmdServe(root string, args []string) error {
 	// gate judges them, as `quilzo render` and `quilzo publish` do.
 	srv.Sources = renderContext(root, s)
 	srv.LoadProvenance = func() (*provenance.Index, error) { return loadProvenance(root) }
-	srv.SaveProvenance = func(i *provenance.Index) error { return saveJSON(provPath(root), i) }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return changeProvenance(root, change) }
 	// Types are re-read per request rather than captured once. A type added
 	// from the CLI while the server is running must take effect immediately,
 	// for the same reason revoked tokens do: a control that needs a restart is

@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/waiting"
@@ -567,7 +569,7 @@ func (s *Server) handleReviewCeremony(w http.ResponseWriter, r *http.Request) {
 // human-approver rule counts as a person. Nothing is marked when the
 // provenance cannot be read or written; the approval stands either way.
 func (s *Server) markReviewed(commit, name string) []string {
-	if s.LoadProvenance == nil || s.SaveProvenance == nil {
+	if s.ChangeProvenance == nil {
 		return nil
 	}
 	if s.Approvals.KindOf != nil && s.Approvals.KindOf(name) != "human" {
@@ -583,12 +585,14 @@ func (s *Server) markReviewed(commit, name string) []string {
 			return nil
 		}
 	}
-	idx, err := s.LoadProvenance()
-	if err != nil {
+	var marked []string
+	if err := s.ChangeProvenance(func(idx *provenance.Index) error {
+		marked = idx.Reviewed(proposed, live, name)
+		if len(marked) == 0 {
+			return atomicfile.ErrUnchanged
+		}
 		return nil
-	}
-	marked := idx.Reviewed(proposed, live, name)
-	if len(marked) == 0 || s.SaveProvenance(idx) != nil {
+	}); err != nil {
 		return nil
 	}
 	return marked

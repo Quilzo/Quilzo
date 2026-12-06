@@ -159,8 +159,8 @@ type Index struct {
 
 func NewIndex() *Index { return &Index{Records: map[string]Record{}} }
 
-// Set records provenance for a page.
-func (i *Index) Set(page string, r Record) error {
+// Check is what Set refuses a record for.
+func (r Record) Check() error {
 	if !r.SourceType.Valid() {
 		return fmt.Errorf("%q is not a known digitalSourceType", r.SourceType)
 	}
@@ -171,6 +171,14 @@ func (i *Index) Set(page string, r Record) error {
 		return fmt.Errorf(
 			"a provenance record needs an accountable author; Article 50 places the " +
 				"obligation on a person or organisation, never on the tool")
+	}
+	return nil
+}
+
+// Set records provenance for a page.
+func (i *Index) Set(page string, r Record) error {
+	if err := r.Check(); err != nil {
+		return err
 	}
 	if r.At == 0 {
 		r.At = time.Now().Unix()

@@ -33,7 +33,6 @@ package gateway
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -352,9 +351,9 @@ type Config struct {
 	// USD or EUR. Required once anything has a price.
 	Currency string `json:"currency,omitempty"`
 
-	// read is the hash of the file Load read this from, which Save holds
-	// the file to; nil for a declaration not read from one.
-	read *[sha256.Size]byte
+	// seen is the file Load read this from, which Save holds the file to
+	// (atomicfile.WriteOver); zero for a declaration not read from one.
+	seen atomicfile.Seen
 }
 
 var (
@@ -558,8 +557,7 @@ func Load(path string) (*Config, error) {
 	if err := c.validate(storedCurrency); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	sum := sha256.Sum256(b)
-	c.read = &sum
+	c.seen = atomicfile.Saw(b)
 	return &c, nil
 }
 
@@ -581,25 +579,11 @@ func Save(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := atomicfile.Lock(path + ".lock")
-	if err != nil {
+	if err := atomicfile.WriteOver(path, b, 0o600, &c.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
 		return err
 	}
-	defer unlock()
-	if c.read != nil {
-		cur, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		if sha256.Sum256(cur) != *c.read || os.IsNotExist(err) {
-			return ErrChanged
-		}
-	}
-	if err := atomicfile.Write(path, b, 0o600); err != nil {
-		return err
-	}
-	sum := sha256.Sum256(b)
-	c.read = &sum
 	return nil
 }
 

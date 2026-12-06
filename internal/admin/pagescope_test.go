@@ -79,7 +79,7 @@ func scoped(t *testing.T, bindings ...auth.Binding) (*Server, map[string]string)
 	srv.ContentGates = noGates
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 	ns, err := note.Open(filepath.Join(dir, "notes"))
 	if err != nil {
 		t.Fatal(err)

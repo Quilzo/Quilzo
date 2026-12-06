@@ -670,7 +670,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			return nil, fmt.Errorf("the page was written but not marked: %w", err)
 		}
 
-		if err := types.Save(); err != nil {
+		if err := types.Keep(nil); err != nil {
 			return nil, err
 		}
 

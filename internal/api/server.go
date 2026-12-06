@@ -1186,7 +1186,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 				// anything written through the API the honest answer was no
 				// when the truth was yes.
 				types.RecordAll(pages, time.Now())
-				if serr := types.Save(); serr != nil {
+				if serr := types.Keep(nil); serr != nil {
 					// Refused rather than stored with the record missing. A
 					// write that cannot be attested is the case this whole
 					// gate exists for, and storing it anyway would recreate
