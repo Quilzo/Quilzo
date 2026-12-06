@@ -216,6 +216,33 @@ func Open(dir string) (*Store, error) {
 	return &Store{Dir: dir}, nil
 }
 
+// hold holds the store for a change, against this process and every other
+// with it open: the public site, where members write, and the admin and
+// the command line, where staff approve and remove, each open their own
+// Store on the same directory. Held by this process alone, a member's edit
+// that had read a post wrote it back after staff removed it, or after its
+// author's account was deleted. A lock that cannot be had is an error, and
+// nothing is changed. Reading needs no lock: every post is replaced whole.
+func (s *Store) hold() (func(), error) {
+	s.mu.Lock()
+	unlock, err := atomicfile.Lock(filepath.Join(s.Dir, ".lock"))
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	return func() { unlock(); s.mu.Unlock() }, nil
+}
+
+// holdAnyway is hold for removing an account's posts, which is never
+// refused: without the directory's lock it holds this process's alone.
+func (s *Store) holdAnyway() func() {
+	if done, err := s.hold(); err == nil {
+		return done
+	}
+	s.mu.Lock()
+	return s.mu.Unlock
+}
+
 func (s *Store) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
@@ -294,8 +321,11 @@ func (s *Store) Add(b Board, thread, author, name, body string) (Post, error) {
 	if thread == "" || author == "" {
 		return Post{}, fmt.Errorf("a post needs a thread and an author")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return Post{}, err
+	}
+	defer done()
 	if n := s.count(b.Name, thread); n >= MaxPerThread {
 		return Post{}, fmt.Errorf("this thread is full")
 	}
@@ -368,8 +398,11 @@ func (s *Store) Get(id string) (Post, error) {
 
 // Approve shows a held post.
 func (s *Store) Approve(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	_, p, err := s.find(id)
 	if err != nil {
 		return err
@@ -381,8 +414,11 @@ func (s *Store) Approve(id string) error {
 // Remove deletes a post outright: staff removing it, or its author
 // deleting it. author empty means staff; otherwise it must be theirs.
 func (s *Store) Remove(id, author string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
 	path, p, err := s.find(id)
 	if err != nil {
 		return err
@@ -400,8 +436,11 @@ func (s *Store) Edit(b Board, id, author, body string) (Post, error) {
 	if err != nil {
 		return Post{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	done, err := s.hold()
+	if err != nil {
+		return Post{}, err
+	}
+	defer done()
 	_, p, err := s.find(id)
 	if err != nil {
 		return Post{}, err
@@ -418,8 +457,7 @@ func (s *Store) Edit(b Board, id, author, body string) (Post, error) {
 
 // RemoveAuthor deletes every post by a member, for an account deleted.
 func (s *Store) RemoveAuthor(author string) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.holdAnyway()()
 	n := 0
 	s.walk(func(path string, p Post) {
 		if p.Author == author {

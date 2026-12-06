@@ -41,6 +41,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -201,10 +202,23 @@ func (s *Store) save(st *State) error {
 	return atomicfile.Write(s.Path, b, 0o600)
 }
 
-// Update runs a change against the state and saves it, under one lock.
+// Update runs a change against the state and saves it, under one lock:
+// the file's (atomicfile.Lock), which every process and every Store on it
+// takes. A Store is made for each use, and the identity provider's requests
+// and quilzo scim each change the file, so under this Store's lock alone a
+// group mapped from the command line could write back a person the
+// provider had just deactivated, active.
 func (s *Store) Update(fn func(*State) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
+		return err
+	}
+	unlock, err := atomicfile.Lock(s.Path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	st, err := s.Load()
 	if err != nil {
 		return err

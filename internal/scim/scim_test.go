@@ -461,3 +461,37 @@ func TestAListFilterIsReadInAnyCase(t *testing.T) {
 		}
 	}
 }
+
+// A Store is made for each use, and the identity provider's requests and
+// quilzo scim each change the one file, so a change through one waits for
+// a change through another and neither is written over. Each held a lock of
+// its own: a group mapped from the command line could write back a person
+// the provider had just deactivated, active.
+func TestAChangeWaitsForOneMadeThroughAnotherStore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scim.json")
+	provider, cli := &Store{Path: path}, &Store{Path: path}
+	mapped := make(chan error, 1)
+	err := provider.Update(func(st *State) error {
+		go func() {
+			mapped <- cli.Update(func(st *State) error { st.Mapping["staff"] = "author"; return nil })
+		}()
+		select {
+		case err := <-mapped:
+			t.Errorf("the other store's change did not wait: %v", err)
+			mapped <- err
+		case <-time.After(200 * time.Millisecond):
+		}
+		st.Mapping["admins"] = "admin"
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-mapped; err != nil {
+		t.Fatal(err)
+	}
+	st, err := provider.Load()
+	if err != nil || st.Mapping["staff"] != "author" || st.Mapping["admins"] != "admin" {
+		t.Fatalf("a change was written over: %v %v", err, st.Mapping)
+	}
+}

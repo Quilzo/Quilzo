@@ -269,8 +269,15 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 		back("e", err.Error())
 		return
 	}
+	// A copy to change: what Load gives is the declaration the running
+	// gateway was built from, kept between requests, and changed in place a
+	// change this refused below stayed on the screen, and in every save
+	// after it, until the server restarted.
 	if cfg == nil {
 		cfg = &gateway.Config{}
+	} else {
+		c := *cfg
+		cfg = &c
 	}
 	op := r.FormValue("op")
 	name := strings.TrimSpace(r.FormValue("name"))

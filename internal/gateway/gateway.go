@@ -33,6 +33,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -350,6 +351,10 @@ type Config struct {
 	// Currency is what the prices and money budgets are in: ISO 4217, like
 	// USD or EUR. Required once anything has a price.
 	Currency string `json:"currency,omitempty"`
+
+	// read is the hash of the file Load read this from, which Save holds
+	// the file to; nil for a declaration not read from one.
+	read *[sha256.Size]byte
 }
 
 var (
@@ -553,10 +558,21 @@ func Load(path string) (*Config, error) {
 	if err := c.validate(storedCurrency); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	sum := sha256.Sum256(b)
+	c.read = &sum
 	return &c, nil
 }
 
-// Save writes a declaration.
+// ErrChanged is a declaration saved over a file that changed since it was
+// read: by the admin and the command line at once, or two administrators.
+var ErrChanged = errors.New("the gateway declaration was changed by somebody else while this change was " +
+	"being made, so nothing was saved: make the change again")
+
+// Save writes a declaration. One read with Load is written only over the
+// file it was read from, under the file's lock: a change made from the
+// admin and another from the command line at once each wrote what it had
+// read, and the first was lost, a route removed coming back with it. The
+// later one is refused with ErrChanged, and made again on what is there.
 func Save(path string, c *Config) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -565,7 +581,26 @@ func Save(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, b, 0o600)
+	unlock, err := atomicfile.Lock(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if c.read != nil {
+		cur, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if sha256.Sum256(cur) != *c.read || os.IsNotExist(err) {
+			return ErrChanged
+		}
+	}
+	if err := atomicfile.Write(path, b, 0o600); err != nil {
+		return err
+	}
+	sum := sha256.Sum256(b)
+	c.read = &sum
+	return nil
 }
 
 // Model is what callers use: the same two methods as internal/assist's.
