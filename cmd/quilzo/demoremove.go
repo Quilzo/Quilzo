@@ -1415,7 +1415,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		for _, name := range p.listings {
 			_ = set.Remove(name)
 		}
-		if err := saveJSON(listingPath(root), set); err != nil {
+		if err := saveListings(root, set); err != nil {
 			return err
 		}
 	}
@@ -1431,7 +1431,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 			}
 		}
 		set.Forms = kept
-		if err := saveJSON(formsPath(root), set); err != nil {
+		if err := saveForms(root, set); err != nil {
 			return err
 		}
 	}
@@ -1443,7 +1443,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		for _, name := range p.menus {
 			_ = set.Remove(name)
 		}
-		if err := saveJSON(menuPath(root), set); err != nil {
+		if err := saveMenus(root, set); err != nil {
 			return err
 		}
 	}
@@ -1455,7 +1455,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		set.Vocabularies = slices.DeleteFunc(set.Vocabularies, func(v taxonomy.Vocabulary) bool {
 			return slices.Contains(p.vocab, v.Name)
 		})
-		if err := saveJSON(vocabPath(root), set); err != nil {
+		if err := saveVocabularies(root, set); err != nil {
 			return err
 		}
 	}

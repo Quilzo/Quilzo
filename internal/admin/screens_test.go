@@ -304,7 +304,7 @@ func fullyWired(t *testing.T) (*Server, string) {
 	locks := &collab.Locks{}
 	locks.Claim("index", "editor", "rewriting the intro", time.Now())
 	srv.Locks = func() (*collab.Locks, error) { return locks, nil }
-	srv.SaveLocks = func(*collab.Locks) error { return nil }
+	srv.ChangeLocks = func(func(*collab.Locks) error) error { return nil }
 
 	lib, err := medialib.Open(filepath.Join(t.TempDir(), "media"))
 	if err != nil {

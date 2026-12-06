@@ -88,6 +88,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
 	"github.com/quilzo/quilzo/internal/collab"
@@ -588,8 +589,12 @@ type Server struct {
 	// Locks are advisory claims on pages, so two people do not each spend an
 	// afternoon on the same one. They never prevent a write — compare-and-swap
 	// does that — and they expire on their own.
-	Locks     func() (*collab.Locks, error)
-	SaveLocks func(*collab.Locks) error
+	Locks func() (*collab.Locks, error)
+	// ChangeLocks makes a change to the claims as they are when it is made:
+	// a claim taken while another was released is kept, where saving the
+	// claims each had read lost one of them. A change returning
+	// atomicfile.ErrUnchanged writes nothing.
+	ChangeLocks func(change func(*collab.Locks) error) error
 
 	// Posture runs the continuous misconfiguration scan. Nil means the host did
 	// not wire it, and the dashboard says so rather than rendering an empty
@@ -3016,22 +3021,23 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	// claim is shown and left alone; taking it over is an act (`quilzo lock
 	// PAGE`), not a visit.
 	var heldBy *collab.Lock
-	if canEdit && s.Locks != nil && s.SaveLocks != nil {
-		if locks, err := s.Locks(); err == nil {
+	if canEdit && s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error {
+			heldBy = nil
 			now := time.Now()
 			l, held := locks.Holder(name, now)
 			switch {
 			case held && l.Holder != p.Name:
 				heldBy = &l
+				return atomicfile.ErrUnchanged
 			case held:
 				// Their own claim, renewed with the note they gave it.
 				locks.Claim(name, p.Name, l.Note, now)
-				_ = s.SaveLocks(locks)
 			default:
 				locks.Claim(name, p.Name, "", now)
-				_ = s.SaveLocks(locks)
 			}
-		}
+			return nil
+		})
 	}
 
 	// A page with a type gets an editor built from the declaration: the right
@@ -3940,11 +3946,8 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 
 	// The claim is released on save. Holding it after the work is done is how
 	// a lock outlives its purpose.
-	if s.Locks != nil && s.SaveLocks != nil {
-		if locks, err := s.Locks(); err == nil {
-			locks.Release(name, p.Name, time.Now())
-			_ = s.SaveLocks(locks)
-		}
+	if s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error { return released(locks.Release(name, p.Name, time.Now())) })
 	}
 	// Redirect after post so a refresh does not re-submit, and so the browser's
 	// back button behaves the way the person expects.

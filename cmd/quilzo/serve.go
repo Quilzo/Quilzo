@@ -483,7 +483,7 @@ func cmdServe(root string, args []string) error {
 	}
 	srv.Languages = &admin.Languages{
 		Load: func() (*i18n.Config, error) { return loadLocales(root) },
-		Save: func(c *i18n.Config) error { return saveJSON(localesPath(root), c) },
+		Save: func(c *i18n.Config) error { return saveLocales(root, c) },
 		Hashes: func() (map[string]string, error) {
 			ref := site.RefDraft
 			if s.GetRef(ref) == "" {
@@ -737,7 +737,7 @@ func cmdServe(root string, args []string) error {
 	if fs, ferr := openSubmissions(root); ferr == nil {
 		srv.Forms = &admin.Forms{
 			Load:  func() (*form.Set, error) { return loadForms(root) },
-			Save:  func(set *form.Set) error { return saveJSON(formsPath(root), set) },
+			Save:  func(set *form.Set) error { return saveForms(root, set) },
 			Store: fs,
 		}
 	}
@@ -759,16 +759,16 @@ func cmdServe(root string, args []string) error {
 	srv.Approvals = approvalsHooks(root, s)
 	srv.Listings = &admin.Listings{
 		Load: func() (*listing.Set, error) { return loadListings(root) },
-		Save: func(set *listing.Set) error { return saveJSON(listingPath(root), set) },
+		Save: func(set *listing.Set) error { return saveListings(root, set) },
 	}
 	srv.Structure = &admin.Structure{
 		Vocabularies: func() (*taxonomy.Set, error) { return loadVocabularies(root) },
 		SaveVocabularies: func(set *taxonomy.Set) error {
-			return saveJSON(vocabPath(root), set)
+			return saveVocabularies(root, set)
 		},
 		Menus: func() (*menu.Set, error) { return loadMenus(root) },
 		SaveMenus: func(set *menu.Set) error {
-			return saveJSON(menuPath(root), set)
+			return saveMenus(root, set)
 		},
 	}
 	// The design screen. The browser could apply a starter's content and not its
@@ -832,8 +832,8 @@ func cmdServe(root string, args []string) error {
 	// system did not need before and now holds about a person.
 	srv.Profile = &admin.Profile{
 		Load: func() (map[string]admin.PersonDetails, error) { return loadProfiles(root) },
-		Save: func(m map[string]admin.PersonDetails) error {
-			return saveJSON(profilesPath(root), m)
+		Change: func(name string, change func(*admin.PersonDetails)) error {
+			return changeDetails(root, name, change)
 		},
 	}
 	// The interface's own branding. Validated again here rather than trusted
@@ -1265,7 +1265,7 @@ func cmdServe(root string, args []string) error {
 	}
 
 	srv.Locks = func() (*collab.Locks, error) { return loadLocks(root) }
-	srv.SaveLocks = func(l *collab.Locks) error { return saveJSON(locksPath(root), l) }
+	srv.ChangeLocks = func(change func(*collab.Locks) error) error { return changeLocks(root, change) }
 
 	srv.Reload = func() (*auth.Policy, *auth.TokenStore, error) {
 		pol, err := loadPolicy(root)

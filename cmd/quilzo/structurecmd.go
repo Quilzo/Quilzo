@@ -25,20 +25,17 @@ func vocabPath(root string) string   { return filepath.Join(root, "vocabularies.
 func menuPath(root string) string    { return filepath.Join(root, "menus.json") }
 func listingPath(root string) string { return filepath.Join(root, "listings.json") }
 
+// The loaders hand out a value that saving writes back only over the file
+// it was read from (held.go).
 func loadListings(root string) (*listing.Set, error) {
-	s := &listing.Set{}
-	return s, loadJSON(listingPath(root), s)
+	return heldListings.load(listingPath(root))
 }
 
 func loadVocabularies(root string) (*taxonomy.Set, error) {
-	s := &taxonomy.Set{}
-	return s, loadJSON(vocabPath(root), s)
+	return heldVocab.load(vocabPath(root))
 }
 
-func loadMenus(root string) (*menu.Set, error) {
-	s := &menu.Set{}
-	return s, loadJSON(menuPath(root), s)
-}
+func loadMenus(root string) (*menu.Set, error) { return heldMenus.load(menuPath(root)) }
 
 // cmdTerms reads and checks the vocabularies.
 //
@@ -288,7 +285,7 @@ func menuItemSet(root string, args []string) error {
 	if verr := m.Validate(draft); verr != nil {
 		return verr
 	}
-	if werr := saveJSON(menuPath(root), set); werr != nil {
+	if werr := saveMenus(root, set); werr != nil {
 		return werr
 	}
 	record(root, caller.auditRecord("menu.save", name, audit.Success,
@@ -350,7 +347,7 @@ func menuItemRemove(root string, args []string) error {
 		return errNotFound{fmt.Errorf("no item %q in %s", id, name)}
 	}
 	m.Items = kept
-	if werr := saveJSON(menuPath(root), set); werr != nil {
+	if werr := saveMenus(root, set); werr != nil {
 		return werr
 	}
 	record(root, caller.auditRecord("menu.save", name, audit.Success,

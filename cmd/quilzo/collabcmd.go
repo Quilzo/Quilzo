@@ -35,6 +35,13 @@ func loadLocks(root string) (*collab.Locks, error) {
 	return l, loadJSON(locksPath(root), l)
 }
 
+// changeLocks makes a change to the claims as they are when it is made.
+// A claim is worked out again on what is there, so one taken while another
+// was released is kept, where saving the claims each had read lost one.
+func changeLocks(root string, change func(*collab.Locks) error) error {
+	return atomicfile.Update(locksPath(root), change)
+}
+
 // claimsByOthers are the live claims somebody other than who holds on any
 // of pages, for a writer to be told about. The browser's editor said "pat
 // opened this page for editing" and every other surface that writes a page
@@ -138,13 +145,15 @@ func lockClaim(root string, args []string) error {
 		return errMisused{err}
 	}
 
-	locks, err := loadLocks(root)
-	if err != nil {
-		return err
-	}
 	caller := resolveCaller(root, "")
-	mine, existing := locks.Claim(pos[0], caller.Name, *note, time.Now())
-	if err := saveJSON(locksPath(root), locks); err != nil {
+	var (
+		mine     collab.Lock
+		existing *collab.Lock
+	)
+	if err := changeLocks(root, func(locks *collab.Locks) error {
+		mine, existing = locks.Claim(pos[0], caller.Name, *note, time.Now())
+		return nil
+	}); err != nil {
 		return err
 	}
 
@@ -172,16 +181,18 @@ func lockRelease(root string, args []string) error {
 	if len(args) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo lock release <page>")}
 	}
-	locks, err := loadLocks(root)
-	if err != nil {
-		return err
-	}
 	caller := resolveCaller(root, "")
-	if !locks.Release(args[0], caller.Name, time.Now()) {
-		return fmt.Errorf("%s does not hold %s", caller.Name, args[0])
-	}
-	if err := saveJSON(locksPath(root), locks); err != nil {
+	freed := false
+	if err := changeLocks(root, func(locks *collab.Locks) error {
+		if freed = locks.Release(args[0], caller.Name, time.Now()); !freed {
+			return atomicfile.ErrUnchanged
+		}
+		return nil
+	}); err != nil {
 		return err
+	}
+	if !freed {
+		return fmt.Errorf("%s does not hold %s", caller.Name, args[0])
 	}
 	w.Human("released %s\n", args[0])
 	return nil

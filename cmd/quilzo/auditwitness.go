@@ -178,17 +178,15 @@ func auditWitnessAdd(root string, args []string) error {
 	if err != nil {
 		return errMisused{err}
 	}
-	f := &witnessesFile{}
-	if err := loadJSON(witnessesPath(root), f); err != nil {
-		return err
-	}
-	for _, x := range f.Witnesses {
-		if x.Name == name {
-			return fmt.Errorf("a witness named %s is already asked; remove it first", name)
+	if err := atomicfile.Update(witnessesPath(root), func(f *witnessesFile) error {
+		for _, x := range f.Witnesses {
+			if x.Name == name {
+				return fmt.Errorf("a witness named %s is already asked; remove it first", name)
+			}
 		}
-	}
-	f.Witnesses = append(f.Witnesses, logWitness{Name: name, URL: u.String(), VKeys: keys, Reach: reach})
-	if err := saveJSON(witnessesPath(root), f); err != nil {
+		f.Witnesses = append(f.Witnesses, logWitness{Name: name, URL: u.String(), VKeys: keys, Reach: reach})
+		return nil
+	}); err != nil {
 		return err
 	}
 	caller := resolveCaller(root, "")
@@ -211,21 +209,19 @@ func auditWitnessRemove(root string, args []string) error {
 	if len(args) != 1 {
 		return errMisused{errors.New("usage: quilzo auditlog witness remove NAME")}
 	}
-	f := &witnessesFile{}
-	if err := loadJSON(witnessesPath(root), f); err != nil {
-		return err
-	}
-	kept := f.Witnesses[:0]
-	for _, x := range f.Witnesses {
-		if x.Name != args[0] {
-			kept = append(kept, x)
+	if err := atomicfile.Update(witnessesPath(root), func(f *witnessesFile) error {
+		kept := f.Witnesses[:0]
+		for _, x := range f.Witnesses {
+			if x.Name != args[0] {
+				kept = append(kept, x)
+			}
 		}
-	}
-	if len(kept) == len(f.Witnesses) {
-		return fmt.Errorf("no witness named %s is asked", args[0])
-	}
-	f.Witnesses = kept
-	if err := saveJSON(witnessesPath(root), f); err != nil {
+		if len(kept) == len(f.Witnesses) {
+			return fmt.Errorf("no witness named %s is asked", args[0])
+		}
+		f.Witnesses = kept
+		return nil
+	}); err != nil {
 		return err
 	}
 	caller := resolveCaller(root, "")
@@ -332,6 +328,30 @@ func auditWitnessRun(root string) error {
 	return nil
 }
 
+// keepWitnessed writes what each of held now holds into the list as it is,
+// for each still asked at the same address, and never back below a size
+// already kept.
+func keepWitnessed(root string, held []logWitness) error {
+	if len(held) == 0 {
+		return nil
+	}
+	return atomicfile.Update(witnessesPath(root), func(f *witnessesFile) error {
+		changed := false
+		for i := range f.Witnesses {
+			y := &f.Witnesses[i]
+			for _, x := range held {
+				if x.Name == y.Name && x.URL == y.URL && x.Size >= y.Size {
+					y.Size, y.At, changed = x.Size, x.At, true
+				}
+			}
+		}
+		if !changed {
+			return atomicfile.ErrUnchanged
+		}
+		return nil
+	})
+}
+
 // witnessRound offers the head of events, signed now, to every witness f
 // names; keeps the size each cosigned, and the head with its cosignatures
 // when any did; and records the round as by's, who asked for it.
@@ -360,6 +380,7 @@ func witnessRound(root string, f *witnessesFile, events []audit.Event, by *Calle
 
 	var lines []string
 	var outcomes []witnessOutcome
+	var held []logWitness
 	for i := range f.Witnesses {
 		x := &f.Witnesses[i]
 		sigs, err := askWitness(ctx, x, events, head.Size, note)
@@ -371,12 +392,16 @@ func witnessRound(root string, f *witnessesFile, events []audit.Event, by *Calle
 				lines = append(lines, s.Line())
 			}
 			x.Size, x.At = int64(head.Size), time.Now().UTC().Format(time.RFC3339)
+			held = append(held, *x)
 		}
 		outcomes = append(outcomes, o)
 	}
 	// What the witnesses now hold is kept whatever else fails, so the next
-	// round sends the size they have.
-	if err := saveJSON(witnessesPath(root), f); err != nil {
+	// round sends the size they have. Into the list as it is by now: the
+	// round is out for as long as the witnesses take, and writing back the
+	// list it began with lost a witness added or removed meanwhile, and put
+	// a size back below one a round that finished first had kept.
+	if err := keepWitnessed(root, held); err != nil {
 		return sh, outcomes, err
 	}
 	var cosigned, refused []string

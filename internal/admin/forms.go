@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/sheet"
@@ -283,7 +285,10 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		s.formRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Forms.Save(set); err != nil {
+	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.formRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -308,7 +313,10 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Closed = !f.Closed
-	if err := s.Forms.Save(set); err != nil {
+	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.formRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
