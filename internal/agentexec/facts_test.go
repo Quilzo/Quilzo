@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/memory"
 )
 
@@ -18,7 +19,7 @@ import (
 func TestARunReplacesAFactByItsKey(t *testing.T) {
 	store := &memory.Store{Dir: t.TempDir()}
 	mem := Memory{About: "dana",
-		Remember: func(kind, text string, held bool, sources, tier, key string) (memory.Entry, error) {
+		Remember: func(kind, text string, held bool, sources, tier, key string, _ dataclass.Class) (memory.Entry, error) {
 			return store.Remember(memory.Entry{Agent: "helper", About: "dana", Kind: kind, Text: text, Run: "r1", By: "dana",
 				Held: held, Sources: sources, Tier: tier, Key: key}, memory.MaxRetain, time.Now())
 		},

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/memory"
 )
 
@@ -19,12 +20,17 @@ import (
 type Memory struct {
 	// Remember keeps an entry; the host knows whose run this is. tier is
 	// how far it can be trusted (memory.TierPerson and the others); key,
-	// for a fact, names what it is about, so a newer one replaces it.
-	Remember func(kind, text string, held bool, sources, tier, key string) (memory.Entry, error)
+	// for a fact, names what it is about, so a newer one replaces it; class
+	// is the highest class of data the run has read (internal/dataclass).
+	Remember func(kind, text string, held bool, sources, tier, key string, class dataclass.Class) (memory.Entry, error)
 	// Recall is what the run's person's memory holds for a query.
 	Recall func(query string, kinds map[string]bool) ([]memory.Entry, error)
 	// About names the person, for what the run now holds in private.
 	About string
+	// Accepts is the highest class of data a model the run may use
+	// accepts: what was learnt above it is not recalled, since it could be
+	// sent to none of them. Nil is internal, the least any model is sent.
+	Accepts func() dataclass.Class
 }
 
 // MaxRecalled is how much one recall returns.
@@ -53,8 +59,20 @@ func WithMemory(m Memory, s *agent.Session,
 			if err != nil {
 				return "", err
 			}
+			// What was learnt from data no model this run may use accepts
+			// stays where it is; what is recalled labels the run.
+			found, withheld, top := m.Recallable(found)
 			if len(found) == 0 {
+				if withheld > 0 {
+					return fmt.Sprintf("nothing is remembered that a model this run may use may be sent: %d "+
+						"matching were learnt from data above %s", withheld, top), nil
+				}
 				return "nothing is remembered that matches", nil
+			}
+			for _, e := range found {
+				if e.Class != "" {
+					s.ReadClass(e.Class, "what "+s.Manifest().Name+" remembers")
+				}
 			}
 			// What an agent remembers about somebody is theirs: the run now
 			// holds it, and the exfiltration breaker knows. Which memory it
@@ -73,7 +91,12 @@ func WithMemory(m Memory, s *agent.Session,
 					s.ReadMemory(e.ID)
 				}
 			}
-			return Recalled(found, m.About), nil
+			out := Recalled(found, m.About)
+			if withheld > 0 {
+				out += fmt.Sprintf("(%d more matching were learnt from data above %s, which no model this run "+
+					"may use accepts, and are not recalled)\n", withheld, top)
+			}
+			return out, nil
 		}
 		kind, _ := a.Input["kind"].(string)
 		if kind == "" {
@@ -89,7 +112,7 @@ func WithMemory(m Memory, s *agent.Session,
 		if held {
 			sources = agent.Provenance(s.Sources(), s.Omitted())
 		}
-		e, err := m.Remember(kind, text, held, sources, tierOf(s), key)
+		e, err := m.Remember(kind, text, held, sources, tierOf(s), key, s.Class())
 		if err != nil {
 			return "", err
 		}
@@ -103,6 +126,33 @@ func WithMemory(m Memory, s *agent.Session,
 		}
 		return "remembered as " + e.ID, nil
 	}
+}
+
+// Recallable is what of found a model the run may use may be sent: the
+// entries learnt from data above what Accepts says are left out, and
+// counted, with that class.
+func (m Memory) Recallable(found []memory.Entry) (kept []memory.Entry, withheld int, top dataclass.Class) {
+	top = dataclass.Default
+	if m.Accepts != nil {
+		top = m.Accepts()
+	}
+	for _, e := range found {
+		if e.Class.Above(top) {
+			withheld++
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept, withheld, top
+}
+
+// ClassOf is the highest class of data the entries were learnt from.
+func ClassOf(found []memory.Entry) dataclass.Class {
+	var c dataclass.Class
+	for _, e := range found {
+		c = dataclass.Max(c, e.Class)
+	}
+	return c
 }
 
 // ownWords reports whether a recalled entry is the words of who, the

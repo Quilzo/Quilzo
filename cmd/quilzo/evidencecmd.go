@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
@@ -35,8 +36,8 @@ import (
 func init() {
 	ops := func(srv *mcp.Server, root string, caller *Caller) { registerEvidenceOps(srv, root, caller) }
 	const heading = "evidence in (files sealed by their hash, read as hostile, graded by how they came, checked after they have gone)"
-	why := "the register holds restricted records, and which of them a run may read or write is decided by the data " +
-		"classes its model route accepts, which are not yet declared; an outside agent works under its person's own grant"
+	why := "evidence is brought in by a person or a source's run, sealed by its hash, and a run that brought its own " +
+		"would grade what it then checks; a run reads what was sealed under the class of data its model accepts"
 	registerCLI(cliModule{
 		module:  "evidence",
 		command: "ingest",
@@ -52,6 +53,10 @@ func init() {
 		absent:     []string{"ingest", "ocsf", "/nonexistent/findings.json", "--preview"},
 		ops:        ops,
 		notForRuns: why,
+		// What a file yielded is facts about members, and its checks name
+		// them.
+		runReads: map[string]dataclass.Class{"evidence_files": dataclass.Restricted,
+			"evidence_verify": dataclass.Restricted},
 	})
 	registerCLI(cliModule{
 		module:  "evidence",

@@ -159,6 +159,25 @@ var rules = []Rule{
 		},
 	},
 	{
+		ID:       "model.classified-data-leaves",
+		Title:    "A model provider outside the organisation is sent the register's confidential or restricted records",
+		Severity: Medium,
+		Controls: []string{"AC-4", "SA-9"},
+		Why: "Its route accepts data above internal, so an agent's run that read the security " +
+			"register's confidential or restricted records (vendor reports, incidents, risks, " +
+			"board decisions) may send them to it. That is right only for a provider under an " +
+			"agreement that covers that data.",
+		Check: func(s State) []Finding {
+			var out []Finding
+			for _, r := range s.AI.ClassedRoutes {
+				out = append(out, Finding{Resource: "/models",
+					Detail: r + " may be sent what the register holds above internal",
+					Fix:    "keep the agreement on record, or add the route again without --accepts so it is sent internal data only"})
+			}
+			return out
+		},
+	},
+	{
 		ID:       "ai.shadow-use",
 		Title:    "An agent's program uses an AI service directly, not through Quilzo",
 		Severity: Medium,

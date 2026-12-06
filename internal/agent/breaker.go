@@ -6,6 +6,8 @@ package agent
 import (
 	"fmt"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // The exfiltration breaker.
@@ -79,9 +81,11 @@ func (s *Session) RecallPrivate(private []string) {
 func (s *Session) Inherit(parent *Session) {
 	parent.mu.Lock()
 	tainted, private, sources := parent.tainted, append([]string(nil), parent.private...), parent.sourcesLocked()
+	class := parent.class
 	parent.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.class = dataclass.Max(s.class, class)
 	if tainted {
 		s.tainted = true
 		for _, src := range sources {

@@ -8,8 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/logd"
-	"github.com/quilzo/quilzo/internal/oscal"
 	"io/fs"
 	"net"
 	"net/url"
@@ -26,11 +24,14 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auditstream"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evals"
 	"github.com/quilzo/quilzo/internal/frameworks"
+	"github.com/quilzo/quilzo/internal/logd"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/oauthas"
 	"github.com/quilzo/quilzo/internal/odp"
+	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -967,8 +968,15 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 	facts.ModelHost, facts.ModelLocal = modelHostOf(root)
 	if _, cfg, err := modelGateway(root); err == nil && cfg != nil {
 		for _, r := range cfg.Routes {
-			if u, err := url.Parse(r.URL); err == nil && r.Personal && !hostIsLocal(u.Hostname()) {
+			u, err := url.Parse(r.URL)
+			if err != nil || hostIsLocal(u.Hostname()) {
+				continue
+			}
+			if r.Personal {
 				facts.PersonalRoutes = append(facts.PersonalRoutes, r.Name)
+			}
+			if r.AcceptsClass().Above(dataclass.Internal) {
+				facts.ClassedRoutes = append(facts.ClassedRoutes, r.Name+" ("+string(r.AcceptsClass())+")")
 			}
 		}
 	}

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // Runs that outlive the process, and stop for a person.
@@ -208,6 +210,7 @@ func (s *Session) carry(prior Trace) {
 	if prior.Tainted {
 		s.tainted = true
 	}
+	s.class = dataclass.Max(s.class, prior.Class)
 }
 
 // Recall restores the sources an earlier stretch of the same run read, so
@@ -360,7 +363,7 @@ func (t Trace) Upto(n int) (Trace, error) {
 	}
 	// Tainted stays as it was: which step first read content is not
 	// recorded, and guessing clean would be guessing in the wrong direction.
-	out := Trace{Agent: t.Agent, Goal: t.Goal, Tainted: t.Tainted,
+	out := Trace{Agent: t.Agent, Goal: t.Goal, Tainted: t.Tainted, Class: t.Class,
 		Steps: append([]Step(nil), t.Steps[:n]...)}
 	for _, st := range out.Steps {
 		if st.Finished() {
@@ -376,7 +379,7 @@ func (r Runner) checkpoint(t Trace, s *Session) {
 	if r.Checkpoint == nil {
 		return
 	}
-	t.Tainted = s.Tainted()
+	t.Tainted, t.Class = s.Tainted(), s.Class()
 	t.Spent = spendOf(s)
 	r.Checkpoint(t)
 }

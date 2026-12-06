@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // The value types a record's fields are made of.
@@ -184,26 +186,18 @@ func (g Grade) Rank() int {
 }
 
 // Class is how far a record may travel: which people may read it and which
-// model routes it may be sent to. Each kind declares one.
-type Class string
+// model routes it may be sent to (internal/dataclass, where the classes are
+// defined once, for the register and the gateway alike). Each kind declares
+// one.
+type Class = dataclass.Class
 
+// The classes, as the kinds name them.
 const (
-	// ClassPublic is what the organisation has published.
-	ClassPublic Class = "public"
-	// ClassInternal is the working record: controls, tests, metrics.
-	ClassInternal Class = "internal"
-	// ClassConfidential is held under an agreement: vendor reports and what
-	// is shared under a non-disclosure agreement.
-	ClassConfidential Class = "confidential"
-	// ClassRestricted is board, incident and vulnerability material, and
-	// anything about a person.
-	ClassRestricted Class = "restricted"
+	ClassPublic       = dataclass.Public
+	ClassInternal     = dataclass.Internal
+	ClassConfidential = dataclass.Confidential
+	ClassRestricted   = dataclass.Restricted
 )
-
-// Values lists the classes, least restricted first.
-func (Class) Values() []string {
-	return []string{string(ClassPublic), string(ClassInternal), string(ClassConfidential), string(ClassRestricted)}
-}
 
 // Approval is a person's decision, held inside the record it decides. It is
 // not a kind of its own: an approval filed apart from what it approves can be

@@ -19,6 +19,7 @@
 <table>
   <thead><tr><th scope="col">Route</th><th scope="col">Model</th><th scope="col">Key</th>
     <th scope="col">Personal data</th>
+    <th scope="col">Data up to</th>
     <th scope="col">A million tokens</th>
     <th scope="col">State</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
   <tbody>
@@ -29,6 +30,7 @@
     <td><code>{{$h.Route.Model}}</code>{{if $h.Route.Draws}} <span class="tag">draws pictures</span>{{end}}{{if $h.Route.Embeds}} <span class="tag">makes embeddings</span>{{end}}{{if $h.Route.Transcribes}} <span class="tag">transcribes</span>{{end}}{{if $h.Route.Speaks}} <span class="tag">speaks</span>{{end}}{{with $h.Route.Params.String}}<div class="hint">{{.}}</div>{{end}}</td>
     <td data-label="Key">{{with index $.Signs $h.Route.Name}}<span class="hint">signs in as</span> {{.}}{{else}}{{if $h.Route.KeySecret}}sealed as <code>{{$h.Route.KeySecret}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not kept</span>{{end}}{{else if $h.Route.KeyEnv}}<code>${{$h.Route.KeyEnv}}</code>{{if not $h.KeySet}} <span class="tag tag-bad">not set</span>{{end}}{{else}}<span class="hint">none — this network only</span>{{end}}{{end}}</td>
     <td>{{if $h.Route.Personal}}<span class="tag tag-warn">sent</span>{{else}}<span class="tag tag-ok">masked</span>{{end}}</td>
+    <td data-label="Data up to">{{$c := $h.Route.AcceptsClass}}{{if eq (print $c) "internal"}}<span class="tag tag-ok">internal</span>{{else}}<span class="tag tag-warn">{{$c}}</span>{{end}}</td>
     <td>{{if or $h.Route.PriceIn $h.Route.PriceOut}}{{or $h.Route.PriceIn "0"}} in, {{or $h.Route.PriceOut "0"}} out{{with $.Cfg}} {{.Currency}}{{end}}{{else}}<span class="hint">free</span>{{end}}</td>
     <td>{{if $h.Resting}}<span class="tag tag-warn">resting</span>{{else}}<span class="tag tag-ok">ready</span>{{end}}</td>
     <td><div class="btn-group">
@@ -135,6 +137,13 @@
     <input id="rppic" name="price_picture" inputmode="decimal" pattern="[0-9]{1,10}(\.[0-9]{1,6})?" placeholder="0.04"></div>
   <div class="field"><label><input type="checkbox" name="personal" value="yes" aria-describedby="rpersonal-help"> It may receive personal data</label>
     <p id="rpersonal-help" class="help">Only for a model on this machine or network, or a provider with an agreement to process personal data for you. Otherwise email addresses, telephone numbers and bank accounts are replaced before a prompt leaves and put back in the answer. Card numbers and keys are replaced for every route.</p></div>
+  <div class="field"><label for="raccepts">The most it may be sent</label>
+    <select id="raccepts" name="accepts" aria-describedby="raccepts-help">
+      <option value="">Internal: the working record</option>
+      <option value="confidential">Confidential: also what is held under an agreement</option>
+      <option value="restricted">Restricted: also incidents, risks, board decisions and anything about a person</option>
+    </select>
+    <p id="raccepts-help" class="help">An agent's run that read the security register's confidential or restricted records sends every later call only to a route that accepts them. Choose more than internal only for a model on this machine or network, or a provider with an agreement covering that data.</p></div>
   <details class="astable"><summary>What this model is sent<span class="chev">{{icon "expand_more"}}</span></summary>
   <p class="help" id="rparams-help">Current frontier models refuse fields older ones took, so nothing beyond the conversation is sent unless set here.</p>
   <div class="field"><label for="rmaxfield">Output-limit field</label>

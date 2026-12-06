@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -53,7 +54,10 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		if err != nil {
 			return "", err
 		}
-		resp := srv.Handle(mcp.Request{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
+		// Under the run's context, so what an operation asks a model carries
+		// the class of what the run has read (internal/dataclass), and stops
+		// when the run does.
+		resp := srv.HandleContext(ctx, mcp.Request{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 		if resp.Error != nil {
 			err := errors.New(resp.Error.Message)
 			if data, ok := resp.Error.Data.(map[string]any); ok && data["in_doubt"] == true {
@@ -77,6 +81,24 @@ func platformCall(root string, s *store.Store, caller *Caller, sess *agent.Sessi
 		}
 		return r.Content[0].Text, nil
 	}
+}
+
+// readClass labels the run the caller acts in, when it acts in one, with
+// the class of data it is about to be answered, what naming it, and
+// refuses the read when no model the run may use accepts that class: read,
+// it could be sent to none of them. For a read whose class is its
+// record's (register_show), said by the read once it knows the record; a
+// read whose class is known beforehand says it in its module
+// (cliModule.runReads).
+func (c *Caller) readClass(root string, cl dataclass.Class, what string) error {
+	if c == nil || c.run == nil || !cl.Valid() {
+		return nil
+	}
+	if top := runAccepts(root); cl.Above(top) {
+		return &mcp.Refusal{Reason: dataclass.Beyond(what, cl, top).Error()}
+	}
+	c.run.ReadClass(cl, what)
+	return nil
 }
 
 // writesFor is who a change this caller makes in the draft is recorded

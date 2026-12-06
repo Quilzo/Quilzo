@@ -84,6 +84,7 @@
   <div{{if .Row.Failed}} class="critical"{{end}}><dt>Failed</dt><dd>{{.Row.Failed}}</dd><dd class="wf-note">allowed, and did not work</dd></div>
   {{if .Row.InDoubt}}<div class="serious"><dt>In doubt</dt><dd>{{.Row.InDoubt}}</dd><dd class="wf-note">no answer came back; may have been done</dd></div>{{end}}
   <div><dt>Took</dt><dd>{{.Row.Took}}</dd>{{if .Metered}}<dd class="wf-note">{{.Tokens}} tokens</dd>{{end}}</div>
+  {{with .R.Trace.Class}}<div><dt>Data it read</dt><dd>{{.}}</dd><dd class="wf-note">its model calls went only to models accepting it</dd></div>{{end}}
 </dl>
 
 {{if .R.Trace.Tainted}}<div class="notice warn" role="note"><p><strong>It read stored content</strong>, so

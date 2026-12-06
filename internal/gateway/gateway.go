@@ -50,6 +50,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
@@ -75,6 +76,14 @@ type Route struct {
 	// with placeholders before a prompt leaves, and put back in the answer.
 	// Card numbers and credentials are replaced for every route.
 	Personal bool `json:"personal,omitempty"`
+	// Accepts is the highest class of data this route may be sent
+	// (internal/dataclass): internal, which a route declaring nothing
+	// accepts, confidential or restricted. A call carries the class of
+	// what it holds when an agent's run that read the security register's
+	// records makes it (dataclass.WithFloor), and goes to no route that
+	// does not accept that. Personal data is masked by Personal, whatever
+	// the class.
+	Accepts dataclass.Class `json:"accepts,omitempty"`
 	// Params are what this route's model is sent beside the conversation.
 	Params RouteParams `json:"params,omitempty"`
 	// Provider names a provider's profile (internal/provider): the route
@@ -425,6 +434,10 @@ func (c Config) validate(isCurrency func(string) bool) error {
 		in, out, err := r.prices()
 		if err != nil {
 			return err
+		}
+		if r.Accepts != "" && (!r.Accepts.Valid() || r.Accepts == dataclass.Public) {
+			return fmt.Errorf("route %s accepts %q; a route accepts internal data (the default), confidential "+
+				"or restricted, since every route is sent the working record", r.Name, string(r.Accepts))
 		}
 		if r.Params.AskBase64 && !r.Draws {
 			return fmt.Errorf("route %s asks for a picture's bytes and does not draw", r.Name)
@@ -879,6 +892,10 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -971,6 +988,10 @@ func (g *Gateway) Paint(ctx context.Context, consumers []string, prompt, size st
 		if !r.Draws {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -1040,6 +1061,40 @@ func (g *Gateway) Draws() bool {
 		}
 	}
 	return false
+}
+
+// AcceptsClass is the highest class of data the route may be sent: what it
+// declares, or internal.
+func (r Route) AcceptsClass() dataclass.Class {
+	if r.Accepts == "" {
+		return dataclass.Default
+	}
+	return r.Accepts
+}
+
+// Accepts is the highest class of data a call through For may be sent: the
+// most any route that answers conversations accepts, since a call carrying
+// a class goes to the first route that accepts it.
+func (g *Gateway) Accepts() dataclass.Class {
+	top := dataclass.Default
+	for _, r := range g.cfg.Routes {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+			continue
+		}
+		top = dataclass.Max(top, r.AcceptsClass())
+	}
+	return top
+}
+
+// refusesClass is why a route may not be sent what a call made under ctx
+// carries (dataclass.Floor), or "" when it may.
+func refusesClass(ctx context.Context, r Route) string {
+	floor := dataclass.Floor(ctx)
+	if dataclass.Accepts(r.Accepts, floor) {
+		return ""
+	}
+	return fmt.Sprintf("accepts data up to %s, and this call carries %s data, which goes only to a route "+
+		"declared to accept it (--accepts %s)", r.AcceptsClass(), floor, floor)
 }
 
 // routesFor are the routes a call may try: all of them in order, or the

@@ -177,8 +177,10 @@
 // administrator; an erasure asks for approve on the Erasure kind. On the
 // agent interface the register is read by a person's own client under
 // their grant, and by an app connected through OAuth only once the
-// mcp.register_for_apps setting is switched on, because which restricted
-// records a model route may be sent is not yet declared.
+// mcp.register_for_apps setting is switched on, because an app's model is
+// its vendor's, which no route declares anything for. An agent's own run
+// reads a kind only where a model route it may use accepts the kind's
+// class (internal/dataclass), and is labelled with it.
 //
 // # Reading any kind
 //

@@ -5,9 +5,11 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 )
 
@@ -18,7 +20,10 @@ import (
 type Guarded struct {
 	Model assist.Model
 	// Personal says it may receive personal data.
-	Personal   bool
+	Personal bool
+	// Accepts is the highest class of data it may be sent, as a route's
+	// (Route.Accepts): empty is internal.
+	Accepts    dataclass.Class
 	OwnDomains []string
 	OnMasked   func(counts map[string]int)
 }
@@ -31,6 +36,11 @@ func (g Guarded) Complete(ctx context.Context, system, user string) (string, err
 }
 
 func (g Guarded) CompleteMetered(ctx context.Context, system, user string) (string, assist.Usage, error) {
+	if floor := dataclass.Floor(ctx); !dataclass.Accepts(g.Accepts, floor) {
+		return "", assist.Usage{}, fmt.Errorf("%w: the configured model accepts data up to %s, and this call "+
+			"carries %s data, which goes only to a gateway route declared to accept it (quilzo gateway route add "+
+			"NAME ... --accepts %s)", ErrNoRoute, Route{Accepts: g.Accepts}.AcceptsClass(), floor, floor)
+	}
 	mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 	sys, usr, hidden := visible(system, user)
 	sys, usr = mask.Mask(sys, g.Personal), mask.Mask(usr, g.Personal)

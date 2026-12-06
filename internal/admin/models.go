@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/provider"
 )
@@ -315,6 +316,7 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 				PriceIn:      strings.TrimSpace(r.FormValue("price_in")),
 				PriceOut:     strings.TrimSpace(r.FormValue("price_out")),
 				Personal:     r.FormValue("personal") == "yes",
+				Accepts:      dataclass.Class(strings.TrimSpace(r.FormValue("accepts"))),
 				Params:       params,
 				Draws:        r.FormValue("draws") == "yes",
 				Embeds:       r.FormValue("embeds") == "yes",

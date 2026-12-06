@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/proof"
 	"github.com/quilzo/quilzo/internal/upkeep"
@@ -35,13 +36,14 @@ func runMemory(root string, m agent.Manifest, caller *Caller, runID string) agen
 	store := memoryStore(root)
 	who := caller.Name
 	return agentexec.Memory{About: who,
-		Remember: func(kind, text string, held bool, sources, tier, key string) (memory.Entry, error) {
+		Remember: func(kind, text string, held bool, sources, tier, key string, class dataclass.Class) (memory.Entry, error) {
 			about := who
 			if kind == memory.Procedural {
 				about = ""
 			}
 			e, err := store.Remember(memory.Entry{Agent: m.Name, About: about, Kind: kind, Text: text,
-				Run: runID, By: who, Held: held, Sources: sources, Tier: tier, Key: key}, time.Duration(m.Memory.Retain), time.Now())
+				Run: runID, By: who, Held: held, Sources: sources, Tier: tier, Key: key, Class: class},
+				time.Duration(m.Memory.Retain), time.Now())
 			if err == nil {
 				record(root, actorRecord(caller, "memory.remembered", audit.Success, m, programOrModel(m),
 					map[string]string{"agent": m.Name, "run": runID, "memory": e.ID, "kind": kind,
@@ -51,7 +53,8 @@ func runMemory(root string, m agent.Manifest, caller *Caller, runID string) agen
 		},
 		Recall: func(query string, kinds map[string]bool) ([]memory.Entry, error) {
 			return store.Recall(m.Name, who, query, kinds, agentexec.MaxRecalled, time.Now())
-		}}
+		},
+		Accepts: func() dataclass.Class { return runAccepts(root) }}
 }
 
 // programOrModel names what decided, for a memory record: the run's own
@@ -144,6 +147,10 @@ func cmdMemory(root string, args []string) error {
 			}
 			if e.Key != "" {
 				state += " " + e.Key
+			}
+			if e.Class != "" {
+				// Recalled only where a model accepts it (internal/dataclass).
+				tier += ", learnt from " + string(e.Class) + " data"
 			}
 			if !e.Current(time.Now()) {
 				state += dim + " replaced " + e.ValidUntil.Format("2 Jan 2006") + reset

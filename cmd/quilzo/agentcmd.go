@@ -27,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/browser"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/otlp"
@@ -748,6 +749,10 @@ func agentCheckRun(root string, args []string) error {
 		if p := agent.Provenance(rc.Sources, rc.Omitted); p != "" {
 			fmt.Printf("  %sit read: %s%s\n", dim, p, reset)
 		}
+	}
+	if rc.Class != "" {
+		fmt.Printf("  %sread %s data, so each model call after that went only to a model accepting it%s\n",
+			dim, rc.Class, reset)
 	}
 	fmt.Printf("  %srecorded as agent.run %s%s\n", dim, rc.Fingerprint()[:12], reset)
 	if id != "" {
@@ -1608,7 +1613,8 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// menus, newsletters, chatbots, research and the site crew, through the
 	// same agent interface an outside agent calls, as the run's caller, and
 	// what it writes in the draft is written for whoever started the run.
-	runner.Perform = agentexec.WithPlatform(agentexec.Platform{Call: platformCall(root, s, caller, sess, from.startedBy(caller))}, sess, runner.Perform)
+	runner.Perform = agentexec.WithPlatform(agentexec.Platform{Call: platformCall(root, s, caller, sess, from.startedBy(caller)),
+		Class: runReadClass, Accepts: func() dataclass.Class { return runAccepts(root) }}, sess, runner.Perform)
 
 	// A run here can be held for a person and continued: every run made
 	// through this function is kept, which is what makes that possible.

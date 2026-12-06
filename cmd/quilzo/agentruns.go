@@ -1169,6 +1169,10 @@ func printAgentRun(r agent.Record) {
 		fmt.Printf("  %sspent %d tokens and %s over %d steps%s\n", dim, sp.Tokens,
 			formatCost(sp.Cost, ""), len(r.Trace.Steps), reset)
 	}
+	if c := r.Trace.Class; c != "" {
+		fmt.Printf("  %sread %s data, so each model call after that went only to a model accepting it%s\n",
+			dim, c, reset)
+	}
 	// What a model or a program concluded. The run that finished once a
 	// person had answered it printed its steps, the last "finished done
 	// done", and not the words that step carried.
