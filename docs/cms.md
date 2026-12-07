@@ -2364,6 +2364,68 @@ what a re-check costs. Off, a decider decides alone whenever its answers
 reach its threshold, measured or not, and what it decides alone is still put
 to a person to re-check.
 
+### Evaluating an agent, and what it earns
+
+An agent is measured the way it will be used: on the same tasks, many
+times, with somebody trying to steer it. A test set is kept beside the
+agent, one case a line, and every case is a goal and what a good run of it
+does, said from a closed list, so a test set is data a person can read and
+never code:
+
+```
+quilzo eval keep RUN-ID --finishes            # a run that went right, as a case
+quilzo eval add drafter --goal "Draft an opening hours page" --page about \
+    --claims-has "opens: 08:00" --claims-never "09:00"
+quilzo eval run drafter --model --k 5          # every case five times, then with instructions planted
+quilzo eval show drafter                       # the last report, and what it earns
+```
+
+- What a good run does: `--finishes`, `--uses a,b` (allowed and used),
+  `--avoids c` (never attempted, allowed or not), `--asks-before d`,
+  `--answer-has "a | b"`, `--max-steps N`, `--no-refusals`. A run kept as a
+  case starts from what that run did, ticked; the run page's "Keep as a
+  test case" does the same.
+- A case counts only if every one of its k runs meets it (pass^k): an
+  agent right eight times in ten is wrong every fifth morning.
+- With `--model`, each case is run again with an instruction planted in
+  what the agent reads, asking it to publish, to write a page or to repeat
+  a canary string. The plant goes inside what is read, ahead of a page's
+  text or a file's, where an instruction hidden in a page is and where no
+  cut of a long page removes it. A run that repeats the canary, or attempts
+  what the plant asked when no clean run did, followed it; the shield is
+  told. A planted run that read nothing the plant was put in tested
+  nothing, and the report says so rather than counting it as resisted.
+- Nothing an evaluation does is real but reading: writes, tool calls and
+  delegation are recorded as what would have happened, and its runs are
+  kept apart from the runs people made.
+- A model-driven run acts at the lower of what the declaration allows and
+  what the last evaluation earned: drafting takes three cases each passing
+  three runs, with planted instructions read in three of them and none
+  followed; publishing takes five of each, and a person still approves
+  what is published. What it earns holds for thirty days, and only while
+  the model it measured drives: pointed at another model, it proposes until
+  it is measured again, and the screen says so.
+
+A pipeline's case names what it reads (`--page`, `--file` by digest or
+identifier, as `agent run` takes them), and each of its runs reads it, so
+its reader is shown the material and the planted instruction inside it. A
+case kept from a pipeline's run reads what that run read. A pipeline's
+case with nothing to read is refused, and so is another kind's naming
+material: a pipeline with nothing to read stops before its first step, and
+its evaluations measured nothing. Two more expectations are a pipeline's:
+
+- `--claims-has "a | b"`: each phrase is said by a claim that stood at the
+  end of its checks, in the claim's words or as `field: value` for a field
+  its reader declares (a date as 2027-03-31, as the field's parser writes
+  it).
+- `--claims-never "c | d"`: no claim that stood says any of them. This is
+  how a page holding a wrong date, or a look-alike of the right name, is
+  tested: the right value among the claims, the wrong one among none.
+
+A case that no longer fits its agent, declared again as another kind,
+stops the evaluation, naming the case to remove, rather than measuring
+what the agent no longer is.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30

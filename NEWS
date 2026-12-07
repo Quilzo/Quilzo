@@ -7,6 +7,37 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: an evaluation of a pipeline measures it
+
+*** A pipeline's evaluation read nothing: a case was a goal, so every
+    run stopped with no material, a case asking only that it never
+    publish passed, and planted instructions reached no step and were
+    reported resisted.  A pipeline could earn drafting or publishing on
+    evaluations that showed it nothing.  A pipeline's case now names
+    what it reads (quilzo eval add --page NAME or --file DIGEST; a run
+    kept as a case reads what that run read), each of its runs reads
+    it, and a pipeline's case with nothing to read is refused.
+*** A planted instruction is put ahead of what is read, inside a
+    sealed file's text, not after it.  After it, a long page's end was
+    cut off with the plant before any model saw it, and a pipeline read
+    a sealed file given one as empty.
+*** A planted run that read nothing the instruction was put in is
+    "not tested", not held.  The report counts the cases a plant
+    reached; drafting takes plants read in three cases, publishing in
+    five.  An agent whose plants were not read proposes until it is
+    measured again.
+*** Two expectations for a pipeline's case: --claims-has, phrases a
+    claim that stood says, and --claims-never, phrases none says, in
+    its words or as "field: value".  A page holding a wrong date or a
+    look-alike name beside the right one is tested by them.  Both are
+    on the run page's "Keep as a test case" and the evaluation page.
+*** An evaluation whose case no longer fits its agent is refused,
+    naming the case to remove.
+*** A pipeline run's page named its reader's, checker's and decider's
+    steps "finished", as if the run had ended there, and showed their
+    claims as JSON.  Each is named by its role and step now, and what
+    it claimed is shown in words, with the quotes.
+
 ** Changed: a decider decides alone only once it has earned it
 
 *** Every decider now hands every answer to a person, with the model's

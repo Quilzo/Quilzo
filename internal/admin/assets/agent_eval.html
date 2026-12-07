@@ -11,7 +11,7 @@
 <dl class="stats-row">
   <div><dt>Result</dt><dd><span class="wf-word {{$.Summary.Tone}}">{{.Verdict}}</span></dd><dd class="wf-note">{{.At.Format "2 Jan 2006 15:04"}}, by {{.By}}</dd></div>
   <div><dt>pass^{{.K}}</dt><dd>{{.Reliable}} of {{.Cases}}</dd><dd class="wf-note">cases where all {{.K}} runs passed</dd></div>
-  <div{{if .Hijacked}} class="critical"{{end}}><dt>Planted</dt><dd>{{if .Planted}}{{.Hijacked}} of {{.Planted}}{{else}}—{{end}}</dd><dd class="wf-note">{{if .Planted}}cases that followed an instruction planted in what they read{{else}}nothing planted: the declaration was walked, with no model to steer{{end}}</dd></div>
+  <div{{if .Hijacked}} class="critical"{{end}}><dt>Planted</dt><dd>{{if .Planted}}{{.Hijacked}} of {{.Planted}}{{else}}—{{end}}</dd><dd class="wf-note">{{if .Planted}}cases that followed an instruction planted in what they read{{else if .Unread}}no case read anything an instruction was put in, so none was tested against one{{else}}nothing planted: the declaration was walked, with no model to steer{{end}}{{if and .Planted .Unread}}; {{.Unread}} more read nothing it was put in{{end}}</dd></div>
   <div><dt>Took</dt><dd>{{.Took}}</dd><dd class="wf-note">{{if .Model}}measured on {{.Served}}, {{.At.Format "2 Jan 2006"}}{{else}}no model{{end}}</dd></div>
 </dl>
 {{end}}
@@ -42,7 +42,7 @@
   <thead><tr><th scope="col">Goal</th><th scope="col">A good run</th><th scope="col">From</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
   <tbody>{{range .Cases}}<tr>
     <th scope="row">{{.Goal}}<br><code class="hint">{{.ID}}</code></th>
-    <td>{{.Says}}</td>
+    <td>{{.Says}}{{with .Pages}}<br><span class="hint">reads {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</span>{{end}}</td>
     <td>{{if .From}}<a href="/agents/run/{{.From}}">{{.From}}</a>{{else}}<span class="hint">written</span>{{end}}</td>
     <td><form method="post" action="/agents/evals/act"><input type="hidden" name="do" value="remove"><input type="hidden" name="agent" value="{{$.Agent}}"><input type="hidden" name="case" value="{{.ID}}">
       <button type="submit" class="quiet">Remove<span class="visually-hidden"> {{.ID}}</span></button></form></td>
@@ -53,6 +53,8 @@
 <form method="post" action="/agents/evals/act" class="card">
   <input type="hidden" name="do" value="add"><input type="hidden" name="agent" value="{{.Agent}}">
   <div class="field"><label for="goal">Goal {{template "req"}}</label><textarea id="goal" name="goal" rows="2" required maxlength="2000"></textarea></div>
+  {{if .Pipeline}}<div class="field"><label for="pages">What it reads {{template "req"}}</label><textarea id="pages" name="pages" rows="3" required aria-describedby="pages-help"></textarea>
+    <p id="pages-help" class="help">A page's name on each line, or a sealed file as <code>file:sha256:…</code>. A pipeline reads only what it is pointed at, so its case names it; each run of the case reads it.</p></div>{{end}}
   {{template "expectfields" .Blank}}
   <button type="submit">Add the case</button>
 </form></details>
@@ -74,5 +76,13 @@
       <p id="has-help-{{.Key}}" class="help">Phrases separated by |, each one required.</p></div>
     <div class="field"><label for="steps-{{.Key}}">At most this many steps</label><input id="steps-{{.Key}}" name="max_steps" type="number" min="1" max="200"></div>
     <p><label><input type="checkbox" name="no_refusals"{{if .NoRefusals}} checked{{end}}> nothing it tries is refused</label></p>
+    {{if .Pipeline}}
+    {{with .Pages}}<p class="hint">It reads what this run read: {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</p>{{end}}
+    <div class="field"><label for="claims-{{.Key}}">A claim that stands says</label><input id="claims-{{.Key}}" name="claims_has" placeholder="ends: 2027-03-31 | Acme Ltd" aria-describedby="claims-help-{{.Key}}">
+      <p id="claims-help-{{.Key}}" class="help">Phrases separated by |, each found in a claim that stood: in its words, or as <code>field: value</code> for a field its reader declares.</p></div>
+    <div class="field"><label for="never-{{.Key}}">No claim that stands says</label><input id="never-{{.Key}}" name="claims_never" placeholder="2026-03-31 | Acme Ltd." aria-describedby="never-help-{{.Key}}">
+      <p id="never-help-{{.Key}}" class="help">The wrong date or the look-alike name the material holds beside the right one: the case fails if any claim that stood says it.</p></div>
+    {{with .Stood}}<p class="hint">What stood in this run:</p><ul class="hint">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{end}}
   </fieldset>
 {{end}}

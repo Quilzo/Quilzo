@@ -1016,6 +1016,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		Spend string
 		// Sure is a decider's confidence in its answer, when the step had one.
 		Sure string
+		// Replay is whether the run may be made again from after it: a step
+		// that acted, not the end and not a pipeline's model step.
+		Replay bool
 	}
 	var steps []stepRow
 	prev := rec.Started
@@ -1073,12 +1076,20 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch {
+		case st.Stage != "":
+			// A pipeline's model step, named as agent trace names it: its
+			// action, once kept, names nothing, and it read as the end.
+			// Its claims are shown in words, with their quotes, not as JSON.
+			sr.What, sr.Kind = string(st.Role)+" "+st.Stage, "pipeline step"
+			if c, ok := agent.ReadClaims(st.Result); ok {
+				sr.Result = c.Show(true)
+			}
 		case st.Action.Op != "":
-			sr.What, sr.Kind = st.Action.Op, "capability"
+			sr.What, sr.Kind, sr.Replay = st.Action.Op, "capability", true
 		case st.Action.Tool != "":
-			sr.What, sr.Kind = st.Action.Tool, "tool"
+			sr.What, sr.Kind, sr.Replay = st.Action.Tool, "tool", true
 		case st.Action.Delegate != "":
-			sr.What, sr.Kind = st.Action.Delegate, "another agent"
+			sr.What, sr.Kind, sr.Replay = st.Action.Delegate, "another agent", true
 		default:
 			sr.What, sr.Kind = "finished", ""
 		}
