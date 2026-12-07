@@ -55,7 +55,10 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 			"agreed (the share that gave the same answer, or for a score how " +
 			"close the numbers were), and confidence is the lower of that and " +
 			"the model's own stated confidence averaged over those asks, since " +
-			"a model that changes its answer between asks is not as sure as it says.",
+			"a model that changes its answer between asks is not as sure as it says. " +
+			"A decider that asks once has an agreement of null, and its confidence is the " +
+			"model's own. An answer is an option, a list of options (values), yes or no, " +
+			"a score, a date (2026-03-31), a whole number, or words quoted from the state.",
 		Args: map[string]string{
 			"name":  "the decider",
 			"state": "any JSON value: the ticket, the comment, the alert",

@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/seckit"
@@ -1246,13 +1247,14 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		// A decider's question is answered field by field: a.NAME is the
-		// answer to the question called NAME.
+		// answer to the question called NAME, and a list's options ticked
+		// are each a value of it.
 		var answers map[string]string
 		if verdict == "answer" {
 			answers = map[string]string{}
 			for k, vs := range r.PostForm {
 				if name, ok := strings.CutPrefix(k, "a."); ok && len(vs) > 0 && len(answers) < 16 {
-					answers[name] = clipText(vs[0], 200)
+					answers[name] = clipText(strings.Join(vs, ", "), decide.MaxAnswer)
 				}
 			}
 		}

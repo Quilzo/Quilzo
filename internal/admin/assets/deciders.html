@@ -14,7 +14,11 @@
   each question is asked several times, and the confidence is the lower of
   how far the asks agreed and the confidence the model stated, so an answer
   that changes between asks is not a confident one, however sure the model
-  says it is.</p>
+  says it is. Each ask carries a mark of its own that the reply must carry
+  back, so one answer repeated is not counted as several, and a model sent a
+  temperature of 0 is not asked. An answer is one of the options, several of
+  them, yes or no, a score, a date, a whole number, or words quoted from the
+  state.</p>
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 {{if .List}}
 <div class="table-wrap"><table>

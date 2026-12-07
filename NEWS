@@ -7,6 +7,39 @@ has the rest.
 Unreleased
 ==========
 
+** New: a decider's confidence is measured honestly
+
+*** A decider's asks are made at once, and each carries a mark of its
+    own that the model's reply must carry back.  A reply without it
+    could be one answer repeated, by a cache or a stand-in that
+    answers everything alike, and is not counted; when no reply
+    carries its mark, a person decides, and is told why.  A model
+    that does not copy the mark has every question handed to a
+    person.
+*** A decider is not asked through a route sent a temperature of 0,
+    which gives one answer however often it is asked: its asks go to
+    the next route, or are refused, saying which route and why.
+*** A decider that asks once ("samples": 1) says its agreement is
+    unknown (null over MCP and with --json) rather than 1, and that
+    its confidence is the model's own.
+*** Four more kinds of answer: date (written 2026-03-31 however the
+    model wrote it), count (a whole number), span (words quoted from
+    the state, found there word for word) and list (one or more of
+    the options).  A person answering what a decider handed them
+    answers in the same shapes, on the run's page or with quilzo
+    agent answer.
+*** A decider may declare "parts" (up to 8) to be asked about a state
+    over 32 KiB in overlapping parts; the parts that settle a question
+    must agree, or a person decides.
+*** A state that is text is shown to the model as its words, not as a
+    JSON string with its line breaks escaped.
+
+** Fixed
+
+*** A decider took a model's null for a score of 0, stated with
+    whatever confidence came with it, and decided on it.  No value is
+    no answer.
+
 ** Fixed: a publish over the agent interface finishes what it starts
 
 *** After a publish over MCP, the payment links were brought up to date

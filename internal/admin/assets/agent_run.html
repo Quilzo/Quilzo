@@ -20,7 +20,11 @@
     {{range .Questions}}<fieldset>
       <legend>{{.Ask}} <span class="hint">({{.Decider}}: {{.Name}})</span></legend>
       {{if eq .Kind "choice"}}{{$q := .}}{{range .Options}}<label><input type="radio" name="a.{{$q.Name}}" value="{{.}}" required> {{.}}</label> {{end}}
+      {{else if eq .Kind "list"}}{{$q := .}}{{range .Options}}<label><input type="checkbox" name="a.{{$q.Name}}" value="{{.}}"> {{.}}</label> {{end}}<span class="hint">one or more</span>
       {{else if eq .Kind "yesno"}}<label><input type="radio" name="a.{{.Name}}" value="yes" required> yes</label> <label><input type="radio" name="a.{{.Name}}" value="no"> no</label>
+      {{else if eq .Kind "date"}}<label>A date <input type="date" name="a.{{.Name}}" required></label>
+      {{else if eq .Kind "count"}}<label>A whole number <input type="number" name="a.{{.Name}}" min="0" step="1" required></label>
+      {{else if eq .Kind "span"}}<label>The words that answer it <input type="text" name="a.{{.Name}}" maxlength="600" required></label>
       {{else}}<label>A number from 0 to 1 <input type="number" name="a.{{.Name}}" min="0" max="1" step="0.01" required></label>{{end}}
       <p class="hint">The model guessed <strong>{{.Guess}}</strong>, {{.ConfidenceText}} sure; the decider asks for {{.ThresholdText}}.</p>
     </fieldset>{{end}}

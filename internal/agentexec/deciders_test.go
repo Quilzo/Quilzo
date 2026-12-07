@@ -7,36 +7,41 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/decide/decidetest"
 )
 
 // A deciding model: the same answer every sample, so the confidence holds.
 type steadyModel struct{ answer string }
 
 func (m steadyModel) Name() string { return "steady" }
-func (m steadyModel) Complete(_ context.Context, _, _ string) (string, error) {
-	return m.answer, nil
+func (m steadyModel) Complete(_ context.Context, _, user string) (string, error) {
+	return decidetest.Marked(user, m.answer), nil
 }
 
 // A model that changes its mind: overconfident and inconsistent, which is
 // the case the confidence measurement exists to catch.
 type flipModel struct {
+	mu    sync.Mutex
 	n     int
 	along int
 }
 
 func (m *flipModel) Name() string { return "flip" }
-func (m *flipModel) Complete(_ context.Context, _, _ string) (string, error) {
+func (m *flipModel) Complete(_ context.Context, _, user string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.n++
 	if m.n%2 == 0 {
-		return `{"answers":{"queue":{"value":"billing","confidence":0.95}}}`, nil
+		return decidetest.Marked(user, `{"answers":{"queue":{"value":"billing","confidence":0.95}}}`), nil
 	}
-	return `{"answers":{"queue":{"value":"support","confidence":0.95}}}`, nil
+	return decidetest.Marked(user, `{"answers":{"queue":{"value":"support","confidence":0.95}}}`), nil
 }
 
 func triageDecider() decide.Decider {
@@ -138,11 +143,14 @@ func TestTheAgentSeesWhichDecidersExist(t *testing.T) {
 // cost, as the gateway's models do.
 type pricedModel struct {
 	steadyModel
+	mu    sync.Mutex
 	calls int
 }
 
 func (m *pricedModel) Complete(ctx context.Context, system, user string) (string, error) {
+	m.mu.Lock()
 	m.calls++
+	m.mu.Unlock()
 	return m.steadyModel.Complete(ctx, system, user)
 }
 

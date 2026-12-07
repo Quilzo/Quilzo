@@ -7,27 +7,50 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
-// seq answers with each reply in turn, cycling, and records prompts.
+// seq answers with each reply in turn, cycling, carrying the mark of the
+// ask it answers back, and records prompts. It is asked at once by every
+// ask, so what it keeps is under a lock.
 type seq struct {
 	replies []string
 	err     error
-	n       int
-	user    string
+
+	mu    sync.Mutex
+	n     int
+	user  string
+	users []string
 }
 
 func (s *seq) Name() string { return "seq" }
 func (s *seq) Complete(_ context.Context, _, user string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.user = user
+	s.users = append(s.users, user)
 	if s.err != nil {
 		return "", s.err
 	}
 	r := s.replies[s.n%len(s.replies)]
 	s.n++
-	return r, nil
+	return marked(user, r), nil
+}
+
+// reMark is the mark an ask gives.
+var reMark = regexp.MustCompile(MarkSaid + `([0-9a-f]+)`)
+
+// marked is a reply carrying back the mark of the ask it answers, as a
+// model told to does.
+func marked(user, reply string) string {
+	m := reMark.FindStringSubmatch(user)
+	if m == nil || !strings.HasPrefix(strings.TrimSpace(reply), "{") {
+		return reply
+	}
+	return strings.Replace(reply, "{", `{"mark": "`+m[1]+`", `, 1)
 }
 
 var triage = Decider{Name: "ticket", Title: "Ticket triage", Questions: []Question{

@@ -6,8 +6,9 @@ package agent
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/decide"
 )
 
 // Escalations have a destination.
@@ -93,32 +94,9 @@ func (h *Held) Error() string { return h.Why }
 func AnswerQuestions(qs []Question, answers map[string]string) (string, error) {
 	var lines []string
 	for _, q := range qs {
-		v := strings.TrimSpace(answers[q.Name])
-		if v == "" {
-			return "", fmt.Errorf("%s is not answered", q.Name)
-		}
-		switch q.Kind {
-		case "choice":
-			ok := false
-			for _, o := range q.Options {
-				ok = ok || o == v
-			}
-			if !ok {
-				return "", fmt.Errorf("%q is not one of the options for %s (%s)", v, q.Name, strings.Join(q.Options, ", "))
-			}
-		case "yesno":
-			v = strings.ToLower(v)
-			if v != "yes" && v != "no" {
-				return "", fmt.Errorf("%s is answered yes or no", q.Name)
-			}
-		case "score":
-			f, err := strconv.ParseFloat(v, 64)
-			if err != nil || f < 0 || f > 1 {
-				return "", fmt.Errorf("%s is answered with a number from 0 to 1", q.Name)
-			}
-			v = strconv.FormatFloat(f, 'f', -1, 64)
-		default:
-			return "", fmt.Errorf("%s is of a kind this cannot take an answer to (%s)", q.Name, q.Kind)
+		v, err := decide.AnswerOf(decide.Question{Name: q.Name, Kind: decide.Kind(q.Kind), Options: q.Options}, answers[q.Name])
+		if err != nil {
+			return "", err
 		}
 		lines = append(lines, q.Name+": "+v)
 	}

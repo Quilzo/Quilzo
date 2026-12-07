@@ -288,13 +288,48 @@ func Locate(source, quote string, start int) (int, int, error) {
 		}
 		return spanned(start, start+loc[1])
 	}
+	found, err := wholeWords(source, pattern, 2)
+	switch {
+	case err != nil:
+		return 0, 0, err
+	case len(found) == 1:
+		return spanned(found[0][0], found[0][1])
+	}
+	return 0, 0, errors.New("the quote is in its source more than once: quote enough to say which, or say where it starts")
+}
+
+// First is where a quote is first found in source, as Locate finds it
+// without a place: word for word, whole words, white space for white
+// space. A quote found more than once is found, at its first place: what
+// it is asked for is that the words are there, not which of them.
+func First(source, quote string) (int, int, error) {
+	words := strings.Fields(quote)
+	switch {
+	case len(words) == 0:
+		return 0, 0, errors.New("it quotes nothing")
+	case len(quote) > MaxQuote:
+		return 0, 0, fmt.Errorf("it quotes %d bytes and a quote is at most %d", len(quote), MaxQuote)
+	}
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	found, err := wholeWords(source, strings.Join(words, `[\s\p{Z}\x{85}]+`), 1)
+	if err != nil {
+		return 0, 0, err
+	}
+	return spanned(found[0][0], found[0][1])
+}
+
+// wholeWords is up to limit places pattern is found in source as whole
+// words, or why it is found at none.
+func wholeWords(source, pattern string, limit int) ([][2]int, error) {
 	// Every place it is found, each tried from one character past where the
 	// last began, so a match inside a word does not hide a whole one it
 	// overlaps.
 	re := regexp.MustCompile(pattern)
 	var found [][2]int
 	inWord := false
-	for pos := 0; pos <= len(source) && len(found) < 2; {
+	for pos := 0; pos <= len(source) && len(found) < limit; {
 		loc := re.FindStringIndex(source[pos:])
 		if loc == nil {
 			break
@@ -308,16 +343,13 @@ func Locate(source, quote string, start int) (int, int, error) {
 		_, size := utf8.DecodeRuneInString(source[s:])
 		pos = s + max(size, 1)
 	}
-	switch len(found) {
-	case 0:
+	if len(found) == 0 {
 		if inWord {
-			return 0, 0, errors.New("the quote is in its source only inside other words: quote whole words")
+			return nil, errors.New("the quote is in its source only inside other words: quote whole words")
 		}
-		return 0, 0, errors.New("the quote is not in its source, word for word")
-	case 1:
-		return spanned(found[0][0], found[0][1])
+		return nil, errors.New("the quote is not in its source, word for word")
 	}
-	return 0, 0, errors.New("the quote is in its source more than once: quote enough to say which, or say where it starts")
+	return found, nil
 }
 
 // wordEdge reports whether byte i of source is not inside a word: the

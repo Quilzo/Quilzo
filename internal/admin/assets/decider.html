@@ -18,8 +18,8 @@
   <tbody>{{range .Answers}}
   <tr><th scope="row"><code>{{.Question}}</code></th>
     <td>{{if .Value}}{{.Value}}{{else}}—{{end}}</td>
-    <td><meter min="0" max="1" low="0.5" high="0.8" optimum="1" value="{{.Confidence}}">{{.Confidence}}</meter> {{printf "%.2f" .Confidence}}</td>
-    <td>{{printf "%.2f" .Agreement}}</td>
+    <td><meter min="0" max="1" low="0.5" high="0.8" optimum="1" value="{{printf "%.2f" .Confidence}}">{{printf "%.2f" .Confidence}}</meter> {{printf "%.2f" .Confidence}}</td>
+    <td>{{with .Agreed}}{{.}}{{else}}<span class="hint">unknown: asked once</span>{{end}}</td>
     <td>{{if .Escalate}}<span class="tag tag-warn">a person decides</span><div class="hint">{{.Why}}</div>{{else}}<span class="tag tag-ok">decided</span>{{end}}</td></tr>
   {{end}}</tbody>
 </table></div>
