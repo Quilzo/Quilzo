@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/decide"
 )
 
 // Autonomy an agent has earned, rather than been granted.
@@ -58,21 +59,11 @@ const (
 type Served struct{ Model, Route string }
 
 // String is the model as a person reads it.
-func (s Served) String() string {
-	switch {
-	case s.Model == "":
-		return "no model"
-	case s.Route == "":
-		return s.Model
-	}
-	return s.Model + " (route " + s.Route + ")"
-}
+func (s Served) String() string { return decide.Served(s.Model, s.Route) }
 
 // Same reports whether two name one model reached one way. A provider's
 // name is matched regardless of case, as the gateway matches it to a route.
-func (s Served) Same(o Served) bool {
-	return strings.EqualFold(s.Model, o.Model) && s.Route == o.Route
-}
+func (s Served) Same(o Served) bool { return decide.SameModel(s.Model, s.Route, o.Model, o.Route) }
 
 // Served is the model a report measured.
 func (r Report) Served() Served { return Served{Model: r.Model, Route: r.Route} }

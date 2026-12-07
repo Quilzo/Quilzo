@@ -454,12 +454,16 @@ var commandNeeds = map[string]need{
 	// Grant: a model route decides who receives what visitors typed.
 	"gateway": {action: auth.ActGrant},
 	// Declaring a decider is a publish: above its threshold, what it
-	// answers drives other things with no person involved.
-	"decide":      {action: auth.ActPublish},
-	"decide list": {action: auth.ActView},
-	"decide ask":  {action: auth.ActView},
-	"decide eval": {action: auth.ActView},
-	"analytics":   {action: auth.ActView},
+	// answers drives other things with no person involved. So are
+	// evaluating one, which is what earns it deciding alone, and
+	// re-checking one, which shows the states it was asked about and can
+	// withdraw deciding alone.
+	"decide":         {action: auth.ActPublish},
+	"decide list":    {action: auth.ActView},
+	"decide ask":     {action: auth.ActView},
+	"decide eval":    {action: auth.ActPublish},
+	"decide recheck": {action: auth.ActPublish},
+	"analytics":      {action: auth.ActView},
 	// An experiment changes what visitors see: a publish.
 	"experiment":        {action: auth.ActPublish},
 	"experiment list":   {action: auth.ActView},

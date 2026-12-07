@@ -19,15 +19,20 @@
   temperature of 0 is not asked. An answer is one of the options, several of
   them, yes or no, a score, a date, a whole number, or words quoted from the
   state.</p>
+<p>A decider decides alone only once it has earned it: an evaluation on the
+  model answering now, on labelled cases, shows it is right alone at least as
+  often as its threshold asks, with 95% confidence. Until then a person
+  decides every answer, with the model's answer as the guess. A share of
+  what it decides alone is put to a person to re-check.</p>
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 {{if .List}}
 <div class="table-wrap"><table>
-  <thead><tr><th scope="col">Decider</th><th scope="col">Questions</th><th scope="col">Threshold</th><th scope="col">Evaluated</th></tr></thead>
-  <tbody>{{range .List}}
+  <thead><tr><th scope="col">Decider</th><th scope="col">Questions</th><th scope="col">Threshold</th><th scope="col">Decides alone</th></tr></thead>
+  <tbody>{{range $d := .List}}
   <tr><th scope="row"><a href="/decisions/{{.Name}}">{{.Title}}</a><div class="hint"><code>{{.Name}}</code></div></th>
     <td>{{range $i, $q := .Questions}}{{if $i}}, {{end}}<code>{{$q.Name}}</code> <span class="hint">{{$q.Kind}}</span>{{end}}</td>
     <td>{{if .MinConfidence}}{{.MinConfidence}}{{else}}0.8{{end}}</td>
-    <td>{{with index $.Measured .Name}}{{.}}{{else}}<span class="hint">never</span>{{end}}</td></tr>
+    <td>{{with $.Standing}}{{with index . $d.Name}}{{if .Alone}}<span class="tag tag-ok">yes</span>{{else}}<span class="tag tag-warn">no</span>{{end}}<div class="hint">{{if .Why}}{{.Why}}{{else}}on {{.Answering}}{{end}}</div>{{if .Rechecks.Waiting}}<div class="hint">{{.Rechecks.Waiting}} re-check(s) waiting</div>{{end}}{{end}}{{end}}</td></tr>
   {{end}}</tbody>
 </table></div>
 {{else}}<p class="notice">No deciders yet.</p>{{end}}
@@ -36,9 +41,11 @@
 <form method="post" action="/decisions/save" class="card">
   <div class="field"><label for="declaration">Declaration {{template "req"}}</label>
     <textarea id="declaration" name="declaration" rows="16" required class="mono" aria-describedby="decl-help">{{.Example}}</textarea>
-    <p id="decl-help" class="help">Questions are a <code>choice</code> of declared options,
-      a <code>yesno</code>, or a <code>score</code> from 0 to 1. An answer outside what
-      is declared is refused, whatever the model says.</p></div>
+    <p id="decl-help" class="help">A question's kind is a <code>choice</code> of its options,
+      a <code>list</code> of one or more of them, a <code>yesno</code>, a <code>score</code>
+      from 0 to 1, a <code>date</code>, a <code>count</code>, or a <code>span</code> of words
+      quoted from the state. An answer outside what is declared is refused, whatever the
+      model says.</p></div>
   <button type="submit">Save</button>
 </form>
 {{end}}

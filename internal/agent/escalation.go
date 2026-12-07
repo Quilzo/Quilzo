@@ -50,6 +50,9 @@ type Question struct {
 	// decider's declaration demands.
 	Confidence float64 `json:"confidence"`
 	Threshold  float64 `json:"threshold"`
+	// Held says why a person answers however sure the model was: its
+	// decider has not earned deciding alone on the model answering.
+	Held string `json:"held,omitempty"`
 }
 
 // Settled is one answer the decider was sure enough of, in a step that

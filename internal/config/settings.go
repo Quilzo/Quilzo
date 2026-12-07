@@ -765,6 +765,21 @@ var settings = []Setting{
 		Weaker: offIsWeaker("a model drives an agent at the autonomy its manifest declares, whatever its evaluations show"),
 	},
 	{
+		Key: "deciders.earned_autonomy", Kind: Bool, Default: "true",
+		Summary:  "a decider decides alone only once a measurement on the model answering shows it may",
+		Controls: []string{"AC-6", "CA-7", "SI-7"},
+		Why: "A decider's threshold says how sure an answer must be; whether the model answering is " +
+			"right that often when that sure is what labelled cases measure. On, every answer goes to " +
+			"a person, with the model's answer as the guess, until an evaluation on the model answering " +
+			"now, at most 30 days old, decided at least 300 labelled answers alone and was right often " +
+			"enough that the 95% Wilson lower bound reaches the threshold; it is then held to the route " +
+			"measured, a share of what it decides alone is put to a person to re-check, and a re-check " +
+			"that finds it wrong withdraws deciding alone until it is measured again. Off, a decider " +
+			"decides alone whenever its answers reach its threshold, measured or not, and re-checks are " +
+			"still sampled.",
+		Weaker: offIsWeaker("a decider decides alone on its threshold, whatever its measurement shows"),
+	},
+	{
 		Key: "agents.go_live", Kind: Bool, Default: "false",
 		Summary:  "an agent runs only once a person has approved it to go live, for what it may reach now",
 		Controls: []string{"CM-3", "CA-6", "AC-6"},

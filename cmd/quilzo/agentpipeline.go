@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/decide"
 )
@@ -40,15 +41,19 @@ func pipelineStages(root, name string, sess *agent.Session, model assist.Model, 
 		m := modelFor(step)
 		return stageCharged(sess, m), func() string { return servedName(m) }
 	}
-	// A decider step asks as a decider is always asked: through its own
-	// route, charged to whoever the run is for, under its own threshold.
+	// A decider step asks as a decider is always asked (askDecider):
+	// through its own route, charged to whoever the run is for, under its
+	// own threshold and what it has earned. Charged to the run as well, as
+	// an agent's decide is: the step's asks, up to five, were spent outside
+	// the run's money and token budgets.
 	st.Decide = func(ctx context.Context, step agent.PipelineStep, state string) (agent.Decided, error) {
 		d, err := loadDecider(root, step.Decider)
 		if err != nil {
 			return agent.Decided{}, err
 		}
-		m, _ := deciderModel(root, step.Decider, payers...)
-		res, err := decide.Decide(ctx, d, m, state)
+		res, err := askDecider(ctx, root, d, state, func(m decide.Model) decide.Model {
+			return agentexec.ChargedTo(sess, m)
+		}, payers...)
 		if err != nil {
 			return agent.Decided{}, err
 		}
@@ -65,7 +70,12 @@ func decidedOf(res decide.Result) agent.Decided {
 	var lines []string
 	least := 1.0
 	for _, a := range res.Answers {
-		if a.Escalate && out.Escalate == "" {
+		switch {
+		case out.Escalate != "" || !a.Escalate:
+		case res.Held != "":
+			out.Escalate = fmt.Sprintf("the decider %s has not earned deciding alone (%s), so a person answers %q",
+				res.Decider, res.Held, a.Question)
+		default:
 			out.Escalate = fmt.Sprintf("the decider %s was not sure enough of %q: %s", res.Decider, a.Question, a.Why)
 		}
 		v := a.Value
@@ -89,19 +99,12 @@ func decidedOf(res decide.Result) agent.Decided {
 }
 
 // stageCharged is a model's Complete, with what each call used and cost
-// counted against the run's budget, as the writer's choices are.
+// counted against the run's budget, as the writer's choices and a decider
+// step's asks are (agentexec.ChargedTo).
 func stageCharged(sess *agent.Session, m assist.Model) agent.Complete {
-	type costed interface {
-		CompleteCosted(ctx context.Context, system, user string) (string, assist.Usage, int64, error)
-	}
+	c := agentexec.ChargedTo(sess, m)
 	return func(ctx context.Context, system, user string) (string, error) {
-		if c, ok := m.(costed); ok {
-			text, u, cost, err := c.CompleteCosted(ctx, system, user)
-			sess.Tokens(u.In + u.Out)
-			sess.Charge(cost)
-			return text, err
-		}
-		return m.Complete(ctx, system, user)
+		return c.Complete(ctx, system, user)
 	}
 }
 

@@ -268,6 +268,10 @@ type Result struct {
 	Answers  []Answer `json:"answers"`
 	Escalate bool     `json:"escalate"`
 	Note     string   `json:"note,omitempty"`
+	// Held says why every answer went to a person however sure it was:
+	// the decider has not earned deciding alone on the model answering
+	// (Earned). Empty when it has, or is not held to it.
+	Held string `json:"held,omitempty"`
 }
 
 // Get returns one question's answer.
@@ -857,6 +861,18 @@ func (q Question) Shape() string {
 	return string(q.Kind)
 }
 
+// Recorded is an answer's value as a record kept apart from the state
+// holds it, the signed log for one. A span is the state's own words, which
+// such a record never holds, so it is given by its length alone, as is an
+// answer to a question the decider no longer asks.
+func Recorded(d Decider, a Answer) string {
+	i := slices.IndexFunc(d.Questions, func(q Question) bool { return q.Name == a.Question })
+	if i < 0 || d.Questions[i].Kind == Span {
+		return fmt.Sprintf("%d character(s) quoted from the state", utf8.RuneCountInString(a.Value))
+	}
+	return a.Value
+}
+
 // AnswerOf is a person's answer to a question, in the question's shape and
 // written as an answer to it is: one of a choice's options, one or more of
 // a list's with commas between, yes or no, a score from 0 to 1, a date, a
@@ -933,6 +949,9 @@ type Report struct {
 	Escalated    int     `json:"escalated"`
 	Coverage     float64 `json:"coverage"`
 	AutoAccuracy float64 `json:"auto_accuracy"`
+	// AtLeast is the least AutoAccuracy can be, with 95% confidence
+	// (Wilson's bound): what deciding alone is earned on (Earned).
+	AtLeast float64 `json:"at_least"`
 	// Calibration is accuracy by confidence band, so an owner can see
 	// whether 0.9 means 90%.
 	Calibration []Band   `json:"calibration"`
@@ -966,7 +985,7 @@ func Evaluate(ctx context.Context, d Decider, m Model, cases []Case) (Report, er
 				continue
 			}
 			rep.Answers++
-			right := agrees(d, q, a, want)
+			right := Agrees(d, q, a, want)
 			for bi := range bands {
 				if a.Value != "" && a.Confidence >= bands[bi].From && a.Confidence < bands[bi].To {
 					bands[bi].N++
@@ -995,14 +1014,15 @@ func Evaluate(ctx context.Context, d Decider, m Model, cases []Case) (Report, er
 	if rep.Auto > 0 {
 		rep.AutoAccuracy = float64(rep.AutoRight) / float64(rep.Auto)
 	}
+	rep.AtLeast = lowOf(rep)
 	rep.Calibration = bands
 	return rep, nil
 }
 
-// agrees says whether an answer is the one a person gave: a score within
+// Agrees says whether an answer is the one a person gave: a score within
 // 0.15 of theirs, and anything else the same once both are written as an
 // answer to the question is.
-func agrees(d Decider, name string, a Answer, want string) bool {
+func Agrees(d Decider, name string, a Answer, want string) bool {
 	i := slices.IndexFunc(d.Questions, func(q Question) bool { return q.Name == name })
 	if i < 0 || a.Value == "" {
 		return false

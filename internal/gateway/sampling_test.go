@@ -41,4 +41,18 @@ func TestTemperatureZeroRouteRefused(t *testing.T) {
 	if steady.calls != 1 {
 		t.Errorf("the steady route was called %d times", steady.calls)
 	}
+	// What an ask reaches is named the same way: a decider's evaluation
+	// says it measured the route its asks went to, and what it earned is
+	// compared with that, not with the route a single call would ask.
+	type serves interface {
+		Serves() (string, string)
+		ServesSampled() (string, string)
+	}
+	b := g.For("decider:ticket").(serves)
+	if route, _ := b.Serves(); route != "steady" {
+		t.Errorf("a single call is said to go to %q", route)
+	}
+	if route, model := b.ServesSampled(); route != "local" || model != "small" {
+		t.Errorf("an ask is said to go to %q (%q)", route, model)
+	}
 }

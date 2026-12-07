@@ -165,9 +165,9 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 					return decidepkg.Load(decidersPath(d.root))
 				},
 				// Charged to the person the run is for, as its parent's are.
-				Model: func(name string) decidepkg.Model {
-					m, _ := deciderModel(d.root, name, personConsumer(caller)...)
-					return m
+				Ask: func(ctx context.Context, dc decidepkg.Decider, state any,
+					wrap func(decidepkg.Model) decidepkg.Model) (decidepkg.Result, error) {
+					return askDecider(ctx, d.root, dc, state, wrap, personConsumer(caller)...)
 				},
 			},
 			child,

@@ -144,6 +144,24 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 				"Agents to measure again: other models drive them now", "/agents/evals", true)
 		}
 	}
+	// What a decider decided alone and was drawn for a person to look at
+	// again: a re-check left waiting is dropped after a while, and with it
+	// the one check of what it decides that does not choose its cases.
+	if visible["decisions"] && s.mayUse(p, auth.ActPublish, "/") && s.Deciders != nil &&
+		s.Deciders.Load != nil && s.Deciders.Rechecks != nil {
+		if set, err := s.Deciders.Load(); err == nil {
+			n := 0
+			for _, d := range set.Deciders {
+				rs, _ := s.Deciders.Rechecks(d.Name)
+				for _, r := range rs {
+					if !r.Done() {
+						n++
+					}
+				}
+			}
+			add(n, "Decider answer to re-check", "Decider answers to re-check", "/decisions", false)
+		}
+	}
 	if visible["inbox"] && s.Inbox != nil && s.Inbox.List != nil {
 		if all, err := s.Inbox.List(); err == nil {
 			n := 0
