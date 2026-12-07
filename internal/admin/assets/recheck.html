@@ -1,0 +1,37 @@
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/decisions">Decisions</a></li><li><a href="/decisions/{{.D.Name}}">{{.D.Title}}</a></li><li><a href="/decisions/{{.D.Name}}/rechecks">Re-checks</a></li></ol></nav>
+<h1>Re-check: {{.D.Title}}</h1>
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p>Asked {{.R.At.Format "2 Jan 2006 15:04"}}, answered alone by {{if .R.Model}}{{.R.Model}}{{else}}no model{{end}}{{if .R.Route}} (route {{.R.Route}}){{end}}.</p>
+{{if .R.Done}}
+<p class="notice">Re-checked by {{.R.By}} on {{.R.Answered.Format "2 Jan 2006"}}: {{if .R.Wrong}}found wrong.{{range .R.Wrong}}<br>{{.}}{{end}}{{else}}right.{{end}}</p>
+{{else}}
+<h2>What it was asked about</h2>
+<pre class="code whole"><code>{{.State}}</code></pre>
+{{end}}
+<h2>What it decided alone</h2>
+{{if .CanAnswer}}
+<form method="post" action="/decisions/{{.D.Name}}/rechecks/{{.R.ID}}" class="card">
+  <p class="hint">Each answer is filled in with what it decided. Change any
+    that is wrong to what you would have answered, then record it.</p>
+  {{range .Rows}}<fieldset>
+    <legend>{{.Q.Ask}} <span class="hint">({{.Q.Name}}: it said {{.A.Value}}, {{printf "%.2f" .A.Confidence}} sure)</span></legend>
+    {{$q := .Q}}{{$c := .Checked}}{{$v := .A.Value}}
+    {{if eq .Q.Kind "choice"}}{{range .Q.Options}}<label><input type="radio" name="a.{{$q.Name}}" value="{{.}}" required{{if index $c .}} checked{{end}}> {{.}}</label> {{end}}
+    {{else if eq .Q.Kind "list"}}{{range .Q.Options}}<label><input type="checkbox" name="a.{{$q.Name}}" value="{{.}}"{{if index $c .}} checked{{end}}> {{.}}</label> {{end}}<span class="hint">one or more</span>
+    {{else if eq .Q.Kind "yesno"}}<label><input type="radio" name="a.{{.Q.Name}}" value="yes" required{{if eq $v "yes"}} checked{{end}}> yes</label> <label><input type="radio" name="a.{{.Q.Name}}" value="no"{{if eq $v "no"}} checked{{end}}> no</label>
+    {{else if eq .Q.Kind "date"}}<label>A date <input type="date" name="a.{{.Q.Name}}" value="{{$v}}" required></label>
+    {{else if eq .Q.Kind "count"}}<label>A whole number <input type="number" name="a.{{.Q.Name}}" value="{{$v}}" min="0" step="1" required></label>
+    {{else if eq .Q.Kind "span"}}<label>The words that answer it <input type="text" name="a.{{.Q.Name}}" value="{{$v}}" maxlength="600" required></label>
+    {{else}}<label>A number from 0 to 1 <input type="number" name="a.{{.Q.Name}}" value="{{$v}}" min="0" max="1" step="0.01" required></label>{{end}}
+  </fieldset>{{end}}
+  <p class="actions"><button type="submit">Record the re-check</button>
+    <button type="submit" name="verdict" value="right" formnovalidate>Every answer was right</button></p>
+</form>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Confidence</th></tr></thead>
+  <tbody>{{range .Rows}}<tr><th scope="row"><code>{{.Q.Name}}</code></th><td>{{.A.Value}}</td><td>{{printf "%.2f" .A.Confidence}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{template "foot" .}}

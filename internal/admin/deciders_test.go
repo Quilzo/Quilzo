@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -32,8 +33,10 @@ func decidersRig() (*Deciders, *decide.Set) {
 			cp.Deciders = append([]decide.Decider(nil), set.Deciders...)
 			return &cp, nil
 		},
-		Save:  func(s *decide.Set, _, _, _ string) error { *set = *s; return nil },
-		Model: func(string) (decide.Model, string) { return decidesReturns{}, "" },
+		Save: func(s *decide.Set, _, _, _ string) error { *set = *s; return nil },
+		Ask: func(ctx context.Context, d decide.Decider, state any) (decide.Result, error) {
+			return decide.Decide(ctx, d, decidesReturns{}, state)
+		},
 	}, set
 }
 
@@ -88,7 +91,9 @@ func TestADecisionTriedOnTheScreenIsHandedOnToBeRecorded(t *testing.T) {
 		state any
 	}
 	var asked []ask
-	d.Asked = func(by string, res decide.Result, state any) { asked = append(asked, ask{by, res, state}) }
+	d.Asked = func(by string, _ decide.Decider, res decide.Result, state any) {
+		asked = append(asked, ask{by, res, state})
+	}
 	srv.Deciders = d
 	decl := `{"name": "ticket", "title": "Ticket triage", "questions": [
 	  {"name": "queue", "ask": "Which team?", "kind": "choice", "options": ["billing", "returns"]}]}`
@@ -171,16 +176,33 @@ func TestTheDecisionsAndChatbotsScreensSayWhatWasMeasured(t *testing.T) {
 	srv, token := setup(t)
 	d, set := decidersRig()
 	set.Deciders = []decide.Decider{{Name: "ticket", Title: "Ticket triage"}, {Name: "spam", Title: "Spam"}}
-	d.Measured = func(name string) string {
-		if name == "ticket" {
-			return "measured on model-a (route main), 6 Oct 2026"
+	d.Standing = func(dc decide.Decider) decide.Standing {
+		if dc.Name == "ticket" {
+			return decide.Standing{Answering: "model-a (route main)", Alone: true, Held: true,
+				Measured: &decide.MeasuredView{At: time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC), On: "model-a (route main)",
+					Answers: 320, Alone: 300, RightAlone: 300, AtLeast: 0.9874}}
 		}
-		return ""
+		return decide.Standing{Answering: "model-a (route main)", Held: true, Why: "not yet measured (n = 0)",
+			Rechecks: decide.RecheckView{Waiting: 2}}
 	}
 	srv.Deciders = d
 	body := get(t, srv, "/decisions", token).Body.String()
-	if !strings.Contains(body, "<td>measured on model-a (route main), 6 Oct 2026</td>") || !strings.Contains(body, `<span class="hint">never</span>`) {
-		t.Errorf("the Decisions screen does not say what was measured:\n%s", firstLines(body[strings.Index(body, "<table"):], 12))
+	for _, want := range []string{`<span class="tag tag-ok">yes</span><div class="hint">on model-a (route main)</div>`,
+		`<span class="tag tag-warn">no</span><div class="hint">not yet measured (n = 0)</div>`, "2 re-check(s) waiting"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Decisions screen does not say %q:\n%s", want, firstLines(body[strings.Index(body, "<table"):], 14))
+		}
+	}
+	page := get(t, srv, "/decisions/ticket", token).Body.String()
+	for _, want := range []string{"decides alone", "Last measured 6 Oct 2026 on model-a (route main): 320 labelled answer(s), 300 decided alone, 300 of those right",
+		"at least 98.7% of the time"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("a decider's page does not say %q", want)
+		}
+	}
+	if page := get(t, srv, "/decisions/spam", token).Body.String(); !strings.Contains(page, "It has not earned deciding alone: not yet measured (n = 0).") ||
+		!strings.Contains(page, "Never evaluated.") {
+		t.Errorf("a decider never measured does not say so on its page")
 	}
 	f := &fakeAssistants{set: &assistant.Set{Assistants: []assistant.Assistant{{Name: "help", Title: "Help"}}}}
 	srv.Assistants = f.wire()

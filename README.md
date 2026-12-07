@@ -294,7 +294,7 @@ Help link opens its own.
 | **Talk to a person** | A visitor hands the conversation to a person, who replies from the Inbox. | `quilzo inbox list`, `inbox reply` |
 | **Did this help?** | Two buttons under an answer, counted with nothing about who pressed them; with `chatbot.gaps` on, a "no" keeps the question, masked, beside the ones it could not answer, for a person to write the page that says it better. | The chatbot's screen; `quilzo assistant gaps NAME` |
 | **On every page** | A launcher, a widget for other sites, static copies, and actions it may offer (a link or a form). | `assistant action NAME ACTION` |
-| **Typed decisions** | A model answers a fixed question, an option, several, yes or no, a score, a date, a count or words quoted from the state, with a confidence measured by how far separate asks agree; below the threshold a person decides. | `quilzo decide set\|ask\|eval` |
+| **Typed decisions** | A model answers a fixed question, an option, several, yes or no, a score, a date, a count or words quoted from the state, with a confidence measured by how far separate asks agree; below the threshold a person decides. A decider decides alone only once labelled cases on the model answering show it may, and a person re-checks a share of what it decides alone. | `quilzo decide set\|ask\|eval\|recheck` |
 
 ### Apps, tools and other vendors' agents
 

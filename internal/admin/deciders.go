@@ -20,19 +20,28 @@ import (
 
 // Deciders is the site's deciders, supplied by whatever wired this server.
 type Deciders struct {
-	Load  func() (*decide.Set, error)
-	Save  func(set *decide.Set, by, change, name string) error
-	Model func(name string) (decide.Model, string)
+	Load func() (*decide.Set, error)
+	Save func(set *decide.Set, by, change, name string) error
+	// Ask asks a decider as everything that asks one does, so what it has
+	// earned decides whether it answers alone here as it would anywhere.
+	// Nil asks with no model, and every answer goes to a person.
+	Ask func(ctx context.Context, d decide.Decider, state any) (decide.Result, error)
 	// Asked records an answer the screen's console was given, and who
 	// asked for it. Trying a decider is asking it: the answer is the one
 	// the command line and the agent interface would have given, and an
 	// ask here left no trace of what was decided or by whom.
-	Asked func(by string, res decide.Result, state any)
-	// Measured says when a decider was last evaluated and on which model,
-	// "measured on MODEL, DATE", and "" for never. An evaluation kept
-	// nothing, so nobody could say whether a decider's threshold had been
-	// checked on the model answering now. Nil says nothing.
-	Measured func(name string) string
+	Asked func(by string, d decide.Decider, res decide.Result, state any)
+	// Standing is how a decider stands with the model answering it now:
+	// whether it decides alone and why not, its last measurement and its
+	// re-checks. Nil says nothing.
+	Standing func(d decide.Decider) decide.Standing
+	// Rechecks are a decider's re-checks, waiting and answered; OpenRecheck
+	// is one of them, marked as first shown to a person now if it was not;
+	// AnswerRecheck records a person's re-check of one (decide.Recheck.Answer).
+	// Nil Rechecks offers none.
+	Rechecks      func(name string) ([]decide.Recheck, error)
+	OpenRecheck   func(name, id string) (decide.Recheck, error)
+	AnswerRecheck func(name, id, by string, right bool, given map[string]string) error
 }
 
 // exampleDecider is what the new-decider box starts with, so the shape of a
@@ -71,11 +80,13 @@ func (s *Server) handleDeciders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["List"] = set.Deciders
-	names := make([]string, 0, len(set.Deciders))
-	for _, d := range set.Deciders {
-		names = append(names, d.Name)
+	if s.Deciders.Standing != nil {
+		standing := map[string]decide.Standing{}
+		for _, d := range set.Deciders {
+			standing[d.Name] = s.Deciders.Standing(d)
+		}
+		data["Standing"] = standing
 	}
-	data["Measured"] = measuredBy(s.Deciders.Measured, names)
 	s.render(w, r, "deciders.html", data)
 }
 
@@ -85,7 +96,7 @@ func (s *Server) handleDecider(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := strings.TrimPrefix(r.URL.Path, "/decisions/")
+	name, sub, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/decisions/"), "/")
 	if s.Deciders == nil || s.Deciders.Load == nil || name == "" {
 		http.Redirect(w, r, "/decisions", http.StatusSeeOther)
 		return
@@ -100,11 +111,19 @@ func (s *Server) handleDecider(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if sub != "" {
+		s.handleRechecks(w, r, p, d, sub)
+		return
+	}
 	decl, _ := json.MarshalIndent(d, "", "  ")
 	data := map[string]any{"Nav": "decisions", "Title": d.Title, "Principal": p, "D": d,
 		"Declaration": string(decl),
 		"Message":     r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanSave": s.mayUse(p, auth.ActPublish, "/") && !p.Limits.ReadOnly}
+		"CanSave":    s.mayUse(p, auth.ActPublish, "/") && !p.Limits.ReadOnly,
+		"CanRecheck": s.Deciders.Rechecks != nil && s.mayUse(p, auth.ActPublish, "/")}
+	if s.Deciders.Standing != nil {
+		data["Standing"] = s.Deciders.Standing(d)
+	}
 
 	// The console. A POST, because the state may be somebody's ticket and
 	// does not belong in an address, a history or a server log.
@@ -115,22 +134,20 @@ func (s *Server) handleDecider(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal([]byte(raw), &state); err != nil {
 			data["TestError"] = "The state is not JSON: " + err.Error()
 		} else {
-			var m decide.Model
-			why := ""
-			if s.Deciders.Model != nil {
-				m, why = s.Deciders.Model(d.Name)
-			}
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 			defer cancel()
-			res, derr := decide.Decide(ctx, d, m, state)
+			var res decide.Result
+			var derr error
+			if s.Deciders.Ask != nil {
+				res, derr = s.Deciders.Ask(ctx, d, state)
+			} else {
+				res, derr = decide.Decide(ctx, d, nil, state)
+			}
 			if derr != nil {
 				data["TestError"] = derr.Error()
 			} else {
-				if res.Note == "" && why != "" {
-					res.Note = why
-				}
 				if s.Deciders.Asked != nil {
-					s.Deciders.Asked(p.Name, res, state)
+					s.Deciders.Asked(p.Name, d, res, state)
 				}
 				data["Res"] = res
 			}

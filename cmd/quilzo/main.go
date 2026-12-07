@@ -453,7 +453,8 @@ the assistant
   quilzo personalise list                  every rule, in the order they are tried
   quilzo decide set FILE.json              declare typed questions with a confidence gate
   quilzo decide ask NAME STATE             answer them; under the threshold, a person decides
-  quilzo decide eval NAME CASES.jsonl      how much it decides alone, and how often rightly
+  quilzo decide eval NAME CASES.jsonl      how often it is right alone, which is what earns deciding alone
+  quilzo decide recheck [NAME [ID [right | Q=A...]]]   look again at a share of what it decided alone
   quilzo decide list | remove NAME
   quilzo gateway status                    model routes, and what each caller spent today
   quilzo gateway route add|remove NAME     where model calls go, in fallback order, and what a million tokens cost there

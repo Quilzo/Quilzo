@@ -7,6 +7,27 @@ has the rest.
 Unreleased
 ==========
 
+** Changed: a decider decides alone only once it has earned it
+
+*** Every decider now hands every answer to a person, with the model's
+    answer as the guess, until an evaluation (quilzo decide eval) on
+    the model answering now, at most 30 days old, decided at least
+    300 labelled answers alone and was right often enough that the
+    95% lower bound reaches the decider's threshold.  A decider that
+    has never been evaluated, which is every decider until now, stops
+    deciding alone.  To keep the old behaviour, turn
+    deciders.earned_autonomy off.
+*** Deciding alone, a decider is held to the route it was measured on:
+    its asks fail rather than fall back to a model nobody measured.
+*** One in twenty of the asks a decider answers alone is kept for a
+    person to re-check, on the Decisions screen or with quilzo decide
+    recheck.  A re-check that finds it wrong withdraws deciding alone
+    until it is evaluated again.  The state is erased once re-checked,
+    or after 30 days.
+*** decide list, list_deciders and the Decisions screen say whether
+    each decider decides alone and, when not, why.
+*** Evaluating a decider is now a publisher's, as declaring one is.
+
 ** New: a decider's confidence is measured honestly
 
 *** A decider's asks are made at once, and each carries a mark of its

@@ -55,7 +55,14 @@ type measurement struct {
 	Model  string          `json:"model,omitempty"`
 	Route  string          `json:"route,omitempty"`
 	Report json.RawMessage `json:"report"`
+	// Others are the latest measurement on each other model, newest
+	// first: what a decider earned on one model is not lost by measuring
+	// it on another (measurementOn).
+	Others []measurement `json:"others,omitempty"`
 }
+
+// keptModels is how many models' measurements are kept for one thing.
+const keptModels = 8
 
 // reMeasured is what a chatbot's or a decider's name must be to become a
 // file name here: both packages allow no more, and it reaches a path.
@@ -81,15 +88,43 @@ func keepMeasurement(root, kind, name, by string, served evals.Served, at time.T
 	if err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(measurement{At: at.UTC(), By: by, Model: served.Model,
-		Route: served.Route, Report: raw}, "", " ")
-	if err != nil {
-		return err
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	unlock, err := atomicfile.Lock(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	now := measurement{At: at.UTC(), By: by, Model: served.Model, Route: served.Route, Report: raw}
+	if was, ok := lastMeasurement(root, kind, name); ok {
+		for _, o := range append([]measurement{{At: was.At, By: was.By, Model: was.Model, Route: was.Route,
+			Report: was.Report}}, was.Others...) {
+			if !o.Served().Same(served) && len(now.Others) < keptModels {
+				now.Others = append(now.Others, o)
+			}
+		}
+	}
+	b, err := json.MarshalIndent(now, "", " ")
+	if err != nil {
+		return err
+	}
 	return atomicfile.Write(path, b, 0o600)
+}
+
+// measurementOn is the latest measurement of a thing on the model served,
+// and false when it was never measured on that model.
+func measurementOn(root, kind, name string, served evals.Served) (measurement, bool) {
+	m, ok := lastMeasurement(root, kind, name)
+	if !ok {
+		return measurement{}, false
+	}
+	for _, o := range append([]measurement{m}, m.Others...) {
+		if o.Served().Same(served) {
+			return o, true
+		}
+	}
+	return measurement{}, false
 }
 
 // lastMeasurement is the latest measurement kept, and false for none.

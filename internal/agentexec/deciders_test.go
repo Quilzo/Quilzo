@@ -59,6 +59,14 @@ func deciderAgent() agent.Manifest {
 		Budget: agent.Budget{Steps: 10, Tools: 2, Duration: agent.Duration(time.Minute)}}
 }
 
+// askWith asks a decider with m, wrapped as the run wraps it, as
+// askDecider does without what a decider has earned.
+func askWith(m decide.Model) func(context.Context, decide.Decider, any, func(decide.Model) decide.Model) (decide.Result, error) {
+	return func(ctx context.Context, d decide.Decider, state any, wrap func(decide.Model) decide.Model) (decide.Result, error) {
+		return decide.Decide(ctx, d, wrap(m), state)
+	}
+}
+
 func decidersFor(t *testing.T, m decide.Model) (func(context.Context, agent.Action) (string, error), *agent.Session) {
 	t.Helper()
 	set := &decide.Set{}
@@ -69,8 +77,8 @@ func decidersFor(t *testing.T, m decide.Model) (func(context.Context, agent.Acti
 	st := searchStore(t)
 	perform := Dispatch(Reader{Store: st}, Writer{Store: st, Author: "agent/router"},
 		Tools{}, Delegates{}, Deciders{
-			Load:  func() (*decide.Set, error) { return set, nil },
-			Model: func(string) decide.Model { return m },
+			Load: func() (*decide.Set, error) { return set, nil },
+			Ask:  askWith(m),
 		}, s)
 	return perform, s
 }
@@ -217,7 +225,7 @@ func TestAnAnsweredEscalationKeepsWhatTheDeciderSettled(t *testing.T) {
 	performFor := func(s *agent.Session) func(context.Context, agent.Action) (string, error) {
 		return Dispatch(Reader{Store: st}, Writer{Store: st, Author: "agent/router"}, Tools{}, Delegates{},
 			Deciders{Load: func() (*decide.Set, error) { return set, nil },
-				Model: func(string) decide.Model { return model }}, s)
+				Ask: askWith(model)}, s)
 	}
 	// The model decides once, then finishes; what it was shown before
 	// finishing is what the run went on with.
@@ -266,4 +274,35 @@ func TestAnAnsweredEscalationKeepsWhatTheDeciderSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("answered while it waited")
+}
+
+// An answer handed to a person because its decider has not earned
+// deciding alone says so, to the run and on the question, rather than that
+// the decider was not sure enough of an answer it was sure of.
+func TestAnAnswerHeldSaysItsDeciderHasNotEarnedDecidingAlone(t *testing.T) {
+	set := &decide.Set{}
+	if err := set.Put(triageDecider()); err != nil {
+		t.Fatal(err)
+	}
+	s := agent.NewSession(deciderAgent(), nil)
+	st := searchStore(t)
+	sure := steadyModel{`{"answers":{"queue":{"value":"billing","confidence":0.95}}}`}
+	perform := Dispatch(Reader{Store: st}, Writer{Store: st, Author: "agent/router"}, Tools{}, Delegates{}, Deciders{
+		Load: func() (*decide.Set, error) { return set, nil },
+		Ask: func(ctx context.Context, d decide.Decider, state any, wrap func(decide.Model) decide.Model) (decide.Result, error) {
+			res, err := decide.Decide(ctx, d, wrap(sure), state)
+			return decide.Hold(res, "not yet measured (n = 0)"), err
+		}}, s)
+	_, err := perform(context.Background(), agent.Action{Op: "decide",
+		Input: map[string]any{"name": "triage", "state": "my card was charged twice"}})
+	var esc *agent.Escalation
+	if !errors.As(err, &esc) || len(esc.Questions) != 1 {
+		t.Fatalf("a held answer did not stop the run with its question: %v", err)
+	}
+	q := esc.Questions[0]
+	if q.Held != "not yet measured (n = 0)" || q.Guess != "billing" ||
+		!strings.Contains(esc.Why, "triage has not earned deciding alone (not yet measured (n = 0))") ||
+		strings.Contains(esc.Why, "not sure enough") {
+		t.Errorf("held, the question says %+v and the run %q", q, esc.Why)
+	}
 }

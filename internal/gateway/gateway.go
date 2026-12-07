@@ -744,10 +744,18 @@ func (b *bound) Name() string { return "gateway:" + b.consumers[0] }
 // another. A route a call would pass over, resting after failures, cut by
 // the shield or not one for words, is passed over here too. Both are
 // empty when no route would be asked.
-func (b *bound) Serves() (route, model string) {
+func (b *bound) Serves() (route, model string) { return b.serves(false) }
+
+// ServesSampled is Serves for a call made as one of several asks whose
+// agreement is measured (assist.WithSampling), which passes over a route
+// sent a temperature of 0 as well: the model a decider is answered by, and
+// so the one its evaluation measures and its deciding alone is earned on.
+func (b *bound) ServesSampled() (route, model string) { return b.serves(true) }
+
+func (b *bound) serves(sampled bool) (route, model string) {
 	now := b.g.now()
 	for _, r := range b.g.routesFor(b.pick) {
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || (sampled && r.Params.Fixed()) {
 			continue
 		}
 		b.g.mu.Lock()

@@ -2245,9 +2245,10 @@ quilzo agent trace RUN        # each step with its role, its claims, and the mod
   why. The run stops, before anything after it is asked, only when no claim
   stands. `agent run` says how many stood and why the others were refused.
 - A decider step asks one of the store's deciders (`quilzo decide`) about
-  the claims that stood, with its samples and its threshold. An answer it is
-  not sure enough of goes to a person, and the run stops there, naming the
-  question.
+  the claims that stood, with its samples and its threshold, charged to the
+  run. An answer it is not sure enough of, or any answer of a decider that
+  has not earned deciding alone, goes to a person, and the run stops there,
+  naming the question.
 - The writer is shown the claims that stood, with their quotes, and what
   the deciders answered: not the pages. What it reads itself afterwards is
   its own reading, fenced as any agent's is.
@@ -2311,7 +2312,57 @@ person decides.
   the model's answer would have been.
 - `quilzo decide eval NAME CASES.jsonl` runs labelled cases and says, apart,
   how much the decider decided alone and how often that was right, with the
-  model it measured.
+  model it measured. Evaluating a decider is a publisher's, as declaring one
+  is, since it is what lets one decide alone.
+
+#### Deciding alone, earned
+
+A threshold says how sure an answer must be. Whether the model answering is
+right that often when it is that sure is something only labelled cases
+show, so a decider decides alone, with no person, only once it has earned
+it, and until then every answer goes to a person with the model's answer as
+the guess, saying why (`deciders.earned_autonomy`, on unless turned off).
+It has earned it when its latest evaluation:
+
+- measured the model answering now, by the gateway's route to it as well as
+  the model's name, since models behave differently from one release to the
+  next;
+- is at most 30 days old;
+- decided at least 300 labelled answers alone; and
+- was right alone often enough that the 95% lower bound (Wilson's) reaches
+  its threshold. 29 right of 30 is 97%, and all that says with confidence is
+  83%; 300 of 300 says at least 98.7%.
+
+Deciding alone, a decider is held to the route it was measured on: when that
+route fails, its asks fail rather than reach the next route's model, which
+nobody measured. Each model's latest measurement is kept, so measuring a
+decider on a second model does not lose what it earned on the first.
+
+One in twenty of the asks a decider answers alone is kept, with the state it
+was about, for a person to re-check: what a decider decides alone afterwards
+is about states nobody labelled, and a random share looked at again is the
+one check of that which does not choose its cases. A re-check that finds an
+answer wrong withdraws deciding alone on that model until an evaluation
+after it earns it again. The state is kept for the re-check only, erased
+once it is answered, and dropped with a re-check nobody answers after 30
+days. Re-checking is a publisher's, and a person's: a model cannot.
+
+```
+quilzo decide list                         # whether each decides alone, and why not
+quilzo decide recheck                      # the deciders with re-checks waiting
+quilzo decide recheck ticket               # ticket's, waiting
+quilzo decide recheck ticket 3f9a01c2be7d  # one, with the state it was about
+quilzo decide recheck ticket 3f9a01c2be7d right
+quilzo decide recheck ticket 3f9a01c2be7d queue=billing
+```
+
+The Decisions screen says the same of each decider, and its re-checks are
+answered there, each answer filled in with what the decider said for the
+person to change what is wrong. The time a person takes over a re-check,
+from first opening it to answering, is kept, and its median is shown: it is
+what a re-check costs. Off, a decider decides alone whenever its answers
+reach its threshold, measured or not, and what it decides alone is still put
+to a person to re-check.
 
 ### Agents that start on their own
 

@@ -27,8 +27,10 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		Summary: "the site's typed questions, with their options and thresholds",
 		// What a confidence means is a property of the model answering, so
 		// a client is told which model a decider was last measured on.
-		Detail: "Each decider with its questions, options and threshold, and, once " +
-			"evaluated, measured: when, by whom, and the model and route measured.",
+		Detail: "Each decider with its questions, options and threshold; once " +
+			"evaluated, measured: when, by whom, and the model and route measured; and " +
+			"standing: whether it decides alone now and, when it does not, why. One " +
+			"that does not hands every answer to a person, however sure it is.",
 		Keywords: []string{"decide", "classify", "route", "score", "triage"},
 	}, func(context.Context, map[string]any) (any, error) {
 		if err := authorise(root, caller, auth.ActView, "/"); err != nil {
@@ -58,7 +60,9 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 			"a model that changes its answer between asks is not as sure as it says. " +
 			"A decider that asks once has an agreement of null, and its confidence is the " +
 			"model's own. An answer is an option, a list of options (values), yes or no, " +
-			"a score, a date (2026-03-31), a whole number, or words quoted from the state.",
+			"a score, a date (2026-03-31), a whole number, or words quoted from the state. " +
+			"Where held is given, the decider has not earned deciding alone on the model " +
+			"answering, and every answer escalates however confident.",
 		Args: map[string]string{
 			"name":  "the decider",
 			"state": "any JSON value: the ticket, the comment, the alert",
@@ -95,14 +99,13 @@ func registerDecideOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
-		m, _ := deciderModel(root, d.Name)
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		res, err := decide.Decide(ctx, d, m, a["state"])
+		res, err := askDecider(ctx, root, d, a["state"], nil)
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
-		recordAsk(root, caller, res, a["state"])
+		recordAsk(root, caller, d, res, a["state"])
 		b, err := mcpJSON(res)
 		return string(b), err
 	})

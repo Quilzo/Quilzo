@@ -375,6 +375,8 @@ func settingGroupLabel(key string) string {
 		return "Agents and their models"
 	case "models":
 		return "Models for agents built elsewhere"
+	case "deciders":
+		return "Deciders deciding alone"
 	case "meeting":
 		return "Meetings and their minutes"
 	case "today":

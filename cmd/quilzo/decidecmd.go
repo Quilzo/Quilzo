@@ -44,8 +44,10 @@ func cmdDecide(root string, args []string) error {
 		return decideAsk(root, args[1:])
 	case "eval":
 		return decideEval(root, args[1:])
+	case "recheck":
+		return decideRecheck(root, args[1:])
 	}
-	return errMisused{fmt.Errorf("unknown decide command %q; try list, set, remove, ask or eval", args[0])}
+	return errMisused{fmt.Errorf("unknown decide command %q; try list, set, remove, ask, eval or recheck", args[0])}
 }
 
 func decideList(root string) error {
@@ -66,20 +68,25 @@ func decideList(root string) error {
 	for _, d := range set.Deciders {
 		w.Human("%s%s%s  %s  %s(%d question(s))%s\n", bold, d.Name, reset, d.Title,
 			dim, len(d.Questions), reset)
-		if m, ok := lastMeasurement(root, "decider", d.Name); ok {
-			w.Human("  %s%s%s\n", dim, m, reset)
-		} else {
+		st := deciderStandingNow(root, d)
+		w.Human("  %s%s%s\n", dim, st, reset)
+		if st.Measured == nil {
 			w.Human("  %snever evaluated: quilzo decide eval %s CASES.jsonl%s\n", dim, d.Name, reset)
+		}
+		if st.Rechecks.Waiting > 0 {
+			w.Human("  %s%d re-check(s) waiting: quilzo decide recheck %s%s\n", yellow, st.Rechecks.Waiting, d.Name, reset)
 		}
 	}
 	return nil
 }
 
 // listedDecider is a decider as a list gives it to a program: its
-// declaration, and when it was last measured and on which model.
+// declaration, when it was last measured and on which model, and how it
+// stands now: whether it decides alone, and why not.
 type listedDecider struct {
 	decide.Decider
-	Measured *measuredOn `json:"measured,omitempty"`
+	Measured *measuredOn     `json:"measured,omitempty"`
+	Standing decide.Standing `json:"standing"`
 }
 
 // listedDeciders is every decider for a list, the command line's and the
@@ -87,7 +94,8 @@ type listedDecider struct {
 func listedDeciders(root string, set *decide.Set) []listedDecider {
 	out := make([]listedDecider, 0, len(set.Deciders))
 	for _, d := range set.Deciders {
-		out = append(out, listedDecider{Decider: d, Measured: listedMeasurement(root, "decider", d.Name)})
+		out = append(out, listedDecider{Decider: d, Measured: listedMeasurement(root, "decider", d.Name),
+			Standing: deciderStandingNow(root, d)})
 	}
 	return out
 }
@@ -218,20 +226,23 @@ func decideAsk(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	m, _ := deciderModel(root, d.Name)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	res, err := decide.Decide(ctx, d, m, state)
+	res, err := askDecider(ctx, root, d, state, nil)
 	if err != nil {
 		return err
 	}
-	recordAsk(root, caller, res, state)
+	recordAsk(root, caller, d, res, state)
 	if w.JSON(res) {
 		return nil
 	}
 	for _, a := range res.Answers {
 		if a.Escalate {
 			w.Human("%s%s%s  a person decides — %s\n", yellow, a.Question, reset, a.Why)
+			if a.Value != "" {
+				w.Human("  %sthe model's guess: %s (confidence %.2f, %s)%s\n", dim, printable(a.Value),
+					a.Confidence, agreementOf(a), reset)
+			}
 			continue
 		}
 		w.Human("%s%s%s  %s  %s(confidence %.2f, %s)%s\n", bold,
@@ -255,7 +266,11 @@ func decideEval(root string, args []string) error {
 			"  one case per line: {\"state\": {...}, \"expect\": {\"question\": \"answer\"}}")}
 	}
 	caller := resolveCaller(root, flagToken)
-	if err := authorise(root, caller, auth.ActView, "/"); err != nil {
+	// Publish, as declaring one is: a measurement is what lets a decider
+	// decide alone (deciders.earned_autonomy), and the cases are whoever
+	// evaluates it's, so a reader evaluating one on cases they wrote
+	// would have let it drive things with no person.
+	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 		return err
 	}
 	d, err := loadDecider(root, args[0])
@@ -275,8 +290,9 @@ func decideEval(root string, args []string) error {
 	}
 	m, _ := deciderModel(root, d.Name)
 	// Named before it is measured, and measured through that route alone
-	// (onlyThrough), as a chatbot's evaluation is.
-	served := servedBy(m)
+	// (onlyThrough), as a chatbot's evaluation is: the route its asks
+	// reach (deciderServed), which is the one it earns deciding alone on.
+	served := deciderServed(m)
 	if only := onlyThrough(root, served.Route, "decider:"+d.Name); only != nil {
 		m = only
 	}
@@ -315,6 +331,12 @@ func decideEval(root string, args []string) error {
 	for _, x := range rep.Wrong {
 		w.Human("  %s%s%s\n", yellow, x, reset)
 	}
+	st := deciderStanding(root, d, served, time.Now().UTC())
+	colour := green
+	if st.Why != "" {
+		colour = yellow
+	}
+	w.Human("  %s%s %s%s\n", colour, d.Name, st.Says(), reset)
 	return nil
 }
 
@@ -327,9 +349,10 @@ func decideEval(root string, args []string) error {
 // automated decisions asks for. Inside an agent's run the run's step is the
 // record, and this is not called there. The state is never written, since
 // it is somebody's ticket or comment, nor what the model gave as its
-// reasons, which may quote it; only the state's digest, which says the same
-// state was asked about twice without saying what it was.
-func recordAsk(root string, caller *Caller, res decide.Result, state any) {
+// reasons, which may quote it, nor a span, which does (decide.Recorded);
+// only the state's digest, which says the same state was asked about twice
+// without saying what it was.
+func recordAsk(root string, caller *Caller, d decide.Decider, res decide.Result, state any) {
 	answers := make([]string, 0, len(res.Answers))
 	lowest := 1.0
 	for _, a := range res.Answers {
@@ -338,7 +361,7 @@ func recordAsk(root string, caller *Caller, res decide.Result, state any) {
 			answers = append(answers, fmt.Sprintf("%s: a person decides (%.2f)", a.Question, a.Confidence))
 			continue
 		}
-		answers = append(answers, fmt.Sprintf("%s=%s (%.2f)", a.Question, a.Value, a.Confidence))
+		answers = append(answers, fmt.Sprintf("%s=%s (%.2f)", a.Question, decide.Recorded(d, a), a.Confidence))
 	}
 	if len(res.Answers) == 0 {
 		lowest = 0
@@ -367,15 +390,21 @@ func decidersCapability(root string) *admin.Deciders {
 				Detail: map[string]string{"decider": name}})
 			return nil
 		},
-		Model: func(name string) (decide.Model, string) { return deciderModel(root, name) },
-		Asked: func(by string, res decide.Result, state any) {
-			recordAsk(root, &Caller{Name: by, Kind: audit.KindHuman, Verified: true}, res, state)
+		Ask: func(ctx context.Context, d decide.Decider, state any) (decide.Result, error) {
+			return askDecider(ctx, root, d, state, nil)
 		},
-		Measured: func(name string) string {
-			if m, ok := lastMeasurement(root, "decider", name); ok {
-				return m.String()
+		Asked: func(by string, d decide.Decider, res decide.Result, state any) {
+			recordAsk(root, &Caller{Name: by, Kind: audit.KindHuman, Verified: true}, d, res, state)
+		},
+		Standing:    func(d decide.Decider) decide.Standing { return deciderStandingNow(root, d) },
+		Rechecks:    func(name string) ([]decide.Recheck, error) { return loadRechecks(root, name) },
+		OpenRecheck: func(name, id string) (decide.Recheck, error) { return openRecheck(root, name, id) },
+		AnswerRecheck: func(name, id, by string, right bool, given map[string]string) error {
+			d, err := loadDecider(root, name)
+			if err == nil {
+				_, err = answerRecheck(root, d, id, &Caller{Name: by, Kind: audit.KindHuman, Verified: true}, right, given)
 			}
-			return ""
+			return err
 		},
 	}
 }

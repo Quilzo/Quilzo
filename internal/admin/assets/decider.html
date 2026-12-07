@@ -4,6 +4,15 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
+{{with .Standing}}
+<h2 id="standing">Whether it decides alone</h2>
+<p>{{if .Alone}}<span class="tag tag-ok">decides alone</span>{{else}}<span class="tag tag-warn">a person decides every answer</span>{{end}}
+  on {{.Answering}}.{{if .Why}} {{if .Alone}}Deciding alone is not held to what it earned here (deciders.earned_autonomy is off), though {{.Why}}.{{else}}It has not earned deciding alone: {{.Why}}.{{end}}{{end}}</p>
+{{with .Measured}}<p class="hint">Last measured {{.At.Format "2 Jan 2006"}} on {{.On}}: {{.Answers}} labelled answer(s), {{.Alone}} decided alone, {{.RightAlone}} of those right, which says with 95% confidence it is right alone at least {{printf "%.1f%%" (pct .AtLeast)}} of the time.</p>
+{{else}}<p class="hint">Never evaluated. It is measured with <code>quilzo decide eval {{$.D.Name}} CASES.jsonl</code>, on cases a person labelled.</p>{{end}}
+{{if $.CanRecheck}}<p><a href="/decisions/{{$.D.Name}}/rechecks">Re-checks</a>: {{.Rechecks.Waiting}} waiting, {{.Rechecks.Done}} done, {{.Rechecks.Wrong}} found it wrong{{with .Rechecks.Took}}, {{.}} each{{end}}.</p>{{end}}
+{{end}}
+
 <h2 id="try">Try it</h2>
 <form method="post" action="/decisions/{{.D.Name}}#try" class="card">
   <div class="field"><label for="state">State, as JSON {{template "req"}}</label>

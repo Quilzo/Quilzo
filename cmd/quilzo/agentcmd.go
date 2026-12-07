@@ -1597,9 +1597,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				},
 				// Charged to the person who started the run, as the
 				// agent's own calls are; agentexec charges the run.
-				Model: func(name string) decidepkg.Model {
-					m, _ := deciderModel(root, name, payers...)
-					return m
+				Ask: func(ctx context.Context, d decidepkg.Decider, state any,
+					wrap func(decidepkg.Model) decidepkg.Model) (decidepkg.Result, error) {
+					return askDecider(ctx, root, d, state, wrap, payers...)
 				},
 			},
 			sess,
@@ -1957,8 +1957,13 @@ func printPending(id, agentName string, w *agent.Pending) {
 		for _, q := range w.Questions {
 			fmt.Printf("    %s%s%s  %s\n", bold, q.Name, reset, printable(q.Ask))
 			shape := decidepkg.Question{Kind: decidepkg.Kind(q.Kind), Options: q.Options}.Shape()
-			fmt.Printf("      %s%s; the model guessed %q at %.2f, under %.2f%s\n", dim, shape,
-				printable(q.Guess), q.Confidence, q.Threshold, reset)
+			if q.Held != "" {
+				fmt.Printf("      %s%s; the model guessed %q at %.2f, and %s has not earned deciding alone: %s%s\n",
+					dim, shape, printable(q.Guess), q.Confidence, q.Decider, printable(q.Held), reset)
+			} else {
+				fmt.Printf("      %s%s; the model guessed %q at %.2f, under %.2f%s\n", dim, shape,
+					printable(q.Guess), q.Confidence, q.Threshold, reset)
+			}
 			names = append(names, q.Name+"=…")
 		}
 		fmt.Printf("    quilzo agent answer %s %d %s\n", id, w.N, strings.Join(names, " "))

@@ -868,18 +868,23 @@ func TestEveryKindOfQuestionIsAnsweredInItsShape(t *testing.T) {
 				{Decider: "contract", Name: "seats", Kind: "count", Ask: "How many seats?"},
 				{Decider: "contract", Name: "ends", Kind: "span", Ask: "Who may end it?"},
 				{Decider: "contract", Name: "covers", Kind: "list", Ask: "What does it cover?", Options: []string{"hosting", "support"}},
+				{Decider: "contract", Name: "auto", Kind: "yesno", Ask: "Does it renew by itself?", Guess: "yes",
+					Confidence: 0.97, Threshold: 0.8, Held: "not yet measured (n = 0)"},
 			}}}
 	st.runs[id] = agent.Keep(id, "dana", "a-model", time.Now(), tr, agent.Receipt{})
 	body := get(t, srv, "/agents/run/"+id, token).Body.String()
 	whole(t, body)
 	for _, want := range []string{`type="date" name="a.renews"`, `type="number" name="a.seats" min="0" step="1"`,
-		`type="text" name="a.ends"`, `type="checkbox" name="a.covers" value="hosting"`, `type="checkbox" name="a.covers" value="support"`} {
+		`type="text" name="a.ends"`, `type="checkbox" name="a.covers" value="hosting"`, `type="checkbox" name="a.covers" value="support"`,
+		// Held, it says why a person answers what the model was sure of.
+		"0.97 sure; the decider has not earned deciding alone: not yet measured (n = 0)."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the run's page does not ask with %s", want)
 		}
 	}
 	studioAct(t, srv, token, url.Values{"do": {"answer"}, "run": {id}, "step": {"1"}, "verdict": {"answer"},
-		"a.renews": {"2027-03-31"}, "a.seats": {"14"}, "a.ends": {"either party"}, "a.covers": {"hosting", "support"}})
+		"a.renews": {"2027-03-31"}, "a.seats": {"14"}, "a.ends": {"either party"}, "a.covers": {"hosting", "support"},
+		"a.auto": {"yes"}})
 	if got["covers"] != "hosting, support" || got["renews"] != "2027-03-31" || got["ends"] != "either party" {
 		t.Errorf("the answers went on as %v", got)
 	}

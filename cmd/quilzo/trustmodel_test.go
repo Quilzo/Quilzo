@@ -277,7 +277,8 @@ func TestADeciderEvaluationIsKept(t *testing.T) {
 	if !strings.Contains(b.String(), want) {
 		t.Errorf("decide list does not say %q:\n%s", want, b)
 	}
-	if got := decidersCapability(root).Measured("ticket"); got != want {
+	d, _ := loadDecider(root, "ticket")
+	if got := decidersCapability(root).Standing(d).String(); !strings.Contains(got, want) {
 		t.Errorf("the Decisions screen is told %q", got)
 	}
 	st, err := store.Open(root)

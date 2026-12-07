@@ -298,6 +298,7 @@ func TestFindingADecisionInPlainWordsFindsTheDeciders(t *testing.T) {
 func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := publishedShop(t)
+	decidersNotHeld(t, root)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
@@ -327,12 +328,11 @@ func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 	}
 	screen := decidersCapability(root)
 	d, _ := loadDecider(root, "ticket")
-	m, _ := screen.Model("ticket")
-	res, err := decide.Decide(context.Background(), d, m, st)
+	res, err := screen.Ask(context.Background(), d, st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	screen.Asked("dana", res, st)
+	screen.Asked("dana", d, res, st)
 
 	got := auditFor(t, root, "decide.asked")
 	if len(got) != 3 {
@@ -352,6 +352,35 @@ func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Words a decider quotes from the state are the state's own, and the
+// record of an ask holds only how many there were.
+func TestWordsQuotedFromTheStateAreNotOnTheRecord(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := publishedShop(t)
+	decidersNotHeld(t, root)
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"who": {"value": "Jo Bloggs", "confidence": 0.9}}}`))
+	}))
+	defer model.Close()
+	if err := cmdGateway(root, []string{"route", "add", "local", "--url", model.URL + "/v1", "--model", "m"}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "d.json")
+	os.WriteFile(file, []byte(`{"name": "who", "title": "Who wrote", "questions": [
+  {"name": "who", "ask": "Who wrote it?", "kind": "span"}]}`), 0o600)
+	if err := cmdDecide(root, []string{"set", file}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdDecide(root, []string{"ask", "who", `{"body": "Refund please. Jo Bloggs"}`}); err != nil {
+		t.Fatal(err)
+	}
+	got := auditFor(t, root, "decide.asked")
+	if len(got) != 1 || got[0].Detail["answers"] != "who=9 character(s) quoted from the state (0.90)" {
+		t.Fatalf("the record of a span says %+v", got)
 	}
 }
 
