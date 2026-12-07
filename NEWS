@@ -7,6 +7,15 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: a publish over the agent interface finishes what it starts
+
+*** After a publish over MCP, the payment links were brought up to date
+    in work nothing waited for: quilzo mcp could exit in the middle of
+    it.  It is now finished before the command exits, as a message to
+    the security contact is.
+*** A store that sells nothing no longer has a payments folder made on
+    every publish.
+
 ** New: pipelines read sealed documents, and what they read is held to it
 
 *** A document comes in as evidence (quilzo ingest document FILE): a PDF

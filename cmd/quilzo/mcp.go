@@ -853,8 +853,12 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			changed = append(changed, c.Path)
 		}
 		fireWebhooks(root, "published", pub.Published, changed)
-		// Nothing printed: standard output may be this conversation.
-		go func() { _, _, _ = syncPay(root, caller) }()
+		// Nothing printed: standard output may be this conversation. In the
+		// background, as a payment provider may be slow, and awaited, as
+		// all such work is (inBackground): started bare, nothing waited for
+		// it, so the agent interface could exit in the middle of a sync, and
+		// it went on writing into a store whose caller had finished with it.
+		inBackground(func() { _, _, _ = syncPay(root, caller) })
 		if designChanged && len(pub.Changes) == 0 {
 			return "published; the design is live, and the pages were live already", nil
 		}

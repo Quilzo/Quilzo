@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -398,5 +399,21 @@ func TestPaymentsWaitForASecondAdministrator(t *testing.T) {
 	if _, err := requestPay(root, dual.PayChange{Provider: pay.ProviderStripe}, "", asAdmin("dana")); err == nil ||
 		!strings.Contains(err.Error(), "site.catalogue") {
 		t.Fatalf("payments for no catalogue: %v", err)
+	}
+}
+
+// A store that sells nothing is not written to when its links are brought
+// up to date, after every publish. Taking the lock first made the payments
+// folder each time, and over the agent interface that happened after the
+// publish had answered, while the store was being removed or closed.
+func TestSyncingPaymentsThatAreOffTouchesNothing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := publishedShop(t)
+	made, retired, err := syncPay(root, asAdmin("dana"))
+	if err != nil || len(made)+len(retired) != 0 {
+		t.Fatalf("payments off synced %d and %d: %v", len(made), len(retired), err)
+	}
+	if _, err := os.Stat(payDir(root)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("payments off made %s: %v", payDir(root), err)
 	}
 }

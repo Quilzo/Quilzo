@@ -193,6 +193,12 @@ func holdPay(root string) (func(), error) {
 // syncPay brings the links into line with the live catalogue, and records
 // how that went. It does nothing when payments are off.
 func syncPay(root string, caller *Caller) (made, retired []pay.Link, err error) {
+	// Off, nothing is touched. Taking the lock first made the payments
+	// folder and its lock on every publish of a store that sells nothing.
+	// A state that cannot be read goes on, to be reported under the lock.
+	if st, err := loadPayState(root); err == nil && st.Provider == "" {
+		return nil, nil, nil
+	}
 	unlock, err := holdPay(root)
 	if err != nil {
 		return nil, nil, err
