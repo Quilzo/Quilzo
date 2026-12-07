@@ -2205,6 +2205,7 @@ run does, through the same gate, budget, asking first and receipt.
 ```
 quilzo agent new drafter --kind pipeline
 quilzo agent run drafter --model --page about "Draft an opening hours page"
+quilzo agent run auditor --model --file sha256:9f2c... "Read the period the report covers"
 quilzo agent trace RUN        # each step with its role, its claims, and the model that answered
 ```
 
@@ -2214,6 +2215,15 @@ quilzo agent trace RUN        # each step with its role, its claims, and the mod
   `read_page`, under the declaration's retrieval rules, before the first
   step, so nobody can put words in front of the reader that the declaration
   would not let it read. A reader with nothing to read is not asked.
+- It reads a sealed evidence file the same way, named by its digest
+  (`--file`), when it holds `evidence_text` and whoever runs it may read
+  evidence: an auditor's report, a certificate, a penetration test's
+  findings, as a PDF with text in it or as plain text. What a reader reads
+  out of one for a declared field is kept as a reading, found again in the
+  sealed file by code first, and counted by a control test only once code
+  and a checker on another model verified it, or a person confirmed it
+  ([Evidence in](evidence.md#documents-and-readings)). Only a person points
+  a run at a file: a trigger's event names pages alone.
 - A reader answers with claims, each quoting the words of a page it rests
   on. Code looks for every quote in the page, word for word (white space
   aside), and refuses a claim whose quote is not there, is there more than
@@ -2249,7 +2259,9 @@ quilzo agent trace RUN        # each step with its role, its claims, and the mod
   the pipeline runs its steps before its writer acts, as it does whoever
   starts it, and a supervisor whose delegate stopped is told why.
 - A run taken on after its writer waited for a person does not ask its steps
-  again or read its pages again. Taking a checker or a decider out of a
+  again or read its pages again, and its writer is shown the claims that
+  stood, however many there were: the run's record keeps each step's
+  claims whole. Taking a checker or a decider out of a
   pipeline, or giving it a writer, is a widening, declared with `--widen`.
 - The declaration's capabilities are its writer's. A pipeline with no writer
   may hold only what reads its material, and ends with the claims that

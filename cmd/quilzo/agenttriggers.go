@@ -602,7 +602,13 @@ func startTriggered(ctx context.Context, root string, s triggerStart) (string, e
 			limit = d
 		}
 		if set.Agents[s.Agent].Kind == agent.KindPipeline && s.Event != nil {
-			pages = s.Event.Pages
+			// Pages, and never a sealed file: a file is read only when a
+			// person points a run at it.
+			for _, p := range s.Event.Pages {
+				if !strings.HasPrefix(p, agent.FilePrefix) {
+					pages = append(pages, p)
+				}
+			}
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)

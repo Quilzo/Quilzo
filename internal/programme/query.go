@@ -40,7 +40,13 @@ func CheckQuery(q register.Query) (register.Query, error) {
 		return q, fmt.Errorf("%w: a query reads a kind of the register, named as `quilzo register kinds` names it, "+
 			"and %q is not one", register.ErrInvalid, clip(q.Of))
 	}
-	if spec.Unconfirmed {
+	if spec.Unconfirmed && !promotedOnly(spec.Kind, q.Terms) {
+		if spec.Kind == register.KindExtracted {
+			return q, fmt.Errorf("%w: %s is what a model read out of a document, which a test or a count reads only "+
+				"where code found the quote again in the sealed file and a checker held the value to it (span equals "+
+				"verified and checker equals verified), or where a person confirmed it (confirmed exists)",
+				register.ErrInvalid, spec.Kind)
+		}
 		return q, fmt.Errorf("%w: %s is what a model read, which no test or count reads", register.ErrInvalid, spec.Kind)
 	}
 	fields := map[string]register.Field{}
@@ -60,9 +66,12 @@ func CheckQuery(q register.Query) (register.Query, error) {
 		if !ok {
 			return q, fmt.Errorf("%w: %s has no field %q", register.ErrInvalid, spec.Kind, clip(t.Field))
 		}
-		if strings.HasPrefix(f.Type, "list of") || f.Type == "object" {
-			return q, fmt.Errorf("%w: the field %q holds more than one value, which a term does not compare",
-				register.ErrInvalid, t.Field)
+		// A field holding more than one value is asked only whether it is
+		// there: whether a person confirmed a reading is a term on an
+		// approval, which holds who, when and over what.
+		if (strings.HasPrefix(f.Type, "list of") || f.Type == "object") && t.Op != register.OpExists && t.Op != register.OpAbsent {
+			return q, fmt.Errorf("%w: the field %q holds more than one value, which a term asks only whether it is "+
+				"there (exists or absent)", register.ErrInvalid, t.Field)
 		}
 		if t.Op == register.OpExists || t.Op == register.OpAbsent {
 			if other, both := exists[t.Field]; both && other != t.Op {
@@ -82,6 +91,49 @@ func CheckQuery(q register.Query) (register.Query, error) {
 		return q, fmt.Errorf("%w: %v", register.ErrInvalid, err)
 	}
 	return q, nil
+}
+
+// promotedOnly says whether a query of a kind that holds what a model read
+// selects nothing of it but what was promoted out of being a model's
+// reading (register.Extracted): a value code found again at its place in
+// the sealed file and parsed from the quote, which a checker shown only
+// that quote held to as well, or a value a person confirmed. Every term
+// must hold of a record for it to be selected, so a query holding one of
+// those two conditions selects nothing else, whatever else it asks.
+//
+// Code and a checker both, not code alone: code proves the words are in
+// the document and that they state the value; a checker is what asks
+// whether they state it as the field means it ("signed on 31 March" is
+// a date, and not the end of the period audited).
+func promotedOnly(k register.Kind, terms []register.Term) bool {
+	if k != register.KindExtracted {
+		return false
+	}
+	only := func(field, want string) bool {
+		for _, t := range terms {
+			if t.Field != field || len(t.Values) == 0 {
+				continue
+			}
+			switch t.Op {
+			case register.OpEquals, register.OpIn:
+				all := true
+				for _, v := range t.Values {
+					s, ok := v.Value().(string)
+					all = all && ok && s == want
+				}
+				if all {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, t := range terms {
+		if t.Field == "confirmed" && t.Op == register.OpExists {
+			return true
+		}
+	}
+	return only("span", "verified") && only("checker", "verified")
 }
 
 var reSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)

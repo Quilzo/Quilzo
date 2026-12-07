@@ -600,6 +600,9 @@ agents and integrations
   quilzo agent run NAME --model --page P "goal"   a pipeline reads page P; its reader's claims quote it,
                                            code finds each quote, a checker sees only those words,
                                            and its writer acts on the claims that stood
+  quilzo agent run NAME --model --file DIGEST "goal"   a pipeline holding evidence_text reads a sealed
+                                           file; what it reads for a declared field is kept as a
+                                           reading, found again in the file by code (evidence readings)
   quilzo agent backends                    where programs can run here, and what each box enforces
   quilzo agent could NAME [--model|--program] [--as P] OP [PAGE] | tool:T | host:H   could a run do it, and why
   quilzo fleet [--days N]                  every agent, app, tool server and model route, and who called what

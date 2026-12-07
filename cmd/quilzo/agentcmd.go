@@ -29,6 +29,7 @@ import (
 	"github.com/quilzo/quilzo/internal/browser"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/otlp"
 	"github.com/quilzo/quilzo/internal/schema"
@@ -611,14 +612,16 @@ func agentCheckRun(root string, args []string) error {
 		"let a model choose the actions, instead of walking the manifest")
 	program := fs.Bool("program", false,
 		"run the agent's own program, in its box, deciding the actions")
-	var pages stringList
+	var pages, files stringList
 	fs.Var(&pages, "page", "a page a pipeline is about, by name, read before its first step (repeatable)")
+	fs.Var(&files, "file", "a sealed evidence file a pipeline is about, by its digest or identifier, read before its "+
+		"first step (repeatable)")
 	if err := parseOnce(fs, rest); err != nil {
 		return err
 	}
 	args = append(pos, fs.Args()...)
 	if len(args) == 0 {
-		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [--page NAME]... [\"what it should do\"]")}
+		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [--page NAME]... [--file DIGEST]... [\"what it should do\"]")}
 	}
 	if len(args) > 2 {
 		return fmt.Errorf("the goal is one argument, so quote it, and flags " +
@@ -630,8 +633,13 @@ func agentCheckRun(root string, args []string) error {
 		goal = args[1]
 	}
 
+	caller := resolveCaller(root, "")
+	material, err := pipelineMaterial(root, caller, name, pages, files)
+	if err != nil {
+		return err
+	}
 	id, out, runErr := runAgentKeptWith(context.Background(), root, name, goal,
-		*withModel, *program, resolveCaller(root, ""), "", pages)
+		*withModel, *program, caller, "", material)
 	if out.Manifest.Name == "" {
 		return runErr
 	}
@@ -670,6 +678,7 @@ func agentCheckRun(root string, args []string) error {
 	if out.TraceError != "" {
 		fmt.Printf("  %straces not sent: %s%s\n", dim, out.TraceError, reset)
 	}
+	sayReadings(out.Readings, out.ReadingsError)
 	if id == "" {
 		fmt.Printf("  %sthe run was not kept%s\n", dim, reset)
 	}
@@ -683,10 +692,10 @@ func agentCheckRun(root string, args []string) error {
 	case m.Kind == agent.KindPipeline && *withModel:
 		// What a pipeline's run is, said as what it does: a run that had no
 		// page to read was told its pages were read.
-		fmt.Printf("  %sa pipeline: it reads its pages, its steps answer with no tools, code looks for each "+
-			"claim's quote in its page, and a model chooses the writer's actions from the claims that stand%s\n", dim, reset)
+		fmt.Printf("  %sa pipeline: it reads its pages and files, its steps answer with no tools, code looks for each "+
+			"claim's quote in what it read, and a model chooses the writer's actions from the claims that stand%s\n", dim, reset)
 	case m.Kind == agent.KindPipeline:
-		fmt.Printf("  %sa pipeline with no model: it reads its pages, and its first step hands its work "+
+		fmt.Printf("  %sa pipeline with no model: it reads its pages and files, and its first step hands its work "+
 			"to a person%s\n", dim, reset)
 	case *program:
 		fmt.Printf("  %sits program chose each action, in its box; each one went "+
@@ -897,6 +906,11 @@ type agentOutcome struct {
 	ProgramErr string
 	// Lessons are the lessons its model read, by id.
 	Lessons []string
+	// Readings is what a pipeline kept of what its readers read out of
+	// sealed files, and ReadingsError why it kept none when it could not
+	// (agentreadings.go).
+	Readings      evidence.Kept
+	ReadingsError string
 }
 
 // reviewerModel is the second model an agent's actions are offered to:
@@ -1899,6 +1913,17 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	rc := trace.Receipt(sess)
 	trace.Lessons = out.Lessons
 	out.Manifest, out.Trace, out.Receipt, out.Started = m, trace, rc, started
+
+	// What its readers read out of sealed files, found again in the files
+	// by code and kept as readings (agentreadings.go). Not for an
+	// evaluation, which leaves nothing behind; a run taken on keeps what
+	// it had kept, and writes nothing again.
+	if m.Kind == agent.KindPipeline && from.Eval == nil {
+		var kerr error
+		if out.Readings, kerr = keepReadings(root, caller, m, runner.RunID, trace); kerr != nil {
+			out.ReadingsError = kerr.Error()
+		}
+	}
 
 	// Traces, when a collector is configured.
 	//

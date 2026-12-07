@@ -7,6 +7,36 @@ has the rest.
 Unreleased
 ==========
 
+** New: pipelines read sealed documents, and what they read is held to it
+
+*** A document comes in as evidence (quilzo ingest document FILE): a PDF
+    with text in it, or plain text, sealed and yielding no fact.
+*** quilzo agent run NAME --model --file DIGEST runs a pipeline over a
+    sealed file, when it holds evidence_text and whoever runs it may
+    read evidence.  The run is labelled restricted before any model
+    sees the text.
+*** What its readers read out of the file for a declared field is
+    found again in the sealed bytes by code and kept as a reading
+    (Extracted), by the evidence clerk, with whether code found the
+    words at their place and what a checker on another model said.
+    quilzo evidence readings [FILE], evidence_readings and the file's
+    page in the admin show them, with the words each quotes.
+*** A reading is never evidence by itself.  A control test may count
+    one only when code and a checker on another model verified it, or a
+    person confirmed it: quilzo evidence confirm READING or the file's
+    page asks, and somebody who may read evidence approves it on
+    Sign-off, shown the words, or at the console.  A confirmed reading
+    is not read over by a later run.
+
+** Fixed
+
+*** A pipeline taken on after its writer waited for a person showed its
+    writer no claim when its steps had made more than a few: the run's
+    record cut each step's result at 4000 bytes, and the claims read
+    back cut short read as none.  A pipeline's steps are kept whole.
+*** quilzo agent run --page on an agent that is not a pipeline read no
+    page and said nothing.  It is refused.
+
 ** New: what a model is sent holds to its class
 
 *** A gateway route says the most it may be sent: quilzo gateway route
