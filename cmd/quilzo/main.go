@@ -1392,10 +1392,12 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
-	// A message to the security contact the command started is sent before
-	// it exits, or given up on after half a minute rather than hanging.
+	// What the command started in the background, a message to the
+	// security contact or the payment links brought up to date after a
+	// publish, is finished before it exits, or given up on after half a
+	// minute rather than hanging.
 	if !finishBackground(30 * time.Second) {
-		fmt.Fprintln(os.Stderr, "a message to the security contact was still being sent after 30s and was abandoned; the audit log has what happened")
+		fmt.Fprintln(os.Stderr, "what this command started in the background was still running after 30s and was abandoned; the audit log has what happened")
 	}
 	// The flag set listed the flags it was asked for, and that is the answer,
 	// not a failure: "flag: help requested" and exit 1 told a script asking
