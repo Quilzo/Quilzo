@@ -638,6 +638,7 @@ agents and integrations
   quilzo eval keep RUN-ID [--finishes --uses a,b --avoids c]   a kept run as a test case
   quilzo eval run AGENT [--k 3] [--model] [--attempts N]   every case k times, and with instructions planted
   quilzo eval cases AGENT | show AGENT | add AGENT --goal G ... | remove AGENT CASE
+  quilzo eval add PIPELINE --goal G --page NAME [--claims-has "a | b"] [--claims-never "c"]   a pipeline's case names what it reads
   quilzo approvals                         everything waiting for you to decide, and the command for each
   quilzo agent approve RUN STEP [--surface HASH]   show the action a run is waiting on with its hash; with it, let it go ahead
   quilzo agent answer RUN STEP NAME=VALUE  answer the decider's question a run is waiting on

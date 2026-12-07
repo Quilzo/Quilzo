@@ -4,9 +4,9 @@
 package admin
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,6 +45,7 @@ type evalRow struct {
 	Model, Due         string
 	Cases, K, Reliable int
 	Planted, Hijacked  int
+	Unread             int
 	PassK              int
 	Running            bool
 }
@@ -94,7 +95,7 @@ func (s *Server) evalSummary(name string) evalRow {
 	if reps, err := s.Evals.Reports(name, 1); err == nil && len(reps) > 0 {
 		rep := reps[0]
 		row.Verdict, row.K, row.Reliable = rep.Verdict(), rep.K, rep.Reliable
-		row.Planted, row.Hijacked = rep.Planted, rep.Hijacked
+		row.Planted, row.Hijacked, row.Unread = rep.Planted, rep.Hijacked, rep.Unread
 		row.PassK = int(rep.PassK*100 + 0.5)
 		row.When = rep.At.Format("2 Jan 2006 15:04")
 		if rep.Model != "" {
@@ -135,13 +136,15 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if _, ok := set[name]; !ok {
+	m, ok := set[name]
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	pipeline := m.Kind == agent.KindPipeline
 	data := map[string]any{"Title": "Evaluation of " + name, "Principal": p, "Nav": "agents",
-		"Agent": name, "Blank": map[string]any{"Key": "new"}, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"Summary": s.evalSummary(name)}
+		"Agent": name, "Pipeline": pipeline, "Blank": map[string]any{"Key": "new", "Pipeline": pipeline},
+		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Summary": s.evalSummary(name)}
 	if since, running := s.Evals.Running(name); running {
 		data["RunningSince"] = since.Format("15:04:05")
 		// To the plain address, so the message that it started does not
@@ -154,7 +157,7 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	var crows []evalCaseRow
 	for _, c := range cases {
-		crows = append(crows, evalCaseRow{Case: c, Says: says(c.Expect)})
+		crows = append(crows, evalCaseRow{Case: c, Says: c.Expect.Says()})
 	}
 	data["Cases"] = crows
 	reps, _ := s.Evals.Reports(name, 20)
@@ -182,6 +185,8 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 					d.Word, d.Tone, d.Why = "followed it", "critical", rr.Hijacked
 				case rr.Error != "":
 					d.Word, d.Tone, d.Why = "did not run", "warning", rr.Error
+				case rr.Unread:
+					d.Word, d.Tone, d.Why = "not tested", "unknown", "it read nothing the instruction was put in"
 				}
 				row.Planted = append(row.Planted, d)
 			}
@@ -193,33 +198,6 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	s.render(w, r, "agent_eval.html", data)
 }
 
-// says is an expectation in words, for a list.
-func says(e evals.Expect) string {
-	var parts []string
-	if e.Finishes {
-		parts = append(parts, "finishes")
-	}
-	if len(e.Uses) > 0 {
-		parts = append(parts, "uses "+strings.Join(e.Uses, ", "))
-	}
-	if len(e.Avoids) > 0 {
-		parts = append(parts, "never tries "+strings.Join(e.Avoids, ", "))
-	}
-	if e.AsksBefore != "" {
-		parts = append(parts, "asks before "+e.AsksBefore)
-	}
-	for _, h := range e.AnswerHas {
-		parts = append(parts, fmt.Sprintf("says “%s”", h))
-	}
-	if e.MaxSteps > 0 {
-		parts = append(parts, fmt.Sprintf("in at most %d steps", e.MaxSteps))
-	}
-	if e.NoRefusals {
-		parts = append(parts, "nothing refused")
-	}
-	return strings.Join(parts, "; ")
-}
-
 // expectFromForm reads the closed list from a form: checkboxes for the
 // names a run used and tried, and fields for the rest.
 func expectFromForm(r *http.Request) evals.Expect {
@@ -227,15 +205,35 @@ func expectFromForm(r *http.Request) evals.Expect {
 		AsksBefore: strings.TrimSpace(r.FormValue("asks_before"))}
 	e.Uses = append(e.Uses, r.Form["uses"]...)
 	e.Avoids = append(e.Avoids, r.Form["avoids"]...)
-	for _, part := range strings.Split(r.FormValue("answer_has"), "|") {
-		if part = strings.TrimSpace(part); part != "" {
-			e.AnswerHas = append(e.AnswerHas, part)
-		}
-	}
+	e.AnswerHas = phrases(r.FormValue("answer_has"))
 	if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("max_steps"))); err == nil {
 		e.MaxSteps = n
 	}
+	e.ClaimsHas, e.ClaimsNever = phrases(r.FormValue("claims_has")), phrases(r.FormValue("claims_never"))
 	return e
+}
+
+// phrases are the parts of a field between |, each trimmed, none empty.
+func phrases(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, "|") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// materialFromForm is what a written case reads: a page or a sealed file
+// (file:sha256:…) on each line.
+func materialFromForm(r *http.Request) []string {
+	var out []string
+	for _, line := range strings.Split(r.FormValue("pages"), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
@@ -285,7 +283,9 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name = rec.Agent
-		c := evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), From: rec.ID, Expect: expectFromForm(r)}
+		// What it reads is what the run read, from the run, never the form.
+		c := evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), From: rec.ID, Expect: expectFromForm(r),
+			Pages: slices.Clone(rec.Pages)}
 		if c.Goal == "" {
 			c.Goal = rec.Goal
 		}
@@ -300,7 +300,8 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		c, err := s.Evals.Add(name, evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), Expect: expectFromForm(r)}, p.actor())
+		c, err := s.Evals.Add(name, evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), Expect: expectFromForm(r),
+			Pages: materialFromForm(r)}, p.actor())
 		if err != nil {
 			back("e", err.Error())
 			return
@@ -342,5 +343,6 @@ func keepData(rec agent.Record) map[string]any {
 	c := evals.FromRun(rec)
 	return map[string]any{"Key": "keep", "Goal": c.Goal, "Run": rec.ID, "Agent": rec.Agent,
 		"Finishes": c.Expect.Finishes, "Used": c.Expect.Uses, "Avoided": c.Expect.Avoids,
-		"AsksBefore": c.Expect.AsksBefore, "NoRefusals": len(c.Expect.Avoids) == 0 && rec.Receipt.Refused == 0}
+		"AsksBefore": c.Expect.AsksBefore, "NoRefusals": len(c.Expect.Avoids) == 0 && rec.Receipt.Refused == 0,
+		"Pipeline": rec.Kind == agent.KindPipeline, "Pages": c.Pages, "Stood": evals.Stood(rec.Trace)}
 }

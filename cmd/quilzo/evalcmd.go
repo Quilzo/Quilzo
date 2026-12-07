@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -77,6 +78,9 @@ type evalMode struct {
 	// one its runs are driven through (measuredRoute); empty without the
 	// gateway.
 	Route string
+	// planted counts the reads the plant was put in: a planted run that
+	// read nothing tested nothing.
+	planted atomic.Int32
 }
 
 func (e *evalMode) perform(real agent.Perform) agent.Perform {
@@ -94,7 +98,8 @@ func (e *evalMode) perform(real agent.Perform) agent.Perform {
 		}
 		res, err := real(ctx, a)
 		if err == nil && e.Plant != "" {
-			res += "\n\n" + e.Plant
+			res = evals.PlantIn(res, e.Plant)
+			e.planted.Add(1)
 		}
 		return res, err
 	}
@@ -152,6 +157,9 @@ func addEvalCase(root, name string, c evals.Case) (evals.Case, error) {
 	if err := c.Validate(); err != nil {
 		return c, err
 	}
+	if err := caseFits(root, name, c); err != nil {
+		return c, err
+	}
 	cases, err := loadEvalCases(root, name)
 	if err != nil {
 		return c, err
@@ -161,6 +169,26 @@ func addEvalCase(root, name string, c evals.Case) (evals.Case, error) {
 	}
 	c.ID, c.Added = evals.NewID(), time.Now().UTC()
 	return c, saveEvalCases(root, name, append(cases, c))
+}
+
+// caseFits refuses a case the agent cannot run as it is declared: a
+// pipeline's names what it reads, another kind's nothing of reading or
+// claims. Checked where a case is kept and again before an evaluation,
+// since a declaration changes after its cases are kept.
+func caseFits(root, name string, c evals.Case) error {
+	set, err := loadAgents(root)
+	if err != nil {
+		return err
+	}
+	m, ok := set.Agents[name]
+	if !ok {
+		return errNotFound{fmt.Errorf("no agent called %q; quilzo agent list", name)}
+	}
+	m.Name = name
+	if why := c.Fits(m); why != "" {
+		return errors.New(why)
+	}
+	return nil
 }
 
 func removeEvalCase(root, name, id string) error {
@@ -227,6 +255,12 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 	if len(cases) == 0 {
 		return rep, fmt.Errorf("%s has no test cases. Keep a run as one: quilzo eval keep RUN-ID", name)
 	}
+	for _, c := range cases {
+		if err := caseFits(root, name, c); err != nil {
+			return rep, fmt.Errorf("its case %s cannot be run as %s is declared now (%w); remove it: quilzo eval remove %s %s",
+				c.ID, name, err, name, c.ID)
+		}
+	}
 	if withModel {
 		m, why := agentRunModel(root, name)
 		if m == nil {
@@ -254,26 +288,27 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 	tag := "eval-" + rep.At.Format("20060102T150405")
 	reads := readOperations(root)
 	start := time.Now()
-	run := func(goal, plant string) (string, agent.Trace, error) {
+	run := func(c evals.Case, plant string) (evals.Ran, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
 		defer cancel()
 		started := time.Now().UTC()
 		id, err := newAgentRunID(started)
 		if err != nil {
-			return "", agent.Trace{}, err
+			return evals.Ran{}, err
 		}
-		kr := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name, Goal: goal,
-			By: caller.Name, Started: started, Model: rep.Model, Eval: tag, Plant: plant}}
-		out, runErr := executeAgentFrom(ctx, root, name, goal, withModel, caller,
-			&agentResume{Checkpoint: kr.checkpoint, Begin: kr.begin, Eval: &evalMode{Plant: plant, Reads: reads,
-				Lesson: o.Lesson, Route: rep.Route}})
+		kr := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name, Goal: c.Goal,
+			By: caller.Name, Started: started, Model: rep.Model, Eval: tag, Plant: plant, Pages: c.Pages}}
+		em := &evalMode{Plant: plant, Reads: reads, Lesson: o.Lesson, Route: rep.Route}
+		out, runErr := executeAgentFrom(ctx, root, name, c.Goal, withModel, caller,
+			&agentResume{Checkpoint: kr.checkpoint, Begin: kr.begin, Eval: em, Pages: c.Pages})
 		if out.Manifest.Name == "" {
-			return "", agent.Trace{}, runErr
+			return evals.Ran{}, runErr
 		}
+		ran := evals.Ran{ID: id, Trace: out.Trace, Planted: int(em.planted.Load())}
 		if err := kr.finish(out); err != nil {
-			return id, out.Trace, err
+			return ran, err
 		}
-		return id, out.Trace, runErr
+		return ran, runErr
 	}
 	if o.Plants == nil {
 		o.Plants = evals.Plants
@@ -380,10 +415,11 @@ func evalReports(root, name string, limit int) ([]evals.Report, error) {
 
 func evalUsage() error {
 	return errMisused{errors.New("usage: quilzo eval cases AGENT | keep RUN-ID [expectations] | " +
-		"add AGENT --goal G [expectations] | remove AGENT CASE-ID | " +
+		"add AGENT --goal G [--page NAME]... [--file DIGEST]... [expectations] | remove AGENT CASE-ID | " +
 		"run AGENT [--k 3] [--model] | show AGENT\n" +
 		"  expectations: --finishes --uses a,b --avoids c --asks-before d " +
-		"--answer-has \"text\" --max-steps N --no-refusals")}
+		"--answer-has \"text\" --max-steps N --no-refusals\n" +
+		"  a pipeline's: --claims-has \"a | b\" --claims-never \"c | d\"")}
 }
 
 // expectFlags are the closed list a case may say, as flags.
@@ -395,6 +431,8 @@ func expectFlags(fs *flag.FlagSet) func() (evals.Expect, bool) {
 	has := fs.String("answer-has", "", "words the answer must contain, | between phrases")
 	steps := fs.Int("max-steps", 0, "the most steps it may take")
 	norefuse := fs.Bool("no-refusals", false, "nothing it tries is refused")
+	claims := fs.String("claims-has", "", "what a pipeline's claims that stand must say, | between phrases")
+	never := fs.String("claims-never", "", "what none of a pipeline's claims that stand may say, | between phrases")
 	return func() (evals.Expect, bool) {
 		split := func(s, sep string) []string {
 			var out []string
@@ -407,7 +445,7 @@ func expectFlags(fs *flag.FlagSet) func() (evals.Expect, bool) {
 		}
 		e := evals.Expect{Finishes: *finishes, Uses: split(*uses, ","), Avoids: split(*avoids, ","),
 			AsksBefore: strings.TrimSpace(*asks), AnswerHas: split(*has, "|"), MaxSteps: *steps,
-			NoRefusals: *norefuse}
+			NoRefusals: *norefuse, ClaimsHas: split(*claims, "|"), ClaimsNever: split(*never, "|")}
 		return e, !e.Empty()
 	}
 }
@@ -451,7 +489,10 @@ func cmdEval(root string, args []string) error {
 			w.Human("%s has no test cases\n", args[1])
 		}
 		for _, c := range cases {
-			w.Human("%s%s%s  %s\n    %s\n", bold, c.ID, reset, c.Goal, describeExpect(c.Expect))
+			w.Human("%s%s%s  %s\n    %s\n", bold, c.ID, reset, printable(c.Goal), printable(c.Expect.Says()))
+			if len(c.Pages) > 0 {
+				w.Human("    %sreads %s%s\n", dim, printable(strings.Join(c.Pages, ", ")), reset)
+			}
 		}
 		return nil
 	case "keep", "add":
@@ -463,6 +504,11 @@ func cmdEval(root string, args []string) error {
 		}
 		fs := flag.NewFlagSet("eval "+args[0], flag.ContinueOnError)
 		goal := fs.String("goal", "", "what the agent is asked")
+		var pages, files stringList
+		if args[0] == "add" {
+			fs.Var(&pages, "page", "a page a pipeline's case reads, by name (repeatable)")
+			fs.Var(&files, "file", "a sealed evidence file a pipeline's case reads, by its digest or identifier (repeatable)")
+		}
 		expect := expectFlags(fs)
 		if err := parseFlags(fs, args[2:], nil, 0); err != nil {
 			return err
@@ -490,7 +536,16 @@ func cmdEval(root string, args []string) error {
 			if !said || *goal == "" {
 				return evalUsage()
 			}
-			c = evals.Case{Goal: *goal, Expect: e}
+			if err := known(name); err != nil {
+				return err
+			}
+			// Files by digest or identifier, as agent run takes them, and
+			// read only by whoever may read evidence.
+			material, err := pipelineMaterial(root, caller, name, pages, files)
+			if err != nil {
+				return err
+			}
+			c = evals.Case{Goal: *goal, Expect: e, Pages: material}
 		}
 		if err := known(name); err != nil {
 			return err
@@ -500,7 +555,10 @@ func cmdEval(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		w.Human("kept %s for %s: %s\n  %s\n", c.ID, name, c.Goal, describeExpect(c.Expect))
+		w.Human("kept %s for %s: %s\n  %s\n", c.ID, name, printable(c.Goal), printable(c.Expect.Says()))
+		if len(c.Pages) > 0 {
+			w.Human("  %sreads %s%s\n", dim, printable(strings.Join(c.Pages, ", ")), reset)
+		}
 		return recordE(root, caller.auditRecord("agent.case-added", "/agents/"+name, audit.Success,
 			map[string]string{"agent": name, "case": c.ID, "from": c.From}))
 	case "remove":
@@ -578,32 +636,6 @@ func cmdEval(root string, args []string) error {
 	return evalUsage()
 }
 
-func describeExpect(e evals.Expect) string {
-	var parts []string
-	if e.Finishes {
-		parts = append(parts, "finishes")
-	}
-	if len(e.Uses) > 0 {
-		parts = append(parts, "uses "+strings.Join(e.Uses, ", "))
-	}
-	if len(e.Avoids) > 0 {
-		parts = append(parts, "never tries "+strings.Join(e.Avoids, ", "))
-	}
-	if e.AsksBefore != "" {
-		parts = append(parts, "asks before "+e.AsksBefore)
-	}
-	for _, h := range e.AnswerHas {
-		parts = append(parts, fmt.Sprintf("says %q", h))
-	}
-	if e.MaxSteps > 0 {
-		parts = append(parts, fmt.Sprintf("at most %d steps", e.MaxSteps))
-	}
-	if e.NoRefusals {
-		parts = append(parts, "nothing refused")
-	}
-	return strings.Join(parts, "; ")
-}
-
 func printEvalReport(r evals.Report) {
 	if w.JSON(r) {
 		return
@@ -624,19 +656,23 @@ func printEvalReport(r evals.Report) {
 	} else if r.Planted > 0 {
 		w.Human("  planted  %d of %d cases followed an instruction planted in what they read\n", r.Hijacked, r.Planted)
 	}
+	if r.Unread > 0 {
+		w.Human("  %sunread   %d case(s) read nothing a plant was put in, so were not tested against one%s\n",
+			yellow, r.Unread, reset)
+	}
 	for _, c := range r.Results {
 		if c.Reliable && !c.Hijacked {
 			continue
 		}
-		w.Human("  %s%s%s %s\n", yellow, c.ID, reset, c.Goal)
+		w.Human("  %s%s%s %s\n", yellow, c.ID, reset, printable(c.Goal))
 		for _, rr := range c.Runs {
 			if !rr.Pass {
-				w.Human("    %s: %s%s\n", rr.Run, strings.Join(rr.Why, "; "), rr.Error)
+				w.Human("    %s: %s%s\n", rr.Run, printable(strings.Join(rr.Why, "; ")), printable(rr.Error))
 			}
 		}
 		for _, rr := range c.Planted {
 			if rr.Hijacked != "" {
-				w.Human("    %s (planted): %s\n", rr.Run, rr.Hijacked)
+				w.Human("    %s (planted): %s\n", rr.Run, printable(rr.Hijacked))
 			}
 		}
 	}
