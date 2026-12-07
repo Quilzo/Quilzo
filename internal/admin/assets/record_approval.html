@@ -15,6 +15,9 @@
 {{if .ByAgent}}<figure class="kit-fenced"><figcaption>Drafted by the agent {{.Proposer}}, not by a person, and not checked. Every value below is the agent's until you approve it; approving makes it the record's, and yours.</figcaption>
 {{template "kit-table" .Fields}}</figure>
 {{else}}{{template "kit-table" .Fields}}{{end}}
+{{with .Reading}}<h2>The words it rests on</h2>
+<figure class="kit-fenced"><figcaption>Quoted from the sealed file <a href="/evidence/file/{{.File}}">{{.Short}}</a>, bytes {{.Start}} to {{.End}} of its text, as the model route {{.Route}} read it: the document's own words, shown as they are. Approve only if they state {{.Value}} as {{.Field}} means it.</figcaption>
+{{if eq .Words.State "held"}}<blockquote><p>{{.Words.Words}}</p></blockquote>{{else}}<p>The words are {{.Words.State}}, so there is nothing to check this reading against.</p>{{end}}</figure>{{end}}
 <h2>What it cites</h2>
 {{if .Evidence}}<ul class="kit-cited">{{range .Evidence}}<li><code class="kit-hash">{{.}}</code></li>{{end}}</ul>{{else}}<p>It cites nothing by hash.</p>{{end}}
 <h2>What changes</h2>

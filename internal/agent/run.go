@@ -96,18 +96,26 @@ type Observation struct {
 	Trusted bool
 	Err     error
 	// Source names what a read that succeeded was of, as a claim cites it:
-	// page:NAME for a page. Empty for every other observation.
+	// page:NAME for a page, file:DIGEST for a sealed file (FileMaterial).
+	// Empty for every other observation.
 	Source string
 }
 
 // citable is the source an action reads, when it reads one a claim may
-// cite: the page a read_page names.
+// cite: the page a read_page names, or the sealed file FileRead names.
 func citable(a Action) string {
-	if a.Op != "read_page" || a.Tool != "" || a.Delegate != "" {
+	if a.Tool != "" || a.Delegate != "" {
 		return ""
 	}
-	if p, ok := a.Input["page"].(string); ok && strings.TrimSpace(p) != "" {
-		return "page:" + p
+	switch a.Op {
+	case "read_page":
+		if p, ok := a.Input["page"].(string); ok && strings.TrimSpace(p) != "" {
+			return "page:" + p
+		}
+	case FileRead:
+		if d, ok := a.Input["file"].(string); ok && strings.TrimSpace(d) != "" {
+			return FileMaterial(d)
+		}
 	}
 	return ""
 }

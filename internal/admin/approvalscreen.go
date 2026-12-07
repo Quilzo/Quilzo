@@ -680,6 +680,14 @@ func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, p principal, 
 		"ID":     string(a.Proposal.ID), "Hash": string(a.Hash), "Fields": fields, "Diff": diff, "Evidence": a.Surface.Evidence,
 		"Signed": signed, "Approval": ap, "Notice": notice, "Why": a.Proposal.Why, "Proposer": proposer, "ByAgent": byAgent,
 		"Over": a.Over}
+	// A reading is confirmed against the words it quotes, which its record
+	// holds by a digest: shown here as the file has them, so whoever
+	// approves it reads what they confirm.
+	if x, ok := register.WithApproval(a.Proposal.Record, nil).(register.Extracted); ok {
+		data["Reading"] = map[string]any{"File": string(x.Raw), "Short": seckit.Short(string(x.Raw)), "Field": x.Field,
+			"Value": x.Value.String(), "Start": x.Start, "End": x.End, "Route": x.Route,
+			"Words": register.Open(s.Store).TextOf(x.Quote)}
+	}
 	if batch == "" {
 		data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": base + "/challenge", "Approve": base + "/approve"}
 		data["Reject"] = base + "/reject"

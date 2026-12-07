@@ -196,6 +196,16 @@ func (r *Register) prepare(ref string, by Actor, why string, recs []Record) ([]i
 		if err := r.approved(ref, spec, rec, id); err != nil {
 			return nil, err
 		}
+		// What a model read is kept by the code that found it again in the
+		// sealed file, writing as a service (the evidence clerk). A
+		// person's part in it is to confirm it, an approval held to what it
+		// approves; a reading a person wrote with none would be a model's
+		// reading that no model made, and its verdicts nobody's.
+		if spec.Unconfirmed && ref == Ref && by.Kind != audit.KindService && approvalOf(rec) == nil {
+			return nil, fmt.Errorf("%w: %s: it is what a model read out of a document, kept by the code that found "+
+				"the quote there again; a person confirms one, and does not write one", ErrInvalid,
+				strings.ToLower(string(spec.Kind)))
+		}
 		if hold := holders[spec.Kind]; hold != nil && ref == Ref {
 			if err := hold(r, rec, id); err != nil {
 				return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, strings.ToLower(string(spec.Kind)), err)

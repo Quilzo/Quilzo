@@ -25,7 +25,8 @@ import (
 // can be stored and read back. What a step returned is bounded: a record is
 // for seeing what happened, and is not a second copy of the content.
 
-// MaxStored is how much of one step's result is kept.
+// MaxStored is how much of one step's result is kept, but a pipeline's
+// model step's (Keep).
 const MaxStored = 4000
 
 // Record is one run as it is kept.
@@ -132,7 +133,14 @@ func Keep(id, by, model string, started time.Time, t Trace, r Receipt) Record {
 	kept := t
 	kept.Steps = append([]Step(nil), t.Steps...)
 	for i := range kept.Steps {
-		kept.Steps[i].Result = plaintext.Clip(kept.Steps[i].Result, MaxStored, "…")
+		// A pipeline's model step is kept whole: its claims are what every
+		// step after it rests on, read back from this record when the run
+		// is taken on, and cut short they read as none, so a writer that
+		// had waited for a person was shown no claim. Each is bounded where
+		// it is made (MaxPipelineClaims claims, MaxStageOutput a decider).
+		if kept.Steps[i].Stage == "" {
+			kept.Steps[i].Result = plaintext.Clip(kept.Steps[i].Result, MaxStored, "…")
+		}
 		kept.Steps[i].Action = keptAction(kept.Steps[i].Action)
 	}
 	if kept.Waiting != nil {

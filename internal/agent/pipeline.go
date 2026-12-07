@@ -269,7 +269,8 @@ type Stages struct {
 	Model func(step PipelineStep) (Complete, func() string)
 	// Decide asks a decider step's decider over the state, as data.
 	Decide func(ctx context.Context, step PipelineStep, state string) (Decided, error)
-	// Pages are the material, by path, read by code before the first step.
+	// Pages are the material, read by code before the first step: pages
+	// by path, and sealed evidence files as FileMaterial names them.
 	Pages []string
 	// Done counts the actions already taken, for a run continued from its
 	// record: each page read, and each step, is one.
@@ -365,6 +366,9 @@ func PipelineDecide(m Manifest, st Stages, writer Decide) Decide {
 	return func(ctx context.Context, goal string, seen []Observation) (Action, error) {
 		if i < len(st.Pages) {
 			a := Action{Op: "read_page", Input: map[string]any{"page": st.Pages[i]}}
+			if d, ok := strings.CutPrefix(st.Pages[i], FilePrefix); ok {
+				a = Action{Op: FileRead, Input: map[string]any{"file": d}}
+			}
 			i++
 			return a, nil
 		}
@@ -475,7 +479,7 @@ func runStage(ctx context.Context, m Manifest, st Stages, step PipelineStep, goa
 	sources, left := materialOf(seen)
 	if step.Role == RoleReader && len(sources) == 0 {
 		out.Stop = fmt.Sprintf("handed to a person: the reader %q had no material to read; a pipeline reads the pages "+
-			"it is pointed at (agent run --page NAME, or a trigger's event)", step.Name)
+			"and sealed files it is pointed at (agent run --page NAME or --file DIGEST, or a trigger's event)", step.Name)
 		return out
 	}
 	var complete Complete
@@ -607,9 +611,25 @@ func marshalClaims(c Claims) string {
 	return string(b)
 }
 
-// source is one page read as material: the name a claim cites it by, and
-// its text as every step is shown it and every quote is found in it.
+// source is one piece of material: the name a claim cites it by, and its
+// text as every step is shown it and every quote is found in it.
 type source struct{ name, text string }
+
+// A sealed evidence file is material as a page is, read by code through
+// the gate (FileRead) and cited by the name FileMaterial gives it. Its
+// text is the file's own (evidence.Text), not its JSON answer flattened,
+// so a place a claim's quote is found at is a place in the file, which
+// code finds again in the sealed bytes before a reading is kept.
+const (
+	// FilePrefix begins a sealed file's name as material. No page has a
+	// colon in its path, so neither is taken for the other.
+	FilePrefix = "file:"
+	// FileRead is the operation that reads a sealed file's text.
+	FileRead = "evidence_text"
+)
+
+// FileMaterial is how a sealed file is named as material and cited.
+func FileMaterial(digest string) string { return FilePrefix + digest }
 
 // materialOf is what was read for the steps, each piece bounded and all of
 // it together, from the run's observations; how many pieces past the bound
@@ -623,7 +643,12 @@ func materialOf(seen []Observation) ([]source, int) {
 			continue
 		}
 		have[o.Source] = true
-		text := clip(untrusted.Clean(pageText(o.Body)), MaxMaterial)
+		var text string
+		if strings.HasPrefix(o.Source, FilePrefix) {
+			text = clip(untrusted.Clean(fileText(o.Body)), MaxMaterial)
+		} else {
+			text = clip(untrusted.Clean(pageText(o.Body)), MaxMaterial)
+		}
 		if shown+len(text) > MaxMaterialShown {
 			left++
 			continue
@@ -632,6 +657,17 @@ func materialOf(seen []Observation) ([]source, int) {
 		out = append(out, source{name: o.Source, text: text})
 	}
 	return out, left
+}
+
+// fileText is a sealed file's text out of FileRead's answer, as it is.
+func fileText(body string) string {
+	var v struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		return ""
+	}
+	return v.Text
 }
 
 // pageText is a page as a reader is shown it and quotes it: each field on
@@ -740,7 +776,7 @@ func readerPrompt(step PipelineStep, goal string, sources []source, left int, he
 		user.WriteString(untrusted.Fence(untrusted.Tame(s.name, 200), s.text, mark))
 	}
 	if left > 0 {
-		fmt.Fprintf(&user, "%d more pages were read and are not shown: what a step is shown is bounded.\n", left)
+		fmt.Fprintf(&user, "%d more pieces of material were read and are not shown: what a step is shown is bounded.\n", left)
 	}
 	if len(held.Stood) > 0 {
 		user.WriteString(untrusted.Fence("claims an earlier reader made, which stand; do not repeat them, and do not cite them",
