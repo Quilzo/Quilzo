@@ -234,10 +234,19 @@ func decideAsk(root string, args []string) error {
 			w.Human("%s%s%s  a person decides — %s\n", yellow, a.Question, reset, a.Why)
 			continue
 		}
-		w.Human("%s%s%s  %s  %s(confidence %.2f, agreement %.2f)%s\n", bold,
-			a.Question, reset, a.Value, dim, a.Confidence, a.Agreement, reset)
+		w.Human("%s%s%s  %s  %s(confidence %.2f, %s)%s\n", bold,
+			a.Question, reset, a.Value, dim, a.Confidence, agreementOf(a), reset)
 	}
 	return nil
+}
+
+// agreementOf is an answer's agreement as a sentence says it: unknown for
+// a question asked once, which nothing could agree with.
+func agreementOf(a decide.Answer) string {
+	if a.Agreement == nil {
+		return "asked once, so its agreement is unknown"
+	}
+	return "agreement " + a.Agreed()
 }
 
 func decideEval(root string, args []string) error {

@@ -846,6 +846,45 @@ func TestADecidersQuestionIsAnsweredFromTheRunsPage(t *testing.T) {
 	}
 }
 
+// Each kind of question is asked in its own shape on the run's page: a day
+// with a date field, a whole number with a number field, words with a text
+// field, and a list with a box for each option, every one ticked sent on.
+func TestEveryKindOfQuestionIsAnsweredInItsShape(t *testing.T) {
+	srv, token := setup(t)
+	st := wireStudio(srv)
+	calls := wireDurable(srv, st)
+	var got map[string]string
+	srv.Agents.Answer = func(id string, step int, approve bool, answers map[string]string, act Actor) error {
+		got = answers
+		*calls = append(*calls, fmt.Sprintf("answer %s %d", id, step))
+		return nil
+	}
+	const id = "run-20261013-000000d2"
+	tr := agent.Trace{Agent: "intake", Goal: "read the contract",
+		Waiting: &agent.Pending{N: 1, Since: time.Now(), Kind: agent.WaitQuestion, Action: agent.Action{Op: "decide"},
+			Why: "contract was not sure enough; a person answers",
+			Questions: []agent.Question{
+				{Decider: "contract", Name: "renews", Kind: "date", Ask: "When does it renew?"},
+				{Decider: "contract", Name: "seats", Kind: "count", Ask: "How many seats?"},
+				{Decider: "contract", Name: "ends", Kind: "span", Ask: "Who may end it?"},
+				{Decider: "contract", Name: "covers", Kind: "list", Ask: "What does it cover?", Options: []string{"hosting", "support"}},
+			}}}
+	st.runs[id] = agent.Keep(id, "dana", "a-model", time.Now(), tr, agent.Receipt{})
+	body := get(t, srv, "/agents/run/"+id, token).Body.String()
+	whole(t, body)
+	for _, want := range []string{`type="date" name="a.renews"`, `type="number" name="a.seats" min="0" step="1"`,
+		`type="text" name="a.ends"`, `type="checkbox" name="a.covers" value="hosting"`, `type="checkbox" name="a.covers" value="support"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the run's page does not ask with %s", want)
+		}
+	}
+	studioAct(t, srv, token, url.Values{"do": {"answer"}, "run": {id}, "step": {"1"}, "verdict": {"answer"},
+		"a.renews": {"2027-03-31"}, "a.seats": {"14"}, "a.ends": {"either party"}, "a.covers": {"hosting", "support"}})
+	if got["covers"] != "hosting, support" || got["renews"] != "2027-03-31" || got["ends"] != "either party" {
+		t.Errorf("the answers went on as %v", got)
+	}
+}
+
 // The replay bundle is a download under a policy that runs nothing, and
 // only for whoever may see the agents.
 func TestTheReplayBundleIsADownloadThatRunsNothing(t *testing.T) {

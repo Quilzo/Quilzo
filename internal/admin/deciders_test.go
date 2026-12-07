@@ -14,13 +14,14 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/decide/decidetest"
 )
 
 type decidesReturns struct{}
 
 func (decidesReturns) Name() string { return "t" }
-func (decidesReturns) Complete(context.Context, string, string) (string, error) {
-	return `{"answers": {"queue": {"value": "returns", "confidence": 0.95}, "angry": {"value": "yes", "confidence": 0.4}}}`, nil
+func (decidesReturns) Complete(_ context.Context, _, user string) (string, error) {
+	return decidetest.Marked(user, `{"answers": {"queue": {"value": "returns", "confidence": 0.95}, "angry": {"value": "yes", "confidence": 0.4}}}`), nil
 }
 
 func decidersRig() (*Deciders, *decide.Set) {
@@ -134,6 +135,18 @@ func TestTheDecisionsScreenSaysWhatConfidenceIs(t *testing.T) {
 	row := regexp.MustCompile(`(?s)<code>angry</code>.*?</tr>`).FindString(tried)
 	if !strings.Contains(row, "0.40") || !strings.Contains(row, "<td>1.00</td>") {
 		t.Fatalf("a steady model stating 0.4 is not shown a confidence of 0.40 and an agreement of 1.00: %s", row)
+	}
+	// Asked once, it has no agreement, and the screen says so rather than
+	// printing where the missing figure would be kept.
+	once := `{"name": "once", "title": "Asked once", "samples": 1, "questions": [
+	  {"name": "angry", "ask": "Angry?", "kind": "yesno"}]}`
+	if w := decideForm(t, srv, "/decisions/save", token, url.Values{"declaration": {once}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("declaring: %d", w.Code)
+	}
+	tried = decideForm(t, srv, "/decisions/once", token, url.Values{"state": {`{"body": "refund"}`}}).Body.String()
+	row = regexp.MustCompile(`(?s)<code>angry</code>.*?</tr>`).FindString(tried)
+	if !strings.Contains(row, "unknown: asked once") || strings.Contains(row, "%!") {
+		t.Fatalf("a question asked once is not shown an unknown agreement: %s", row)
 	}
 
 	lead := regexp.MustCompile(`(?s)<p class="lead">(.*?)</p>`).FindStringSubmatch(get(t, srv, "/decisions", token).Body.String())

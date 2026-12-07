@@ -162,6 +162,12 @@ type RouteParams struct {
 	AskBase64 bool `json:"ask_base64,omitempty"`
 }
 
+// Fixed says the route is sent a temperature of 0, under which its model
+// gives the same answer to the same question every time: a decider's
+// asks, whose agreement is the measure of how sure it is, go to no such
+// route (assist.WithSampling).
+func (p RouteParams) Fixed() bool { return p.Temperature != nil && *p.Temperature == 0 }
+
 // Check refuses parameters that could not be sent.
 func (p RouteParams) Check() error {
 	switch p.MaxTokens {
@@ -913,6 +919,11 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		}
 		if why := refusesClass(ctx, r); why != "" {
 			errs = append(errs, r.Name+": "+why)
+			continue
+		}
+		if assist.Sampling(ctx) && r.Params.Fixed() {
+			errs = append(errs, r.Name+": it is sent a temperature of 0, so it gives one answer however often "+
+				"it is asked, and this is one of several asks whose agreement is measured")
 			continue
 		}
 		g.mu.Lock()

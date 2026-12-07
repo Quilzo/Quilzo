@@ -1956,15 +1956,7 @@ func printPending(id, agentName string, w *agent.Pending) {
 		var names []string
 		for _, q := range w.Questions {
 			fmt.Printf("    %s%s%s  %s\n", bold, q.Name, reset, printable(q.Ask))
-			shape := q.Kind
-			switch q.Kind {
-			case "choice":
-				shape = "one of " + strings.Join(q.Options, ", ")
-			case "yesno":
-				shape = "yes or no"
-			case "score":
-				shape = "a number from 0 to 1"
-			}
+			shape := decidepkg.Question{Kind: decidepkg.Kind(q.Kind), Options: q.Options}.Shape()
 			fmt.Printf("      %s%s; the model guessed %q at %.2f, under %.2f%s\n", dim, shape,
 				printable(q.Guess), q.Confidence, q.Threshold, reset)
 			names = append(names, q.Name+"=…")

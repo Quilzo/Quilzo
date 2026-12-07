@@ -2267,6 +2267,52 @@ quilzo agent trace RUN        # each step with its role, its claims, and the mod
   may hold only what reads its material, and ends with the claims that
   stood and what its deciders answered.
 
+### Typed decisions, and how sure one is
+
+A decider (`quilzo decide set FILE.json`) asks a model fixed questions about
+some state, a ticket, a comment or a contract, and hands any answer it is not
+sure enough of to a person. A question's `kind` is the shape of its answer:
+
+| Kind | The answer |
+|---|---|
+| `choice` | one of its `options` |
+| `list` | one or more of its `options` |
+| `yesno` | yes or no |
+| `score` | a number from 0 to 1 |
+| `date` | a day, written 2026-03-31 however the model wrote it |
+| `count` | a whole number, written in digits |
+| `span` | words quoted from the state, found there word for word |
+
+How sure an answer is comes from asking it more than once (`samples`, three
+unless declared) and measuring how far the asks agree, never from the
+model's word alone: the confidence is the lower of that agreement and the
+confidence the model stated. Below `min_confidence` (0.8 unless declared) a
+person decides.
+
+- The asks are made at once. Each carries a mark of its own after the state,
+  and a reply counts only if it carries its ask's mark back, so one answer
+  repeated, by a cache or a stand-in that answers everything alike, is not
+  counted as several that agree. A model that does not copy the mark has its
+  questions handed to a person, saying so.
+- A route sent a temperature of 0 gives one answer however often it is
+  asked, so a decider's asks go past it to the next route, and with no other
+  are refused, saying which route and why.
+- A decider that asks once (`"samples": 1`) has no agreement to measure: its
+  answers say their agreement is unknown (`null` over MCP and `--json`), and
+  the confidence is the model's own, which models overstate.
+- The state is shown as its words when it is text, and as JSON otherwise. A
+  state over 32 KiB is refused, unless the decider declares `parts` (up to
+  8): then it is asked in parts that overlap, so words one cut divides are
+  whole in the next, a part that does not settle a question says so, and the
+  parts that do must agree, or a person decides. A score is not asked in
+  parts.
+- A person answering what a decider handed them answers in the same shape,
+  on the run's page or with `quilzo agent answer`, and it is written the way
+  the model's answer would have been.
+- `quilzo decide eval NAME CASES.jsonl` runs labelled cases and says, apart,
+  how much the decider decided alone and how often that was right, with the
+  model it measured.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30

@@ -232,8 +232,8 @@ func TestADeciderEvaluationIsKept(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := publishedShop(t)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"choices":[{"message":{"content":` +
-			`"{\"answers\": {\"queue\": {\"value\": \"returns\", \"confidence\": 0.9}}}"}}]}`))
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
 	}))
 	t.Cleanup(model.Close)
 	routeTo(t, root, model.URL+"/v1", "main", "model-a")
