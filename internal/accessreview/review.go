@@ -503,6 +503,11 @@ func bindingItem(b auth.Binding, role string, app bool) Item {
 	if app {
 		it.Via, it.Resource = "as a role in an app", ""
 	}
+	if b.Guest {
+		// Somebody from outside, for a time: whether the engagement still
+		// runs is the question a reviewer answers for a guest.
+		it.Via += ", as a guest"
+	}
 	if b.GrantedAt > 0 {
 		it.GrantedAt = time.Unix(b.GrantedAt, 0).UTC()
 	}

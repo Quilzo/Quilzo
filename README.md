@@ -382,7 +382,7 @@ access to every other system belongs with the tool that reviews those.
 
 | Feature | What it does | How |
 |---|---|---|
-| **Roles, jobs, areas** | Reader, author, publisher and admin on any subtree; analyst, compliance, support and auditor jobs that must end; denies that win. | `quilzo auth grant\|deny\|explain` |
+| **Roles, jobs, areas** | Reader, author, publisher and admin on any subtree; analyst, compliance, support, internal-audit and auditor jobs, the auditor's always ending; guests from outside who read or draft for a time and hold nothing else; denies that win. | `quilzo auth grant\|deny\|explain`, `auth grant --guest` |
 | **Permissions for agents** | Run, approve, manage agents, use models and install features, each also granted alone on one agent or part of the store; an agent's sponsor and the owner of what it changes approve its actions, not only administrators. | `quilzo auth grant mo approve --on /@agents/NAME`; People and Approvals screens |
 | **Roles in an app** | A feature declares roles for the people who work in it, over its own records, pages and agents (a lab's technician writes samples and reaches nothing else); granted by name, from the People screen, or from an identity provider group, and kept up to date when the feature is upgraded or removed. | `quilzo auth grant tess lab-samples/technician`; People screen |
 | **Single sign-on** | OIDC (Google Workspace, Microsoft Entra, any issuer) and SAML (presets for Okta, Entra, Google, JumpCloud, OneLogin, PingOne, AD FS and Keycloak), which can be required, with named break-glass accounts. | `quilzo oidc configure`, `quilzo saml add`; Single sign-on screen |

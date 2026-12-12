@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** New: guests, and an internal-audit job
+
+*** quilzo auth grant WHO ROLE|JOB --guest --until DAY grants somebody
+    from outside for a time, and the People screen does the same with
+    "As a guest".  A guest reads, or drafts content; never publishes,
+    administers, approves or writes in an area; their access ends
+    within 90 days; and they hold nothing else here.  auth list, the
+    People screen and the access review mark them.  A guest does not
+    answer for an agent.
+*** The internal-audit job reads the site, the posture, the log and the
+    shield's state, and changes nothing.  Meeting transcripts stay with
+    the people they were promised to.
+
 ** New: an agent acting for a person, checked as both
 
 *** quilzo token delegate AGENT is a person's consent for one declared

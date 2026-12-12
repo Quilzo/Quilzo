@@ -639,3 +639,16 @@ func TestADelegationIsReviewedAsConsentToAnAgent(t *testing.T) {
 		t.Errorf("%+v", items)
 	}
 }
+
+// A guest's grant is reviewed as a guest's.
+func TestAGuestIsReviewedAsAGuest(t *testing.T) {
+	pol := &auth.Policy{}
+	if err := pol.Grant(auth.Binding{Principal: "ana", Role: auth.RoleReader, Resource: auth.AreaCompliance, Guest: true,
+		Expires: time.Now().Add(30 * day).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	items := Snapshot(Inputs{Policy: pol, Now: time.Now()})
+	if len(items) != 1 || items[0].Via != "by hand, as a guest" {
+		t.Errorf("%+v", items)
+	}
+}

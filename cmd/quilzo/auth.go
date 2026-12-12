@@ -324,6 +324,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		"withdrawn: it was never enforced (see the error it returns)")
 	until := fs.String("until", "", "the grant ends at the start of this day (YYYY-MM-DD)")
 	forDur := fs.String("for", "", "the grant ends after this long: 30d, 72h")
+	guest := fs.Bool("guest", false, "somebody from outside, for a time: they read, or draft content, and hold nothing else here")
 	rest, flags := leadingArgs(args, 2)
 	if err := parseFlags(fs, flags, &rest, 2); err != nil {
 		return err
@@ -383,7 +384,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	}
 	if auth.IsAppRoleName(rest[1]) {
 		return grantAppRole(root, rest[0], rest[1], *on, *deny, auth.Binding{
-			GrantedBy: by2, Note: *note, Expires: expires})
+			GrantedBy: by2, Note: *note, Expires: expires, Guest: *guest})
 	}
 	if job, ok := auth.JobNamed(rest[1]); ok {
 		if *on != "/" || *deny {
@@ -398,12 +399,24 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 			bindings = append(bindings, jb)
 		}
 	}
+	// What a guest may hold is asked before anything is proposed, so a
+	// guest made an administrator is refused now, not after a second
+	// administrator has approved it (auth's guestRules).
+	if *guest {
+		trial := &auth.Policy{Bindings: p.Snapshot()}
+		for _, b := range bindings {
+			b.Deny, b.Expires, b.Guest = *deny, expires, true
+			if err := trial.Grant(b); err != nil {
+				return err
+			}
+		}
+	}
 	// Making somebody an administrator of anything waits for a second
 	// administrator, who applies it on approving.
 	if !*deny && dual.Privileged(bindings) {
 		staged := make([]auth.Binding, 0, len(bindings))
 		for _, b := range bindings {
-			b.GrantedBy, b.Note, b.Expires = by2, *note, expires
+			b.GrantedBy, b.Note, b.Expires, b.Guest = by2, *note, expires, *guest
 			staged = append(staged, b)
 		}
 		apply, err := proposeSecond(root, resolveCaller(root, ""), dual.Grant,
@@ -416,7 +429,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	// read before the change does not hold it.
 	written, err := updatePolicy(root, func(p *auth.Policy) error {
 		for _, b := range bindings {
-			b.Deny, b.GrantedBy, b.Note, b.Expires = *deny, by2, *note, expires
+			b.Deny, b.GrantedBy, b.Note, b.Expires, b.Guest = *deny, by2, *note, expires, *guest
 			if err := p.Grant(b); err != nil {
 				return err
 			}
@@ -445,7 +458,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		Principal: caller.Name, Kind: caller.Kind, Model: caller.Model, Verified: caller.Verified,
 		Detail: map[string]string{
 			"subject": rest[0], "role": rest[1], "deny": fmt.Sprintf("%t", *deny),
-			"expires": expiryText(expires),
+			"expires": expiryText(expires), "guest": fmt.Sprintf("%t", *guest),
 		},
 	})
 
@@ -471,12 +484,14 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		if expires != 0 {
 			w.Human("  %suntil %s%s\n", dim, expiryText(expires), reset)
 		}
+		guestNote(rest[0], *guest)
 		return nil
 	}
 	w.Human("%s %s to %s on %s\n", verb, rest[1], rest[0], *on)
 	if expires != 0 {
 		w.Human("  %suntil %s%s\n", dim, expiryText(expires), reset)
 	}
+	guestNote(rest[0], *guest)
 	// Show the consequence immediately. A grant whose effect you have to work
 	// out later is one nobody checks.
 	w.Human("  %s%s can now: ", dim, rest[0])
@@ -486,6 +501,13 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		w.Human("%s on %s%s\n", strings.Join(can, ", "), *on, reset)
 	}
 	return nil
+}
+
+// guestNote says, of a grant made with --guest, what a guest is.
+func guestNote(who string, guest bool) {
+	if guest {
+		w.Human("  %sas a guest: %s holds nothing else here, and answers for no agent%s\n", dim, who, reset)
+	}
 }
 
 // grantExpiry turns --until or --for into a Unix time, or zero for never.
@@ -637,6 +659,9 @@ func authList(root string) error {
 		if r, ok := b.AppRoleOf(); ok {
 			row["app_role"] = r
 		}
+		if b.Guest {
+			row["guest"] = true
+		}
 		rows = append(rows, row)
 	}
 	if w.JSON(map[string]any{"bindings": rows}) {
@@ -688,6 +713,9 @@ func authList(root string) error {
 		mark := ""
 		if b.Deny {
 			mark = red + "DENY" + reset
+		}
+		if b.Guest {
+			mark = "guest"
 		}
 		// Padded before it is coloured: padding the coloured string counts
 		// the escape codes as width, and on a terminal what followed an

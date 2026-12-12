@@ -361,7 +361,7 @@ var rules = []Rule{
 	},
 	{
 		ID:       "agent.sponsor-gone",
-		Title:    "An agent's sponsor can no longer act here",
+		Title:    "An agent's sponsor can no longer answer for it",
 		Severity: High,
 		Controls: []string{"AC-2", "AC-2(3)"},
 		Why: "The agent has stopped running, which is what it should do; " +
@@ -372,7 +372,7 @@ var rules = []Rule{
 			for _, a := range s.AI.Identities {
 				if a.Sponsor != "" && !a.SponsorActive {
 					out = append(out, Finding{Resource: "agent/" + a.Name, People: []string{a.Sponsor},
-						Detail: a.Name + "'s sponsor, " + a.Sponsor + ", can no longer act here",
+						Detail: a.Name + "'s sponsor, " + a.Sponsor + ", can no longer answer for it here",
 						Fix:    "quilzo agent sponsor " + a.Name + " PERSON  # or withdraw it"})
 				}
 			}

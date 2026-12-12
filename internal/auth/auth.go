@@ -188,6 +188,11 @@ type Binding struct {
 	// something larger: "app:PKG/ROLE" for a role an app declares (see
 	// approle.go). Such a binding changes with the role and goes with it.
 	Via string `json:"via,omitempty"`
+	// Guest grants to somebody from outside: an assessor, a freelance
+	// writer, outside counsel reading a draft. See guest.go: it always
+	// ends, it reads or drafts and does nothing more, and a guest holds
+	// nothing else here.
+	Guest bool `json:"guest,omitempty"`
 }
 
 // Live reports whether a binding is in force at a moment.
@@ -282,6 +287,13 @@ var Jobs = []Job{
 		Bindings: []Binding{{Role: RoleAuthor, Resource: AreaInbox}, {Role: RoleAuthor, Resource: AreaBoards}}},
 	{Name: "auditor", Summary: "read the posture, frameworks, evidence and the audit log, for a set time; change nothing",
 		Bindings: []Binding{{Role: RoleReader, Resource: AreaCompliance}, {Role: RoleReader, Resource: AreaLog}}, Ends: true},
+	// Internal audit reads what the organisation does here, to say whether
+	// it is done as it says: the site and its records, the protection
+	// screens, the posture and the log. Meeting transcripts stay with the
+	// people their promise named (guardedAreas).
+	{Name: "internal-audit", Summary: "read everything here, the posture, the shield's state and the audit log included, and change nothing; meeting transcripts stay with those they were promised to",
+		Bindings: []Binding{{Role: RoleReader, Resource: "/"}, {Role: RoleReader, Resource: AreaSecurity},
+			{Role: RoleReader, Resource: AreaCompliance}, {Role: RoleReader, Resource: AreaLog}}},
 }
 
 // JobNamed finds a job by name.
@@ -618,6 +630,9 @@ func (p *Policy) Grant(b Binding) error {
 	b.Resource = normalise(b.Resource)
 	if b.GrantedAt == 0 {
 		b.GrantedAt = time.Now().Unix()
+	}
+	if err := p.guestRules(b, time.Now()); err != nil {
+		return err
 	}
 	for _, e := range p.Bindings {
 		if e.Principal == b.Principal && e.Role == b.Role && e.Permission == b.Permission &&

@@ -230,8 +230,8 @@ func buildFleet(root string, days int, now time.Time) (fleet.View, error) {
 		if id := set.identityOf(name); id != nil {
 			n.Owner = id.Sponsor
 			switch {
-			case !hasStanding(root, id.Sponsor):
-				n.Standing = "its sponsor can no longer act here"
+			case !canSponsor(root, id.Sponsor):
+				n.Standing = "its sponsor can no longer answer for it here"
 			case now.After(id.Expires):
 				n.Standing = "ended " + id.Expires.UTC().Format("2 Jan 2006")
 			default:
