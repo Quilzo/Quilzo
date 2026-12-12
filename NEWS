@@ -7,6 +7,30 @@ has the rest.
 Unreleased
 ==========
 
+** New: an agent acting for a person, checked as both
+
+*** quilzo token delegate AGENT is a person's consent for one declared
+    agent to act for them, at most a role on a part of the site.  It
+    is not a credential: the agent exchanges it at /token/exchange,
+    with its own token as actor_token (RFC 8693), for a token minutes
+    long that carries both.
+*** Every request that token makes is checked for the person and for
+    the agent, at the agent interface, A2A and the content API: what
+    either is denied is refused, naming the agent.  An agent granted
+    nothing of its own acts for nobody; a paused agent, or one whose
+    sponsor can no longer act here, stops at once.
+*** The log records the person with the agent under "act",
+    pseudonymised as the person is.  Revoking either part ends what
+    was made from it.  The admin's screens, the model gateway and
+    replication refuse a token an agent acts for somebody with.
+
+** Fixed: a program's token exchange was recorded as a person's
+
+*** POST /token/exchange wrote every exchange as kind human, so a CI
+    job's credential read in the log as somebody signing in.  It is
+    now the token's own kind: a person's, a program's, or an agent
+    acting for a person.
+
 ** New: evaluation sets, a seed set and probes
 
 *** quilzo eval seed AGENT adds the set this program ships for an

@@ -225,6 +225,7 @@ func wireInterface(root string, s *store.Store, srv *admin.Server, sh *shieldHos
 	srv.Brief = todayBrief(root, cc)
 	srv.Ask = todayAsk(root, cc)
 	srv.Federation = federation(root)
+	srv.ActorStanding = actorStanding(root)
 }
 
 // interfaceRate is how fast one credential (interfaceRateKey) may call the
@@ -279,7 +280,8 @@ func appCallRecord(c *mcp.Caller, tool, op string, rerr *mcp.Error) audit.Record
 		}
 		noteCredential(d, tok)
 	}
-	who, model := interfaceClient(c.Principal, c.Client)
+	tok, _ := c.Data.(auth.Token)
+	who, model := interfaceClient(c.Principal, c.Client, tok.Actor)
 	return interfaceCallRecord(who, model, c.Principal, true, d, tool, op, rerr)
 }
 
@@ -291,8 +293,8 @@ func stdioCallRecord(c *Caller, tool, op string, rerr *mcp.Error) audit.Record {
 	if !c.Verified {
 		d["identity"] = "unverified: " + c.Why
 	}
-	who, model := interfaceClient(c.Name, "")
-	return interfaceCallRecord(who, model, c.Name, c.Verified, d, tool, op, rerr)
+	who, model := interfaceClient(c.Name, "", c.Actor)
+	return interfaceCallRecord(who, model, c.Name, c.Verified, noteActor(d, c), tool, op, rerr)
 }
 
 // interfaceCallRecord is the record of one tools/call at the agent
@@ -340,8 +342,14 @@ func interfaceCallRecord(who, model, person string, verified bool, d map[string]
 // the person, as kind ai, as the operations' own records already were
 // (Caller.auditRecord), each person's client is its own agent wherever it
 // called, and a case says whose it was.
-func interfaceClient(person, client string) (principal, model string) {
-	if client != "" {
+//
+// An agent acting for the person (auth.Delegate) is the model: it is what
+// decided the call, and the person is who it acted for.
+func interfaceClient(person, client, actor string) (principal, model string) {
+	switch {
+	case actor != "":
+		return person, actor
+	case client != "":
 		return "app:" + client, client
 	}
 	return person, "mcp-client"
@@ -374,6 +382,19 @@ func noteCredential(d map[string]string, tok auth.Token) {
 	if id != "" {
 		d["credential"] = id
 	}
+	if tok.Actor != "" {
+		d["act"] = tok.Actor
+	}
+}
+
+// noteActor adds the agent acting for the caller's person to a record's
+// detail, when one is: under act, which the log keeps as it keeps a
+// person (audit.IdentityKeys).
+func noteActor(d map[string]string, c *Caller) map[string]string {
+	if c.Actor != "" {
+		d["act"] = c.Actor
+	}
+	return d
 }
 
 // remoteCaller is the caller a token at the agent interface stands for:
@@ -382,10 +403,10 @@ func noteCredential(d map[string]string, tok auth.Token) {
 // model is the app, when the token was given to one (interfaceClient).
 func remoteCaller(tok auth.Token) *Caller {
 	life, bound := tok.Assurance()
-	_, model := interfaceClient(tok.Principal, tok.Client)
-	return &Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource, Limits: tok.Scope,
+	_, model := interfaceClient(tok.Principal, tok.Client, "")
+	return withActor(&Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource, Limits: tok.Scope,
 		Kind: audit.KindAI, Model: model, Client: tok.Client, Verified: true, Remote: true, Grant: tok.Grant,
-		Bound: bound, Life: life}
+		Bound: bound, Life: life}, tok)
 }
 
 // shortLived is how long a bearer token may last and still do what is

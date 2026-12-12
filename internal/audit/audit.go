@@ -421,6 +421,10 @@ var IdentityKeys = map[string]bool{
 	// Whose identity fired something somebody else arranged: the server or
 	// the timer that published an entry another person scheduled.
 	"fired_by": true,
+	// The agent acting for the principal (RFC 8693's act), or let to: an
+	// account, kept as the person it acts for is, so the log does not
+	// join the two in clear.
+	"act": true,
 }
 
 // people are the identifiers a record names as somebody: its principal,

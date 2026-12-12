@@ -860,6 +860,15 @@ type Token struct {
 	Methods []string `json:"methods,omitempty"`
 	AAL     int      `json:"aal,omitempty"`
 	AuthAt  int64    `json:"auth_at,omitempty"`
+
+	// MayAct, on a person's delegation, is the agent that may exchange it
+	// to act for them, and the token is that consent and nothing else
+	// (delegate.go). Actor, on the token that exchange makes, is the agent
+	// acting for Principal, and ActorToken the agent's own token it was
+	// exchanged with, so revoking either parent revokes it.
+	MayAct     []string `json:"may_act,omitempty"`
+	Actor      string   `json:"act,omitempty"`
+	ActorToken string   `json:"actor_token,omitempty"`
 }
 
 // agentPrincipalPrefix begins every agent's principal: internal/agent's
@@ -1387,6 +1396,9 @@ func (ts *TokenStore) ExchangeProved(parentSecret string, role Role, resource st
 	if err == nil && parent.Audience != "" {
 		err = audienceError(parent.Audience)
 	}
+	if err == nil && parent.Delegation() {
+		err = ErrDelegationOnly
+	}
 	if err == nil && parent.Key != "" && subtle.ConstantTimeCompare([]byte(parent.Key), []byte(thumbprint)) != 1 {
 		err = ErrKeyBound
 	}
@@ -1506,6 +1518,9 @@ func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time, al
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
+	if err == nil && t.Delegation() {
+		return nil, ErrDelegationOnly
+	}
 	if err == nil && t.Key != "" {
 		return nil, ErrKeyBound
 	}
@@ -1560,6 +1575,8 @@ func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, no
 	switch {
 	case err != nil:
 		return nil, err
+	case t.Delegation():
+		return nil, ErrDelegationOnly
 	case t.Key == "":
 		return nil, errors.New("this token is not bound to a key; present it as a Bearer token")
 	case subtle.ConstantTimeCompare([]byte(t.Key), []byte(thumbprint)) != 1:
@@ -1803,6 +1820,9 @@ func (ts *TokenStore) authenticate(secret string, now time.Time) (*Token, error)
 	if ok, why := found.Usable(now); !ok {
 		return nil, fmt.Errorf("%s", why)
 	}
+	if why := ts.actorGone(found, now); why != "" {
+		return nil, fmt.Errorf("%s", why)
+	}
 	if ts.Admit != nil {
 		issued := found.CreatedAt
 		if found.Parent != "" {
@@ -1864,10 +1884,21 @@ func (ts *TokenStore) Revoke(id string) (int, error) {
 		return 0, fmt.Errorf("%w %s", ErrNoToken, id)
 	}
 
+	// What was made from it: its sessions, and every token an agent made
+	// acting for a person with it, or with one of those sessions, as the
+	// actor.
+	gone := map[string]bool{id: true}
 	sessions := 0
 	for i := range ts.Tokens {
 		if ts.Tokens[i].Parent == id && !ts.Tokens[i].Revoked {
 			ts.Tokens[i].Revoked = true
+			gone[ts.Tokens[i].ID] = true
+			sessions++
+		}
+	}
+	for i := range ts.Tokens {
+		if t := &ts.Tokens[i]; t.ActorToken != "" && gone[t.ActorToken] && !t.Revoked {
+			t.Revoked = true
 			sessions++
 		}
 	}

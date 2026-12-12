@@ -517,6 +517,7 @@ access
   quilzo token issue NAME --principal WHO  an API credential, shown once
       --models                             it reaches the model gateway at /v1 and nothing else
   quilzo token exchange                    trade a stored token for a short session
+  quilzo token delegate AGENT [--role R --on PATH --for 720h]   let an agent act for you: checked as you and as it
   quilzo token keygen FILE | proof --key FILE --url URL   a program's key, and a DPoP proof
   quilzo token list | revoke ID | stale
   quilzo access review start               review the access Quilzo grants: by hand, by group, by token
@@ -2815,8 +2816,8 @@ func deniedReadingSomewhere(root string, c *Caller) bool {
 		return true
 	}
 	for _, b := range p.Snapshot() {
-		if b.Deny && strings.EqualFold(b.Principal, c.Name) && !auth.IsArea(b.Resource) &&
-			!p.Evaluate(c.Name, auth.ActView, b.Resource).Allowed {
+		if b.Deny && (strings.EqualFold(b.Principal, c.Name) || (c.Actor != "" && b.Principal == c.Actor)) &&
+			!auth.IsArea(b.Resource) && !p.EvaluateFor(c.Name, c.Actor, auth.ActView, b.Resource).Allowed {
 			return true
 		}
 	}

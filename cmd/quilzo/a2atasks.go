@@ -93,7 +93,7 @@ func a2aHost(root string, c *mcp.Caller) a2a.Host {
 				outcome = audit.Denied
 			}
 		}
-		who, model := interfaceClient(tok.Principal, tok.Client)
+		who, model := interfaceClient(tok.Principal, tok.Client, tok.Actor)
 		record(root, audit.Record{Action: "a2a.task", Resource: "/a2a", Outcome: outcome,
 			Principal: who, Kind: audit.KindAI, Model: model, Verified: true, Detail: d})
 	}

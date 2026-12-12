@@ -301,7 +301,7 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 		}
 		// The client, for the person, as a call at the interface is: a
 		// person's own token here is held by another vendor's agent.
-		who, model := interfaceClient(tok.Principal, tok.Client)
+		who, model := interfaceClient(tok.Principal, tok.Client, tok.Actor)
 		record(root, audit.Record{Action: "mcp.gateway", Resource: "/integrations/" + in.Name, Outcome: outcome,
 			Principal: who, Kind: audit.KindAI, Model: model, Verified: true, Detail: d})
 	}()

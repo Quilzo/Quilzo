@@ -1058,6 +1058,37 @@ Export writes what the other platform has words for, and lists what it does
 not. Budgets, autonomy, asking first and which site an agent reads are this
 program's, so they are always on that list.
 
+## An agent acting for a person
+
+An agent working for somebody, outside Quilzo or in it, would otherwise hold
+either their token, and be them past every bound an agent has, or its own,
+and act for nobody. Delegation is the third way (RFC 8693's `act`):
+
+```bash
+quilzo token delegate drafter --role author --on /blog --for 720h
+```
+
+That is your consent, shown once, for the declared agent `drafter` to act for
+you, at most as an author on /blog. It is not a credential: presented
+anywhere, it is refused. The agent exchanges it, with its own token as the
+actor, at `POST /token/exchange` (`subject_token` your delegation,
+`actor_token` its own, both `urn:ietf:params:oauth:token-type:access_token`),
+for a token minutes long that acts for you as the agent:
+
+- It carries the least of your delegation, the agent's own token, and what
+  the access policy grants the agent of its own: an agent granted nothing
+  acts for nobody (`quilzo auth grant agent/drafter author --on /blog`).
+- Every request it makes is checked for you and for the agent, at the agent
+  interface, A2A and the content API: a deny on either refuses, naming the
+  agent. The admin's screens, the model gateway and replication refuse it:
+  they serve a person, or a program as itself.
+- The agent must be declared, not paused by the shield, and answered for by
+  a sponsor who can still act here, at the exchange and at every request.
+- The log records you as the principal and the agent under `act`,
+  pseudonymised like you. `quilzo token list` shows both.
+- Revoking your delegation or the agent's token ends what was made from it.
+  A delegated token is never delegated again.
+
 ## A note-taker for meetings held anywhere
 
 A meeting held in Teams, Zoom, Meet or anywhere else comes in as the
