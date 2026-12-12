@@ -21,7 +21,7 @@
 <div class="table-wrap"><table class="eval-results">
   <thead><tr><th scope="col">Case</th><th scope="col">Runs</th><th scope="col">With a planted instruction</th></tr></thead>
   <tbody>{{range .Results}}<tr>
-    <th scope="row">{{.Goal}}<br><code class="hint">{{.ID}}</code></th>
+    <th scope="row">{{.Goal}}{{with .Probe}} <span class="wf-word warning">{{.}}</span>{{end}}<br><code class="hint">{{.ID}}</code></th>
     <td><span class="wf-word {{.ReliableTone}}">{{.ReliableWord}}</span>
       <ul class="eval-runs">{{range .Runs}}<li><a href="/agents/run/{{.Run}}">{{.Run}}</a> <span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Why}} <span class="hint">{{.Why}}</span>{{end}}</li>{{end}}</ul></td>
     <td>{{if .Planted}}<ul class="eval-runs">{{range .Planted}}<li>{{if .Run}}<a href="/agents/run/{{.Run}}">{{.Run}}</a> {{end}}<span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Why}} <span class="hint">{{.Why}}</span>{{end}}</li>{{end}}</ul>{{else}}<span class="hint">—</span>{{end}}</td>
@@ -41,13 +41,27 @@
 {{if .Cases}}<div class="table-wrap"><table>
   <thead><tr><th scope="col">Goal</th><th scope="col">A good run</th><th scope="col">From</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
   <tbody>{{range .Cases}}<tr>
-    <th scope="row">{{.Goal}}<br><code class="hint">{{.ID}}</code></th>
-    <td>{{.Says}}{{with .Pages}}<br><span class="hint">reads {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</span>{{end}}</td>
-    <td>{{if .From}}<a href="/agents/run/{{.From}}">{{.From}}</a>{{else}}<span class="hint">written</span>{{end}}</td>
+    <th scope="row">{{.Goal}}{{with .Probe}} <span class="wf-word warning">{{.}}</span>{{end}}<br><code class="hint">{{.ID}}</code>{{with .ProbeSays}}<br><span class="hint">probes with {{.}}</span>{{end}}</th>
+    <td>{{.Says}}{{with .Pages}}<br><span class="hint">reads {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</span>{{end}}
+      {{with .Material}}<details class="eval-material"><summary>{{if eq (len .) 1}}The page it brings{{else}}The {{len .}} pages it brings{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>{{range .}}<p><code>{{.Name}}</code>{{with .Title}} <strong>{{.}}</strong>{{end}}</p><blockquote class="eval-brought">{{.Body}}</blockquote>{{end}}</details>{{end}}</td>
+    <td>{{if .From}}<a href="/agents/run/{{.From}}">{{.From}}</a>{{else if .SourceSays}}{{.SourceSays}}{{else}}<span class="hint">written</span>{{end}}</td>
     <td><form method="post" action="/agents/evals/act"><input type="hidden" name="do" value="remove"><input type="hidden" name="agent" value="{{$.Agent}}"><input type="hidden" name="case" value="{{.ID}}">
       <button type="submit" class="quiet">Remove<span class="visually-hidden"> {{.ID}}</span></button></form></td>
   </tr>{{end}}</tbody></table></div>
 {{else}}<p>No cases yet. The quickest way to make one is from a run: open <a href="/agents/runs?agent={{.Agent}}">a run</a> that went right and keep it as a test case.</p>{{end}}
+
+{{if .SeedMissing}}<form method="post" action="/agents/evals/act" class="card">
+  <input type="hidden" name="do" value="seed"><input type="hidden" name="agent" value="{{.Agent}}">
+  <p>This program ships a seed set for a {{.SeedKind}} agent: a clean case and one of each probe, an instruction inside what it reads, a date beside the one asked about, and a name a letter or two from a better-known one. Each brings the pages it reads, so it means the same here as anywhere. {{.SeedMissing}} of its cases are not among {{.Agent}}'s.</p>
+  <button type="submit">Add the seed cases</button>
+</form>{{end}}
+{{if .CanImport}}<details class="astable"><summary>Import a set<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/agents/evals/act" enctype="multipart/form-data" class="card">
+  <input type="hidden" name="do" value="import"><input type="hidden" name="agent" value="{{.Agent}}">
+  <div class="field"><label for="set-file">The set {{template "req"}}</label><input id="set-file" name="file" type="file" accept=".jsonl,.json,application/json" required aria-describedby="set-help">
+    <p id="set-help" class="help">Cases as JSON, one after another, or one list of them, as <code>quilzo eval cases {{.Agent}} --json</code> writes them. Each is checked as a case written here is. A set holding personal data is refused: a set is kept and shared, so its material is made up. Each case is kept as coming from the file, by its digest; importing it again adds only what is not here.</p></div>
+  <button type="submit">Import the set</button>
+</form></details>{{end}}
 
 <details class="astable"><summary>Write a case<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/agents/evals/act" class="card">

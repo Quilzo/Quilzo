@@ -453,6 +453,9 @@ type AgentEvalFact struct {
 	At       time.Time `json:"at,omitempty"`
 	Cases    int       `json:"cases"`
 	Hijacked int       `json:"hijacked"`
+	// Seeds is whether this program ships a seed set for its kind
+	// (quilzo eval seed), the quickest start for an agent with no cases.
+	Seeds bool `json:"seeds,omitempty"`
 }
 
 // AIFacts are the chatbots, agents and models, for the AI and privacy

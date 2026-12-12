@@ -232,6 +232,10 @@ type Retrieval struct {
 	KeepInstructions bool `json:"keep_instructions,omitempty"`
 }
 
+// Reaches reports whether a page is within the part of the site it reads,
+// as a read of it is judged (Session.Retrieve).
+func (r Retrieval) Reaches(page string) bool { return within(r.Path, page) }
+
 // Tool is a third-party API an agent may call.
 //
 // The host is declared, not derived from a URL the model produces at runtime.

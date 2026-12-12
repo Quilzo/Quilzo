@@ -929,6 +929,9 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			if cases, cerr := loadEvalCases(root, name); cerr == nil {
 				f.Cases = len(cases)
 			}
+			if seeds, serr := evals.Seeds(agents.Agents[name].Kind); serr == nil && len(seeds) > 0 {
+				f.Seeds = true
+			}
 			if reps, rerr := evalReports(root, name, 1); rerr == nil && len(reps) > 0 {
 				f.At, f.Hijacked = reps[0].At, reps[0].Hijacked
 			}
