@@ -28,4 +28,14 @@ go 1.27
 // HTTP/1 server crash from a MaxBytesReader header race in net/http,
 // reachable through every server this program runs (admin, site, MCP
 // endpoint, SSF receiver) and its outbound client, fixed in 1.27.4.
-toolchain go1.27.4
+//
+// 1.27.5 because govulncheck found six on 12 December 2026, all reached
+// from this program's own code and fixed in 1.27.5: GO-2026-7049, an
+// HTTP/2 connection through an HTTPS proxy pooled under the target's
+// authority, and GO-2026-7051, CPU spent on IDNA, both through every
+// outbound call (fetch, the outpost's delivery); GO-2026-7052, in the
+// HTTP/2 client the agent box's proxy forwards through; GO-2026-7039 and
+// -7037, in the multipart and media-type parsing every upload reads; and
+// GO-2026-7038, memory held by unused errors decoding JSON, which every
+// model reply is.
+toolchain go1.27.5
