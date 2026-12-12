@@ -81,7 +81,9 @@ type FeatureMap struct {
 }
 
 // Map reads the module's source under root: every non-test file's imports
-// of the standard library, by the feature that file serves.
+// of the standard library, by the feature that file serves. A directory
+// with a go.mod of its own is another module (the Falco plugin's), built
+// apart from the binary, so nothing it imports is the binary's.
 func Map(root string) (FeatureMap, error) {
 	m := FeatureMap{Packages: map[string][]string{}}
 	seen := map[string]map[string]bool{}
@@ -96,6 +98,9 @@ func Map(root string) (FeatureMap, error) {
 				return filepath.SkipDir
 			}
 			if rel, _ := filepath.Rel(root, p); filepath.ToSlash(rel) == "internal/selfvuln/gen" {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); p != root && err == nil {
 				return filepath.SkipDir
 			}
 			return nil
