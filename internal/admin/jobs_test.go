@@ -61,6 +61,13 @@ func TestAJobOpensItsScreensAndNoOthers(t *testing.T) {
 			[]string{"/security", "/security/frameworks", "/security/rules", "/security/integrity", "/security/inventory", "/security/scan", "/security/agents", "/logs"},
 			[]string{"/security/shield", "/security/signins", "/people", "/access", "/page/index", "/inbox", "/boards", "/members"},
 			"/security"},
+		// The Shield and Sign-ins screens are for operating them, and the
+		// inbox and boards for answering and moderating: internal audit
+		// reads the shield's state from the command line and the API.
+		{"internal-audit",
+			[]string{"/security", "/security/frameworks", "/security/agents", "/logs", "/page/index"},
+			[]string{"/people", "/access", "/settings", "/meetings", "/security/shield", "/security/signins", "/inbox", "/boards"},
+			""},
 		{"support",
 			[]string{"/inbox", "/boards"},
 			[]string{"/security/shield", "/security", "/logs", "/people", "/page/index", "/members"},
@@ -79,6 +86,12 @@ func TestAJobOpensItsScreensAndNoOthers(t *testing.T) {
 				}
 			}
 			w := get(t, srv, "/", token)
+			if c.firstStop == "" {
+				if w.Code != http.StatusOK {
+					t.Errorf("the front door refused %s: %d", c.job, w.Code)
+				}
+				return
+			}
 			if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), c.firstStop) {
 				t.Errorf("the front door sent %s to %d %q", c.job, w.Code, w.Header().Get("Location"))
 			}
@@ -284,5 +297,57 @@ func TestARoleInAnAppIsGrantedAndRemovedAsOne(t *testing.T) {
 	postForm(t, srv, "/people/revoke", token, "principal=tess&role=app:lab-samples/technician&resource=/@data/samples")
 	if srv.Policy.Holds("tess", "lab-samples/technician") || srv.Policy.Evaluate("tess", auth.ActView, "/samples").Allowed {
 		t.Error("removing the role left part of it")
+	}
+}
+
+// Internal audit reads the protection screens and changes nothing on them.
+func TestInternalAuditChangesNothing(t *testing.T) {
+	srv, token := asJob(t, "internal-audit")
+	for _, path := range []string{"/security/shield/freeze", "/security/verify", "/people/grant"} {
+		if w := postForm(t, srv, path, token, "principal=mallory&role=admin&resource=/"); w.Code == http.StatusSeeOther || w.Code == http.StatusOK {
+			t.Errorf("internal audit changed %s: %d", path, w.Code)
+		}
+	}
+	if srv.Policy.Evaluate("mallory", auth.ActView, "/").Allowed {
+		t.Error("internal audit granted somebody access")
+	}
+}
+
+// The People screen grants a guest for a time, says so, and refuses a
+// guest made more than a guest.
+func TestThePeopleScreenGrantsAGuest(t *testing.T) {
+	srv, token := setup(t)
+	// A second administrator, so making somebody an administrator would
+	// wait for one: a guest made one is refused before it is proposed.
+	if err := srv.Policy.Grant(auth.Binding{Principal: "sam", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().AddDate(0, 0, 30).Format("2006-01-02")
+	postForm(t, srv, "/people/grant", token, "new_principal=ana&role=job%3Aauditor&guest=on&until="+day)
+	if _, guest := srv.Policy.GuestUntil("ana", time.Now()); !guest || !srv.Policy.Evaluate("ana", auth.ActView, auth.AreaLog).Allowed {
+		t.Fatal("the auditor was not granted as a guest")
+	}
+	if body := get(t, srv, "/people", token).Body.String(); !strings.Contains(body, "guest until ") || !strings.Contains(body, "as a guest") {
+		t.Error("the People screen does not say who is a guest")
+	}
+	w := postForm(t, srv, "/people/grant", token, "new_principal=ivy&role=reader&resource=/docs&guest=on&until="+day)
+	if body := get(t, srv, w.Header().Get("Location"), token).Body.String(); !strings.Contains(body, "as a guest until") {
+		t.Error("the People screen does not say who is a guest")
+	}
+	for _, c := range []struct{ form, want string }{
+		{"new_principal=fay&role=author&resource=/blog&guest=on", "choose the day in Until"},
+		{"new_principal=fay&role=admin&resource=/&guest=on&until=" + day, "never publishes or administers"},
+		{"principal=ana&role=author&resource=/", "a guest here until"},
+	} {
+		w := postForm(t, srv, "/people/grant", token, c.form)
+		if srv.Policy.Evaluate("fay", auth.ActView, "/").Allowed || srv.Policy.Evaluate("ana", auth.ActEditDraft, "/index").Allowed {
+			t.Errorf("%s was granted", c.form)
+		}
+		if body := get(t, srv, w.Header().Get("Location"), token).Body.String(); !strings.Contains(body, c.want) {
+			t.Errorf("%s: the screen does not say %q", c.form, c.want)
+		}
+	}
+	if pending, _ := srv.Dual.Store.Pending(time.Now()); len(pending) > 0 {
+		t.Error("a guest made an administrator waited for a second administrator before being refused")
 	}
 }

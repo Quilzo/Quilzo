@@ -283,8 +283,8 @@ func issueCredential(root string, caller *Caller, args []string) (string, error)
 	switch {
 	case id == nil || id.Sponsor == "":
 		return "", fmt.Errorf("nobody answers for %s yet (quilzo agent sponsor %s PERSON)", name, name)
-	case !hasStanding(root, id.Sponsor):
-		return "", fmt.Errorf("%s's sponsor, %s, can no longer act here", name, id.Sponsor)
+	case !canSponsor(root, id.Sponsor):
+		return "", fmt.Errorf("%s's sponsor, %s, can no longer answer for it here", name, id.Sponsor)
 	case !id.Expires.IsZero() && !now.Before(id.Expires):
 		return "", fmt.Errorf("%s has not been renewed; it does not run, and it gets no credential", name)
 	}
@@ -376,8 +376,8 @@ func checkCredential(root, tok string, keys map[string]ed25519.PublicKey, now ti
 	if _, ok := set.Agents[c.Agent]; !ok {
 		return c, fmt.Errorf("%s is no longer declared", c.Agent)
 	}
-	if id := set.identityOf(c.Agent); id == nil || id.Sponsor != c.Sponsor || !hasStanding(root, c.Sponsor) {
-		return c, fmt.Errorf("%s's sponsor is no longer %s, or can no longer act here", c.Agent, c.Sponsor)
+	if id := set.identityOf(c.Agent); id == nil || id.Sponsor != c.Sponsor || !canSponsor(root, c.Sponsor) {
+		return c, fmt.Errorf("%s's sponsor is no longer %s, or can no longer answer for it here", c.Agent, c.Sponsor)
 	}
 	g, _ := strings.CutPrefix(c.Grant, "browser:")
 	if _, _, ok := browserGrantOffered(root, g); !ok {

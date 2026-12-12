@@ -45,6 +45,22 @@ func hasStanding(root, who string) bool {
 	return false
 }
 
+// canSponsor reports whether somebody can answer for an agent: they can
+// still act here, and work here. A guest is here for a time and for one
+// piece of work, and an agent they answered for would stop the day they
+// left, or run on answered for by nobody who stayed.
+func canSponsor(root, who string) bool {
+	if !hasStanding(root, who) {
+		return false
+	}
+	pol, err := loadPolicy(root)
+	if err != nil {
+		return false
+	}
+	_, guest := pol.GuestUntil(who, time.Now())
+	return !guest
+}
+
 // roleOrder is the roles from the most to the least, with the action that
 // proves each.
 var roleOrder = []struct {
@@ -140,7 +156,7 @@ func mayActForPeople(root, name string) error {
 		return err
 	}
 	if id := set.identityOf(name); id != nil {
-		if err := id.MayRun(hasStanding(root, id.Sponsor), time.Now()); err != nil {
+		if err := id.MayRun(canSponsor(root, id.Sponsor), time.Now()); err != nil {
 			return fmt.Errorf("%s acts for nobody: %w", name, err)
 		}
 	}
@@ -197,6 +213,9 @@ func agentIdentityCmdAs(root, verb string, args []string, caller *Caller) error 
 		person := args[1]
 		if !hasStanding(root, person) {
 			return fmt.Errorf("%s has no access here, so cannot answer for an agent", person)
+		}
+		if !canSponsor(root, person) {
+			return fmt.Errorf("%s is a guest here, and a guest does not answer for an agent: name somebody who works here", person)
 		}
 		id, err = agent.NewIdentity(person, caller.Name, *lifetime, now)
 		if cur != nil {

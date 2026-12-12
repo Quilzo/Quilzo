@@ -496,8 +496,9 @@ access
   quilzo move OLD NEW [--dry-run]          a page and everything under it
   quilzo links [PAGE] [--from] [--broken]  what points at what
   quilzo auth grant WHO ROLE [--on PATH]   reader | author | publisher | admin
-  quilzo auth grant WHO JOB [--for 30d]    analyst | compliance | support | auditor (must end)
+  quilzo auth grant WHO JOB [--for 30d]    analyst | compliance | support | auditor (must end) | internal-audit
   quilzo auth grant ... --until 2026-12-31 access that ends by itself
+  quilzo auth grant ... --guest --for 30d  somebody from outside, for a time: reads or drafts, and nothing else
   quilzo scim status | token [--revoke]     provisioning from Okta, Entra and others
   quilzo scim map GROUP ROLE|JOB | unmap GROUP   what each of their groups means here
   quilzo signals connect --provider oidc|saml:NAME --client-id ID | --jwks U [--issuer U] [--audience A]
@@ -588,7 +589,7 @@ agents and integrations
   quilzo agent export NAME --to F          one declared here, in another platform's format
   quilzo agent formats                     what import reads and export writes
   quilzo agent list | show NAME | check     what is declared, and whether it still validates
-  quilzo agent sponsor NAME PERSON         who answers for it; it stops running when they can no longer act here
+  quilzo agent sponsor NAME PERSON         who answers for it, a person who works here; it stops when they no longer can
   quilzo agent renew NAME [--for 2160h]    another stretch before it has to be renewed
   quilzo agent sends NAME [grant TOOL --why R | revoke TOOL]   what it sends from runs nobody started without
                                            a person deciding each call; a grant waits for a second administrator

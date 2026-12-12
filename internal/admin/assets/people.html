@@ -83,7 +83,8 @@
       <p id="role-help" class="hint"><strong>A job</strong> is the access a kind of work needs and nothing more:
         an <em>analyst</em> watches the shield, sign-ins and the audit log, <em>compliance</em> the
         posture and frameworks, <em>support</em> the inbox and members&rsquo;
-        posts. None of them can grant access or open a page. <strong>A permission</strong>
+        posts. None of them can grant access or open a page. <em>Internal audit</em> reads
+        everything but meeting transcripts and changes nothing. <strong>A permission</strong>
         is one thing about agents, granted alone: approve on <code>/@agents/newsletter</code>
         decides what the newsletter agent waits for, and nothing else. <strong>A role in an app</strong>
         is declared by the feature that made the app, over its own records, pages and agents:
@@ -96,6 +97,8 @@
       <p id="until-help" class="hint">Empty lasts until it is removed.</p></div>
   </div>
   <p><input type="checkbox" id="g-deny" name="deny"> <label for="g-deny">Deny instead of grant</label></p>
+  <p><input type="checkbox" id="g-guest" name="guest" aria-describedby="guest-help"> <label for="g-guest">As a guest</label></p>
+  <p id="guest-help" class="hint">Somebody from outside, for a time: an assessor, a freelance writer. A guest reads, or drafts pages, until the day in Until, at most 90 days, and is granted nothing else here.</p>
   <div class="field"><label for="g-note">Why</label>
     <input id="g-note" name="note" placeholder="Optional, and worth writing"></div>
   <p><button type="submit">Save</button></p>
@@ -109,7 +112,7 @@
 
 {{range .People}}
 <section class="person">
-  <h3>{{.Name}}{{if .IsSelf}} <span class="tag">you</span>{{end}}</h3>
+  <h3>{{.Name}}{{if .IsSelf}} <span class="tag">you</span>{{end}}{{if .GuestUntil}} <span class="tag">guest until {{.GuestUntil}}</span>{{end}}</h3>
   {{if and $.Enrol (not .IsSelf)}}<form method="post" action="/people/enrol" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">Give a passkey enrolment link</button></form>
   {{if index $.Waiting .Name}}<form method="post" action="/people/enrol/revoke" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">End their waiting enrolment link</button></form>{{end}}{{end}}
   <p class="hint">
@@ -129,7 +132,7 @@
     {{range .Bindings}}
     <tr>
       <th scope="row">
-        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}
+        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}{{if .Guest}} <span class="hint">as a guest</span>{{end}}
       </th>
       <td>
         {{if .AppRole}}{{range $i, $p := .Parts}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}{{else}}<code>{{.Resource}}</code>{{end}}

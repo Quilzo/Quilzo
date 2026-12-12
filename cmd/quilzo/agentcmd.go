@@ -251,7 +251,7 @@ func agentUsage() error {
                          CrewAI, AutoGen; says what was kept, changed, left out and is yours to decide
   export NAME [--to F] [-o PATH]  the declaration in another platform's format
   formats                what import reads and export writes
-  sponsor NAME PERSON    who answers for it; it stops when they can no longer act here
+  sponsor NAME PERSON    who answers for it, a person who works here; it stops when they no longer can
   sends NAME [grant TOOL --why REASON | revoke TOOL]
                          the tools it sends through from runs nobody started without a person
                          deciding each call; granting waits for a second administrator
@@ -1112,7 +1112,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 		// Evaluations run regardless: they change nothing, and are how a
 		// new sponsor finds out what they are taking on.
 		if id := set.identityOf(name); id != nil {
-			if err := id.MayRun(hasStanding(root, id.Sponsor), time.Now()); err != nil {
+			if err := id.MayRun(canSponsor(root, id.Sponsor), time.Now()); err != nil {
 				return m, nil, mayNotRun{fmt.Errorf("%s does not run: %w", name, err)}
 			}
 		}

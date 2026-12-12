@@ -278,7 +278,7 @@ func cmdServe(root string, args []string) error {
 			}
 			return set.Identities, nil
 		},
-		SponsorActive: func(sponsor string) bool { return hasStanding(root, sponsor) },
+		SponsorActive: func(sponsor string) bool { return canSponsor(root, sponsor) },
 		Load: func() (map[string]agent.Manifest, error) {
 			set, err := loadAgents(root)
 			if err != nil {

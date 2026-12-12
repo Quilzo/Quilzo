@@ -37,7 +37,7 @@ func aiEvidenceInputs(root string, days int, now time.Time) (aievidence.Inputs, 
 	in.Agents = set.Agents
 	for name := range set.Agents {
 		if id := set.identityOf(name); id != nil {
-			in.Sponsors[name], in.Standing[name] = id.Sponsor, hasStanding(root, id.Sponsor) && now.Before(id.Expires)
+			in.Sponsors[name], in.Standing[name] = id.Sponsor, canSponsor(root, id.Sponsor) && now.Before(id.Expires)
 		}
 	}
 	if _, gcfg, _ := modelGateway(root); gcfg != nil {

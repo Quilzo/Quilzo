@@ -122,7 +122,7 @@ func (id *Identity) MayRun(sponsorActive bool, now time.Time) error {
 			id.Expires.UTC().Format("2 January 2006"), id.Sponsor)
 	}
 	if !sponsorActive {
-		return fmt.Errorf("its sponsor, %s, can no longer act here, so it does not run until somebody else answers for it (quilzo agent sponsor)", id.Sponsor)
+		return fmt.Errorf("its sponsor, %s, can no longer answer for it here, so it does not run until somebody else answers for it (quilzo agent sponsor)", id.Sponsor)
 	}
 	return nil
 }

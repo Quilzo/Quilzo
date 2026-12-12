@@ -3186,6 +3186,31 @@ sits.
 which is the question that actually gets asked, and it answers it by evaluating
 the real policy rather than by describing it.
 
+**Jobs** are the access a kind of work needs: `analyst` (the shield, sign-ins
+and the log), `compliance` (the posture, frameworks and evidence), `support`
+(the inbox and members' posts), `auditor` (reading the evidence and the log,
+always with an end) and `internal-audit`. Internal audit reads the site, the
+posture, the log and the shield's state (`quilzo shield status`, the security
+API), and changes nothing; meeting transcripts stay with the people they were
+promised to, and the Shield and Sign-ins screens are for whoever operates them.
+
+**Guests** are people from outside, for a time: an assessor, a freelance
+writer, outside counsel reading a draft.
+
+```bash
+quilzo auth grant ana auditor --guest --until 2027-03-31
+quilzo auth grant fay author --on /blog --guest --for 30d
+quilzo auth enrol ana
+```
+
+A guest reads, anywhere they are granted to, or drafts content; they never
+publish, administer, approve or write in an area, and their access ends by
+itself within 90 days, to be renewed by somebody who looks again. They hold
+nothing else here: granting a guest a staff role is refused until their guest
+access is revoked, and somebody who works here is not made a guest. A guest
+does not answer for an agent. The People screen grants them with *As a guest*
+and says until when; `quilzo auth list` and the access review mark them.
+
 Failed authentication is throttled with a soft lockout. The audit log has a
 published commitment to every entry so far, so removing one is detectable rather
 than merely forbidden.

@@ -939,7 +939,7 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			idf := posture.AgentIdentityFact{Name: name}
 			if id := agents.identityOf(name); id != nil {
 				idf.Sponsor, idf.Expires = id.Sponsor, id.Expires
-				idf.SponsorActive = hasStanding(root, id.Sponsor)
+				idf.SponsorActive = canSponsor(root, id.Sponsor)
 			}
 			facts.Identities = append(facts.Identities, idf)
 		}
