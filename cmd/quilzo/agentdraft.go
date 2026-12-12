@@ -379,17 +379,8 @@ func agentDeclareFile(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("quilzo agent declare FILE [--widen]")}
 	}
-	body, err := os.ReadFile(pos[0])
+	m, err := readDeclarationFile(root, pos[0])
 	if err != nil {
-		return err
-	}
-	var m agent.Manifest
-	dec := json.NewDecoder(strings.NewReader(string(body)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil {
-		return fmt.Errorf("%s is not a declaration: %w", pos[0], err)
-	}
-	if err := m.ValidateWith(knownCapabilities(root), customKinds(root)); err != nil {
 		return err
 	}
 	// A name already declared makes this an amendment, and an amendment
@@ -405,6 +396,23 @@ func agentDeclareFile(root string, args []string) error {
 	}
 	w.Human("declared %s; quilzo agent could %s OPERATION says what a run of it could do\n", m.Name, m.Name)
 	return nil
+}
+
+// readDeclarationFile is a declaration read from a file and validated
+// against what this store offers, as `quilzo agent declare` and `quilzo
+// agent check --against` read one.
+func readDeclarationFile(root, path string) (agent.Manifest, error) {
+	var m agent.Manifest
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return m, err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(body)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return m, fmt.Errorf("%s is not a declaration: %w", path, err)
+	}
+	return m, m.ValidateWith(knownCapabilities(root), customKinds(root))
 }
 
 // personConsumer is the person a model call is charged to beside its own

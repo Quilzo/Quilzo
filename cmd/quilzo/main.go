@@ -586,6 +586,7 @@ agents and integrations
                                            gateway alone, and the settings OpenAI's and Anthropic's SDKs read
   quilzo agent draft "what it is for" [-o F] a model drafts a declaration; the checker says what it could do; nothing is saved
   quilzo agent declare FILE                save a declaration written out, checked again on the way in
+  quilzo agent check NAME --against FILE   first, the calls its last 30 days of runs made, decided again under FILE
   quilzo agent import FILE [--save]        bring an agent from OpenAI, Claude, ADK, Copilot, Bedrock, CrewAI, AutoGen,
                                            Letta or Agent Spec; says what was kept, changed, left and is yours to decide
   quilzo agent export NAME --to F          one declared here, in another platform's format
