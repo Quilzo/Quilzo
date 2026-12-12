@@ -309,6 +309,9 @@ func List(src Sources, now time.Time) ([]Item, error) {
 					continue
 				}
 				why := "asked by " + r.By + "; waits for a second administrator"
+				if r.Kind == dual.Elevate {
+					why = "asked by " + r.By + " for themselves; waits for another administrator, and ends by itself"
+				}
 				if r.Why != "" {
 					why = clip(r.Why, 160) + "; " + why
 				}

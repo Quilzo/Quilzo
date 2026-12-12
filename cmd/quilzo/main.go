@@ -511,6 +511,8 @@ access
   quilzo auth explain WHO [ACTION] [--on PATH]   why someone can or cannot do a thing
   quilzo standing list                     what a situation can hand somebody, and what it cannot
   quilzo auth revoke WHO ROLE [--on PATH]  take a grant back
+  quilzo auth elevate ROLE --why "..."     your access raised for hours (--for 1h, --on PATH); another administrator decides, and it ends by itself
+  quilzo auth cover WHO --by DEPUTY --until DAY  a deputy holds WHO's permissions while they are away, until the day
   quilzo auth enrol WHO [--for 24h]        a one-time link that adds their passkey (--revoke ends it)
   quilzo auth unlock WHO                   let them sign in again after a lockout
   quilzo auth recover                      break-glass when every admin token is lost

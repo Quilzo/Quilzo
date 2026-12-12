@@ -150,6 +150,10 @@ func cmdAuth(root string, args []string) error {
 	//
 	// The same function, denying. `grant --deny` still works: it is in
 	// scripts, and both spellings producing the same binding is the point.
+	case "elevate":
+		return authElevate(root, args[1:])
+	case "cover":
+		return authCover(root, args[1:])
 	case "deny":
 		// A parameter, not a word on the line. It was "--deny" appended to
 		// the end, and the flag parser stopped at the first word that was not
@@ -196,6 +200,8 @@ func authPage() string {
   deny <principal> <role|permission> [--on /path] [--note "..."]
   revoke <principal> <role|permission|job|APP/ROLE> [--on /path]
   list
+  elevate <role> [--on /path] [--for 1h] --why "..."   your access raised for hours, decided by another administrator
+  cover <principal> --by <deputy> --until DAY   a deputy holds their permissions while they are away
   enrol <principal> [--for 24h] [--revoke]   a one-time link that adds their passkey
   unlock <principal>                         let them sign in again after a lockout
   explain <principal> [action] [--on /path]
@@ -662,6 +668,12 @@ func authList(root string) error {
 		if b.Guest {
 			row["guest"] = true
 		}
+		if b.Raised != "" {
+			row["raised"] = b.Raised
+		}
+		if b.Covers != "" {
+			row["covers"] = b.Covers
+		}
 		rows = append(rows, row)
 	}
 	if w.JSON(map[string]any{"bindings": rows}) {
@@ -716,6 +728,12 @@ func authList(root string) error {
 		}
 		if b.Guest {
 			mark = "guest"
+		}
+		if b.Raised != "" {
+			mark = yellow + "raised" + reset
+		}
+		if b.Covers != "" {
+			mark = "covering for " + b.Covers
 		}
 		// Padded before it is coloured: padding the coloured string counts
 		// the escape codes as width, and on a terminal what followed an
@@ -861,6 +879,15 @@ func authExplain(root string, args []string) error {
 	if d.Binding != nil {
 		fmt.Printf("  %sdeciding binding: %s %s on %s%s\n",
 			dim, d.Binding.Principal, d.Binding.What(), d.Binding.Resource, reset)
+		// What holds it for now, not for good: said where somebody asks why.
+		switch {
+		case d.Binding.Raised != "":
+			fmt.Printf("  %sraised for a time (request %s), until %s; it ends by itself%s\n",
+				dim, d.Binding.Raised, expiryText(d.Binding.Expires), reset)
+		case d.Binding.Covers != "":
+			fmt.Printf("  %scovering for %s, until %s; it ends by itself%s\n",
+				dim, d.Binding.Covers, expiryText(d.Binding.Expires), reset)
+		}
 	}
 	if len(d.Trail) > 0 {
 		fmt.Printf("\n  %sconsidered:%s\n", bold, reset)

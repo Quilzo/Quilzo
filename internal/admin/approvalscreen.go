@@ -150,8 +150,9 @@ func (s *Server) approver(p principal) approval.Person {
 // A second approver need hold no role over the register: the head of risk
 // granted accept-risk alone, or an outside adviser the separation policy
 // names and the access policy grants nothing that decides. (It has to know
-// them by some grant, as every sign-in asks; enrolling a guest by link is
-// not built yet.) Asked only for a view of the register, they
+// them by some grant, as every sign-in asks: an outside adviser is granted
+// as a guest, a reader for a time, and enrolled by link.) Asked only for a
+// view of the register, they
 // could not open the page their passkey is to sign, and the second pair of
 // eyes the policy promises would exist on paper. So whoever may decide
 // something is let in, and shown what is theirs to decide and nothing else

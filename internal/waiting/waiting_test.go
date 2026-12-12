@@ -343,4 +343,16 @@ func TestAChangeWaitingForASecondAdministratorIsListed(t *testing.T) {
 	if items, _ := List(late, now.Add(dual.Wait+time.Minute)); len(items) != 0 {
 		t.Errorf("offered after it expired: %+v", items)
 	}
+	// Raised access is somebody else's to decide, even for the only
+	// administrator, and says so.
+	r = dual.Request{ID: "1b2c3d4e", Kind: dual.Elevate, What: "raise dana to publisher on /blog for 1 hour", By: "dana",
+		At: now.Add(-time.Minute), State: dual.Waiting,
+		Payload: []byte(`{"principal":"dana","role":"publisher","resource":"/blog","for":3600000000000}`)}
+	if items, _ := List(src("dana", true, true), now); len(items) != 0 {
+		t.Errorf("offered to whoever asked for their own access raised: %+v", items)
+	}
+	items, _ = List(src("lee", true, false), now)
+	if len(items) != 1 || !strings.Contains(items[0].Why, "for themselves") || !strings.Contains(items[0].Why, "ends by itself") {
+		t.Errorf("raised access listed as %+v", items)
+	}
 }

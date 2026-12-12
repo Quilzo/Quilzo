@@ -44,6 +44,10 @@ type Dual struct {
 	// Holds checks that an approved request's approval holds for it as it
 	// is now (approval.Holds), before what it asked for is given.
 	Holds func(r dual.Request) error
+	// Raised tells whoever watches the site that somebody's access was
+	// raised (the security contact), as approving it at the console does.
+	// Nil tells nobody beyond the log.
+	Raised func(b auth.Binding, r dual.Request)
 }
 
 // onlyAdministrator reports whether name is the only person who could
@@ -240,6 +244,18 @@ func (s *Server) applyDual(r dual.Request, by string) (string, error) {
 		// pending redeem), a link or a provisioning token there or on
 		// People.
 		return "", nil
+	case dual.Elevate:
+		b, err := dual.Raised(r)
+		if err != nil {
+			return "", err
+		}
+		if err := s.changePolicy(func(p *auth.Policy) error { return p.Grant(b) }); err != nil {
+			return "", err
+		}
+		if s.Dual.Raised != nil {
+			s.Dual.Raised(b, r)
+		}
+		return dual.RaisedWords(b), nil
 	}
 	if s.Dual.Apply == nil {
 		return "", fmt.Errorf("request %s is a %s, which this server cannot make", r.ID, r.Kind)
@@ -288,11 +304,11 @@ func (s *Server) pendingRows(p principal, now time.Time) []pendingRow {
 	read := false
 	for _, r := range pend {
 		// Whose it is to take back or receive is whose dual.Store says;
-		// whether a second administrator is needed asks the one rule for
-		// who is the same person (auth.SamePerson).
+		// who may decide it is the store's own rule (dual.MayApprove), as
+		// the waiting list asks it: raised access is never its asker's.
 		mine := strings.EqualFold(r.By, p.Name)
 		row := pendingRow{Request: r, Words: dual.StateWords(r, now),
-			CanDecide: r.Open(now) && (!auth.SamePerson(r.By, p.Name) || alone), CanTakeBack: mine,
+			CanDecide: dual.MayApprove(r, p.Name, alone, now) == nil, CanTakeBack: mine,
 			CanReceive: mine && r.Redeemable(now) && receivedHere(r),
 			Gives:      map[bool]string{true: "the link", false: "the token"}[r.Kind == dual.Enrol]}
 		if row.CanDecide {

@@ -7,15 +7,27 @@ has the rest.
 Unreleased
 ==========
 
+** New: raised access for hours, and cover
+
+*** quilzo auth elevate ROLE --why TEXT asks for more access for up to 8
+    hours.  Another administrator decides it, never the person who asked;
+    it ends by itself, and signing in again picks it up.  The security
+    contact is told; Today counts raised access in force, and tells the
+    person raised.
+*** quilzo auth cover WHO --by DEPUTY --until DAY grants a deputy the
+    permissions somebody away holds, until they are back and never past
+    their own.  auth list, the People screen and the access review mark
+    raised access and cover.
+
 ** New: Quilzo's audit log in Falco
 
 *** integrations/falco is a Falco plugin that receives the audit log
     stream (siem.stream.url) and checks every batch with Quilzo's own
     receiver before a rule sees it.  Its fields give rules what was
     done, by whom, by which model, on what and with what outcome, and
-    rules/quilzo_rules.yaml raises break-glass, a new administrator, a
-    decoy touched, a cloned passkey, a witness removed and AI agents
-    refused.  A batch Quilzo's own key signed that does not rebuild its
+    rules/quilzo_rules.yaml raises break-glass, a new administrator,
+    access raised for a time, a decoy touched, a cloned passkey, a
+    witness removed and AI agents refused.  A batch Quilzo's own key signed that does not rebuild its
     signed tree head is an alert of its own: the log was changed or
     forked.  It uses Falco's development event source ID until the
     plugin registry assigns one.

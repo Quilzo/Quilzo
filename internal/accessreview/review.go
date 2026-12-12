@@ -508,6 +508,14 @@ func bindingItem(b auth.Binding, role string, app bool) Item {
 		// runs is the question a reviewer answers for a guest.
 		it.Via += ", as a guest"
 	}
+	if b.Raised != "" {
+		// Hours long, and decided by another administrator: kept on the
+		// review, since it held what it held while it was in force.
+		it.Via += ", raised for a time"
+	}
+	if b.Covers != "" {
+		it.Via += ", covering for " + b.Covers
+	}
 	if b.GrantedAt > 0 {
 		it.GrantedAt = time.Unix(b.GrantedAt, 0).UTC()
 	}

@@ -86,7 +86,45 @@ const (
 	// package exists for; every declaration waits, as a team of one's is
 	// approved as it is made and recorded so.
 	Separation = "separation"
+	// Elevate is somebody's access raised for a time, which they asked
+	// for with a reason (quilzo auth elevate): another administrator
+	// decides it, never they themselves, even alone, and it ends by
+	// itself the hours it asked for after it is approved.
+	Elevate = "elevate"
 )
+
+// ElevateChange is an Elevate request: whose access, to what role, where,
+// and for how long from its approval (at most auth.MaxRaise).
+type ElevateChange struct {
+	Principal string        `json:"principal"`
+	Role      auth.Role     `json:"role"`
+	Resource  string        `json:"resource"`
+	For       time.Duration `json:"for"`
+}
+
+// RaisedWords says, to whoever approved raised access, until when it is in
+// force and what the person does to use it: a session carries the role
+// its holder had when they signed in (auth's IssueSession), so one begun
+// before the approval does not carry it.
+func RaisedWords(b auth.Binding) string {
+	return fmt.Sprintf("In force until %s, and it ends by itself; %s signs in again to use it.",
+		time.Unix(b.Expires, 0).UTC().Format("15:04 UTC on 2 January"), b.Principal)
+}
+
+// Raised is the binding an approved Elevate request applies: the role it
+// asked for, granted by whoever approved it, with its reason as the note,
+// ending For after the approval.
+func Raised(r Request) (auth.Binding, error) {
+	var ch ElevateChange
+	if err := json.Unmarshal(r.Payload, &ch); err != nil {
+		return auth.Binding{}, err
+	}
+	if r.Kind != Elevate || r.DecidedBy == "" || r.DecidedAt.IsZero() {
+		return auth.Binding{}, fmt.Errorf("request %s raises nobody's access", r.ID)
+	}
+	return auth.Binding{Principal: ch.Principal, Role: ch.Role, Resource: ch.Resource, GrantedBy: r.DecidedBy,
+		Note: r.Why, Expires: r.DecidedAt.Add(ch.For).Unix(), Raised: r.ID}, nil
+}
 
 // ApprovalChange is an Approval request: the policy, as approval.json
 // holds it.
@@ -286,6 +324,11 @@ func (r Request) About() map[string]string {
 		var ch GrantChange
 		if json.Unmarshal(r.Payload, &ch) == nil && len(ch.Bindings) > 0 && ch.Bindings[0].Principal != "" {
 			return map[string]string{"subject": ch.Bindings[0].Principal}
+		}
+	case Elevate:
+		var ch ElevateChange
+		if json.Unmarshal(r.Payload, &ch) == nil && ch.Principal != "" {
+			return map[string]string{"subject": ch.Principal}
 		}
 	case Enrol:
 		var ch EnrolChange
@@ -803,6 +846,12 @@ var ErrChanged = errors.New("the request changed after it was shown")
 func MayApprove(r Request, by string, alone bool, now time.Time) error {
 	if !r.Open(now) {
 		return fmt.Errorf("request %s is %s, not waiting", r.ID, stateWords(r, now))
+	}
+	// Raised access is decided by somebody else, always: the only
+	// administrator raising their own would be no decision at all, and
+	// an administrator already holds everything raised access gives.
+	if r.Kind == Elevate && auth.SamePerson(r.By, by) {
+		return refused{fmt.Errorf("request %s raises your own access, and somebody else decides that", r.ID)}
 	}
 	// One rule for who is the same person, everywhere a second one is
 	// asked for (auth.SamePerson).

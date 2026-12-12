@@ -247,6 +247,16 @@ func applyDual(root string, r dual.Request, by string) error {
 		return grantSends(root, ch, r.Why, r.By, by, r.Alone, resolveCaller(root, ""))
 	case dual.Token, dual.Enrol, dual.SCIMToken:
 		return nil
+	case dual.Elevate:
+		b, err := dual.Raised(r)
+		if err != nil {
+			return err
+		}
+		if _, err := updatePolicy(root, func(p *auth.Policy) error { return p.Grant(b) }); err != nil {
+			return err
+		}
+		tellOfRaise(root, b, r)
+		return nil
 	case dual.Separation:
 		p, err := approval.ParsePolicy(r.Payload)
 		if err != nil {
@@ -457,6 +467,9 @@ func pendingApprove(root, id, surface string, c *Caller, now time.Time) error {
 	}
 	if dual.Received(r.Kind) {
 		w.Human("  %s%s receives it with quilzo pending redeem %s, within a day%s\n", dim, r.By, r.ID, reset)
+	}
+	if b, err := dual.Raised(r); err == nil {
+		w.Human("  %s%s%s\n", dim, dual.RaisedWords(b), reset)
 	}
 	return nil
 }

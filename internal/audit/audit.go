@@ -425,6 +425,9 @@ var IdentityKeys = map[string]bool{
 	// account, kept as the person it acts for is, so the log does not
 	// join the two in clear.
 	"act": true,
+	// The person a deputy stands in for while they are away (quilzo auth
+	// cover).
+	"covers": true,
 }
 
 // people are the identifiers a record names as somebody: its principal,

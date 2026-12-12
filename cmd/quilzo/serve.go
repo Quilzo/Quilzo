@@ -1607,6 +1607,8 @@ func dualHooks(root string) *admin.Dual {
 			return m.Decide(person, d, proof)
 		},
 		Holds: func(r dual.Request) error { return dualHolds(root, r) },
+		// Raised access approved on People is told as it is at the console.
+		Raised: func(b auth.Binding, r dual.Request) { tellOfRaise(root, b, r) },
 	}
 }
 

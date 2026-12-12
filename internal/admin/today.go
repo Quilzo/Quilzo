@@ -188,6 +188,31 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 				"/connections", true)
 		}
 	}
+	// Raised access in force (quilzo auth elevate): to whoever administers
+	// people, every one; to the person raised, their own, and that a
+	// session begun before it was approved does not carry it.
+	if s.Policy != nil {
+		raised := s.Policy.RaisedNow(now)
+		if visible["people"] {
+			// People, not grants: somebody raised on two paths is one.
+			who := map[string]bool{}
+			for _, b := range raised {
+				who[auth.PersonKey(b.Principal)] = true
+			}
+			add(len(who), "Person with access raised for a time, in force now",
+				"People with access raised for a time, in force now", "/people", true)
+		} else {
+			mine := 0
+			for _, b := range raised {
+				if auth.SamePerson(b.Principal, p.Name) {
+					mine++
+				}
+			}
+			add(mine, "Raised access of yours in force; it ends by itself, and a session begun before it does not carry it: sign in again to use it",
+				"Raised access of yours in force; each ends by itself, and a session begun before them does not carry them: sign in again to use them",
+				"/signin?next=/today", false)
+		}
+	}
 	// What Quilzo is doing to protect itself, and who has to prove it is
 	// them before they can do anything.
 	if visible["shield"] && s.ShieldAdmin != nil && s.ShieldAdmin.Root != "" {

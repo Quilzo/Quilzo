@@ -193,6 +193,14 @@ type Binding struct {
 	// ends, it reads or drafts and does nothing more, and a guest holds
 	// nothing else here.
 	Guest bool `json:"guest,omitempty"`
+	// Raised is the request that raised somebody's access for a time,
+	// which another administrator decided (quilzo auth elevate). See
+	// raise.go: it is a role, for hours, and ends by itself.
+	Raised string `json:"raised,omitempty"`
+	// Covers is the person somebody stands in for while they are away
+	// (quilzo auth cover): a permission of theirs, granted to a deputy
+	// until a day.
+	Covers string `json:"covers,omitempty"`
 }
 
 // Live reports whether a binding is in force at a moment.
@@ -632,6 +640,9 @@ func (p *Policy) Grant(b Binding) error {
 		b.GrantedAt = time.Now().Unix()
 	}
 	if err := p.guestRules(b, time.Now()); err != nil {
+		return err
+	}
+	if err := raiseRules(b, time.Now()); err != nil {
 		return err
 	}
 	for _, e := range p.Bindings {
