@@ -164,6 +164,25 @@ jobs:
   # The timeout is the race detector's: it makes cmd/quilzo several times
   # slower, and go test's default of ten minutes a package would end the run
   # with a panic that reads like a hang.
+  # The Falco plugin is a module of its own (integrations/falco), because it
+  # needs Falco's plugin SDK and cgo and Quilzo itself needs neither, so
+  # nothing above builds or tests it: its tests raced, and the shared
+  # library Falco loads, built.
+  falco-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test the plugin and build the library Falco loads
+        working-directory: integrations/falco
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race -count=1 ./...
+          CGO_ENABLED=1 go build -buildmode=c-shared -o libquilzo.so ./libquilzo
+
   race:
     runs-on: ubuntu-latest
     steps:

@@ -359,7 +359,7 @@ access to every other system belongs with the tool that reviews those.
 | **Risky sign-ins confirm it is them** | Each sign-in judged against the person's own: impossible travel, Tor or a rented server, a session copied to another device or country, an administrator in a new country. A risky one gets no session until a passkey confirms it, and the security contact hears of the worst; on by default (`signin.adaptive`). | Sign-ins screen; `quilzo geo` |
 | **Drift, told at once** | The posture scan runs on the server's schedule; a check that starts failing, and its fix, are written to the audit log, and a high or critical one, or an access review falling due, is mailed to the security contact. | Security screen; `quilzo posture scan` |
 | **Its own flaws** | The running binary checked against the Go vulnerability database, by what is actually linked, offline; a flaw reachable through one feature turns that feature off, at once when CISA's catalogue says it is being exploited. | `quilzo self check\|verify\|vex\|kev` |
-| **Its log, to a SIEM** | The audit log streamed as it is written, as signed OCSF batches a receiver can prove complete and unchanged. | Setting `siem.stream.url`; `quilzo siem stream status` |
+| **Its log, to a SIEM** | The audit log streamed as it is written, as signed OCSF batches a receiver can prove complete and unchanged; a Falco plugin receives them and raises rules on them. | Setting `siem.stream.url`; `quilzo siem stream status`; `integrations/falco` |
 
 ### Compliance and evidence
 

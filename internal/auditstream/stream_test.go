@@ -361,6 +361,70 @@ func TestABatchProvesItselfOrIsRefused(t *testing.T) {
 	}
 }
 
+// Check is Accept without the taking: a receiver that hands the records on
+// first (a rule engine, a queue) takes the batch only once they are there,
+// and one never taken is sent again. A batch the stream's key signed that
+// does not prove itself is told apart from one nobody signed (ErrUnproven):
+// the first is the sending side's log changed or forked, for a person.
+func TestABatchIsCheckedAndTakenApart(t *testing.T) {
+	r := newRig(t)
+	r.write(t, 2)
+	events, _ := r.sender.Read()
+	b, err := r.sender.Batch(events, 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, body := sign(t, r, b, Covered)
+	got, _, err := r.recv.Check(req, body, now)
+	if err != nil || got.To != 2 {
+		t.Fatalf("Check: %v, %+v", err, got)
+	}
+	if r.recv.Holds() != 0 {
+		t.Fatalf("Check took the batch: holds %d", r.recv.Holds())
+	}
+	// Not taken, it is checked again as the same batch, and taken once.
+	req, body = sign(t, r, b, Covered)
+	if _, take2, err := r.recv.Check(req, body, now); err != nil {
+		t.Fatalf("the batch checked again: %v", err)
+	} else {
+		take2()
+	}
+	if r.recv.Holds() != 2 {
+		t.Fatalf("after taking, holds %d, want 2", r.recv.Holds())
+	}
+
+	r.write(t, 1)
+	events, _ = r.sender.Read()
+	next, err := r.sender.Batch(events, 2, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unproven *ErrUnproven
+	forked := *next
+	forked.Leaves = []string{strings.Repeat("0", 64)}
+	req, body = sign(t, r, &forked, Covered)
+	if _, _, err := r.recv.Check(req, body, now); !errors.As(err, &unproven) || !strings.Contains(err.Error(), "rebuild") {
+		t.Errorf("a signed batch whose leaves do not rebuild its head: %v", err)
+	}
+	mismatched := *next
+	mismatched.To = 4
+	req, body = sign(t, r, &mismatched, Covered)
+	if _, _, err := r.recv.Check(req, body, now); !errors.As(err, &unproven) {
+		t.Errorf("a signed batch whose range and leaves disagree: %v", err)
+	}
+	req, body = sign(t, r, next, nil)
+	if _, _, err := r.recv.Check(req, body, now); err == nil || errors.As(err, &unproven) {
+		t.Errorf("an unsigned batch was %v, want refused and not as the sender's", err)
+	}
+	req, body = sign(t, r, next, Covered)
+	if _, _, err := r.recv.Check(req, []byte(`{"from":3,`), now); err == nil {
+		t.Error("a body the signature does not cover was checked")
+	}
+	if r.recv.Holds() != 2 {
+		t.Errorf("a refused batch changed what is held: %d", r.recv.Holds())
+	}
+}
+
 // Behind a proxy the receiver checks the address it was given, which is the
 // one the sender signed; rebuilt from the request it is an internal host,
 // and every batch was refused.

@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** New: Quilzo's audit log in Falco
+
+*** integrations/falco is a Falco plugin that receives the audit log
+    stream (siem.stream.url) and checks every batch with Quilzo's own
+    receiver before a rule sees it.  Its fields give rules what was
+    done, by whom, by which model, on what and with what outcome, and
+    rules/quilzo_rules.yaml raises break-glass, a new administrator, a
+    decoy touched, a cloned passkey, a witness removed and AI agents
+    refused.  A batch Quilzo's own key signed that does not rebuild its
+    signed tree head is an alert of its own: the log was changed or
+    forked.  It uses Falco's development event source ID until the
+    plugin registry assigns one.
+
 ** New: guests, and an internal-audit job
 
 *** quilzo auth grant WHO ROLE|JOB --guest --until DAY grants somebody

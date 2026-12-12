@@ -3854,6 +3854,16 @@ than for one that has to be described.
   the log as it is stored, even when its chain is broken. They are one
   export, recorded once each time: for a log that verifies, `quilzo auditlog
   export` and `quilzo siem jsonl` write the same bytes.
+- **The log as it is written** goes to the address in `siem.stream.url`,
+  every fifteen seconds while `quilzo serve` runs: batches of OCSF, each
+  following the last, signed over HTTP (RFC 9421) with the stream's key and
+  carrying a signed tree head, so the receiver proves that nothing was
+  dropped or changed before it keeps a record. `quilzo siem stream key
+  --json` prints what a receiver checks them against, and `quilzo siem
+  stream status` how far the stream has got. A Falco plugin is such a
+  receiver (`integrations/falco`): rules read each record's fields, and a
+  batch Quilzo's own key signed that does not prove itself is an alert,
+  because the log was changed or forked.
 - **One act, one action name**, whichever surface did it: a grant is
   `auth.granted` (a deny `auth.denied`), a revocation `auth.revoke` and an
   export of the log `auditlog.export`, from the command line, the admin and

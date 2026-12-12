@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -91,6 +92,11 @@ func stepRunning(t *testing.T, name string, jobs map[string]map[string]any, word
 	var step map[string]any
 	for id, j := range jobs {
 		for _, s := range jobSteps(j) {
+			// A step in another directory runs another module's tests (the
+			// Falco plugin's, in integrations/falco), not Quilzo's suite.
+			if _, elsewhere := s["working-directory"]; elsewhere {
+				continue
+			}
 			run, _ := s["run"].(string)
 			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(run, w) }) {
 				found = append(found, id)
@@ -201,7 +207,9 @@ type sourcePackage struct {
 
 // sourcePackages is every directory of Go source in the module, by import
 // path, as the go command sees it: testdata and directories starting with
-// a dot or an underscore are not packages.
+// a dot or an underscore are not packages, and a directory with a go.mod
+// of its own is another module (the Falco plugin's), which its own job
+// tests.
 func sourcePackages(t *testing.T) map[string]*sourcePackage {
 	t.Helper()
 	pkgs := map[string]*sourcePackage{}
@@ -212,6 +220,9 @@ func sourcePackages(t *testing.T) map[string]*sourcePackage {
 		}
 		if d.IsDir() {
 			if path != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); path != "." && err == nil {
 				return filepath.SkipDir
 			}
 			return nil
