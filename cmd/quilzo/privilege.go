@@ -413,6 +413,10 @@ var commandNeeds = map[string]need{
 	"pending":        {action: auth.ActGrant},
 	"pending list":   {action: auth.ActView},
 	"pending redeem": {action: auth.ActToken},
+	// Taking back your own request is yours, wherever your grant is:
+	// somebody who asked for raised access holds nothing that grants.
+	// The store refuses anybody else's (dual.Store.Withdraw).
+	"pending withdraw": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
 	// What may act as people through the agent interface, and ending it.
 	"apps":            {action: auth.ActGrant},
 	"apps receipt":    {action: auth.ActView},
@@ -705,6 +709,9 @@ var commandNeeds = map[string]need{
 	// more than it is granted of its own (auth.Delegate): yours to give,
 	// wherever your grant is, as exchanging your own token is.
 	"token delegate": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
+	// Asking for raised access is anybody's who works here, wherever their
+	// grant is: it is a request, and another administrator decides it.
+	"auth elevate": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
 	// The presets are built into the program, the same in every store:
 	// which consoles to set an identity provider up in, and what each says
 	// about a second factor. Nothing of the store's is read.

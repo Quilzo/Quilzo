@@ -58,6 +58,19 @@
   source: quilzo
   tags: [quilzo, identity, T1098]
 
+- rule: Quilzo access raised for a time
+  desc: >
+    Somebody's access was raised for hours (quilzo auth elevate), approved by
+    another administrator. It ends by itself; while it lasts they hold more
+    than they do the rest of the year.
+  condition: quilzo_record and quilzo.action = "dual.approved" and quilzo.detail[kind] = "elevate"
+  output: >
+    Quilzo access was raised for a time (subject=%quilzo.detail[subject]
+    approved_by=%quilzo.actor request=%quilzo.detail[request] seq=%quilzo.seq)
+  priority: NOTICE
+  source: quilzo
+  tags: [quilzo, identity, T1098]
+
 - rule: Quilzo privileged change approved alone
   desc: The only administrator approved their own privileged change; a review by somebody else is owed.
   condition: quilzo_record and quilzo.action = "dual.approved" and quilzo.detail[alone] = "true"

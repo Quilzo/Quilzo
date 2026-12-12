@@ -132,7 +132,7 @@
     {{range .Bindings}}
     <tr>
       <th scope="row">
-        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}{{if .Guest}} <span class="hint">as a guest</span>{{end}}
+        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}{{if .Guest}} <span class="hint">as a guest</span>{{end}}{{if .Raised}} <span class="tag">raised for a time</span>{{end}}{{if .Covers}} <span class="hint">covering for {{.Covers}}</span>{{end}}
       </th>
       <td>
         {{if .AppRole}}{{range $i, $p := .Parts}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}{{else}}<code>{{.Resource}}</code>{{end}}

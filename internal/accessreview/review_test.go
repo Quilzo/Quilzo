@@ -652,3 +652,24 @@ func TestAGuestIsReviewedAsAGuest(t *testing.T) {
 		t.Errorf("%+v", items)
 	}
 }
+
+// Raised access and cover are reviewed as what they are.
+func TestRaisedAccessAndCoverAreReviewedAsSuch(t *testing.T) {
+	pol := &auth.Policy{}
+	for _, b := range []auth.Binding{
+		{Principal: "erin", Role: auth.RolePublisher, Resource: "/blog", Raised: "r1", Expires: time.Now().Add(time.Hour).Unix()},
+		{Principal: "kim", Permission: auth.ActAcceptRisk, Resource: auth.AreaCompliance, Covers: "ivy",
+			Expires: time.Now().Add(14 * day).Unix()},
+	} {
+		if err := pol.Grant(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	via := map[string]string{}
+	for _, it := range Snapshot(Inputs{Policy: pol, Now: time.Now()}) {
+		via[it.Principal] = it.Via
+	}
+	if via["erin"] != "by hand, raised for a time" || via["kim"] != "by hand, covering for ivy" {
+		t.Errorf("%v", via)
+	}
+}

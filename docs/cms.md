@@ -3211,6 +3211,41 @@ access is revoked, and somebody who works here is not made a guest. A guest
 does not answer for an agent. The People screen grants them with *As a guest*
 and says until when; `quilzo auth list` and the access review mark them.
 
+**Raised access** is more than you hold, for the hours a change takes,
+instead of holding it all year:
+
+```bash
+quilzo auth elevate publisher --on /blog --for 2h --why "the launch post"
+```
+
+It waits on the list of what waits for a second person, and another
+administrator decides it, with `quilzo pending approve` or on the admin's
+front page; never the person who asked, even when they are the only
+administrator. It is a role, for a person's own credential, 8 hours at most,
+counted from the approval, and it ends by itself. The security contact is
+told when it is approved (`security.contact`, with mail set up), and the log
+says whether they were. A session keeps the access it began with, so sign in
+again to use it: Today says so, and counts what is raised for whoever
+administers people. `quilzo pending withdraw` takes back a
+request still waiting; `quilzo auth list`, the People screen and the access
+review mark what was raised, by which request.
+
+**Cover** is a deputy taking somebody's decisions while they are away:
+
+```bash
+quilzo auth cover ivy --by kim --until 2027-01-04 --why "annual leave"
+```
+
+The deputy is granted the permissions ivy holds (accept-risk,
+approve-exception, sign-board-pack and the like) until the day, 90 days at
+most, and never past ivy's own. A role is not covered: what somebody needs to
+do their job is granted to them. The deputy is somebody who works here, never
+a guest or an agent; each grant ends by itself, and `quilzo auth revoke` ends
+one sooner. The log records who covers whom. Cover does not stand in for
+somebody named among whose approval of publishing counts: that list is changed
+with `quilzo review require`, which takes a second administrator, and `auth
+cover` says so when it applies.
+
 Failed authentication is throttled with a soft lockout. The audit log has a
 published commitment to every entry so far, so removing one is detectable rather
 than merely forbidden.
