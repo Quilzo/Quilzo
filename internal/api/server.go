@@ -643,7 +643,8 @@ func (s *Server) may(r *http.Request, act auth.Action, resource string) error {
 		return err
 	}
 	if s.Policy != nil {
-		if d := s.Policy.Evaluate(tok.Principal, act, resource); !d.Allowed {
+		// For the person and, when an agent acts for them, the agent.
+		if d := s.Policy.EvaluateFor(tok.Principal, tok.Actor, act, resource); !d.Allowed {
 			return fmt.Errorf("%s", d.Reason)
 		}
 	}
@@ -675,7 +676,7 @@ func (s *Server) mayInContent(r *http.Request, act auth.Action) error {
 	if auth.CheckCredential(tok.Role, tok.Resource, tok.Scope, act, within) != nil {
 		return err
 	}
-	if s.Policy != nil && !s.Policy.Anywhere(tok.Principal, act) {
+	if s.Policy != nil && (!s.Policy.Anywhere(tok.Principal, act) || (tok.Actor != "" && !s.Policy.Anywhere(tok.Actor, act))) {
 		return err
 	}
 	return nil

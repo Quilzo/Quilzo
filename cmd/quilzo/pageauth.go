@@ -45,7 +45,7 @@ func pageCheck(root string, c *Caller, action auth.Action) (func(page string) bo
 	limits := contentLimits(root, c)
 	return func(page string) bool {
 		res := pageResource(page)
-		d := p.Evaluate(c.Name, action, res)
+		d := p.EvaluateFor(c.Name, c.Actor, action, res)
 		return d.Allowed && auth.CheckGranted(d, c.Role, c.Scope, c.Limits, action, res) == nil &&
 			limits(action, res) == ""
 	}, nil

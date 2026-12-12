@@ -701,6 +701,10 @@ var commandNeeds = map[string]need{
 	// row, `quilzo token exchange`, the documented way to use a stored
 	// credential, refused everybody below an administrator.
 	"token exchange": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
+	// Letting an agent act for you gives it at most what you hold, and no
+	// more than it is granted of its own (auth.Delegate): yours to give,
+	// wherever your grant is, as exchanging your own token is.
+	"token delegate": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
 	// The presets are built into the program, the same in every store:
 	// which consoles to set an identity provider up in, and what each says
 	// about a second factor. Nothing of the store's is read.
@@ -1627,7 +1631,8 @@ func mayInContent(root string, c *Caller, action auth.Action) bool {
 	if within == "" {
 		within = "/"
 	}
-	return p.Anywhere(c.Name, action) && auth.CheckCredential(c.Role, c.Scope, c.Limits, action, within) == nil
+	return p.Anywhere(c.Name, action) && (c.Actor == "" || p.Anywhere(c.Actor, action)) &&
+		auth.CheckCredential(c.Role, c.Scope, c.Limits, action, within) == nil
 }
 
 // bootstrapIssue reports whether this is the first token being issued to a

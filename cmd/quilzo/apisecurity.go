@@ -66,8 +66,8 @@ func tokenCaller(tok *auth.Token) *Caller {
 	if tok.Person() {
 		kind = audit.KindHuman
 	}
-	return &Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
-		Limits: tok.Scope, Kind: kind, Verified: true, Credential: tok.Name}
+	return withActor(&Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
+		Limits: tok.Scope, Kind: kind, Verified: true, Credential: tok.Name}, *tok)
 }
 
 // apiFail answers with the content API's error shape and the status the

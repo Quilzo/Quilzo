@@ -663,7 +663,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// mcp-client, so with two apps connected for one person the mark
 		// could not say which wrote it, and only the call's own record named
 		// the app.
-		who, model := interfaceClient(caller.Name, caller.Client)
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
 		if err := markAssisted(root, s, cid, []string{name},
 			map[string]bool{name: isNew}, model, "written over MCP",
 			caller.Name); err != nil {
@@ -682,7 +682,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		record(root, audit.Record{
 			Action: "mcp.write_page", Resource: "/" + name, Outcome: audit.Success,
 			Principal: who, Kind: audit.KindAI, Model: model,
-			Verified: caller.Verified, Detail: map[string]string{"on_behalf_of": caller.Name},
+			Verified: caller.Verified, Detail: noteActor(map[string]string{"on_behalf_of": caller.Name}, caller),
 		})
 		said := fmt.Sprintf("wrote %s to the draft as %s; it is marked AI-generated "+
 			"and is not public until someone publishes", name, short(cid))
@@ -838,8 +838,8 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			return nil, err
 		}
 		// Verified as the caller was, as mcp.write_page is.
-		who, model := interfaceClient(caller.Name, caller.Client)
-		detail := map[string]string{"on_behalf_of": caller.Name}
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
+		detail := noteActor(map[string]string{"on_behalf_of": caller.Name}, caller)
 		if designChanged {
 			detail["design"] = "changed"
 		}

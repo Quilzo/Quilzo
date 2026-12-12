@@ -458,8 +458,14 @@ func Snapshot(in Inputs) []Item {
 		if !longLived(t, now) {
 			continue
 		}
+		via := "as a token"
+		if t.Delegation() {
+			// Standing consent for an agent to act for them, which is what
+			// a reviewer decides to keep or end (quilzo token delegate).
+			via = "letting " + strings.Join(t.MayAct, ", ") + " act for them"
+		}
 		it := Item{Kind: Credential, Principal: t.Principal, Credential: t.ID, Name: t.Name,
-			Role: string(t.Role), Resource: t.Resource, Via: "as a token",
+			Role: string(t.Role), Resource: t.Resource, Via: via,
 			GrantedAt: time.Unix(t.CreatedAt, 0).UTC(), Expires: time.Unix(t.ExpiresAt, 0).UTC(),
 			Privileged: Privileged(string(t.Role), t.Resource), Dormant: stale[t.ID]}
 		if t.LastUsed > 0 {

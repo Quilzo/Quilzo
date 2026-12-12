@@ -361,6 +361,11 @@ type Server struct {
 	// exchange (tokenexchange.go); proofs and admitted remember the DPoP
 	// proofs and identity tokens already used.
 	Federation *Federation
+	// ActorStanding is what an agent may do of its own, the highest role
+	// and the one subtree it holds it on: the token exchange bounds what
+	// an agent does for a person by it (auth.Delegate). Nil leaves only
+	// the policy, checked at each request.
+	ActorStanding auth.Standing
 	// FeatureProgram checks and installs packages for a program's token,
 	// such as a CI job's (featureapi.go).
 	FeatureProgram *FeatureProgram
@@ -892,6 +897,11 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 			s.OnBadToken(r, raw, err)
 		}
 		return principal{}, err
+	}
+	// The screens are for people: an agent acting for one is served at
+	// /mcp, /a2a and the content API, as itself and its person.
+	if tok.Delegated() {
+		return principal{}, auth.ErrDelegated
 	}
 	// Written down where `quilzo token list` reads it, as /mcp's use is.
 	// The screens told nobody, so every session somebody signed in to with

@@ -854,6 +854,7 @@ func cmdToken(root string, args []string) error {
 
   issue <name> --principal <who> --role <role> [--on /path] [--ttl 720h] [--person]
   exchange [--role R] [--on /path] [--ttl 15m]   short-lived session from a token
+  delegate <agent> [--role R] [--on /path] [--for 720h]   let an agent act for you
   list
   revoke <id>                                    cascades to its sessions
   stale [--idle 720h]
@@ -875,6 +876,8 @@ recovered from this machine.
 		return tokenRevoke(root, args[1:])
 	case "exchange":
 		return tokenExchange(root, args[1:])
+	case "delegate":
+		return tokenDelegate(root, args[1:])
 	case "stale":
 		return tokenStale(root, args[1:])
 	case "keygen":
@@ -1343,6 +1346,14 @@ func tokenList(root string) error {
 		if t.LastUsed > 0 {
 			row["last_used"] = time.Unix(t.LastUsed, 0).UTC().Format(time.RFC3339)
 		}
+		// A person's consent to an agent (may_act), and the token an agent
+		// made from it to act for them (act).
+		if t.Delegation() {
+			row["may_act"] = t.MayAct
+		}
+		if t.Delegated() {
+			row["act"] = t.Actor
+		}
 		rows = append(rows, row)
 	}
 	if w.JSON(map[string]any{"tokens": rows}) {
@@ -1371,6 +1382,10 @@ func tokenList(root string) error {
 			state = red + "revoked" + reset
 		case t.Expired(now):
 			state = dim + "expired" + reset
+		case t.Delegation():
+			state = dim + "lets " + strings.Join(t.MayAct, ", ") + " act for " + t.Principal + reset
+		case t.Delegated():
+			state = dim + t.Actor + " acting for " + t.Principal + reset
 		}
 		last := "never"
 		if t.LastUsed > 0 {

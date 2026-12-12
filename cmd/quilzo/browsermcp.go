@@ -493,7 +493,7 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 				outcome = audit.Failure
 			}
 		}
-		who, model := interfaceClient(tok.Principal, tok.Client)
+		who, model := interfaceClient(tok.Principal, tok.Client, tok.Actor)
 		record(root, audit.Record{Action: "mcp.browser", Resource: "/mcp/browser/" + grant, Outcome: outcome,
 			Principal: who, Kind: audit.KindAI, Model: model, Verified: true, Detail: d})
 	}()

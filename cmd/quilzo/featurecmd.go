@@ -2086,8 +2086,8 @@ func checkFeatureWith(root string, body []byte, takeSite bool) (*feature.Package
 // a service, held to its token's role, path and limits.
 func programCaller(tok auth.Token) *Caller {
 	life, bound := tok.Assurance()
-	return &Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource, Limits: tok.Scope,
-		Kind: audit.KindService, Verified: true, Remote: true, Bound: bound, Life: life}
+	return withActor(&Caller{Name: tok.Principal, Role: tok.Role, Scope: tok.Resource, Limits: tok.Scope,
+		Kind: audit.KindService, Verified: true, Remote: true, Bound: bound, Life: life}, tok)
 }
 
 // featureProgram checks and installs packages for a program's token, under

@@ -628,3 +628,14 @@ func TestADecisionIsSaidAsDoneAndARevokeAsWhatItTook(t *testing.T) {
 		t.Errorf("a privileged keep with no reason says how to give one on only one surface: %v", err)
 	}
 }
+
+// A person's standing consent for an agent to act for them is reviewed as
+// that, not as one more token of theirs.
+func TestADelegationIsReviewedAsConsentToAnAgent(t *testing.T) {
+	ts := &auth.TokenStore{Tokens: []auth.Token{{ID: "d1", Principal: "dana", MayAct: []string{"agent/drafter"},
+		Role: auth.RoleAuthor, Resource: "/blog", CreatedAt: now.Add(-day).Unix(), ExpiresAt: now.Add(30 * day).Unix()}}}
+	items := Snapshot(Inputs{Policy: &auth.Policy{}, Tokens: ts, Now: now})
+	if len(items) != 1 || items[0].Kind != Credential || items[0].Via != "letting agent/drafter act for them" {
+		t.Errorf("%+v", items)
+	}
+}

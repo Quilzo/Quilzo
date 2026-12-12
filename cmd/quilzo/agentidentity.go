@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -98,6 +99,52 @@ func agentGrants(root, name string) (*Caller, error) {
 		return c, nil
 	}
 	return nil, fmt.Errorf("%s is granted roles on %d separate parts of the site; a run is bounded to one, so grant it one subtree", principal, len(allowed))
+}
+
+// actorStanding is what an agent may do of its own when it acts for a
+// person (auth.Delegate, at the token exchange): it is declared here, not
+// paused, somebody who can still act here answers for it, and the access
+// policy grants it a role on one subtree, which is what it may do for
+// anybody. Its declaration bounds its runs; acting for a person, it is
+// held to its grants and to theirs.
+func actorStanding(root string) auth.Standing {
+	return func(actor string) (auth.Role, string, error) {
+		name, ok := strings.CutPrefix(actor, agent.PrincipalPrefix)
+		if !ok {
+			return auth.RoleNone, "", fmt.Errorf("%s is not an agent", actor)
+		}
+		if err := mayActForPeople(root, name); err != nil {
+			return auth.RoleNone, "", err
+		}
+		c, err := agentGrants(root, name)
+		if err != nil || c == nil {
+			return auth.RoleNone, "", err
+		}
+		return c.Role, c.Scope, nil
+	}
+}
+
+// mayActForPeople is why an agent may not act for anybody now, or nil: it
+// is not declared, the shield paused it, or nobody who can still act here
+// answers for it. Asked at the exchange, and again at every request its
+// token makes (authorise), since a token lives minutes and a pause is now.
+func mayActForPeople(root, name string) error {
+	set, err := loadAgents(root)
+	if err != nil {
+		return err
+	}
+	if _, ok := set.Agents[name]; !ok {
+		return fmt.Errorf("no agent called %s is declared here; an agent acts for people under its declaration and its sponsor", name)
+	}
+	if err := refuseIfPaused(root, name); err != nil {
+		return err
+	}
+	if id := set.identityOf(name); id != nil {
+		if err := id.MayRun(hasStanding(root, id.Sponsor), time.Now()); err != nil {
+			return fmt.Errorf("%s acts for nobody: %w", name, err)
+		}
+	}
+	return nil
 }
 
 // agentIdentityCmd is `quilzo agent sponsor NAME PERSON` and `quilzo agent

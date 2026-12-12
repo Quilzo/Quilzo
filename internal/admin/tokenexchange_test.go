@@ -21,9 +21,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dpop"
 	"github.com/quilzo/quilzo/internal/federate"
+	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/oidc"
 )
 
@@ -340,5 +343,89 @@ func TestRefusedTokensCannotFillTheProofsRemembered(t *testing.T) {
 		if !x.Revoked {
 			t.Errorf("the exchange refused for its proof left a token in force: %+v", x)
 		}
+	}
+}
+
+// An agent acting for a person exchanges the person's delegation with its
+// own token for one that carries both, bounded by what the agent stands
+// for; the screens refuse what it makes, which is for programs.
+func TestAnAgentExchangesADelegationForATokenCarryingBoth(t *testing.T) {
+	srv, _ := tokenSignIn(t)
+	del, _, err := srv.Tokens.IssueDelegation("editor", "agent/drafter", auth.RoleAuthor, "/", auth.Scope{}, time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _, err := srv.Tokens.Issue("drafter's", "agent/drafter", auth.RolePublisher, "/", time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.ActorStanding = func(actor string) (auth.Role, string, error) {
+		if actor != "agent/drafter" {
+			t.Errorf("standing asked of %s", actor)
+		}
+		return auth.RoleAuthor, "/blog", nil
+	}
+	var recs []audit.Record
+	srv.AuditRecord = func(r audit.Record) error { recs = append(recs, r); return nil }
+	form := url.Values{"grant_type": {grantTokenExchange}, "subject_token": {del}, "subject_token_type": {typeAccessToken},
+		"actor_token": {own}, "actor_token_type": {typeAccessToken}}
+	w := exchange(t, srv, form, "")
+	if len(recs) != 1 || recs[0].Principal != "editor" || recs[0].Kind != audit.KindAI || recs[0].Model != "agent/drafter" ||
+		recs[0].Detail["act"] != "agent/drafter" || recs[0].Detail["how"] != "delegated" {
+		t.Errorf("the exchange's record: %+v", recs)
+	}
+	// A program's own exchange is a program's, not a person signing in.
+	recs = nil
+	if w := exchange(t, srv, url.Values{"grant_type": {grantTokenExchange}, "subject_token": {own},
+		"subject_token_type": {typeAccessToken}}, ""); w.Code != http.StatusOK || len(recs) != 1 || recs[0].Kind != audit.KindService {
+		t.Errorf("a program's exchange: %d %+v", w.Code, recs)
+	}
+	var got exchangeAnswer
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	tok, err := srv.Tokens.Authenticate(got.AccessToken, time.Now())
+	if err != nil || tok.Principal != "editor" || tok.Actor != "agent/drafter" || tok.Role != auth.RoleAuthor || tok.Resource != "/blog" {
+		t.Fatalf("%+v %v", tok, err)
+	}
+	if r := get(t, srv, "/", got.AccessToken); r.Code == http.StatusOK {
+		t.Error("the screens took an agent acting for a person")
+	}
+	asked := 0
+	srv.ModelDoor = &ModelDoor{Enabled: func() bool { return true },
+		Models: func(*mcp.Caller) []string { return []string{"quilzo"} },
+		Chat: func(*http.Request, *mcp.Caller, string, string, assist.ChatRequest) (assist.ChatReply, error) {
+			asked++
+			return assist.ChatReply{}, nil
+		}}
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(openaiBody))
+	req.Header.Set("Authorization", "Bearer "+got.AccessToken)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || asked != 0 {
+		t.Errorf("the model gateway, for an agent acting for a person: %d %s, asked %d", rec.Code, rec.Body, asked)
+	}
+
+	for name, c := range map[string]struct {
+		change func(url.Values)
+		want   string
+	}{
+		"no actor type":            {func(f url.Values) { f.Del("actor_token_type") }, "actor_token_type"},
+		"a delegation as itself":   {func(f url.Values) { f.Del("actor_token"); f.Del("actor_token_type") }, "not itself a credential"},
+		"the person's own token":   {func(f url.Values) { f.Set("subject_token", own) }, "lets nobody act"},
+		"an identity token as one": {func(f url.Values) { f.Set("subject_token_type", typeIDToken) }, "delegation as the subject_token"},
+	} {
+		f := url.Values{}
+		for k, v := range form {
+			f[k] = v
+		}
+		c.change(f)
+		if w := exchange(t, srv, f, ""); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	srv.ActorStanding = func(string) (auth.Role, string, error) { return auth.RoleNone, "", nil }
+	if w := exchange(t, srv, form, ""); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "holds nothing here of its own") {
+		t.Errorf("an agent granted nothing: %d %s", w.Code, w.Body)
 	}
 }
