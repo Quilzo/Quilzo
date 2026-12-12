@@ -59,6 +59,12 @@ type Reader struct {
 	Types func(page string) string
 	// Locale resolves a page's language, for the same reason.
 	Locale func(page string) string
+	// Inline are pages an evaluation's case brings with it, by name, read
+	// in place of the store's page of that name and under the same rules:
+	// the scope still decides whether the agent may read the name, and
+	// what addresses an AI is still shown as a marker. Nil outside an
+	// evaluation.
+	Inline map[string]map[string]any
 }
 
 // Perform is the agent.Perform for a session.
@@ -156,11 +162,17 @@ func (r Reader) readPage(s *agent.Session, ref, name string) (string, error) {
 	if err := s.Retrieve(ref, name, r.typeOf(name), r.localeOf(name)); err != nil {
 		return "", err
 	}
-	pages, err := site.PagesAt(r.Store, ref)
-	if err != nil {
-		return "", err
+	var page any
+	inline, ok := r.Inline[name]
+	if ok {
+		page = inline
+	} else {
+		pages, err := site.PagesAt(r.Store, ref)
+		if err != nil {
+			return "", err
+		}
+		page, ok = pages[name]
 	}
-	page, ok := pages[name]
 	if !ok {
 		// The same answer whether it does not exist or is out of scope.
 		// Distinguishing them turns this into an oracle for what is in the

@@ -1223,6 +1223,14 @@ func cmdServe(root string, args []string) error {
 		Running: func(name string) (time.Time, bool) { return evalRunning(root, name) },
 		Reports: func(name string, limit int) ([]evals.Report, error) { return evalReports(root, name, limit) },
 		Due:     func(name string) string { return evalDue(root, name, time.Now().UTC()) },
+		Seed: func(name string, by admin.Actor) (int, int, error) {
+			added, already, err := seedEvalCases(root, name, signedIn(by))
+			return len(added), already, err
+		},
+		Import: func(name string, set []byte, by admin.Actor) (int, int, error) {
+			added, already, err := importEvalCases(root, name, set, signedIn(by))
+			return len(added), already, err
+		},
 	}
 
 	// SAML identity providers, read fresh on every use so one added from the

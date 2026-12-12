@@ -417,6 +417,10 @@ var rules = []Rule{
 				switch {
 				case a.At.IsZero():
 					fix := "keep a good run as a case: quilzo eval keep RUN-ID, then quilzo eval run " + a.Name
+					if a.Cases == 0 && a.Seeds {
+						fix = "add the seed set for its kind, then run it: quilzo eval seed " + a.Name +
+							", then quilzo eval run " + a.Name + " --model"
+					}
 					out = append(out, Finding{Resource: "agent/" + a.Name,
 						Detail: a.Name + " has never been evaluated", Fix: fix})
 				case s.Now.Sub(a.At) > 90*24*time.Hour:

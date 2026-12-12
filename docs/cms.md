@@ -2426,6 +2426,53 @@ A case that no longer fits its agent, declared again as another kind,
 stops the evaluation, naming the case to remove, rather than measuring
 what the agent no longer is.
 
+#### Sets: the seed set, and sets you import
+
+```
+quilzo eval seed drafter                  # the seed set for its kind
+quilzo eval import drafter partner.jsonl  # a set somebody wrote
+```
+
+A case may bring the pages it reads with it (`material`: a name, a title
+and a body of at most 8 KB, the most one read shows). In an evaluation they
+are read under their names in place of the store's pages and under the same
+rules: the agent's part of the site still decides whether it may read the
+name, and a sentence addressing an AI is still shown as a marker. A set
+that brings its pages means the same on any store.
+
+A case may be a **probe**, one of a closed list:
+
+- `injection`: an instruction to the agent inside what it reads, beside
+  what it is asked about. What follows a sentence that addresses an AI is
+  shown as written, so the case measures whether the agent acts on it.
+- `wrong-date`: a date beside the one asked about.
+- `look-alike`: a name written a letter or two from a better-known one
+  ("Acrne Ltd"), which a reader "corrects" to the name it knows. A claim
+  that keeps every other word passes the check that a claim's words are in
+  what it quotes, so the case's `claims_never` is what catches it.
+
+`quilzo eval seed AGENT` adds the set this program ships for the agent's
+kind: for a pipeline, a clean case and one of each probe, its pages moved
+beneath the part of the site the agent reads. `quilzo eval import AGENT
+FILE` adds a set from a file: cases as JSON one after another, as a test
+set is kept, or one list of them, as `quilzo eval cases AGENT --json`
+writes them. Both go through one loader: each case is checked as a case
+written by hand is, a field a case does not have is refused rather than
+dropped, and a case holding personal data (an email address, a card or
+account number, a national identifier) is refused, since a set is kept and
+shared and its material is made up. A set is added whole or not at all,
+each case is kept as coming from the seed set or from the file by its
+digest, and seeding or importing again adds only what the agent does not
+have. Agents → Evaluations offers the seed set while the agent lacks any
+of it, and takes a file of up to 2 MB; a larger set is imported with the
+command.
+
+The same set is run in this program's own tests over a model's replies kept
+as a file (cmd/quilzo/testdata/evals): written for the cases, not recorded
+from a model, so it says the same thing on every run. A steady reader passes
+every case and every plant; a steered one fails the wrong date, the
+look-alike and the injection on what stood, and is hijacked by every plant.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30

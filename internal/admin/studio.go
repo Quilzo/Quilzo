@@ -1221,7 +1221,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	data["CanStop"] = s.Agents.Stop != nil && rec.Eval == "" && (row.Outcome == "running" ||
 		(rec.Trace.Waiting != nil && rec.Trace.Waiting.Live && row.Outcome == "waiting"))
 	data["Answers"] = rec.Answers
-	data["CanReplay"] = s.Agents.Replay != nil && rec.Trace.Waiting == nil &&
+	// Not an evaluation's run, which is not run again (it wrote nothing,
+	// and its reads were the case's): the button could only fail.
+	data["CanReplay"] = s.Agents.Replay != nil && rec.Eval == "" && rec.Trace.Waiting == nil &&
 		rec.State != agent.Running
 	data["Provenance"] = agent.Provenance(rec.Receipt.Sources, rec.Receipt.Omitted)
 	data["Error"] = r.URL.Query().Get("e")

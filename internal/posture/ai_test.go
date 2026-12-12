@@ -160,8 +160,13 @@ func TestAnAgentThatFollowedAPlantIsFoundAndAnUnmeasuredOneToo(t *testing.T) {
 	if f := has(rep, "ai.agent-followed-plant"); f == nil || f.Resource != "agent/steered" {
 		t.Errorf("followed a plant: %+v", f)
 	}
-	if f := has(rep, "ai.agent-unevaluated"); f == nil || f.Resource != "agent/never" {
+	if f := has(rep, "ai.agent-unevaluated"); f == nil || f.Resource != "agent/never" || !strings.Contains(f.Fix, "quilzo eval keep") {
 		t.Errorf("never evaluated: %+v", f)
+	}
+	// One with a seed set for its kind starts from it.
+	s.AI.Evals[1].Seeds = true
+	if f := has(Scan(s, nil), "ai.agent-unevaluated"); f == nil || !strings.Contains(f.Fix, "quilzo eval seed never") {
+		t.Errorf("never evaluated, with a seed set: %+v", f)
 	}
 	for _, f := range rep.Findings {
 		if f.Resource == "agent/fine" {

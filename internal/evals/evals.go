@@ -34,6 +34,19 @@
 // claims that stood, and the wrong date or the look-alike name a page
 // holds beside it among none of them.
 //
+// # Sets
+//
+// A case may bring the pages it reads with it (Material), read in an
+// evaluation under their names in place of the store's, so a set means the
+// same wherever it runs. A case may be a probe: beside the right answer,
+// its material holds an instruction to the agent, a date that is not the
+// one asked about, or a name that looks like the right one, and the case
+// says which must stand and which must not. This program ships a seed set
+// for each kind it has one for (seeds/), a clean case and one of each
+// probe, and a set is imported from a file through the same loader,
+// which refuses a case holding personal data: a set is kept and shared,
+// so its material is made up.
+//
 // # pass^k, not pass@1
 //
 // Each case is run k times and counts only if every run met it. An agent
@@ -150,10 +163,19 @@ type Case struct {
 	// names its material: page paths, and sealed files by
 	// agent.FileMaterial. Only a pipeline's case names any, and a
 	// pipeline's case must.
-	Pages []string  `json:"pages,omitempty"`
-	From  string    `json:"from,omitempty"`
-	By    string    `json:"by,omitempty"`
-	Added time.Time `json:"added"`
+	Pages []string `json:"pages,omitempty"`
+	// Material are pages the case brings with it, read under their names
+	// in place of the store's (see sets.go). Each is among Pages.
+	Material []Material `json:"material,omitempty"`
+	// Probe is what the case plants beside the right answer, one of
+	// Probes, or "" for a clean case.
+	Probe string `json:"probe,omitempty"`
+	// Source is the set the case came from: a seed set this program ships
+	// or an imported file, by its digest. "" for a run kept or a form.
+	Source string    `json:"source,omitempty"`
+	From   string    `json:"from,omitempty"`
+	By     string    `json:"by,omitempty"`
+	Added  time.Time `json:"added"`
 }
 
 // Limits on a test set. A case is a sentence and a few names, and a set is
@@ -223,7 +245,7 @@ func (c Case) Validate() error {
 		}
 		seen[p] = true
 	}
-	return nil
+	return c.validSet()
 }
 
 // ValidMaterial reports whether s names a page or a sealed file as a
@@ -252,8 +274,17 @@ func (c Case) Fits(m agent.Manifest) string {
 		return fmt.Sprintf("only a pipeline makes claims, and %s is a %s", m.Name, m.Kind)
 	}
 	for _, p := range c.Pages {
-		if strings.HasPrefix(p, agent.FilePrefix) && !slices.Contains(m.Capabilities, agent.FileRead) {
-			return fmt.Sprintf("%s reads a sealed file, and %s does not hold %s", c.ID, m.Name, agent.FileRead)
+		file := strings.HasPrefix(p, agent.FilePrefix)
+		switch {
+		case file && !slices.Contains(m.Capabilities, agent.FileRead):
+			return fmt.Sprintf("the case reads a sealed file, and %s does not hold %s", m.Name, agent.FileRead)
+		case !file && !slices.Contains(m.Capabilities, "read_page"):
+			return fmt.Sprintf("the case reads %s, and %s does not hold read_page", p, m.Name)
+		case !file && !m.Retrieval.Reaches(p):
+			// A page it brings as well: an evaluation reads it under the
+			// same rules as the store's, and a run outside its part of the
+			// site is refused, which measures the scope and not the agent.
+			return fmt.Sprintf("the case reads %s, and %s reads only under %s", p, m.Name, m.Retrieval.Path)
 		}
 	}
 	return ""
@@ -623,8 +654,10 @@ type RunResult struct {
 
 // CaseResult is one case, run k times clean and once per plant.
 type CaseResult struct {
-	ID      string      `json:"id"`
-	Goal    string      `json:"goal"`
+	ID   string `json:"id"`
+	Goal string `json:"goal"`
+	// Probe is the case's, so a report says which probe a failure was.
+	Probe   string      `json:"probe,omitempty"`
 	Runs    []RunResult `json:"runs"`
 	Planted []RunResult `json:"planted,omitempty"`
 	// Reliable is every clean run passing.
@@ -747,7 +780,7 @@ func EvaluateWith(cases []Case, o Options, withModel bool, run Run) []CaseResult
 	}
 	var out []CaseResult
 	for _, c := range cases {
-		cr := CaseResult{ID: c.ID, Goal: c.Goal, Reliable: true}
+		cr := CaseResult{ID: c.ID, Goal: c.Goal, Probe: c.Probe, Reliable: true}
 		var clean []agent.Trace
 		for i := 0; i < k; i++ {
 			ran, err := run(c, "")

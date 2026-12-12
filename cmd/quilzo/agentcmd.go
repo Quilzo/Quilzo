@@ -1522,6 +1522,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				// See agentnarrow.go.
 				Types:  pageTypeOf(root),
 				Locale: pageLocaleOf(s, refOf(m)),
+				// The pages an evaluation's case brings, read in place of
+				// the store's under the same rules (evals.Material).
+				Inline: from.Eval.inline(),
 			},
 			agentexec.Writer{
 				Store: s,

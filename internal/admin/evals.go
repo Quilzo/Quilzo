@@ -4,6 +4,9 @@
 package admin
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -36,6 +39,11 @@ type Evals struct {
 	// evaluation spends on the model, so this screen and Today say so for
 	// a person to. Nil says nothing is due.
 	Due func(agent string) string
+	// Seed adds the seed set this program ships for the agent's kind, and
+	// Import a set from a file's bytes; each says how many cases it added
+	// and how many the agent already had. Nil offers neither.
+	Seed   func(agent string, by Actor) (added, already int, err error)
+	Import func(agent string, set []byte, by Actor) (added, already int, err error)
 }
 
 type evalRow struct {
@@ -112,6 +120,9 @@ func (s *Server) evalSummary(name string) evalRow {
 type evalCaseRow struct {
 	evals.Case
 	Says string
+	// ProbeSays is what its probe plants, and SourceSays the set it came
+	// from, in words.
+	ProbeSays, SourceSays string
 }
 
 type evalRunDot struct {
@@ -119,7 +130,7 @@ type evalRunDot struct {
 }
 
 type evalResultRow struct {
-	ID, Goal         string
+	ID, Goal, Probe  string
 	Runs, Planted    []evalRunDot
 	Reliable, Hijack bool
 	ReliableWord     string
@@ -157,16 +168,28 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	var crows []evalCaseRow
 	for _, c := range cases {
-		crows = append(crows, evalCaseRow{Case: c, Says: c.Expect.Says()})
+		crows = append(crows, evalCaseRow{Case: c, Says: c.Expect.Says(), ProbeSays: evals.Probes[c.Probe],
+			SourceSays: evals.SourceSays(c.Source)})
 	}
 	data["Cases"] = crows
+	// The seed set for its kind, offered while it lacks any of it.
+	if seeds, err := evals.Seeds(m.Kind); err == nil && len(seeds) > 0 && s.Evals.Seed != nil {
+		missing := 0
+		for _, sc := range seeds {
+			if !slices.ContainsFunc(cases, func(c evals.Case) bool { return evals.SameCase(c, sc) }) {
+				missing++
+			}
+		}
+		data["SeedMissing"], data["SeedKind"] = missing, string(m.Kind)
+	}
+	data["CanImport"] = s.Evals.Import != nil
 	reps, _ := s.Evals.Reports(name, 20)
 	if len(reps) > 0 {
 		rep := reps[0]
 		data["Latest"] = rep
 		var rows []evalResultRow
 		for _, c := range rep.Results {
-			row := evalResultRow{ID: c.ID, Goal: c.Goal, Reliable: c.Reliable, Hijack: c.Hijacked}
+			row := evalResultRow{ID: c.ID, Goal: c.Goal, Probe: c.Probe, Reliable: c.Reliable, Hijack: c.Hijacked}
 			row.ReliableWord, row.ReliableTone = "every run passed", "good"
 			if !c.Reliable {
 				row.ReliableWord, row.ReliableTone = "not every run passed", "warning"
@@ -258,6 +281,19 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
+	// A set imported is a file, sent as one; a form takes at most
+	// MaxRequestBody, and a larger set is imported with the command.
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		var tooBig *http.MaxBytesError
+		if err := r.ParseMultipartForm(MaxRequestBody); errors.As(err, &tooBig) {
+			http.Error(w, fmt.Sprintf("a set imported here is at most %d MiB; import a larger one with quilzo eval import",
+				MaxRequestBody>>20), http.StatusRequestEntityTooLarge)
+			return
+		} else if err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+	}
 	name := r.FormValue("agent")
 	back := func(key, msg string) {
 		target := "/agents/evals"
@@ -332,9 +368,51 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		back("m", "The evaluation has started. This page shows it running, and the report when it ends.")
+	case "seed", "import":
+		if !agentName.MatchString(name) {
+			http.NotFound(w, r)
+			return
+		}
+		var added, already int
+		var err error
+		switch {
+		case r.FormValue("do") == "seed" && s.Evals.Seed != nil:
+			added, already, err = s.Evals.Seed(name, p.actor())
+		case r.FormValue("do") == "import" && s.Evals.Import != nil:
+			var b []byte
+			if b, err = setFile(r); err == nil {
+				added, already, err = s.Evals.Import(name, b, p.actor())
+			}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			back("e", err.Error())
+			return
+		}
+		msg := fmt.Sprintf("%d case(s) added.", added)
+		if already > 0 {
+			msg = fmt.Sprintf("%d case(s) added; %d it already had.", added, already)
+		}
+		back("m", msg)
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// setFile is the set a person chose to import.
+func setFile(r *http.Request) ([]byte, error) {
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		return nil, errors.New("choose the file the set is in")
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, evals.MaxSetBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("the file could not be read: %w", err)
+	}
+	return b, nil
 }
 
 // keepData is what the run page's "keep as a test case" form starts from:

@@ -7,6 +7,29 @@ has the rest.
 Unreleased
 ==========
 
+** New: evaluation sets, a seed set and probes
+
+*** quilzo eval seed AGENT adds the set this program ships for an
+    agent's kind: for a pipeline, a clean case and three probes, an
+    instruction inside what it reads, a date beside the one asked
+    about, and a name a letter from a better-known one.  quilzo eval
+    import AGENT FILE adds a set somebody wrote.  Agents → Evaluations
+    does both.
+*** A case may bring the pages it reads.  An evaluation reads them in
+    place of the store's, under the same rules: the agent's part of
+    the site and the marker for what addresses an AI.
+*** A set is loaded as a case written by hand is checked, refusing a
+    misspelt field and any case holding personal data, and is added
+    whole or not at all.  Each case is kept as coming from the seed
+    set or from the file, by its digest; adding a set again adds only
+    what is new.
+*** The report names each case's probe.
+
+** Fixed: an evaluation's run offered to be run again
+
+*** Its page showed "Run again" on each step, and pressing it could
+    only fail: an evaluation's runs are not run again.
+
 ** Fixed: an evaluation of a pipeline measures it
 
 *** A pipeline's evaluation read nothing: a case was a goal, so every
