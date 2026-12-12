@@ -7,6 +7,17 @@ has the rest.
 Unreleased
 ==========
 
+** New: a declaration checked against what its runs did
+
+*** quilzo agent check NAME --against FILE [--days 30] puts every call
+    the agent's runs made to the declaration in force and to FILE, and
+    lists the calls FILE would stop or ask a person about, and those it
+    would let through, each with its run and step.  Nothing is
+    declared by checking.
+*** The approval page for an agent going live shows which of the calls
+    its last 30 days' runs made its declaration would refuse or ask
+    about.
+
 ** New: raised access for hours, and cover
 
 *** quilzo auth elevate ROLE --why TEXT asks for more access for up to 8

@@ -168,8 +168,8 @@ func cmdAgent(root string, args []string) error {
 	case "probe":
 		return agentProbe(args[1:])
 	case "check":
-		if err := noArguments(args[1:]); err != nil {
-			return err
+		if len(args) > 1 {
+			return agentCheckAgainst(root, args[1:])
 		}
 		return agentCheck(root)
 	case "run":
@@ -262,6 +262,9 @@ func agentUsage() error {
   list                   what is declared here
   show NAME              one manifest in full
   check                  re-validate every manifest against this build
+  check NAME --against FILE [--days 30]
+                         the calls its runs made, decided again under FILE: which it would
+                         now stop or ask about, and which it would now let through
   run NAME ["goal"]      exercise one against its manifest, and record it;
                          --page NAME, for a pipeline, names a page it reads first
   runs [NAME]            the runs that are kept, newest first

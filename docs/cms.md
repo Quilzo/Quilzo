@@ -2395,6 +2395,33 @@ what a re-check costs. Off, a decider decides alone whenever its answers
 reach its threshold, measured or not, and what it decides alone is still put
 to a person to re-check.
 
+### Changing a declaration, checked against what its runs did
+
+Before a declaration is changed, its effect can be read off the work the agent
+has done. Every call its runs made, refused ones included, is put to the gate
+under the declaration in force and under the new one:
+
+```bash
+quilzo agent check tidy --against tidy.json            # the last 30 days
+quilzo agent check tidy --against tidy.json --days 90
+```
+
+The answer lists each call the new declaration would stop or ask a person
+about where the one in force did not, and each it would let through that is
+stopped or asked about now, with the run and step and what happened when it
+ran. It is exact, because the gate is code: a capability, a tool and its
+declared host, a hand-off, what autonomy allows, and what it asks a person
+about first. What no declaration decides alone is not replayed: a run's
+budget, what it had read before (which stops a publish), the content types its
+scope admits, and what the host asks a person about, such as a payment.
+Evaluations' runs are left out. Nothing is declared by checking; `quilzo agent
+declare` does that. Reading runs takes what reading them does: manage-agents.
+
+The decision that an agent may go live shows the same, on its approval page:
+which of the calls its last 30 days' runs made its declaration, as it stands,
+would refuse or ask about. It is shown beside what the passkey signs, not as
+part of it.
+
 ### Evaluating an agent, and what it earns
 
 An agent is measured the way it will be used: on the same tasks, many

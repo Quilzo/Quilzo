@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -689,6 +690,9 @@ func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, p principal, 
 			"Value": x.Value.String(), "Start": x.Start, "End": x.End, "Route": x.Route,
 			"Words": register.Open(s.Store).TextOf(x.Quote)}
 	}
+	if met, ok := s.goLiveMet(a.Proposal.Record); ok {
+		data["Met"] = met
+	}
 	if batch == "" {
 		data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": base + "/challenge", "Approve": base + "/approve"}
 		data["Reject"] = base + "/reject"
@@ -1177,4 +1181,43 @@ func (s *Server) renderPolicy(w http.ResponseWriter, r *http.Request, p principa
 		}
 	}
 	s.render(w, r, "record_approval_policy.html", data)
+}
+
+// goLiveMet is, for a decision that an agent here may go live, what its
+// declaration would have done with the calls its runs made in the last
+// agent.ReplayDays: each it refuses or asks a person about. Shown beside
+// what the passkey signs, and not part of it: it is the agent's history,
+// which approving does not change. The declaration approved before is held
+// only as its reach, so there is no other declaration to set this one
+// against (`quilzo agent check NAME --against FILE` does that, before a
+// declaration is made).
+func (s *Server) goLiveMet(rec register.Record) (agent.Met, bool) {
+	var sys register.AISystem
+	switch r := register.WithApproval(rec, nil).(type) {
+	case register.AISystem:
+		sys = r
+	case *register.AISystem:
+		if r == nil {
+			return agent.Met{}, false
+		}
+		sys = *r
+	default:
+		return agent.Met{}, false
+	}
+	if !sys.Here || s.Agents == nil || s.Agents.Load == nil || s.Agents.Runs == nil {
+		return agent.Met{}, false
+	}
+	declared, err := s.Agents.Load()
+	if err != nil {
+		return agent.Met{}, false
+	}
+	m, ok := declared[sys.Name]
+	if !ok {
+		return agent.Met{}, false
+	}
+	runs, err := s.Agents.Runs(sys.Name)
+	if err != nil {
+		return agent.Met{}, false
+	}
+	return agent.MeetRuns(m, agent.Recent(runs, agent.ReplayDays, time.Now())), true
 }
