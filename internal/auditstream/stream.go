@@ -293,6 +293,17 @@ func (s *Sender) send(ctx context.Context, b *Batch, now time.Time) (int64, bool
 	return 0, false, fmt.Errorf("the receiver answered %d: %s", resp.StatusCode, why)
 }
 
+// ErrUnproven is a batch signed with a key the receiver knows that does
+// not prove what it carries: its range, leaves and envelope disagree, its
+// tree head does not verify, or its leaves do not rebuild that head. Unlike
+// a request nobody signed, it came from the sender, so the log there was
+// changed or forked from the one the receiver holds, or the sender is
+// broken: either is for a person to look at, and a receiver tells one.
+type ErrUnproven struct{ Err error }
+
+func (e *ErrUnproven) Error() string { return e.Err.Error() }
+func (e *ErrUnproven) Unwrap() error { return e.Err }
+
 // ErrGap is a batch that does not follow the last one the receiver holds.
 type ErrGap struct{ Holds int64 }
 
@@ -342,6 +353,21 @@ func (rc *Receiver) Holds() int64 {
 
 // Accept checks a request carrying a batch and takes it.
 func (rc *Receiver) Accept(r *http.Request, body []byte, now time.Time) (*Batch, error) {
+	b, take, err := rc.Check(r, body, now)
+	if err != nil {
+		return nil, err
+	}
+	take()
+	return b, nil
+}
+
+// Check checks a request carrying a batch as Accept does, and returns the
+// batch with what takes it, without taking it yet. A receiver that hands
+// the records on before it may say it holds them (a queue, a file, a rule
+// engine) takes the batch only once they are there: one taken first and
+// then lost would be answered as held, and the sender would never send it
+// again. Nothing else may change the receiver between the two.
+func (rc *Receiver) Check(r *http.Request, body []byte, now time.Time) (*Batch, func(), error) {
 	if rc.log == nil {
 		rc.log = translog.New()
 	}
@@ -351,46 +377,45 @@ func (rc *Receiver) Accept(r *http.Request, body []byte, now time.Time) (*Batch,
 	}
 	signed, err := httpsig.VerifyAt(r, rc.Origin, rc.Keys, maxAge, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if signed == nil {
-		return nil, errors.New("the batch is not signed")
+		return nil, nil, errors.New("the batch is not signed")
 	}
 	for _, c := range Covered {
 		if !signed.Covers(c) {
-			return nil, fmt.Errorf("the signature does not cover %s", c)
+			return nil, nil, fmt.Errorf("the signature does not cover %s", c)
 		}
 	}
 	if err := httpsig.CheckSignedDigest(r, body, signed); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var b Batch
 	if err := json.Unmarshal(body, &b); err != nil {
-		return nil, fmt.Errorf("the batch is not readable: %w", err)
+		return nil, nil, &ErrUnproven{fmt.Errorf("the batch is not readable: %w", err)}
 	}
 	if b.From != rc.Holds()+1 {
-		return nil, &ErrGap{Holds: rc.Holds()}
+		return nil, nil, &ErrGap{Holds: rc.Holds()}
 	}
 	n := b.To - b.From + 1
 	if b.To < b.From || int64(len(b.Leaves)) != n || int64(len(b.Envelope.Hashes)) != n ||
 		b.Envelope.FirstSeq != b.From || b.Envelope.LastSeq != b.To {
-		return nil, errors.New("the batch's range, leaves and envelope do not agree")
+		return nil, nil, &ErrUnproven{errors.New("the batch's range, leaves and envelope do not agree")}
 	}
 	if err := rc.Heads.Verify(b.Head); err != nil {
-		return nil, fmt.Errorf("the tree head does not verify: %w", err)
+		return nil, nil, &ErrUnproven{fmt.Errorf("the tree head does not verify: %w", err)}
 	}
 	if b.Head.Size != int(b.To) {
-		return nil, fmt.Errorf("the tree head covers %d records, and the batch ends at %d", b.Head.Size, b.To)
+		return nil, nil, &ErrUnproven{fmt.Errorf("the tree head covers %d records, and the batch ends at %d", b.Head.Size, b.To)}
 	}
 	staged, err := rc.stage(b.Leaves)
 	if err != nil {
-		return nil, err
+		return nil, nil, &ErrUnproven{err}
 	}
 	if got := staged.Head(); got.Root != b.Head.Root {
-		return nil, errors.New("the leaves do not rebuild the signed tree head: a record was dropped or changed")
+		return nil, nil, &ErrUnproven{errors.New("the leaves do not rebuild the signed tree head: a record was dropped or changed")}
 	}
-	rc.log = staged
-	return &b, nil
+	return &b, func() { rc.log = staged }, nil
 }
 
 // stage is the held log with leaves appended, leaving the held one alone.

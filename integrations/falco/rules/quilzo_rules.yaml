@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 Rashik Adhikari
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rules for Quilzo's audit log, read through the quilzo plugin. Who acted
+# is the pseudonym the log keeps unless the stream is set to reveal
+# identifiers, so these match on what was done, never on a name.
+
+- required_engine_version: 0.57.0
+
+- required_plugin_versions:
+    - name: quilzo
+      version: 0.1.0
+
+- macro: quilzo_record
+  condition: quilzo.stream.verified = "true"
+
+# The one alert no other source can raise: the sending side's log no
+# longer agrees with the one this plugin holds.
+- rule: Quilzo audit log changed or forked
+  desc: >
+    A batch signed with the stream's own key does not prove what it
+    carries: its records do not rebuild the signed tree head, or its range
+    and leaves disagree. The log on the Quilzo side was changed after it
+    was written, or forked from the one this plugin holds.
+  condition: quilzo.action = "stream.refused" and quilzo.stream.signed = "true"
+  output: >
+    Quilzo sent a signed batch that does not prove itself
+    (refused=%quilzo.stream.refused from=%quilzo.stream.remote count=%quilzo.stream.count)
+  priority: CRITICAL
+  source: quilzo
+  tags: [quilzo, integrity, T1565]
+
+- rule: Unsigned requests to the Quilzo audit receiver
+  desc: Somebody without the stream's key is sending to the receiver's address.
+  condition: quilzo.action = "stream.refused" and quilzo.stream.signed = "false"
+  output: >
+    Requests nobody signed reached the Quilzo audit receiver
+    (count=%quilzo.stream.count from=%quilzo.stream.remote refused=%quilzo.stream.refused)
+  priority: WARNING
+  source: quilzo
+  tags: [quilzo, integrity]
+
+- rule: Quilzo break-glass recovery
+  desc: Every administrator token was lost and an administrator was recovered from the store's console.
+  condition: quilzo_record and quilzo.action = "auth.break-glass"
+  output: Quilzo was recovered by break-glass (actor=%quilzo.actor resource=%quilzo.resource seq=%quilzo.seq)
+  priority: CRITICAL
+  source: quilzo
+  tags: [quilzo, identity, T1098]
+
+- rule: Quilzo administrator granted
+  desc: Somebody was made an administrator of all or part of the site.
+  condition: quilzo_record and quilzo.action = "auth.granted" and quilzo.detail[role] = "admin"
+  output: >
+    A Quilzo administrator was granted (by=%quilzo.actor on=%quilzo.resource
+    until=%quilzo.detail[expires] seq=%quilzo.seq)
+  priority: WARNING
+  source: quilzo
+  tags: [quilzo, identity, T1098]
+
+- rule: Quilzo privileged change approved alone
+  desc: The only administrator approved their own privileged change; a review by somebody else is owed.
+  condition: quilzo_record and quilzo.action = "dual.approved" and quilzo.detail[alone] = "true"
+  output: >
+    A privileged Quilzo change was approved alone
+    (kind=%quilzo.detail[kind] request=%quilzo.detail[request] seq=%quilzo.seq)
+  priority: NOTICE
+  source: quilzo
+  tags: [quilzo, identity]
+
+- rule: Quilzo decoy touched
+  desc: Something read or used a decoy Quilzo planted; nothing legitimate does.
+  condition: quilzo_record and quilzo.action = "shield.decoy-touched"
+  output: A Quilzo decoy was touched (resource=%quilzo.resource actor=%quilzo.actor seq=%quilzo.seq)
+  priority: CRITICAL
+  source: quilzo
+  tags: [quilzo, deception]
+
+- rule: Quilzo passkey counter went backwards
+  desc: A passkey answered with a signature counter it had already used, which a cloned authenticator does.
+  condition: quilzo_record and quilzo.action = "passkey.counter-refused"
+  output: A Quilzo passkey may be cloned (actor=%quilzo.actor seq=%quilzo.seq)
+  priority: CRITICAL
+  source: quilzo
+  tags: [quilzo, identity]
+
+- rule: Quilzo audit witness removed
+  desc: A witness that countersigned the log's tree heads was removed, so fewer parties can show the log was not rewritten.
+  condition: quilzo_record and quilzo.action = "auditlog.witness.removed"
+  output: A witness of the Quilzo audit log was removed (actor=%quilzo.actor seq=%quilzo.seq)
+  priority: WARNING
+  source: quilzo
+  tags: [quilzo, integrity]
+
+- rule: AI agent refused by Quilzo
+  desc: An agent or model was refused an action by Quilzo's gate; repeated refusals are an agent being steered.
+  condition: quilzo_record and quilzo.actor.type = "AI" and quilzo.outcome = "denied"
+  output: >
+    Quilzo refused an AI actor (action=%quilzo.action tool=%quilzo.tool model=%quilzo.model
+    resource=%quilzo.resource reason=%quilzo.detail[reason] seq=%quilzo.seq)
+  priority: NOTICE
+  source: quilzo
+  tags: [quilzo, ai]
