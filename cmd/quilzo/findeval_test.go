@@ -22,6 +22,7 @@ var everydayTasks = []struct{ ask, op string }{
 	{"create a page about our opening hours", "write_page"},
 	{"change the heading on the about page", "write_page"},
 	{"what pages does the site have", "list_pages"},
+	{"see how the home page looks to a visitor", "site_view"},
 	{"show me what the pricing page says", "read_page"},
 	{"put the changes live", "publish"},
 	{"search the site for anything about refunds", "search_pages"},

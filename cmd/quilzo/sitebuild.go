@@ -74,6 +74,14 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if note == nil {
 		note = func(string, ...any) {}
 	}
+	// served is the ref whose pages this site serves. Its records, its
+	// listings and its content policy are that ref's too: built from the
+	// live site, an environment's or the draft's pages were drawn with the
+	// live site's records and sent with a policy made for other pages.
+	served := site.RefLive
+	if strings.TrimSpace(opt.Ref) != "" {
+		served = opt.Ref
+	}
 	st := public.New(s, design.Layouts)
 	// A draft shared for review, at /shared/ID (sharecmd.go).
 	st.Shared = func(id string) (string, bool) { return renderShared(root, design, id, time.Now()) }
@@ -240,7 +248,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 			return chatbotMeaning(root, a, ps, nil)
 		},
 		RecordsTree: func() string {
-			commit := s.GetRef(site.RefLive)
+			commit := s.GetRef(served)
 			if commit == "" {
 				return ""
 			}
@@ -294,7 +302,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.Listings = &listing.Resolver{
 			Store: s, Index: collection.NewCache(), Set: set,
 			Live: func() string {
-				commit := s.GetRef(site.RefLive)
+				commit := s.GetRef(served)
 				if commit == "" {
 					return ""
 				}
@@ -555,7 +563,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 				}
 			}
 		}
-		if live := s.GetRef(site.RefLive); live != "" {
+		if live := s.GetRef(served); live != "" {
 			if pages, perr := site.PagesAt(s, live); perr == nil {
 				policy := buildCSP(cfg, pages)
 				value := policy.Build()

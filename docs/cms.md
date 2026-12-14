@@ -621,7 +621,20 @@ wait, and a proposal nobody reads lapses after two weeks.
 
 Once it is installed, `site_blanks` lists what is left to fill in and
 `site_fill` fills it, with facts the person gave the agent; a blank it cannot
-fill stays one, and keeps its page from being published. A page an agent filled
+fill stays one, and keeps its page from being published.
+
+The agent sees what it made with `site_view`, and a person with `quilzo site
+view [PATH] [--draft]`. The page is asked of the site itself, published or as
+the draft would publish it, with no browser started and nothing sent over the
+network, and comes back as an outline: headings, words, links, fields and
+buttons in reading order, each control with a reference (e1, e2), the button
+that sends a form marked as one that commits to something. It is the outline a
+run's browser gives, and reads the same: what a stylesheet draws or hides is
+the only difference, and a script on the page is named rather than run. With
+it come what the publish gate's accessibility checks find on the page, the
+links to the site's own pages that lead nowhere, the blanks still on it, and
+each script it carries with what turned it on. A draft is shown to whoever
+may read all of it, since its menus name every page in it. A page an agent filled
 in is marked as an agent's words, and a page in a package an agent wrote as a
 model's, so the AI-content disclosure is right either way. What an agent fills
 in waits for a person's approval before it is published, as anything a model
