@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** New: a site's forms used as a visitor would, in a copy thrown away
+
+*** quilzo site try PATH --fill NAME=VALUE --press NAME, and site_try
+    over MCP, fill in a page's fields, press its buttons and follow
+    its links, in order, with a browser that runs no scripts, and
+    outline each page it comes to.  What the site writes goes to a
+    copy made for the try: the contact forms, the calendar, the
+    newsletter's list, the members and the boards.  What it would
+    send, the webhooks and the mail, is listed and sent nowhere.  The
+    log gets one line for the try.
+*** quilzo site's help put site view between site import and the
+    import's --site flag; the flag is back under the import.
+
 ** New: whether the site installs as an app, and on what
 
 *** quilzo site check, and site_check over MCP, read the manifest the

@@ -48,13 +48,19 @@ func FromHTML(page string) (title string, o Outline) {
 // with no script run, as the nodes Build reads: the first is the page
 // itself, named by its title.
 func TreeFromHTML(page string) []cdp.AXNode {
-	page = plaintext.Clip(page, MaxMarkup, "")
-	root := parseMarkup(page)
+	return treeOf(parseMarkup(plaintext.Clip(page, MaxMarkup, ""))).nodes
+}
+
+// treeOf builds the tree of a parsed page. Each node made for an element
+// has Backend set to one more than the element's place in elems, so an
+// outline's reference leads back to the element it was made from
+// (document.go).
+func treeOf(root *hnode) *treeBuilder {
 	b := &treeBuilder{byID: map[string]*hnode{}, labelFor: map[string]*hnode{}, toggles: map[*hnode]bool{}}
 	b.index(root)
 	b.add(-1, "RootWebArea", titleOf(root))
 	b.kids(root, 0)
-	return b.nodes
+	return b
 }
 
 // hnode is an element, or a run of text when tag is empty.
@@ -260,6 +266,8 @@ type treeBuilder struct {
 	// toggles are the labels around a checkbox or a radio button, whose
 	// words are its name and are not read again beside it.
 	toggles map[*hnode]bool
+	// elems are the elements nodes were made for, in order.
+	elems []*hnode
 }
 
 func (b *treeBuilder) index(n *hnode) {
@@ -346,6 +354,8 @@ func (b *treeBuilder) emit(n *hnode, parent int) {
 		return
 	}
 	at := b.add(parent, role, b.nameOf(n, role))
+	b.elems = append(b.elems, n)
+	b.nodes[at].Backend = int64(len(b.elems))
 	b.state(n, role, at)
 	switch n.tag {
 	case "input", "textarea", "img", "svg":

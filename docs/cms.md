@@ -641,13 +641,43 @@ each platform gives, as `quilzo site check` does (see [Whether it installs, and
 on what](#whether-it-installs-and-on-what)); anybody who may read may ask,
 since the manifest is public.
 
+`site_try` uses the site as a visitor would, and a person does the same with
+`quilzo site try`:
+
+```bash
+quilzo site try /contact --fill "Your name=Ada" \
+  --fill "Your email address=ada@example.org" \
+  --fill "Your message=The tap drips." --press Send
+```
+
+Each step fills a field, presses a button or follows a link, named as the
+outline names it or by its reference there, in the order given; each page it
+comes to is outlined, and the next step names things on that page. A browser
+with no scripts does it, as the site needs none: what a form sends is what its
+markup says to, the hidden fields with it, and a required field left empty is
+not sent, as a browser would not. What the site writes, a try writes to a copy
+made for it and removed when it ends: the contact forms' submissions, the
+calendar (a copy of it, so a time already taken stays taken), the newsletter's
+list (empty: its subscribers are not copied), the members and the boards. What
+the site would send, the webhooks and the mail, is listed as what would have
+been sent, and is sent nowhere. The real log gets one line, `site.try`, with
+who tried which page and how many steps. The site's assistant is not asked,
+since its answers are a model's; a sign-up or sign-in that takes a passkey is
+not tried either, since only the browser's script makes one, and each page
+names the scripts it carries as not run; and a link off the site is not
+followed. Where two links share a name and lead to one page, as a menu's and a
+footer's do, that page is where the step goes; where two different things
+share one, the step names it by its reference. A step that cannot be done says
+why, and the try stops there.
+
 So an agent's loop is: make (`site_build`, `site_import`, `propose_feature`);
-see (`site_view`); check (`site_check`, `check_accessibility`); fill
-(`site_blanks`, `site_fill`); then a person installs what was proposed and
-publishes. `quilzo_find` offers a connection only the operations its token may
+see (`site_view`); try (`site_try`); check (`site_check`,
+`check_accessibility`); fill (`site_blanks`, `site_fill`); then a person
+installs what was proposed and publishes. `quilzo_find` offers a connection only the operations its token may
 call, and names the rest that matched with the role each needs. An agent
 granted author (`quilzo auth grant agent/NAME author`) is offered the making,
-seeing, checking and filling, and not publishing: that stays with people.
+seeing, trying, checking and filling, and not publishing: that stays with
+people.
 
 A page an agent filled
 in is marked as an agent's words, and a page in a package an agent wrote as a
