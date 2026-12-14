@@ -914,6 +914,45 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	})
 
 	srv.Register(mcp.Operation{
+		Name: "site_try", NeedsRole: "reader",
+		Summary: "use the site's forms as a visitor would: fill fields, press buttons, follow links; nothing is kept or sent",
+		Detail: "Starts at a path, published or (draft true) as the draft would publish, and takes steps in order: " +
+			`{"fill": NAME, "value": TEXT} fills a field, {"press": NAME} presses a button or follows a link, ` +
+			"each named as the outline names it or by its reference there. A browser with no scripts does it, as " +
+			"the site needs none: what a form sends is what its markup says to. Contact forms, bookings, the " +
+			"newsletter's sign-up and the boards write to a copy made for the try, and what the site would have " +
+			"sent (webhooks, mail) is listed and sent nowhere. Each step's page comes back as an outline; a step " +
+			"that cannot be done says why, and the try stops there.",
+		Args: map[string]string{"path": "the page to start at, such as /contact", "draft": "true for the draft",
+			"steps": `the steps, in order: {"fill": NAME, "value": TEXT} or {"press": NAME}`},
+		Types:    map[string]string{"draft": "boolean", "steps": "array"},
+		Keywords: []string{"try", "submit", "fill", "form", "press", "click", "sign", "book", "booking", "works", "test", "send"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		path, _ := a["path"].(string)
+		draft, _ := a["draft"].(bool)
+		if _, err := viewPath(path); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		steps, err := tryStepsOf(a["steps"])
+		if err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		if draft {
+			if err := everyDraftPage(root, s, caller); err != nil {
+				return nil, &mcp.Refusal{Reason: err.Error()}
+			}
+		}
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
+		res, err := trySiteSteps(root, tplDir, path, draft, steps, tryBy{Principal: who, Kind: audit.KindAI,
+			Model: model, Verified: caller.Verified, Detail: noteActor(map[string]string{"on_behalf_of": caller.Name}, caller)})
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(res)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "check_accessibility", NeedsRole: "reader", Summary: "run the accessibility checks on the draft",
 		Keywords: []string{"check", "accessibility", "a11y", "wcag", "blocking"},
 	}, func(context.Context, map[string]any) (any, error) {

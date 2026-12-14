@@ -68,12 +68,14 @@ func cmdSite(root string, args []string) error {
 			return siteViewCmd(root, args[1:])
 		case "check":
 			return siteCheckCmd(root, args[1:])
+		case "try":
+			return siteTryCmd(root, args[1:])
 		}
 		// A word that is none of them is a mistyped one, and not the flags
 		// to serve: `site fil` started the public server and hung the
 		// terminal on it.
 		if !strings.HasPrefix(args[0], "-") {
-			return errMisused{fmt.Errorf("unknown site command %q; try new, fill, kinds, import, view, check, or flags to serve the site", args[0])}
+			return errMisused{fmt.Errorf("unknown site command %q; try new, fill, kinds, import, view, check, try, or flags to serve the site", args[0])}
 		}
 	}
 	fs := flag.NewFlagSet("site", flag.ContinueOnError)

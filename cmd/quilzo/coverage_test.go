@@ -496,7 +496,7 @@ var coverage = map[string]surfaces{
 	// Serving starts a server, which no screen or agent does; building,
 	// bringing in and filling in a site are on Make, and an agent's build or
 	// import waits there as a proposal for a person to install.
-	"site": {GUI: "/make", MCP: []string{"site_build", "site_import", "site_blanks", "site_fill", "site_view", "site_check"}},
+	"site": {GUI: "/make", MCP: []string{"site_build", "site_import", "site_blanks", "site_fill", "site_view", "site_check", "site_try"}},
 	"studio": {Why: "starts the capture surface, which is its own server " +
 		"because it runs a script and the admin does not. A button in the " +
 		"admin could start it, and then the admin would have to know its " +

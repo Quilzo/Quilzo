@@ -298,9 +298,11 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
       --pages N --name N --no-pictures -o FILE   how much to read (robots.txt is obeyed); what to call it
   quilzo site import EXPORT [--install]    or from what it exported: WordPress or Squarespace .xml, Ghost .json,
                                            or a folder or .zip of Markdown or pages; its posts become the blog
+      --site https://…                     where it was, which a Ghost export needs for its pictures
   quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
   quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
-      --site https://…                     where it was, which a Ghost export needs for its pictures
+  quilzo site try [PATH] [--draft]         use its forms as a visitor would, in a copy thrown away after:
+      --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)
   quilzo pay status                        on or off, products for sale, links selling, the last sync
