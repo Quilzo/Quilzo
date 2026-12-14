@@ -391,10 +391,18 @@ func agentDeclareFile(root string, args []string) error {
 		return err
 	}
 	_, exists := set.Agents[m.Name]
+	watched, watching := set.Watching[m.Name]
 	if err := declareAgent(root, m, !exists, *widen, resolveCaller(root, flagToken)); err != nil {
 		return err
 	}
 	w.Human("declared %s; quilzo agent could %s OPERATION says what a run of it could do\n", m.Name, m.Name)
+	switch {
+	case watching && sameDeclaration(watched.Manifest, m):
+		w.Human("  %sthe declaration watched for %s is now in force, and the watch is over%s\n", dim, m.Name, reset)
+	case watching:
+		w.Human("  %sthe declaration watched for %s was watched against the one this replaces, so the watch is over%s\n",
+			dim, m.Name, reset)
+	}
 	return nil
 }
 

@@ -7,6 +7,16 @@ has the rest.
 Unreleased
 ==========
 
+** New: a declaration watched before it is put in force
+
+*** quilzo agent watch NAME FILE puts every call the agent's runs make
+    to FILE as well as to the declaration in force, and nothing FILE
+    says is acted on.  Where it decides otherwise the step says so, on
+    the run's page and in the log, and the run's line in the log
+    counts them.  quilzo agent watch NAME says what it has said so
+    far; --stop ends it.  Declaring FILE puts it in force and ends the
+    watch, as declaring anything else does.
+
 ** New: a site's forms used as a visitor would, in a copy thrown away
 
 *** quilzo site try PATH --fill NAME=VALUE --press NAME, and site_try

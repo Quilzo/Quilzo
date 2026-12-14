@@ -209,3 +209,18 @@ func ran(st Step) string {
 	}
 	return "went ahead"
 }
+
+// Watching is the question a run asks of each call while watched is being
+// watched for an agent whose declaration in force is inForce: what the
+// watched one says of it, where that differs. Each is put to the gate
+// alone, as a replay puts them (GateSays), so what the run had spent or
+// read before decides neither, and a difference is the declarations'.
+func Watching(inForce, watched Manifest) func(Action) *Ruling {
+	return func(a Action) *Ruling {
+		w := GateSays(watched, a)
+		if w.Verdict == GateSays(inForce, a).Verdict {
+			return nil
+		}
+		return &w
+	}
+}

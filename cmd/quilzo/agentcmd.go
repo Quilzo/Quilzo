@@ -59,6 +59,9 @@ type agentSet struct {
 	// the declarations and not in them, so nothing that writes a
 	// declaration grants one.
 	Sends map[string][]unattendedSend `json:"unattended_sends,omitempty"`
+	// Watching is the declaration being watched for an agent, by its name
+	// (agentwatch.go).
+	Watching map[string]watchedDeclaration `json:"watching,omitempty"`
 }
 
 func loadAgents(root string) (*agentSet, error) {
@@ -172,6 +175,8 @@ func cmdAgent(root string, args []string) error {
 			return agentCheckAgainst(root, args[1:])
 		}
 		return agentCheck(root)
+	case "watch":
+		return agentWatch(root, args[1:])
 	case "run":
 		return agentCheckRun(root, args[1:])
 	case "runs":
@@ -265,6 +270,10 @@ func agentUsage() error {
   check NAME --against FILE [--days 30]
                          the calls its runs made, decided again under FILE: which it would
                          now stop or ask about, and which it would now let through
+  watch NAME [FILE | --stop]
+                         watch FILE beside the declaration in force: each run says what it
+                         would have decided otherwise, and nothing is refused; without FILE,
+                         what it has said so far
   run NAME ["goal"]      exercise one against its manifest, and record it;
                          --page NAME, for a pipeline, names a page it reads first
   runs [NAME]            the runs that are kept, newest first
@@ -1639,6 +1648,12 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// A run here can be held for a person and continued: every run made
 	// through this function is kept, which is what makes that possible.
 	runner.Pause, runner.Checkpoint, runner.Begin = true, from.Checkpoint, from.Begin
+	// A declaration watched for it is asked of each call, and nothing it
+	// says is acted on (agentwatch.go). Not in an evaluation, whose calls
+	// are made up to test it and are not its work.
+	if from.Eval == nil {
+		runner.Watch = watchFor(root, name)
+	}
 	// What changes something, so it is written down as begun before it is
 	// done and kept in doubt when no answer comes back; and where a write
 	// sent again with its key is answered as the first time (agentonce.go).

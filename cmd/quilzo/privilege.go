@@ -232,6 +232,9 @@ var commandNeeds = map[string]need{
 	"agent export":    {action: auth.ActView, or: agentWork},
 	"agent formats":   {action: auth.ActView, or: agentWork},
 	"agent check":     {action: auth.ActView, or: agentWork},
+	// What its runs called, and what a declaration would have said of it,
+	// read and set as agent check --against reads them.
+	"agent watch": {action: auth.ActManageAgents},
 	// Running one acts under the agent's manifest, and the least it can do is
 	// read the store. Author rather than view: a run writes an audit record
 	// attributed to the caller, and an entry somebody could create without

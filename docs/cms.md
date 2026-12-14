@@ -2475,6 +2475,30 @@ scope admits, and what the host asks a person about, such as a payment.
 Evaluations' runs are left out. Nothing is declared by checking; `quilzo agent
 declare` does that. Reading runs takes what reading them does: manage-agents.
 
+What the runs to come will call, no replay can say. So a declaration can be
+watched first, beside the one in force:
+
+```bash
+quilzo agent watch tidy tidy.json      # start watching it
+quilzo agent watch tidy                # what it has said so far
+quilzo agent watch tidy --stop
+```
+
+Every call a run of the agent makes is then put to the watched declaration as
+well, alone, as a replay puts it. Where it decides otherwise, the step says
+so: on the run's page, in its line in the log (`watched`, `watched_why`), and
+in the run's line, which counts them and names the calls it would have stopped
+or asked about. Nothing it says is acted on: the run does what the declaration
+in force allows. A hand-off to the agent is watched too, and counted in the
+hand-off's line in the log. Evaluations are not watched: their calls are made
+up to test the agent. Starting a watch says what the watched declaration
+changes both ways, and what it would have done to the last 30 days' runs.
+
+`quilzo agent declare tidy.json` puts it in force, as any amendment: with
+`--widen` where it widens, having read what it adds. That ends the watch, and
+so does declaring anything else, since a watch is against the declaration in
+force. Both are said in the declaration's line in the log.
+
 The decision that an agent may go live shows the same, on its approval page:
 which of the calls its last 30 days' runs made its declaration, as it stands,
 would refuse or ask about. It is shown beside what the passkey signs, not as

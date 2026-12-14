@@ -114,6 +114,8 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 		OwnDomains: ownDomains(d.root),
 		// Named for its writes' keys, as every run is.
 		RunID: "delegated-" + randomHex(12),
+		// A declaration watched for the delegate is asked of its calls too.
+		Watch: watchFor(d.root, m.Name),
 		Perform: agentexec.Dispatch(
 			agentexec.Reader{
 				Store:  d.store,

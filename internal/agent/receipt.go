@@ -101,6 +101,11 @@ type Receipt struct {
 	// every model call after it carried.
 	Class dataclass.Class `json:",omitempty"`
 	Spend Spend
+	// Watched counts the calls a declaration being watched decided
+	// otherwise, and WouldStop names those it would have refused or asked
+	// about (Step.Watched).
+	Watched   int      `json:",omitempty"`
+	WouldStop []string `json:",omitempty"`
 }
 
 // Receipt summarises a run.
@@ -119,8 +124,15 @@ func (t Trace) Receipt(s *Session) Receipt {
 		r.Recalled, r.Remembered = s.MemoryUsed()
 	}
 
-	seen := map[string]bool{}
+	seen, stops := map[string]bool{}, map[string]bool{}
 	for _, step := range t.Steps {
+		if w := step.Watched; w != nil {
+			r.Watched++
+			if what := step.Action.Name(); w.Verdict != GateAllowed && !stops[what] {
+				stops[what] = true
+				r.WouldStop = append(r.WouldStop, what)
+			}
+		}
 		if step.Allowed {
 			// The finishing step is not work; counting it would bill a caller
 			// for the agent saying it was done.
@@ -164,6 +176,7 @@ func (t Trace) Receipt(s *Session) Receipt {
 		}
 	}
 	sort.Strings(r.Attempted)
+	sort.Strings(r.WouldStop)
 	return r
 }
 
@@ -191,6 +204,12 @@ func (r Receipt) Detail() map[string]string {
 	// unless an action it took may have been done unheard.
 	if r.InDoubt > 0 {
 		d["in_doubt"] = strconv.Itoa(r.InDoubt)
+	}
+	if r.Watched > 0 {
+		d["watched"] = strconv.Itoa(r.Watched)
+		if len(r.WouldStop) > 0 {
+			d["watched_would_stop"] = strings.Join(r.WouldStop, ",")
+		}
 	}
 	// Only when somebody measured. Writing "tokens: 0" into the record for a
 	// run nobody metered would put a number in the log that reads as a

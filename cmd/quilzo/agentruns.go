@@ -853,8 +853,13 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 			}
 		}
 	}
+	var watchEnded, promoted bool
 	if err := updateAgents(root, func(set *agentSet) error {
 		set.Agents[m.Name] = m
+		// A declaration watched against the one this replaces was watched
+		// against one no longer in force: the watch ends, and declaring the
+		// watched one is how it is put in force.
+		watchEnded, promoted = endWatch(set, m)
 		// A new agent is answered for by whoever declared it, until
 		// somebody names another sponsor.
 		if _, has := set.Identities[m.Name]; isNew && !has {
@@ -884,6 +889,12 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 	// install or a declaration agreed to run.
 	if pr := m.Program; pr != nil && pr.Digest != "" {
 		detail["program"], detail["pinned"] = clip(pr.Command[0], 300), pr.Digest
+	}
+	switch {
+	case promoted:
+		detail["watch"] = "the declaration watched is now in force"
+	case watchEnded:
+		detail["watch"] = "ended, as another declaration was made"
 	}
 	return recordE(root, caller.auditRecord(did, "/", audit.Success, detail))
 }
@@ -933,6 +944,9 @@ func withdrawAgent(root, name string, caller *Caller) error {
 		// And what it was let send unattended, which another agent given
 		// its name later has not been granted.
 		delete(set.Sends, name)
+		// And a declaration watched for it, which an agent given its name
+		// later would otherwise be watched against.
+		delete(set.Watching, name)
 		return nil
 	}); err != nil {
 		return err

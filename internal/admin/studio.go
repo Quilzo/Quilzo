@@ -1019,6 +1019,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		// Replay is whether the run may be made again from after it: a step
 		// that acted, not the end and not a pipeline's model step.
 		Replay bool
+		// Watched is what a declaration being watched would have decided
+		// otherwise, and why; nothing it said was acted on.
+		Watched, WatchedWhy string
 	}
 	var steps []stepRow
 	prev := rec.Started
@@ -1042,6 +1045,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 			Result: st.Result, Err: st.Err, Redirected: st.Redirected}
 		if st.Confidence != nil {
 			sr.Sure = fmt.Sprintf("%.2f sure", *st.Confidence)
+		}
+		if w := st.Watched; w != nil {
+			sr.Watched, sr.WatchedWhy = string(w.Verdict), w.Why
 		}
 		if st.Tokens > 0 || st.Cost > 0 {
 			sr.Spend = fmt.Sprintf("%d tokens · %s", st.Tokens, agent.MoneyText(st.Cost, s.agentCurrency()))

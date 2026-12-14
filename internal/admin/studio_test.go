@@ -1168,3 +1168,25 @@ func TestAgentsShowsAPipelinesSteps(t *testing.T) {
 		t.Errorf("a reader's fields are not shown:\n%s", body)
 	}
 }
+
+// What a declaration being watched would have decided is shown on the step
+// it would have decided otherwise, and on no other.
+func TestTheRunsPageShowsWhatAWatchedDeclarationSaid(t *testing.T) {
+	srv, token := setup(t)
+	st := wireStudio(srv)
+	wireDurable(srv, st)
+	const id = "run-20261214-000000e1"
+	tr := agent.Trace{Agent: "tidy", Goal: "tidy", Complete: true, Steps: []agent.Step{
+		{N: 1, Action: agent.Action{Op: "list_pages"}, Allowed: true, Result: "3 pages",
+			Watched: &agent.Ruling{Verdict: agent.GateRefused, Why: "this agent may not list_pages"}},
+		{N: 2, Action: agent.Action{Op: "read_page"}, Allowed: true, Result: "the page"},
+		{N: 3, Action: agent.Action{Say: "done"}, Allowed: true, Result: "done"},
+	}}
+	st.runs[id] = agent.Keep(id, "dana", "", time.Now(), tr, agent.Receipt{})
+	body := get(t, srv, "/agents/run/"+id, token).Body.String()
+	whole(t, body)
+	if n := strings.Count(body, "the declaration watched: "); n != 1 ||
+		!strings.Contains(body, "the declaration watched: refused (this agent may not list_pages)") {
+		t.Errorf("the page says what the watched declaration decided %d times: %s", n, body)
+	}
+}
