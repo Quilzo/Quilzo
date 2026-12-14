@@ -53,7 +53,7 @@ var Bridged = map[string]bool{
 	"list_notes": false, "list_records": false, "list_terms": false, "list_types": false,
 	"newsletter_status": false, "pipeline_status": false, "research_ideas": false, "research_project": false,
 	"research_projects": false, "research_search": false, "run_listing": false, "site_analytics": false,
-	"site_blanks": false, "site_view": false, "upcoming_events": false,
+	"site_blanks": false, "site_view": false, "site_check": false, "upcoming_events": false,
 	// Writes that make a draft or a proposal.
 	"write_record": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
 	"research_cite": true, "research_claim": true, "research_run": true, "research_write": true,

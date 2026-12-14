@@ -526,6 +526,16 @@ var settings = []Setting{
 			"ignored, and the site has no icon, as before.",
 	},
 	{
+		Key: "site.icon_maskable", Kind: Text, Default: "",
+		Summary: "the media library id of the icon Android shapes to fit its launcher",
+		Why: "Android draws an installed app's icon in the launcher's own " +
+			"shape, a circle or a rounded square. An icon made for that is " +
+			"\"maskable\": square, its subject inside the middle four fifths, " +
+			"the rest a background colour that can be cut away. Without one, " +
+			"Android puts site.icon inside a white shape. A value that names " +
+			"no picture in the library is ignored.",
+	},
+	{
 		Key: "site.screenshots", Kind: Text, Default: "",
 		Summary: "the media library ids of the pictures a browser shows before it installs this site",
 		Why: "Asked to install a site, a browser shows a small prompt; given " +

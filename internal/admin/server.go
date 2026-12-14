@@ -440,9 +440,9 @@ type Server struct {
 	// layouts. Nil means the screen says so rather than half working.
 	DesignSet *Design
 	// SiteInstall is what a browser offers somebody installing the site,
-	// by the rules the site's manifest uses, and the address it is served
-	// at (site.base_url), for the Design screen. Nil leaves the section out.
-	SiteInstall func() (public.Install, string)
+	// as `quilzo site check` says it (public.Install), for the Design
+	// screen. Nil leaves the section out.
+	SiteInstall func() public.Install
 	// SiteCSS is the site's own stylesheet, served at /site.css for the
 	// preview alone.
 	//

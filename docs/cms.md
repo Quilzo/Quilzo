@@ -634,7 +634,22 @@ the only difference, and a script on the page is named rather than run. With
 it come what the publish gate's accessibility checks find on the page, the
 links to the site's own pages that lead nowhere, the blanks still on it, and
 each script it carries with what turned it on. A draft is shown to whoever
-may read all of it, since its menus name every page in it. A page an agent filled
+may read all of it, since its menus name every page in it.
+
+`site_check` says whether the site installs as an app, what stops it and what
+each platform gives, as `quilzo site check` does (see [Whether it installs, and
+on what](#whether-it-installs-and-on-what)); anybody who may read may ask,
+since the manifest is public.
+
+So an agent's loop is: make (`site_build`, `site_import`, `propose_feature`);
+see (`site_view`); check (`site_check`, `check_accessibility`); fill
+(`site_blanks`, `site_fill`); then a person installs what was proposed and
+publishes. `quilzo_find` offers a connection only the operations its token may
+call, and names the rest that matched with the role each needs. An agent
+granted author (`quilzo auth grant agent/NAME author`) is offered the making,
+seeing, checking and filling, and not publishing: that stays with people.
+
+A page an agent filled
 in is marked as an agent's words, and a page in a package an agent wrote as a
 model's, so the AI-content disclosure is right either way. What an agent fills
 in waits for a person's approval before it is published, as anything a model
@@ -3835,6 +3850,20 @@ A published site is installable: a manifest with an app identity, icons, a
 display mode, shortcuts from the main menu, and a launch handler, so a link to
 the site opened while it is open as an app goes to the window already open.
 
+The icon is one picture from the media library, `site.icon`: a square PNG of
+512 pixels or more suits every place it is shown. The manifest offers it at its
+own size and, made from it, at 192 and 512 pixels (`/icon-192.png`,
+`/icon-512.png`), the sizes installing asks for; a copy is only ever smaller
+than the picture. Android draws an installed app's icon in its launcher's own
+shape, and puts an ordinary icon inside a white one. An icon made for that has
+its subject inside the middle four fifths and a background that can be cut
+away; name it as well:
+
+```bash
+quilzo config set site.icon ID
+quilzo config set site.icon_maskable ID
+```
+
 Name pictures from the media library as its screenshots and a browser shows a
 larger install dialog, like an app store's listing, rather than a bare prompt:
 
@@ -3847,8 +3876,7 @@ the longer side at most 2.3 times the shorter, one shape for each kind of
 screen, eight of each, and a description, which is read out as the label. A
 picture wider than it is tall is a desktop's; anything else is a phone's. A
 picture that breaks a rule is left out of the manifest. The browser would drop
-it without a word, so the Design screen's "Installed as an app" and `quilzo
-site`'s first lines say which one it is and why.
+it without a word, so `quilzo site check` says which one it is and why.
 
 It reads offline when you say so:
 
@@ -3872,6 +3900,37 @@ the operating system offers your site in the share sheet. A share arrives as an 
 declared fields, a privacy notice, a retention ceiling. Startup refuses to
 advertise the share sheet when the form it points at could never accept one,
 rather than offering an entry that fails weeks later on somebody's phone.
+
+### Whether it installs, and on what
+
+A browser that will not install a site says nothing about why: the prompt
+does not appear, and that is all. `quilzo site check`, and `site_check` over
+MCP, read the manifest the site serves, as a browser reads it, and the
+settings behind it, and say:
+
+- what stops Chrome, Edge and Android offering to install it, first: no name,
+  an address served over http (`site.base_url`; `localhost` is fine for trying
+  it), or no square icon of 144 pixels or more, which is the rule Chromium
+  names when it refuses;
+- what would make it better: icons of 192 and 512 pixels, which Chrome's
+  documentation asks for, a maskable icon, a description, screenshots for
+  each kind of screen, reading offline;
+- each with the setting that changes it;
+- then what somebody gets on each platform.
+
+The Design screen's "Installed as an app" says the same, and `quilzo site`
+says it in one line when it starts. `--json` gives the report as data.
+
+What each platform does is the browser's rule, not this program's. As the
+browsers' own documentation gave it in December 2026:
+
+| Where | What somebody gets | From |
+|---|---|---|
+| Chrome and Edge on a computer | Install, from the address bar or the menu. It needs https, a name, icons of 192 and 512 pixels, a start address and a display mode such as `standalone`, all of which the manifest has once the settings are made. Chromium's own check is content with one square icon of 144 pixels or more, and names that rule when it refuses a smaller one or one that is not square. Chrome also waits until the visitor has clicked on the page and spent 30 seconds on it. A screenshot wider than tall gives the larger dialog (Chrome 108 and later). No service worker is needed. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-install-ui-desktop), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Edge](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/) |
+| Android | The same rules, in Chrome; a screenshot taller than wide gives the larger dialog (Chrome 94 and later). Without a maskable icon, the icon is resized onto a white background. Firefox, and Chrome on a device without Google's services, add a Home screen shortcut that opens the browser. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-pwa-installation), [maskable icons](https://web.dev/articles/maskable-icon), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
+| iPhone and iPad | No prompt: Add to Home Screen, from the Share menu, in Safari and from iOS 16.4 in other browsers too. It opens as an app of its own, because the manifest asks for `standalone`; from iOS 26 every site added there does. The icon comes from the manifest, from iOS 15.4. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [Safari 26](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/) |
+| Safari on a Mac | File, Add to Dock, from Safari 17 on macOS Sonoma. It opens in a window of its own. | [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
+| Firefox on a computer | No install from the manifest. On Windows, from Firefox 143, a site can be pinned to the taskbar as a web app. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Firefox 143](https://www.firefox.com/en-US/firefox/143.0/releasenotes/) |
 
 The admin is server-rendered HTML that works on a small screen because it is
 HTML, and it now carries a control to hide the navigation and give the content

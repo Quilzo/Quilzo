@@ -915,8 +915,10 @@ func planDemoRemoval(root string, s *store.Store, m *demoManifest) (*demoRemoval
 			}
 		}
 	}
-	if id, ok := media.IDIn(cfg.Raw("site.icon")); ok {
-		used[id] = true
+	for _, key := range []string{"site.icon", "site.icon_maskable"} {
+		if id, ok := media.IDIn(cfg.Raw(key)); ok {
+			used[id] = true
+		}
 	}
 	for rel := range p.kept.Templates.Files {
 		for _, id := range m.Templates.idsIn(rel) {

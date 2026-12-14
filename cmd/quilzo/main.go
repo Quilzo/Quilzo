@@ -299,6 +299,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site import EXPORT [--install]    or from what it exported: WordPress or Squarespace .xml, Ghost .json,
                                            or a folder or .zip of Markdown or pages; its posts become the blog
   quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
+  quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
       --site https://…                     where it was, which a Ghost export needs for its pictures
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)

@@ -175,6 +175,10 @@ func (st *Site) Routes() ([]route, error) {
 	} {
 		out = append(out, r)
 	}
+	// The icon's smaller copies the manifest names (icon.go).
+	for _, size := range IconSizes {
+		out = append(out, route{path: iconPath(size), file: strings.TrimPrefix(iconPath(size), "/")})
+	}
 
 	// A chatbot that answers on a static copy: its page, what it answers
 	// from, and the stylesheet both of its pages use. See askstatic.go.

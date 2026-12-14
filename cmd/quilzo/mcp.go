@@ -898,6 +898,22 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	})
 
 	srv.Register(mcp.Operation{
+		Name: "site_check", NeedsRole: "reader",
+		Summary: "whether the site installs as an app, what stops it, and what each platform gives",
+		Detail: "Read from the manifest the site serves and the settings behind it. Each finding names the setting " +
+			"that changes it, and says whether it stops Chrome, Edge and Android offering to install the site. " +
+			"Then what somebody gets on a computer, Android, an iPhone or iPad, a Mac and Firefox. Nothing is changed.",
+		Keywords: []string{"install", "installable", "app", "pwa", "manifest", "icon", "home", "screen", "offline", "platform"},
+	}, func(context.Context, map[string]any) (any, error) {
+		c, err := checkSite(root, tplDir)
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(c)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "check_accessibility", NeedsRole: "reader", Summary: "run the accessibility checks on the draft",
 		Keywords: []string{"check", "accessibility", "a11y", "wcag", "blocking"},
 	}, func(context.Context, map[string]any) (any, error) {

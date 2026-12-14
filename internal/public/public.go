@@ -330,6 +330,13 @@ type Site struct {
 	// Icon is the media library id of the site's icon. Empty means none.
 	// See icon.go.
 	Icon string
+	// IconMaskable is the media library id of the icon Android shapes to
+	// its launcher's mask: a circle, a squircle. Empty means none, and the
+	// icon is drawn inside a white shape. See icon.go.
+	IconMaskable string
+	// iconSized keeps the icon's smaller copies, by id and size, so each is
+	// made once.
+	iconSized sync.Map
 	// IconInitial says the icon is the name's first letter.
 	IconInitial bool
 	// Screenshots are the media library ids of the pictures a browser's
@@ -405,6 +412,9 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/shared/", st.shared)
 	mux.HandleFunc(ReportsPath, st.reportsHandler)
 	mux.HandleFunc("/favicon.ico", st.favicon)
+	for _, size := range IconSizes {
+		mux.HandleFunc(iconPath(size), st.iconAtSize(size))
+	}
 	mux.HandleFunc("/form/", st.submit)
 	mux.HandleFunc("/ask/", st.ask)
 	// NLWeb: the site asked in natural language by any agent, as data. See
@@ -1549,6 +1559,15 @@ func firstColour(configured, fallback string) string {
 
 // manifest describes the site to a browser being asked to install it.
 func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
+	b, _ := json.MarshalIndent(st.manifestDoc(), "", "  ")
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(b)
+}
+
+// manifestDoc is the manifest, which the install check reads as a browser
+// would (appcheck.go).
+func (st *Site) manifestDoc() map[string]any {
 	doc := map[string]any{
 		// Its identity as an installed app, apart from where it starts: a
 		// browser that derives one from start_url treats the app as another
@@ -1592,10 +1611,7 @@ func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
 	if sh := st.shareManifest(); sh != nil {
 		doc["share_target"] = sh
 	}
-	b, _ := json.MarshalIndent(doc, "", "  ")
-	w.Header().Set("Content-Type", "application/manifest+json")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(b)
+	return doc
 }
 
 // shortcuts builds the manifest's shortcut list from the primary menu.
