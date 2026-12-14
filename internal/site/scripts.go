@@ -205,7 +205,10 @@ func ConnectOrigin(raw string) (string, error) {
 		strings.ContainsAny(u.Host, "*;' ") {
 		return "", fmt.Errorf("%q is not an origin a script may connect to: https://HOST, nothing after it", raw)
 	}
-	return "https://" + strings.ToLower(u.Host), nil
+	// What this returns goes into a content policy, where a quote would end
+	// a source expression and begin another. The check above refuses one;
+	// this keeps the value from holding one whatever the check becomes.
+	return strings.ReplaceAll("https://"+strings.ToLower(u.Host), "'", ""), nil
 }
 
 // RunsOn reports whether a script on the page runs on the named page.
