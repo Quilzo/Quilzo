@@ -189,6 +189,10 @@ type Step struct {
 	Stage  string `json:",omitempty"`
 	Role   Role   `json:",omitempty"`
 	Served string `json:",omitempty"`
+	// Watched is what a declaration being watched for the agent says of
+	// the call, where it says otherwise than the declaration in force.
+	// Nothing it says is acted on (Runner.Watch).
+	Watched *Ruling `json:",omitempty"`
 }
 
 // Finished says this step is where the run ended with its answer: not a
@@ -316,6 +320,12 @@ type Runner struct {
 	// action. Such an action waits for a person in this process (Hold), or
 	// is refused when the run has nobody to ask.
 	Weighs func(Action) string
+	// Watch is asked of every call the run puts to the gate, and says what
+	// a declaration being watched would decide of it, where that differs
+	// from the declaration in force (Watching); nil where it does not.
+	// Kept in the step, and nothing else: a rule is watched to learn what
+	// it would stop before it stops anything.
+	Watch func(Action) *Ruling
 	// Earned says whether a kind of action (EarnClass) has earned running
 	// without asking, with the line its step records; empty asks. Nil asks
 	// every time. The exfiltration breaker is never earned away.
@@ -611,6 +621,10 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			step.Result = "done"
 			t.Steps = append(t.Steps, priced(step))
 			break
+		}
+
+		if r.Watch != nil {
+			step.Watched = r.Watch(action)
 		}
 
 		// What may already have been done: the same as a step in doubt,
