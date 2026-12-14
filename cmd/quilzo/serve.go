@@ -239,6 +239,7 @@ func cmdServe(root string, args []string) error {
 	srv.Memory = memoryAdmin(root)
 	srv.Features = featureHooks(root, signedIn)
 	srv.Pay = payHooks(root, signedIn)
+	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	// What waits for a person, as `quilzo approvals` lists it for the

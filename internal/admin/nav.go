@@ -101,6 +101,8 @@ var destinations = []destination{
 	// a colour was sending Help to the page explaining why there is no eval.
 	{"design", "Design", "/design", "Content", "design", auth.ActEditDraft},
 	{"sections", "Sections", "/sections", "Content", "pages", auth.ActEditDraft},
+	// Beside the look and the sections: the code a template cannot be.
+	{"scripts", "Scripts", "/scripts", "Content", "design", auth.ActEditDraft},
 	{"languages", "Languages", "/languages", "Content", "languages", auth.ActView},
 	{"assist", "Assistant", "/assist", "Content", "assistant", auth.ActUseModels},
 	// Beside Assistant, which drafts pages for the people editing them. This
@@ -596,6 +598,7 @@ func Screens() []find.Destination {
 		"media":         {"image", "picture", "photo", "file", "upload", "video"},
 		"design":        {"theme", "template", "layout", "colour", "color", "font", "css", "style", "dark mode", "light mode", "neon", "glow", "corner"},
 		"sections":      {"block", "component", "section", "backdrop", "background", "background video", "hero"},
+		"scripts":       {"script", "javascript", "js", "code", "widget", "tag", "embed", "calculator", "consent", "cookie"},
 		"languages":     {"translation", "locale", "i18n", "language"},
 		"assist":        {"ai", "assistant", "model", "llm"},
 		"notes":         {"note", "comment", "remark", "feedback", "review"},

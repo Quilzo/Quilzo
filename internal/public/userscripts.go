@@ -10,10 +10,12 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -38,7 +40,8 @@ import (
 // frame as a file a static host serves as a page (Bundle).
 const componentPath = "/_component/"
 
-// runnableScripts is every published script that runs now, by name.
+// runnableScripts is every published script that runs now, by name, for
+// the visitors whose consent it has (consent.go).
 func (st *Site) runnableScripts() map[string]site.Script {
 	if !st.Scripts || st.ScriptApproved == nil {
 		return nil
@@ -53,11 +56,6 @@ func (st *Site) runnableScripts() map[string]site.Script {
 	}
 	out := map[string]site.Script{}
 	for name, sc := range set.scripts {
-		// One that needs a visitor's consent runs for nobody until the
-		// site asks for it.
-		if sc.Consent != site.Necessary {
-			continue
-		}
 		if st.ScriptApproved(name, sc.Digest()) {
 			out[name] = sc
 		}
@@ -71,17 +69,19 @@ type namedScript struct {
 	site.Script
 }
 
-// pageScriptsFor is what runs on a page: the scripts on the page declared
-// for it, and the boxed scripts its component sections place, each once,
-// by name.
-func (st *Site) pageScriptsFor(page string, body any) (onPage, boxed []namedScript) {
-	run := st.runnableScripts()
+// pageScriptsFor is what runs on a page for this visitor: the scripts on
+// the page declared for it, and the boxed scripts its component sections
+// place, each once, by name; of those, the ones the visitor's consent
+// allows.
+func pageScriptsFor(page string, body any, run map[string]site.Script, c consent) (onPage, boxed []namedScript) {
 	if len(run) == 0 {
 		return nil, nil
 	}
 	names := make([]string, 0, len(run))
-	for n := range run {
-		names = append(names, n)
+	for n, sc := range run {
+		if c.allows(sc.Consent) {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	// A members' page shows a member their own things, so a script on the
@@ -96,7 +96,7 @@ func (st *Site) pageScriptsFor(page string, body any) (onPage, boxed []namedScri
 	seen := map[string]bool{}
 	for _, c := range site.ComponentsOn(body) {
 		sc, ok := run[c.Script]
-		if ok && sc.Runs == site.Boxed && !seen[c.Script] {
+		if ok && sc.Runs == site.Boxed && !seen[c.Script] && slices.Contains(names, c.Script) {
 			seen[c.Script] = true
 			boxed = append(boxed, namedScript{c.Script, sc})
 		}
@@ -199,19 +199,36 @@ func containsField(fields []string, f string) bool {
 	return false
 }
 
-// ComponentFrame is the address a component section's frame is served at,
-// for the renderer, or "" when the script it names does not run.
+// ComponentFrame is the address a component section's frame is served at
+// in a static copy, or "" when the script it names does not run there.
 func (st *Site) ComponentFrame(page string, index int, script string) string {
+	return st.componentFor(consent{static: true})(page, index, script).URL
+}
+
+// componentFor places components for a visitor with consent c: the frame's
+// address where its script runs for them, or, where it would run if they
+// agreed, the kind it needs and where they can agree.
+func (st *Site) componentFor(c consent) func(page string, index int, script string) render.Frame {
 	run := st.runnableScripts()
-	sc, ok := run[script]
-	if !ok || sc.Runs != site.Boxed {
-		return ""
+	return func(page string, index int, script string) render.Frame {
+		sc, ok := run[script]
+		if !ok || sc.Runs != site.Boxed {
+			return render.Frame{}
+		}
+		if !c.allows(sc.Consent) {
+			if c.static {
+				return render.Frame{}
+			}
+			return render.Frame{Consent: sc.Consent,
+				ConsentURL: consentPath + "?back=" + url.QueryEscape(st.pagePath(page))}
+		}
+		segs := strings.Split(page, "/")
+		for i, s := range segs {
+			segs[i] = url.PathEscape(s)
+		}
+		return render.Frame{URL: componentPath + url.PathEscape(script) + "/" + strconv.Itoa(index) + "/" +
+			strings.Join(segs, "/") + "/"}
 	}
-	segs := strings.Split(page, "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
-	}
-	return componentPath + url.PathEscape(script) + "/" + strconv.Itoa(index) + "/" + strings.Join(segs, "/") + "/"
 }
 
 // componentFrame serves a boxed script: its own document, its code, its
@@ -223,7 +240,8 @@ func (st *Site) componentFrame(w http.ResponseWriter, r *http.Request) {
 	n, nerr := strconv.Atoi(r.PathValue("n"))
 	run := st.runnableScripts()
 	sc, ok := run[name]
-	if !ok || sc.Runs != site.Boxed || nerr != nil || !slash || page == "" {
+	if !ok || sc.Runs != site.Boxed || nerr != nil || !slash || page == "" ||
+		!visitorConsent(r, consentAsked(run)).allows(sc.Consent) {
 		http.NotFound(w, r)
 		return
 	}
@@ -300,9 +318,16 @@ func (st *Site) componentFrame(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Robots-Tag", "noindex")
-	if private {
+	switch {
+	case private:
 		h.Set("Cache-Control", "no-store")
-	} else {
+	case sc.Consent != site.Necessary:
+		// Served only to a visitor who agreed: never from a shared cache
+		// to one who did not.
+		h.Set("Cache-Control", "private, max-age=0, must-revalidate")
+		h.Add("Vary", "Cookie")
+		h.Add("Vary", "Sec-GPC")
+	default:
 		h.Set("Cache-Control", "public, max-age=0, must-revalidate")
 	}
 	_, _ = w.Write([]byte(b.String()))

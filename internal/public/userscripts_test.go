@@ -19,6 +19,7 @@ import (
 
 const scriptsLayout = `<!doctype html><html lang="en"><head><title>{{ page.title }}</title></head><body><h1>{{ page.title }}</h1>` +
 	`{% for s in page.sections %}{% if s.component %}{% if s.component.frame_url %}<iframe class="component-frame" src="{{ s.component.frame_url }}" title="{{ s.component.title }}" sandbox="allow-scripts"></iframe>{% end %}` +
+	`{% if s.component.consent %}<p class="component-consent">{{ s.component.consent }} {{ s.component.consent_url }}</p>{% end %}` +
 	`{% if s.component.frame_off %}<p class="component-fallback">{{ s.component.fallback }}</p>{% end %}{% end %}{% end %}</body></html>`
 
 func scriptPages() map[string]any {
@@ -329,6 +330,15 @@ func TestAMembersComponentIsAMembersOnly(t *testing.T) {
 	}
 	if page := get(st, "/about", nil).Body.String(); !strings.Contains(page, `data-script="tag"`) {
 		t.Error("a script for every page did not run on a public one")
+	}
+	// Nor is anybody asked there about one: a question about a script
+	// that does not run is a question with nothing behind it.
+	approved["ads"] = digestOf(t, pages, "ads")
+	if page := v.do(http.MethodGet, "/lounge", nil, "").Body.String(); strings.Contains(page, "qz-consent") {
+		t.Error("a members' page asked about a script for every page, which does not run there")
+	}
+	if page := get(st, "/about", nil).Body.String(); !strings.Contains(page, `<section class="qz-consent"`) {
+		t.Error("a public page did not ask about a script for every page")
 	}
 	decl["on"] = []any{"*", "lounge"}
 	approved["tag"] = digestOf(t, pages, "tag")
