@@ -7,6 +7,20 @@ has the rest.
 Unreleased
 ==========
 
+** New: whether the site installs as an app, and on what
+
+*** quilzo site check, and site_check over MCP, read the manifest the
+    site serves as a browser reads it, and say what stops Chrome, Edge
+    and Android offering to install it, what would make it better,
+    each with the setting that changes it, and what somebody gets on
+    a computer, Android, an iPhone or iPad, a Mac and Firefox.  The
+    Design screen and the line quilzo site prints say the same.
+*** The icon is offered at 192 and 512 pixels, made from site.icon,
+    the sizes installing asks for; site.icon_maskable names an icon
+    Android shapes to its launcher.
+*** quilzo_find offers a connection only the operations its token may
+    call, and names the rest that matched with the role each needs.
+
 ** New: a page seen as a visitor gets it, by whoever made it
 
 *** quilzo site view [PATH] [--draft], and site_view over MCP, ask the

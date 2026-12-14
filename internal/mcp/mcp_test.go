@@ -6,6 +6,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -164,6 +165,47 @@ func TestFindNamesTheAreaARoleIsAskedIn(t *testing.T) {
 		Name: "quilzo_find", Arguments: map[string]any{"query": "compliance"}}))
 	if !strings.Contains(out, "needs role: reader on /@compliance") {
 		t.Errorf("the area is not named: %q", out)
+	}
+}
+
+// A connection is offered what it may call. One that may not publish is
+// not led to publish, and is told that publish exists and what it needs,
+// so it can ask a person rather than call it and be refused.
+func TestFindOffersWhatTheConnectionMayCall(t *testing.T) {
+	s := testServer()
+	s.Authorise = func(op Operation) error {
+		if op.Publishes {
+			return errors.New("no")
+		}
+		return nil
+	}
+	out := text(t, call(t, s, "tools/call", callParams{
+		Name: "quilzo_find", Arguments: map[string]any{"query": "publish the site, or write a page"}}))
+	if strings.Contains(out, "publish —") || !strings.Contains(out, "write_page —") ||
+		!strings.Contains(out, "not open to this connection: publish (needs publisher)") {
+		t.Errorf("%q", out)
+	}
+	out = text(t, call(t, s, "tools/call", callParams{
+		Name: "quilzo_find", Arguments: map[string]any{"query": "release"}}))
+	if out != "no operation this connection may call matches; these need more than it has: publish (needs publisher)" {
+		t.Errorf("%q", out)
+	}
+	// One asked in an area says the area, since the role alone is one the
+	// connection may already hold elsewhere.
+	s.Register(Operation{
+		Name: "site_report", Summary: "what the law asks of the release", NeedsRole: "reader", Publishes: true,
+		Area: "/@compliance", Keywords: []string{"release"},
+	}, func(ctx context.Context, a map[string]any) (any, error) { return "clear", nil })
+	out = text(t, call(t, s, "tools/call", callParams{
+		Name: "quilzo_find", Arguments: map[string]any{"query": "release"}}))
+	if !strings.Contains(out, "site_report (needs reader on /@compliance)") {
+		t.Errorf("%q", out)
+	}
+	// Nothing matching at all: the menu, of what it may call.
+	out = text(t, call(t, s, "tools/call", callParams{
+		Name: "quilzo_find", Arguments: map[string]any{"query": "xyzzy"}}))
+	if strings.Contains(out, "publish —") || !strings.Contains(out, "list_pages —") {
+		t.Errorf("%q", out)
 	}
 }
 

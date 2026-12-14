@@ -636,7 +636,7 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 
 	if p.Name == "quilzo_find" {
 		query, _ := p.Arguments["query"].(string)
-		return textResult(s.describe(s.find(query))), nil
+		return textResult(s.describeFor(s.find(query))), nil
 	}
 
 	kind := map[string]string{
@@ -1031,6 +1031,50 @@ func findStem(w string) string {
 }
 
 // describe renders operations for an agent that asked for them.
+// describeFor describes the operations this connection may call, and names
+// the rest that matched with the role each needs.
+//
+// quilzo_find offered every operation that matched to every caller, and a
+// caller found what it could not do only by calling it and being refused:
+// an agent given an author's token to make a site was led to publish, and
+// to the security register, as readily as to write_page. The listing is
+// already marked private, "because what a caller may do depends on who they
+// are"; now what it finds is too. The rest are named, not described, so an
+// agent that needs one knows to ask a person rather than guess.
+func (s *Server) describeFor(ops []Operation) string {
+	if s.Authorise == nil || s.Direct != nil {
+		return s.describe(ops)
+	}
+	var mine []Operation
+	var others []string
+	for _, op := range ops {
+		if err := s.Authorise(op); err != nil {
+			switch {
+			case op.NeedsRole != "" && strings.HasPrefix(op.Area, "/@"):
+				others = append(others, op.Name+" (needs "+op.NeedsRole+" on "+op.Area+")")
+			case op.NeedsRole != "":
+				others = append(others, op.Name+" (needs "+op.NeedsRole+")")
+			default:
+				others = append(others, op.Name)
+			}
+			continue
+		}
+		mine = append(mine, op)
+	}
+	if len(mine) == 0 && len(others) > 0 {
+		return "no operation this connection may call matches; these need more than it has: " +
+			strings.Join(others, ", ")
+	}
+	out := s.describe(mine)
+	if len(others) > 0 {
+		if len(others) > 5 {
+			others = append(others[:5:5], fmt.Sprintf("and %d more", len(others)-5))
+		}
+		out += "\nalso matching, and not open to this connection: " + strings.Join(others, ", ") + "\n"
+	}
+	return out
+}
+
 func (s *Server) describe(ops []Operation) string {
 	var b strings.Builder
 	if len(ops) == 0 {

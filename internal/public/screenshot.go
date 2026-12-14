@@ -181,64 +181,6 @@ func (st *Site) screenshotManifest() []map[string]any {
 	return out
 }
 
-// Install is what a browser offers somebody about to install the site, as
-// the operator should see it: the Design screen and `quilzo site` say the
-// same thing, from this.
-type Install struct {
-	Name, Description string
-	// Icon is whether site.icon names a picture, so the installed app is
-	// not a letter on a tile the platform chose.
-	Icon bool
-	// Offline is whether it keeps the pages read for when the network is
-	// gone (site.offline).
-	Offline  bool
-	Shots    []Screenshot
-	Problems []ScreenshotProblem
-}
-
-// Install says what installing the site offers.
-func (st *Site) Install() Install {
-	in := Install{Name: st.Name, Description: st.Description, Offline: st.Offline}
-	if st.Media != nil || st.MediaStat != nil {
-		_, in.Icon = st.iconFile()
-		in.Shots, in.Problems = Screenshots(st.Screenshots, st.stat)
-	} else {
-		in.Shots, in.Problems = Screenshots(st.Screenshots, nil)
-	}
-	return in
-}
-
-// Count is how many screenshots there are for each kind of screen.
-func (in Install) Count() (desktop, phone int) {
-	for _, s := range in.Shots {
-		if s.Wide {
-			desktop++
-		} else {
-			phone++
-		}
-	}
-	return desktop, phone
-}
-
-// Summary is the one line `quilzo site` prints about it.
-func (in Install) Summary() string {
-	parts := []string{"installable: /manifest.webmanifest"}
-	if in.Offline {
-		parts = append(parts, "reads offline")
-	} else {
-		parts = append(parts, "not offline (site.offline)")
-	}
-	desktop, phone := in.Count()
-	switch {
-	case desktop+phone == 0:
-		parts = append(parts, "a plain install prompt: no screenshots (site.screenshots)")
-	default:
-		parts = append(parts, fmt.Sprintf("install dialog with %s for a desktop and %s for a phone",
-			plural(desktop, "screenshot"), plural(phone, "screenshot")))
-	}
-	return strings.Join(parts, " · ")
-}
-
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

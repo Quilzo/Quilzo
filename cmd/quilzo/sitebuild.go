@@ -366,6 +366,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if cfg, cerr := loadConfig(root); cerr == nil {
 		st.HSTS = cfg.Dur("site.hsts")
 		st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
+		st.IconMaskable = strings.TrimSpace(cfg.Raw("site.icon_maskable"))
 		st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
 		st.Members = siteMembers(root, cfg, st.BaseURL)
 		st.Boards = siteBoards(root)
@@ -897,23 +898,19 @@ func securityContactFrom(cfg *config.Config) (*public.SecurityContact, error) {
 }
 
 // siteInstall is what a browser offers somebody installing the site, for
-// the Design screen: read from the settings and the library the site reads,
-// by the rules its manifest uses (public.Install), so the screen cannot
-// promise a screenshot the manifest leaves out.
-func siteInstall(root string) func() (public.Install, string) {
-	return func() (public.Install, string) {
-		st := &public.Site{}
-		if cfg, err := loadConfig(root); err == nil {
-			st.Name = strings.TrimSpace(cfg.Raw("site.name"))
-			st.Description = strings.TrimSpace(cfg.Raw("site.description"))
-			st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
-			st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
-			st.Offline = cfg.Bool("site.offline")
+// the Design screen: from the site as it is built to serve, so the screen
+// says what `quilzo site check` says, from the manifest the site sends.
+//
+// It read the settings into a site of its own, which had no menus, no
+// share sheet and no address: a second account of the site that could not
+// say what stopped an install.
+func siteInstall(root string, design func() *Design) func() public.Install {
+	return func() public.Install {
+		st, err := siteFor(root, design(), siteOpts{})
+		if err != nil {
+			return public.Install{Findings: []public.AppFinding{{
+				Says: "the site cannot be built to check it: " + err.Error(), Stops: true}}}
 		}
-		if lib, err := openMedia(root); err == nil {
-			st.Media = lib.Get
-			st.MediaStat = lib.Stat
-		}
-		return st.Install(), siteBaseURL(root)
+		return st.Install()
 	}
 }
