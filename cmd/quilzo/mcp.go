@@ -868,6 +868,36 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	// -- checking -----------------------------------------------------------
 
 	srv.Register(mcp.Operation{
+		Name: "site_view", NeedsRole: "reader",
+		Summary: "what a visitor gets at a path, as an outline, and what is wrong there",
+		Detail: "The page is asked of the site itself, published or (draft true) as the draft would publish it, " +
+			"and comes back as the outline a browser gives an agent: headings, words, links, fields and buttons, " +
+			"each control with a reference. With it: what the publish gate's accessibility checks find on it, " +
+			"links to the site's own pages that lead nowhere, blanks still on it, and each script it carries with " +
+			"what turned it on. Nothing is changed.",
+		Args:     map[string]string{"path": "the page's path on the site, such as / or /about", "draft": "true for the draft"},
+		Types:    map[string]string{"draft": "boolean"},
+		Keywords: []string{"view", "see", "looks", "outline", "preview", "render", "visitor", "rendered", "links", "broken"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		path, _ := a["path"].(string)
+		draft, _ := a["draft"].(bool)
+		if _, err := viewPath(path); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		if draft {
+			if err := everyDraftPage(root, s, caller); err != nil {
+				return nil, &mcp.Refusal{Reason: err.Error()}
+			}
+		}
+		v, err := viewSite(root, tplDir, path, draft)
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(v)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "check_accessibility", NeedsRole: "reader", Summary: "run the accessibility checks on the draft",
 		Keywords: []string{"check", "accessibility", "a11y", "wcag", "blocking"},
 	}, func(context.Context, map[string]any) (any, error) {

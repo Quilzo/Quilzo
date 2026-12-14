@@ -7,6 +7,23 @@ has the rest.
 Unreleased
 ==========
 
+** New: a page seen as a visitor gets it, by whoever made it
+
+*** quilzo site view [PATH] [--draft], and site_view over MCP, ask the
+    site itself for a page, published or as the draft would publish
+    it, with no browser and nothing over the network.  The page comes
+    back as the outline a run's browser gives: headings, words, links,
+    fields and buttons with references.  With it come the publish
+    gate's accessibility findings on the page, links to the site's own
+    pages that lead nowhere, blanks still on it, and each script it
+    carries with the setting that turned it on.
+*** An outline writes a heading's or a table cell's words once, as its
+    name, where it wrote them twice.  Agents browsing read fewer
+    words for the same page.
+*** A site served from the draft or an environment is drawn with that
+    ref's records and sent with the content policy made for its pages.
+    It used the live site's.
+
 ** New: a declaration checked against what its runs did
 
 *** quilzo agent check NAME --against FILE [--days 30] puts every call
