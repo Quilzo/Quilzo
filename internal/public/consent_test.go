@@ -251,10 +251,16 @@ func TestTheConsentPageIsTheSitesOwn(t *testing.T) {
 	if w, c := choose(t, st, url.Values{"choice": {"all"}}, map[string]string{"Sec-Fetch-Site": "cross-site"}); w.Code != http.StatusForbidden || c != nil {
 		t.Errorf("another site's page answered for a visitor: %d %v", w.Code, c)
 	}
-	for _, back := range []string{"//evil.example/x", "///evil.example", "https://evil.example/", "/\\evil.example", "pricing", "/%zz"} {
+	for _, back := range []string{"//evil.example/x", "///evil.example", "https://evil.example/", "/\\evil.example",
+		"/\t/evil.example", "/\n/evil.example", "pricing", "/%zz"} {
 		if w, _ := choose(t, st, url.Values{"choice": {"none"}, "back": {back}}, nil); w.Header().Get("Location") != "/" {
 			t.Errorf("back %q went to %q", back, w.Header().Get("Location"))
 		}
+	}
+	// A backslash past the first slash stays on this site: browsers read it
+	// as a slash within the path.
+	if w, _ := choose(t, st, url.Values{"choice": {"none"}, "back": {"/blog/a\\b"}}, nil); !strings.HasPrefix(w.Header().Get("Location"), "/blog/a") {
+		t.Errorf("a path on this site went to %q", w.Header().Get("Location"))
 	}
 	if w, c := choose(t, st, url.Values{"choice": {"maybe"}}, nil); w.Code != http.StatusBadRequest || c != nil {
 		t.Errorf("an answer the form does not give: %d %v", w.Code, c)

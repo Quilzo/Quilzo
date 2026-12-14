@@ -228,10 +228,12 @@ func (st *Site) asksOn(page string, body any, run map[string]site.Script) []stri
 }
 
 // localBack is where a choice returns to: a path on this site, or its
-// front page. A path begins with one slash: two or more, or a backslash,
-// is read by browsers as another host.
+// front page. A path begins with one slash: a second, or a backslash
+// where the second would be, is read by browsers as another host, and
+// a tab or a line break anywhere is dropped by them before reading.
 func localBack(raw string) string {
-	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.ContainsAny(raw, "\\\r\n\t") {
+	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "/\\") ||
+		strings.ContainsAny(raw, "\r\n\t") {
 		return "/"
 	}
 	if _, err := url.Parse(raw); err != nil {
@@ -244,10 +246,9 @@ func localBack(raw string) string {
 // it, what each is for and where it sends things, and three answers of
 // equal weight.
 func consentForm(a asking, c consent, back string, open bool) string {
-	e := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<form class="qz-consent-form" method="post" action="` + consentPath + `">`)
-	b.WriteString(`<input type="hidden" name="back" value="` + e(back) + `">`)
+	b.WriteString(`<input type="hidden" name="back" value="` + html.EscapeString(back) + `">`)
 	if open {
 		b.WriteString(`<fieldset><legend>Scripts that need your consent</legend>`)
 	} else {
@@ -261,22 +262,22 @@ func consentForm(a asking, c consent, back string, open bool) string {
 			}
 		}
 		refused := kind == "marketing" && c.gpc
-		b.WriteString(`<div class="qz-consent-kind"><label><input type="checkbox" name="grant" value="` + e(kind) + `"`)
+		b.WriteString(`<div class="qz-consent-kind"><label><input type="checkbox" name="grant" value="` + html.EscapeString(kind) + `"`)
 		if c.allows(kind) {
 			b.WriteString(` checked`)
 		}
 		if refused {
 			b.WriteString(` disabled`)
 		}
-		b.WriteString(`> ` + e(title) + `: ` + e(about) + `</label>`)
+		b.WriteString(`> ` + html.EscapeString(title) + `: ` + html.EscapeString(about) + `</label>`)
 		if refused {
 			b.WriteString(`<p class="qz-consent-note">Your browser asks sites not to sell or share your data, so these stay off.</p>`)
 		}
 		b.WriteString(`<ul>`)
 		for _, s := range a.byKind[kind] {
-			b.WriteString(`<li>` + e(s.Purpose))
+			b.WriteString(`<li>` + html.EscapeString(s.Purpose))
 			if o := sortedOrigins(s.Connects); len(o) > 0 {
-				b.WriteString(` <span class="qz-consent-to">(sends to ` + e(strings.Join(o, ", ")) + `)</span>`)
+				b.WriteString(` <span class="qz-consent-to">(sends to ` + html.EscapeString(strings.Join(o, ", ")) + `)</span>`)
 			}
 			b.WriteString(`</li>`)
 		}
@@ -363,7 +364,6 @@ func (st *Site) consentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	back := localBack(r.URL.Query().Get("back"))
 	c := visitorConsent(r, a)
-	e := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="en"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
@@ -384,12 +384,12 @@ func (st *Site) consentPage(w http.ResponseWriter, r *http.Request) {
 			if len(yes) == 0 {
 				b.WriteString(`<p><strong>Now:</strong> necessary scripts only.</p>`)
 			} else {
-				b.WriteString(`<p><strong>Now:</strong> necessary scripts, and ` + e(strings.Join(yes, ", ")) + `.</p>`)
+				b.WriteString(`<p><strong>Now:</strong> necessary scripts, and ` + html.EscapeString(strings.Join(yes, ", ")) + `.</p>`)
 			}
 		}
 		b.WriteString(consentForm(a, c, back, true))
 	}
-	b.WriteString(`<p><a href="` + e(back) + `">Back to the site</a></p></main></body></html>`)
+	b.WriteString(`<p><a href="` + html.EscapeString(back) + `">Back to the site</a></p></main></body></html>`)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }
