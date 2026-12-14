@@ -41,7 +41,7 @@ func TestThePageSaysWhichScriptsItCarries(t *testing.T) {
 // a feature that adds a script cannot add it unnamed.
 func TestEveryScriptThisPackageWritesIsNamed(t *testing.T) {
 	known := map[string]string{"offlineJS": offlineJS, "liveJS": liveJS, "agentJS": agentJS,
-		"askVoiceJS": askVoiceJS, "askStaticJS": askStaticJS}
+		"askVoiceJS": askVoiceJS, "askStaticJS": askStaticJS, "frameSizerJS": frameSizerJS, "frameReportJS": frameReportJS}
 	bodies, srcs := map[string]bool{}, map[string]bool{}
 	for _, s := range pageScripts {
 		bodies[s.body], srcs[s.src] = true, true

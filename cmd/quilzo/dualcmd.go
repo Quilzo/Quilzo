@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/scim"
+	"github.com/quilzo/quilzo/internal/site"
 	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
@@ -231,6 +232,13 @@ func applyDual(root string, r dual.Request, by string) error {
 		}
 		syncPayAfterLive(root, caller)
 		return nil
+	case dual.Script:
+		var ch dual.ScriptChange
+		if err := json.Unmarshal(r.Payload, &ch); err != nil {
+			return err
+		}
+		return applyScriptApproval(root, ch.Name, ch.Digest, site.OnPage, []string{r.By, by},
+			&Caller{Name: by, Kind: audit.KindHuman, Verified: true})
 	case dual.Approval:
 		var ch dual.ApprovalChange
 		if err := json.Unmarshal(r.Payload, &ch); err != nil {

@@ -639,7 +639,19 @@
 </section>
 {% end %}
 
-{% if s.newsletter %}
+{% if s.component %}
+<section class="section {{ s.component.tone }}">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.component.title | default:Work it out }}</h2>
+      {% if s.component.intro %}<p class="lead">{{ s.component.intro }}</p>{% end %}
+    </div>
+    {% if s.component.frame_url %}<iframe class="component-frame" src="{{ s.component.frame_url }}" title="{{ s.component.title | default:Work it out }}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>{% end %}
+    {% if s.component.frame_off %}<p class="component-fallback">{{ s.component.fallback | default:This part of the page is not available here. }}</p>{% end %}
+  </div>
+</section>
+
+{% end %}{% if s.newsletter %}
 <section class="section {{ s.newsletter.tone }}{% if s.newsletter.backdrop_on %} surface-media{% end %}" id="newsletter">{% if s.newsletter.backdrop_on %}{% if s.newsletter.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.newsletter.backdrop_image %}<img src="{{ s.newsletter.backdrop_url }}"{% if s.newsletter.backdrop_url_srcset %} srcset="{{ s.newsletter.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_poster %}<img src="{{ s.newsletter.backdrop_poster }}"{% if s.newsletter.backdrop_poster_srcset %} srcset="{{ s.newsletter.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.newsletter.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.newsletter.backdrop_poster %} poster="{{ s.newsletter.backdrop_poster }}"{% end %}><source src="{{ s.newsletter.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">
     <div class="section-head">

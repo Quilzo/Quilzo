@@ -7,6 +7,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/asciifold"
 )
 
 // Rebase moves a rendered bundle under a path prefix.
@@ -50,10 +52,62 @@ func Rebase(files map[string][]byte, prefix string) map[string][]byte {
 			out[name] = body
 			continue
 		}
-		out[name] = []byte(rebaseText(string(body), at))
+		out[name] = []byte(keepingCode(name, string(body), func(s string) string { return rebaseText(s, at) }))
 	}
 	return out
 }
+
+// keepingCode is rewrite applied to a file, and in a page everywhere but
+// the code of the scripts it runs.
+//
+// A script on a page runs because the page's policy names its hash, so its
+// bytes are not this function's to change: a script whose code says
+// a.href="/x" rewritten under a prefix is a script that no longer matches
+// its hash and silently runs nowhere. Its addresses are its own. A script
+// element holding data (structured data, a component's inputs) is not code
+// and is rewritten with the rest; the element's own attributes always are.
+func keepingCode(name, text string, rewrite func(string) string) string {
+	if strings.ToLower(path.Ext(name)) != ".html" {
+		return rewrite(text)
+	}
+	var b strings.Builder
+	rest := text
+	for {
+		loc := reScriptOpen.FindStringIndex(rest)
+		if loc == nil {
+			b.WriteString(rewrite(rest))
+			return b.String()
+		}
+		b.WriteString(rewrite(rest[:loc[1]]))
+		body := rest[loc[1]:]
+		end := asciifold.Index(body, "</script")
+		if end < 0 || !runsCode(rest[loc[0]:loc[1]]) {
+			rest = body
+			continue
+		}
+		b.WriteString(body[:end])
+		rest = body[end:]
+	}
+}
+
+// runsCode says a script element's opening tag is one a browser runs: no
+// type, a module, or a JavaScript type, rather than data.
+func runsCode(tag string) bool {
+	m := reScriptType.FindStringSubmatch(tag)
+	if m == nil {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(m[1] + m[2] + m[3])) {
+	case "", "module", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript":
+		return true
+	}
+	return false
+}
+
+var (
+	reScriptOpen = regexp.MustCompile(`(?i)<script\b[^>]*>`)
+	reScriptType = regexp.MustCompile(`(?i)\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+)
 
 // rewritable reports whether a file in the bundle can carry a reference.
 //
@@ -131,15 +185,17 @@ func Named(files map[string][]byte, exts map[string]string) map[string][]byte {
 			out[renamed] = body
 			continue
 		}
-		text := string(body)
-		for id, ext := range exts {
-			if ext == "" {
-				continue
+		text := keepingCode(name, string(body), func(text string) string {
+			for id, ext := range exts {
+				if ext == "" {
+					continue
+				}
+				// Exact: an id is 64 hex characters, so "/media/<id>" cannot
+				// be a prefix of another asset's path.
+				text = strings.ReplaceAll(text, "/media/"+id, "/media/"+id+ext)
 			}
-			// Exact: an id is 64 hex characters, so "/media/<id>" cannot be a
-			// prefix of another asset's path.
-			text = strings.ReplaceAll(text, "/media/"+id, "/media/"+id+ext)
-		}
+			return text
+		})
 		out[renamed] = []byte(text)
 	}
 	return out

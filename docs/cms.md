@@ -686,6 +686,114 @@ in waits for a person's approval before it is published, as anything a model
 writes does. The person it was filling in for gives it when nobody else may
 publish and no count of approvals is set; otherwise somebody else does.
 
+## Scripts your people write
+
+A page here needs no script, and the site's policy runs none but the few its
+own features need, each by its hash. Some sites need more than a page: a
+repayment calculator, a product configurator, a map, a booking widget from a
+supplier, a tag the marketing team is asked for. Those are scripts the site's
+own people write, and they can run, with each one declared, approved by a
+person, and held by the browser to what it declared.
+
+It is off until an administrator turns it on, and turning it on takes a reason
+and a second administrator, as any setting that weakens the site does:
+
+```bash
+quilzo config set site.scripts true --accept-risk "the repayment calculator"
+```
+
+A script is an entry in the draft, saved, reviewed, published and rolled back
+with the pages, and never served as a page:
+
+```json
+{"title": "Repayments",
+ "script": {"purpose": "works out monthly repayments from a rate and a term",
+            "runs": "boxed", "inputs": ["rate"],
+            "connects": ["https://rates.example.com"],
+            "code": "…", "style": "…"}}
+```
+
+| Field | What it says |
+|---|---|
+| `purpose` | what it is for, in words a reviewer reads; required |
+| `runs` | `boxed`, the default, or `page` |
+| `on` | for `page`: the pages it runs on, by name, `NAME/*` for the pages under one, or `*` |
+| `connects` | the origins it may fetch from, `https://HOST` only; none means none |
+| `consent` | `necessary` (the default), `preferences`, `statistics` or `marketing` |
+| `module` | run it as a module |
+| `code` | the code, inline, 256 KiB at most with its style; it may not contain `</script`, `<script` or `<!--` |
+| `style` | for `boxed`: its own stylesheet |
+| `inputs` | for `boxed`: the names of the inputs a section may pass it |
+
+**Boxed** is the default and the one to use. It runs in a frame of its own at
+an opaque origin: no cookies, no session, nothing of the page, no forms, no
+pop-ups, no navigating the page, and nothing fetched from anywhere it did not
+declare. A **component** section places it, with a title that names the frame
+for somebody who cannot see it, the inputs it passes, and what the page says
+wherever the script does not run:
+
+```json
+{"component": {"script": "repayments", "title": "Work out your repayments",
+               "inputs": {"rate": "4.5"},
+               "fallback": "Ask us and we will work it out for you."}}
+```
+
+The frame is served at `/_component/NAME/N/PAGE/` for the section that placed
+it and for nothing else: a component on a members' page is framed for a signed-in
+member and kept by nobody's browser. Its document has a policy of its own,
+`default-src 'none'` with the script and its size report by hash, its declared
+origins for `connect-src` and pictures, `frame-ancestors 'self'` and
+`sandbox allow-scripts`, so even a page that frames it some other way cannot
+give it this site's origin. It is given its inputs as data, only those it
+declares, and the page sizes the frame to what it holds. The admin's preview,
+and the render the publish gate checks, show the fallback: a frame is the
+public site's to serve.
+
+A static copy of the site (`quilzo ipfs`, the Permanent web screen) holds
+each frame as a file beside the page that frames it, with the policy as a meta
+element; a meta element cannot carry `sandbox`, and the frame's own `sandbox`
+attribute is what holds it to an opaque origin there. A copy is what ran when it
+was made: an approval taken back afterwards does not reach it.
+
+**On the page**, a script can read and change the page, including what
+visitors type into it, so it is approved by two administrators and nobody
+approves their own; a store with one administrator has it approved as it is
+made, and the record says so. It is written before `</body>` on the pages it
+names, the page's policy admits it by its hash and adds its declared origins
+to `connect-src`, and nothing else is widened. A members' page shows somebody
+their own things, so `*` and `NAME/*` leave it out: a script runs there only
+where it names that page.
+
+What a person approves is the declaration as it is, by its digest: the code,
+the pages, the origins, everything. A change to any of it runs nowhere until it
+is approved again; taking an approval back stops the script on the next
+request, published or not, and a browser holding the page is not handed the
+old one, because the page's tag changes with what runs on it. Each approval and
+each revocation is in the log.
+
+```bash
+quilzo site scripts [--draft]            # what there is, where each runs, and whether it does
+quilzo site scripts show NAME --draft    # read it before approving it
+quilzo site scripts approve NAME         # as the draft has it
+quilzo site scripts revoke NAME
+```
+
+Publishing names every script. With the site's scripts on it refuses one whose
+declaration is wrong, one not approved as it is, and a component section that
+names no boxed script, each with the command that fixes it; with them off it
+says none runs, and a component shows its fallback.
+
+A script that declares a consent other than `necessary` runs for nobody, and
+the inventory and the publish gate say so: the site does not yet ask visitors
+for consent, and a marketing tag that runs before anybody agreed to it is the
+thing consent law is about.
+
+A model writes no script. `write_page`, the admin's assistant and any token
+issued to an agent are refused one, because the approval is of what a person
+read. An agent may read what there is (`site_scripts`), and `site_view` and
+`quilzo site view` name every script on a page, the site's own by the entry
+that declares it.
+
 ## Taking bookings
 
 A plumber, a salon or a clinic needs a page where somebody picks a time. Here
@@ -1493,7 +1601,8 @@ existing store is given the profile with `quilzo profile apply security
 --reason WHY`. The profile switches off, while the program runs, the
 features a security programme's record has no use for: payments and
 commerce, social posting to the fediverse, the desktop portal, browser
-hands, experiments, personalisation and member boards. Each is refused
+hands, experiments, personalisation, member boards and the scripts the
+site's people write. Each is refused
 where it is reached: its commands before they run, its admin screens and
 site addresses with 404 in front of the routers, its operations at the
 agent interface, and an agent run asking for a browser. The menu leaves its

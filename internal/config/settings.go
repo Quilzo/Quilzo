@@ -973,6 +973,25 @@ var settings = []Setting{
 			"it kept from every device that visits.",
 	},
 	{
+		Key: "site.scripts", Kind: Bool, Default: "false",
+		Summary: "scripts the site's people write run on its pages, each as it was declared and approved",
+		Why: "A calculator, a map, a configurator or a vendor's tag needs a script, and the " +
+			"template language runs none. On, a script in the draft runs once it is published " +
+			"and a person has approved it as it is, by digest (quilzo site scripts approve NAME); a " +
+			"script on the page, which can read and change the page, takes a second person. Each " +
+			"page's content policy allows the scripts declared for it by their hashes and the " +
+			"origins they declare, and nothing else. Boxed scripts run in a frame of their own with " +
+			"no cookies, no session and nothing of the page. Off, scripts are kept with the draft " +
+			"and none runs.",
+		Weaker: func(v string) (bool, string) {
+			if b, err := strconv.ParseBool(v); err == nil && b {
+				return true, "code the site's people wrote runs in visitors' browsers; a script on the page can " +
+					"read what visitors type there"
+			}
+			return false, ""
+		},
+	},
+	{
 		Key: "site.feed", Kind: Text, Default: "",
 		Summary: "the listing published as a feed at /feed.xml and /feed.json",
 		Why: "A CMS with an article starter and a journal in every example " +

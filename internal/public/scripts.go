@@ -38,6 +38,8 @@ var pageScripts = []struct {
 	{body: askStaticJS, PageScript: PageScript{"answers questions on a static copy of the site", "an assistant, in a static copy"}},
 	{src: "/ask-live.js", PageScript: PageScript{"hands a conversation with the assistant to a person", "handoff"}},
 	{src: "/account.js", PageScript: PageScript{"a member's passkey sign-in and account", "site.members"}},
+	{body: frameSizerJS, PageScript: PageScript{"sizes each component's frame to what it holds", "site.scripts, on a page with a component"}},
+	{body: frameReportJS, PageScript: PageScript{"tells the page how tall a component is", "site.scripts, in a component's frame"}},
 }
 
 // notOurs is a script no feature of this program put on the page: one a
@@ -60,6 +62,12 @@ func ScriptsIn(page string) []PageScript {
 			body = page[t.End:tags[i+1].Start]
 		}
 		named := notOurs
+		// One of the site's own scripts, named by the entry that declares it
+		// (userscripts.go). The policy, not this, is what lets it run: only
+		// the hash of an approved script is admitted.
+		if name := html.UnescapeString(t.Attrs["data-script"]); name != "" && src == "" {
+			named = PageScript{"the site's own script " + name + " (quilzo site scripts show " + name + ")", "site.scripts"}
+		}
 		for _, s := range pageScripts {
 			if (s.src != "" && s.src == src) || (s.body != "" && src == "" && s.body == body) {
 				named = s.PageScript

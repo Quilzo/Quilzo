@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** New: scripts the site's people write, each declared and approved
+
+*** With site.scripts on (it takes a reason and a second
+    administrator), a script is an entry in the draft that says what
+    it is for, where it runs, the origins it may reach and the consent
+    it needs, beside its code.  Boxed, the default, it runs in a
+    sandboxed frame of its own, placed by the new component section,
+    and one administrator approves it; on the page, two do.  It runs
+    only as approved, by digest, allowed by its hash; quilzo site
+    scripts lists them, shows one, approves and revokes.  Publishing
+    refuses one that would not run.  A model may not write one.  The
+    security profile switches them off with its other features.
+
 ** New: a declaration watched before it is put in force
 
 *** quilzo agent watch NAME FILE puts every call the agent's runs make

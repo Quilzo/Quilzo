@@ -425,6 +425,14 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		// Reading offline, when the site keeps pages for it.
 		st.Offline = cfg.Bool("site.offline")
+		// The scripts the site's people write, when they run at all, and
+		// whether each is approved as it is, asked on every request so an
+		// approval taken back stops it at once (sitescripts.go).
+		st.Scripts = cfg.Bool("site.scripts")
+		approved := scriptsApproved(root)
+		st.ScriptApproved = func(name, digest string) bool {
+			return profileState(root).On("scripts") && approved(name, digest)
+		}
 		// The A2A discovery document, when the operator publishes one.
 		//
 		// Built per request rather than once, because the manifests it
