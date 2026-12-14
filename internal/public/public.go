@@ -306,6 +306,11 @@ type Site struct {
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
+	// Scripts is whether the scripts the site's people write run
+	// (site.scripts), and ScriptApproved whether one is approved as it is,
+	// by its declaration's digest; nil approves none (userscripts.go).
+	Scripts        bool
+	ScriptApproved func(name, digest string) bool
 	// Media serves the asset library at /media/. Nil means the route 404s,
 	// which is right for a deployment with no library — and was, until this
 	// field existed, the behaviour of every deployment including the ones with
@@ -429,6 +434,7 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/ask.css", st.askStylesheet)
 	mux.HandleFunc("/agent.css", st.agentStylesheet)
 	mux.HandleFunc("/ask-live.js", st.askLiveScript)
+	mux.HandleFunc("GET /_component/{script}/{n}/{page...}", st.componentFrame)
 	mux.HandleFunc("/share", st.handleShare)
 	mux.HandleFunc("/account", st.account)
 	mux.HandleFunc("/account/", st.account)
@@ -1267,6 +1273,12 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if launch {
 		tag = strings.TrimSuffix(tag, `"`) + "-" + launcherTag(launcher, r.URL.Path) + `"`
 	}
+	// The scripts that run on it, which an approval given or taken back
+	// changes with nothing published (userscripts.go).
+	onPage, boxed := st.pageScriptsFor(name, body)
+	if t := scriptsTag(onPage, boxed); t != "" {
+		tag = strings.TrimSuffix(tag, `"`) + "-" + t + `"`
+	}
 	// A sign-up's words are the page's, and whether it takes one is not: it
 	// opens when mail is set up, with no publish to change the tag.
 	_, signup := newsletterSection(body)
@@ -1302,6 +1314,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		allowScript(w.Header(), agentHash)
 		allowFrameSelf(w.Header())
 	}
+	allowPageScripts(w.Header(), onPage, boxed)
 	// Free times change with every booking and every minute that passes,
 	// and a page showing one visitor's booking is theirs alone: neither is
 	// stored by anybody, and neither is answered "not modified".
@@ -1389,6 +1402,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if launch {
 		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
 		html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+	}
+	if m := pageScriptsMarkup(onPage, boxed); m != "" {
+		html = insertBeforeBodyEnd(html, m)
 	}
 	html = st.annotateTools(html)
 	st.originTrial(w.Header())
@@ -2120,7 +2136,8 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
-		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp}
+		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
+		Component: st.ComponentFrame}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

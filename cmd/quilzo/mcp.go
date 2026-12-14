@@ -628,6 +628,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			body[k] = v
 		}
 		isNew := existing == nil
+		// Whoever's token it is, over this interface a model is writing
+		// (markAssisted below says so), and a model writes no script.
+		if why := scriptWrittenByModel(name, pages[name], body); why != "" {
+			return nil, &mcp.Refusal{Reason: why}
+		}
 		pages[name] = body
 		// And the page as it would be, whose language the fields may give
 		// it (writeLimits): authorise asked about the page as it was.
@@ -910,6 +915,46 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			return nil, err
 		}
 		b, err := mcpJSON(c)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
+		Name: "site_scripts", NeedsRole: "reader",
+		Summary: "the scripts the site's people wrote: what each is for, where it runs, what it reaches, and whether it runs now",
+		Detail: "Each with its declaration's digest, its state (runs; approved, with the site's scripts off; not approved; " +
+			"changed since it was approved; or wrong, with why) and who approved it. Published by default; draft true " +
+			"for the draft's. Only the scripts this token may read. Reading only: a script is written and approved by a " +
+			"person, and write_page refuses one.",
+		Args:     map[string]string{"draft": "optional; true for the draft's scripts"},
+		Types:    map[string]string{"draft": "boolean"},
+		Keywords: []string{"script", "scripts", "javascript", "js", "component", "widget", "tag", "approve", "csp"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		draft, _ := a["draft"].(bool)
+		ref := site.RefLive
+		if draft {
+			ref = site.RefDraft
+		}
+		pages, err := site.PagesAt(s, ref)
+		var unset *site.UnsetError
+		if errors.As(err, &unset) {
+			pages, err = map[string]any{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if pages, err = visiblePages(root, caller, pages); err != nil {
+			return nil, err
+		}
+		approvals, err := loadScriptApprovals(root)
+		if err != nil {
+			return nil, err
+		}
+		on, _ := scriptsOn(root)
+		list := scriptsAt(pages, approvals, on)
+		if list == nil {
+			list = []scriptState{}
+		}
+		b, err := mcpJSON(map[string]any{"ref": ref, "scripts_on": on, "scripts": list})
 		return string(b), err
 	})
 

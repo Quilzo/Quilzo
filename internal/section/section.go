@@ -351,6 +351,14 @@ var kinds = []Kind{
 		},
 	},
 	{
+		Name: "component", Group: "data", Summary: "Something visitors use, built by the site's own people: a calculator, a configurator, a map. A script approved for it runs in a box of its own, and the page says the fallback wherever it does not.",
+		Stub: map[string]any{
+			"title": "Work it out", "intro": "", "script": "",
+			"fallback": "This part of the page is not available here. Ask us and we will work it out for you.",
+		},
+		Optional: []string{"inputs"},
+	},
+	{
 		Name: "newsletter", Group: "closing", Summary: "A sign-up for the site's newsletter: an address, mailed a link to confirm before anything is sent.",
 		Stub: map[string]any{
 			"title": "Get our news", "intro": "",

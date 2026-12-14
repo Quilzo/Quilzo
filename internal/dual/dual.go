@@ -91,7 +91,18 @@ const (
 	// decides it, never they themselves, even alone, and it ends by
 	// itself the hours it asked for after it is approved.
 	Elevate = "elevate"
+	// Script is a script approved to run on the site's pages themselves,
+	// where it can read and change what visitors see and type; a boxed
+	// one, which reaches nothing of the page, takes one person.
+	Script = "script"
 )
+
+// ScriptChange is a Script request: the script, and the declaration
+// approved, by digest (site.Script.Digest).
+type ScriptChange struct {
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
+}
 
 // ElevateChange is an Elevate request: whose access, to what role, where,
 // and for how long from its approval (at most auth.MaxRaise).

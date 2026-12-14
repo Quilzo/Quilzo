@@ -13,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // A static copy of this site, made by asking this site for it.
@@ -145,6 +146,13 @@ func (st *Site) Routes() ([]route, error) {
 			path, file = "/", "index.html"
 		}
 		out = append(out, route{path: path, file: file, required: true})
+		// The frame of each component on it whose script runs, which
+		// the page's copy frames by the same address (userscripts.go).
+		for _, c := range site.ComponentsOn(body) {
+			if u := st.ComponentFrame(name, c.Index, c.Script); u != "" {
+				out = append(out, route{path: u, file: strings.TrimPrefix(u, "/") + "index.html", required: true})
+			}
+		}
 	}
 
 	// The documents the server generates. Each one is optional because each

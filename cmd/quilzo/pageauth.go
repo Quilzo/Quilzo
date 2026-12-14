@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -107,6 +108,11 @@ func contentLimits(root string, c *Caller) func(action auth.Action, resource str
 // import` and write_page, while the content API refused the same token the
 // same write.
 func writeLimits(root string, c *Caller, page string, fields any) string {
+	if c != nil && c.Kind == audit.KindAI {
+		if why := scriptWrittenByModel(page, nil, fields); why != "" {
+			return why
+		}
+	}
 	if c == nil || !c.Limits.LimitsContent() {
 		return ""
 	}

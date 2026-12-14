@@ -69,3 +69,12 @@
 
 /* A picture at the top of a feature card. */
 .card-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-md); }
+
+/* -- components ------------------------------------------------------------ */
+
+/* A component section's frame, and what the page says where its script does
+   not run. Opt-in like the rest: only a component section carries either.
+   The frame starts at a height a form fits in and is sized to what it holds
+   by the page's own script, which takes the height only from that frame. */
+.component-frame { display: block; inline-size: 100%; block-size: 24rem; border: var(--border) solid var(--outline-variant); border-radius: var(--radius-md); background: var(--surface); }
+.component-fallback { max-inline-size: var(--measure); padding: var(--space-4); border: var(--border) dashed var(--outline-variant); border-radius: var(--radius-md); }
