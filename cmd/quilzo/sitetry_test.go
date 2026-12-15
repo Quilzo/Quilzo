@@ -277,7 +277,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 	parts := map[string]map[string]string{
 		"Forms":      {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Bookings":   {"Setup": reads, "Book": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
-		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
+		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
 	}
