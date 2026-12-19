@@ -424,6 +424,7 @@ func observeContent(root, tplDir string, st *store.Store) posture.ContentFacts {
 		c.LivePages = append(c.LivePages, name)
 	}
 	sort.Strings(c.LivePages)
+	c.VendorChanged, c.VendorUnchecked = vendorFacts(root, pages, time.Now())
 
 	// Provenance. The published tree gives page name to content id, which is
 	// exactly what Check compares against.

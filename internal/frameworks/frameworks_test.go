@@ -49,6 +49,7 @@ var shapes = map[string]*regexp.Regexp{
 	"soc2":             regexp.MustCompile(`^(CC\d\.\d|C1\.\d|A1\.\d)$`),
 	"nist-csf":         regexp.MustCompile(`^(GV|ID|PR|DE|RS|RC)\.[A-Z]{2}-\d{2}$`),
 	"hipaa":            regexp.MustCompile(`^164\.3\d\d\(`),
+	"pci-dss":          regexp.MustCompile(`^\d{1,2}(\.\d{1,2}){1,3}$`),
 	"gdpr":             regexp.MustCompile(`^Art\. \d+`),
 	"ccpa":             regexp.MustCompile(`^§ 1798\.\d+`),
 	"eu-ai-act":        regexp.MustCompile(`^Art\. \d+`),
