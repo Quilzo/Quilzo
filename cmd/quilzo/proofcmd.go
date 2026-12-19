@@ -23,7 +23,7 @@ import (
 // Proof that something is in the log, for anything the log records.
 //
 // `quilzo proof KIND ID` is a bundle (internal/proof) of the log's records
-// about one publish, install, approval or write to the register, each with
+// about one publish, install, approval, write to the register or script, each with
 // its proof of inclusion and a head signed with the log's keys; an agent's
 // run, an app's connection and a person's memory have theirs from `agent
 // receipt`, `apps receipt` and `memory receipt`, in the same format. `quilzo
@@ -49,13 +49,15 @@ func cmdProof(root string, args []string) error {
 		return receiptCmd(root, "proof approval", "HASH", args[1:], buildApprovalProof)
 	case "decision":
 		return receiptCmd(root, "proof decision", "COMMIT|RECEIPT", args[1:], buildDecisionProof)
+	case "script":
+		return receiptCmd(root, "proof script", "NAME", args[1:], buildScriptProof)
 	default:
 		return proofUsage()
 	}
 }
 
 func proofUsage() error {
-	return errMisused{errors.New("quilzo proof publish COMMIT | install FEATURE | approval HASH | decision COMMIT [-o FILE]\n" +
+	return errMisused{errors.New("quilzo proof publish COMMIT | install FEATURE | approval HASH | decision COMMIT | script NAME [-o FILE]\n" +
 		"       quilzo proof verify FILE [--keys head.pub.json] [--witness VKEY ...] [--quorum N]\n" +
 		"       quilzo proof stamp FILE [--tsa URL]")}
 }
@@ -102,6 +104,17 @@ func buildDecisionProof(root, id string, now time.Time) (*proof.Bundle, error) {
 	}
 	return provedOrNone(root, proof.Subject{Kind: proof.Decision, ID: id}, now,
 		"the log holds no write to the register as "+id)
+}
+
+// buildScriptProof is every record of one of the site's scripts: its
+// approvals and revocations, the copies taken from its vendor, and each
+// comparison with the vendor's.
+func buildScriptProof(root, name string, now time.Time) (*proof.Bundle, error) {
+	if name == "" || strings.ContainsAny(name, "\x00\r\n") {
+		return nil, errMisused{fmt.Errorf("%q is not a script's name", name)}
+	}
+	return provedOrNone(root, proof.Subject{Kind: proof.Script, ID: name}, now,
+		"the log holds nothing about a script called "+onOneLine(name))
 }
 
 func provedOrNone(root string, s proof.Subject, now time.Time, none string) (*proof.Bundle, error) {
