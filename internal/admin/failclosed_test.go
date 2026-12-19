@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -49,6 +50,33 @@ func TestAGateThatCannotRunRefusesTheBrowserToo(t *testing.T) {
 		}
 	})
 
+	// Unreadable menus were no broken links, so a publish went ahead over
+	// menu entries nobody had looked at. Refused now, and a reason does not
+	// clear it: there is no finding to take responsibility for.
+	t.Run("navigation", func(t *testing.T) {
+		srv, token := setup(t)
+		srv.Structure = &Structure{Menus: func() (*menu.Set, error) {
+			return nil, errors.New("menus.json: unexpected end of JSON input")
+		}}
+		live := srv.Store.GetRef(site.RefLive)
+
+		w := postForm(t, srv, "/publish", token, "reason=anything at all")
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("publishing with unreadable menus answered %d, want 422. "+
+				"A menus file nobody can read is then a way to publish menu "+
+				"entries that point at nothing", w.Code)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "The navigation check could not run") ||
+			!strings.Contains(body, "unexpected end of JSON input") {
+			t.Errorf("the refusal does not say the navigation check could not "+
+				"run, or why:\n%s", body)
+		}
+		if got := srv.Store.GetRef(site.RefLive); got != live {
+			t.Errorf("live moved from %q to %q on a refusal", live, got)
+		}
+	})
+
 	t.Run("accessibility", func(t *testing.T) {
 		srv, _ := setup(t)
 		// A page asking for a layout this site has not got. It renders to
@@ -83,6 +111,57 @@ func TestAGateThatCannotRunRefusesTheBrowserToo(t *testing.T) {
 				"code skipped it")
 		}
 	})
+}
+
+// Menus that cannot be read are said on Review, as an accessibility or
+// provenance check that cannot run is, rather than left for the refusal
+// after Publish is pressed.
+func TestReviewSaysWhenTheNavigationCheckCannotRun(t *testing.T) {
+	srv, token := setup(t)
+	srv.Structure = &Structure{Menus: func() (*menu.Set, error) {
+		return nil, errors.New("menus.json: unexpected end of JSON input")
+	}}
+	body := get(t, srv, "/review", token).Body.String()
+	if !strings.Contains(body, "The navigation check could not run") ||
+		!strings.Contains(body, "unexpected end of JSON input") {
+		t.Errorf("Review does not say the navigation check could not run:\n%s", body)
+	}
+}
+
+// Menus that can be read are not an error: an entry pointing at a page
+// that is not going live is still refused, and still cleared by a reason.
+// The menus are now read with the checks that can fail to run, ahead of
+// where this refusal is drawn.
+func TestABrokenMenuEntryIsStillRefusedAndStillWaived(t *testing.T) {
+	srv, token := setup(t)
+	set := &menu.Set{}
+	if err := set.Add(menu.Menu{Name: "main", Label: "Main", Items: []menu.Item{
+		{ID: "c", Label: "Contact", Kind: menu.Page, Target: "contact"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }}
+	// Provenance recorded, so the refusal is the menu's and not Article 50's.
+	for _, form := range []string{"page=about&source=humanEdits", "page=index&source=humanEdits"} {
+		if w := postForm(t, srv, "/provenance/set", token, form); w.Code != http.StatusSeeOther {
+			t.Fatalf("recording provenance (%s) answered %d: %s", form, w.Code, w.Body.String())
+		}
+	}
+
+	if body := get(t, srv, "/review", token).Body.String(); strings.Contains(body, "could not run") {
+		t.Errorf("Review says a check could not run over menus that read:\n%s", body)
+	}
+	w := postForm(t, srv, "/publish", token, "")
+	if w.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(w.Body.String(), "not being published") ||
+		!strings.Contains(w.Body.String(), "Contact") {
+		t.Fatalf("a menu entry pointing at nothing was not refused: %d %s", w.Code, w.Body.String())
+	}
+	w = postForm(t, srv, "/publish", token, "reason=contact+goes+up+tomorrow")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "broken-links") {
+		t.Errorf("a reason did not clear the broken menu entry, or was not "+
+			"recorded against it: %d %s", w.Code, w.Body.String())
+	}
 }
 
 // A server with no template directory is not a failed check.
