@@ -294,6 +294,13 @@ var Purposes = []Purpose{
 		Without: "a job cannot push evidence; a person brings the file in instead",
 	},
 	{
+		Name: "vendor-scripts",
+		What: "fetching the copy of a vendor's script that one of the site's scripts says it is (from), " +
+			"when a person asks for it, and each day to see whether the vendor has changed theirs",
+		Without: "a vendor's copy is not fetched, and a change at the vendor is not noticed: the copy " +
+			"the site has goes on running, and its code is pasted into the declaration instead",
+	},
+	{
 		Name: "import",
 		What: "fetching a page or an image the operator asked to import",
 		Without: "importing by URL is refused. Importing from a file is not " +

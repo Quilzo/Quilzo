@@ -1281,7 +1281,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	run := st.runnableScripts()
 	asked := consentAsked(run)
 	visitor := visitorConsent(r, asked)
-	onPage, boxed := pageScriptsFor(name, body, run, visitor)
+	onPage, boxed := pageScriptsFor(name, body, run, visitor, st.guarded(body))
 	if t := scriptsTag(onPage, boxed); t != "" {
 		tag = strings.TrimSuffix(tag, `"`) + "-" + t + `"`
 	}
