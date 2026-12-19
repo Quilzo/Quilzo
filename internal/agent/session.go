@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // A session is one run of one agent, and the place its manifest becomes
@@ -108,6 +110,8 @@ type Session struct {
 	// true for the life of the session — there is no sanitising step that
 	// clears it, because there is no sanitiser this package would trust.
 	tainted bool
+	// class is the highest class of data the run has read (class.go).
+	class dataclass.Class
 	// private is what the run read that is not published, for the
 	// exfiltration breaker (breaker.go); privateMore counts past
 	// MaxPrivate.
@@ -966,10 +970,14 @@ func (s *Session) Fold(child *Session) {
 	sources := child.Sources()
 	reads := child.Reads()
 	private := child.Private()
+	class := child.Class()
 	name := child.Manifest().Name
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// And the class of what it read, which its answer may hold: the
+	// supervisor's next model call carries it, as the delegate's did.
+	s.class = dataclass.Max(s.class, class)
 	s.steps += steps
 	s.toolUses += tools
 	s.tokens += tokens

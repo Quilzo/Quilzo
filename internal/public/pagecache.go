@@ -81,6 +81,9 @@ type pageSet struct {
 	// and kept so the page's address says it cannot be shown rather than
 	// that it was moved or removed (unreadablePage).
 	unreadable map[string]bool
+	// scripts is every script published, its declaration read and checked
+	// (userscripts.go); a wrong one is left out, and runs nowhere.
+	scripts map[string]site.Script
 }
 
 // unreadablePage reports whether the live content names a page at name
@@ -126,6 +129,7 @@ func (st *Site) decoded(commit string) (*pageSet, error) {
 		hidden:     map[string]bool{},
 		members:    map[string]bool{},
 		unreadable: map[string]bool{},
+		scripts:    map[string]site.Script{},
 	}
 	for name, oid := range tree {
 		var body any
@@ -153,12 +157,17 @@ func (st *Site) decoded(commit string) (*pageSet, error) {
 	// index built over it are keyed by, covers the blocks too, so a page
 	// whose block changed is not served from what was cached before.
 	for name, body := range set.bodies {
-		if site.IsBlock(body) {
+		if site.Unlisted(body) {
 			set.hidden[name] = true
+		}
+		if site.IsScript(body) {
+			if sc, err := site.ScriptOf(body); err == nil {
+				set.scripts[name] = sc
+			}
 		}
 	}
 	for name, body := range set.bodies {
-		if set.hidden[name] && site.IsBlock(body) {
+		if set.hidden[name] && site.Unlisted(body) {
 			continue
 		}
 		expanded, used := site.ExpandBlocks(body, set.bodies)
@@ -221,7 +230,7 @@ func (s *pageSet) visibleAt(now time.Time) (map[string]any, map[string]string) {
 func VisibleAt(pages map[string]any, now time.Time) map[string]any {
 	out := make(map[string]any, len(pages))
 	for name, body := range pages {
-		if site.IsBlock(body) || membersOnly(body) {
+		if site.Unlisted(body) || membersOnly(body) {
 			continue
 		}
 		if wnd, err := site.WindowOf(body); err != nil || !wnd.Public(now) {

@@ -52,6 +52,11 @@ func TestRoutesAndBudgetsAreChangedOnTheScreen(t *testing.T) {
 			t.Errorf("the screen does not show %q", want)
 		}
 	}
+	// A route made without a provider's profile is described as none: it
+	// was described as an empty one, " ·  · trains on it: ", under each.
+	if strings.Contains(body, "trains on it") {
+		t.Error("a route with no provider is described as one")
+	}
 	// A key pasted where its variable's name belongs is refused, with why.
 	w := decideForm(t, srv, "/models/change", token, url.Values{"op": {"route-add"}, "name": {"x"},
 		"url": {"https://api.example/v1"}, "model": {"m"}, "key_env": {"sk-live-123"}})
@@ -114,5 +119,27 @@ func TestAnAgentIsConnectedFromTheModelsScreen(t *testing.T) {
 	decideForm(t, pub, "/models/connect", ptoken, url.Values{"name": {"mine"}, "kind": {"task"}})
 	if len(asked) != 2 {
 		t.Errorf("a publisher connected an agent: %v", asked)
+	}
+}
+
+// What the Models screen loads is the declaration the running gateway was
+// built from, kept between requests, so a change is made to a copy. It was
+// made in place: a change refused, here a currency ISO 4217 does not list,
+// stayed in what every later request loaded, on the screen and in every
+// save after it, until the server restarted.
+func TestAChangeTheScreenRefusesIsNotKept(t *testing.T) {
+	srv, token := setup(t)
+	shared := &gateway.Config{Routes: []gateway.Route{{Name: "local", URL: "http://localhost:11434/v1", Model: "m"}}}
+	srv.Models = &Models{
+		Load: func() (*gateway.Config, []gateway.Health, []gateway.Spend, error) { return shared, nil, nil, nil },
+		Save: func(*gateway.Config, string, string, string) error { return nil },
+	}
+	w := decideForm(t, srv, "/models/change", token, url.Values{"op": {"currency"}, "currency": {"BTC"}})
+	if !strings.Contains(w.Header().Get("Location"), "e=") {
+		t.Fatalf("BTC was accepted as a currency: %s", w.Header().Get("Location"))
+	}
+	decideForm(t, srv, "/models/change", token, url.Values{"op": {"route-remove"}, "name": {"local"}})
+	if shared.Currency != "" || len(shared.Routes) != 1 {
+		t.Fatalf("the declaration the gateway runs on was changed in place: %+v", shared)
 	}
 }

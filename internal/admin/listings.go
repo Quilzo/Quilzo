@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/theme"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/listing"
@@ -279,7 +281,10 @@ func (s *Server) handleListingSave(w http.ResponseWriter, r *http.Request) {
 		s.listingRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Listings.Save(set); err != nil {
+	if err := s.Listings.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.listingRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -326,7 +331,10 @@ func (s *Server) handleListingRemove(w http.ResponseWriter, r *http.Request) {
 		s.listingRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Listings.Save(set); err != nil {
+	if err := s.Listings.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.listingRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

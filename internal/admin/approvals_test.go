@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // waitingRun keeps a run waiting at step 2 on an action, for a reason.
@@ -24,16 +26,24 @@ func waitingRun(st *studio, id, agentName string, a agent.Action, why string, si
 
 // Everything an agent waits on is listed, grouped by agent, with what
 // deciding commits to; identical actions that only read are offered
-// together, and anything that pays is not.
+// together, under one passkey over one hash naming each run, and anything
+// that pays is not.
 func TestApprovalsListsWhatWaitsAndBatchesOnlyWhatIsHonest(t *testing.T) {
 	srv, token := setup(t)
 	st := wireStudio(srv)
-	var answered []string
-	srv.Agents.Answer = func(id string, step int, approve bool, answers map[string]string, act Actor) error {
-		by := act.Name
-		answered = append(answered, fmt.Sprintf("%s %d %v %s", id, step, approve, by))
-		return nil
+	var approved []string
+	srv.Agents.Approve = func(steps []RunStep, person approval.Person, proof approval.Proof, act Actor) (int, error) {
+		if proof.Passkey == nil {
+			t.Error("a batch was approved without a passkey")
+		}
+		for _, stp := range steps {
+			approved = append(approved, fmt.Sprintf("%s %d %s", stp.Run, stp.Step, act.Name))
+		}
+		return len(steps), nil
 	}
+	srv.Passkeys = &Passkeys{}
+	key := newFake(t, "editor-key")
+	key.register(t, srv, token)
 	now := time.Now()
 	look := agent.Action{Op: "browser_click", Input: map[string]any{"ref": "e4"}}
 	why := `it presses link "Next page" on shop.example.com, and it asks first`
@@ -48,34 +58,71 @@ func TestApprovalsListsWhatWaitsAndBatchesOnlyWhatIsHonest(t *testing.T) {
 	body := get(t, srv, "/approvals", token).Body.String()
 	whole(t, body)
 	for _, want := range []string{"buyer", "editor", "pays", "acts", "asked too long ago to agree to",
-		"2 runs wait on the same action"} {
+		"2 runs wait on the same action", "Let all 2 go ahead with my passkey", "&#34;ref&#34;: &#34;e4&#34;"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the approvals screen does not show %q", want)
 		}
 	}
-	if strings.Contains(body, "Let all 2 go ahead</button>") && strings.Count(body, "Let all 2 go ahead") != 1 {
+	if strings.Count(body, "go ahead with my passkey") != 1 {
 		t.Error("the payment was offered to approve together")
 	}
 
-	// Approving the batch approves exactly the runs still waiting on it.
-	key := batchKey("buyer", st.runs["run-20261013-000000a1"].Trace.Waiting)
-	_, loc := postFormLoc(t, srv, token, "/approvals/act", url.Values{"batch": {key},
-		"run": {"run-20261013-000000a1:2", "run-20261013-000000a2:2", "run-20261013-000000a3:2"}})
-	if !strings.Contains(loc, "m=2+went+ahead") || len(answered) != 2 {
-		t.Fatalf("the batch went to %s and answered %v", loc, answered)
+	// The passkey signs the hash beside the button, which names both runs
+	// waiting on the click and nothing else.
+	var ds []approval.Decision
+	for _, id := range []string{"run-20261013-000000a2", "run-20261013-000000a1"} {
+		d, _, err := waiting.StepDecision(st.runs[id])
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds = append(ds, d)
 	}
-	for _, a := range answered {
+	both, err := approval.Together(ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, string(both.Digest())) {
+		t.Errorf("the batch does not show the hash its passkey signs, %s", both.Digest())
+	}
+	start := decodeBody(t, postJSON(t, srv, ceremonyAddress(t, body, "data-challenge"), token, nil))
+	if start["surface"] != string(both.Digest()) {
+		t.Fatalf("the batch's challenge is over %v, not %s", start["surface"], both.Digest())
+	}
+	w := postJSON(t, srv, ceremonyAddress(t, body, "data-approve"), token, key.assert(t, start["challenge"].(string)))
+	said := decodeBody(t, w)
+	if w.Code != http.StatusOK || !strings.Contains(fmt.Sprint(said["said"]), "2 went ahead") || len(approved) != 2 {
+		t.Fatalf("the batch answered %d (%v) and approved %v", w.Code, said, approved)
+	}
+	// The page it goes on to says so, as a message this server wrote.
+	if back := get(t, srv, fmt.Sprint(said["next"]), token).Body.String(); !strings.Contains(back, "2 went ahead") {
+		t.Errorf("Approvals does not say what the batch did after it")
+	}
+	for _, a := range approved {
 		if strings.Contains(a, "000000a3") {
 			t.Fatal("a payment was let through with the batch")
 		}
 	}
-	// A key for the payments approves nothing: paying is never batched.
-	answered = nil
-	payKey := batchKey("buyer", st.runs["run-20261013-000000a3"].Trace.Waiting)
-	postFormLoc(t, srv, token, "/approvals/act", url.Values{"batch": {payKey},
-		"run": {"run-20261013-000000a3:2", "run-20261013-000000a4:2"}})
-	if len(answered) != 0 {
-		t.Fatalf("payments were approved together: %v", answered)
+
+	// The payments are never put together, whatever the address names.
+	approved = nil
+	payments := []RunStep{{Run: "run-20261013-000000a3", Step: 2}, {Run: "run-20261013-000000a4", Step: 2}}
+	if w := postJSON(t, srv, stepsPath("challenge", payments), token, nil); w.Code != http.StatusForbidden {
+		t.Errorf("payments were offered a challenge together: %d %s", w.Code, w.Body.String())
+	}
+	if w := postJSON(t, srv, stepsPath("approve", payments), token, key.assert(t, start["challenge"].(string))); w.Code == http.StatusOK || len(approved) != 0 {
+		t.Fatalf("payments were approved together: %d %v", w.Code, approved)
+	}
+	// Nor is a step listed as expired, or one that is not waiting.
+	for _, bad := range [][]RunStep{{{Run: "run-20261013-000000a5", Step: 2}}, {{Run: "run-20261013-000000a3", Step: 1}},
+		{{Run: "run-20261013-00000099", Step: 2}}} {
+		if w := postJSON(t, srv, stepsPath("challenge", bad), token, nil); w.Code == http.StatusOK {
+			t.Errorf("%v was offered a challenge", bad)
+		}
+	}
+	for _, bad := range []string{"/agents/steps/challenge", "/agents/steps/challenge?s=../x:2", "/agents/steps/challenge?s=run-20261013-000000a3:0"} {
+		if w := postJSON(t, srv, bad, token, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("%s answered %d", bad, w.Code)
+		}
 	}
 }
 
@@ -178,6 +225,10 @@ func TestApprovalsAreDecidedByTheSessionNotThePerson(t *testing.T) {
 		answered++
 		return nil
 	}
+	srv.Agents.Approve = func(steps []RunStep, person approval.Person, proof approval.Proof, act Actor) (int, error) {
+		answered += len(steps)
+		return len(steps), nil
+	}
 	look := agent.Action{Op: "read_page", Input: map[string]any{"page": "x"}}
 	waitingRun(st, "run-20261020-000000c1", "newsletter", look, "it asks first", time.Now())
 
@@ -189,9 +240,9 @@ func TestApprovalsAreDecidedByTheSessionNotThePerson(t *testing.T) {
 	if body := get(t, srv, "/approvals", ro).Body.String(); strings.Contains(body, "newsletter") {
 		t.Error("a read-only session was offered a run to approve")
 	}
-	w := postForm(t, srv, "/approvals/act", ro, "batch=x&run=run-20261020-000000c1:2")
-	if answered != 0 || w.Code != 403 {
-		t.Errorf("a read-only session let something go ahead: %d answered, %d", answered, w.Code)
+	w := postJSON(t, srv, stepsPath("challenge", []RunStep{{Run: "run-20261020-000000c1", Step: 2}}), ro, nil)
+	if answered != 0 || (w.Code != http.StatusForbidden && w.Code != http.StatusNotFound) {
+		t.Errorf("a read-only session was offered to let something go ahead: %d answered, %d", answered, w.Code)
 	}
 
 	capped, _, err := srv.Tokens.IssueSession("capped", "editor", auth.RoleReader, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)

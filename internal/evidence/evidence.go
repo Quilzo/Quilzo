@@ -108,6 +108,8 @@ func Formats() []FormatInfo {
 		{FormatOpenVEX, "an OpenVEX document", false, []string{"vex"}},
 		{FormatDSSE, "a DSSE envelope, verified against a pinned key, holding an in-toto statement or a bill of materials", false, nil},
 		{FormatOsquery, "osquery result logs and Fleet query reports", false, []string{"fleet"}},
+		{FormatDocument, "a document a person reads, a PDF with text or plain text: sealed for a pipeline's readers " +
+			"to quote, and no fact by itself", false, []string{"pdf"}},
 	}
 }
 
@@ -358,7 +360,7 @@ func Read(in Input) (*Batch, error) {
 		}
 		return nil, fmt.Errorf("%w: %v", ErrUnreadable, err)
 	}
-	if len(rd.order) == 0 {
+	if len(rd.order) == 0 && in.Format != FormatDocument {
 		return nil, fmt.Errorf("%w: it holds nothing this reads as a fact", ErrUnreadable)
 	}
 	if err := checkPushed(rd); err != nil {

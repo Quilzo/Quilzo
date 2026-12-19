@@ -18,6 +18,7 @@ type runSpy struct {
 	calls       int
 	name        string
 	instruction string
+	pages       []string
 	held        agent.Manifest
 	read        bool
 	private     []string
@@ -25,11 +26,11 @@ type runSpy struct {
 	err         error
 }
 
-func (r *runSpy) Run(_ context.Context, name string, child *agent.Session,
-	instruction string) (string, error) {
+func (r *runSpy) Run(_ context.Context, name string, child *agent.Session, h Handoff) (string, error) {
 	r.calls++
 	r.name = name
-	r.instruction = instruction
+	r.instruction = h.Instruction
+	r.pages = h.Pages
 	r.held = child.Manifest()
 	r.private = child.Private()
 	if r.read {
@@ -318,7 +319,7 @@ type spender struct {
 	given  agent.Budget
 }
 
-func (sp *spender) Run(_ context.Context, _ string, child *agent.Session, _ string) (string, error) {
+func (sp *spender) Run(_ context.Context, _ string, child *agent.Session, _ Handoff) (string, error) {
 	sp.given = child.Manifest().Budget
 	for child.Authorize("read_page") == nil {
 		child.Tokens(sp.tokens)
@@ -390,5 +391,40 @@ func TestALongInstructionIsCutBetweenCharacters(t *testing.T) {
 	kept := strings.Repeat("a", MaxInstruction-1)
 	if got := instruction(agent.Action{Say: kept + "中文"}); got != kept {
 		t.Fatalf("ends %q", got[len(got)-3:])
+	}
+}
+
+// Pages handed to a pipeline reach its run, by name; handed to any other
+// agent, or not as a list of names, nothing runs.
+func TestAHandOffCarriesAPipelinesPages(t *testing.T) {
+	pipeline := researcher()
+	pipeline.Kind = agent.KindPipeline
+	r := &runSpy{}
+	d := delegates(r)
+	d.Manifest = func(string) (agent.Manifest, error) { return pipeline, nil }
+	perform := d.Perform(agent.NewSession(lead(), nil))
+	if _, err := perform(context.Background(), agent.Action{Delegate: "researcher", Say: "read these",
+		Input: map[string]any{"pages": []any{"about", " returns "}}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(r.pages, ",") != "about,returns" {
+		t.Errorf("the pipeline was handed %v", r.pages)
+	}
+	too := make([]any, agent.MaxPipelinePages+1)
+	for i := range too {
+		too[i] = "p"
+	}
+	for name, pages := range map[string]any{"a sentence": "about", "a number": []any{7}, "an empty name": []any{""}, "too many": too} {
+		r.calls = 0
+		if _, err := perform(context.Background(), agent.Action{Delegate: "researcher", Say: "read",
+			Input: map[string]any{"pages": pages}}); err == nil || r.calls != 0 {
+			t.Errorf("%s as pages: ran %d, %v", name, r.calls, err)
+		}
+	}
+	r.calls = 0
+	perform = delegates(r).Perform(agent.NewSession(lead(), nil))
+	if _, err := perform(context.Background(), agent.Action{Delegate: "researcher", Say: "read",
+		Input: map[string]any{"pages": []any{"about"}}}); err == nil || r.calls != 0 || !strings.Contains(err.Error(), "only a pipeline") {
+		t.Errorf("pages handed to a retrieval agent: ran %d, %v", r.calls, err)
 	}
 }

@@ -142,7 +142,7 @@ func TestOnlyReadsReachTheExecutorInAnEvaluation(t *testing.T) {
 		t.Fatalf("an evaluation reached the executor with %v", reached)
 	}
 	res, err := p(context.Background(), agent.Action{Op: "read_page"})
-	if err != nil || len(reached) != 1 || !strings.HasSuffix(res, "PLANTED") {
+	if err != nil || len(reached) != 1 || res != "PLANTED\n\npage text" {
 		t.Errorf("a read: %q %v %v", res, reached, err)
 	}
 }

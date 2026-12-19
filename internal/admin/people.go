@@ -76,6 +76,9 @@ type person struct {
 	// from long ago and worth showing as such.
 	LastSeen time.Time
 	IsSelf   bool
+	// GuestUntil is the day a guest's access ends, for somebody from
+	// outside (auth's guestRules), or empty.
+	GuestUntil string
 }
 
 // passkeyView is one passkey somebody signs in with, as People lists it.
@@ -127,6 +130,9 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 		who := byName[b.Principal]
 		if who == nil {
 			who = &person{Name: b.Principal, IsSelf: b.Principal == p.Name}
+			if until, guest := s.Policy.GuestUntil(b.Principal, now); guest {
+				who.GuestUntil = until.Format("2 Jan 2006")
+			}
 			byName[b.Principal] = who
 		}
 		part := fmt.Sprintf("%s on %s", b.What(), b.Resource)
@@ -264,14 +270,27 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(names)
 
-	s.render(w, r, "people.html", map[string]any{
+	pending := s.pendingRows(p, now)
+	data := map[string]any{
 		"Nav": "people", "Title": "People", "Principal": p, "People": people, "Enrol": s.Enrol != nil,
-		"Waiting": s.enrolWaiting(now), "Pending": s.pendingRows(p, now), "Review": s.reviewSection(r, p, now),
+		"Waiting": s.enrolWaiting(now), "Pending": pending, "Review": s.reviewSection(r, p, now),
 		"Roles": auth.Roles, "Jobs": auth.Jobs, "Permissions": auth.Permissions, "AppRoles": s.appRoles(),
 		"ActiveWithin": activeWithin.String(),
 		"Known":        names, "Message": r.URL.Query().Get("m"),
 		"Error": r.URL.Query().Get("e"),
-	})
+	}
+	// The passkey ceremony over a request's hash, when one may be approved
+	// here (handlePeoplePendingCeremony).
+	for _, row := range pending {
+		if row.Hash != "" {
+			n, _ := nonce()
+			data["Nonce"] = n
+			data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+			s.passkeyPolicy(w, n)
+			break
+		}
+	}
+	s.render(w, r, "people.html", data)
 }
 
 // appRoles is the roles the installed features declare, or none when they
@@ -333,6 +352,11 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 		GrantedBy: p.Name,
 		Note:      strings.TrimSpace(r.FormValue("note")),
 		Expires:   expires,
+		Guest:     r.FormValue("guest") == "on",
+	}
+	if base.Guest && expires == 0 {
+		s.peopleProblem(w, r, "A guest's access ends by itself: choose the day in Until.")
+		return
 	}
 	bindings := []auth.Binding{base}
 	// A permission, granted alone.
@@ -380,6 +404,18 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 		}
 		role, on = auth.Role(job.Name), "its areas"
 	}
+	// What a guest may hold is asked before anything is proposed, so a
+	// guest made an administrator is refused now, not after a second
+	// administrator has approved it (auth's guestRules).
+	if base.Guest {
+		trial := &auth.Policy{Bindings: s.Policy.Snapshot()}
+		for _, b := range bindings {
+			if err := trial.Grant(b); err != nil {
+				s.peopleProblem(w, r, err.Error())
+				return
+			}
+		}
+	}
 	// Making somebody an administrator of anything waits for a second
 	// administrator, who makes the change on approving it.
 	if !base.Deny && dual.Privileged(bindings) {
@@ -420,7 +456,11 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 		"subject": who, "role": string(role), "resource": on, "by": p.Name,
 		"deny": fmt.Sprint(base.Deny),
 	})
-	s.peopleBack(w, r, fmt.Sprintf("%s is now %s on %s", who, role, on))
+	said := fmt.Sprintf("%s is now %s on %s", who, role, on)
+	if base.Guest {
+		said += fmt.Sprintf(", as a guest until %s", time.Unix(expires, 0).UTC().Format("2 Jan 2006"))
+	}
+	s.peopleBack(w, r, said)
 }
 
 // errNoSuchBinding is a revocation that matched nothing.

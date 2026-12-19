@@ -184,8 +184,22 @@ func sampleAsItWas(st Template) map[string]any {
 		out[k] = v
 	}
 	out["share_image"] = shareBefore
+	out["description"] = descriptionBefore
+	var kept []any
+	for _, s := range st.Sample["sections"].([]any) {
+		if _, added := s.(map[string]any)["component"]; !added {
+			kept = append(kept, s)
+		}
+	}
+	out["sections"] = kept
 	return out
 }
+
+// descriptionBefore is the sections sample's description as it was, which
+// counted the kinds of section and was out of date by four when the
+// component section made it five; and the component section is new to the
+// sample. Both are put back before its hash is compared.
+const descriptionBefore = "One layout, twenty-four kinds of section, arranged by the content rather than the markup."
 
 // asTheyWere is a layout with the deliberate changes put back.
 func asTheyWere(t *testing.T, name, src string) string {
@@ -508,9 +522,10 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 }
 
 // Every rule the opt-in sheet adds selects a class only a page that asked
-// for a backdrop or a card picture carries, so no other page is restyled.
+// for a backdrop, a card picture or a component carries, so no other page is
+// restyled.
 func TestTheOptInRulesTouchOnlyWhatOptsIn(t *testing.T) {
-	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media)\b`)
+	optIn := regexp.MustCompile(`\.(has-backdrop|surface-media|backdrop|backdrop-stop|backdrop-stop-label|card-media|component-frame|component-fallback)\b`)
 	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(Backdrops(), "")
 	for _, sel := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(css, -1) {
 		head := strings.TrimSpace(sel[1])

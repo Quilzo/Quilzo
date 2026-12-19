@@ -149,23 +149,3 @@ func TestTheManifestShowsTheSiteBeforeItIsInstalled(t *testing.T) {
 		}
 	}
 }
-
-// `quilzo site` says what installing the site offers: whether it reads
-// offline, which it said it never did after it could, and the screenshots.
-func TestTheInstallSummarySaysWhatTheSiteOffers(t *testing.T) {
-	for _, c := range []struct {
-		in   Install
-		says []string
-	}{
-		{Install{}, []string{"not offline (site.offline)", "a plain install prompt"}},
-		{Install{Offline: true, Shots: []Screenshot{{Wide: true}, {Wide: true}, {}}},
-			[]string{"reads offline", "2 screenshots for a desktop and 1 screenshot for a phone"}},
-	} {
-		got := c.in.Summary()
-		for _, s := range c.says {
-			if !strings.Contains(got, s) {
-				t.Errorf("%q does not say %q", got, s)
-			}
-		}
-	}
-}

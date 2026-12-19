@@ -74,6 +74,14 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if note == nil {
 		note = func(string, ...any) {}
 	}
+	// served is the ref whose pages this site serves. Its records, its
+	// listings and its content policy are that ref's too: built from the
+	// live site, an environment's or the draft's pages were drawn with the
+	// live site's records and sent with a policy made for other pages.
+	served := site.RefLive
+	if strings.TrimSpace(opt.Ref) != "" {
+		served = opt.Ref
+	}
 	st := public.New(s, design.Layouts)
 	// A draft shared for review, at /shared/ID (sharecmd.go).
 	st.Shared = func(id string) (string, bool) { return renderShared(root, design, id, time.Now()) }
@@ -240,7 +248,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 			return chatbotMeaning(root, a, ps, nil)
 		},
 		RecordsTree: func() string {
-			commit := s.GetRef(site.RefLive)
+			commit := s.GetRef(served)
 			if commit == "" {
 				return ""
 			}
@@ -294,7 +302,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.Listings = &listing.Resolver{
 			Store: s, Index: collection.NewCache(), Set: set,
 			Live: func() string {
-				commit := s.GetRef(site.RefLive)
+				commit := s.GetRef(served)
 				if commit == "" {
 					return ""
 				}
@@ -358,6 +366,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if cfg, cerr := loadConfig(root); cerr == nil {
 		st.HSTS = cfg.Dur("site.hsts")
 		st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
+		st.IconMaskable = strings.TrimSpace(cfg.Raw("site.icon_maskable"))
 		st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
 		st.Members = siteMembers(root, cfg, st.BaseURL)
 		st.Boards = siteBoards(root)
@@ -416,6 +425,14 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		// Reading offline, when the site keeps pages for it.
 		st.Offline = cfg.Bool("site.offline")
+		// The scripts the site's people write, when they run at all, and
+		// whether each is approved as it is, asked on every request so an
+		// approval taken back stops it at once (sitescripts.go).
+		st.Scripts = cfg.Bool("site.scripts")
+		approved := scriptsApproved(root)
+		st.ScriptApproved = func(name, digest string) bool {
+			return profileState(root).On("scripts") && approved(name, digest)
+		}
 		// The A2A discovery document, when the operator publishes one.
 		//
 		// Built per request rather than once, because the manifests it
@@ -555,7 +572,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 				}
 			}
 		}
-		if live := s.GetRef(site.RefLive); live != "" {
+		if live := s.GetRef(served); live != "" {
 			if pages, perr := site.PagesAt(s, live); perr == nil {
 				policy := buildCSP(cfg, pages)
 				value := policy.Build()
@@ -688,6 +705,13 @@ func federationFrom(root string, cfg *config.Config, baseURL string) (
 				return true
 			}
 			return list.Blocks(actor)
+		},
+		Refuses: func() (func(string) bool, error) {
+			list, err := loadBlocklist(root)
+			if err != nil {
+				return nil, err
+			}
+			return list.Blocks, nil
 		},
 		OnBlocked: func(actor, activity string) {
 			record(root, audit.Record{
@@ -882,23 +906,19 @@ func securityContactFrom(cfg *config.Config) (*public.SecurityContact, error) {
 }
 
 // siteInstall is what a browser offers somebody installing the site, for
-// the Design screen: read from the settings and the library the site reads,
-// by the rules its manifest uses (public.Install), so the screen cannot
-// promise a screenshot the manifest leaves out.
-func siteInstall(root string) func() (public.Install, string) {
-	return func() (public.Install, string) {
-		st := &public.Site{}
-		if cfg, err := loadConfig(root); err == nil {
-			st.Name = strings.TrimSpace(cfg.Raw("site.name"))
-			st.Description = strings.TrimSpace(cfg.Raw("site.description"))
-			st.Icon = strings.TrimSpace(cfg.Raw("site.icon"))
-			st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
-			st.Offline = cfg.Bool("site.offline")
+// the Design screen: from the site as it is built to serve, so the screen
+// says what `quilzo site check` says, from the manifest the site sends.
+//
+// It read the settings into a site of its own, which had no menus, no
+// share sheet and no address: a second account of the site that could not
+// say what stopped an install.
+func siteInstall(root string, design func() *Design) func() public.Install {
+	return func() public.Install {
+		st, err := siteFor(root, design(), siteOpts{})
+		if err != nil {
+			return public.Install{Findings: []public.AppFinding{{
+				Says: "the site cannot be built to check it: " + err.Error(), Stops: true}}}
 		}
-		if lib, err := openMedia(root); err == nil {
-			st.Media = lib.Get
-			st.MediaStat = lib.Stat
-		}
-		return st.Install(), siteBaseURL(root)
+		return st.Install()
 	}
 }

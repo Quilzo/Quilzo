@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dpop"
 	"github.com/quilzo/quilzo/internal/federate"
@@ -29,6 +30,10 @@ import (
 // proof; everything else refuses a bound token outright.
 
 // Federation reaches the trusts that admit other issuers' jobs.
+//
+// An agent exchanges a person's delegation with its own token as the
+// actor (auth.Delegate); Server.ActorStanding says what the agent may do
+// of its own, which bounds what it does for anybody.
 type Federation struct {
 	Trusts func() ([]federate.Trust, error)
 	Keys   federate.Keys
@@ -140,8 +145,12 @@ func (s *Server) handleTokenExchange(w http.ResponseWriter, r *http.Request) {
 	case f.Get("requested_token_type") != "" && f.Get("requested_token_type") != typeAccessToken:
 		fail(http.StatusBadRequest, "invalid_request", "an access token is what this issues")
 		return
-	case f.Get("actor_token") != "":
-		fail(http.StatusBadRequest, "invalid_request", "acting for another is not exchanged here")
+	case f.Get("actor_token") != "" && f.Get("actor_token_type") != typeAccessToken:
+		// RFC 8693 section 2.1: an actor_token comes with its type.
+		fail(http.StatusBadRequest, "invalid_request", "actor_token_type is "+typeAccessToken+": the agent's own Quilzo token")
+		return
+	case f.Get("actor_token") != "" && f.Get("subject_token_type") != typeAccessToken:
+		fail(http.StatusBadRequest, "invalid_request", "an agent acts for a person with the person's delegation as the subject_token, a Quilzo access token")
 		return
 	}
 	// A throttled exchange is still checked, and a valid one let through,
@@ -195,6 +204,18 @@ func (s *Server) handleTokenExchange(w http.ResponseWriter, r *http.Request) {
 	switch f.Get("subject_token_type") {
 	case typeAccessToken:
 		var err error
+		if actor := f.Get("actor_token"); actor != "" {
+			// An agent acting for a person: the person's delegation and
+			// the agent's own token, for one that carries both
+			// (auth.Delegate), bounded by what the agent stands for.
+			secret, tok, err = toks.Delegate(f.Get("subject_token"), actor, role, resource, 0, thumb, s.ActorStanding, now)
+			if err != nil {
+				failed("invalid_grant", err)
+				return
+			}
+			detail["how"], detail["act"] = "delegated", tok.Actor
+			break
+		}
 		secret, tok, err = toks.ExchangeProved(f.Get("subject_token"), role, resource, 0, thumb, now)
 		if err != nil {
 			failed("invalid_grant", err)
@@ -276,8 +297,20 @@ func (s *Server) handleTokenExchange(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusInternalServerError, "server_error", err.Error())
 		return
 	}
-	detail["by"], detail["for"], detail["role"], detail["credential"] = tok.Principal, tok.Principal, string(tok.Role), tok.ID
-	s.audit("credential.exchanged", tok.Resource, detail)
+	detail["for"], detail["role"], detail["credential"] = tok.Principal, string(tok.Role), tok.ID
+	// Whose the token is, and what holds it: a person's own, a program's,
+	// or an agent acting for a person (under act). Written as the admin's
+	// own records are, it was a person's whatever it was, so a CI job's
+	// exchange read as somebody signing in.
+	rec := audit.Record{Action: "credential.exchanged", Resource: tok.Resource, Outcome: audit.Success,
+		Principal: tok.Principal, Kind: audit.KindService, Verified: true, Detail: detail}
+	if tok.Person() {
+		rec.Kind = audit.KindHuman
+	}
+	if tok.Actor != "" {
+		rec.Kind, rec.Model = audit.KindAI, tok.Actor
+	}
+	_ = s.recordRegister(rec)
 	kind := "Bearer"
 	if tok.Key != "" {
 		kind = "DPoP"

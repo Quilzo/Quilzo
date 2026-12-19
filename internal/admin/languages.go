@@ -4,11 +4,13 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/i18n"
 )
@@ -135,7 +137,10 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 
 	if cfg == nil || cfg.Default == "" {
 		cfg = i18n.NewConfig(l)
-		if err := s.Languages.Save(cfg); err != nil {
+		if err := s.Languages.Save(cfg); errors.Is(err, atomicfile.ErrChanged) {
+			s.langRedirect(w, r, "", err.Error())
+			return
+		} else if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -149,7 +154,10 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 		s.langRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Languages.Save(cfg); err != nil {
+	if err := s.Languages.Save(cfg); errors.Is(err, atomicfile.ErrChanged) {
+		s.langRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -208,7 +216,10 @@ func (s *Server) handleLanguageTranslated(w http.ResponseWriter, r *http.Request
 		return
 	}
 	cfg.Record(page, l, sourceHash, p.Name, time.Now())
-	if err := s.Languages.Save(cfg); err != nil {
+	if err := s.Languages.Save(cfg); errors.Is(err, atomicfile.ErrChanged) {
+		s.langRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

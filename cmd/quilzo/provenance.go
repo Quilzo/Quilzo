@@ -9,6 +9,7 @@ import (
 
 	"flag"
 	"fmt"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"path/filepath"
@@ -24,6 +25,21 @@ func provPath(root string) string { return filepath.Join(root, "provenance.json"
 func loadProvenance(root string) (*provenance.Index, error) {
 	idx := provenance.NewIndex()
 	return idx, loadJSON(provPath(root), idx)
+}
+
+// changeProvenance changes the provenance index as it is stored now, under
+// its lock (atomicfile.Update). Every page a model writes is recorded here,
+// and agents write pages at once: each loaded the index, set its own page
+// and wrote back the whole, so all but the last lost their record, and a
+// page a model wrote read as unrecorded, which the publish gate offers to
+// waive as written by hand.
+func changeProvenance(root string, change func(*provenance.Index) error) error {
+	return atomicfile.Update(provPath(root), func(idx *provenance.Index) error {
+		if idx.Records == nil {
+			idx.Records = map[string]provenance.Record{}
+		}
+		return change(idx)
+	})
 }
 
 // pageHashes returns the object id of each page's content at a ref.
@@ -89,10 +105,6 @@ func provSet(root string, args []string) error {
 		return errNotFound{fmt.Errorf("no page %q in %s", page, *ref)}
 	}
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	// Whoever records it answers for it, as the provenance screen has it,
 	// and --author naming somebody else credits them in the note. Named by
 	// --author, the person it named was one of the people whose model wrote
@@ -112,10 +124,9 @@ func provSet(root string, args []string) error {
 	if named := strings.TrimSpace(*author); named != "" && named != who {
 		rec.Note = credit(named)
 	}
-	if err := idx.Set(page, rec); err != nil {
-		return err
-	}
-	if err := saveJSON(provPath(root), idx); err != nil {
+	if err := changeProvenance(root, func(idx *provenance.Index) error {
+		return idx.Set(page, rec)
+	}); err != nil {
 		return err
 	}
 
@@ -354,11 +365,10 @@ func provBackfill(root string, args []string) error {
 		if *dryRun {
 			return nil
 		}
-		_, aerr := plan.Apply(idx)
-		if aerr != nil {
-			return aerr
-		}
-		return saveJSON(provPath(root), idx)
+		return changeProvenance(root, func(cur *provenance.Index) error {
+			_, err := plan.Apply(cur)
+			return err
+		})
 	}
 
 	// The count of what was examined, first. A pass that read no commits finds
@@ -405,11 +415,14 @@ func provBackfill(root string, args []string) error {
 		return nil
 	}
 
-	n, err := plan.Apply(idx)
-	if err != nil {
+	// On the index as it is now: a page recorded since the plan was made
+	// keeps that record (provenance.Plan.Apply).
+	var n int
+	if err := changeProvenance(root, func(cur *provenance.Index) error {
+		var err error
+		n, err = plan.Apply(cur)
 		return err
-	}
-	if err := saveJSON(provPath(root), idx); err != nil {
+	}); err != nil {
 		return err
 	}
 

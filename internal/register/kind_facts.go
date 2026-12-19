@@ -294,16 +294,16 @@ func (Verdict) Values() []string { return []string{"unchecked", "verified", "ref
 type Extracted struct {
 	Raw   Digest `json:"raw" reg:"required" about:"the sealed document it was read from"`
 	Field string `json:"field" reg:"required,slug" about:"which value was looked for"`
-	Value Scalar `json:"value" reg:"required" about:"the value as the model gave it"`
+	Value Scalar `json:"value" reg:"required" about:"the value as the model gave it, written as its field's parser writes it"`
 	Quote Text   `json:"quote" reg:"required" about:"the words quoted from the document, held as a digest"`
 	Page  int64  `json:"page,omitempty" reg:"min=1" about:"the page the quote is on"`
-	Start int64  `json:"start" reg:"min=0" about:"where the quote begins in the raw file, in bytes"`
-	End   int64  `json:"end" reg:"min=0" about:"where the quote ends in the raw file, in bytes"`
+	Start int64  `json:"start" reg:"min=0" about:"where the quote begins in the file's text as code reads it from the raw file (its bytes when they are text, the text in a PDF), in bytes"`
+	End   int64  `json:"end" reg:"min=0" about:"where the quote ends in the file's text, in bytes"`
 	Route string `json:"route" reg:"required,slug" about:"the model route that read it, by its configured name"`
 	// Span is what code found when it looked for the quote at its place;
 	// Checker is what a second model, shown only that span, concluded.
-	Span      Verdict   `json:"span" reg:"required" about:"whether code found the quote at its place in the raw file"`
-	Checker   Verdict   `json:"checker,omitempty" about:"what the checker, shown only the located span, concluded"`
+	Span      Verdict   `json:"span" reg:"required" about:"whether code found the quote at its place in the file's text, and the value in the words quoted"`
+	Checker   Verdict   `json:"checker,omitempty" about:"what a checker on another model than the reader, shown only the located span, concluded"`
 	Confirmed *Approval `json:"confirmed,omitempty" about:"a person's confirmation of the value"`
 }
 

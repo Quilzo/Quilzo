@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -42,6 +43,22 @@ func hasStanding(root, who string) bool {
 		}
 	}
 	return false
+}
+
+// canSponsor reports whether somebody can answer for an agent: they can
+// still act here, and work here. A guest is here for a time and for one
+// piece of work, and an agent they answered for would stop the day they
+// left, or run on answered for by nobody who stayed.
+func canSponsor(root, who string) bool {
+	if !hasStanding(root, who) {
+		return false
+	}
+	pol, err := loadPolicy(root)
+	if err != nil {
+		return false
+	}
+	_, guest := pol.GuestUntil(who, time.Now())
+	return !guest
 }
 
 // roleOrder is the roles from the most to the least, with the action that
@@ -100,6 +117,52 @@ func agentGrants(root, name string) (*Caller, error) {
 	return nil, fmt.Errorf("%s is granted roles on %d separate parts of the site; a run is bounded to one, so grant it one subtree", principal, len(allowed))
 }
 
+// actorStanding is what an agent may do of its own when it acts for a
+// person (auth.Delegate, at the token exchange): it is declared here, not
+// paused, somebody who can still act here answers for it, and the access
+// policy grants it a role on one subtree, which is what it may do for
+// anybody. Its declaration bounds its runs; acting for a person, it is
+// held to its grants and to theirs.
+func actorStanding(root string) auth.Standing {
+	return func(actor string) (auth.Role, string, error) {
+		name, ok := strings.CutPrefix(actor, agent.PrincipalPrefix)
+		if !ok {
+			return auth.RoleNone, "", fmt.Errorf("%s is not an agent", actor)
+		}
+		if err := mayActForPeople(root, name); err != nil {
+			return auth.RoleNone, "", err
+		}
+		c, err := agentGrants(root, name)
+		if err != nil || c == nil {
+			return auth.RoleNone, "", err
+		}
+		return c.Role, c.Scope, nil
+	}
+}
+
+// mayActForPeople is why an agent may not act for anybody now, or nil: it
+// is not declared, the shield paused it, or nobody who can still act here
+// answers for it. Asked at the exchange, and again at every request its
+// token makes (authorise), since a token lives minutes and a pause is now.
+func mayActForPeople(root, name string) error {
+	set, err := loadAgents(root)
+	if err != nil {
+		return err
+	}
+	if _, ok := set.Agents[name]; !ok {
+		return fmt.Errorf("no agent called %s is declared here; an agent acts for people under its declaration and its sponsor", name)
+	}
+	if err := refuseIfPaused(root, name); err != nil {
+		return err
+	}
+	if id := set.identityOf(name); id != nil {
+		if err := id.MayRun(canSponsor(root, id.Sponsor), time.Now()); err != nil {
+			return fmt.Errorf("%s acts for nobody: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // agentIdentityCmd is `quilzo agent sponsor NAME PERSON` and `quilzo agent
 // renew NAME`.
 func agentIdentityCmd(root, verb string, args []string) error {
@@ -150,6 +213,9 @@ func agentIdentityCmdAs(root, verb string, args []string, caller *Caller) error 
 		person := args[1]
 		if !hasStanding(root, person) {
 			return fmt.Errorf("%s has no access here, so cannot answer for an agent", person)
+		}
+		if !canSponsor(root, person) {
+			return fmt.Errorf("%s is a guest here, and a guest does not answer for an agent: name somebody who works here", person)
 		}
 		id, err = agent.NewIdentity(person, caller.Name, *lifetime, now)
 		if cur != nil {
@@ -221,7 +287,7 @@ func modelChoices(ctx context.Context, root string, m agent.Manifest, set *agent
 	var delegates []agentmodel.DelegateChoice
 	for _, name := range m.Delegates {
 		if d, ok := set.Agents[name]; ok {
-			delegates = append(delegates, agentmodel.DelegateChoice{Name: name, Purpose: d.Purpose})
+			delegates = append(delegates, agentmodel.DelegateChoice{Name: name, Purpose: d.Purpose, Pages: d.Kind == agent.KindPipeline})
 		}
 	}
 	return tools, delegates

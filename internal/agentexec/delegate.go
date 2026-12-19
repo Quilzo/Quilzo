@@ -51,8 +51,15 @@ import (
 // an agent means a model, a store and a dispatcher, and this package holds the
 // gate rather than the machinery.
 type Runner interface {
-	Run(ctx context.Context, name string, child *agent.Session,
-		instruction string) (string, error)
+	Run(ctx context.Context, name string, child *agent.Session, h Handoff) (string, error)
+}
+
+// Handoff is what a supervisor hands a delegate: the work, in its words,
+// and, to a pipeline, the pages it is to read, by name. Names, never text:
+// the pipeline reads them through its own gate, as a trigger's pages are.
+type Handoff struct {
+	Instruction string
+	Pages       []string
 }
 
 // Delegates executes the delegate branch.
@@ -114,12 +121,50 @@ func (d Delegates) Perform(s *agent.Session) func(context.Context, agent.Action)
 		// untrusted content by arranging to fail.
 		defer s.Fold(child)
 
-		out, err := d.Run.Run(ctx, name, child, instruction(a))
+		pages, err := pagesOf(a)
+		if err != nil {
+			return "", err
+		}
+		if len(pages) > 0 && declared.Kind != agent.KindPipeline {
+			return "", fmt.Errorf("%s is a %s, which reads no pages it is handed; only a pipeline does", name, declared.Kind)
+		}
+		out, err := d.Run.Run(ctx, name, child, Handoff{Instruction: instruction(a), Pages: pages})
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", name, err)
 		}
 		return out, nil
 	}
+}
+
+// pagesOf is the pages a hand-off names for a pipeline to read.
+func pagesOf(a agent.Action) ([]string, error) {
+	raw, ok := a.Input["pages"]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	var list []any
+	switch v := raw.(type) {
+	case []any:
+		list = v
+	case []string:
+		for _, s := range v {
+			list = append(list, s)
+		}
+	default:
+		return nil, fmt.Errorf("a hand-off's pages are a list of page names")
+	}
+	if len(list) > agent.MaxPipelinePages {
+		return nil, fmt.Errorf("a hand-off names %d pages and a pipeline reads at most %d", len(list), agent.MaxPipelinePages)
+	}
+	var pages []string
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok || strings.TrimSpace(s) == "" || len(s) > 200 {
+			return nil, fmt.Errorf("a hand-off's pages are page names, each at most 200 characters")
+		}
+		pages = append(pages, strings.TrimSpace(s))
+	}
+	return pages, nil
 }
 
 // instruction is what the supervisor said to the delegate, bounded.

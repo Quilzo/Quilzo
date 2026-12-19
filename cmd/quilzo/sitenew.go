@@ -9,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -58,27 +57,25 @@ func rememberBuilt(root string, p *feature.Package, model string) error {
 	if err != nil {
 		return err
 	}
-	var f builtFile
-	if err := loadJSON(builtPath(root), &f); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if f.Packages == nil {
-		f.Packages = map[string]builtRecord{}
-	}
-	f.Packages[digest] = builtRecord{Model: model, At: time.Now().UTC()}
-	for len(f.Packages) > 100 {
-		oldest, at := "", time.Time{}
-		for d, r := range f.Packages {
-			if oldest == "" || r.At.Before(at) {
-				oldest, at = d, r.At
-			}
+	// Into the record as it is, under its lock: a site built from the
+	// command line while an assistant built another over MCP lost one, and
+	// that one's pages could no longer say they were written by software.
+	return atomicfile.Update(builtPath(root), func(f *builtFile) error {
+		if f.Packages == nil {
+			f.Packages = map[string]builtRecord{}
 		}
-		delete(f.Packages, oldest)
-	}
-	if err := os.MkdirAll(featuresDir(root), 0o700); err != nil {
-		return err
-	}
-	return saveJSON(builtPath(root), f)
+		f.Packages[digest] = builtRecord{Model: model, At: time.Now().UTC()}
+		for len(f.Packages) > 100 {
+			oldest, at := "", time.Time{}
+			for d, r := range f.Packages {
+				if oldest == "" || r.At.Before(at) {
+					oldest, at = d, r.At
+				}
+			}
+			delete(f.Packages, oldest)
+		}
+		return nil
+	})
 }
 
 // readyPackage is one of the features that come with Quilzo, as the bytes
@@ -125,26 +122,24 @@ func markFeaturePages(root string, s *store.Store, p *feature.Package, digest st
 	if err != nil {
 		return err
 	}
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	instruction := ""
 	if p.Made != nil {
 		instruction = p.Made.From
 	}
-	for _, name := range pages {
-		hash, ok := ids[name]
-		if !ok {
-			continue
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		for _, name := range pages {
+			hash, ok := ids[name]
+			if !ok {
+				continue
+			}
+			if err := idx.Set(name, provenance.Record{ContentHash: hash, SourceType: source, Model: model,
+				Instruction: instruction, Author: author, At: time.Now().Unix(),
+				Note: "installed with the feature " + p.Name + " " + p.Version}); err != nil {
+				return err
+			}
 		}
-		if err := idx.Set(name, provenance.Record{ContentHash: hash, SourceType: source, Model: model,
-			Instruction: instruction, Author: author, At: time.Now().Unix(),
-			Note: "installed with the feature " + p.Name + " " + p.Version}); err != nil {
-			return err
-		}
-	}
-	return saveJSON(provPath(root), idx)
+		return nil
+	})
 }
 
 // siteBuilt is a site package the builder made, and what came with it.
@@ -491,42 +486,40 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 // person completed is both, and a template a person completed is theirs.
 // A page with no record keeps none, for a person to say.
 func markFilled(root string, s *store.Store, pages []string, caller *Caller) error {
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	ids, err := site.PageIDsAt(s, s.GetRef(site.RefDraft))
 	if err != nil {
 		return err
 	}
-	changed := false
-	for _, name := range pages {
-		r, ok := idx.Records[name]
-		if !ok {
-			continue
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		changed := false
+		for _, name := range pages {
+			r, ok := idx.Records[name]
+			if !ok {
+				continue
+			}
+			r.Note = "blanks filled in by " + caller.Name
+			switch {
+			case caller.Kind == audit.KindAI:
+				// An agent's words, in what the builder or a person wrote: a
+				// model's, even when the facts came from the person it acts for.
+				r.SourceType, r.Model = provenance.CompositeWithTrainedAlgorithmicMedia, caller.Model
+				r.Note = "blanks filled in by an agent for " + caller.Name
+			case r.SourceType == provenance.TrainedAlgorithmicMedia || r.SourceType == provenance.CompositeWithTrainedAlgorithmicMedia:
+				r.SourceType = provenance.CompositeWithTrainedAlgorithmicMedia
+			default:
+				r.SourceType, r.Model = provenance.HumanEdits, ""
+			}
+			r.ContentHash, r.Author, r.At = ids[name], caller.Name, time.Now().Unix()
+			if err := idx.Set(name, r); err != nil {
+				return err
+			}
+			changed = true
 		}
-		r.Note = "blanks filled in by " + caller.Name
-		switch {
-		case caller.Kind == audit.KindAI:
-			// An agent's words, in what the builder or a person wrote: a
-			// model's, even when the facts came from the person it acts for.
-			r.SourceType, r.Model = provenance.CompositeWithTrainedAlgorithmicMedia, caller.Model
-			r.Note = "blanks filled in by an agent for " + caller.Name
-		case r.SourceType == provenance.TrainedAlgorithmicMedia || r.SourceType == provenance.CompositeWithTrainedAlgorithmicMedia:
-			r.SourceType = provenance.CompositeWithTrainedAlgorithmicMedia
-		default:
-			r.SourceType, r.Model = provenance.HumanEdits, ""
+		if !changed {
+			return atomicfile.ErrUnchanged
 		}
-		r.ContentHash, r.Author, r.At = ids[name], caller.Name, time.Now().Unix()
-		if err := idx.Set(name, r); err != nil {
-			return err
-		}
-		changed = true
-	}
-	if !changed {
 		return nil
-	}
-	return saveJSON(provPath(root), idx)
+	})
 }
 
 // siteFillCmd is `quilzo site fill ["WHAT=VALUE" …]`.

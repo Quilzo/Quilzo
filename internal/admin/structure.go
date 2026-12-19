@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/site"
@@ -202,7 +204,10 @@ func (s *Server) handleVocabularySave(w http.ResponseWriter, r *http.Request) {
 		s.structRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Structure.SaveVocabularies(set); err != nil {
+	if err := s.Structure.SaveVocabularies(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.structRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -248,7 +253,10 @@ func (s *Server) handleTermRemove(w http.ResponseWriter, r *http.Request) {
 		s.structRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Structure.SaveVocabularies(set); err != nil {
+	if err := s.Structure.SaveVocabularies(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.structRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -316,7 +324,10 @@ func (s *Server) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 		s.structRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Structure.SaveMenus(set); err != nil {
+	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.structRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -361,7 +372,10 @@ func (s *Server) handleMenuItemRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.Items = kept
-	if err := s.Structure.SaveMenus(set); err != nil {
+	if err := s.Structure.SaveMenus(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.structRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

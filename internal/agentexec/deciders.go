@@ -33,10 +33,11 @@ type Deciders struct {
 	// Load reads the declared deciders; the same load the CLI and the
 	// admin screen make.
 	Load func() (*decide.Set, error)
-	// Model is the model a decider is asked with, by its name; nil means
-	// none is configured and every question escalates, which is the
-	// package's own failure mode and the right one.
-	Model func(name string) decide.Model
+	// Ask asks a decider as everything that asks one does, wrapping the
+	// model it asks with by wrap, which charges the run. Nil asks with no
+	// model, and every question escalates, which is the package's own
+	// failure mode and the right one.
+	Ask func(ctx context.Context, d decide.Decider, state any, wrap func(decide.Model) decide.Model) (decide.Result, error)
 }
 
 // Perform carries out the decider operations.
@@ -91,14 +92,15 @@ func (dd Deciders) ask(ctx context.Context, s *agent.Session, a agent.Action) (s
 	if !ok {
 		return "", fmt.Errorf("there is no decider called %q on this store", name)
 	}
-	var m decide.Model
-	if dd.Model != nil {
+	var res decide.Result
+	if dd.Ask != nil {
 		// Charged to the run, as the agent's own calls are: a decide step
 		// is a call for each sample, up to five, and the run's money and
 		// token budgets did not see one of them.
-		m = ChargedTo(s, dd.Model(name))
+		res, err = dd.Ask(ctx, d, state, func(m decide.Model) decide.Model { return ChargedTo(s, m) })
+	} else {
+		res, err = decide.Decide(ctx, d, nil, state)
 	}
-	res, err := decide.Decide(ctx, d, m, state)
 	if err != nil {
 		return "", err
 	}
@@ -120,7 +122,7 @@ func (dd Deciders) ask(ctx context.Context, s *agent.Session, a agent.Action) (s
 		s.NoteConfidence(ans.Confidence)
 		if ans.Escalate {
 			q := agent.Question{Decider: d.Name, Name: ans.Question, Guess: ans.Value,
-				Confidence: ans.Confidence, Threshold: threshold}
+				Confidence: ans.Confidence, Threshold: threshold, Held: res.Held}
 			for _, dq := range d.Questions {
 				if dq.Name == ans.Question {
 					q.Ask, q.Kind, q.Options = dq.Ask, string(dq.Kind), dq.Options
@@ -140,11 +142,17 @@ func (dd Deciders) ask(ctx context.Context, s *agent.Session, a agent.Action) (s
 		for _, q := range questions {
 			low = append(low, fmt.Sprintf("%s %.2f", q.Name, q.Confidence))
 		}
+		why := fmt.Sprintf("%s was not sure enough (%s, under %.2f); a person answers",
+			d.Name, strings.Join(low, ", "), threshold)
+		if res.Held != "" {
+			// However sure it was: saying it was not sure enough of an
+			// answer it was 0.95 sure of sends a person looking at the
+			// wrong thing.
+			why = fmt.Sprintf("%s has not earned deciding alone (%s); a person answers", d.Name, res.Held)
+		}
 		// What it was sure of goes with the question, so the run goes on
 		// with every answer once a person has given theirs.
-		return "", &agent.Escalation{Questions: questions, Settled: settled,
-			Why: fmt.Sprintf("%s was not sure enough (%s, under %.2f); a person answers",
-				d.Name, strings.Join(low, ", "), threshold)}
+		return "", &agent.Escalation{Questions: questions, Settled: settled, Why: why}
 	}
 	return strings.TrimRight(out.String(), "\n"), nil
 }

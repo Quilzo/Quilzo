@@ -40,10 +40,6 @@ import (
 func markAgentWrite(root string, s *store.Store, page, agentName, model,
 	goal string, by *Caller, reviewed bool) {
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return
-	}
 	ids, err := site.PageIDsAt(s, site.RefDraft)
 	if err != nil || ids[page] == "" {
 		return
@@ -69,10 +65,10 @@ func markAgentWrite(root string, s *store.Store, page, agentName, model,
 	if rec.Author == "" {
 		rec.Author = "the operator"
 	}
-	if err := idx.Set(page, rec); err != nil {
-		return
-	}
-	_ = saveJSON(provPath(root), idx)
+	// On the index as it is now (changeProvenance): runs write at once.
+	_ = changeProvenance(root, func(idx *provenance.Index) error {
+		return idx.Set(page, rec)
+	})
 }
 
 // approvedWrite reports whether the write to page is the one a person just

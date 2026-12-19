@@ -22,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/memory"
 )
@@ -83,6 +84,38 @@ func TestAnAgentBuiltAnywhereGetsItsMemoryAtTheDoor(t *testing.T) {
 	if len(door) != 2 || door[0].Detail["remembered"] != all[0].ID || door[1].Detail["recalled"] != all[0].ID ||
 		door[0].Detail["hidden_characters"] != "2" || door[0].Detail["agent"] != "concierge" {
 		t.Errorf("recorded %+v", door)
+	}
+}
+
+// What a run learnt from restricted records is recalled at the door only
+// where the gateway has a route accepting restricted data, and the
+// conversation's call carries that class, so it goes to that route alone.
+func TestWhatWasLearntFromRestrictedDataIsRecalledOnlyWhereAModelAcceptsIt(t *testing.T) {
+	root, seen := doorRig(t, answerTurn, answerTurn)
+	if _, err := memoryStore(root).Remember(memory.Entry{Agent: "concierge", About: "dana", Kind: memory.Semantic,
+		Text: "Dana leads the outage review", Run: "run-1", By: "dana", Tier: memory.TierPerson,
+		Class: dataclass.Restricted}, time.Hour, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := doorChat(context.Background(), root, dana(), "", "openai", "agent/concierge", say("Hello")); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(seen()[0], "outage") {
+		t.Fatalf("recalled to a route accepting internal: %s", seen()[0])
+	}
+	cfg, err := gateway.Load(gatewayPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Routes[0].Accepts = dataclass.Restricted
+	if err := gateway.Save(gatewayPath(root), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := doorChat(context.Background(), root, dana(), "", "openai", "agent/concierge", say("Hello")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(seen()[1], "outage") {
+		t.Fatalf("not recalled where a route accepts it: %s", seen()[1])
 	}
 }
 

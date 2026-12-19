@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
@@ -47,8 +48,9 @@ func init() {
 		reads:  [][]string{{"soa", "scopes"}},
 		absent: []string{"soa", "show", "nowhere"},
 		ops:    soaOps,
-		notForRuns: "the statement of applicability is the compliance area's record, which a run reads under the data " +
-			"classes its model route accepts, and those are not yet declared",
+		notForRuns: "the statement of applicability is decided and approved by people; a run reads it under the class " +
+			"of data its model accepts",
+		runReads: map[string]dataclass.Class{"soa_scopes": dataclass.Internal, "soa_show": dataclass.Internal},
 	})
 }
 

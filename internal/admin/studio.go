@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/event"
-	"github.com/quilzo/quilzo/internal/plaintext"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -19,6 +17,11 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/seckit"
+	"github.com/quilzo/quilzo/internal/waiting"
 )
 
 // The studio: declaring an agent, seeing what it may reach, trying it, and
@@ -803,7 +806,10 @@ type runRow struct {
 	// "gateway:agent:help-desk" is "help-desk (gateway)".
 	ModelLabel                  string
 	Did, Refused, Failed, Steps int
-	Tainted                     bool
+	// InDoubt are steps that changed something and got no answer, so
+	// whether they were done is not known.
+	InDoubt int
+	Tainted bool
 }
 
 // agentCurrency is the gateway's currency, or empty.
@@ -820,7 +826,7 @@ func runRows(in []agent.Record, now time.Time) []runRow {
 		row := runRow{ID: r.ID, Agent: r.Agent, Goal: clipText(r.Goal, 120),
 			By: r.By, Model: r.Model, When: agoText(now.Sub(r.Started)),
 			Outcome: r.OutcomeAt(now), Did: r.Receipt.Did,
-			Refused: r.Receipt.Refused, Failed: r.Receipt.Failed,
+			Refused: r.Receipt.Refused, Failed: r.Receipt.Failed, InDoubt: r.Receipt.InDoubt,
 			Steps: len(r.Trace.Steps), Tainted: r.Trace.Tainted, Trigger: r.Trigger,
 			Took: r.Trace.Spent.Elapsed.Round(time.Millisecond).String()}
 		if r.Trace.Spent.Cost > 0 {
@@ -828,7 +834,7 @@ func runRows(in []agent.Record, now time.Time) []runRow {
 		}
 		row.Tone = map[string]string{"complete": "good", "refused": "warning",
 			"failed": "critical", "stopped": "serious", "waiting": "warning",
-			"running": "info", "interrupted": "serious"}[row.Outcome]
+			"running": "info", "interrupted": "serious", "in doubt": "serious"}[row.Outcome]
 		row.ModelLabel = row.Model
 		if rest, ok := strings.CutPrefix(row.Model, "gateway:"); ok && rest != "" {
 			row.ModelLabel = rest[strings.LastIndex(rest, ":")+1:] + " (gateway)"
@@ -1010,6 +1016,12 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		Spend string
 		// Sure is a decider's confidence in its answer, when the step had one.
 		Sure string
+		// Replay is whether the run may be made again from after it: a step
+		// that acted, not the end and not a pipeline's model step.
+		Replay bool
+		// Watched is what a declaration being watched would have decided
+		// otherwise, and why; nothing it said was acted on.
+		Watched, WatchedWhy string
 	}
 	var steps []stepRow
 	prev := rec.Started
@@ -1033,6 +1045,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 			Result: st.Result, Err: st.Err, Redirected: st.Redirected}
 		if st.Confidence != nil {
 			sr.Sure = fmt.Sprintf("%.2f sure", *st.Confidence)
+		}
+		if w := st.Watched; w != nil {
+			sr.Watched, sr.WatchedWhy = string(w.Verdict), w.Why
 		}
 		if st.Tokens > 0 || st.Cost > 0 {
 			sr.Spend = fmt.Sprintf("%d tokens · %s", st.Tokens, agent.MoneyText(st.Cost, s.agentCurrency()))
@@ -1067,12 +1082,20 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch {
+		case st.Stage != "":
+			// A pipeline's model step, named as agent trace names it: its
+			// action, once kept, names nothing, and it read as the end.
+			// Its claims are shown in words, with their quotes, not as JSON.
+			sr.What, sr.Kind = string(st.Role)+" "+st.Stage, "pipeline step"
+			if c, ok := agent.ReadClaims(st.Result); ok {
+				sr.Result = c.Show(true)
+			}
 		case st.Action.Op != "":
-			sr.What, sr.Kind = st.Action.Op, "capability"
+			sr.What, sr.Kind, sr.Replay = st.Action.Op, "capability", true
 		case st.Action.Tool != "":
-			sr.What, sr.Kind = st.Action.Tool, "tool"
+			sr.What, sr.Kind, sr.Replay = st.Action.Tool, "tool", true
 		case st.Action.Delegate != "":
-			sr.What, sr.Kind = st.Action.Delegate, "another agent"
+			sr.What, sr.Kind, sr.Replay = st.Action.Delegate, "another agent", true
 		default:
 			sr.What, sr.Kind = "finished", ""
 		}
@@ -1084,6 +1107,11 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !st.Allowed:
 			sr.Word, sr.Tone = "refused", "warning"
+		case st.InDoubt && st.SettledBy > 0:
+			sr.Word, sr.Tone = "settled", "good"
+			sr.Why = fmt.Sprintf("no answer came back; sent again at step %d with its key, and answered as the first time", st.SettledBy)
+		case st.InDoubt:
+			sr.Word, sr.Tone = "in doubt", "serious"
 		case st.Err != "":
 			sr.Word, sr.Tone = "failed", "critical"
 		default:
@@ -1092,6 +1120,20 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		steps = append(steps, sr)
 	}
 	data["Steps"] = steps
+	// The step it was doing when it stopped: it may have been done, and
+	// continued, the run keeps it in doubt rather than as never tried.
+	if b := rec.Trace.Begun; b != nil {
+		begun := stepRow{N: b.N}
+		switch {
+		case b.Action.Delegate != "":
+			begun.What, begun.Kind = b.Action.Delegate, "another agent"
+		case b.Action.Tool != "":
+			begun.What, begun.Kind = b.Action.Tool, "tool"
+		default:
+			begun.What, begun.Kind = b.Action.Op, "capability"
+		}
+		data["Begun"] = begun
+	}
 	if sp := rec.Trace.Spent; sp.Tokens > 0 || sp.Cost > 0 {
 		data["Spent"] = fmt.Sprintf("%d tokens · %s", sp.Tokens, agent.MoneyText(sp.Cost, s.agentCurrency()))
 	}
@@ -1117,13 +1159,28 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		default:
 			pend.What, pend.Kind = wt.Action.Op, "capability"
 		}
+		// Shown whole: it is what letting the step go ahead approves.
 		if in := wt.Action.Shown(); len(in) > 0 {
 			if b, jerr := json.MarshalIndent(in, "", "  "); jerr == nil {
-				pend.Input = clipText(string(b), 8000)
+				pend.Input = string(b)
 			}
 			pend.Fields = readableInput(in)
 		}
 		data["Pending"] = pend
+		// Letting it go ahead is the person's passkey over the hash of
+		// exactly this step (stepapproval.go), offered to whoever may.
+		if s.Agents.Approve != nil && wt.Kind != agent.WaitQuestion && s.mayDecideRun(p, rec) {
+			if d, ok, derr := waiting.StepDecision(rec); derr == nil && ok {
+				one := []RunStep{{Run: rec.ID, Step: wt.N}}
+				n, _ := nonce()
+				data["Nonce"] = n
+				data["StepApproval"] = map[string]string{"Hash": string(d.Digest()), "Short": seckit.Short(string(d.Digest())),
+					"Challenge": stepsPath("challenge", one), "Approve": stepsPath("approve", one)}
+				data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": stepsPath("challenge", one),
+					"Approve": stepsPath("approve", one)}
+				s.passkeyPolicy(w, n)
+			}
+		}
 		data["Live"] = wt.Live
 		data["WaitKind"] = wt.Kind
 		if wt.Kind == agent.WaitQuestion {
@@ -1170,7 +1227,9 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	data["CanStop"] = s.Agents.Stop != nil && rec.Eval == "" && (row.Outcome == "running" ||
 		(rec.Trace.Waiting != nil && rec.Trace.Waiting.Live && row.Outcome == "waiting"))
 	data["Answers"] = rec.Answers
-	data["CanReplay"] = s.Agents.Replay != nil && rec.Trace.Waiting == nil &&
+	// Not an evaluation's run, which is not run again (it wrote nothing,
+	// and its reads were the case's): the button could only fail.
+	data["CanReplay"] = s.Agents.Replay != nil && rec.Eval == "" && rec.Trace.Waiting == nil &&
 		rec.State != agent.Running
 	data["Provenance"] = agent.Provenance(rec.Receipt.Sources, rec.Receipt.Omitted)
 	data["Error"] = r.URL.Query().Get("e")
@@ -1179,8 +1238,10 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "agent_run.html", data)
 }
 
-// handleRunAct is what a person does to a kept run: answer the action it is
-// waiting on, continue one that was cut off, or run it again from a step.
+// handleRunAct is what a person does to a kept run: decline the action it
+// is waiting on or answer its question, continue one that was cut off, or
+// run it again from a step. Letting an action go ahead is the passkey
+// ceremony (stepapproval.go).
 func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 	p principal, do string, back func(to, msg string, err error)) {
 
@@ -1198,18 +1259,21 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		verdict := r.FormValue("verdict")
-		if err != nil || (verdict != "approve" && verdict != "decline" && verdict != "answer") {
-			back(page, "", fmt.Errorf("say which step, and whether it may go ahead"))
+		if err != nil || (verdict != "decline" && verdict != "answer") {
+			// Letting a step go ahead is the person's passkey over its
+			// hash (stepapproval.go), and not a form's word for it.
+			back(page, "", fmt.Errorf("say which step, and decline it or answer it: a step goes ahead with your passkey"))
 			return
 		}
 		// A decider's question is answered field by field: a.NAME is the
-		// answer to the question called NAME.
+		// answer to the question called NAME, and a list's options ticked
+		// are each a value of it.
 		var answers map[string]string
 		if verdict == "answer" {
 			answers = map[string]string{}
 			for k, vs := range r.PostForm {
 				if name, ok := strings.CutPrefix(k, "a."); ok && len(vs) > 0 && len(answers) < 16 {
-					answers[name] = clipText(vs[0], 200)
+					answers[name] = clipText(strings.Join(vs, ", "), decide.MaxAnswer)
 				}
 			}
 		}
@@ -1219,8 +1283,6 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 		}
 		if verdict == "answer" {
 			back(page, fmt.Sprintf("Step %d is answered, and the run goes on with your answer.", step), nil)
-		} else if verdict == "approve" {
-			back(page, fmt.Sprintf("Step %d went ahead, as it was shown.", step), nil)
 		} else {
 			back(page, fmt.Sprintf("Step %d was declined, and the agent was told.", step), nil)
 		}

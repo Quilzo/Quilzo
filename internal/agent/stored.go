@@ -25,7 +25,8 @@ import (
 // can be stored and read back. What a step returned is bounded: a record is
 // for seeing what happened, and is not a second copy of the content.
 
-// MaxStored is how much of one step's result is kept.
+// MaxStored is how much of one step's result is kept, but a pipeline's
+// model step's (Keep).
 const MaxStored = 4000
 
 // Record is one run as it is kept.
@@ -60,6 +61,10 @@ type Record struct {
 	// Trigger is what started it when no person did: a schedule, or an
 	// event and what it was about.
 	Trigger string `json:"trigger,omitempty"`
+	// Pages are a pipeline's material, by path: what it was asked about,
+	// read by code before its first step (see pipeline.go). Kept so a run
+	// taken on, or run again, reads the same.
+	Pages []string `json:"pages,omitempty"`
 	// Errand is the commitment a run carries out, "meeting/N": what
 	// somebody agreed to do in a meeting, which they confirmed and handed
 	// to the agent (internal/meeting). Kept so that a person letting the
@@ -105,6 +110,9 @@ type Answer struct {
 	At      time.Time `json:"at"`
 	// Answers are what a person answered a decider's question with.
 	Answers map[string]string `json:"answers,omitempty"`
+	// Surface and Evidence are what an approval was bound to (Verdict's).
+	Surface  string `json:"surface,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // Running is the state of a run a process is working on.
@@ -125,13 +133,25 @@ func Keep(id, by, model string, started time.Time, t Trace, r Receipt) Record {
 	kept := t
 	kept.Steps = append([]Step(nil), t.Steps...)
 	for i := range kept.Steps {
-		kept.Steps[i].Result = plaintext.Clip(kept.Steps[i].Result, MaxStored, "…")
+		// A pipeline's model step is kept whole: its claims are what every
+		// step after it rests on, read back from this record when the run
+		// is taken on, and cut short they read as none, so a writer that
+		// had waited for a person was shown no claim. Each is bounded where
+		// it is made (MaxPipelineClaims claims, MaxStageOutput a decider).
+		if kept.Steps[i].Stage == "" {
+			kept.Steps[i].Result = plaintext.Clip(kept.Steps[i].Result, MaxStored, "…")
+		}
 		kept.Steps[i].Action = keptAction(kept.Steps[i].Action)
 	}
 	if kept.Waiting != nil {
 		w := *kept.Waiting
 		w.Action = keptAction(w.Action)
 		kept.Waiting = &w
+	}
+	if kept.Begun != nil {
+		b := *kept.Begun
+		b.Action = keptAction(b.Action)
+		kept.Begun = &b
 	}
 	kept.Answer = plaintext.Clip(kept.Answer, MaxStored, "…")
 	return Record{ID: id, Agent: t.Agent, Kind: r.Kind, Goal: t.Goal, By: by,
@@ -181,6 +201,8 @@ func (r Record) OutcomeAt(now time.Time) string {
 		return "running"
 	case r.Receipt.Refused > 0 && r.Receipt.Did == 0:
 		return "refused"
+	case r.Receipt.InDoubt > 0:
+		return "in doubt"
 	case r.Receipt.Failed > 0:
 		return "failed"
 	case !r.Trace.Complete:

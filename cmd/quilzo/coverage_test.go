@@ -481,7 +481,11 @@ var coverage = map[string]surfaces{
 	"assist":    {GUI: "/assist", NoMCP: "asks a model to write a site, and this surface is already being driven by one"},
 	"anchor":    {GUI: "/security/integrity", NoMCP: "submits to an external calendar and costs real time; verify_store answers the question an agent has"},
 	"timestamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
-	"stamp":     {GUI: "/security/integrity", NoMCP: "as anchor"},
+	"proof": {Why: "writes a file of the log's records and their proofs for somebody outside the store to " +
+		"check without it; the memory screen hands a person the proof of what was done with theirs",
+		NoMCP: "a bundle is evidence for somebody outside the store, and an agent is inside it; " +
+			"agent_activity gives an agent its own record"},
+	"stamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
 
 	// -- deliberately not in the interface either -----------------------------
 	"init": {Why: "creates the store, which is what you do before there is an " +
@@ -492,7 +496,7 @@ var coverage = map[string]surfaces{
 	// Serving starts a server, which no screen or agent does; building,
 	// bringing in and filling in a site are on Make, and an agent's build or
 	// import waits there as a proposal for a person to install.
-	"site": {GUI: "/make", MCP: []string{"site_build", "site_import", "site_blanks", "site_fill"}},
+	"site": {GUI: "/make", MCP: []string{"site_build", "site_import", "site_blanks", "site_fill", "site_view", "site_check", "site_try", "site_scripts"}},
 	"studio": {Why: "starts the capture surface, which is its own server " +
 		"because it runs a script and the admin does not. A button in the " +
 		"admin could start it, and then the admin would have to know its " +
@@ -500,6 +504,8 @@ var coverage = map[string]surfaces{
 		NoMCP: "starts a server, and a model has no screen to record"},
 	"logd": {Why: "runs as another account and must not be startable from this one",
 		NoMCP: "runs as another account"},
+	"witness": {Why: "is a server for other people's logs, run by whoever vouches for them; it has no store, and so no screen in one",
+		NoMCP: "is run outside the store it witnesses: an agent in that store cosigning its own log would be no witness"},
 	"mcp": {Why: "is the machine interface; it does not appear inside itself",
 		NoMCP: "is this surface"},
 	"audit": {Why: "reads template files given as arguments and never opens the store",

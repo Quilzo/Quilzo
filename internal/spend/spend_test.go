@@ -95,7 +95,7 @@ func TestPaymentsAreDebitedAndReceipted(t *testing.T) {
 		if err != nil || r.Mandate != m.ID {
 			t.Fatalf("%+v %v", r, err)
 		}
-		b.Settle(r.ID, nil)
+		b.Settle(r.ID, nil, false)
 	}
 	if _, err := b.Charge(p, "run-1", false, now); !errors.Is(err, ErrNotCovered) {
 		t.Errorf("the budget was overspent: %v", err)
@@ -107,13 +107,43 @@ func TestPaymentsAreDebitedAndReceipted(t *testing.T) {
 	small := p
 	small.Amount = 1000
 	r, _ = b.Charge(small, "run-2", false, now)
-	b.Settle(r.ID, errors.New("timeout"))
+	b.Settle(r.ID, errors.New("timeout"), false)
 	if b.Mandates[0].Spent != 11000 || !strings.HasPrefix(b.Receipts[len(b.Receipts)-1].Outcome, "failed") {
 		t.Errorf("a failed payment gave its money back, or was not recorded: %d %+v", b.Mandates[0].Spent, b.Receipts)
 	}
 	b.Revoke(m.ID)
 	if _, err := b.Charge(small, "run-3", false, now); !errors.Is(err, ErrNotCovered) {
 		t.Error("a revoked mandate paid")
+	}
+}
+
+// A payment in doubt sent again with its key takes up its receipt and is
+// not debited twice; anything else under the same key is another payment.
+func TestAPaymentInDoubtSentAgainIsNotPaidTwice(t *testing.T) {
+	now := time.Now()
+	b, m := book(t, now)
+	p := Payment{Agent: "buyer", Tool: "pay_invoice", Payee: "acct_supplies", Currency: "USD", Amount: 4000, Key: "qz-1"}
+	r, err := b.Charge(p, "run-1", false, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Settle(r.ID, errors.New("no answer"), true)
+	if got := b.Receipts[0].Outcome; !strings.HasPrefix(got, InDoubtPrefix) || b.Receipts[0].Key != "qz-1" {
+		t.Fatalf("outcome %q", got)
+	}
+	again, err := b.Charge(p, "run-1", true, now)
+	if err != nil || again.ID != r.ID || !again.Approved || len(b.Receipts) != 1 || b.Mandates[0].Spent != 4000 {
+		t.Fatalf("sent again: %+v %v, %d receipts, %d spent", again, err, len(b.Receipts), m.Spent)
+	}
+	b.Settle(again.ID, nil, false)
+	if b.Receipts[0].Outcome != "paid" {
+		t.Fatalf("outcome %q", b.Receipts[0].Outcome)
+	}
+	// Paid, the same key is not taken up again; nor is another amount, or
+	// a payment that failed without doubt.
+	p.Amount = 1000
+	if r2, _ := b.Charge(p, "run-1", false, now); r2.ID == r.ID || b.Mandates[0].Spent != 5000 {
+		t.Fatalf("a paid receipt was taken up again: %+v", r2)
 	}
 }
 
@@ -190,7 +220,7 @@ func TestACryptoTickerIsNotACurrency(t *testing.T) {
 func TestAFailedPaymentsLongReasonIsCutBetweenCharacters(t *testing.T) {
 	kept := strings.Repeat("a", 199)
 	b := &Book{Receipts: []Receipt{{ID: "r1"}}}
-	b.Settle("r1", errors.New(kept+"中文"))
+	b.Settle("r1", errors.New(kept+"中文"), false)
 	if got := b.Receipts[0].Outcome; got != "failed: "+kept {
 		t.Fatalf("ends %q", got[len(got)-3:])
 	}

@@ -138,6 +138,15 @@ func prevName(states []site.Behind, name string) string {
 	return "the draft"
 }
 
+// promoteFrom is where an environment's pages are promoted from: the one
+// before it, or the draft when it comes first.
+func promoteFrom(e *site.Envs, name string) string {
+	if prev, ok := e.Previous(name); ok {
+		return prev.Name
+	}
+	return "draft"
+}
+
 func envAdd(root string, args []string) error {
 	var name, before, desc string
 	var rest []string
@@ -210,7 +219,9 @@ func envAdd(root string, args []string) error {
 		}
 		w.Human("  %s%s\n", arrow, env.Name)
 	}
-	w.Human("\n  %squilzo publish --to %s%s\n", dim, name, reset)
+	// What puts pages there, and what takes them on. There is no
+	// publish --to; this said there was.
+	w.Human("\n  %squilzo env promote %s %s%s\n", dim, promoteFrom(e, name), name, reset)
 	return nil
 }
 
@@ -356,6 +367,7 @@ func promoteByPublishing(root string, s *store.Store, plan site.PromotionPlan, c
 		return site.Promotion{From: plan.From, To: plan.To.Name, Commit: plan.Commit,
 			Previous: previous, At: time.Now(), Identical: true}, nil
 	}
+	opts.promoted = true
 	if err := publishAs(root, []string{plan.Commit}, caller, opts); err != nil {
 		return site.Promotion{}, err
 	}
@@ -365,6 +377,30 @@ func promoteByPublishing(root string, s *store.Store, plan site.PromotionPlan, c
 		p.Changes, _ = site.Diff(s, previous, plan.Commit)
 	}
 	return p, nil
+}
+
+// unstagedPublish refuses to publish what the environment before
+// production does not hold (site.Unstaged), saying how it gets there.
+func unstagedPublish(root string, s *store.Store, commit string) error {
+	e, err := loadEnvs(root)
+	if err != nil {
+		return errBlocked{fmt.Errorf("the environments could not be read, so publishing "+
+			"would skip a check that did not run: %w", err)}
+	}
+	uerr := site.Unstaged(s, e, commit)
+	if uerr == nil {
+		return nil
+	}
+	before, _ := e.BeforeProduction()
+	prod := e.Production().Name
+	from := "draft"
+	if commit != s.GetRef(site.RefDraft) {
+		from = "the draft once it holds this"
+	}
+	return errBlocked{fmt.Errorf("%v.\n"+
+		"  quilzo env promote %s %s, look at it there, then quilzo env promote %s %s\n"+
+		"  or, to go past %s on purpose: quilzo env promote draft %s --skip",
+		uerr, from, before.Name, before.Name, prod, before.Name, prod)}
 }
 
 func envDiff(root string, args []string) error {

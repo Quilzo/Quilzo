@@ -402,12 +402,12 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		// By the client that wrote it, the app when it was one, as a page's
 		// write is (interfaceClient). Verified as the caller was, as
 		// mcp.write_page is.
-		who, model := interfaceClient(caller.Name, caller.Client)
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
 		record(root, audit.Record{
 			Action: "mcp.write_record", Resource: "/" + name,
 			Outcome: audit.Success, Principal: who, Kind: audit.KindAI,
 			Model: model, Verified: caller.Verified,
-			Detail: map[string]string{"on_behalf_of": caller.Name, "id": out.ID},
+			Detail: noteActor(map[string]string{"on_behalf_of": caller.Name, "id": out.ID}, caller),
 		})
 		emitEvent(root, event.Event{Type: event.RecordChanged, Subject: name, Kind: string(audit.KindAI)}, nil)
 		return fmt.Sprintf("wrote %s in %s", out.ID, name), nil

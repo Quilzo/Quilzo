@@ -271,6 +271,8 @@ var notText = map[string]string{
 	"cmd/quilzo/version.go selfIdentity rev":  "a commit hash, in hexadecimal",
 
 	"cmd/quilzo/agentcmd.go shortCommit s": "a commit id",
+	"internal/proof/proof.go short id": "a commit id, hexadecimal: " +
+		"Belongs compares no other (commitID), and What clips for show",
 	"cmd/quilzo/main.go short oid": "commit and object ids, digests, " +
 		"fingerprints, and record, media and submission ids, each hexadecimal",
 	"cmd/quilzo/rightscmd.go shortID id": "a media file's id, the digest " +

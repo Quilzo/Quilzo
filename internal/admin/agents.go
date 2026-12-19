@@ -5,9 +5,11 @@ package admin
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/lessons"
 )
@@ -70,10 +72,16 @@ type Agents struct {
 	// one of them, whole as kept. Nil when nothing is kept.
 	Outputs func(id string) []RunOutput
 	Output  func(id string, n int) ([]byte, error)
-	// Answer decides the action a run is waiting on, Resume continues one
-	// that was cut off, and Replay runs one again from after a step and
-	// returns the new run.
+	// Answer declines the action a run is waiting on or answers its
+	// question, Resume continues one that was cut off, and Replay runs one
+	// again from after a step and returns the new run.
 	Answer func(id string, step int, approve bool, answers map[string]string, by Actor) error
+	// Approve lets the steps some runs wait on go ahead, approved by a
+	// person with one proof over the hash of what they show
+	// (internal/approval): one step, or the same action waiting in several
+	// runs. It returns how many went on; the approval is kept even when a
+	// run could not.
+	Approve func(steps []RunStep, person approval.Person, proof approval.Proof, by Actor) (int, error)
 	// Earned is what an agent has earned by its record: each kind of
 	// action, how far towards earning it, whether its evaluations still let
 	// it count, and why not. Unearn sends everything back to asking.
@@ -98,6 +106,12 @@ type Agents struct {
 	// through the checker; nil when this build drafts nothing. It saves
 	// nothing.
 	Draft func(description string, by Actor) (AgentDraft, error)
+}
+
+// RunStep is a run and the step it waits on.
+type RunStep struct {
+	Run  string
+	Step int
 }
 
 // PersonInput is one thing a person did to a run's page while taking it
@@ -141,6 +155,10 @@ type agentRow struct {
 	Retain       string
 	Tools        []agent.Tool
 	Approval     bool
+	// Steps are a pipeline's, each "role name", in order, and OneModel its
+	// checkers that check with the model that read.
+	Steps    []string
+	OneModel []string
 	// Sponsor is who answers for it, Ends when it stops, and Standing a
 	// word for the screen: ok, ending, ended, orphaned or unsponsored.
 	Sponsor  string
@@ -194,7 +212,18 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 		row := agentRow{
 			Name: name, Kind: string(m.Kind), Purpose: m.Purpose,
 			Autonomy: string(m.Autonomy), Capabilities: m.Capabilities,
-			Tools: m.Tools, Approval: m.HumanApproval,
+			Tools: m.Tools, Approval: m.HumanApproval, OneModel: m.OneModel(),
+		}
+		for _, st := range m.Steps {
+			step := string(st.Role) + " " + st.Name
+			if len(st.Fields) > 0 {
+				var fs []string
+				for _, f := range st.Fields {
+					fs = append(fs, f.Name+" ("+string(f.Type)+")")
+				}
+				step += ": reads " + strings.Join(fs, ", ")
+			}
+			row.Steps = append(row.Steps, step)
 		}
 		for _, c := range m.Capabilities {
 			if agent.IsWrite(c) {

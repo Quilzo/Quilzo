@@ -4,6 +4,7 @@
 package medialib
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -37,6 +38,9 @@ import (
 // after a crop or a turn it names a different part of the picture — carrying
 // it across would silently move somebody's subject.
 
+// ErrUnchanged is an edit that leaves the picture as it was.
+var ErrUnchanged = errors.New("the edit changes nothing")
+
 // Edit derives a new asset from one already stored, and stores it.
 //
 // The original is untouched. It keeps its own id, stays in the library, and
@@ -65,6 +69,22 @@ func (l *Library) Edit(parentID string, e media.Edit, opt media.Options,
 		return media.File{}, fmt.Errorf(
 			"the edited picture does not validate, so it has not been "+
 				"stored: %w", err)
+	}
+
+	// The edit made the picture it started from: a 16:9 crop of a 16:9
+	// picture. Stored, its record named itself as what it was made from and
+	// replaced the original's, and serving it signed its parent to describe
+	// it, which was itself, until the server ran out of memory.
+	if f.ID == parent.ID {
+		return media.File{}, fmt.Errorf("%w: %s is already that picture",
+			ErrUnchanged, ShortID(parent.ID))
+	}
+	// Or a picture the library already holds: four quarter turns come back
+	// to the bytes they started from. Its record is its own, and is not
+	// rewritten to say it was made from this one, which made the two each
+	// other's parent.
+	if had, err := l.Stat(f.ID); err == nil {
+		return had, nil
 	}
 
 	f.Alt = strings.TrimSpace(alt)

@@ -66,6 +66,7 @@ import (
 	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/icons"
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/throttle"
@@ -87,6 +88,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
 	"github.com/quilzo/quilzo/internal/collab"
@@ -307,6 +309,9 @@ type Server struct {
 	// Deciders answer typed questions with a confidence gate.
 	Deciders *Deciders
 
+	// Scripts is the code the site's people wrote, and its approvals.
+	Scripts *Scripts
+
 	// Models is the model gateway: routes, budgets, today's spending.
 	Models *Models
 	// Connections are people's own accounts elsewhere, for agents acting
@@ -359,6 +364,11 @@ type Server struct {
 	// exchange (tokenexchange.go); proofs and admitted remember the DPoP
 	// proofs and identity tokens already used.
 	Federation *Federation
+	// ActorStanding is what an agent may do of its own, the highest role
+	// and the one subtree it holds it on: the token exchange bounds what
+	// an agent does for a person by it (auth.Delegate). Nil leaves only
+	// the policy, checked at each request.
+	ActorStanding auth.Standing
 	// FeatureProgram checks and installs packages for a program's token,
 	// such as a CI job's (featureapi.go).
 	FeatureProgram *FeatureProgram
@@ -397,6 +407,10 @@ type Server struct {
 	// no access rather than showing an empty list, because empty and absent
 	// look identical and mean opposite things.
 	Data *Data
+	// Once keeps the name a new record's form is sent with, so a form sent
+	// twice saves one record (internal/idempotency). Nil saves one for each
+	// time it is sent.
+	Once *idempotency.Store
 	// API is the content API, served under /api/ so the playground can call
 	// it same-origin. Nil means the routes 404, which is what a server built
 	// without one should do.
@@ -429,9 +443,9 @@ type Server struct {
 	// layouts. Nil means the screen says so rather than half working.
 	DesignSet *Design
 	// SiteInstall is what a browser offers somebody installing the site,
-	// by the rules the site's manifest uses, and the address it is served
-	// at (site.base_url), for the Design screen. Nil leaves the section out.
-	SiteInstall func() (public.Install, string)
+	// as `quilzo site check` says it (public.Install), for the Design
+	// screen. Nil leaves the section out.
+	SiteInstall func() public.Install
 	// SiteCSS is the site's own stylesheet, served at /site.css for the
 	// preview alone.
 	//
@@ -451,10 +465,13 @@ type Server struct {
 	live atomic.Pointer[liveDesign]
 	tpl  *template.Template
 
-	// Provenance is loaded and saved by the host, so the admin does not need to
-	// know where the store keeps it.
-	LoadProvenance func() (*provenance.Index, error)
-	SaveProvenance func(*provenance.Index) error
+	// Provenance is read and changed by the host, so the admin does not need
+	// to know where the store keeps it. A change is made to the index as it
+	// is stored then, under its lock: the command line and agents writing
+	// pages record theirs at the same time, and an index loaded early and
+	// saved whole lost theirs.
+	LoadProvenance   func() (*provenance.Index, error)
+	ChangeProvenance func(change func(*provenance.Index) error) error
 
 	// CheckTypes validates a page set against the site's content types, and is
 	// wired to the same schema.Store the CLI uses. Nil means no types are
@@ -580,8 +597,12 @@ type Server struct {
 	// Locks are advisory claims on pages, so two people do not each spend an
 	// afternoon on the same one. They never prevent a write — compare-and-swap
 	// does that — and they expire on their own.
-	Locks     func() (*collab.Locks, error)
-	SaveLocks func(*collab.Locks) error
+	Locks func() (*collab.Locks, error)
+	// ChangeLocks makes a change to the claims as they are when it is made:
+	// a claim taken while another was released is kept, where saving the
+	// claims each had read lost one of them. A change returning
+	// atomicfile.ErrUnchanged writes nothing.
+	ChangeLocks func(change func(*collab.Locks) error) error
 
 	// Posture runs the continuous misconfiguration scan. Nil means the host did
 	// not wire it, and the dashboard says so rather than rendering an empty
@@ -879,6 +900,11 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 			s.OnBadToken(r, raw, err)
 		}
 		return principal{}, err
+	}
+	// The screens are for people: an agent acting for one is served at
+	// /mcp, /a2a and the content API, as itself and its person.
+	if tok.Delegated() {
+		return principal{}, auth.ErrDelegated
 	}
 	// Written down where `quilzo token list` reads it, as /mcp's use is.
 	// The screens told nobody, so every session somebody signed in to with
@@ -1715,6 +1741,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/analytics", s.handleAnalytics)
 	mux.HandleFunc("/analytics/redirect", s.handleAnalyticsRedirect)
 	mux.HandleFunc("/experiments", s.handleExperiments)
+	mux.HandleFunc("/scripts", s.handleScripts)
+	mux.HandleFunc("/scripts/change", s.handleScriptChange)
 	mux.HandleFunc("/personalise", s.handlePersonalise)
 	mux.HandleFunc("/personalise/change", s.handlePersonaliseChange)
 	mux.HandleFunc("/experiments/change", s.handleExperimentChange)
@@ -1723,7 +1751,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/today/ask", s.handleTodayAsk)
 	mux.HandleFunc("/today/pin", s.handleTodayPin)
 	mux.HandleFunc("/approvals", s.handleApprovals)
-	mux.HandleFunc("/approvals/act", s.handleApprovalsAct)
 	mux.HandleFunc("/research", s.handleResearch)
 	mux.HandleFunc("/research/", s.handleResearch)
 	mux.HandleFunc("/make", s.handleMake)
@@ -1744,6 +1771,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/make/fill", s.handleMakeFill)
 	mux.HandleFunc("/make/from", s.handleMakeFrom)
 	mux.HandleFunc("/make/act", s.handleMakeAct)
+	mux.HandleFunc("/make/pending/", s.handleInstallApproval)
 	mux.HandleFunc("/decisions", s.handleDeciders)
 	mux.HandleFunc("/decisions/", s.handleDecider)
 	mux.HandleFunc("/decisions/save", s.handleDeciderSave)
@@ -1783,7 +1811,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/integrations/extension/remove", s.handleExtensionRemove)
 	mux.HandleFunc("/integrations/siem", s.handleSIEMExport)
 	mux.HandleFunc("/integrations/held", s.handleGatewayHeld)
+	mux.HandleFunc("/integrations/held/", s.handleGatewayHeldCeremony)
 	mux.HandleFunc("/integrations/undelivered", s.handleUndeliveredDismiss)
+	mux.HandleFunc("/integrations/undelivered/resend", s.handleUndeliveredResend)
 	mux.HandleFunc("/forms", s.handleForms)
 	mux.HandleFunc("/forms/save", s.handleFormSave)
 	mux.HandleFunc("/forms/close", s.handleFormClose)
@@ -1822,6 +1852,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/publish", s.handlePublish)
 	mux.HandleFunc("/review/propose", s.handlePropose)
 	mux.HandleFunc("/review/approve", s.handleApprove)
+	mux.HandleFunc("/review/approval/", s.handleReviewCeremony)
 	mux.HandleFunc("/access", s.handleAccess)
 	mux.HandleFunc("/theme", s.handleTheme)
 	mux.HandleFunc("/find", s.handleFind)
@@ -1877,6 +1908,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/people/enrol", s.handlePeopleEnrol)
 	mux.HandleFunc("/people/enrol/revoke", s.handlePeopleEnrolRevoke)
 	mux.HandleFunc("/people/pending", s.handlePeoplePending)
+	mux.HandleFunc("/people/pending/", s.handlePeoplePendingCeremony)
 	mux.HandleFunc("/people/review/start", s.handleReviewStart)
 	mux.HandleFunc("/people/review/decide", s.handleReviewDecide)
 	mux.HandleFunc("/people/review/close", s.handleReviewClose)
@@ -1921,6 +1953,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/.well-known/agent-credentials.json", s.handleCredentialKeys)
 	mux.HandleFunc("/agents/bundle/", s.handleAgentBundle)
 	mux.HandleFunc("/agents/run/", s.handleAgentRun)
+	mux.HandleFunc("/agents/steps/", s.handleStepApproval)
 	mux.HandleFunc("/agents/frame/", s.handleAgentFrame)
 	mux.HandleFunc("/agents/output/", s.handleAgentOutput)
 	mux.HandleFunc("/agents/evals", s.handleEvals)
@@ -3003,22 +3036,23 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	// claim is shown and left alone; taking it over is an act (`quilzo lock
 	// PAGE`), not a visit.
 	var heldBy *collab.Lock
-	if canEdit && s.Locks != nil && s.SaveLocks != nil {
-		if locks, err := s.Locks(); err == nil {
+	if canEdit && s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error {
+			heldBy = nil
 			now := time.Now()
 			l, held := locks.Holder(name, now)
 			switch {
 			case held && l.Holder != p.Name:
 				heldBy = &l
+				return atomicfile.ErrUnchanged
 			case held:
 				// Their own claim, renewed with the note they gave it.
 				locks.Claim(name, p.Name, l.Note, now)
-				_ = s.SaveLocks(locks)
 			default:
 				locks.Claim(name, p.Name, "", now)
-				_ = s.SaveLocks(locks)
 			}
-		}
+			return nil
+		})
 	}
 
 	// A page with a type gets an editor built from the declaration: the right
@@ -3927,11 +3961,8 @@ func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
 
 	// The claim is released on save. Holding it after the work is done is how
 	// a lock outlives its purpose.
-	if s.Locks != nil && s.SaveLocks != nil {
-		if locks, err := s.Locks(); err == nil {
-			locks.Release(name, p.Name, time.Now())
-			_ = s.SaveLocks(locks)
-		}
+	if s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error { return released(locks.Release(name, p.Name, time.Now())) })
 	}
 	// Redirect after post so a refresh does not re-submit, and so the browser's
 	// back button behaves the way the person expects.
@@ -3968,6 +3999,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	changes, hidden := s.changesTo(p, draft)
 
 	reports, a11yErr := s.checkAll(draft)
+	staged, promote := s.stagedFirst(draft)
 	a11yUnavailable := ""
 	if a11yErr != nil {
 		// Said on the screen rather than left as an empty list, which is what
@@ -3986,10 +4018,20 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		provUnavailable = provErr.Error()
 	}
 	unmarkedShown, unmarkedHidden := s.readablePages(p, unmarked)
+	st := s.approvalFor(p, draft)
+	var ceremony map[string]any
+	n := ""
+	if st.CanApprove && st.Ceremony {
+		n, _ = nonce()
+		ceremony = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+		s.passkeyPolicy(w, n)
+	}
 	s.render(w, r, "review.html", map[string]any{
 		"AccessibilityUnavailable": a11yUnavailable,
 		"ProvenanceUnavailable":    provUnavailable,
-		"Approval":                 s.approvalFor(p, draft),
+		"Approval":                 st,
+		"Ceremony":                 ceremony,
+		"Nonce":                    n,
 		"Message":                  r.URL.Query().Get("m"),
 		"Nav":                      "review",
 		"Title":                    "Review", "Principal": p, "Changes": changes,
@@ -3999,6 +4041,8 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		"Saved":      r.URL.Query().Get("saved"),
 		"CanPublish": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":    draft == "" || draft == live,
+		"Staged":     staged,
+		"Promote":    promote,
 	})
 }
 
@@ -4018,6 +4062,29 @@ func (s *Server) readablePages(p principal, pages []string) ([]string, int) {
 		shown = append(shown, page)
 	}
 	return shown, hidden
+}
+
+// stagedFirst is how Review sends the draft on once an environment comes
+// before production (site.Unstaged): why it is not published from here,
+// and the promotion into that environment, which Publishing takes on to
+// production. Empty when the draft may be published as it is; a reason
+// and no promotion when the environments could not be read, which refuses
+// rather than skipping a check that did not run.
+func (s *Server) stagedFirst(draft string) (string, map[string]any) {
+	if s.Publishing == nil || s.Publishing.Envs == nil {
+		return "", nil
+	}
+	e, err := s.Publishing.Envs()
+	if err != nil {
+		return "The environments could not be read, so publishing would skip a check that did not run: " + err.Error(), nil
+	}
+	if site.Unstaged(s.Store, e, draft) == nil {
+		return "", nil
+	}
+	before, _ := e.BeforeProduction()
+	return fmt.Sprintf("%s comes before %s, so the draft goes to %s first, and on to %s from Publishing once it has been looked at there.",
+			before.Name, e.Production().Name, before.Name, e.Production().Name),
+		map[string]any{"From": "draft", "To": before.Name}
 }
 
 // changesTo is what publishing commit would change on the live site, as
@@ -4227,6 +4294,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	draft := s.Store.GetRef(site.RefDraft)
+	if staged, promote := s.stagedFirst(draft); staged != "" {
+		s.audit("publish", "/", map[string]string{"outcome": "refused", "by": p.Name, "reason": "unstaged"})
+		changes, hidden := s.changesTo(p, draft)
+		s.render(w, r, "review.html", map[string]any{"Status": http.StatusConflict,
+			"Nav": "review", "Title": "Review", "Principal": p,
+			"Changes": changes, "HiddenChanges": hidden,
+			"Blocking": 0, "CanPublish": promote != nil, "Promote": promote, "Error": staged})
+		return
+	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	// The design as the checks find it, so the publish records that one.
 	checked := s.designDigest()
@@ -4880,11 +4956,6 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idx, err := s.LoadProvenance()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
 	rec := provenance.Record{
 		ContentHash: hash,
 		SourceType:  provenance.SourceType(r.FormValue("source")),
@@ -4895,14 +4966,18 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		Author:     p.Name,
 		ReviewedBy: strings.TrimSpace(r.FormValue("reviewed_by")),
 	}
-	if err := idx.Set(page, rec); err != nil {
+	if s.ChangeProvenance == nil {
+		http.Error(w, "this build cannot record provenance", http.StatusServiceUnavailable)
+		return
+	}
+	if err := rec.Check(); err != nil {
 		s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Title": "Not recorded", "Principal": p,
 			"Heading": "That provenance could not be recorded", "Body": err.Error(),
 		})
 		return
 	}
-	if err := s.SaveProvenance(idx); err != nil {
+	if err := s.ChangeProvenance(func(idx *provenance.Index) error { return idx.Set(page, rec) }); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +126,31 @@ func TestAnErrandsSendOutsideTheMeetingWaitsForAPerson(t *testing.T) {
 	}
 	if _, err := continueAgentRun(ctx, root, run, &agent.Verdict{N: step, Approve: false}, asAdmin("sam")); err != nil {
 		t.Errorf("declining an orphaned errand: %v", err)
+	}
+}
+
+// A meeting let go at the end of meeting.keep ends what it started, as one
+// deleted by hand does: a run still carrying out one of its commitments is
+// asked to stop. It was left to carry on.
+func TestAMeetingLetGoAsksItsRunsToStop(t *testing.T) {
+	root, _ := accessStore(t)
+	id := danasStandup(t, root)
+	run, err := newAgentRunID(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAgentRun(root, agent.Record{ID: run, Agent: "poster", State: agent.Running, Errand: id + "/1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := meeting.At(root).Change(id, func(m *meeting.Meeting) error {
+		return m.Handed(1, meeting.Errand{Run: run, Agent: "poster", By: "dana", At: time.Now()})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := expireMeetings(root, time.Hour, time.Now().Add(2*time.Hour)); n != 1 || err != nil {
+		t.Fatalf("%d %v", n, err)
+	}
+	if _, err := os.Stat(stopPath(root, run)); err != nil {
+		t.Fatalf("the run carrying out its commitment was not asked to stop: %v", err)
 	}
 }

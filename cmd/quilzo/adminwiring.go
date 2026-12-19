@@ -4,16 +4,22 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/anchor"
+	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/medialib"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/timestamp"
@@ -57,10 +63,7 @@ func formStampKey(root string) []byte {
 	return key
 }
 
-func loadForms(root string) (*form.Set, error) {
-	s := &form.Set{}
-	return s, loadJSON(formsPath(root), s)
-}
+func loadForms(root string) (*form.Set, error) { return heldForms.load(formsPath(root)) }
 
 func openSubmissions(root string) (*form.Store, error) {
 	return form.Open(submissionDir(root))
@@ -78,6 +81,21 @@ func loadProfiles(root string) (map[string]admin.PersonDetails, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// changeDetails changes what one person says about themselves, in the
+// details as they are stored when it is made, so two people saving theirs
+// at once each keep their own.
+func changeDetails(root, name string, change func(*admin.PersonDetails)) error {
+	return atomicfile.Update(profilesPath(root), func(m *map[string]admin.PersonDetails) error {
+		if *m == nil {
+			*m = map[string]admin.PersonDetails{}
+		}
+		d := (*m)[name]
+		change(&d)
+		(*m)[name] = d
+		return nil
+	})
 }
 
 // loadHooks is the endpoints and every delivery recorded, wherever it was
@@ -120,7 +138,7 @@ func saveDraft(root string, s *store.Store, pages map[string]any,
 	// leaves a page with no record rather than a record for a page that was
 	// never stored. Unrecorded reads as unvalidated, which is the safe way
 	// round.
-	return types.Save()
+	return types.Keep(nil)
 }
 
 // saveDraftOver is saveDraft for a writer that read the draft itself:
@@ -136,7 +154,7 @@ func saveDraftOver(root string, s *store.Store, pages map[string]any,
 	if _, _, err := site.SaveDraftOver(s, pages, message, author, read); err != nil {
 		return err
 	}
-	return types.Save()
+	return types.Keep(nil)
 }
 
 // recordAssisted marks pages as model-generated.
@@ -149,10 +167,6 @@ func saveDraftOver(root string, s *store.Store, pages map[string]any,
 func recordAssisted(root string, s *store.Store, pages []string,
 	model, author string) error {
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	c, err := s.GetCommit(s.GetRef(site.RefDraft))
 	if err != nil {
 		return err
@@ -161,16 +175,18 @@ func recordAssisted(root string, s *store.Store, pages []string,
 	if err != nil {
 		return err
 	}
-	for _, page := range pages {
-		hash, there := tree[page]
-		if !there {
-			return fmt.Errorf("%s is not in the draft that was just written", page)
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		for _, page := range pages {
+			hash, there := tree[page]
+			if !there {
+				return fmt.Errorf("%s is not in the draft that was just written", page)
+			}
+			if err := idx.Set(page, admin.AssistProvenance(model, author, hash)); err != nil {
+				return err
+			}
 		}
-		if err := idx.Set(page, admin.AssistProvenance(model, author, hash)); err != nil {
-			return err
-		}
-	}
-	return saveJSON(provPath(root), idx)
+		return nil
+	})
 }
 
 // evidenceRows flattens timestamps and anchors into one list: a
@@ -218,7 +234,49 @@ func evidenceRows(root string) ([]admin.Evidence, error) {
 			})
 		}
 	}
+	out = append(out, witnessRows(root)...)
 	return out, nil
+}
+
+// witnessRows are the cosignatures witnesses gave this log's heads, a row
+// for each witness and head, newest head first.
+func witnessRows(root string) []admin.Evidence {
+	wf := &witnessedFile{}
+	if loadJSON(witnessedPath(root), wf) != nil {
+		return nil
+	}
+	var out []admin.Evidence
+	for i := len(wf.Heads) - 1; i >= 0; i-- {
+		h := wf.Heads[i]
+		var names []string
+		algs := map[string][]string{}
+		at := map[string]time.Time{}
+		for _, line := range h.Cosignatures {
+			s, err := checkpoint.ParseSignature(line)
+			if err != nil {
+				continue
+			}
+			if _, seen := algs[s.Name]; !seen {
+				names = append(names, s.Name)
+			}
+			alg := "ML-DSA-44"
+			if len(s.Sig) == 8+ed25519.SignatureSize {
+				alg = "Ed25519"
+			}
+			algs[s.Name] = append(algs[s.Name], alg)
+			if t, ok := checkpoint.CosignedAt(s); ok && (at[s.Name].IsZero() || t.Before(at[s.Name])) {
+				at[s.Name] = t
+			}
+		}
+		for _, n := range names {
+			out = append(out, admin.Evidence{
+				Kind: "witness cosignature", Subject: h.Head.Root, Authority: n,
+				State: "cosigned at " + count(h.Head.Size, "entry"), Detail: strings.Join(algs[n], " and "),
+				At: at[n].Format(time.RFC3339),
+			})
+		}
+	}
+	return out
 }
 
 func describeStampAnchor(a *timestamp.Anchor) string {

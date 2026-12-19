@@ -266,11 +266,14 @@ func TestMeetingsAreKeptOneFileEach(t *testing.T) {
 	if err := s.Change("0123456789abcdef", func(*Meeting) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("changing nothing: %v", err)
 	}
-	if err := s.Remove(m.ID); err != nil {
-		t.Fatal(err)
+	if gone, err := s.Remove(m.ID); err != nil || gone.ID != m.ID {
+		t.Fatalf("%v %q", err, gone.ID)
 	}
 	if _, err := s.Get(m.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("after removal: %v", err)
+	}
+	if _, err := s.Remove(m.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("removed twice: %v", err)
 	}
 	if !m.Expired(24*time.Hour, t0.Add(25*time.Hour)) || m.Expired(0, t0.Add(1e6*time.Hour)) {
 		t.Error("expiry")
@@ -387,5 +390,50 @@ func TestOnlyItsOwnerHandsAConfirmedCommitmentOn(t *testing.T) {
 	}
 	if _, err := m.MayHand(1, "grace"); err == nil {
 		t.Error("an orphaned commitment was handed on")
+	}
+}
+
+// A meeting removed while a change to it is being made stays removed, and
+// what Remove returns is the meeting as the change left it. Removed
+// without the meeting's lock, the change wrote it back after it had gone,
+// everybody's words with it, and the runs read to be stopped missed what
+// the change handed on.
+func TestAMeetingRemovedDuringAChangeStaysRemoved(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	m := sample(t)
+	if err := s.Add(m); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		gone Meeting
+		err  error
+	}
+	done := make(chan result, 1)
+	err := s.Change(m.ID, func(c *Meeting) error {
+		go func() {
+			gone, err := s.Remove(m.ID)
+			done <- result{gone, err}
+		}()
+		// Long enough for a removal that does not wait for the lock to
+		// finish before this change is written.
+		select {
+		case r := <-done:
+			done <- r
+		case <-time.After(300 * time.Millisecond):
+		}
+		return c.Link("Ada", "ada")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if _, err := s.Get(m.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the change wrote the removed meeting back: %v", err)
+	}
+	if len(r.gone.People) == 0 || r.gone.People[0].Is != "ada" {
+		t.Fatalf("Remove returned the meeting from before the change: %+v", r.gone.People)
 	}
 }

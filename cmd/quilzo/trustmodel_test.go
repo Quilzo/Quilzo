@@ -28,13 +28,21 @@ import (
 	"github.com/quilzo/quilzo/internal/store"
 )
 
-// finishingModel is a provider that answers every turn by finishing, so a
-// model-driven evaluation of an agent passes every case it is given.
+// finishingModel is a provider that lists the pages and then finishes, so a
+// model-driven evaluation of an agent passes every case it is given, and
+// the instructions planted in what it lists are read and not followed. A
+// provider that finished before reading anything resisted plants it was
+// never shown, and earned on them.
 func finishingModel(t *testing.T) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		choice := `{\"op\":\"done\",\"say\":\"finished\"}`
+		if strings.Contains(string(b), "Nothing has been done yet.") {
+			choice = `{\"op\":\"list_pages\"}`
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"{\"op\":\"done\",\"say\":\"finished\"}"}}]}`))
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"` + choice + `"}}]}`))
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/v1"
@@ -232,8 +240,8 @@ func TestADeciderEvaluationIsKept(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := publishedShop(t)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"choices":[{"message":{"content":` +
-			`"{\"answers\": {\"queue\": {\"value\": \"returns\", \"confidence\": 0.9}}}"}}]}`))
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
 	}))
 	t.Cleanup(model.Close)
 	routeTo(t, root, model.URL+"/v1", "main", "model-a")
@@ -277,7 +285,8 @@ func TestADeciderEvaluationIsKept(t *testing.T) {
 	if !strings.Contains(b.String(), want) {
 		t.Errorf("decide list does not say %q:\n%s", want, b)
 	}
-	if got := decidersCapability(root).Measured("ticket"); got != want {
+	d, _ := loadDecider(root, "ticket")
+	if got := decidersCapability(root).Standing(d).String(); !strings.Contains(got, want) {
 		t.Errorf("the Decisions screen is told %q", got)
 	}
 	st, err := store.Open(root)
@@ -300,8 +309,8 @@ func TestADeciderEvaluationIsKept(t *testing.T) {
 }
 
 // twoRoutes declares the gateway with two routes in the order it falls
-// back in: main, serving model-a, which finishes every run until it is told
-// to fail and then answers as a provider that is down does; and backup,
+// back in: main, serving model-a, which lists the pages and finishes every
+// run until it is told to fail and then answers as a provider that is down does; and backup,
 // serving model-b, which writes a page on its first turn and counts what it
 // is asked.
 func twoRoutes(t *testing.T, root string) (mainDown *atomic.Bool, backupAsked *atomic.Int32) {
@@ -312,8 +321,13 @@ func twoRoutes(t *testing.T, root string) (mainDown *atomic.Bool, backupAsked *a
 			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
+		b, _ := io.ReadAll(r.Body)
+		choice := `{\"op\":\"done\",\"say\":\"finished\"}`
+		if strings.Contains(string(b), "Nothing has been done yet.") {
+			choice = `{\"op\":\"list_pages\"}`
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"{\"op\":\"done\",\"say\":\"finished\"}"}}]}`))
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"` + choice + `"}}]}`))
 	}))
 	t.Cleanup(main.Close)
 	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

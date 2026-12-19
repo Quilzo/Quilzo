@@ -14,5 +14,11 @@
 {{end}}</ul>{{end}}
 <h2>What was read from it</h2>
 {{template "kit-table" .Table}}
+{{if .Readings.Count}}<h2>What pipelines read from it</h2>
+<p>A pipeline that reads this file keeps each value its readers read for a declared field, once code has found the words it quotes in the file again. None is evidence by itself: a test counts one only when code and a checker on another model verified it, or a person confirmed it.</p>
+{{template "kit-table" .Readings.Table}}
+{{with .Confirmable}}<form method="post" class="param-form"><p><label for="reading">Ask for a reading to be confirmed</label>
+<select id="reading" name="reading">{{range .}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+<button type="submit">Ask</button> <span class="hint">Somebody who may read evidence checks it against the document and approves it on Sign-off.</span></p></form>{{end}}{{end}}
 <p class="hint"><a href="/evidence">All the files brought in</a>. <code>quilzo evidence verify {{.File.ID}}</code> checks it from a terminal.</p>
 {{template "foot" .}}

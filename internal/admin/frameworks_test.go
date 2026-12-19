@@ -36,7 +36,7 @@ func TestTheFrameworksScreenReadsTheSameScan(t *testing.T) {
 	page := get(t, srv, "/security/frameworks/eu-ai-act", token).Body.String()
 	whole(t, page)
 	if !strings.Contains(page, "Art. 50(1)") || !strings.Contains(page, "failing") ||
-		!strings.Contains(page, "help is public and its conversation page") {
+		!strings.Contains(page, "help is public and a page it answers on") {
 		t.Error("the AI Act page does not show the undisclosed chatbot against Article 50(1)")
 	}
 	// A state nobody gathered is not passing: this scan was given no access
@@ -46,7 +46,7 @@ func TestTheFrameworksScreenReadsTheSameScan(t *testing.T) {
 	}
 	wirePosture(srv, false)
 	page = get(t, srv, "/security/frameworks/eu-ai-act", token).Body.String()
-	if strings.Contains(page, "help is public and its conversation page") {
+	if strings.Contains(page, "help is public and a page it answers on") {
 		t.Error("a disclosed chatbot is still reported")
 	}
 	if w := get(t, srv, "/security/frameworks/no-such", token); w.Code != http.StatusNotFound {

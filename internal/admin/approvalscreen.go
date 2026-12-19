@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -150,8 +151,9 @@ func (s *Server) approver(p principal) approval.Person {
 // A second approver need hold no role over the register: the head of risk
 // granted accept-risk alone, or an outside adviser the separation policy
 // names and the access policy grants nothing that decides. (It has to know
-// them by some grant, as every sign-in asks; enrolling a guest by link is
-// not built yet.) Asked only for a view of the register, they
+// them by some grant, as every sign-in asks: an outside adviser is granted
+// as a guest, a reader for a time, and enrolled by link.) Asked only for a
+// view of the register, they
 // could not open the page their passkey is to sign, and the second pair of
 // eyes the policy promises would exist on paper. So whoever may decide
 // something is let in, and shown what is theirs to decide and nothing else
@@ -429,6 +431,9 @@ type ceremonyBody struct {
 	Challenge string `json:"challenge"`
 	// Outcome is a review's: upheld or challenged.
 	Outcome string `json:"outcome,omitempty"`
+	// Note is why an approver of a change to the site agrees, which an
+	// auditor reads beside the approval; not part of what is signed.
+	Note string `json:"note,omitempty"`
 }
 
 // startCeremony answers a page's script asking for a challenge over a hash.
@@ -482,12 +487,17 @@ func (s *Server) passkeyProof(r *http.Request, p principal, purpose approval.Pur
 	}
 	party.ID = cred.RelyingParty
 	used, err := party.Verify(cred.Credential, body.Challenge, body.Assertion)
+	if err == nil {
+		// Checked again against the counter held now (noteUse), so a copy
+		// of this key signing at the same moment is refused as Verify
+		// refuses it.
+		if err = s.Passkeys.noteUse(cred.ID, used, time.Now()); err != nil && !errors.Is(err, webauthn.ErrCounterWentBack) {
+			return nil, http.StatusConflict, err
+		}
+	}
 	if err != nil {
 		s.audit("approval.passkey-refused", register.Area, map[string]string{"by": p.Name, "why": err.Error()})
 		return nil, http.StatusUnauthorized, fmt.Errorf("your passkey's signature did not verify: %w", err)
-	}
-	if err := s.Passkeys.noteUse(cred.ID, used, time.Now()); err != nil {
-		return nil, http.StatusConflict, err
 	}
 	return &approval.PasskeyProof{RelyingParty: cred.RelyingParty, Origin: party.Origin, Credential: cred.ID,
 		PublicKey: cred.PublicKey, Algorithm: cred.Algorithm, Challenge: body.Challenge, Assertion: body.Assertion}, 0, nil
@@ -672,6 +682,17 @@ func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, p principal, 
 		"ID":     string(a.Proposal.ID), "Hash": string(a.Hash), "Fields": fields, "Diff": diff, "Evidence": a.Surface.Evidence,
 		"Signed": signed, "Approval": ap, "Notice": notice, "Why": a.Proposal.Why, "Proposer": proposer, "ByAgent": byAgent,
 		"Over": a.Over}
+	// A reading is confirmed against the words it quotes, which its record
+	// holds by a digest: shown here as the file has them, so whoever
+	// approves it reads what they confirm.
+	if x, ok := register.WithApproval(a.Proposal.Record, nil).(register.Extracted); ok {
+		data["Reading"] = map[string]any{"File": string(x.Raw), "Short": seckit.Short(string(x.Raw)), "Field": x.Field,
+			"Value": x.Value.String(), "Start": x.Start, "End": x.End, "Route": x.Route,
+			"Words": register.Open(s.Store).TextOf(x.Quote)}
+	}
+	if met, ok := s.goLiveMet(a.Proposal.Record); ok {
+		data["Met"] = met
+	}
 	if batch == "" {
 		data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": base + "/challenge", "Approve": base + "/approve"}
 		data["Reject"] = base + "/reject"
@@ -1160,4 +1181,43 @@ func (s *Server) renderPolicy(w http.ResponseWriter, r *http.Request, p principa
 		}
 	}
 	s.render(w, r, "record_approval_policy.html", data)
+}
+
+// goLiveMet is, for a decision that an agent here may go live, what its
+// declaration would have done with the calls its runs made in the last
+// agent.ReplayDays: each it refuses or asks a person about. Shown beside
+// what the passkey signs, and not part of it: it is the agent's history,
+// which approving does not change. The declaration approved before is held
+// only as its reach, so there is no other declaration to set this one
+// against (`quilzo agent check NAME --against FILE` does that, before a
+// declaration is made).
+func (s *Server) goLiveMet(rec register.Record) (agent.Met, bool) {
+	var sys register.AISystem
+	switch r := register.WithApproval(rec, nil).(type) {
+	case register.AISystem:
+		sys = r
+	case *register.AISystem:
+		if r == nil {
+			return agent.Met{}, false
+		}
+		sys = *r
+	default:
+		return agent.Met{}, false
+	}
+	if !sys.Here || s.Agents == nil || s.Agents.Load == nil || s.Agents.Runs == nil {
+		return agent.Met{}, false
+	}
+	declared, err := s.Agents.Load()
+	if err != nil {
+		return agent.Met{}, false
+	}
+	m, ok := declared[sys.Name]
+	if !ok {
+		return agent.Met{}, false
+	}
+	runs, err := s.Agents.Runs(sys.Name)
+	if err != nil {
+		return agent.Met{}, false
+	}
+	return agent.MeetRuns(m, agent.Recent(runs, agent.ReplayDays, time.Now())), true
 }

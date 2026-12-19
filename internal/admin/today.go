@@ -105,7 +105,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 	}
 	if visible["agents"] && s.Agents != nil && s.Agents.Runs != nil {
 		if runs, err := s.Agents.Runs(""); err == nil {
-			done, wrong, going := 0, 0, 0
+			done, wrong, going, doubt := 0, 0, 0, 0
 			for _, rec := range runs {
 				if rec.Eval != "" || now.Sub(rec.Started) > 24*time.Hour {
 					continue
@@ -115,6 +115,8 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 					done++
 				case "failed", "refused", "interrupted", "stopped":
 					wrong++
+				case "in doubt":
+					doubt++
 				case agent.Running:
 					going++
 				}
@@ -122,6 +124,8 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(going, "Agent run going now", "Agent runs going now", "/agents", false)
 			add(done, "Agent run finished in the last day", "Agent runs finished in the last day", "/agents", false)
 			add(wrong, "Agent run failed, was refused or stopped in the last day", "Agent runs failed, were refused or stopped in the last day", "/agents", true)
+			add(doubt, "Agent run in the last day sent something that got no answer, so it may have been done",
+				"Agent runs in the last day sent something that got no answer, so it may have been done", "/agents", true)
 		}
 	}
 	// What an evaluation earned holds only on the model it measured, and
@@ -138,6 +142,24 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			}
 			add(n, "Agent to measure again: another model drives it now",
 				"Agents to measure again: other models drive them now", "/agents/evals", true)
+		}
+	}
+	// What a decider decided alone and was drawn for a person to look at
+	// again: a re-check left waiting is dropped after a while, and with it
+	// the one check of what it decides that does not choose its cases.
+	if visible["decisions"] && s.mayUse(p, auth.ActPublish, "/") && s.Deciders != nil &&
+		s.Deciders.Load != nil && s.Deciders.Rechecks != nil {
+		if set, err := s.Deciders.Load(); err == nil {
+			n := 0
+			for _, d := range set.Deciders {
+				rs, _ := s.Deciders.Rechecks(d.Name)
+				for _, r := range rs {
+					if !r.Done() {
+						n++
+					}
+				}
+			}
+			add(n, "Decider answer to re-check", "Decider answers to re-check", "/decisions", false)
 		}
 	}
 	if visible["inbox"] && s.Inbox != nil && s.Inbox.List != nil {
@@ -164,6 +186,31 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			}
 			add(n, "Connected account to connect again within a week", "Connected accounts to connect again within a week",
 				"/connections", true)
+		}
+	}
+	// Raised access in force (quilzo auth elevate): to whoever administers
+	// people, every one; to the person raised, their own, and that a
+	// session begun before it was approved does not carry it.
+	if s.Policy != nil {
+		raised := s.Policy.RaisedNow(now)
+		if visible["people"] {
+			// People, not grants: somebody raised on two paths is one.
+			who := map[string]bool{}
+			for _, b := range raised {
+				who[auth.PersonKey(b.Principal)] = true
+			}
+			add(len(who), "Person with access raised for a time, in force now",
+				"People with access raised for a time, in force now", "/people", true)
+		} else {
+			mine := 0
+			for _, b := range raised {
+				if auth.SamePerson(b.Principal, p.Name) {
+					mine++
+				}
+			}
+			add(mine, "Raised access of yours in force; it ends by itself, and a session begun before it does not carry it: sign in again to use it",
+				"Raised access of yours in force; each ends by itself, and a session begun before them does not carry them: sign in again to use them",
+				"/signin?next=/today", false)
 		}
 	}
 	// What Quilzo is doing to protect itself, and who has to prove it is

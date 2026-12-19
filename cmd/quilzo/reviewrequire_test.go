@@ -119,7 +119,7 @@ func TestLoweringTheApprovalCountWaitsForASecondAdministratorOnEveryPath(t *test
 		if r.Kind != dual.Approval {
 			t.Fatalf("quilzo review %s waits as a %s", strings.Join(args, " "), r.Kind)
 		}
-		if err := cmdPending(root, []string{"approve", r.ID}); err == nil {
+		if err := approvePending(root, r.ID); err == nil {
 			t.Fatal("dana approved her own lowering")
 		}
 		t.Setenv("QUILZO_TOKEN", lee)
@@ -135,7 +135,7 @@ func TestLoweringTheApprovalCountWaitsForASecondAdministratorOnEveryPath(t *test
 	}
 	r := waiting(t, root)
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil {
+	if err := approvePending(root, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if p := appliedPolicy(t, root); p.Required != 0 || p.RequiredHumans != 0 {
@@ -263,14 +263,14 @@ func TestTheApproversNamedAreTheOnesWhoseApprovalCounts(t *testing.T) {
 	prop := collab.Proposal{Content: "abc", Author: "kit", AuthorKind: "human"}
 	people := func(string) string { return "human" }
 	byLee := prop
-	if err := byLee.Approve("lee", "", time.Now()); err != nil {
+	if err := byLee.Approve("lee", "", signedBy(t, root, byLee, "lee"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(byLee, people, time.Now()); d.Allowed {
 		t.Fatal("lee's approval counted, and only dana's should")
 	}
 	byDana := prop
-	if err := byDana.Approve("dana", "", time.Now()); err != nil {
+	if err := byDana.Approve("dana", "", signedBy(t, root, byDana, "dana"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if d := p.Evaluate(byDana, people, time.Now()); !d.Allowed {
@@ -377,7 +377,7 @@ func TestAnApprovalTheApproversLeaveOutIsNotTaken(t *testing.T) {
 	}
 
 	t.Setenv("QUILZO_TOKEN", lee)
-	err := cmdReview(root, []string{"approve"})
+	err := approveReview(root)
 	if err == nil || !strings.Contains(err.Error(), "kim") {
 		t.Errorf("lee, whom the approvers leave out, approved: %v", err)
 	}
@@ -391,10 +391,10 @@ func TestAnApprovalTheApproversLeaveOutIsNotTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", waiting(t, root).ID}); err != nil {
+	if err := approvePending(root, waiting(t, root).ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmdReview(root, []string{"approve"}); err != nil {
+	if err := approveReview(root); err != nil {
 		t.Fatal(err)
 	}
 	if n := approvals(); n != 1 {

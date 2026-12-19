@@ -228,6 +228,14 @@
     return out;
   };
 
+  // Index.namesNothingNew.
+  Engine.prototype.namesNothingNew = function (question) {
+    var self = this;
+    return this.informative(this.tokens(question)).every(function (t) {
+      return (self.df.get(t) || 0) > 0;
+    });
+  };
+
   // Index.Retrieve.
   Engine.prototype.retrieve = function (question, depth) {
     var k = this.k;
@@ -407,7 +415,7 @@
     previous = cutChars(oneLine(previous || ""), k.max_question);
     var asked = question;
     var hits = this.retrieve(question, k.depth);
-    if (hits.length === 0 && previous !== "") {
+    if (hits.length === 0 && previous !== "" && this.namesNothingNew(question)) {
       asked = previous + " " + question;
       hits = this.retrieve(asked, k.depth);
     }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/render"
 )
 
 // shotPNG is a plain picture of the given size.
@@ -61,9 +62,10 @@ func TestTheDesignScreenReadsTheInstallAsTheSiteServesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	in, base := siteInstall(root)()
-	if base != "https://gram.example" {
-		t.Errorf("the address is %q", base)
+	design := &Design{Layouts: render.OneLayout(`<!doctype html><html lang="en"><head><title>{{ page.title }}</title></head><body></body></html>`)}
+	in := siteInstall(root, func() *Design { return design })()
+	if in.BaseURL != "https://gram.example" {
+		t.Errorf("the address is %q", in.BaseURL)
 	}
 	if !in.Offline || len(in.Shots) != 1 || in.Shots[0].ID != wide || !in.Shots[0].Wide ||
 		in.Shots[0].File.Width != 1280 {
@@ -73,7 +75,16 @@ func TestTheDesignScreenReadsTheInstallAsTheSiteServesIt(t *testing.T) {
 		!strings.Contains(in.Problems[0].Why, "between 320 and 3840") {
 		t.Errorf("the small picture was not said to be left out: %+v", in.Problems)
 	}
-	if s := in.Summary(); !strings.Contains(s, "reads offline") || !strings.Contains(s, "1 screenshot for a desktop") {
-		t.Errorf("the summary is %q", s)
+	// It is the site's own check, so a left-out picture is a thing to change,
+	// and the shortcuts are the demo's menu.
+	if f := in.Findings; len(f) == 0 || !strings.Contains(in.Summary(), "quilzo site check") {
+		t.Errorf("%q %+v", in.Summary(), f)
+	}
+	left := false
+	for _, f := range in.Findings {
+		left = left || (f.Setting == "site.screenshots" && strings.Contains(f.Says, "between 320 and 3840"))
+	}
+	if !left || len(in.Manifest.Shortcuts) == 0 {
+		t.Errorf("the left-out picture or the shortcuts are missing: %+v %+v", in.Findings, in.Manifest.Shortcuts)
 	}
 }
