@@ -121,6 +121,13 @@ func (l *tryLog) keep(f string, a ...any) {
 	l.kept = append(l.kept, fmt.Sprintf(f, a...))
 }
 
+// taken is what was sent and kept so far, copied.
+func (l *tryLog) taken() (sent, kept []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string{}, l.sent...), append([]string{}, l.kept...)
+}
+
 func outcome(ok bool) string {
 	if ok {
 		return "taken"
@@ -167,6 +174,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 			return err
 		}
 		st.Newsletter.List, st.Newsletter.Limit, st.Newsletter.Now = l, limit(), now
+		st.Newsletter.Later = func(f func()) { f() }
 		st.Newsletter.Mail = func(m mail.Message) error {
 			log.send("mail to %s: %q", m.To, m.Subject)
 			return nil
@@ -456,7 +464,7 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 		v, doc = page(at, rec)
 		res.Steps = append(res.Steps, triedStep{Did: s.did() + " (" + ref + ")", Page: v})
 	}
-	res.WouldHaveSent, res.Kept = append([]string{}, log.sent...), append([]string{}, log.kept...)
+	res.WouldHaveSent, res.Kept = log.taken()
 	detail := map[string]string{"steps": fmt.Sprint(len(steps)), "draft": fmt.Sprint(draft)}
 	for k, v := range by.Detail {
 		detail[k] = v
