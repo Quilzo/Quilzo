@@ -774,19 +774,51 @@ each revocation is in the log.
 ```bash
 quilzo site scripts [--draft]            # what there is, where each runs, and whether it does
 quilzo site scripts show NAME --draft    # read it before approving it
-quilzo site scripts approve NAME         # as the draft has it
+quilzo site scripts approve NAME --digest D   # the one you read, and not one changed since
 quilzo site scripts revoke NAME
 ```
+
+The admin's **Scripts** screen, beside Design, lists the same: each script's
+declaration, its code as text, its state and who approved it. An administrator
+approves from there and takes an approval back; the form carries the digest of
+the script on the screen, so one changed between reading and pressing is
+refused rather than approved unread. Authors and editors read it and approve
+nothing.
 
 Publishing names every script. With the site's scripts on it refuses one whose
 declaration is wrong, one not approved as it is, and a component section that
 names no boxed script, each with the command that fixes it; with them off it
 says none runs, and a component shows its fallback.
 
-A script that declares a consent other than `necessary` runs for nobody, and
-the inventory and the publish gate say so: the site does not yet ask visitors
-for consent, and a marketing tag that runs before anybody agreed to it is the
-thing consent law is about.
+### Consent, asked with no script
+
+A script that declares a consent other than `necessary` runs only for a
+visitor who agreed to that kind (`preferences`, `statistics` or `marketing`).
+Until they have, it is not in the page at all, nor its frame: nothing it would
+send is sent. On a page where such a script would run, a visitor who has not
+answered is asked, at the foot of the page, in a form with no script: necessary
+only, accept all, or choose, each kind listing the scripts in it with the
+purpose each declared and the origins it sends to, so what a visitor agrees to
+is what runs. Necessary only and accept all are buttons of the same weight.
+
+The answer is a cookie, `qz_consent`, kept by the visitor's browser for six
+months, sent to this site alone (`HttpOnly`, `Secure`, `SameSite=Lax`) and
+read by the server, never by a script; the site keeps no record of who
+answered what. It is held against a digest of what the visitor was shown: a new
+purpose, a new place a script sends things, or a new script needing consent
+asks everybody again, and a fix to a script's code does not. A form posted from
+another site is refused, so no page elsewhere can answer for a visitor.
+`Sec-GPC: 1`, a browser's standing request not to have a person's data sold or
+shared, is a no to marketing whatever the cookie says. `/_consent` shows a
+visitor their answer and changes it, and every page that asks carries a
+"Cookie choices" link to it once they have answered; put it in the footer menu
+too.
+
+A page that asks is served `private`, varying by `Cookie` and `Sec-GPC`, so no
+shared cache hands one visitor's page to another; a page that asks nothing is
+cached as before. A component whose script waits for consent says so where
+its frame would be, with the link. A static copy has nobody to ask: it runs
+the necessary scripts only, and shows such a component's fallback.
 
 A model writes no script. `write_page`, the admin's assistant and any token
 issued to an agent are refused one, because the approval is of what a person

@@ -306,6 +306,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it
   quilzo site scripts show NAME [--draft]  one script's declaration and code
   quilzo site scripts approve NAME         as the draft has it; one on the page waits for a second administrator
+      --digest D                           only if it is still the one you read with show
   quilzo site scripts revoke NAME          it stops at once, published or not
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)

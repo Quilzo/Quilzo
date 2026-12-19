@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/public"
@@ -217,17 +219,26 @@ func TestThePublishGateRefusesAScriptThatWouldNotRun(t *testing.T) {
 		t.Errorf("a component naming a script that is gone: %+v", b)
 	}
 
+	// One that needs a visitor's consent runs, for the visitors who give
+	// it: nothing to refuse, and the inventory says for whom.
 	pages["counter"].(map[string]any)["script"].(map[string]any)["consent"] = "marketing"
 	if err := applyScriptApproval(root, "counter", digest("counter"), "", []string{"dana"}, human("dana")); err != nil {
 		t.Fatal(err)
 	}
-	_, a = findings(t, check)
-	said := false
-	for _, f := range a {
-		said = said || (f.Page == "counter" && strings.Contains(f.Detail, "runs for nobody"))
+	b, _ = findings(t, check)
+	for _, f := range b {
+		if f.Page == "counter" {
+			t.Errorf("a script waiting for consent was refused: %+v", f)
+		}
 	}
-	if !said {
-		t.Errorf("a script waiting for consent was not named: %+v", a)
+	a2, err := loadScriptApprovals(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range scriptsAt(pages, a2, true) {
+		if sc.Name == "counter" && sc.State != "runs for visitors who agree to marketing scripts" {
+			t.Errorf("the inventory says %q of a script waiting for consent", sc.State)
+		}
 	}
 }
 
@@ -290,7 +301,7 @@ func TestAModelWritesNoScript(t *testing.T) {
 		t.Errorf("a model writing a page: %q", why)
 	}
 	// Nor approved by one.
-	if err := approveScript(root, agent, "calc", ""); err == nil || !strings.Contains(err.Error(), "approved by a person") {
+	if _, err := approveScript(root, agent, "calc", "", ""); err == nil || !strings.Contains(err.Error(), "approved by a person") {
 		t.Errorf("an agent approved a script: %v", err)
 	}
 	if a, _ := loadScriptApprovals(root); len(a.Approved) != 0 {
@@ -312,7 +323,7 @@ func TestAModelWritesNoScript(t *testing.T) {
 	if err := saveConfig(root, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := approveScript(root, human("dana"), "calc", ""); err != nil {
+	if _, err := approveScript(root, human("dana"), "calc", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if st, err = siteFor(root, &Design{Layouts: render.OneLayout(`<!doctype html><title>x</title>`)}, siteOpts{}); err != nil {
@@ -362,5 +373,69 @@ func TestTheSecurityProfileRunsNoScript(t *testing.T) {
 	}
 	if on, _ := scriptsOn(root); !on {
 		t.Error("switched back on, and the inventory says scripts are off")
+	}
+}
+
+// The Scripts screen lists each script with its code, approves only the
+// declaration the person read, says when a second administrator is
+// needed, and takes an approval back; the command line refuses a stale
+// digest the same way.
+func TestTheScriptsScreenApprovesWhatWasRead(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root, dana, _ := twoAdmins(t)
+	t.Setenv("QUILZO_TOKEN", dana)
+	addScriptPage(t, root, "calc", boxedScript)
+	addScriptPage(t, root, "counter", pageScript)
+	hooks := scriptsHooks(root, sessionCaller)
+	by := admin.Actor{Name: "dana", Role: auth.RoleAdmin, Scope: "/"}
+
+	list, err := hooks.List(true, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]admin.ScriptRow{}
+	for _, r := range list.Scripts {
+		rows[r.Name] = r
+	}
+	if rows["calc"].Code != "document.title='c'" || rows["calc"].Approved || rows["calc"].Running || list.On {
+		t.Fatalf("the screen's list: %+v %+v", list, rows["calc"])
+	}
+	read := rows["calc"].Digest
+
+	addScriptPage(t, root, "calc", strings.Replace(boxedScript, "document.title='c'", "document.title='changed'", 1))
+	if _, err := hooks.Approve("calc", read, "", by); err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+		t.Fatalf("a script changed after it was read was approved: %v", err)
+	}
+	if _, err := hooks.Approve("calc", "", "", by); err == nil {
+		t.Error("an approval with no digest read was taken")
+	}
+	if err := siteScriptsCmd(root, []string{"approve", "calc", "--digest", read}); err == nil {
+		t.Error("the command line approved a stale digest")
+	}
+	now := draftScript(t, root, "calc").Digest()
+	if done, err := hooks.Approve("calc", now, "the repayments page", by); err != nil || !done {
+		t.Fatalf("approving what was read: %v %v", done, err)
+	}
+	if done, err := hooks.Approve("counter", draftScript(t, root, "counter").Digest(), "visits", by); err != nil || done {
+		t.Fatalf("a page script was approved on one administrator's word: %v %v", done, err)
+	}
+	c := mustConfig(root)
+	if err := c.Set("site.scripts", "true", "the screen's test", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveConfig(root, c); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = hooks.List(true, by)
+	for _, r := range list.Scripts {
+		if r.Name == "calc" && (!r.Approved || r.ApprovedBy[0] != "dana" || !r.Running || !list.On) {
+			t.Errorf("after approving, with scripts on: %+v", r)
+		}
+	}
+	if err := hooks.Revoke("calc", by); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := loadScriptApprovals(root); a.Approved["calc"].Digest != "" {
+		t.Error("taking back from the screen left the approval")
 	}
 }

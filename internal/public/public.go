@@ -435,6 +435,8 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/agent.css", st.agentStylesheet)
 	mux.HandleFunc("/ask-live.js", st.askLiveScript)
 	mux.HandleFunc("GET /_component/{script}/{n}/{page...}", st.componentFrame)
+	mux.HandleFunc("/_consent", st.consentPage)
+	mux.HandleFunc("GET /consent.css", st.consentStylesheet)
 	mux.HandleFunc("/share", st.handleShare)
 	mux.HandleFunc("/account", st.account)
 	mux.HandleFunc("/account/", st.account)
@@ -1274,10 +1276,18 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		tag = strings.TrimSuffix(tag, `"`) + "-" + launcherTag(launcher, r.URL.Path) + `"`
 	}
 	// The scripts that run on it, which an approval given or taken back
-	// changes with nothing published (userscripts.go).
-	onPage, boxed := st.pageScriptsFor(name, body)
+	// changes with nothing published (userscripts.go); for this visitor,
+	// whose consent decides the ones that need it (consent.go).
+	run := st.runnableScripts()
+	asked := consentAsked(run)
+	visitor := visitorConsent(r, asked)
+	onPage, boxed := pageScriptsFor(name, body, run, visitor)
 	if t := scriptsTag(onPage, boxed); t != "" {
 		tag = strings.TrimSuffix(tag, `"`) + "-" + t + `"`
+	}
+	asks := len(st.asksOn(name, body, run)) > 0
+	if asks {
+		tag = strings.TrimSuffix(tag, `"`) + "-" + visitor.tag() + `"`
 	}
 	// A sign-up's words are the page's, and whether it takes one is not: it
 	// opens when mail is set up, with no publish to change the tag.
@@ -1337,7 +1347,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Vary", "Cookie")
 		w.Header().Set("X-Robots-Tag", "noindex")
-	} else if inExperiment || personal {
+	} else if inExperiment || personal || asks {
 		// Private: a shared cache holding one visitor's variant would hand
 		// it to everybody, which ends the experiment and ruins its data.
 		//
@@ -1346,7 +1356,15 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		// their language, device, referrer or the hour, so a CDN in front of
 		// the site kept the first one and handed it to the French, the phone
 		// and the out-of-hours visitors after it, and no rule was ever seen.
+		//
+		// And on a page whose scripts wait for a visitor's consent: one who
+		// agreed must not be handed the page of one who did not, nor the
+		// other way, which would run a script for somebody who said no.
 		w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+		if asks {
+			w.Header().Add("Vary", "Cookie")
+			w.Header().Add("Vary", "Sec-GPC")
+		}
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 	}
@@ -1402,6 +1420,18 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if launch {
 		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
 		html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+	}
+	// The question, to a visitor who has one to answer, and the way back to
+	// it, to one who answered. Neither in a static copy, which asks nobody.
+	if asks && !visitor.static {
+		switch {
+		case asked.stillAsks(visitor):
+			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+			html = insertBeforeBodyEnd(html, consentBanner(asked, visitor, r.URL.Path))
+		case visitor.chosen:
+			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+			html = insertBeforeBodyEnd(html, consentAgain(r.URL.Path))
+		}
 	}
 	if m := pageScriptsMarkup(onPage, boxed); m != "" {
 		html = insertBeforeBodyEnd(html, m)
@@ -2116,6 +2146,10 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 		// is this server's, not the content's. Nothing answers its forms.
 		src.Stamp = nil
 	}
+	// Each component as this visitor gets it: a frame for a script their
+	// consent allows, a question for one it does not yet (consent.go).
+	asked, _ := st.consentAsking()
+	src.Component = st.componentFor(visitorConsent(r, asked))
 	return src
 }
 
@@ -2137,7 +2171,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.ComponentFrame}
+		Component: st.componentFor(consent{})}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial
