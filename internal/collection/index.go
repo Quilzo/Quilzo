@@ -114,7 +114,7 @@ func Build(s *store.Store, tree, collection string, prev *Index) (*Index, error)
 	if err != nil {
 		return nil, err
 	}
-	dataOID, ok := root["data"]
+	dataOID, ok := root[store.RecordsRoot]
 	if !ok {
 		return idx, nil
 	}
