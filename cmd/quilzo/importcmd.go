@@ -67,6 +67,25 @@ func cmdImport(root string, args []string) error {
 		return err
 	}
 
+	// A name no page may have, said with the way round it before anything is
+	// reported or written, --dry-run too: the save would refuse the whole
+	// import for it, and the file or the --prefix is the importer's to
+	// change. Under data/ is how a name the store holds can fail
+	// (store.CheckPageName): a page there is read as a record, or hides
+	// every record.
+	var refused []string
+	for _, p := range rep.Pages {
+		if err := store.CheckPageName(*prefix + p.Name); err != nil {
+			refused = append(refused, err.Error())
+		}
+	}
+	if len(refused) > 0 {
+		return errBlocked{fmt.Errorf(
+			"%d page(s) cannot be written under the names they would have:\n  %s\n"+
+				"  use --prefix to import them under another address",
+			len(refused), strings.Join(refused, "\n  "))}
+	}
+
 	if w.Mode == out.JSON {
 		w.JSON(rep)
 		if *dryRun {

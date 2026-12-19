@@ -7,6 +7,30 @@ has the rest.
 Unreleased
 ==========
 
+** New: a vendor's script kept as a copy, and a loader said for what it is
+
+*** A script that says it is a copy of a vendor's (from) has its code
+    fetched into the draft by a person, with quilzo site scripts fetch
+    or the Scripts screen, and is approved and served from the site
+    like any other.  The admin server compares each published copy
+    with its vendor's every day while the site's scripts are on; a
+    change is logged and raised by the posture scan, and never served
+    until a person takes it in and approves it.  quilzo site scripts
+    check compares now.  The new checks cite PCI DSS 6.4.3 and 11.6.1,
+    now among the frameworks a finding bears on.
+
+*** A script that loads more code names where from (loads): those
+    origins are allowed on the pages it runs on, what they serve is
+    said to be unpinned, and a second administrator approves it.
+
+*** On a site that sells, a page with a listing runs only the page
+    scripts that name it, as a members' page does.
+
+*** A script's code is hashed as the browser reads it: one saved with
+    CR LF line breaks, as a form sends them, was blocked by its own
+    page's policy.  Code naming <script in a string is no longer
+    refused; </script and <!-- still are.
+
 ** New: consent asked with no script, and a Scripts screen
 
 *** A script declaring a consent (preferences, statistics or
@@ -589,6 +613,16 @@ Unreleased
 *** The AI evidence screen's Enforced column, and `ai list`, say whether
     a decision is seen enforced: by the go-live gate for an agent here,
     by a gateway that asked in the last day for one elsewhere.
+
+** No page may be called data or have an address under data/, where the
+   site's records are kept.  Such a page was read as a record: one at a
+   record's own address replaced what it said, at the next save for
+   good, and one at data/users/anything was listed as a user.  Every
+   write of the pages refuses one, and the content API (400), the admin,
+   `quilzo add`, `move`, `import` (before --dry-run reports; --prefix
+   moves the pages out), write_page and packages say so before anything
+   is written.  A store that already has such a page is refused each
+   save until it is moved out of data/ with `quilzo move`.
 
 
 0.1.1 (2026-12-02)

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -72,8 +73,8 @@ type namedScript struct {
 // pageScriptsFor is what runs on a page for this visitor: the scripts on
 // the page declared for it, and the boxed scripts its component sections
 // place, each once, by name; of those, the ones the visitor's consent
-// allows.
-func pageScriptsFor(page string, body any, run map[string]site.Script, c consent) (onPage, boxed []namedScript) {
+// allows. On a guarded page, only the scripts on the page that name it.
+func pageScriptsFor(page string, body any, run map[string]site.Script, c consent, guarded bool) (onPage, boxed []namedScript) {
 	if len(run) == 0 {
 		return nil, nil
 	}
@@ -84,12 +85,8 @@ func pageScriptsFor(page string, body any, run map[string]site.Script, c consent
 		}
 	}
 	sort.Strings(names)
-	// A members' page shows a member their own things, so a script on the
-	// page runs there only where it names that page: * and NAME/* are a
-	// site's pages, and do not reach into anybody's account.
-	private := membersOnly(body)
 	for _, n := range names {
-		if run[n].RunsOn(page) && (!private || run[n].Names(page)) {
+		if run[n].RunsOn(page) && (!guarded || run[n].Names(page)) {
 			onPage = append(onPage, namedScript{n, run[n]})
 		}
 	}
@@ -102,6 +99,22 @@ func pageScriptsFor(page string, body any, run map[string]site.Script, c consent
 		}
 	}
 	return onPage, boxed
+}
+
+// guarded reports whether a script on the page runs on it only where it
+// names it: * and NAME/* are a site's pages, and do not reach into what
+// matters most on one. A members' page shows a member their own things.
+// A page with a listing, on a site that sells, may carry Buy buttons, and
+// a script there could send them to another checkout; where PCI DSS 6.4.3
+// binds a merchant, it asks every script there be authorised and
+// justified, one by one. A
+// site sells while its payment links have a tag: Buy is wired whether or
+// not payments are on, and answers nothing while they are off.
+func (st *Site) guarded(body any) bool {
+	if membersOnly(body) {
+		return true
+	}
+	return st.Buy != nil && st.BuyTag != nil && len(listing.On(body)) > 0 && st.BuyTag() != ""
 }
 
 // scriptsTag is what a page's ETag adds for the scripts on it, so a page
@@ -130,6 +143,13 @@ func allowPageScripts(h http.Header, onPage, boxed []namedScript) {
 	for _, s := range onPage {
 		allowScript(h, s.CodeHash())
 		allowConnect(h, s.Connects)
+	}
+	// A loader's origins after its hash: a source joins script-src once
+	// a hash is in it, where it would replace anything else.
+	for _, s := range onPage {
+		for _, o := range s.LoadOrigins() {
+			allowScript(h, o)
+		}
 	}
 	if len(boxed) > 0 {
 		allowFrameSelf(h)
@@ -307,7 +327,11 @@ func (st *Site) componentFrame(w http.ResponseWriter, r *http.Request) {
 		connect = strings.Join(os, " ")
 		img += " " + connect
 	}
-	policy := "default-src 'none'; script-src " + sc.CodeHash() + " " + frameReportHash +
+	loads := ""
+	if o := sc.LoadOrigins(); len(o) > 0 {
+		loads = " " + strings.Join(o, " ")
+	}
+	policy := "default-src 'none'; script-src " + sc.CodeHash() + " " + frameReportHash + loads +
 		"; style-src 'unsafe-inline'; img-src " + img + "; font-src 'self'; connect-src " + connect +
 		"; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 	// Whatever policy header the site sends, this one replaces it: the

@@ -189,7 +189,7 @@ func allowScript(h http.Header, source string) {
 		// replaces it, so 'self' or 'none' never survives beside a hash.
 		if m := reScriptSrc.FindString(cur); m != "" {
 			if strings.Contains(m, "'sha256-") {
-				if !strings.Contains(m, source) {
+				if !slices.Contains(strings.Fields(m), source) {
 					cur = reScriptSrc.ReplaceAllString(cur, m+" "+source)
 				}
 			} else {

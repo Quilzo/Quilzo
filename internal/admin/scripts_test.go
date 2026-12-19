@@ -28,10 +28,15 @@ func TestTheScriptsScreen(t *testing.T) {
 			Digest: "sha256-tag", State: "runs for visitors who agree to statistics scripts", Running: true,
 			Approved: true, ApprovedBy: []string{"dana", "sam"}, ApprovedAt: &at, Code: "window.counted = 1"},
 		{Name: "broken", State: "wrong", Problem: "a script needs a purpose"},
+		{Name: "chart", Purpose: "draws the price chart", Runs: "boxed", Consent: "necessary", Digest: "sha256-chart",
+			From: "https://cdn.example/chart.js", Vendor: "the vendor's copy is different, since 14 Dec 2026 09:00",
+			State: "not approved", Code: "draw()"},
+		{Name: "tags", Purpose: "the marketing tags", Runs: "page", On: []string{"*"}, Consent: "marketing", Digest: "sha256-tags",
+			Loads: []string{"https://tags.example"}, Two: true, State: "not approved", Code: "load()"},
 	}}
 	var drafts []bool
 	var approved [][3]string
-	var revoked []string
+	var revoked, fetched []string
 	srv.Scripts = &Scripts{
 		List: func(draft bool, _ Actor) (ScriptList, error) { drafts = append(drafts, draft); return list, nil },
 		Approve: func(name, digest, why string, _ Actor) (bool, error) {
@@ -42,6 +47,13 @@ func TestTheScriptsScreen(t *testing.T) {
 			return name != "tag", nil
 		},
 		Revoke: func(name string, _ Actor) error { revoked = append(revoked, name); return nil },
+		Fetch: func(name string, _ Actor) (bool, error) {
+			fetched = append(fetched, name)
+			if name != "chart" {
+				return false, errors.New(name + " says no vendor it is a copy of")
+			}
+			return len(fetched) == 1, nil
+		},
 	}
 
 	page := get(t, srv, "/scripts", token).Body.String()
@@ -49,7 +61,9 @@ func TestTheScriptsScreen(t *testing.T) {
 	for _, want := range []string{"works out repayments", "https://rates.example", "in a frame of its own",
 		"on the page, on <code>pricing</code>", "dana and sam", "statistics: it runs only for visitors who agree",
 		`&lt;/pre&gt;&lt;b&gt;not markup&lt;/b&gt;`, `name="digest" value="sha256-calc"`, "a script needs a purpose",
-		"Take the approval back", "The site's scripts are on."} {
+		"Take the approval back", "The site's scripts are on.",
+		"<code>https://cdn.example/chart.js</code>. the vendor&#39;s copy is different, since 14 Dec 2026 09:00",
+		"<code>https://tags.example</code> <span class=\"tag tag-warn\">not pinned</span>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the screen lacks %s", want)
 		}
@@ -57,8 +71,11 @@ func TestTheScriptsScreen(t *testing.T) {
 	if strings.Contains(page, `<b>not markup</b>`) {
 		t.Error("a script's code was drawn as markup")
 	}
-	if strings.Count(page, `value="approve"`) != 1 {
+	if strings.Count(page, `value="approve"`) != 3 {
 		t.Error("approval is offered for a script that runs, or one that is wrong")
+	}
+	if strings.Count(page, `value="fetch"`) != 1 || strings.Count(page, "Approve, and ask a second administrator") != 1 {
+		t.Error("the vendor's copy is offered for other than the copy, or the loader is approved by one")
 	}
 	if len(drafts) != 1 || !drafts[0] {
 		t.Errorf("the screen did not show the draft first: %v", drafts)
@@ -87,6 +104,15 @@ func TestTheScriptsScreen(t *testing.T) {
 	if _, loc := postFormLoc(t, srv, token, "/scripts/change", url.Values{"op": {"delete"}, "name": {"tag"}}); !strings.Contains(loc, "e=") {
 		t.Errorf("an unknown change went to %q", loc)
 	}
+	if _, loc := postFormLoc(t, srv, token, "/scripts/change", url.Values{"op": {"fetch"}, "name": {"chart"}}); !strings.Contains(loc, "is+in+the+draft") {
+		t.Errorf("taking the vendor's copy went to %q", loc)
+	}
+	if _, loc := postFormLoc(t, srv, token, "/scripts/change", url.Values{"op": {"fetch"}, "name": {"chart"}}); !strings.Contains(loc, "already") {
+		t.Errorf("taking the vendor's copy again went to %q", loc)
+	}
+	if _, loc := postFormLoc(t, srv, token, "/scripts/change", url.Values{"op": {"fetch"}, "name": {"calc"}}); !strings.Contains(loc, "e=") {
+		t.Errorf("taking a vendor's copy of a script that is none went to %q", loc)
+	}
 	if w := get(t, srv, "/scripts/change", token); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET of the change answered %d", w.Code)
 	}
@@ -106,6 +132,12 @@ func TestTheScriptsScreen(t *testing.T) {
 	if code, _ := postFormLoc(t, srv, rae, "/scripts/change", url.Values{"op": {"approve"}, "name": {"calc"},
 		"digest": {"sha256-calc"}}); code != http.StatusForbidden || len(approved) != before {
 		t.Errorf("an author approved a script: %d", code)
+	}
+	// An author edits the draft, and taking a vendor's copy into it is an
+	// edit: what it brings runs nowhere until an administrator approves it.
+	if _, loc := postFormLoc(t, srv, rae, "/scripts/change", url.Values{"op": {"fetch"}, "name": {"chart"}}); !strings.Contains(loc, "m=") ||
+		fetched[len(fetched)-1] != "chart" {
+		t.Errorf("an author taking the vendor's copy went to %q", loc)
 	}
 
 	srv.Scripts = nil

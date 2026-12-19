@@ -207,9 +207,9 @@ func (a asking) stillAsks(c consent) bool {
 // asksOn is the kinds a page would run a script of, if its visitor agreed.
 func (st *Site) asksOn(page string, body any, run map[string]site.Script) []string {
 	need := map[string]bool{}
-	private := membersOnly(body)
+	guarded := st.guarded(body)
 	for _, sc := range run {
-		if sc.Consent != site.Necessary && sc.RunsOn(page) && (!private || sc.Names(page)) {
+		if sc.Consent != site.Necessary && sc.RunsOn(page) && (!guarded || sc.Names(page)) {
 			need[sc.Consent] = true
 		}
 	}

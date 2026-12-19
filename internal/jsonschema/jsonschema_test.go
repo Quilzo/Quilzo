@@ -263,11 +263,16 @@ func TestASchemaThatPointsBackIntoItselfEnds(t *testing.T) {
 	if err := ends(`{"type":"object","anyOf":[{"properties":{"a":{"$ref":"#"}}},{"properties":{"a":{"$ref":"#"}}}]}`, nested); err != nil {
 		t.Errorf("a value eight deep in a schema of itself: %v", err)
 	}
+	// A list long enough that checking it takes more than maxSteps, so it
+	// fits only because the budget grows with the value. Its schema has no
+	// $ref and the budget ends it, so it cannot fail to end, and it is not
+	// timed: under the race detector on a shared runner it took over ten
+	// seconds, and the clock failed a check that was right.
 	long := make([]any, 400000)
 	for i := range long {
 		long[i] = float64(i)
 	}
-	if err := ends(`{"type":"array","items":{"anyOf":[{"type":"integer"},{"type":"string"}]}}`, long); err != nil {
+	if err := Check(json.RawMessage(`{"type":"array","items":{"anyOf":[{"type":"integer"},{"type":"string"}]}}`), long); err != nil {
 		t.Errorf("a long list was refused: %v", err)
 	}
 }

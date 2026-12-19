@@ -305,9 +305,11 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
       --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
   quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it
   quilzo site scripts show NAME [--draft]  one script's declaration and code
-  quilzo site scripts approve NAME         as the draft has it; one on the page waits for a second administrator
+  quilzo site scripts approve NAME         as the draft has it; one on the page, or that loads code, waits for a second administrator
       --digest D                           only if it is still the one you read with show
   quilzo site scripts revoke NAME          it stops at once, published or not
+  quilzo site scripts fetch NAME           take the vendor's copy (its from) into the draft, to read and approve
+  quilzo site scripts check                each published vendor's copy against the vendor's, now; the server does it daily
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)
   quilzo pay status                        on or off, products for sale, links selling, the last sync
