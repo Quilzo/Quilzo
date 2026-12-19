@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/store"
@@ -80,9 +81,12 @@ func init() {
 		absent: []string{"register", "show", "00000000000000000000000000000000"},
 		ops:    registerRegisterOps,
 		jobs:   registerJobs,
-		notForRuns: "the register holds restricted records, and which of them a run may read is decided by the " +
-			"data classes its model route accepts, which are not yet declared; an outside agent reads them " +
-			"under its person's own grant",
+		notForRuns: "the register is written by the modules that own its records, through one path a model cannot " +
+			"take; a run reads it under the class of data its model accepts",
+		// The kinds are schemas and counts; a record's class is its kind's,
+		// said by the read itself once it knows the kind (Caller.readClass).
+		runReads: map[string]dataclass.Class{"register_kinds": dataclass.Internal, "register_list": "",
+			"register_show": ""},
 	})
 }
 
@@ -286,7 +290,10 @@ func registerKinds(root string) error {
 		return nil
 	}
 	for _, v := range views {
-		fmt.Printf("  %s%-16s%s %-22s %6d  %s%s%s\n", bold, v.Kind, reset, v.Collection, v.Records, dim, v.Summary, reset)
+		// And its class, which says what a model may be sent it
+		// (internal/dataclass).
+		fmt.Printf("  %s%-16s%s %-22s %6d  %-12s %s%s%s\n", bold, v.Kind, reset, v.Collection, v.Records, v.Class,
+			dim, v.Summary, reset)
 	}
 	if head := r.Head(); head != "" {
 		fmt.Printf("\n  %sat %s%s\n", dim, head, reset)
@@ -492,6 +499,9 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 		if offset < 0 || limit < 1 || limit > 200 {
 			return nil, &mcp.ArgumentError{Reason: "offset is 0 or more, and limit from 1 to 200"}
 		}
+		if err := caller.readClass(root, spec.Class, "the register's "+string(spec.Kind)+" records"); err != nil {
+			return nil, err
+		}
 		filters, ferr := filterArg(a)
 		if ferr != nil {
 			return nil, ferr
@@ -534,10 +544,20 @@ func registerRegisterOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
+		// The record's class is its kind's; what it names (a person under a
+		// pseudonym, a text or file held aside) is about somebody.
+		named := r.Named(e.Record)
+		class := dataclass.Restricted
+		if spec, ok := register.SpecOf(string(e.Kind)); ok && len(named) == 0 {
+			class = spec.Class
+		}
+		if err := caller.readClass(root, class, "the register's "+string(e.Kind)+" record "+id); err != nil {
+			return nil, err
+		}
 		return struct {
 			register.Entry
 			Named []register.Named `json:"named"`
-		}{e, r.Named(e.Record)}, nil
+		}{e, named}, nil
 	})
 	registerGenericOps(srv, root, caller, may)
 }

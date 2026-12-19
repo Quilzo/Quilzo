@@ -121,6 +121,21 @@ func DeltaOf(old, new Manifest) Delta {
 		add("may now hand work to " + n)
 	}
 
+	// A pipeline's steps: a writer where there was none acts where nothing
+	// did, and a checker or decider taken out is a look nobody takes now.
+	if new.Writer() != nil && old.Writer() == nil {
+		add("has a writer step, which acts, where it had none")
+	}
+	looks := map[string]bool{}
+	for _, st := range new.Steps {
+		looks[string(st.Role)+" "+st.Name] = true
+	}
+	for _, st := range old.Steps {
+		if (st.Role == RoleChecker || st.Role == RoleDecider) && !looks[string(st.Role)+" "+st.Name] {
+			add("no longer has the " + string(st.Role) + " step " + st.Name)
+		}
+	}
+
 	// The budget: more of anything is a widening, because a budget is the
 	// thing a loop spends.
 	if new.Budget.Steps > old.Budget.Steps {

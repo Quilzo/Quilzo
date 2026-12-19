@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentbox"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/proof"
 )
 
 // programAgentMain is the program in the box: an agent written by somebody
@@ -153,8 +154,11 @@ func answerAgentWhenAsked(t *testing.T, root, name string, approve bool, by stri
 			recs, _ := listAgentRuns(root, name, 0)
 			for _, r := range recs {
 				if w := r.Trace.Waiting; w != nil && w.Live {
-					_, err := continueAgentRun(context.Background(), root, r.ID,
-						&agent.Verdict{N: w.N, Approve: approve}, asAdmin(by))
+					v := &agent.Verdict{N: w.N}
+					if approve {
+						v = stepVerdict(root, r, asAdmin(by))
+					}
+					_, err := continueAgentRun(context.Background(), root, r.ID, v, asAdmin(by))
 					done <- err
 					return
 				}
@@ -248,7 +252,7 @@ func TestAnAgentsProgramDecidesInItsBoxThroughTheRunsGate(t *testing.T) {
 	if kinds["agent.egress"] != 1 || kinds["agent.program"] != 1 || kinds["agent.run"] != 1 {
 		t.Fatalf("the receipt holds %v", kinds)
 	}
-	if c := checkReceipt(rf, nil); len(c.Problems) != 0 {
+	if c := proof.Check(*rf, nil, proof.Witnesses{}); len(c.Problems) != 0 {
 		t.Fatalf("%+v", c.Problems)
 	}
 }

@@ -340,3 +340,43 @@ func TestABindingSaysWhichModelServesIt(t *testing.T) {
 		t.Errorf("with the first route cut, it serves %s", got)
 	}
 }
+
+// A declaration read with Load is written only over the file it was read
+// from. A change from the admin and another from the command line at once
+// each wrote what it had read, and the first was lost: a route removed
+// came back. The later one is refused, and made again on what is there.
+func TestADeclarationIsNotSavedOverAChangeMadeSinceItWasRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gateway.json")
+	if err := Save(path, &Config{Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m"},
+		{Name: "b", URL: "http://localhost:2/v1", Model: "m"}}}); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli.Routes = cli.Routes[1:] // a removed
+	if err := Save(path, cli); err != nil {
+		t.Fatal(err)
+	}
+	admin.Currency = "EUR"
+	if err := Save(path, admin); !errors.Is(err, ErrChanged) {
+		t.Fatalf("a declaration read before a change was saved over it: %v", err)
+	}
+	now, err := Load(path)
+	if err != nil || len(now.Routes) != 1 || now.Routes[0].Name != "b" || now.Currency != "" {
+		t.Fatalf("%v %+v", err, now)
+	}
+	now.Currency = "EUR"
+	if err := Save(path, now); err != nil {
+		t.Fatal(err)
+	}
+	now.Budgets = []Budget{{Consumer: "*", PerMinute: 5}}
+	if err := Save(path, now); err != nil {
+		t.Fatalf("a declaration saved twice was refused the second time: %v", err)
+	}
+}

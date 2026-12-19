@@ -12,29 +12,30 @@ import (
 )
 
 // The Design screen says what a browser shows somebody installing the site:
-// the screenshots the manifest carries, shown whole, and each picture it
-// leaves out with why, since the browser would leave it out in silence; and
-// where to open the site to install it.
+// the screenshots the manifest carries, shown whole; what stops the install
+// and what would make it better, each with its setting, since the browser
+// says nothing; what each platform gives; and where to open the site to
+// install it.
 func TestTheDesignScreenSaysWhatInstallingTheSiteOffers(t *testing.T) {
 	srv, token := setup(t)
 	designFake(srv, map[string]string{})
 	wide := strings.Repeat("a", 64)
-	srv.SiteInstall = func() (public.Install, string) {
+	srv.SiteInstall = func() public.Install {
 		return public.Install{Name: "Gram", Description: "A small press.", Offline: true,
+			BaseURL: "https://gram.example",
 			Shots: []public.Screenshot{{ID: wide, Wide: true,
 				File: media.File{ID: wide, Width: 1280, Height: 720, Alt: "The home page"}}},
-			Problems: []public.ScreenshotProblem{{ID: strings.Repeat("b", 64),
-				Why: "is GIF; the install dialog shows PNG and JPEG only"}}}, "https://gram.example"
+			Findings:  []public.AppFinding{{Says: "a phone shows the small install prompt", Setting: "site.screenshots"}},
+			Platforms: []public.AppPlatform{{Platform: "Android", Gets: "Install: the small install prompt"}}}
 	}
 	body := get(t, srv, "/design", token).Body.String()
 	for _, want := range []string{
 		`id="install"`,
 		`<img src="/media/file/` + wide + `" alt="The home page"`,
 		`class="media-shot whole"`,
-		"1 screenshot for a desktop and 0 screenshots for a phone",
-		"a phone shows the small prompt",
-		"Keeps the pages read on a device",
-		"bbbbbbbbbbbb… is GIF; the install dialog shows PNG and JPEG only",
+		"It installs; 1 thing would make it better.",
+		"a phone shows the small install prompt: <code>site.screenshots</code>",
+		`<th scope="row">Android</th><td>Install: the small install prompt</td>`,
 		`href="https://gram.example/"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -42,16 +43,24 @@ func TestTheDesignScreenSaysWhatInstallingTheSiteOffers(t *testing.T) {
 		}
 	}
 
-	// Nothing named, no address: the small prompt, and what to set.
-	srv.SiteInstall = func() (public.Install, string) { return public.Install{}, "" }
+	// Stopped, no address: what stops it, and what to set.
+	srv.SiteInstall = func() public.Install {
+		return public.Install{Findings: []public.AppFinding{{Says: "it has no icon", Setting: "site.icon", Stops: true}}}
+	}
 	body = get(t, srv, "/design", token).Body.String()
-	for _, want := range []string{"The small prompt", "<code>site.screenshots</code>",
-		"<code>site.base_url</code>", "<code>site.icon</code>", "<code>site.offline</code>"} {
+	for _, want := range []string{"Chrome, Edge and Android do not offer to install it.",
+		"<strong>Stops the install:</strong> it has no icon: <code>site.icon</code>",
+		"<code>site.base_url</code>", "<code>site.name</code>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("with nothing set, the screen does not say %q", want)
 		}
 	}
 	if strings.Contains(body, `aria-label="Screenshots in the install dialog"`) {
 		t.Error("an empty list of screenshots was drawn")
+	}
+	// Nothing to change is said as such.
+	srv.SiteInstall = func() public.Install { return public.Install{Name: "Gram"} }
+	if body = get(t, srv, "/design", token).Body.String(); !strings.Contains(body, "nothing is left to change") {
+		t.Error("a site with nothing to change was not said to install")
 	}
 }

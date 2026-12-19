@@ -84,7 +84,7 @@ func TestASpreadsheetAboutPeopleImportsOnlyOnceApproved(t *testing.T) {
 	if len(types) != 0 {
 		t.Fatal("installed before approval")
 	}
-	if err := decideFeature(root, pend[0].ID, true, asAdmin("sam")); err != nil {
+	if err := approveInstallAtConsole(root, pend[0].ID, asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	if n := countRecords(t, root, "volunteers"); n != 3 {

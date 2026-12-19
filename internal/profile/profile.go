@@ -94,6 +94,11 @@ var catalogue = []Feature{
 			"has neither members' discussions nor a reason to accept strangers' posts",
 		Commands: []string{"board"}, Admin: []string{"/boards"},
 		Site: []string{"/board/", "/live/board/"}},
+	{Name: "scripts", Title: "Scripts the site's people write",
+		Why: "code the site's people wrote, run in visitors' browsers, is the way into a page " +
+			"that a security programme's site does not need to open",
+		Admin: []string{"/scripts"}, Site: []string{"/_component/", "/_consent"},
+		Also: "no script the site's people wrote runs, whatever site.scripts says"},
 }
 
 // Catalogue is every feature the security profile switches off, a copy.

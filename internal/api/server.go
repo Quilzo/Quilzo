@@ -24,6 +24,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/dpop"
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/sameorigin"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -132,6 +133,10 @@ type Server struct {
 	// Shield reports whether the shield has turned the content API off for
 	// a while. Nil means never.
 	Shield func() (until time.Time, on bool)
+	// Once keeps the Idempotency-Key a POST or a PATCH is sent with, so it
+	// is done once for its key (keyed.go). Nil takes no key, and refuses
+	// one rather than do the request again each time it is sent.
+	Once *idempotency.Store
 
 	limiter *limiter
 	// proofs remembers the DPoP proofs spent at the routes that take a
@@ -443,11 +448,18 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(&uncounted304{ResponseWriter: w, give: func() {
+		counted := &uncounted304{ResponseWriter: w, give: func() {
 			left, full := s.limiter.give(key, now)
 			w.Header().Set("RateLimit-Remaining", strconv.Itoa(left))
 			w.Header().Set("RateLimit-Reset", strconv.Itoa(secondsUntil(full, now)))
-		}}, r.WithContext(withToken(r, tok)))
+		}}
+		req := r.WithContext(withToken(r, tok))
+		// A write sent with its key is done once for it (keyed.go).
+		if keyedMethods[r.Method] && r.Header.Get("Idempotency-Key") != "" {
+			s.keyed(counted, req, tok, next)
+			return
+		}
+		next.ServeHTTP(counted, req)
 	})
 }
 
@@ -631,7 +643,8 @@ func (s *Server) may(r *http.Request, act auth.Action, resource string) error {
 		return err
 	}
 	if s.Policy != nil {
-		if d := s.Policy.Evaluate(tok.Principal, act, resource); !d.Allowed {
+		// For the person and, when an agent acts for them, the agent.
+		if d := s.Policy.EvaluateFor(tok.Principal, tok.Actor, act, resource); !d.Allowed {
 			return fmt.Errorf("%s", d.Reason)
 		}
 	}
@@ -663,7 +676,7 @@ func (s *Server) mayInContent(r *http.Request, act auth.Action) error {
 	if auth.CheckCredential(tok.Role, tok.Resource, tok.Scope, act, within) != nil {
 		return err
 	}
-	if s.Policy != nil && !s.Policy.Anywhere(tok.Principal, act) {
+	if s.Policy != nil && (!s.Policy.Anywhere(tok.Principal, act) || (tok.Actor != "" && !s.Policy.Anywhere(tok.Actor, act))) {
 		return err
 	}
 	return nil
@@ -1174,7 +1187,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 				// anything written through the API the honest answer was no
 				// when the truth was yes.
 				types.RecordAll(pages, time.Now())
-				if serr := types.Save(); serr != nil {
+				if serr := types.Keep(nil); serr != nil {
 					// Refused rather than stored with the record missing. A
 					// write that cannot be attested is the case this whole
 					// gate exists for, and storing it anyway would recreate

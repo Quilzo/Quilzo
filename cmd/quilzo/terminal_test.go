@@ -180,13 +180,15 @@ func TestWhatOthersWroteCannotDriveTheTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveJSON(proposalsPath(root), &proposalFile{Proposals: []collab.Proposal{{
-		Content: draft, Author: "pat", AuthorKind: "human", Message: "Longer returns" + forged,
-		Approvals: []collab.Approval{{Content: draft, By: "kit", At: time.Now().Unix(), Note: "read it" + forged}},
-	}}}); err != nil {
+	prop := collab.Proposal{Content: draft, Author: "pat", AuthorKind: "human", Message: "Longer returns" + forged}
+	// kit's approval holds, so that review status prints it and its note.
+	sig := signedBy(t, root, prop, "kit")
+	prop.Approvals = []collab.Approval{{Content: draft, By: "kit", At: time.Now().Unix(), Note: "read it" + forged,
+		Surface: sig.Surface, Evidence: sig.Evidence}}
+	if err := saveJSON(proposalsPath(root), &proposalFile{Proposals: []collab.Proposal{prop}}); err != nil {
 		t.Fatal(err)
 	}
-	mustPrintAsText(t, "review status", "Longer returns", func() error {
+	mustPrintAsText(t, "review status", "read it", func() error {
 		return cmdReview(root, []string{"status"})
 	})
 

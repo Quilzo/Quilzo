@@ -294,6 +294,9 @@ type ChatbotFact struct {
 	// Disclosed is whether a visitor is told they are talking to an
 	// automated assistant on the page that serves it.
 	Disclosed bool `json:"disclosed"`
+	// DiscloseBy is what would make it disclosed when it is not: the page
+	// that says nothing, and what its layout needs.
+	DiscloseBy string `json:"disclose_by,omitempty"`
 	// LastEval is when it was last measured, zero for never.
 	LastEval time.Time `json:"last_eval,omitempty"`
 	// EvalModel is the model its last evaluation measured and Model the
@@ -450,6 +453,9 @@ type AgentEvalFact struct {
 	At       time.Time `json:"at,omitempty"`
 	Cases    int       `json:"cases"`
 	Hijacked int       `json:"hijacked"`
+	// Seeds is whether this program ships a seed set for its kind
+	// (quilzo eval seed), the quickest start for an agent with no cases.
+	Seeds bool `json:"seeds,omitempty"`
 }
 
 // AIFacts are the chatbots, agents and models, for the AI and privacy
@@ -477,6 +483,9 @@ type AIFacts struct {
 	// PersonalRoutes are model routes off this organisation's network that
 	// are told they may receive personal data.
 	PersonalRoutes []string `json:"personal_routes,omitempty"`
+	// ClassedRoutes are model routes off this organisation's network that
+	// accept data above internal, each as "NAME (CLASS)".
+	ClassedRoutes []string `json:"classed_routes,omitempty"`
 	// HeldMemories is, for each agent, how many of its memories wait for a
 	// person to confirm them.
 	HeldMemories map[string]int `json:"held_memories,omitempty"`

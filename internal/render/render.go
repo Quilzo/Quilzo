@@ -138,6 +138,12 @@ type Sources struct {
 	// alternative it is owed instead of captions. Nil means neither is
 	// derived, and a page naming a backdrop renders without one.
 	Media func(id string) (MediaInfo, bool)
+	// Component answers where a component section's frame is served: the
+	// boxed script it names, placed by the index-th section of page; or the
+	// consent it waits for; or nothing when that script does not run here.
+	// Nil means none runs, and every component section says its fallback.
+	// See component.go.
+	Component func(page string, index int, script string) Frame
 	// Buy answers where a Buy button for a catalogue row goes and the price
 	// it charges, or nothing when nothing sells exactly what the row says
 	// (internal/pay). Nil means nothing is for sale here, which is every
@@ -220,6 +226,7 @@ func (s Sources) For(name string, body any, args map[string]string) (map[string]
 	placeNewsletters(ctx["page"], name, args, s.Newsletter)
 	placeEvents(ctx["page"], s.Events)
 	placePosts(ctx["page"], name, args, s.Posts, s.asks())
+	placeComponents(ctx["page"], name, s.Component)
 	return ctx, nil
 }
 

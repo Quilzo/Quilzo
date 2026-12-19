@@ -50,6 +50,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
@@ -75,6 +76,14 @@ type Route struct {
 	// with placeholders before a prompt leaves, and put back in the answer.
 	// Card numbers and credentials are replaced for every route.
 	Personal bool `json:"personal,omitempty"`
+	// Accepts is the highest class of data this route may be sent
+	// (internal/dataclass): internal, which a route declaring nothing
+	// accepts, confidential or restricted. A call carries the class of
+	// what it holds when an agent's run that read the security register's
+	// records makes it (dataclass.WithFloor), and goes to no route that
+	// does not accept that. Personal data is masked by Personal, whatever
+	// the class.
+	Accepts dataclass.Class `json:"accepts,omitempty"`
 	// Params are what this route's model is sent beside the conversation.
 	Params RouteParams `json:"params,omitempty"`
 	// Provider names a provider's profile (internal/provider): the route
@@ -152,6 +161,12 @@ type RouteParams struct {
 	// refuse the field, so it is sent only when a route says so.
 	AskBase64 bool `json:"ask_base64,omitempty"`
 }
+
+// Fixed says the route is sent a temperature of 0, under which its model
+// gives the same answer to the same question every time: a decider's
+// asks, whose agreement is the measure of how sure it is, go to no such
+// route (assist.WithSampling).
+func (p RouteParams) Fixed() bool { return p.Temperature != nil && *p.Temperature == 0 }
 
 // Check refuses parameters that could not be sent.
 func (p RouteParams) Check() error {
@@ -341,6 +356,10 @@ type Config struct {
 	// Currency is what the prices and money budgets are in: ISO 4217, like
 	// USD or EUR. Required once anything has a price.
 	Currency string `json:"currency,omitempty"`
+
+	// seen is the file Load read this from, which Save holds the file to
+	// (atomicfile.WriteOver); zero for a declaration not read from one.
+	seen atomicfile.Seen
 }
 
 var (
@@ -425,6 +444,10 @@ func (c Config) validate(isCurrency func(string) bool) error {
 		in, out, err := r.prices()
 		if err != nil {
 			return err
+		}
+		if r.Accepts != "" && (!r.Accepts.Valid() || r.Accepts == dataclass.Public) {
+			return fmt.Errorf("route %s accepts %q; a route accepts internal data (the default), confidential "+
+				"or restricted, since every route is sent the working record", r.Name, string(r.Accepts))
 		}
 		if r.Params.AskBase64 && !r.Draws {
 			return fmt.Errorf("route %s asks for a picture's bytes and does not draw", r.Name)
@@ -540,10 +563,20 @@ func Load(path string) (*Config, error) {
 	if err := c.validate(storedCurrency); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.seen = atomicfile.Saw(b)
 	return &c, nil
 }
 
-// Save writes a declaration.
+// ErrChanged is a declaration saved over a file that changed since it was
+// read: by the admin and the command line at once, or two administrators.
+var ErrChanged = errors.New("the gateway declaration was changed by somebody else while this change was " +
+	"being made, so nothing was saved: make the change again")
+
+// Save writes a declaration. One read with Load is written only over the
+// file it was read from, under the file's lock: a change made from the
+// admin and another from the command line at once each wrote what it had
+// read, and the first was lost, a route removed coming back with it. The
+// later one is refused with ErrChanged, and made again on what is there.
 func Save(path string, c *Config) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -552,7 +585,12 @@ func Save(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, b, 0o600)
+	if err := atomicfile.WriteOver(path, b, 0o600, &c.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Model is what callers use: the same two methods as internal/assist's.
@@ -706,10 +744,18 @@ func (b *bound) Name() string { return "gateway:" + b.consumers[0] }
 // another. A route a call would pass over, resting after failures, cut by
 // the shield or not one for words, is passed over here too. Both are
 // empty when no route would be asked.
-func (b *bound) Serves() (route, model string) {
+func (b *bound) Serves() (route, model string) { return b.serves(false) }
+
+// ServesSampled is Serves for a call made as one of several asks whose
+// agreement is measured (assist.WithSampling), which passes over a route
+// sent a temperature of 0 as well: the model a decider is answered by, and
+// so the one its evaluation measures and its deciding alone is earned on.
+func (b *bound) ServesSampled() (route, model string) { return b.serves(true) }
+
+func (b *bound) serves(sampled bool) (route, model string) {
 	now := b.g.now()
 	for _, r := range b.g.routesFor(b.pick) {
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || (sampled && r.Params.Fixed()) {
 			continue
 		}
 		b.g.mu.Lock()
@@ -879,6 +925,15 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
+		if assist.Sampling(ctx) && r.Params.Fixed() {
+			errs = append(errs, r.Name+": it is sent a temperature of 0, so it gives one answer however often "+
+				"it is asked, and this is one of several asks whose agreement is measured")
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -971,6 +1026,10 @@ func (g *Gateway) Paint(ctx context.Context, consumers []string, prompt, size st
 		if !r.Draws {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -1040,6 +1099,40 @@ func (g *Gateway) Draws() bool {
 		}
 	}
 	return false
+}
+
+// AcceptsClass is the highest class of data the route may be sent: what it
+// declares, or internal.
+func (r Route) AcceptsClass() dataclass.Class {
+	if r.Accepts == "" {
+		return dataclass.Default
+	}
+	return r.Accepts
+}
+
+// Accepts is the highest class of data a call through For may be sent: the
+// most any route that answers conversations accepts, since a call carrying
+// a class goes to the first route that accepts it.
+func (g *Gateway) Accepts() dataclass.Class {
+	top := dataclass.Default
+	for _, r := range g.cfg.Routes {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+			continue
+		}
+		top = dataclass.Max(top, r.AcceptsClass())
+	}
+	return top
+}
+
+// refusesClass is why a route may not be sent what a call made under ctx
+// carries (dataclass.Floor), or "" when it may.
+func refusesClass(ctx context.Context, r Route) string {
+	floor := dataclass.Floor(ctx)
+	if dataclass.Accepts(r.Accepts, floor) {
+		return ""
+	}
+	return fmt.Sprintf("accepts data up to %s, and this call carries %s data, which goes only to a route "+
+		"declared to accept it (--accepts %s)", r.AcceptsClass(), floor, floor)
 }
 
 // routesFor are the routes a call may try: all of them in order, or the

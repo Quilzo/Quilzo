@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/schedule"
@@ -506,13 +507,8 @@ func (s *Server) handleLockRelease(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Locks == nil || s.SaveLocks == nil {
+	if s.ChangeLocks == nil {
 		s.pubRedirect(w, r, "", "locks are not wired up in this build")
-		return
-	}
-	locks, err := s.Locks()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	page, holder := r.FormValue("page"), r.FormValue("holder")
@@ -523,17 +519,29 @@ func (s *Server) handleLockRelease(w http.ResponseWriter, r *http.Request) {
 	if !s.canPage(w, r, p, auth.ActEditDraft, page) {
 		return
 	}
-	if !locks.Release(page, holder, time.Now()) {
-		s.pubRedirect(w, r, "", "nobody is holding "+page)
+	freed := false
+	if err := s.ChangeLocks(func(locks *collab.Locks) error {
+		freed = locks.Release(page, holder, time.Now())
+		return released(freed)
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := s.SaveLocks(locks); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !freed {
+		s.pubRedirect(w, r, "", "nobody is holding "+page)
 		return
 	}
 	s.auditPub(p, "lock.release", "/"+page,
 		map[string]string{"held_by": holder})
 	s.pubRedirect(w, r, "released "+page, "")
+}
+
+// released is a change to the claims that took one off, or nothing to write.
+func released(some bool) error {
+	if some {
+		return nil
+	}
+	return atomicfile.ErrUnchanged
 }
 
 // publishWriterScoped is publishWriter for a handler that acts on one page and

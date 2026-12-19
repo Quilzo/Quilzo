@@ -106,9 +106,26 @@ func (s *Store) Grants() ([]Grant, error) {
 	return f.Grants, err
 }
 
+// holdFile holds the file name for a change to it, against every process
+// with the store open: the admin server and quilzo apps each open their
+// own Store, and a change reads the file and writes it back. Under this
+// process's lock alone, a refresh that read the grants before quilzo apps
+// disconnect ended one wrote it back live, and the app stayed connected.
+func (s *Store) holdFile(name string) (func(), error) {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	return atomicfile.Lock(filepath.Join(s.Dir, name+".lock"))
+}
+
 func (s *Store) changeGrants(now time.Time, fn func(*grantsFile) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	done, err := s.holdFile("grants.json")
+	if err != nil {
+		return err
+	}
+	defer done()
 	var f grantsFile
 	if err := s.read("grants.json", &f); err != nil {
 		return err
@@ -144,6 +161,11 @@ func (s *Store) Clients() ([]Client, []string, error) {
 func (s *Store) ChangeClients(fn func(clients *[]Client, hosts *[]string) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	done, err := s.holdFile("clients.json")
+	if err != nil {
+		return err
+	}
+	defer done()
 	var f clientsFile
 	if err := s.read("clients.json", &f); err != nil {
 		return err

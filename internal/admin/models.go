@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/provider"
 )
@@ -268,8 +269,15 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 		back("e", err.Error())
 		return
 	}
+	// A copy to change: what Load gives is the declaration the running
+	// gateway was built from, kept between requests, and changed in place a
+	// change this refused below stayed on the screen, and in every save
+	// after it, until the server restarted.
 	if cfg == nil {
 		cfg = &gateway.Config{}
+	} else {
+		c := *cfg
+		cfg = &c
 	}
 	op := r.FormValue("op")
 	name := strings.TrimSpace(r.FormValue("name"))
@@ -315,6 +323,7 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 				PriceIn:      strings.TrimSpace(r.FormValue("price_in")),
 				PriceOut:     strings.TrimSpace(r.FormValue("price_out")),
 				Personal:     r.FormValue("personal") == "yes",
+				Accepts:      dataclass.Class(strings.TrimSpace(r.FormValue("accepts"))),
 				Params:       params,
 				Draws:        r.FormValue("draws") == "yes",
 				Embeds:       r.FormValue("embeds") == "yes",

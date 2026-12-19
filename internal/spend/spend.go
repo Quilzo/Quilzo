@@ -65,10 +65,13 @@ type Mandate struct {
 	Revoked   bool      `json:"revoked,omitempty"`
 }
 
-// Payment is one payment a tool call would make.
+// Payment is one payment a tool call would make. Key is the idempotency
+// key the call is sent with, when it has one: the same key is the same
+// payment asked for again.
 type Payment struct {
 	Agent, Tool, Payee, Currency string
 	Amount                       int64
+	Key                          string
 }
 
 // Receipt is one payment made.
@@ -85,9 +88,16 @@ type Receipt struct {
 	// approved it on its own.
 	Mandate  string `json:"mandate,omitempty"`
 	Approved bool   `json:"approved,omitempty"`
-	// Outcome is "paid", or what the far side answered when it failed.
+	// Outcome is "pending" while the call is made, then "paid", "in doubt:
+	// …" when no answer came back and it may have been paid, or "failed:
+	// …" with what the far side answered.
 	Outcome string `json:"outcome"`
+	// Key is the idempotency key the call was sent with.
+	Key string `json:"key,omitempty"`
 }
+
+// InDoubtPrefix begins the outcome of a payment that may have been made.
+const InDoubtPrefix = "in doubt: "
 
 // Book is every mandate and receipt.
 type Book struct {
@@ -371,7 +381,23 @@ var ErrNotCovered = errors.New("no mandate covers this payment and no person app
 // Charge records a payment about to be made: debited from the mandate that
 // covers it, or, when none does, made on a person's approval alone. The
 // receipt is completed with Settle once the far side answers.
+//
+// The same payment asked for again with the key of one in doubt is that
+// payment sent again, not another: its receipt is taken up again and
+// nothing more is debited. A far side that keeps keys pays it once, and
+// the mandate counts it once.
 func (b *Book) Charge(p Payment, run string, approved bool, now time.Time) (Receipt, error) {
+	if p.Key != "" {
+		for i := len(b.Receipts) - 1; i >= 0; i-- {
+			r := &b.Receipts[i]
+			if r.Key != p.Key || r.Agent != p.Agent || r.Tool != p.Tool || r.Payee != p.Payee ||
+				r.Currency != p.Currency || r.Amount != p.Amount || !strings.HasPrefix(r.Outcome, InDoubtPrefix) {
+				continue
+			}
+			r.Outcome, r.Approved = "pending", r.Approved || approved
+			return *r, nil
+		}
+	}
 	m, _ := b.Cover(p, now)
 	if m == nil && !approved {
 		return Receipt{}, ErrNotCovered
@@ -381,7 +407,7 @@ func (b *Book) Charge(p Payment, run string, approved bool, now time.Time) (Rece
 		return Receipt{}, err
 	}
 	r := Receipt{ID: "rc_" + hex.EncodeToString(id), At: now.UTC(), Agent: p.Agent, Run: run, Tool: p.Tool,
-		Payee: p.Payee, Currency: p.Currency, Amount: p.Amount, Approved: approved, Outcome: "pending"}
+		Payee: p.Payee, Currency: p.Currency, Amount: p.Amount, Approved: approved, Outcome: "pending", Key: p.Key}
 	if m != nil {
 		m.Spent += p.Amount
 		r.Mandate = m.ID
@@ -393,12 +419,13 @@ func (b *Book) Charge(p Payment, run string, approved bool, now time.Time) (Rece
 	return r, nil
 }
 
-// Settle completes a receipt with what the far side answered. A payment
-// that failed still counts against its mandate: a call that timed out may
-// have been paid, and a budget that refilled on every error is one a
-// failing loop could spend twice. A person who knows it was not paid
-// grants a new mandate.
-func (b *Book) Settle(id string, err error) {
+// Settle completes a receipt with what the far side answered: inDoubt
+// says no answer came back, so it may have been paid. A payment that
+// failed still counts against its mandate: a call that timed out may have
+// been paid, and a budget that refilled on every error is one a failing
+// loop could spend twice. A person who knows it was not paid grants a new
+// mandate.
+func (b *Book) Settle(id string, err error, inDoubt bool) {
 	for i := range b.Receipts {
 		r := &b.Receipts[i]
 		if r.ID != id {
@@ -411,6 +438,9 @@ func (b *Book) Settle(id string, err error) {
 		msg := err.Error()
 		msg = plaintext.Clip(msg, 200, "")
 		r.Outcome = "failed: " + msg
+		if inDoubt {
+			r.Outcome = InDoubtPrefix + msg
+		}
 		return
 	}
 }

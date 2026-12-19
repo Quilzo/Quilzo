@@ -474,7 +474,7 @@ func TestAReadOnlyRunTakenOnStaysReadOnly(t *testing.T) {
 	if err != nil || w == nil || w.Action.Op != "list_pages" {
 		t.Fatalf("the run did not wait to read: %v\n%s", err, describeRun(out.Trace))
 	}
-	done, err := continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+	done, err := continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, describeRun(done.Trace))
 	}
@@ -497,7 +497,7 @@ func TestAReadOnlyRunTakenOnStaysReadOnly(t *testing.T) {
 	if w = out.Trace.Waiting; err != nil || w == nil {
 		t.Fatalf("%v\n%s", err, describeRun(out.Trace))
 	}
-	if done, err = continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true},
+	if done, err = continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("sam")),
 		asAdmin("sam")); err != nil || len(*posted) != 1 {
 		t.Fatalf("a run a writer started did not post once taken on: %v %v\n%s", err, *posted, describeRun(done.Trace))
 	}
@@ -598,7 +598,7 @@ func TestAConfinedRunTakenOnStaysConfined(t *testing.T) {
 	if err != nil || rec.Bound == nil || rec.Bound.Scope != "/about" || rec.Bound.Role != string(auth.RoleAuthor) {
 		t.Fatalf("the run does not keep its starter's bound: %v %+v", err, rec.Bound)
 	}
-	done, err := continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+	done, err := continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, describeRun(done.Trace))
 	}
@@ -719,7 +719,7 @@ func TestARunRunAgainKeepsWhatBoundIt(t *testing.T) {
 		if err != nil || rec.Trace.Waiting == nil {
 			t.Fatalf("the run made again did not wait to read: %v\n%s", err, describeRun(rec.Trace))
 		}
-		done, _ := continueAgentRun(ctx, root, newID, &agent.Verdict{N: rec.Trace.Waiting.N, Approve: true}, asAdmin("sam"))
+		done, _ := continueAgentRun(ctx, root, newID, approvedStep(t, root, newID, asAdmin("sam")), asAdmin("sam"))
 		wrote := map[string]bool{}
 		for _, st := range done.Trace.Steps {
 			if st.Action.Op == "write_page" && st.Allowed && st.Err == "" {
@@ -951,7 +951,7 @@ func TestARunSomebodyWithNoRoleStartedGoesOnReadingOnly(t *testing.T) {
 	if rec, err := loadAgentRun(root, id); err != nil || rec.Bound == nil || rec.Bound.Role != "" {
 		t.Fatalf("the run does not keep that its starter held no role: %v %+v", err, rec.Bound)
 	}
-	done, _ := continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+	done, _ := continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if wrote(done.Trace) {
 		t.Errorf("a run somebody with no role started wrote once sam took it on:\n%s", describeRun(done.Trace))
 	}
@@ -1116,7 +1116,7 @@ func TestARunIsBoundedByWhatItsStarterMayDoNow(t *testing.T) {
 		}
 		// A run that may write nothing ends when the model asks it to: it
 		// holds no write to be asked for.
-		done, err := continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		done, err := continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 		if err != nil && c.wrote {
 			t.Fatalf("%s: %v\n%s", name, err, describeRun(done.Trace))
 		}
@@ -1148,7 +1148,9 @@ func TestARunIsBoundedByWhatItsStarterMayDoNow(t *testing.T) {
 		t.Fatalf("the run did not wait to read: %v\n%s", err, describeRun(out.Trace))
 	}
 	lee := resolveCaller(root, leeOverTheSite)
-	done, err := continueAgentRun(context.Background(), root, id, &agent.Verdict{N: w.N, Approve: true}, lee)
+	// Approved by lee as a person; the run is then held to what lee's
+	// credential reaches.
+	done, err := continueAgentRun(context.Background(), root, id, approvedStep(t, root, id, asAdmin("lee")), lee)
 	if err == nil || !strings.Contains(err.Error(), "who holds /about") {
 		t.Errorf("lee, who holds nothing on /about, took dana's /about run on: %v\n%s", err, describeRun(done.Trace))
 	}

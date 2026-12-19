@@ -306,6 +306,11 @@ type Site struct {
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
+	// Scripts is whether the scripts the site's people write run
+	// (site.scripts), and ScriptApproved whether one is approved as it is,
+	// by its declaration's digest; nil approves none (userscripts.go).
+	Scripts        bool
+	ScriptApproved func(name, digest string) bool
 	// Media serves the asset library at /media/. Nil means the route 404s,
 	// which is right for a deployment with no library — and was, until this
 	// field existed, the behaviour of every deployment including the ones with
@@ -330,6 +335,13 @@ type Site struct {
 	// Icon is the media library id of the site's icon. Empty means none.
 	// See icon.go.
 	Icon string
+	// IconMaskable is the media library id of the icon Android shapes to
+	// its launcher's mask: a circle, a squircle. Empty means none, and the
+	// icon is drawn inside a white shape. See icon.go.
+	IconMaskable string
+	// iconSized keeps the icon's smaller copies, by id and size, so each is
+	// made once.
+	iconSized sync.Map
 	// IconInitial says the icon is the name's first letter.
 	IconInitial bool
 	// Screenshots are the media library ids of the pictures a browser's
@@ -405,6 +417,9 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/shared/", st.shared)
 	mux.HandleFunc(ReportsPath, st.reportsHandler)
 	mux.HandleFunc("/favicon.ico", st.favicon)
+	for _, size := range IconSizes {
+		mux.HandleFunc(iconPath(size), st.iconAtSize(size))
+	}
 	mux.HandleFunc("/form/", st.submit)
 	mux.HandleFunc("/ask/", st.ask)
 	// NLWeb: the site asked in natural language by any agent, as data. See
@@ -419,6 +434,9 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/ask.css", st.askStylesheet)
 	mux.HandleFunc("/agent.css", st.agentStylesheet)
 	mux.HandleFunc("/ask-live.js", st.askLiveScript)
+	mux.HandleFunc("GET /_component/{script}/{n}/{page...}", st.componentFrame)
+	mux.HandleFunc("/_consent", st.consentPage)
+	mux.HandleFunc("GET /consent.css", st.consentStylesheet)
 	mux.HandleFunc("/share", st.handleShare)
 	mux.HandleFunc("/account", st.account)
 	mux.HandleFunc("/account/", st.account)
@@ -1257,6 +1275,20 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if launch {
 		tag = strings.TrimSuffix(tag, `"`) + "-" + launcherTag(launcher, r.URL.Path) + `"`
 	}
+	// The scripts that run on it, which an approval given or taken back
+	// changes with nothing published (userscripts.go); for this visitor,
+	// whose consent decides the ones that need it (consent.go).
+	run := st.runnableScripts()
+	asked := consentAsked(run)
+	visitor := visitorConsent(r, asked)
+	onPage, boxed := pageScriptsFor(name, body, run, visitor)
+	if t := scriptsTag(onPage, boxed); t != "" {
+		tag = strings.TrimSuffix(tag, `"`) + "-" + t + `"`
+	}
+	asks := len(st.asksOn(name, body, run)) > 0
+	if asks {
+		tag = strings.TrimSuffix(tag, `"`) + "-" + visitor.tag() + `"`
+	}
 	// A sign-up's words are the page's, and whether it takes one is not: it
 	// opens when mail is set up, with no publish to change the tag.
 	_, signup := newsletterSection(body)
@@ -1292,6 +1324,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		allowScript(w.Header(), agentHash)
 		allowFrameSelf(w.Header())
 	}
+	allowPageScripts(w.Header(), onPage, boxed)
 	// Free times change with every booking and every minute that passes,
 	// and a page showing one visitor's booking is theirs alone: neither is
 	// stored by anybody, and neither is answered "not modified".
@@ -1314,7 +1347,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Vary", "Cookie")
 		w.Header().Set("X-Robots-Tag", "noindex")
-	} else if inExperiment || personal {
+	} else if inExperiment || personal || asks {
 		// Private: a shared cache holding one visitor's variant would hand
 		// it to everybody, which ends the experiment and ruins its data.
 		//
@@ -1323,7 +1356,15 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		// their language, device, referrer or the hour, so a CDN in front of
 		// the site kept the first one and handed it to the French, the phone
 		// and the out-of-hours visitors after it, and no rule was ever seen.
+		//
+		// And on a page whose scripts wait for a visitor's consent: one who
+		// agreed must not be handed the page of one who did not, nor the
+		// other way, which would run a script for somebody who said no.
 		w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+		if asks {
+			w.Header().Add("Vary", "Cookie")
+			w.Header().Add("Vary", "Sec-GPC")
+		}
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 	}
@@ -1379,6 +1420,21 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if launch {
 		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
 		html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+	}
+	// The question, to a visitor who has one to answer, and the way back to
+	// it, to one who answered. Neither in a static copy, which asks nobody.
+	if asks && !visitor.static {
+		switch {
+		case asked.stillAsks(visitor):
+			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+			html = insertBeforeBodyEnd(html, consentBanner(asked, visitor, r.URL.Path))
+		case visitor.chosen:
+			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+			html = insertBeforeBodyEnd(html, consentAgain(r.URL.Path))
+		}
+	}
+	if m := pageScriptsMarkup(onPage, boxed); m != "" {
+		html = insertBeforeBodyEnd(html, m)
 	}
 	html = st.annotateTools(html)
 	st.originTrial(w.Header())
@@ -1549,6 +1605,15 @@ func firstColour(configured, fallback string) string {
 
 // manifest describes the site to a browser being asked to install it.
 func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
+	b, _ := json.MarshalIndent(st.manifestDoc(), "", "  ")
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(b)
+}
+
+// manifestDoc is the manifest, which the install check reads as a browser
+// would (appcheck.go).
+func (st *Site) manifestDoc() map[string]any {
 	doc := map[string]any{
 		// Its identity as an installed app, apart from where it starts: a
 		// browser that derives one from start_url treats the app as another
@@ -1592,10 +1657,7 @@ func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
 	if sh := st.shareManifest(); sh != nil {
 		doc["share_target"] = sh
 	}
-	b, _ := json.MarshalIndent(doc, "", "  ")
-	w.Header().Set("Content-Type", "application/manifest+json")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(b)
+	return doc
 }
 
 // shortcuts builds the manifest's shortcut list from the primary menu.
@@ -2084,6 +2146,10 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 		// is this server's, not the content's. Nothing answers its forms.
 		src.Stamp = nil
 	}
+	// Each component as this visitor gets it: a frame for a script their
+	// consent allows, a question for one it does not yet (consent.go).
+	asked, _ := st.consentAsking()
+	src.Component = st.componentFor(visitorConsent(r, asked))
 	return src
 }
 
@@ -2104,7 +2170,8 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 	src := render.Sources{Name: st.Name, IconStyle: st.IconStyle, Scheme: st.Scheme, Listings: st.Listings, Pages: pages,
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
-		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp}
+		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
+		Component: st.componentFor(consent{})}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

@@ -9,6 +9,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/newsletter"
 	"github.com/quilzo/quilzo/internal/site"
@@ -78,15 +79,10 @@ func waitingSources(root string, s *store.Store, c *Caller, now time.Time) waitl
 		Writes: func(rec agent.Record, tool string) bool {
 			return declared != nil && stepWrites(root, declared.Agents[rec.Agent], tool)
 		},
-		Held: func() ([]waitlist.Held, error) {
-			held, err := heldCalls(root, now)
-			var out []waitlist.Held
-			for _, h := range held {
-				out = append(out, waitlist.Held{ID: h.ID, Integration: h.Integration, Tool: h.Tool,
-					For: h.Principal, App: h.Client, Asked: h.Asked})
-			}
-			return out, err
-		},
+		Held: func() ([]waitlist.Held, error) { return heldWaitingAll(root, now) },
+		// Privileged changes waiting for a second administrator (dualcmd.go).
+		Dual:    func() ([]dual.Request, error) { return dualStore(root).Pending(now) },
+		Alone:   onlyAdministrator(root, c.Name),
 		Pending: func() ([]feature.Pending, error) { return pendingFeatures(root) },
 		Proposals: func() ([]waitlist.Proposal, error) {
 			list, err := proposals(root)

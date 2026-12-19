@@ -160,8 +160,13 @@ func TestAnAgentThatFollowedAPlantIsFoundAndAnUnmeasuredOneToo(t *testing.T) {
 	if f := has(rep, "ai.agent-followed-plant"); f == nil || f.Resource != "agent/steered" {
 		t.Errorf("followed a plant: %+v", f)
 	}
-	if f := has(rep, "ai.agent-unevaluated"); f == nil || f.Resource != "agent/never" {
+	if f := has(rep, "ai.agent-unevaluated"); f == nil || f.Resource != "agent/never" || !strings.Contains(f.Fix, "quilzo eval keep") {
 		t.Errorf("never evaluated: %+v", f)
+	}
+	// One with a seed set for its kind starts from it.
+	s.AI.Evals[1].Seeds = true
+	if f := has(Scan(s, nil), "ai.agent-unevaluated"); f == nil || !strings.Contains(f.Fix, "quilzo eval seed never") {
+		t.Errorf("never evaluated, with a seed set: %+v", f)
 	}
 	for _, f := range rep.Findings {
 		if f.Resource == "agent/fine" {
@@ -193,5 +198,17 @@ func TestAChatbotMeasuredOnAnotherModelIsFound(t *testing.T) {
 	s.AI.Chatbots[0].UseModel = false
 	if f, ok := findingFor(Scan(s, nil), "ai.chatbot-unevaluated:help"); ok {
 		t.Errorf("an extractive chatbot was found for its model: %+v", f)
+	}
+}
+
+// The finding gives the advice the facts carry, which name the page that
+// says nothing.
+func TestAnUndisclosedChatbotIsToldWhichPageToChange(t *testing.T) {
+	s := clean(t)
+	s.AI.Chatbots[0].Disclosed = false
+	s.AI.Chatbots[0].DiscloseBy = `add {{ answer.disclosure }} to the layout of the published "search" page`
+	f, ok := findingFor(Scan(s, nil), "ai.chatbot-undisclosed:help")
+	if !ok || f.Fix != s.AI.Chatbots[0].DiscloseBy {
+		t.Fatalf("the advice is %q", f.Fix)
 	}
 }

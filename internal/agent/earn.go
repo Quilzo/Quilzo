@@ -78,7 +78,7 @@ func firstOf(xs ...string) string {
 
 // Earnable says whether a hold of this action may ever be earned away.
 func Earnable(a Action, why, kind string, writes bool) bool {
-	if kind != WaitAsk || a.Op == "browser_sign_in" {
+	if kind != WaitAsk || a.Op == "browser_sign_in" || strings.Contains(why, RepeatPrefix) {
 		return false
 	}
 	switch CommitOf(a, why, kind, writes) {

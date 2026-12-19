@@ -306,7 +306,7 @@ func proposeSecondApproved(t *testing.T, root, sam string) (bool, error) {
 		return false, err
 	}
 	flagToken = sam
-	return true, cmdPending(root, []string{"approve", pend[0].ID})
+	return true, approvePending(root, pend[0].ID)
 }
 
 // Regression 4. A publisher and an auditor of the compliance area may not

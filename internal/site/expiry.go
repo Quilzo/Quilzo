@@ -171,8 +171,9 @@ func (w Window) State(now time.Time) string {
 func Visible(pages map[string]any, now time.Time) map[string]any {
 	out := make(map[string]any, len(pages))
 	for name, body := range pages {
-		// A block is shown on the pages that reuse it, never on its own.
-		if IsBlock(body) {
+		// A block is shown on the pages that reuse it, and a script runs
+		// where it is declared; neither is a page of its own.
+		if Unlisted(body) {
 			continue
 		}
 		w, err := WindowOf(body)

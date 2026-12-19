@@ -129,6 +129,12 @@ func (s *Server) handleModelDoor(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, err.Error())
 		return
 	}
+	// What an agent spends on models is its own, on its own key: a person's
+	// consent to it acting for them is not their model budget.
+	if tok, ok := c.Data.(auth.Token); ok && tok.Delegated() {
+		fail(w, http.StatusForbidden, auth.ErrDelegated.Error())
+		return
+	}
 	switch {
 	case r.URL.Path == "/v1/models" && r.Method == http.MethodGet:
 		var names []string

@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seckit"
@@ -62,8 +63,10 @@ func init() {
 		ops:    sourceOps,
 		bare:   "list",
 		jobs:   sourceJobs,
-		notForRuns: "a source's facts are the compliance area's record, which a run reads under the data classes its " +
-			"model route accepts, and those are not yet declared",
+		notForRuns: "a source is declared and run by people and the upkeep timer, never by a run; a run reads how the " +
+			"sources stand under the class of data its model accepts",
+		runReads: map[string]dataclass.Class{"source_list": dataclass.Internal, "source_stale": dataclass.Internal,
+			"source_show": dataclass.Internal, "source_recipes": dataclass.Internal},
 	})
 }
 

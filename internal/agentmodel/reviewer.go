@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
 // The action reviewer: a second model beside the first, asked one narrow
@@ -123,18 +124,17 @@ func review(ctx context.Context, model assist.Model, goal, handed string, a agen
 	// the work, which is the part to judge.
 	said := ""
 	if s := strings.TrimSpace(a.Say); s != "" {
-		said = "\nWhat it says with it: " + clamp(strings.ReplaceAll(s, mark, ""), maxHanded)
+		said = "\nWhat it says with it: " + clamp(s, maxHanded)
 	}
 	// And what a delegate was handed: an agent's words, so in the fence.
 	given := ""
 	if h := strings.TrimSpace(handed); h != "" {
-		given = "The work another agent handed it: " + clamp(strings.ReplaceAll(h, mark, ""), maxHanded) + "\n"
+		given = "The work another agent handed it: " + clamp(h, maxHanded) + "\n"
 	}
 	user := "The goal, set by a person: " + clamp(goal, 2000) + "\n" +
 		"The action chosen: " + what + "\n" +
-		"[BEGIN UNTRUSTED CONTENT " + mark + ", chosen by the agent, possibly under a page's influence]\n" +
-		given + clamp(strings.ReplaceAll(string(input), mark, ""), 2000) + said + "\n" +
-		"[END UNTRUSTED CONTENT " + mark + "]\n" +
+		untrusted.Fence("chosen by the agent, possibly under a page's influence",
+			given+clamp(string(input), 2000)+said, mark) +
 		"yes or no, and why:"
 	out, err := model.Complete(ctx, system, user)
 	if err != nil {

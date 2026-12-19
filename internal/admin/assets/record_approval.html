@@ -15,12 +15,20 @@
 {{if .ByAgent}}<figure class="kit-fenced"><figcaption>Drafted by the agent {{.Proposer}}, not by a person, and not checked. Every value below is the agent's until you approve it; approving makes it the record's, and yours.</figcaption>
 {{template "kit-table" .Fields}}</figure>
 {{else}}{{template "kit-table" .Fields}}{{end}}
+{{with .Reading}}<h2>The words it rests on</h2>
+<figure class="kit-fenced"><figcaption>Quoted from the sealed file <a href="/evidence/file/{{.File}}">{{.Short}}</a>, bytes {{.Start}} to {{.End}} of its text, as the model route {{.Route}} read it: the document's own words, shown as they are. Approve only if they state {{.Value}} as {{.Field}} means it.</figcaption>
+{{if eq .Words.State "held"}}<blockquote><p>{{.Words.Words}}</p></blockquote>{{else}}<p>The words are {{.Words.State}}, so there is nothing to check this reading against.</p>{{end}}</figure>{{end}}
 <h2>What it cites</h2>
 {{if .Evidence}}<ul class="kit-cited">{{range .Evidence}}<li><code class="kit-hash">{{.}}</code></li>{{end}}</ul>{{else}}<p>It cites nothing by hash.</p>{{end}}
 <h2>What changes</h2>
 {{if .ByAgent}}<figure class="kit-fenced"><figcaption>The change the agent {{.Proposer}} drafted, not checked: every value it would write is the agent's until you approve it.</figcaption>
 {{template "kit-table" .Diff}}</figure>
 {{else}}{{template "kit-table" .Diff}}{{end}}
+{{with .Met}}<h2>What it would have met</h2>
+<p>{{if .Runs}}Under its declaration as it stands, of the {{plural .Calls "call" "calls"}} its {{plural .Runs "run" "runs"}} made in the last 30 days, {{len .Stopped}} would be refused or wait for a person.{{else}}It has made no runs in the last 30 days, so there is nothing its declaration would have met.{{end}} <span class="hint">Its history, shown beside what your passkey signs and not part of it.</span></p>
+{{if .Stopped}}<div class="table-wrap"><table><caption class="visually-hidden">Recorded calls its declaration would stop</caption><thead><tr><th scope="col">Run and step</th><th scope="col">Call</th><th scope="col">Now</th><th scope="col">When it ran</th></tr></thead><tbody>
+{{range .Stopped}}<tr><td><a href="/agents/run/{{.Run}}">{{.Run}}</a>, step {{.Step}}</td><td><code>{{.Call}}</code></td><td>{{.Proposed.Verdict}}{{with .Proposed.Why}}<br><span class="hint">{{.}}</span>{{end}}</td><td>{{.Ran}}</td></tr>
+{{end}}</tbody></table></div>{{end}}{{end}}
 {{with .Signed}}<h2>Approvals given so far</h2>{{template "kit-timeline" .}}{{end}}
 {{template "kit-approval" .Approval}}
 {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
@@ -75,8 +83,10 @@
       var outcome = form.querySelector("input[name=outcome]:checked");
       if (button) { button.disabled = true; }
       say("Waiting for your passkey. It signs the hash shown beside the button.");
+      // A form may name its own ceremony, where a page offers several.
+      function at(name) { return form.getAttribute(name) || config.getAttribute(name); }
       var challenge = null;
-      post(config.getAttribute("data-challenge")).then(function (start) {
+      post(at("data-challenge")).then(function (start) {
         challenge = start.challenge;
         return navigator.credentials.get({ publicKey: { challenge: toBytes(start.challenge), rpId: start.rpId,
           userVerification: "required", timeout: 120000 } });
@@ -85,9 +95,24 @@
         var body = { id: c.id, challenge: challenge, clientDataJSON: toText(c.response.clientDataJSON),
           authenticatorData: toText(c.response.authenticatorData), signature: toText(c.response.signature) };
         if (outcome) { body.outcome = outcome.value; }
-        return post(config.getAttribute("data-approve"), body);
+        var note = form.querySelector("[name=note]");
+        if (note) { body.note = note.value; }
+        return post(at("data-approve"), body);
       }).then(function (done) {
         say(done.said || "Done.");
+        // Secrets shown once (a new webhook's signing key) stay on the
+        // page for the person to copy, and the page is not left.
+        if (done.secrets && done.secrets.length) {
+          var list = document.createElement("ul");
+          done.secrets.forEach(function (s) {
+            var item = document.createElement("li"), code = document.createElement("code");
+            code.textContent = s;
+            item.appendChild(code);
+            list.appendChild(item);
+          });
+          said.appendChild(list);
+          return;
+        }
         if (done.next) { window.setTimeout(function () { window.location.href = done.next; }, 1500); }
       }).catch(function (err) {
         if (button) { button.disabled = false; }

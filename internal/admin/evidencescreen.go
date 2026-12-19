@@ -518,7 +518,11 @@ func (s *Server) handleEvidenceConfirm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEvidenceFile(w http.ResponseWriter, r *http.Request) {
-	p, g, ok := s.evidenceReady(w, r, auth.ActView)
+	act := auth.ActView
+	if r.Method == http.MethodPost {
+		act = auth.ActEditDraft
+	}
+	p, g, ok := s.evidenceReady(w, r, act)
 	if !ok {
 		return
 	}
@@ -530,6 +534,10 @@ func (s *Server) handleEvidenceFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.evidenceUnreadable(w, r, p, err)
+		return
+	}
+	if r.Method == http.MethodPost {
+		s.askToConfirm(w, r, p, f)
 		return
 	}
 	checks, err := g.Verify(string(f.ID))
@@ -562,7 +570,13 @@ func (s *Server) handleEvidenceFile(w http.ResponseWriter, r *http.Request) {
 	if !f.Held {
 		kept = erasedBadge
 	}
+	readings, err := s.readingsTable(p, g, f)
+	if err != nil {
+		s.evidenceUnreadable(w, r, p, err)
+		return
+	}
 	data := map[string]any{"Title": string(f.Record.Format) + " file " + seckit.Short(string(f.Record.Digest)), "Nav": "evidence",
+		"Readings": readings, "Confirmable": readings.Confirmable,
 		"Principal": p, "Header": seckit.Header{Title: string(f.Record.Format) + " file " + seckit.Short(string(f.Record.Digest)),
 			Lead: "A file brought in as evidence, sealed by its hash before anything read it."},
 		"File": f, "Check": c, "Verdict": verdict, "Grade": gradeBadge(f.Record.Grade), "Kept": kept, "Table": table,
@@ -584,7 +598,103 @@ func (s *Server) handleEvidenceFile(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Said"] = said
 	}
+	if q.Get("asked") != "" {
+		data["Said"] = "Asked for the reading to be confirmed. A test counts it once somebody who may read evidence " +
+			"has checked it against the document and approved it on Sign-off."
+	}
 	s.render(w, r, "evidence_file.html", data)
+}
+
+// readings is what pipelines read out of one sealed file, as its screen
+// shows them: the quoted words only to somebody who may read evidence,
+// since they are the file's own.
+type readings struct {
+	Table seckit.Table
+	// Confirmable are the readings nobody has confirmed, for asking.
+	Confirmable []confirmable
+	// Count is how many there are, and Words whether the quotes are shown.
+	Count int
+	Words bool
+}
+
+type confirmable struct {
+	ID, Label string
+}
+
+var (
+	countedBadge   = seckit.MustBadge(seckit.Good, "Counted")
+	confirmedBadge = seckit.MustBadge(seckit.Good, "Confirmed by a person")
+	uncountedBadge = seckit.MustBadge(seckit.Info, "Not counted")
+	refutedBadge   = seckit.MustBadge(seckit.Bad, "Refuted")
+)
+
+func (s *Server) readingsTable(p principal, g *evidence.Ingester, f evidence.File) (readings, error) {
+	var out readings
+	rs, total, err := g.Readings(string(f.Record.Digest), 0, 200)
+	if err != nil {
+		return out, err
+	}
+	out.Count, out.Words = total, s.allows(p, auth.ActReadEvidence, register.Area)
+	asks := out.Words && s.allows(p, auth.ActEditDraft, register.Area)
+	var rows []seckit.Row
+	for _, e := range rs {
+		x := e.Reading
+		state := uncountedBadge
+		switch {
+		case x.Confirmed != nil:
+			state = confirmedBadge
+		case e.Promoted:
+			state = countedBadge
+		case x.Span == evidence.Refuted || x.Checker == evidence.Refuted:
+			state = refutedBadge
+		}
+		words := "Shown to somebody who may read evidence"
+		if out.Words {
+			words = e.Words.Words
+			if e.Words.State != register.TextHeld {
+				words = "The words are " + e.Words.State
+			}
+		}
+		checker := string(x.Checker)
+		if checker == "" {
+			checker = string(evidence.Unchecked)
+		}
+		rows = append(rows, seckit.Row{Head: seckit.LinkCell("/register/record/"+string(e.ID), x.Field),
+			Cells: []seckit.Cell{seckit.TextCell(x.Value.String()), seckit.TextCell(words),
+				seckit.TextCell(string(x.Span) + ", " + checker), seckit.BadgeCell(state)}})
+		if x.Confirmed == nil && asks {
+			out.Confirmable = append(out.Confirmable, confirmable{ID: string(e.ID), Label: x.Field + " = " + x.Value.String()})
+		}
+	}
+	out.Table, err = seckit.NewTable(fmt.Sprintf("What pipelines read from it: %d readings", total),
+		[]string{"Field", "Value", "The words it quotes", "Code, checker", "A test"}, rows)
+	return out, err
+}
+
+// askToConfirm proposes a reading of the file for a person to confirm, on
+// Sign-off, where the words it quotes are shown beside the button.
+func (s *Server) askToConfirm(w http.ResponseWriter, r *http.Request, p principal, f evidence.File) {
+	if !s.can(w, r, p, auth.ActReadEvidence, register.Area) {
+		return
+	}
+	wr, by, err := s.evidenceWriter(p)
+	if err != nil {
+		s.evidenceUnreadable(w, r, p, err)
+		return
+	}
+	e, err := wr.Reg.Get(register.ID(r.FormValue("reading")))
+	x, ok := e.Record.(register.Extracted)
+	if err != nil || !ok || x.Raw != f.Record.Digest {
+		http.NotFound(w, r)
+		return
+	}
+	if x.Confirmed == nil {
+		if _, err := wr.Reg.Propose(by, "the reading of "+x.Field+", to be confirmed", x); err != nil {
+			s.evidenceUnreadable(w, r, p, err)
+			return
+		}
+	}
+	http.Redirect(w, r, "/evidence/file/"+string(f.ID)+"?asked=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleEvidenceKeys(w http.ResponseWriter, r *http.Request) {

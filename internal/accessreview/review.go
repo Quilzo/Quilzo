@@ -458,8 +458,14 @@ func Snapshot(in Inputs) []Item {
 		if !longLived(t, now) {
 			continue
 		}
+		via := "as a token"
+		if t.Delegation() {
+			// Standing consent for an agent to act for them, which is what
+			// a reviewer decides to keep or end (quilzo token delegate).
+			via = "letting " + strings.Join(t.MayAct, ", ") + " act for them"
+		}
 		it := Item{Kind: Credential, Principal: t.Principal, Credential: t.ID, Name: t.Name,
-			Role: string(t.Role), Resource: t.Resource, Via: "as a token",
+			Role: string(t.Role), Resource: t.Resource, Via: via,
 			GrantedAt: time.Unix(t.CreatedAt, 0).UTC(), Expires: time.Unix(t.ExpiresAt, 0).UTC(),
 			Privileged: Privileged(string(t.Role), t.Resource), Dormant: stale[t.ID]}
 		if t.LastUsed > 0 {
@@ -496,6 +502,19 @@ func bindingItem(b auth.Binding, role string, app bool) Item {
 		Via: "by hand", GrantedBy: b.GrantedBy, Privileged: Privileged(b.What(), b.Resource)}
 	if app {
 		it.Via, it.Resource = "as a role in an app", ""
+	}
+	if b.Guest {
+		// Somebody from outside, for a time: whether the engagement still
+		// runs is the question a reviewer answers for a guest.
+		it.Via += ", as a guest"
+	}
+	if b.Raised != "" {
+		// Hours long, and decided by another administrator: kept on the
+		// review, since it held what it held while it was in force.
+		it.Via += ", raised for a time"
+	}
+	if b.Covers != "" {
+		it.Via += ", covering for " + b.Covers
 	}
 	if b.GrantedAt > 0 {
 		it.GrantedAt = time.Unix(b.GrantedAt, 0).UTC()

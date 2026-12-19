@@ -77,7 +77,7 @@ func TestAnOutsideAgentBrowsesUnderAGrantAndAPersonApprovesWhatPays(t *testing.T
 	}
 	// Approved by an administrator who is not the caller: exactly that
 	// call, once, within the hour.
-	if err := gatewayDecide(root, id, true, asAdmin("dana"), now); err != nil {
+	if err := approveHeldAtConsole(root, id, asAdmin("dana"), now); err != nil {
 		t.Fatal(err)
 	}
 	if out, err = browserGrantCall(ctx, root, g, m, "codex", "browser_click",

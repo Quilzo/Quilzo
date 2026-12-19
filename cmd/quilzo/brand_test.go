@@ -295,7 +295,7 @@ func TestABrandFindingInAnOutwardWriteAsksAPerson(t *testing.T) {
 		t.Errorf("a post the brand rules held is classed as %q, which could be earned away", c)
 	}
 	done, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}

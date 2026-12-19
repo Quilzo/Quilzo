@@ -83,6 +83,10 @@ func contentGates(root string, s *store.Store, ref string) gate.Set {
 			},
 		},
 
+		// Scripts: one wrong, or not approved as it is while the site's
+		// scripts are on, would publish and run nowhere (sitescripts.go).
+		scriptsGate(root, pagesAt),
+
 		// Image rights. Only an expiry that has passed blocks; lapsing and
 		// undeclared are advisory, because a gate that refuses three different
 		// things is a gate people switch off — and the lapsing report is the

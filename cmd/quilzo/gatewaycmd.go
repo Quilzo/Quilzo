@@ -8,9 +8,6 @@ import (
 	"crypto/sha256"
 	"flag"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/codescan"
-	"github.com/quilzo/quilzo/internal/fetch"
-	"github.com/quilzo/quilzo/internal/provider"
 	"maps"
 	"net/url"
 	"os"
@@ -24,8 +21,12 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/pii"
+	"github.com/quilzo/quilzo/internal/provider"
 	"github.com/quilzo/quilzo/internal/shield"
 )
 
@@ -245,6 +246,7 @@ func gatewayStatus(root string) error {
 		if h.Route.Personal {
 			privacy = "may receive personal data"
 		}
+		privacy += "; data up to " + string(h.Route.AcceptsClass())
 		sends := ""
 		if p := h.Route.Params.String(); p != "" {
 			sends = "; sends " + p
@@ -343,6 +345,7 @@ func gatewayRoute(root string, args []string) error {
 			"       quilzo gateway route add NAME --provider bedrock-converse --model M [--param region=R] [--role ARN]\n" +
 			"         a cloud's route with no key signs with this machine's identity; --role assumes an AWS role\n" +
 			"       quilzo gateway route add NAME --url U --model M [--key-env VAR | --key-secret NAME] [--personal]\n" +
+			"         [--accepts internal|confidential|restricted]   the highest class of data it may be sent\n" +
 			"       quilzo gateway route add NAME ... --draws [--price-picture 0.04] [--ask-base64]   a route that draws pictures\n" +
 			"       quilzo gateway route add NAME ... --embeds   a route that makes embeddings (chatbot.embeddings)\n" +
 			"       quilzo gateway route add NAME ... --transcribes --personal [--price-minute 0.006]   one that drafts captions\n" +
@@ -362,6 +365,8 @@ func gatewayRoute(root string, args []string) error {
 	priceOut := fs.String("price-out", "", "what a million output tokens cost here, like 0.60")
 	first := fs.Bool("first", false, "try this route before the others")
 	personal := fs.Bool("personal", false, "it may receive personal data: on this machine, or under an agreement to process it")
+	accepts := fs.String("accepts", "", "the highest class of data it may be sent: internal (the default), or confidential or "+
+		"restricted, which an agent's run that read the security register's records sends only here")
 	maxField := fs.String("max-tokens-field", "", "the output-limit field this model takes: max_tokens (the default) or max_completion_tokens")
 	temperature := fs.String("temperature", "", "a temperature sent on every call; empty sends none, which current frontier models require")
 	topP := fs.String("top-p", "", "a top_p sent on every call; empty sends none")
@@ -472,7 +477,7 @@ func gatewayRoute(root string, args []string) error {
 			return nil
 		}
 		r := gateway.Route{Name: name, URL: *u, Model: *model, KeyEnv: *keyEnv, PriceIn: *priceIn, PriceOut: *priceOut,
-			Personal: *personal, Params: params, Provider: *prov, ProviderParams: pp, KeySecret: *keySecret, Role: strings.TrimSpace(*role),
+			Personal: *personal, Accepts: dataclass.Class(strings.TrimSpace(*accepts)), Params: params, Provider: *prov, ProviderParams: pp, KeySecret: *keySecret, Role: strings.TrimSpace(*role),
 			Draws: *draws, PricePicture: *pricePicture, Embeds: *embeds,
 			Transcribes: *transcribes, PriceMinute: strings.TrimSpace(*priceMinute), Speaks: *speaks,
 			Films: *films, PriceVideo: strings.TrimSpace(*priceVideo)}
@@ -738,6 +743,10 @@ func paintPicture(ctx context.Context, root, person, prompt, size string) (assis
 	if u, err := url.Parse(m.BaseURL); err == nil {
 		host = u.Hostname()
 	}
+	if floor := dataclass.Floor(ctx); !dataclass.Accepts(directAccepts(host), floor) {
+		return assist.Picture{}, fmt.Errorf("%w: the configured model accepts data up to %s, and this picture's "+
+			"prompt carries %s data", gateway.ErrNoRoute, directAccepts(host), floor)
+	}
 	mask := &pii.Masker{Allowed: ownDomains(root), Secrets: codescan.SecretSpans}
 	prompt = mask.Mask(prompt, hostIsLocal(host))
 	if counts := mask.Masked(); len(counts) > 0 {
@@ -758,8 +767,43 @@ func directModel(root string) (assist.Model, error) {
 	if u, err := url.Parse(m.BaseURL); err == nil {
 		host = u.Hostname()
 	}
-	return gateway.Guarded{Model: m, Personal: hostIsLocal(host), OwnDomains: ownDomains(root),
+	return gateway.Guarded{Model: m, Personal: hostIsLocal(host), Accepts: directAccepts(host), OwnDomains: ownDomains(root),
 		OnMasked: func(counts map[string]int) { noteMasked(root, "direct", host, counts) }}, nil
+}
+
+// directAccepts is the highest class of data the one configured model may
+// be sent. On this network it is the organisation's own, and may be sent
+// what the register holds; anywhere else it is a provider nobody declared
+// anything for, and is sent the working record and no more.
+func directAccepts(host string) dataclass.Class {
+	if hostIsLocal(host) {
+		return dataclass.Restricted
+	}
+	return dataclass.Internal
+}
+
+// runAccepts is the highest class of data a model an agent's run may use
+// accepts: the most any of the gateway's routes accepts, since a call
+// carrying a class goes to the first route that accepts it, or the one
+// configured model's. A store whose models cannot be read accepts
+// internal, the least any model is sent.
+func runAccepts(root string) dataclass.Class {
+	gw, _, err := modelGateway(root)
+	if err != nil {
+		return dataclass.Default
+	}
+	if gw != nil {
+		return gw.Accepts()
+	}
+	m, err := assist.NewHTTPModel()
+	if err != nil {
+		return dataclass.Default
+	}
+	host := ""
+	if u, err := url.Parse(m.BaseURL); err == nil {
+		host = u.Hostname()
+	}
+	return directAccepts(host)
 }
 
 // noteMasked records what was taken out of a prompt before it left, as

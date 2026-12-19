@@ -4,12 +4,14 @@
 package site
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -172,6 +174,43 @@ func (e *Envs) Previous(name string) (Env, bool) {
 		}
 	}
 	return Env{}, false
+}
+
+// BeforeProduction is the environment production takes its pages from,
+// when one comes before it.
+func (e *Envs) BeforeProduction() (Env, bool) {
+	if e == nil || len(e.Environments) == 0 {
+		return Env{}, false
+	}
+	return e.Previous(e.Production().Name)
+}
+
+// ErrUnstaged is a publish that would put live what the environment before
+// production does not hold.
+var ErrUnstaged = errors.New("production takes what the environment before it holds")
+
+// Unstaged says why commit may not be published as it is, or nil when it
+// may. Once an environment comes before production, production takes what
+// that one holds, by promotion: a publish of anything else is refused,
+// unless it is what production already serves. A promotion is planned by
+// PlanPromotion, which asks this question its own way and lets an
+// environment be skipped on purpose.
+//
+// Publishing went straight from the draft to production whatever came
+// before it, so a store with staging still put live what staging never
+// served, and "what production serves is what staging served" was true
+// only of the people who never pressed Publish.
+func Unstaged(s *store.Store, e *Envs, commit string) error {
+	before, ok := e.BeforeProduction()
+	if !ok || commit == "" || s.GetRef(before.Ref) == commit || s.GetRef(RefLive) == commit {
+		return nil
+	}
+	held := "nothing yet"
+	if c := s.GetRef(before.Ref); c != "" {
+		held = plaintext.Clip(c, 12, "")
+	}
+	return fmt.Errorf("%w: %s comes before %s and holds %s, not %s",
+		ErrUnstaged, before.Name, e.Production().Name, held, plaintext.Clip(commit, 12, ""))
 }
 
 // Promotion is what a promotion did.

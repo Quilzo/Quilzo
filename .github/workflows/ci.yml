@@ -164,8 +164,46 @@ jobs:
   # The timeout is the race detector's: it makes cmd/quilzo several times
   # slower, and go test's default of ten minutes a package would end the run
   # with a panic that reads like a hang.
+  #
+  # In parts, side by side. cmd/quilzo raced took fifty minutes and then an
+  # hour, past its limit, so every pull request failed on a timeout and
+  # waited an hour to. Each numbered part races every PARTS-th of its tests,
+  # by name from the test binary's own list, and the part called rest races
+  # the other packages: every test is in exactly one part, and
+  # workflows_test.go fails if one is in none or in two.
+  # The Falco plugin is a module of its own (integrations/falco), because it
+  # needs Falco's plugin SDK and cgo and Quilzo itself needs neither, so
+  # nothing above builds or tests it: its tests raced, and the shared
+  # library Falco loads, built.
+  falco-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test the plugin and build the library Falco loads
+        working-directory: integrations/falco
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -race -count=1 ./...
+          CGO_ENABLED=1 go build -buildmode=c-shared -o libquilzo.so ./libquilzo
+
   race:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - rest
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+    env:
+      PART: ${{ matrix.part }}
+      PARTS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -183,7 +221,15 @@ jobs:
           # An empty list would test the repository's root package and pass.
           test -n "$pkgs" || { echo "found no concurrent packages, so the search is wrong"; exit 1; }
           echo "$pkgs"
-          go test -race -count=1 -timeout=60m $pkgs
+          cmd=github.com/quilzo/quilzo/cmd/quilzo
+          grep -qxF "$cmd" <<<"$pkgs" || { echo "cmd/quilzo is not among them, so the search is wrong"; exit 1; }
+          if [ "$PART" = rest ]; then
+            go test -race -count=1 -timeout=40m $(echo "$pkgs" | grep -vxF "$cmd")
+          else
+            names=$(go test -list '.*' "$cmd" | grep -E '^(Test|Example|Fuzz)' | sort | awk -v n="$PARTS" -v p="$PART" 'NR % n == p % n')
+            test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
+            go test -race -count=1 -timeout=40m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
+          fi
 
   # Thirty seconds of fuzzing for every fuzz target, on every pull request.
   #

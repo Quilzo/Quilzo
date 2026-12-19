@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -110,5 +111,47 @@ func TestPromotingWhatProductionHoldsOnTheScreenMovesNothing(t *testing.T) {
 	}
 	if srv.Store.GetRef(site.RefLive) != draft {
 		t.Fatal("promoting what production already holds moved it")
+	}
+}
+
+// Once an environment comes before production, Review sends the draft
+// there rather than publishing it, and Publish refuses what it does not
+// hold. Publish put the draft live past staging, so "what production
+// serves is what staging served" held only until somebody pressed it.
+func TestReviewSendsTheDraftToStagingFirst(t *testing.T) {
+	srv, token := fullyWired(t)
+	envs := &site.Envs{Environments: []site.Env{
+		{Name: "staging", Ref: "env-staging", Order: 50},
+		{Name: "production", Ref: site.RefLive, Order: 100, Production: true},
+	}}
+	srv.Publishing.Envs = func() (*site.Envs, error) { return envs, nil }
+
+	review := get(t, srv, "/review", token).Body.String()
+	if !strings.Contains(review, "Promote draft to staging") || strings.Contains(review, "Publish to live") ||
+		!strings.Contains(review, `action="/publishing/promote"`) {
+		t.Fatalf("Review offers to publish past staging:\n%s", review)
+	}
+	w := postForm(t, srv, "/publish", token, "reason=go")
+	if w.Code != http.StatusConflict || srv.Store.GetRef(site.RefLive) != "" {
+		t.Fatalf("Publish past staging answered %d and live is %q", w.Code, srv.Store.GetRef(site.RefLive))
+	}
+	if !strings.Contains(w.Body.String(), "Promote draft to staging") {
+		t.Errorf("the refusal does not offer to send the draft to staging:\n%s", w.Body.String())
+	}
+
+	// What staging holds is published from Review as before.
+	postForm(t, srv, "/publishing/promote", token, url.Values{"from": {"draft"}, "to": {"staging"}}.Encode())
+	if srv.Store.GetRef("env-staging") != srv.Store.GetRef(site.RefDraft) {
+		t.Fatal("the draft did not reach staging")
+	}
+	if review := get(t, srv, "/review", token).Body.String(); !strings.Contains(review, "Publish to live") {
+		t.Error("Review does not offer to publish what staging holds")
+	}
+
+	// And a store that cannot read its environments publishes nothing
+	// past them.
+	srv.Publishing.Envs = func() (*site.Envs, error) { return nil, errors.New("unreadable") }
+	if w := postForm(t, srv, "/publish", token, "reason=go"); w.Code == http.StatusOK || srv.Store.GetRef(site.RefLive) != "" {
+		t.Fatalf("with the environments unreadable, Publish answered %d", w.Code)
 	}
 }

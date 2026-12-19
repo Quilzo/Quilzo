@@ -316,3 +316,47 @@ func TestAProposalIsDecidedByAPerson(t *testing.T) {
 		t.Errorf("the decisions were recorded as %v", decided)
 	}
 }
+
+// A reading is never a figure: not a model's as it read it, not one code
+// and a checker on another model verified, not one a person confirmed.
+// Coverage and the counts of evidence stand as the runs of a control's
+// tests left them; a promoted reading reaches one only through a test's
+// run, whose evidence is what moves it.
+func TestExtractedNeverReadByPosture(t *testing.T) {
+	b := newBench(t)
+	c := control("AC-01")
+	mustPut(t, b, dana, c)
+	run := TestRun{Test: owner, Ran: 1_790_000_000, Outcome: Pass, Population: digest(1), Size: 10, Snapshot: digest(2)}
+	mustPut(t, b, importer, run, Evidence{Control: mustID(t, c), Run: mustID(t, run), At: run.Ran, Outcome: Pass,
+		Grade: GradeConnector})
+	before, _ := b.Index()
+	counts, _ := b.Counts()
+
+	reading := func(field string, span, checker Verdict) Extracted {
+		return Extracted{Raw: digest(7), Field: field, Value: TextValue("unqualified"), Quote: Text(digest(8)),
+			Start: 10, End: 40, Route: "local", Span: span, Checker: checker}
+	}
+	mustPut(t, b, importer, reading("opinion", "verified", "unchecked"), reading("period-end", "verified", "verified"),
+		reading("scope", "refuted", "refuted"))
+	confirmed := reading("signed-by", "verified", "unchecked")
+	id := mustID(t, confirmed)
+	surface, err := b.Surface(confirmed, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	confirmed.Confirmed = signedBy(dana.Subject, "1ee00000000000000000000000000002")
+	confirmed.Confirmed.Surface = surface
+	mustPut(t, b, dana, confirmed)
+
+	after, _ := b.Index()
+	if after.Coverage() != before.Coverage() {
+		t.Errorf("readings changed coverage: %+v, from %+v", after.Coverage(), before.Coverage())
+	}
+	now, _ := b.Counts()
+	if now[KindEvidence] != counts[KindEvidence] || now[KindTestRun] != counts[KindTestRun] || now[KindExtracted] != 4 {
+		t.Errorf("readings were counted as evidence or runs: %v, from %v", now, counts)
+	}
+	if fresh, _ := b.Rebuild(); fresh.Coverage() != before.Coverage() {
+		t.Errorf("a rebuild counted a reading: %+v", fresh.Coverage())
+	}
+}
