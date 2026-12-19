@@ -299,6 +299,17 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site import EXPORT [--install]    or from what it exported: WordPress or Squarespace .xml, Ghost .json,
                                            or a folder or .zip of Markdown or pages; its posts become the blog
       --site https://…                     where it was, which a Ghost export needs for its pictures
+  quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
+  quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
+  quilzo site try [PATH] [--draft]         use its forms as a visitor would, in a copy thrown away after:
+      --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
+  quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it
+  quilzo site scripts show NAME [--draft]  one script's declaration and code
+  quilzo site scripts approve NAME         as the draft has it; one on the page, or that loads code, waits for a second administrator
+      --digest D                           only if it is still the one you read with show
+  quilzo site scripts revoke NAME          it stops at once, published or not
+  quilzo site scripts fetch NAME           take the vendor's copy (its from) into the draft, to read and approve
+  quilzo site scripts check                each published vendor's copy against the vendor's, now; the server does it daily
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)
   quilzo pay status                        on or off, products for sale, links selling, the last sync
@@ -353,7 +364,8 @@ features (one package of blocks, installed as one decision)
   quilzo feature install FILE [--keys K] [--rows R]   install it; personal data or sending waits for a second person
                                            a package with a "site" block is a whole site: its name, layouts and look
                                            (--templates DIR; --take-site over a site somebody set up by hand)
-  quilzo feature approve | decline ID      the second person decides
+  quilzo feature approve ID [--surface HASH]   the second person: shows the install and its hash, approves it typed back
+  quilzo feature decline ID
   quilzo feature pending | list | show NAME   what is waiting, and what is installed
   quilzo feature proposals [--dismiss ID]  what agents drafted for you to read and install (site_build, site_import)
   quilzo feature remove | rollback NAME    take it back, or go back a version
@@ -409,7 +421,7 @@ working together
   quilzo note add PAGE "..."               say what is wrong with a page
   quilzo note list | resolve | remove      the remarks, and finishing with one
   quilzo review status                     who has agreed to the current draft
-  quilzo review approve [--note "..."]     agree to it; authors cannot
+  quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
 
 publishing
@@ -452,7 +464,8 @@ the assistant
   quilzo personalise list                  every rule, in the order they are tried
   quilzo decide set FILE.json              declare typed questions with a confidence gate
   quilzo decide ask NAME STATE             answer them; under the threshold, a person decides
-  quilzo decide eval NAME CASES.jsonl      how much it decides alone, and how often rightly
+  quilzo decide eval NAME CASES.jsonl      how often it is right alone, which is what earns deciding alone
+  quilzo decide recheck [NAME [ID [right | Q=A...]]]   look again at a share of what it decided alone
   quilzo decide list | remove NAME
   quilzo gateway status                    model routes, and what each caller spent today
   quilzo gateway route add|remove NAME     where model calls go, in fallback order, and what a million tokens cost there
@@ -494,8 +507,9 @@ access
   quilzo move OLD NEW [--dry-run]          a page and everything under it
   quilzo links [PAGE] [--from] [--broken]  what points at what
   quilzo auth grant WHO ROLE [--on PATH]   reader | author | publisher | admin
-  quilzo auth grant WHO JOB [--for 30d]    analyst | compliance | support | auditor (must end)
+  quilzo auth grant WHO JOB [--for 30d]    analyst | compliance | support | auditor (must end) | internal-audit
   quilzo auth grant ... --until 2026-12-31 access that ends by itself
+  quilzo auth grant ... --guest --for 30d  somebody from outside, for a time: reads or drafts, and nothing else
   quilzo scim status | token [--revoke]     provisioning from Okta, Entra and others
   quilzo scim map GROUP ROLE|JOB | unmap GROUP   what each of their groups means here
   quilzo signals connect --provider oidc|saml:NAME --client-id ID | --jwks U [--issuer U] [--audience A]
@@ -508,12 +522,16 @@ access
   quilzo auth explain WHO [ACTION] [--on PATH]   why someone can or cannot do a thing
   quilzo standing list                     what a situation can hand somebody, and what it cannot
   quilzo auth revoke WHO ROLE [--on PATH]  take a grant back
+  quilzo auth elevate ROLE --why "..."     your access raised for hours (--for 1h, --on PATH); another administrator decides, and it ends by itself
+  quilzo auth cover WHO --by DEPUTY --until DAY  a deputy holds WHO's permissions while they are away, until the day
   quilzo auth enrol WHO [--for 24h]        a one-time link that adds their passkey (--revoke ends it)
   quilzo auth unlock WHO                   let them sign in again after a lockout
   quilzo auth recover                      break-glass when every admin token is lost
   quilzo auth list | roles
   quilzo token issue NAME --principal WHO  an API credential, shown once
+      --models                             it reaches the model gateway at /v1 and nothing else
   quilzo token exchange                    trade a stored token for a short session
+  quilzo token delegate AGENT [--role R --on PATH --for 720h]   let an agent act for you: checked as you and as it
   quilzo token keygen FILE | proof --key FILE --url URL   a program's key, and a DPoP proof
   quilzo token list | revoke ID | stale
   quilzo access review start               review the access Quilzo grants: by hand, by group, by token
@@ -566,7 +584,8 @@ compliance evidence
   quilzo policy show | params              the organisation's NIST parameters, declared and in effect
   quilzo policy propose ac-12_odp="8 hours" --reason "…"   a change, approved by a second administrator
   quilzo policy approve | decline | withdraw ID
-  quilzo pending [list] | show | approve | decline | withdraw | redeem ID   privileged changes, approved by a second administrator
+  quilzo pending [list] | show | decline | withdraw | redeem ID   privileged changes, approved by a second administrator
+  quilzo pending approve ID [--surface HASH]   shows the change and its hash; approves it typed back
   quilzo policy import ssp.json --reason "…" | export   OSCAL in (profile, SSP, component), OSCAL out
 
 agents and integrations
@@ -574,24 +593,35 @@ agents and integrations
   quilzo agent template [list|save FILE|remove KIND]   archetypes of this store's own, which new --kind knows
   quilzo agent capabilities                 everything an agent may be declared to do, by where it happens
   quilzo agent new NAME --kind KIND         declare what an agent may do
+  quilzo agent connect NAME [--kind KIND] > NAME.env   an agent built elsewhere: its key for the model
+                                           gateway alone, and the settings OpenAI's and Anthropic's SDKs read
   quilzo agent draft "what it is for" [-o F] a model drafts a declaration; the checker says what it could do; nothing is saved
   quilzo agent declare FILE                save a declaration written out, checked again on the way in
+  quilzo agent check NAME --against FILE   first, the calls its last 30 days of runs made, decided again under FILE
+  quilzo agent watch NAME FILE             then FILE watched beside it: each run says what it would have stopped, and
+                                           nothing is stopped; quilzo agent declare FILE puts it in force
   quilzo agent import FILE [--save]        bring an agent from OpenAI, Claude, ADK, Copilot, Bedrock, CrewAI, AutoGen,
                                            Letta or Agent Spec; says what was kept, changed, left and is yours to decide
   quilzo agent export NAME --to F          one declared here, in another platform's format
   quilzo agent formats                     what import reads and export writes
   quilzo agent list | show NAME | check     what is declared, and whether it still validates
-  quilzo agent sponsor NAME PERSON         who answers for it; it stops running when they can no longer act here
+  quilzo agent sponsor NAME PERSON         who answers for it, a person who works here; it stops when they no longer can
   quilzo agent renew NAME [--for 2160h]    another stretch before it has to be renewed
   quilzo agent sends NAME [grant TOOL --why R | revoke TOOL]   what it sends from runs nobody started without
                                            a person deciding each call; a grant waits for a second administrator
   quilzo agent trigger NAME [add|remove N] what starts it on its own: an event, or --every 24h --at 07:30
   quilzo agent trigger events              the events an agent can start from
-  quilzo agent receipt RUN [-o FILE]       every action of a run from the log, with proofs and a signed head
-  quilzo agent verify-receipt FILE [--keys head.pub.json]   check one anywhere, against keys you were given
+  quilzo agent receipt RUN [-o FILE]       every action of a run from the log, as a proof bundle
+  quilzo agent verify-receipt FILE [--keys head.pub.json]   the same check as quilzo proof verify
   quilzo agent run NAME                    a model chooses, inside the manifest
   quilzo agent run NAME --program "goal"   its own program decides, in a box: the run's interface,
                                            a model through the gateway, its hosts through a proxy
+  quilzo agent run NAME --model --page P "goal"   a pipeline reads page P; its reader's claims quote it,
+                                           code finds each quote, a checker sees only those words,
+                                           and its writer acts on the claims that stood
+  quilzo agent run NAME --model --file DIGEST "goal"   a pipeline holding evidence_text reads a sealed
+                                           file; what it reads for a declared field is kept as a
+                                           reading, found again in the file by code (evidence readings)
   quilzo agent backends                    where programs can run here, and what each box enforces
   quilzo agent could NAME [--model|--program] [--as P] OP [PAGE] | tool:T | host:H   could a run do it, and why
   quilzo fleet [--days N]                  every agent, app, tool server and model route, and who called what
@@ -626,8 +656,10 @@ agents and integrations
   quilzo eval keep RUN-ID [--finishes --uses a,b --avoids c]   a kept run as a test case
   quilzo eval run AGENT [--k 3] [--model] [--attempts N]   every case k times, and with instructions planted
   quilzo eval cases AGENT | show AGENT | add AGENT --goal G ... | remove AGENT CASE
+  quilzo eval add PIPELINE --goal G --page NAME [--claims-has "a | b"] [--claims-never "c"]   a pipeline's case names what it reads
+  quilzo eval seed AGENT | import AGENT FILE   the seed set for its kind, or a set from a file
   quilzo approvals                         everything waiting for you to decide, and the command for each
-  quilzo agent approve RUN STEP            let the action a run is waiting on go ahead
+  quilzo agent approve RUN STEP [--surface HASH]   show the action a run is waiting on with its hash; with it, let it go ahead
   quilzo agent answer RUN STEP NAME=VALUE  answer the decider's question a run is waiting on
   quilzo agent decline RUN STEP            refuse it; the run carries on without
   quilzo agent stop RUN                    stop a run that is going on, wherever it is
@@ -640,14 +672,17 @@ agents and integrations
                                             which are not accepting refusals
   quilzo integrations list|tools|call      outside systems this install may reach
   quilzo integrations import FILE [--uses A,B]   an OpenAPI 3 document, an MCP registry server.json or an A2A agent card, declared switched off
-  quilzo integrations undelivered [--dismiss N]  writes agents made that did not get through, kept to settle
+  quilzo integrations undelivered [--dismiss N | --resend KEY [--checked]]
+                                            writes agents made that did not get through, kept to settle
+                                            or to send again with their key
   quilzo integrations template [NAME]      a calendar or issues, with each person's connected account, or a social
                                             media aggregator at the host you name, switched off
   quilzo integrations pin NAME [TOOL...]   approve what a tool is; a server's change to it is refused until pinned again
   quilzo integrations gateway NAME --role R [--daily N] [--ask T,...] | --off
                                            offer an MCP server to other systems' agents through Quilzo, checked and recorded
   quilzo integrations held                 calls through the gateway waiting for a person
-  quilzo integrations approve|decline ID   decide one; somebody other than the person it acts for
+  quilzo integrations approve ID [--surface HASH]   shows the whole call and its hash; approves it typed back
+  quilzo integrations decline ID           somebody other than the person it acts for decides
   quilzo rights [REF]                      image licences: expired, lapsing, undeclared
   quilzo brand init                        claim rules: what needs substantiating
   quilzo brand list | check                what this shop may not say unbacked
@@ -715,11 +750,35 @@ log transparency
   quilzo auditlog verify-head FILE         check a saved commitment's signatures, and
                                             that the log here still holds it
   quilzo auditlog prove SEQ                one entry is in the log, in ~20 hashes
+  quilzo proof publish COMMIT [-o FILE]    every publish of a commit, as a proof bundle: the records,
+                                            each with its proof, and a head signed with the log's keys
+  quilzo proof install FEATURE             every install of one feature package
+  quilzo proof approval HASH               one approval, by the hash of what was approved
+  quilzo proof decision COMMIT             one write to the register, by its commit or receipt
+  quilzo proof verify FILE [--keys head.pub.json]   check any bundle or receipt, against keys you were
+                                            given; scripts/verify/verify.py checks one without Quilzo
+      --witness VKEY [--quorum N]           and the cosignatures of the witnesses you rely on
+  quilzo proof stamp FILE [--tsa URL]      an RFC 3161 timestamp on a bundle's head, by anybody
+                                            holding it; verify.py --tsa-ca checks it
   quilzo auditlog consistency              nothing before a published head moved
       --head FILE                           against a head kept off this machine
                                             (auditlog head --json), checked by --keys FILE
   quilzo auditlog anchor                   put the head in Bitcoin, so rewriting
                                             history contradicts a block
+  quilzo auditlog witness [list]           the witnesses asked to cosign this log's heads
+  quilzo auditlog witness add NAME URL VKEY [VKEY ...] [--reach RANGE]
+                                            ask a witness that speaks c2sp.org/tlog-witness
+  quilzo auditlog witness remove NAME      stop asking one
+  quilzo auditlog witness vkey             this log's checkpoint key, which a witness is given
+  quilzo auditlog witness run              sign a head and have every witness cosign it, each
+                                            only if it extends the last that witness cosigned;
+                                            the server does it hourly, when the log has grown
+  quilzo witness keygen NAME FILE          be a witness: its Ed25519 and ML-DSA-44 keys
+  quilzo witness vkey FILE                 the witness's keys, as logs and verifiers take them
+  quilzo witness serve --key FILE --log VKEY [--log VKEY ...] --state FILE [--addr A]
+                                            cosign those logs' checkpoints, each only if it holds
+                                            the last cosigned, keeping any it refused
+  quilzo witness show --state FILE         what it has cosigned, and checkpoints it kept and refused
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
   quilzo anchor submit | status | upgrade  one hash over a whole publication
   quilzo anchor export [--dir DIR]         each proof as an .ots file, for ots verify
@@ -1062,6 +1121,8 @@ func main() {
 		err = cmdAudit(cmdArgs)
 	case "auditlog":
 		err = cmdAuditLog(root, cmdArgs)
+	case "witness":
+		err = cmdWitness(cmdArgs)
 	case "assist":
 		err = cmdAssist(root, cmdArgs)
 	case "fediverse":
@@ -1217,6 +1278,8 @@ func main() {
 		err = cmdEntity(root, cmdArgs)
 	case "engagement":
 		err = cmdEngagement(root, cmdArgs)
+	case "proof":
+		err = cmdProof(root, cmdArgs)
 	case "screen":
 		err = cmdScreen(cmdArgs)
 	case "annotate":
@@ -1350,10 +1413,12 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
-	// A message to the security contact the command started is sent before
-	// it exits, or given up on after half a minute rather than hanging.
+	// What the command started in the background, a message to the
+	// security contact or the payment links brought up to date after a
+	// publish, is finished before it exits, or given up on after half a
+	// minute rather than hanging.
 	if !finishBackground(30 * time.Second) {
-		fmt.Fprintln(os.Stderr, "a message to the security contact was still being sent after 30s and was abandoned; the audit log has what happened")
+		fmt.Fprintln(os.Stderr, "what this command started in the background was still running after 30s and was abandoned; the audit log has what happened")
 	}
 	// The flag set listed the flags it was asked for, and that is the answer,
 	// not a failure: "flag: help requested" and exit 1 told a script asking
@@ -1441,7 +1506,10 @@ var storeless = map[string]bool{
 	// receipt or a transfer checked by somebody who was sent it.
 	"backup key": true, "backup verify": true, "backup restore": true,
 	"token keygen": true, "token proof": true,
-	"agent verify-receipt": true, "transfer verify": true,
+	// A witness is a server of its own, with a key file and a state file
+	// it is given, and no store.
+	"witness": true, "witness keygen": true, "witness vkey": true, "witness serve": true, "witness show": true,
+	"agent verify-receipt": true, "proof verify": true, "proof stamp": true, "transfer verify": true,
 	// A declaration and its calls on standard input, and nothing of a store.
 	"agent probe": true,
 
@@ -1847,7 +1915,7 @@ func cmdAdd(root string, args []string) error {
 	// the two leaves a page with no record rather than a record for a page that
 	// was never stored. Unrecorded reads as unvalidated, which is the safe way
 	// round.
-	if err := types.Save(); err != nil {
+	if err := types.Keep(nil); err != nil {
 		return err
 	}
 	// The most ordinary write in the program, and it recorded nothing. AU-3
@@ -2161,6 +2229,9 @@ func publishLine(root string, args []string, answer bool) error {
 type publishFlags struct {
 	force, skip, forceUnmarked, answer bool
 	reason, tplDir                     string
+	// promoted is a publication env promote planned, past the environments
+	// before production in order or skipping one on purpose.
+	promoted bool
 }
 
 // beforeLiveMoves, when set, is called after every check a publish makes has
@@ -2211,6 +2282,15 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 	if target == "" {
 		return fmt.Errorf("there is nothing to publish: no page has been " +
 			"drafted yet. quilzo add NAME=FILE.json drafts one")
+	}
+	// Past the environment before production by promotion only, which
+	// plans the move itself and lets one be skipped on purpose.
+	if !opts.promoted {
+		if err := unstagedPublish(root, s, target); err != nil {
+			record(root, caller.auditRecord("publish", "/", audit.Denied,
+				map[string]string{"reason": "unstaged"}))
+			return err
+		}
 	}
 	// Each page the publish would change, asked about its own path: a deny
 	// of publishing on /legal is not seen by a check on "/".
@@ -2403,12 +2483,24 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 					"reason": "accessibility check could not run",
 					"detail": cerr.Error(),
 				}))
+			//
+			// A store with no templates at all is where an import leaves
+			// somebody: their pages are in, and nothing renders them. It
+			// said "create the template", and the command that writes one
+			// was not named.
+			fix := "  create the template, point --templates at it, or pass " +
+				"--no-a11y-check --reason \"...\" if this store is not what " +
+				"renders the pages"
+			var none errUnavailable
+			if errors.As(cerr, &none) {
+				fix = "  this store has no templates yet: `quilzo template use article --no-content` writes one " +
+					"without touching your pages (`quilzo template list` shows the others);\n" +
+					"  or point --templates at yours, or pass --no-a11y-check --reason \"...\" if this " +
+					"store is not what renders the pages"
+			}
 			return errBlocked{fmt.Errorf(
 				"the accessibility check could not run, so publishing would "+
-					"claim a check that did not happen: %v\n"+
-					"  create the template, point --templates at it, or pass "+
-					"--no-a11y-check --reason \"...\" if this store is not what "+
-					"renders the pages", cerr)}
+					"claim a check that did not happen: %v\n%s", cerr, fix)}
 		} else if n := a11y.BlockingCount(reports); n > 0 {
 			if w.Mode != out.JSON {
 				printA11y(reports)
@@ -2741,8 +2833,8 @@ func deniedReadingSomewhere(root string, c *Caller) bool {
 		return true
 	}
 	for _, b := range p.Snapshot() {
-		if b.Deny && strings.EqualFold(b.Principal, c.Name) && !auth.IsArea(b.Resource) &&
-			!p.Evaluate(c.Name, auth.ActView, b.Resource).Allowed {
+		if b.Deny && (strings.EqualFold(b.Principal, c.Name) || (c.Actor != "" && b.Principal == c.Actor)) &&
+			!auth.IsArea(b.Resource) && !p.EvaluateFor(c.Name, c.Actor, auth.ActView, b.Resource).Allowed {
 			return true
 		}
 	}

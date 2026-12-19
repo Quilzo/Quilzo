@@ -526,6 +526,29 @@ var settings = []Setting{
 			"ignored, and the site has no icon, as before.",
 	},
 	{
+		Key: "site.icon_maskable", Kind: Text, Default: "",
+		Summary: "the media library id of the icon Android shapes to fit its launcher",
+		Why: "Android draws an installed app's icon in the launcher's own " +
+			"shape, a circle or a rounded square. An icon made for that is " +
+			"\"maskable\": square, its subject inside the middle four fifths, " +
+			"the rest a background colour that can be cut away. Without one, " +
+			"Android puts site.icon inside a white shape. A value that names " +
+			"no picture in the library is ignored.",
+	},
+	{
+		Key: "site.screenshots", Kind: Text, Default: "",
+		Summary: "the media library ids of the pictures a browser shows before it installs this site",
+		Why: "Asked to install a site, a browser shows a small prompt; given " +
+			"screenshots, Chrome shows a larger dialog, like an app store's " +
+			"listing, so somebody sees what they are installing. Name the " +
+			"pictures by their ids, separated by commas: PNG or JPEG, each " +
+			"side 320 to 3840 pixels, the longer no more than 2.3 times the " +
+			"shorter, one shape for each kind of screen, eight of each at " +
+			"most, with a description. Wider than tall is shown on a desktop, " +
+			"anything else on a phone. A picture that breaks a rule is left " +
+			"out, and the Design screen says why.",
+	},
+	{
 		Key: "site.members", Kind: Text, Default: "off",
 		Summary: "accounts for the site's visitors: off, open, or invite",
 		Why: "A site could publish to everybody and be edited by its staff, " +
@@ -752,6 +775,21 @@ var settings = []Setting{
 		Weaker: offIsWeaker("a model drives an agent at the autonomy its manifest declares, whatever its evaluations show"),
 	},
 	{
+		Key: "deciders.earned_autonomy", Kind: Bool, Default: "true",
+		Summary:  "a decider decides alone only once a measurement on the model answering shows it may",
+		Controls: []string{"AC-6", "CA-7", "SI-7"},
+		Why: "A decider's threshold says how sure an answer must be; whether the model answering is " +
+			"right that often when that sure is what labelled cases measure. On, every answer goes to " +
+			"a person, with the model's answer as the guess, until an evaluation on the model answering " +
+			"now, at most 30 days old, decided at least 300 labelled answers alone and was right often " +
+			"enough that the 95% Wilson lower bound reaches the threshold; it is then held to the route " +
+			"measured, a share of what it decides alone is put to a person to re-check, and a re-check " +
+			"that finds it wrong withdraws deciding alone until it is measured again. Off, a decider " +
+			"decides alone whenever its answers reach its threshold, measured or not, and re-checks are " +
+			"still sampled.",
+		Weaker: offIsWeaker("a decider decides alone on its threshold, whatever its measurement shows"),
+	},
+	{
 		Key: "agents.go_live", Kind: Bool, Default: "false",
 		Summary:  "an agent runs only once a person has approved it to go live, for what it may reach now",
 		Controls: []string{"CM-3", "CA-6", "AC-6"},
@@ -898,6 +936,60 @@ var settings = []Setting{
 			"where the site actually is, so it belongs with the site; the " +
 			"flag still overrides it for one run. http and https only — this " +
 			"value is published to crawlers.",
+	},
+	{
+		Key: "meeting.keep", Kind: Duration, Default: "2160h",
+		Summary:  "how long a meeting's transcript and minutes are kept",
+		Controls: []string{"SI-12"},
+		Why: "Ninety days. A transcript is what colleagues said to each other, word for word; the " +
+			"minutes and the commitments that came from it are what is worth keeping, and a page or " +
+			"a task holds those. After this long the meeting is deleted from the disk, transcript, " +
+			"minutes and all, by the admin server's upkeep. Shorter is stricter.",
+		Weaker: func(v string) (bool, string) {
+			d, err := ParseDuration(v)
+			switch {
+			case err != nil:
+				return false, ""
+			case d == 0:
+				return true, "a meeting kept for ever keeps every word everybody in it said, long after " +
+					"anybody remembers agreeing to it"
+			case d > 365*24*time.Hour:
+				return true, fmt.Sprintf("a transcript kept %s outlives what anybody agreed to when "+
+					"they spoke", FormatDuration(d))
+			}
+			return false, ""
+		},
+	},
+	{
+		Key: "site.offline", Kind: Bool, Default: "false",
+		Summary: "the site, installed as an app, opens the pages read on a device when the network is gone",
+		Why: "A site installs as an app from its manifest; reading it offline " +
+			"takes a service worker, which a page has to register, and the " +
+			"site runs no script. On, every page carries one fixed script " +
+			"that registers /sw.js, allowed by its hash, and nothing else " +
+			"runs. The worker answers from the network first, so a publish " +
+			"reaches everybody at once, and keeps no booking, conversation, " +
+			"search or members' page. Off, the worker removes itself and what " +
+			"it kept from every device that visits.",
+	},
+	{
+		Key: "site.scripts", Kind: Bool, Default: "false",
+		Summary: "scripts the site's people write run on its pages, each as it was declared and approved",
+		Why: "A calculator, a map, a configurator or a vendor's tag needs a script, and the " +
+			"template language runs none. On, a script in the draft runs once it is published " +
+			"and a person has approved it as it is, by digest (quilzo site scripts approve NAME); a " +
+			"script on the page, which can read and change the page, takes a second person. Each " +
+			"page's content policy allows the scripts declared for it by their hashes and the " +
+			"origins they declare, and nothing else. Boxed scripts run in a frame of their own with " +
+			"no cookies, no session and nothing of the page. Off, scripts are kept with the draft " +
+			"and none runs.",
+		Weaker: func(v string) (bool, string) {
+			if b, err := strconv.ParseBool(v); err == nil && b {
+				return true, "code the site's people wrote runs in visitors' browsers; a script on the page can " +
+					"read what visitors type there"
+			}
+			return false, ""
+		},
 	},
 	{
 		Key: "site.feed", Kind: Text, Default: "",
@@ -1366,12 +1458,15 @@ var settings = []Setting{
 	},
 	{
 		Key: "telemetry.otlp_endpoint", Kind: Text, Default: "",
-		Summary: "an OpenTelemetry collector to send agent traces to",
+		Summary: "an OpenTelemetry collector to send agent traces and model calls to",
 		Why: "Observability for agent runs: which step took the time, where " +
 			"the refusals fell, how a delegated run nests inside the one that " +
 			"asked for it. The audit log records what happened; a trace " +
 			"records its shape, which is the question somebody has at three " +
-			"in the morning. Empty means no traces are sent and nothing is " +
+			"in the morning. Every model call through the gateway at /v1 goes " +
+			"too, as one span naming the agent that spent the tokens and, by " +
+			"the audit log's handle rather than by name, the person who paid. " +
+			"Empty means no traces are sent and nothing is " +
 			"encoded. OTLP over HTTP with the JSON encoding, so there is no " +
 			"SDK in the binary.",
 	},
@@ -1831,6 +1926,26 @@ func (s Setting) bounds(n int64) error {
 	return e
 }
 
+// Canonical is the value as it is stored: a yes or no as true or false.
+//
+// `config set models.remote on` was refused as "not true or false", which is
+// what a person types and what the admin's own toggles say, and every reader
+// of a stored boolean uses strconv.ParseBool. So the words people use are
+// accepted here, once, and stored as the two that every reader understands.
+// Anything else is returned unchanged for Validate to refuse.
+func (s Setting) Canonical(v string) string {
+	if s.Kind != Bool {
+		return v
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "t", "1", "on", "yes", "y", "enable", "enabled":
+		return "true"
+	case "false", "f", "0", "off", "no", "n", "disable", "disabled":
+		return "false"
+	}
+	return v
+}
+
 // Validate checks a value against a setting's kind.
 func (s Setting) Validate(v string) error {
 	switch s.Kind {
@@ -1861,7 +1976,7 @@ func (s Setting) Validate(v string) error {
 		}
 	case Bool:
 		if _, err := strconv.ParseBool(v); err != nil {
-			return fmt.Errorf("%q is not true or false", v)
+			return fmt.Errorf("%q is not on or off (true, false, yes and no work too)", v)
 		}
 	case Text:
 		if s.Key == "siem.stream.url" && v != "" {
@@ -2084,7 +2199,10 @@ func (s Setting) IsWeaker(v string) (bool, string) {
 	if s.Weaker == nil {
 		return false, ""
 	}
-	return s.Weaker(v)
+	// Canonical first: every Weaker parses a boolean with strconv.ParseBool,
+	// which reads "on" as no value at all, so `on` would be judged not weaker
+	// and skip the reason and the second administrator a weaker value needs.
+	return s.Weaker(s.Canonical(v))
 }
 
 // isLoopbackHost reports a host name that is this machine.

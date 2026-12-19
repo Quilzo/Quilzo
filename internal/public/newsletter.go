@@ -41,8 +41,13 @@ type Newsletter struct {
 	// site knows its own address. Asked per request, so setting up mail
 	// opens sign-ups without a restart.
 	Ready func() bool
-	// Mail sends one message. Called in the background.
+	// Mail sends one message. Called in the background (Later).
 	Mail func(mail.Message) error
+	// Later runs what the visitor's answer need not wait for, the mailing
+	// of a confirmation link; nil is a goroutine of its own. A try of the
+	// site (quilzo site try) runs it at once, so the mail it would have
+	// sent is in its report however the goroutines happen to be scheduled.
+	Later func(func())
 	// Limit bounds sign-ups from one address.
 	Limit *throttle.Limiter
 	// Audit records what happened, never to which address.
@@ -239,7 +244,11 @@ func (st *Site) newsletterSubscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	if outcome == newsletter.Mail {
 		if n.mayMail(now) {
-			go st.mailConfirm(s)
+			if n.Later != nil {
+				n.Later(func() { st.mailConfirm(s) })
+			} else {
+				go st.mailConfirm(s)
+			}
 		} else {
 			// Not sent, so the address may ask again later rather than
 			// waiting an hour for a link that is not coming.

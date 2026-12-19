@@ -93,6 +93,7 @@ the connector observed, whose records it would otherwise share.
 | `openvex` | OpenVEX |
 | `dsse` | A DSSE envelope verified against a pinned key, holding an in-toto statement, or a bill of materials or a VEX document |
 | `osquery` | osquery result logs, differential and snapshot, and Fleet query reports |
+| `document` | A document a person reads, a PDF with text in it or plain text: sealed for a pipeline's readers to quote, and no fact by itself |
 
 A table is read only through a column map in the register. `quilzo evidence
 draft-map` and the Import screen draft one from the table's headings, with
@@ -108,19 +109,72 @@ MetricValue: each is never changed once written and is made by what it
 records, so a table read into one would name a decider or a reader who
 never acted, or a figure nothing computed, for good.
 
+## Documents and readings
+
+An auditor's report, a certificate or a penetration test's findings says
+what it says in sentences, not in fields. It comes in as a `document`:
+sealed as any file is, refused when it has no text a reader could quote (a
+picture, a binary, a PDF of scanned pages), and yielding no fact. What it
+says is read out of it by a pipeline, and held to its words by code.
+
+1. **A person points a pipeline at it.** `quilzo agent run NAME --model
+   --file DIGEST` runs a pipeline that holds `evidence_text`, for somebody
+   who may read evidence. The file's text is read through the gate, and the
+   run is labelled restricted before any model sees it, so only a route
+   that accepts restricted data is sent it. The text is the file's bytes
+   when they are text, or the text in a PDF, with what draws nothing taken
+   out; a step is shown the first 32 KiB of it.
+2. **Its readers quote it.** A reader step that declares fields (`date`,
+   `count`, `money`, `yes-no`, `text`) claims each value with the words it
+   rests on. Code finds the words in the file's text and reads the value
+   back out of them, or the claim is refused, as a pipeline refuses any
+   claim. A checker is shown only those words.
+3. **What they read is kept as a reading.** Each value a reader read for a
+   declared field, out of a file, that stood or that a checker refuted, is
+   found again by code in the sealed bytes read anew, and written by the
+   evidence clerk as an `Extracted` record: the file, the field, the value,
+   the words (held beside the record, as every record's words are), where
+   in the file's text they are, the model route that read it, and two
+   verdicts. `span` says whether code found the words at their place and
+   the value in them; `checker` is `verified` only when a checker on
+   another model than the reader held to it, since a check by the model
+   that read is a second look, not a second opinion. A field one run read
+   two ways is kept neither way, and said. The file is kept for as long as
+   its readings are.
+4. **A reading is never evidence by itself.** No figure, status or
+   coverage reads one. A control test's query may read `Extracted` only
+   when it holds to `span` and `checker` both `verified`, or to `confirmed`
+   being there; any other query of it is refused before it runs, so a test
+   counts a model's reading only once it is promoted, and its run's
+   evidence is what moves the control.
+5. **A person may confirm one.** `quilzo evidence confirm READING`, or the
+   file's page in the admin, asks for it; somebody who may read evidence
+   approves it under the `confirmed-reading` rule, on Sign-off, where the
+   words it quotes are shown beside the button, or at the console. A
+   confirmed reading is not read over: a later run that reads the field
+   another way is said, and changes nothing. Nobody writes a reading by
+   hand; a person's part is to confirm one.
+
+What is not done: text is read out of a PDF by the program's own reader,
+which reads text drawn as text and not pictures of it, so a scanned report
+has none; a place in a reading is a place in the file's text, not in its
+bytes, and no page is given; and a reader is shown the first 32 KiB of a
+file, so a value further in is not read.
+
 ## On every surface
 
 - `quilzo ingest FORMAT FILE [--source NAME] [--map NAME] [--preview]`
-- `quilzo evidence list | show FILE | verify [FILE] | maps | keys |
-  draft-map | confirm-map | pin`
+- `quilzo evidence list | show FILE | verify [FILE] | readings [FILE] |
+  confirm READING | maps | keys | draft-map | confirm-map | pin`
 - The admin's **Evidence** screens: the files, one file with whether it
-  checks, the import with a preview of every record before anything is
-  written, column maps and pinned keys. Confirming an import writes what
+  checks and what pipelines read from it, the import with a preview of
+  every record before anything is written, column maps and pinned keys. Confirming an import writes what
   the preview showed or nothing: if the file reads otherwise by then (a
   column map changed in between), it says to look again.
-- The agent interface: `evidence_files`, `evidence_verify` and
-  `evidence_ingest`; the last writes, and a model is refused it as every
-  write to the register refuses one.
+- The agent interface: `evidence_files`, `evidence_verify`,
+  `evidence_text` (a sealed file's text, which is what a pipeline reads),
+  `evidence_readings` and `evidence_ingest`; the last writes, and a model
+  is refused it as every write to the register refuses one.
 - The content API reads: `/api/v1/evidence/formats`, `/files`,
   `/files/{id}` and `/verify`; and `POST /api/v1/evidence/import?format=`
   brings a file in under the checks `quilzo ingest` holds it to (the

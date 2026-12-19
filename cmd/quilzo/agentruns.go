@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
 // Runs, kept: every run of a declared agent, so that what it did can be
@@ -150,13 +152,20 @@ func (k *keptRun) letGo() {
 
 // checkpoint writes the run as it stands after a step. A write that fails
 // does not stop the run: the final write says so if it fails too.
-func (k *keptRun) checkpoint(t agent.Trace) {
+func (k *keptRun) checkpoint(t agent.Trace) { _ = k.begin(t) }
+
+// begin writes the run as it stands before an action that changes
+// something is done, saying it has begun (agent.Trace.Begun), and says so
+// when that could not be written: the action is then not done, since a
+// stop after it would leave nothing saying it may have been. An approved
+// action's answer is in the same write, so the approval is used once.
+func (k *keptRun) begin(t agent.Trace) error {
 	rec := k.rec
 	rec.Trace = agent.Keep(rec.ID, rec.By, rec.Model, rec.Started, t,
 		rec.Receipt).Trace
 	rec.State = agent.Running
 	k.running(&rec)
-	_ = writeAgentRun(k.root, rec)
+	return writeAgentRun(k.root, rec)
 }
 
 // finish writes the run as it ended this stretch.
@@ -175,8 +184,10 @@ func (k *keptRun) finish(out agentOutcome) error {
 		rec.Agent = k.rec.Agent
 	}
 	rec.From, rec.Answers, rec.Trigger, rec.ReadOnly = k.rec.From, k.rec.Answers, k.rec.Trigger, k.rec.ReadOnly
+	rec.Errand = k.rec.Errand
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
+	rec.Pages = k.rec.Pages
 	k.rec = rec
 	if err := writeAgentRun(k.root, rec); err != nil {
 		return err
@@ -206,6 +217,13 @@ func runAgentKeptBy(ctx context.Context, root, name, goal string, withModel, pro
 // with what started it.
 func runAgentKeptFor(ctx context.Context, root, name, goal string, withModel, program bool,
 	caller *Caller, trigger string) (string, agentOutcome, error) {
+	return runAgentKeptWith(ctx, root, name, goal, withModel, program, caller, trigger, nil)
+}
+
+// runAgentKeptWith is runAgentKeptFor for a pipeline, with the pages it is
+// about.
+func runAgentKeptWith(ctx context.Context, root, name, goal string, withModel, program bool,
+	caller *Caller, trigger string, pages []string) (string, agentOutcome, error) {
 
 	started := time.Now().UTC()
 	id, err := newAgentRunID(started)
@@ -213,15 +231,15 @@ func runAgentKeptFor(ctx context.Context, root, name, goal string, withModel, pr
 		return "", agentOutcome{}, err
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name,
-		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, ReadOnly: caller.Limits.ReadOnly,
-		Bound: caller.bound(root)}}
+		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, ReadOnly: caller.Limits.ReadOnly,
+		Bound: caller.bound(root), Pages: pages}}
 	if withModel {
 		if m, _ := agentRunModel(root, name); m != nil {
 			k.rec.Model = m.Name()
 		}
 	}
 	out, runErr := executeAgentFrom(ctx, root, name, goal, withModel, caller,
-		&agentResume{Checkpoint: k.checkpoint, RunID: k.rec.ID, Program: program,
+		&agentResume{Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Program: program, Pages: pages,
 			Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 	if out.Manifest.Name == "" {
 		// It never started. Nothing was checkpointed either.
@@ -275,6 +293,14 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 	} else if err := authorise(root, caller, auth.ActRunAgents, auth.AgentResource(prior.Agent)); err != nil {
 		return none, nil, err
 	}
+	// A run carrying out a commitment from a meeting goes on only while
+	// there is one: not once its words are taken out, or the meeting is
+	// deleted. Declining what it waits for is always allowed.
+	if prior.Errand != "" && (v == nil || v.Approve) {
+		if err := errandStands(root, prior.Errand); err != nil {
+			return none, nil, err
+		}
+	}
 	// An evaluation's run read planted instructions and did nothing real;
 	// taken on, it would do for real what they asked.
 	if prior.Eval != "" {
@@ -288,6 +314,9 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 		if v == nil {
 			return none, nil, fmt.Errorf("%s is waiting for a person to decide; continuing it "+
 				"without an answer would be one", id)
+		}
+		if err := stepBound(root, prior, *v, caller.Name); err != nil {
+			return none, nil, err
 		}
 		if err := answerLive(root, prior, *v, caller.Name, now); err != nil {
 			return none, nil, err
@@ -320,6 +349,14 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 	case prior.Trace.Waiting != nil && prior.Trace.Waiting.Live:
 		release()
 		return none, nil, fmt.Errorf("%s began waiting in its own process just now; answer it again", id)
+	}
+	// An approval holds for the step as it is now that the run is held,
+	// and for nothing it was not shown as.
+	if v != nil {
+		if err := stepBound(root, prior, *v, caller.Name); err != nil {
+			release()
+			return none, nil, err
+		}
 	}
 	return prior, release, nil
 }
@@ -386,11 +423,12 @@ func continueHeld(ctx context.Context, root string, prior agent.Record, v *agent
 	if v != nil {
 		v.By = caller.Name
 		k.rec.Answers = append(append([]agent.Answer(nil), prior.Answers...),
-			agent.Answer{N: v.N, Approve: v.Approve, By: caller.Name, At: now, Answers: v.Answers})
+			agent.Answer{N: v.N, Approve: v.Approve, By: caller.Name, At: now, Answers: v.Answers,
+				Surface: v.Surface, Evidence: v.Evidence})
 	}
 	out, runErr := executeAgentFrom(ctx, root, prior.Agent, prior.Goal,
 		prior.Model != "", caller,
-		&agentResume{Prior: &prior, Verdict: v, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: now,
+		&agentResume{Prior: &prior, Verdict: v, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: now,
 			Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 	if out.Manifest.Name == "" {
 		return none, runErr
@@ -472,7 +510,7 @@ func replayAgentRun(ctx context.Context, root, id string, n int,
 	}
 	out, runErr := executeAgentFrom(ctx, root, from.Agent, from.Goal,
 		from.Model != "", caller,
-		&agentResume{Prior: &from, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: k.rec.Started})
+		&agentResume{Prior: &from, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: k.rec.Started})
 	if out.Manifest.Name == "" {
 		return "", runErr
 	}
@@ -491,6 +529,14 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	if prior.Eval != "" {
 		return nil, prior, fmt.Errorf("%s was made by an evaluation and is not run again; run the agent itself", id)
 	}
+	// Run again, it carries out the same commitment, so only while there is
+	// one; and it still reads the meeting it came from as private and as
+	// somebody else's words, from what the run it is made from recorded.
+	if prior.Errand != "" {
+		if err := errandStands(root, prior.Errand); err != nil {
+			return nil, prior, err
+		}
+	}
 	cut, err := prior.Trace.Upto(n)
 	if err != nil {
 		return nil, prior, err
@@ -502,6 +548,13 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	from := prior
 	from.Trace = cut
+	// Each step kept is still the step of the run that took it, so asking
+	// again for what one in doubt may have done sends that run's key.
+	for i := range from.Trace.Steps {
+		if from.Trace.Steps[i].Run == "" {
+			from.Trace.Steps[i].Run = id
+		}
+	}
 	// Run again by a person, it is their run and no trigger's, as its own
 	// record says: what it sends is decided as in a run a person starts,
 	// and not held as in one nobody started (agentsends.go).
@@ -522,7 +575,7 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: newID, Agent: prior.Agent,
 		Goal: prior.Goal, By: caller.Name, Model: prior.Model, Started: started,
-		From:     fmt.Sprintf("%s@%d", id, n),
+		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, Pages: prior.Pages,
 		ReadOnly: prior.ReadOnly || caller.Limits.ReadOnly, Bound: held.bound(root)}}
 	return k, from, nil
 }
@@ -558,7 +611,7 @@ func replayAgentRunLive(root, id string, n int, caller *Caller) (string, error) 
 	}
 	return k.rec.ID, goLive(time.Duration(m.Budget.Duration), func(ctx context.Context) {
 		out, err := executeAgentFrom(ctx, root, from.Agent, from.Goal, from.Model != "", caller,
-			&agentResume{Prior: &from, Checkpoint: k.checkpoint, RunID: k.rec.ID, Since: k.rec.Started})
+			&agentResume{Prior: &from, Checkpoint: k.checkpoint, Begin: k.begin, RunID: k.rec.ID, Since: k.rec.Started})
 		finishLive(k, out, err)
 	})
 }
@@ -758,6 +811,9 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 				"declared", m.Name, d)
 		}
 	}
+	if err := pipelineDecidersHere(root, m); err != nil {
+		return err
+	}
 	// What runs as an agent, with a run's reach, is an administrator's
 	// decision wherever it is made: here as much as quilzo agent program.
 	if m.Program != nil && !sameProgram(set.Agents[m.Name].Program, m.Program) {
@@ -797,8 +853,13 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 			}
 		}
 	}
+	var watchEnded, promoted bool
 	if err := updateAgents(root, func(set *agentSet) error {
 		set.Agents[m.Name] = m
+		// A declaration watched against the one this replaces was watched
+		// against one no longer in force: the watch ends, and declaring the
+		// watched one is how it is put in force.
+		watchEnded, promoted = endWatch(set, m)
 		// A new agent is answered for by whoever declared it, until
 		// somebody names another sponsor.
 		if _, has := set.Identities[m.Name]; isNew && !has {
@@ -828,6 +889,12 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 	// install or a declaration agreed to run.
 	if pr := m.Program; pr != nil && pr.Digest != "" {
 		detail["program"], detail["pinned"] = clip(pr.Command[0], 300), pr.Digest
+	}
+	switch {
+	case promoted:
+		detail["watch"] = "the declaration watched is now in force"
+	case watchEnded:
+		detail["watch"] = "ended, as another declaration was made"
 	}
 	return recordE(root, caller.auditRecord(did, "/", audit.Success, detail))
 }
@@ -877,6 +944,9 @@ func withdrawAgent(root, name string, caller *Caller) error {
 		// And what it was let send unattended, which another agent given
 		// its name later has not been granted.
 		delete(set.Sends, name)
+		// And a declaration watched for it, which an agent given its name
+		// later would otherwise be watched against.
+		delete(set.Watching, name)
 		return nil
 	}); err != nil {
 		return err
@@ -940,7 +1010,7 @@ func startAgentRunLive(root, name, goal string, caller *Caller, m agent.Manifest
 	}
 	err = goLive(time.Duration(m.Budget.Duration), func(ctx context.Context) {
 		out, err := executeAgentFrom(ctx, root, name, goal, true, caller,
-			&agentResume{Checkpoint: k.checkpoint, RunID: id, Since: started,
+			&agentResume{Checkpoint: k.checkpoint, Begin: k.begin, RunID: id, Since: started,
 				Answered: func(a agent.Answer) { k.rec.Answers = append(k.rec.Answers, a) }})
 		finishLive(k, out, err)
 	})
@@ -1064,26 +1134,46 @@ func printAgentRun(r agent.Record) {
 	for _, st := range r.Trace.Steps {
 		what := st.Action.Op
 		switch {
+		case st.Stage != "":
+			// A pipeline's model step, by its role and name.
+			what = string(st.Role) + " " + st.Stage
 		case st.Action.Tool != "":
 			what = st.Action.Tool
 		case st.Action.Delegate != "":
 			what = "to " + st.Action.Delegate
-		case st.Action.Done():
+		case st.Finished():
 			what = "finished"
 		}
 		word, said := "done", st.Result
 		switch {
 		case !st.Allowed:
 			word, said = "refused", st.Why
+		case st.Stage != "" && st.Err != "":
+			word, said = "stopped", st.Err
+		case st.InDoubt && st.SettledBy > 0:
+			word, said = "settled", fmt.Sprintf("no answer came back; sent again at step %d with its key, and answered "+
+				"as the first time", st.SettledBy)
+		case st.InDoubt:
+			word, said = "in doubt", st.Err
 		case st.Err != "":
 			word, said = "failed", st.Err
+		}
+		lines := claimLines(st)
+		if len(lines) > 0 && st.Err == "" {
+			said = lines[0]
 		}
 		// One line each, and with nothing in it that moves the cursor: what
 		// came back is content.
 		fmt.Printf("  %2d  %-20s %-8s %s\n", st.N, what, word,
 			truncate(printable(said), 100))
+		for _, l := range lines[min(1, len(lines)):] {
+			fmt.Printf("      %s%s%s\n", dim, truncate(printable(l), 120), reset)
+		}
 		if st.Confidence != nil {
 			fmt.Printf("      %s%.2f sure%s\n", dim, *st.Confidence, reset)
+		}
+		if st.Served != "" {
+			fmt.Printf("      %sanswered by %s%s\n", dim, printable(st.Served), reset)
 		}
 		if st.Tokens > 0 || st.Cost > 0 {
 			fmt.Printf("      %s%d tokens, %s%s\n", dim, st.Tokens, formatCost(st.Cost, ""), reset)
@@ -1092,6 +1182,10 @@ func printAgentRun(r agent.Record) {
 	if sp := r.Trace.Spent; sp.Tokens > 0 || sp.Cost > 0 {
 		fmt.Printf("  %sspent %d tokens and %s over %d steps%s\n", dim, sp.Tokens,
 			formatCost(sp.Cost, ""), len(r.Trace.Steps), reset)
+	}
+	if c := r.Trace.Class; c != "" {
+		fmt.Printf("  %sread %s data, so each model call after that went only to a model accepting it%s\n",
+			dim, c, reset)
 	}
 	// What a model or a program concluded. The run that finished once a
 	// person had answered it printed its steps, the last "finished done
@@ -1106,8 +1200,25 @@ func printAgentRun(r agent.Record) {
 		}
 		fmt.Printf("  %sstep %d %s by %s%s\n", dim, a.N, word, a.By, reset)
 	}
+	if b := r.Trace.Begun; b != nil {
+		what := b.Action.Op
+		if b.Action.Tool != "" {
+			what = b.Action.Tool
+		} else if b.Action.Delegate != "" {
+			what = "to " + b.Action.Delegate
+		}
+		fmt.Printf("  %sit was doing step %d (%s) when it stopped, so whether that was done is not known. "+
+			"Continued (quilzo agent resume %s), the step is kept in doubt and the model is told; asked for again, "+
+			"it is sent with the same key and waits for a person unless where it goes answers a repeat as the first "+
+			"time%s\n", yellow, b.N, what, r.ID, reset)
+	}
+	if r.Receipt.InDoubt > 0 {
+		fmt.Printf("  %s%d step(s) got no answer, so whether they were done is not known: look where they went "+
+			"before doing them again (quilzo integrations undelivered lists writes to other systems, with their keys)%s\n",
+			yellow, r.Receipt.InDoubt, reset)
+	}
 	if w := r.Trace.Waiting; w != nil {
-		printPending(r.ID, w)
+		printPending(r.ID, r.Agent, w)
 	}
 }
 
@@ -1177,23 +1288,88 @@ func agentAnswerQuestion(root string, args []string) error {
 	return err
 }
 
+// agentAnswer is `quilzo agent approve RUN STEP --surface HASH` and
+// `quilzo agent decline RUN STEP`. An approval at the console types back
+// the hash of what the step is (boundstep.go); without it, the step is
+// shown with its hash and nothing is approved. Declining needs no hash:
+// whatever the step had become, it does not happen.
 func agentAnswer(root string, approve bool, args []string) error {
-	word := "decline"
+	usage := "decline RUN STEP"
 	if approve {
-		word = "approve"
+		usage = "approve RUN STEP --surface HASH"
 	}
-	id, n, err := runAndStep(args, word+" RUN STEP")
+	surface, rest, err := surfaceFlag(args)
 	if err != nil {
 		return err
 	}
+	id, n, err := runAndStep(rest, usage)
+	if err != nil {
+		return err
+	}
+	caller := resolveCaller(root, "")
+	v := &agent.Verdict{N: n, Approve: approve}
+	if !approve && surface != "" {
+		return errMisused{fmt.Errorf("declining takes no hash: whatever step %d is, it does not happen", n)}
+	}
+	if approve {
+		rec, err := loadAgentRun(root, id)
+		if err != nil {
+			return err
+		}
+		d, err := stepToApprove(rec, n)
+		if err != nil {
+			return err
+		}
+		if err := mayApprove(root, caller, rec); err != nil {
+			return err
+		}
+		if surface == "" {
+			showStep(rec, d)
+			return errBlocked{fmt.Errorf("nothing was approved: at the console an approval types back the hash " +
+				"of what it approves, so that it is that and nothing else")}
+		}
+		person, err := consolePerson(root, caller)
+		if err != nil {
+			return err
+		}
+		vs, err := approveSteps(root, caller, person, []runStep{{Run: id, Step: n}},
+			approval.Proof{Console: &approval.ConsoleProof{Typed: register.Digest(surface), Verified: caller.Verified}})
+		if err != nil {
+			return err
+		}
+		v = &vs[0]
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
 	defer cancel()
-	rec, err := continueAgentRun(ctx, root, id,
-		&agent.Verdict{N: n, Approve: approve}, resolveCaller(root, ""))
+	rec, err := continueAgentRun(ctx, root, id, v, caller)
 	if rec.ID != "" {
 		printAgentRun(rec)
 	}
 	return err
+}
+
+// surfaceFlag takes --surface HASH out of a command line.
+func surfaceFlag(args []string) (string, []string, error) {
+	var surface string
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--surface":
+			if i+1 >= len(args) {
+				return "", nil, errMisused{fmt.Errorf("--surface takes the hash the step was shown with")}
+			}
+			surface = args[i+1]
+			i++
+		case strings.HasPrefix(args[i], "--surface="):
+			surface = strings.TrimPrefix(args[i], "--surface=")
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	if surface != "" && !register.Digest(surface).Valid() {
+		return "", nil, errMisused{fmt.Errorf("%q is not a hash; the step is shown with one that begins sha256:", clip(surface, 80))}
+	}
+	return surface, rest, nil
 }
 
 func agentResumeCmd(root string, args []string) error {
@@ -1224,4 +1400,81 @@ func agentReplay(root string, args []string) error {
 		w.Human("  %skept as %s%s\n", dim, newID, reset)
 	}
 	return err
+}
+
+// claimLines is a pipeline reader's or checker's step as a person reads it:
+// a line saying what it did, then the claims it made, each with the words it
+// quotes, or those it refuted, each with why. Nothing for any other step.
+func claimLines(st agent.Step) []string {
+	if st.Role != agent.RoleReader && st.Role != agent.RoleChecker {
+		return nil
+	}
+	c, ok := agent.ReadClaims(st.Result)
+	if !ok {
+		return nil
+	}
+	var lines []string
+	if st.Role == agent.RoleReader {
+		stood, refused := 0, 0
+		var each []string
+		for _, cl := range c.Stood {
+			if cl.By == st.Stage {
+				stood++
+				each = append(each, "stands: "+cl.Text)
+				for _, sp := range cl.Spans {
+					each = append(each, fmt.Sprintf("  %s: %q", sp.Source, sp.Text))
+				}
+			}
+		}
+		for _, cl := range c.Refused {
+			if cl.By == st.Stage {
+				refused++
+				each = append(each, "refused: "+cl.Text+" — "+cl.Why)
+			}
+		}
+		return append([]string{fmt.Sprintf("claimed %d: %d stand, %d refused", stood+refused, stood, refused)}, each...)
+	}
+	refuted := 0
+	var each []string
+	for _, cl := range c.Refused {
+		if n := len(cl.Checks); n > 0 && strings.HasPrefix(cl.Checks[n-1], st.Stage+": refuted") {
+			refuted++
+			each = append(each, "refuted: "+cl.Text+" — "+cl.Why)
+		}
+	}
+	lines = append(lines, fmt.Sprintf("supported %d, refuted %d", len(c.Stood), refuted))
+	return append(lines, each...)
+}
+
+// lastClaims is the claims a pipeline's run ended with: those its last
+// reader or checker handed on.
+func lastClaims(tr agent.Trace) (agent.Claims, bool) {
+	for i := len(tr.Steps) - 1; i >= 0; i-- {
+		st := tr.Steps[i]
+		if st.Role == agent.RoleReader || st.Role == agent.RoleChecker {
+			return agent.ReadClaims(st.Result)
+		}
+	}
+	return agent.Claims{}, false
+}
+
+// printClaimCount says how many of a pipeline's claims stood, and why the
+// first few of the others were refused.
+func printClaimCount(c agent.Claims) {
+	stood := fmt.Sprintf("%d claims stood", len(c.Stood))
+	if len(c.Stood) == 1 {
+		stood = "1 claim stood"
+	}
+	refused := fmt.Sprintf("%d were refused", len(c.Refused))
+	if len(c.Refused) == 1 {
+		refused = "1 was refused"
+	}
+	fmt.Printf("  %s, %s\n", stood, refused)
+	for i, cl := range c.Refused {
+		if i == 5 {
+			fmt.Printf("  %sand %d more (agent trace RUN)%s\n", dim, len(c.Refused)-5, reset)
+			break
+		}
+		fmt.Printf("  %srefused: %s — %s%s\n", dim, truncate(printable(cl.Text), 60), truncate(printable(cl.Why), 100), reset)
+	}
 }

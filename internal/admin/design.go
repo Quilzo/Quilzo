@@ -319,6 +319,11 @@ func (s *Server) showDesign(w http.ResponseWriter, r *http.Request, p principal,
 	data["Blocking"] = blocking
 	data["Advisory"] = advisory
 	data["Problems"] = problems
+	// What a browser shows somebody installing the site, what stops it,
+	// and where they would open it to (public.Install).
+	if s.SiteInstall != nil {
+		data["Install"] = s.SiteInstall()
+	}
 	data["Dir"] = s.DesignSet.Dir
 	data["Layouts"] = s.designLayouts()
 	data["Fonts"] = s.designFonts()

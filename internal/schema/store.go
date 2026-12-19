@@ -58,7 +58,24 @@ type Store struct {
 	// Records is the append-only history of successful validations: which
 	// content hash passed which type hash, and when.
 	Records []Binding `json:"records"`
+
+	// seen is the file as Load found it, so Save writes only over what this
+	// store was made from (atomicfile.WriteOver).
+	seen atomicfile.Seen
+	// kept is how many of Records the file held when this store was read
+	// or last written: the ones after it are what Keep adds.
+	kept int
+	// aside is the stored types that do not compile, as they were stored.
+	// Out of the registry, so nothing validates against them, and written
+	// back by every save, so the next change to some other type does not
+	// erase the one the commands report as needing repair.
+	aside map[string]Type
 }
+
+// ErrChanged is a store saved over a file that changed since it was read:
+// by the admin and the command line at once, or by two people.
+var ErrChanged = errors.New("the content types were changed by somebody else while this change " +
+	"was being made, so nothing was saved: make the change again")
 
 // RecordGate builds the check a record write passes through.
 //
@@ -217,11 +234,13 @@ func Load(dir string) (*Store, error) {
 	s := &Store{dir: dir, Registry: NewRegistry(), Bound: map[string]string{}}
 	raw, err := os.ReadFile(storePath(dir))
 	if os.IsNotExist(err) {
+		s.seen = atomicfile.Saw(nil)
 		return s, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	s.seen = atomicfile.Saw(raw)
 	if err := json.Unmarshal(raw, s); err != nil {
 		return nil, fmt.Errorf("%s is corrupt: %w", storePath(dir), err)
 	}
@@ -253,21 +272,91 @@ func Load(dir string) (*Store, error) {
 				s.Broken = map[string]string{}
 			}
 			s.Broken[name] = err.Error()
+			if s.aside == nil {
+				s.aside = map[string]Type{}
+			}
+			s.aside[name] = t
 			delete(s.Registry.Types, name)
 		}
 	}
+	s.kept = len(s.Records)
 	return s, nil
 }
 
 // Save writes the store. Mode 0600: types describe the shape of a site, which is
 // reconnaissance, and bindings name pages that may not be published yet.
+//
+// Only over the file it was read from, under the file's lock. The admin, the
+// command line and every agent writing pages each load their own store, and
+// each wrote back the whole of what it had read: a type added or a page bound
+// while somebody else's change was being made was lost with no error, and a
+// binding lost is a page nothing validates any more. The later change is
+// refused with ErrChanged, and made again on what is there. A writer whose
+// only change is the validations it recorded uses Keep, which is not refused.
 func (s *Store) Save() error {
-	b, err := json.MarshalIndent(s, "", "  ")
+	b, err := s.marshal()
 	if err != nil {
 		return err
 	}
 	// Atomic: the admin writes this while the site is reading it to render.
-	return atomicfile.Write(storePath(s.dir), b, 0o600)
+	if err := atomicfile.WriteOver(storePath(s.dir), b, 0o600, &s.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
+		return err
+	}
+	s.kept = len(s.Records)
+	return nil
+}
+
+// Keep writes down the validations recorded since this store was read, onto
+// the store as it is now, and applies more, when given, to that store as
+// well: for a page written, whose own change to the types is the record of
+// it passing them (or a binding that follows a page moved). Not refused when
+// the file changed meanwhile, because the page is already stored, and what
+// changed is kept rather than written over.
+func (s *Store) Keep(more func(*Store)) error {
+	if len(s.Records) <= s.kept && more == nil {
+		return nil
+	}
+	unlock, err := atomicfile.Lock(storePath(s.dir) + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	cur, err := Load(s.dir)
+	if err != nil {
+		return err
+	}
+	cur.Records = append(cur.Records, s.Records[s.kept:]...)
+	if more != nil {
+		more(cur)
+	}
+	b, err := cur.marshal()
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(storePath(s.dir), b, 0o600); err != nil {
+		return err
+	}
+	s.kept = len(s.Records)
+	return nil
+}
+
+// marshal is the store as its file holds it, with the types set aside at
+// load back in it unless one of the same name has been stored since.
+func (s *Store) marshal() ([]byte, error) {
+	out := *s
+	if len(s.aside) > 0 {
+		types := make(map[string]Type, len(s.aside)+len(s.Registry.Types))
+		for name, t := range s.aside {
+			types[name] = t
+		}
+		for name, t := range s.Registry.Types {
+			types[name] = t
+		}
+		out.Registry = &Registry{Types: types}
+	}
+	return json.MarshalIndent(&out, "", "  ")
 }
 
 // Bind declares that a page must satisfy a type.

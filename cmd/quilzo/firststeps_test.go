@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,8 @@ type walk struct {
 	opened string
 	log    strings.Builder
 	umask  os.FileMode
+	// downloaded is each release file a document fetched, by name.
+	downloaded map[string]bool
 
 	// The container's image, read from the Dockerfile, and its volumes.
 	entrypoint, cmd []string
@@ -95,7 +98,7 @@ func newWalk(t *testing.T) *walk {
 	fs := t.TempDir()
 	f := &walk{t: t, fs: fs, home: filepath.Join(fs, "home", "you"), env: map[string]string{},
 		ports: map[string]string{}, serving: map[string]string{}, volumes: map[string]string{},
-		opened: filepath.Join(fs, "opened"), umask: 0o022}
+		opened: filepath.Join(fs, "opened"), umask: 0o022, downloaded: map[string]bool{}}
 	f.dir = f.home
 	bin := filepath.Join(fs, "bin")
 	for _, d := range []string{f.home, bin} {
@@ -355,6 +358,12 @@ func (f *walk) one(line string, words []string) {
 		f.env[k] = f.fill(v)
 	case name == "docker":
 		f.docker(line, words[1:])
+	case name == "curl":
+		f.download(line, words[1:])
+	case name == "sha256sum" || name == "shasum":
+		f.checksum(line, words[1:])
+	case name == "install" || (name == "sudo" && len(words) > 1 && words[1] == "install"):
+		f.install(line, words)
 	case name == "quilzo" || strings.HasSuffix(name, "/quilzo"):
 		args, to := redirect(words[1:])
 		for i := range args {
@@ -364,6 +373,74 @@ func (f *walk) one(line string, words []string) {
 	default:
 		f.t.Fatalf("this test does not know how to run %q, from `%s`: teach it to, "+
 			"or the document asks its reader for something this test cannot check", name, line)
+	}
+}
+
+// releaseDownload is where a document fetches a release's files from: the
+// latest release, so no install step names a version that goes stale.
+const releaseDownload = "https://github.com/Quilzo/Quilzo/releases/latest/download/"
+
+// download is a release file fetched. This test cannot fetch the release,
+// and should not: what it checks is that the document asks for a file the
+// release workflow publishes, under the name it publishes it, from the
+// latest release. The file a reader has next is a stand-in, and the quilzo
+// it installs is this test's own.
+func (f *walk) download(line string, args []string) {
+	f.t.Helper()
+	url := ""
+	for _, a := range args {
+		if strings.HasPrefix(a, "https://") {
+			url = a
+		}
+	}
+	if !strings.HasPrefix(url, releaseDownload) {
+		f.t.Fatalf("`%s` fetches something other than a file of the latest release", line)
+	}
+	name := path.Base(url)
+	workflow, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "release.yml"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if !strings.Contains(string(workflow), "bin/"+name+"\n") {
+		f.t.Fatalf("`%s` asks for %s, which the release workflow does not publish", line, name)
+	}
+	if err := os.WriteFile(f.path(name), []byte("a stand-in for the release's "+name+"\n"), 0o666&^f.umask); err != nil {
+		f.t.Fatal(err)
+	}
+	f.downloaded[name] = true
+}
+
+// checksum is a downloaded file checked against the release's SHA256SUMS:
+// both must have been fetched first.
+func (f *walk) checksum(line string, args []string) {
+	f.t.Helper()
+	if !slices.Contains(args, "-c") || !slices.Contains(args, "SHA256SUMS") || !f.downloaded["SHA256SUMS"] {
+		f.t.Fatalf("`%s` checks nothing against a SHA256SUMS this document fetched", line)
+	}
+	for name := range f.downloaded {
+		if strings.HasPrefix(name, "quilzo-") {
+			return
+		}
+	}
+	f.t.Fatalf("`%s` checks a download before any program was downloaded", line)
+}
+
+// install puts a downloaded program on the PATH as quilzo, which from then
+// on runs this test's binary.
+func (f *walk) install(line string, words []string) {
+	f.t.Helper()
+	if words[0] == "sudo" {
+		words = words[1:]
+	}
+	if len(words) < 3 {
+		f.t.Fatalf("`%s` installs nothing", line)
+	}
+	src, dst := words[len(words)-2], words[len(words)-1]
+	if !f.downloaded[src] {
+		f.t.Fatalf("`%s` installs %s, which the document did not download", line, src)
+	}
+	if path.Base(dst) != "quilzo" {
+		f.t.Fatalf("`%s` installs it as %s, and the commands after it run quilzo", line, path.Base(dst))
 	}
 }
 

@@ -451,3 +451,38 @@ func TestAGuessedFenceMarkClosesNothing(t *testing.T) {
 		t.Fatalf("the content is not inside its fence:\n%s", p)
 	}
 }
+
+// The spans a line of minutes cites reach propose_minute whole: the one
+// operation that takes a list of numbers names it, and a list holding
+// anything else is still dropped.
+func TestTheSpansALineCitesAreKept(t *testing.T) {
+	for reply, want := range map[string]int{
+		`{"op":"propose_minute","input":{"id":"x","anchors":[3,4]}}`:      2,
+		`{"op":"propose_minute","input":{"id":"x","anchors":[3,"four"]}}`: 0,
+		`{"op":"propose_minute","input":{"id":"x","anchors":"3,4"}}`:      -1,
+		`{"op":"meeting_show","input":{"id":"x","anchors":[3,4]}}`:        0,
+	} {
+		op := "propose_minute"
+		if strings.Contains(reply, "meeting_show") {
+			op = "meeting_show"
+		}
+		a, err := decide(t, &fakeModel{reply: reply}, op)(context.Background(), "minutes", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch got := a.Input["anchors"].(type) {
+		case []any:
+			if len(got) != want {
+				t.Errorf("%s: %d anchors", reply, len(got))
+			}
+		case string:
+			if want != -1 {
+				t.Errorf("%s: anchors as %q", reply, got)
+			}
+		case nil:
+			if want != 0 {
+				t.Errorf("%s: the anchors were dropped", reply)
+			}
+		}
+	}
+}

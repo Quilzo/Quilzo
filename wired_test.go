@@ -74,6 +74,9 @@ var notImported = map[string]string{
 		"test there fails when the embedded map no longer matches the source",
 	"internal/fedramp/gen": "a release tool, run with go run: it writes the FedRAMP Key Security " +
 		"Indicators internal/fedramp embeds, from FedRAMP's consolidated rules",
+	"internal/decide/decidetest": "a test helper, as net/http/httptest is: it answers a decider's " +
+		"asks carrying back the mark each ask gave, for the tests of every package that asks " +
+		"deciders, and claims no capability outside a test",
 }
 
 // importGraph returns which packages are imported from outside themselves, and

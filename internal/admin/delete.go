@@ -155,11 +155,8 @@ func (s *Server) handlePageDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A claim on a page that no longer exists would keep it locked forever.
-	if s.Locks != nil && s.SaveLocks != nil {
-		if locks, err := s.Locks(); err == nil {
-			locks.Release(name, p.Name, time.Now())
-			_ = s.SaveLocks(locks)
-		}
+	if s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error { return released(locks.Release(name, p.Name, time.Now())) })
 	}
 
 	s.auditPub(p, "page.delete", "/"+name, nil)

@@ -226,6 +226,7 @@ func TestTheManifestShortNameIsWholeWords(t *testing.T) {
 // content to somebody who cannot work out why, so the strategy matters.
 func TestServiceWorkerIsNetworkFirst(t *testing.T) {
 	st, _ := setup(t)
+	st.Offline = true
 	w := get(st, "/sw.js", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("no service worker: %d", w.Code)
@@ -251,12 +252,10 @@ func TestServiceWorkerIsNetworkFirst(t *testing.T) {
 // it put every 200 GET in the cache, so on a site whose layout registers it
 // a booking page with its cancel link, a conversation at /ask/NAME/c/SECRET,
 // a shared draft and a members' page after sign-out stayed on the device for
-// whoever opened the browser next, though each was answered no-store. And
-// no page of the site registers it, which the worker has to say: the site
-// served it as its offline mode while its policy runs no script that could
-// switch it on.
+// whoever opened the browser next, though each was answered no-store.
 func TestTheServiceWorkerKeepsNoPrivateAnswer(t *testing.T) {
 	st, _ := setup(t)
+	st.Offline = true
 	js := get(st, "/sw.js", nil).Body.String()
 	put := strings.Index(js, "c.put(")
 	if put < 0 {
@@ -267,9 +266,6 @@ func TestTheServiceWorkerKeepsNoPrivateAnswer(t *testing.T) {
 		if !strings.Contains(before, want) {
 			t.Errorf("the worker caches an answer without looking at %q first", want)
 		}
-	}
-	if !strings.Contains(js, "No page of this site registers this worker") {
-		t.Error("the worker does not say that no page of the site registers it")
 	}
 }
 
@@ -282,6 +278,7 @@ func TestTheServiceWorkerKeepsNoPrivateAnswer(t *testing.T) {
 // activate deletes every cache but its own, so the name has to change.
 func TestTheServiceWorkerDropsWhatAnEarlierOneKept(t *testing.T) {
 	st, _ := setup(t)
+	st.Offline = true
 	js := get(st, "/sw.js", nil).Body.String()
 	if strings.Contains(js, "'quilzo-v1'") {
 		t.Error("the worker reads the cache that kept every answer, private ones among them")

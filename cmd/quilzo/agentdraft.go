@@ -160,8 +160,7 @@ func draftSystemPrompt(known map[string]bool) string {
 	}
 	sort.Strings(caps)
 	var kinds []string
-	for _, k := range []agent.Kind{agent.KindRetrieval, agent.KindTask, agent.KindCopilot, agent.KindAutonomous,
-		agent.KindSupervisor, agent.KindArchivist, agent.KindLearner, agent.KindOperator} {
+	for _, k := range agent.Kinds {
 		if t, ok := agent.For(k); ok {
 			kinds = append(kinds, fmt.Sprintf("  %s: %s", k, t.Summary))
 		}
@@ -380,17 +379,8 @@ func agentDeclareFile(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("quilzo agent declare FILE [--widen]")}
 	}
-	body, err := os.ReadFile(pos[0])
+	m, err := readDeclarationFile(root, pos[0])
 	if err != nil {
-		return err
-	}
-	var m agent.Manifest
-	dec := json.NewDecoder(strings.NewReader(string(body)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil {
-		return fmt.Errorf("%s is not a declaration: %w", pos[0], err)
-	}
-	if err := m.ValidateWith(knownCapabilities(root), customKinds(root)); err != nil {
 		return err
 	}
 	// A name already declared makes this an amendment, and an amendment
@@ -401,11 +391,36 @@ func agentDeclareFile(root string, args []string) error {
 		return err
 	}
 	_, exists := set.Agents[m.Name]
+	watched, watching := set.Watching[m.Name]
 	if err := declareAgent(root, m, !exists, *widen, resolveCaller(root, flagToken)); err != nil {
 		return err
 	}
 	w.Human("declared %s; quilzo agent could %s OPERATION says what a run of it could do\n", m.Name, m.Name)
+	switch {
+	case watching && sameDeclaration(watched.Manifest, m):
+		w.Human("  %sthe declaration watched for %s is now in force, and the watch is over%s\n", dim, m.Name, reset)
+	case watching:
+		w.Human("  %sthe declaration watched for %s was watched against the one this replaces, so the watch is over%s\n",
+			dim, m.Name, reset)
+	}
 	return nil
+}
+
+// readDeclarationFile is a declaration read from a file and validated
+// against what this store offers, as `quilzo agent declare` and `quilzo
+// agent check --against` read one.
+func readDeclarationFile(root, path string) (agent.Manifest, error) {
+	var m agent.Manifest
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return m, err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(body)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return m, fmt.Errorf("%s is not a declaration: %w", path, err)
+	}
+	return m, m.ValidateWith(knownCapabilities(root), customKinds(root))
 }
 
 // personConsumer is the person a model call is charged to beside its own

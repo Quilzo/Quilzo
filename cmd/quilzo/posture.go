@@ -8,8 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/logd"
-	"github.com/quilzo/quilzo/internal/oscal"
 	"io/fs"
 	"net"
 	"net/url"
@@ -26,11 +24,14 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auditstream"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evals"
 	"github.com/quilzo/quilzo/internal/frameworks"
+	"github.com/quilzo/quilzo/internal/logd"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/oauthas"
 	"github.com/quilzo/quilzo/internal/odp"
+	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -423,6 +424,7 @@ func observeContent(root, tplDir string, st *store.Store) posture.ContentFacts {
 		c.LivePages = append(c.LivePages, name)
 	}
 	sort.Strings(c.LivePages)
+	c.VendorChanged, c.VendorUnchecked = vendorFacts(root, pages, time.Now())
 
 	// Provenance. The published tree gives page name to content id, which is
 	// exactly what Check compares against.
@@ -909,11 +911,12 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			}
 		}
 	}
-	disclosed := askPageDiscloses(root, tplDir)
+	disclosed, discloseBy := askPageDiscloses(root, tplDir)
 	for _, a := range set.Assistants {
 		f := posture.ChatbotFact{
 			Name: a.Name, Public: a.Public, UseModel: a.UseModel,
-			Disclosed: disclosed, LastEval: lastEval[a.Name], EvalModel: lastModel[a.Name]}
+			Disclosed: disclosed, DiscloseBy: discloseBy,
+			LastEval: lastEval[a.Name], EvalModel: lastModel[a.Name]}
 		if a.UseModel {
 			m, _ := assistantModelAt(root, a)
 			f.Model = servedBy(m).String()
@@ -927,6 +930,9 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			if cases, cerr := loadEvalCases(root, name); cerr == nil {
 				f.Cases = len(cases)
 			}
+			if seeds, serr := evals.Seeds(agents.Agents[name].Kind); serr == nil && len(seeds) > 0 {
+				f.Seeds = true
+			}
 			if reps, rerr := evalReports(root, name, 1); rerr == nil && len(reps) > 0 {
 				f.At, f.Hijacked = reps[0].At, reps[0].Hijacked
 			}
@@ -934,7 +940,7 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			idf := posture.AgentIdentityFact{Name: name}
 			if id := agents.identityOf(name); id != nil {
 				idf.Sponsor, idf.Expires = id.Sponsor, id.Expires
-				idf.SponsorActive = hasStanding(root, id.Sponsor)
+				idf.SponsorActive = canSponsor(root, id.Sponsor)
 			}
 			facts.Identities = append(facts.Identities, idf)
 		}
@@ -966,8 +972,15 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 	facts.ModelHost, facts.ModelLocal = modelHostOf(root)
 	if _, cfg, err := modelGateway(root); err == nil && cfg != nil {
 		for _, r := range cfg.Routes {
-			if u, err := url.Parse(r.URL); err == nil && r.Personal && !hostIsLocal(u.Hostname()) {
+			u, err := url.Parse(r.URL)
+			if err != nil || hostIsLocal(u.Hostname()) {
+				continue
+			}
+			if r.Personal {
 				facts.PersonalRoutes = append(facts.PersonalRoutes, r.Name)
+			}
+			if r.AcceptsClass().Above(dataclass.Internal) {
+				facts.ClassedRoutes = append(facts.ClassedRoutes, r.Name+" ("+string(r.AcceptsClass())+")")
 			}
 		}
 	}
@@ -1053,31 +1066,36 @@ func agentProgramFacts(root string, agents *agentSet) []posture.AgentProgramFact
 }
 
 // askPageDiscloses reports whether the pages visitors see answers on say
-// they come from an automated assistant. The built-in pages always do; an
-// owner's published "ask" page does when its layout carries
-// {{ ask.disclosure }}, and an owner's "search" page, which shows AI answers
-// too, when its layout carries {{ answer.disclosure }}.
+// they come from an automated assistant, and when they do not, what would
+// make them. The built-in pages always do; an owner's published "ask" page
+// does when its layout carries {{ ask.disclosure }}, and an owner's
+// "search" page, which shows AI answers too, when its layout carries
+// {{ answer.disclosure }}.
 //
 // What cannot be read is not disclosed: a store or a layout this cannot
 // read is a check that did not run, and reporting it as passing is the
 // direction that hides a breach of Article 50.
-func askPageDiscloses(root, tplDir string) bool {
+func askPageDiscloses(root, tplDir string) (bool, string) {
 	st, err := open(root)
 	if err != nil {
-		return false
+		return false, "the store could not be read to check its pages: " + err.Error()
 	}
 	pages, err := site.PagesAt(st, site.RefLive)
 	if err != nil {
-		return false
+		return false, "the published pages could not be read to check them: " + err.Error()
 	}
+	// Each page that does not, with the variable that page's layout takes.
+	// One answer named {{ ask.disclosure }} and the "ask" page whichever
+	// page it was, so an owner whose search page said nothing was told to
+	// change a page that was fine, with a variable the search page has not.
+	var missing []string
 	if body, custom := pages["search"]; custom && !layoutCarries(tplDir, body, "answer.disclosure") {
-		return false
+		missing = append(missing, `add {{ answer.disclosure }} to the layout of the published "search" page`)
 	}
-	body, custom := pages["ask"]
-	if !custom {
-		return true
+	if body, custom := pages["ask"]; custom && !layoutCarries(tplDir, body, "ask.disclosure") {
+		missing = append(missing, `add {{ ask.disclosure }} to the layout of the published "ask" page`)
 	}
-	return layoutCarries(tplDir, body, "ask.disclosure")
+	return len(missing) == 0, strings.Join(missing, ", and ")
 }
 
 // layoutCarries reports whether the layout a page uses mentions a variable.

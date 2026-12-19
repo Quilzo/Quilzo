@@ -628,3 +628,48 @@ func TestADecisionIsSaidAsDoneAndARevokeAsWhatItTook(t *testing.T) {
 		t.Errorf("a privileged keep with no reason says how to give one on only one surface: %v", err)
 	}
 }
+
+// A person's standing consent for an agent to act for them is reviewed as
+// that, not as one more token of theirs.
+func TestADelegationIsReviewedAsConsentToAnAgent(t *testing.T) {
+	ts := &auth.TokenStore{Tokens: []auth.Token{{ID: "d1", Principal: "dana", MayAct: []string{"agent/drafter"},
+		Role: auth.RoleAuthor, Resource: "/blog", CreatedAt: now.Add(-day).Unix(), ExpiresAt: now.Add(30 * day).Unix()}}}
+	items := Snapshot(Inputs{Policy: &auth.Policy{}, Tokens: ts, Now: now})
+	if len(items) != 1 || items[0].Kind != Credential || items[0].Via != "letting agent/drafter act for them" {
+		t.Errorf("%+v", items)
+	}
+}
+
+// A guest's grant is reviewed as a guest's.
+func TestAGuestIsReviewedAsAGuest(t *testing.T) {
+	pol := &auth.Policy{}
+	if err := pol.Grant(auth.Binding{Principal: "ana", Role: auth.RoleReader, Resource: auth.AreaCompliance, Guest: true,
+		Expires: time.Now().Add(30 * day).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	items := Snapshot(Inputs{Policy: pol, Now: time.Now()})
+	if len(items) != 1 || items[0].Via != "by hand, as a guest" {
+		t.Errorf("%+v", items)
+	}
+}
+
+// Raised access and cover are reviewed as what they are.
+func TestRaisedAccessAndCoverAreReviewedAsSuch(t *testing.T) {
+	pol := &auth.Policy{}
+	for _, b := range []auth.Binding{
+		{Principal: "erin", Role: auth.RolePublisher, Resource: "/blog", Raised: "r1", Expires: time.Now().Add(time.Hour).Unix()},
+		{Principal: "kim", Permission: auth.ActAcceptRisk, Resource: auth.AreaCompliance, Covers: "ivy",
+			Expires: time.Now().Add(14 * day).Unix()},
+	} {
+		if err := pol.Grant(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	via := map[string]string{}
+	for _, it := range Snapshot(Inputs{Policy: pol, Now: time.Now()}) {
+		via[it.Principal] = it.Via
+	}
+	if via["erin"] != "by hand, raised for a time" || via["kim"] != "by hand, covering for ivy" {
+		t.Errorf("%v", via)
+	}
+}

@@ -377,6 +377,10 @@ func chatActHeld(rc agent.Receipt, answer string) string {
 	switch {
 	case len(rc.Private) > 0:
 		return "it read what not everybody may see"
+	case rc.InDoubt > 0:
+		// Its last words may say it was done, or that it was not, and
+		// neither is known.
+		return "something it sent got no answer, so whether it was done is not known"
 	case answer == "":
 		return "it said nothing"
 	}

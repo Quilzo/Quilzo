@@ -52,6 +52,11 @@ var acted = map[string]bool{
 	"menuitemradio": true, "tab": true, "treeitem": true,
 }
 
+// spokenOnce are the roles whose name is the words inside them: written
+// once as the name, their words are not written again beneath it, only
+// the controls among them, as a control's are.
+var spokenOnce = map[string]bool{"heading": true, "cell": true, "columnheader": true, "rowheader": true}
+
 var shown = map[string]bool{
 	"heading": true, "StaticText": true, "image": true, "img": true, "listitem": true,
 	"cell": true, "columnheader": true, "rowheader": true, "alert": true, "status": true,
@@ -133,10 +138,11 @@ func Build(nodes []cdp.AXNode) Outline {
 					b.WriteString(line)
 					b.WriteByte('\n')
 				}
-				if acted[role] {
-					// A control's own text is its name; its children add
-					// nothing but the same words again, and only the
-					// controls inside it are written.
+				if acted[role] || (spokenOnce[role] && name != "") {
+					// A control's own text is its name, and so is a
+					// heading's or a cell's; its children add nothing but
+					// the same words again, and only the controls inside it
+					// are written.
 					for _, c := range node.ChildIDs {
 						walk(c, depth+1, inForm, true)
 					}

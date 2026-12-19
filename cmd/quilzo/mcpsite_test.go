@@ -434,7 +434,7 @@ func approveWaiting(t *testing.T, root, by string) {
 		t.Fatal(err)
 	}
 	for _, p := range pend {
-		if err := decideFeature(root, p.ID, true, asAdmin(by)); err != nil {
+		if err := approveInstallAtConsole(root, p.ID, asAdmin(by)); err != nil {
 			t.Fatal(err)
 		}
 	}

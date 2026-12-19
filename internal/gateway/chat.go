@@ -83,6 +83,10 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()

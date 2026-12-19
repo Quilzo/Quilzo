@@ -155,7 +155,7 @@ func TestATriggeredRunsOutwardWriteWaitsForAPerson(t *testing.T) {
 	}
 	// A person lets it go ahead, and it is what they were shown.
 	done, err := continueAgentRun(context.Background(), root, rec.ID,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, rec.ID, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestAnAgentThatEarnedNothingAsksItsPersonBeforeItPosts(t *testing.T) {
 		t.Errorf("a run a person started was held as one nobody started: %q", w.Why)
 	}
 	done, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +247,11 @@ func TestUnattendedSendsAreGrantedByASecondAdministrator(t *testing.T) {
 	// Not by the one who proposed it.
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "dana", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err == nil {
+	if err := approvePending(root, pend[0].ID); err == nil {
 		t.Fatal("the administrator who proposed it approved it")
 	}
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	evs, _ := audit.Read(auditPath(root))
@@ -319,7 +319,7 @@ func TestATriggeredRunsNextPostWaitsAfterOneIsApproved(t *testing.T) {
 	t.Setenv("QUILZO_MODEL_KEY", "")
 	rec := startPoster(t, root)
 	next, err := continueAgentRun(context.Background(), root, rec.ID,
-		&agent.Verdict{N: rec.Trace.Waiting.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, rec.ID, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func TestATriggeredRunsHandDoesNotReachOutOnItsOwn(t *testing.T) {
 		t.Errorf("a triggered run's reach out is classed as %q", c)
 	}
 	done, err := continueAgentRun(context.Background(), root, rec.ID,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, rec.ID, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func TestAHandIsGrantedUnattendedAsAToolIs(t *testing.T) {
 	}
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := startOnBlog(t, root, "scout"); len(*read) != 1 || rec.Trace.Waiting != nil || !rec.Trace.Complete {
@@ -658,7 +658,7 @@ func TestATriggeredRunsResearchDoesNotReachOutOnItsOwn(t *testing.T) {
 	if c := agent.CommitOf(w.Action, w.Why, agent.WaitAsk, false); c != "sends" {
 		t.Errorf("a triggered run's search is classed as %q", c)
 	}
-	done, err := continueAgentRun(context.Background(), root, rec.ID, &agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+	done, err := continueAgentRun(context.Background(), root, rec.ID, approvedStep(t, root, rec.ID, asAdmin("sam")), asAdmin("sam"))
 	if err != nil || count() != 1 || !done.Trace.Complete {
 		t.Fatalf("after approval: %v %v\n%s", err, asked, describeRun(done.Trace))
 	}
@@ -683,7 +683,7 @@ func TestATriggeredRunsResearchDoesNotReachOutOnItsOwn(t *testing.T) {
 	}
 	t.Cleanup(func(old string) func() { return func() { flagToken = old } }(flagToken))
 	flagToken = personToken(t, root, "sam", auth.RoleAdmin)
-	if err := cmdPending(root, []string{"approve", pend[0].ID}); err != nil {
+	if err := approvePending(root, pend[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if rec := startOnBlog(t, root, "librarian"); count() != 3 || rec.Trace.Waiting != nil {

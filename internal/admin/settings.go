@@ -165,6 +165,9 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 	before := cfg.Raw(key)
 	// Weaker than the default, or fewer approvers than now, waits for a
 	// second administrator; going back to the default can be the second.
+	if st, ok := config.Lookup(key); ok {
+		value = st.Canonical(value)
+	}
 	next := value
 	if r.FormValue("reset") == "1" {
 		if st, ok := config.Lookup(key); ok {
@@ -372,6 +375,10 @@ func settingGroupLabel(key string) string {
 		return "Agents and their models"
 	case "models":
 		return "Models for agents built elsewhere"
+	case "deciders":
+		return "Deciders deciding alone"
+	case "meeting":
+		return "Meetings and their minutes"
 	case "today":
 		return "The first screen after signing in"
 	case "cell":

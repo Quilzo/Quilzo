@@ -142,13 +142,13 @@ func TestAToolAPersonApprovesIsHeldUntilSomebodyElseDecides(t *testing.T) {
 	if _, err := gatewayCallAs(t, root, rae); err == nil || !strings.Contains(err.Error(), "still waiting") {
 		t.Fatalf("asked again: %v", err)
 	}
-	if err := gatewayDecide(root, id, true, asAdmin("rae"), time.Now()); err == nil {
+	if err := approveHeldAtConsole(root, id, asAdmin("rae"), time.Now()); err == nil {
 		t.Fatal("rae decided a call made for her")
 	}
-	if err := gatewayDecide(root, id, true, asAdmin("dana"), time.Now()); err != nil {
+	if err := approveHeldAtConsole(root, id, asAdmin("dana"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := gatewayDecide(root, id, false, asAdmin("sam"), time.Now()); err == nil {
+	if err := gatewayDecline(root, id, asAdmin("sam"), time.Now()); err == nil {
 		t.Fatal("decided twice")
 	}
 	if out, err := gatewayCallAs(t, root, rae); err != nil || !strings.Contains(out, "filed") {
@@ -159,7 +159,7 @@ func TestAToolAPersonApprovesIsHeldUntilSomebodyElseDecides(t *testing.T) {
 		t.Fatalf("an approval was used twice: %v", err)
 	}
 	held, _ = heldCalls(root, time.Now())
-	if err := gatewayDecide(root, held[0].ID, false, asAdmin("dana"), time.Now()); err != nil {
+	if err := gatewayDecline(root, held[0].ID, asAdmin("dana"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gatewayCallAs(t, root, rae); err == nil || !strings.Contains(err.Error(), "declined by dana") {
@@ -171,7 +171,7 @@ func TestAToolAPersonApprovesIsHeldUntilSomebodyElseDecides(t *testing.T) {
 	}
 	for _, h := range mustHeld(t, root) {
 		if h.Principal == "dana" {
-			if err := gatewayDecide(root, h.ID, true, asAdmin("dana"), time.Now()); err == nil || !strings.Contains(err.Error(), "somebody else") {
+			if err := approveHeldAtConsole(root, h.ID, asAdmin("dana"), time.Now()); err == nil || !strings.Contains(err.Error(), "somebody else") {
 				t.Fatalf("dana decided her own call: %v", err)
 			}
 		}
@@ -197,10 +197,10 @@ func TestAHeldCallIsNotDecidedByItsPersonUnderAnotherSpelling(t *testing.T) {
 	if len(held) != 1 || held[0].Principal != "Dana" {
 		t.Fatalf("%+v", held)
 	}
-	if err := gatewayDecide(root, held[0].ID, true, asAdmin("dana"), time.Now()); err == nil || !strings.Contains(err.Error(), "somebody else") {
+	if err := approveHeldAtConsole(root, held[0].ID, asAdmin("dana"), time.Now()); err == nil || !strings.Contains(err.Error(), "somebody else") {
 		t.Fatalf("dana decided the call held for Dana: %v", err)
 	}
-	if err := gatewayDecide(root, held[0].ID, true, asAdmin("sam"), time.Now()); err != nil {
+	if err := approveHeldAtConsole(root, held[0].ID, asAdmin("sam"), time.Now()); err != nil {
 		t.Fatalf("somebody else deciding it: %v", err)
 	}
 }
@@ -289,7 +289,7 @@ func TestABrandFindingThroughTheGatewayWaitsForAPerson(t *testing.T) {
 	if len(held) != 1 || !strings.Contains(held[0].Why, "guarantee_terms") {
 		t.Fatalf("the person deciding is not shown what the rules found: %+v", held)
 	}
-	if err := gatewayDecide(root, held[0].ID, true, asAdmin("dana"), time.Now()); err != nil {
+	if err := approveHeldAtConsole(root, held[0].ID, asAdmin("dana"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := srv.Direct.Call("create_issue", claim); err != nil || !strings.Contains(out, "filed") {

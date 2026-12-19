@@ -35,7 +35,7 @@ var reVoice = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,47}$`)
 
 // Speak asks for text read aloud, as MP3, in the voice named.
 func (h *HTTPModel) Speak(ctx context.Context, text, voice string) ([]byte, Usage, error) {
-	if h.Wire == WireAnthropic {
+	if h.wordsOnly() {
 		return nil, Usage{}, fmt.Errorf("%s answers in words and does not speak", h.Model)
 	}
 	if strings.TrimSpace(text) == "" || len(text) > MaxSpeech {

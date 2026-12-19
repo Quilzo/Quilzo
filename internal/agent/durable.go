@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // Runs that outlive the process, and stop for a person.
@@ -90,6 +92,12 @@ type Verdict struct {
 	By string
 	// Answers are a person's answers to a question, by its name.
 	Answers map[string]string `json:",omitempty"`
+	// Surface and Evidence are what an approval was bound to: the hash of
+	// what the person was shown, and of their signature over it
+	// (internal/approval). The step that runs carries both, so its record
+	// says what was approved as well as who approved it.
+	Surface  string `json:",omitempty"`
+	Evidence string `json:",omitempty"`
 }
 
 // ErrNotWaiting is returned for a verdict on a run with no question open.
@@ -184,7 +192,7 @@ func (s *Session) carry(prior Trace) {
 	defer s.mu.Unlock()
 	steps, tools := 0, 0
 	for _, st := range prior.Steps {
-		if !st.Allowed || st.Action.Done() {
+		if !st.Allowed || st.Finished() {
 			continue
 		}
 		steps++
@@ -202,6 +210,7 @@ func (s *Session) carry(prior Trace) {
 	if prior.Tainted {
 		s.tainted = true
 	}
+	s.class = dataclass.Max(s.class, prior.Class)
 }
 
 // Recall restores the sources an earlier stretch of the same run read, so
@@ -225,7 +234,14 @@ func observed(steps []Step) []Observation {
 	var seen []Observation
 	for _, st := range steps {
 		switch {
-		case st.Action.Done():
+		case st.Stage != "":
+			// A pipeline's step that stopped the run handed nothing on.
+			if st.Allowed && st.Err == "" {
+				seen = append(seen, Observation{From: "stage/" + st.Stage, Body: st.Result})
+			}
+		case st.Finished():
+		case st.InDoubt:
+			seen = append(seen, inDoubtSeen(st.Action, errors.New(st.Err))...)
 		case !st.Allowed:
 			seen = append(seen, Observation{From: "quilzo",
 				Body: "refused: " + st.Why, Trusted: true})
@@ -234,7 +250,7 @@ func observed(steps []Step) []Observation {
 				Body: "failed: " + st.Err, Err: errors.New(st.Err)})
 		default:
 			seen = append(seen, Observation{From: from(st.Action),
-				Body: st.Result})
+				Body: st.Result, Source: citable(st.Action)})
 		}
 	}
 	return seen
@@ -252,6 +268,15 @@ func observed(steps []Step) []Observation {
 func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 	v *Verdict, now time.Time) (Trace, error) {
 
+	// An action begun and not answered may have been done: it is a step
+	// in doubt from here, so the model is told so, a repeat of it is sent
+	// as it was, and its spend is carried with the rest.
+	if b := prior.Begun; b != nil {
+		st := *b
+		st.Allowed, st.InDoubt, st.Err, st.Result = true, true, stoppedWhileDoing, ""
+		prior.Steps = append(append([]Step(nil), prior.Steps...), st)
+		prior.Begun = nil
+	}
 	t := Trace{Agent: s.Manifest().Name, Goal: prior.Goal,
 		Steps: append([]Step(nil), prior.Steps...)}
 	if prior.Agent != t.Agent {
@@ -277,7 +302,7 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 				"to continue")
 		}
 		carry()
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	case prior.Waiting == nil:
 		return prior, ErrNotWaiting
 	case v.N != prior.Waiting.N:
@@ -311,7 +336,7 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 		t.Steps = append(t.Steps, st)
 		seen = append(seen, Observation{From: from(w.Action), Body: st.Result, Trusted: true})
 		r.checkpoint(t, s)
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	}
 	if !v.Approve {
 		why := "a person declined this"
@@ -324,10 +349,10 @@ func (r Runner) Continue(ctx context.Context, s *Session, prior Trace,
 		seen = append(seen, Observation{From: "quilzo",
 			Body: "refused: " + why, Trusted: true})
 		r.checkpoint(t, s)
-		return r.run(ctx, s, t, seen, nil, Pending{})
+		return r.run(ctx, s, t, seen, nil, Pending{}, Verdict{})
 	}
 	a := prior.Waiting.Action
-	return r.run(ctx, s, t, seen, &a, *prior.Waiting)
+	return r.run(ctx, s, t, seen, &a, *prior.Waiting, *v)
 }
 
 // Upto is a trace cut back to its first n steps, for running again from
@@ -338,10 +363,10 @@ func (t Trace) Upto(n int) (Trace, error) {
 	}
 	// Tainted stays as it was: which step first read content is not
 	// recorded, and guessing clean would be guessing in the wrong direction.
-	out := Trace{Agent: t.Agent, Goal: t.Goal, Tainted: t.Tainted,
+	out := Trace{Agent: t.Agent, Goal: t.Goal, Tainted: t.Tainted, Class: t.Class,
 		Steps: append([]Step(nil), t.Steps[:n]...)}
 	for _, st := range out.Steps {
-		if st.Action.Done() {
+		if st.Finished() {
 			return t, fmt.Errorf("step %d is where it finished; run it "+
 				"again from before that", st.N)
 		}
@@ -354,7 +379,7 @@ func (r Runner) checkpoint(t Trace, s *Session) {
 	if r.Checkpoint == nil {
 		return
 	}
-	t.Tainted = s.Tainted()
+	t.Tainted, t.Class = s.Tainted(), s.Class()
 	t.Spent = spendOf(s)
 	r.Checkpoint(t)
 }

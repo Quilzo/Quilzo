@@ -6,12 +6,12 @@ package shield
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"sort"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/wilson"
 )
 
 // MinVerdicts is how many judged protections a playbook needs before its
@@ -38,7 +38,7 @@ func (r Record) Precision() (rate, low, high float64, enough bool) {
 	if n == 0 {
 		return 0, 0, 1, false
 	}
-	low, high = wilson(r.Right, n)
+	low, high = wilson.Interval(r.Right, n)
 	return float64(r.Right) / float64(n), low, high, n >= MinVerdicts
 }
 
@@ -75,22 +75,6 @@ func Records(st *State) []Record {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Playbook < out[j].Playbook })
 	return out
-}
-
-// wilson is the 95% Wilson score interval for k successes in n: an
-// interval that is honest at 0% and 100%, where a small sample most needs
-// one (the interval a careful team puts on a detection rule's precision).
-func wilson(k, n int) (low, high float64) {
-	if n == 0 {
-		return 0, 1
-	}
-	const z = 1.959964
-	p := float64(k) / float64(n)
-	nn := float64(n)
-	denom := 1 + z*z/nn
-	centre := p + z*z/(2*nn)
-	margin := z * math.Sqrt(p*(1-p)/nn+z*z/(4*nn*nn))
-	return math.Max(0, (centre-margin)/denom), math.Min(1, (centre+margin)/denom)
 }
 
 // Repaired is what a repair kept and what it could not.

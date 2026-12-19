@@ -37,7 +37,7 @@ func aiEvidenceInputs(root string, days int, now time.Time) (aievidence.Inputs, 
 	in.Agents = set.Agents
 	for name := range set.Agents {
 		if id := set.identityOf(name); id != nil {
-			in.Sponsors[name], in.Standing[name] = id.Sponsor, hasStanding(root, id.Sponsor) && now.Before(id.Expires)
+			in.Sponsors[name], in.Standing[name] = id.Sponsor, canSponsor(root, id.Sponsor) && now.Before(id.Expires)
 		}
 	}
 	if _, gcfg, _ := modelGateway(root); gcfg != nil {
@@ -47,7 +47,7 @@ func aiEvidenceInputs(root string, days int, now time.Time) (aievidence.Inputs, 
 				host = u.Hostname()
 			}
 			in.Routes = append(in.Routes, aievidence.Route{Name: r.Name, Model: r.Model, Host: host,
-				Personal: r.Personal, Local: hostIsLocal(host)})
+				Accepts: string(r.AcceptsClass()), Personal: r.Personal, Local: hostIsLocal(host)})
 		}
 	} else if m, err := assist.NewHTTPModel(); err == nil {
 		if u, err := url.Parse(m.BaseURL); err == nil {

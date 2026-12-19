@@ -9,8 +9,9 @@
 ## Checklist
 
 - [ ] `make test` passes
-- [ ] `gofmt -l .` prints nothing and `go vet ./...` is clean
+- [ ] `go run cmd/gofmt -l .` prints nothing and `go vet ./...` is clean
 - [ ] Commits are signed off (`git commit -s`) — see CONTRIBUTING.md
 - [ ] No new entry in `go.mod`
 - [ ] If this adds a capability: reachable from the CLI, the browser and MCP, or a written reason in the coverage table
+- [ ] If this adds functionality: tests of it, in this pull request
 - [ ] If this fixes a bug: a test that fails without the fix

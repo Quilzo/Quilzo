@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
@@ -49,8 +50,11 @@ func init() {
 		reads:  [][]string{{"population", "list"}},
 		absent: []string{"population", "show", "nobody"},
 		ops:    populationOps,
-		notForRuns: "the populations count the compliance area's records, which a run reads under the data classes its " +
-			"model route accepts, and those are not yet declared",
+		notForRuns: "what a population counts is declared and approved by people; a run reads the counts under the " +
+			"class of data its model accepts",
+		// The list is counts; one population shown names its members.
+		runReads: map[string]dataclass.Class{"population_list": dataclass.Internal,
+			"population_show": dataclass.Restricted},
 	})
 }
 

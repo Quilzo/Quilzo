@@ -309,7 +309,7 @@ func TestAKeptRunWaitsForAPersonAndTheirAnswerIsOnRecord(t *testing.T) {
 	before, _ := loadAgentRun(root, id)
 	n := before.Trace.Waiting.N
 	ctx := context.Background()
-	yes := func() *agent.Verdict { return &agent.Verdict{N: n, Approve: true} }
+	yes := func() *agent.Verdict { return approvedStep(t, root, id, asAdmin("sam")) }
 
 	// A model does not answer for a person.
 	ai := &Caller{Name: "agent/tidy", Kind: audit.KindAI, Verified: true, Role: "admin"}
@@ -331,7 +331,8 @@ func TestAKeptRunWaitsForAPersonAndTheirAnswerIsOnRecord(t *testing.T) {
 		t.Fatalf("a refused answer changed the run: %+v %v", after.Trace, agentLog(root))
 	}
 
-	rec, err := continueAgentRun(ctx, root, id, yes(), asAdmin("sam"))
+	approved := yes()
+	rec, err := continueAgentRun(ctx, root, id, approved, asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,8 +356,8 @@ func TestAKeptRunWaitsForAPersonAndTheirAnswerIsOnRecord(t *testing.T) {
 	if stored.By != "dana" || len(stored.Trace.Steps) != len(rec.Trace.Steps) {
 		t.Errorf("the stored run is by %s with %d steps", stored.By, len(stored.Trace.Steps))
 	}
-	// Answered once. A second click finds nothing waiting.
-	if _, err := continueAgentRun(ctx, root, id, yes(), asAdmin("sam")); err == nil {
+	// Answered once. The same approval again finds nothing waiting.
+	if _, err := continueAgentRun(ctx, root, id, approved, asAdmin("sam")); err == nil {
 		t.Error("the same question was answered twice")
 	}
 	if len(agentLog(root)) != 1 {
@@ -398,7 +399,7 @@ func TestAnApprovalDoesNotOutliveTheCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: n, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,13 +411,12 @@ func TestAnApprovalDoesNotOutliveTheCapability(t *testing.T) {
 
 func TestOnlyOneProcessContinuesARunAtATime(t *testing.T) {
 	root, id := waitingRun(t)
-	before, _ := loadAgentRun(root, id)
 	release, err := holdAgentRun(root, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: before.Trace.Waiting.N, Approve: true}, asAdmin("sam")); err == nil {
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam")); err == nil {
 		t.Fatal("a run somebody else holds was continued")
 	}
 	if after, _ := loadAgentRun(root, id); after.Trace.Waiting == nil {
@@ -433,7 +433,7 @@ func TestOnlyOneProcessContinuesARunAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: before.Trace.Waiting.N, Approve: true}, asAdmin("sam")); err != nil {
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam")); err != nil {
 		t.Fatalf("a stale claim blocked the run: %v", err)
 	}
 }
@@ -632,7 +632,7 @@ func TestAModelsWriteWaitsForAPersonAndThenIsExactlyWhatWasShown(t *testing.T) {
 	before := *asked
 
 	done, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -805,7 +805,7 @@ func TestARunsFinalWordsArePrintedWhenItFinishes(t *testing.T) {
 		t.Fatal("the run did not wait for a person")
 	}
 	done, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: waiting.Trace.Waiting.N, Approve: true}, asAdmin("sam"))
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 	if err != nil || !done.Trace.Complete {
 		t.Fatalf("the approved run did not finish: %v %+v", err, done.Trace)
 	}
@@ -881,9 +881,8 @@ func TestAnAgentsWriteIsMarkedAsModelWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, _ := loadAgentRun(root, id)
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: rec.Trace.Waiting.N, Approve: true}, asAdmin("sam")); err != nil {
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	idx, err := loadProvenance(root)

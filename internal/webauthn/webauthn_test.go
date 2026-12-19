@@ -490,3 +490,20 @@ func TestTheFailureMessageSaysNothingUseful(t *testing.T) {
 		}
 	}
 }
+
+// The clone check is one rule, which a store applies again when it writes
+// a counter (CounterAdvanced): a counter moves up, or a key keeps none.
+func TestTheCloneCheckIsOneRule(t *testing.T) {
+	for _, c := range []struct {
+		was, now uint32
+		ok       bool
+	}{
+		{0, 0, true}, {0, 1, true}, {5, 6, true}, {5, 9, true},
+		{5, 5, false}, {5, 4, false}, {5, 0, false}, {1, 0, false},
+	} {
+		err := webauthn.CounterAdvanced(c.was, c.now)
+		if (err == nil) != c.ok || (err != nil && !errors.Is(err, webauthn.ErrCounterWentBack)) {
+			t.Errorf("%d to %d: %v", c.was, c.now, err)
+		}
+	}
+}

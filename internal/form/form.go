@@ -93,6 +93,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/mailaddr"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // Bounds. Every one of these is a refusal with a reason attached.
@@ -217,7 +218,17 @@ type Form struct {
 	// Basis is the lawful basis for processing them, one of Article 6(1)'s
 	// six (Bases). Consent needs a box the person ticks.
 	Basis string `json:"basis,omitempty"`
+	// Thanks is what the person is told once it is sent, in the site's own
+	// words; empty is "Your message has been received."
+	Thanks string `json:"thanks,omitempty"`
+	// Next is a page of the site to send them to once it is sent, which
+	// carries the site's design and language: a thank-you page, what
+	// happens now. Empty, or not published, shows Thanks on a plain page.
+	Next string `json:"next,omitempty"`
 }
+
+// MaxThanks bounds what a form says once it is sent.
+const MaxThanks = 500
 
 // Bases are GDPR Article 6(1)'s lawful bases, as a form names one.
 var Bases = map[string]string{
@@ -345,6 +356,15 @@ func (f *Form) Validate() error {
 	}
 	if len(f.Purpose) > 500 {
 		return fmt.Errorf("%q's purpose is over 500 characters; say it in a sentence", f.Name)
+	}
+	if len(f.Thanks) > MaxThanks {
+		return fmt.Errorf("%q's thanks is over %d characters; say it in a sentence or two, or send "+
+			"the person to a page", f.Name, MaxThanks)
+	}
+	if f.Next != "" {
+		if err := store.CheckPath(f.Next); err != nil {
+			return fmt.Errorf("%q sends people to a page that cannot be one: %w", f.Name, err)
+		}
 	}
 	if len(f.Fields) > MaxFields {
 		return fmt.Errorf("%q has %d fields; the limit is %d",

@@ -342,5 +342,37 @@
   <code>#1a73e8</code>.
 </p>
 
+{{with .Install}}
+<h2 id="install">Installed as an app</h2>
+<p class="hint">A browser offers to install the site from its manifest: a window, an icon and a
+  place in the launcher of its own, and no address bar. This is what it shows somebody about to
+  install it, and what stops it; <code>quilzo site check</code> says the same.</p>
+<dl class="kv">
+  <dt>Name</dt><dd>{{if .Name}}{{.Name}}{{else}}None yet: set <code>site.name</code>{{end}}</dd>
+  <dt>Description</dt><dd>{{if .Description}}{{.Description}}{{else}}None yet: set <code>site.description</code>{{end}}</dd>
+</dl>
+{{if .Shots}}<ul class="media-grid" aria-label="Screenshots in the install dialog">
+  {{range .Shots}}<li class="media-card">
+    <div class="media-shot whole"><img src="/media/file/{{.ID}}" alt="{{.File.Alt}}" width="{{.File.Width}}" height="{{.File.Height}}" loading="lazy" decoding="async"></div>
+    <div class="media-body"><p class="hint">{{if .Wide}}Desktop{{else}}Phone{{end}}, {{.File.Width}}×{{.File.Height}}</p></div>
+  </li>{{end}}
+</ul>{{end}}
+{{if .Findings}}<div class="notice{{if .Stops}} warn{{end}}" role="note">
+  <p><strong>{{if .Stops}}Chrome, Edge and Android do not offer to install it.{{else}}It installs; {{plural (len .Findings) "thing" "things"}} would make it better.{{end}}</strong></p>
+  <ul>{{range .Findings}}<li>{{if .Stops}}<strong>Stops the install:</strong> {{end}}{{.Says}}{{if .Setting}}: <code>{{.Setting}}</code>{{end}}</li>{{end}}</ul>
+</div>{{else}}<p class="notice">It installs, and nothing is left to change.</p>{{end}}
+<div class="table-wrap">
+<table>
+  <caption>What somebody gets on each platform</caption>
+  <thead><tr><th scope="col">Where</th><th scope="col">What they get</th></tr></thead>
+  <tbody>{{range .Platforms}}<tr><th scope="row">{{.Platform}}</th><td>{{.Gets}}</td></tr>{{end}}</tbody>
+</table>
+</div>
+<p>{{if .BaseURL}}To install it, open <a href="{{.BaseURL}}/" rel="noopener">{{.BaseURL}}</a> in Chrome or Edge
+  and choose Install from the address bar or the menu; on a phone, Add to Home Screen.{{else}}Set
+  <code>site.base_url</code> to where the site is served, and this says where to open it to install it.{{end}}
+  The settings named here are under <a href="/settings">Settings</a>.</p>
+{{end}}
+
 {{end}}
 {{template "foot" .}}

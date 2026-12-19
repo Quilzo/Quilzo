@@ -71,6 +71,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/jsonschema"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -197,6 +198,9 @@ type Handler func(ctx context.Context, args map[string]any) (any, error)
 type Refusal struct {
 	Reason    string
 	Retryable bool
+	// InDoubt says what was asked may have been done all the same: a write
+	// sent again with the key of one whose process stopped part way.
+	InDoubt bool
 }
 
 func (r *Refusal) Error() string { return r.Reason }
@@ -260,6 +264,14 @@ type Server struct {
 	// params, and the step, with its place in the budget and the record,
 	// never happened.
 	ArgumentsAsGiven bool
+
+	// Once remembers what a write sent with an idempotency key answered
+	// (internal/idempotency), under Scope, the caller this server was
+	// built for: quilzo_write sent again with the same key, operation and
+	// arguments is answered as the first time and not done twice. Nil
+	// takes no key, and refuses one rather than ignore it.
+	Once  *idempotency.Store
+	Scope string
 
 	operations map[string]Operation
 	handlers   map[string]Handler
@@ -336,7 +348,7 @@ func (s *Server) tools() []Tool {
 			Name: "quilzo_write",
 			Description: "Change a draft. Never publishes. Content written here is " +
 				"recorded as AI-generated.",
-			InputSchema: opSchema("a write operation name from quilzo_find"),
+			InputSchema: s.writeSchema(),
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
 		},
 		{
@@ -388,6 +400,24 @@ func opSchema(desc string) map[string]any {
 		},
 		"required": []string{"operation"},
 	}
+}
+
+// IdempotencyKey is the argument of quilzo_write that names a write, so
+// the same write sent again is answered as the first time.
+const IdempotencyKey = "idempotency_key"
+
+// writeSchema is quilzo_write's input: an operation, its arguments, and,
+// where this server keeps keys, one naming the write.
+func (s *Server) writeSchema() map[string]any {
+	schema := opSchema("a write operation name from quilzo_find")
+	if s.Once != nil {
+		schema["properties"].(map[string]any)[IdempotencyKey] = map[string]any{
+			"type": "string", "minLength": 1, "maxLength": idempotency.MaxKey,
+			"description": "optional: sent again within a day with the same operation and arguments, " +
+				"answered as the first time instead of written twice",
+		}
+	}
+	return schema
 }
 
 // find matches operations against a query.
@@ -606,7 +636,7 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 
 	if p.Name == "quilzo_find" {
 		query, _ := p.Arguments["query"].(string)
-		return textResult(s.describe(s.find(query))), nil
+		return textResult(s.describeFor(s.find(query))), nil
 	}
 
 	kind := map[string]string{
@@ -680,7 +710,26 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 		}
 	}
 
-	result, err := s.handlers[opName](ctx, args)
+	key, _ := p.Arguments[IdempotencyKey].(string)
+	switch {
+	case key != "" && kind != "write":
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
+			"%s is taken by quilzo_write alone: %s does nothing more when it is sent again", IdempotencyKey, p.Name)}
+	case key != "" && s.Once == nil:
+		return nil, &Error{Code: CodeInvalidParams, Message: fmt.Sprintf(
+			"this server keeps no %s, so the write would be done again each time it is sent; send it without one",
+			IdempotencyKey)}
+	}
+	var result any
+	var err error
+	if key == "" {
+		result, err = s.handlers[opName](ctx, args)
+	} else {
+		var replayed bool
+		if result, replayed, err = s.once(ctx, opName, key, args); err == nil && replayed {
+			return textResult(result.(string)), nil
+		}
+	}
 	if err != nil {
 		var ref *Refusal
 		var bad *ArgumentError
@@ -690,8 +739,11 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 		if asRefusal(err, &ref) {
 			// A refusal carries its own code so an agent does not retry a
 			// decision. Retrying a refusal turns one blocked action into many.
-			return nil, &Error{Code: CodeRefused, Message: ref.Reason,
-				Data: map[string]any{"refused": true, "retryable": ref.Retryable}}
+			data := map[string]any{"refused": true, "retryable": ref.Retryable}
+			if ref.InDoubt {
+				data["in_doubt"] = true
+			}
+			return nil, &Error{Code: CodeRefused, Message: ref.Reason, Data: data}
 		}
 		var st State
 		if errors.As(err, &st) {
@@ -775,6 +827,48 @@ func Fits(schema map[string]any, args map[string]any) *Error {
 		return &Error{Code: CodeInvalidParams, Message: err.Error()}
 	}
 	return nil
+}
+
+// once does a write sent with an idempotency key once (internal/idempotency):
+// the same key, operation and arguments sent again answer as the first
+// time did, the text it answered, and replayed says so. A write that
+// failed is forgotten, so it may be sent again with the same key.
+func (s *Server) once(ctx context.Context, opName, key string, args map[string]any) (any, bool, error) {
+	given, err := json.Marshal(args)
+	if err != nil {
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	}
+	var result any
+	a, replayed, err := s.Once.Do(s.Scope, key, idempotency.Digest([]byte(opName), given),
+		func() (idempotency.Answer, bool, error) {
+			r, err := s.handlers[opName](ctx, args)
+			if err != nil {
+				return idempotency.Answer{}, false, err
+			}
+			result = r
+			// Done, whether or not its answer can be written as text: the
+			// key is kept, so sending it again does not do it again. It was
+			// forgotten with the answer, and a write whose answer held a
+			// value JSON has no word for was done again on every retry.
+			text, err := answerText(r)
+			if err != nil {
+				text = "done; its answer could not be written as text: " + err.Error()
+			}
+			return idempotency.Answer{Body: []byte(text)}, true, nil
+		})
+	switch {
+	case errors.Is(err, idempotency.ErrOtherRequest):
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	case errors.Is(err, idempotency.ErrUnfinished):
+		return nil, false, &Refusal{Reason: err.Error(), InDoubt: true}
+	case err != nil && idempotency.ValidKey(key) != nil:
+		return nil, false, &ArgumentError{Reason: err.Error()}
+	case err != nil:
+		return nil, false, err
+	case replayed:
+		return string(a.Body), true, nil
+	}
+	return result, false, nil
 }
 
 // answerText is an operation's answer as the text an agent reads: a string
@@ -937,6 +1031,50 @@ func findStem(w string) string {
 }
 
 // describe renders operations for an agent that asked for them.
+// describeFor describes the operations this connection may call, and names
+// the rest that matched with the role each needs.
+//
+// quilzo_find offered every operation that matched to every caller, and a
+// caller found what it could not do only by calling it and being refused:
+// an agent given an author's token to make a site was led to publish, and
+// to the security register, as readily as to write_page. The listing is
+// already marked private, "because what a caller may do depends on who they
+// are"; now what it finds is too. The rest are named, not described, so an
+// agent that needs one knows to ask a person rather than guess.
+func (s *Server) describeFor(ops []Operation) string {
+	if s.Authorise == nil || s.Direct != nil {
+		return s.describe(ops)
+	}
+	var mine []Operation
+	var others []string
+	for _, op := range ops {
+		if err := s.Authorise(op); err != nil {
+			switch {
+			case op.NeedsRole != "" && strings.HasPrefix(op.Area, "/@"):
+				others = append(others, op.Name+" (needs "+op.NeedsRole+" on "+op.Area+")")
+			case op.NeedsRole != "":
+				others = append(others, op.Name+" (needs "+op.NeedsRole+")")
+			default:
+				others = append(others, op.Name)
+			}
+			continue
+		}
+		mine = append(mine, op)
+	}
+	if len(mine) == 0 && len(others) > 0 {
+		return "no operation this connection may call matches; these need more than it has: " +
+			strings.Join(others, ", ")
+	}
+	out := s.describe(mine)
+	if len(others) > 0 {
+		if len(others) > 5 {
+			others = append(others[:5:5], fmt.Sprintf("and %d more", len(others)-5))
+		}
+		out += "\nalso matching, and not open to this connection: " + strings.Join(others, ", ") + "\n"
+	}
+	return out
+}
+
 func (s *Server) describe(ops []Operation) string {
 	var b strings.Builder
 	if len(ops) == 0 {

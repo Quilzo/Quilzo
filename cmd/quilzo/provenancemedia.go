@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,6 +67,17 @@ func newSignedMedia(inner func(string) (media.File, []byte, error),
 }
 
 func (s *signedMedia) get(id string) (media.File, []byte, error) {
+	return s.getFrom(id, nil)
+}
+
+// maxLineage bounds how many files back a picture's account of where it
+// came from is followed: an edit of an edit of an edit, each signed to
+// describe the next.
+const maxLineage = 32
+
+// getFrom is get, for a file reached by following what each of the files
+// in below was made from, the one asked for first.
+func (s *signedMedia) getFrom(id string, below []string) (media.File, []byte, error) {
 	f, body, err := s.inner(id)
 	if err != nil {
 		return f, body, err
@@ -82,7 +94,7 @@ func (s *signedMedia) get(id string) (media.File, []byte, error) {
 	s.mu.Unlock()
 
 	claim := s.claimFor(f)
-	s.bindToParent(f, &claim)
+	s.bindToParent(f, &claim, append(below, id))
 
 	signed, serr := c2pa.Embed(body, claim, s.chain, s.key)
 	if serr != nil {
@@ -172,9 +184,13 @@ func claimForFile(f media.File, agent string, now func() time.Time) c2pa.Claim {
 // ingredient assertion is meant to avoid.
 //
 // Signing the parent to describe the child is affordable because the result is
-// deterministic and cached, and because the recursion is one level deep: a
-// rendition is never made from a rendition.
-func (s *signedMedia) bindToParent(f media.File, c *c2pa.Claim) {
+// deterministic and cached. A rendition is never made from a rendition, but
+// an edit may be made from an edit, so the walk is as long as the edits are,
+// and stops at a file it has already passed: a store written before an edit
+// that changed nothing was refused holds a picture that names itself, and
+// following it signed the same picture until the server ran out of memory.
+// Such a file gets a manifest of its own with no parent.
+func (s *signedMedia) bindToParent(f media.File, c *c2pa.Claim, below []string) {
 	// Two ways to be a derivative, and both bind. A narrower copy for a phone
 	// and a crop somebody made are the same shape of claim — this came from
 	// that, and here is the hash so you can check — and an edit that did not
@@ -184,10 +200,10 @@ func (s *signedMedia) bindToParent(f media.File, c *c2pa.Claim) {
 	if from == "" {
 		from = f.EditOf
 	}
-	if from == "" {
+	if from == "" || len(below) >= maxLineage || slices.Contains(below, from) {
 		return
 	}
-	parent, body, err := s.get(from)
+	parent, body, err := s.getFrom(from, below)
 	if err != nil {
 		// A derivative whose parent cannot be read still gets a manifest of
 		// its own. It says less than it might, and that is better than

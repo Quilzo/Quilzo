@@ -49,11 +49,21 @@ type Scope struct {
 	// a dashboard should not have to pretend to be a reader — the token still
 	// says who it acts for, and revoking it still cascades correctly.
 	ReadOnly bool `json:"read_only,omitempty"`
+	// Models limits the token to the model gateway at /v1: it may use the
+	// models, and nothing else, whatever its role.
+	//
+	// The key an agent built elsewhere holds. Using a model takes the author
+	// role, so its key was an author's, and an author's key reads and writes
+	// drafts through the content API and /mcp as well, outside the agent's
+	// declaration, which binds only what it does through the gateway. A
+	// read-only key cannot use a model at all, so there was no key that
+	// could only do what the agent was connected for.
+	Models bool `json:"models,omitempty"`
 }
 
 // Empty reports whether the scope restricts nothing.
 func (s Scope) Empty() bool {
-	return len(s.Types) == 0 && len(s.Locales) == 0 && !s.ReadOnly
+	return len(s.Types) == 0 && len(s.Locales) == 0 && !s.ReadOnly && !s.Models
 }
 
 // String renders a scope for display and for the audit record.
@@ -62,6 +72,9 @@ func (s Scope) String() string {
 		return "unrestricted"
 	}
 	var parts []string
+	if s.Models {
+		parts = append(parts, "the model gateway only")
+	}
 	if s.ReadOnly {
 		parts = append(parts, "read-only")
 	}
@@ -76,6 +89,10 @@ func (s Scope) String() string {
 
 // Validate refuses a scope that cannot mean what it appears to.
 func (s Scope) Validate() error {
+	if s.Models && s.ReadOnly {
+		// Using a model is a write (Needs), so this token could do nothing.
+		return fmt.Errorf("a token for the model gateway cannot be read-only: using a model takes the author role")
+	}
 	for _, t := range s.Types {
 		if strings.TrimSpace(t) == "" {
 			return fmt.Errorf("a content type in the scope is blank")
@@ -109,7 +126,7 @@ func (s Scope) Validate() error {
 // rather than as the empty set — the natural implementation of intersection
 // gets that exactly backwards and produces a token that reaches nothing.
 func (s Scope) Narrow(by Scope) Scope {
-	out := Scope{ReadOnly: s.ReadOnly || by.ReadOnly}
+	out := Scope{ReadOnly: s.ReadOnly || by.ReadOnly, Models: s.Models || by.Models}
 	out.Types = intersect(s.Types, by.Types)
 	out.Locales = intersect(s.Locales, by.Locales)
 	return out
@@ -195,6 +212,10 @@ func (s Scope) AllowsLocale(tag string) bool {
 // AllowsAction reports whether the scope permits an action at all, before any
 // policy is consulted.
 func (s Scope) AllowsAction(a Action) bool {
+	// Only the one action, and so nothing this version has not heard of.
+	if s.Models && a != ActUseModels {
+		return false
+	}
 	if !s.ReadOnly {
 		return true
 	}
@@ -211,6 +232,9 @@ func (s Scope) AllowsAction(a Action) bool {
 // Why explains a refusal, so a caller sees which dimension stopped them rather
 // than a bare "forbidden" that could be any of five things.
 func (s Scope) Why(a Action, typeName, locale string) string {
+	if s.Models && a != ActUseModels {
+		return fmt.Sprintf("this token reaches only the model gateway, and %s is not using a model", a)
+	}
 	if !s.AllowsAction(a) {
 		return fmt.Sprintf("this token is read-only and %s writes", a)
 	}

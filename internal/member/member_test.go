@@ -316,3 +316,80 @@ func TestAMemberSignsInAgainWithinThirtyDays(t *testing.T) {
 		t.Errorf("a member's sign-in lasts %s, idle %s", SessionMax, SessionIdle)
 	}
 }
+
+// Two sign-ins with one passkey checked at once are each checked against
+// the counter read before either was recorded, so the store checks the
+// counter again as it writes it (webauthn.CounterAdvanced). It wrote
+// whatever it was given: a copy of the key signing in beside it was let
+// in, and the lower of the two counters could be written over the higher.
+func TestACounterIsCheckedAgainstTheOneHeldWhenItIsWritten(t *testing.T) {
+	s, _ := newStore(t)
+	k := key("k1")
+	k.SignCount = 5
+	m, _, err := s.Create("Ada", k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := k, k // both checked against 5
+	first.SignCount, second.SignCount = 7, 6
+	if err := s.Used(m.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Used(m.ID, second); !errors.Is(err, webauthn.ErrCounterWentBack) {
+		t.Fatalf("a counter below the one held was written: %v", err)
+	}
+	if _, held, _ := s.ByCredential([]byte("k1")); held.SignCount != 7 {
+		t.Fatalf("the counter held is %d", held.SignCount)
+	}
+	none := key("k2")
+	m2, _, err := s.Create("Bea", none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Used(m2.ID, none); err != nil {
+		t.Fatalf("a key that keeps no counter was refused: %v", err)
+	}
+}
+
+// The admin, the public site and the command line each open their own
+// Store on one directory, so a change through one waits for a change
+// through another. Each held a lock of its own process alone: a member
+// signing in through the site as an administrator disabled them wrote
+// their account back as the site had read it, enabled.
+func TestAChangeWaitsForOneMadeThroughAnotherStore(t *testing.T) {
+	site, _ := newStore(t)
+	m, _, err := site.Create("Ada", key("k1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := Open(site.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := site.hold() // the site, part way through a sign-in
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled := make(chan error, 1)
+	go func() { disabled <- admin.SetDisabled(m.ID, true) }()
+	select {
+	case err := <-disabled:
+		t.Fatalf("the administrator's change did not wait for the site's: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	done()
+	if err := <-disabled; err != nil {
+		t.Fatal(err)
+	}
+	k := key("k1")
+	k.SignCount = 1
+	if err := site.Used(m.ID, k); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := admin.Get(m.ID); err != nil || !got.Disabled {
+		t.Fatalf("the sign-in after it undid the disabling: %v %+v", err, got.Disabled)
+	}
+	if _, err := site.StartSession(m.ID); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("a disabled member was signed in: %v", err)
+	}
+}

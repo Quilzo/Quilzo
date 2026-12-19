@@ -88,10 +88,11 @@ func Bearer(r *http.Request, secret string) bool {
 	return scheme == "Bearer" && secret != "" && subtle.ConstantTimeCompare([]byte(got), []byte(secret)) == 1
 }
 
-// Models is the model endpoint in a box: the shape of OpenAI's chat
-// completions, answered by the model gateway, so a program built for any
-// provider works and no provider's key is ever inside. What it spends is
-// charged to the run.
+// Models is the model endpoint in a box: the shapes of OpenAI's chat
+// completions and responses and Anthropic's messages, answered by the
+// model gateway, so a program built for any provider works (Claude Code,
+// Codex, an agent SDK) and no provider's key is ever inside. What it
+// spends is charged to the run.
 type Models struct {
 	Secret string
 	// Complete answers a conversation flattened to a system prompt and the
@@ -121,9 +122,44 @@ func whole(r assist.ChatRequest) bool {
 	return false
 }
 
+// credential is the run's credential as a request carries it: as OpenAI's
+// clients and Anthropic's ANTHROPIC_AUTH_TOKEN send a key (Authorization:
+// Bearer), or as Anthropic's ANTHROPIC_API_KEY does (x-api-key).
+func credential(r *http.Request, secret string) bool {
+	if Bearer(r, secret) {
+		return true
+	}
+	got := strings.TrimSpace(r.Header.Get("X-Api-Key"))
+	return secret != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(secret)) == 1
+}
+
+// status is the status a call that failed is answered with. The model's
+// own refusals keep theirs: a request its safeguards declined is not to
+// be sent again as it is, and one it found malformed is the program's to
+// fix. Anything else is the run out of something (its budget, its model),
+// which a client reads from 429 as a reason to stop or wait, not to fix
+// its request.
+func status(err error) int {
+	var declined *assist.Declined
+	if errors.As(err, &declined) {
+		return http.StatusUnprocessableEntity
+	}
+	var se *assist.StatusError
+	if errors.As(err, &se) && se.Code >= 400 && se.Code < 500 {
+		return se.Code
+	}
+	return http.StatusTooManyRequests
+}
+
 func (h *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !Bearer(r, h.Secret) {
-		writeError(w, http.StatusUnauthorized, "the run's credential is needed (Authorization: Bearer)")
+	shape, conversation := modelapi.ShapeAt(r.URL.Path)
+	anthropic := shape.Name == "anthropic" || r.Header.Get("Anthropic-Version") != ""
+	fail := modelapi.OpenAIError
+	if anthropic {
+		fail = modelapi.AnthropicError
+	}
+	if !credential(r, h.Secret) {
+		fail(w, http.StatusUnauthorized, "the run's credential is needed (Authorization: Bearer, or x-api-key)")
 		return
 	}
 	name := h.Name
@@ -132,30 +168,29 @@ func (h *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
-		modelapi.WriteModels(w, []string{name})
+		if anthropic {
+			modelapi.WriteAnthropicModels(w, []string{name})
+		} else {
+			modelapi.WriteModels(w, []string{name})
+		}
 		return
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/chat/completions":
+	case r.Method == http.MethodPost && conversation:
 	default:
-		writeError(w, http.StatusNotFound, "this endpoint answers POST /v1/chat/completions and GET /v1/models")
+		fail(w, http.StatusNotFound, "this endpoint answers POST /v1/chat/completions, /v1/responses and "+
+			"/v1/messages, and GET /v1/models")
 		return
 	}
-	req, err := modelapi.ReadOpenAI(r.Body)
+	req, err := shape.Read(r.Body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	var reply assist.ChatReply
-	if whole(req.Chat) {
-		if h.Chat == nil {
-			writeError(w, http.StatusBadRequest, "this run's model takes text only: pictures and tools are not passed on")
-			return
-		}
-		if reply, err = h.Chat(r.Context(), req.Chat); err != nil {
-			writeError(w, http.StatusTooManyRequests, err.Error())
-			return
-		}
-	} else {
-		var system, rest strings.Builder
+	if whole(req.Chat) && h.Chat == nil {
+		fail(w, http.StatusBadRequest, "this run's model takes text only: pictures and tools are not passed on")
+		return
+	}
+	var system, rest strings.Builder
+	if !whole(req.Chat) {
 		for _, m := range req.Chat.Messages {
 			t := m.Text()
 			if m.Role == "system" || m.Role == "developer" {
@@ -165,18 +200,19 @@ func (h *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(&rest, "%s: %s\n", m.Role, t)
 		}
 		if rest.Len() == 0 {
-			writeError(w, http.StatusBadRequest, "a conversation needs at least one message that is not a system prompt")
+			fail(w, http.StatusBadRequest, "a conversation needs at least one message that is not a system prompt")
 			return
+		}
+	}
+	modelapi.Answer(w, r, shape, name, req.Stream, func() (assist.ChatReply, error) {
+		if whole(req.Chat) {
+			return h.Chat(r.Context(), req.Chat)
 		}
 		text, in, out, err := h.Complete(r.Context(), system.String(), rest.String())
 		if err != nil {
-			writeError(w, http.StatusTooManyRequests, err.Error())
-			return
+			return assist.ChatReply{}, err
 		}
-		reply = assist.ChatReply{Message: assist.ChatMessage{Role: "assistant",
-			Content: []assist.Part{{Type: "text", Text: text}}}, Usage: assist.Usage{In: in, Out: out}}
-	}
-	modelapi.WriteOpenAI(w, name, reply, req.Stream)
+		return assist.ChatReply{Message: assist.ChatMessage{Role: "assistant",
+			Content: []assist.Part{{Type: "text", Text: text}}}, Usage: assist.Usage{In: in, Out: out}}, nil
+	}, status)
 }
-
-func writeError(w http.ResponseWriter, code int, msg string) { modelapi.OpenAIError(w, code, msg) }

@@ -35,12 +35,14 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/newsletter"
@@ -55,7 +57,7 @@ import (
 // the same thing.
 type Item struct {
 	// Source is where it waits: run, gateway, feature, review, newsletter,
-	// memory or register.
+	// memory, register or meeting.
 	Source string `json:"source"`
 	// Kind is what sort of wait a run's item is (agent.WaitAsk and the
 	// rest); empty for the other sources.
@@ -73,6 +75,11 @@ type Item struct {
 	// does.
 	Decide string `json:"decide"`
 	Href   string `json:"href,omitempty"`
+	// Surface is, for an action a run waits to have approved or a call
+	// held at the gateway, the hash of what approving it lets happen
+	// (StepDecision, HeldDecision), which the approval signs or types
+	// back.
+	Surface string `json:"surface,omitempty"`
 	// For a run: which run and step, whether it waits in its own process,
 	// whether it was asked too long ago to agree to, and how sure the
 	// agent was of a question it asked.
@@ -82,8 +89,9 @@ type Item struct {
 	Expired    bool   `json:"expired,omitempty"`
 	Confidence string `json:"confidence,omitempty"`
 	// Batch is what makes two waiting actions the same, for letting
-	// several go ahead together on the screen; empty for anything that is
-	// decided one at a time.
+	// several go ahead together on the screen: what approving one lets
+	// happen, which approval.Together puts under one signature. Empty for
+	// anything that is decided one at a time.
 	Batch string `json:"-"`
 }
 
@@ -91,19 +99,17 @@ type Item struct {
 // holds a run up, and paying, deleting and publishing cannot be taken back.
 var CommitsOrder = []string{"answers", "installs", "pays", "deletes", "publishes", "sends", "writes", "acts", "reads"}
 
-// BatchKey is what makes two waiting actions the same: the agent, the
-// action with its input, and the reason it waits.
-func BatchKey(agentName string, w *agent.Pending) string {
-	in, _ := json.Marshal(w.Action.Input)
-	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", agentName, w.Kind, w.Action.Op, w.Action.Tool, in, w.Why)
-}
-
 // Held is a tool call held at the gateway until a second person decides.
 type Held struct {
 	ID, Integration, Tool string
 	// For is whose call it is, and App the app that made it, when one did.
 	For, App string
 	Asked    time.Time
+	// Args are the call's whole arguments, as JSON, and Why what the brand
+	// rules found in them when that is why it was held: what approving it
+	// lets happen (HeldDecision).
+	Args json.RawMessage
+	Why  string
 }
 
 // Proposal is a feature an agent drafted for a person to read and install.
@@ -153,6 +159,42 @@ type Sources struct {
 	// (internal/register): records a crew, a model or a person proposed,
 	// which no figure reads until a person accepts them.
 	Register func() ([]Proposed, error)
+	// Commitments are the actions meetings' minutes say somebody agreed to,
+	// each waiting for the person who did (internal/meeting).
+	Commitments func() ([]Owed, error)
+	// Minutes are the meetings with lines a note-taker proposed, waiting for
+	// a keeper of the minutes to accept or strike them.
+	Minutes func() ([]Drafted, error)
+	// Dual are the privileged changes waiting for a second administrator
+	// (internal/dual), and Alone says the person looking is the only
+	// administrator, who approves their own (dual.MayApprove).
+	Dual  func() ([]dual.Request, error)
+	Alone bool
+}
+
+// Drafted is a meeting whose minutes a note-taker proposed, by its title,
+// which a person typed, and how many lines wait.
+type Drafted struct {
+	Meeting, Title string
+	Lines          int
+	Since          time.Time
+}
+
+// Owed is a commitment from a meeting's minutes, waiting for the person who
+// made it.
+//
+// It carries the meeting's title, which a person typed, and not what the
+// commitment says, which a note-taker may have written: the list is a
+// security surface, and a model's words do not become a line on it. What
+// was agreed, and the words it came from, are read where it is answered.
+type Owed struct {
+	// Meeting is the meeting's id, Title its title and N the commitment's
+	// number in it.
+	Meeting, Title string
+	N              int
+	// Is is the principal it waits for.
+	Is   string
+	Made time.Time
 }
 
 // Proposed is a record proposed for the security register, waiting for a
@@ -208,10 +250,15 @@ func List(src Sources, now time.Time) ([]Item, error) {
 			if auth.SamePerson(h.For, src.Name) {
 				continue
 			}
-			out = append(out, Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
+			it := Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
 				What: h.Tool + " on " + h.Integration, Why: "for " + h.For + ", held until a second person decides",
-				Commits: "acts", Since: h.Asked, Href: "/integrations/held",
-				Decide: "quilzo integrations approve " + h.ID})
+				Commits: "acts", Since: h.Asked, Href: "/integrations/held#" + h.ID,
+				Decide: "quilzo integrations approve " + h.ID}
+			if d, err := HeldDecision(h); err == nil {
+				it.Surface = string(d.Digest())
+				it.Decide += " --surface " + it.Surface
+			}
+			out = append(out, it)
 		}
 	}
 	// An install waiting for a second person, and what agents drafted for
@@ -246,6 +293,35 @@ func List(src Sources, now time.Time) ([]Item, error) {
 						Why:     pr.What + ", proposed by an agent for " + pr.For + "; nothing is installed until you install it",
 						Commits: "installs", Since: pr.At, Href: "/make/proposal?id=" + pr.ID, Decide: "quilzo feature proposals"})
 				}
+			}
+		}
+	}
+	// A privileged change waiting for a second administrator, for whoever
+	// may grant, and not for whoever asked for it unless they are the only
+	// administrator: `config --accept-risk`, making somebody an
+	// administrator, an administrator's token. It was listed by `quilzo
+	// pending` and on People, and on neither Approvals nor `quilzo
+	// approvals`, the list of what waits for a person.
+	if src.Dual != nil && src.may(auth.ActGrant, "/") {
+		if pend, err := src.Dual(); err == nil {
+			for _, r := range pend {
+				if dual.MayApprove(r, src.Name, src.Alone, now) != nil {
+					continue
+				}
+				why := "asked by " + r.By + "; waits for a second administrator"
+				if r.Kind == dual.Elevate {
+					why = "asked by " + r.By + " for themselves; waits for another administrator, and ends by itself"
+				}
+				if r.Why != "" {
+					why = clip(r.Why, 160) + "; " + why
+				}
+				it := Item{Source: SourceDual, Kind: r.Kind, ID: r.ID, Agent: r.By, What: r.What, Why: why,
+					Commits: "grants", Since: r.At, Href: "/people#pending-" + r.ID, Decide: "quilzo pending approve " + r.ID}
+				if sh, err := DualShows(r); err == nil {
+					it.Surface = string(sh)
+					it.Decide += " --surface " + it.Surface
+				}
+				out = append(out, it)
 			}
 		}
 	}
@@ -321,6 +397,37 @@ func List(src Sources, now time.Time) ([]Item, error) {
 				Decide: "quilzo register proposals"})
 		}
 	}
+	// A commitment, for the person the minutes say made it and nobody else:
+	// not the organiser, not an administrator. Answering it is answering
+	// for oneself, which no role grants (meeting.Meeting.AnswerCommitment).
+	if src.Commitments != nil {
+		owed, _ := src.Commitments()
+		for _, o := range owed {
+			if !auth.SamePerson(o.Is, src.Name) {
+				continue
+			}
+			id := fmt.Sprintf("%s/%d", o.Meeting, o.N)
+			out = append(out, Item{Source: "meeting", ID: id, Agent: "meeting",
+				What:    fmt.Sprintf("Confirm or decline what the minutes of “%s” say you agreed to do", clip(o.Title, 120)),
+				Why:     "commitment " + strconv.Itoa(o.N) + "; nothing is yours to do until you say it is",
+				Commits: "answers", Since: o.Made, Href: fmt.Sprintf("/meetings/item/%s#c-%d", o.Meeting, o.N),
+				Decide: fmt.Sprintf("quilzo meeting confirm %s %d", o.Meeting, o.N)})
+		}
+	}
+	// Minutes a note-taker proposed, for whoever keeps the minutes: what a
+	// model wrote about what people meant is not the minutes until a person
+	// has read it.
+	if src.Minutes != nil && src.may(auth.ActEditDraft, auth.AreaMeetings) {
+		drafted, _ := src.Minutes()
+		for _, d := range drafted {
+			out = append(out, Item{Source: "meeting", ID: d.Meeting, Agent: "meeting",
+				What: fmt.Sprintf("Accept or strike the minutes proposed for “%s”", clip(d.Title, 120)),
+				Why: map[bool]string{true: "a line proposed by a note-taker; it is not in the minutes, and no action in it waits for anybody, until a person accepts it",
+					false: fmt.Sprintf("%d lines proposed by a note-taker; none is in the minutes, and no action in them waits for anybody, until a person accepts it", d.Lines)}[d.Lines == 1],
+				Commits: "writes", Since: d.Since, Href: "/meetings/item/" + d.Meeting + "#meeting-minutes",
+				Decide: "quilzo meeting accept " + d.Meeting})
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Since.Before(out[j].Since) })
 	return out, errors.Join(errs...)
 }
@@ -374,10 +481,18 @@ func runItems(src Sources, now time.Time) ([]Item, error) {
 		default:
 			it.What = what
 		}
-		// Several runs may be let go ahead together only on the same
-		// action that merely reads or acts, asked first and still fresh.
-		if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired {
-			it.Batch = BatchKey(rec.Agent, w)
+		// An action is approved over the hash of what it is, so the
+		// command carries it, and the same thing waiting in several runs
+		// is the same surface. Several runs may be let go ahead together
+		// only on the same action that merely reads or acts, asked first
+		// and still fresh. A step that cannot be written down keeps the
+		// command without a hash, which says why.
+		if d, ok, derr := StepDecision(rec); derr == nil && ok {
+			it.Surface = string(d.Digest())
+			it.Decide = fmt.Sprintf("quilzo agent approve %s %d --surface %s", rec.ID, w.N, it.Surface)
+			if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired {
+				it.Batch = string(d.What)
+			}
 		}
 		out = append(out, it)
 	}
@@ -395,7 +510,7 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 		return Item{}, false
 	}
 	for _, a := range prop.Approvals {
-		if a.Content == prop.Content && auth.SamePerson(a.By, name) {
+		if a.Content == prop.Content && a.Holds && auth.SamePerson(a.By, name) {
 			return Item{}, false
 		}
 	}
@@ -412,10 +527,15 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 	if prop.CreatedAt > 0 {
 		since = time.Unix(prop.CreatedAt, 0).UTC()
 	}
-	return Item{Source: "review", Agent: firstNonEmpty(prop.Author, "content"),
+	it := Item{Source: SourceReview, Agent: firstNonEmpty(prop.Author, "content"),
 		What:    "Approve the change to the site",
 		Why:     fmt.Sprintf("%d of %d approvals; %s", d.Have, need, clip(prop.Message, 160)),
-		Commits: "publishes", Since: since, Href: "/review", Decide: "quilzo review approve"}, true
+		Commits: "publishes", Since: since, Href: "/review", Decide: "quilzo review approve"}
+	if rd, err := ReviewDecision(prop); err == nil {
+		it.Surface = string(rd.Digest())
+		it.Decide += " --surface " + it.Surface
+	}
+	return it, true
 }
 
 func firstNonEmpty(s ...string) string {

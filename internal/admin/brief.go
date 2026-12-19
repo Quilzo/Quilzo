@@ -153,7 +153,7 @@ func briefFacts(waiting []approvalItem, lines []todayLine, now time.Time) []brie
 var commitWords = map[string]string{
 	"answers": "answer an agent's question", "installs": "install a feature", "pays": "pay",
 	"deletes": "delete", "publishes": "publish", "sends": "send something out", "writes": "write",
-	"acts": "act on another tool", "reads": "only read",
+	"acts": "act on another tool", "reads": "only read", "grants": "grant access or loosen a safeguard",
 }
 
 const briefSystem = `You write the brief at the top of a person's first screen in Quilzo, where they run AI agents and the content and records those agents work on.

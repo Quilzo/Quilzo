@@ -100,6 +100,7 @@ which is what an application holds rather than what a page does.</p>
 <form method="post" action="/records/save">
   <input type="hidden" name="collection" value="{{.Selected}}">
   <input type="hidden" name="id" value="{{.EditID}}">
+  {{if and .Once (not .EditID)}}<input type="hidden" name="once" value="{{.Once}}">{{end}}
   <input type="hidden" name="__typed" value="1">
   {{range .Fields}}{{template "typedfield" .}}{{end}}
   <p><button type="submit">Save</button>{{if .EditID}} <a href="/records?c={{.Selected}}#write">Start a new record instead</a>{{end}}</p>
@@ -108,6 +109,7 @@ which is what an application holds rather than what a page does.</p>
 {{else if .CanWrite}}
 <h2 id="write">{{if .EditID}}Change this record{{else}}Write a record{{end}}</h2>
 <form method="post" action="/records/save" class="stack">
+  {{if and .Once (not .EditID)}}<input type="hidden" name="once" value="{{.Once}}">{{end}}
   <div class="row">
     <label>Collection
       <input name="collection" value="{{.Selected}}" required spellcheck="false"

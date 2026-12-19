@@ -38,7 +38,7 @@ const (
 
 // Embed asks for one vector for each text, in order, and says what it used.
 func (h *HTTPModel) Embed(ctx context.Context, texts []string) ([][]float64, Usage, error) {
-	if h.Wire == WireAnthropic {
+	if h.wordsOnly() {
 		return nil, Usage{}, fmt.Errorf("%s answers in words and serves no embeddings", h.Model)
 	}
 	if len(texts) == 0 || len(texts) > MaxEmbedBatch {

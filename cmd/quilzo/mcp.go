@@ -292,6 +292,8 @@ func draftRefusal(err error) *mcp.Refusal {
 
 func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.Server {
 	srv := mcp.NewServer("quilzo", version)
+	// quilzo_write takes an idempotency key, kept as the caller's.
+	srv.Once, srv.Scope = keysAt(root), caller.mcpScope()
 
 	// Every operation is authorised here, from the role it declares.
 	//
@@ -626,6 +628,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			body[k] = v
 		}
 		isNew := existing == nil
+		// Whoever's token it is, over this interface a model is writing
+		// (markAssisted below says so), and a model writes no script.
+		if why := scriptWrittenByModel(name, pages[name], body); why != "" {
+			return nil, &mcp.Refusal{Reason: why}
+		}
 		pages[name] = body
 		// And the page as it would be, whose language the fields may give
 		// it (writeLimits): authorise asked about the page as it was.
@@ -661,14 +668,14 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// mcp-client, so with two apps connected for one person the mark
 		// could not say which wrote it, and only the call's own record named
 		// the app.
-		who, model := interfaceClient(caller.Name, caller.Client)
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
 		if err := markAssisted(root, s, cid, []string{name},
 			map[string]bool{name: isNew}, model, "written over MCP",
 			caller.Name); err != nil {
 			return nil, fmt.Errorf("the page was written but not marked: %w", err)
 		}
 
-		if err := types.Save(); err != nil {
+		if err := types.Keep(nil); err != nil {
 			return nil, err
 		}
 
@@ -680,7 +687,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		record(root, audit.Record{
 			Action: "mcp.write_page", Resource: "/" + name, Outcome: audit.Success,
 			Principal: who, Kind: audit.KindAI, Model: model,
-			Verified: caller.Verified, Detail: map[string]string{"on_behalf_of": caller.Name},
+			Verified: caller.Verified, Detail: noteActor(map[string]string{"on_behalf_of": caller.Name}, caller),
 		})
 		said := fmt.Sprintf("wrote %s to the draft as %s; it is marked AI-generated "+
 			"and is not public until someone publishes", name, short(cid))
@@ -754,6 +761,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// error since the day somebody noticed the same shape there, and the
 		// comment it carries says why at length: a gate that cannot run must
 		// not exit like a gate that passed.
+		// Past the environment before production by promotion only, as
+		// from the command line and the browser.
+		if uerr := unstagedPublish(root, s, draft); uerr != nil {
+			return nil, &mcp.Refusal{Reason: uerr.Error()}
+		}
 		checked, reports, err := checkAccessibilityOf(root, s, draft, tplDir)
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: fmt.Sprintf(
@@ -831,8 +843,8 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			return nil, err
 		}
 		// Verified as the caller was, as mcp.write_page is.
-		who, model := interfaceClient(caller.Name, caller.Client)
-		detail := map[string]string{"on_behalf_of": caller.Name}
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
+		detail := noteActor(map[string]string{"on_behalf_of": caller.Name}, caller)
 		if designChanged {
 			detail["design"] = "changed"
 		}
@@ -846,8 +858,12 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 			changed = append(changed, c.Path)
 		}
 		fireWebhooks(root, "published", pub.Published, changed)
-		// Nothing printed: standard output may be this conversation.
-		go func() { _, _, _ = syncPay(root, caller) }()
+		// Nothing printed: standard output may be this conversation. In the
+		// background, as a payment provider may be slow, and awaited, as
+		// all such work is (inBackground): started bare, nothing waited for
+		// it, so the agent interface could exit in the middle of a sync, and
+		// it went on writing into a store whose caller had finished with it.
+		inBackground(func() { _, _, _ = syncPay(root, caller) })
 		if designChanged && len(pub.Changes) == 0 {
 			return "published; the design is live, and the pages were live already", nil
 		}
@@ -855,6 +871,135 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 	})
 
 	// -- checking -----------------------------------------------------------
+
+	srv.Register(mcp.Operation{
+		Name: "site_view", NeedsRole: "reader",
+		Summary: "what a visitor gets at a path, as an outline, and what is wrong there",
+		Detail: "The page is asked of the site itself, published or (draft true) as the draft would publish it, " +
+			"and comes back as the outline a browser gives an agent: headings, words, links, fields and buttons, " +
+			"each control with a reference. With it: what the publish gate's accessibility checks find on it, " +
+			"links to the site's own pages that lead nowhere, blanks still on it, and each script it carries with " +
+			"what turned it on. Nothing is changed.",
+		Args:     map[string]string{"path": "the page's path on the site, such as / or /about", "draft": "true for the draft"},
+		Types:    map[string]string{"draft": "boolean"},
+		Keywords: []string{"view", "see", "looks", "outline", "preview", "render", "visitor", "rendered", "links", "broken"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		path, _ := a["path"].(string)
+		draft, _ := a["draft"].(bool)
+		if _, err := viewPath(path); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		if draft {
+			if err := everyDraftPage(root, s, caller); err != nil {
+				return nil, &mcp.Refusal{Reason: err.Error()}
+			}
+		}
+		v, err := viewSite(root, tplDir, path, draft)
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(v)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
+		Name: "site_check", NeedsRole: "reader",
+		Summary: "whether the site installs as an app, what stops it, and what each platform gives",
+		Detail: "Read from the manifest the site serves and the settings behind it. Each finding names the setting " +
+			"that changes it, and says whether it stops Chrome, Edge and Android offering to install the site. " +
+			"Then what somebody gets on a computer, Android, an iPhone or iPad, a Mac and Firefox. Nothing is changed.",
+		Keywords: []string{"install", "installable", "app", "pwa", "manifest", "icon", "home", "screen", "offline", "platform"},
+	}, func(context.Context, map[string]any) (any, error) {
+		c, err := checkSite(root, tplDir)
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(c)
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
+		Name: "site_scripts", NeedsRole: "reader",
+		Summary: "the scripts the site's people wrote: what each is for, where it runs, what it reaches, and whether it runs now",
+		Detail: "Each with its declaration's digest, its state (runs; approved, with the site's scripts off; not approved; " +
+			"changed since it was approved; or wrong, with why) and who approved it. Published by default; draft true " +
+			"for the draft's. Only the scripts this token may read. Reading only: a script is written and approved by a " +
+			"person, and write_page refuses one.",
+		Args:     map[string]string{"draft": "optional; true for the draft's scripts"},
+		Types:    map[string]string{"draft": "boolean"},
+		Keywords: []string{"script", "scripts", "javascript", "js", "component", "widget", "tag", "approve", "csp"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		draft, _ := a["draft"].(bool)
+		ref := site.RefLive
+		if draft {
+			ref = site.RefDraft
+		}
+		pages, err := site.PagesAt(s, ref)
+		var unset *site.UnsetError
+		if errors.As(err, &unset) {
+			pages, err = map[string]any{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if pages, err = visiblePages(root, caller, pages); err != nil {
+			return nil, err
+		}
+		approvals, err := loadScriptApprovals(root)
+		if err != nil {
+			return nil, err
+		}
+		vc, err := loadVendorChecks(root)
+		if err != nil {
+			return nil, err
+		}
+		on, _ := scriptsOn(root)
+		list := scriptsAt(pages, approvals, vc, on, time.Now())
+		if list == nil {
+			list = []scriptState{}
+		}
+		b, err := mcpJSON(map[string]any{"ref": ref, "scripts_on": on, "scripts": list})
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
+		Name: "site_try", NeedsRole: "reader",
+		Summary: "use the site's forms as a visitor would: fill fields, press buttons, follow links; nothing is kept or sent",
+		Detail: "Starts at a path, published or (draft true) as the draft would publish, and takes steps in order: " +
+			`{"fill": NAME, "value": TEXT} fills a field, {"press": NAME} presses a button or follows a link, ` +
+			"each named as the outline names it or by its reference there. A browser with no scripts does it, as " +
+			"the site needs none: what a form sends is what its markup says to. Contact forms, bookings, the " +
+			"newsletter's sign-up and the boards write to a copy made for the try, and what the site would have " +
+			"sent (webhooks, mail) is listed and sent nowhere. Each step's page comes back as an outline; a step " +
+			"that cannot be done says why, and the try stops there.",
+		Args: map[string]string{"path": "the page to start at, such as /contact", "draft": "true for the draft",
+			"steps": `the steps, in order: {"fill": NAME, "value": TEXT} or {"press": NAME}`},
+		Types:    map[string]string{"draft": "boolean", "steps": "array"},
+		Keywords: []string{"try", "submit", "fill", "form", "press", "click", "sign", "book", "booking", "works", "test", "send"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		path, _ := a["path"].(string)
+		draft, _ := a["draft"].(bool)
+		if _, err := viewPath(path); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		steps, err := tryStepsOf(a["steps"])
+		if err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		if draft {
+			if err := everyDraftPage(root, s, caller); err != nil {
+				return nil, &mcp.Refusal{Reason: err.Error()}
+			}
+		}
+		who, model := interfaceClient(caller.Name, caller.Client, caller.Actor)
+		res, err := trySiteSteps(root, tplDir, path, draft, steps, tryBy{Principal: who, Kind: audit.KindAI,
+			Model: model, Verified: caller.Verified, Detail: noteActor(map[string]string{"on_behalf_of": caller.Name}, caller)})
+		if err != nil {
+			return nil, err
+		}
+		b, err := mcpJSON(res)
+		return string(b), err
+	})
 
 	srv.Register(mcp.Operation{
 		Name: "check_accessibility", NeedsRole: "reader", Summary: "run the accessibility checks on the draft",

@@ -176,3 +176,22 @@ func TestRenewingAndNamingASponsor(t *testing.T) {
 		t.Fatal("renewed beyond a year")
 	}
 }
+
+// The first administrator, named as people are named, declares an agent
+// and answers for it. quilzo init --admin "Dana Reyes" made them the
+// administrator, and the identity every agent is declared with refused a
+// sponsor with a space in their name, so they could declare no agent at all.
+func TestAnAdministratorWhoseNameHasASpaceAnswersForTheirAgent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir() + "/st"
+	if _, err := humanOutput(t, func() error { return runInit(root, []string{"--admin", "Dana Reyes"}) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := declareAgent(root, asker("tidy"), true, true, asAdmin("Dana Reyes")); err != nil {
+		t.Fatalf("the first administrator could not declare an agent: %v", err)
+	}
+	set, _ := loadAgents(root)
+	if id := set.identityOf("tidy"); id == nil || id.Sponsor != "Dana Reyes" {
+		t.Fatalf("the agent is answered for by %+v", id)
+	}
+}

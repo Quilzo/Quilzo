@@ -1,0 +1,33 @@
+{{template "head" .}}
+{{template "kit-header" .Header}}
+{{template "kit-errors" .Problems}}
+<form method="post" action="/meetings/import" enctype="multipart/form-data" class="param-form" novalidate>
+  {{$file := index .ByField "meeting-file"}}{{$title := index .ByField "meeting-title"}}{{$setting := index .ByField "meeting-setting-workplace"}}{{$held := index .ByField "meeting-held"}}{{$does := index .ByField "meeting-does-summarise"}}
+  <label for="meeting-file">The transcript {{template "req"}}</label>
+  {{template "kit-field-error" $file}}
+  <input id="meeting-file" name="file" type="file" accept=".vtt,.srt,.txt,.json,text/vtt,text/plain,application/json" aria-describedby="meeting-file-hint{{if $file.Message}} meeting-file-error{{end}}"{{if $file.Message}} aria-invalid="true"{{end}}>
+  <p class="hint" id="meeting-file-hint">WebVTT from Teams or Zoom, SubRip, Google Meet's text, or a speech service's JSON, up to {{.Max}} MB. It has to say who spoke.</p>
+  <label for="meeting-title">Its title {{template "req"}}</label>
+  {{template "kit-field-error" $title}}
+  <input id="meeting-title" name="title" value="{{.Form.Title}}" maxlength="200" autocomplete="off"{{if $title.Message}} aria-invalid="true" aria-describedby="meeting-title-error"{{end}}>
+  <fieldset>
+    <legend>Where it was held {{template "req"}}</legend>
+    {{template "kit-field-error" $setting}}
+    {{range .Settings}}<input type="radio" id="meeting-setting-{{.}}" name="setting" value="{{.}}"{{if eq (print .) $.Form.Setting}} checked{{end}}>
+    <label for="meeting-setting-{{.}}">{{if eq (print .) "workplace"}}At work{{else if eq (print .) "education"}}In education{{else}}Elsewhere{{end}}</label>
+    {{end}}
+    <p class="hint">It decides what is lawful: at work and in education, nothing reads a voice or a face for how anybody felt, and here that is never offered anywhere.</p>
+  </fieldset>
+  <label for="meeting-held">When it was held</label>
+  {{template "kit-field-error" $held}}
+  <input id="meeting-held" name="held" type="datetime-local" value="{{.Form.Held}}" aria-describedby="meeting-held-hint{{if $held.Message}} meeting-held-error{{end}}"{{if $held.Message}} aria-invalid="true"{{end}}>
+  <p class="hint" id="meeting-held-hint">In UTC. Now, when left empty.</p>
+  <fieldset>
+    <legend>What the note-taker is asked to do</legend>
+    {{template "kit-field-error" $does}}
+    {{range .Offered}}<p><label><input type="checkbox" id="meeting-does-{{.}}" name="does" value="{{.}}"{{if index $.Does (print .)}} checked{{end}}> {{.Does}}</label></p>
+    {{end}}
+  </fieldset>
+  <div class="auto-controls"><button type="submit">Bring it in</button> <a href="/meetings">Cancel</a></div>
+</form>
+{{template "foot" .}}

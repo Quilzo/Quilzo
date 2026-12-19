@@ -97,13 +97,15 @@ func TestAConversationIsSentAsTheMessagesAPITakesIt(t *testing.T) {
 			t.Errorf("%s was sent: %v", f, body[f])
 		}
 	}
-	if body["system"] != "Be brief.\n\nUse the tools." || body["max_tokens"] != float64(AnthropicMinMaxTokens) ||
-		body["model"] != "claude-test" {
-		t.Errorf("%v %v %v", body["system"], body["max_tokens"], body["model"])
+	// The system prompt, marked at its end for the provider to keep, as
+	// nothing else in the conversation was marked.
+	if asJSON(body["system"]) != `[{"text":"Be brief.","type":"text"},{"cache_control":{"type":"ephemeral"},"text":"\n\nUse the tools.","type":"text"}]` ||
+		body["max_tokens"] != float64(AnthropicMinMaxTokens) || body["model"] != "claude-test" {
+		t.Errorf("%v %v %v", asJSON(body["system"]), body["max_tokens"], body["model"])
 	}
 	want := `[{"content":[{"text":"What is on?","type":"text"},{"source":{"data":"iVBORw0KGgo=","media_type":"image/png","type":"base64"},"type":"image"}],"role":"user"},` +
 		`{"content":[{"id":"toolu_1","input":{"day":"sunday"},"name":"calendar","type":"tool_use"},{"id":"toolu_0","input":{},"name":"weather","type":"tool_use"}],"role":"assistant"},` +
-		`{"content":[{"content":"nothing","tool_use_id":"toolu_1","type":"tool_result"},{"content":"sun","tool_use_id":"toolu_0","type":"tool_result"},{"text":"And monday?","type":"text"}],"role":"user"}]`
+		`{"content":[{"content":"nothing","tool_use_id":"toolu_1","type":"tool_result"},{"content":"sun","tool_use_id":"toolu_0","type":"tool_result"},{"cache_control":{"type":"ephemeral"},"text":"And monday?","type":"text"}],"role":"user"}]`
 	if got := asJSON(body["messages"]); got != want {
 		t.Errorf("messages:\n%s\nwant\n%s", got, want)
 	}
@@ -120,7 +122,7 @@ func TestAConversationIsSentAsTheMessagesAPITakesIt(t *testing.T) {
 	if c.ID != "toolu_2" || c.Type != "function" || c.Function.Name != "calendar" || c.Function.Arguments != `{"day":"monday"}` {
 		t.Errorf("%+v", c)
 	}
-	if reply.Usage != (Usage{In: 112, Out: 20, Reported: true}) {
+	if reply.Usage != (Usage{In: 112, Out: 20, CacheRead: 7, CacheWrite: 5, Reported: true}) {
 		t.Errorf("usage %+v", reply.Usage)
 	}
 }
@@ -177,7 +179,7 @@ func TestEffortGeoAndFallbackAreSentWhenSet(t *testing.T) {
 	}
 	body := bodyOf(t, r)
 	if asJSON(body["output_config"]) != `{"effort":"high"}` || body["inference_geo"] != "us" || body["fallbacks"] != "default" ||
-		body["system"] != "be brief" {
+		asJSON(body["system"]) != `[{"cache_control":{"type":"ephemeral"},"text":"be brief","type":"text"}]` {
 		t.Errorf("%v", body)
 	}
 }
@@ -263,7 +265,7 @@ func TestALongAnswerIsStreamedAndReadWhole(t *testing.T) {
 		reply.Message.ToolCalls[0].Function.Arguments != `{"title": "Home"}` || reply.Message.ToolCalls[0].ID != "toolu_9" {
 		t.Fatalf("%+v", reply)
 	}
-	if reply.Usage != (Usage{In: 60, Out: 42, Reported: true}) {
+	if reply.Usage != (Usage{In: 60, Out: 42, CacheRead: 10, Reported: true}) {
 		t.Errorf("usage %+v", reply.Usage)
 	}
 }
@@ -326,5 +328,66 @@ func TestWhatTheMessagesAPICannotCarryIsRefused(t *testing.T) {
 	}
 	if _, err := m.Paint(context.Background(), "a cat", ""); err == nil {
 		t.Error("a model that answers in words was asked to draw")
+	}
+}
+
+// What the provider may keep is marked where whoever sent the conversation
+// marked it, and nowhere else; a conversation nobody marked is marked
+// after what every turn starts with, and at its end only once the model
+// has had a turn, since a single question's end is never read back.
+func TestTheProviderKeepsWhatWasMarked(t *testing.T) {
+	sent := func(req ChatRequest) map[string]any {
+		t.Helper()
+		m, seen := anthropicAt(t, func(w http.ResponseWriter, _ map[string]any) {
+			w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+		})
+		if _, err := m.Chat(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		return bodyOf(t, <-seen)
+	}
+	tool := ChatTool{Type: "function", Function: ToolFunction{Name: "look"}}
+	marks := func(v any) int { return strings.Count(asJSON(v), "cache_control") }
+
+	// Marked by the client, as Claude Code marks: the static part of its
+	// system prompt, its last system message, the latest tool result.
+	body := sent(ChatRequest{Tools: []ChatTool{tool}, Messages: []ChatMessage{
+		{Role: "system", Content: []Part{{Type: "text", Text: "billing"}, {Type: "text", Text: "\nYou are an agent.", Cache: CacheShort},
+			{Type: "text", Text: "\nToday's notes.", Cache: CacheLong}}},
+		{Role: "user", Content: []Part{{Type: "text", Text: "Look."}}},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "t1", Type: "function", Function: FunctionCall{Name: "look", Arguments: "{}"}}}},
+		{Role: "tool", ToolCallID: "t1", Content: []Part{{Type: "text", Text: "seen", Cache: CacheShort}}},
+	}})
+	if got := asJSON(body["system"]); got != `[{"text":"billing","type":"text"},`+
+		`{"cache_control":{"type":"ephemeral"},"text":"\nYou are an agent.","type":"text"},`+
+		`{"cache_control":{"ttl":"1h","type":"ephemeral"},"text":"\nToday's notes.","type":"text"}]` {
+		t.Errorf("system: %s", got)
+	}
+	if got := asJSON(body["messages"]); marks(body["messages"]) != 1 ||
+		!strings.Contains(got, `{"cache_control":{"type":"ephemeral"},"content":"seen","tool_use_id":"t1","type":"tool_result"}`) {
+		t.Errorf("messages: %s", got)
+	}
+	if marks(body["tools"]) != 0 {
+		t.Errorf("a mark the client did not make: %s", asJSON(body["tools"]))
+	}
+
+	// Unmarked, one question, no system prompt: the tools are what every
+	// request starts with, and the question's end is not marked.
+	body = sent(ChatRequest{Tools: []ChatTool{tool}, Messages: []ChatMessage{
+		{Role: "user", Content: []Part{{Type: "text", Text: "Look."}}}}})
+	if marks(body["tools"]) != 1 || marks(body["messages"]) != 0 {
+		t.Errorf("tools %s, messages %s", asJSON(body["tools"]), asJSON(body["messages"]))
+	}
+
+	// A mark on a picture a tool returned is a mark on the result: the
+	// API takes the mark on the block it sends.
+	body = sent(ChatRequest{Messages: []ChatMessage{
+		{Role: "user", Content: []Part{{Type: "text", Text: "Look."}}},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "t1", Type: "function", Function: FunctionCall{Name: "look", Arguments: "{}"}}}},
+		{Role: "tool", ToolCallID: "t1", Content: []Part{{Type: "text", Text: "a screen"},
+			{Type: "image_url", ImageURL: &ImageURL{URL: onePixel}, Cache: CacheShort}}},
+	}})
+	if got := asJSON(body["messages"]); marks(body["messages"]) != 1 || !strings.Contains(got, `{"cache_control":{"type":"ephemeral"},"content":[`) {
+		t.Errorf("messages: %s", got)
 	}
 }

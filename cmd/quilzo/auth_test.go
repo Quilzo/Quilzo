@@ -4,11 +4,16 @@
 package main
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/out"
@@ -401,5 +406,96 @@ func TestTokenStaleKeepsEveryRowInItsColumns(t *testing.T) {
 	}
 	if at[0] != at[1] {
 		t.Errorf("\"never used\" stands at %d in one row and %d in the other:\n%s", at[0], at[1], printed)
+	}
+}
+
+// --save keeps the token where every command looks first, readable only by
+// its owner, and does not replace one already kept there. The quickstart
+// said to keep the first token in ~/.quilzo/token and nothing put it there,
+// so the command after it was refused for want of the token just printed.
+func TestSaveKeepsTheTokenWhereCommandsLook(t *testing.T) {
+	root := connectStore(t)
+	home := t.TempDir()
+	t.Setenv("QUILZO_TOKEN", "")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := cmdAuth(root, []string{"grant", "dana", "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tokenIssue(root, []string{"laptop", "--principal", "dana", "--save"}); err != nil {
+		t.Fatalf("the first token was not issued and saved: %v", err)
+	}
+	path := filepath.Join(home, ".quilzo", "token")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("nothing was saved: %v", err)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(string(b)), auth.TokenPrefix) {
+		t.Fatalf("what was saved is not a token: %q", b)
+	}
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+			t.Errorf("the token file is mode %04o; only its owner should read it", info.Mode().Perm())
+		}
+	}
+	if tok, from := findToken(""); tok != strings.TrimSpace(string(b)) || from != path {
+		t.Errorf("commands do not find the saved token: found %q from %q", tok, from)
+	}
+
+	// A second --save is refused before anything is issued.
+	if err := tokenIssue(root, []string{"again", "--principal", "dana", "--save"}); err == nil ||
+		!strings.Contains(err.Error(), "already holds a token") {
+		t.Fatalf("a second --save replaced the first, or said nothing: %v", err)
+	}
+	if ts, _ := loadTokens(root); len(ts.Tokens) != 1 {
+		t.Errorf("the refused --save still issued a token: %d tokens", len(ts.Tokens))
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(b) {
+		t.Error("the saved token was changed")
+	}
+}
+
+// An agent's token is a program's, never a person's.
+//
+// `token issue --principal agent/NAME --person` was accepted, and a
+// person's own token is a person acting: the command line, the content API
+// and the sources API each recorded the agent as a human.
+func TestAnAgentsTokenIsNeverAPersons(t *testing.T) {
+	// auth does not import internal/agent, so it keeps the prefix itself:
+	// held to it here.
+	for _, tok := range []auth.Token{
+		{Principal: agent.Principal("bot"), Kind: auth.KindPerson},
+		{Principal: agent.Principal("bot"), Session: true},
+		{Principal: agent.Principal("bot"), Name: "cli"},
+	} {
+		if tok.Person() {
+			t.Errorf("%+v is judged a person's", tok)
+		}
+	}
+	if !(auth.Token{Principal: "dana", Kind: auth.KindPerson}).Person() {
+		t.Error("a person's own token is no longer a person's")
+	}
+
+	root := connectStore(t)
+	t.Setenv("QUILZO_TOKEN", "")
+	t.Setenv("HOME", t.TempDir())
+	for _, g := range [][]string{{"grant", "dana", "admin"}, {"grant", "agent/bot", "author"}} {
+		if err := cmdAuth(root, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := tokenIssue(root, []string{"bot", "--principal", "agent/bot", "--person"})
+	var misused errMisused
+	if !errors.As(err, &misused) {
+		t.Fatalf("an agent's token was issued as a person's: %v", err)
+	}
+	if err := tokenIssue(root, []string{"bot", "--principal", "agent/bot"}); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := loadTokens(root)
+	for _, tok := range ts.Tokens {
+		if tok.Principal == "agent/bot" && tok.Kind != auth.KindProgram {
+			t.Errorf("the agent's token is a %q's", tok.Kind)
+		}
 	}
 }

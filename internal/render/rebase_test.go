@@ -252,3 +252,23 @@ func TestEverySrcSetCandidateNamesAFileInTheBundle(t *testing.T) {
 		}
 	}
 }
+
+// A script a page runs is left as it is, because its hash is what lets it
+// run; the element's own attributes, and data in a script element, move
+// with the rest.
+func TestRebasingLeavesTheCodeAPageRuns(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	page := `<a href="/x">x</a><script data-script="s">a.href="/y"; b.src="/media/` + id + `"</script>` +
+		`<SCRIPT type="module">c.href="/z"</SCRIPT><script type=text/javascript>d.href="/w"</script>` +
+		`<script type="application/ld+json">{"url":"/about"}</script><script src="/app.js"></script><img src="/media/` + id + `">`
+	got := string(Rebase(map[string][]byte{"index.html": []byte(page)}, "d2")["index.html"])
+	for _, want := range []string{`href="/d2/x"`, `a.href="/y"`, `c.href="/z"`, `d.href="/w"`, `"url":"/d2/about"`, `src="/d2/app.js"`, `src="/d2/media/` + id + `"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("rebased, %s is missing:\n%s", want, got)
+		}
+	}
+	named := string(Named(map[string][]byte{"index.html": []byte(page)}, map[string]string{id: ".png"})["index.html"])
+	if !strings.Contains(named, `b.src="/media/`+id+`"`) || !strings.Contains(named, `<img src="/media/`+id+`.png">`) {
+		t.Errorf("named:\n%s", named)
+	}
+}

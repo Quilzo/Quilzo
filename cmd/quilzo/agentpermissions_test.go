@@ -256,6 +256,7 @@ func riskyRun(t *testing.T, root string) agent.Record {
 func TestTheStarterDoesNotApproveTheirRunsRiskyStepWhenSomebodyElseCan(t *testing.T) {
 	root, _ := identityStore(t)
 	rec := riskyRun(t, root)
+	// Refused before anything is approved, whoever was shown it.
 	approve := &agent.Verdict{N: rec.Trace.Waiting.N, Approve: true}
 	_, err := continueAgentRun(context.Background(), root, rec.ID, approve, asAdmin("dana"))
 	if err == nil || !strings.Contains(err.Error(), "sam") {
@@ -416,7 +417,7 @@ func TestAReadersApprovalDoesNotCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("QUILZO_TOKEN", secret)
-	if err := cmdReview(root, []string{"approve"}); err == nil || !strings.Contains(err.Error(), "publish") {
+	if err := approveReview(root); err == nil || !strings.Contains(err.Error(), "publish") {
 		t.Fatalf("a reader approved a change for publication: %v", err)
 	}
 }
@@ -458,6 +459,7 @@ func TestRemovingTheOtherAdministratorDoesNotLetTheStarterApproveAlone(t *testin
 		t.Fatal(err)
 	}
 
+	// Refused before anything is approved, whoever was shown it.
 	approve := &agent.Verdict{N: rec.Trace.Waiting.N, Approve: true}
 	if _, err := continueAgentRun(context.Background(), root, rec.ID, approve, asAdmin("dana")); err == nil ||
 		!strings.Contains(err.Error(), "until") {
@@ -525,7 +527,7 @@ func TestThePersonWhoStartedARunAskedForWhatItWrote(t *testing.T) {
 		t.Fatalf("the run did not stop at the write: %+v", rec.Trace)
 	}
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam")); err != nil {
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	s, err := store.Open(root)
@@ -548,7 +550,7 @@ func TestThePersonWhoStartedARunAskedForWhatItWrote(t *testing.T) {
 		}
 		p := *prop
 		p.Approvals = nil
-		if err := p.Approve(who, "read it", time.Now()); err != nil {
+		if err := p.Approve(who, "read it", signedBy(t, root, p, who), time.Now()); err != nil {
 			t.Fatalf("%s may not approve at all: %v", who, err)
 		}
 		return pol.Evaluate(p, kindOfPrincipal(root), time.Now())
@@ -627,7 +629,7 @@ func TestWhatARunWritesThroughTheInterfaceIsForThePersonWhoStartedIt(t *testing.
 		t.Fatalf("the run did not stop at the record: %s", describeRun(rec.Trace))
 	}
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam")); err != nil {
+		approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam")); err != nil {
 		t.Fatal(err)
 	}
 	s, err := store.Open(root)
@@ -661,7 +663,7 @@ func TestWhatARunWritesThroughTheInterfaceIsForThePersonWhoStartedIt(t *testing.
 		t.Helper()
 		p := *prop
 		p.Approvals = nil
-		if err := p.Approve(who, "read it", time.Now()); err != nil {
+		if err := p.Approve(who, "read it", signedBy(t, root, p, who), time.Now()); err != nil {
 			t.Fatalf("%s may not approve at all: %v", who, err)
 		}
 		return pol.Evaluate(p, kindOfPrincipal(root), time.Now())

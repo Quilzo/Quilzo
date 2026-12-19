@@ -53,6 +53,11 @@ func TestNoArchetypeDeclaresWhatTheExecutorCannotDo(t *testing.T) {
 	for _, op := range agentexec.Performs() {
 		performs[op] = true
 	}
+	// And what it performs through the agent interface, for a run as for an
+	// outside agent (agentexec.WithPlatform).
+	for op := range agentexec.Bridged {
+		performs[op] = true
+	}
 	refuses := agentexec.Refuses()
 	if len(performs) == 0 {
 		t.Fatal("the executor performs nothing; the list is wrong")

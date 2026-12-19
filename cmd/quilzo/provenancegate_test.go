@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 
 	"github.com/quilzo/quilzo/internal/out"
@@ -267,5 +268,31 @@ func TestAPublishNotCheckedByTheSettingAndTheFlagSaysSo(t *testing.T) {
 	last := recs[len(recs)-1]
 	if last.Detail["commit"] == "" || last.Detail["a11y"] != "not checked" {
 		t.Errorf("the publish record does not say accessibility was not checked: %v", last.Detail)
+	}
+}
+
+// A store with no templates says which command writes one.
+//
+// An import leaves somebody exactly here: their pages are in, nothing
+// renders them, and publishing is refused because the accessibility check
+// has nothing to render against. It said "create the template", and did
+// not name the command that writes one without touching their pages.
+func TestPublishingWithNoTemplatesNamesTheCommandThatWritesOne(t *testing.T) {
+	root := newStoreWithDraft(t)
+	if err := runCmd(t, root, "provenance", "set", "index", "--source", "humanEdits"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir() + "/templates"
+	err := cmdPublish(root, []string{"--templates", dir})
+	var blocked errBlocked
+	if !errors.As(err, &blocked) || !strings.Contains(err.Error(), "quilzo template use article --no-content") {
+		t.Fatalf("the refusal does not name the command: %v", err)
+	}
+	// And what it names works: written, then published.
+	if err := templateUse(root, []string{"article", "--no-content", "--dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdPublish(root, []string{"--templates", dir}); err != nil {
+		t.Fatalf("publishing after the named command: %v", err)
 	}
 }

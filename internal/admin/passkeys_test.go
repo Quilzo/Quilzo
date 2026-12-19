@@ -587,3 +587,23 @@ func TestAPasskeyWhoseCounterWentBackIsOnTheRecord(t *testing.T) {
 		t.Fatalf("no signal was raised about dana's key: %v", signals)
 	}
 }
+
+// Two sign-ins with one passkey checked at once are each checked against
+// the counter read before either was recorded, so the counter is checked
+// again as it is written (webauthn.CounterAdvanced). It was written as
+// given: a copy of the key signing in beside it was let in, and the lower
+// of the two counters could be written over the higher.
+func TestACounterIsCheckedAgainstTheOneHeldWhenItIsWritten(t *testing.T) {
+	p := &Passkeys{Credentials: []StoredCredential{{Credential: webauthn.Credential{ID: []byte("k1"), SignCount: 5}}}}
+	first, second := p.Credentials[0].Credential, p.Credentials[0].Credential
+	first.SignCount, second.SignCount = 7, 6
+	if err := p.noteUse([]byte("k1"), first, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.noteUse([]byte("k1"), second, time.Now()); !errors.Is(err, webauthn.ErrCounterWentBack) {
+		t.Fatalf("a counter below the one held was written: %v", err)
+	}
+	if got := p.Credentials[0].SignCount; got != 7 {
+		t.Fatalf("the counter held is %d", got)
+	}
+}

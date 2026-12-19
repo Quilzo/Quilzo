@@ -87,10 +87,10 @@ func setup(t *testing.T) (*Server, string) {
 	// the real set; a nil one is refused by handlePublish, because a build
 	// that cannot run the checks must not report that they passed.
 	srv.ContentGates = noGates
-	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(dir, "dual.json")}}
+	srv.Dual = &Dual{Store: &dual.Store{Path: filepath.Join(dir, "dual.json")}, Decide: decideSigned, Holds: heldSigned}
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 	return srv, secret
 }
 
@@ -1174,6 +1174,21 @@ func TestAPageThatExpiredWhileLiveIsNotAWaiverForTheNextPublish(t *testing.T) {
 		m["oldoffer"] = map[string]any{"title": "Old offer", "body": "Fifteen per cent off.", "expires": "2026-01-01T00:00:00Z"}
 	}); !slices.Contains(waived, "expired-pages") {
 		t.Fatalf("a changed page already past its date was not caught: %v", waived)
+	}
+}
+
+// The count and its verb agree. Publishing one page said "1 change are now
+// live", on the screen every editor sees after every publish.
+func TestPublishedCountAgreesWithItsVerb(t *testing.T) {
+	srv, token := setup(t)
+	if body := postForm(t, srv, "/publish", token, "reason=go").Body.String(); !strings.Contains(body, "2 changes are now live") {
+		t.Fatalf("two changes went live and the message does not say so:\n%s", firstLines(body, 30))
+	}
+	if w := postForm(t, srv, "/save", token, "__name=winter&title=Winter"); w.Code != http.StatusSeeOther {
+		t.Fatalf("saving a page answered %d\n%s", w.Code, firstLines(w.Body.String(), 8))
+	}
+	if body := postForm(t, srv, "/publish", token, "reason=go").Body.String(); !strings.Contains(body, "1 change is now live") {
+		t.Errorf("one change went live and the message does not say so:\n%s", firstLines(body, 30))
 	}
 }
 

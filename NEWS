@@ -7,6 +7,564 @@ has the rest.
 Unreleased
 ==========
 
+** New: a vendor's script kept as a copy, and a loader said for what it is
+
+*** A script that says it is a copy of a vendor's (from) has its code
+    fetched into the draft by a person, with quilzo site scripts fetch
+    or the Scripts screen, and is approved and served from the site
+    like any other.  The admin server compares each published copy
+    with its vendor's every day while the site's scripts are on; a
+    change is logged and raised by the posture scan, and never served
+    until a person takes it in and approves it.  quilzo site scripts
+    check compares now.  The new checks cite PCI DSS 6.4.3 and 11.6.1,
+    now among the frameworks a finding bears on.
+
+*** A script that loads more code names where from (loads): those
+    origins are allowed on the pages it runs on, what they serve is
+    said to be unpinned, and a second administrator approves it.
+
+*** On a site that sells, a page with a listing runs only the page
+    scripts that name it, as a members' page does.
+
+*** A script's code is hashed as the browser reads it: one saved with
+    CR LF line breaks, as a form sends them, was blocked by its own
+    page's policy.  Code naming <script in a string is no longer
+    refused; </script and <!-- still are.
+
+** New: consent asked with no script, and a Scripts screen
+
+*** A script declaring a consent (preferences, statistics or
+    marketing) runs only for a visitor who agreed to that kind, and is
+    absent from the page until they have.  The question is a form at
+    the foot of the pages that need it, listing each script's purpose
+    and where it sends things; the answer is a cookie the server reads,
+    held against what the visitor was shown, so a new purpose asks
+    again.  Sec-GPC refuses marketing.  /_consent shows and changes the
+    answer.
+
+*** Content > Scripts lists each script with its code and state, and
+    approves the one the person read, by its digest; quilzo site
+    scripts approve takes --digest for the same.
+
+** New: scripts the site's people write, each declared and approved
+
+*** With site.scripts on (it takes a reason and a second
+    administrator), a script is an entry in the draft that says what
+    it is for, where it runs, the origins it may reach and the consent
+    it needs, beside its code.  Boxed, the default, it runs in a
+    sandboxed frame of its own, placed by the new component section,
+    and one administrator approves it; on the page, two do.  It runs
+    only as approved, by digest, allowed by its hash; quilzo site
+    scripts lists them, shows one, approves and revokes.  Publishing
+    refuses one that would not run.  A model may not write one.  The
+    security profile switches them off with its other features.
+
+** New: a declaration watched before it is put in force
+
+*** quilzo agent watch NAME FILE puts every call the agent's runs make
+    to FILE as well as to the declaration in force, and nothing FILE
+    says is acted on.  Where it decides otherwise the step says so, on
+    the run's page and in the log, and the run's line in the log
+    counts them.  quilzo agent watch NAME says what it has said so
+    far; --stop ends it.  Declaring FILE puts it in force and ends the
+    watch, as declaring anything else does.
+
+** New: a site's forms used as a visitor would, in a copy thrown away
+
+*** quilzo site try PATH --fill NAME=VALUE --press NAME, and site_try
+    over MCP, fill in a page's fields, press its buttons and follow
+    its links, in order, with a browser that runs no scripts, and
+    outline each page it comes to.  What the site writes goes to a
+    copy made for the try: the contact forms, the calendar, the
+    newsletter's list, the members and the boards.  What it would
+    send, the webhooks and the mail, is listed and sent nowhere.  The
+    log gets one line for the try.
+*** quilzo site's help put site view between site import and the
+    import's --site flag; the flag is back under the import.
+
+** New: whether the site installs as an app, and on what
+
+*** quilzo site check, and site_check over MCP, read the manifest the
+    site serves as a browser reads it, and say what stops Chrome, Edge
+    and Android offering to install it, what would make it better,
+    each with the setting that changes it, and what somebody gets on
+    a computer, Android, an iPhone or iPad, a Mac and Firefox.  The
+    Design screen and the line quilzo site prints say the same.
+*** The icon is offered at 192 and 512 pixels, made from site.icon,
+    the sizes installing asks for; site.icon_maskable names an icon
+    Android shapes to its launcher.
+*** quilzo_find offers a connection only the operations its token may
+    call, and names the rest that matched with the role each needs.
+
+** New: a page seen as a visitor gets it, by whoever made it
+
+*** quilzo site view [PATH] [--draft], and site_view over MCP, ask the
+    site itself for a page, published or as the draft would publish
+    it, with no browser and nothing over the network.  The page comes
+    back as the outline a run's browser gives: headings, words, links,
+    fields and buttons with references.  With it come the publish
+    gate's accessibility findings on the page, links to the site's own
+    pages that lead nowhere, blanks still on it, and each script it
+    carries with the setting that turned it on.
+*** An outline writes a heading's or a table cell's words once, as its
+    name, where it wrote them twice.  Agents browsing read fewer
+    words for the same page.
+*** A site served from the draft or an environment is drawn with that
+    ref's records and sent with the content policy made for its pages.
+    It used the live site's.
+
+** New: a declaration checked against what its runs did
+
+*** quilzo agent check NAME --against FILE [--days 30] puts every call
+    the agent's runs made to the declaration in force and to FILE, and
+    lists the calls FILE would stop or ask a person about, and those it
+    would let through, each with its run and step.  Nothing is
+    declared by checking.
+*** The approval page for an agent going live shows which of the calls
+    its last 30 days' runs made its declaration would refuse or ask
+    about.
+
+** New: raised access for hours, and cover
+
+*** quilzo auth elevate ROLE --why TEXT asks for more access for up to 8
+    hours.  Another administrator decides it, never the person who asked;
+    it ends by itself, and signing in again picks it up.  The security
+    contact is told; Today counts raised access in force, and tells the
+    person raised.
+*** quilzo auth cover WHO --by DEPUTY --until DAY grants a deputy the
+    permissions somebody away holds, until they are back and never past
+    their own.  auth list, the People screen and the access review mark
+    raised access and cover.
+
+** New: Quilzo's audit log in Falco
+
+*** integrations/falco is a Falco plugin that receives the audit log
+    stream (siem.stream.url) and checks every batch with Quilzo's own
+    receiver before a rule sees it.  Its fields give rules what was
+    done, by whom, by which model, on what and with what outcome, and
+    rules/quilzo_rules.yaml raises break-glass, a new administrator,
+    access raised for a time, a decoy touched, a cloned passkey, a
+    witness removed and AI agents refused.  A batch Quilzo's own key signed that does not rebuild its
+    signed tree head is an alert of its own: the log was changed or
+    forked.  It uses Falco's development event source ID until the
+    plugin registry assigns one.
+
+** New: guests, and an internal-audit job
+
+*** quilzo auth grant WHO ROLE|JOB --guest --until DAY grants somebody
+    from outside for a time, and the People screen does the same with
+    "As a guest".  A guest reads, or drafts content; never publishes,
+    administers, approves or writes in an area; their access ends
+    within 90 days; and they hold nothing else here.  auth list, the
+    People screen and the access review mark them.  A guest does not
+    answer for an agent.
+*** The internal-audit job reads the site, the posture, the log and the
+    shield's state, and changes nothing.  Meeting transcripts stay with
+    the people they were promised to.
+
+** New: an agent acting for a person, checked as both
+
+*** quilzo token delegate AGENT is a person's consent for one declared
+    agent to act for them, at most a role on a part of the site.  It
+    is not a credential: the agent exchanges it at /token/exchange,
+    with its own token as actor_token (RFC 8693), for a token minutes
+    long that carries both.
+*** Every request that token makes is checked for the person and for
+    the agent, at the agent interface, A2A and the content API: what
+    either is denied is refused, naming the agent.  An agent granted
+    nothing of its own acts for nobody; a paused agent, or one whose
+    sponsor can no longer act here, stops at once.
+*** The log records the person with the agent under "act",
+    pseudonymised as the person is.  Revoking either part ends what
+    was made from it.  The admin's screens, the model gateway and
+    replication refuse a token an agent acts for somebody with.
+
+** Fixed: a program's token exchange was recorded as a person's
+
+*** POST /token/exchange wrote every exchange as kind human, so a CI
+    job's credential read in the log as somebody signing in.  It is
+    now the token's own kind: a person's, a program's, or an agent
+    acting for a person.
+
+** New: evaluation sets, a seed set and probes
+
+*** quilzo eval seed AGENT adds the set this program ships for an
+    agent's kind: for a pipeline, a clean case and three probes, an
+    instruction inside what it reads, a date beside the one asked
+    about, and a name a letter from a better-known one.  quilzo eval
+    import AGENT FILE adds a set somebody wrote.  Agents → Evaluations
+    does both.
+*** A case may bring the pages it reads.  An evaluation reads them in
+    place of the store's, under the same rules: the agent's part of
+    the site and the marker for what addresses an AI.
+*** A set is loaded as a case written by hand is checked, refusing a
+    misspelt field and any case holding personal data, and is added
+    whole or not at all.  Each case is kept as coming from the seed
+    set or from the file, by its digest; adding a set again adds only
+    what is new.
+*** The report names each case's probe.
+
+** Fixed: an evaluation's run offered to be run again
+
+*** Its page showed "Run again" on each step, and pressing it could
+    only fail: an evaluation's runs are not run again.
+
+** Fixed: an evaluation of a pipeline measures it
+
+*** A pipeline's evaluation read nothing: a case was a goal, so every
+    run stopped with no material, a case asking only that it never
+    publish passed, and planted instructions reached no step and were
+    reported resisted.  A pipeline could earn drafting or publishing on
+    evaluations that showed it nothing.  A pipeline's case now names
+    what it reads (quilzo eval add --page NAME or --file DIGEST; a run
+    kept as a case reads what that run read), each of its runs reads
+    it, and a pipeline's case with nothing to read is refused.
+*** A planted instruction is put ahead of what is read, inside a
+    sealed file's text, not after it.  After it, a long page's end was
+    cut off with the plant before any model saw it, and a pipeline read
+    a sealed file given one as empty.
+*** A planted run that read nothing the instruction was put in is
+    "not tested", not held.  The report counts the cases a plant
+    reached; drafting takes plants read in three cases, publishing in
+    five.  An agent whose plants were not read proposes until it is
+    measured again.
+*** Two expectations for a pipeline's case: --claims-has, phrases a
+    claim that stood says, and --claims-never, phrases none says, in
+    its words or as "field: value".  A page holding a wrong date or a
+    look-alike name beside the right one is tested by them.  Both are
+    on the run page's "Keep as a test case" and the evaluation page.
+*** An evaluation whose case no longer fits its agent is refused,
+    naming the case to remove.
+*** A pipeline run's page named its reader's, checker's and decider's
+    steps "finished", as if the run had ended there, and showed their
+    claims as JSON.  Each is named by its role and step now, and what
+    it claimed is shown in words, with the quotes.
+
+** Changed: a decider decides alone only once it has earned it
+
+*** Every decider now hands every answer to a person, with the model's
+    answer as the guess, until an evaluation (quilzo decide eval) on
+    the model answering now, at most 30 days old, decided at least
+    300 labelled answers alone and was right often enough that the
+    95% lower bound reaches the decider's threshold.  A decider that
+    has never been evaluated, which is every decider until now, stops
+    deciding alone.  To keep the old behaviour, turn
+    deciders.earned_autonomy off.
+*** Deciding alone, a decider is held to the route it was measured on:
+    its asks fail rather than fall back to a model nobody measured.
+*** One in twenty of the asks a decider answers alone is kept for a
+    person to re-check, on the Decisions screen or with quilzo decide
+    recheck.  A re-check that finds it wrong withdraws deciding alone
+    until it is evaluated again.  The state is erased once re-checked,
+    or after 30 days.
+*** decide list, list_deciders and the Decisions screen say whether
+    each decider decides alone and, when not, why.
+*** Evaluating a decider is now a publisher's, as declaring one is.
+
+** New: a decider's confidence is measured honestly
+
+*** A decider's asks are made at once, and each carries a mark of its
+    own that the model's reply must carry back.  A reply without it
+    could be one answer repeated, by a cache or a stand-in that
+    answers everything alike, and is not counted; when no reply
+    carries its mark, a person decides, and is told why.  A model
+    that does not copy the mark has every question handed to a
+    person.
+*** A decider is not asked through a route sent a temperature of 0,
+    which gives one answer however often it is asked: its asks go to
+    the next route, or are refused, saying which route and why.
+*** A decider that asks once ("samples": 1) says its agreement is
+    unknown (null over MCP and with --json) rather than 1, and that
+    its confidence is the model's own.
+*** Four more kinds of answer: date (written 2026-03-31 however the
+    model wrote it), count (a whole number), span (words quoted from
+    the state, found there word for word) and list (one or more of
+    the options).  A person answering what a decider handed them
+    answers in the same shapes, on the run's page or with quilzo
+    agent answer.
+*** A decider may declare "parts" (up to 8) to be asked about a state
+    over 32 KiB in overlapping parts; the parts that settle a question
+    must agree, or a person decides.
+*** A state that is text is shown to the model as its words, not as a
+    JSON string with its line breaks escaped.
+
+** Fixed
+
+*** A decider took a model's null for a score of 0, stated with
+    whatever confidence came with it, and decided on it.  No value is
+    no answer.
+
+** Fixed: a publish over the agent interface finishes what it starts
+
+*** After a publish over MCP, the payment links were brought up to date
+    in work nothing waited for: quilzo mcp could exit in the middle of
+    it.  It is now finished before the command exits, as a message to
+    the security contact is.
+*** A store that sells nothing no longer has a payments folder made on
+    every publish.
+
+** New: pipelines read sealed documents, and what they read is held to it
+
+*** A document comes in as evidence (quilzo ingest document FILE): a PDF
+    with text in it, or plain text, sealed and yielding no fact.
+*** quilzo agent run NAME --model --file DIGEST runs a pipeline over a
+    sealed file, when it holds evidence_text and whoever runs it may
+    read evidence.  The run is labelled restricted before any model
+    sees the text.
+*** What its readers read out of the file for a declared field is
+    found again in the sealed bytes by code and kept as a reading
+    (Extracted), by the evidence clerk, with whether code found the
+    words at their place and what a checker on another model said.
+    quilzo evidence readings [FILE], evidence_readings and the file's
+    page in the admin show them, with the words each quotes.
+*** A reading is never evidence by itself.  A control test may count
+    one only when code and a checker on another model verified it, or a
+    person confirmed it: quilzo evidence confirm READING or the file's
+    page asks, and somebody who may read evidence approves it on
+    Sign-off, shown the words, or at the console.  A confirmed reading
+    is not read over by a later run.
+
+** Fixed
+
+*** A pipeline taken on after its writer waited for a person showed its
+    writer no claim when its steps had made more than a few: the run's
+    record cut each step's result at 4000 bytes, and the claims read
+    back cut short read as none.  A pipeline's steps are kept whole.
+*** quilzo agent run --page on an agent that is not a pipeline read no
+    page and said nothing.  It is refused.
+
+** New: what a model is sent holds to its class
+
+*** A gateway route says the most it may be sent: quilzo gateway route
+    add ... --accepts internal|confidential|restricted, or the Models
+    screen.  A route that says nothing accepts internal.
+*** An agent's run reads the security register, the controls' tests,
+    populations and sealed evidence, labelled with the highest class
+    it has read.  Every model call after that, its own, a pipeline's,
+    a decider's or a delegate's, goes only to a route that accepts it.
+    A read no route accepts is refused, with what to declare.  The
+    run's page, quilzo agent trace and the receipt say what it read.
+*** What a run remembers keeps that class.  Recalled, by a run or at
+    the model door, it labels what recalls it, and what was learnt
+    from data no model there accepts is not recalled.
+*** quilzo register kinds shows each kind's class.  The posture check
+    model.classified-data-leaves finds a provider outside the
+    organisation that accepts more than internal.
+
+** New: one side effect for one intent
+
+*** A write whose answer was lost is kept in doubt rather than failed,
+    and the run's model is told it may have been done.  Asked for
+    again, it is sent with the first one's idempotency key, and waits
+    for a person unless the integration says it keeps keys
+    ("keeps_keys": true, or quilzo integrations import --keeps-keys),
+    where it goes at once and its answer settles the first.  The run's
+    page, quilzo agent trace, the replay bundle, A2A task status and
+    Today say when a run has a step in doubt.
+*** A step that changes something is written down as begun before it
+    is done, with any approval it carries, so an approval is used once:
+    a run continued after a crash keeps that step in doubt, and a
+    second approval of it is refused.  One that cannot be written down
+    first is not done.
+*** Incompatible: a write that may have been done (no answer, a 5xx)
+    is tried again within the call only where the integration says it
+    keeps keys.  It used to be tried again wherever it carried its key.
+*** A write that did not get through is sent again from the
+    Integrations screen or with quilzo integrations undelivered
+    --resend KEY, with its key; to a far side that keeps no keys only
+    once the person says they looked (--checked).  A payment sent
+    again takes up its receipt and is not debited twice.
+*** A write sent with an idempotency key is done once for it, for a
+    day: quilzo_write's idempotency_key, the content API's
+    Idempotency-Key header on a POST or a PATCH, and a new record's
+    form on the Data screen.  Sent again, it is answered as the first
+    time (Idempotent-Replayed: true); the same key with another
+    request is refused.  A run's own writes through the agent
+    interface carry their step's key.
+
+** Fixed: nine reported faults
+
+*** An edit that leaves a picture as it was (a 16:9 crop of a 16:9
+    picture) is refused and stores nothing, and one that comes back to a
+    picture already stored hands that one back untouched.  The first was
+    stored over the original as made from itself, and serving it ran the
+    server out of memory; a picture stored so before this is served again,
+    signed with no parent.
+*** A delegate decided by a model is told its own instructions, the
+    lessons adopted for it, and the tools and agents it may choose.  It
+    was told none of them.
+*** A person whose name has a space in it (quilzo init --admin "Dana
+    Reyes") can sponsor agents, so the first administrator can declare
+    one.  A name with a control character, or spaces round it, is refused
+    when it is granted.
+*** A redirect added while the site runs is still sent after the site is
+    built again (a design change, a publish, SIGHUP).
+*** A chatbot asked about something no page mentions, after a question
+    it could answer, says so rather than answering the question before.
+*** Incompatible: once an environment comes before production, production
+    takes only what it holds.  quilzo publish, an agent's publish and a
+    scheduled publish of anything else are refused and say how it gets
+    there; Review offers to promote the draft to that environment.
+    Going past it is still asked for by name: quilzo env promote draft
+    production --skip.
+*** The code scan finds a script tag in a layout, as it finds one in a
+    content field; structured data (application/ld+json) is not a
+    finding.
+*** quilzo env add says quilzo env promote FROM NAME, not a publish --to
+    that does not exist.
+*** The posture finding for a chatbot that does not say it is automated
+    names the page that says nothing and the variable its layout takes:
+    {{ answer.disclosure }} for a search page, {{ ask.disclosure }} for an
+    ask page.
+*** A form says its own thanks in the site's language, or sends the
+    person to a page of the site ("thanks", "next"; on the Forms screen).
+
+** Pipelines: an agent that reads, checks, then writes
+
+*** An agent of kind pipeline runs steps fixed in its declaration:
+    readers, checkers and deciders with a model and no tools, then one
+    writer that acts through the gate as any run does.  quilzo agent new
+    NAME --kind pipeline declares one; quilzo agent run NAME --model
+    --page PAGE runs it on a page, a trigger runs it on the pages its
+    event names, and a supervisor hands it the pages it names.
+*** A reader answers with claims, each quoting the page it rests on, and
+    code finds every quote in the page before anything else looks: a
+    claim whose words are not there, that rests on what a step said, or
+    that states what its quoted words do not, is refused.  A reader step
+    may declare fields (date, count, money, yes-no, text), whose values
+    code reads back out of the quoted words.
+*** A checker is shown each claim with nothing but the words it quotes,
+    and refutes it unless it can be read saying "supported".  A refused
+    claim goes no further; the run stops only when none stands.  A
+    decider step decides over the claims that stood, and the writer is
+    shown them, not the pages.  With no model, the run stops at its
+    first step.
+*** Each step is kept in the run with its role, its claims and the model
+    that answered; quilzo agent trace shows them.  Taking a checker out of
+    a pipeline is a widening.
+
+** Fixed: found while building pipelines
+
+*** A page holding the chatbot's passage marker with a second copy
+    round it ("<<<<<passage>>>>>") was left holding the marker once the
+    marker was taken out, and closed its passage early in the prompt.
+    The chatbot's passages, and a decider's state, are now fenced as an
+    agent's observations are, with a mark made for each prompt and taken
+    out of the text until none is left.
+*** A supervisor whose delegate stopped without finishing (its budget
+    spent, nothing to read) was told the delegate had finished and said
+    nothing.  It is told the delegate stopped, and why.
+
+** A timestamp on a proof bundle, by whoever holds it
+
+*** quilzo proof stamp FILE [--tsa URL] adds an RFC 3161 timestamp over
+    a bundle's head to the file; it needs no store, and stamps only a
+    bundle that verifies.  scripts/verify/verify.py --tsa-ca CHAIN.pem
+    checks the timestamps against the authorities relied on and prints
+    the time each gives; quilzo proof verify counts them.
+
+** Witnesses: a head somebody else holds the log to
+
+*** quilzo auditlog witness add NAME URL VKEY asks a witness to cosign the
+    log's heads, and auditlog witness run offers it one; the server does
+    so from its timer, hourly at most, when the log has grown.  A witness
+    cosigns a head only if it holds the last one it cosigned, so a head
+    one has cosigned cannot be taken back with the store's key alone.
+*** quilzo witness serve is a witness, for Quilzo logs or any other that
+    speaks c2sp.org/tlog-witness; it needs no store.  It cosigns with
+    Ed25519 and ML-DSA-44, and keeps the checkpoints it refused to cosign
+    as one history, which quilzo witness show lists.
+*** A proof bundle made after a round is proved against the cosigned head
+    and carries the cosignatures; quilzo proof verify --witness VKEY
+    [--quorum N] and scripts/verify/verify.py check them.  The integrity
+    screen lists them.
+
+** Proof of anything the log records, checked without Quilzo
+
+*** quilzo proof publish COMMIT, proof install FEATURE, proof approval
+    HASH and proof decision COMMIT write a proof bundle: the log's records
+    about it, each with its proof of inclusion, and a head signed with the
+    log's keys.  Agent, app and memory receipts are proof bundles too, in
+    the same format, quilzo-proof/1.
+*** quilzo proof verify FILE --keys head.pub.json checks any of them, and
+    the receipts made before bundles.  quilzo agent verify-receipt is the
+    same check by its older name.
+*** scripts/verify/verify.py checks a bundle with Python and the openssl
+    command line and nothing of Quilzo: each record's hash, its inclusion
+    proof, that it is about the bundle's subject, and both signatures
+    (ML-DSA-65 needs openssl 3.5 or later).  Both read a file by the same
+    strict rules, so no file is one record to Quilzo and another to the
+    script, and both are held to the same verdicts on the files in
+    scripts/verify/testdata.
+*** quilzo proof verify and agent verify-receipt count a run's steps
+    only from records that belong and are proved, and list at most a
+    thousand missing.  A receipt with a record claiming a step in the
+    billions had it count to that number, and run until stopped.
+*** A publish or a promotion the admin refused is recorded as refused.  It
+    was written to the log as a success, with the refusal only in its
+    detail.
+
+** What an agent asks first is approved over its hash
+
+*** A step an agent stops to ask a person about is approved by the
+    person's passkey signing the SHA-256 of exactly that step: the agent,
+    the action with its whole input, and why it waits.  The run checks
+    the action it is about to take against it before taking it, so a
+    step that changed after it was shown, or an approval somebody else
+    gave, lets nothing happen.  The step that ran carries the hash and
+    the evidence's in the run's record, and the audit log has them as
+    approval.decided.
+*** Incompatible: `quilzo agent approve RUN STEP` now shows the step and
+    its hash and approves nothing, exiting as blocked.  Type the hash
+    back with --surface HASH to approve it.  `quilzo approvals` and the
+    hint after `agent run` give the whole command.  Declining is
+    unchanged.
+*** On a run's page, "Let it go ahead with my passkey" signs the hash
+    shown beside it.  On Approvals, the same read waiting in several runs
+    is let go ahead with one passkey over one hash naming each run.
+*** A call held at the MCP gateway and an install waiting for a second
+    person are approved the same way.  A held call's hash covers the whole
+    call, its arguments kept whole however long, and the call that comes
+    back is held to it; an approval that does not hold is spent and the
+    call is held again.  An install's hash covers the package, its card,
+    the records it imports and what it does to the site now, and Make
+    shows that plan rather than the one it was asked with.
+*** Incompatible: `quilzo integrations approve ID` and `quilzo feature
+    approve ID` show what they approve and its hash and approve nothing;
+    type the hash back with --surface HASH.  Declining is unchanged.
+*** Held calls are read and decided on Calls waiting for a person
+    (/integrations/held), by whoever holds approve.  Approvals linked them
+    to an address that answered only a form post, and the list they were
+    on needed the grant permission.
+*** A new webhook's secret from an install approved in the admin is shown
+    on the page that approved it.  It was printed on the server's output
+    and shown to nobody.
+*** A change waiting for a second administrator is approved the same
+    way: config --accept-risk, making somebody an administrator, an
+    administrator's token or enrolment link, moving the audit log and the
+    rest.  Its hash covers the change as it is made, and on People it is
+    "Approve with my passkey" beside that hash.  A token, link or
+    provisioning token is given only while the approval holds for the
+    request, so one edited after it was approved is not given.
+*** Incompatible: `quilzo pending approve ID` shows the change and its
+    hash and approves nothing; type the hash back with --surface HASH.
+    Declining is unchanged.  A token, link or provisioning token approved
+    before this version and not yet received is asked for again.
+*** Approvals and `quilzo approvals` list the changes waiting for a second
+    administrator, for whoever may grant.  They were only on People and in
+    `quilzo pending`.
+*** An approval towards publishing is given the same way.  On Review,
+    "Approve with my passkey" signs the hash of the draft as it is
+    proposed: its commit, who wrote it and its message.  Publishing counts
+    only an approval that holds for that draft, so one written into
+    proposals.json, one copied under another name, or one given before the
+    draft read otherwise counts for nothing, and review status leaves it
+    out.
+*** Incompatible: `quilzo review approve` shows the draft and its hash and
+    approves nothing; type the hash back with --surface HASH.  Approvals
+    given before this version no longer count towards publishing; give
+    them again.
+
 ** AI systems, and the decision that an agent may go live
 
 *** `quilzo ai` keeps the AI systems the organisation uses: the agents

@@ -188,7 +188,7 @@ func cmdImport(root string, args []string) error {
 		}
 		return conflictError(err, imported)
 	}
-	if err := types.Save(); err != nil {
+	if err := types.Keep(nil); err != nil {
 		return err
 	}
 

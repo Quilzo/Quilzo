@@ -236,8 +236,11 @@ func answerAllAsked(t *testing.T, root, name string, approve bool, by string) ch
 			recs, _ := listAgentRuns(root, name, 0)
 			for _, r := range recs {
 				if w := r.Trace.Waiting; w != nil && w.Live && answered[r.ID] != w.N {
-					_, err := continueAgentRun(context.Background(), root, r.ID,
-						&agent.Verdict{N: w.N, Approve: approve}, asAdmin(by))
+					v := &agent.Verdict{N: w.N}
+					if approve {
+						v = stepVerdict(root, r, asAdmin(by))
+					}
+					_, err := continueAgentRun(context.Background(), root, r.ID, v, asAdmin(by))
 					lastErr = err
 					answered[r.ID] = w.N
 					// The question stays on the record until the waiting

@@ -56,14 +56,19 @@ func twoAdmins(t *testing.T) (root, dana, lee string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dana, _, err = ts.Issue("dana", "dana", auth.RoleAdmin, "", time.Hour, auth.RoleAdmin)
-	if err != nil {
-		t.Fatal(err)
+	// Each their own, as a person's token says it is: an approval at the
+	// console is a person's (consolePerson).
+	own := func(who string) string {
+		secret, tok, err := ts.Issue(who, who, auth.RoleAdmin, "", time.Hour, auth.RoleAdmin)
+		if err == nil {
+			err = ts.RecordKind(tok.ID, auth.KindPerson)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secret
 	}
-	lee, _, err = ts.Issue("lee", "lee", auth.RoleAdmin, "", time.Hour, auth.RoleAdmin)
-	if err != nil {
-		t.Fatal(err)
-	}
+	dana, lee = own("dana"), own("lee")
 	if err := saveJSON(tokensPath(root), ts); err != nil {
 		t.Fatal(err)
 	}

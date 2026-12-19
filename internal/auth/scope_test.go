@@ -385,3 +385,37 @@ func TestATypeLimitReachesTheCollectionsOfThatTypeOnly(t *testing.T) {
 		t.Errorf("a token limited to French may not write records, which have no language: %v", err)
 	}
 }
+
+// A token for the model gateway uses the models and nothing else, whatever
+// its role, and a session exchanged from it is no wider.
+func TestAModelsTokenReachesOnlyTheGateway(t *testing.T) {
+	s := Scope{Models: true}
+	if err := CheckCredential(RoleAuthor, "/", s, ActUseModels, "/"); err != nil {
+		t.Fatalf("the gateway refused its own token: %v", err)
+	}
+	for _, a := range []Action{ActView, ActEditDraft, ActPublish, ActGrant, ActRunAgents, Action("not-yet-invented")} {
+		err := CheckCredential(RoleAdmin, "/", s, a, "/")
+		if err == nil {
+			t.Errorf("a models token was allowed %s", a)
+			continue
+		}
+		if a != "not-yet-invented" && !strings.Contains(err.Error(), "only the model gateway") {
+			t.Errorf("%s was refused without saying why: %v", a, err)
+		}
+	}
+	if got := (Scope{}).Narrow(s); !got.Models {
+		t.Error("a session exchanged from a models token lost the limit")
+	}
+	if got := s.Narrow(Scope{Types: []string{"post"}}); !got.Models {
+		t.Error("narrowing by types dropped the limit")
+	}
+	if s.Empty() {
+		t.Error("a models token reads as unrestricted")
+	}
+	if !strings.Contains(s.String(), "model gateway") {
+		t.Errorf("it is described as %q", s.String())
+	}
+	if err := (Scope{Models: true, ReadOnly: true}).Validate(); err == nil {
+		t.Error("a read-only models token, which could do nothing, was accepted")
+	}
+}

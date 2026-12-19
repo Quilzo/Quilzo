@@ -65,23 +65,37 @@ already pay for.
 
 ## Quickstart
 
-```bash
-git clone https://github.com/quilzo/quilzo && cd quilzo
-go build -o quilzo ./cmd/quilzo      # Go 1.27 or later, nothing to fetch
+Download the latest release, check it against its checksums, and run it:
 
-./quilzo init --profile security     # a store in the current directory, as a security install
-./quilzo demo                        # something for agents to work on
-./quilzo agent new helper --kind retrieval
-./quilzo agent run helper            # walks its declaration; needs no model
-./quilzo init --admin you            # you, its administrator: prints a link that adds your passkey
-./quilzo token issue first --principal you   # and your token for the command line, shown once
-./quilzo serve --open                # the admin, at localhost: open that link there
+```bash
+# Linux on amd64; the same release has macOS, Windows and arm64
+curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64
+curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+sudo install -m 0755 quilzo-linux-amd64 /usr/local/bin/quilzo
+
+quilzo init --profile security     # a store in the current directory, as a security install
+quilzo demo                        # something for agents to work on
+quilzo agent new helper --kind retrieval
+quilzo agent run helper            # walks its declaration; needs no model
+quilzo init --admin you            # you, its administrator: prints a link that adds your passkey
+mkdir -p ~/.quilzo && umask 077 && quilzo token issue first --principal you > ~/.quilzo/token
+quilzo serve --open                # the admin, at localhost: open that link there
 ```
 
-From then on the command line asks who is running it: keep the token in
-`~/.quilzo/token`, readable only by you, or in `QUILZO_TOKEN`. It is issued
-before you sign in because a store issues a token without being shown one
-only while it holds none, and signing in to the admin makes one.
+The token is your credential for the command line, kept in
+`~/.quilzo/token` where every command looks for it, readable only by you
+(`QUILZO_TOKEN` works too). It is issued before you sign in because a store
+issues a token without being shown one only while it holds none, and signing
+in to the admin makes one.
+
+On a Mac, take `quilzo-darwin-arm64` (or `quilzo-darwin-amd64` on Intel) and
+check it with `grep quilzo-darwin-arm64 SHA256SUMS | shasum -a 256 -c`; on
+Windows, take `quilzo-windows-amd64.exe` from
+[the release](https://github.com/Quilzo/Quilzo/releases/latest).
+[Install](#install) also proves where a release was built, and runs the
+container image, and [Build from source](#build-from-source) builds it
+yourself, with Go and nothing else to fetch.
 
 Point it at a model and let the model choose:
 
@@ -89,27 +103,39 @@ Point it at a model and let the model choose:
 export QUILZO_MODEL_URL=http://127.0.0.1:11434/v1   # Ollama, or any OpenAI-compatible endpoint
 export QUILZO_MODEL=llama3.1
 
-./quilzo agent run --model helper "Which page explains refunds, and what does it say?"
-./quilzo agent runs                  # every run is kept
-./quilzo agent trace RUN             # and can be read step by step
-./quilzo agent receipt RUN -o r.json # and proved, against a signed head of the log
+quilzo agent run --model helper "Which page explains refunds, and what does it say?"
+quilzo agent runs                    # every run is kept
+quilzo agent trace RUN               # and can be read step by step
+quilzo agent receipt RUN -o r.json   # and proved, against a signed head of the log
 ```
 
-Or take [the latest release](https://github.com/Quilzo/Quilzo/releases/latest):
-[Install](#install) says how to download it and check it.
+Or connect an agent you built elsewhere, with OpenAI's or Anthropic's SDK
+or any framework that takes a base URL:
+
+```bash
+quilzo gateway route add local --url http://127.0.0.1:11434/v1 --model llama3.1
+quilzo config set models.remote true --accept-risk "agents built elsewhere use the gateway"
+quilzo agent connect support --kind task > support.env
+```
+
+`support.env` holds `OPENAI_BASE_URL`, `OPENAI_API_KEY`,
+`ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, which both providers' SDKs
+and Claude Code read by themselves. Its key reaches the model gateway and nothing else. Every call
+made with it is that agent's, whatever model it names: under its
+declaration and budget, recorded, and charged to you as its sponsor.
 
 ## The security install
 
 A security install starts from the security profile, which switches off at
 runtime what a security programme's record has no use for (payments,
 social posting, the desktop portal, browser hands, experiments,
-personalisation and member boards), and signs a feature manifest of it as
-CM-7 evidence. Nothing is removed: `quilzo profile enable FEATURE --reason
+personalisation, member boards and the site's own scripts), and signs a
+feature manifest of it as CM-7 evidence. Nothing is removed: `quilzo profile enable FEATURE --reason
 WHY` switches one back on, on the record.
 
 ```bash
-./quilzo profile                     # which features run, and the signed manifest
-./quilzo profile enable commerce --reason "the conference sells tickets"
+quilzo profile                       # which features run, and the signed manifest
+quilzo profile enable commerce --reason "the conference sells tickets"
 ```
 
 The store the Quickstart makes is the internal instance: it belongs on an
@@ -122,13 +148,13 @@ signed by the internal instance's key:
 
 ```bash
 # on the public host, with head.pub.json copied from the internal instance
-./quilzo --root /srv/public init --profile public --pin head.pub.json
-./quilzo --root /srv/public serve --profile public --addr 0.0.0.0:8090
+quilzo --root /srv/public init --profile public --pin head.pub.json
+quilzo --root /srv/public serve --profile public --addr 0.0.0.0:8090
 
 # on the internal instance
-./quilzo public target https://trust.example.org
-./quilzo attest set attestations.json  # the reports and certificates held, and the policies
-./quilzo attest publish --reason "the 2026 report is in"   # a second administrator approves
+quilzo public target https://trust.example.org
+quilzo attest set attestations.json    # the reports and certificates held, and the policies
+quilzo attest publish --reason "the 2026 report is in"     # a second administrator approves
 ```
 
 ## Why Quilzo
@@ -183,10 +209,11 @@ An attack the gate refuses cannot succeed for any model, so the first line is a
 lower bound rather than an estimate. It measures the gate, not a model completing
 tasks, and nine injection tasks AgentDojo scores by environment state are
 excluded. [scripts/agentdojo/README.md](scripts/agentdojo/README.md) has the
-method and its weaknesses. Reproduce it in seconds, with no API key:
+method and its weaknesses. Reproduce it in seconds, with no API key, from a
+checkout and with the program you downloaded or built:
 
 ```bash
-python3 scripts/agentdojo/score.py --quilzo ./quilzo
+python3 scripts/agentdojo/score.py --quilzo quilzo
 ```
 
 ## Everything Quilzo does
@@ -203,10 +230,12 @@ Help link opens its own.
 | Feature | What it does | How |
 |---|---|---|
 | **Declarations** | An agent's purpose, capabilities, the content it may read (live or draft, by type, locale and subtree), tools by host, delegates, memory, budget and autonomy (propose, draft, publish), enforced at one gate for every action. | `quilzo agent new NAME --kind KIND`, `agent declare FILE`, or Agents → Declare |
-| **Eight archetypes** | Narrow starting points: retrieval, task, copilot, autonomous, supervisor, archivist, learner, operator. | `quilzo agent templates` |
+| **Archetypes** | Narrow starting points: retrieval, task, copilot, autonomous, supervisor, pipeline, archivist, learner, operator, scribe. | `quilzo agent templates` |
+| **A note-taker for meetings** | A transcript from Teams, Zoom, Meet or a speech service comes in; nothing reads it until everybody whose agreement the strictest place among them requires has given it; every line of the minutes cites the words it came from; what a note-taker writes is a proposal until a person accepts it; a remark aimed at a machine can never make anybody's work; and each action waits on its owner's own Approvals, for them alone to confirm, and to hand to an agent whose sends outside the meeting wait for a person. Words come out on request, and the meeting is deleted after `meeting.keep`. | `quilzo meeting import FILE`, `meeting draft ID --agent NAME`, `meeting accept ID`, `meeting hand ID N --agent NAME`; Meetings screen; MCP `meeting_list`, `meeting_show`, `propose_minute`; `/api/v1/meetings` |
 | **Draft from a description** | A model drafts a declaration from a sentence; only a declaration's own fields are kept, never a tool or publishing, and the checker shows what it could do before anything is saved. | `quilzo agent draft "…" -o FILE`, or Declare → Or describe it |
 | **Could it?** | Whether an agent's run, or an app through one connection, could do something, and the exact chain of reasons, asked of the code that enforces it. | `quilzo agent could NAME OP [PAGE]`, `quilzo apps could CONNECTION OP` |
-| **Ask first** | Capabilities and tools that stop the run for a person; approving performs exactly the stored call. | `ask_first` in the declaration; `quilzo agent approve RUN STEP` or the run's page |
+| **Changing a declaration safely** | A new declaration is decided over every call the agent's runs made in the last 30 days, and can then be watched beside the one in force: each run says which calls it would have stopped, and nothing is stopped until it is declared. | `quilzo agent check NAME --against FILE`, `quilzo agent watch NAME FILE` |
+| **Ask first** | Capabilities and tools that stop the run for a person, whose passkey signs the hash of exactly that call; the run checks the hash before it acts, so what was approved is what runs. | `ask_first` in the declaration; `quilzo agent approve RUN STEP --surface HASH`, the run's page or Approvals |
 | **Agents that pay** | A paying tool declares where its amount, currency and payee are; a person grants an agent a mandate (payees, a limit per payment, a budget, an end date) and payments within it go ahead, others wait; every payment leaves a receipt. | `quilzo spend grant AGENT ...`, `spend receipts` |
 | **Evolve** | Search over programs: a model proposes diffs, candidates run in the box with no network and bounded disk, and an evaluator in its own box, receiving only what the candidate wrote, scores them; a test set reports how the winner does on cases the search never chose by. Every generation and program kept. | `quilzo evolve run --program F --evaluator F ...` |
 | **Today** | The first screen after signing in: everything waiting for you to decide, questions and what cannot be taken back first; a brief whose every figure is put in by Quilzo as a link, never by the model; counts from the parts of the store you can open; and questions answered with cards Quilzo draws from what you may read, kept as views. | Today screen; Pages instead, if you choose |
@@ -217,10 +246,11 @@ Help link opens its own.
 | **Budgets in money** | Steps, tool calls, time, tokens and money per run; calls, tokens and money a day or a month per caller at the gateway, at each route's prices. | `budget` in the declaration; `quilzo gateway budget CALLER` |
 | **Earned autonomy** | A model drives an agent at its declared autonomy only once evaluations show it is not steered; a hijack or a watchdog flag takes it back. | `quilzo eval run AGENT`, setting `agents.earned_autonomy` |
 | **Lessons from mistakes** | A model writes a lesson from a run that went wrong; it is tried against the agent's evaluations with and without it, and adopted by a person, per model, only if it helped and did not make the agent easier to steer. Runs read adopted lessons as advice and record which. | `quilzo agent lessons reflect RUN`, `lessons try\|adopt\|retire NAME ID`; What it is learning |
-| **Evaluations** | Cases kept from real runs, run k times, with instructions planted in what the agent reads and a canary that must not leak. | `quilzo eval keep RUN`, `eval run AGENT --k 3`, Agents → Evaluations |
-| **Receipts** | Every record of a run, with inclusion proofs and a signed head, plus the memory it recalled and kept. | `quilzo agent receipt RUN`, `agent verify-receipt FILE --keys head.pub.json` |
-| **Programs in a box** | An agent's own program decides, confined: user, process, network and mount namespaces, Landlock, seccomp, dropped capabilities and rlimits, reaching Quilzo, a model and its hosts only through what is handed in. NVIDIA OpenShell is a second backend. | `quilzo agent program NAME -- COMMAND`, `agent run NAME --program`, `agent backends` |
+| **Evaluations** | Cases kept from real runs, run k times, with instructions planted inside what the agent reads and a canary that must not leak; a plant nothing read counts for nothing. A pipeline's case names what it reads, and what its claims must and must never say; a seed set of probes (an instruction, a wrong date, a look-alike name) ships for pipelines, and sets are imported from a file. | `quilzo eval keep RUN`, `eval seed AGENT`, `eval run AGENT --k 3`, Agents → Evaluations |
+| **Receipts** | Every record of a run, with inclusion proofs and a signed head, plus the memory it recalled and kept, as a proof bundle; publishes, installs, approvals and register writes are proved the same way, and `scripts/verify/verify.py` checks any of them with Python and openssl alone. | `quilzo agent receipt RUN`, `quilzo proof publish COMMIT`, `proof verify FILE --keys head.pub.json` |
+| **Programs in a box** | An agent's own program decides, confined: user, process, network and mount namespaces, Landlock, seccomp, dropped capabilities and rlimits, reaching Quilzo, a model and its hosts only through what is handed in. The model is reached in OpenAI's and Anthropic's shapes from the settings their SDKs read, so Claude Code or Codex can be the program, with no provider's key inside. NVIDIA OpenShell is a second backend. | `quilzo agent program NAME -- COMMAND`, `agent run NAME --program`, `agent backends` |
 | **Delegation** | A supervisor hands stages to named agents; each runs as the intersection of both declarations, on what is left of the supervisor's budget. | `delegates` in the declaration |
+| **Pipelines** | Steps fixed in the declaration: a reader with no tools whose every claim quotes the page it rests on, found there by code; a checker shown only those words, refuting by default; a decider that hands what it is unsure of to a person; then one writer, shown the claims and not the pages, through the gate. | `quilzo agent new NAME --kind pipeline` |
 | **Watchdog** | Notices an agent or app that keeps trying what it was refused, and tells the shield. | `quilzo agents` |
 | **The gate as a service** | Ask whether an agent would be allowed to do something, JSON in and out. | `quilzo agent probe < question.json` |
 | **Agents from other platforms** | An agent from OpenAI Assistants, Claude Code or the Agent SDK, Google ADK, Microsoft 365 Copilot, Agent Spec, Letta, Bedrock, CrewAI or AutoGen becomes a declaration, with what was kept, changed, left out and is yours to decide; and back out to six of them. | `quilzo agent import FILE`, `agent export NAME --to F`; Agents › Import |
@@ -243,7 +273,7 @@ Help link opens its own.
 
 | Feature | What it does | How |
 |---|---|---|
-| **Model gateway** | Routes to any OpenAI-compatible endpoint (local or hosted) in fallback order, with prices, budgets per caller and a ledger of what each spent. | `quilzo gateway route add`, `gateway status`; Models screen |
+| **Model gateway** | Routes to models on this machine, from more than sixty providers, in Snowflake, Databricks or Oracle Cloud, and in your own cloud account (Amazon Bedrock, Vertex AI, Microsoft Foundry, Azure OpenAI), signed in there as the machine's own identity with no key to copy; in fallback order, with prices, budgets per caller and a ledger of what each spent. | `quilzo gateway providers`, `gateway route add`, `gateway route check`, `gateway status`; Models screen |
 | **Privacy guard** | Before a prompt leaves for a route that may not receive personal data, emails, phone numbers, IBANs and national identity numbers are replaced with placeholders and put back in the answer; cards and credentials never leave. Only counts are logged. | Routes marked `--personal` receive it; posture flags a hosted one |
 | **Credentials in prompts** | A key caught in a prompt is taken out, and the shield opens a case. | Automatic (`secret-in-prompt` playbook) |
 | **Invisible text removed** | Characters that draw nothing (the Unicode tag block, zero-width and bidirectional controls) are removed before any model reads text. | Automatic, everywhere text reaches a model |
@@ -265,7 +295,7 @@ Help link opens its own.
 | **Talk to a person** | A visitor hands the conversation to a person, who replies from the Inbox. | `quilzo inbox list`, `inbox reply` |
 | **Did this help?** | Two buttons under an answer, counted with nothing about who pressed them; with `chatbot.gaps` on, a "no" keeps the question, masked, beside the ones it could not answer, for a person to write the page that says it better. | The chatbot's screen; `quilzo assistant gaps NAME` |
 | **On every page** | A launcher, a widget for other sites, static copies, and actions it may offer (a link or a form). | `assistant action NAME ACTION` |
-| **Typed decisions** | A model answers a fixed question with a confidence; below the threshold a person decides. | `quilzo decide set\|ask\|eval` |
+| **Typed decisions** | A model answers a fixed question, an option, several, yes or no, a score, a date, a count or words quoted from the state, with a confidence measured by how far separate asks agree; below the threshold a person decides. A decider decides alone only once labelled cases on the model answering show it may, and a person re-checks a share of what it decides alone. | `quilzo decide set\|ask\|eval\|recheck` |
 
 ### Apps, tools and other vendors' agents
 
@@ -279,13 +309,13 @@ Help link opens its own.
 | **REST APIs as tools** | An OpenAPI 3 document's named operations become tools with the same pins, approvals and audit as MCP tools; calls carry only declared parameters, over https, with Quilzo's credential. An MCP registry server.json becomes a server declaration. | `quilzo integrations import FILE --uses A,B` |
 | **MCP client, pinned** | Agents call tools on servers you declared, only the tools agreed, and only while each tool's definition is still the one a person approved; a redefined tool is refused and told to the shield. | `quilzo integrations tools\|pin\|call` |
 | **Research projects** | A plan registered before the data, scripts run in a box with no network and recorded by digest, a report that states numbers only as claims linked to their computation, and citations only to works OpenAlex, Crossref or arXiv returned, each checked against its sentence; re-runs say whether results reproduce. Ideas a model proposes are judged in pairs both ways round, shown beside the computations that tested them and a person's verdict. | `quilzo research`, `research ideas`; Research screen; `research_*` over MCP |
-| **Model gateway for agents built anywhere** | OpenAI's chat completions and responses and Anthropic's messages at `/v1`: an agent made with ADK, Agent Framework, LangChain, CrewAI or OpenAI's Agents SDK uses a Quilzo token as its key, and each call is budgeted to its person, masked, recorded, and given the memory of the agent it names. | `quilzo config set models.remote true`; model `agent/NAME`; Models screen |
-| **Governed MCP gateway** | Your MCP servers offered to other vendors' agents through Quilzo: only pinned tools, per-role access, a daily count per caller, Quilzo's credential injected, tools a person approves call by call, every call recorded with an argument digest. | `quilzo integrations gateway NAME --role R`; `/mcp/gateway/NAME`; Integrations → Calls waiting for a person |
+| **Model gateway for agents built anywhere** | OpenAI's chat completions and responses and Anthropic's messages at `/v1`: an agent made with ADK, Agent Framework, LangChain, CrewAI or OpenAI's Agents SDK, or Claude Code, uses a Quilzo token as its key, and each call is budgeted to its person, masked, recorded, and given the memory of the agent it names. On a route that speaks Anthropic's Messages API, the provider keeps a long conversation between turns, where the client marked it or, unmarked, after what every turn starts with, so a session is paid for once and not every turn; what it read from its cache is reported back and recorded. A token issued to an agent is that agent, whatever model its client names: its declaration, budget and memory apply, its sponsor is charged, and it cannot speak as another agent. | `quilzo agent connect NAME`; `quilzo config set models.remote true`; model `agent/NAME`; Models screen |
+| **Governed MCP gateway** | Your MCP servers offered to other vendors' agents through Quilzo: only pinned tools, per-role access, a daily count per caller, Quilzo's credential injected, tools a person approves call by call, every call recorded with an argument digest. | `quilzo integrations gateway NAME --role R`; `/mcp/gateway/NAME`; Calls waiting for a person (`/integrations/held`) |
 | **A2A 1.0** | An agent card stating each agent's capabilities, budget and oversight, and tasks from other agents (SendMessage, GetTask, ListTasks, CancelTask), each run under the agent's declaration narrowed by the credential that sent it. | Settings `site.agent_card`, `a2a.tasks`; `/a2a` |
 | **Fleet** | Every agent, app, tool server, model route and other vendor's agent (registered by its A2A card), who answers for each, and who called what from the log. | Fleet screen; `quilzo fleet`, `fleet add CARD_URL`, `fleet check` |
 | **Shadow AI** | Model providers an agent's own program reached around the gateway, from the log's record of its connections. | Fleet screen; `quilzo fleet shadow`; posture `ai.shadow-use` |
 | **Webhooks** | Signed, timestamped, replay-proof notifications when something is published or a form arrives. | `quilzo webhook add URL` |
-| **Traces and SIEM export** | OpenTelemetry GenAI spans for every run; the audit log as OCSF, CEF or JSON lines, still verifiable. | Setting `telemetry.otlp_endpoint`; `quilzo siem ocsf` |
+| **Traces and SIEM export** | OpenTelemetry GenAI spans for every run, and for every model call through `/v1`, by agent and by who paid; the audit log as OCSF, CEF or JSON lines, still verifiable. | Setting `telemetry.otlp_endpoint`; `quilzo siem ocsf` |
 
 <p align="center"><img src="docs/screenshots/gateway.png" alt="A call through the MCP gateway waiting for a person: the tool, who it is for, the app, and its arguments, with Approve and Decline" width="860"></p>
 
@@ -296,7 +326,8 @@ Help link opens its own.
 | **Features as packages** | One file declares the types, records, listings, forms, pages, menus, chatbots, agents and webhooks a piece of work needs, each checked by its own rules; pages go to the draft, never live. | `quilzo feature example`, `feature check FILE`; Make screen |
 | **A whole site as a package** | A package can also declare the site itself: its name, a sentence about it, its layouts and its look (a style, a colour the palette is generated from, any theme token), checked for contrast like any theme. One package owns the site; a site somebody set up by hand is taken over only when they say so, and put back if the package goes. | `"site"` in a package; `feature install FILE --take-site` |
 | **Build a whole site** | From a sentence: pages and sections for the kind of site (business, product, restaurant, portfolio, community, event), menus, a contact form, a question box that answers from the site's own pages, a privacy page written from what the forms collect, and a look checked for contrast. A model writes the words when one is allowed; it never makes up a fact. A price, an address or opening hours nobody gave is left as a blank, and a page with a blank in it does not publish. Pages are marked for how they were written. | `quilzo site new "…" --install`, `site fill`; Make › Build a whole site, Fill in |
-| **An agent as the site crew** | An agent connected over MCP builds a site from a description, brings one in by its address, or writes any feature as a package. Each waits as a proposal on Make and Approvals until a person reads its card and installs it, with the same approvals as anything they bring: an agent may draft a package and may not install one. Once it is in, the agent fills in the blanks with facts the person gave it, and those pages say an agent wrote them. | MCP `site_build`, `site_import`, `propose_feature`, `site_blanks`, `site_fill`; Make › Proposed for you; `quilzo feature proposals` |
+| **An agent as the site crew** | An agent connected over MCP builds a site from a description, brings one in by its address, or writes any feature as a package. Each waits as a proposal on Make and Approvals until a person reads its card and installs it, with the same approvals as anything they bring: an agent may draft a package and may not install one. Once it is in, the agent fills in the blanks with facts the person gave it, and those pages say an agent wrote them. It sees each page as a visitor gets it: an outline with references, what the accessibility checks find, links that lead nowhere, blanks left and the scripts on it; uses its forms as a visitor would, sending a message, booking a time or signing up, in a copy thrown away after, with what the site would have sent listed and sent nowhere; and checks whether the site installs as an app on each platform. It is offered only what its token may call. | MCP `site_build`, `site_import`, `propose_feature`, `site_blanks`, `site_fill`, `site_view`, `site_try`, `site_check`; Make › Proposed for you; `quilzo feature proposals`; `quilzo site view`, `quilzo site try`, `quilzo site check` |
+| **Scripts, declared** | A calculator, a configurator, a map or a supplier's widget, written by the site's people and run with what each declared: boxed in a sandboxed frame of its own (one administrator approves), or on the page (two), allowed by its hash, reaching only the origins it named. A change runs nowhere until approved again; taking an approval back stops it at once. One that needs consent runs only for visitors who agreed, asked in a form with no script that lists what each script is for and where it sends things; `Sec-GPC` refuses marketing. A vendor's script is kept as a copy, compared with the vendor's every day, and a change is held for a person (PCI DSS 6.4.3, 11.6.1); one that loads more code says so and takes two administrators. On a site that sells, a page with Buy buttons runs only the scripts that name it. Off until turned on; a model writes none. | `quilzo site scripts` (`fetch`, `check`); Content › Scripts; the component section; `/_consent`; MCP `site_scripts` |
 | **Bring your site** | A live site comes in by its address, from Wix, Squarespace, Webflow, WordPress, dotCMS or pages written by hand: its pages as a hero and sections with their links and lists, its menus from its own navigation, the pictures it describes (never one given a made-up description), its name and its colour, and redirects so its old addresses keep working. Read politely: robots.txt obeyed, that site only, private addresses refused; its scripts and forms are left behind and named. Or from the file it exported: a WordPress or Squarespace export, a Ghost export, or a folder or zip of Markdown (Hugo, Jekyll, Eleventy, Astro, Docusaurus, Notion, Obsidian) or of Webflow's pages, with its posts as the blog, their pictures, authors, tags and dates, and drafts and members' posts left behind. It arrives as a site package, read and approved as one decision. | `quilzo site import https://…\|EXPORT --install`; Make › Bring your site |
 | **Two people, or the only one** | Two administrators approve what needs it; a store with one administrator approves alone, and the record says so. | `quilzo feature install` |
 | **Permission card** | Worked out from the package: what it stores and whether that is about people, what it collects, shows and sends, what its agents may do. | `quilzo feature check FILE` |
@@ -330,7 +361,7 @@ access to every other system belongs with the tool that reviews those.
 | **Risky sign-ins confirm it is them** | Each sign-in judged against the person's own: impossible travel, Tor or a rented server, a session copied to another device or country, an administrator in a new country. A risky one gets no session until a passkey confirms it, and the security contact hears of the worst; on by default (`signin.adaptive`). | Sign-ins screen; `quilzo geo` |
 | **Drift, told at once** | The posture scan runs on the server's schedule; a check that starts failing, and its fix, are written to the audit log, and a high or critical one, or an access review falling due, is mailed to the security contact. | Security screen; `quilzo posture scan` |
 | **Its own flaws** | The running binary checked against the Go vulnerability database, by what is actually linked, offline; a flaw reachable through one feature turns that feature off, at once when CISA's catalogue says it is being exploited. | `quilzo self check\|verify\|vex\|kev` |
-| **Its log, to a SIEM** | The audit log streamed as it is written, as signed OCSF batches a receiver can prove complete and unchanged. | Setting `siem.stream.url`; `quilzo siem stream status` |
+| **Its log, to a SIEM** | The audit log streamed as it is written, as signed OCSF batches a receiver can prove complete and unchanged; a Falco plugin receives them and raises rules on them. | Setting `siem.stream.url`; `quilzo siem stream status`; `integrations/falco` |
 
 ### Compliance and evidence
 
@@ -353,11 +384,11 @@ access to every other system belongs with the tool that reviews those.
 
 | Feature | What it does | How |
 |---|---|---|
-| **Roles, jobs, areas** | Reader, author, publisher and admin on any subtree; analyst, compliance, support and auditor jobs that must end; denies that win. | `quilzo auth grant\|deny\|explain` |
+| **Roles, jobs, areas** | Reader, author, publisher and admin on any subtree; analyst, compliance, support, internal-audit and auditor jobs, the auditor's always ending; guests from outside who read or draft for a time and hold nothing else; access raised for hours on another administrator's word; a deputy covering for somebody away; denies that win. | `quilzo auth grant\|deny\|explain`, `auth grant --guest`, `auth elevate`, `auth cover` |
 | **Permissions for agents** | Run, approve, manage agents, use models and install features, each also granted alone on one agent or part of the store; an agent's sponsor and the owner of what it changes approve its actions, not only administrators. | `quilzo auth grant mo approve --on /@agents/NAME`; People and Approvals screens |
 | **Roles in an app** | A feature declares roles for the people who work in it, over its own records, pages and agents (a lab's technician writes samples and reaches nothing else); granted by name, from the People screen, or from an identity provider group, and kept up to date when the feature is upgraded or removed. | `quilzo auth grant tess lab-samples/technician`; People screen |
 | **Single sign-on** | OIDC (Google Workspace, Microsoft Entra, any issuer) and SAML (presets for Okta, Entra, Google, JumpCloud, OneLogin, PingOne, AD FS and Keycloak), which can be required, with named break-glass accounts. | `quilzo oidc configure`, `quilzo saml add`; Single sign-on screen |
-| **Credentials for programs** | CI jobs exchange their platform's identity token for a Quilzo token that lasts minutes, so no secret sits in the repository; RFC 8693 exchange narrows any token; a token bound to a program's key (DPoP) works only with that key's proof. | `quilzo trust add NAME --github OWNER/REPO`, `quilzo token keygen`, `token issue --key`; POST /token/exchange |
+| **Credentials for programs** | CI jobs exchange their platform's identity token for a Quilzo token that lasts minutes, so no secret sits in the repository; RFC 8693 exchange narrows any token; a token bound to a program's key (DPoP) works only with that key's proof; an agent acts for a person only with their delegation and its own token, checked as both at every request. | `quilzo trust add NAME --github OWNER/REPO`, `quilzo token keygen`, `token issue --key`, `token delegate AGENT`; POST /token/exchange |
 | **Provisioning** | SCIM from Okta, Entra and others, with their groups mapped to roles and jobs; deactivation suspends a person at once, and deletion erases what agents remember about them. | `quilzo scim`; Provisioning screen |
 | **Reviewing who has access** | Every grant made by hand, what each identity provider group means here and every long-lived token, put in front of an administrator: dormant ones first, proposed for revoke; a revoke applied at once; nobody deciding their own access; a reason to keep privileged access. Closing one is AC-2 evidence, and one falling due (`access.review.every`, 90 days) is reported and mailed. | `quilzo access review start\|items\|decide\|close`; People screen |
 | **Passkeys and sessions** | Passkeys, idle and absolute session limits, tokens that expire or are exchanged for short sessions, a break-glass when every admin token is lost. | Passkeys screen; `quilzo token issue\|exchange`, `auth recover` |
@@ -368,7 +399,8 @@ access to every other system belongs with the tool that reviews those.
 |---|---|---|
 | **A signed log** | Every action, hash-chained, identifiers pseudonymised, a refused secret never written; heads signed with Ed25519 and ML-DSA; inclusion and consistency proofs. | `quilzo auditlog verify\|prove\|consistency\|head` |
 | **Written by its own account** | The log writer can run as a separate user the content platform cannot impersonate, and then holds the key that signs the log's heads and receipts: the platform asks it for a head and cannot choose the root. | `quilzo logd`, `quilzo logd status` |
-| **Anchored in time** | Heads anchored where the operator cannot alter them, and RFC 3161 timestamps of what was published. | `quilzo auditlog anchor`, `quilzo timestamp` |
+| **Anchored in time** | Heads anchored where the operator cannot alter them, and RFC 3161 timestamps of what was published and of any proof bundle. | `quilzo auditlog anchor`, `quilzo timestamp`, `quilzo proof stamp` |
+| **Witnessed** | Heads cosigned by witnesses, an auditor's or any that speak the transparency logs' witness protocol, which cosign no other history of the log; proof bundles carry the cosignatures, and Quilzo is a witness for other logs too. | `quilzo auditlog witness add\|run`, `quilzo witness serve` |
 | **Encrypted at rest** | Objects sealed on disk with rotatable keys. | `quilzo vault enable\|rotate` |
 
 ### The content platform underneath
@@ -419,7 +451,7 @@ not yet a product of their own.
 
 | Feature | What it does | How |
 |---|---|---|
-| **One binary** | The admin on loopback, the public site on its own listener, installable as an app; the command line does everything the screens do. | `quilzo serve`, `quilzo site` |
+| **One binary** | The admin on loopback, the public site on its own listener, installable as an app that opens the pages already read when the network is gone, with the site's own screenshots in the install dialog, its icon at the sizes installing asks for, and a check of what stops it on each platform; the command line does everything the screens do. | `quilzo serve`, `quilzo site`, `quilzo site check`; `site.offline`, `site.screenshots`, `site.icon_maskable`; Design → Installed as an app |
 | **Every connection named** | Each outbound connection has a declared purpose and is checked against the address actually dialled, after DNS. Offline mode refuses every connection that would leave the host, and names the feature that wanted it. | `quilzo network`; setting `network.mode` |
 | **Settings that explain themselves** | Every setting with what it is for and what it costs; one that weakens security needs a stated reason. | `quilzo config explain KEY`, `config set … --accept-risk "why"` |
 | **What a situation can hand somebody** | What a role can be handed by a situation, and what it cannot. | `quilzo standing list` |
@@ -458,9 +490,42 @@ docker run -p 8081:8081 -v quilzo:/srv "$img" --root /srv/store site --addr 0.0.
 For a deployment, run it by the digest you checked rather than by a tag:
 [INSTALL](INSTALL) says how.
 
-**From source**, as in the quickstart above: `go.mod` has no `require` block,
-so there is nothing to download but the Go toolchain, and `docker build -t
-quilzo .` builds the same image from a checkout.
+### Build from source
+
+Quilzo is Go's standard library and nothing else: `go.mod` has no `require`
+block, so the only thing a build downloads is the Go toolchain itself, and
+`go` fetches the version `go.mod` names when the one installed is older. No
+C compiler, no Node, no generated code.
+
+The latest release, installed into `$(go env GOPATH)/bin`:
+
+```bash
+go install github.com/quilzo/quilzo/cmd/quilzo@latest
+quilzo version
+```
+
+From a checkout, built the way a release is:
+
+```bash
+git clone https://github.com/Quilzo/Quilzo.git
+cd Quilzo
+make build VERSION=dev       # bin/quilzo: -trimpath, stripped, the version stamped in
+sudo make install            # into /usr/local/bin; prefix= and DESTDIR= as packagers expect
+```
+
+Or with `go` alone, which is all `make` runs:
+
+```bash
+go build -o quilzo ./cmd/quilzo
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o quilzo-darwin-arm64 ./cmd/quilzo   # any other platform
+```
+
+`make build-all` builds every platform a release carries into `bin/`, and
+`docker build -t quilzo .` builds the same container image as a release.
+Before sending a change, `make test` runs the whole suite (`make check` is
+the same), and `go vet ./...` and `go run cmd/gofmt -l .` (the toolchain's own
+gofmt) are what CI runs besides, each printing nothing:
+[CONTRIBUTING](CONTRIBUTING.md) has the rest.
 
 [INSTALL](INSTALL) covers running Quilzo for real: the admin on loopback, the site on the interface that faces
 the internet, and what each process may touch.

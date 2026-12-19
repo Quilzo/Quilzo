@@ -34,7 +34,27 @@ type Part struct {
 	Type     string    `json:"type"`
 	Text     string    `json:"text,omitempty"`
 	ImageURL *ImageURL `json:"image_url,omitempty"`
+	// Cache, set, marks the end of a stretch of the conversation the
+	// provider may keep: see Cache.
+	Cache Cache `json:"-"`
 }
+
+// Cache asks the provider to keep the conversation up to and including
+// what carries it, so that the next request starting the same way is read
+// from the provider's cache instead of paid for again in full. An agent
+// sends the whole of its conversation every turn; uncached, it pays for
+// all of it every turn.
+//
+// CacheShort keeps it five minutes from the last request that read it,
+// CacheLong an hour, at a higher price to write. Only a route speaking
+// Anthropic's Messages API is sent it (anthropicCache); other providers
+// keep what they read by themselves, or keep nothing.
+type Cache string
+
+const (
+	CacheShort Cache = "5m"
+	CacheLong  Cache = "1h"
+)
 
 // ImageURL is a picture, as a data: URL.
 type ImageURL struct {
@@ -47,6 +67,7 @@ type ToolCall struct {
 	ID       string       `json:"id"`
 	Type     string       `json:"type"`
 	Function FunctionCall `json:"function"`
+	Cache    Cache        `json:"-"`
 }
 
 // FunctionCall is the named function and its arguments.
@@ -59,6 +80,7 @@ type FunctionCall struct {
 type ChatTool struct {
 	Type     string       `json:"type"`
 	Function ToolFunction `json:"function"`
+	Cache    Cache        `json:"-"`
 }
 
 // ToolFunction describes a tool: its name, what it is for, and its
@@ -161,6 +183,29 @@ type ChatRequest struct {
 	MaxTokens      int
 }
 
+// Cached reports whether whoever sent the conversation marked anywhere in
+// it for the provider to keep (Cache).
+func (r ChatRequest) Cached() bool {
+	for _, t := range r.Tools {
+		if t.Cache != "" {
+			return true
+		}
+	}
+	for _, m := range r.Messages {
+		for _, p := range m.Content {
+			if p.Cache != "" {
+				return true
+			}
+		}
+		for _, c := range m.ToolCalls {
+			if c.Cache != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ChatReply is the model's turn.
 type ChatReply struct {
 	Message ChatMessage
@@ -177,10 +222,15 @@ type Chatter interface {
 // Limits on what one conversation may carry. A picture is at most a few
 // megabytes once encoded, and a screen is about one; twenty is more than a
 // computer-using agent keeps (the vendors advise the last three).
+//
+// A coding agent's session is the longest conversation: each of its turns
+// is a call and a result, several calls a turn, for hundreds of turns
+// before it summarises; what bounds the size of one is the request's
+// bytes, and this only the count.
 const (
 	MaxChatImages     = 20
 	MaxChatImageBytes = 8 << 20
-	MaxChatMessages   = 400
+	MaxChatMessages   = 4000
 	MaxChatTools      = 128
 )
 
@@ -276,8 +326,8 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 	if err := req.Check(); err != nil {
 		return ChatReply{}, err
 	}
-	if h.Wire == WireAnthropic {
-		return h.anthropicChat(ctx, req)
+	if r, ok, err := h.chatVia(ctx, req); ok {
+		return r, err
 	}
 	payload := map[string]any{
 		"model":    h.Model,

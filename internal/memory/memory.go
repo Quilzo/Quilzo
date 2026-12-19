@@ -56,6 +56,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/vector"
@@ -137,12 +138,16 @@ type Entry struct {
 	By   string `json:"by"`
 	// Held is an entry learnt after reading somebody else's words, recalled
 	// only once a person confirms it; Sources is what those words were.
-	Held        bool      `json:"held,omitempty"`
-	Sources     string    `json:"sources,omitempty"`
-	Confirmed   time.Time `json:"confirmed,omitzero"`
-	ConfirmedBy string    `json:"confirmed_by,omitempty"`
-	Created     time.Time `json:"created"`
-	Expires     time.Time `json:"expires"`
+	Held    bool   `json:"held,omitempty"`
+	Sources string `json:"sources,omitempty"`
+	// Class is the highest class of data the run had read when it learnt
+	// this (internal/dataclass). A run that recalls it is labelled with
+	// it, since what was learnt from restricted records may hold them.
+	Class       dataclass.Class `json:"class,omitempty"`
+	Confirmed   time.Time       `json:"confirmed,omitzero"`
+	ConfirmedBy string          `json:"confirmed_by,omitempty"`
+	Created     time.Time       `json:"created"`
+	Expires     time.Time       `json:"expires"`
 	// Digest is the text's, for telling the same memory learnt twice
 	// apart from a new one. It stays in this store, never in the log.
 	Digest string `json:"digest"`
@@ -331,6 +336,9 @@ func (s *Store) Remember(e Entry, retain time.Duration, now time.Time) (Entry, e
 			if tierRank[old.Tier] > tierRank[e.Tier] {
 				e.Tier = old.Tier
 			}
+			// And as restricted as it was ever learnt: the same words said
+			// in a run that read less are the same words.
+			e.Class = dataclass.Max(old.Class, e.Class)
 			e.Edited = old.Edited
 			e.ID, e.Expires = old.ID, expires(e.Held)
 			f.Entries[i] = e

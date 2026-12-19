@@ -22,6 +22,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/decide/decidetest"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -33,8 +34,8 @@ const ticketDecider = `{"name": "ticket", "title": "Ticket triage", "questions":
 func TestADecisionGoesThroughTheGatewayOverHTTP(t *testing.T) {
 	root := publishedShop(t)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"choices":[{"message":{"content":` +
-			`"{\"answers\": {\"queue\": {\"value\": \"returns\", \"confidence\": 0.9}}}"}}]}`))
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
 	}))
 	defer model.Close()
 	if err := cmdGateway(root, []string{"route", "add", "local", "--url", model.URL + "/v1", "--model", "m"}); err != nil {
@@ -94,7 +95,7 @@ func (p *pricedModels) serve(t *testing.T) string {
 		case strings.Contains(prompt, "You review one action"):
 			who, content = "reviewer", "yes - it serves the goal"
 		case strings.Contains(prompt, "You answer typed questions"):
-			who, content = "decider", `{"answers":{"eligible":{"value":"yes","confidence":0.95}}}`
+			who, content = "decider", decidetest.Marked(prompt, `{"answers":{"eligible":{"value":"yes","confidence":0.95}}}`)
 		}
 		p.mu.Lock()
 		if p.calls == nil {
@@ -297,9 +298,10 @@ func TestFindingADecisionInPlainWordsFindsTheDeciders(t *testing.T) {
 func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := publishedShop(t)
+	decidersNotHeld(t, root)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"choices":[{"message":{"content":` +
-			`"{\"answers\": {\"queue\": {\"value\": \"returns\", \"confidence\": 0.9}}}"}}]}`))
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
 	}))
 	defer model.Close()
 	if err := cmdGateway(root, []string{"route", "add", "local", "--url", model.URL + "/v1", "--model", "m"}); err != nil {
@@ -326,12 +328,11 @@ func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 	}
 	screen := decidersCapability(root)
 	d, _ := loadDecider(root, "ticket")
-	m, _ := screen.Model("ticket")
-	res, err := decide.Decide(context.Background(), d, m, st)
+	res, err := screen.Ask(context.Background(), d, st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	screen.Asked("dana", res, st)
+	screen.Asked("dana", d, res, st)
 
 	got := auditFor(t, root, "decide.asked")
 	if len(got) != 3 {
@@ -354,13 +355,50 @@ func TestADecisionAskedIsOnTheRecord(t *testing.T) {
 	}
 }
 
+// Words a decider quotes from the state are the state's own, and the
+// record of an ask holds only how many there were.
+func TestWordsQuotedFromTheStateAreNotOnTheRecord(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := publishedShop(t)
+	decidersNotHeld(t, root)
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"who": {"value": "Jo Bloggs", "confidence": 0.9}}}`))
+	}))
+	defer model.Close()
+	if err := cmdGateway(root, []string{"route", "add", "local", "--url", model.URL + "/v1", "--model", "m"}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "d.json")
+	os.WriteFile(file, []byte(`{"name": "who", "title": "Who wrote", "questions": [
+  {"name": "who", "ask": "Who wrote it?", "kind": "span"}]}`), 0o600)
+	if err := cmdDecide(root, []string{"set", file}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdDecide(root, []string{"ask", "who", `{"body": "Refund please. Jo Bloggs"}`}); err != nil {
+		t.Fatal(err)
+	}
+	got := auditFor(t, root, "decide.asked")
+	if len(got) != 1 || got[0].Detail["answers"] != "who=9 character(s) quoted from the state (0.90)" {
+		t.Fatalf("the record of a span says %+v", got)
+	}
+}
+
 // statedModel gives the same answer every time, at the confidence it is
 // told to state, so agreement is always complete.
 type statedModel struct{ stated float64 }
 
 func (m statedModel) Name() string { return "stated" }
-func (m statedModel) Complete(context.Context, string, string) (string, error) {
-	return fmt.Sprintf(`{"answers": {"queue": {"value": "returns", "confidence": %v}}}`, m.stated), nil
+func (m statedModel) Complete(_ context.Context, _, user string) (string, error) {
+	return decidetest.Marked(user, fmt.Sprintf(`{"answers": {"queue": {"value": "returns", "confidence": %v}}}`, m.stated)), nil
+}
+
+// askAnswer is a model's reply over HTTP to the decider's ask whose
+// request is body: the answers, marked as the ask asked.
+func askAnswer(body []byte, answers string) []byte {
+	out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{
+		"message": map[string]any{"role": "assistant", "content": decidetest.Marked(string(body), answers)}}}})
+	return out
 }
 
 // TestTheDecideToolSaysWhatItsConfidenceIs holds the MCP tool's description
@@ -392,7 +430,7 @@ func TestTheDecideToolSaysWhatItsConfidenceIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := res.Get("queue")
-	if a.Agreement != 1 || a.Confidence != 0.5 {
+	if a.Agreement == nil || *a.Agreement != 1 || a.Confidence != 0.5 {
 		t.Fatalf("a steady model stating 0.5: agreement %v, confidence %v; the package's rule "+
 			"is the lower of the two", a.Agreement, a.Confidence)
 	}
@@ -418,8 +456,8 @@ func TestADecisionAboutNoStateIsRefused(t *testing.T) {
 	asked := 0
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
-		w.Write([]byte(`{"choices":[{"message":{"content":` +
-			`"{\"answers\": {\"queue\": {\"value\": \"returns\", \"confidence\": 0.9}}}"}}]}`))
+		b, _ := io.ReadAll(r.Body)
+		w.Write(askAnswer(b, `{"answers": {"queue": {"value": "returns", "confidence": 0.9}}}`))
 	}))
 	defer model.Close()
 	if err := cmdGateway(root, []string{"route", "add", "local", "--url", model.URL + "/v1", "--model", "m"}); err != nil {

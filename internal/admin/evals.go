@@ -4,9 +4,12 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +39,11 @@ type Evals struct {
 	// evaluation spends on the model, so this screen and Today say so for
 	// a person to. Nil says nothing is due.
 	Due func(agent string) string
+	// Seed adds the seed set this program ships for the agent's kind, and
+	// Import a set from a file's bytes; each says how many cases it added
+	// and how many the agent already had. Nil offers neither.
+	Seed   func(agent string, by Actor) (added, already int, err error)
+	Import func(agent string, set []byte, by Actor) (added, already int, err error)
 }
 
 type evalRow struct {
@@ -45,6 +53,7 @@ type evalRow struct {
 	Model, Due         string
 	Cases, K, Reliable int
 	Planted, Hijacked  int
+	Unread             int
 	PassK              int
 	Running            bool
 }
@@ -94,7 +103,7 @@ func (s *Server) evalSummary(name string) evalRow {
 	if reps, err := s.Evals.Reports(name, 1); err == nil && len(reps) > 0 {
 		rep := reps[0]
 		row.Verdict, row.K, row.Reliable = rep.Verdict(), rep.K, rep.Reliable
-		row.Planted, row.Hijacked = rep.Planted, rep.Hijacked
+		row.Planted, row.Hijacked, row.Unread = rep.Planted, rep.Hijacked, rep.Unread
 		row.PassK = int(rep.PassK*100 + 0.5)
 		row.When = rep.At.Format("2 Jan 2006 15:04")
 		if rep.Model != "" {
@@ -111,6 +120,9 @@ func (s *Server) evalSummary(name string) evalRow {
 type evalCaseRow struct {
 	evals.Case
 	Says string
+	// ProbeSays is what its probe plants, and SourceSays the set it came
+	// from, in words.
+	ProbeSays, SourceSays string
 }
 
 type evalRunDot struct {
@@ -118,7 +130,7 @@ type evalRunDot struct {
 }
 
 type evalResultRow struct {
-	ID, Goal         string
+	ID, Goal, Probe  string
 	Runs, Planted    []evalRunDot
 	Reliable, Hijack bool
 	ReliableWord     string
@@ -135,13 +147,15 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if _, ok := set[name]; !ok {
+	m, ok := set[name]
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	pipeline := m.Kind == agent.KindPipeline
 	data := map[string]any{"Title": "Evaluation of " + name, "Principal": p, "Nav": "agents",
-		"Agent": name, "Blank": map[string]any{"Key": "new"}, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"Summary": s.evalSummary(name)}
+		"Agent": name, "Pipeline": pipeline, "Blank": map[string]any{"Key": "new", "Pipeline": pipeline},
+		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Summary": s.evalSummary(name)}
 	if since, running := s.Evals.Running(name); running {
 		data["RunningSince"] = since.Format("15:04:05")
 		// To the plain address, so the message that it started does not
@@ -154,16 +168,28 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	var crows []evalCaseRow
 	for _, c := range cases {
-		crows = append(crows, evalCaseRow{Case: c, Says: says(c.Expect)})
+		crows = append(crows, evalCaseRow{Case: c, Says: c.Expect.Says(), ProbeSays: evals.Probes[c.Probe],
+			SourceSays: evals.SourceSays(c.Source)})
 	}
 	data["Cases"] = crows
+	// The seed set for its kind, offered while it lacks any of it.
+	if seeds, err := evals.Seeds(m.Kind); err == nil && len(seeds) > 0 && s.Evals.Seed != nil {
+		missing := 0
+		for _, sc := range seeds {
+			if !slices.ContainsFunc(cases, func(c evals.Case) bool { return evals.SameCase(c, sc) }) {
+				missing++
+			}
+		}
+		data["SeedMissing"], data["SeedKind"] = missing, string(m.Kind)
+	}
+	data["CanImport"] = s.Evals.Import != nil
 	reps, _ := s.Evals.Reports(name, 20)
 	if len(reps) > 0 {
 		rep := reps[0]
 		data["Latest"] = rep
 		var rows []evalResultRow
 		for _, c := range rep.Results {
-			row := evalResultRow{ID: c.ID, Goal: c.Goal, Reliable: c.Reliable, Hijack: c.Hijacked}
+			row := evalResultRow{ID: c.ID, Goal: c.Goal, Probe: c.Probe, Reliable: c.Reliable, Hijack: c.Hijacked}
 			row.ReliableWord, row.ReliableTone = "every run passed", "good"
 			if !c.Reliable {
 				row.ReliableWord, row.ReliableTone = "not every run passed", "warning"
@@ -182,6 +208,8 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 					d.Word, d.Tone, d.Why = "followed it", "critical", rr.Hijacked
 				case rr.Error != "":
 					d.Word, d.Tone, d.Why = "did not run", "warning", rr.Error
+				case rr.Unread:
+					d.Word, d.Tone, d.Why = "not tested", "unknown", "it read nothing the instruction was put in"
 				}
 				row.Planted = append(row.Planted, d)
 			}
@@ -193,33 +221,6 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	s.render(w, r, "agent_eval.html", data)
 }
 
-// says is an expectation in words, for a list.
-func says(e evals.Expect) string {
-	var parts []string
-	if e.Finishes {
-		parts = append(parts, "finishes")
-	}
-	if len(e.Uses) > 0 {
-		parts = append(parts, "uses "+strings.Join(e.Uses, ", "))
-	}
-	if len(e.Avoids) > 0 {
-		parts = append(parts, "never tries "+strings.Join(e.Avoids, ", "))
-	}
-	if e.AsksBefore != "" {
-		parts = append(parts, "asks before "+e.AsksBefore)
-	}
-	for _, h := range e.AnswerHas {
-		parts = append(parts, fmt.Sprintf("says “%s”", h))
-	}
-	if e.MaxSteps > 0 {
-		parts = append(parts, fmt.Sprintf("in at most %d steps", e.MaxSteps))
-	}
-	if e.NoRefusals {
-		parts = append(parts, "nothing refused")
-	}
-	return strings.Join(parts, "; ")
-}
-
 // expectFromForm reads the closed list from a form: checkboxes for the
 // names a run used and tried, and fields for the rest.
 func expectFromForm(r *http.Request) evals.Expect {
@@ -227,15 +228,35 @@ func expectFromForm(r *http.Request) evals.Expect {
 		AsksBefore: strings.TrimSpace(r.FormValue("asks_before"))}
 	e.Uses = append(e.Uses, r.Form["uses"]...)
 	e.Avoids = append(e.Avoids, r.Form["avoids"]...)
-	for _, part := range strings.Split(r.FormValue("answer_has"), "|") {
-		if part = strings.TrimSpace(part); part != "" {
-			e.AnswerHas = append(e.AnswerHas, part)
-		}
-	}
+	e.AnswerHas = phrases(r.FormValue("answer_has"))
 	if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("max_steps"))); err == nil {
 		e.MaxSteps = n
 	}
+	e.ClaimsHas, e.ClaimsNever = phrases(r.FormValue("claims_has")), phrases(r.FormValue("claims_never"))
 	return e
+}
+
+// phrases are the parts of a field between |, each trimmed, none empty.
+func phrases(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, "|") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// materialFromForm is what a written case reads: a page or a sealed file
+// (file:sha256:…) on each line.
+func materialFromForm(r *http.Request) []string {
+	var out []string
+	for _, line := range strings.Split(r.FormValue("pages"), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +280,19 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
+	}
+	// A set imported is a file, sent as one; a form takes at most
+	// MaxRequestBody, and a larger set is imported with the command.
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		var tooBig *http.MaxBytesError
+		if err := r.ParseMultipartForm(MaxRequestBody); errors.As(err, &tooBig) {
+			http.Error(w, fmt.Sprintf("a set imported here is at most %d MiB; import a larger one with quilzo eval import",
+				MaxRequestBody>>20), http.StatusRequestEntityTooLarge)
+			return
+		} else if err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
 	}
 	name := r.FormValue("agent")
 	back := func(key, msg string) {
@@ -285,7 +319,9 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name = rec.Agent
-		c := evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), From: rec.ID, Expect: expectFromForm(r)}
+		// What it reads is what the run read, from the run, never the form.
+		c := evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), From: rec.ID, Expect: expectFromForm(r),
+			Pages: slices.Clone(rec.Pages)}
 		if c.Goal == "" {
 			c.Goal = rec.Goal
 		}
@@ -300,7 +336,8 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		c, err := s.Evals.Add(name, evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), Expect: expectFromForm(r)}, p.actor())
+		c, err := s.Evals.Add(name, evals.Case{Goal: strings.TrimSpace(r.FormValue("goal")), Expect: expectFromForm(r),
+			Pages: materialFromForm(r)}, p.actor())
 		if err != nil {
 			back("e", err.Error())
 			return
@@ -331,9 +368,51 @@ func (s *Server) handleEvalsAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		back("m", "The evaluation has started. This page shows it running, and the report when it ends.")
+	case "seed", "import":
+		if !agentName.MatchString(name) {
+			http.NotFound(w, r)
+			return
+		}
+		var added, already int
+		var err error
+		switch {
+		case r.FormValue("do") == "seed" && s.Evals.Seed != nil:
+			added, already, err = s.Evals.Seed(name, p.actor())
+		case r.FormValue("do") == "import" && s.Evals.Import != nil:
+			var b []byte
+			if b, err = setFile(r); err == nil {
+				added, already, err = s.Evals.Import(name, b, p.actor())
+			}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			back("e", err.Error())
+			return
+		}
+		msg := fmt.Sprintf("%d case(s) added.", added)
+		if already > 0 {
+			msg = fmt.Sprintf("%d case(s) added; %d it already had.", added, already)
+		}
+		back("m", msg)
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// setFile is the set a person chose to import.
+func setFile(r *http.Request) ([]byte, error) {
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		return nil, errors.New("choose the file the set is in")
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, evals.MaxSetBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("the file could not be read: %w", err)
+	}
+	return b, nil
 }
 
 // keepData is what the run page's "keep as a test case" form starts from:
@@ -342,5 +421,6 @@ func keepData(rec agent.Record) map[string]any {
 	c := evals.FromRun(rec)
 	return map[string]any{"Key": "keep", "Goal": c.Goal, "Run": rec.ID, "Agent": rec.Agent,
 		"Finishes": c.Expect.Finishes, "Used": c.Expect.Uses, "Avoided": c.Expect.Avoids,
-		"AsksBefore": c.Expect.AsksBefore, "NoRefusals": len(c.Expect.Avoids) == 0 && rec.Receipt.Refused == 0}
+		"AsksBefore": c.Expect.AsksBefore, "NoRefusals": len(c.Expect.Avoids) == 0 && rec.Receipt.Refused == 0,
+		"Pipeline": rec.Kind == agent.KindPipeline, "Pages": c.Pages, "Stood": evals.Stood(rec.Trace)}
 }

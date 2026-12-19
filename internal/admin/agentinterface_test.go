@@ -497,7 +497,7 @@ func TestAConnectionsReceiptIsForThePersonItActedFor(t *testing.T) {
 	asked := ""
 	r.srv.Interface.Receipt = func(id string) ([]byte, error) {
 		asked = id
-		return []byte(`{"format":"quilzo-app-receipt/1","connection":"` + id + `"}`), nil
+		return []byte(`{"format":"quilzo-proof/1","subject":{"kind":"app","id":"` + id + `"}}`), nil
 	}
 	grants, _ := r.srv.Interface.OAuth.Store.Grants()
 	id := grants[0].ID

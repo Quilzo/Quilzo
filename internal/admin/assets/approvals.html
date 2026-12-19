@@ -9,10 +9,10 @@
 </nav>{{end}}
 {{range .Groups}}<section class="approval-group" aria-label="{{.Name}}">
   <h2>{{.Name}} <span class="count">{{len .Items}}</span></h2>
-  {{range .Batches}}<form method="post" action="/approvals/act" class="notice">
-    <input type="hidden" name="batch" value="{{.Key}}">{{range .Runs}}<input type="hidden" name="run" value="{{.RunID}}:{{.Step}}">{{end}}
+  {{range .Batches}}<form method="post" action="{{.Approve}}" class="notice" data-ceremony="steps" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
     <p><strong>{{.Count}} runs wait on the same action:</strong> <code>{{.Title}}</code>, which {{.Commits}}. Each was asked with the same input for the same reason.</p>
-    <p class="actions"><button type="submit">Let all {{.Count}} go ahead</button></p>
+    <details class="ask-json"><summary>What each of them lets happen, exactly<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code whole"><code>{{.Shows}}</code></pre></details>
+    <p class="kit-approve-row"><button type="submit">Let all {{.Count}} go ahead with my passkey</button> <span class="hint">Your passkey signs one hash naming each of the {{.Count}} runs, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and each run checks what it is about to do against it.</span></p>
   </form>{{end}}
   <div class="table-wrap"><table class="approvals-table">
     <thead><tr><th scope="col">Waiting on</th><th scope="col">Commits to</th><th scope="col">Why</th><th scope="col">Since</th></tr></thead>
@@ -23,5 +23,6 @@
       <td class="when">{{.When}}</td>
     </tr>{{end}}</tbody></table></div>
 </section>{{else}}<p>Nothing is waiting for you.</p>{{end}}
-<p class="hint">Several runs waiting on the same action that only reads or acts can be let through together. Anything that writes, sends, pays, deletes or publishes, and every question, is decided on its own page.</p>
+<p class="hint">Several runs waiting on the same action that only reads or acts can be let through together, with one passkey. Anything that writes, sends, pays, deletes or publishes, and every question, is decided on its own page.</p>
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
 {{template "foot" .}}

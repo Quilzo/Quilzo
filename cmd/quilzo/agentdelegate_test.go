@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -340,14 +341,14 @@ func TestAHandOffTheReviewerRefusesWaitsForAPerson(t *testing.T) {
 		t.Errorf("the waiting hand-off is listed as %+v", waiting)
 	}
 	_, read := captureStdout(t)
-	printPending(id, w)
+	printPending(id, "boss", w)
 	if said := read(); !strings.Contains(said, "wants delegate/writer") || !strings.Contains(said, "write the pages") {
 		t.Errorf("the waiting hand-off is put to a person as:\n%s", said)
 	}
 	// And a person may still let it go ahead, as with anything the
 	// reviewer refused.
 	if _, err := continueAgentRun(context.Background(), root, id,
-		&agent.Verdict{N: w.N, Approve: true}, asAdmin("dana")); err != nil {
+		approvedStep(t, root, id, asAdmin("dana")), asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
 	if n := pagesWritten(t, root); n == 0 {
@@ -404,5 +405,95 @@ func TestADelegatesWriteIsForThePersonWhoStartedTheRun(t *testing.T) {
 	}
 	if got := prop.ForWhom(); len(got) != 1 || got[0] != "dana" {
 		t.Errorf("the proposal for the delegate's write is for %q", got)
+	}
+}
+
+// The walk reads the page list first and hands its first page to the
+// capabilities that need one, so the Quickstart's first run is not listed as
+// failed for asking about no page at all.
+func TestTheWalkNamesAPageItWasAllowedToList(t *testing.T) {
+	got := walkOrder([]string{"read_page", "search_pages", "list_pages", "similar_pages"})
+	if strings.Join(got, ",") != "list_pages,read_page,search_pages,similar_pages" {
+		t.Fatalf("order = %v, want list_pages first and the rest as declared", got)
+	}
+
+	listed := []agent.Observation{{From: "list_pages", Body: "\n  about\nsale-notes\n"}}
+	if a := walkInput(agent.Action{Op: "read_page"}, listed); a.Input["page"] != "about" {
+		t.Errorf("read_page input = %v, want page about", a.Input)
+	}
+	if a := walkInput(agent.Action{Op: "similar_pages"}, listed); a.Input["page"] != "about" {
+		t.Errorf("similar_pages input = %v, want page about", a.Input)
+	}
+	second := []agent.Observation{{From: "list_pages", Body: "sale-notes\nabout"}}
+	if a := walkInput(agent.Action{Op: "search_pages"}, second); a.Input["query"] != "sale notes" {
+		t.Errorf("search_pages input = %v, want the page name in words", a.Input)
+	}
+
+	// Nothing to go on: no list, a refused list, or a line that is not a
+	// page name. The action is left as it was, and the gate answers it.
+	for _, seen := range [][]agent.Observation{
+		nil,
+		{{From: "list_pages", Err: fmt.Errorf("refused")}},
+		{{From: "list_pages", Body: "no pages here"}},
+		{{From: "read_page", Body: "about"}},
+	} {
+		if a := walkInput(agent.Action{Op: "read_page"}, seen); a.Input != nil {
+			t.Errorf("with %v, input = %v, want none", seen, a.Input)
+		}
+	}
+	// A capability that needs no page, or one already given its input, is
+	// not touched.
+	if a := walkInput(agent.Action{Op: "write_page"}, listed); a.Input != nil {
+		t.Errorf("write_page input = %v, want none", a.Input)
+	}
+	kept := map[string]any{"page": "sale-notes"}
+	if a := walkInput(agent.Action{Op: "read_page", Input: kept}, listed); a.Input["page"] != "sale-notes" {
+		t.Errorf("given input replaced: %v", a.Input)
+	}
+}
+
+// A delegate decided by a model is told what it was declared with: its
+// instructions, and the agents it may hand work on to. It was told neither,
+// so it never followed the instructions it was declared with, and could not
+// hand work on though its dispatcher would have run the hand-off.
+func TestADelegatesModelIsToldWhatTheDelegateWasDeclaredWith(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := demoStore(t)
+	declaredAutonomy(t, root)
+	var mu sync.Mutex
+	var told []string
+	write := writesPages()
+	models := &pricedModels{choose: func(prompt string) string {
+		if strings.Contains(prompt, `Goal:\nwrite the pages`) {
+			mu.Lock()
+			told = append(told, prompt)
+			mu.Unlock()
+		}
+		return write(prompt)
+	}}
+	pricedGateway(t, root, models, false)
+	proof := handedWriter()
+	proof.Name, proof.Purpose = "proof", "Read the pages back for mistakes"
+	writer := handedWriter()
+	writer.Kind, writer.Delegates = agent.KindSupervisor, []string{"proof"}
+	writer.Instructions = "Title every page in sentence case. WRITER-RULE-7"
+	for _, m := range []agent.Manifest{proof, writer, boss("writer")} {
+		if err := declareAgent(root, m, true, true, asAdmin("dana")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runAgentOnce(root, "boss", "make the pages through the writer", true, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) == 0 {
+		t.Fatal("the writer's model was never asked anything")
+	}
+	if !strings.Contains(told[0], "WRITER-RULE-7") {
+		t.Error("the writer's model was not told the instructions the writer was declared with")
+	}
+	if !strings.Contains(told[0], "delegate:proof") {
+		t.Error("the writer's model was not told it may hand work to proof")
 	}
 }

@@ -36,12 +36,16 @@ var rules = []Rule{
 			var out []Finding
 			for _, c := range s.AI.Chatbots {
 				if c.Public && !c.Disclosed {
+					fix := c.DiscloseBy
+					if fix == "" {
+						fix = "add {{ ask.disclosure }} to the layout of the " +
+							"published \"ask\" page"
+					}
 					out = append(out, Finding{Resource: c.Name,
-						Detail: c.Name + " is public and its conversation page does " +
+						Detail: c.Name + " is public and a page it answers on does " +
 							"not tell the visitor they are talking to an " +
 							"automated assistant",
-						Fix: "add {{ ask.disclosure }} to the layout of the " +
-							"published \"ask\" page"})
+						Fix: fix})
 				}
 			}
 			return out
@@ -150,6 +154,25 @@ var rules = []Rule{
 				out = append(out, Finding{Resource: "/models",
 					Detail: r + " is sent personal data unmasked",
 					Fix:    "keep the agreement on record, or add the route again without --personal so personal data is masked"})
+			}
+			return out
+		},
+	},
+	{
+		ID:       "model.classified-data-leaves",
+		Title:    "A model provider outside the organisation is sent the register's confidential or restricted records",
+		Severity: Medium,
+		Controls: []string{"AC-4", "SA-9"},
+		Why: "Its route accepts data above internal, so an agent's run that read the security " +
+			"register's confidential or restricted records (vendor reports, incidents, risks, " +
+			"board decisions) may send them to it. That is right only for a provider under an " +
+			"agreement that covers that data.",
+		Check: func(s State) []Finding {
+			var out []Finding
+			for _, r := range s.AI.ClassedRoutes {
+				out = append(out, Finding{Resource: "/models",
+					Detail: r + " may be sent what the register holds above internal",
+					Fix:    "keep the agreement on record, or add the route again without --accepts so it is sent internal data only"})
 			}
 			return out
 		},
@@ -338,7 +361,7 @@ var rules = []Rule{
 	},
 	{
 		ID:       "agent.sponsor-gone",
-		Title:    "An agent's sponsor can no longer act here",
+		Title:    "An agent's sponsor can no longer answer for it",
 		Severity: High,
 		Controls: []string{"AC-2", "AC-2(3)"},
 		Why: "The agent has stopped running, which is what it should do; " +
@@ -349,7 +372,7 @@ var rules = []Rule{
 			for _, a := range s.AI.Identities {
 				if a.Sponsor != "" && !a.SponsorActive {
 					out = append(out, Finding{Resource: "agent/" + a.Name, People: []string{a.Sponsor},
-						Detail: a.Name + "'s sponsor, " + a.Sponsor + ", can no longer act here",
+						Detail: a.Name + "'s sponsor, " + a.Sponsor + ", can no longer answer for it here",
 						Fix:    "quilzo agent sponsor " + a.Name + " PERSON  # or withdraw it"})
 				}
 			}
@@ -394,6 +417,10 @@ var rules = []Rule{
 				switch {
 				case a.At.IsZero():
 					fix := "keep a good run as a case: quilzo eval keep RUN-ID, then quilzo eval run " + a.Name
+					if a.Cases == 0 && a.Seeds {
+						fix = "add the seed set for its kind, then run it: quilzo eval seed " + a.Name +
+							", then quilzo eval run " + a.Name + " --model"
+					}
 					out = append(out, Finding{Resource: "agent/" + a.Name,
 						Detail: a.Name + " has never been evaluated", Fix: fix})
 				case s.Now.Sub(a.At) > 90*24*time.Hour:
@@ -1411,6 +1438,50 @@ var rules = []Rule{
 					plural(n, "its", "their")),
 				Fix: "move rooms/ out of the store, or delete it, by hand; " +
 					"Quilzo reads nothing in it",
+			}}
+		},
+	},
+	{
+		ID:       "site.script-vendor-changed",
+		Title:    "A vendor changed a script this site keeps a copy of",
+		Severity: Medium,
+		Controls: []string{"SI-7", "CM-3"},
+		Remind:   true,
+		Why: "The site serves its approved copy, never the vendor's new one, so " +
+			"nothing changed for visitors. But the vendor changed something: a " +
+			"fix the copy lacks, or code nobody should run, and only a person " +
+			"reading it can say which. Left alone, the copy grows old and the " +
+			"question unanswered.",
+		Check: func(s State) []Finding {
+			if len(s.Content.VendorChanged) == 0 {
+				return nil
+			}
+			n := len(s.Content.VendorChanged)
+			return []Finding{{
+				Detail: fmt.Sprintf("the vendor serves something else for %d %s the site keeps: %s", n,
+					plural(n, "script", "scripts"), strings.Join(s.Content.VendorChanged, ", ")),
+				Fix: "read the vendor's copy (quilzo site scripts fetch NAME takes it into the draft, and Content › " +
+					"Scripts shows it), then approve it and publish, or keep the copy the site has and say why",
+			}}
+		},
+	},
+	{
+		ID:       "site.script-vendor-unchecked",
+		Title:    "A vendor's script has not been compared with the vendor's for a week",
+		Severity: Medium,
+		Controls: []string{"SI-7", "CA-7"},
+		Why: "The server compares each copy with its vendor's once a day. A " +
+			"week without an answer means the check is failing, or no server " +
+			"is running it, and a change at the vendor goes unnoticed: change " +
+			"detection that does not run is none.",
+		Check: func(s State) []Finding {
+			if len(s.Content.VendorUnchecked) == 0 {
+				return nil
+			}
+			return []Finding{{
+				Detail: "not compared with the vendor's copy: " + strings.Join(s.Content.VendorUnchecked, ", "),
+				Fix: "quilzo site scripts check says why; the admin server checks each day while the site's " +
+					"scripts are on, through the vendor-scripts network purpose",
 			}}
 		},
 	},

@@ -50,6 +50,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/codescan"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
@@ -75,6 +76,14 @@ type Route struct {
 	// with placeholders before a prompt leaves, and put back in the answer.
 	// Card numbers and credentials are replaced for every route.
 	Personal bool `json:"personal,omitempty"`
+	// Accepts is the highest class of data this route may be sent
+	// (internal/dataclass): internal, which a route declaring nothing
+	// accepts, confidential or restricted. A call carries the class of
+	// what it holds when an agent's run that read the security register's
+	// records makes it (dataclass.WithFloor), and goes to no route that
+	// does not accept that. Personal data is masked by Personal, whatever
+	// the class.
+	Accepts dataclass.Class `json:"accepts,omitempty"`
 	// Params are what this route's model is sent beside the conversation.
 	Params RouteParams `json:"params,omitempty"`
 	// Provider names a provider's profile (internal/provider): the route
@@ -87,6 +96,10 @@ type Route struct {
 	// set NAME), which is kept encrypted where KeyEnv's is in the
 	// environment of every process the server starts. Used before KeyEnv.
 	KeySecret string `json:"key_secret,omitempty"`
+	// Role is an IAM role the route's calls are signed as, assumed with the
+	// AWS identity this machine has: a model in another AWS account. Only
+	// for a provider that signs with AWS.
+	Role string `json:"role,omitempty"`
 	// Draws says this route's model draws pictures (an images endpoint):
 	// it is used for pictures and for nothing else, and PricePicture is
 	// what one costs.
@@ -149,6 +162,12 @@ type RouteParams struct {
 	AskBase64 bool `json:"ask_base64,omitempty"`
 }
 
+// Fixed says the route is sent a temperature of 0, under which its model
+// gives the same answer to the same question every time: a decider's
+// asks, whose agreement is the measure of how sure it is, go to no such
+// route (assist.WithSampling).
+func (p RouteParams) Fixed() bool { return p.Temperature != nil && *p.Temperature == 0 }
+
 // Check refuses parameters that could not be sent.
 func (p RouteParams) Check() error {
 	switch p.MaxTokens {
@@ -185,17 +204,22 @@ func (p RouteParams) Check() error {
 
 // The protocols a route's provider speaks (internal/provider).
 const (
-	WireOpenAI    = "openai-chat"
-	WireAnthropic = "anthropic-messages"
-	WireVeo       = "google-veo"
-	WireFalQueue  = "fal-queue"
+	WireOpenAI           = "openai-chat"
+	WireAnthropic        = "anthropic-messages"
+	WireAnthropicVertex  = "anthropic-vertex"
+	WireAnthropicBedrock = "anthropic-bedrock"
+	WireBedrockConverse  = "bedrock-converse"
+	WireVeo              = "google-veo"
+	WireFalQueue         = "fal-queue"
 )
 
 // CheckWire refuses parameters the route's protocol cannot carry: a route
 // with no provider speaks OpenAI's chat completions. A field a model
 // refuses fails every call through the route, and the route would rest
-// with nobody told why, so it is refused where the route is made.
-func (r Route) CheckWire(wire string) error {
+// with nobody told why, so it is refused where the route is made. Lacks
+// are the Messages API's parameters the route's provider does not take
+// (geo, fallback), as its profile says.
+func (r Route) CheckWire(wire string, lacks ...string) error {
 	p := r.Params
 	video := wire == WireVeo || wire == WireFalQueue
 	if r.Films && !video {
@@ -215,7 +239,7 @@ func (r Route) CheckWire(wire string) error {
 			return fmt.Errorf("route %s: effort, geo and server fallback are for a provider that speaks "+
 				"Anthropic's Messages API, and this one speaks OpenAI's chat completions", r.Name)
 		}
-	case WireAnthropic:
+	case WireAnthropic, WireAnthropicVertex, WireAnthropicBedrock:
 		if p.Temperature != nil || p.TopP != nil {
 			return fmt.Errorf("route %s: Anthropic's Messages API refuses temperature and top_p on every model", r.Name)
 		}
@@ -225,6 +249,31 @@ func (r Route) CheckWire(wire string) error {
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			return fmt.Errorf("route %s: Anthropic's models answer in words, and neither draw, make embeddings, "+
 				"transcribe nor speak", r.Name)
+		}
+		if wire != WireAnthropic {
+			lacks = append(lacks, "geo", "fallback")
+		}
+		for _, l := range lacks {
+			switch {
+			case l == "geo" && p.Geo != "":
+				return fmt.Errorf("route %s: its provider does not take geo; where the model runs is the "+
+					"region, location or inference profile the route names", r.Name)
+			case l == "fallback" && p.Fallback:
+				return fmt.Errorf("route %s: its provider does not answer a declined request with another "+
+					"model (server fallback); give the route a fallback route instead", r.Name)
+			}
+		}
+	case WireBedrockConverse:
+		if p.Effort != "" || p.Geo != "" || p.Fallback {
+			return fmt.Errorf("route %s: effort, geo and server fallback are Anthropic's Messages API's, and "+
+				"this route speaks Amazon Bedrock's Converse API", r.Name)
+		}
+		if p.MaxTokens != "" && p.MaxTokens != "max_tokens" {
+			return fmt.Errorf("route %s: Converse takes its own output limit, not %s", r.Name, p.MaxTokens)
+		}
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+			return fmt.Errorf("route %s: Converse answers in words, and neither draws, makes embeddings, "+
+				"transcribes nor speaks", r.Name)
 		}
 	default:
 		return fmt.Errorf("route %s: its provider speaks %q, which this build does not", r.Name, wire)
@@ -307,6 +356,10 @@ type Config struct {
 	// Currency is what the prices and money budgets are in: ISO 4217, like
 	// USD or EUR. Required once anything has a price.
 	Currency string `json:"currency,omitempty"`
+
+	// seen is the file Load read this from, which Save holds the file to
+	// (atomicfile.WriteOver); zero for a declaration not read from one.
+	seen atomicfile.Seen
 }
 
 var (
@@ -316,7 +369,9 @@ var (
 	// gives a person, an email address, so door:dana@quilzo.io and
 	// today:dana@quilzo.io can carry a budget as person: always could.
 	reWho    = regexp.MustCompile(`^(\*|[a-z][a-z0-9-]*(:[A-Za-z0-9._@+-]{1,254})?)$`)
-	reModelN = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,120}$`)
+	reModelN = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
+	// reRole is an IAM role's ARN, as internal/cloudauth takes it.
+	reRole = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
 )
 
 // Validate refuses a declaration that could not work.
@@ -366,8 +421,12 @@ func (c Config) validate(isCurrency func(string) bool) error {
 		if r.Provider != "" && !reProvider.MatchString(r.Provider) {
 			return fmt.Errorf("route %s: %q is not a provider (quilzo gateway providers)", r.Name, r.Provider)
 		}
+		if r.Role != "" && (r.Provider == "" || !reRole.MatchString(r.Role)) {
+			return fmt.Errorf("route %s: %q is not an IAM role's ARN (arn:aws:iam::ACCOUNT:role/NAME) on a "+
+				"provider's route", r.Name, r.Role)
+		}
 		for k, v := range r.ProviderParams {
-			if !reProvider.MatchString(k) || len(v) > 100 || strings.ContainsAny(v, "/?#@: \t\r\n") {
+			if !reProvider.MatchString(k) || len(v) > 200 || strings.ContainsAny(v, "/?#@: \t\r\n") {
 				return fmt.Errorf("route %s: %s=%q is not a provider's parameter", r.Name, k, v)
 			}
 		}
@@ -385,6 +444,10 @@ func (c Config) validate(isCurrency func(string) bool) error {
 		in, out, err := r.prices()
 		if err != nil {
 			return err
+		}
+		if r.Accepts != "" && (!r.Accepts.Valid() || r.Accepts == dataclass.Public) {
+			return fmt.Errorf("route %s accepts %q; a route accepts internal data (the default), confidential "+
+				"or restricted, since every route is sent the working record", r.Name, string(r.Accepts))
 		}
 		if r.Params.AskBase64 && !r.Draws {
 			return fmt.Errorf("route %s asks for a picture's bytes and does not draw", r.Name)
@@ -500,10 +563,20 @@ func Load(path string) (*Config, error) {
 	if err := c.validate(storedCurrency); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.seen = atomicfile.Saw(b)
 	return &c, nil
 }
 
-// Save writes a declaration.
+// ErrChanged is a declaration saved over a file that changed since it was
+// read: by the admin and the command line at once, or two administrators.
+var ErrChanged = errors.New("the gateway declaration was changed by somebody else while this change was " +
+	"being made, so nothing was saved: make the change again")
+
+// Save writes a declaration. One read with Load is written only over the
+// file it was read from, under the file's lock: a change made from the
+// admin and another from the command line at once each wrote what it had
+// read, and the first was lost, a route removed coming back with it. The
+// later one is refused with ErrChanged, and made again on what is there.
 func Save(path string, c *Config) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -512,7 +585,12 @@ func Save(path string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, b, 0o600)
+	if err := atomicfile.WriteOver(path, b, 0o600, &c.seen); errors.Is(err, atomicfile.ErrChanged) {
+		return ErrChanged
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Model is what callers use: the same two methods as internal/assist's.
@@ -666,10 +744,18 @@ func (b *bound) Name() string { return "gateway:" + b.consumers[0] }
 // another. A route a call would pass over, resting after failures, cut by
 // the shield or not one for words, is passed over here too. Both are
 // empty when no route would be asked.
-func (b *bound) Serves() (route, model string) {
+func (b *bound) Serves() (route, model string) { return b.serves(false) }
+
+// ServesSampled is Serves for a call made as one of several asks whose
+// agreement is measured (assist.WithSampling), which passes over a route
+// sent a temperature of 0 as well: the model a decider is answered by, and
+// so the one its evaluation measures and its deciding alone is earned on.
+func (b *bound) ServesSampled() (route, model string) { return b.serves(true) }
+
+func (b *bound) serves(sampled bool) (route, model string) {
 	now := b.g.now()
 	for _, r := range b.g.routesFor(b.pick) {
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || (sampled && r.Params.Fixed()) {
 			continue
 		}
 		b.g.mu.Lock()
@@ -839,6 +925,15 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
+		if assist.Sampling(ctx) && r.Params.Fixed() {
+			errs = append(errs, r.Name+": it is sent a temperature of 0, so it gives one answer however often "+
+				"it is asked, and this is one of several asks whose agreement is measured")
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -931,6 +1026,10 @@ func (g *Gateway) Paint(ctx context.Context, consumers []string, prompt, size st
 		if !r.Draws {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
@@ -1000,6 +1099,40 @@ func (g *Gateway) Draws() bool {
 		}
 	}
 	return false
+}
+
+// AcceptsClass is the highest class of data the route may be sent: what it
+// declares, or internal.
+func (r Route) AcceptsClass() dataclass.Class {
+	if r.Accepts == "" {
+		return dataclass.Default
+	}
+	return r.Accepts
+}
+
+// Accepts is the highest class of data a call through For may be sent: the
+// most any route that answers conversations accepts, since a call carrying
+// a class goes to the first route that accepts it.
+func (g *Gateway) Accepts() dataclass.Class {
+	top := dataclass.Default
+	for _, r := range g.cfg.Routes {
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+			continue
+		}
+		top = dataclass.Max(top, r.AcceptsClass())
+	}
+	return top
+}
+
+// refusesClass is why a route may not be sent what a call made under ctx
+// carries (dataclass.Floor), or "" when it may.
+func refusesClass(ctx context.Context, r Route) string {
+	floor := dataclass.Floor(ctx)
+	if dataclass.Accepts(r.Accepts, floor) {
+		return ""
+	}
+	return fmt.Sprintf("accepts data up to %s, and this call carries %s data, which goes only to a route "+
+		"declared to accept it (--accepts %s)", r.AcceptsClass(), floor, floor)
 }
 
 // routesFor are the routes a call may try: all of them in order, or the

@@ -37,6 +37,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/aievidence"
+	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -70,6 +71,7 @@ import (
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/taxonomy"
 	"github.com/quilzo/quilzo/internal/upkeep"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -237,6 +239,7 @@ func cmdServe(root string, args []string) error {
 	srv.Memory = memoryAdmin(root)
 	srv.Features = featureHooks(root, signedIn)
 	srv.Pay = payHooks(root, signedIn)
+	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	// What waits for a person, as `quilzo approvals` lists it for the
@@ -276,7 +279,7 @@ func cmdServe(root string, args []string) error {
 			}
 			return set.Identities, nil
 		},
-		SponsorActive: func(sponsor string) bool { return hasStanding(root, sponsor) },
+		SponsorActive: func(sponsor string) bool { return canSponsor(root, sponsor) },
 		Load: func() (map[string]agent.Manifest, error) {
 			set, err := loadAgents(root)
 			if err != nil {
@@ -355,6 +358,12 @@ func cmdServe(root string, args []string) error {
 		Stop: func(id string, by admin.Actor) error {
 			return stopRun(root, id, signedIn(by), time.Now())
 		},
+		Errand: func(id string, n int, name string, by admin.Actor) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
+			defer cancel()
+			run, _, err := handCommitment(ctx, root, id, n, name, signedIn(by))
+			return run, err
+		},
 		Person: func(id string, in admin.PersonInput, by string) error {
 			rec, err := loadAgentRun(root, id)
 			if err != nil {
@@ -420,6 +429,9 @@ func cmdServe(root string, args []string) error {
 				&agent.Verdict{N: step, Approve: approve, Answers: answers}, signedIn(by))
 			return err
 		},
+		Approve: func(steps []admin.RunStep, person approval.Person, proof approval.Proof, by admin.Actor) (int, error) {
+			return approveAndGoOn(root, steps, person, proof, signedIn(by))
+		},
 		Resume: func(id string, by admin.Actor) error {
 			return continueAgentRunLive(root, id, signedIn(by))
 		},
@@ -433,6 +445,8 @@ func cmdServe(root string, args []string) error {
 		Save:  func(st *schema.Store) error { return st.Save() },
 		Pages: func() (map[string]any, error) { return draftPages(root) },
 	}
+	// A new record's form sent twice saves one record.
+	srv.Once = keysAt(root)
 	srv.Data = &admin.Data{
 		Tree: func() (string, error) { return draftTree(s) },
 		Commit: func(tree, message, author string) error {
@@ -470,7 +484,7 @@ func cmdServe(root string, args []string) error {
 	}
 	srv.Languages = &admin.Languages{
 		Load: func() (*i18n.Config, error) { return loadLocales(root) },
-		Save: func(c *i18n.Config) error { return saveJSON(localesPath(root), c) },
+		Save: func(c *i18n.Config) error { return saveLocales(root, c) },
 		Hashes: func() (map[string]string, error) {
 			ref := site.RefDraft
 			if s.GetRef(ref) == "" {
@@ -497,19 +511,18 @@ func cmdServe(root string, args []string) error {
 		Check:  func() ([]string, error) { return fleetCheck(root, time.Now()) },
 	}
 	srv.Integrations = &admin.Integrations{
-		Held: func() ([]admin.GatewayHeld, error) {
-			held, err := heldCalls(root, time.Now())
-			var out []admin.GatewayHeld
-			for _, h := range held {
-				out = append(out, admin.GatewayHeld{ID: h.ID, Integration: h.Integration, Tool: h.Tool,
-					For: h.Principal, App: h.Client, Args: h.Args, Why: h.Why, Asked: h.Asked})
-			}
-			return out, err
+		Held: func() ([]waitlist.Held, error) { return heldWaitingAll(root, time.Now()) },
+		Approve: func(id string, person approval.Person, proof approval.Proof, by admin.Actor) error {
+			_, err := gatewayApprove(root, id, signedIn(by), person, proof, time.Now())
+			return err
 		},
-		Decide: func(id string, approve bool, by admin.Actor) error {
-			return gatewayDecide(root, id, approve, signedIn(by), time.Now())
-		},
+		Decline:     func(id string, by admin.Actor) error { return gatewayDecline(root, id, signedIn(by), time.Now()) },
 		Undelivered: func() ([]agentexec.Undelivered, error) { return loadUndelivered(root) },
+		Resend: func(key string, checked bool, by admin.Actor) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			return resendUndelivered(ctx, root, key, signedIn(by), checked)
+		},
 		Dismiss: func(n int, by string) error {
 			count, err := dismissUndelivered(root, n)
 			if err != nil {
@@ -725,7 +738,7 @@ func cmdServe(root string, args []string) error {
 	if fs, ferr := openSubmissions(root); ferr == nil {
 		srv.Forms = &admin.Forms{
 			Load:  func() (*form.Set, error) { return loadForms(root) },
-			Save:  func(set *form.Set) error { return saveJSON(formsPath(root), set) },
+			Save:  func(set *form.Set) error { return saveForms(root, set) },
 			Store: fs,
 		}
 	}
@@ -747,16 +760,16 @@ func cmdServe(root string, args []string) error {
 	srv.Approvals = approvalsHooks(root, s)
 	srv.Listings = &admin.Listings{
 		Load: func() (*listing.Set, error) { return loadListings(root) },
-		Save: func(set *listing.Set) error { return saveJSON(listingPath(root), set) },
+		Save: func(set *listing.Set) error { return saveListings(root, set) },
 	}
 	srv.Structure = &admin.Structure{
 		Vocabularies: func() (*taxonomy.Set, error) { return loadVocabularies(root) },
 		SaveVocabularies: func(set *taxonomy.Set) error {
-			return saveJSON(vocabPath(root), set)
+			return saveVocabularies(root, set)
 		},
 		Menus: func() (*menu.Set, error) { return loadMenus(root) },
 		SaveMenus: func(set *menu.Set) error {
-			return saveJSON(menuPath(root), set)
+			return saveMenus(root, set)
 		},
 	}
 	// The design screen. The browser could apply a starter's content and not its
@@ -768,6 +781,7 @@ func cmdServe(root string, args []string) error {
 	// so a face added from this screen, or by hand, is on it at once.
 	dw := newDesignWatch(*tplDir, design, func(d *Design) { srv.SetDesign(d.Layouts, d.Stylesheet) })
 	srv.DesignSet = adminDesignHooks(*tplDir, dw)
+	srv.SiteInstall = siteInstall(root, dw.Current)
 	designPublishHooks(root, *tplDir, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, *tplDir, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
@@ -819,8 +833,8 @@ func cmdServe(root string, args []string) error {
 	// system did not need before and now holds about a person.
 	srv.Profile = &admin.Profile{
 		Load: func() (map[string]admin.PersonDetails, error) { return loadProfiles(root) },
-		Save: func(m map[string]admin.PersonDetails) error {
-			return saveJSON(profilesPath(root), m)
+		Change: func(name string, change func(*admin.PersonDetails)) error {
+			return changeDetails(root, name, change)
 		},
 	}
 	// The interface's own branding. Validated again here rather than trusted
@@ -913,6 +927,8 @@ func cmdServe(root string, args []string) error {
 	// --confine=false` is where writes are turned on deliberately.
 	apiSrv := &api.Server{
 		Store: s, Policy: pol, Tokens: toks,
+		// A POST sent with an Idempotency-Key is done once for it.
+		Once: keysAt(root),
 		// The admin's own limiter and token reloader, not a second set and
 		// not nothing.
 		//
@@ -1058,7 +1074,7 @@ func cmdServe(root string, args []string) error {
 	// gate judges them, as `quilzo render` and `quilzo publish` do.
 	srv.Sources = renderContext(root, s)
 	srv.LoadProvenance = func() (*provenance.Index, error) { return loadProvenance(root) }
-	srv.SaveProvenance = func(i *provenance.Index) error { return saveJSON(provPath(root), i) }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return changeProvenance(root, change) }
 	// Types are re-read per request rather than captured once. A type added
 	// from the CLI while the server is running must take effect immediately,
 	// for the same reason revoked tokens do: a control that needs a restart is
@@ -1208,6 +1224,14 @@ func cmdServe(root string, args []string) error {
 		Running: func(name string) (time.Time, bool) { return evalRunning(root, name) },
 		Reports: func(name string, limit int) ([]evals.Report, error) { return evalReports(root, name, limit) },
 		Due:     func(name string) string { return evalDue(root, name, time.Now().UTC()) },
+		Seed: func(name string, by admin.Actor) (int, int, error) {
+			added, already, err := seedEvalCases(root, name, signedIn(by))
+			return len(added), already, err
+		},
+		Import: func(name string, set []byte, by admin.Actor) (int, int, error) {
+			added, already, err := importEvalCases(root, name, set, signedIn(by))
+			return len(added), already, err
+		},
 	}
 
 	// SAML identity providers, read fresh on every use so one added from the
@@ -1250,7 +1274,7 @@ func cmdServe(root string, args []string) error {
 	}
 
 	srv.Locks = func() (*collab.Locks, error) { return loadLocks(root) }
-	srv.SaveLocks = func(l *collab.Locks) error { return saveJSON(locksPath(root), l) }
+	srv.ChangeLocks = func(change func(*collab.Locks) error) error { return changeLocks(root, change) }
 
 	srv.Reload = func() (*auth.Policy, *auth.TokenStore, error) {
 		pol, err := loadPolicy(root)
@@ -1490,6 +1514,11 @@ func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And the log's head offered to its witnesses, when it has any.
+	jobs = append(jobs, witnessJob(root))
+	// And each vendor's script the site keeps a copy of, against the
+	// vendor's, once a day, while the site's scripts are on.
+	jobs = append(jobs, vendorScriptsJob(root))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)
@@ -1570,7 +1599,21 @@ func dualHooks(root string) *admin.Dual {
 				return keysLeftBehind(oldKeys, auditDir(root)), nil
 			}
 			return "", nil
-		}}
+		},
+		// Recorded as every approval is, by the command line's approvals,
+		// and checked by them before a credential approved on People is
+		// given there.
+		Decide: func(d approval.Decision, person approval.Person, proof approval.Proof, by admin.Actor) (*approval.Decided, error) {
+			m, err := approvalsAt(root, sessionCaller(by))
+			if err != nil {
+				return nil, err
+			}
+			return m.Decide(person, d, proof)
+		},
+		Holds: func(r dual.Request) error { return dualHolds(root, r) },
+		// Raised access approved on People is told as it is at the console.
+		Raised: func(b auth.Binding, r dual.Request) { tellOfRaise(root, b, r) },
+	}
 }
 
 // approvalsHooks gives the admin the approval policy and the proposals the
@@ -1603,6 +1646,14 @@ func approvalsHooks(root string, s *store.Store) *admin.Approvals {
 		SecondPerson: func(prop collab.Proposal, by string) (bool, error) {
 			// A person signed in to the admin, as sessionCaller makes one.
 			return secondPersonForDraft(root, s, prop, &Caller{Name: by, Kind: audit.KindHuman, Verified: true})
+		},
+		// Recorded as every approval is, by the command line's approvals.
+		Decide: func(d approval.Decision, person approval.Person, proof approval.Proof, by admin.Actor) (*approval.Decided, error) {
+			m, err := approvalsAt(root, sessionCaller(by))
+			if err != nil {
+				return nil, err
+			}
+			return m.Decide(person, d, proof)
 		},
 	}
 }

@@ -105,7 +105,7 @@ func AIBOM(in Inputs) *BOM {
 		routeRef[r.Name] = ref
 		c := Component{BOMRef: ref, Type: "machine-learning-model", Name: nonEmpty(r.Model, r.Name),
 			Properties: []Property{prop("route", r.Name), prop("personal-data", strconv.FormatBool(r.Personal)),
-				prop("on-own-network", strconv.FormatBool(r.Local))}}
+				prop("data-up-to", nonEmpty(r.Accepts, "internal")), prop("on-own-network", strconv.FormatBool(r.Local))}}
 		if r.Host != "" {
 			c.Supplier = &Entity{Name: r.Host}
 		}

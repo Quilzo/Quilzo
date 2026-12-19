@@ -425,3 +425,48 @@ func TestASiteBaseURLLeavesOutItsSchemesOwnPort(t *testing.T) {
 		}
 	}
 }
+
+// On and off are what a person types and what the admin's toggles say, so a
+// boolean setting takes them, and stores true or false: every reader of a
+// stored boolean parses it with strconv.ParseBool, which knows neither.
+func TestABooleanTakesOnAndOffAndStoresTrueOrFalse(t *testing.T) {
+	c := fresh()
+	for _, tc := range []struct{ in, stored string }{
+		{"on", "true"}, {"YES", "true"}, {" enabled ", "true"}, {"1", "true"},
+		{"off", "false"}, {"no", "false"}, {"Disabled", "false"},
+	} {
+		if err := c.Set("publish.require_a11y", tc.in, "a migration, staging only", "dana"); err != nil {
+			t.Fatalf("%q was refused: %v", tc.in, err)
+		}
+		got, ok := c.file.Values["publish.require_a11y"]
+		if !ok {
+			got = "true" // the default, which is not stored
+		}
+		if got != tc.stored {
+			t.Errorf("%q was stored as %q, want %q", tc.in, got, tc.stored)
+		}
+	}
+	err := c.Set("publish.require_a11y", "maybe", "", "dana")
+	if err == nil || !strings.Contains(err.Error(), "not on or off") {
+		t.Errorf("maybe was not refused as neither on nor off: %v", err)
+	}
+	// A number or a duration is left as it was given.
+	if s, _ := Lookup("api.rate.burst"); s.Canonical("on") != "on" {
+		t.Error("a number setting turned on into a boolean")
+	}
+}
+
+// "on" is judged as the true it becomes. Every Weaker parses with
+// strconv.ParseBool, so a raw "on" read as no value at all: once on was
+// accepted, it would have switched a door open with no reason asked.
+func TestOnIsWeakerWhereTrueIsWeaker(t *testing.T) {
+	c := fresh()
+	var need *ErrNeedsAcceptance
+	if err := c.Set("models.remote", "on", "", "dana"); !as(err, &need) {
+		t.Fatalf("models.remote on was set with no reason: %v", err)
+	}
+	s, _ := Lookup("models.remote")
+	if weaker, _ := s.IsWeaker("yes"); !weaker {
+		t.Error("yes was not judged weaker where true is")
+	}
+}

@@ -135,6 +135,14 @@ var Purposes = []Purpose{
 			"signed, and the date on them is this machine's own word",
 	},
 	{
+		Name: "witness",
+		What: "offering the audit log's head to the witnesses it is asked to " +
+			"cosign by (c2sp.org/tlog-witness), each only if it holds the last",
+		Without: "heads are not witnessed. They are still signed and anchored, " +
+			"and a second history signed with this store's key is caught only " +
+			"against a head somebody else kept",
+	},
+	{
 		Name: "anchor",
 		What: "publishing an audit head where the operator cannot alter it",
 		Without: "heads are not anchored. Rewriting history stays detectable " +
@@ -182,6 +190,16 @@ var Purposes = []Purpose{
 		Without: "the writing assistant and image generation are both " +
 			"unavailable. A model reachable on loopback still works, which " +
 			"is the usual arrangement here",
+	},
+	{
+		Name: "cloud-identity",
+		What: "asking a cloud's token service, or the metadata service of the " +
+			"machine this runs on, for a short-lived credential, for a model " +
+			"route that signs in to AWS, Google Cloud or Azure as this machine",
+		Without: "routes that sign in to a cloud as this machine, and every " +
+			"route to Google Cloud, get no credential and fail. A route with a " +
+			"sealed key the cloud takes as it is, such as a Bedrock or Foundry " +
+			"API key, does not need this",
 	},
 	{
 		Name: "mail",
@@ -274,6 +292,13 @@ var Purposes = []Purpose{
 		What: "a pipeline's job sending evidence to a Quilzo server (quilzo evidence push), " +
 			"with a token its platform signed exchanged there for one bound to a key the job holds",
 		Without: "a job cannot push evidence; a person brings the file in instead",
+	},
+	{
+		Name: "vendor-scripts",
+		What: "fetching the copy of a vendor's script that one of the site's scripts says it is (from), " +
+			"when a person asks for it, and each day to see whether the vendor has changed theirs",
+		Without: "a vendor's copy is not fetched, and a change at the vendor is not noticed: the copy " +
+			"the site has goes on running, and its code is pasted into the declaration instead",
 	},
 	{
 		Name: "import",

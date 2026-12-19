@@ -218,6 +218,40 @@ var templates = map[Kind]Template{
 		},
 	},
 
+	KindPipeline: {
+		Summary: "reads, checks, then writes, in steps fixed in its declaration",
+		When: "Work where what somebody else wrote is read before anything is " +
+			"written: a page drafted from the pages it summarises, an answer " +
+			"from a document. Use when the stages are known in advance; the " +
+			"model that reads has no tools, every claim it makes quotes the " +
+			"page it rests on and code finds the quote there, and nothing is " +
+			"acted on until a checker that refutes by default has looked.",
+		Research: "CaMeL (arXiv:2503.18813) defeats prompt injection by design: " +
+			"a quarantined model reads untrusted data with no tool access, and " +
+			"what acts reads its output only as data. The steps are named here, " +
+			"so no model decides who works next, and the writer is shown the " +
+			"claims that stood, not the pages.",
+		Manifest: Manifest{
+			Kind:    KindPipeline,
+			Purpose: "Read the pages it is asked about, check each claim against the words it quotes, and draft a page from what stands.",
+			// The writer's: the reader and the checker hold nothing. read_page
+			// is how code reads the material the run is about, under the
+			// retrieval rules below.
+			Capabilities: []string{"read_page", "write_page"},
+			Autonomy:     AutonomyDraft,
+			Retrieval:    Retrieval{Ref: "draft"},
+			Memory:       Memory{},
+			Budget:       Budget{Steps: 20, Tools: 10, Duration: mins(15)},
+			Steps: []PipelineStep{
+				{Name: "read", Role: RoleReader,
+					Instructions: "Claim what the material holds that bears on the goal, in short statements, each quoting the words it rests on."},
+				{Name: "check", Role: RoleChecker},
+				{Name: "write", Role: RoleWriter,
+					Instructions: "Write the draft from the claims that stood, and nothing else."},
+			},
+		},
+	},
+
 	KindArchivist: {
 		Summary: "keeps long-horizon memory across all three tiers",
 		When: "Institutional knowledge — why a decision was made, what was " +
@@ -322,6 +356,37 @@ var templates = map[Kind]Template{
 			// No tools. Adding one is the decision, and it is made per host.
 			Tools:  nil,
 			Budget: Budget{Steps: 20, Tools: 10, Duration: mins(5)},
+		},
+	},
+
+	KindScribe: {
+		Summary: "takes the minutes of a meeting from its transcript, and nothing else",
+		When: "After a meeting held in Teams, Zoom, Meet or anywhere else, once its transcript is " +
+			"brought in and everybody whose agreement the law asks for has given it. It writes the " +
+			"minutes and proposes the actions people agreed to; each person confirms their own.",
+		Research: "A note-taker is usually a vendor's service that one participant switched on, and " +
+			"whether everybody else agreed is somebody's assumption. In August 2025 a class action in " +
+			"California (Brewer v. Otter.ai) alleged exactly that: a note-taker in meetings recording " +
+			"people who had never agreed. So this one reads nothing until the strictest place anybody " +
+			"in the meeting was in is satisfied, cites the words behind every line it writes, cannot " +
+			"turn a remark that reads as an instruction to a machine into somebody's work, and never " +
+			"reads a voice or a face for how anybody felt (EU AI Act, Article 5(1)(f)).",
+		Manifest: Manifest{
+			Kind:    KindScribe,
+			Purpose: "Write the minutes of one meeting from its transcript, each line citing the words it came from.",
+			// The meeting and the minutes: nothing on the site, nothing
+			// outside. What it writes is a proposed line of the minutes,
+			// which a person accepts or strikes, and an action in one then
+			// waits for the person who agreed to it (internal/meeting).
+			Capabilities: []string{"meeting_show", "propose_minute"},
+			// Propose: everything it does is a proposal, so it needs no
+			// autonomy it would have to earn first.
+			Autonomy:  AutonomyPropose,
+			Retrieval: Retrieval{Ref: "live"},
+			// No memory: what was said in one meeting is not carried into the
+			// next one's minutes.
+			Memory: Memory{},
+			Budget: Budget{Steps: 60, Tools: 50, Duration: mins(10)},
 		},
 	},
 }

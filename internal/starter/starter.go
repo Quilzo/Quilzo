@@ -198,7 +198,7 @@ var templates = map[string]Template{
 			"share_image", "share_image_alt"},
 		Sample: map[string]any{
 			"title":       "Everything, in the order you choose",
-			"description": "One layout, twenty-four kinds of section, arranged by the content rather than the markup.",
+			"description": "One layout, every kind of section, arranged by the content rather than the markup.",
 			"hero": map[string]any{
 				"eyebrow": "New", "style": "center", "surface": "surface-wash",
 				"lead":      "Sections are data. Reorder them, drop one, use the same kind twice — without touching a template.",
@@ -409,6 +409,12 @@ var templates = map[string]Template{
 				map[string]any{"posts": map[string]any{
 					"title": "Latest posts",
 					"intro": "The site's blog, newest first. A site with a blog set up lists its posts here.",
+				}},
+				map[string]any{"component": map[string]any{
+					"title": "Work out your repayments", "script": "repayments",
+					"intro":    "Something visitors use, built by the site's own people and approved to run in a box of its own.",
+					"inputs":   map[string]any{"rate": "4.5"},
+					"fallback": "This calculator runs where the site's scripts are on. Ask us and we will work it out for you.",
 				}},
 				map[string]any{"newsletter": map[string]any{
 					"title": "Get the newsletter",

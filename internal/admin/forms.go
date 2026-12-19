@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/sheet"
@@ -222,6 +224,8 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 			Notice:        strings.TrimSpace(r.FormValue("notice")),
 			Purpose:       strings.TrimSpace(r.FormValue("purpose")),
 			Basis:         strings.TrimSpace(r.FormValue("basis")),
+			Thanks:        strings.TrimSpace(r.FormValue("thanks")),
+			Next:          strings.TrimPrefix(strings.TrimSpace(r.FormValue("next")), "/"),
 			RetentionDays: days,
 			// The same field the branch below builds, and from the same
 			// function.
@@ -242,14 +246,22 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f, _ = set.Get(name)
-	} else if purpose, basis := strings.TrimSpace(r.FormValue("purpose")), strings.TrimSpace(r.FormValue("basis")); (purpose != "" || basis != "") && strings.TrimSpace(r.FormValue("field")) == "" {
-		// Why it collects, and on what basis, said for a form that did not.
+	} else if purpose, basis, thanks, next := strings.TrimSpace(r.FormValue("purpose")), strings.TrimSpace(r.FormValue("basis")),
+		strings.TrimSpace(r.FormValue("thanks")), strings.TrimPrefix(strings.TrimSpace(r.FormValue("next")), "/"); (purpose != "" || basis != "" || thanks != "" || next != "") && strings.TrimSpace(r.FormValue("field")) == "" {
+		// Why it collects, and on what basis, said for a form that did not;
+		// or what it says, or where it sends the person, once it is sent.
 		was := *f
 		if purpose != "" {
 			f.Purpose = purpose
 		}
 		if basis != "" {
 			f.Basis = basis
+		}
+		if thanks != "" {
+			f.Thanks = thanks
+		}
+		if next != "" {
+			f.Next = next
 		}
 		if err := f.Validate(); err != nil {
 			*f = was
@@ -273,7 +285,10 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 		s.formRedirect(w, r, "", err.Error())
 		return
 	}
-	if err := s.Forms.Save(set); err != nil {
+	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.formRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -298,7 +313,10 @@ func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Closed = !f.Closed
-	if err := s.Forms.Save(set); err != nil {
+	if err := s.Forms.Save(set); errors.Is(err, atomicfile.ErrChanged) {
+		s.formRedirect(w, r, "", err.Error())
+		return
+	} else if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

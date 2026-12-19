@@ -55,6 +55,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Limits, none configurable.
@@ -276,20 +278,48 @@ func (st *Store) Get(page, id string) (Note, error) {
 }
 
 // Resolve marks a note dealt with.
+//
+// Read and written under the page's lock, which Remove takes too: read
+// without it, a note removed meanwhile, by another person or another
+// process, was written back resolved.
 func (st *Store) Resolve(page, id, by string, now time.Time) error {
-	n, err := st.Get(page, id)
-	if err != nil {
-		return err
-	}
 	if strings.TrimSpace(by) == "" {
 		return fmt.Errorf("resolving a note records who did it")
 	}
-	n.Resolved, n.ResolvedBy, n.ResolvedAt = true, by, now.Unix()
+	if err := safeName(id); err != nil {
+		return err
+	}
 	dir, err := st.dirFor(page)
 	if err != nil {
 		return err
 	}
-	return writeJSON(filepath.Join(dir, n.ID+".json"), n)
+	unlock, err := lockPage(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	path := filepath.Join(dir, id+".json")
+	body, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var n Note
+	if err := json.Unmarshal(body, &n); err != nil || n.ID != id {
+		return ErrNotFound
+	}
+	n.Resolved, n.ResolvedBy, n.ResolvedAt = true, by, now.Unix()
+	return writeJSON(path, n)
+}
+
+// lockPage holds a page's notes for a change, against every process.
+func lockPage(dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return atomicfile.Lock(filepath.Join(dir, ".lock"))
 }
 
 // Remove deletes a note.
@@ -305,6 +335,11 @@ func (st *Store) Remove(page, id string) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := lockPage(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := os.Remove(filepath.Join(dir, id+".json")); err != nil {
 		if os.IsNotExist(err) {
 			return ErrNotFound
@@ -386,15 +421,12 @@ func newID(now time.Time) (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// writeJSON writes a file whole or not at all.
+// writeJSON writes a file whole or not at all, through a temporary file
+// of its own: one shared name let two writes at once mix in it.
 func writeJSON(path string, v any) error {
 	body, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, append(body, '\n'), 0o600)
 }

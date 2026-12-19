@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
 // The rest of what the CMS offers, for an agent's own run.
@@ -52,11 +53,17 @@ var Bridged = map[string]bool{
 	"list_notes": false, "list_records": false, "list_terms": false, "list_types": false,
 	"newsletter_status": false, "pipeline_status": false, "research_ideas": false, "research_project": false,
 	"research_projects": false, "research_search": false, "run_listing": false, "site_analytics": false,
-	"site_blanks": false, "upcoming_events": false,
+	"site_blanks": false, "site_view": false, "site_check": false, "site_try": false, "site_scripts": false,
+	"upcoming_events": false,
 	// Writes that make a draft or a proposal.
 	"write_record": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
 	"research_cite": true, "research_claim": true, "research_run": true, "research_write": true,
 	"site_build": true, "site_fill": true,
+	// The note-taker's (internal/meeting). The module that registers them
+	// adds them here as every module does; they are written here as well
+	// because an archetype names them (agent.KindScribe), and what an
+	// archetype names is checked where no module is registered.
+	"meeting_show": false, "propose_minute": true,
 }
 
 // BridgedNames are the bridged operations, sorted.
@@ -75,6 +82,23 @@ type Platform struct {
 	// the run's caller, as an outside agent would: its role, its handler's
 	// own checks. writes says which of the interface's tools carries it.
 	Call func(ctx context.Context, op string, writes bool, args map[string]any) (string, error)
+	// Class is the class of data a read's answer holds (internal/dataclass),
+	// when the host says it here: the run is labelled with it before the
+	// read, and the read is refused when it is above what Accepts says.
+	// Not ok, or an empty class, leaves it to the operation, which says it
+	// by the record it reads. Nil says nothing here.
+	Class func(op string) (dataclass.Class, bool)
+	// Accepts is the highest class of data a model the run may use
+	// accepts. Nil is internal, the least any model is sent.
+	Accepts func() dataclass.Class
+}
+
+// accepts is the highest class a model the run may use accepts.
+func (p Platform) accepts() dataclass.Class {
+	if p.Accepts == nil {
+		return dataclass.Default
+	}
+	return p.Accepts()
 }
 
 // WithPlatform performs the bridged operations, and passes the rest on.
@@ -95,6 +119,14 @@ func WithPlatform(p Platform, s *agent.Session,
 		if p.Call == nil {
 			return "", fmt.Errorf("%q is permitted and this host does not reach the agent interface", a.Op)
 		}
+		// Labelled before it is read, so the model that reads the answer is
+		// one that accepts it; refused when none does.
+		if c, ok := p.class(a.Op); ok && !writes {
+			if top := p.accepts(); c.Above(top) {
+				return "", dataclass.Beyond("what "+a.Op+" answers", c, top)
+			}
+			s.ReadClass(c, "what "+a.Op+" answered")
+		}
 		out, err := p.Call(ctx, a.Op, writes, bounded(a.Input))
 		if err != nil {
 			return "", err
@@ -107,6 +139,15 @@ func WithPlatform(p Platform, s *agent.Session,
 		}
 		return out, nil
 	}
+}
+
+// class is the class the host says op's answer holds, when it says one.
+func (p Platform) class(op string) (dataclass.Class, bool) {
+	if p.Class == nil {
+		return "", false
+	}
+	c, ok := p.Class(op)
+	return c, ok && c != ""
 }
 
 // bounded is an action's input as the agent interface takes it: the

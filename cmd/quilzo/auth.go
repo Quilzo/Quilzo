@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -149,6 +150,10 @@ func cmdAuth(root string, args []string) error {
 	//
 	// The same function, denying. `grant --deny` still works: it is in
 	// scripts, and both spellings producing the same binding is the point.
+	case "elevate":
+		return authElevate(root, args[1:])
+	case "cover":
+		return authCover(root, args[1:])
 	case "deny":
 		// A parameter, not a word on the line. It was "--deny" appended to
 		// the end, and the flag parser stopped at the first word that was not
@@ -195,6 +200,8 @@ func authPage() string {
   deny <principal> <role|permission> [--on /path] [--note "..."]
   revoke <principal> <role|permission|job|APP/ROLE> [--on /path]
   list
+  elevate <role> [--on /path] [--for 1h] --why "..."   your access raised for hours, decided by another administrator
+  cover <principal> --by <deputy> --until DAY   a deputy holds their permissions while they are away
   enrol <principal> [--for 24h] [--revoke]   a one-time link that adds their passkey
   unlock <principal>                         let them sign in again after a lockout
   explain <principal> [action] [--on /path]
@@ -323,6 +330,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		"withdrawn: it was never enforced (see the error it returns)")
 	until := fs.String("until", "", "the grant ends at the start of this day (YYYY-MM-DD)")
 	forDur := fs.String("for", "", "the grant ends after this long: 30d, 72h")
+	guest := fs.Bool("guest", false, "somebody from outside, for a time: they read, or draft content, and hold nothing else here")
 	rest, flags := leadingArgs(args, 2)
 	if err := parseFlags(fs, flags, &rest, 2); err != nil {
 		return err
@@ -382,7 +390,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	}
 	if auth.IsAppRoleName(rest[1]) {
 		return grantAppRole(root, rest[0], rest[1], *on, *deny, auth.Binding{
-			GrantedBy: by2, Note: *note, Expires: expires})
+			GrantedBy: by2, Note: *note, Expires: expires, Guest: *guest})
 	}
 	if job, ok := auth.JobNamed(rest[1]); ok {
 		if *on != "/" || *deny {
@@ -397,12 +405,24 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 			bindings = append(bindings, jb)
 		}
 	}
+	// What a guest may hold is asked before anything is proposed, so a
+	// guest made an administrator is refused now, not after a second
+	// administrator has approved it (auth's guestRules).
+	if *guest {
+		trial := &auth.Policy{Bindings: p.Snapshot()}
+		for _, b := range bindings {
+			b.Deny, b.Expires, b.Guest = *deny, expires, true
+			if err := trial.Grant(b); err != nil {
+				return err
+			}
+		}
+	}
 	// Making somebody an administrator of anything waits for a second
 	// administrator, who applies it on approving.
 	if !*deny && dual.Privileged(bindings) {
 		staged := make([]auth.Binding, 0, len(bindings))
 		for _, b := range bindings {
-			b.GrantedBy, b.Note, b.Expires = by2, *note, expires
+			b.GrantedBy, b.Note, b.Expires, b.Guest = by2, *note, expires, *guest
 			staged = append(staged, b)
 		}
 		apply, err := proposeSecond(root, resolveCaller(root, ""), dual.Grant,
@@ -415,7 +435,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	// read before the change does not hold it.
 	written, err := updatePolicy(root, func(p *auth.Policy) error {
 		for _, b := range bindings {
-			b.Deny, b.GrantedBy, b.Note, b.Expires = *deny, by2, *note, expires
+			b.Deny, b.GrantedBy, b.Note, b.Expires, b.Guest = *deny, by2, *note, expires, *guest
 			if err := p.Grant(b); err != nil {
 				return err
 			}
@@ -444,7 +464,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		Principal: caller.Name, Kind: caller.Kind, Model: caller.Model, Verified: caller.Verified,
 		Detail: map[string]string{
 			"subject": rest[0], "role": rest[1], "deny": fmt.Sprintf("%t", *deny),
-			"expires": expiryText(expires),
+			"expires": expiryText(expires), "guest": fmt.Sprintf("%t", *guest),
 		},
 	})
 
@@ -470,12 +490,14 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		if expires != 0 {
 			w.Human("  %suntil %s%s\n", dim, expiryText(expires), reset)
 		}
+		guestNote(rest[0], *guest)
 		return nil
 	}
 	w.Human("%s %s to %s on %s\n", verb, rest[1], rest[0], *on)
 	if expires != 0 {
 		w.Human("  %suntil %s%s\n", dim, expiryText(expires), reset)
 	}
+	guestNote(rest[0], *guest)
 	// Show the consequence immediately. A grant whose effect you have to work
 	// out later is one nobody checks.
 	w.Human("  %s%s can now: ", dim, rest[0])
@@ -485,6 +507,13 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 		w.Human("%s on %s%s\n", strings.Join(can, ", "), *on, reset)
 	}
 	return nil
+}
+
+// guestNote says, of a grant made with --guest, what a guest is.
+func guestNote(who string, guest bool) {
+	if guest {
+		w.Human("  %sas a guest: %s holds nothing else here, and answers for no agent%s\n", dim, who, reset)
+	}
 }
 
 // grantExpiry turns --until or --for into a Unix time, or zero for never.
@@ -636,6 +665,15 @@ func authList(root string) error {
 		if r, ok := b.AppRoleOf(); ok {
 			row["app_role"] = r
 		}
+		if b.Guest {
+			row["guest"] = true
+		}
+		if b.Raised != "" {
+			row["raised"] = b.Raised
+		}
+		if b.Covers != "" {
+			row["covers"] = b.Covers
+		}
 		rows = append(rows, row)
 	}
 	if w.JSON(map[string]any{"bindings": rows}) {
@@ -687,6 +725,15 @@ func authList(root string) error {
 		mark := ""
 		if b.Deny {
 			mark = red + "DENY" + reset
+		}
+		if b.Guest {
+			mark = "guest"
+		}
+		if b.Raised != "" {
+			mark = yellow + "raised" + reset
+		}
+		if b.Covers != "" {
+			mark = "covering for " + b.Covers
 		}
 		// Padded before it is coloured: padding the coloured string counts
 		// the escape codes as width, and on a terminal what followed an
@@ -832,6 +879,15 @@ func authExplain(root string, args []string) error {
 	if d.Binding != nil {
 		fmt.Printf("  %sdeciding binding: %s %s on %s%s\n",
 			dim, d.Binding.Principal, d.Binding.What(), d.Binding.Resource, reset)
+		// What holds it for now, not for good: said where somebody asks why.
+		switch {
+		case d.Binding.Raised != "":
+			fmt.Printf("  %sraised for a time (request %s), until %s; it ends by itself%s\n",
+				dim, d.Binding.Raised, expiryText(d.Binding.Expires), reset)
+		case d.Binding.Covers != "":
+			fmt.Printf("  %scovering for %s, until %s; it ends by itself%s\n",
+				dim, d.Binding.Covers, expiryText(d.Binding.Expires), reset)
+		}
 	}
 	if len(d.Trail) > 0 {
 		fmt.Printf("\n  %sconsidered:%s\n", bold, reset)
@@ -853,6 +909,7 @@ func cmdToken(root string, args []string) error {
 
   issue <name> --principal <who> --role <role> [--on /path] [--ttl 720h] [--person]
   exchange [--role R] [--on /path] [--ttl 15m]   short-lived session from a token
+  delegate <agent> [--role R] [--on /path] [--for 720h]   let an agent act for you
   list
   revoke <id>                                    cascades to its sessions
   stale [--idle 720h]
@@ -874,6 +931,8 @@ recovered from this machine.
 		return tokenRevoke(root, args[1:])
 	case "exchange":
 		return tokenExchange(root, args[1:])
+	case "delegate":
+		return tokenDelegate(root, args[1:])
 	case "stale":
 		return tokenStale(root, args[1:])
 	case "keygen":
@@ -918,8 +977,12 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		"refuse every write regardless of role")
 	forAPI := fs.Bool("api", false,
 		"short-lived and read-only: the shape an integration should hold")
+	models := fs.Bool("models", false,
+		"reaches the model gateway at /v1 and nothing else: the key an agent built elsewhere holds")
 	keyFile := fs.String("key", "", "bind it to this public key (a JWK file, from quilzo token keygen): "+
 		"accepted only with a DPoP proof made by the key")
+	save := fs.Bool("save", false, "keep it in ~/.quilzo/token, readable only by you, where every command "+
+		"on this machine looks first; it is not printed")
 	person := fs.Bool("person", false, "the token is its holder's own, to use themselves; "+
 		"without it, it is a program's (the store's first token, for its only administrator, is theirs)")
 	rest, flags := leadingArgs(args, 1)
@@ -931,6 +994,32 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	}
 	if strings.TrimSpace(*principal) == "" {
 		return errMisused{fmt.Errorf("--principal is required: a token acts as somebody")}
+	}
+	// An agent's token is a program's, always. A person's own is recorded
+	// as a person acting (Caller's Kind), so one issued to agent/NAME with
+	// --person put an agent in the audit log as a human, and let it past
+	// every check that only a person may make.
+	isAgent := strings.HasPrefix(*principal, agent.PrincipalPrefix)
+	if isAgent && *person {
+		return errMisused{fmt.Errorf("%s is an agent, and an agent's token is a program's: "+
+			"issue it without --person", *principal)}
+	}
+	// --save, checked before anything is issued: a token that cannot be kept
+	// where it was asked to go is not issued, rather than issued and lost.
+	//
+	// The quickstart said to keep the first token in ~/.quilzo/token, and
+	// nothing put it there: the token was printed, the next command asked for
+	// one, and the file it named did not exist. --save is that step.
+	savePath := ""
+	if *save {
+		savePath = tokenFile()
+		if savePath == "" {
+			return fmt.Errorf("there is no home directory to keep the token in; issue it without --save")
+		}
+		if b, err := os.ReadFile(savePath); err == nil && strings.TrimSpace(string(b)) != "" {
+			return fmt.Errorf("%s already holds a token, and --save does not replace one: "+
+				"move it aside first, or issue this one without --save", savePath)
+		}
 	}
 
 	// Without --role, the token acts as the principal actually can.
@@ -962,7 +1051,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 	// those commands include. --person=false says otherwise.
 	first := bootstrapIssue(root, "token", append([]string{"issue"}, args...)) && onlyAdministrator(root, *principal)
 	kind := auth.KindProgram
-	if *person || (first && !explicitPerson) {
+	if (*person || (first && !explicitPerson)) && !isAgent {
 		kind = auth.KindPerson
 	}
 	// A role named wider than the principal holds is refused, as a token
@@ -1007,6 +1096,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		Types:    splitList(*types),
 		Locales:  splitList(*locales),
 		ReadOnly: *readOnly,
+		Models:   *models,
 	}
 	// --api is a shorthand for the shape an integration should hold, because
 	// the right answer is several flags and nobody types several flags. A
@@ -1110,27 +1200,56 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		},
 	})
 
+	// Kept where every command looks first, readable only by this account.
+	// If that fails, the token is printed after all: it is issued, and a
+	// token nobody holds is one an administrator has to find and revoke.
+	saved := false
+	var saveErr error
+	if savePath != "" {
+		if saveErr = os.MkdirAll(filepath.Dir(savePath), 0o700); saveErr == nil {
+			saveErr = atomicfile.Write(savePath, []byte(secret+"\n"), 0o600)
+		}
+		saved = saveErr == nil
+	}
+
 	// --json is global, so a program issuing a token reads it rather than
-	// scraping the line it was printed on.
-	if w.JSON(map[string]any{"token": secret, "id": tok.ID, "principal": tok.Principal,
+	// scraping the line it was printed on. A saved token is not repeated.
+	result := map[string]any{"id": tok.ID, "principal": tok.Principal,
 		"role": tok.Role, "resource": tok.Resource,
 		"expires": time.Unix(tok.ExpiresAt, 0).UTC().Format(time.RFC3339),
-		"key":     tok.Key, "scope": tok.Scope.String(), "kind": tok.Kind}) {
+		"key":     tok.Key, "scope": tok.Scope.String(), "kind": tok.Kind}
+	if saved {
+		result["saved"] = savePath
+	} else {
+		result["token"] = secret
+	}
+	if w.JSON(result) {
 		return nil
 	}
 	// The token alone on stdout, and what is said of it on stderr, so
 	// `> ci.tok` and `$(quilzo token issue ...)` capture a token that
 	// works. They captured a notice, the token and three lines of prose,
 	// and the token is not shown again.
-	fmt.Printf("%s%s%s\n", bold, secret, reset)
 	n := w.Notes()
 	dim, yellow, reset := n.Dim(), n.Yellow(), n.Reset()
+	if saved {
+		n.Human("saved to %s%s%s, readable only by you; commands on this machine use it from now on\n",
+			bold, savePath, reset)
+	} else {
+		fmt.Printf("%s%s%s\n", bold, secret, reset)
+		if saveErr != nil {
+			n.Human("  %scould not keep it in %s (%v), so it is shown here, once%s\n", yellow, savePath, saveErr, reset)
+		}
+	}
 	n.Human("\n  %sid %s · %s on %s · expires %s%s\n", dim, tok.ID, tok.Role,
 		tok.Resource, tokenExpiry(tok), reset)
 	// Whose it is goes with the rest of what is said of the token, on
 	// stderr, so stdout still holds the token alone.
 	if tok.Kind == auth.KindPerson {
 		n.Human("  %s%s's own, for them to use themselves%s\n", dim, tok.Principal, reset)
+	} else if name, ok := strings.CutPrefix(tok.Principal, agent.PrincipalPrefix); ok {
+		n.Human("  %sthe agent %s's: at /v1 every call made with it is %s's, whatever model it names, "+
+			"and is charged to its sponsor%s\n", dim, name, name, reset)
 	} else {
 		n.Human("  %sa program's; issue it with --person if it is %s's own, to use themselves%s\n",
 			dim, tok.Principal, reset)
@@ -1178,8 +1297,12 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		// cannot confirm the token is narrow will issue a wide one.
 		n.Human("  %sscope: %s%s\n", dim, tok.Scope, reset)
 	}
-	n.Human("  %sthis is the only time it is shown; only a hash is stored%s\n",
-		yellow, reset)
+	if saved {
+		n.Human("  %sonly a hash is stored here, so that file is the only copy%s\n", dim, reset)
+	} else {
+		n.Human("  %sthis is the only time it is shown; only a hash is stored%s\n",
+			yellow, reset)
+	}
 	return nil
 }
 
@@ -1278,6 +1401,14 @@ func tokenList(root string) error {
 		if t.LastUsed > 0 {
 			row["last_used"] = time.Unix(t.LastUsed, 0).UTC().Format(time.RFC3339)
 		}
+		// A person's consent to an agent (may_act), and the token an agent
+		// made from it to act for them (act).
+		if t.Delegation() {
+			row["may_act"] = t.MayAct
+		}
+		if t.Delegated() {
+			row["act"] = t.Actor
+		}
 		rows = append(rows, row)
 	}
 	if w.JSON(map[string]any{"tokens": rows}) {
@@ -1306,6 +1437,10 @@ func tokenList(root string) error {
 			state = red + "revoked" + reset
 		case t.Expired(now):
 			state = dim + "expired" + reset
+		case t.Delegation():
+			state = dim + "lets " + strings.Join(t.MayAct, ", ") + " act for " + t.Principal + reset
+		case t.Delegated():
+			state = dim + t.Actor + " acting for " + t.Principal + reset
 		}
 		last := "never"
 		if t.LastUsed > 0 {

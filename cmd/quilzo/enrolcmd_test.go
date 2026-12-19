@@ -122,7 +122,7 @@ func TestAnEnrolmentLinkForAnAdministratorWaitsForASecond(t *testing.T) {
 		t.Fatal("the link was received before anybody approved it")
 	}
 	t.Setenv("QUILZO_TOKEN", lee)
-	if err := cmdPending(root, []string{"approve", r.ID}); err != nil {
+	if err := approvePending(root, r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmdPending(root, []string{"redeem", r.ID}); err == nil {
