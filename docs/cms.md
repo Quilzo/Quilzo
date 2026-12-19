@@ -839,6 +839,64 @@ the approval request all say so. A second administrator approves such a
 script, boxed or not. Code a loader writes into the page inline does not run,
 since the page allows no inline script but by hash.
 
+### Evidence of what runs where Buy buttons are
+
+On a site that sells, `quilzo site scripts evidence -o DIR` writes what an
+assessor or a payment provider asks about the pages that show Buy buttons:
+
+- `inventory.json`: each such page with the `script-src` it is served with,
+  the scripts the site's own features put on it, and the scripts its people
+  wrote that can run there, for a visitor who agreed to every kind, not only
+  for one who agreed to none; for each of those, what it is for, where it runs
+  and what it reaches, its digest, who approved it and when, and how its
+  vendor's copy compares;
+- `script-NAME.json` for each: its whole record in the log (every approval and
+  revocation, each copy taken from its vendor, each daily comparison, failed
+  ones too) as a proof bundle, which `quilzo proof verify` and
+  `scripts/verify/verify.py` check. `quilzo proof script NAME` makes one alone.
+
+PCI DSS 4.0.1 requirement 6.4.3 asks for that inventory of a payment page's
+scripts, and 11.6.1 for changes to be noticed. They bind a merchant validating
+with SAQ D or an on-site assessment, a service provider, and a page that
+embeds a payment provider's form. A merchant whose Buy buttons only send the
+visitor to the provider's own page validates with SAQ A, which since 31 March
+2025 asks for neither; the file says so. What a script on such a page could
+still do is send a Buy button somewhere else, which is why it runs only where
+it names the page, whoever asks.
+
+Each day, while the site takes payments and `site.base_url` names its address,
+the admin server fetches each page with Buy buttons from that address, through
+the `page-watch` network purpose, as a browser with no cookies would, and
+compares it with the page the site renders for the same path: the scripts that
+run on it (an inline one by its hash, one loaded from elsewhere by its
+address), its `Content-Security-Policy`, who may frame it (`frame-ancestors`,
+or `X-Frame-Options`), `Strict-Transport-Security` when the site sends it, and
+`Referrer-Policy`. Requirement 11.6.1 asks for a change to a payment page's
+scripts and headers to be noticed "as received by the consumer browser", and
+the store cannot see that from inside: a CDN, a proxy or whatever ends TLS in
+front of it can add a tag or drop a header while the site goes on rendering
+the page it always did. Only what the site sends is compared, as a browser
+acts on it: a nonce, the reporting directives, `Date`, `ETag` and a cache's
+headers are not, nor a header the site does not send, which is for whatever
+stands in front of it to send. A difference is logged and raised by the
+posture scan (`site.payment-page-changed`); a page never compared, or not for
+a week, is a finding of its own (`site.payment-page-unchecked`).
+`quilzo site scripts watch` compares now and says what differs.
+
+What it cannot see: it is one request a day from one place, with no cookies
+and under Quilzo's own name, so a change made only for some visitors (by country, by browser, or once each) is
+not seen, and a service in front that challenges programs shows it the
+challenge, which reads as a change. It reads script elements and those
+headers, not the rest of the page, the frames boxed scripts run in, or what a
+script does once it runs; and a cache still serving the page from before a
+publish, an experiment that changes a page's scripts, or the shield turning
+down a feature whose script is on the page, reads as a change until it is
+compared again. A page for members only is not fetched, since a browser with
+no cookies is shown the way to sign in instead. The address must be `https`
+and public, as for any fetch: a
+site whose own name resolves to a private address from the server (split
+DNS) is not fetched, and after a week that is a finding too.
+
 ### Consent, asked with no script
 
 A script that declares a consent other than `necessary` runs only for a
@@ -1565,6 +1623,7 @@ quilzo proof publish COMMIT -o publish.json    # every publish of a commit, on a
 quilzo proof install FEATURE -o install.json   # every install of a feature package
 quilzo proof approval HASH -o approval.json    # one approval, by the hash of what was approved
 quilzo proof decision COMMIT -o decision.json  # one write to the register, or by its receipt
+quilzo proof script NAME -o script.json        # one of the site's scripts: approvals, copies, vendor checks
 quilzo proof stamp FILE                        # an RFC 3161 timestamp on its head, by whoever holds it
 quilzo proof verify FILE --keys head.pub.json
 python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
@@ -1572,7 +1631,8 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
 
 - Every kind is the same format, `quilzo-proof/1`, and differs only in
   which records belong: a run's records name the run, a publish's name the
-  commit it put live and succeeded, an approval's carry the hash approved.
+  commit it put live and succeeded, an approval's carry the hash approved,
+  a script's name the script.
   The check holds every record to that rule, so a record about something
   else, though it is in the log, is refused.
 - `scripts/verify/verify.py` needs Python 3 and the openssl command line,

@@ -46,26 +46,46 @@ var pageScripts = []struct {
 // site's own layout holds.
 var notOurs = PageScript{"a script none of this program's features put there", "the site's own layout"}
 
-// ScriptsIn names the scripts a page carries, in order. Data in a script
-// element (structured data, speculation rules, an import map) does not run
-// and is not named.
-func ScriptsIn(page string) []PageScript {
+// ScriptElement is a script element a page carries that a browser runs:
+// the address it loads from, as written, or the text between its tags,
+// and the site's own script it says it is (data-script), or "".
+type ScriptElement struct {
+	Src, Text, Name string
+}
+
+// ScriptElementsIn is each script element in page that a browser runs, in
+// order. Data in a script element (structured data, speculation rules, an
+// import map) does not run and is left out.
+func ScriptElementsIn(page string) []ScriptElement {
 	tags := a11y.Tags(page)
-	var out []PageScript
+	var out []ScriptElement
 	for i, t := range tags {
 		if t.Name != "script" || t.Closing || !runs(t.Attrs["type"]) {
 			continue
 		}
-		src, _, _ := strings.Cut(strings.TrimSpace(html.UnescapeString(t.Attrs["src"])), "?")
-		body := ""
-		if src == "" && i+1 < len(tags) && tags[i+1].Name == "script" && tags[i+1].Closing {
-			body = page[t.End:tags[i+1].Start]
+		e := ScriptElement{Src: strings.TrimSpace(html.UnescapeString(t.Attrs["src"])),
+			Name: html.UnescapeString(t.Attrs["data-script"])}
+		if e.Src == "" && i+1 < len(tags) && tags[i+1].Name == "script" && tags[i+1].Closing {
+			e.Text = page[t.End:tags[i+1].Start]
 		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// ScriptsIn names the scripts a page carries, in order. Data in a script
+// element (structured data, speculation rules, an import map) does not run
+// and is not named.
+func ScriptsIn(page string) []PageScript {
+	var out []PageScript
+	for _, e := range ScriptElementsIn(page) {
+		src, _, _ := strings.Cut(e.Src, "?")
+		body := e.Text
 		named := notOurs
 		// One of the site's own scripts, named by the entry that declares it
 		// (userscripts.go). The policy, not this, is what lets it run: only
 		// the hash of an approved script is admitted.
-		if name := html.UnescapeString(t.Attrs["data-script"]); name != "" && src == "" {
+		if name := e.Name; name != "" && src == "" {
 			named = PageScript{"the site's own script " + name + " (quilzo site scripts show " + name + ")", "site.scripts"}
 		}
 		for _, s := range pageScripts {

@@ -220,8 +220,14 @@ type ContentFacts struct {
 	// compared with their vendor's for over a week, each with since when.
 	VendorChanged   []string `json:"vendor_changed,omitempty"`
 	VendorUnchecked []string `json:"vendor_unchecked,omitempty"`
-	PublishedAt     int64    `json:"published_at,omitempty"`
-	LastTimestamped int64    `json:"last_timestamped,omitempty"`
+	// PaymentPageChanged are the pages with Buy buttons that reached the
+	// watch, fetched from the public address, unlike the page the site
+	// sends, and PaymentPageUnchecked the ones never compared so, or not
+	// for over a week, each with since when.
+	PaymentPageChanged   []string `json:"payment_page_changed,omitempty"`
+	PaymentPageUnchecked []string `json:"payment_page_unchecked,omitempty"`
+	PublishedAt          int64    `json:"published_at,omitempty"`
+	LastTimestamped      int64    `json:"last_timestamped,omitempty"`
 }
 
 // UpkeepFacts are the things that were supposed to happen because time passed.

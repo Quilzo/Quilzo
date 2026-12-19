@@ -272,6 +272,7 @@ var commandNeeds = map[string]need{
 	"proof install":  {action: auth.ActView},
 	"proof approval": {action: auth.ActView},
 	"proof decision": {action: auth.ActView},
+	"proof script":   {action: auth.ActView},
 	"proof verify":   {why: "checks a file against public keys; it reads nothing in the store"},
 	"proof stamp":    {why: "adds a timestamp to a bundle file it is given; it reads nothing in the store"},
 	// Writing the signing key and reading the follower list are both
@@ -1719,6 +1720,7 @@ var commandAreas = map[string]string{
 	"agent receipt": auth.AreaLog, "apps receipt": auth.AreaLog,
 	"proof publish": auth.AreaLog, "proof install": auth.AreaLog,
 	"proof approval": auth.AreaLog, "proof decision": auth.AreaLog,
+	"proof script": auth.AreaLog,
 	// The agents, which a permission on /@agents covers; a command naming one
 	// agent is asked about that agent (commandArea).
 	"agent": auth.AreaAgents, "eval": auth.AreaAgents,

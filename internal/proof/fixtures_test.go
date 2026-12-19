@@ -133,6 +133,13 @@ func TestWriteFixtures(t *testing.T) {
 	add(audit.Record{Action: "approval.decided", Resource: "/", Detail: map[string]string{"source": "review", "decision": "x", "surface": surface}})
 	add(audit.Record{Action: "register.put", Resource: "/@register", Detail: map[string]string{
 		"commit": strings.Repeat("c", 64), "receipt": "sha256:" + strings.Repeat("d", 64), "written": "1"}})
+	add(audit.Record{Action: "site.script.approve", Resource: "/chart", Detail: map[string]string{
+		"script": "chart", "digest": "sha256-" + strings.Repeat("A", 43) + "=", "runs": "page"}})
+	add(audit.Record{Action: "site.script.vendor-check", Resource: "/chart", Principal: "quilzo", Kind: audit.KindService, Verified: true,
+		Outcome: audit.Failure, Detail: map[string]string{"script": "chart", "from": "https://cdn.example/chart.js", "problem": "timed out"}})
+	add(audit.Record{Action: "site.script.approve", Resource: "/other", Detail: map[string]string{"script": "other"}})
+	// A record that names the script and is not one of its own: a publish.
+	add(audit.Record{Action: "publish", Resource: "/", Detail: map[string]string{"by": "dana", "commit": "5c1a5c1a5c1a", "script": "chart"}})
 
 	events, err := log.Events()
 	if err != nil {
@@ -186,6 +193,7 @@ func TestWriteFixtures(t *testing.T) {
 		"install.json":  bundle(Subject{Kind: Install, ID: "café-menu"}),
 		"approval.json": bundle(Subject{Kind: Approval, ID: surface}),
 		"decision.json": bundle(Subject{Kind: Decision, ID: "sha256:" + strings.Repeat("d", 64)}),
+		"script.json":   bundle(Subject{Kind: Script, ID: "chart"}),
 	}
 	for _, name := range slices.Sorted(maps.Keys(good)) {
 		write(name, good[name])
@@ -217,6 +225,26 @@ func TestWriteFixtures(t *testing.T) {
 		entries, _, _ := Collect(events, Subject{Kind: Run, ID: other}, at)
 		b.Entries = append(b.Entries, entries...)
 	})
+	// A script's bundle holds its own records and no others: one of another
+	// script's, and one that names it without being about it, are refused.
+	for _, m := range []struct {
+		name, why string
+		from      Subject
+	}{
+		{"script-other.json", "a record of another script, in the log, slipped in", Subject{Kind: Script, ID: "other"}},
+		{"script-not-its.json", "a publish that names the script, in the log, slipped in", Subject{Kind: Publish, ID: "5c1a5c1a5c1a"}},
+	} {
+		var b Bundle
+		raw, _ := json.Marshal(good["script.json"])
+		_ = json.Unmarshal(raw, &b)
+		entries, _, _ := Collect(events, m.from, at)
+		if len(entries) == 0 {
+			t.Fatalf("%s: nothing to slip in", m.name)
+		}
+		b.Entries = append(b.Entries, entries...)
+		write(m.name, b)
+		cases = append(cases, fixtureCase{File: m.name, Keys: "keys.json", Why: m.why})
+	}
 	mutate("missing-mldsa.json", "a head carrying Ed25519 alone", "keys.json", false, func(b *Bundle) {
 		b.Head.MLDSA = ""
 	})
