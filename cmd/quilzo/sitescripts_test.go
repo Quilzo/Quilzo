@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/gate"
+	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
@@ -27,6 +29,9 @@ const (
 	boxedScript = `{"title":"Calculator","script":{"purpose":"works out repayments","code":"document.title='c'","inputs":["rate"]}}`
 	pageScript  = `{"title":"Counter","script":{"purpose":"counts visits","runs":"page","on":["pricing"],"code":"window.n=1","connects":["https://stats.example"]}}`
 	withCalc    = `{"title":"Home","sections":[{"component":{"script":"calc","title":"Work it out","inputs":{"rate":"4.5"}}}]}`
+	// modelScript is a script as a model drafts it, with a line the box
+	// cannot run and one to look at.
+	modelScript = `{"title":"Calculator","script":{"purpose":"works out repayments","code":"var r = document.cookie;\nel.innerHTML = r","inputs":["rate"]}}`
 )
 
 func addScriptPage(t *testing.T, root, name, body string) {
@@ -244,9 +249,13 @@ func TestThePublishGateRefusesAScriptThatWouldNotRun(t *testing.T) {
 	}
 }
 
-// A model writes no script: not over the machine interface, whoever's
-// token it holds, and not with a token issued to an agent.
-func TestAModelWritesNoScript(t *testing.T) {
+// A model drafts a script only while the site's scripts are on: over the
+// machine interface, whoever's token it holds, with a token issued to an
+// agent, or by the admin's assistant. Its draft is marked as a model's,
+// the inventory and the approval say so with what the lint saw, and only
+// a person approves it, by the digest they read, which is when it runs. A
+// model approves none, takes no approval back and fetches no vendor's copy.
+func TestAModelDraftsAScriptAPersonApproves(t *testing.T) {
 	root, _ := concurrentRig(t)
 	s, err := store.Open(root)
 	if err != nil {
@@ -254,10 +263,13 @@ func TestAModelWritesNoScript(t *testing.T) {
 	}
 	srv := buildMCP(root, s, asAdmin("rae"), t.TempDir())
 	var decl map[string]any
-	_ = json.Unmarshal([]byte(boxedScript), &decl)
+	_ = json.Unmarshal([]byte(modelScript), &decl)
+
+	// Off, it is refused, with how a person turns them on.
 	_, refused := callTool(t, srv, "quilzo_write", "write_page", map[string]any{"page": "calc", "fields": decl})
-	if refused == nil || !strings.Contains(refused.Message, "a model may not write one") {
-		t.Fatalf("a script written over the interface: %+v", refused)
+	if refused == nil || !strings.Contains(refused.Message, "only while the site's scripts are on") ||
+		!strings.Contains(refused.Message, "quilzo config set site.scripts true") {
+		t.Fatalf("a script written over the interface with scripts off: %+v", refused)
 	}
 	if names := draftNames(t, root); len(names) != 1 {
 		t.Fatalf("the refused script was written: %v", names)
@@ -266,11 +278,34 @@ func TestAModelWritesNoScript(t *testing.T) {
 	_, refused = callTool(t, srv, "quilzo_write", "write_page", map[string]any{"page": "index",
 		"fields": map[string]any{"script": decl["script"]}})
 	if refused == nil {
-		t.Fatal("a page was made a script over the interface")
+		t.Fatal("a page was made a script over the interface with scripts off")
+	}
+	agent := &Caller{Name: "dana", Kind: audit.KindAI, Actor: "helper", Model: "helper"}
+	if why := writeLimits(root, agent, "calc", decl); !strings.Contains(why, "only while the site's scripts are on") {
+		t.Errorf("an agent's token writing a script with scripts off: %q", why)
+	}
+	if why := writeLimits(root, human("dana"), "calc", decl); why != "" {
+		t.Errorf("a person writing a script: %q", why)
+	}
+	// Nor written over one, by a proposal that replaces it whole.
+	if why := scriptWrittenByModel(root, "calc", decl, map[string]any{"title": "A page now"}); why == "" {
+		t.Error("a model's proposal replaced a script with scripts off")
+	}
+	if why := scriptWrittenByModel(root, "about", map[string]any{"title": "About"}, map[string]any{"title": "About us"}); why != "" {
+		t.Errorf("a model writing a page: %q", why)
+	}
+	// The admin's assistant saves the whole draft: what it left alone is
+	// not its write, and a script it proposes is.
+	cur := map[string]any{"calc": decl, "index": map[string]any{"title": "Home"}}
+	if err := proposedScripts(root, cur, map[string]any{"calc": decl, "index": map[string]any{"title": "Home!"}}); err != nil {
+		t.Errorf("the assistant changing a page beside a script: %v", err)
+	}
+	if err := proposedScripts(root, map[string]any{}, cur); err == nil {
+		t.Error("the assistant saved a script with scripts off")
 	}
 
-	// What a model may do is read them.
-	addScriptPage(t, root, "calc", boxedScript)
+	// What a model may do either way is read them.
+	addScriptPage(t, root, "other", boxedScript)
 	text, refused := callTool(t, srv, "quilzo_read", "site_scripts", map[string]any{"draft": true})
 	if refused != nil {
 		t.Fatal(refused)
@@ -283,41 +318,13 @@ func TestAModelWritesNoScript(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if listed.Ref != site.RefDraft || listed.On || len(listed.Scripts) != 1 || listed.Scripts[0].Name != "calc" ||
-		listed.Scripts[0].State != "not approved" || listed.Scripts[0].Digest != draftScript(t, root, "calc").Digest() {
+	if listed.Ref != site.RefDraft || listed.On || len(listed.Scripts) != 1 || listed.Scripts[0].Name != "other" ||
+		listed.Scripts[0].State != "not approved" || listed.Scripts[0].Digest != draftScript(t, root, "other").Digest() ||
+		listed.Scripts[0].Drafted != "" {
 		t.Errorf("site_scripts: %s", text)
 	}
 
-	agent := &Caller{Name: "dana", Kind: audit.KindAI, Actor: "helper"}
-	if why := writeLimits(root, agent, "calc", decl); !strings.Contains(why, "a model may not write one") {
-		t.Errorf("an agent's token writing a script: %q", why)
-	}
-	if why := writeLimits(root, human("dana"), "calc", decl); why != "" {
-		t.Errorf("a person writing a script: %q", why)
-	}
-	// Nor written over one, by a proposal that replaces it whole.
-	if why := scriptWrittenByModel("calc", decl, map[string]any{"title": "A page now"}); why == "" {
-		t.Error("a model's proposal replaced a script")
-	}
-	if why := scriptWrittenByModel("about", map[string]any{"title": "About"}, map[string]any{"title": "About us"}); why != "" {
-		t.Errorf("a model writing a page: %q", why)
-	}
-	// Nor approved by one.
-	if _, err := approveScript(root, agent, "calc", "", ""); err == nil || !strings.Contains(err.Error(), "approved by a person") {
-		t.Errorf("an agent approved a script: %v", err)
-	}
-	if a, _ := loadScriptApprovals(root); len(a.Approved) != 0 {
-		t.Errorf("approved: %+v", a.Approved)
-	}
-
-	// The site is built with the setting and the approvals as they are.
-	st, err := siteFor(root, &Design{Layouts: render.OneLayout(`<!doctype html><title>x</title>`)}, siteOpts{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Scripts || st.ScriptApproved == nil || st.ScriptApproved("calc", draftScript(t, root, "calc").Digest()) {
-		t.Fatalf("the site with scripts off and none approved: %v", st.Scripts)
-	}
+	// On, a model drafts one.
 	c := mustConfig(root)
 	if err := c.Set("site.scripts", "true", "a test", "dana"); err != nil {
 		t.Fatal(err)
@@ -325,14 +332,174 @@ func TestAModelWritesNoScript(t *testing.T) {
 	if err := saveConfig(root, c); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := approveScript(root, human("dana"), "calc", "", ""); err != nil {
+	said, refused := callTool(t, srv, "quilzo_write", "write_page", map[string]any{"page": "calc", "fields": decl})
+	if refused != nil {
+		t.Fatalf("a model's draft of a script with scripts on: %+v", refused)
+	}
+	digest := draftScript(t, root, "calc").Digest()
+	// Told what it drafted, and what the lint saw, to fix what it can.
+	for _, want := range []string{"drafted by a model", digest, "cannot, line 1: cannot use document.cookie",
+		"look, line 2: writes text as markup (innerHTML =)"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("write_page's answer lacks %q: %s", want, said)
+		}
+	}
+	if why := writeLimits(root, agent, "calc", decl); why != "" {
+		t.Errorf("an agent's token drafting a script with scripts on: %q", why)
+	}
+	if err := proposedScripts(root, map[string]any{}, cur); err != nil {
+		t.Errorf("the assistant's script with scripts on: %v", err)
+	}
+	// Marked as a model's, bound to exactly what it wrote.
+	ids, err := site.PageIDsAt(s, site.RefDraft)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if st, err = siteFor(root, &Design{Layouts: render.OneLayout(`<!doctype html><title>x</title>`)}, siteOpts{}); err != nil {
+	idx, _ := loadProvenance(root)
+	if r := idx.Records["calc"]; r.SourceType != provenance.TrainedAlgorithmicMedia || r.ContentHash != ids["calc"] {
+		t.Fatalf("the draft's provenance: %+v", r)
+	}
+
+	// The inventory, over the interface and at the command line, says so.
+	text, _ = callTool(t, srv, "quilzo_read", "site_scripts", map[string]any{"draft": true})
+	_ = json.Unmarshal([]byte(text), &listed)
+	for _, sc := range listed.Scripts {
+		if sc.Name == "calc" && (sc.Drafted != "drafted by a model" || len(sc.Lint) != 2 || sc.Lint[0].Kind != site.LintCannot) {
+			t.Errorf("site_scripts of the draft: %+v", sc)
+		}
+	}
+	old := w
+	t.Cleanup(func() { w = old })
+	var buf bytes.Buffer
+	w = out.New(true)
+	w.Out = &buf
+	if err := siteScriptsCmd(root, []string{"show", "calc", "--draft"}); err != nil {
 		t.Fatal(err)
 	}
-	if !st.Scripts || !st.ScriptApproved("calc", draftScript(t, root, "calc").Digest()) {
+	var shown struct {
+		Digest  string             `json:"digest"`
+		Drafted string             `json:"drafted"`
+		Lint    []site.LintFinding `json:"lint"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &shown); err != nil {
+		t.Fatal(err)
+	}
+	if shown.Digest != digest || shown.Drafted != "drafted by a model" || len(shown.Lint) != 2 || shown.Lint[1].Line != 2 {
+		t.Errorf("show --json: %s", buf.String())
+	}
+	buf.Reset()
+	w = out.New(false)
+	w.Out = &buf
+	if err := siteScriptsCmd(root, []string{"show", "calc", "--draft"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"drafted by a model: read every line", "what the lint saw, which never refuses anything",
+		"line 1: cannot use document.cookie", "line 2: writes text as markup"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("show lacks %q:\n%s", want, buf.String())
+		}
+	}
+
+	// Nor approved by one, taken back by one, or fetched by one.
+	if _, err := approveScript(root, agent, "calc", digest, ""); err == nil || !strings.Contains(err.Error(), "approved by a person") {
+		t.Errorf("an agent approved a script: %v", err)
+	}
+	addScriptPage(t, root, "chart", vendorScript)
+	if _, err := fetchVendorScript(root, agent, "chart"); err == nil || !strings.Contains(err.Error(), "not a model's to bring in") {
+		t.Errorf("an agent fetched a vendor's copy: %v", err)
+	}
+	if a, _ := loadScriptApprovals(root); len(a.Approved) != 0 {
+		t.Errorf("approved: %+v", a.Approved)
+	}
+
+	// It runs once a person approves the digest they read, and not before.
+	build := func() *public.Site {
+		t.Helper()
+		st, err := siteFor(root, &Design{Layouts: render.OneLayout(`<!doctype html><title>x</title>`)}, siteOpts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := build(); !st.Scripts || st.ScriptApproved == nil || st.ScriptApproved("calc", digest) {
+		t.Fatal("a model's draft runs before a person approved it")
+	}
+	buf.Reset()
+	if _, err := approveScript(root, human("dana"), "calc", digest, "the repayments page"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"calc: drafted by a model", "line 1: cannot use document.cookie", "approved calc"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("the approval's output lacks %q:\n%s", want, buf.String())
+		}
+	}
+	if !build().ScriptApproved("calc", digest) {
 		t.Error("the site does not run what is switched on and approved")
+	}
+	// The log keeps who drafted what a person approved.
+	evs, err := audit.Read(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drafted := ""
+	for _, e := range evs {
+		if e.Action == "site.script.approve" && e.Detail["script"] == "calc" {
+			drafted = e.Detail["drafted"]
+		}
+	}
+	if drafted != "drafted by a model" {
+		t.Errorf("the approval's record says it was drafted by %q", drafted)
+	}
+	if err := revokeScript(root, agent, "calc"); err == nil || !strings.Contains(err.Error(), "taken back by a person") {
+		t.Errorf("an agent took an approval back: %v", err)
+	}
+	if !build().ScriptApproved("calc", digest) {
+		t.Error("an agent's revocation stopped the script")
+	}
+	// Approving it is no review the record could forget.
+	if idx, _ := loadProvenance(root); idx.Records["calc"].SourceType != provenance.TrainedAlgorithmicMedia {
+		t.Errorf("approving changed the record: %+v", idx.Records["calc"])
+	}
+	_, pages, _, _ := scriptPages(root, human("dana"), true)
+	a, _ := loadScriptApprovals(root)
+	list := scriptsAt(pages, a, vendorChecks{}, true, time.Now())
+	if err := markDrafted(root, s, site.RefDraft, list); err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range list {
+		if sc.Name == "calc" && (sc.Drafted != "drafted by a model" || sc.State != "runs") {
+			t.Errorf("approved, the inventory says: %+v", sc)
+		}
+	}
+	// A person's change after it: the record is of an earlier version.
+	addScriptPage(t, root, "calc", strings.Replace(modelScript, "el.innerHTML = r", "el.textContent = r", 1))
+	if d, _ := scriptsDrafted(root, s, site.RefDraft); d["calc"] != draftedEarlier || d["other"] != "" {
+		t.Errorf("changed by a person since: %v", d)
+	}
+
+	// quilzo add with an agent's token marks the script it writes too,
+	// and a person's add marks nothing.
+	addScriptPage(t, root, "tag", boxedScript)
+	pages, _ = site.PagesAt(s, site.RefDraft)
+	cid := s.GetRef(site.RefDraft)
+	if err := markAgentScripts(root, s, cid, human("dana"), "dana", pages, []string{"tag", "index"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if idx, _ := loadProvenance(root); idx.Records["tag"].ContentHash != "" {
+		t.Errorf("a person's script was marked: %+v", idx.Records["tag"])
+	}
+	if err := markAgentScripts(root, s, cid, agent, "dana", pages, []string{"tag", "index"}, map[string]bool{"index": true}); err != nil {
+		t.Fatal(err)
+	}
+	idx, _ = loadProvenance(root)
+	if r := idx.Records["tag"]; r.SourceType != provenance.TrainedAlgorithmicMedia || r.Author != "dana" || r.Model != "helper" {
+		t.Errorf("an agent's script: %+v", r)
+	}
+	if r, ok := idx.Records["index"]; ok && r.SourceType.RequiresDisclosure() {
+		t.Errorf("a page beside it, not a script, was marked: %+v", r)
+	}
+	if d, _ := scriptsDrafted(root, s, site.RefDraft); d["tag"] != draftedByModel {
+		t.Errorf("an agent's script with quilzo add: %v", d)
 	}
 }
 
@@ -366,6 +533,11 @@ func TestTheSecurityProfileRunsNoScript(t *testing.T) {
 	}
 	if on, why := scriptsOn(root); on || !strings.Contains(why, "quilzo profile enable scripts") {
 		t.Errorf("scripts on %v, off because %q", on, why)
+	}
+	// And a model drafts none, told what turns them on.
+	if why := scriptWrittenByModel(root, "calc", nil, map[string]any{"script": map[string]any{}}); !strings.Contains(why,
+		"(the security profile). A person turns them on with quilzo profile enable scripts") {
+		t.Errorf("a model drafting a script in a security install: %q", why)
 	}
 	if err := cmdProfile(root, []string{"enable", "scripts", "--reason", "the repayment calculator"}); err != nil {
 		t.Fatal(err)
@@ -465,9 +637,17 @@ func TestTheScriptsScreenApprovesWhatWasRead(t *testing.T) {
 				!strings.HasSuffix(r.Vendor, "not been checked yet: quilzo site scripts check compares it now") {
 				t.Errorf("the vendor's copy on the screen: %+v", r)
 			}
+			// The model's draft, with the vendor's code taken in, is still
+			// a model's.
+			if r.Drafted != "drafted by a model" {
+				t.Errorf("the screen does not say a model drafted the entry: %q", r.Drafted)
+			}
 		case "counter":
 			if !r.Two {
 				t.Error("the screen offers a page script to one administrator")
+			}
+			if r.Drafted != "" || len(r.Lint) != 1 || r.Lint[0].What != "sends data to https://stats.example (connects)" {
+				t.Errorf("the screen's lint of a person's script: %q %+v", r.Drafted, r.Lint)
 			}
 		}
 	}

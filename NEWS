@@ -7,6 +7,28 @@ has the rest.
 Unreleased
 ==========
 
+** New: a script a model drafts, and a lint beside every script
+
+*** While the site's scripts are on, a model may draft a script:
+    write_page, quilzo assist and the admin's assistant save it to the
+    draft, marked as a model's in its provenance record.  It runs
+    nowhere until a person reads it and approves its digest, and
+    quilzo site scripts show, the approval and the Scripts screen say
+    it was drafted by a model; approving it does not change that.  A
+    model still approves none, takes no approval back and fetches no
+    vendor's copy.  With the site's scripts off its script is refused,
+    and the refusal names what turns them on.
+
+*** A lint reads each script and points at the lines to read twice:
+    what will not work where it runs (a box's cookies, storage,
+    dialogs and reach into the page; an origin connects or loads does
+    not name), and what to look at (code made from text or fetched
+    from elsewhere, markup written from text, reading what visitors
+    type, sending data away, changing where the visitor goes, text
+    written to be hard to read).  It never refuses anything.  quilzo
+    site scripts show, the approval, the Scripts screen, site_scripts
+    and the evidence inventory carry it.
+
 ** New: the pages with Buy buttons watched as visitors get them
 
 *** While the site takes payments, the admin server fetches each page
@@ -79,7 +101,7 @@ Unreleased
     and one administrator approves it; on the page, two do.  It runs
     only as approved, by digest, allowed by its hash; quilzo site
     scripts lists them, shows one, approves and revokes.  Publishing
-    refuses one that would not run.  A model may not write one.  The
+    refuses one that would not run.  Only a person approves one.  The
     security profile switches them off with its other features.
 
 ** New: a declaration watched before it is put in force
