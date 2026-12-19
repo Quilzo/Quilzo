@@ -1442,6 +1442,50 @@ var rules = []Rule{
 		},
 	},
 	{
+		ID:       "site.script-vendor-changed",
+		Title:    "A vendor changed a script this site keeps a copy of",
+		Severity: Medium,
+		Controls: []string{"SI-7", "CM-3"},
+		Remind:   true,
+		Why: "The site serves its approved copy, never the vendor's new one, so " +
+			"nothing changed for visitors. But the vendor changed something: a " +
+			"fix the copy lacks, or code nobody should run, and only a person " +
+			"reading it can say which. Left alone, the copy grows old and the " +
+			"question unanswered.",
+		Check: func(s State) []Finding {
+			if len(s.Content.VendorChanged) == 0 {
+				return nil
+			}
+			n := len(s.Content.VendorChanged)
+			return []Finding{{
+				Detail: fmt.Sprintf("the vendor serves something else for %d %s the site keeps: %s", n,
+					plural(n, "script", "scripts"), strings.Join(s.Content.VendorChanged, ", ")),
+				Fix: "read the vendor's copy (quilzo site scripts fetch NAME takes it into the draft, and Content › " +
+					"Scripts shows it), then approve it and publish, or keep the copy the site has and say why",
+			}}
+		},
+	},
+	{
+		ID:       "site.script-vendor-unchecked",
+		Title:    "A vendor's script has not been compared with the vendor's for a week",
+		Severity: Medium,
+		Controls: []string{"SI-7", "CA-7"},
+		Why: "The server compares each copy with its vendor's once a day. A " +
+			"week without an answer means the check is failing, or no server " +
+			"is running it, and a change at the vendor goes unnoticed: change " +
+			"detection that does not run is none.",
+		Check: func(s State) []Finding {
+			if len(s.Content.VendorUnchecked) == 0 {
+				return nil
+			}
+			return []Finding{{
+				Detail: "not compared with the vendor's copy: " + strings.Join(s.Content.VendorUnchecked, ", "),
+				Fix: "quilzo site scripts check says why; the admin server checks each day while the site's " +
+					"scripts are on, through the vendor-scripts network purpose",
+			}}
+		},
+	},
+	{
 		ID:       "privacy.form-basis-missing",
 		Title:    "A form does not say what its answers are for, or on what basis",
 		Severity: Medium,

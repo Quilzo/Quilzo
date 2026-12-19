@@ -82,6 +82,11 @@ var Catalogue = []Framework{
 		About: "The US safeguards for electronic protected health information, " +
 			"binding covered entities and their business associates.",
 		URL: "https://www.hhs.gov/hipaa/for-professionals/security/index.html"},
+	{ID: "pci-dss", Name: "PCI DSS", Version: "4.0.1", Kind: Security,
+		About: "The card industry's standard for whoever takes card payments, " +
+			"including the pages that lead to a checkout somebody else hosts; " +
+			"cited here only where a check's evidence plainly bears on it.",
+		URL: "https://www.pcisecuritystandards.org/document_library/"},
 	{ID: "gdpr", Name: "GDPR", Version: "Regulation (EU) 2016/679", Kind: Privacy,
 		About: "The EU's law on personal data, binding anybody processing the " +
 			"personal data of people in the EU.",
@@ -290,6 +295,10 @@ var fromRule = map[string][]Ref{
 	"integration.tool-changed":   {{"iso-42001", "A.10.3"}, {"owasp-llm", "LLM04"}, {"owasp-asi", "ASI04"}},
 	"ai.shadow-use":              {{"iso-42001", "A.10.3"}, {"iso-42001", "A.4.4"}, {"nist-ai-rmf", "GOVERN 6.1"}},
 	"fleet.card-changed":         {{"iso-42001", "A.10.3"}, {"nist-ai-rmf", "GOVERN 6.1"}},
+	// A payment page's scripts: authorised, justified and kept as they
+	// were (6.4.3), and a change to them noticed, weekly at least (11.6.1).
+	"site.script-vendor-changed":   {{"pci-dss", "6.4.3"}, {"pci-dss", "11.6.1"}},
+	"site.script-vendor-unchecked": {{"pci-dss", "11.6.1"}},
 	"privacy.model-egress": {{"gdpr", "Art. 28"}, {"gdpr", "Art. 44"},
 		{"gdpr", "Art. 30"}, {"ccpa", "§ 1798.100(d)"}, {"owasp-llm", "LLM02"}},
 }
