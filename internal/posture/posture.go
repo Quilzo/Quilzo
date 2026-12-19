@@ -215,8 +215,13 @@ type ContentFacts struct {
 	// FormsWithoutBasis are forms that do not say what their answers are
 	// for, or on what lawful basis they are collected.
 	FormsWithoutBasis []string `json:"forms_without_basis,omitempty"`
-	PublishedAt       int64    `json:"published_at,omitempty"`
-	LastTimestamped   int64    `json:"last_timestamped,omitempty"`
+	// VendorChanged are the published copies of vendors' scripts whose
+	// vendor now serves something else, and VendorUnchecked the ones not
+	// compared with their vendor's for over a week, each with since when.
+	VendorChanged   []string `json:"vendor_changed,omitempty"`
+	VendorUnchecked []string `json:"vendor_unchecked,omitempty"`
+	PublishedAt     int64    `json:"published_at,omitempty"`
+	LastTimestamped int64    `json:"last_timestamped,omitempty"`
 }
 
 // UpkeepFacts are the things that were supposed to happen because time passed.

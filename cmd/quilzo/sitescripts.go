@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -94,9 +95,13 @@ type scriptState struct {
 	Runs     string   `json:"runs"`
 	On       []string `json:"on,omitempty"`
 	Connects []string `json:"connects,omitempty"`
-	Consent  string   `json:"consent"`
-	Digest   string   `json:"digest"`
-	Bytes    int      `json:"bytes"`
+	Loads    []string `json:"loads,omitempty"`
+	From     string   `json:"from,omitempty"`
+	// Vendor is what the last check of the vendor's copy found, for a copy.
+	Vendor  string `json:"vendor,omitempty"`
+	Consent string `json:"consent"`
+	Digest  string `json:"digest"`
+	Bytes   int    `json:"bytes"`
 	// State is what happens to it now: runs, approved (and the site's
 	// scripts are off), not approved, changed since it was approved, or
 	// wrong, with why.
@@ -107,7 +112,7 @@ type scriptState struct {
 }
 
 // scriptsAt is every script in the pages, as the inventory says it.
-func scriptsAt(pages map[string]any, a scriptApprovals, on bool) []scriptState {
+func scriptsAt(pages map[string]any, a scriptApprovals, vc vendorChecks, on bool, now time.Time) []scriptState {
 	var out []scriptState
 	for name, body := range pages {
 		if !site.IsScript(body) {
@@ -117,10 +122,16 @@ func scriptsAt(pages map[string]any, a scriptApprovals, on bool) []scriptState {
 		sc, err := site.ScriptOf(body)
 		if err != nil {
 			st.State, st.Problem = "wrong", err.Error()
+			// A vendor's script with nothing fetched yet is wrong until it
+			// is, and says where it is fetched from, so it can be.
+			if decl, ok := body.(map[string]any)[site.ScriptField].(map[string]any); ok {
+				st.From, _ = decl["from"].(string)
+			}
 			out = append(out, st)
 			continue
 		}
 		st.Purpose, st.Runs, st.On, st.Connects, st.Consent = sc.Purpose, sc.Runs, sc.On, sc.Connects, sc.Consent
+		st.Loads, st.From, st.Vendor = sc.Loads, sc.From, vendorState(name, sc, vc.Scripts[name], now)
 		st.Digest, st.Bytes = sc.Digest(), len(sc.Code)+len(sc.Style)
 		ap, ok := a.Approved[name]
 		switch {
@@ -131,7 +142,7 @@ func scriptsAt(pages map[string]any, a scriptApprovals, on bool) []scriptState {
 		case !on:
 			st.State = "approved; the site's scripts are off"
 		case sc.Consent != site.Necessary:
-			st.State = "approved; it needs a visitor's consent (" + sc.Consent + "), which the site does not ask for yet, so it runs for nobody"
+			st.State = "runs for visitors who agree to " + sc.Consent + " scripts"
 		default:
 			st.State = "runs"
 		}
@@ -156,6 +167,10 @@ func siteScriptsCmd(root string, args []string) error {
 			return siteScriptRevoke(root, args[1:])
 		case "show":
 			return siteScriptShow(root, args[1:])
+		case "fetch":
+			return siteScriptFetch(root, args[1:])
+		case "check":
+			return siteScriptCheck(root, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("site scripts", flag.ContinueOnError)
@@ -165,9 +180,9 @@ func siteScriptsCmd(root string, args []string) error {
 		return err
 	}
 	if len(pos) != 0 {
-		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME")}
+		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME | fetch NAME | check")}
 	}
-	_, pages, ref, err := scriptPages(root, *draft)
+	_, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
 		return err
 	}
@@ -175,8 +190,12 @@ func siteScriptsCmd(root string, args []string) error {
 	if err != nil {
 		return err
 	}
+	vc, err := loadVendorChecks(root)
+	if err != nil {
+		return err
+	}
 	on, off := scriptsOn(root)
-	list := scriptsAt(pages, a, on)
+	list := scriptsAt(pages, a, vc, on, time.Now())
 	if list == nil {
 		list = []scriptState{}
 	}
@@ -204,6 +223,12 @@ func siteScriptsCmd(root string, args []string) error {
 		if len(sc.Connects) > 0 {
 			w.Human("    %sconnects to %s%s\n", dim, strings.Join(sc.Connects, ", "), reset)
 		}
+		if len(sc.Loads) > 0 {
+			w.Human("    %sloads code from %s, which is not pinned: it is whatever they serve%s\n", dim, strings.Join(sc.Loads, ", "), reset)
+		}
+		if sc.From != "" {
+			w.Human("    %sa copy of %s: %s%s\n", dim, sc.From, sc.Vendor, reset)
+		}
 		if sc.ApprovedAt != nil {
 			w.Human("    %sapproved by %s, %s%s\n", dim, strings.Join(sc.ApprovedBy, " and "),
 				sc.ApprovedAt.Local().Format("2 Jan 2006 15:04"), reset)
@@ -215,7 +240,7 @@ func siteScriptsCmd(root string, args []string) error {
 
 // scriptPages is the pages the scripts are read from: the published site,
 // or the draft. Reading them takes what reading the draft takes.
-func scriptPages(root string, draft bool) (*store.Store, map[string]any, string, error) {
+func scriptPages(root string, caller *Caller, draft bool) (*store.Store, map[string]any, string, error) {
 	s, err := open(root)
 	if err != nil {
 		return nil, nil, "", err
@@ -224,7 +249,7 @@ func scriptPages(root string, draft bool) (*store.Store, map[string]any, string,
 	if draft {
 		ref = site.RefDraft
 	}
-	if err := everyDraftPage(root, s, resolveCaller(root, flagToken)); err != nil {
+	if err := everyDraftPage(root, s, caller); err != nil {
 		return nil, nil, "", err
 	}
 	pages, err := site.PagesAt(s, ref)
@@ -248,7 +273,7 @@ func siteScriptShow(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo site scripts show NAME [--draft]")}
 	}
-	_, pages, _, err := scriptPages(root, *draft)
+	_, pages, _, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
 		return err
 	}
@@ -276,52 +301,67 @@ func siteScriptShow(root string, args []string) error {
 func siteScriptApprove(root string, args []string) error {
 	fs := flag.NewFlagSet("site scripts approve", flag.ContinueOnError)
 	why := fs.String("reason", "", "why, for the record")
+	want := fs.String("digest", "", "the digest you read (site scripts show); refused if the script has changed since")
 	pos, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errMisused{errors.New("usage: quilzo site scripts approve NAME [--reason TEXT]")}
+		return errMisused{errors.New("usage: quilzo site scripts approve NAME [--digest D] [--reason TEXT]")}
 	}
-	return approveScript(root, resolveCaller(root, flagToken), pos[0], *why)
+	_, err = approveScript(root, resolveCaller(root, flagToken), pos[0], *want, *why)
+	return err
 }
 
-// approveScript approves the draft's script name, as caller.
-func approveScript(root string, caller *Caller, name, why string) error {
+// approveScript approves the draft's script name, as caller, and reports
+// whether it is approved now or waits for a second administrator. With
+// want, only the declaration with that digest: the one the person read,
+// not one changed after they read it.
+func approveScript(root string, caller *Caller, name, want, why string) (bool, error) {
 	if caller.Kind == audit.KindAI {
-		return fmt.Errorf("a script is approved by a person: code that runs in visitors' browsers is " +
+		return false, fmt.Errorf("a script is approved by a person: code that runs in visitors' browsers is " +
 			"exactly what a model's say-so must not put there")
 	}
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
-		return err
+		return false, err
 	}
 	s, err := open(root)
 	if err != nil {
-		return err
+		return false, err
 	}
 	pages, err := site.PagesAt(s, site.RefDraft)
 	if err != nil {
-		return err
+		return false, err
 	}
 	body, ok := pages[name]
 	if !ok || !site.IsScript(body) {
-		return errNotFound{fmt.Errorf("the draft has no script called %q; quilzo site scripts --draft lists them", name)}
+		return false, errNotFound{fmt.Errorf("the draft has no script called %q; quilzo site scripts --draft lists them", name)}
 	}
 	sc, err := site.ScriptOf(body)
 	if err != nil {
-		return err
+		return false, err
 	}
 	digest := sc.Digest()
-	if sc.Runs == site.OnPage {
+	if want != "" && want != digest {
+		return false, fmt.Errorf("%s has changed since it was read: it is %s now, not %s. Read it again before approving it",
+			name, digest, want)
+	}
+	if sc.NeedsTwo() {
 		what := fmt.Sprintf("run the script %s on %s, where it can read what visitors type: %s",
 			name, strings.Join(sc.On, ", "), sc.Purpose)
+		if sc.Runs == site.Boxed {
+			what = fmt.Sprintf("run the script %s, boxed: %s", name, sc.Purpose)
+		}
+		if len(sc.Loads) > 0 {
+			what += fmt.Sprintf(". It loads code from %s, which nobody here approves: whatever they serve",
+				strings.Join(sc.Loads, ", "))
+		}
 		apply, err := proposeSecond(root, caller, dual.Script, what, dual.ScriptChange{Name: name, Digest: digest}, why)
 		if err != nil || !apply {
-			return err
+			return false, err
 		}
-		return applyScriptApproval(root, name, digest, sc.Runs, []string{caller.Name}, caller)
 	}
-	return applyScriptApproval(root, name, digest, sc.Runs, []string{caller.Name}, caller)
+	return true, applyScriptApproval(root, name, digest, sc.Runs, []string{caller.Name}, caller)
 }
 
 // applyScriptApproval records an approval, by whoever gave it, and logs it.
@@ -353,8 +393,15 @@ func siteScriptRevoke(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo site scripts revoke NAME")}
 	}
-	name := pos[0]
-	caller := resolveCaller(root, flagToken)
+	if err := revokeScript(root, resolveCaller(root, flagToken), pos[0]); err != nil {
+		return err
+	}
+	w.Human("%s no longer runs\n", pos[0])
+	return nil
+}
+
+// revokeScript takes the approval of the script name back, as caller.
+func revokeScript(root string, caller *Caller, name string) error {
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return err
 	}
@@ -375,7 +422,6 @@ func siteScriptRevoke(root string, args []string) error {
 		map[string]string{"script": name})); err != nil {
 		return err
 	}
-	w.Human("%s no longer runs\n", name)
 	return nil
 }
 
@@ -401,16 +447,14 @@ func scriptsGate(root string, pagesAt func() (map[string]any, error)) gate.Check
 			}
 			on, _ := scriptsOn(root)
 			boxed := map[string]bool{}
-			for _, sc := range scriptsAt(pages, a, on) {
+			for _, sc := range scriptsAt(pages, a, vendorChecks{}, on, time.Now()) {
 				switch {
 				case sc.State == "wrong":
 					blocking = append(blocking, gate.Finding{Page: sc.Name, Detail: sc.Problem})
 				case !on:
 					advisory = append(advisory, gate.Finding{Page: sc.Name,
 						Detail: "a script, kept with the site; none runs while the site's scripts are off"})
-				case sc.ApprovedAt != nil && sc.State != "runs" && sc.State != "changed since it was approved":
-					advisory = append(advisory, gate.Finding{Page: sc.Name, Detail: sc.State})
-				case sc.State != "runs":
+				case !strings.HasPrefix(sc.State, "runs"):
 					blocking = append(blocking, gate.Finding{Page: sc.Name, Detail: sc.State})
 				}
 				if sc.Runs == site.Boxed {
@@ -474,4 +518,52 @@ func scriptsOn(root string) (bool, string) {
 		return false, "site.scripts"
 	}
 	return true, ""
+}
+
+// scriptsHooks are the Scripts screen's: the inventory with each script's
+// code, and approving and taking back as the person signed in.
+func scriptsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Scripts {
+	return &admin.Scripts{
+		List: func(draft bool, by admin.Actor) (admin.ScriptList, error) {
+			_, pages, _, err := scriptPages(root, signedIn(by), draft)
+			if err != nil {
+				return admin.ScriptList{}, err
+			}
+			a, err := loadScriptApprovals(root)
+			if err != nil {
+				return admin.ScriptList{}, err
+			}
+			vc, err := loadVendorChecks(root)
+			if err != nil {
+				return admin.ScriptList{}, err
+			}
+			on, off := scriptsOn(root)
+			out := admin.ScriptList{On: on, Off: off}
+			for _, sc := range scriptsAt(pages, a, vc, on, time.Now()) {
+				row := admin.ScriptRow{Name: sc.Name, Purpose: sc.Purpose, Runs: sc.Runs, Consent: sc.Consent,
+					Digest: sc.Digest, On: sc.On, Connects: sc.Connects, Loads: sc.Loads, From: sc.From,
+					Vendor: sc.Vendor, Bytes: sc.Bytes, State: sc.State,
+					Running: strings.HasPrefix(sc.State, "runs"), ApprovedBy: sc.ApprovedBy,
+					ApprovedAt: sc.ApprovedAt, Problem: sc.Problem}
+				_, row.Approved = a.Approved[sc.Name]
+				if decl, err := site.ScriptOf(pages[sc.Name]); err == nil {
+					row.Code, row.Style, row.Two = decl.Code, decl.Style, decl.NeedsTwo()
+				}
+				out.Scripts = append(out.Scripts, row)
+			}
+			return out, nil
+		},
+		Approve: func(name, digest, why string, by admin.Actor) (bool, error) {
+			if digest == "" {
+				return false, errors.New("approve from the screen that shows the script, so it is the one you read")
+			}
+			return approveScript(root, signedIn(by), name, digest, why)
+		},
+		Revoke: func(name string, by admin.Actor) error {
+			return revokeScript(root, signedIn(by), name)
+		},
+		Fetch: func(name string, by admin.Actor) (bool, error) {
+			return fetchVendorScript(root, signedIn(by), name)
+		},
+	}
 }

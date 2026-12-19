@@ -97,7 +97,7 @@ var catalogue = []Feature{
 	{Name: "scripts", Title: "Scripts the site's people write",
 		Why: "code the site's people wrote, run in visitors' browsers, is the way into a page " +
 			"that a security programme's site does not need to open",
-		Site: []string{"/_component/"},
+		Admin: []string{"/scripts"}, Site: []string{"/_component/", "/_consent"},
 		Also: "no script the site's people wrote runs, whatever site.scripts says"},
 }
 

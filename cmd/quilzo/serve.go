@@ -239,6 +239,7 @@ func cmdServe(root string, args []string) error {
 	srv.Memory = memoryAdmin(root)
 	srv.Features = featureHooks(root, signedIn)
 	srv.Pay = payHooks(root, signedIn)
+	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
 	// What waits for a person, as `quilzo approvals` lists it for the
@@ -1515,6 +1516,9 @@ func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, memoryJob(root))
 	// And the log's head offered to its witnesses, when it has any.
 	jobs = append(jobs, witnessJob(root))
+	// And each vendor's script the site keeps a copy of, against the
+	// vendor's, once a day, while the site's scripts are on.
+	jobs = append(jobs, vendorScriptsJob(root))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)

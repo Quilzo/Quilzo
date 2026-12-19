@@ -7,6 +7,45 @@ has the rest.
 Unreleased
 ==========
 
+** New: a vendor's script kept as a copy, and a loader said for what it is
+
+*** A script that says it is a copy of a vendor's (from) has its code
+    fetched into the draft by a person, with quilzo site scripts fetch
+    or the Scripts screen, and is approved and served from the site
+    like any other.  The admin server compares each published copy
+    with its vendor's every day while the site's scripts are on; a
+    change is logged and raised by the posture scan, and never served
+    until a person takes it in and approves it.  quilzo site scripts
+    check compares now.  The new checks cite PCI DSS 6.4.3 and 11.6.1,
+    now among the frameworks a finding bears on.
+
+*** A script that loads more code names where from (loads): those
+    origins are allowed on the pages it runs on, what they serve is
+    said to be unpinned, and a second administrator approves it.
+
+*** On a site that sells, a page with a listing runs only the page
+    scripts that name it, as a members' page does.
+
+*** A script's code is hashed as the browser reads it: one saved with
+    CR LF line breaks, as a form sends them, was blocked by its own
+    page's policy.  Code naming <script in a string is no longer
+    refused; </script and <!-- still are.
+
+** New: consent asked with no script, and a Scripts screen
+
+*** A script declaring a consent (preferences, statistics or
+    marketing) runs only for a visitor who agreed to that kind, and is
+    absent from the page until they have.  The question is a form at
+    the foot of the pages that need it, listing each script's purpose
+    and where it sends things; the answer is a cookie the server reads,
+    held against what the visitor was shown, so a new purpose asks
+    again.  Sec-GPC refuses marketing.  /_consent shows and changes the
+    answer.
+
+*** Content > Scripts lists each script with its code and state, and
+    approves the one the person read, by its digest; quilzo site
+    scripts approve takes --digest for the same.
+
 ** New: scripts the site's people write, each declared and approved
 
 *** With site.scripts on (it takes a reason and a second
