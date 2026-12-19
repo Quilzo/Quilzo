@@ -41,6 +41,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // Record is one row.
@@ -157,11 +159,15 @@ func ValidID(id string) error {
 //
 //	data/devices/a3/f9/a3f9c0...
 func Path(collection, id string) string {
-	return "data/" + collection + "/" + id[0:2] + "/" + id[2:4] + "/" + id
+	return recordsRoot + collection + "/" + id[0:2] + "/" + id[2:4] + "/" + id
 }
 
 // Prefix returns the path prefix a whole collection lives under.
-func Prefix(collection string) string { return "data/" + collection + "/" }
+func Prefix(collection string) string { return recordsRoot + collection + "/" }
+
+// recordsRoot is where every collection is: the store's own constant, since
+// no page may be named under it (store.CheckPageName) and the two must agree.
+const recordsRoot = store.RecordsRoot + "/"
 
 // IsCollectionPath reports whether a tree entry belongs to a collection, and
 // which one.
@@ -170,10 +176,10 @@ func Prefix(collection string) string { return "data/" + collection + "/" }
 // exist. An index would be a second thing to keep true, and the tree already
 // knows.
 func IsCollectionPath(path string) (collection, id string, ok bool) {
-	if !strings.HasPrefix(path, "data/") {
+	if !strings.HasPrefix(path, recordsRoot) {
 		return "", "", false
 	}
-	parts := strings.Split(strings.TrimPrefix(path, "data/"), "/")
+	parts := strings.Split(strings.TrimPrefix(path, recordsRoot), "/")
 	if len(parts) != 4 {
 		return "", "", false
 	}
