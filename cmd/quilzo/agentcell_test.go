@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -128,9 +127,9 @@ func TestARunWorksACellAndAPersonApprovesThePayment(t *testing.T) {
 	t.Setenv("QUILZO_MODEL", "stand-in")
 	t.Setenv("QUILZO_MODEL_KEY", "")
 
-	answered := answerAllAsked(t, root, "clerk", true, "lee")
+	finished := answerAllAsked(t, root, "clerk", true, "lee")
 	id, out, err := runAgentKeptBy(context.Background(), root, "clerk", "pay the order", true, false, asAdmin("dana"))
-	if aerr := <-answered; aerr != nil {
+	if aerr := finished(); aerr != nil {
 		t.Fatalf("answering: %v (%v)\n%s", aerr, err, describeRun(out.Trace))
 	}
 	if err != nil {
@@ -204,9 +203,9 @@ func TestARunThatIsDeclinedPaysNothing(t *testing.T) {
 	t.Setenv("QUILZO_MODEL", "stand-in")
 	t.Setenv("QUILZO_MODEL_KEY", "")
 
-	answered := answerAllAsked(t, root, "clerk", false, "lee")
+	finished := answerAllAsked(t, root, "clerk", false, "lee")
 	_, out, err := runAgentKeptBy(context.Background(), root, "clerk", "pay the order", true, false, asAdmin("dana"))
-	if aerr := <-answered; aerr != nil {
+	if aerr := finished(); aerr != nil {
 		t.Fatalf("answering: %v (%v)\n%s", aerr, err, describeRun(out.Trace))
 	}
 	if lc.pays() != 0 {
@@ -221,18 +220,21 @@ func TestARunThatIsDeclinedPaysNothing(t *testing.T) {
 	}
 }
 
-// answerAllAsked answers each distinct question a run asks — a cell's
-// flow asks about more than one press — and reports when the run has
-// finished, which is when it stops running.
-func answerAllAsked(t *testing.T, root, name string, approve bool, by string) chan error {
+// answerAllAsked answers each distinct question a run asks, a cell's flow
+// asking about more than one press, until finished is called once the run
+// has returned, and finished gives the last answer's error. It used to
+// take a second and a half with nothing asked as the run having ended,
+// and under load a run took longer than that to reach its first question,
+// or its next: nobody answered, and the run waited out its own limit and
+// ended without paying, which failed the test after a minute.
+func answerAllAsked(t *testing.T, root, name string, approve bool, by string) (finished func() error) {
 	t.Helper()
+	stop := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		deadline := time.Now().Add(30 * time.Second)
-		quiet := time.Now().Add(1500 * time.Millisecond)
-		lastErr := error(nil)
+		var lastErr error
 		answered := map[string]int{}
-		for time.Now().Before(deadline) {
+		for {
 			recs, _ := listAgentRuns(root, name, 0)
 			for _, r := range recs {
 				if w := r.Trace.Waiting; w != nil && w.Live && answered[r.ID] != w.N {
@@ -243,22 +245,20 @@ func answerAllAsked(t *testing.T, root, name string, approve bool, by string) ch
 					_, err := continueAgentRun(context.Background(), root, r.ID, v, asAdmin(by))
 					lastErr = err
 					answered[r.ID] = w.N
-					// The question stays on the record until the waiting
-					// process has taken the answer in; quiet means taken.
-					quiet = time.Now().Add(1500 * time.Millisecond)
 				}
 			}
-			// A record's state is not the run's liveness: quiet — nothing
-			// asking, nothing to take — is the run having finished.
-			if time.Now().After(quiet) {
+			select {
+			case <-stop:
 				done <- lastErr
 				return
+			case <-time.After(50 * time.Millisecond):
 			}
-			time.Sleep(50 * time.Millisecond)
 		}
-		done <- fmt.Errorf("the run never stopped asking or never started")
 	}()
-	return done
+	return func() error {
+		close(stop)
+		return <-done
+	}
 }
 
 // One cell runs at a time on a machine: every restore of the warm snapshot
