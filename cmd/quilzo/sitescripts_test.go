@@ -9,12 +9,14 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/gate"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -235,7 +237,7 @@ func TestThePublishGateRefusesAScriptThatWouldNotRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sc := range scriptsAt(pages, a2, true) {
+	for _, sc := range scriptsAt(pages, a2, vendorChecks{}, true, time.Now()) {
 		if sc.Name == "counter" && sc.State != "runs for visitors who agree to marketing scripts" {
 			t.Errorf("the inventory says %q of a script waiting for consent", sc.State)
 		}
@@ -437,5 +439,36 @@ func TestTheScriptsScreenApprovesWhatWasRead(t *testing.T) {
 	}
 	if a, _ := loadScriptApprovals(root); a.Approved["calc"].Digest != "" {
 		t.Error("taking back from the screen left the approval")
+	}
+
+	// A vendor's copy, taken in from the screen, and how many approve each.
+	addScriptPage(t, root, "chart", vendorScript)
+	// A record saying a model drafted the entry: with the vendor's code in
+	// it, the entry is both.
+	if err := cmdProvenance(root, []string{"set", "chart", "--source", string(provenance.TrainedAlgorithmicMedia),
+		"--model", "a model", "--author", "dana"}); err != nil {
+		t.Fatal(err)
+	}
+	vendorFor(t, "draw(1);")
+	if changed, err := hooks.Fetch("chart", by); err != nil || !changed {
+		t.Fatalf("taking the vendor's copy from the screen: %v %v", changed, err)
+	}
+	if idx, _ := loadProvenance(root); !strings.Contains(idx.Records["chart"].Note, "taken in by dana") ||
+		idx.Records["chart"].SourceType != provenance.CompositeWithTrainedAlgorithmicMedia {
+		t.Errorf("the screen's fetch left the record: %+v", idx.Records["chart"])
+	}
+	list, _ = hooks.List(true, by)
+	for _, r := range list.Scripts {
+		switch r.Name {
+		case "chart":
+			if r.Code != "draw(1);" || r.From != "https://cdn.example/chart.js" || r.Two ||
+				!strings.HasSuffix(r.Vendor, "not been checked yet: quilzo site scripts check compares it now") {
+				t.Errorf("the vendor's copy on the screen: %+v", r)
+			}
+		case "counter":
+			if !r.Two {
+				t.Error("the screen offers a page script to one administrator")
+			}
+		}
 	}
 }

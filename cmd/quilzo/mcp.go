@@ -949,8 +949,12 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		if err != nil {
 			return nil, err
 		}
+		vc, err := loadVendorChecks(root)
+		if err != nil {
+			return nil, err
+		}
 		on, _ := scriptsOn(root)
-		list := scriptsAt(pages, approvals, on)
+		list := scriptsAt(pages, approvals, vc, on, time.Now())
 		if list == nil {
 			list = []scriptState{}
 		}

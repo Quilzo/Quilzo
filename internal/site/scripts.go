@@ -26,6 +26,14 @@ import (
 //	{"title": "Repayments", "script": {"purpose": "works out monthly repayments",
 //	  "runs": "boxed", "inputs": ["rate"], "code": "..."}}
 //
+// A vendor's script is the same, with the address it is a copy of (from):
+// Quilzo fetches the copy when a person asks, it is approved and served
+// from the site like any other, and a vendor's change is noticed by a
+// daily check and held for a person, never served on its own. A script
+// that loads more code (a tag manager) names where from (loads): that
+// code is the vendor's to change, nobody here approves it, the inventory
+// says so, and two administrators approve the loader.
+//
 // It is saved, reviewed, published and rolled back with everything else,
 // and never served as a page. It runs only when the site's scripts are
 // switched on and a person approved this declaration as it is, by digest
@@ -71,6 +79,13 @@ type Script struct {
 	On []string `json:"on,omitempty"`
 	// Connects is the origins it may fetch from, https only.
 	Connects []string `json:"connects,omitempty"`
+	// From is the https address the code is a copy of, for a vendor's
+	// script: quilzo site scripts fetch takes the copy into the draft, and
+	// the vendor's copy is checked against it each day.
+	From string `json:"from,omitempty"`
+	// Loads is the origins it loads more code from, https only. That code
+	// is not pinned: it is whatever those origins serve when it loads.
+	Loads []string `json:"loads,omitempty"`
 	// Consent is one of Consents; necessary when empty.
 	Consent string `json:"consent,omitempty"`
 	// Module runs it as a module.
@@ -124,7 +139,39 @@ func ScriptOf(body any) (Script, error) {
 	if s.Consent == "" {
 		s.Consent = Necessary
 	}
+	s.Code, s.Style = BrowserText(s.Code), BrowserText(s.Style)
 	return s, s.Validate()
+}
+
+// BrowserText is text with its line breaks as a browser's parser leaves
+// them, before it hashes an inline script against the content policy:
+// CR LF and CR alone each a LF. Code saved from a form, whose line
+// breaks a browser sends as CR LF, was hashed as written and blocked by
+// its own page's policy. A line break inside JavaScript's strings and
+// templates is read the same either way.
+func BrowserText(text string) string {
+	if !strings.Contains(text, "\r") {
+		return text
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+}
+
+// InlineHazard is what stops code being served inline, or "": a closing
+// tag ends the element early, and the rest is read as markup; a comment
+// opener changes how the browser finds the end; a NUL is replaced by the
+// parser, so the code it hashes is not the code approved. Nothing else
+// in code is read differently inside a script element.
+func InlineHazard(code string) string {
+	lower := strings.ToLower(code)
+	switch {
+	case strings.Contains(lower, "</script"):
+		return "</script"
+	case strings.Contains(lower, "<!--"):
+		return "<!--"
+	case strings.Contains(code, "\x00"):
+		return "a NUL character"
+	}
+	return ""
 }
 
 // Validate says what is wrong with a declaration, the first thing.
@@ -133,17 +180,22 @@ func (s Script) Validate() error {
 		return fmt.Errorf("a script says what it is for (purpose)")
 	}
 	if strings.TrimSpace(s.Code) == "" {
+		if s.From != "" {
+			return fmt.Errorf("a vendor's script has no code until its copy is fetched: quilzo site scripts fetch, " +
+				"or Take the vendor's copy on the Scripts screen")
+		}
 		return fmt.Errorf("a script has code")
 	}
 	if len(s.Code)+len(s.Style) > MaxScript {
 		return fmt.Errorf("a script's code and style are at most %d KiB, and these are %d", MaxScript>>10, (len(s.Code)+len(s.Style))>>10)
 	}
-	// Served inline, where its hash is what the content policy allows: a
-	// closing tag would end the element early and the rest would be read
-	// as markup, and a comment opener changes how the browser finds the end.
-	lower := strings.ToLower(s.Code)
-	if strings.Contains(lower, "</script") || strings.Contains(lower, "<!--") || strings.Contains(lower, "<script") {
-		return fmt.Errorf("a script's code may not contain </script, <script or <!--; write them as \\x3c/script and the like")
+	// Served inline, where its hash is what the content policy allows.
+	if h := InlineHazard(s.Code); h != "" {
+		if s.From != "" {
+			return fmt.Errorf("the code from %s contains %s, so it cannot be served inline, where its hash is what "+
+				"the page allows: run it from the vendor instead, as a script that loads it (loads)", s.From, h)
+		}
+		return fmt.Errorf("a script's code may not contain %s; in a string, write < as \\x3c", h)
 	}
 	if strings.Contains(strings.ToLower(s.Style), "</style") {
 		return fmt.Errorf("a script's style may not contain </style")
@@ -171,8 +223,13 @@ func (s Script) Validate() error {
 	if !slices.Contains(Consents, s.Consent) {
 		return fmt.Errorf("a script's consent is one of %s, not %q", strings.Join(Consents, ", "), s.Consent)
 	}
-	for _, c := range s.Connects {
+	for _, c := range append(slices.Clone(s.Connects), s.Loads...) {
 		if _, err := ConnectOrigin(c); err != nil {
+			return err
+		}
+	}
+	if s.From != "" {
+		if _, err := VendorURL(s.From); err != nil {
 			return err
 		}
 	}
@@ -203,7 +260,7 @@ func ConnectOrigin(raw string) (string, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
 		strings.ContainsAny(u.Host, "*;' ") {
-		return "", fmt.Errorf("%q is not an origin a script may connect to: https://HOST, nothing after it", raw)
+		return "", fmt.Errorf("%q is not an origin a script may reach: https://HOST, nothing after it", raw)
 	}
 	// What this returns goes into a content policy, where a quote would end
 	// a source expression and begin another. The check above refuses one;
@@ -241,10 +298,37 @@ func (s Script) Names(page string) bool {
 // so a change to any of it is a different script.
 func (s Script) Digest() string {
 	c := s
-	c.On, c.Connects, c.Inputs = sortedCopy(s.On), sortedCopy(s.Connects), sortedCopy(s.Inputs)
+	c.On, c.Connects, c.Inputs, c.Loads = sortedCopy(s.On), sortedCopy(s.Connects), sortedCopy(s.Inputs), sortedCopy(s.Loads)
 	b, _ := json.Marshal(c)
 	sum := sha256.Sum256(b)
 	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// NeedsTwo reports whether approving the script takes two administrators:
+// one on the page reads what visitors type there, and one that loads code
+// runs what nobody here approved.
+func (s Script) NeedsTwo() bool { return s.Runs == OnPage || len(s.Loads) > 0 }
+
+// LoadOrigins is the origins of what it loads, as script-src takes them.
+func (s Script) LoadOrigins() []string {
+	var out []string
+	for _, l := range s.Loads {
+		if o, err := ConnectOrigin(l); err == nil {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// VendorURL checks the address a vendor's script is copied from: https,
+// a host, and nothing that makes two readers disagree about which host
+// (userinfo), nor a fragment, which no server is sent.
+func VendorURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return nil, fmt.Errorf("a vendor's script is copied from an https address with a host and no fragment, not %q", raw)
+	}
+	return u, nil
 }
 
 // CodeHash is the code's source expression in a content policy.

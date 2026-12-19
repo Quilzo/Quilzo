@@ -9,7 +9,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/member"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -391,5 +394,102 @@ func TestAStaticCopyHoldsTheFramesItsPagesUse(t *testing.T) {
 	}
 	if !strings.Contains(string(files["index.html"]), "Ask us.") {
 		t.Error("the copy's page does not say the fallback")
+	}
+}
+
+// A script that loads more code has the origins it loads from in the
+// policy, after its own hash, on the page and in its frame; nothing else
+// is allowed by them.
+func TestALoaderIsAllowedWhereItLoadsFrom(t *testing.T) {
+	pages := scriptPages()
+	pages["tag"].(map[string]any)["script"].(map[string]any)["loads"] = []any{"https://Tags.Example"}
+	pages["calc"].(map[string]any)["script"].(map[string]any)["loads"] = []any{"https://cdn.example"}
+	st, _, approved := scriptSite(t, pages)
+	st.Scripts = true
+	approved["tag"], approved["calc"] = digestOf(t, pages, "tag"), digestOf(t, pages, "calc")
+
+	policy := get(st, "/pricing", nil).Header().Get("Content-Security-Policy")
+	if got := reScriptSrc.FindString(policy); got != "script-src "+site.HashSource("window.counted = 1")+" https://tags.example" {
+		t.Errorf("a loader's page allows %q", got)
+	}
+	if policy := get(st, "/about", nil).Header().Get("Content-Security-Policy"); strings.Contains(policy, "tags.example") {
+		t.Errorf("a page the loader is not on allows what it loads: %s", policy)
+	}
+	frame := get(st, "/_component/calc/1/index/", nil).Header().Get("Content-Security-Policy")
+	if !strings.Contains(frame, "script-src "+site.HashSource("document.body.dataset.calc = 1")+" "+frameReportHash+" https://cdn.example;") {
+		t.Errorf("a boxed loader's frame: %s", frame)
+	}
+
+	// An origin that begins another already allowed is still added.
+	h := http.Header{}
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'sha256-x' https://a.example.org")
+	allowScript(h, "https://a.example")
+	if got := reScriptSrc.FindString(h.Get("Content-Security-Policy")); got != "script-src 'sha256-x' https://a.example.org https://a.example" {
+		t.Errorf("after adding https://a.example: %q", got)
+	}
+}
+
+// On a site that sells, a page with a listing may carry Buy buttons, and a
+// script on the page runs there only where it names that page, as on a
+// members' page: a script for every page could send a Buy button to
+// another checkout.
+func TestAPageThatMaySellRunsOnlyTheScriptsThatNameIt(t *testing.T) {
+	pages := scriptPages()
+	pages["tag"].(map[string]any)["script"].(map[string]any)["on"] = []any{"*"}
+	pages["help"] = map[string]any{"title": "Help", "script": map[string]any{"purpose": "answers questions about buying",
+		"runs": "page", "on": []any{"shop"}, "code": "window.helped = 1"}}
+	pages["shop"] = map[string]any{"title": "Shop", "listings": []any{"products"}}
+	st, s, approved := scriptSite(t, pages)
+	st.Scripts = true
+	approved["tag"], approved["help"] = digestOf(t, pages, "tag"), digestOf(t, pages, "help")
+	approved["ads"] = digestOf(t, pages, "ads")
+	tree, _, err := collection.PutMany(s, "", "products", []collection.Record{
+		{ID: "0123456789abcdef0123456789abcdef", Fields: map[string]any{"title": "Laid paper", "price": "5.00"}},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &listing.Set{}
+	if err := set.Add(listing.Listing{Name: "products", Collection: "products", Fields: []string{"title", "price"}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Listings = &listing.Resolver{Store: s, Set: set, Live: func() string { return tree }}
+
+	// As the site is wired: Buy always, answering nothing while payments
+	// are off, and the tag empty then.
+	selling := false
+	st.Buy = func(map[string]any) (string, string) {
+		if !selling {
+			return "", ""
+		}
+		return "https://pay.example/laid", "£5.00"
+	}
+	st.BuyTag = func() string {
+		if !selling {
+			return ""
+		}
+		return "p1"
+	}
+	if page := get(st, "/shop", nil).Body.String(); !strings.Contains(page, `data-script="tag"`) {
+		t.Errorf("on a site that sells nothing, a script for every page did not run on a page with a listing:\n%s", page)
+	}
+	selling = true
+	w := get(st, "/shop", nil)
+	if page := w.Body.String(); strings.Contains(page, `data-script="tag"`) || !strings.Contains(page, `data-script="help"`) {
+		t.Errorf("on a site that sells, the page with a listing ran:\n%s", page)
+	}
+	if strings.Contains(w.Header().Get("Content-Security-Policy"), site.HashSource("window.counted = 1")) {
+		t.Error("the policy allows a script the page does not run")
+	}
+	if page := get(st, "/about", nil).Body.String(); !strings.Contains(page, `data-script="tag"`) {
+		t.Error("a script for every page did not run on a page with no listing")
+	}
+	// Nor is a visitor asked there about a script for every page that
+	// needs consent, which does not run there either.
+	if page := get(st, "/shop", nil).Body.String(); strings.Contains(page, "qz-consent") {
+		t.Error("the page that may sell asked about a script that does not run on it")
+	}
+	if page := get(st, "/about", nil).Body.String(); !strings.Contains(page, `<section class="qz-consent"`) {
+		t.Error("a page with no listing did not ask about the script for every page")
 	}
 }
