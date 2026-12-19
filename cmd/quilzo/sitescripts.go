@@ -95,9 +95,13 @@ type scriptState struct {
 	Runs     string   `json:"runs"`
 	On       []string `json:"on,omitempty"`
 	Connects []string `json:"connects,omitempty"`
-	Consent  string   `json:"consent"`
-	Digest   string   `json:"digest"`
-	Bytes    int      `json:"bytes"`
+	Loads    []string `json:"loads,omitempty"`
+	From     string   `json:"from,omitempty"`
+	// Vendor is what the last check of the vendor's copy found, for a copy.
+	Vendor  string `json:"vendor,omitempty"`
+	Consent string `json:"consent"`
+	Digest  string `json:"digest"`
+	Bytes   int    `json:"bytes"`
 	// State is what happens to it now: runs, approved (and the site's
 	// scripts are off), not approved, changed since it was approved, or
 	// wrong, with why.
@@ -108,7 +112,7 @@ type scriptState struct {
 }
 
 // scriptsAt is every script in the pages, as the inventory says it.
-func scriptsAt(pages map[string]any, a scriptApprovals, on bool) []scriptState {
+func scriptsAt(pages map[string]any, a scriptApprovals, vc vendorChecks, on bool, now time.Time) []scriptState {
 	var out []scriptState
 	for name, body := range pages {
 		if !site.IsScript(body) {
@@ -118,10 +122,16 @@ func scriptsAt(pages map[string]any, a scriptApprovals, on bool) []scriptState {
 		sc, err := site.ScriptOf(body)
 		if err != nil {
 			st.State, st.Problem = "wrong", err.Error()
+			// A vendor's script with nothing fetched yet is wrong until it
+			// is, and says where it is fetched from, so it can be.
+			if decl, ok := body.(map[string]any)[site.ScriptField].(map[string]any); ok {
+				st.From, _ = decl["from"].(string)
+			}
 			out = append(out, st)
 			continue
 		}
 		st.Purpose, st.Runs, st.On, st.Connects, st.Consent = sc.Purpose, sc.Runs, sc.On, sc.Connects, sc.Consent
+		st.Loads, st.From, st.Vendor = sc.Loads, sc.From, vendorState(name, sc, vc.Scripts[name], now)
 		st.Digest, st.Bytes = sc.Digest(), len(sc.Code)+len(sc.Style)
 		ap, ok := a.Approved[name]
 		switch {
@@ -157,6 +167,10 @@ func siteScriptsCmd(root string, args []string) error {
 			return siteScriptRevoke(root, args[1:])
 		case "show":
 			return siteScriptShow(root, args[1:])
+		case "fetch":
+			return siteScriptFetch(root, args[1:])
+		case "check":
+			return siteScriptCheck(root, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("site scripts", flag.ContinueOnError)
@@ -166,7 +180,7 @@ func siteScriptsCmd(root string, args []string) error {
 		return err
 	}
 	if len(pos) != 0 {
-		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME")}
+		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME | fetch NAME | check")}
 	}
 	_, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
@@ -176,8 +190,12 @@ func siteScriptsCmd(root string, args []string) error {
 	if err != nil {
 		return err
 	}
+	vc, err := loadVendorChecks(root)
+	if err != nil {
+		return err
+	}
 	on, off := scriptsOn(root)
-	list := scriptsAt(pages, a, on)
+	list := scriptsAt(pages, a, vc, on, time.Now())
 	if list == nil {
 		list = []scriptState{}
 	}
@@ -204,6 +222,12 @@ func siteScriptsCmd(root string, args []string) error {
 		w.Human("    %s%s; consent: %s; %d bytes%s\n", dim, where, sc.Consent, sc.Bytes, reset)
 		if len(sc.Connects) > 0 {
 			w.Human("    %sconnects to %s%s\n", dim, strings.Join(sc.Connects, ", "), reset)
+		}
+		if len(sc.Loads) > 0 {
+			w.Human("    %sloads code from %s, which is not pinned: it is whatever they serve%s\n", dim, strings.Join(sc.Loads, ", "), reset)
+		}
+		if sc.From != "" {
+			w.Human("    %sa copy of %s: %s%s\n", dim, sc.From, sc.Vendor, reset)
 		}
 		if sc.ApprovedAt != nil {
 			w.Human("    %sapproved by %s, %s%s\n", dim, strings.Join(sc.ApprovedBy, " and "),
@@ -322,9 +346,16 @@ func approveScript(root string, caller *Caller, name, want, why string) (bool, e
 		return false, fmt.Errorf("%s has changed since it was read: it is %s now, not %s. Read it again before approving it",
 			name, digest, want)
 	}
-	if sc.Runs == site.OnPage {
+	if sc.NeedsTwo() {
 		what := fmt.Sprintf("run the script %s on %s, where it can read what visitors type: %s",
 			name, strings.Join(sc.On, ", "), sc.Purpose)
+		if sc.Runs == site.Boxed {
+			what = fmt.Sprintf("run the script %s, boxed: %s", name, sc.Purpose)
+		}
+		if len(sc.Loads) > 0 {
+			what += fmt.Sprintf(". It loads code from %s, which nobody here approves: whatever they serve",
+				strings.Join(sc.Loads, ", "))
+		}
 		apply, err := proposeSecond(root, caller, dual.Script, what, dual.ScriptChange{Name: name, Digest: digest}, why)
 		if err != nil || !apply {
 			return false, err
@@ -416,7 +447,7 @@ func scriptsGate(root string, pagesAt func() (map[string]any, error)) gate.Check
 			}
 			on, _ := scriptsOn(root)
 			boxed := map[string]bool{}
-			for _, sc := range scriptsAt(pages, a, on) {
+			for _, sc := range scriptsAt(pages, a, vendorChecks{}, on, time.Now()) {
 				switch {
 				case sc.State == "wrong":
 					blocking = append(blocking, gate.Finding{Page: sc.Name, Detail: sc.Problem})
@@ -502,16 +533,21 @@ func scriptsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Script
 			if err != nil {
 				return admin.ScriptList{}, err
 			}
+			vc, err := loadVendorChecks(root)
+			if err != nil {
+				return admin.ScriptList{}, err
+			}
 			on, off := scriptsOn(root)
 			out := admin.ScriptList{On: on, Off: off}
-			for _, sc := range scriptsAt(pages, a, on) {
+			for _, sc := range scriptsAt(pages, a, vc, on, time.Now()) {
 				row := admin.ScriptRow{Name: sc.Name, Purpose: sc.Purpose, Runs: sc.Runs, Consent: sc.Consent,
-					Digest: sc.Digest, On: sc.On, Connects: sc.Connects, Bytes: sc.Bytes, State: sc.State,
+					Digest: sc.Digest, On: sc.On, Connects: sc.Connects, Loads: sc.Loads, From: sc.From,
+					Vendor: sc.Vendor, Bytes: sc.Bytes, State: sc.State,
 					Running: strings.HasPrefix(sc.State, "runs"), ApprovedBy: sc.ApprovedBy,
 					ApprovedAt: sc.ApprovedAt, Problem: sc.Problem}
 				_, row.Approved = a.Approved[sc.Name]
 				if decl, err := site.ScriptOf(pages[sc.Name]); err == nil {
-					row.Code, row.Style = decl.Code, decl.Style
+					row.Code, row.Style, row.Two = decl.Code, decl.Style, decl.NeedsTwo()
 				}
 				out.Scripts = append(out.Scripts, row)
 			}
@@ -525,6 +561,9 @@ func scriptsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Script
 		},
 		Revoke: func(name string, by admin.Actor) error {
 			return revokeScript(root, signedIn(by), name)
+		},
+		Fetch: func(name string, by admin.Actor) (bool, error) {
+			return fetchVendorScript(root, signedIn(by), name)
 		},
 	}
 }
