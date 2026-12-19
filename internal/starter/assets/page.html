@@ -647,6 +647,7 @@
       {% if s.component.intro %}<p class="lead">{{ s.component.intro }}</p>{% end %}
     </div>
     {% if s.component.frame_url %}<iframe class="component-frame" src="{{ s.component.frame_url }}" title="{{ s.component.title | default:Work it out }}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>{% end %}
+    {% if s.component.consent %}<p class="component-fallback">This part of the page runs a script that needs your consent to {{ s.component.consent }} scripts. <a href="{{ s.component.consent_url }}">Cookie choices</a></p>{% end %}
     {% if s.component.frame_off %}<p class="component-fallback">{{ s.component.fallback | default:This part of the page is not available here. }}</p>{% end %}
   </div>
 </section>

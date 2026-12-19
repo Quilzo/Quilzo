@@ -1,0 +1,52 @@
+{{template "head" .}}
+<h1>Scripts</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">Code the site's people wrote, for what a template cannot do: a
+  calculator, a map, a configurator, a supplier's widget. Each runs as it was
+  declared and approved, by its digest: a change runs nowhere until it is
+  approved again. Boxed, it runs in a frame of its own with nothing of the
+  page; on the page, it can read what visitors type there, and takes a second
+  administrator. A vendor's script is kept as a copy, checked against the
+  vendor's each day; one that loads more code from a vendor runs what nobody
+  here approved, and takes a second administrator too. A model writes none.</p>
+{{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
+<p>{{if .List.On}}The site's scripts are on.{{else}}The site's scripts are off ({{.List.Off}}), so none runs.{{end}}
+  Showing {{if .Draft}}the draft, which is what an approval is given to{{else}}what is published{{end}}.
+  <a href="/scripts{{if .Draft}}?published=1{{end}}">Show {{if .Draft}}what is published{{else}}the draft{{end}}</a></p>
+{{range .List.Scripts}}
+<section class="card" aria-labelledby="script-{{.Name}}">
+  <h2 id="script-{{.Name}}">{{.Name}} <span class="tag{{if .Running}} tag-ok{{end}}">{{.State}}</span></h2>
+  {{if .Problem}}<p class="notice bad">{{.Problem}}</p>{{else}}
+  <p>{{.Purpose}}</p>
+  <dl class="kv">
+    <dt>Runs</dt><dd>{{if eq .Runs "page"}}on the page, on {{range $i, $o := .On}}{{if $i}}, {{end}}<code>{{$o}}</code>{{end}}{{else}}in a frame of its own, where a component section places it{{end}}</dd>
+    <dt>Reaches</dt><dd>{{range $i, $c := .Connects}}{{if $i}}, {{end}}<code>{{$c}}</code>{{else}}nothing outside this site{{end}}</dd>
+    {{if .Loads}}<dt>Loads code from</dt><dd>{{range $i, $l := .Loads}}{{if $i}}, {{end}}<code>{{$l}}</code>{{end}} <span class="tag tag-warn">not pinned</span>: what it loads is whatever they serve, and nobody here approves it</dd>{{end}}
+    {{if .From}}<dt>A copy of</dt><dd><code>{{.From}}</code>. {{.Vendor}}</dd>{{end}}
+    <dt>Consent</dt><dd>{{if eq .Consent "necessary"}}none: it runs for every visitor{{else}}{{.Consent}}: it runs only for visitors who agree{{end}}</dd>
+    <dt>Size</dt><dd>{{.Bytes}} bytes</dd>
+    <dt>Digest</dt><dd><code>{{.Digest}}</code></dd>
+    {{if .ApprovedBy}}<dt>{{if .Running}}Approved by{{else}}Approved before, by{{end}}</dt><dd>{{range $i, $b := .ApprovedBy}}{{if $i}} and {{end}}{{$b}}{{end}}{{with .ApprovedAt}}, {{.Format "2 January 2006 15:04 MST"}}{{end}}</dd>{{end}}
+  </dl>
+  <details><summary>Its code<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code whole" tabindex="0" aria-label="The code of {{.Name}}"><code>{{.Code}}</code></pre>
+    {{if .Style}}<p class="hint">Its style</p><pre class="code whole" tabindex="0" aria-label="The style of {{.Name}}"><code>{{.Style}}</code></pre>{{end}}</details>
+  {{end}}
+  {{if and $.Draft $.CanFetch .From}}<form method="post" action="/scripts/change">
+    <input type="hidden" name="op" value="fetch"><input type="hidden" name="name" value="{{.Name}}">
+    <button type="submit" class="btn-outlined">Take the vendor's copy into the draft</button></form>{{end}}
+  {{if $.CanApprove}}<div class="btn-group">
+    {{if and $.Draft (not .Problem) (not .Running)}}<form method="post" action="/scripts/change">
+      <input type="hidden" name="op" value="approve"><input type="hidden" name="name" value="{{.Name}}">
+      <input type="hidden" name="digest" value="{{.Digest}}">
+      <div class="field"><label for="why-{{.Name}}">Why, for the record</label>
+        <input id="why-{{.Name}}" class="short" name="reason"></div>
+      <button type="submit">{{if .Two}}Approve, and ask a second administrator{{else}}Approve as it is{{end}}</button></form>{{end}}
+    {{if .Approved}}<form method="post" action="/scripts/change">
+      <input type="hidden" name="op" value="revoke"><input type="hidden" name="name" value="{{.Name}}">
+      <button type="submit" class="btn-text">Take the approval back</button></form>{{end}}
+  </div>{{end}}
+</section>
+{{else}}<p class="notice">No scripts {{if .Draft}}in the draft{{else}}published{{end}}. A script is an entry of the draft with a <code>script</code> field: see Help.</p>{{end}}
+{{end}}
+{{template "foot" .}}

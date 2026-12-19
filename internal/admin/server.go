@@ -309,6 +309,9 @@ type Server struct {
 	// Deciders answer typed questions with a confidence gate.
 	Deciders *Deciders
 
+	// Scripts is the code the site's people wrote, and its approvals.
+	Scripts *Scripts
+
 	// Models is the model gateway: routes, budgets, today's spending.
 	Models *Models
 	// Connections are people's own accounts elsewhere, for agents acting
@@ -1738,6 +1741,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/analytics", s.handleAnalytics)
 	mux.HandleFunc("/analytics/redirect", s.handleAnalyticsRedirect)
 	mux.HandleFunc("/experiments", s.handleExperiments)
+	mux.HandleFunc("/scripts", s.handleScripts)
+	mux.HandleFunc("/scripts/change", s.handleScriptChange)
 	mux.HandleFunc("/personalise", s.handlePersonalise)
 	mux.HandleFunc("/personalise/change", s.handlePersonaliseChange)
 	mux.HandleFunc("/experiments/change", s.handleExperimentChange)

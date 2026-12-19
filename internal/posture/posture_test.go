@@ -1316,3 +1316,38 @@ func TestATokenFixReachesNoFurtherThanTheTokenItReplaces(t *testing.T) {
 		t.Errorf("the fix gives dana a second administrator's token over what hers reaches: %+v", f)
 	}
 }
+
+// A vendor's script that changed at the vendor, or has not been compared
+// for a week, is a finding of its own, citing PCI DSS.
+func TestAVendorsScriptChangedOrUncheckedIsAFinding(t *testing.T) {
+	s := clean(t)
+	if f := findingsFor(Scan(s, nil), "site.script-vendor-changed", "site.script-vendor-unchecked"); len(f) != 0 {
+		t.Fatalf("a clean store: %+v", f)
+	}
+	s.Content.VendorChanged = []string{"chart (since 16 Dec 2026)"}
+	s.Content.VendorUnchecked = []string{"map (never)"}
+	f := findingsFor(Scan(s, nil), "site.script-vendor-changed", "site.script-vendor-unchecked")
+	if len(f) != 2 || !strings.Contains(f[0].Detail+f[1].Detail, "chart (since 16 Dec 2026)") ||
+		!strings.Contains(f[0].Detail+f[1].Detail, "map (never)") {
+		t.Fatalf("findings: %+v", f)
+	}
+	for _, x := range f {
+		pci := false
+		for _, r := range x.Refs {
+			pci = pci || r.Framework == "pci-dss"
+		}
+		if !pci {
+			t.Errorf("%s does not cite PCI DSS: %v", x.ID(), x.Refs)
+		}
+	}
+}
+
+func findingsFor(rep Report, ids ...string) []Finding {
+	var out []Finding
+	for _, f := range rep.Findings {
+		if slices.Contains(ids, f.ID()) {
+			out = append(out, f)
+		}
+	}
+	return out
+}

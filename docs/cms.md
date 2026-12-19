@@ -719,9 +719,11 @@ with the pages, and never served as a page:
 | `runs` | `boxed`, the default, or `page` |
 | `on` | for `page`: the pages it runs on, by name, `NAME/*` for the pages under one, or `*` |
 | `connects` | the origins it may fetch from, `https://HOST` only; none means none |
+| `from` | for a vendor's script: the `https` address its code is a copy of (below) |
+| `loads` | the origins it loads more code from, `https://HOST` only: that code is not pinned (below) |
 | `consent` | `necessary` (the default), `preferences`, `statistics` or `marketing` |
 | `module` | run it as a module |
-| `code` | the code, inline, 256 KiB at most with its style; it may not contain `</script`, `<script` or `<!--` |
+| `code` | the code, inline, 256 KiB at most with its style; it may not contain `</script`, `<!--` or a NUL, and its line breaks are kept as a browser reads them, each CR LF a LF |
 | `style` | for `boxed`: its own stylesheet |
 | `inputs` | for `boxed`: the names of the inputs a section may pass it |
 
@@ -762,7 +764,12 @@ made, and the record says so. It is written before `</body>` on the pages it
 names, the page's policy admits it by its hash and adds its declared origins
 to `connect-src`, and nothing else is widened. A members' page shows somebody
 their own things, so `*` and `NAME/*` leave it out: a script runs there only
-where it names that page.
+where it names that page. So does a page that may lead to payment: on a site
+that sells, a page with a listing, where Buy buttons go, since a script there
+could send a Buy button to another checkout. Where PCI DSS 6.4.3 binds a
+merchant (SAQ D, an on-site assessment, a page embedding a payment provider's
+form), it asks that each script on a payment page be authorised and justified,
+one by one, and naming the page is that.
 
 What a person approves is the declaration as it is, by its digest: the code,
 the pages, the origins, everything. A change to any of it runs nowhere until it
@@ -774,19 +781,93 @@ each revocation is in the log.
 ```bash
 quilzo site scripts [--draft]            # what there is, where each runs, and whether it does
 quilzo site scripts show NAME --draft    # read it before approving it
-quilzo site scripts approve NAME         # as the draft has it
+quilzo site scripts approve NAME --digest D   # the one you read, and not one changed since
 quilzo site scripts revoke NAME
+quilzo site scripts fetch NAME           # a vendor's copy into the draft, to read and approve
+quilzo site scripts check                # each published copy against its vendor's, now
 ```
+
+The admin's **Scripts** screen, beside Design, lists the same: each script's
+declaration, its code as text, its state and who approved it. An administrator
+approves from there and takes an approval back; the form carries the digest of
+the script on the screen, so one changed between reading and pressing is
+refused rather than approved unread. Authors and editors read it and approve
+nothing.
 
 Publishing names every script. With the site's scripts on it refuses one whose
 declaration is wrong, one not approved as it is, and a component section that
 names no boxed script, each with the command that fixes it; with them off it
 says none runs, and a component shows its fallback.
 
-A script that declares a consent other than `necessary` runs for nobody, and
-the inventory and the publish gate say so: the site does not yet ask visitors
-for consent, and a marketing tag that runs before anybody agreed to it is the
-thing consent law is about.
+### A vendor's script, kept as a copy
+
+A supplier's widget or a charting library is somebody else's code, and loading
+it from them runs whatever they serve that minute. Declared with `from`, it is
+kept as a copy instead:
+
+```json
+{"title": "Chart",
+ "script": {"purpose": "draws the price history", "from": "https://cdn.example/chart.min.js"}}
+```
+
+`quilzo site scripts fetch chart`, or **Take the vendor's copy into the draft**
+on the Scripts screen, fetches it through the `vendor-scripts` network purpose
+and puts it in the draft as the script's code, as a browser reads it. From
+there it is any script: read, approved by its digest, published, and served
+from the site by its hash. A file that is not a script, is not UTF-8, is over
+256 KiB, or contains `</script` or `<!--` is refused, and the draft is left as
+it was. Fetching writes the draft, so an author may; it runs nowhere until an
+administrator approves it. A model does not fetch one.
+
+Each day, while the site's scripts are on, the admin server fetches each
+published copy's vendor again and compares. A change is logged, said in the
+inventory and on the screen, and raised by the posture scan
+(`site.script-vendor-changed`), which opens a case and reminds whoever it
+reminds. It is never served on its own: the site goes on serving the copy
+that was approved until a person takes the new one in, reads it and approves
+it. A copy that has not been compared for a week is a finding of its own
+(`site.script-vendor-unchecked`): change detection that does not run is none.
+Each check is in the log: where PCI DSS 11.6.1 binds a merchant, it asks for
+that record, weekly at least.
+
+Some vendors cannot be kept as a copy: a tag manager loads more code, chosen
+at their end, after it starts. Such a script names where it loads from with
+`loads`, and those origins join the page's `script-src` after its own hash, on
+the pages it runs on and nowhere else. What it loads is not pinned: it is
+whatever they serve, nobody here approves it, and the inventory, the screen and
+the approval request all say so. A second administrator approves such a
+script, boxed or not. Code a loader writes into the page inline does not run,
+since the page allows no inline script but by hash.
+
+### Consent, asked with no script
+
+A script that declares a consent other than `necessary` runs only for a
+visitor who agreed to that kind (`preferences`, `statistics` or `marketing`).
+Until they have, it is not in the page at all, nor its frame: nothing it would
+send is sent. On a page where such a script would run, a visitor who has not
+answered is asked, at the foot of the page, in a form with no script: necessary
+only, accept all, or choose, each kind listing the scripts in it with the
+purpose each declared and the origins it sends to, so what a visitor agrees to
+is what runs. Necessary only and accept all are buttons of the same weight.
+
+The answer is a cookie, `qz_consent`, kept by the visitor's browser for six
+months, sent to this site alone (`HttpOnly`, `Secure`, `SameSite=Lax`) and
+read by the server, never by a script; the site keeps no record of who
+answered what. It is held against a digest of what the visitor was shown: a new
+purpose, a new place a script sends things, or a new script needing consent
+asks everybody again, and a fix to a script's code does not. A form posted from
+another site is refused, so no page elsewhere can answer for a visitor.
+`Sec-GPC: 1`, a browser's standing request not to have a person's data sold or
+shared, is a no to marketing whatever the cookie says. `/_consent` shows a
+visitor their answer and changes it, and every page that asks carries a
+"Cookie choices" link to it once they have answered; put it in the footer menu
+too.
+
+A page that asks is served `private`, varying by `Cookie` and `Sec-GPC`, so no
+shared cache hands one visitor's page to another; a page that asks nothing is
+cached as before. A component whose script waits for consent says so where
+its frame would be, with the link. A static copy has nobody to ask: it runs
+the necessary scripts only, and shows such a component's fallback.
 
 A model writes no script. `write_page`, the admin's assistant and any token
 issued to an agent are refused one, because the approval is of what a person
