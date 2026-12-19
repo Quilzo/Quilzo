@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/chatact"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/rate"
@@ -712,32 +713,31 @@ func TestAnOwnersPageCountsAnOfferItCannotShowAsUnanswered(t *testing.T) {
 	}
 }
 
-// A chatbot that reads records answers from them on the site, naming the
-// record it answered from without a link, and reads them again when they
-// change.
+// A chatbot that reads records answers from them on the site, citing the
+// page that lists the record, and reads them again when they change.
 func TestAChatbotOnTheSiteAnswersFromRecords(t *testing.T) {
-	bot := shopBot
-	bot.Collections = []string{"products"}
-	st, _ := askSite(t, bot)
-	tree, reads := "t1", 0
-	price := "£24"
-	st.Assistants.RecordsTree = func() string { return tree }
-	st.Assistants.Records = func(_ string, cols []string) []assistant.Passage {
-		reads++
-		return assistant.ChunkRecords("products", []assistant.RecordText{{ID: "p1",
-			Fields: map[string]any{"name": "Desk blotter", "price_display": price, "dimensions": "600 × 400mm"}}})
-	}
+	st, tree := recordsSite(t, map[string]any{
+		"index": map[string]any{"title": "Marginalia"},
+		"shop":  map[string]any{"title": "Everything", "listings": "catalogue"},
+	}, catalogue)
+	built := productsBot(t, st)
 	body := askPost(st, "help", "how much is the desk blotter?").Body.String()
-	if !strings.Contains(body, "£24") || !strings.Contains(body, "Desk blotter") {
+	if !strings.Contains(body, "£24") || !strings.Contains(body, "Desk blotter") || !strings.Contains(body, `href="/shop"`) {
 		t.Fatalf("%s", body)
 	}
 	askPost(st, "help", "how big is the desk blotter?")
-	if reads != 1 {
-		t.Fatalf("records read %d times for one tree", reads)
+	if *built != 1 {
+		t.Fatalf("built %d times for one tree", *built)
 	}
-	tree, price = "t2", "£26"
-	if body := askPost(st, "help", "how much is the desk blotter?").Body.String(); !strings.Contains(body, "£26") || reads != 2 {
-		t.Fatalf("not read again when the records changed: %d\n%s", reads, body)
+	changed, _, err := collection.PutMany(st.Store, *tree, "products", []collection.Record{{
+		ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Fields: map[string]any{"name": "Desk blotter",
+			"slug": "desk-blotter", "price_display": "£26", "status": "live"}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	*tree = changed
+	if body := askPost(st, "help", "how much is the desk blotter?").Body.String(); !strings.Contains(body, "£26") || *built != 2 {
+		t.Fatalf("not read again when the records changed: %d\n%s", *built, body)
 	}
 }
 

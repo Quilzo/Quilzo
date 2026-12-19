@@ -134,8 +134,10 @@
     <input id="exclude" name="exclude" value="{{.Exclude}}" placeholder="internal, legal/drafts"></div>
   <div class="field"><label for="collections">Answers from these records too</label>
     <input id="collections" name="collections" value="{{.Collections}}" placeholder="products, events" aria-describedby="collections-help"{{if $.Locked}} disabled{{end}}>
-    <p id="collections-help" class="help">Comma-separated record collections: published records only. Fields
-      named for a person (an email address, a telephone number, an address) are never read.</p></div>
+    <p id="collections-help" class="help">Comma-separated record collections. It answers only from the records
+      a page open to anybody lists, and only with the fields that page shows. Fields named for a person (an email
+      address, a telephone number, an address) are never read.</p>
+    {{if .Unshown}}<div class="notice warn" role="note"><ul>{{range .Unshown}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
   <fieldset class="field">
     <legend>Documents it may also read</legend>
     {{if .Docs}}{{range .Docs}}

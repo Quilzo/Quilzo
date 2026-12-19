@@ -98,8 +98,8 @@ type Assistant struct {
 	// Launcher puts the assistant on the site's pages: a button in a corner
 	// that opens it in a panel, without leaving the page. Nil is no launcher.
 	Launcher *Launcher `json:"launcher,omitempty"`
-	// Collections are the record collections it may answer from too,
-	// published records only (records.go).
+	// Collections are the record collections it may answer from too: only
+	// the records a public page lists, as the page shows them (records.go).
 	Collections []string `json:"collections,omitempty"`
 	// IdentitySecret names the sealed credential the host site signs a
 	// visitor's token with (VerifyVisitor), for agent actions that need to
