@@ -29,6 +29,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/research"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
@@ -914,8 +915,10 @@ func planDemoRemoval(root string, s *store.Store, m *demoManifest) (*demoRemoval
 			}
 		}
 	}
-	if id, ok := media.IDIn(cfg.Raw("site.icon")); ok {
-		used[id] = true
+	for _, key := range []string{"site.icon", "site.icon_maskable"} {
+		if id, ok := media.IDIn(cfg.Raw(key)); ok {
+			used[id] = true
+		}
 	}
 	for rel := range p.kept.Templates.Files {
 		for _, id := range m.Templates.idsIn(rel) {
@@ -1280,18 +1283,23 @@ func (p *demoRemoval) apply(root string, s *store.Store, caller *Caller) (err er
 
 	// Now nothing live uses the rest.
 	if len(p.pages) > 0 {
-		if idx, err := loadProvenance(root); err == nil {
-			changed := false
-			for _, page := range p.pages {
-				if _, has := idx.Records[page]; has {
-					delete(idx.Records, page)
-					changed = true
+		// Left as it is when it cannot be read, as before; changed on what
+		// is stored now when it can (changeProvenance).
+		if _, rerr := loadProvenance(root); rerr == nil {
+			if err := changeProvenance(root, func(idx *provenance.Index) error {
+				changed := false
+				for _, page := range p.pages {
+					if _, has := idx.Records[page]; has {
+						delete(idx.Records, page)
+						changed = true
+					}
 				}
-			}
-			if changed {
-				if err := saveJSON(provPath(root), idx); err != nil {
-					return err
+				if !changed {
+					return atomicfile.ErrUnchanged
 				}
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 	}
@@ -1409,7 +1417,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		for _, name := range p.listings {
 			_ = set.Remove(name)
 		}
-		if err := saveJSON(listingPath(root), set); err != nil {
+		if err := saveListings(root, set); err != nil {
 			return err
 		}
 	}
@@ -1425,7 +1433,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 			}
 		}
 		set.Forms = kept
-		if err := saveJSON(formsPath(root), set); err != nil {
+		if err := saveForms(root, set); err != nil {
 			return err
 		}
 	}
@@ -1437,7 +1445,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		for _, name := range p.menus {
 			_ = set.Remove(name)
 		}
-		if err := saveJSON(menuPath(root), set); err != nil {
+		if err := saveMenus(root, set); err != nil {
 			return err
 		}
 	}
@@ -1449,7 +1457,7 @@ func (p *demoRemoval) applySideFiles(root string) error {
 		set.Vocabularies = slices.DeleteFunc(set.Vocabularies, func(v taxonomy.Vocabulary) bool {
 			return slices.Contains(p.vocab, v.Name)
 		})
-		if err := saveJSON(vocabPath(root), set); err != nil {
+		if err := saveVocabularies(root, set); err != nil {
 			return err
 		}
 	}

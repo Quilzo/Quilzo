@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"sort"
@@ -162,6 +163,10 @@ func cmdAssist(root string, args []string) error {
 		if why := writeLimits(root, caller, n, proposal.Pages[n]); why != "" {
 			return errBlocked{fmt.Errorf("%s: %s", n, why)}
 		}
+		// A model proposed it, whoever accepts it.
+		if why := scriptWrittenByModel(n, current[n], proposal.Pages[n]); why != "" {
+			return errBlocked{errors.New(why)}
+		}
 	}
 
 	// Merge into the draft rather than replacing it. A proposal touching one
@@ -197,7 +202,7 @@ func cmdAssist(root string, args []string) error {
 	if err != nil {
 		return conflictError(err, names)
 	}
-	if err := types.Save(); err != nil {
+	if err := types.Keep(nil); err != nil {
 		return err
 	}
 
@@ -261,10 +266,15 @@ func markAssisted(root string, s *store.Store, commitID string, pages []string,
 		return err
 	}
 
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		return setAssisted(idx, tree, pages, added, modelName, instruction, author)
+	})
+}
+
+// setAssisted records the pages a model wrote, in an index being changed.
+func setAssisted(idx *provenance.Index, tree map[string]string, pages []string,
+	added map[string]bool, modelName, instruction, author string) error {
+
 	for _, page := range pages {
 		hash, ok := tree[page]
 		if !ok {
@@ -284,7 +294,7 @@ func markAssisted(root string, s *store.Store, commitID string, pages []string,
 			return err
 		}
 	}
-	return saveJSON(provPath(root), idx)
+	return nil
 }
 
 // sourceTypeFor picks the marking. There is no branch that returns humanEdits:

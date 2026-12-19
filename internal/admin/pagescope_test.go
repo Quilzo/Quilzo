@@ -79,7 +79,7 @@ func scoped(t *testing.T, bindings ...auth.Binding) (*Server, map[string]string)
 	srv.ContentGates = noGates
 	idx := provenance.NewIndex()
 	srv.LoadProvenance = func() (*provenance.Index, error) { return idx, nil }
-	srv.SaveProvenance = func(i *provenance.Index) error { idx = i; return nil }
+	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return change(idx) }
 	ns, err := note.Open(filepath.Join(dir, "notes"))
 	if err != nil {
 		t.Fatal(err)
@@ -101,8 +101,10 @@ func scoped(t *testing.T, bindings ...auth.Binding) (*Server, map[string]string)
 		UpdateSchedule: func(func(*schedule.Schedule) error) error { return nil },
 	}
 	srv.Locks = func() (*collab.Locks, error) { return locks, nil }
-	srv.SaveLocks = func(*collab.Locks) error {
-		t.Error("a lock was released although the caller may not edit the page")
+	srv.ChangeLocks = func(change func(*collab.Locks) error) error {
+		if change(locks) == nil {
+			t.Error("a lock was released although the caller may not edit the page")
+		}
 		return nil
 	}
 	cs, err := checked.Open(filepath.Join(dir, "checked"))

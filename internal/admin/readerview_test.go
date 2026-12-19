@@ -28,7 +28,7 @@ func readerOf(t *testing.T) (srv *Server, admin, reader string, locks *collab.Lo
 	}
 	locks = &collab.Locks{}
 	srv.Locks = func() (*collab.Locks, error) { return locks, nil }
-	srv.SaveLocks = func(l *collab.Locks) error { locks = l; return nil }
+	srv.ChangeLocks = func(change func(*collab.Locks) error) error { return change(locks) }
 	return srv, admin, reader, locks
 }
 

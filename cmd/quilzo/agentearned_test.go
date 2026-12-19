@@ -48,7 +48,7 @@ func TestAnAgentEarnsAKindOfActionByItsRecord(t *testing.T) {
 			return rec
 		}
 		done, err := continueAgentRun(context.Background(), root, id,
-			&agent.Verdict{N: w.N, Approve: true}, asAdmin("sam"))
+			approvedStep(t, root, id, asAdmin("sam")), asAdmin("sam"))
 		if err != nil {
 			t.Fatal(err)
 		}

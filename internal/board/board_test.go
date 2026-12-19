@@ -235,3 +235,41 @@ func TestABoardNameFromAnAddressReachesNoFile(t *testing.T) {
 		}
 	}
 }
+
+// The public site, where members write, and the admin, where staff remove,
+// each open their own Store on one directory, so a removal through one
+// waits for an edit through the other, and a removed post stays removed.
+// Each held a lock of its own: an edit that had read a post wrote it back
+// after staff removed it.
+func TestAPostRemovedThroughAnotherStoreStaysRemoved(t *testing.T) {
+	site := store(t)
+	p, err := site.Add(open, "/news", "m1", "Ada", "First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	staff, err := Open(site.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := site.hold() // the site, part way through Ada's edit
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan error, 1)
+	go func() { removed <- staff.Remove(p.ID, "") }()
+	select {
+	case err := <-removed:
+		t.Fatalf("the removal did not wait for the edit: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	done()
+	if err := <-removed; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.Edit(open, p.ID, "m1", "Second"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a removed post was edited back: %v", err)
+	}
+	if _, err := staff.Get(p.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the removed post is there: %v", err)
+	}
+}

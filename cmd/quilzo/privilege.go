@@ -232,6 +232,9 @@ var commandNeeds = map[string]need{
 	"agent export":    {action: auth.ActView, or: agentWork},
 	"agent formats":   {action: auth.ActView, or: agentWork},
 	"agent check":     {action: auth.ActView, or: agentWork},
+	// What its runs called, and what a declaration would have said of it,
+	// read and set as agent check --against reads them.
+	"agent watch": {action: auth.ActManageAgents},
 	// Running one acts under the agent's manifest, and the least it can do is
 	// read the store. Author rather than view: a run writes an audit record
 	// attributed to the caller, and an entry somebody could create without
@@ -261,6 +264,16 @@ var commandNeeds = map[string]need{
 	"agent program": {action: auth.ActGrant},
 	// Checking a receipt reads only the file and keys it is given.
 	"agent verify-receipt": {why: "checks a file against public keys; it reads nothing in the store"},
+	// A proof bundle is records from the audit log with their proofs, as a
+	// receipt is: what reading the log needs. Checking one reads only the
+	// file and keys it is given.
+	"proof":          {why: "prints its usage; each kind of proof, and verify, has a row of its own"},
+	"proof publish":  {action: auth.ActView},
+	"proof install":  {action: auth.ActView},
+	"proof approval": {action: auth.ActView},
+	"proof decision": {action: auth.ActView},
+	"proof verify":   {why: "checks a file against public keys; it reads nothing in the store"},
+	"proof stamp":    {why: "adds a timestamp to a bundle file it is given; it reads nothing in the store"},
 	// Writing the signing key and reading the follower list are both
 	// administrative: the key is the credential that speaks for the whole site
 	// to everybody following it, and the follower list names people who read
@@ -403,6 +416,10 @@ var commandNeeds = map[string]need{
 	"pending":        {action: auth.ActGrant},
 	"pending list":   {action: auth.ActView},
 	"pending redeem": {action: auth.ActToken},
+	// Taking back your own request is yours, wherever your grant is:
+	// somebody who asked for raised access holds nothing that grants.
+	// The store refuses anybody else's (dual.Store.Withdraw).
+	"pending withdraw": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
 	// What may act as people through the agent interface, and ending it.
 	"apps":            {action: auth.ActGrant},
 	"apps receipt":    {action: auth.ActView},
@@ -444,12 +461,16 @@ var commandNeeds = map[string]need{
 	// Grant: a model route decides who receives what visitors typed.
 	"gateway": {action: auth.ActGrant},
 	// Declaring a decider is a publish: above its threshold, what it
-	// answers drives other things with no person involved.
-	"decide":      {action: auth.ActPublish},
-	"decide list": {action: auth.ActView},
-	"decide ask":  {action: auth.ActView},
-	"decide eval": {action: auth.ActView},
-	"analytics":   {action: auth.ActView},
+	// answers drives other things with no person involved. So are
+	// evaluating one, which is what earns it deciding alone, and
+	// re-checking one, which shows the states it was asked about and can
+	// withdraw deciding alone.
+	"decide":         {action: auth.ActPublish},
+	"decide list":    {action: auth.ActView},
+	"decide ask":     {action: auth.ActView},
+	"decide eval":    {action: auth.ActPublish},
+	"decide recheck": {action: auth.ActPublish},
+	"analytics":      {action: auth.ActView},
 	// An experiment changes what visitors see: a publish.
 	"experiment":        {action: auth.ActPublish},
 	"experiment list":   {action: auth.ActView},
@@ -651,6 +672,14 @@ var commandNeeds = map[string]need{
 	// writes what they return: an act, not a read, so an auditor who may
 	// read the log may not do it.
 	"auditlog anchor": {action: auth.ActGrant},
+	// Asking a witness sends the log's head out and keeps what comes back;
+	// choosing the witnesses decides where it goes. Both are acts.
+	"auditlog witness":        {action: auth.ActView},
+	"auditlog witness list":   {action: auth.ActView},
+	"auditlog witness vkey":   {action: auth.ActView},
+	"auditlog witness add":    {action: auth.ActGrant},
+	"auditlog witness remove": {action: auth.ActGrant},
+	"auditlog witness run":    {action: auth.ActGrant},
 
 	// -- changing what the public sees
 	"publish": {action: auth.ActPublish},
@@ -679,6 +708,13 @@ var commandNeeds = map[string]need{
 	// row, `quilzo token exchange`, the documented way to use a stored
 	// credential, refused everybody below an administrator.
 	"token exchange": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
+	// Letting an agent act for you gives it at most what you hold, and no
+	// more than it is granted of its own (auth.Delegate): yours to give,
+	// wherever your grant is, as exchanging your own token is.
+	"token delegate": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
+	// Asking for raised access is anybody's who works here, wherever their
+	// grant is: it is a request, and another administrator decides it.
+	"auth elevate": {action: auth.ActView, or: []auth.Action{auth.ActView}, orAnywhere: true},
 	// The presets are built into the program, the same in every store:
 	// which consoles to set an identity provider up in, and what each says
 	// about a second factor. Nothing of the store's is read.
@@ -921,8 +957,13 @@ var commandNeeds = map[string]need{
 	"vault status": {action: auth.ActView},
 	// A program's own key and its proofs are made on the program's machine
 	// from a file given as an argument; neither opens the store.
-	"token keygen": {why: "writes a new key to a file given as an argument and never opens the store"},
-	"token proof":  {why: "signs a proof with a key file given as an argument and never opens the store"},
+	"token keygen":   {why: "writes a new key to a file given as an argument and never opens the store"},
+	"witness":        {why: "prints its usage, and opens no store"},
+	"witness keygen": {why: "writes a witness's new keys to a file given as an argument and never opens the store"},
+	"witness vkey":   {why: "reads a witness's key file given as an argument, and no store"},
+	"witness serve":  {why: "a witness of other logs, with a key file and a state file of its own and no store"},
+	"witness show":   {why: "reads a witness's state file given as an argument, and no store"},
+	"token proof":    {why: "signs a proof with a key file given as an argument and never opens the store"},
 }
 
 // Which page a command is about, so that a binding scoped to part of the site
@@ -1600,7 +1641,8 @@ func mayInContent(root string, c *Caller, action auth.Action) bool {
 	if within == "" {
 		within = "/"
 	}
-	return p.Anywhere(c.Name, action) && auth.CheckCredential(c.Role, c.Scope, c.Limits, action, within) == nil
+	return p.Anywhere(c.Name, action) && (c.Actor == "" || p.Anywhere(c.Actor, action)) &&
+		auth.CheckCredential(c.Role, c.Scope, c.Limits, action, within) == nil
 }
 
 // bootstrapIssue reports whether this is the first token being issued to a
@@ -1675,6 +1717,8 @@ var commandAreas = map[string]string{
 	// A receipt is records from the log, with their proofs: read where the
 	// log is read.
 	"agent receipt": auth.AreaLog, "apps receipt": auth.AreaLog,
+	"proof publish": auth.AreaLog, "proof install": auth.AreaLog,
+	"proof approval": auth.AreaLog, "proof decision": auth.AreaLog,
 	// The agents, which a permission on /@agents covers; a command naming one
 	// agent is asked about that agent (commandArea).
 	"agent": auth.AreaAgents, "eval": auth.AreaAgents,

@@ -27,11 +27,14 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/browser"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/otlp"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/store"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // Declaring agents from the command line.
@@ -56,6 +59,9 @@ type agentSet struct {
 	// the declarations and not in them, so nothing that writes a
 	// declaration grants one.
 	Sends map[string][]unattendedSend `json:"unattended_sends,omitempty"`
+	// Watching is the declaration being watched for an agent, by its name
+	// (agentwatch.go).
+	Watching map[string]watchedDeclaration `json:"watching,omitempty"`
 }
 
 func loadAgents(root string) (*agentSet, error) {
@@ -165,10 +171,12 @@ func cmdAgent(root string, args []string) error {
 	case "probe":
 		return agentProbe(args[1:])
 	case "check":
-		if err := noArguments(args[1:]); err != nil {
-			return err
+		if len(args) > 1 {
+			return agentCheckAgainst(root, args[1:])
 		}
 		return agentCheck(root)
+	case "watch":
+		return agentWatch(root, args[1:])
 	case "run":
 		return agentCheckRun(root, args[1:])
 	case "runs":
@@ -248,18 +256,26 @@ func agentUsage() error {
                          CrewAI, AutoGen; says what was kept, changed, left out and is yours to decide
   export NAME [--to F] [-o PATH]  the declaration in another platform's format
   formats                what import reads and export writes
-  sponsor NAME PERSON    who answers for it; it stops when they can no longer act here
+  sponsor NAME PERSON    who answers for it, a person who works here; it stops when they no longer can
   sends NAME [grant TOOL --why REASON | revoke TOOL]
                          the tools it sends through from runs nobody started without a person
                          deciding each call; granting waits for a second administrator
   renew NAME [--for D]   another stretch before it has to be renewed (90 days unless said)
   receipt RUN [-o FILE] [--bundle F]  what a run did, from the log, with proofs anybody can check;
                          --bundle writes one file that replays it: steps, pictures, proof
-  verify-receipt FILE    check a receipt against the public keys you were given
+  verify-receipt FILE    the same check as quilzo proof verify
   list                   what is declared here
   show NAME              one manifest in full
   check                  re-validate every manifest against this build
-  run NAME ["goal"]      exercise one against its manifest, and record it
+  check NAME --against FILE [--days 30]
+                         the calls its runs made, decided again under FILE: which it would
+                         now stop or ask about, and which it would now let through
+  watch NAME [FILE | --stop]
+                         watch FILE beside the declaration in force: each run says what it
+                         would have decided otherwise, and nothing is refused; without FILE,
+                         what it has said so far
+  run NAME ["goal"]      exercise one against its manifest, and record it;
+                         --page NAME, for a pipeline, names a page it reads first
   runs [NAME]            the runs that are kept, newest first
   earned NAME [--reset]  which kinds of action it has earned running without asking
   credential issue NAME --grant browser:G [--act] (--holder did:key:… | --generate FILE) [--for D]
@@ -608,12 +624,16 @@ func agentCheckRun(root string, args []string) error {
 		"let a model choose the actions, instead of walking the manifest")
 	program := fs.Bool("program", false,
 		"run the agent's own program, in its box, deciding the actions")
+	var pages, files stringList
+	fs.Var(&pages, "page", "a page a pipeline is about, by name, read before its first step (repeatable)")
+	fs.Var(&files, "file", "a sealed evidence file a pipeline is about, by its digest or identifier, read before its "+
+		"first step (repeatable)")
 	if err := parseOnce(fs, rest); err != nil {
 		return err
 	}
 	args = append(pos, fs.Args()...)
 	if len(args) == 0 {
-		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [\"what it should do\"]")}
+		return errMisused{fmt.Errorf("usage: quilzo agent run NAME [--model | --program] [--page NAME]... [--file DIGEST]... [\"what it should do\"]")}
 	}
 	if len(args) > 2 {
 		return fmt.Errorf("the goal is one argument, so quote it, and flags " +
@@ -625,8 +645,13 @@ func agentCheckRun(root string, args []string) error {
 		goal = args[1]
 	}
 
-	id, out, runErr := runAgentKeptBy(context.Background(), root, name, goal,
-		*withModel, *program, resolveCaller(root, ""))
+	caller := resolveCaller(root, "")
+	material, err := pipelineMaterial(root, caller, name, pages, files)
+	if err != nil {
+		return err
+	}
+	id, out, runErr := runAgentKeptWith(context.Background(), root, name, goal,
+		*withModel, *program, caller, "", material)
 	if out.Manifest.Name == "" {
 		return runErr
 	}
@@ -665,6 +690,7 @@ func agentCheckRun(root string, args []string) error {
 	if out.TraceError != "" {
 		fmt.Printf("  %straces not sent: %s%s\n", dim, out.TraceError, reset)
 	}
+	sayReadings(out.Readings, out.ReadingsError)
 	if id == "" {
 		fmt.Printf("  %sthe run was not kept%s\n", dim, reset)
 	}
@@ -675,6 +701,14 @@ func agentCheckRun(root string, args []string) error {
 	// none. Left saying "no model" while a model was deciding, which is a
 	// line somebody would quote in a report.
 	switch {
+	case m.Kind == agent.KindPipeline && *withModel:
+		// What a pipeline's run is, said as what it does: a run that had no
+		// page to read was told its pages were read.
+		fmt.Printf("  %sa pipeline: it reads its pages and files, its steps answer with no tools, code looks for each "+
+			"claim's quote in what it read, and a model chooses the writer's actions from the claims that stand%s\n", dim, reset)
+	case m.Kind == agent.KindPipeline:
+		fmt.Printf("  %sa pipeline with no model: it reads its pages and files, and its first step hands its work "+
+			"to a person%s\n", dim, reset)
 	case *program:
 		fmt.Printf("  %sits program chose each action, in its box; each one went "+
 			"through the manifest as a step%s\n", dim, reset)
@@ -696,6 +730,9 @@ func agentCheckRun(root string, args []string) error {
 		fmt.Printf("  it said: %s\n", clip(printable(a), 600))
 	}
 	fmt.Printf("  did %d, refused %d, failed %d\n", rc.Did, rc.Refused, rc.Failed)
+	if c, ok := lastClaims(trace); ok {
+		printClaimCount(c)
+	}
 	// Failures are shown, not only counted. A capability the manifest permits
 	// and this store cannot answer is the most useful thing this command
 	// finds, and a bare count sends the operator looking through a log for it.
@@ -704,6 +741,10 @@ func agentCheckRun(root string, args []string) error {
 			what := step.Action.Op
 			if what == "" {
 				what = step.Action.Tool
+			}
+			if step.Stage != "" {
+				// A pipeline's step that stopped the run, by its role.
+				what = string(step.Role) + " " + step.Stage
 			}
 			fmt.Printf("  %s%-22s%s %s\n", dim, what, reset, step.Err)
 		}
@@ -730,12 +771,16 @@ func agentCheckRun(root string, args []string) error {
 			fmt.Printf("  %sit read: %s%s\n", dim, p, reset)
 		}
 	}
+	if rc.Class != "" {
+		fmt.Printf("  %sread %s data, so each model call after that went only to a model accepting it%s\n",
+			dim, rc.Class, reset)
+	}
 	fmt.Printf("  %srecorded as agent.run %s%s\n", dim, rc.Fingerprint()[:12], reset)
 	if id != "" {
 		fmt.Printf("  %skept as %s%s\n", dim, id, reset)
 	}
 	if w := trace.Waiting; w != nil {
-		printPending(id, w)
+		printPending(id, trace.Agent, w)
 	}
 	return runErr
 }
@@ -780,7 +825,7 @@ func pageGate(root string) func(string, map[string]any) error {
 // machine-written one needs a human — are already written against this queue.
 func proposeCommit(root string, s *store.Store, agentName string, cause *Caller) func(string, string) error {
 	return func(commit, message string) error {
-		prop, file, err := currentProposal(root, s)
+		prop, _, err := currentProposal(root, s)
 		if err != nil {
 			return err
 		}
@@ -797,7 +842,7 @@ func proposeCommit(root string, s *store.Store, agentName string, cause *Caller)
 		if message != "" && prop.Message == "" {
 			prop.Message = message
 		}
-		if err := saveJSON(proposalsPath(root), file); err != nil {
+		if err := saveProposal(root, s, prop); err != nil {
 			return err
 		}
 		// Proposed for review: something a reviewing agent may start from,
@@ -873,6 +918,11 @@ type agentOutcome struct {
 	ProgramErr string
 	// Lessons are the lessons its model read, by id.
 	Lessons []string
+	// Readings is what a pipeline kept of what its readers read out of
+	// sealed files, and ReadingsError why it kept none when it could not
+	// (agentreadings.go).
+	Readings      evidence.Kept
+	ReadingsError string
 }
 
 // reviewerModel is the second model an agent's actions are offered to:
@@ -976,8 +1026,10 @@ type agentResume struct {
 	Prior *agent.Record
 	// Verdict answers the action Prior is waiting on.
 	Verdict *agent.Verdict
-	// Checkpoint is handed the trace after every step.
+	// Checkpoint is handed the trace after every step, and Begin before an
+	// action that changes something is done (agent.Runner.Begin).
 	Checkpoint func(agent.Trace)
+	Begin      func(agent.Trace) error
 	// RunID names the kept run, for the record each action leaves.
 	RunID string
 	// Eval makes the run an evaluation's: see evalcmd.go.
@@ -991,6 +1043,9 @@ type agentResume struct {
 	// Since is when this stretch of the run was asked for: a request to
 	// stop it made after that is for it (agentstop.go).
 	Since time.Time
+	// Pages are a pipeline's material, for a run starting now; one taken
+	// on reads its record's.
+	Pages []string
 }
 
 // startedBy is who started the run this stretch carries on, as its record
@@ -1069,7 +1124,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 		// Evaluations run regardless: they change nothing, and are how a
 		// new sponsor finds out what they are taking on.
 		if id := set.identityOf(name); id != nil {
-			if err := id.MayRun(hasStanding(root, id.Sponsor), time.Now()); err != nil {
+			if err := id.MayRun(canSponsor(root, id.Sponsor), time.Now()); err != nil {
 				return m, nil, mayNotRun{fmt.Errorf("%s does not run: %w", name, err)}
 			}
 		}
@@ -1324,6 +1379,10 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	plan = append(plan, agent.Action{Say: "checked"})
 
 	var delegateModel assist.Model
+	// The model a pipeline's steps ask, and the route a run is held to,
+	// when a model decides (see agentpipeline.go).
+	var stageModel assist.Model
+	var stageHeld string
 	// The run's browser, when it holds one; made below, and asked for
 	// pictures by the model's decisions.
 	var rb *runBrowser
@@ -1381,6 +1440,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 			held = ""
 		}
 		out.Model = model.Name()
+		stageModel, stageHeld = model, held
 		// Handed to delegates as well. A supervisor deciding with a model
 		// and children walking their manifests would be a pipeline where the
 		// stages that do the work cannot choose anything.
@@ -1399,7 +1459,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		out.Lessons = playbookIDs
 		decide, forgetBatch = agentmodel.Decider{
 			Playbook:     playbook,
-			Instructions: m.Instructions,
+			Instructions: writerInstructions(m),
 			Model:        model,
 			Session:      sess,
 			// The dialect the manifest names, when the model was taught to
@@ -1441,6 +1501,23 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		}
 	}
 
+	// A pipeline reads its material and runs its model steps before its
+	// writer decides anything, outside the reviewer: reading goes through
+	// the gate as any read does, and a model step performs nothing.
+	if m.Kind == agent.KindPipeline {
+		pages, done := from.Pages, 0
+		if p := from.Prior; p != nil {
+			pages, done = p.Pages, len(p.Trace.Steps)
+			if p.Trace.Waiting != nil {
+				done++
+			}
+		}
+		if len(pages) > agent.MaxPipelinePages {
+			return out, fmt.Errorf("a pipeline reads at most %d pages a run, and %d were named", agent.MaxPipelinePages, len(pages))
+		}
+		decide = agent.PipelineDecide(m, pipelineStages(root, name, sess, stageModel, stageHeld, pages, done, payers), decide)
+	}
+
 	runner := agent.Runner{
 		Decide:     decide,
 		OwnDomains: ownDomains(root),
@@ -1457,6 +1534,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				// See agentnarrow.go.
 				Types:  pageTypeOf(root),
 				Locale: pageLocaleOf(s, refOf(m)),
+				// The pages an evaluation's case brings, read in place of
+				// the store's under the same rules (evals.Material).
+				Inline: from.Eval.inline(),
 			},
 			agentexec.Writer{
 				Store: s,
@@ -1505,6 +1585,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				Call:        newMCPClientFor(root, actingFor(caller)),
 				Pay:         payer{root: root, run: func() string { return from.RunID }},
 				Undelivered: keepUndelivered(root),
+				Settled:     settleUndelivered(root),
 			},
 			// The delegate surface, which had no executor either.
 			//
@@ -1531,9 +1612,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 				},
 				// Charged to the person who started the run, as the
 				// agent's own calls are; agentexec charges the run.
-				Model: func(name string) decidepkg.Model {
-					m, _ := deciderModel(root, name, payers...)
-					return m
+				Ask: func(ctx context.Context, d decidepkg.Decider, state any,
+					wrap func(decidepkg.Model) decidepkg.Model) (decidepkg.Result, error) {
+					return askDecider(ctx, root, d, state, wrap, payers...)
 				},
 			},
 			sess,
@@ -1561,11 +1642,22 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// menus, newsletters, chatbots, research and the site crew, through the
 	// same agent interface an outside agent calls, as the run's caller, and
 	// what it writes in the draft is written for whoever started the run.
-	runner.Perform = agentexec.WithPlatform(agentexec.Platform{Call: platformCall(root, s, caller, sess, from.startedBy(caller))}, sess, runner.Perform)
+	runner.Perform = agentexec.WithPlatform(agentexec.Platform{Call: platformCall(root, s, caller, sess, from.startedBy(caller)),
+		Class: runReadClass, Accepts: func() dataclass.Class { return runAccepts(root) }}, sess, runner.Perform)
 
 	// A run here can be held for a person and continued: every run made
 	// through this function is kept, which is what makes that possible.
-	runner.Pause, runner.Checkpoint = true, from.Checkpoint
+	runner.Pause, runner.Checkpoint, runner.Begin = true, from.Checkpoint, from.Begin
+	// A declaration watched for it is asked of each call, and nothing it
+	// says is acted on (agentwatch.go). Not in an evaluation, whose calls
+	// are made up to test it and are not its work.
+	if from.Eval == nil {
+		runner.Watch = watchFor(root, name)
+	}
+	// What changes something, so it is written down as begun before it is
+	// done and kept in doubt when no answer comes back; and where a write
+	// sent again with its key is answered as the first time (agentonce.go).
+	runner.Changes, runner.KeepsKeys = changesAt(root, m), keepsKeysAt(root)
 	// What the agent has earned by its record lets a kind of action skip
 	// asking, and trouble drops it. Not in an evaluation, which measures
 	// the agent rather than relying on it.
@@ -1843,6 +1935,17 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	trace.Lessons = out.Lessons
 	out.Manifest, out.Trace, out.Receipt, out.Started = m, trace, rc, started
 
+	// What its readers read out of sealed files, found again in the files
+	// by code and kept as readings (agentreadings.go). Not for an
+	// evaluation, which leaves nothing behind; a run taken on keeps what
+	// it had kept, and writes nothing again.
+	if m.Kind == agent.KindPipeline && from.Eval == nil {
+		var kerr error
+		if out.Readings, kerr = keepReadings(root, caller, m, runner.RunID, trace); kerr != nil {
+			out.ReadingsError = kerr.Error()
+		}
+	}
+
 	// Traces, when a collector is configured.
 	//
 	// After Run rather than inside the Record hook, because the hook fires
@@ -1865,25 +1968,23 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	return out, runErr
 }
 
-// printPending says what a run stopped at and how to answer it.
-func printPending(id string, w *agent.Pending) {
+// printPending says what a run stopped at and how to answer it: an action
+// is approved by typing back the hash of what it is (boundstep.go).
+func printPending(id, agentName string, w *agent.Pending) {
 	what := w.Action.Name()
 	if w.Kind == agent.WaitQuestion {
 		fmt.Printf("\n  %swaiting for a person to answer%s  step %d: %s\n", bold, reset, w.N, printable(w.Why))
 		var names []string
 		for _, q := range w.Questions {
 			fmt.Printf("    %s%s%s  %s\n", bold, q.Name, reset, printable(q.Ask))
-			shape := q.Kind
-			switch q.Kind {
-			case "choice":
-				shape = "one of " + strings.Join(q.Options, ", ")
-			case "yesno":
-				shape = "yes or no"
-			case "score":
-				shape = "a number from 0 to 1"
+			shape := decidepkg.Question{Kind: decidepkg.Kind(q.Kind), Options: q.Options}.Shape()
+			if q.Held != "" {
+				fmt.Printf("      %s%s; the model guessed %q at %.2f, and %s has not earned deciding alone: %s%s\n",
+					dim, shape, printable(q.Guess), q.Confidence, q.Decider, printable(q.Held), reset)
+			} else {
+				fmt.Printf("      %s%s; the model guessed %q at %.2f, under %.2f%s\n", dim, shape,
+					printable(q.Guess), q.Confidence, q.Threshold, reset)
 			}
-			fmt.Printf("      %s%s; the model guessed %q at %.2f, under %.2f%s\n", dim, shape,
-				printable(q.Guess), q.Confidence, q.Threshold, reset)
 			names = append(names, q.Name+"=…")
 		}
 		fmt.Printf("    quilzo agent answer %s %d %s\n", id, w.N, strings.Join(names, " "))
@@ -1903,7 +2004,11 @@ func printPending(id string, w *agent.Pending) {
 			fmt.Printf("    with %s\n", truncate(string(b), 600))
 		}
 	}
-	fmt.Printf("    quilzo agent approve %s %d\n", id, w.N)
+	if d, ok, err := waitlist.StepDecision(agent.Record{ID: id, Agent: agentName, Trace: agent.Trace{Waiting: w}}); err == nil && ok {
+		fmt.Printf("    quilzo agent approve %s %d --surface %s\n", id, w.N, d.Digest())
+	} else {
+		fmt.Printf("    quilzo agent approve %s %d\n", id, w.N)
+	}
 	fmt.Printf("    quilzo agent decline %s %d\n", id, w.N)
 }
 

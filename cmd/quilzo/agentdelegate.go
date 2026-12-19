@@ -70,8 +70,8 @@ type delegation struct {
 }
 
 // Run carries out one delegated run and returns what the delegate answered.
-func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
-	instruction string) (string, error) {
+func (d delegation) Run(ctx context.Context, name string, child *agent.Session, h agentexec.Handoff) (string, error) {
+	instruction := h.Instruction
 	if d.depth >= MaxDelegateDepth {
 		return "", fmt.Errorf(
 			"work has been handed on %d times and this is as far as it goes. "+
@@ -97,9 +97,16 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 			"nobody who started it, so there is nobody for it to act for", name)
 	}
 	m := child.Manifest()
-	decide, err := d.decider(child, m)
+	decide, err := d.decider(ctx, child, m)
 	if err != nil {
 		return "", err
+	}
+	// A pipeline handed a stage runs its steps first, as it does whoever
+	// starts it: its reader and checker on the pages it was handed, then
+	// its writer. Run as an ordinary delegate, its writer acted unchecked.
+	if m.Kind == agent.KindPipeline {
+		decide = agent.PipelineDecide(m, pipelineStages(d.root, m.Name, child, d.model, "", h.Pages, 0,
+			personConsumer(caller)), decide)
 	}
 
 	runner := agent.Runner{
@@ -107,6 +114,8 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 		OwnDomains: ownDomains(d.root),
 		// Named for its writes' keys, as every run is.
 		RunID: "delegated-" + randomHex(12),
+		// A declaration watched for the delegate is asked of its calls too.
+		Watch: watchFor(d.root, m.Name),
 		Perform: agentexec.Dispatch(
 			agentexec.Reader{
 				Store:  d.store,
@@ -148,6 +157,7 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 				Call:        newMCPClientFor(d.root, actingFor(caller)),
 				Pay:         payer{root: d.root},
 				Undelivered: keepUndelivered(d.root),
+				Settled:     settleUndelivered(d.root),
 			},
 			d.next(m.Name),
 			// The deciders, for a delegate as for its parent: a typed
@@ -157,9 +167,9 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 					return decidepkg.Load(decidersPath(d.root))
 				},
 				// Charged to the person the run is for, as its parent's are.
-				Model: func(name string) decidepkg.Model {
-					m, _ := deciderModel(d.root, name, personConsumer(caller)...)
-					return m
+				Ask: func(ctx context.Context, dc decidepkg.Decider, state any,
+					wrap func(decidepkg.Model) decidepkg.Model) (decidepkg.Result, error) {
+					return askDecider(ctx, d.root, dc, state, wrap, personConsumer(caller)...)
 				},
 			},
 			child,
@@ -167,6 +177,10 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 		// A delegate's actions are refused while the log could not hold
 		// them, as its parent's are (auditReady).
 		Admit: func(agent.Action) error { return auditReady(d.root) },
+		// Its writes are kept in doubt, and sent again, as its parent's are
+		// (agentonce.go). It is not kept, so a repeat that would wait for a
+		// person is refused, with why.
+		Changes: changesAt(d.root, m), KeepsKeys: keepsKeysAt(d.root),
 		Record: func(rc agent.Receipt) {
 			detail := rc.Detail()
 			// The half that makes this delegation with accountability rather
@@ -184,7 +198,14 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session,
 		return "", runErr
 	}
 	answer := strings.TrimSpace(trace.Answer)
-	if answer == "" {
+	switch {
+	case !trace.Complete && trace.Stopped != "":
+		// Said as a stop, with why: a delegate whose reader had nothing to
+		// read, or whose budget ran out, was reported as having finished
+		// and said nothing, and its supervisor went on as if it had.
+		answer = fmt.Sprintf("%s stopped after %d step(s), without finishing: %s",
+			m.Name, len(trace.Steps), trace.Stopped)
+	case answer == "":
 		answer = fmt.Sprintf("%s finished %d step(s) and said nothing",
 			m.Name, len(trace.Steps))
 	}
@@ -215,14 +236,31 @@ func (d delegation) next(parent string) agentexec.Delegates {
 // the goal the person set, with what it was handed shown as an agent's
 // words: told that the supervisor's instruction was the person's goal, the
 // reviewer let through whatever the instruction asked for.
-func (d delegation) decider(child *agent.Session, m agent.Manifest) (agent.Decide, error) {
+//
+// Told what its parent's model is told of the parent: the delegate's own
+// instructions, the lessons adopted for it on this model, and the tools and
+// delegates it may choose, as its narrowed manifest holds them. It was told
+// none of them, so a delegate decided by a model never followed the
+// instructions it was declared with, never read a lesson, and could not
+// choose a tool or hand work on, though its dispatcher would have run either.
+func (d delegation) decider(ctx context.Context, child *agent.Session, m agent.Manifest) (agent.Decide, error) {
 	if d.model == nil {
 		return walkOf(m), nil
 	}
+	set, err := loadAgents(d.root)
+	if err != nil {
+		return nil, err
+	}
+	tools, delegates := modelChoices(ctx, d.root, m, set)
+	playbook, _ := lessonsPlaybook(d.root, m.Name, servedBy(d.model).Model, d.model.Name())
 	return reviewedBy(d.root, m.Name, child, agentmodel.Decider{
-		Model:   d.model,
-		Session: child,
-		Dialect: m.Dialect,
+		Model:        d.model,
+		Session:      child,
+		Instructions: m.Instructions,
+		Playbook:     playbook,
+		Tools:        tools,
+		Delegates:    delegates,
+		Dialect:      m.Dialect,
 		// What the provider reported and what the gateway priced it at,
 		// both, as the parent's are. Only the tokens were, so a delegate's
 		// money budget never tripped, Fold had no cost to bring back, and

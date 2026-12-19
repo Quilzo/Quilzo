@@ -174,6 +174,12 @@ func (s *Server) mayReplicate(r *http.Request) error {
 		return err
 	}
 	tok := tokenFrom(r)
+	if tok.Actor != "" {
+		// A replica is the store whole, kept by a machine: a person's
+		// consent to an agent acting for them is not that.
+		return fmt.Errorf("%s acts for %s with this credential, and a replica, the whole store, is sent "+
+			"only to a credential of its own", tok.Actor, tok.Principal)
+	}
 	if len(tok.Scope.Types) > 0 || len(tok.Scope.Locales) > 0 {
 		return fmt.Errorf("this credential is limited to %s, and a replica "+
 			"is sent every page and record in the store. Pair with a "+

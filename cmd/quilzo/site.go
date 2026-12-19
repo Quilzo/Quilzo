@@ -64,12 +64,20 @@ func cmdSite(root string, args []string) error {
 			return siteKindsCmd()
 		case "import":
 			return siteImportCmd(root, args[1:])
+		case "view":
+			return siteViewCmd(root, args[1:])
+		case "check":
+			return siteCheckCmd(root, args[1:])
+		case "try":
+			return siteTryCmd(root, args[1:])
+		case "scripts":
+			return siteScriptsCmd(root, args[1:])
 		}
 		// A word that is none of them is a mistyped one, and not the flags
 		// to serve: `site fil` started the public server and hung the
 		// terminal on it.
 		if !strings.HasPrefix(args[0], "-") {
-			return errMisused{fmt.Errorf("unknown site command %q; try new, fill, kinds, import, or flags to serve the site", args[0])}
+			return errMisused{fmt.Errorf("unknown site command %q; try new, fill, kinds, import, view, check, try, scripts, or flags to serve the site", args[0])}
 		}
 	}
 	fs := flag.NewFlagSet("site", flag.ContinueOnError)
@@ -309,6 +317,7 @@ func cmdSite(root string, args []string) error {
 		apiSrv := &api.Server{
 			Origin: siteOrigin(cfg.Raw("site.base_url")),
 			Store:  s, Policy: pol, Tokens: sh.gate(toks),
+			Once:       keysAt(root),
 			OnBadToken: sh.badToken,
 			Shield:     func() (time.Time, bool) { return sh.off("api") },
 			Writable:   *apiWritable,
@@ -447,14 +456,15 @@ func cmdSite(root string, args []string) error {
 	}
 	fmt.Printf("  %sserving the %s environment; drafts are not public%s\n", dim, serving.Name, reset)
 	// What installing the site offers, from the site as it was built
-	// (public.Install). This said "not offline" on every site, after a site
-	// could read offline (site.offline); and a screenshot the install
-	// dialog leaves out is said here, since the browser says nothing.
+	// (public.Install), in one line; `quilzo site check` says all of it. In
+	// yellow when nothing will offer to install it, since the browser says
+	// nothing.
 	install := reloader.Site().Install()
-	fmt.Printf("  %s%s%s\n", dim, install.Summary(), reset)
-	for _, p := range install.Problems {
-		fmt.Printf("  %ssite.screenshots: %s, so it is left out%s\n", yellow, p, reset)
+	colour := dim
+	if install.Stops() {
+		colour = yellow
 	}
+	fmt.Printf("  %s%s%s\n", colour, install.Summary(), reset)
 	if fp := reloader.Site().Fingerprint(); fp != "" {
 		fmt.Printf("  %spublished fingerprint %s%s\n", dim, fp, reset)
 	} else {

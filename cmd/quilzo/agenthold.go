@@ -44,6 +44,9 @@ type heldAnswer struct {
 	Answers map[string]string `json:"answers,omitempty"`
 	// Asked is the question's, as the record offered it (Pending.Asked).
 	Asked time.Time `json:"asked,omitzero"`
+	// Surface and Evidence are what an approval was bound to (agent.Verdict's).
+	Surface  string `json:"surface,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 func heldAnswerPath(root, id string) string {
@@ -170,7 +173,8 @@ func programHold(root, id string, gone <-chan struct{}, said func(string), answe
 		if said != nil {
 			what := w.Action.Name()
 			said(fmt.Sprintf("waiting for a person to decide on %s: the run's page, or "+
-				"quilzo agent approve %s %d (decline the same way)", what, id, w.N))
+				"quilzo agent approve %s %d, which shows it with the hash to approve it by "+
+				"(quilzo agent decline %s %d refuses it)", what, id, w.N, id, w.N))
 		}
 		poll := time.NewTicker(holdPoll)
 		defer poll.Stop()
@@ -205,10 +209,18 @@ func programHold(root, id string, gone <-chan struct{}, said func(string), answe
 			if a.N != w.N || !a.Asked.Equal(w.Asked) {
 				continue
 			}
-			if answered != nil {
-				answered(agent.Answer{N: a.N, Approve: a.Approve, By: a.By, At: a.At, Answers: a.Answers})
+			v := agent.Verdict{N: a.N, Approve: a.Approve, By: a.By, Answers: a.Answers, Surface: a.Surface, Evidence: a.Evidence}
+			// An approval is held to the action this process is about to
+			// take, as it holds it, and not to the record: one left for
+			// anything else is not this one's, and is not taken.
+			if a.Approve && heldElsewhere(root, id, w, v) != nil {
+				continue
 			}
-			return agent.Verdict{N: a.N, Approve: a.Approve, By: a.By, Answers: a.Answers}, nil
+			if answered != nil {
+				answered(agent.Answer{N: a.N, Approve: a.Approve, By: a.By, At: a.At, Answers: a.Answers,
+					Surface: a.Surface, Evidence: a.Evidence})
+			}
+			return v, nil
 		}
 	}
 }
@@ -230,9 +242,22 @@ func answerLive(root string, rec agent.Record, v agent.Verdict, by string, now t
 	if err := checkAnswers(w, v); err != nil {
 		return err
 	}
-	b, err := json.Marshal(heldAnswer{N: v.N, Asked: w.Asked, Approve: v.Approve, By: by, At: now, Answers: v.Answers})
+	b, err := json.Marshal(heldAnswer{N: v.N, Asked: w.Asked, Approve: v.Approve, By: by, At: now, Answers: v.Answers,
+		Surface: v.Surface, Evidence: v.Evidence})
 	if err != nil {
 		return err
 	}
 	return atomicfile.Write(heldAnswerPath(root, rec.ID), b, 0o600)
+}
+
+// heldElsewhere checks an approval left for a live question against the
+// action the waiting process holds: the run's agent, as its record names
+// it, and the question as this process asked it.
+func heldElsewhere(root, id string, p agent.Pending, v agent.Verdict) error {
+	rec, err := loadAgentRun(root, id)
+	if err != nil {
+		return err
+	}
+	rec.Trace.Waiting = &p
+	return stepBound(root, rec, v, v.By)
 }

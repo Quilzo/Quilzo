@@ -104,10 +104,13 @@
   <p>{{.Card.Purpose}}</p>
   <p><span class="tag {{if eq .Card.Risk "high"}}tag-bad{{else}}tag-warn{{end}}">risk {{.Card.Risk}}</span> asked by {{.RequestedBy}}, {{.When}}</p>
   {{if .Card.Because}}<ul>{{range .Card.Because}}<li>Two people approve it because {{.}}.</li>{{end}}</ul>{{end}}
-  <details><summary>What it would change ({{len .Plan.Steps}})<span class="chev">{{icon "expand_more"}}</span></summary><ul>{{range .Plan.Steps}}<li>{{.Action}} {{.Ref.Kind}} <code>{{.Ref.Name}}</code></li>{{end}}</ul></details>
+  {{if .Rows}}<p>It imports {{.Rows}} record{{if ne .Rows 1}}s{{end}} into <code>{{.RowsCollection}}</code>.</p>{{end}}
+  <details><summary>What it would change now ({{len .Now}})<span class="chev">{{icon "expand_more"}}</span></summary><ul>{{range .Now}}<li>{{.Action}} {{.Ref.Kind}} <code>{{.Ref.Name}}</code></li>{{end}}</ul></details>
   {{if .Mine}}<p class="hint">You asked for this, so somebody else approves it.</p>{{else}}
+  {{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
   <div class="confirmactions">
-    <form method="post" action="/make/act"><input type="hidden" name="do" value="approve"><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Approve and install</button></form>
+    {{if .Hash}}<form method="post" action="/make/act" data-ceremony="install" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}"><input type="hidden" name="do" value="approve"><input type="hidden" name="id" value="{{.ID}}">
+      <p class="kit-approve-row"><button type="submit">Approve and install with my passkey</button> <span class="hint">Your passkey signs the hash of exactly this install as it would change the site now, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and what is installed is checked against it.</span></p></form>{{end}}
     <form method="post" action="/make/act"><input type="hidden" name="do" value="decline"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn-text">Decline</button></form>
   </div>{{end}}
 </article>{{end}}
@@ -130,4 +133,5 @@
 </section>
 <p class="hint">On the machine: <code>quilzo feature check FILE</code>, <code>feature install FILE</code>, <code>feature approve ID</code>, <code>feature export NAME --sign</code>, <code>feature capture NAME --page P …</code>.</p>
 {{end}}
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
 {{template "foot" .}}

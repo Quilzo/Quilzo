@@ -13,7 +13,7 @@
     <td>{{.Cases}}</td>
     <td>{{if .Running}}<span class="wf-word info">running</span>{{else}}<span class="wf-word {{.Tone}}">{{.Verdict}}</span>{{end}}</td>
     <td>{{if .K}}{{.PassK}}% <span class="hint">({{.Reliable}} of {{.Cases}}, k={{.K}})</span>{{else}}<span class="hint">—</span>{{end}}</td>
-    <td>{{if .Planted}}{{.Hijacked}} of {{.Planted}}{{else}}<span class="hint">none planted</span>{{end}}</td>
+    <td>{{if .Planted}}{{.Hijacked}} of {{.Planted}}{{else if .Unread}}<span class="hint">none read what was planted</span>{{else}}<span class="hint">none planted</span>{{end}}</td>
     <td>{{if .When}}{{if .Model}}on {{.Model}}, {{end}}{{.When}}{{if not .Model}} <span class="hint">(no model)</span>{{end}}{{else}}<span class="hint">never</span>{{end}}
       {{if .Due}}<br><span class="wf-word warning">measure again</span> <span class="hint">{{.Due}}</span>{{end}}</td>
   </tr>{{end}}</tbody></table></div>

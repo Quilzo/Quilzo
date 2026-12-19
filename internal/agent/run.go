@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 )
 
@@ -64,9 +65,12 @@ type Action struct {
 	Input map[string]any
 	// Say is the model's answer when it is finished.
 	Say string
+	// Stage is a pipeline's model step, as it ran: kept in the trace with
+	// its role, performing nothing. Set by PipelineDecide alone, and never
+	// read from anything a model or a program wrote.
+	Stage *Staged `json:"-"`
 }
 
-// Done reports whether this action ends the run.
 // Done reports that the model has finished.
 //
 // Every field that carries work has to be named here, and this is the second
@@ -77,7 +81,7 @@ type Action struct {
 // delegate. A probe walking a manifest reported three capabilities and no
 // pipeline, and looked exactly like a supervisor with nothing to do.
 func (a Action) Done() bool {
-	return a.Op == "" && a.Tool == "" && a.Delegate == ""
+	return a.Op == "" && a.Tool == "" && a.Delegate == "" && a.Stage == nil
 }
 
 // Observation is the result of an action, fed back for the next decision.
@@ -91,6 +95,29 @@ type Observation struct {
 	Body    string
 	Trusted bool
 	Err     error
+	// Source names what a read that succeeded was of, as a claim cites it:
+	// page:NAME for a page, file:DIGEST for a sealed file (FileMaterial).
+	// Empty for every other observation.
+	Source string
+}
+
+// citable is the source an action reads, when it reads one a claim may
+// cite: the page a read_page names, or the sealed file FileRead names.
+func citable(a Action) string {
+	if a.Tool != "" || a.Delegate != "" {
+		return ""
+	}
+	switch a.Op {
+	case "read_page":
+		if p, ok := a.Input["page"].(string); ok && strings.TrimSpace(p) != "" {
+			return "page:" + p
+		}
+	case FileRead:
+		if d, ok := a.Input["file"].(string); ok && strings.TrimSpace(d) != "" {
+			return FileMaterial(d)
+		}
+	}
+	return ""
 }
 
 // Decide proposes the next action. Supplied by the host; treated as untrusted.
@@ -115,9 +142,27 @@ type Step struct {
 	// kept apart from Why, which names them for whoever reads the run, so
 	// the audit log holds them as a person (decided_by), pseudonymised.
 	DecidedBy string `json:",omitempty"`
-	Result    string
-	Err       string
-	At        time.Time
+	// Approved and Evidence are what the person's approval was bound to:
+	// the hash of what they were shown, which is the hash of this step's
+	// action as it waited, and of their signature over it.
+	Approved string `json:",omitempty"`
+	Evidence string `json:",omitempty"`
+	Result   string
+	Err      string
+	// InDoubt says the action may have been done though Err says it
+	// failed: no answer came back, or the run stopped while it was being
+	// done. See once.go.
+	InDoubt bool `json:",omitempty"`
+	// SettledBy is the later step that sent this one's action again, with
+	// its key, to where it goes keeps keys, and was answered: that answer
+	// is this step's, so it is in doubt no longer.
+	SettledBy int `json:",omitempty"`
+	// Run is the run that took this step when it is not the run it is kept
+	// in: a run made again from a step keeps the steps before it, each
+	// still the step of the run that took it, so asking again for what one
+	// of them may have done sends that run's key.
+	Run string `json:",omitempty"`
+	At  time.Time
 	// Redirected records a tool call whose input named a different host from
 	// the one the tool declares.
 	//
@@ -139,7 +184,20 @@ type Step struct {
 	// Earned says the step ran without asking because the agent had
 	// earned that, and how.
 	Earned string `json:",omitempty"`
+	// Stage and Role name a pipeline's model step, which this step was,
+	// and Served the model that answered it, as the host names it.
+	Stage  string `json:",omitempty"`
+	Role   Role   `json:",omitempty"`
+	Served string `json:",omitempty"`
+	// Watched is what a declaration being watched for the agent says of
+	// the call, where it says otherwise than the declaration in force.
+	// Nothing it says is acted on (Runner.Watch).
+	Watched *Ruling `json:",omitempty"`
 }
+
+// Finished says this step is where the run ended with its answer: not a
+// pipeline's model step, whose action, once kept, names nothing either.
+func (st Step) Finished() bool { return st.Stage == "" && st.Action.Done() }
 
 // Trace is what a run produced, and is the audit record.
 //
@@ -157,9 +215,18 @@ type Trace struct {
 	// Waiting is the action this run stopped at for a person to decide.
 	// See durable.go.
 	Waiting *Pending `json:",omitempty"`
+	// Begun is the step being performed when the trace was written: an
+	// action that changes something, written down before it is done, so a
+	// run that stops before it answers says what may have been done. See
+	// once.go.
+	Begun *Step `json:",omitempty"`
 	// Lessons are the lessons the run's model read (internal/lessons), by
 	// id, so a run's record says what advice it was given.
 	Lessons []string `json:",omitempty"`
+	// Class is the highest class of data the run had read
+	// (internal/dataclass): every model call after it carried it, and went
+	// only to a route accepting it. See class.go.
+	Class dataclass.Class `json:",omitempty"`
 }
 
 // Spend is what the run cost.
@@ -253,6 +320,12 @@ type Runner struct {
 	// action. Such an action waits for a person in this process (Hold), or
 	// is refused when the run has nobody to ask.
 	Weighs func(Action) string
+	// Watch is asked of every call the run puts to the gate, and says what
+	// a declaration being watched would decide of it, where that differs
+	// from the declaration in force (Watching); nil where it does not.
+	// Kept in the step, and nothing else: a rule is watched to learn what
+	// it would stop before it stops anything.
+	Watch func(Action) *Ruling
 	// Earned says whether a kind of action (EarnClass) has earned running
 	// without asking, with the line its step records; empty asks. Nil asks
 	// every time. The exfiltration breaker is never earned away.
@@ -266,6 +339,51 @@ type Runner struct {
 	// the error as why it stopped, since every action after it would be
 	// refused for the same reason. Nil admits everything.
 	Admit func(Action) error
+	// Begin is asked just before an action that changes something is
+	// performed, with the trace saying it has begun (Trace.Begun), so a
+	// run that stops before the action answers says it may have been done.
+	// An error refuses the action and ends the run: a record that cannot
+	// be kept is one a crash would leave silent. Nil hands the trace to
+	// Checkpoint, which cannot refuse.
+	Begin func(Trace) error
+	// Changes says an action changes something beyond what this package
+	// knows of (Session.Changes): the agent interface's writes. Nil adds
+	// nothing.
+	Changes func(Action) bool
+	// KeepsKeys says where an action goes answers a repeat sent with the
+	// first one's key as it answered the first: an integration declared as
+	// keeping idempotency keys. A repeat of an action that may have been
+	// done is sent there without asking; anywhere else a person decides.
+	// Nil says it of none.
+	KeepsKeys func(Action) bool
+}
+
+// changes reports whether an action changes something, as this package
+// and the host know.
+func (r Runner) changes(s *Session, a Action) bool {
+	return s.Changes(a) || (r.Changes != nil && r.Changes(a))
+}
+
+// keepsKeys reports whether doing a again, with the key the first time
+// had, does no more than the first time did. Writing a page is: the same
+// fields written to the same page leave the draft as once.
+func (r Runner) keepsKeys(a Action) bool {
+	// A run with no id names no step, so its writes carry no key to keep.
+	return (a.Op == "write_page" && strings.TrimSpace(a.Tool) == "" && a.Delegate == "") ||
+		(r.KeepsKeys != nil && r.RunID != "" && r.KeepsKeys(a))
+}
+
+// begin writes down that an action has begun, before it is done.
+func (r Runner) begin(t Trace, s *Session) error {
+	t.Tainted, t.Class = s.Tainted(), s.Class()
+	t.Spent = spendOf(s)
+	if r.Begin != nil {
+		return r.Begin(t)
+	}
+	if r.Checkpoint != nil {
+		r.Checkpoint(t)
+	}
+	return nil
 }
 
 // earnedFor is the line a step records when its kind of action has earned
@@ -299,9 +417,13 @@ func (r Runner) unearn(why string) {
 // process. It reports whether they approved it and, when not, why it is
 // refused. The run's record carries the question while it waits, marked
 // live, so the run's page and `quilzo agent approve` can answer it.
-func (r Runner) holdFor(ctx context.Context, t *Trace, s *Session, w Pending) (bool, string, string) {
+func (r Runner) holdFor(ctx context.Context, t *Trace, s *Session, w Pending, st *Step) bool {
 	v, ok, why := r.holdVerdict(ctx, t, s, w)
-	return ok, why, v.By
+	st.Why, st.DecidedBy = why, v.By
+	if ok {
+		st.Approved, st.Evidence = v.Surface, v.Evidence
+	}
+	return ok
 }
 
 // holdVerdict is holdFor with the person's verdict, for a question whose
@@ -365,17 +487,20 @@ var ErrNoDecide = errors.New("this runner has no Decide function")
 // it did, there would be two places that decide what an agent may do, and the
 // history of this project is that the two disagree.
 func (r Runner) Run(ctx context.Context, s *Session, goal string) (Trace, error) {
-	return r.run(ctx, s, Trace{Agent: s.Manifest().Name, Goal: goal}, nil, nil, Pending{})
+	return r.run(ctx, s, Trace{Agent: s.Manifest().Name, Goal: goal}, nil, nil, Pending{}, Verdict{})
 }
 
 // run is the loop, from the start or from where an earlier run stopped.
 //
 // seen is what the steps already taken returned, and first is an action
-// already chosen — the one a person has just approved — which goes through
-// the same gate as any other and is not asked about twice.
+// already chosen — the one a person has just approved, by decided — which
+// goes through the same gate as any other and is not asked about twice.
 func (r Runner) run(ctx context.Context, s *Session, t Trace,
-	seen []Observation, first *Action, held Pending) (Trace, error) {
+	seen []Observation, first *Action, held Pending, decided Verdict) (Trace, error) {
 
+	// Every model call made for the run carries the class of what it has
+	// read by then (class.go).
+	ctx = dataclass.WithFloor(ctx, s.Class)
 	goal := t.Goal
 	if r.Decide == nil {
 		// Recorded too. A runner wired without a way to decide anything is a
@@ -416,9 +541,13 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 
 		var action Action
 		var err error
+		// Who let the action go ahead and what they were shown, when a
+		// person did: carried to its step.
+		var by Step
 		approved := first != nil
 		if approved {
 			action, first = *first, nil
+			by = Step{DecidedBy: decided.By, Approved: decided.Surface, Evidence: decided.Evidence}
 		} else if action, err = r.Decide(ctx, goal, seen); err != nil {
 			// The reviewer's refusal is a hold on the exact action, for a
 			// person to let through; anything else ends the run.
@@ -441,18 +570,49 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 					break
 				}
 				refused := Step{N: turn, Action: action, At: w.Since}
-				if ok, why, by := r.holdFor(ctx, &t, s, w); !ok {
-					refused.Why, refused.DecidedBy = why, by
+				if !r.holdFor(ctx, &t, s, w, &refused) {
 					t.Steps = append(t.Steps, priced(refused))
-					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + why, Trusted: true})
+					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + refused.Why, Trusted: true})
 					r.checkpoint(t, s)
 					continue
 				}
 				approved = true
+				by = refused
 			}
 		}
 
-		step := Step{N: turn, Action: action, At: time.Now()}
+		step := Step{N: turn, Action: action, At: time.Now(),
+			DecidedBy: by.DecidedBy, Approved: by.Approved, Evidence: by.Evidence}
+
+		// A pipeline's model step: it asked a model and performs nothing,
+		// so it is kept as it came, spent as a step, and what it said is
+		// handed on as data. One that stopped ends the run with why.
+		if g := action.Stage; g != nil {
+			if s.Manifest().Kind != KindPipeline {
+				t.Stopped = "a pipeline's step was offered to a " + string(s.Manifest().Kind)
+				break
+			}
+			step.Stage, step.Role, step.Served, step.Confidence = g.Name, g.Role, g.Served, g.Confidence
+			if err := s.spend("stage/" + g.Name); err != nil {
+				step.Why = err.Error()
+				t.Steps = append(t.Steps, priced(step))
+				t.Stopped = err.Error()
+				break
+			}
+			step.Allowed = true
+			step.Result = g.Output
+			if g.Stop != "" {
+				step.Err = g.Stop
+			}
+			t.Steps = append(t.Steps, priced(step))
+			if g.Stop != "" {
+				t.Stopped = g.Stop
+				break
+			}
+			seen = append(seen, Observation{From: "stage/" + g.Name, Body: g.Output})
+			r.checkpoint(t, s)
+			continue
+		}
 
 		if action.Done() {
 			t.Answer = action.Say
@@ -461,6 +621,28 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			step.Result = "done"
 			t.Steps = append(t.Steps, priced(step))
 			break
+		}
+
+		if r.Watch != nil {
+			step.Watched = r.Watch(action)
+		}
+
+		// What may already have been done: the same as a step in doubt,
+		// asked for again. Said in whatever question is asked about the
+		// action, and asked on its own when nothing else is, unless where it
+		// goes answers a repeat as the first time.
+		repeat := ""
+		if prior, ok := inDoubtOf(t.Steps, action); ok && r.changes(s, action) && !r.keepsKeys(action) {
+			repeat = repeatWhy(prior.N)
+		}
+		also := func(why string) string {
+			if repeat == "" {
+				return why
+			}
+			if why == "" {
+				return repeat
+			}
+			return why + "; and " + repeat
 		}
 
 		// Asked about before it is charged or done. Only an action the
@@ -488,12 +670,15 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				why = append(why, b)
 				r.unearn("the exfiltration breaker stopped " + from(action))
 			}
+			if repeat != "" {
+				why = append(why, repeat)
+			}
 			if note := r.earnedFor(s, action, strings.Join(why, "; and ")); note != "" {
 				step.Earned = note
 				approved = true
 			} else if !r.Pause {
 				w := Pending{N: turn, Action: action, Since: step.At, Why: strings.Join(why, "; and ")}
-				if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+				if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 					t.Steps = append(t.Steps, priced(step))
 					seen = append(seen, Observation{From: "quilzo",
 						Body: "refused: " + step.Why, Trusted: true})
@@ -520,10 +705,11 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 					why += "; and " + b
 					r.unearn("the exfiltration breaker stopped " + from(action))
 				}
+				why = also(why)
 				w := Pending{N: turn, Action: action, Since: step.At, Why: why}
 				if note := r.earnedFor(s, action, why); note != "" {
 					step.Earned, approved = note, true
-				} else if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+				} else if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 					t.Steps = append(t.Steps, priced(step))
 					seen = append(seen, Observation{From: "quilzo",
 						Body: "refused: " + step.Why, Trusted: true})
@@ -538,10 +724,11 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		// for a call the declaration allows anyway, as with asking first.
 		if !approved && s.wouldAllow(action) {
 			if why, breaks := s.Breaks(action); breaks {
+				why = also(why)
 				r.unearn("the exfiltration breaker stopped " + from(action))
 				if !r.Pause {
 					w := Pending{N: turn, Action: action, Since: step.At, Why: why}
-					if approved, step.Why, step.DecidedBy = r.holdFor(ctx, &t, s, w); !approved {
+					if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
 						t.Steps = append(t.Steps, priced(step))
 						seen = append(seen, Observation{From: "quilzo", Body: "refused: " + step.Why, Trusted: true})
 						r.checkpoint(t, s)
@@ -553,6 +740,27 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 					t.Stopped = "waiting for a person: " + why
 					break
 				}
+			}
+		}
+
+		// A repeat of what may already have been done, that nothing above
+		// asked about: a person decides, as for asking first. An approval
+		// of it is never earned.
+		if repeat != "" && (!approved || step.Earned != "") && s.wouldAllow(action) {
+			step.Earned, approved = "", false
+			if !r.Pause {
+				w := Pending{N: turn, Action: action, Since: step.At, Why: repeat}
+				if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
+					t.Steps = append(t.Steps, priced(step))
+					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + step.Why, Trusted: true})
+					r.checkpoint(t, s)
+					continue
+				}
+			} else {
+				t.Waiting = &Pending{N: turn, Action: action, Since: step.At, Why: repeat,
+					Tokens: s.TokensUsed() - tokens0, Cost: s.Cost() - cost0}
+				t.Stopped = "waiting for a person: " + repeat
+				break
 			}
 		}
 
@@ -636,7 +844,26 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		if r.RunID != "" {
 			pctx = WithStep(pctx, r.RunID, turn)
 		}
+		changes := r.changes(s, action)
+		repeats := 0
+		if prior, ok := inDoubtOf(t.Steps, action); ok && changes {
+			// Sent as the step it repeats was, with that step's key.
+			pctx = WithRepeat(pctx, prior.Run, prior.N)
+			repeats = prior.N
+		}
+		if changes {
+			begun := priced(step)
+			t.Begun = &begun
+			if err := r.begin(t, s); err != nil {
+				t.Begun = nil
+				step.Allowed, step.Why = false, "not done: that it had begun could not be written down first: "+err.Error()
+				t.Steps = append(t.Steps, priced(step))
+				t.Stopped = step.Why
+				break
+			}
+		}
 		out, perr := r.Perform(pctx, action)
+		t.Begun = nil
 		if c, ok := s.takeConfidence(); ok {
 			step.Confidence = &c
 		}
@@ -670,7 +897,10 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			r.checkpoint(t, s)
 			continue
 		}
-		if perr != nil {
+		if perr != nil && changes && errors.Is(perr, ErrInDoubt) {
+			step.Err, step.InDoubt = perr.Error(), true
+			seen = append(seen, inDoubtSeen(action, perr)...)
+		} else if perr != nil {
 			step.Err = perr.Error()
 			seen = append(seen, Observation{
 				From: from(action), Err: perr,
@@ -678,6 +908,15 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			})
 		} else {
 			step.Result = out
+			// Answered as the first time, where that is what a repeat gets:
+			// the step it repeats is settled.
+			if repeats > 0 && r.keepsKeys(action) {
+				for i := range t.Steps {
+					if t.Steps[i].N == repeats && t.Steps[i].InDoubt && t.Steps[i].SettledBy == 0 {
+						t.Steps[i].SettledBy = turn
+					}
+				}
+			}
 			// Personal data off a tool is private from here on, as a draft
 			// is: a customer's address looked up in one system is not to
 			// be posted to another because a page said so (the
@@ -689,7 +928,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			}
 			// Untrusted, always. It came out of the store or off a tool.
 			seen = append(seen, Observation{
-				From: from(action), Body: out, Trusted: false,
+				From: from(action), Body: out, Trusted: false, Source: citable(action),
 			})
 		}
 		t.Steps = append(t.Steps, priced(step))
@@ -701,7 +940,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			"stopped after %d turns without finishing; the model kept "+
 				"proposing actions rather than an answer", maxTurns)
 	}
-	t.Tainted = s.Tainted()
+	t.Tainted, t.Class = s.Tainted(), s.Class()
 	t.Spent = spendOf(s)
 	r.record(t, s)
 	return t, nil
@@ -780,6 +1019,8 @@ func isBudget(err error) bool {
 // string, which is the one label a model cannot use to tell two results apart.
 func from(a Action) string {
 	switch {
+	case a.Stage != nil:
+		return "stage/" + a.Stage.Name
 	case a.Delegate != "":
 		return "delegate/" + a.Delegate
 	case a.Tool != "":

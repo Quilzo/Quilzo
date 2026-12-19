@@ -282,7 +282,7 @@ func TestTheReviewScreenKnowsTheAuthorWhateverTheCaseOfTheirName(t *testing.T) {
 		t.Fatalf("editor was offered Editor's change to approve: %+v", st)
 	}
 	prop.Author = "pat"
-	prop.Approvals = []collab.Approval{{Content: draft, By: "Editor"}}
+	prop.Approvals = []collab.Approval{{Content: draft, By: "Editor", Holds: true}}
 	if st := srv.approvalFor(principal{Name: "editor"}, draft); st.CanApprove || !strings.Contains(st.Why, "already approved") {
 		t.Fatalf("editor was offered a second approval after Editor's: %+v", st)
 	}

@@ -56,6 +56,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Role is a rung on the ladder. Higher includes everything below it.
@@ -187,6 +188,19 @@ type Binding struct {
 	// something larger: "app:PKG/ROLE" for a role an app declares (see
 	// approle.go). Such a binding changes with the role and goes with it.
 	Via string `json:"via,omitempty"`
+	// Guest grants to somebody from outside: an assessor, a freelance
+	// writer, outside counsel reading a draft. See guest.go: it always
+	// ends, it reads or drafts and does nothing more, and a guest holds
+	// nothing else here.
+	Guest bool `json:"guest,omitempty"`
+	// Raised is the request that raised somebody's access for a time,
+	// which another administrator decided (quilzo auth elevate). See
+	// raise.go: it is a role, for hours, and ends by itself.
+	Raised string `json:"raised,omitempty"`
+	// Covers is the person somebody stands in for while they are away
+	// (quilzo auth cover): a permission of theirs, granted to a deputy
+	// until a day.
+	Covers string `json:"covers,omitempty"`
 }
 
 // Live reports whether a binding is in force at a moment.
@@ -281,6 +295,13 @@ var Jobs = []Job{
 		Bindings: []Binding{{Role: RoleAuthor, Resource: AreaInbox}, {Role: RoleAuthor, Resource: AreaBoards}}},
 	{Name: "auditor", Summary: "read the posture, frameworks, evidence and the audit log, for a set time; change nothing",
 		Bindings: []Binding{{Role: RoleReader, Resource: AreaCompliance}, {Role: RoleReader, Resource: AreaLog}}, Ends: true},
+	// Internal audit reads what the organisation does here, to say whether
+	// it is done as it says: the site and its records, the protection
+	// screens, the posture and the log. Meeting transcripts stay with the
+	// people their promise named (guardedAreas).
+	{Name: "internal-audit", Summary: "read everything here, the posture, the shield's state and the audit log included, and change nothing; meeting transcripts stay with those they were promised to",
+		Bindings: []Binding{{Role: RoleReader, Resource: "/"}, {Role: RoleReader, Resource: AreaSecurity},
+			{Role: RoleReader, Resource: AreaCompliance}, {Role: RoleReader, Resource: AreaLog}}},
 }
 
 // JobNamed finds a job by name.
@@ -584,13 +605,27 @@ func (p *Policy) EvaluateOwned(principal string, action Action, resource,
 	return d
 }
 
+// ValidPrincipal says whether a name can be a principal's: a person's name
+// may have a space in it, and nothing round it or unprintable in it, which
+// would make two names that read the same and a log line that lies.
+// internal/agent asks the same of an agent's sponsor.
+func ValidPrincipal(name string) error {
+	switch {
+	case strings.TrimSpace(name) == "":
+		return fmt.Errorf("a binding needs a principal")
+	case name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) || len(name) > 254:
+		return fmt.Errorf("%q is not a principal: a name has no space round it and nothing unprintable in it", name)
+	}
+	return nil
+}
+
 // Grant adds a binding. Refuses a duplicate rather than stacking one.
 func (p *Policy) Grant(b Binding) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if strings.TrimSpace(b.Principal) == "" {
-		return fmt.Errorf("a binding needs a principal")
+	if err := ValidPrincipal(b.Principal); err != nil {
+		return err
 	}
 	switch {
 	case b.Permission != "" && b.Role != "":
@@ -603,6 +638,12 @@ func (p *Policy) Grant(b Binding) error {
 	b.Resource = normalise(b.Resource)
 	if b.GrantedAt == 0 {
 		b.GrantedAt = time.Now().Unix()
+	}
+	if err := p.guestRules(b, time.Now()); err != nil {
+		return err
+	}
+	if err := raiseRules(b, time.Now()); err != nil {
+		return err
 	}
 	for _, e := range p.Bindings {
 		if e.Principal == b.Principal && e.Role == b.Role && e.Permission == b.Permission &&
@@ -845,6 +886,15 @@ type Token struct {
 	Methods []string `json:"methods,omitempty"`
 	AAL     int      `json:"aal,omitempty"`
 	AuthAt  int64    `json:"auth_at,omitempty"`
+
+	// MayAct, on a person's delegation, is the agent that may exchange it
+	// to act for them, and the token is that consent and nothing else
+	// (delegate.go). Actor, on the token that exchange makes, is the agent
+	// acting for Principal, and ActorToken the agent's own token it was
+	// exchanged with, so revoking either parent revokes it.
+	MayAct     []string `json:"may_act,omitempty"`
+	Actor      string   `json:"act,omitempty"`
+	ActorToken string   `json:"actor_token,omitempty"`
 }
 
 // agentPrincipalPrefix begins every agent's principal: internal/agent's
@@ -1372,6 +1422,9 @@ func (ts *TokenStore) ExchangeProved(parentSecret string, role Role, resource st
 	if err == nil && parent.Audience != "" {
 		err = audienceError(parent.Audience)
 	}
+	if err == nil && parent.Delegation() {
+		err = ErrDelegationOnly
+	}
 	if err == nil && parent.Key != "" && subtle.ConstantTimeCompare([]byte(parent.Key), []byte(thumbprint)) != 1 {
 		err = ErrKeyBound
 	}
@@ -1491,6 +1544,9 @@ func (ts *TokenStore) AuthenticateFor(secret, resource string, now time.Time, al
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	t, err := ts.authenticate(secret, now)
+	if err == nil && t.Delegation() {
+		return nil, ErrDelegationOnly
+	}
 	if err == nil && t.Key != "" {
 		return nil, ErrKeyBound
 	}
@@ -1545,6 +1601,8 @@ func (ts *TokenStore) AuthenticateProved(secret, resource, thumbprint string, no
 	switch {
 	case err != nil:
 		return nil, err
+	case t.Delegation():
+		return nil, ErrDelegationOnly
 	case t.Key == "":
 		return nil, errors.New("this token is not bound to a key; present it as a Bearer token")
 	case subtle.ConstantTimeCompare([]byte(t.Key), []byte(thumbprint)) != 1:
@@ -1788,6 +1846,9 @@ func (ts *TokenStore) authenticate(secret string, now time.Time) (*Token, error)
 	if ok, why := found.Usable(now); !ok {
 		return nil, fmt.Errorf("%s", why)
 	}
+	if why := ts.actorGone(found, now); why != "" {
+		return nil, fmt.Errorf("%s", why)
+	}
 	if ts.Admit != nil {
 		issued := found.CreatedAt
 		if found.Parent != "" {
@@ -1849,10 +1910,21 @@ func (ts *TokenStore) Revoke(id string) (int, error) {
 		return 0, fmt.Errorf("%w %s", ErrNoToken, id)
 	}
 
+	// What was made from it: its sessions, and every token an agent made
+	// acting for a person with it, or with one of those sessions, as the
+	// actor.
+	gone := map[string]bool{id: true}
 	sessions := 0
 	for i := range ts.Tokens {
 		if ts.Tokens[i].Parent == id && !ts.Tokens[i].Revoked {
 			ts.Tokens[i].Revoked = true
+			gone[ts.Tokens[i].ID] = true
+			sessions++
+		}
+	}
+	for i := range ts.Tokens {
+		if t := &ts.Tokens[i]; t.ActorToken != "" && gone[t.ActorToken] && !t.Revoked {
+			t.Revoked = true
 			sessions++
 		}
 	}

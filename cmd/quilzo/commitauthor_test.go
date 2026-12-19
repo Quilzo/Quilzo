@@ -82,7 +82,7 @@ func draftCommit(t *testing.T, root string) store.Commit {
 func approvalAs(t *testing.T, root, who string) (refusal string, d collab.Decision) {
 	t.Helper()
 	t.Setenv("QUILZO_TOKEN", personToken(t, root, who, auth.RoleAdmin))
-	if err := cmdReview(root, []string{"approve", "--note", "read it"}); err != nil {
+	if err := approveReview(root, "--note", "read it"); err != nil {
 		refusal = err.Error()
 	}
 	s, err := store.Open(root)

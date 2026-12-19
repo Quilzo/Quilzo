@@ -4,6 +4,7 @@
 package main
 
 import (
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -78,10 +79,6 @@ import (
 // the publish gate still refuses unmarked content, so a failure here surfaces
 // then, with a message about provenance rather than about an import.
 func markGenerated(root string, s *store.Store, by, note string) error {
-	idx, err := loadProvenance(root)
-	if err != nil {
-		return err
-	}
 	ids, err := site.PageIDsAt(s, site.RefDraft)
 	if err != nil {
 		return err
@@ -90,25 +87,29 @@ func markGenerated(root string, s *store.Store, by, note string) error {
 		by = "the operator"
 	}
 
-	changed := false
-	for page, hash := range ids {
-		if _, already := idx.Records[page]; already {
-			continue
+	// On the index as it is now (changeProvenance): a page recorded since
+	// is left alone with the rest.
+	return changeProvenance(root, func(idx *provenance.Index) error {
+		changed := false
+		for page, hash := range ids {
+			if _, already := idx.Records[page]; already {
+				continue
+			}
+			if err := idx.Set(page, provenance.Record{
+				ContentHash: hash,
+				SourceType:  provenance.AlgorithmicMedia,
+				Author:      by,
+				Note:        note,
+			}); err != nil {
+				return err
+			}
+			changed = true
 		}
-		if err := idx.Set(page, provenance.Record{
-			ContentHash: hash,
-			SourceType:  provenance.AlgorithmicMedia,
-			Author:      by,
-			Note:        note,
-		}); err != nil {
-			return err
+		if !changed {
+			return atomicfile.ErrUnchanged
 		}
-		changed = true
-	}
-	if !changed {
 		return nil
-	}
-	return saveJSON(provPath(root), idx)
+	})
 }
 
 // markGeneratedQuietly is markGenerated for a caller that has already written

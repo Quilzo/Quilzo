@@ -161,8 +161,19 @@ func actionRecord(caller *Caller, m agent.Manifest, model assist.Model, run stri
 	case st.Err != "":
 		outcome, d["error"] = audit.Failure, clip(st.Err, 300)
 	}
+	if st.InDoubt {
+		d["in_doubt"] = "no answer came back, so it may have been done"
+	}
 	if st.Redirected != "" {
 		d["redirected"] = clip(st.Redirected, 200)
+	}
+	// What a declaration being watched would have decided: in the log, so
+	// what a rule would stop is read where everything a run did is.
+	if w := st.Watched; w != nil {
+		d["watched"] = string(w.Verdict)
+		if w.Why != "" {
+			d["watched_why"] = clip(w.Why, 300)
+		}
 	}
 	// Whoever a person's decision was: Why names them, and the log
 	// pseudonymises them there as here.

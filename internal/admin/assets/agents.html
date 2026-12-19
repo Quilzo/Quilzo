@@ -29,7 +29,9 @@ flags{{end}} one that keeps trying what it isn't allowed to.</p>
   {{range .Agents}}
     <tr>
       <th scope="row"><a href="/agents/edit/{{.Name}}">{{.Name}}</a><br><span class="help">{{.Purpose}}</span></th>
-      <td>{{.Kind}}</td>
+      <td>{{.Kind}}
+        {{with .Steps}}<br><span class="help">{{range $i, $s := .}}{{if $i}} → {{end}}{{$s}}{{end}}</span>{{end}}
+        {{with .OneModel}}<br><span class="tag">checked by the model that read it: {{range $i, $c := .}}{{if $i}}, {{end}}{{$c}}{{end}}</span>{{end}}</td>
       <td>
         {{if eq .Autonomy "publish"}}<span class="tag tag-bad">publish</span>
         {{else if eq .Autonomy "draft"}}<span class="tag">draft</span>

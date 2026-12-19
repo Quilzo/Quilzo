@@ -71,6 +71,10 @@ type Caller struct {
 	// of it would be worth to somebody else.
 	Bound bool
 	Life  time.Duration
+	// Actor is the agent acting for Name, on the token an agent exchanged
+	// a person's delegation for (auth.Token's Actor; withActor): every
+	// check is made for both (authorise), and the record names it.
+	Actor string
 	// Model is what an AI caller's acts are recorded as having been decided
 	// by: the client at the agent interface (mcp-client, or the app a
 	// token was given to), which does not say which model it runs, or an
@@ -234,10 +238,19 @@ func resolveCaller(root, explicitToken string) *Caller {
 	if tok.Person() {
 		kind = audit.KindHuman
 	}
-	return &Caller{
+	return withActor(&Caller{
 		Name: tok.Principal, Role: tok.Role, Scope: tok.Resource,
 		Limits: tok.Scope, Kind: kind, Verified: true, Credential: tok.Name,
+	}, *tok)
+}
+
+// withActor is a token's caller with the agent acting for its person, when
+// one is: recorded as that agent acting, whatever surface it came in by.
+func withActor(c *Caller, tok auth.Token) *Caller {
+	if tok.Actor != "" {
+		c.Actor, c.Kind, c.Model = tok.Actor, audit.KindAI, tok.Actor
 	}
+	return c
 }
 
 // osUser is the name an unverified caller is recorded under: the
@@ -407,9 +420,14 @@ func authorise(root string, c *Caller, action auth.Action, resource string) erro
 	if err != nil {
 		return err
 	}
-	d := p.Evaluate(c.Name, action, resource)
+	d := p.EvaluateFor(c.Name, c.Actor, action, resource)
 	if !d.Allowed {
 		return errBlocked{fmt.Errorf("%s", d.Reason)}
+	}
+	if name, ok := strings.CutPrefix(c.Actor, agent.PrincipalPrefix); ok {
+		if err := mayActForPeople(root, name); err != nil {
+			return errBlocked{err}
+		}
 	}
 
 	// The token's own limits, checked second and separately.
@@ -487,6 +505,9 @@ func (c *Caller) auditRecord(action, resource string, outcome audit.Outcome,
 	if c.FiredBy != "" {
 		detail["fired_by"] = c.FiredBy
 	}
+	if c.Actor != "" {
+		detail["act"] = c.Actor
+	}
 	return audit.Record{
 		Action: action, Resource: resource, Outcome: outcome,
 		Principal: c.Name, Kind: c.Kind, Model: c.Model, Verified: c.Verified, Detail: detail,
@@ -502,7 +523,8 @@ func authoriseUnder(root string, c *Caller, action auth.Action, area string) err
 		return nil
 	}
 	p, perr := loadPolicy(root)
-	if perr == nil && c.Verified && p.AnywhereUnder(c.Name, action, area) {
+	if perr == nil && c.Verified && p.AnywhereUnder(c.Name, action, area) &&
+		(c.Actor == "" || p.AnywhereUnder(c.Actor, action, area)) {
 		return nil
 	}
 	return err

@@ -526,6 +526,16 @@ var settings = []Setting{
 			"ignored, and the site has no icon, as before.",
 	},
 	{
+		Key: "site.icon_maskable", Kind: Text, Default: "",
+		Summary: "the media library id of the icon Android shapes to fit its launcher",
+		Why: "Android draws an installed app's icon in the launcher's own " +
+			"shape, a circle or a rounded square. An icon made for that is " +
+			"\"maskable\": square, its subject inside the middle four fifths, " +
+			"the rest a background colour that can be cut away. Without one, " +
+			"Android puts site.icon inside a white shape. A value that names " +
+			"no picture in the library is ignored.",
+	},
+	{
 		Key: "site.screenshots", Kind: Text, Default: "",
 		Summary: "the media library ids of the pictures a browser shows before it installs this site",
 		Why: "Asked to install a site, a browser shows a small prompt; given " +
@@ -765,6 +775,21 @@ var settings = []Setting{
 		Weaker: offIsWeaker("a model drives an agent at the autonomy its manifest declares, whatever its evaluations show"),
 	},
 	{
+		Key: "deciders.earned_autonomy", Kind: Bool, Default: "true",
+		Summary:  "a decider decides alone only once a measurement on the model answering shows it may",
+		Controls: []string{"AC-6", "CA-7", "SI-7"},
+		Why: "A decider's threshold says how sure an answer must be; whether the model answering is " +
+			"right that often when that sure is what labelled cases measure. On, every answer goes to " +
+			"a person, with the model's answer as the guess, until an evaluation on the model answering " +
+			"now, at most 30 days old, decided at least 300 labelled answers alone and was right often " +
+			"enough that the 95% Wilson lower bound reaches the threshold; it is then held to the route " +
+			"measured, a share of what it decides alone is put to a person to re-check, and a re-check " +
+			"that finds it wrong withdraws deciding alone until it is measured again. Off, a decider " +
+			"decides alone whenever its answers reach its threshold, measured or not, and re-checks are " +
+			"still sampled.",
+		Weaker: offIsWeaker("a decider decides alone on its threshold, whatever its measurement shows"),
+	},
+	{
 		Key: "agents.go_live", Kind: Bool, Default: "false",
 		Summary:  "an agent runs only once a person has approved it to go live, for what it may reach now",
 		Controls: []string{"CM-3", "CA-6", "AC-6"},
@@ -946,6 +971,25 @@ var settings = []Setting{
 			"reaches everybody at once, and keeps no booking, conversation, " +
 			"search or members' page. Off, the worker removes itself and what " +
 			"it kept from every device that visits.",
+	},
+	{
+		Key: "site.scripts", Kind: Bool, Default: "false",
+		Summary: "scripts the site's people write run on its pages, each as it was declared and approved",
+		Why: "A calculator, a map, a configurator or a vendor's tag needs a script, and the " +
+			"template language runs none. On, a script in the draft runs once it is published " +
+			"and a person has approved it as it is, by digest (quilzo site scripts approve NAME); a " +
+			"script on the page, which can read and change the page, takes a second person. Each " +
+			"page's content policy allows the scripts declared for it by their hashes and the " +
+			"origins they declare, and nothing else. Boxed scripts run in a frame of their own with " +
+			"no cookies, no session and nothing of the page. Off, scripts are kept with the draft " +
+			"and none runs.",
+		Weaker: func(v string) (bool, string) {
+			if b, err := strconv.ParseBool(v); err == nil && b {
+				return true, "code the site's people wrote runs in visitors' browsers; a script on the page can " +
+					"read what visitors type there"
+			}
+			return false, ""
+		},
 	},
 	{
 		Key: "site.feed", Kind: Text, Default: "",

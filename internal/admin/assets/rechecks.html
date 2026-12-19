@@ -1,0 +1,33 @@
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/decisions">Decisions</a></li><li><a href="/decisions/{{.D.Name}}">{{.D.Title}}</a></li></ol></nav>
+<h1>Re-checks of {{.D.Title}}</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">{{.Share}} of the asks this decider answers alone are kept
+  here, with what it was asked about, for a person to look at again. A
+  re-check that finds an answer wrong stops it deciding alone on that model
+  until it is evaluated again. What it was asked about is erased once it is
+  re-checked, and a re-check nobody answers is dropped after {{.Days}} days.</p>
+{{with .Standing}}<p>{{.String}}</p>{{end}}
+<h2>Waiting</h2>
+{{if .Waiting}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Asked</th><th scope="col">Answered by</th><th scope="col">What it decided alone</th></tr></thead>
+  <tbody>{{range .Waiting}}
+  <tr><th scope="row"><a href="/decisions/{{$.D.Name}}/rechecks/{{.ID}}">{{.At.Format "2 Jan 2006 15:04"}}</a>{{if not .Opened.IsZero}}<div class="hint">opened</div>{{end}}</th>
+    <td>{{if .Model}}{{.Model}}{{else}}<span class="hint">no model</span>{{end}}{{if .Route}} <span class="hint">route {{.Route}}</span>{{end}}</td>
+    <td>{{range $i, $a := .Answers}}{{if $i}}; {{end}}<code>{{$a.Question}}</code> {{$a.Value}}{{end}}</td></tr>
+  {{end}}</tbody>
+</table></div>
+{{else}}<p class="notice">Nothing is waiting to be re-checked.</p>{{end}}
+{{if .Answered}}
+<h2>Re-checked</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Re-checked</th><th scope="col">By</th><th scope="col">Found</th></tr></thead>
+  <tbody>{{range .Answered}}
+  <tr><th scope="row">{{.Answered.Format "2 Jan 2006 15:04"}}</th><td>{{.By}}</td>
+    <td>{{if .Wrong}}<span class="tag tag-warn">wrong</span>{{range .Wrong}}<div class="hint">{{.}}</div>{{end}}{{else}}<span class="tag tag-ok">right</span>{{end}}</td></tr>
+  {{end}}</tbody>
+</table></div>
+{{end}}
+{{template "foot" .}}

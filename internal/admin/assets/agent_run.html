@@ -20,9 +20,13 @@
     {{range .Questions}}<fieldset>
       <legend>{{.Ask}} <span class="hint">({{.Decider}}: {{.Name}})</span></legend>
       {{if eq .Kind "choice"}}{{$q := .}}{{range .Options}}<label><input type="radio" name="a.{{$q.Name}}" value="{{.}}" required> {{.}}</label> {{end}}
+      {{else if eq .Kind "list"}}{{$q := .}}{{range .Options}}<label><input type="checkbox" name="a.{{$q.Name}}" value="{{.}}"> {{.}}</label> {{end}}<span class="hint">one or more</span>
       {{else if eq .Kind "yesno"}}<label><input type="radio" name="a.{{.Name}}" value="yes" required> yes</label> <label><input type="radio" name="a.{{.Name}}" value="no"> no</label>
+      {{else if eq .Kind "date"}}<label>A date <input type="date" name="a.{{.Name}}" required></label>
+      {{else if eq .Kind "count"}}<label>A whole number <input type="number" name="a.{{.Name}}" min="0" step="1" required></label>
+      {{else if eq .Kind "span"}}<label>The words that answer it <input type="text" name="a.{{.Name}}" maxlength="600" required></label>
       {{else}}<label>A number from 0 to 1 <input type="number" name="a.{{.Name}}" min="0" max="1" step="0.01" required></label>{{end}}
-      <p class="hint">The model guessed <strong>{{.Guess}}</strong>, {{.ConfidenceText}} sure; the decider asks for {{.ThresholdText}}.</p>
+      <p class="hint">The model guessed <strong>{{.Guess}}</strong>, {{.ConfidenceText}} sure; {{if .Held}}the decider has not earned deciding alone: {{.Held}}.{{else}}the decider asks for {{.ThresholdText}}.{{end}}</p>
     </fieldset>{{end}}
     <p class="actions">{{if not .Expired}}<button type="submit" name="verdict" value="answer">Answer</button>{{end}}
     <button type="submit" name="verdict" value="decline" class="danger" formnovalidate>Decline to answer</button></p>
@@ -40,11 +44,14 @@
   {{if .Picture}}<figure class="shot"><img src="{{.Picture}}" alt="The page the agent has open, with what it would press outlined in red">
     <figcaption>The page as it is now, with what it would press outlined in red.</figcaption></figure>{{end}}
   {{if .Live}}<p><strong>The run is waiting on this now,</strong> and goes on as soon as you answer. If nobody answers before the run's time is up, it is refused.</p>{{end}}
+  {{if not .Expired}}{{with .StepApproval}}<form method="post" action="{{.Approve}}" data-ceremony="step" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+    <p class="kit-approve-row"><button type="submit">Let it go ahead with my passkey</button> <span class="hint">Your passkey signs the hash of exactly this step, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and the run checks what it is about to do against it before doing it.</span></p>
+  </form>{{end}}{{end}}
   <form method="post" action="/agents/act">
     <input type="hidden" name="do" value="answer"><input type="hidden" name="run" value="{{.R.ID}}"><input type="hidden" name="step" value="{{.Pending.N}}">
-    <p class="actions">{{if not .Expired}}<button type="submit" name="verdict" value="approve">Let it go ahead</button>{{end}}
-    <button type="submit" name="verdict" value="decline" class="danger">Decline</button></p>
+    <p class="actions"><button type="submit" name="verdict" value="decline" class="danger">Decline</button></p>
   </form>
+  {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
   {{if .Takeover}}<details class="takeover">
     <summary>Take the page over and do it yourself<span class="chev">{{icon "expand_more"}}</span></summary>
     <p class="hint">Your hands go into the agent's page, and each thing you do is recorded as yours — never as the agent's or the model's. The page's rule still holds: this browser reaches only what <code>{{.R.Agent}}</code> declared. When you are done, answer the question above; decline it if you finished by hand.</p>
@@ -63,16 +70,25 @@
 {{else if eq .State "interrupted"}}<section class="notice warn" aria-labelledby="cut">
   <h2 id="cut">It was cut off</h2>
   <p>The process running it stopped after step {{len .Steps}}. What it had done is kept below.</p>
+  {{with .Begun}}<p><strong>It was doing step {{.N}} when it stopped:</strong> the {{.Kind}} <code>{{.What}}</code>.
+    Whether that was done is not known. Continued, the step is kept in doubt and the model is told so; asked for
+    again, it is sent with the same key, and waits for a person unless where it goes answers a repeat as the first time.
+    Look there first if you can.</p>{{end}}
   <form method="post" action="/agents/act"><input type="hidden" name="do" value="resume"><input type="hidden" name="run" value="{{.R.ID}}">
     <button type="submit">Continue from there</button></form>
 </section>
 {{else if .R.Trace.Stopped}}<p class="notice warn"><strong>It stopped before finishing:</strong> {{.R.Trace.Stopped}}</p>{{end}}
+{{if .Row.InDoubt}}<p class="notice warn" role="note"><strong>{{if eq .Row.InDoubt 1}}One step{{else}}{{.Row.InDoubt}} steps{{end}} got no answer</strong>
+  (marked in doubt below): each changes something, and whether it was done is not known. Look where it went before
+  doing it again; <a href="/integrations#undelivered">Writes that did not get through</a> lists those sent to other systems, with their keys.</p>{{end}}
 
 <dl class="stats-row">
   <div><dt>Did</dt><dd>{{.Row.Did}}</dd></div>
   <div{{if .Row.Refused}} class="serious"{{end}}><dt>Refused</dt><dd>{{.Row.Refused}}</dd><dd class="wf-note">asked for, and outside its declaration</dd></div>
   <div{{if .Row.Failed}} class="critical"{{end}}><dt>Failed</dt><dd>{{.Row.Failed}}</dd><dd class="wf-note">allowed, and did not work</dd></div>
+  {{if .Row.InDoubt}}<div class="serious"><dt>In doubt</dt><dd>{{.Row.InDoubt}}</dd><dd class="wf-note">no answer came back; may have been done</dd></div>{{end}}
   <div><dt>Took</dt><dd>{{.Row.Took}}</dd>{{if .Metered}}<dd class="wf-note">{{.Tokens}} tokens</dd>{{end}}</div>
+  {{with .R.Trace.Class}}<div><dt>Data it read</dt><dd>{{.}}</dd><dd class="wf-note">its model calls went only to models accepting it</dd></div>{{end}}
 </dl>
 
 {{if .R.Trace.Tainted}}<div class="notice warn" role="note"><p><strong>It read stored content</strong>, so
@@ -85,11 +101,11 @@
   <tbody>{{range .Steps}}<tr>
     <th scope="row">{{.N}}</th>
     <td><code>{{.What}}</code>{{if .Kind}}<br><span class="hint">{{.Kind}}</span>{{end}}{{if .Input}}<br><span class="hint">with</span> <code>{{.Input}}</code>{{end}}</td>
-    <td><span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Sure}}<br><span class="hint">{{.Sure}}</span>{{end}}{{if .Why}}<br><span class="hint">{{.Why}}</span>{{end}}{{if .Redirected}}<br><span class="hint">sent instead to {{.Redirected}}</span>{{end}}</td>
+    <td><span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Sure}}<br><span class="hint">{{.Sure}}</span>{{end}}{{if .Why}}<br><span class="hint">{{.Why}}</span>{{end}}{{if .Redirected}}<br><span class="hint">sent instead to {{.Redirected}}</span>{{end}}{{if .Watched}}<br><span class="hint">the declaration watched: {{.Watched}}{{if .WatchedWhy}} ({{.WatchedWhy}}){{end}}</span>{{end}}</td>
     <td class="step-time"><span class="wf-points">{{.Took}}</span>{{if .Bar}}<svg class="wf-meter" viewBox="0 0 100 8" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"></rect><rect class="fill" width="{{.Bar}}" height="8" rx="4"></rect></svg>{{end}}</td>
     <td class="step-cost">{{if .Spend}}{{.Spend}}{{else}}<span class="hint">—</span>{{end}}</td>
     <td>{{if .Frame}}<a href="{{.Frame}}"><img src="{{.Frame}}" alt="The page after step {{.N}}" width="160" loading="lazy"></a><br>{{end}}{{if .Err}}<span class="hint">{{.Err}}</span>{{end}}{{if .Output}}<a href="{{.Output}}">The whole output</a> <span class="hint">({{bytes .OutputBytes}})</span><br>{{end}}{{if .Result}}<details><summary>Show<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code"><code>{{.Result}}</code></pre></details>{{end}}</td>
-    {{if $.CanReplay}}<td>{{if ne .What "finished"}}<form method="post" action="/agents/act"><input type="hidden" name="do" value="replay"><input type="hidden" name="run" value="{{$.R.ID}}"><input type="hidden" name="step" value="{{.N}}">
+    {{if $.CanReplay}}<td>{{if .Replay}}<form method="post" action="/agents/act"><input type="hidden" name="do" value="replay"><input type="hidden" name="run" value="{{$.R.ID}}"><input type="hidden" name="step" value="{{.N}}">
       <button type="submit" class="quiet">Run again from here<span class="visually-hidden">, after step {{.N}}</span></button></form>{{end}}</td>{{end}}
   </tr>{{end}}</tbody></table></div>
 <p class="hint"><a href="/agents/bundle/{{.R.ID}}">Save the replay bundle</a>: one file with its steps, the pictures a person was asked about, and its receipt with proofs.</p>

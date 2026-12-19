@@ -145,7 +145,7 @@ func TestMappingAGroupToAdminOnTheScreenTakesTwo(t *testing.T) {
 	if len(pend) != 1 || pend[0].Kind != dual.Mapping {
 		t.Fatalf("pending: %+v", pend)
 	}
-	postForm(t, srv, "/people/pending", lee, url.Values{"id": {pend[0].ID}, "do": {"approve"}}.Encode())
+	approveOnPeople(t, srv, lee, pend[0].ID)
 	if calls.mapped != "Ops=admin" || calls.by != "lee" {
 		t.Fatalf("approved, and provisioning was told %+v", calls)
 	}
@@ -184,7 +184,7 @@ func TestAProvisioningTokenThatMakesAdministratorsTakesTwoOnTheScreen(t *testing
 	if w := postForm(t, srv, "/people/pending", editor, "do=receive&id="+id); strings.Contains(w.Body.String(), "qzscim_shown-once") {
 		t.Fatal("the token was received before anybody approved it")
 	}
-	postForm(t, srv, "/people/pending", lee, "do=approve&id="+id)
+	approveOnPeople(t, srv, lee, id)
 	if calls.tokens != 0 {
 		t.Fatal("approving made the token for nobody to receive")
 	}
@@ -215,7 +215,7 @@ func TestAnApprovedProvisioningTokenIsOfferedAsAToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.Dual.Store.Decide(r.ID, "lee", true, false, now); err != nil {
+	if _, err := srv.Dual.Store.Approve(r.ID, "lee", false, signedAny(), now); err != nil {
 		t.Fatal(err)
 	}
 	body := get(t, srv, "/people", editor).Body.String()

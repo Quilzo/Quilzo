@@ -12,6 +12,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/checked"
+	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -308,14 +309,14 @@ func (s *Server) bulkRemove(w http.ResponseWriter, r *http.Request,
 	}
 
 	// A claim on a page that no longer exists would keep it locked forever.
-	if s.Locks != nil && s.SaveLocks != nil {
-		if locks, lerr := s.Locks(); lerr == nil {
-			now := time.Now()
+	if s.ChangeLocks != nil {
+		_ = s.ChangeLocks(func(locks *collab.Locks) error {
+			now, some := time.Now(), false
 			for _, name := range names {
-				locks.Release(name, p.Name, now)
+				some = locks.Release(name, p.Name, now) || some
 			}
-			_ = s.SaveLocks(locks)
-		}
+			return released(some)
+		})
 	}
 
 	// One entry naming the set. Fifty rows in the log for one act by one

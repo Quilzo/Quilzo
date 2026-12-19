@@ -295,7 +295,16 @@ type publication struct {
 // publishProjection builds the projection from the attestations file at
 // path, signs it as a transfer and sends it to the target: the one way
 // anything reaches the public instance.
+//
+// One at a time, whichever process asks. Each adds a head to the heads
+// sent and sends the feed: two at once each sent a feed without the
+// other's head, and the heads kept were whichever list was written last.
 func publishProjection(root, path string, p publication) (publicSent, error) {
+	unlock, err := atomicfile.Lock(publicSentPath(root) + ".lock")
+	if err != nil {
+		return publicSent{}, err
+	}
+	defer unlock()
 	to, err := loadTarget(root)
 	if err != nil {
 		return publicSent{}, err

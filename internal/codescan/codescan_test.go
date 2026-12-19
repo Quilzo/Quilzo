@@ -119,6 +119,33 @@ func TestATemplateMayMentionScriptTags(t *testing.T) {
 	}
 }
 
+// A layout carrying a script tag is a finding, as a handler in one is: it
+// scanned clean, because the script rule looked at content fields alone.
+// Structured data is data and is not one.
+func TestAScriptInALayoutIsAFinding(t *testing.T) {
+	for _, body := range []string{
+		`<script src="https://cdn.example/widget.js"></script>`,
+		`<SCRIPT>track()</SCRIPT>`,
+		`<script type="module" src="/app.js">`,
+	} {
+		if has(scan(Template, body), "xss.script-in-template") == nil {
+			t.Errorf("%s in a layout was not found", body)
+		}
+	}
+	for _, body := range []string{
+		`<script type="application/ld+json">{"@type":"Organization"}</script>`,
+		`<script type='application/json' id="data">{}</script>`,
+		`<p>Use the &lt;script&gt; tag carefully</p>`,
+	} {
+		if f := has(scan(Template, body), "xss.script-in-template"); f != nil {
+			t.Errorf("%s in a layout was reported: %s", body, f.Excerpt)
+		}
+	}
+	if has(scan(Content, `<script>x()</script>`), "xss.script-in-template") != nil {
+		t.Error("the layout rule reported a content field, which its own rule reports")
+	}
+}
+
 // -- the secret is never printed ----------------------------------------------
 
 // Printing the secret copies it into the CI log, which is read by more people

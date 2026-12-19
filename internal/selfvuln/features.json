@@ -350,6 +350,7 @@
    "boards",
    "chatbots",
    "forms",
+   "scim",
    "signup"
   ],
   "reflect": [
@@ -467,6 +468,9 @@
    "signup"
   ],
   "unsafe": [
+   "*"
+  ],
+  "weak": [
    "*"
   ]
  }

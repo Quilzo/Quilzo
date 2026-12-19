@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/memory"
 )
 
@@ -21,7 +22,7 @@ func TestARunRemembersOnlyTheKindsItKeeps(t *testing.T) {
 	s := agent.NewSession(m, nil)
 	var kept []string
 	perform := WithMemory(Memory{About: "dana",
-		Remember: func(kind, text string, held bool, sources, tier, key string) (memory.Entry, error) {
+		Remember: func(kind, text string, held bool, sources, tier, key string, _ dataclass.Class) (memory.Entry, error) {
 			kept = append(kept, kind+":"+text+":"+tier)
 			return memory.Entry{ID: "m_1", Held: held}, nil
 		},
@@ -56,7 +57,7 @@ func TestWhatARunLearnsIsAsTrustedAsWhatItRead(t *testing.T) {
 		}
 		tier := ""
 		perform := WithMemory(Memory{About: "dana",
-			Remember: func(_, _ string, _ bool, _, t, _ string) (memory.Entry, error) {
+			Remember: func(_, _ string, _ bool, _, t, _ string, _ dataclass.Class) (memory.Entry, error) {
 				tier = t
 				return memory.Entry{ID: "m_new"}, nil
 			},
@@ -111,7 +112,7 @@ func TestAProcedureSomebodyElseKeptIsSomebodyElsesWords(t *testing.T) {
 		s := agent.NewSession(m, nil)
 		held := false
 		perform := WithMemory(Memory{About: who,
-			Remember: func(_, _ string, h bool, _, _, _ string) (memory.Entry, error) {
+			Remember: func(_, _ string, h bool, _, _, _ string, _ dataclass.Class) (memory.Entry, error) {
 				held = h
 				return memory.Entry{ID: "m_new", Held: h}, nil
 			},
@@ -151,5 +152,63 @@ func TestAProcedureSomebodyElseKeptIsSomebodyElsesWords(t *testing.T) {
 	confirmed.Confirmed, confirmed.ConfirmedBy = time.Now(), "sam"
 	if _, s, _ := recallAs("bob", confirmed); s.Tainted() {
 		t.Error("a procedure a person here confirmed still tainted the run")
+	}
+}
+
+// What a run learns keeps the class of what it had read. Recalled, it
+// labels the run that recalls it, and what was learnt from data no model
+// that run may use accepts is not recalled, only counted.
+func TestWhatIsRememberedCarriesTheClassItWasLearntUnder(t *testing.T) {
+	m := agent.Manifest{Name: "helper", Kind: agent.KindTask, Purpose: "help",
+		Capabilities: []string{"remember", "recall"}, Autonomy: agent.AutonomyDraft,
+		Memory: agent.Memory{Semantic: true, Retain: agent.Duration(time.Hour)},
+		Budget: agent.Budget{Steps: 9, Tools: 1, Duration: agent.Duration(time.Hour)}}
+	var kept []memory.Entry
+	accepts := dataclass.Internal
+	mem := Memory{About: "dana",
+		Remember: func(kind, text string, held bool, _, tier, key string, class dataclass.Class) (memory.Entry, error) {
+			e := memory.Entry{ID: "m_" + string(rune('a'+len(kept))), About: "dana", Kind: kind, Text: text, Class: class}
+			kept = append(kept, e)
+			return e, nil
+		},
+		Recall:  func(string, map[string]bool) ([]memory.Entry, error) { return kept, nil },
+		Accepts: func() dataclass.Class { return accepts }}
+	perform := func(s *agent.Session, a agent.Action) string {
+		out, err := WithMemory(mem, s, func(context.Context, agent.Action) (string, error) { return "", nil })(context.Background(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	learner := agent.NewSession(m, nil)
+	perform(learner, agent.Action{Op: "remember", Input: map[string]any{"text": "Dana prefers Spanish"}})
+	learner.ReadClass(dataclass.Restricted, "the incidents")
+	perform(learner, agent.Action{Op: "remember", Input: map[string]any{"text": "Dana leads the outage review"}})
+	if kept[0].Class != "" || kept[1].Class != dataclass.Restricted {
+		t.Fatalf("kept %+v", kept)
+	}
+
+	// Its models accept internal: the restricted one is not recalled.
+	s := agent.NewSession(m, nil)
+	out := perform(s, agent.Action{Op: "recall", Input: map[string]any{"query": "dana"}})
+	if !strings.Contains(out, "Spanish") || strings.Contains(out, "outage") || !strings.Contains(out, "1 more matching") {
+		t.Fatalf("recalled %q", out)
+	}
+	if s.Class() != "" {
+		t.Fatalf("labelled %q by what it could recall", s.Class())
+	}
+	// A model accepting restricted: recalled, and the run labelled with it.
+	accepts = dataclass.Restricted
+	s = agent.NewSession(m, nil)
+	if out := perform(s, agent.Action{Op: "recall", Input: map[string]any{"query": "dana"}}); !strings.Contains(out, "outage") {
+		t.Fatalf("recalled %q", out)
+	}
+	if s.Class() != dataclass.Restricted {
+		t.Fatalf("labelled %q after recalling what was learnt from restricted data", s.Class())
+	}
+	// Nothing it may be sent: said so, not "nothing matches".
+	accepts, kept = dataclass.Internal, kept[1:]
+	if out := perform(agent.NewSession(m, nil), agent.Action{Op: "recall"}); !strings.Contains(out, "1 matching were learnt from data above internal") {
+		t.Fatalf("recalled %q", out)
 	}
 }

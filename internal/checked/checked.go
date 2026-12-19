@@ -51,6 +51,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 )
 
@@ -290,11 +291,9 @@ func (st *Store) write(r Record) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	// Through a temporary file of its own: one shared name let two checks
+	// of a page at once mix in it.
+	return atomicfile.Write(p, append(body, '\n'), 0o600)
 }
 
 // Get reads a page's record. A page nobody has checked returns the zero

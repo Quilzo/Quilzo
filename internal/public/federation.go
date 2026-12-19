@@ -81,6 +81,14 @@ type Federation struct {
 	// and lives where the rest of their configuration does. This package's job
 	// is to ask.
 	Blocked func(actor string) bool
+	// Refuses is the blocklist read once, for every follower to be checked
+	// against before a delivery and before the list is saved. Followers are
+	// read when the site starts, and a block is made by the command line,
+	// which drops whoever followed from there out of the file: this process
+	// went on delivering to them, and wrote them back with the next follow.
+	// Unlike Blocked, a list that cannot be read drops nobody; nil checks
+	// nothing here.
+	Refuses func() (func(actor string) bool, error)
 	// OnBlocked is told when a blocked actor was turned away, so the operator
 	// can see whether a block is still earning its place. Nil is silent.
 	OnBlocked func(actor, activity string)
@@ -120,7 +128,7 @@ func (st *Site) Announce(names []string) (int, error) {
 	if st.Federation == nil || st.Federation.Queue == nil {
 		return 0, nil
 	}
-	inboxes := st.Federation.Followers.Inboxes()
+	inboxes := st.followerInboxes()
 	if len(inboxes) == 0 {
 		return 0, nil
 	}
@@ -169,7 +177,7 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 	if st.Federation == nil || st.Federation.Queue == nil {
 		return 0, nil
 	}
-	inboxes := st.Federation.Followers.Inboxes()
+	inboxes := st.followerInboxes()
 	if len(inboxes) == 0 {
 		return 0, nil
 	}
@@ -740,10 +748,40 @@ func (st *Site) handleUndo(w http.ResponseWriter, a activitypub.Activity) {
 }
 
 func (st *Site) saveFollowers() error {
+	st.dropRefused()
 	if st.Federation.Save == nil {
 		return nil
 	}
 	return st.Federation.Save()
+}
+
+// followerInboxes are where an announcement goes: every follower's but one
+// a block now refuses.
+func (st *Site) followerInboxes() []string {
+	if st.dropRefused() && st.Federation.Save != nil {
+		_ = st.Federation.Save()
+	}
+	return st.Federation.Followers.Inboxes()
+}
+
+// dropRefused takes off the list every follower a block now refuses, and
+// says whether it took any.
+func (st *Site) dropRefused() bool {
+	f := st.Federation
+	if f.Refuses == nil {
+		return false
+	}
+	refuses, err := f.Refuses()
+	if err != nil || refuses == nil {
+		return false
+	}
+	dropped := false
+	for _, x := range f.Followers.All() {
+		if refuses(x.Actor) && f.Followers.Remove(x.Actor) {
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 func writeJSON(w http.ResponseWriter, contentType string, doc map[string]any) {

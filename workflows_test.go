@@ -4,10 +4,12 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -91,6 +93,11 @@ func stepRunning(t *testing.T, name string, jobs map[string]map[string]any, word
 	var step map[string]any
 	for id, j := range jobs {
 		for _, s := range jobSteps(j) {
+			// A step in another directory runs another module's tests (the
+			// Falco plugin's, in integrations/falco), not Quilzo's suite.
+			if _, elsewhere := s["working-directory"]; elsewhere {
+				continue
+			}
 			run, _ := s["run"].(string)
 			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(run, w) }) {
 				found = append(found, id)
@@ -164,8 +171,9 @@ func TestEveryWorkflowIsOneGitHubCanRun(t *testing.T) {
 
 // goTestsIn runs a step's script as GitHub would, with `go test` stood in
 // for, and returns the arguments of each `go test` it would have run. Every
-// other command runs for real, `go list` among them.
-func goTestsIn(t *testing.T, script string) [][]string {
+// other command runs for real, `go list` and `go test -list` among them,
+// with env added to the environment, as a job's env and matrix add it.
+func goTestsIn(t *testing.T, script string, env ...string) [][]string {
 	t.Helper()
 	bash, err := exec.LookPath("bash")
 	if err != nil {
@@ -173,12 +181,14 @@ func goTestsIn(t *testing.T, script string) [][]string {
 	}
 	// A function named go is found before the program of that name.
 	const standIn = `go() {
-  if [ "$1" = test ]; then printf 'qz-go-test'; printf ' %s' "$@"; printf '\n'; return 0; fi
+  if [ "$1" = test ] && [ "$2" != -list ]; then printf 'qz-go-test'; printf ' %s' "$@"; printf '\n'; return 0; fi
   command go "$@"
 }
 `
 	// -e, as GitHub runs a step that names no shell.
-	out, err := exec.Command(bash, "-e", "-c", standIn+script).CombinedOutput()
+	cmd := exec.Command(bash, "-e", "-c", standIn+script)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("the script failed: %v\n%s", err, out)
 	}
@@ -201,7 +211,9 @@ type sourcePackage struct {
 
 // sourcePackages is every directory of Go source in the module, by import
 // path, as the go command sees it: testdata and directories starting with
-// a dot or an underscore are not packages.
+// a dot or an underscore are not packages, and a directory with a go.mod
+// of its own is another module (the Falco plugin's), which its own job
+// tests.
 func sourcePackages(t *testing.T) map[string]*sourcePackage {
 	t.Helper()
 	pkgs := map[string]*sourcePackage{}
@@ -212,6 +224,9 @@ func sourcePackages(t *testing.T) map[string]*sourcePackage {
 		}
 		if d.IsDir() {
 			if path != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); path != "." && err == nil {
 				return filepath.SkipDir
 			}
 			return nil
@@ -285,28 +300,64 @@ func TestCIRacesEveryConcurrentPackageOnEveryPullRequest(t *testing.T) {
 	if jobs[job]["if"] != nil || step["if"] != nil {
 		t.Errorf("the race job is conditional, so some pull requests skip it")
 	}
-	runs := goTestsIn(t, step["run"].(string))
-	if len(runs) != 1 {
-		t.Fatalf("the race step would run go test %d times, want once: %v", len(runs), runs)
-	}
-	raced := map[string]bool{}
-	for _, a := range runs[0] {
-		if !strings.HasPrefix(a, "-") {
-			raced[a] = true
+	// Each part of the job, as GitHub starts it: a package raced whole is
+	// counted, and cmd/quilzo's tests raced by name are counted by name.
+	parts, of := raceParts(t, jobs[job])
+	whole, byName := map[string]int{}, map[string]int{}
+	for _, part := range parts {
+		runs := goTestsIn(t, step["run"].(string), "PART="+part, "PARTS="+of)
+		if len(runs) != 1 {
+			t.Fatalf("part %s of the race job would run go test %d times, want once: %v", part, len(runs), runs)
 		}
-	}
-	if !slices.Contains(runs[0], "-race") {
-		t.Errorf("the race step runs go test %v, without -race", runs[0])
+		if !slices.Contains(runs[0], "-race") {
+			t.Errorf("part %s runs go test %v, without -race", part, runs[0])
+		}
+		var pkgs, names []string
+		for _, a := range runs[0] {
+			if re, ok := strings.CutPrefix(a, "-run="); ok {
+				names = testNamesIn(t, re)
+			} else if !strings.HasPrefix(a, "-") {
+				pkgs = append(pkgs, a)
+			}
+		}
+		switch {
+		case names == nil:
+			for _, p := range pkgs {
+				whole[p]++
+			}
+		case len(pkgs) != 1 || pkgs[0] != quilzoCmd:
+			t.Errorf("part %s races %v by name; only cmd/quilzo is raced in parts", part, pkgs)
+		default:
+			for _, n := range names {
+				byName[n]++
+			}
+		}
 	}
 	var missing []string
 	for imp, p := range sourcePackages(t) {
-		if p.concurrent && !raced[imp] {
-			missing = append(missing, imp)
+		if p.concurrent && imp != quilzoCmd && whole[imp] != 1 {
+			missing = append(missing, fmt.Sprintf("%s (raced %d times)", imp, whole[imp]))
 		}
 	}
 	sort.Strings(missing)
 	for _, imp := range missing {
-		t.Errorf("%s starts goroutines or imports sync, and the race step would not test it", imp)
+		t.Errorf("%s starts goroutines or imports sync, and the race job would not test it once", imp)
+	}
+	if whole[quilzoCmd] != 0 {
+		t.Errorf("cmd/quilzo is raced whole as well as in parts")
+	}
+	tests := testFuncs(t, "cmd/quilzo")
+	if len(tests) < 100 {
+		t.Fatalf("found %d tests in cmd/quilzo; the parse is wrong", len(tests))
+	}
+	for _, n := range tests {
+		if byName[n] != 1 {
+			t.Errorf("%s in cmd/quilzo is raced in %d parts of the race job, not one", n, byName[n])
+		}
+	}
+	raced := map[string]bool{quilzoCmd: len(byName) > 0}
+	for p := range whole {
+		raced[p] = true
 	}
 	// The packages the finding named, so a search that went wrong in the
 	// same way as this test's walk is still caught.
@@ -316,6 +367,81 @@ func TestCIRacesEveryConcurrentPackageOnEveryPullRequest(t *testing.T) {
 			t.Errorf("the race step would not test %s", p)
 		}
 	}
+}
+
+// quilzoCmd is the package the race job races in parts.
+const quilzoCmd = "github.com/quilzo/quilzo/cmd/quilzo"
+
+// raceParts is the race job's parts, as its matrix lists them, and how
+// many parts cmd/quilzo is raced in (its PARTS): "rest", and each of 1 to
+// PARTS once.
+func raceParts(t *testing.T, job map[string]any) (parts []string, of string) {
+	t.Helper()
+	strategy, _ := job["strategy"].(map[string]any)
+	matrix, _ := strategy["matrix"].(map[string]any)
+	list, _ := matrix["part"].([]any)
+	env, _ := job["env"].(map[string]any)
+	of, _ = env["PARTS"].(string)
+	n, err := strconv.Atoi(of)
+	if err != nil || n < 1 {
+		t.Fatalf("the race job's PARTS is %q, not a number of parts", of)
+	}
+	if strategy["fail-fast"] != false {
+		t.Errorf("the race job stops every part when one fails, so the others' races go unreported")
+	}
+	for _, p := range list {
+		s, _ := p.(string)
+		parts = append(parts, s)
+	}
+	want := []string{"rest"}
+	for i := 1; i <= n; i++ {
+		want = append(want, strconv.Itoa(i))
+	}
+	if !slices.Equal(parts, want) {
+		t.Fatalf("the race job's parts are %v; with PARTS %s they are %v", parts, of, want)
+	}
+	return parts, of
+}
+
+var runNames = regexp.MustCompile(`^\^\(([A-Za-z0-9_|]+)\)\$$`)
+
+// testNamesIn is the tests a -run of the form ^(A|B|C)$ names.
+func testNamesIn(t *testing.T, re string) []string {
+	t.Helper()
+	m := runNames.FindStringSubmatch(re)
+	if m == nil {
+		t.Fatalf("the race job runs -run=%.80s..., which is not ^(Name|Name...)$", re)
+	}
+	return strings.Split(m[1], "|")
+}
+
+// testFuncs is the tests and fuzz targets a package's test files declare,
+// by name: go test's own rule, a top-level function named Test or Fuzz,
+// alone or followed by anything but a lower-case letter. TestMain is the
+// package's setup, not a test.
+func testFuncs(t *testing.T, dir string) []string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	fset := token.NewFileSet()
+	var names []string
+	for _, f := range files {
+		parsed, err := parser.ParseFile(fset, f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range parsed.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || fn.Name.Name == "TestMain" {
+				continue
+			}
+			for _, prefix := range []string{"Test", "Fuzz"} {
+				if rest, ok := strings.CutPrefix(fn.Name.Name, prefix); ok && (rest == "" || !('a' <= rest[0] && rest[0] <= 'z')) {
+					names = append(names, fn.Name.Name)
+				}
+			}
+		}
+	}
+	return names
 }
 
 var fuzzFlag = regexp.MustCompile(`^-fuzz=\^(Fuzz\w*)\$$`)

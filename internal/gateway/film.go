@@ -53,6 +53,10 @@ func (g *Gateway) Film(ctx context.Context, consumers []string, prompt, aspect s
 		if !r.Films {
 			continue
 		}
+		if why := refusesClass(ctx, r); why != "" {
+			errs = append(errs, r.Name+": "+why)
+			continue
+		}
 		g.mu.Lock()
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()

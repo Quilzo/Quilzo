@@ -13,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
+	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/newsletter"
@@ -260,5 +261,98 @@ func TestARegisterProposalIsOfferedToWhoeverMayApproveItsKind(t *testing.T) {
 	src.May = func(act auth.Action, res string) bool { return act == auth.ActApprove && res == "/" }
 	if items, _ := List(src, now); len(items) != 0 {
 		t.Errorf("approving on the site offered a register proposal: %+v", items)
+	}
+}
+
+// A held call kept whole is listed with the hash that approves it and a
+// link to where it is read, and the hash is of the whole call: its
+// arguments, whom it is for and what the brand rules found.
+func TestAHeldCallIsListedWithTheHashThatApprovesIt(t *testing.T) {
+	now := time.Now()
+	call := Held{ID: "gq_0123456789ab", Integration: "crm", Tool: "create_contact", For: "rae", Asked: now,
+		Args: []byte(`{"name":"Ada"}`)}
+	src := Sources{Name: "dana", May: func(auth.Action, string) bool { return true },
+		Held: func() ([]Held, error) {
+			return []Held{call, {ID: "gq_ba9876543210", Integration: "crm", Tool: "x", For: "sam", Asked: now}}, nil
+		}}
+	items, err := List(src, now)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("%v %+v", err, items)
+	}
+	d, err := HeldDecision(call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := items[0]
+	if it.ID != call.ID {
+		it = items[1]
+	}
+	if it.Surface != string(d.Digest()) || it.Decide != "quilzo integrations approve gq_0123456789ab --surface "+it.Surface ||
+		it.Href != "/integrations/held#gq_0123456789ab" {
+		t.Errorf("the held call is listed as %+v", it)
+	}
+	for _, other := range items {
+		if other.ID == "gq_ba9876543210" && (other.Surface != "" || strings.Contains(other.Decide, "--surface")) {
+			t.Errorf("a call not kept whole was given a hash: %+v", other)
+		}
+	}
+	for _, changed := range []Held{
+		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", Args: []byte(`{"name":"Eve"}`)},
+		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "sam", Args: call.Args},
+		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", Args: call.Args, Why: "it promises"},
+		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", App: "another", Args: call.Args},
+	} {
+		if c, _ := HeldDecision(changed); c.Digest() == d.Digest() {
+			t.Errorf("%+v hashes the same as the call shown", changed)
+		}
+	}
+}
+
+// A privileged change waiting for a second administrator is offered to
+// whoever may grant, with its hash, and not to whoever asked for it unless
+// they are the only administrator. It was on People and in `quilzo
+// pending`, and not on the list of what waits for a person.
+func TestAChangeWaitingForASecondAdministratorIsListed(t *testing.T) {
+	now := time.Now()
+	r := dual.Request{ID: "0a1b2c3d", Kind: dual.Setting, What: "allow inline script", By: "dana", At: now.Add(-time.Minute),
+		State: dual.Waiting, Payload: []byte(`{"key":"site.js","value":"on"}`)}
+	src := func(name string, grants, alone bool) Sources {
+		return Sources{Name: name, Alone: alone,
+			May:  func(act auth.Action, _ string) bool { return grants && act == auth.ActGrant },
+			Dual: func() ([]dual.Request, error) { return []dual.Request{r}, nil }}
+	}
+	d, err := DualDecision(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := List(src("lee", true, false), now)
+	if len(items) != 1 || items[0].Source != SourceDual || items[0].Surface != string(d.Digest()) ||
+		items[0].Decide != "quilzo pending approve 0a1b2c3d --surface "+string(d.Digest()) || items[0].Commits != "grants" {
+		t.Fatalf("listed for another administrator: %+v", items)
+	}
+	if items, _ := List(src("Dana", true, false), now); len(items) != 0 {
+		t.Errorf("offered to whoever asked for it: %+v", items)
+	}
+	if items, _ := List(src("dana", true, true), now); len(items) != 1 {
+		t.Errorf("not offered to the only administrator, who approves their own: %+v", items)
+	}
+	if items, _ := List(src("kim", false, false), now); len(items) != 0 {
+		t.Errorf("offered to somebody who may not grant: %+v", items)
+	}
+	late := src("lee", true, false)
+	if items, _ := List(late, now.Add(dual.Wait+time.Minute)); len(items) != 0 {
+		t.Errorf("offered after it expired: %+v", items)
+	}
+	// Raised access is somebody else's to decide, even for the only
+	// administrator, and says so.
+	r = dual.Request{ID: "1b2c3d4e", Kind: dual.Elevate, What: "raise dana to publisher on /blog for 1 hour", By: "dana",
+		At: now.Add(-time.Minute), State: dual.Waiting,
+		Payload: []byte(`{"principal":"dana","role":"publisher","resource":"/blog","for":3600000000000}`)}
+	if items, _ := List(src("dana", true, true), now); len(items) != 0 {
+		t.Errorf("offered to whoever asked for their own access raised: %+v", items)
+	}
+	items, _ = List(src("lee", true, false), now)
+	if len(items) != 1 || !strings.Contains(items[0].Why, "for themselves") || !strings.Contains(items[0].Why, "ends by itself") {
+		t.Errorf("raised access listed as %+v", items)
 	}
 }

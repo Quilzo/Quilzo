@@ -6,7 +6,7 @@
 
 {{if .Pending}}<h2>Waiting for a second administrator</h2>
 <p class="hint">Making somebody an administrator, an administrator's token or passkey enrolment link, the provisioning token while a group makes administrators, a weaker setting, fewer approvers and moving the audit log each take two administrators: one asks, another approves.</p>
-<ul class="auto-list">{{range .Pending}}<li class="auto-card waiting">
+<ul class="auto-list">{{range .Pending}}<li class="auto-card waiting" id="pending-{{.ID}}">
   <div class="auto-head"><span class="wf-band as-written warning"><span class="wf-icon">{{icon "error"}}</span>Waiting</span><strong>{{.What}}</strong></div>
   <p>Asked by {{.By}} at {{.At.UTC.Format "15:04 2 Jan"}}{{if .Why}}: “{{.Why}}”{{end}}. {{.Words}}.</p>
   {{with .Approvers}}<p>Approving this counts approvals only from {{.}}.</p>{{end}}
@@ -15,13 +15,16 @@
   <ul>{{range .Tokens}}<li>{{.Words}}.</li>{{end}}</ul>
   <p class="hint">If that is not who should hold it, decline, or revoke it first on Provisioning.</p>
   {{else}}<p>No provisioning token works now; one made from now on takes two administrators.</p>{{end}}{{end}}
+  {{if .CanDecide}}{{with .Problem}}<p class="notice bad">{{.}}</p>{{end}}
+  {{if .Hash}}<form method="post" action="/people/pending" data-ceremony="dual" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="do" value="approve">
+    <p class="kit-approve-row"><button type="submit" class="btn-tonal">Approve with my passkey<span class="visually-hidden"> {{.What}}</span></button> <span class="hint">Your passkey signs the hash of exactly this change, <code class="kit-hash" title="{{.Hash}}">{{.Short}}</code>, and what is made is checked against it.</span></p></form>{{end}}{{end}}
   <form method="post" action="/people/pending" class="auto-controls"><input type="hidden" name="id" value="{{.ID}}">
-    {{if .CanDecide}}<button type="submit" name="do" value="approve" class="btn-tonal">Approve<span class="visually-hidden"> {{.What}}</span></button>
-    <button type="submit" name="do" value="decline" class="btn-outlined">Decline<span class="visually-hidden"> {{.What}}</span></button>{{end}}
+    {{if .CanDecide}}<button type="submit" name="do" value="decline" class="btn-outlined">Decline<span class="visually-hidden"> {{.What}}</span></button>{{end}}
     {{if .CanReceive}}<button type="submit" name="do" value="receive" class="btn-tonal">Receive {{.Gives}}<span class="visually-hidden"> {{.What}}</span></button>{{end}}
     {{if .CanTakeBack}}<button type="submit" name="do" value="withdraw" class="btn-text">Withdraw<span class="visually-hidden"> {{.What}}</span></button>{{end}}
   </form>
-</li>{{end}}</ul>{{end}}
+</li>{{end}}</ul>
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}{{end}}
 
 {{with .Review}}<h2 id="review">Review who has access</h2>
 <p class="hint">Every grant made by hand, what each identity provider group means here and every long-lived token, put in front of an administrator who keeps or revokes each one. A revoke applies at once. Nobody decides their own access, and keeping privileged access needs a reason. One is due every {{.Every}}.</p>
@@ -80,7 +83,8 @@
       <p id="role-help" class="hint"><strong>A job</strong> is the access a kind of work needs and nothing more:
         an <em>analyst</em> watches the shield, sign-ins and the audit log, <em>compliance</em> the
         posture and frameworks, <em>support</em> the inbox and members&rsquo;
-        posts. None of them can grant access or open a page. <strong>A permission</strong>
+        posts. None of them can grant access or open a page. <em>Internal audit</em> reads
+        everything but meeting transcripts and changes nothing. <strong>A permission</strong>
         is one thing about agents, granted alone: approve on <code>/@agents/newsletter</code>
         decides what the newsletter agent waits for, and nothing else. <strong>A role in an app</strong>
         is declared by the feature that made the app, over its own records, pages and agents:
@@ -93,6 +97,8 @@
       <p id="until-help" class="hint">Empty lasts until it is removed.</p></div>
   </div>
   <p><input type="checkbox" id="g-deny" name="deny"> <label for="g-deny">Deny instead of grant</label></p>
+  <p><input type="checkbox" id="g-guest" name="guest" aria-describedby="guest-help"> <label for="g-guest">As a guest</label></p>
+  <p id="guest-help" class="hint">Somebody from outside, for a time: an assessor, a freelance writer. A guest reads, or drafts pages, until the day in Until, at most 90 days, and is granted nothing else here.</p>
   <div class="field"><label for="g-note">Why</label>
     <input id="g-note" name="note" placeholder="Optional, and worth writing"></div>
   <p><button type="submit">Save</button></p>
@@ -106,7 +112,7 @@
 
 {{range .People}}
 <section class="person">
-  <h3>{{.Name}}{{if .IsSelf}} <span class="tag">you</span>{{end}}</h3>
+  <h3>{{.Name}}{{if .IsSelf}} <span class="tag">you</span>{{end}}{{if .GuestUntil}} <span class="tag">guest until {{.GuestUntil}}</span>{{end}}</h3>
   {{if and $.Enrol (not .IsSelf)}}<form method="post" action="/people/enrol" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">Give a passkey enrolment link</button></form>
   {{if index $.Waiting .Name}}<form method="post" action="/people/enrol/revoke" class="inline"><input type="hidden" name="principal" value="{{.Name}}"><button type="submit" class="btn-text">End their waiting enrolment link</button></form>{{end}}{{end}}
   <p class="hint">
@@ -126,7 +132,7 @@
     {{range .Bindings}}
     <tr>
       <th scope="row">
-        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}
+        {{if .AppRole}}{{.AppRole}} <span class="hint">role in an app</span>{{else}}{{if .Deny}}<span class="tag tag-bad">deny</span> {{end}}{{.What}}{{if .Permission}} <span class="hint">permission</span>{{end}}{{end}}{{if .Guest}} <span class="hint">as a guest</span>{{end}}{{if .Raised}} <span class="tag">raised for a time</span>{{end}}{{if .Covers}} <span class="hint">covering for {{.Covers}}</span>{{end}}
       </th>
       <td>
         {{if .AppRole}}{{range $i, $p := .Parts}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}{{else}}<code>{{.Resource}}</code>{{end}}
