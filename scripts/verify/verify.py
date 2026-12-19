@@ -70,7 +70,9 @@ RENAMED = {"memory.deleteed": "memory.deleted"}
 
 RUN_ACTIONS = {"agent.action", "agent.run", "agent.program", "agent.egress"}
 MEMORY_ACTIONS = {"memory.forgotten", "memory.deleted", "memory.edited"}
-KINDS = ["run", "app", "memory", "publish", "install", "approval", "decision"]
+SCRIPT_ACTIONS = {"site.script.approve", "site.script.revoke", "site.script.fetch",
+                  "site.script.vendor-check", "site.script.vendor-changed"}
+KINDS = ["run", "app", "memory", "publish", "install", "approval", "decision", "script"]
 
 
 # --- reading a file strictly, by Quilzo's rules ------------------------------
@@ -764,6 +766,8 @@ def belongs(fmt, subject, e):
         return action == "approval.decided" and outcome == "success" and d.get("surface") == sid
     if kind == "decision":
         return action == "register.put" and outcome == "success" and sid in (d.get("commit"), d.get("receipt"))
+    if kind == "script":
+        return action in SCRIPT_ACTIONS and d.get("script") == sid
     return False
 
 

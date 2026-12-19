@@ -299,6 +299,10 @@ var fromRule = map[string][]Ref{
 	// were (6.4.3), and a change to them noticed, weekly at least (11.6.1).
 	"site.script-vendor-changed":   {{"pci-dss", "6.4.3"}, {"pci-dss", "11.6.1"}},
 	"site.script-vendor-unchecked": {{"pci-dss", "11.6.1"}},
+	// A payment page's scripts and security headers as the visitor's
+	// browser receives them, a change to them noticed (11.6.1).
+	"site.payment-page-changed":   {{"pci-dss", "11.6.1"}},
+	"site.payment-page-unchecked": {{"pci-dss", "11.6.1"}},
 	"privacy.model-egress": {{"gdpr", "Art. 28"}, {"gdpr", "Art. 44"},
 		{"gdpr", "Art. 30"}, {"ccpa", "§ 1798.100(d)"}, {"owasp-llm", "LLM02"}},
 }

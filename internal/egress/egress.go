@@ -301,6 +301,14 @@ var Purposes = []Purpose{
 			"the site has goes on running, and its code is pasted into the declaration instead",
 	},
 	{
+		Name: "page-watch",
+		What: "fetching each page with Buy buttons from the site's own public address (site.base_url), " +
+			"each day while the site takes payments, as a browser with no cookies would, to compare it " +
+			"with the page the site sends",
+		Without: "a change made to a payment page between this server and its visitors, by whatever " +
+			"stands in front of it, is not noticed here: the site only sees the page it renders",
+	},
+	{
 		Name: "import",
 		What: "fetching a page or an image the operator asked to import",
 		Without: "importing by URL is refused. Importing from a file is not " +

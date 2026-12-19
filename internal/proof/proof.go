@@ -106,10 +106,15 @@ const (
 	Approval Kind = "approval"
 	// Decision is one write to the register, by its commit or its receipt.
 	Decision Kind = "decision"
+	// Script is one of the site's scripts, by its name: each approval and
+	// revocation, each copy taken from its vendor, and each comparison
+	// with the vendor's, failed ones too. PCI DSS 6.4.3 and 11.6.1 ask for
+	// that record of a payment page's scripts.
+	Script Kind = "script"
 )
 
 // Kinds is every kind, in the order help lists them.
-var Kinds = []Kind{Run, App, Memory, Publish, Install, Approval, Decision}
+var Kinds = []Kind{Run, App, Memory, Publish, Install, Approval, Decision, Script}
 
 // Valid reports whether k is a kind this format has.
 func (k Kind) Valid() bool {
@@ -176,6 +181,10 @@ var memoryActions = map[string]bool{"memory.forgotten": true, "memory.deleted": 
 // runActions are the records of an agent's run.
 var runActions = map[string]bool{"agent.action": true, "agent.run": true, "agent.program": true, "agent.egress": true}
 
+// scriptActions are the records of one of the site's scripts.
+var scriptActions = map[string]bool{"site.script.approve": true, "site.script.revoke": true, "site.script.fetch": true,
+	"site.script.vendor-check": true, "site.script.vendor-changed": true}
+
 // Belongs reports whether e is a record about s. It is the whole
 // difference between kinds, and verify.py's belongs() is the same rule.
 func Belongs(s Subject, e audit.Event) bool {
@@ -206,6 +215,8 @@ func Belongs(s Subject, e audit.Event) bool {
 	case Decision:
 		return e.Action == register.AuditAction && e.Outcome == audit.Success &&
 			(d["commit"] == s.ID || d["receipt"] == s.ID)
+	case Script:
+		return scriptActions[e.Action] && d["script"] == s.ID
 	}
 	return false
 }

@@ -1342,6 +1342,42 @@ func TestAVendorsScriptChangedOrUncheckedIsAFinding(t *testing.T) {
 	}
 }
 
+// A page with Buy buttons that reached visitors unlike the site sends it is
+// a high finding that reminds; one never compared so, or not for a week, a
+// medium one; each cites PCI DSS 11.6.1.
+func TestAPaymentPageChangedOrUncheckedIsAFinding(t *testing.T) {
+	s := clean(t)
+	if f := findingsFor(Scan(s, nil), "site.payment-page-changed", "site.payment-page-unchecked"); len(f) != 0 {
+		t.Fatalf("a clean store: %+v", f)
+	}
+	s.Content.PaymentPageChanged = []string{"shop (since 16 Dec 2026)"}
+	s.Content.PaymentPageUnchecked = []string{"prints (never)"}
+	f := findingsFor(Scan(s, nil), "site.payment-page-changed", "site.payment-page-unchecked")
+	if len(f) != 2 {
+		t.Fatalf("findings: %+v", f)
+	}
+	for _, x := range f {
+		switch x.ID() {
+		case "site.payment-page-changed":
+			if x.Severity != High || !strings.Contains(x.Detail, "shop (since 16 Dec 2026)") || !Reminds(x.ID()) ||
+				!strings.Contains(x.Fix, "quilzo site scripts watch") {
+				t.Errorf("the change: %+v", x)
+			}
+		case "site.payment-page-unchecked":
+			if x.Severity != Medium || !strings.Contains(x.Detail, "prints (never)") || !strings.Contains(x.Fix, "site.base_url") {
+				t.Errorf("unchecked: %+v", x)
+			}
+		}
+		pci := false
+		for _, r := range x.Refs {
+			pci = pci || (r.Framework == "pci-dss" && r.ID == "11.6.1")
+		}
+		if !pci {
+			t.Errorf("%s does not cite PCI DSS 11.6.1: %v", x.ID(), x.Refs)
+		}
+	}
+}
+
 func findingsFor(rep Report, ids ...string) []Finding {
 	var out []Finding
 	for _, f := range rep.Findings {

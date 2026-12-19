@@ -1486,6 +1486,55 @@ var rules = []Rule{
 		},
 	},
 	{
+		ID:       "site.payment-page-changed",
+		Title:    "A page with Buy buttons reaches visitors changed",
+		Severity: High,
+		Controls: []string{"SI-7", "SC-8"},
+		Remind:   true,
+		Why: "Fetched from the site's public address, as a visitor's browser " +
+			"gets it, the page was not the one the site sends: a script the " +
+			"site does not serve was in it, or one it serves was not, or a " +
+			"security header was changed or gone. Something between this " +
+			"server and its visitors changed it, a CDN, a proxy or whatever " +
+			"ends TLS in front of it, and on a page that leads to payment that " +
+			"is where a skimmer goes. A setting there or an attack: only a " +
+			"person who looks can say which.",
+		Check: func(s State) []Finding {
+			if len(s.Content.PaymentPageChanged) == 0 {
+				return nil
+			}
+			return []Finding{{
+				Detail: "fetched from the public address, not as the site sends it: " +
+					strings.Join(s.Content.PaymentPageChanged, ", "),
+				Fix: "quilzo site scripts watch says what differs; find what in front of the site changed it " +
+					"and put it back, then run quilzo site scripts watch again to compare now",
+			}}
+		},
+	},
+	{
+		ID:       "site.payment-page-unchecked",
+		Title:    "A page with Buy buttons has not been compared as visitors get it for a week",
+		Severity: Medium,
+		Controls: []string{"CA-7"},
+		Why: "The server fetches each page with Buy buttons from the public " +
+			"address once a day and compares it with the page the site sends. " +
+			"A page never compared, or not for a week, means no address is " +
+			"set to fetch it from, the fetch is failing, or no server is " +
+			"running the check, and a change made on the way to visitors " +
+			"goes unnoticed.",
+		Check: func(s State) []Finding {
+			if len(s.Content.PaymentPageUnchecked) == 0 {
+				return nil
+			}
+			return []Finding{{
+				Detail: "not compared as visitors get it: " + strings.Join(s.Content.PaymentPageUnchecked, ", "),
+				Fix: "quilzo site scripts watch says why; set site.base_url to the address visitors use, " +
+					"and the admin server compares each day while the site takes payments, through the " +
+					"page-watch network purpose",
+			}}
+		},
+	},
+	{
 		ID:       "privacy.form-basis-missing",
 		Title:    "A form does not say what its answers are for, or on what basis",
 		Severity: Medium,

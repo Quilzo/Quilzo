@@ -157,6 +157,25 @@ func allowPageScripts(h http.Header, onPage, boxed []namedScript) {
 	}
 }
 
+// ScriptsOn names the site's own scripts that run on the published page
+// name, with body, for a visitor who agreed to every kind: those on the
+// page, then the boxed ones its components place. What an assessor asks of
+// a page is everything that can run on it, whatever one visitor answered.
+func (st *Site) ScriptsOn(name string, body any) (onPage, boxed []string) {
+	all := consent{chosen: true, granted: map[string]bool{}}
+	for _, k := range site.Consents {
+		all.granted[k] = true
+	}
+	p, b := pageScriptsFor(name, body, st.runnableScripts(), all, st.guarded(body))
+	for _, s := range p {
+		onPage = append(onPage, s.Name)
+	}
+	for _, s := range b {
+		boxed = append(boxed, s.Name)
+	}
+	return onPage, boxed
+}
+
 // pageScriptsMarkup is the scripts on the page, before </body>, in name
 // order, and the frame sizer when the page has a component.
 func pageScriptsMarkup(onPage, boxed []namedScript) string {

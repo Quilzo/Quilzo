@@ -379,7 +379,7 @@ func TestTheUpkeepJobEnforcesRetention(t *testing.T) {
 	// ones modules register: a job registered and never run is a period
 	// nobody enforces.
 	var job upkeep.Job
-	for _, j := range upkeepJobs(root, upkeep.Job{Name: "posture"}) {
+	for _, j := range upkeepJobs(root, t.TempDir(), upkeep.Job{Name: "posture"}) {
 		if j.Name == "register-retention" {
 			job = j
 		}

@@ -171,6 +171,10 @@ func siteScriptsCmd(root string, args []string) error {
 			return siteScriptFetch(root, args[1:])
 		case "check":
 			return siteScriptCheck(root, args[1:])
+		case "watch":
+			return siteScriptWatch(root, args[1:])
+		case "evidence":
+			return siteScriptsEvidence(root, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("site scripts", flag.ContinueOnError)
@@ -180,7 +184,7 @@ func siteScriptsCmd(root string, args []string) error {
 		return err
 	}
 	if len(pos) != 0 {
-		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME | fetch NAME | check")}
+		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME | fetch NAME | check | watch | evidence")}
 	}
 	_, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
