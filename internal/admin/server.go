@@ -4036,12 +4036,18 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	// asked here as Publish will ask them: the reason box clears them as
 	// it clears the two above, and an editor met them only by being
 	// refused. Unreadable is no pages, as at publish; the accessibility
-	// check above says when the draft cannot be read.
+	// check above says when the draft cannot be read. Menus that cannot be
+	// read are said, as Publish refuses them, rather than left for the
+	// refusal after Publish is pressed. No draft is nothing to check.
 	var stale map[string]string
 	var broken []string
+	navUnavailable := ""
 	if draft != "" {
 		stale, _ = site.ExpiredOnPublishByPage(s.Store, draft, time.Now())
-		broken = s.brokenLinks(site.PagesOf(s.Store, draft))
+		var navErr error
+		if broken, navErr = s.brokenLinks(site.PagesOf(s.Store, draft)); navErr != nil {
+			navUnavailable = navErr.Error()
+		}
 	}
 	expiredShown, expiredHidden := s.readableFindings(p, stale)
 	st := s.approvalFor(p, draft)
@@ -4055,6 +4061,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "review.html", map[string]any{
 		"AccessibilityUnavailable": a11yUnavailable,
 		"ProvenanceUnavailable":    provUnavailable,
+		"NavigationUnavailable":    navUnavailable,
 		"Approval":                 st,
 		"Ceremony":                 ceremony,
 		"Nonce":                    n,
@@ -4551,6 +4558,26 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 				provErr.Error(),
 		}}
 	}
+	// The menus, read here with the other two checks that can fail to run,
+	// and before anything a reason clears: a reason typed for an unmarked page
+	// was otherwise asked for and then refused over menus nobody could read.
+	// Unreadable menus were no broken links, so a publish went ahead with
+	// every menu entry unchecked.
+	//
+	// `quilzo serve` reaches this less often than a test does: its content
+	// gates above carry the command line's navigation check, which reads the
+	// same file and refuses first. This is the refusal for a server whose
+	// content gates leave the menus out, and the one Review agrees with.
+	broken, linksErr := s.brokenLinks(site.PagesOf(s.Store, draft))
+	if linksErr != nil {
+		// Refused, not waived, as the two above are.
+		return waived, &publishRefusal{page: "message.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
+			"Title": "Not published", "Principal": p,
+			"Heading": "The navigation check could not run",
+			"Body": "Publishing would claim a check that did not happen: " +
+				linksErr.Error(),
+		}}
+	}
 	// What the one reason field waives, collected as each gate is reached.
 	//
 	// review.html shows a single free-text box, and typing anything in it
@@ -4583,9 +4610,9 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// Only a page this publish puts up or changes counts as expired: a live
 	// page that reached its date as scheduled asked for a reason on every
 	// publish after it. Unreadable is no pages, as PagesOf answers, for the
-	// content gates above have already refused a draft they cannot read.
+	// content gates above have already refused a draft they cannot read. The
+	// broken menu links were found above, with the menus' own refusal.
 	stale, _ = site.ExpiredOnPublishByPage(s.Store, draft, time.Now())
-	broken = s.brokenLinks(site.PagesOf(s.Store, draft))
 
 	// Dual authorisation, and this one has no override.
 	//
@@ -4683,7 +4710,8 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 	// person who wrote it and 404s for every reader — which is the version of
 	// the dangling-link bug that actually ships. Drupal has an open issue and
 	// five contributed modules for this; here it is the same kind of refusal
-	// as an inaccessible page, with the same override.
+	// as an inaccessible page, with the same override. The entries were read
+	// above, where menus that could not be read were refused.
 	if len(broken) > 0 {
 		waived = append(waived, "broken-links")
 	}
