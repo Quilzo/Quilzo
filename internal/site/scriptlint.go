@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // What a script's code does that its reader should look at, before they
@@ -447,8 +448,10 @@ func (l *linter) ident(i int, t jsTok) {
 				}
 			case "href":
 				l.redirect(line, "setAttribute('href')", "link")
-			case "action", "formaction":
-				l.redirect(line, "setAttribute('"+strings.ToLower(v)+"')", "form")
+			case "action":
+				l.redirect(line, "setAttribute('action')", "form")
+			case "formaction":
+				l.redirect(line, "setAttribute('formaction')", "form")
 			}
 		}
 
@@ -483,9 +486,13 @@ func (l *linter) ident(i int, t jsTok) {
 			case "submit":
 				l.add(LintLook, rankInput, line, l.pageClause("listens for its frame's form being sent (addEventListener('submit'))",
 					"listens for a form being sent (addEventListener('submit')): on the page, that is any form, a checkout among them"))
-			case "keydown", "keypress", "keyup", "input", "beforeinput", "change", "paste":
-				l.add(LintLook, rankInput, line, l.pageClause("listens to what is typed into its frame (addEventListener('"+ev+"'))",
-					"listens to what visitors type (addEventListener('"+ev+"')): on the page, that is any field"))
+			default:
+				// The name said is the one this table holds, not the
+				// script's text, so nothing the script wrote is quoted.
+				if ev, ok := typingEvents[ev]; ok {
+					l.add(LintLook, rankInput, line, l.pageClause("listens to what is typed into its frame (addEventListener('"+ev+"'))",
+						"listens to what visitors type (addEventListener('"+ev+"')): on the page, that is any field"))
+				}
 			}
 		}
 	case "onsubmit", "onkeydown", "onkeypress", "onkeyup", "oninput", "onchange", "onpaste":
@@ -820,6 +827,13 @@ func clipLint(s string) string {
 	return plaintext.Clip(s, 57, "…")
 }
 
+// typingEvents are the events that say what a visitor types, each by the
+// name a finding gives it.
+var typingEvents = map[string]string{
+	"keydown": "keydown", "keypress": "keypress", "keyup": "keyup", "input": "input",
+	"beforeinput": "beforeinput", "change": "change", "paste": "paste",
+}
+
 // longestBase64 is the longest run of characters base64 is written in.
 func longestBase64(s string) int {
 	best, run := 0, 0
@@ -1139,7 +1153,7 @@ func unescapeJS(raw string) string {
 			case i+4 < len(raw):
 				hex, width = raw[i+1:i+5], 4
 			}
-			if v, err := strconv.ParseUint(hex, 16, 32); hex != "" && err == nil {
+			if v, err := strconv.ParseUint(hex, 16, 32); hex != "" && err == nil && v <= unicode.MaxRune {
 				b.WriteRune(rune(v))
 				i += width
 				continue
