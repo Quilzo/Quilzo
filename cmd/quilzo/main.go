@@ -301,6 +301,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
       --site https://…                     where it was, which a Ghost export needs for its pictures
   quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
   quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
+      --no-touch                           without laying its pages out in a browser to see if they work by touch
   quilzo site try [PATH] [--draft]         use its forms as a visitor would, in a copy thrown away after:
       --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
   quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it

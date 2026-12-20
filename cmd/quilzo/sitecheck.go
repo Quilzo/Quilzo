@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -29,9 +30,20 @@ type siteCheck struct {
 	Screenshots map[string]int       `json:"screenshots"`
 	Findings    []public.AppFinding  `json:"findings"`
 	Platforms   []public.AppPlatform `json:"platforms"`
+	// Features are what the app does beyond installing, each with whether
+	// it is on and set up (appfeatures.go).
+	Features []appFeature `json:"features"`
+	// Touch is whether its pages work by touch (sitetouch.go).
+	Touch *touchReport `json:"touch"`
 }
 
 func checkSite(root, tplDir string) (*siteCheck, error) {
+	return checkSiteTouching(root, tplDir, true)
+}
+
+// checkSiteTouching is checkSite, laying the pages out in a browser to see
+// whether they work by touch when touch is set.
+func checkSiteTouching(root, tplDir string, touch bool) (*siteCheck, error) {
 	design, err := loadDesign(tplDir)
 	if err != nil {
 		return nil, fmt.Errorf("nothing to render against: %w", err)
@@ -40,7 +52,18 @@ func checkSite(root, tplDir string) (*siteCheck, error) {
 	if err != nil {
 		return nil, err
 	}
-	return siteCheckOf(st.Install()), nil
+	c := siteCheckOf(st.Install())
+	c.Features = appFeatures(root, st)
+	c.Touch = &touchReport{Why: "not asked for (--no-touch)", Pages: []touchPage{}}
+	if touch {
+		exe, _, berr := browserPath(root)
+		why := ""
+		if berr != nil {
+			why = "no browser to lay the pages out in: " + berr.Error()
+		}
+		c.Touch = checkTouch(context.Background(), exe, why, st.Handler(), touchPaths(c.Manifest))
+	}
+	return c, nil
 }
 
 func siteCheckOf(in public.Install) *siteCheck {
@@ -57,14 +80,15 @@ func siteCheckOf(in public.Install) *siteCheck {
 func siteCheckCmd(root string, args []string) error {
 	fs := flag.NewFlagSet("site check", flag.ContinueOnError)
 	tplDir := fs.String("templates", "templates", "where the layouts live")
+	noTouch := fs.Bool("no-touch", false, "do not lay the pages out in a browser to see whether they work by touch")
 	pos, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) > 0 {
-		return errMisused{errors.New("usage: quilzo site check")}
+		return errMisused{errors.New("usage: quilzo site check [--no-touch]")}
 	}
-	c, err := checkSite(root, *tplDir)
+	c, err := checkSiteTouching(root, *tplDir, !*noTouch)
 	if err != nil {
 		return err
 	}
@@ -117,6 +141,38 @@ func printSiteCheck(c *siteCheck) {
 		offline = "on: the pages read are kept"
 	}
 	w.Human("  %-10s %s\n", "offline", offline)
+	for _, f := range c.Features {
+		mark := ""
+		if f.On && !f.Ready {
+			mark = yellow + "! " + reset
+		}
+		w.Human("  %-10s %s%s (%s)\n", f.Name, mark, f.Says, f.Setting)
+	}
+	if t := c.Touch; t != nil {
+		mark := ""
+		if t.Checked && !t.OK {
+			mark = yellow + "! " + reset
+		}
+		w.Human("  %-10s %s%s\n", "touch", mark, t.Line())
+		for _, p := range t.Pages {
+			if p.Problem != "" {
+				w.Human("    %s: not laid out, %s\n", p.Path, p.Problem)
+				continue
+			}
+			if p.Viewport != "" {
+				w.Human("    %s: %s\n", p.Path, p.Viewport)
+			}
+			for _, s := range p.Small {
+				w.Human("    %s: %s is %g by %g pixels\n", p.Path, s.Selector, s.Width, s.Height)
+			}
+			if p.More > 0 {
+				w.Human("    %s: and %d more\n", p.Path, p.More)
+			}
+			for _, h := range p.Hover {
+				w.Human("    %s: %s shows controls on hover alone; give it :focus-within too, or show them\n", p.Path, h)
+			}
+		}
+	}
 
 	if len(c.Findings) == 0 {
 		w.Human("\nnothing to change\n")

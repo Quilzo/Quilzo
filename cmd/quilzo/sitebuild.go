@@ -413,6 +413,14 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		// Reading offline, when the site keeps pages for it.
 		st.Offline = cfg.Bool("site.offline")
+		// The store app the site links to, when one is named. A value that
+		// does not check is refused when it is set; one written into the
+		// file by hand is left out here, and site check says why.
+		if app, aerr := androidApp(cfg); aerr == nil {
+			st.Android = app
+		} else {
+			note("  %sno store app is linked: %v%s\n", yellow, aerr, reset)
+		}
 		// The scripts the site's people write, when they run at all, and
 		// whether each is approved as it is, asked on every request so an
 		// approval taken back stops it at once (sitescripts.go).

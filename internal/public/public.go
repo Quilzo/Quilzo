@@ -310,6 +310,9 @@ type Site struct {
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
+	// Android is the store app that opens this site full screen, which
+	// /.well-known/assetlinks.json names; nil names none (assetlinks.go).
+	Android *AndroidApp
 	// Scripts is whether the scripts the site's people write run
 	// (site.scripts), and ScriptApproved whether one is approved as it is,
 	// by its declaration's digest; nil approves none (userscripts.go).
@@ -392,6 +395,7 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/license.xml", st.licence)
 	mux.HandleFunc(SecurityTxtPath, st.securityTxt)
 	mux.HandleFunc("/.well-known/tdmrep.json", st.tdmRep)
+	mux.HandleFunc(AssetLinksPath, st.assetLinks)
 	mux.HandleFunc("/.well-known/agent-card.json", st.agentCard)
 	mux.HandleFunc("/.well-known/webfinger", st.webfinger)
 	mux.HandleFunc("/@", st.actor)

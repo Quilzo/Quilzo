@@ -7,6 +7,22 @@ has the rest.
 Unreleased
 ==========
 
+** New: whether the app works by touch, and a link to its store app
+
+*** quilzo site check lays out the pages the app starts on and its
+    shortcuts in a browser as a phone does, measures them, and says in
+    one line whether they work by touch: each control smaller than 24
+    by 24 pixels (WCAG 2.2, 2.5.8) by a selector and its size, each
+    rule that shows controls only on hover, and a page that cannot be
+    zoomed.  It uses the browser agents browse with; without one, the
+    line says it was not checked.  --no-touch leaves it out.
+*** app.android.package and app.android.sha256_fingerprints serve a
+    Digital Asset Links statement at /.well-known/assetlinks.json, so
+    an Android app in a store that wraps the site (a Trusted Web
+    Activity) opens it full screen.  Each value is checked when it is
+    set; both empty, the default, serves nothing.  site check says
+    whether it is set up.
+
 ** New: a person is one subject across the store: find, export and erase them
 
 *** quilzo person find EMAIL lists what every store keeps about one

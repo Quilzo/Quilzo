@@ -407,6 +407,8 @@ func settingGroupLabel(key string) string {
 		return "Approval policy"
 	case "site":
 		return "The published site"
+	case "app":
+		return "The installed app"
 	case "admin":
 		return "This interface"
 	case "marking":

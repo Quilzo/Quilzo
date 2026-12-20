@@ -4446,6 +4446,59 @@ browsers' own documentation gave it in December 2026:
 | Safari on a Mac | File, Add to Dock, from Safari 17 on macOS Sonoma. It opens in a window of its own. | [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
 | Firefox on a computer | No install from the manifest. On Windows, from Firefox 143, a site can be pinned to the taskbar as a web app. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Firefox 143](https://www.firefox.com/en-US/firefox/143.0/releasenotes/) |
 
+### Whether it works by touch
+
+An installed site is used with a finger. `quilzo site check` lays out the
+pages the app starts on and its shortcuts in a browser as a phone lays them
+out (412 CSS pixels wide, with touch and the viewport meta tag honoured as a
+phone honours them), measures the boxes the browser drew, and says in one
+line whether they work by touch. Each page that does not is listed with
+what stops it:
+
+- a control smaller than 24 by 24 CSS pixels, the minimum WCAG 2.2 asks of a
+  target (2.5.8, level AA), named by a selector that finds it and its size
+  as laid out. WCAG's exceptions are kept: a link inside a sentence, and a
+  small target with nothing else inside a circle 24 pixels across centred
+  on it. A control is measured with its label, since pressing the label
+  presses it;
+- a control shown only while a pointer hovers, which a finger cannot do: a
+  rule for `:hover` that shows something hidden with a control in it, with
+  no rule for `:focus-within` or `:focus` that shows it too;
+- a page that cannot be zoomed: a viewport that sets `user-scalable=no` or a
+  `maximum-scale` below 2 (WCAG 1.4.4), one without `width=device-width`,
+  or none, which a phone lays out 980 pixels wide and shrinks.
+
+The browser is the one agents browse with (`quilzo browser install`, or
+`browser.path`), started for the check with a profile of its own and ended
+after it. It reaches only the site, which this process serves to it on the
+loopback, and what it runs is this program's own measuring function, in a
+world apart from the page's scripts. Without a browser the line says it was
+not checked, and the rest of the report is as before; `--no-touch` leaves
+it out.
+
+### A store app for Android
+
+A site can also be published in an app store as an Android app that shows
+it full screen, a Trusted Web Activity, built with the store's own tools.
+The phone opens it with no browser bar only when the site says the app is
+its own, with a Digital Asset Links statement at
+`/.well-known/assetlinks.json`:
+
+```bash
+quilzo config set app.android.package com.example.app
+quilzo config set app.android.sha256_fingerprints 14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5
+```
+
+The package name is checked as Android checks one (two parts or more, each
+starting with a letter), and each fingerprint is the SHA-256 of a signing
+certificate as the store shows it, 32 bytes in hexadecimal separated by
+colons; with the store signing the app, give the store's key. The statement
+grants `delegate_permission/common.handle_all_urls` to that package and
+those certificates and nothing else. Both empty, the default, and the
+address answers 404. `quilzo site check` says whether it is set up: both
+settings set, and the site on https, which is the only way a phone reads
+it. A static copy carries the file too.
+
 The admin is server-rendered HTML that works on a small screen because it is
 HTML, and it now carries a control to hide the navigation and give the content
 the width.
