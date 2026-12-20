@@ -42,6 +42,12 @@
   "why": "a bundle as a store makes it"
  },
  {
+  "file": "script.json",
+  "keys": "keys.json",
+  "ok": true,
+  "why": "a bundle as a store makes it"
+ },
+ {
   "file": "tampered-detail.json",
   "keys": "keys.json",
   "ok": false,
@@ -70,6 +76,18 @@
   "keys": "keys.json",
   "ok": false,
   "why": "a record of another run, in the log, slipped in"
+ },
+ {
+  "file": "script-other.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a record of another script, in the log, slipped in"
+ },
+ {
+  "file": "script-not-its.json",
+  "keys": "keys.json",
+  "ok": false,
+  "why": "a publish that names the script, in the log, slipped in"
  },
  {
   "file": "missing-mldsa.json",

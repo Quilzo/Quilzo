@@ -23,6 +23,29 @@ Unreleased
     so.  The site's chatbot is built again when the pages or listings
     that decide this change, not only when the records do.
 
+** New: the pages with Buy buttons watched as visitors get them
+
+*** While the site takes payments, the admin server fetches each page
+    with Buy buttons from site.base_url once a day, as a browser with
+    no cookies would, and compares the scripts on it and its security
+    headers (the content policy, framing, HSTS, the referrer policy)
+    with the page the site renders.  A difference, made by whatever
+    stands in front of the server, is logged and raised by the posture
+    scan; a page not compared for a week is a finding too.  quilzo
+    site scripts watch compares now.  The new checks cite PCI DSS
+    11.6.1.
+
+** New: the evidence of what runs where Buy buttons are
+
+*** quilzo site scripts evidence writes, for a site that sells, every
+    script that can run on a page with Buy buttons, the site's own and
+    its people's, with what each is for, who approved it and its
+    vendor's state, and each script's record in the log as a proof
+    bundle.  quilzo proof script NAME makes one bundle alone, and
+    scripts/verify/verify.py checks it.  The file says which merchants
+    PCI DSS 6.4.3 and 11.6.1 bind, and that SAQ A no longer asks for
+    them.
+
 ** New: a vendor's script kept as a copy, and a loader said for what it is
 
 *** A script that says it is a copy of a vendor's (from) has its code

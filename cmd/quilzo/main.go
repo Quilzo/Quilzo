@@ -310,6 +310,10 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site scripts revoke NAME          it stops at once, published or not
   quilzo site scripts fetch NAME           take the vendor's copy (its from) into the draft, to read and approve
   quilzo site scripts check                each published vendor's copy against the vendor's, now; the server does it daily
+  quilzo site scripts watch                each page with Buy buttons fetched from site.base_url as a browser gets it,
+                                            against the page the site sends, now; the server does it daily
+  quilzo site scripts evidence [-o DIR]    what can run on the pages with Buy buttons, who approved each, and each
+                                            script's record as a proof bundle (PCI DSS 6.4.3, 11.6.1, where they apply)
 
 payments (the catalogue sold through the provider's own checkout; no card or order is kept here)
   quilzo pay status                        on or off, products for sale, links selling, the last sync
@@ -755,6 +759,7 @@ log transparency
   quilzo proof install FEATURE             every install of one feature package
   quilzo proof approval HASH               one approval, by the hash of what was approved
   quilzo proof decision COMMIT             one write to the register, by its commit or receipt
+  quilzo proof script NAME                 one of the site's scripts: approvals, copies, vendor checks
   quilzo proof verify FILE [--keys head.pub.json]   check any bundle or receipt, against keys you were
                                             given; scripts/verify/verify.py checks one without Quilzo
       --witness VKEY [--quorum N]           and the cosignatures of the witnesses you rely on

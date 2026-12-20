@@ -657,7 +657,7 @@ func cmdServe(root string, args []string) error {
 	// The posture, rescanned on the same schedule, so a check that starts
 	// failing is on the record (and with the security contact) rather than
 	// waiting for somebody to open the Security screen.
-	jobs := upkeepJobs(root, postureJob(root, *tplDir, posture.ServerFacts{AdminAddr: *addr,
+	jobs := upkeepJobs(root, *tplDir, postureJob(root, *tplDir, posture.ServerFacts{AdminAddr: *addr,
 		PublicAddr: *publicAddr, BehindProxy: *behindProxy}))
 	upkeepCtx, stopUpkeep := context.WithCancel(context.Background())
 	defer stopUpkeep()
@@ -1494,8 +1494,9 @@ func waitingHook(root string, s *store.Store) func(admin.Actor, time.Time) ([]wa
 }
 
 // upkeepJobs is everything the server does on its timer, around the
-// posture scan it is given.
-func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
+// posture scan it is given; tplDir is where the site's layouts are, for
+// the jobs that render it.
+func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs := []upkeep.Job{posture}
 	if job, ok := retentionJob(root); ok {
 		jobs = append(jobs, job)
@@ -1519,6 +1520,10 @@ func upkeepJobs(root string, posture upkeep.Job) []upkeep.Job {
 	// And each vendor's script the site keeps a copy of, against the
 	// vendor's, once a day, while the site's scripts are on.
 	jobs = append(jobs, vendorScriptsJob(root))
+	// And each page with Buy buttons, fetched from the public address as a
+	// visitor's browser gets it, against the page the site renders, once a
+	// day, while the site takes payments.
+	jobs = append(jobs, pageWatchJob(root, tplDir))
 	// And what the security modules registered, each from its own file
 	// (cliModule.jobs).
 	return append(jobs, moduleJobs(root)...)
