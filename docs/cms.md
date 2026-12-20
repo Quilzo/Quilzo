@@ -3240,6 +3240,27 @@ provider, in one region, and nowhere else. When that route cannot answer, the
 chatbot quotes its pages rather than asking another. Agents already choose
 theirs by their manifest's model.
 
+**A chatbot answers from records as the site shows them.** A chatbot can
+answer from record collections as well as pages (`quilzo assistant add NAME
+--collections products,events`, or "Answers from these records too" on its
+page). It reads a record only as a visitor who is not signed in is shown it:
+- only a record that a page open to anybody lists, through a listing over
+  that collection, and that the listing's conditions keep with no search
+  typed in;
+- only the fields those listings show, and never a field named for a
+  person;
+- not a record shown only on a page for members or on a page outside its
+  publish window, and not an event a listing of what is to come has let go.
+
+A listing names the fields a page shows, so a cost price or a supplier kept
+on a record stays off the site. The chatbot read every published record and
+every field, so a visitor could ask it for what no page shows. A record with
+a page of its own is cited at that page, and any other record at the page
+that lists it. A collection no public page lists gives the chatbot nothing,
+and `quilzo assistant list`, `assistant add` and the chatbot's page say so.
+The site's chatbot is built again when a record changes, and when the pages
+or listings that decide what a visitor is shown change.
+
 **Chatbots can find passages by what they mean.** By default a chatbot finds
 the passages that answer a question by their words, here, and sends nothing
 anywhere to do it. Name a route added with `--embeds` (an `/embeddings`

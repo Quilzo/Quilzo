@@ -29,6 +29,22 @@ Unreleased
     site scripts show, the approval, the Scripts screen, site_scripts
     and the evidence inventory carry it.
 
+** Fixed: a chatbot answers from records only as the site shows them
+
+*** A chatbot given record collections read every published record in
+    them, and every field but those named for a person, so a visitor
+    could ask it for a cost price or a supplier no page shows, a record
+    no listing keeps, or one only members can see.  It now reads a
+    record only as a visitor who is not signed in is shown it: a record
+    a page open to anybody lists, as the listing's conditions keep it,
+    with only the fields those listings show, inside the page's publish
+    window and the listing's clock.  A record is cited at its own page
+    when it has one, and otherwise at the page that lists it.
+*** A collection no public page lists gives a chatbot nothing, and
+    quilzo assistant list, assistant add and the chatbot's screen say
+    so.  The site's chatbot is built again when the pages or listings
+    that decide this change, not only when the records do.
+
 ** New: the pages with Buy buttons watched as visitors get them
 
 *** While the site takes payments, the admin server fetches each page

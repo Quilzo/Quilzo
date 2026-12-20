@@ -301,3 +301,23 @@ func TestANewChatbotUnderANameInUseIsRefused(t *testing.T) {
 		t.Fatalf("the settings form no longer saves: %+v", a)
 	}
 }
+
+// A collection a chatbot is given that no public page lists is said
+// plainly, on its page and in the list of chatbots: it answers nothing from
+// it, which an owner would otherwise learn from a visitor's question.
+func TestAChatbotsScreenSaysWhichCollectionsItAnswersNothingFrom(t *testing.T) {
+	srv, token, fa := chatbots(t)
+	fa.set.Put(assistant.Assistant{Name: "help", Title: "Help", Collections: []string{"products", "stock"}})
+	const note = "stock is on no public page, so the chatbot answers nothing from it"
+	srv.Assistants.Unshown = func(a assistant.Assistant) []string {
+		if a.Name == "help" {
+			return []string{note}
+		}
+		return nil
+	}
+	for _, path := range []string{"/assistants/help", "/assistants"} {
+		if body := get(t, srv, path, token).Body.String(); !strings.Contains(body, note) {
+			t.Errorf("%s does not say %q", path, note)
+		}
+	}
+}

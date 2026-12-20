@@ -247,21 +247,6 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		Meaning: func(a assistant.Assistant, ps []assistant.Passage) *assistant.Meaning {
 			return chatbotMeaning(root, a, ps, nil)
 		},
-		RecordsTree: func() string {
-			commit := s.GetRef(served)
-			if commit == "" {
-				return ""
-			}
-			c, err := s.GetCommit(commit)
-			if err != nil {
-				return ""
-			}
-			return c.Tree
-		},
-		Records: func(tree string, collections []string) []assistant.Passage {
-			ps, _ := recordPassages(s, tree, collections)
-			return ps
-		},
 		Audit: func(name, source string, answered bool) {
 			outcome := audit.Success
 			if !answered {

@@ -71,8 +71,9 @@ type Passage struct {
 	// rather than a page, and DocName its file name.
 	Doc     string `json:"doc,omitempty"`
 	DocName string `json:"doc_name,omitempty"`
-	// Record is collection/id when the passage is a record (records.go),
-	// which has no page of its own to link to.
+	// Record is collection/id when the passage is a record (records.go).
+	// Its Page is where a visitor reads it, and empty when it was given
+	// none to cite.
 	Record string `json:"record,omitempty"`
 }
 
@@ -81,7 +82,7 @@ func (p Passage) Link() string {
 	switch {
 	case p.Doc != "":
 		return "/media/" + p.Doc
-	case p.Record != "":
+	case p.Record != "" && p.Page == "":
 		return ""
 	}
 	return "/" + p.Page
