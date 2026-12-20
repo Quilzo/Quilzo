@@ -44,6 +44,10 @@ type Assistants struct {
 	// is the person trying it, whom ranking a question by meaning is
 	// charged to, as Model's answer is.
 	Index func(a assistant.Assistant, by string) (*assistant.Index, []string, error)
+	// Unshown says which of a chatbot's collections give it nothing and
+	// why: a collection no public page lists is not answered from. Nil
+	// says nothing.
+	Unshown func(a assistant.Assistant) []string
 	// Documents lists the library files a chatbot could be given.
 	Documents func() ([]DocumentChoice, error)
 	// Model is the configured model, or nil with the reason there is none,
@@ -132,6 +136,15 @@ func (s *Server) handleAssistants(w http.ResponseWriter, r *http.Request) {
 		names = append(names, a.Name)
 	}
 	data["Measured"] = measuredBy(s.Assistants.Measured, names)
+	unshown := map[string][]string{}
+	if s.Assistants.Unshown != nil {
+		for _, a := range set.Assistants {
+			if notes := s.Assistants.Unshown(a); len(notes) > 0 {
+				unshown[a.Name] = notes
+			}
+		}
+	}
+	data["Unshown"] = unshown
 	s.render(w, r, "assistants.html", data)
 }
 
@@ -186,6 +199,9 @@ func (s *Server) handleAssistant(w http.ResponseWriter, r *http.Request) {
 	// shown a setting the save would keep as it is.
 	data["CanBuild"] = !a.Public && s.mayBuild(p)
 	data["Locked"] = !data["CanSave"].(bool)
+	if s.Assistants.Unshown != nil {
+		data["Unshown"] = s.Assistants.Unshown(a)
+	}
 	if s.Assistants.Documents != nil {
 		if docs, derr := s.Assistants.Documents(); derr == nil {
 			on := map[string]bool{}

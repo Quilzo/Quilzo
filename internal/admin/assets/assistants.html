@@ -17,7 +17,7 @@
   <tbody>
   {{range .List}}
   <tr>
-    <th scope="row"><a href="/assistants/{{.Name}}">{{.Title}}</a><div class="hint"><code>{{.Name}}</code></div></th>
+    <th scope="row"><a href="/assistants/{{.Name}}">{{.Title}}</a><div class="hint"><code>{{.Name}}</code></div>{{range index $.Unshown .Name}}<div class="hint bad">{{.}}</div>{{end}}</th>
     <td>{{if .Public}}<span class="tag tag-ok">public</span> <code>/ask/{{.Name}}</code>{{if .Static}} <span class="tag">static copies too</span>{{end}}{{else}}<span class="tag">testing only</span>{{end}}</td>
     <td>{{if .UseModel}}the configured model, verified{{else}}quotes from your pages{{end}}</td>
     <td>{{plural (len .Actions) "action" "actions"}}</td>
