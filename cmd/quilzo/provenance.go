@@ -67,9 +67,11 @@ func cmdProvenance(root string, args []string) error {
 		return provStatus(root, args[1:])
 	case "backfill":
 		return provBackfill(root, args[1:])
+	case "review":
+		return provReview(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf(
-			"unknown provenance command %q; try set, check or backfill", args[0])}
+			"unknown provenance command %q; try set, check, review or backfill", args[0])}
 	}
 }
 

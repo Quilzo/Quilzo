@@ -4,6 +4,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -59,7 +61,7 @@ func markAgentWrite(root string, s *store.Store, page, agentName, model,
 	if by != nil {
 		rec.Author = by.Name
 		if reviewed {
-			rec.ReviewedBy = by.Name
+			rec.ReviewedBy, rec.ReviewedAt = by.Name, time.Now().Unix()
 		}
 	}
 	if rec.Author == "" {

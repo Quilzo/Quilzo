@@ -4,6 +4,16 @@
 it. A page with nothing recorded is not assumed to be written by a person.</p>
 
 {{if .Saved}}<p class="notice ok" role="status">Recorded provenance for <strong>{{.Saved}}</strong>.</p>{{end}}
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Article50}}
+<p class="hint">{{if .AIAct}}Publishing refuses a page a model wrote unless it shows readers that, or a
+  person has read it and taken editorial responsibility for it (EU AI Act Article 50(4);
+  <code>compliance.ai_act</code> is on).{{else}}A page a model wrote should show readers that, or be read
+  by a person who takes editorial responsibility for it (EU AI Act Article 50(4)). Nothing refuses one
+  that is neither while <code>compliance.ai_act</code> is off.{{end}}
+  A layout shows the sentence with <code>{{"{{"}} provenance.disclosure {{"}}"}}</code>.</p>
+{{if .AIActUnread}}<p class="notice bad" role="alert">Whether each page shows its disclosure could not be read: {{.AIActUnread}}</p>{{end}}
+{{end}}
 
 <div class="table-wrap">
 <table>
@@ -11,6 +21,7 @@ it. A page with nothing recorded is not assumed to be written by a person.</p>
   <thead><tr>
     <th scope="col">Page</th><th scope="col">State</th>
     <th scope="col">Source</th><th scope="col">What readers see</th>
+    {{if .Article50}}<th scope="col">Disclosed or reviewed</th>{{end}}
   </tr></thead>
   <tbody>
   {{range .Rows}}
@@ -23,11 +34,32 @@ it. A page with nothing recorded is not assumed to be written by a person.</p>
       </td>
       <td>{{if .SourceType}}<span title="IPTC digital source type: {{.SourceType}}">{{with index $.SourceWords (printf "%s" .SourceType)}}{{.}}{{else}}{{.SourceType}}{{end}}</span>{{if .Model}} <span class="help">{{.Model}}</span>{{end}}{{else}}—{{end}}</td>
       <td>{{if .Disclosure}}{{.Disclosure}}{{else}}<span class="help">nothing to disclose</span>{{end}}</td>
+      {{if $.Article50}}<td>{{if .Article50}}
+        {{if .Disclosed}}<span class="tag tag-ok">shows the disclosure</span>{{end}}
+        {{if .Reviewed}}<span class="tag tag-ok">reviewed</span> <span class="help">by {{.ReviewedBy}}{{with .ReviewedOn}}, {{.}}{{end}}</span>{{end}}
+        {{with .Refused}}<span class="tag tag-warn">neither</span> <span class="help">{{.}}</span>{{end}}
+      {{else}}—{{end}}</td>{{end}}
     </tr>
   {{end}}
   </tbody>
 </table>
 </div>
+
+{{with .Reviewable}}
+<h2>Take editorial responsibility</h2>
+<p>A page a model wrote need not say so to readers once a person has read it and answers for
+  publishing it. Your passkey signs the page as the draft has it now, and a change to the page ends
+  the review.</p>
+{{range .}}
+<form method="post" action="{{.Approve}}" class="inline" data-ceremony="provenance" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+  <span class="pair"><label for="rv-{{.N}}">What you checked on {{.Page}}</label>
+  <input id="rv-{{.N}}" name="note" size="40"></span>
+  <p class="kit-approve-row"><button type="submit">I reviewed {{.Page}} and take editorial responsibility</button>
+    <span class="hint">Your passkey signs {{.Page}} as it is now, <code class="kit-hash" title="sha256:{{.Hash}}">{{.Short}}</code>.</span></p>
+</form>
+{{end}}
+<p class="hint">Or at the console: <code>quilzo provenance review PAGE</code></p>
+{{end}}
 
 {{if .CanEdit}}
 <h2>Record provenance</h2>
@@ -65,4 +97,5 @@ it. A page with nothing recorded is not assumed to be written by a person.</p>
 
 </form>
 {{end}}
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
 {{template "foot" .}}

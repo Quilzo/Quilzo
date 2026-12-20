@@ -263,6 +263,7 @@ var fromRule = map[string][]Ref{
 	"content.retention-unenforced": {{"gdpr", "Art. 5(1)(e)"}, {"ccpa", "§ 1798.100(a)(3)"}},
 	"privacy.form-basis-missing":   {{"gdpr", "Art. 6"}, {"gdpr", "Art. 13"}, {"gdpr", "Art. 5(1)(b)"}, {"ccpa", "§ 1798.100(b)"}},
 	"content.unmarked-ai":          {{"eu-ai-act", "Art. 50(2)"}, {"iso-42001", "A.8.2"}},
+	"content.ai-undisclosed":       {{"eu-ai-act", "Art. 50(4)"}, {"iso-42001", "A.8.2"}},
 	// OWASP's lists are cited by their 2026 numbers. The tests pin each
 	// citation to the title it means, since the 2026 edition of the list
 	// for language models renumbered it.

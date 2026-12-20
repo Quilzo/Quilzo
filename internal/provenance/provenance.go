@@ -127,6 +127,15 @@ type Record struct {
 	// Empty is meaningful: it says nobody did.
 	ReviewedBy string `json:"reviewed_by,omitempty"`
 
+	// ReviewedAt is when the reviewer recorded the review themselves: with
+	// `quilzo provenance review`, the button on the Provenance screen, or by
+	// approving the change that put these bytes live. Zero when ReviewedBy
+	// was typed in by somebody else, which names a reviewer and is not a
+	// review anybody recorded, so the Article 50(4) gate does not take it.
+	ReviewedAt int64 `json:"reviewed_at,omitempty"`
+	// ReviewNote is what the reviewer said about it, if anything.
+	ReviewNote string `json:"review_note,omitempty"`
+
 	At   int64  `json:"at"`
 	Note string `json:"note,omitempty"`
 }
@@ -209,6 +218,9 @@ func (i *Index) Get(page string) (Record, bool) {
 // approver is shown the changes and not the pages they leave alone; only a
 // record bound to exactly the approved bytes, since a stale one describes
 // words nobody approved; and only one nobody is recorded as reviewing yet.
+// That includes a reviewer's name somebody typed in, which this leaves as it
+// is: the EU AI Act gate does not take it (ReviewRecorded), and `quilzo
+// provenance review` replaces it with a review the person recorded.
 func (i *Index) Reviewed(proposed, live map[string]string, by string) []string {
 	if strings.TrimSpace(by) == "" {
 		return nil
@@ -223,6 +235,7 @@ func (i *Index) Reviewed(proposed, live map[string]string, by string) []string {
 			continue
 		}
 		r.ReviewedBy = by
+		r.ReviewedAt = time.Now().Unix()
 		i.Records[page] = r
 		out = append(out, page)
 	}

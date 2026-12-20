@@ -950,7 +950,7 @@ func TestAPublishFromTheBrowserTakesTheDesignItsChecksJudged(t *testing.T) {
 	}
 	srv.SiteCSS = design.Stylesheet
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
-		return contentGates(root, s, ref).Run()
+		return contentGates(root, s, ref, tpl).Run()
 	}
 	srv.LoadProvenance = func() (*provenance.Index, error) { return loadProvenance(root) }
 	srv.Approvals = approvalsHooks(root, s)

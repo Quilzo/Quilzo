@@ -247,7 +247,7 @@ func TestAGeneratedPictureOnAHumanPageWillNotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refused, _, gerr := contentGates(root, s, "").Run()
+	refused, _, gerr := contentGates(root, s, "", "templates").Run()
 	if gerr != nil {
 		t.Fatalf("the gates could not run: %v", gerr)
 	}

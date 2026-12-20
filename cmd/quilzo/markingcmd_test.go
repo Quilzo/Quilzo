@@ -82,7 +82,7 @@ func TestAnUnreadableConfigurationRefusesThePublication(t *testing.T) {
 		t.Errorf("the refusal does not say what is wrong: %v", err)
 	}
 	// The gate set, which is what every surface asks.
-	blocking, _, gerr := contentGates(root, s, "")[0].Run()
+	blocking, _, gerr := contentGates(root, s, "", "templates")[0].Run()
 	if gerr == nil && len(blocking) == 0 {
 		t.Error("the classification gate passed with the configuration unreadable")
 	}

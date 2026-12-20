@@ -60,7 +60,7 @@ func byRef(items []Item) map[string]Item {
 
 func TestTheDeployersDutiesAreReadFromWhatHappened(t *testing.T) {
 	d := byRef(Deployer(inputs()))
-	if len(d) != 12 {
+	if len(d) != 13 {
 		t.Fatalf("%d duties", len(d))
 	}
 	if it := d["Art. 26(1)"]; it.Status != Shown || !strings.Contains(strings.Join(it.Evidence, " "), "2 runs, 2 actions, 1 of them refused") {

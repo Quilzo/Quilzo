@@ -91,7 +91,7 @@ func TestAPageReusingABlockPassesTheArrangementGate(t *testing.T) {
 	}
 	arrangement := func() []string {
 		t.Helper()
-		for _, c := range contentGates(root, s, "") {
+		for _, c := range contentGates(root, s, "", "templates") {
 			if c.Name != "arrangement" {
 				continue
 			}
@@ -162,7 +162,7 @@ func TestALinkToNoPageIsSaidAtPublish(t *testing.T) {
 	if _, err := site.SaveDraft(s, pages, "first", "test"); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range contentGates(root, s, "") {
+	for _, c := range contentGates(root, s, "", "templates") {
 		if c.Name != "navigation" {
 			continue
 		}
@@ -220,7 +220,7 @@ func TestALinkInAPagesWordsToNoPageIsSaidAtPublish(t *testing.T) {
 	if _, err := site.SaveDraft(s, pages, "first", "test"); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range contentGates(root, s, "") {
+	for _, c := range contentGates(root, s, "", "templates") {
 		if c.Name != "navigation" {
 			continue
 		}

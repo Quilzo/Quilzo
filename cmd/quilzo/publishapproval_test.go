@@ -106,7 +106,7 @@ func publishInTheBrowser(t *testing.T, root, tpl string, s *store.Store) string 
 		t.Fatal(err)
 	}
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
-		return contentGates(root, s, ref).Run()
+		return contentGates(root, s, ref, tpl).Run()
 	}
 	srv.LoadProvenance = func() (*provenance.Index, error) { return loadProvenance(root) }
 	srv.Approvals = approvalsHooks(root, s)

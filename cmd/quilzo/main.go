@@ -483,6 +483,7 @@ the assistant
   quilzo provenance backfill [--dry-run]   mark content published before records existed
   quilzo provenance check [--ref REF]      who or what wrote each page
   quilzo provenance set PAGE --source T    record provenance by hand
+  quilzo provenance review PAGE [--note N] you read a model's page and answer for publishing it
 
 access
   quilzo oidc configure --issuer ... --client-id ...   sign in with an IdP
@@ -582,6 +583,7 @@ compliance evidence
   quilzo compliance ssp --impact moderate  a draft OSCAL system security plan for this deployment
   quilzo compliance ksi [-o FILE]          what Quilzo shows for each FedRAMP 20x Key Security Indicator
   quilzo compliance ai-act [--days N]      the EU AI Act's deployer duties, each with what the agents did as evidence
+  quilzo compliance ai-act pages           each page a model wrote: disclosed, reviewed, and whether it would publish
   quilzo compliance iso42001 [--days N]    ISO/IEC 42001 Annex A, as a statement of applicability with evidence
   quilzo compliance aibom [FILE]           an AI bill of materials, CycloneDX 1.6: models, agents, data, services
   quilzo compliance acr                    an accessibility conformance report
@@ -2317,7 +2319,7 @@ func publishAs(root string, args []string, caller *Caller, opts publishFlags) er
 	// going to be refused is refused before anybody is asked to justify a
 	// waiver for something else — and before two colleagues are asked to
 	// approve it.
-	if refused, advice, gerr := contentGates(root, s, target).Run(); gerr != nil {
+	if refused, advice, gerr := contentGates(root, s, target, *tplDir).Run(); gerr != nil {
 		record(root, caller.auditRecord("publish", "/", audit.Denied,
 			map[string]string{"reason": "a gate could not run",
 				"detail": gerr.Error()}))

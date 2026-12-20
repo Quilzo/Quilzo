@@ -31,7 +31,7 @@ func TestPersonalDataIsCaughtBeforeItIsPublic(t *testing.T) {
 	}
 	run := func() (string, string) {
 		t.Helper()
-		refused, advice, err := contentGates(root, s, "").Run()
+		refused, advice, err := contentGates(root, s, "", "templates").Run()
 		if err != nil {
 			t.Fatal(err)
 		}

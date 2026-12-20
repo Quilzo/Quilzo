@@ -7,6 +7,30 @@ has the rest.
 Unreleased
 ==========
 
+** New: the EU AI Act gate for pages a model wrote
+
+*** With quilzo config set compliance.ai_act true, publishing refuses a
+    page whose provenance says a model wrote it unless readers are
+    shown that, or a person reviewed it (Article 50(4)).  A layout
+    shows it with {{ provenance.disclosure }}, which the public site
+    fills in with the record's sentence.  No reason waives it, on any
+    surface.  Off, which is the default, nothing is refused and the
+    posture scan reports such pages, cited against the Article.
+
+*** quilzo provenance review PAGE [--note ...] records that you read
+    the page as the draft has it and take editorial responsibility
+    for publishing it; the Provenance screen does the same with your
+    passkey.  It takes a person who may publish the page.  The review
+    is bound to the content, so a change to the page ends it.  A name
+    typed into --reviewed-by is no longer taken as a review by the
+    gate, and records reviewed before this are reviewed again.
+
+*** quilzo compliance ai-act pages [--json] lists every page in the
+    draft and in what is live: how it was written, whether it shows
+    the disclosure, who reviewed it and when, and whether it would
+    publish.  Review lists the pages Publish will refuse.  The deployer
+    duties gain an Article 50(4) item.
+
 ** New: the pages with Buy buttons watched as visitors get them
 
 *** While the site takes payments, the admin server fetches each page
