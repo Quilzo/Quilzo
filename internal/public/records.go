@@ -320,7 +320,7 @@ func recordAddresses(pages map[string]any, members map[string]bool, lr *listing.
 	if strings.Contains(sh.page, "/") {
 		return nil
 	}
-	keys, rows, err := render.DetailRows(render.Sources{Listings: lr}, sh.page, pages[sh.page], sh.d)
+	keys, rows, err := render.RecordRows(lr, sh.page, sh.d)
 	if err != nil {
 		return nil
 	}
