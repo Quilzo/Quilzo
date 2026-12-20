@@ -79,6 +79,10 @@ type Site struct {
 	// there is no such link, or it has ended (shared.go). Nil shares
 	// nothing.
 	Shared func(id string) (string, bool)
+	// Review serves review links, at /shared/SECRET/PAGE: a draft for
+	// somebody outside, with notes and a verdict confirmed by mail
+	// (reviewlink.go). Nil serves none.
+	Review *ReviewLinks
 	// Analytics counts page views and conversions without a script or a
 	// cookie. Nil counts nothing.
 	Analytics *analytics.Counter

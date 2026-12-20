@@ -78,6 +78,46 @@
 </section>
 {{end}}{{end}}
 {{with .Approval}}{{if and .Configured (not .Proposed)}}{{end}}{{end}}
+{{if or .Outside.Links .Outside.Entries .OutsideHidden .OutsideUnavailable}}
+<section class="card" aria-labelledby="outside-head">
+  <h2 id="outside-head">Review links</h2>
+  <p class="hint">Drafts shown to somebody outside with <code>quilzo review link</code>. What they approve is
+    recorded here and does not count toward the approvals publishing needs, which are for this store's own people.</p>
+  {{with .OutsideUnavailable}}<p class="notice bad" role="alert">The review links could not be read: {{.}}</p>{{end}}
+  {{with .Outside.Links}}
+  <div class="table-wrap">
+  <table>
+    <caption>{{plural (len .) "review link" "review links"}}</caption>
+    <thead><tr><th scope="col">For</th><th scope="col">Pages</th><th scope="col">Commit</th><th scope="col">Until</th><th scope="col">Since</th></tr></thead>
+    <tbody>
+    {{range .}}<tr><th scope="row">{{.For}} <span class="hint">{{.Email}}</span></th>
+      <td>{{range $i, $p := .Pages}}{{if $i}}, {{end}}{{$p}}{{end}}</td>
+      <td><code>{{printf "%.12s" .Commit}}</code></td>
+      <td>{{if .Live}}{{.Expires.Format "2 Jan 2006 15:04"}}{{else if not .Revoked.IsZero}}revoked{{else}}expired{{end}}</td>
+      <td>{{if .Changed}}<span class="tag tag-warn">the draft has changed since</span>{{else}}unchanged{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  {{with .Outside.Entries}}
+  <h3>Notes and verdicts, newest first</h3>
+  <ul class="findings">
+    {{range .}}
+    <li><strong>{{.Name}}</strong>{{if ne .Name .For}} (link for {{.For}}){{end}} {{.What}}{{if .Section}} on {{.Page}}, {{.Section}}{{else}} on {{.Page}}{{end}},
+      {{.At.Format "2 Jan 2006 15:04"}}.
+      {{if .Waiting}}<span class="tag tag-warn">waiting for the mailed code, not recorded</span>
+      {{else if .Confirmed}}<span class="tag">confirmed by the code mailed to {{.Email}}</span>
+      {{else}}<span class="tag tag-warn">not confirmed: anybody holding the link may leave a note</span>{{end}}
+      {{if .Earlier}}<span class="tag tag-warn">given on commit {{printf "%.12s" .Commit}}, an earlier draft{{if .Changed}}; its pages have changed since{{end}}</span>{{end}}
+      {{with .Text}}<p>{{.}}</p>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  {{with .OutsideHidden}}<p class="hint">And {{plural . "link or note" "links and notes"}} about pages you may not read.</p>{{end}}
+</section>
+{{end}}
 {{if or .Expired .ExpiredHidden}}
 <div class="card bad">
   <p><strong>{{with .Expired}}{{plural (len .) "page is" "pages are"}}{{else}}{{plural .ExpiredHidden "page you may not read is" "pages you may not read are"}}{{end}}

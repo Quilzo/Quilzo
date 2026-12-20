@@ -18,18 +18,37 @@ import (
 // next site visited should not be handed it. A note says what it is, so a
 // screenshot of it is not mistaken for the site. A link that has ended is
 // the site's own 404, the same as one that never was.
+//
+// A review link (reviewlink.go) is served under the same prefix, at
+// /shared/SECRET/PAGE, with the same headers.
 
 const sharedNote = `<p role="note" class="shared-draft"><strong>A draft shared for review.</strong> It is not ` +
 	`published, and later changes do not show here.</p>`
 
 func (st *Site) shared(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/shared/")
-	if st.Shared == nil || r.Method != http.MethodGet && r.Method != http.MethodHead {
+	// A review link's pages and forms are under its address
+	// (reviewlink.go).
+	if secret, sub, ok := strings.Cut(id, "/"); ok {
+		st.reviewLink(w, r, secret, sub)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		st.notFound(w, r)
 		return
 	}
-	out, ok := st.Shared(id)
+	out, ok := "", false
+	if st.Shared != nil {
+		out, ok = st.Shared(id)
+	}
 	if !ok {
+		// A review link's address given without its closing slash.
+		if st.Review != nil && st.Review.Open != nil {
+			if _, live := st.Review.Open(id); live {
+				http.Redirect(w, r, "/shared/"+id+"/", http.StatusSeeOther)
+				return
+			}
+		}
 		st.notFound(w, r)
 		return
 	}

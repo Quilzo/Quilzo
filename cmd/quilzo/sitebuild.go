@@ -85,6 +85,9 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st := public.New(s, design.Layouts)
 	// A draft shared for review, at /shared/ID (sharecmd.go).
 	st.Shared = func(id string) (string, bool) { return renderShared(root, design, id, time.Now()) }
+	// And a draft for somebody outside to review, with notes and a verdict
+	// confirmed by mail, under the same prefix (reviewlinkcmd.go).
+	st.Review = siteReviewLinks(root, design)
 	st.Fonts = design.Fonts
 	st.Stylesheet = design.Stylesheet
 	st.IconStyle = design.Theme.IconStyle()

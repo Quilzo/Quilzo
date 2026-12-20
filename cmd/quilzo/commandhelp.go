@@ -490,7 +490,7 @@ func init() {
 		"records list", "redirect add", "render", "research add", "research cite",
 		"research claim", "research ideas", "research new", "research plan",
 		"research report", "research run", "research search", "review approve",
-		"review require", "rollback", "scan", "schedule add", "schedule run",
+		"review link", "review require", "rollback", "scan", "schedule add", "schedule run",
 		"scim token", "screen cost", "section add", "section block",
 		"section backdrop", "section blocks", "section fields", "section kinds", "section list",
 		"section move", "section reuse", "serve",

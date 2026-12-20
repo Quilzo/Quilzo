@@ -260,10 +260,19 @@ func renderShared(root string, design *Design, secret string, now time.Time) (st
 	if !ok {
 		return "", false
 	}
+	return renderDraftPage(root, design, s, sh.Commit, sh.Page, body, pages, now)
+}
+
+// renderDraftPage renders a page of the draft at commit through the
+// site's own layouts, as a reader would have got it had it been published
+// then: a shared page, and a review link's (reviewlinkcmd.go). body is the
+// page as it is to be drawn, and pages the draft's at that commit.
+func renderDraftPage(root string, design *Design, s *store.Store, commit, page string, body any,
+	pages map[string]any, now time.Time) (string, bool) {
 	if design == nil {
 		return "", false
 	}
-	src := sourcesFor(root, s, sh.Commit, siteName(root), pages)
+	src := sourcesFor(root, s, commit, siteName(root), pages)
 	src.IconStyle = design.Theme.IconStyle()
 	src.Scheme = design.Theme.Scheme()
 	// The navigation around it is the published site's, so a link to one
@@ -274,7 +283,7 @@ func renderShared(root string, design *Design, secret string, now time.Time) (st
 	if live, lerr := site.PagesAt(s, site.RefLive); lerr == nil {
 		src.Pages = site.Visible(live, now)
 	}
-	ctx, err := src.For(sh.Page, body, nil)
+	ctx, err := src.For(page, body, nil)
 	if err != nil {
 		return "", false
 	}
@@ -290,7 +299,7 @@ func renderShared(root string, design *Design, secret string, now time.Time) (st
 	// it serves whatever the layout says: a shared Arabic draft was shown as
 	// English, left to right.
 	if locales, lerr := loadLocales(root); lerr == nil {
-		out = public.InLanguage(out, locales, sh.Page)
+		out = public.InLanguage(out, locales, page)
 	}
 	return out, true
 }
