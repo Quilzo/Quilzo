@@ -297,19 +297,26 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 // and opens its page. The message is JSON (webpush.Message); a page that
 // is not this site's opens the site's front page instead.
 func (st *Site) pushWorker() string {
+	// The site's name and its icon's address go in as JSON values, as the
+	// offline forms' part takes its own: a name is the site's people's to
+	// write, and a JSON string is a JavaScript string whatever it holds.
 	name, _ := json.Marshal(st.Name)
-	icon := ""
+	icon := []byte("null")
 	if st.Icon != "" {
-		icon = "\n  opts.icon = '" + iconPath(IconSizes[0]) + "';"
+		icon, _ = json.Marshal(iconPath(IconSizes[0]))
 	}
-	return `
+	return strings.NewReplacer("PUSH_NAME", string(name), "PUSH_ICON", string(icon)).Replace(pushWorkerJS)
+}
+
+const pushWorkerJS = `
 // Notifications (app.push): what one of the site's people sent, shown as
 // it came. The message is JSON: a title, a line, and a page of this site.
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (_) { m = {}; }
-  const title = typeof m.title === 'string' && m.title ? m.title : ` + string(name) + `;
-  const opts = { body: typeof m.body === 'string' ? m.body : '', data: { url: typeof m.url === 'string' ? m.url : '/' } };` + icon + `
+  const title = typeof m.title === 'string' && m.title ? m.title : PUSH_NAME;
+  const opts = { body: typeof m.body === 'string' ? m.body : '', data: { url: typeof m.url === 'string' ? m.url : '/' } };
+  if (PUSH_ICON) opts.icon = PUSH_ICON;
   e.waitUntil(self.registration.showNotification(title, opts));
 });
 
@@ -323,7 +330,6 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(self.clients.openWindow(to));
 });
 `
-}
 
 // most is how many subscriptions the site keeps.
 func (p *Push) most() int {

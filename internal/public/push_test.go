@@ -196,3 +196,22 @@ func TestPastTheMostOnlyABrowserAlreadySubscribedRenews(t *testing.T) {
 		t.Errorf("%d kept, and the most is 2", n)
 	}
 }
+
+// The site's name, which its people write, goes into the worker as a
+// JSON string: quotes, a backslash, a closing tag and a line separator
+// stay inside it, and nothing of the template is left unfilled.
+func TestTheWorkerTakesTheSitesNameAsAString(t *testing.T) {
+	st, _, _ := pushSite(t)
+	st.Name = "O'Brien \"&\" \\ </script>\u2028Sons"
+	js := get(st, "/sw.js", nil).Body.String()
+	want, _ := json.Marshal(st.Name)
+	if !strings.Contains(js, "m.title : "+string(want)+";") {
+		t.Errorf("the name is not the JSON string %s", want)
+	}
+	if strings.Contains(js, "PUSH_NAME") || strings.Contains(js, "PUSH_ICON") || strings.Contains(js, "\u2028") {
+		t.Error("the worker is left unfilled, or carries a raw line separator")
+	}
+	if !strings.Contains(js, "if (null) opts.icon = null;") {
+		t.Error("with no icon, the worker names one")
+	}
+}
