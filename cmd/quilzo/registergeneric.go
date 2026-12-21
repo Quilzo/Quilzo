@@ -297,39 +297,71 @@ func registerEraseCmd(root string, args []string) error {
 		count(len(about), "entry of text and files"))) {
 		return nil
 	}
-	// Raised as a request, to wait for its decision through the approvals
-	// module, as every decision is: by somebody other than whoever asked
-	// or entered it, unless they are the only person who may decide one.
-	rc, eid, err := r.RaiseErasure(by, register.ErasureRequest{Subject: id, Basis: register.ErasureBasis(*basis),
-		RequestedBy: asked})
-	if errors.Is(err, register.ErrInvalid) {
-		return errMisused{err}
-	}
-	if err != nil {
-		return registerError(err)
-	}
-	m, err := approvalsOn(root, r)
+	raised, err := raiseErasure(root, c, r, by, id, register.ErasureBasis(*basis), asked)
 	if err != nil {
 		return err
 	}
-	a, err := m.Ask(eid)
-	if err != nil {
-		return approvalErr(err)
-	}
-	yours := a.Yours(c.Name, by.Subject)
-	if w.JSON(map[string]any{"erasure": eid, "subject": id, "waits": true, "surface": a.Hash, "yours": yours,
-		"receipt": rc}) {
+	if w.JSON(raised) {
 		return nil
 	}
 	fmt.Printf("  asked for the erasure of the person behind %s: the subject map's entry and %s about them\n", id,
 		count(len(about), "entry of text and files"))
-	who := "somebody other than you, and than the person who asked, who may decide an erasure: on Sign-off in the " +
-		"admin with their passkey, or at the console"
-	if yours {
-		who = "you alone, as the only person who may decide an erasure, marked so, with a review by somebody else due"
-	}
-	fmt.Printf("  nothing is erased until it is decided, by %s:\n    quilzo approval approve %s --surface %s\n", who, eid, a.Hash)
+	fmt.Printf("  nothing is erased until it is decided, by %s:\n    %s\n", raised.decidedBy(), raised.approve())
 	return nil
+}
+
+// raisedErasure is a person's erasure from beside the register, asked for
+// and waiting for its decision.
+type raisedErasure struct {
+	Erasure register.ID      `json:"erasure"`
+	Subject register.ID      `json:"subject"`
+	Waits   bool             `json:"waits"`
+	Surface register.Digest  `json:"surface"`
+	Yours   bool             `json:"yours"`
+	Receipt register.Receipt `json:"receipt"`
+}
+
+// decidedBy is who may decide the erasure, as a sentence says it.
+func (x raisedErasure) decidedBy() string {
+	if x.Yours {
+		return "you alone, as the only person who may decide an erasure, marked so, with a review by somebody else due"
+	}
+	return "somebody other than you, and than the person who asked, who may decide an erasure: on Sign-off in the " +
+		"admin with their passkey, or at the console"
+}
+
+// approve is the line that decides it at the console.
+func (x raisedErasure) approve() string {
+	return fmt.Sprintf("quilzo approval approve %s --surface %s", x.Erasure, x.Surface)
+}
+
+// raiseErasure asks for the erasure of the person behind a pseudonym from
+// beside the register: the subject map's entry for them and the words and
+// files about them. Nothing is deleted here. It is raised as a request, to
+// wait for its decision through the approvals module, as every decision
+// is: by somebody other than whoever asked or entered it, unless they are
+// the only person who may decide one. It is the one way a person's erasure
+// is raised from a terminal: `quilzo register erase` and `quilzo person
+// erase` both come here.
+func raiseErasure(root string, c *Caller, r *register.Register, by register.Actor, id register.ID,
+	basis register.ErasureBasis, asked register.ID) (raisedErasure, error) {
+	rc, eid, err := r.RaiseErasure(by, register.ErasureRequest{Subject: id, Basis: basis, RequestedBy: asked})
+	if errors.Is(err, register.ErrInvalid) {
+		return raisedErasure{}, errMisused{err}
+	}
+	if err != nil {
+		return raisedErasure{}, registerError(err)
+	}
+	m, err := approvalsOn(root, r)
+	if err != nil {
+		return raisedErasure{}, err
+	}
+	a, err := m.Ask(eid)
+	if err != nil {
+		return raisedErasure{}, approvalErr(err)
+	}
+	return raisedErasure{Erasure: eid, Subject: id, Waits: true, Surface: a.Hash, Yours: a.Yours(c.Name, by.Subject),
+		Receipt: rc}, nil
 }
 
 // registerExpireCmd is `quilzo register expire`.

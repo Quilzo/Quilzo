@@ -1140,6 +1140,89 @@ and no addresses); a person sends it, after sending themselves a test. Mail
 goes through the relay in `mail.json`, which should sign it with DKIM: that is
 what lets a mail app trust the one-click headers.
 
+## Personal data: find, export, erase a person
+
+Somebody asking what a site keeps about them, or asking to be forgotten,
+gives an address. What a site keeps about one person was in several places,
+each with its own way to look and its own erasure, and an operator who
+missed one kept data the person had been told was gone. `quilzo person`
+takes the address as the person, in every store at once:
+
+```bash
+quilzo person find ana@example.com              # what is kept, where, since when, how long and why
+quilzo person export ana@example.com -o ana.json  # all of it, what it holds included, for her
+quilzo person erase ana@example.com --basis request --yes
+quilzo person link ana@example.com --member ID    # an account she says is hers
+```
+
+The address is trimmed and put in lower case, the one form the newsletter
+already keeps addresses in, so `Ana@Example.COM` finds `ana@example.com`.
+It is found as an address of its own: `joana@example.com` is somebody else.
+`find` shows references and counts, and what each thing holds only with
+`--values`; `export` writes one JSON file, readable by its owner alone, and
+never over a file that is there. Each answers for every store:
+
+- **Form submissions**, in `submissions/FORM/ID.json` with their files
+  beside them: every answer, and the address the form was sent from. Found
+  where the address is an answer or a word in what was typed. Kept for the
+  form's retention period after it was sent; a form taken off the site
+  keeps what it collected until it is erased, and `find` says so.
+- **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
+  note. The calendar holds no name. Kept `keep_days` after the appointment,
+  30 by default.
+- **The newsletter**, in `newsletter/subscribers/ID.json`, the id a keyed
+  hash of the address: the address, a name an import brought, and what they
+  agreed to. Kept until they leave or are removed; a week, if they never
+  confirm.
+- **Accounts**, in `members/ID.json`, which hold no address by design.
+  `person link` records the pseudonym the register's subject map knows the
+  person by on the account, so the address stays in the map alone, and the
+  account is found and erased with the rest. Kept until it is deleted, with
+  its posts.
+- **Meetings**, in `meetings/ID.json`: found where somebody was said to be
+  the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
+- **The subject map and the side store**, beside the register: who a
+  pseudonym stands for, and the words and files written about them. Words
+  and files are kept as long as the kinds of record that name them say
+  (`quilzo register inventory`).
+
+`person erase` erases each through the code that store's own command
+erases with, so there is one erasure of each: submissions as `form erase`
+deletes them, a booking as `booking cancel --erase` cancels it and forgets
+who made it, the address as `newsletter remove` takes it off, an account as
+`member remove` deletes it with its passkeys, recovery codes, sessions and
+posts, and a meeting as `meeting erase` takes their words out, with the
+link to their address. It says what it erased in each store, and asks
+first at a terminal unless given `--yes`. A store that fails does not keep
+what the others hold: every store is erased that can be, the one that
+failed is named in the answer and in the log (`failed` on `person.erase`),
+and running it again once the fault is mended erases what is left, since
+`find` lists only that. The subject map's entry is the
+register's, which erases a person once, decided by somebody other than
+whoever asked, with a signed record of it (see "Approvals in the security
+record" below):
+`person erase` asks for that in the same act and prints the line that
+decides it. Until it is decided, `find` lists the entry and nothing else.
+
+What erasure leaves, on purpose. The audit log keeps every entry it wrote,
+and its hash chain still verifies afterwards (`quilzo auditlog verify`):
+`person.find`, `person.export`, `person.erase` and `person.link` name the
+person by the log's own keyed digest of the address, never the address,
+with counts and the basis. The register's records keep the pseudonym,
+which then names nobody. The newsletter keeps a keyed hash of an address
+that left, so an older list imported again cannot put it back. A meeting
+keeps the name its transcript gave a speaker beside the words taken out,
+and the account name of whoever answered a commitment.
+
+The submissions, the bookings and the list stay where each keeps them
+rather than moving into the side store: the public site writes them, and
+it is confined away from the store's root, where a flaw in the one process
+facing the internet must not be able to rewrite whom the register's
+pseudonyms stand for. All four lines need the grant permission on the
+whole site, which removing an account already needs, and a person: a
+reader, an agent and a program's token are refused. None of them is
+offered over MCP or to an agent's run.
+
 ## Taking payments
 
 A shop needs a till as well as a catalogue, and a till is where a CMS usually
@@ -4463,6 +4546,8 @@ than for one that has to be described.
   why form submissions deliberately do not live in the merkle store — an
   append-only store cannot erase, so the data that must be erasable is kept
   where erasing it is possible, and erasure works by search rather than by id.
+  `quilzo person` answers Articles 15 and 17 for one person across every store
+  at once: what is kept, an export of it, and its erasure.
 - **EU AI Act Article 50** requires machine-readable marking of AI-generated
   content. Publishing a page that declares no provenance is refused, not warned
   about — on all three surfaces, which is newer than the sentence was. It had

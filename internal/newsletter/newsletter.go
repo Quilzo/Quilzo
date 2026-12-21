@@ -125,8 +125,8 @@ var reComment = regexp.MustCompile(`\([^()]*\)`)
 // one a form, a booking and a record's email field make, so an address
 // one of them takes the list takes too.
 func Normalize(addr string) (string, error) {
-	addr = strings.ToLower(strings.TrimSpace(addr))
-	if !mailaddr.Valid(addr) {
+	addr, ok := mailaddr.Normal(addr)
+	if !ok {
 		return "", ErrAddress
 	}
 	return addr, nil

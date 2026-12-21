@@ -774,20 +774,10 @@ func meetingErase(root string, args []string, caller *Caller) error {
 	if erasureHeld(*yes, fmt.Sprintf("this would take everything %s said out of meeting %s", onOneLine(pos[1]), onOneLine(pos[0]))) {
 		return nil
 	}
-	var e meeting.Erasure
-	err := meeting.At(root).Change(pos[0], func(m *meeting.Meeting) error {
-		var err error
-		e, err = m.Erase(pos[1], time.Now())
-		return err
-	})
+	e, err := eraseFromMeeting(root, pos[0], pos[1], false, caller)
 	if err != nil {
-		return meetingError(err)
-	}
-	if err := meetingRecord(root, caller, "meeting.erased", pos[0], map[string]string{"spans": strconv.Itoa(e.Spans),
-		"withdrawn": strconv.Itoa(len(e.Withdrawn)), "orphaned": strconv.Itoa(len(e.Orphaned))}); err != nil {
 		return err
 	}
-	stopErrands(root, e.Runs, caller)
 	if w.JSON(e) {
 		return nil
 	}
@@ -797,6 +787,36 @@ func meetingErase(root string, args []string, caller *Caller) error {
 		fmt.Printf("    withdrawn: [%s] %s\n", l.Kind, l.Text)
 	}
 	return nil
+}
+
+// eraseFromMeeting takes everything somebody said out of a meeting, and
+// with forget the account they were said to be as well, which is what a
+// person's erasure asks (quilzo person erase): the words alone leave the
+// address their link names. It records the change and stops the errands
+// their words started. It is the one way words are taken out of a meeting:
+// `quilzo meeting erase` and `quilzo person erase` both come here.
+func eraseFromMeeting(root, id, name string, forget bool, caller *Caller) (meeting.Erasure, error) {
+	var e meeting.Erasure
+	err := meeting.At(root).Change(id, func(m *meeting.Meeting) error {
+		var err error
+		if e, err = m.Erase(name, time.Now()); err != nil || !forget {
+			return err
+		}
+		return m.Link(name, "")
+	})
+	if err != nil {
+		return e, meetingError(err)
+	}
+	detail := map[string]string{"spans": strconv.Itoa(e.Spans),
+		"withdrawn": strconv.Itoa(len(e.Withdrawn)), "orphaned": strconv.Itoa(len(e.Orphaned))}
+	if forget {
+		detail["unlinked"] = "true"
+	}
+	if err := meetingRecord(root, caller, "meeting.erased", id, detail); err != nil {
+		return e, err
+	}
+	stopErrands(root, e.Runs, caller)
+	return e, nil
 }
 
 func meetingRemove(root string, args []string, caller *Caller) error {
