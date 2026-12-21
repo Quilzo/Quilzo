@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -983,6 +984,62 @@ var settings = []Setting{
 			"reaches everybody at once, and keeps no booking, conversation, " +
 			"search or members' page. Off, the worker removes itself and what " +
 			"it kept from every device that visits.",
+	},
+	// -- the installed app ----------------------------------------------------
+	//
+	// What the site does once it is installed, beyond reading offline: each
+	// is off until it is turned on, and each that needs a script on a page
+	// has one of this program's own, allowed by its hash.
+	{
+		Key: "app.push", Kind: Bool, Default: "false",
+		Summary: "visitors who press the site's \"Get notifications\" button are sent the notifications a person sends",
+		Why: "Web Push: the site's /notifications page has a button that asks the browser for permission, " +
+			"and only when it is pressed, never as a page opens; the browser's push service then carries " +
+			"what a person sends with quilzo app push send or from the Newsletter screen, encrypted to that " +
+			"browser (RFC 8291) and signed with the site's own key (VAPID, RFC 8292). A subscription is " +
+			"personal data, kept beside the site's members, one file each, and removed when the browser " +
+			"says it is gone. Agents may draft a notification; only a person sends one, a few a day. Off, " +
+			"nothing is offered and nothing is sent.",
+	},
+	{
+		Key: "app.push.services", Kind: List, Default: "",
+		Summary: "push services besides the browsers' own that a subscription may name, as host names, comma-separated",
+		Why: "A subscription names the push service that carries messages to the browser, and anybody may " +
+			"subscribe, so anybody may name it: a site that posted to any server named would post to " +
+			"whichever one somebody subscribed a thousand times, once for each, every time it sent. A " +
+			"subscription is taken only on the push services the browsers' makers run (Chrome's, " +
+			"Firefox's, Safari's and Edge's) and on the names here, each with the names under it: a " +
+			"push service of your own, or one a browser you support uses. Each is still held to https " +
+			"and a public address.",
+	},
+	{
+		Key: "app.offline_forms", Kind: Bool, Default: "false",
+		Summary: "a form sent while the device is offline is kept on it and sent when the connection returns",
+		Why: "On a phone on a train a form that fails to send is lost, with what was typed. On, the " +
+			"site's service worker keeps a submission to one of the site's forms (/form/) when there is " +
+			"no connection, says so, and sends it when the connection returns: when the browser says so " +
+			"where it offers Background Sync, and when a page of the site opens where it does not. Every " +
+			"page carries the site's own script for that, allowed by its hash. What is kept is that " +
+			"submission, only until it is sent. A form whose page is over a day old is not sent: the " +
+			"visitor is asked to send it again. Bookings, accounts, the newsletter, payment and anything " +
+			"with a file are never kept. Turn it on only if every form of the site may arrive late.",
+	},
+	{
+		Key: "app.android.package", Kind: Text, Default: "",
+		Summary: "the package name of a store app for Android that opens this site (a Trusted Web Activity)",
+		Why: "A site can be published in an app store as an Android app that shows the site full " +
+			"screen, with no browser around it, but only when the site says the app is its own: a " +
+			"Digital Asset Links statement at /.well-known/assetlinks.json naming the app's package and " +
+			"the fingerprint of the certificate it is signed with. Empty, the default, serves no " +
+			"statement (404). Set it with app.android.sha256_fingerprints.",
+	},
+	{
+		Key: "app.android.sha256_fingerprints", Kind: List, Default: "",
+		Summary: "the SHA-256 fingerprints of the certificates the store app is signed with, comma-separated",
+		Why: "Each as the app store shows it: 32 bytes in hexadecimal, two digits at a time, separated " +
+			"by colons. With app signing by the store, that is the store's signing key, and the key you " +
+			"upload with as well if you install builds yourself. A statement with a wrong fingerprint is " +
+			"one the phone refuses, and the app then opens the site with a browser's bar across the top.",
 	},
 	{
 		Key: "site.scripts", Kind: Bool, Default: "false",
@@ -2105,6 +2162,11 @@ func (s Setting) Validate(v string) error {
 				return fmt.Errorf("%q is not a host name or address in lower case", v)
 			}
 		}
+		if s.Key == "app.android.package" && v != "" {
+			if err := AndroidPackage(v); err != nil {
+				return err
+			}
+		}
 		if s.Key == "site.base_url" && v != "" {
 			// http or https, absolute, with a host. This is published in a
 			// sitemap and in robots.txt, so a value nobody can fetch is a
@@ -2192,6 +2254,19 @@ func (s Setting) Validate(v string) error {
 				}
 			}
 		}
+		if s.Key == "app.push.services" {
+			for _, h := range strings.Split(v, ",") {
+				if h = strings.TrimSpace(h); h != "" && !reServiceHost.MatchString(strings.ToLower(h)) {
+					return fmt.Errorf("%q is not a host name: app.push.services takes names such as "+
+						"push.example.org, without https:// or a path, and with a dot in each", h)
+				}
+			}
+		}
+		if s.Key == "app.android.sha256_fingerprints" && strings.TrimSpace(v) != "" {
+			if _, err := AndroidFingerprints(v); err != nil {
+				return err
+			}
+		}
 		if s.Key == "sso.reach" && strings.TrimSpace(v) != "" {
 			if _, err := fetch.ParseReach(strings.Split(v, ",")); err != nil {
 				return err
@@ -2224,4 +2299,55 @@ func isLoopbackHost(h string) bool {
 	}
 	ip := net.ParseIP(h)
 	return ip != nil && ip.IsLoopback()
+}
+
+// rePackage is one part of an Android package name: a letter, then
+// letters, digits and underscores.
+var rePackage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+
+// AndroidPackage checks an Android application's package name: two parts
+// or more, separated by dots, each starting with a letter, as Android
+// requires of an app's applicationId.
+func AndroidPackage(v string) error {
+	parts := strings.Split(v, ".")
+	if len(parts) < 2 || len(v) > 255 {
+		return fmt.Errorf("%q is not an Android package name, which is two parts or more separated by "+
+			"dots, like com.example.app", v)
+	}
+	for _, p := range parts {
+		if !rePackage.MatchString(p) {
+			return fmt.Errorf("%q is not an Android package name: each part starts with a letter and has "+
+				"only letters, digits and underscores, like com.example.app", v)
+		}
+	}
+	return nil
+}
+
+// reFingerprint is a SHA-256 certificate fingerprint as app stores show
+// it: 32 bytes in hexadecimal, separated by colons.
+// reServiceHost is a host name with a dot in it: a name and the names
+// under it, never a whole top-level domain.
+var reServiceHost = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+
+var reFingerprint = regexp.MustCompile(`^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$`)
+
+// AndroidFingerprints reads app.android.sha256_fingerprints: each is a
+// SHA-256 fingerprint, in capitals as Digital Asset Links compares them,
+// and none twice.
+func AndroidFingerprints(v string) ([]string, error) {
+	var out []string
+	for _, f := range strings.Split(v, ",") {
+		f = strings.ToUpper(strings.TrimSpace(f))
+		if f == "" {
+			continue
+		}
+		if !reFingerprint.MatchString(f) {
+			return nil, fmt.Errorf("%q is not a SHA-256 fingerprint: 32 bytes in hexadecimal, two digits "+
+				"at a time separated by colons, as the app store shows it", f)
+		}
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }

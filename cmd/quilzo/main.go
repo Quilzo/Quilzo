@@ -301,6 +301,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
       --site https://…                     where it was, which a Ghost export needs for its pictures
   quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
   quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
+      --no-touch                           without laying its pages out in a browser to see if they work by touch
   quilzo site try [PATH] [--draft]         use its forms as a visitor would, in a copy thrown away after:
       --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
   quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it
@@ -359,6 +360,15 @@ newsletter (a mailing list: each address confirms by mail first, and leaves with
   quilzo newsletter send --issue ID --yes  send one an agent proposed, or carry on with one that stopped
   quilzo newsletter issues                 what was sent, how far it got, and what agents propose
   quilzo newsletter dismiss ISSUE          set aside an issue an agent proposed
+
+notifications (Web Push, to the browsers that asked on the site's /notifications page; on with app.push)
+  quilzo app push                          how many asked, how many went in the last day, and the drafts waiting
+  quilzo app push send --title T           send one to everybody who asked; a person only, three a day
+      --body B --url /page                 its line, and the page of the site it opens
+      --draft ID                           send a draft, its words replaced by any given here
+      --force --reason "…"                 past the day's limit, with why
+  quilzo app push draft --title T          write one for a person to send; agents may: --body, --url, --note
+  quilzo app push dismiss ID               set a draft aside
 
 features (one package of blocks, installed as one decision)
   quilzo feature example > FILE.json       a complete package to edit: a lab sample tracker
@@ -1348,6 +1358,8 @@ func main() {
 		err = cmdBooking(root, cmdArgs)
 	case "newsletter":
 		err = cmdNewsletter(root, cmdArgs)
+	case "app":
+		err = cmdApp(root, cmdArgs)
 	case "events":
 		err = cmdEvents(root, cmdArgs)
 	case "blog":

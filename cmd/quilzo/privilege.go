@@ -827,6 +827,15 @@ var commandNeeds = map[string]need{
 	"newsletter import":  {action: auth.ActPublish},
 	"newsletter send":    {action: auth.ActPublish},
 	"newsletter dismiss": {action: auth.ActPublish},
+	// Notifications: a send reaches everybody who asked at once, as an
+	// issue does, so it is publishing's, and the command refuses anybody
+	// but a person as well (apppush.go). Drafting one for a person to
+	// send is an author's, an agent's included; how many asked is a read.
+	"app":              {action: auth.ActPublish},
+	"app push":         {action: auth.ActView},
+	"app push send":    {action: auth.ActPublish},
+	"app push draft":   {action: auth.ActEditDraft},
+	"app push dismiss": {action: auth.ActPublish},
 
 	"pay":        {action: auth.ActGrant},
 	"pay status": {action: auth.ActView},

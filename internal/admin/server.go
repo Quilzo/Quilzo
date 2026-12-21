@@ -356,6 +356,9 @@ type Server struct {
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
+	// Push is notifications (app.push), on the Newsletter screen; nil
+	// shows none (push.go).
+	Push *PushHooks
 	// Brief writes the few sentences at the top of Today (brief.go), and
 	// briefs keeps each person's for the day.
 	Brief  *Brief

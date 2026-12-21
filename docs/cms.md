@@ -4446,6 +4446,173 @@ browsers' own documentation gave it in December 2026:
 | Safari on a Mac | File, Add to Dock, from Safari 17 on macOS Sonoma. It opens in a window of its own. | [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
 | Firefox on a computer | No install from the manifest. On Windows, from Firefox 143, a site can be pinned to the taskbar as a web app. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Firefox 143](https://www.firefox.com/en-US/firefox/143.0/releasenotes/) |
 
+### Whether it works by touch
+
+An installed site is used with a finger. `quilzo site check` lays out the
+pages the app starts on and its shortcuts in a browser as a phone lays them
+out (412 CSS pixels wide, with touch and the viewport meta tag honoured as a
+phone honours them), measures the boxes the browser drew, and says in one
+line whether they work by touch. Each page that does not is listed with
+what stops it:
+
+- a control smaller than 24 by 24 CSS pixels, the minimum WCAG 2.2 asks of a
+  target (2.5.8, level AA), named by a selector that finds it and its size
+  as laid out. WCAG's exceptions are kept: a link inside a sentence, and a
+  small target with nothing else inside a circle 24 pixels across centred
+  on it. A control is measured with its label, since pressing the label
+  presses it;
+- a control shown only while a pointer hovers, which a finger cannot do: a
+  rule for `:hover` that shows something hidden with a control in it, with
+  no rule for `:focus-within` or `:focus` that shows it too;
+- a page that cannot be zoomed: a viewport that sets `user-scalable=no` or a
+  `maximum-scale` below 2 (WCAG 1.4.4), one without `width=device-width`,
+  or none, which a phone lays out 980 pixels wide and shrinks.
+
+The browser is the one agents browse with (`quilzo browser install`, or
+`browser.path`), started for the check with a profile of its own and ended
+after it. It reaches only the site, which this process serves to it on the
+loopback, and what it runs is this program's own measuring function, in a
+world apart from the page's scripts. Without a browser the line says it was
+not checked, and the rest of the report is as before; `--no-touch` leaves
+it out.
+
+### A store app for Android
+
+A site can also be published in an app store as an Android app that shows
+it full screen, a Trusted Web Activity, built with the store's own tools.
+The phone opens it with no browser bar only when the site says the app is
+its own, with a Digital Asset Links statement at
+`/.well-known/assetlinks.json`:
+
+```bash
+quilzo config set app.android.package com.example.app
+quilzo config set app.android.sha256_fingerprints 14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5
+```
+
+The package name is checked as Android checks one (two parts or more, each
+starting with a letter), and each fingerprint is the SHA-256 of a signing
+certificate as the store shows it, 32 bytes in hexadecimal separated by
+colons; with the store signing the app, give the store's key. The statement
+grants `delegate_permission/common.handle_all_urls` to that package and
+those certificates and nothing else. Both empty, the default, and the
+address answers 404. `quilzo site check` says whether it is set up: both
+settings set, and the site on https, which is the only way a phone reads
+it. A static copy carries the file too.
+
+### Notifications
+
+With `app.push` on, the site offers notifications by Web Push:
+
+```bash
+quilzo config set app.push true
+```
+
+The site's `/notifications` page has a "Get notifications" button. Nothing
+asks for permission as a page opens, on that page or any other: the
+browser's prompt comes when somebody presses the button. The page carries
+one script, written in this program and allowed by its hash, which
+registers the site's service worker, subscribes when the button is pressed
+and sends the subscription to `/push/subscribe`; pressed again, it
+unsubscribes. The service worker at `/sw.js` gains what shows a
+notification and opens its page, and only a page of the site's own. Link
+the page from a menu where people will find it.
+
+A subscription is the address the browser's push service gave for that
+browser, and its keys. It is personal data, and it is kept as members are:
+one file each, beside the members (`members/push/`), readable by the
+store's owner only, never in the content store, and removed when the
+browser unsubscribes or its push service answers that it is gone (404 or
+410). Nothing in it says who it belongs to, and the audit log says that one
+was added or removed and from where, never the address. A subscription is
+taken only from the site's own page (`Sec-Fetch-Site` or `Origin`) with the
+page's signed timing stamp, as a form is, and only on a push service: the
+ones the browsers' makers run (Chrome's and the browsers built on it,
+Firefox's, Safari's, and Edge's on Windows), over https, on a host whose
+every address is public. Anybody may subscribe, so anybody may name the
+address: one inside the network is somebody using the site to reach it, and
+somebody else's server, subscribed a thousand times, would be posted to a
+thousand times each time the site sends. To take a push service of your
+own as well, name it; the names under it are taken with it:
+
+```bash
+quilzo config set app.push.services push.example.org
+```
+
+A site keeps at most 50,000 subscriptions. Past that a new one is refused,
+and a browser already subscribed still renews.
+
+Only a person sends one:
+
+```bash
+quilzo app push send --title "Open on Sunday" --body "10 to 4" --url /opening-hours
+```
+
+or from the Notifications part of the Newsletter screen, signed in with a
+passkey. A model or a program's token is refused, and so is a session
+signed in with a token alone. An agent drafts one instead (`quilzo app push
+draft`, or `propose_notification` over MCP), which waits there for a person
+to send or dismiss. At most three go in a day: a fourth needs `--force`
+with `--reason`, and the reason is logged. Each send is in the audit log
+with its title and how many it went to, how many took it and how many were
+gone, never where. It needs `site.base_url` on https, which the push
+service is told as who sends.
+
+Each message is encrypted to the browser it goes to (RFC 8291, the
+`aes128gcm` coding of RFC 8188), so the push service carries what it
+cannot read, and signed with the site's own key (VAPID, RFC 8292), an ECDSA
+P-256 key kept in `push.key`, readable by the store's owner only, made the
+first time it is needed and never replaced, since every subscription is
+bound to it. All of it is the standard library's; the encryption is
+checked against the RFC's own example, byte for byte. The connection to
+each push service is the `web-push` network purpose, held to the same
+address rules as every other.
+
+### Forms sent offline
+
+With `app.offline_forms` on, a form sent while the device has no connection
+is kept on the device and sent when the connection returns, where before it
+failed and took what was typed with it:
+
+```bash
+quilzo config set app.offline_forms true
+```
+
+It covers the site's own forms, the ones posted to `/form/NAME`, and only
+those sent as text: a submission there is anonymous and only added to the
+form's list, so one that arrives an hour late does what it would have done
+at once. A booking is never kept, since the time may be gone by then, and
+nor is signing in, an account, the newsletter's sign-up or leaving it, a
+board's post, a share, the assistant, an erasure or a payment: none of them
+posts to `/form/`, and the service worker looks at nothing else. A form with
+a file is not kept either, since a device should keep the least it can, and
+nor is a form with a field marked `"sensitive": true`: what somebody says of
+their health, or anything else the site marks so, is not left in a database
+the browser does not encrypt, on a device others may use. Offline, such a
+form answers that it was not sent and is to be sent again once the
+connection returns, and nothing of it stays on the device. The
+setting is for the whole site: turn it on only if every form of the site
+may arrive late.
+
+The service worker at `/sw.js` (the one worker the site has, with the parts
+`site.offline` and `app.push` add) sees the form's POST. When it cannot be
+sent, it keeps the form's fields and address in the device's IndexedDB,
+answers with a page that says so, and asks for Background Sync where the
+browser has it. It sends what it keeps when the browser says the connection
+is back and, where the browser has no Background Sync, when a page of the
+site opens or the device comes back online: every page carries one script,
+written in this program and allowed by its hash, that asks the worker to
+send and shows what it says in a line at the top of the page: waiting, sent,
+or to be sent again. What is sent is removed from the device at once, and so
+is what the site refuses, which the page says.
+
+A form carries its page's signed timing stamp, which the site refuses once
+the page is more than a day old. The worker reads that time: a form whose
+page is already too old is not kept, and one that grows too old while it
+waits is not sent and is removed. Either way the visitor is told to open the
+form and send it again, rather than the worker sending what the site would
+refuse. `quilzo site check` says whether it is on and working (a browser
+runs a service worker only on https).
+
 The admin is server-rendered HTML that works on a small screen because it is
 HTML, and it now carries a control to hide the navigation and give the content
 the width.

@@ -1,0 +1,340 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package public
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/sameorigin"
+	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/webpush"
+)
+
+// Notifications (app.push): a visitor who asks is sent what the site's
+// people send, by Web Push (internal/webpush).
+//
+// # Asking
+//
+// A browser shows its permission prompt when a page asks, and a page that
+// asks as it opens is the one people learn to refuse. So nothing here asks
+// on its own: /notifications is a page with a "Get notifications" button,
+// and the prompt comes when somebody presses it. The page carries one
+// script, pushJS, written here and allowed by its hash, which registers
+// the site's service worker, subscribes when the button is pressed, and
+// sends the subscription to /push/subscribe; pressed again, it
+// unsubscribes and says so to /push/unsubscribe. No other page carries it.
+//
+// # What is kept
+//
+// The subscription: the address the browser's push service gave for this
+// browser, and its keys. It is personal data, kept as members are, one
+// file each beside them and not in the content store (webpush.Dir), and
+// dropped when the browser unsubscribes or its push service says it is
+// gone. Nothing says who it belongs to; the audit log says that one was
+// added or removed and from where, never the address.
+//
+// # What is checked
+//
+// A subscription comes from this site's own page (Sec-Fetch-Site or
+// Origin, sameorigin.Check) carrying the page's signed timing stamp, as a
+// form does (form.CheckHuman): a stamp a day old asks for the page to be
+// reloaded. Its address must be https on a host whose every address is
+// public (webpush.CheckEndpoint): a push service is any address a browser
+// gives, and an address inside the network is somebody using the site to
+// reach it. Subscribing is limited per address, on the forms' limiter.
+//
+// Sending is not here: the public site holds no private key and sends
+// nothing. A person sends, from the command line or the admin.
+
+// Push gives the public site its subscriptions. Nil means /notifications
+// and /push/ answer 404.
+type Push struct {
+	Subs webpush.Store
+	// Key is the site's VAPID public key, base64url, which a browser
+	// subscribes with.
+	Key string
+	// Check says whether an address may be a push service's
+	// (webpush.CheckEndpoint).
+	Check func(ctx context.Context, endpoint string) error
+	// Limit bounds subscribing per address; nil is unlimited, for a test.
+	Limit *throttle.Limiter
+	// Most is how many subscriptions are kept; zero is
+	// webpush.MaxSubscriptions.
+	Most int
+	// Audit records that a subscription was added or removed, and from
+	// where. Never its address.
+	Audit func(action, source string, ok bool)
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+}
+
+// NotificationsPath is the page with the button.
+const NotificationsPath = "/notifications"
+
+// pushJS asks for notifications when the button is pressed, and only then.
+// Written here, served inline and allowed by its hash; it reads the key
+// and the stamp from the button, so its bytes are the same on every site.
+const pushJS = `(function(){var b=document.getElementById("qz-push"),s=document.getElementById("qz-push-state");` +
+	`if(!b||!s)return;function say(t){s.textContent=t}` +
+	`if(!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window)){` +
+	`say("This browser does not take notifications from websites.");return}` +
+	`function key(t){var p=t.replace(/-/g,"+").replace(/_/g,"/"),r=atob(p+"===".slice((p.length+3)%4)),` +
+	`a=new Uint8Array(r.length);for(var i=0;i!==r.length;i++)a[i]=r.charCodeAt(i);return a}` +
+	`function post(u,o){return fetch(u,{method:"POST",credentials:"same-origin",` +
+	`headers:{"Content-Type":"application/json"},body:JSON.stringify(o)}).then(function(r){` +
+	`if(!r.ok)return r.text().then(function(t){throw new Error(t||"the site answered "+r.status)})})}` +
+	`var on=false;function show(){b.textContent=on?"Stop notifications":"Get notifications";` +
+	`say(on?"Notifications are on for this browser.":Notification.permission==="denied"?` +
+	`"This browser refuses this site's notifications; that is changed in its settings.":"");b.disabled=false}` +
+	`navigator.serviceWorker.register("/sw.js").then(function(r){return r.pushManager.getSubscription()})` +
+	`.then(function(x){on=!!x;show()},function(){say("Notifications cannot be set up in this browser.")});` +
+	`b.addEventListener("click",function(){b.disabled=true;navigator.serviceWorker.ready.then(function(r){` +
+	`return r.pushManager.getSubscription().then(function(x){if(on&&x){var e=x.endpoint;` +
+	`return x.unsubscribe().then(function(){return post("/push/unsubscribe",{endpoint:e})})` +
+	`.then(function(){on=false})}return r.pushManager.subscribe({userVisibleOnly:true,` +
+	`applicationServerKey:key(b.dataset.key)}).then(function(n){var j=n.toJSON();` +
+	`return post("/push/subscribe",{endpoint:j.endpoint,keys:j.keys,stamp:b.dataset.stamp})})` +
+	`.then(function(){on=true})})}).then(show,function(err){b.disabled=false;` +
+	`say(Notification.permission==="denied"?"Notifications were refused; that is changed in this browser's settings.":` +
+	`"That did not work: "+err.message)})})})()`
+
+// PushScript is pushJS's source expression for script-src.
+var PushScript = func() string {
+	sum := sha256.Sum256([]byte(pushJS))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}()
+
+func (st *Site) pushNow() time.Time {
+	if st.Push != nil && st.Push.Now != nil {
+		return st.Push.Now()
+	}
+	return time.Now()
+}
+
+// notifications is the page with the button.
+func (st *Site) notifications(w http.ResponseWriter, r *http.Request) {
+	if st.Push == nil || st.Push.Subs == nil {
+		st.notFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	name := escapeText(st.Name)
+	sheet := ""
+	if st.Stylesheet != "" {
+		sheet = `<link rel="stylesheet" href="/site.css">` + "\n"
+	}
+	page := `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notifications — ` + name + `</title>
+<link rel="manifest" href="/manifest.webmanifest">
+` + sheet + `</head>
+<body><main>
+<h1>Notifications from ` + name + `</h1>
+<p>Press the button and your browser asks whether this site may send you
+notifications. It is sent only what the site's people write and send
+themselves, a few a day at most, each opening a page of this site.</p>
+<p><button type="button" id="qz-push" data-key="` + escape(st.Push.Key) + `" data-stamp="` +
+		escape(st.stamp(st.pushNow())) + `" disabled>Get notifications</button></p>
+<p id="qz-push-state" role="status" aria-live="polite"></p>
+<p>What the site keeps is the address your browser's push service gave
+for this browser, and its keys, until you press the button again or turn
+notifications off in the browser's settings. Nothing in it says who you
+are.</p>
+<p><a href="/">Back to ` + name + `</a></p>
+</main>
+` + "<script>" + pushJS + "</script>\n" + `</body>
+</html>
+`
+	h := w.Header()
+	allowPush(h)
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	// The stamp is this visit's, and the page is nobody else's.
+	h.Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(page))
+}
+
+// allowPush lets the page run pushJS, register the site's worker and send
+// the subscription to the site.
+func allowPush(h http.Header) {
+	allowScript(h, PushScript)
+	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
+		cur := h.Get(name)
+		if cur == "" || strings.Contains(cur, "worker-src") {
+			continue
+		}
+		h.Set(name, cur+"; worker-src 'self'")
+	}
+}
+
+// pushRequest is what the script sends.
+type pushRequest struct {
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		P256dh string `json:"p256dh"`
+		Auth   string `json:"auth"`
+	} `json:"keys"`
+	Stamp string `json:"stamp"`
+}
+
+// pushSubscribe keeps a subscription; pushUnsubscribe drops one.
+func (st *Site) pushSubscribe(w http.ResponseWriter, r *http.Request)   { st.pushChange(w, r, true) }
+func (st *Site) pushUnsubscribe(w http.ResponseWriter, r *http.Request) { st.pushChange(w, r, false) }
+
+func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe bool) {
+	p := st.Push
+	if p == nil || p.Subs == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	action := "push.unsubscribe"
+	if subscribe {
+		action = "push.subscribe"
+	}
+	source := sourceOf(r)
+	refuse := func(code int, why string) {
+		if p.Audit != nil {
+			p.Audit(action, source, false)
+		}
+		http.Error(w, why, code)
+	}
+	if !sameorigin.Check(r, st.BaseURL, sameorigin.Policy{}) {
+		refuse(http.StatusForbidden, "notifications are asked for from this site's own page")
+		return
+	}
+	if p.Limit != nil {
+		subject := throttle.Subject{Source: source}
+		if d := p.Limit.Check(subject); !d.Allowed {
+			refuse(http.StatusTooManyRequests, "too many from here; try again shortly")
+			return
+		}
+		p.Limit.Spend(subject)
+	}
+	var in pushRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil || in.Endpoint == "" {
+		refuse(http.StatusBadRequest, "that could not be read")
+		return
+	}
+	if !subscribe {
+		if _, err := p.Subs.Remove(in.Endpoint); err != nil {
+			refuse(http.StatusInternalServerError, "that could not be removed")
+			return
+		}
+		if p.Audit != nil {
+			p.Audit(action, source, true)
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := form.CheckHuman("", in.Stamp, st.stampKey(), st.pushNow(), form.OldestPage); err != nil {
+		if errors.Is(err, form.ErrOld) {
+			refuse(http.StatusBadRequest, "this page was opened more than a day ago; reload it and press the button again")
+			return
+		}
+		refuse(http.StatusBadRequest, "this was not accepted; reload the page and press the button again")
+		return
+	}
+	sub := webpush.Subscription{Endpoint: in.Endpoint, P256dh: in.Keys.P256dh, Auth: in.Keys.Auth, Since: st.pushNow().UTC()}
+	if err := sub.Check(); err != nil {
+		refuse(http.StatusBadRequest, err.Error())
+		return
+	}
+	if p.Check == nil {
+		refuse(http.StatusInternalServerError, "no rule says which push services are taken")
+		return
+	}
+	if err := p.Check(r.Context(), sub.Endpoint); err != nil {
+		refuse(http.StatusBadRequest, err.Error())
+		return
+	}
+	// Past the most a site keeps, only a browser already subscribed renews.
+	// The count and the add are not one step, so a burst at the edge may
+	// pass it by a few: it bounds a disk, not a number anybody is promised.
+	n, err := p.Subs.Count()
+	if err != nil {
+		refuse(http.StatusInternalServerError, "that could not be kept")
+		return
+	}
+	if n >= p.most() {
+		held, err := p.Subs.Has(sub.Endpoint)
+		if err != nil {
+			refuse(http.StatusInternalServerError, "that could not be kept")
+			return
+		}
+		if !held {
+			refuse(http.StatusServiceUnavailable, "this site takes no more notifications for now")
+			return
+		}
+	}
+	if err := p.Subs.Add(sub); err != nil {
+		refuse(http.StatusInternalServerError, "that could not be kept")
+		return
+	}
+	if p.Audit != nil {
+		p.Audit(action, source, true)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pushWorker is the part of the service worker that shows a notification
+// and opens its page. The message is JSON (webpush.Message); a page that
+// is not this site's opens the site's front page instead.
+func (st *Site) pushWorker() string {
+	// The site's name and its icon's address go in as JSON values, as the
+	// offline forms' part takes its own: a name is the site's people's to
+	// write, and a JSON string is a JavaScript string whatever it holds.
+	name, _ := json.Marshal(st.Name)
+	icon := []byte("null")
+	if st.Icon != "" {
+		icon, _ = json.Marshal(iconPath(IconSizes[0]))
+	}
+	return strings.NewReplacer("PUSH_NAME", string(name), "PUSH_ICON", string(icon)).Replace(pushWorkerJS)
+}
+
+const pushWorkerJS = `
+// Notifications (app.push): what one of the site's people sent, shown as
+// it came. The message is JSON: a title, a line, and a page of this site.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (_) { m = {}; }
+  const title = typeof m.title === 'string' && m.title ? m.title : PUSH_NAME;
+  const opts = { body: typeof m.body === 'string' ? m.body : '', data: { url: typeof m.url === 'string' ? m.url : '/' } };
+  if (PUSH_ICON) opts.icon = PUSH_ICON;
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  let to = '/';
+  try {
+    const u = new URL(e.notification.data.url, self.location.origin);
+    if (u.origin === self.location.origin) to = u.pathname + u.search;
+  } catch (_) {}
+  e.waitUntil(self.clients.openWindow(to));
+});
+`
+
+// most is how many subscriptions the site keeps.
+func (p *Push) most() int {
+	if p.Most > 0 {
+		return p.Most
+	}
+	return webpush.MaxSubscriptions
+}

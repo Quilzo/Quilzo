@@ -101,6 +101,17 @@ func prepareSite(root string, strict bool) ([]string, error) {
 		fmt.Fprintf(os.Stderr, "  %sforms are signed with a key that lasts until the site restarts, until "+
 			"forms.key is made: run quilzo site --prepare as the store's owner (%v)%s\n", noteYellow, err, noteReset)
 	}
+	// The key notifications are signed with, while they are on: the site
+	// reads its public half, and a person's send the rest.
+	if cfg, cerr := loadConfig(root); cerr == nil && cfg.Bool("app.push") {
+		if err := makePushKey(pushKeyPath(root)); err != nil {
+			if strict {
+				return nil, fmt.Errorf("making the notifications' key: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "  %snotifications are off until push.key is made: run quilzo site --prepare "+
+				"as the store's owner (%v)%s\n", noteYellow, err, noteReset)
+		}
+	}
 	dirs, files := siteWritable(root)
 	var made []string
 	for _, d := range dirs {

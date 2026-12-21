@@ -163,6 +163,7 @@ func (st *Site) Routes() ([]route, error) {
 		{path: "/robots.txt", file: "robots.txt"},
 		{path: "/license.xml", file: "license.xml"},
 		{path: "/.well-known/tdmrep.json", file: ".well-known/tdmrep.json"},
+		{path: AssetLinksPath, file: strings.TrimPrefix(AssetLinksPath, "/")},
 		{path: SecurityTxtPath, file: strings.TrimPrefix(SecurityTxtPath, "/")},
 		// The speculation rules, which a static host cannot switch on by
 		// itself: the API is reached through a Speculation-Rules header and a

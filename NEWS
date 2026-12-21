@@ -7,6 +7,55 @@ has the rest.
 Unreleased
 ==========
 
+** New: a form sent offline is kept and sent when the connection returns
+
+*** With app.offline_forms on, the site's service worker keeps a
+    submission to one of its own forms (/form/) that cannot be sent,
+    and sends it when the browser says the connection is back
+    (Background Sync), or when a page opens or the device comes back
+    online where there is none.  Every page carries one script,
+    allowed by its hash, that says it is waiting and when it has gone.
+    Bookings, accounts, the newsletter, payment, forms with a file and
+    forms with a field marked sensitive are never kept, nor a form
+    whose page is over a day old: the visitor is asked to send it
+    again.
+
+** New: notifications, sent by a person to the browsers that asked
+
+*** With app.push on, the site's /notifications page has a "Get
+    notifications" button; the browser asks for permission when it is
+    pressed, and no page asks on its own.  The page's one script is
+    this program's, allowed by its hash.  Subscriptions are kept as
+    members are, one file each, and dropped when the browser
+    unsubscribes or its push service says it is gone.
+*** A subscription is taken only on the browsers' own push services
+    and those named in app.push.services, so nobody can subscribe
+    another server and have the site post to it with each send; at
+    most 50,000 are kept, and past that only a browser already
+    subscribed renews.
+*** quilzo app push send, or the Newsletter screen signed in with a
+    passkey, sends one, encrypted to each browser (RFC 8291) and signed
+    with the site's key (VAPID), with the standard library alone.  Only
+    a person sends; agents draft (quilzo app push draft,
+    propose_notification).  Three a day unless forced with a reason;
+    each send is logged with how many, never where.
+
+** New: whether the app works by touch, and a link to its store app
+
+*** quilzo site check lays out the pages the app starts on and its
+    shortcuts in a browser as a phone does, measures them, and says in
+    one line whether they work by touch: each control smaller than 24
+    by 24 pixels (WCAG 2.2, 2.5.8) by a selector and its size, each
+    rule that shows controls only on hover, and a page that cannot be
+    zoomed.  It uses the browser agents browse with; without one, the
+    line says it was not checked.  --no-touch leaves it out.
+*** app.android.package and app.android.sha256_fingerprints serve a
+    Digital Asset Links statement at /.well-known/assetlinks.json, so
+    an Android app in a store that wraps the site (a Trusted Web
+    Activity) opens it full screen.  Each value is checked when it is
+    set; both empty, the default, serves nothing.  site check says
+    whether it is set up.
+
 ** New: a person is one subject across the store: find, export and erase them
 
 *** quilzo person find EMAIL lists what every store keeps about one

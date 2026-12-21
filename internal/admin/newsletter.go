@@ -79,6 +79,15 @@ func (s *Server) handleNewsletter(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	data := map[string]any{"Title": "Newsletter", "Nav": "newsletter", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")}
+	// Notifications, sent from here whether or not the mailing list is
+	// wired in.
+	if s.Push != nil {
+		pv, err := s.Push.Status()
+		if err != nil {
+			data["Error"] = err.Error()
+		}
+		data["Push"], data["ByPasskey"] = pv, byPasskey(p)
+	}
 	if s.Newsletter == nil {
 		data["Unavailable"] = "This build was started without the newsletter wired in."
 		s.render(w, r, "newsletter.html", data)
@@ -168,10 +177,6 @@ func (s *Server) handleNewsletterAct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "post", http.StatusMethodNotAllowed)
 		return
 	}
-	if s.Newsletter == nil {
-		http.NotFound(w, r)
-		return
-	}
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -180,7 +185,16 @@ func (s *Server) handleNewsletterAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	switch do := r.FormValue("do"); do {
+	do := r.FormValue("do")
+	if do == "push-send" || do == "push-dismiss" {
+		s.pushAct(w, r, p, do)
+		return
+	}
+	if s.Newsletter == nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch do {
 	case "test", "send":
 		s.newsletterIssue(w, r, p, do)
 	case "add", "remove", "continue", "stop", "dismiss", "import":

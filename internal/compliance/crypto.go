@@ -118,6 +118,18 @@ func Inventory() []Algorithm {
 				"size is 256 rather than 128.",
 		},
 		{
+			Name: "AES-128-GCM (RFC 8188)", Package: "crypto/aes, crypto/cipher",
+			Purpose: "encrypting a Web Push message to the browser it goes to " +
+				"(aes128gcm, RFC 8291)",
+			Where: "webpush", Use: Generated, Quantum: Reduced,
+			Note: "128 bits, which Grover reduces to 64, below the target " +
+				"strength the rest of this inventory keeps. It is the content " +
+				"encoding RFC 8291 requires and the only one browsers decrypt, " +
+				"and the key under it comes from an elliptic-curve agreement that " +
+				"a quantum computer breaks outright, so the cipher is not the " +
+				"weaker part. Used for notifications only, never for data at rest.",
+		},
+		{
 			Name: "RSA PKCS#1 v1.5 and PSS", Package: "crypto/rsa",
 			Purpose: "signing federated deliveries under RFC 9421, and " +
 				"verifying ID token signatures from an identity provider",
@@ -134,13 +146,29 @@ func Inventory() []Algorithm {
 		{
 			Name: "ECDSA over P-256/384/521", Package: "crypto/ecdsa, crypto/elliptic",
 			Purpose: "verifying ID tokens, CI jobs' identity tokens and DPoP proofs; " +
-				"signing DPoP proofs with a program's own key",
-			Where: "oidc, federate, dpop", Use: Generated, Quantum: Broken,
+				"signing DPoP proofs with a program's own key; signing a Web Push " +
+				"message's VAPID token (RFC 8292) with the site's own P-256 key",
+			Where: "oidc, federate, dpop, webpush", Use: Generated, Quantum: Broken,
 			Note: "Verified for identity tokens and proofs of possession. Generated " +
 				"only on a program's side: `quilzo token keygen` makes a P-256 key that " +
 				"stays with the program, and `quilzo token proof` signs a DPoP proof " +
 				"with it. The store keeps the key's thumbprint, never the key. P-256 " +
-				"because ES256 is what DPoP clients and libraries implement.",
+				"because ES256 is what DPoP clients and libraries implement. With " +
+				"app.push on, the site makes one P-256 key (push.key, readable by the " +
+				"store's owner only) and signs each send's VAPID token with it, ES256 " +
+				"because that is what every browser's push service verifies.",
+		},
+		{
+			Name: "ECDH over P-256", Package: "crypto/ecdh",
+			Purpose: "agreeing the key a Web Push message is encrypted under with the " +
+				"browser it goes to (RFC 8291), one new key pair for each message",
+			Where: "webpush", Use: Generated, Quantum: Broken,
+			Note: "Shor's algorithm defeats elliptic-curve key agreement, so a " +
+				"message recorded now could be read once a quantum computer exists. " +
+				"P-256 because RFC 8291 fixes it and browsers accept nothing else: " +
+				"the migration is the browsers' and the standard's. A notification " +
+				"is a line a site's person wrote for anybody who subscribed, which " +
+				"is why it is used for this and nothing private.",
 		},
 		{
 			Name: "Ed25519", Package: "crypto/ed25519",
@@ -173,8 +201,9 @@ func Inventory() []Algorithm {
 		{
 			Name: "HKDF-SHA256", Package: "crypto/hkdf",
 			Purpose: "deriving the key a backup is sealed under from the " +
-				"backup key and a salt",
-			Where: "backup", Use: Generated, Quantum: Reduced,
+				"backup key and a salt; deriving a Web Push message's content " +
+				"key and nonce (RFC 8291)",
+			Where: "backup, webpush", Use: Generated, Quantum: Reduced,
 			Note: "A key derivation function is only as strong as the " +
 				"secret it expands, which for a backup is a 256-bit key.",
 		},

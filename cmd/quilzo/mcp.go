@@ -919,8 +919,12 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Summary: "whether the site installs as an app, what stops it, and what each platform gives",
 		Detail: "Read from the manifest the site serves and the settings behind it. Each finding names the setting " +
 			"that changes it, and says whether it stops Chrome, Edge and Android offering to install the site. " +
-			"Then what somebody gets on a computer, Android, an iPhone or iPad, a Mac and Firefox. Nothing is changed.",
-		Keywords: []string{"install", "installable", "app", "pwa", "manifest", "icon", "home", "screen", "offline", "platform"},
+			"Then what somebody gets on a computer, Android, an iPhone or iPad, a Mac and Firefox; what the app does " +
+			"beyond installing, each feature on or off and whether it is set up; and whether its pages work by touch, " +
+			"laid out in a browser as a phone does, with each control smaller than 24 by 24 pixels by a selector and " +
+			"its size. Nothing is changed.",
+		Keywords: []string{"install", "installable", "app", "pwa", "manifest", "icon", "home", "screen", "offline", "platform",
+			"touch", "tap", "mobile", "android", "assetlinks"},
 	}, func(context.Context, map[string]any) (any, error) {
 		c, err := checkSite(root, tplDir)
 		if err != nil {

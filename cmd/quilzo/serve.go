@@ -242,6 +242,7 @@ func cmdServe(root string, args []string) error {
 	srv.Scripts = scriptsHooks(root, signedIn)
 	srv.Bookings = bookingHooks(root, signedIn)
 	srv.Newsletter = newsletterHooks(root, signedIn)
+	srv.Push = pushHooks(root, signedIn)
 	// What waits for a person, as `quilzo approvals` lists it for the
 	// session: Approvals, Today and the assistant's waiting card read this
 	// list rather than building one of their own, which drifted from it.

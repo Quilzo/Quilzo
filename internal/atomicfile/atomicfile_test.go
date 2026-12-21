@@ -4,6 +4,7 @@
 package atomicfile
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -222,5 +223,44 @@ func TestAWaitForALockIsSaidAndBounded(t *testing.T) {
 	defer mu.Unlock()
 	if len(said) != 0 {
 		t.Errorf("a wait of a moment was said: %v", said)
+	}
+}
+
+// A file made once is there whole or not at all: of many makers at once
+// one wins, the rest are told it exists, and no reader meets it empty.
+func TestAFileMadeOnceIsNeverReadHalfWritten(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		path := filepath.Join(t.TempDir(), "key")
+		body := bytes.Repeat([]byte("k"), 4096)
+		var wg sync.WaitGroup
+		var won atomic.Int32
+		for range 8 {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				err := CreateOnce(path, body, 0o600)
+				if err == nil {
+					won.Add(1)
+				} else if !errors.Is(err, os.ErrExist) {
+					t.Errorf("making it: %v", err)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				if got, err := os.ReadFile(path); err == nil && !bytes.Equal(got, body) {
+					t.Errorf("read half written: %d bytes", len(got))
+				}
+			}()
+		}
+		wg.Wait()
+		if won.Load() != 1 {
+			t.Fatalf("%d makers won", won.Load())
+		}
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%v %v", fi, err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".new-*")); len(left) != 0 {
+			t.Fatalf("left beside it: %v", left)
+		}
 	}
 }

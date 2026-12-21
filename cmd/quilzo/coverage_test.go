@@ -391,6 +391,9 @@ var coverage = map[string]surfaces{
 	// How the list stands, and an issue proposed, are on MCP; the addresses
 	// are not, and sending to them is a person's, after reading a test.
 	"newsletter": {GUI: "/newsletter", MCP: []string{"newsletter_status", "propose_issue"}},
+	// Notifications are sent from the same screen. An agent drafts one;
+	// sending it reaches everybody who asked and is a person's alone.
+	"app": {GUI: "/newsletter", MCP: []string{"propose_notification"}},
 	// Events are records, written and read where records are; setting them
 	// up is a package an agent proposes.
 	"events": {GUI: "/make", MCP: []string{"upcoming_events", "propose_feature"}},
