@@ -50,6 +50,9 @@
   "crypto/cipher": [
    "*"
   ],
+  "crypto/ecdh": [
+   "*"
+  ],
   "crypto/ecdsa": [
    "*"
   ],
