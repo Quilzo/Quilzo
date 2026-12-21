@@ -89,3 +89,32 @@ func Write(path string, data []byte, mode os.FileMode) error {
 	}
 	return nil
 }
+
+// CreateOnce writes a file that must not exist yet, whole or not at all:
+// written beside it and linked into place, which fails with an error that
+// is os.ErrExist when one is there. A reader therefore never meets the
+// file half written, as it may between an exclusive create and its write,
+// and of two processes making it at once one wins and the other keeps
+// the winner's.
+func CreateOnce(path string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".new-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return err
+	}
+	return os.Link(tmp.Name(), path)
+}

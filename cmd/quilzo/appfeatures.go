@@ -109,7 +109,7 @@ func appFeatures(root string, st *public.Site) []appFeature {
 	default:
 		forms.Ready = true
 		forms.Says = "a form sent to /form/ with no connection is kept on the device and sent when it returns; " +
-			"bookings, accounts, the newsletter, payment and forms with a file are not"
+			"bookings, accounts, the newsletter, payment, forms with a file and forms with a field marked sensitive are not"
 	}
 	out = append(out, forms)
 	return out

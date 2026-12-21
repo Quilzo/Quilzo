@@ -1002,6 +1002,17 @@ var settings = []Setting{
 			"nothing is offered and nothing is sent.",
 	},
 	{
+		Key: "app.push.services", Kind: List, Default: "",
+		Summary: "push services besides the browsers' own that a subscription may name, as host names, comma-separated",
+		Why: "A subscription names the push service that carries messages to the browser, and anybody may " +
+			"subscribe, so anybody may name it: a site that posted to any server named would post to " +
+			"whichever one somebody subscribed a thousand times, once for each, every time it sent. A " +
+			"subscription is taken only on the push services the browsers' makers run (Chrome's, " +
+			"Firefox's, Safari's and Edge's) and on the names here, each with the names under it: a " +
+			"push service of your own, or one a browser you support uses. Each is still held to https " +
+			"and a public address.",
+	},
+	{
 		Key: "app.offline_forms", Kind: Bool, Default: "false",
 		Summary: "a form sent while the device is offline is kept on it and sent when the connection returns",
 		Why: "On a phone on a train a form that fails to send is lost, with what was typed. On, the " +
@@ -2243,6 +2254,14 @@ func (s Setting) Validate(v string) error {
 				}
 			}
 		}
+		if s.Key == "app.push.services" {
+			for _, h := range strings.Split(v, ",") {
+				if h = strings.TrimSpace(h); h != "" && !reServiceHost.MatchString(strings.ToLower(h)) {
+					return fmt.Errorf("%q is not a host name: app.push.services takes names such as "+
+						"push.example.org, without https:// or a path, and with a dot in each", h)
+				}
+			}
+		}
 		if s.Key == "app.android.sha256_fingerprints" && strings.TrimSpace(v) != "" {
 			if _, err := AndroidFingerprints(v); err != nil {
 				return err
@@ -2306,6 +2325,10 @@ func AndroidPackage(v string) error {
 
 // reFingerprint is a SHA-256 certificate fingerprint as app stores show
 // it: 32 bytes in hexadecimal, separated by colons.
+// reServiceHost is a host name with a dot in it: a name and the names
+// under it, never a whole top-level domain.
+var reServiceHost = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+
 var reFingerprint = regexp.MustCompile(`^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$`)
 
 // AndroidFingerprints reads app.android.sha256_fingerprints: each is a

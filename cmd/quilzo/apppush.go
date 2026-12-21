@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,19 +80,12 @@ func makePushKey(path string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-	if err != nil {
+	// Linked into place whole: made with an exclusive create and written
+	// after, a sender starting at the same moment read it empty.
+	if err := atomicfile.CreateOnce(path, append(b, '\n'), 0o600); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		f.Close()
-		os.Remove(path)
-		return err
-	}
-	return f.Close()
+	return nil
 }
 
 // pushKey reads the site's key, making it the first time where the store
@@ -117,8 +111,15 @@ func pushKey(root string) (*webpush.Key, error) {
 
 // pushCheck is the rule for where a notification may go, a seam for the
 // tests' push service on this machine.
-var pushCheck = func(ctx context.Context, endpoint string) error {
-	return webpush.CheckEndpoint(ctx, endpoint, nil, fetch.CheckIP)
+var pushCheck = func(ctx context.Context, endpoint string, services []string) error {
+	return webpush.CheckEndpoint(ctx, endpoint, services, nil, fetch.CheckIP)
+}
+
+// pushRule is pushCheck held to the browsers' push services and those
+// the site adds (app.push.services).
+func pushRule(cfg *config.Config) func(context.Context, string) error {
+	services := append(slices.Clone(webpush.KnownServices), cfg.Strings("app.push.services")...)
+	return func(ctx context.Context, endpoint string) error { return pushCheck(ctx, endpoint, services) }
 }
 
 // pushPost is how a notification is posted: the fetch package's client for
@@ -143,7 +144,7 @@ func sitePush(root string, cfg *config.Config, note func(string, ...any)) *publi
 		return nil
 	}
 	return &public.Push{
-		Subs: pushSubs(root), Key: k.Public(), Check: pushCheck,
+		Subs: pushSubs(root), Key: k.Public(), Check: pushRule(cfg),
 		Limit: throttle.New(throttlePolicy(cfg)),
 		Audit: func(action, source string, ok bool) {
 			outcome := audit.Success
@@ -166,6 +167,7 @@ type pushBook struct {
 
 // pushSent is one send, counted.
 type pushSent struct {
+	ID        string    `json:"id,omitempty"`
 	At        time.Time `json:"at"`
 	By        string    `json:"by"`
 	Title     string    `json:"title"`
@@ -303,10 +305,6 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 	if o.Force && o.Reason == "" {
 		return pushSent{}, errMisused{errors.New("--force needs --reason: why this cannot wait for tomorrow")}
 	}
-	if n := book.sentToday(now); n >= pushPerDay && !o.Force {
-		return pushSent{}, fmt.Errorf("%d notifications went in the last day, and %d is the most: a site that "+
-			"interrupts people more is one they turn off. --force --reason \"why\" sends this one anyway", n, pushPerDay)
-	}
 	key, err := pushKey(root)
 	if err != nil {
 		return pushSent{}, err
@@ -316,11 +314,40 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 	if err != nil {
 		return pushSent{}, err
 	}
-	sender := &webpush.Sender{Key: key, Subject: subject, Post: pushPost, Check: pushCheck}
-	sent := pushSent{At: now, By: caller.Name, Title: m.Title, To: len(subs), Draft: o.Draft}
+	sent := pushSent{ID: randomHex(8), At: now, By: caller.Name, Title: m.Title, To: len(subs), Draft: o.Draft}
 	if o.Force {
 		sent.Forced = clampString(o.Reason, 300)
 	}
+	// The day's count, the draft and this send's place among them are taken
+	// in one locked step, before anything goes: read apart from the record,
+	// two sends at once each counted two and both went, and one draft could
+	// be sent twice.
+	if err := atomicfile.Update(pushBookPath(root), func(b *pushBook) error {
+		if n := b.sentToday(now); n >= pushPerDay && !o.Force {
+			return fmt.Errorf("%d notifications went in the last day, and %d is the most: a site that "+
+				"interrupts people more is one they turn off. --force --reason \"why\" sends this one anyway", n, pushPerDay)
+		}
+		if o.Draft != "" {
+			claimed := false
+			for i := range b.Drafts {
+				if b.Drafts[i].ID == o.Draft && b.Drafts[i].State == "proposed" {
+					b.Drafts[i].State, claimed = "sent", true
+				}
+			}
+			if !claimed {
+				return fmt.Errorf("there is no draft %s waiting to be sent; quilzo app push lists them", o.Draft)
+			}
+		}
+		b.Sent = append(b.Sent, sent)
+		// A year of sends is plenty to count a day's by.
+		if len(b.Sent) > 1000 {
+			b.Sent = b.Sent[len(b.Sent)-1000:]
+		}
+		return nil
+	}); err != nil {
+		return pushSent{}, err
+	}
+	sender := &webpush.Sender{Key: key, Subject: subject, Post: pushPost, Check: pushRule(cfg)}
 	for _, sub := range subs {
 		out, _ := sender.Send(ctx, sub, m)
 		switch out {
@@ -336,15 +363,11 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 			sent.Failed++
 		}
 	}
+	// What became of it, on the place it took.
 	if err := atomicfile.Update(pushBookPath(root), func(b *pushBook) error {
-		b.Sent = append(b.Sent, sent)
-		// A year of sends is plenty to count a day's by.
-		if len(b.Sent) > 1000 {
-			b.Sent = b.Sent[len(b.Sent)-1000:]
-		}
-		for i := range b.Drafts {
-			if b.Drafts[i].ID == o.Draft {
-				b.Drafts[i].State = "sent"
+		for i := range b.Sent {
+			if b.Sent[i].ID == sent.ID {
+				b.Sent[i] = sent
 			}
 		}
 		return nil

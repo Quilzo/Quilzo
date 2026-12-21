@@ -35,7 +35,8 @@ func TestOnlyPublicHTTPSEndpointsAreTaken(t *testing.T) {
 		return nil, errors.New("no such host")
 	}
 	ctx := context.Background()
-	if err := CheckEndpoint(ctx, "https://push.example.net/wp/abc", resolve, public); err != nil {
+	services := append(KnownServices, "push.example.net", "inside.example.net", "nowhere.example.net", "127.0.0.1", "::1")
+	if err := CheckEndpoint(ctx, "https://push.example.net/wp/abc", services, resolve, public); err != nil {
 		t.Errorf("a public push service is refused: %v", err)
 	}
 	for endpoint, want := range map[string]string{
@@ -47,10 +48,49 @@ func TestOnlyPublicHTTPSEndpointsAreTaken(t *testing.T) {
 		"https://nowhere.example.net/wp":                               "does not resolve",
 		"https://push.example.net/" + strings.Repeat("a", MaxEndpoint): "characters",
 	} {
-		err := CheckEndpoint(ctx, endpoint, resolve, public)
+		err := CheckEndpoint(ctx, endpoint, services, resolve, public)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%.60s: %v, want %q", endpoint, err, want)
 		}
+	}
+}
+
+// A subscription is taken only on a push service: the browsers' makers',
+// or one the site names, with the names under it. Somebody else's server,
+// however public, is not one, so subscribing it a thousand times does not
+// make the site post to it a thousand times.
+func TestOnlyAPushServiceTakesASubscription(t *testing.T) {
+	resolve := func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("203.0.113.7")}, nil }
+	ctx := context.Background()
+	for _, endpoint := range []string{
+		"https://fcm.googleapis.com/fcm/send/abc:def",
+		"https://updates.push.services.mozilla.com/wpush/v2/abc",
+		"https://web.push.apple.com/QGk3",
+		"https://wns2-par02p.notify.windows.com/w/?token=abc",
+		"https://FCM.googleapis.com./fcm/send/abc",
+	} {
+		if err := CheckEndpoint(ctx, endpoint, KnownServices, resolve, public); err != nil {
+			t.Errorf("a browser's push service is refused: %s: %v", endpoint, err)
+		}
+	}
+	for _, endpoint := range []string{
+		"https://victim.example/api/orders",
+		"https://googleapis.com.victim.example/x",
+		"https://evilgoogleapis.com/x",
+		"https://push.apple.com.example/x",
+		"https://203.0.113.7/x",
+	} {
+		if err := CheckEndpoint(ctx, endpoint, KnownServices, resolve, public); err == nil ||
+			!strings.Contains(err.Error(), "not a push service") {
+			t.Errorf("%s was taken as a push service: %v", endpoint, err)
+		}
+	}
+	also := append(KnownServices, "push.example.org")
+	if err := CheckEndpoint(ctx, "https://eu.push.example.org/up/abc", also, resolve, public); err != nil {
+		t.Errorf("a push service the site names is refused: %v", err)
+	}
+	if err := CheckEndpoint(ctx, "https://example.org/up/abc", also, resolve, public); err == nil {
+		t.Error("the name above a push service the site names was taken")
 	}
 }
 

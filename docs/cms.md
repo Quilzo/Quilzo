@@ -4525,10 +4525,21 @@ browser unsubscribes or its push service answers that it is gone (404 or
 410). Nothing in it says who it belongs to, and the audit log says that one
 was added or removed and from where, never the address. A subscription is
 taken only from the site's own page (`Sec-Fetch-Site` or `Origin`) with the
-page's signed timing stamp, as a form is, and only to an https address on a
-host whose every address is public: a push service is whichever the
-browser's maker runs, and an address inside the network is somebody using
-the site to reach it.
+page's signed timing stamp, as a form is, and only on a push service: the
+ones the browsers' makers run (Chrome's and the browsers built on it,
+Firefox's, Safari's, and Edge's on Windows), over https, on a host whose
+every address is public. Anybody may subscribe, so anybody may name the
+address: one inside the network is somebody using the site to reach it, and
+somebody else's server, subscribed a thousand times, would be posted to a
+thousand times each time the site sends. To take a push service of your
+own as well, name it; the names under it are taken with it:
+
+```bash
+quilzo config set app.push.services push.example.org
+```
+
+A site keeps at most 50,000 subscriptions. Past that a new one is refused,
+and a browser already subscribed still renews.
 
 Only a person sends one:
 
@@ -4573,7 +4584,12 @@ at once. A booking is never kept, since the time may be gone by then, and
 nor is signing in, an account, the newsletter's sign-up or leaving it, a
 board's post, a share, the assistant, an erasure or a payment: none of them
 posts to `/form/`, and the service worker looks at nothing else. A form with
-a file is not kept either, since a device should keep the least it can. The
+a file is not kept either, since a device should keep the least it can, and
+nor is a form with a field marked `"sensitive": true`: what somebody says of
+their health, or anything else the site marks so, is not left in a database
+the browser does not encrypt, on a device others may use. Offline, such a
+form answers that it was not sent and is to be sent again once the
+connection returns, and nothing of it stays on the device. The
 setting is for the whole site: turn it on only if every form of the site
 may arrive late.
 

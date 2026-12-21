@@ -67,6 +67,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
@@ -597,30 +598,8 @@ func (l *List) Add(s Subscriber, now time.Time) (bool, error) {
 	return err == nil, err
 }
 
-// createOnce writes a file that must not exist yet, whole or not at all:
-// written beside it and linked into place, which fails if it is there.
-func createOnce(path string, body []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".new-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(body); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return err
-	}
-	return os.Link(tmp.Name(), path)
-}
+// createOnce writes a file that must not exist yet, whole or not at all.
+func createOnce(path string, body []byte) error { return atomicfile.CreateOnce(path, body, 0o600) }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)

@@ -27,7 +27,14 @@ import (
 // to /form/, and the worker looks at nothing else. A form with a file is
 // not kept either, since a device is to keep the least it can: the worker
 // keeps only a form sent as text (application/x-www-form-urlencoded),
-// which a form with a file never is.
+// which a form with a file never is. Nor is a form with a field marked
+// sensitive (form.Field.Sensitive): what somebody says of their health, or
+// anything else a site marks so, is not left on a device that others may
+// use, in a database the browser does not encrypt, for up to a day.
+// Offline, such a form is answered that it was not sent and is to be sent
+// again, and nothing of it is kept. The site's forms are read as the
+// worker is asked for, so one marked since is not kept from then on; when
+// they cannot be read, no form is kept.
 //
 // The setting is the opt-in, for the whole site rather than form by form:
 // a site that turns it on says its forms may arrive late, and the forms it
@@ -104,10 +111,42 @@ func allowOfflineForms(h http.Header) {
 // sends it when it can. The page it answers with carries offlineFormsJS,
 // under a policy that allows it by its hash and nothing else, so that page
 // too says when the form has gone.
-func formsWorker() string {
+func formsWorker(never []string) string {
 	tag, _ := json.Marshal(offlineFormsTag)
 	policy, _ := json.Marshal("default-src 'none'; script-src " + OfflineFormsScript + "; worker-src 'self'")
-	return strings.NewReplacer("FORMS_TAG", string(tag), "FORMS_POLICY", string(policy)).Replace(formsWorkerJS)
+	if never == nil {
+		never = []string{}
+	}
+	paths, _ := json.Marshal(never)
+	return strings.NewReplacer("FORMS_TAG", string(tag), "FORMS_POLICY", string(policy),
+		"FORMS_NEVER_LIST", string(paths)).Replace(formsWorkerJS)
+}
+
+// formsNeverKept is the addresses of the forms the worker does not keep
+// offline: each with a field marked sensitive, or every one ("*") when the
+// site's forms cannot be read.
+func (st *Site) formsNeverKept() []string {
+	if st.Forms == nil || st.Forms.Set == nil {
+		return nil
+	}
+	set, err := st.Forms.Set()
+	if err != nil || set == nil {
+		return []string{"*"}
+	}
+	var never []string
+	for _, name := range set.Names() {
+		f, ok := set.Get(name)
+		if !ok {
+			continue
+		}
+		for _, fd := range f.Fields {
+			if fd.Sensitive {
+				never = append(never, "/form/"+name)
+				break
+			}
+		}
+	}
+	return never
 }
 
 const formsWorkerJS = `
@@ -118,6 +157,7 @@ const formsWorkerJS = `
 // be sent: a form whose page is over a day old is refused by the site, so
 // it is not sent, and the visitor is told to send it again.
 const FORMS_DB = 'quilzo-forms';
+const FORMS_NEVER = FORMS_NEVER_LIST;
 const FORMS_OLDEST = 86100;
 
 function formsDB() {
@@ -178,6 +218,12 @@ self.addEventListener('fetch', (e) => {
   const type = (r.headers.get('Content-Type') || '').toLowerCase();
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/form/') ||
       !type.startsWith('application/x-www-form-urlencoded')) return;
+  if (FORMS_NEVER.includes('*') || FORMS_NEVER.includes(url.pathname)) {
+    e.respondWith(fetch(r).catch(() => formsPage('Not sent: send it again',
+      'You are offline, so this form has not been sent. What it asks for is not kept on a device, so it ' +
+      'is not kept to send later: when the connection returns, go back to the form and send it again.')));
+    return;
+  }
   const copy = r.clone();
   e.respondWith(fetch(r).catch(() => copy.text().then((body) => formsKeep(url.pathname, body))));
 });

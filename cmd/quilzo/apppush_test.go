@@ -52,7 +52,7 @@ func newPushService(t *testing.T) *pushService {
 	// The service is on this machine, which the real rule refuses; the
 	// rule itself is tested in internal/webpush.
 	oldCheck, oldPost := pushCheck, pushPost
-	pushCheck = func(_ context.Context, e string) error { return nil }
+	pushCheck = func(context.Context, string, []string) error { return nil }
 	pushPost = func(ctx context.Context, url string, body []byte, h map[string]string) (int, error) {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		for k, v := range h {
@@ -276,5 +276,111 @@ func TestOnlyAPersonSendsAndOnlyAFewADay(t *testing.T) {
 	// A page off the site is not opened from a notification.
 	if _, err := pushMessage("x", "", "https://elsewhere.example/"); err == nil {
 		t.Error("an address off the site was taken as the page")
+	}
+}
+
+// Sends at the same moment take the day's last place once: the count and
+// the place are taken under one lock, so of several sends with one place
+// left, one goes and the rest are refused, and nothing more is recorded.
+func TestSendsAtOnceTakeTheLastPlaceOnce(t *testing.T) {
+	root, _ := builtSite(t)
+	ps := newPushService(t)
+	for k, v := range map[string]string{"app.push": "true", "site.base_url": "https://leeds.example"} {
+		if err := cmdConfig(root, []string{"set", k, v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := newBrowser("/sub/one")
+	b64 := base64.RawURLEncoding
+	if err := pushSubs(root).Add(webpush.Subscription{Endpoint: ps.URL + b.path, P256dh: b64.EncodeToString(b.key.PublicKey().Bytes()),
+		Auth: b64.EncodeToString(b.auth)}); err != nil {
+		t.Fatal(err)
+	}
+	dana := &Caller{Name: "dana", Role: auth.RoleAdmin, Kind: audit.KindHuman, Verified: true}
+	for i := 0; i < pushPerDay-1; i++ {
+		if _, err := sendPush(context.Background(), root, dana, pushSendOpts{Title: "Earlier"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const at = 6
+	var wg sync.WaitGroup
+	errs := make([]error, at)
+	for i := range at {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = sendPush(context.Background(), root, dana, pushSendOpts{Title: "At once"})
+		}()
+	}
+	wg.Wait()
+	went := 0
+	for _, err := range errs {
+		if err == nil {
+			went++
+		} else if !strings.Contains(err.Error(), "is the most") {
+			t.Errorf("refused for another reason: %v", err)
+		}
+	}
+	if went != 1 {
+		t.Errorf("%d of %d sends at once went, with one place left", went, at)
+	}
+	book, err := readPushBook(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := book.sentToday(time.Now()); n != pushPerDay {
+		t.Errorf("%d sends recorded today, not %d", n, pushPerDay)
+	}
+	for _, s := range book.Sent {
+		if s.Title == "At once" && s.Delivered != 1 {
+			t.Errorf("the send that went is recorded as %+v", s)
+		}
+	}
+}
+
+// A draft sent from two places at once goes once: the draft is claimed in
+// the same locked step as the day's count, so of the sends that read it
+// waiting, one goes and the rest are told it was sent.
+func TestADraftSentAtOnceGoesOnce(t *testing.T) {
+	root, _ := builtSite(t)
+	ps := newPushService(t)
+	for k, v := range map[string]string{"app.push": "true", "site.base_url": "https://leeds.example"} {
+		if err := cmdConfig(root, []string{"set", k, v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := newBrowser("/sub/one")
+	b64 := base64.RawURLEncoding
+	if err := pushSubs(root).Add(webpush.Subscription{Endpoint: ps.URL + b.path, P256dh: b64.EncodeToString(b.key.PublicKey().Bytes()),
+		Auth: b64.EncodeToString(b.auth)}); err != nil {
+		t.Fatal(err)
+	}
+	agent := &Caller{Name: "dana", Role: auth.RoleAdmin, Kind: audit.KindAI, Model: "a-model", Verified: true}
+	d, err := draftPush(root, agent, "Leak season", "Book a check before winter", "/contact", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dana := &Caller{Name: "dana", Role: auth.RoleAdmin, Kind: audit.KindHuman, Verified: true}
+	const at = 6
+	var wg sync.WaitGroup
+	errs := make([]error, at)
+	for i := range at {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = sendPush(context.Background(), root, dana, pushSendOpts{Draft: d.ID})
+		}()
+	}
+	wg.Wait()
+	went := 0
+	for _, err := range errs {
+		if err == nil {
+			went++
+		} else if !strings.Contains(err.Error(), "no draft") {
+			t.Errorf("refused for another reason: %v", err)
+		}
+	}
+	if went != 1 {
+		t.Errorf("one draft went %d times", went)
 	}
 }

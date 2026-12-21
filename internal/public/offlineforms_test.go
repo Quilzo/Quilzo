@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,7 +62,8 @@ func TestOfflineFormsAreOneScriptAllowedByItsHash(t *testing.T) {
 			t.Errorf("the worker lacks %s", want)
 		}
 	}
-	if strings.Contains(js, "FORMS_TAG") || strings.Contains(js, "FORMS_POLICY") || strings.Contains(js, "unregister()") {
+	if strings.Contains(js, "FORMS_TAG") || strings.Contains(js, "FORMS_POLICY") || strings.Contains(js, "FORMS_NEVER_LIST") ||
+		strings.Contains(js, "unregister()") {
 		t.Errorf("the worker is not filled in, or retires itself:\n%s", js)
 	}
 	tag, _ := json.Marshal(offlineFormsTag)
@@ -167,7 +169,8 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	}
 	if _, err := site.SaveDraft(s, map[string]any{
 		"index":   map[string]any{"title": "Home"},
-		"contact": map[string]any{"title": "Contact", "form": "contact", "layout": "contact"}}, "first", "test"); err != nil {
+		"contact": map[string]any{"title": "Contact", "form": "contact", "layout": "contact"},
+		"intake":  map[string]any{"title": "Intake", "form": "intake", "layout": "intake"}}, "first", "test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := site.Publish(s, ""); err != nil {
@@ -177,6 +180,9 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 		"page": tpl,
 		"contact": `<!doctype html><html lang="en"><head><title>{{ page.title }}</title></head><body>` +
 			`<form method="post" action="/form/contact"><input name="name"><input name="email">` +
+			`<input type="hidden" name="form_started" id="stamp"><button>Send</button></form></body></html>`,
+		"intake": `<!doctype html><html lang="en"><head><title>{{ page.title }}</title></head><body>` +
+			`<form method="post" action="/form/intake"><input name="name"><input name="email">` +
 			`<input type="hidden" name="form_started" id="stamp"><button>Send</button></form></body></html>`,
 	})
 	if err != nil {
@@ -188,7 +194,10 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	}
 	set := &form.Set{Forms: []form.Form{{Name: "contact", Notice: "Kept 90 days, used only to reply.",
 		Fields: []form.Field{{Name: "name", Label: "Name", Kind: form.Line, Required: true},
-			{Name: "email", Label: "Email", Kind: form.Email}}}}}
+			{Name: "email", Label: "Email", Kind: form.Email}}},
+		{Name: "intake", Notice: "Kept 30 days, read by the clinic only.",
+			Fields: []form.Field{{Name: "name", Label: "What brings you in", Kind: form.Line, Required: true, Sensitive: true},
+				{Name: "email", Label: "Email", Kind: form.Email}}}}}
 	st := New(s, layouts)
 	st.Forms = &Forms{Set: func() (*form.Set, error) { return set, nil }, Store: fs}
 	st.OfflineForms = true
@@ -373,5 +382,67 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	}
 	if got, _ := fs.List("contact"); len(got) != 2 {
 		t.Errorf("a day-old form was kept and sent: %+v", got)
+	}
+
+	// A form with a field marked sensitive is never kept on the device:
+	// offline, the visitor is told it was not sent, and nothing of it
+	// waits in the browser's database or reaches the site later.
+	if err := p.Navigate(ctx, srv.URL+"/intake"); err != nil {
+		t.Fatal(err)
+	}
+	before := posts.Load()
+	offline(true)
+	waitFor(ctx, t, p, "navigator.onLine === false", "the page to be offline")
+	send("A rash since Tuesday", time.Now().Add(-10*time.Second))
+	waitFor(ctx, t, p, `document.title === "Not sent: send it again"`, "the page that says a sensitive form was not kept")
+	var waiting int
+	eval(ctx, t, p, `new Promise((ok) => { const r = indexedDB.open("quilzo-forms"); r.onsuccess = () => { `+
+		`const t = r.result.transaction("waiting"); t.objectStore("waiting").count().onsuccess = (e) => ok(e.target.result) } })`, &waiting)
+	if waiting != 0 {
+		t.Errorf("a sensitive form waits on the device: %d", waiting)
+	}
+	offline(false)
+	if err := p.Navigate(ctx, srv.URL+"/"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fs.List("intake"); len(got) != 0 || posts.Load() != before {
+		t.Errorf("a sensitive form sent offline reached the site later: %+v", got)
+	}
+}
+
+// The worker is told which forms it never keeps: each with a field marked
+// sensitive, read as the worker is asked for, and every form when the
+// site's forms cannot be read.
+func TestTheWorkerIsToldTheFormsItNeverKeeps(t *testing.T) {
+	st, _ := setup(t)
+	st.OfflineForms = true
+	set := &form.Set{Forms: []form.Form{
+		{Name: "contact", Fields: []form.Field{{Name: "email", Kind: form.Email}}},
+		{Name: "intake", Fields: []form.Field{{Name: "email", Kind: form.Email}, {Name: "symptoms", Kind: form.Para, Sensitive: true}}},
+	}}
+	var setErr error
+	st.Forms = &Forms{Set: func() (*form.Set, error) { return set, setErr }}
+	never := func() string {
+		js := get(st, "/sw.js", nil).Body.String()
+		m := regexp.MustCompile(`const FORMS_NEVER = (.*);`).FindStringSubmatch(js)
+		if m == nil {
+			t.Fatal("the worker has no list of forms it never keeps")
+		}
+		return m[1]
+	}
+	if got := never(); got != `["/form/intake"]` {
+		t.Errorf("never kept: %s", got)
+	}
+	set.Forms[0].Fields[0].Sensitive = true
+	if got := never(); got != `["/form/contact","/form/intake"]` {
+		t.Errorf("a field marked since is not read: %s", got)
+	}
+	setErr = errors.New("forms.json is not JSON")
+	if got := never(); got != `["*"]` {
+		t.Errorf("with the forms unreadable: %s", got)
+	}
+	st.Forms = nil
+	if got := never(); got != `[]` {
+		t.Errorf("with no forms: %s", got)
 	}
 }

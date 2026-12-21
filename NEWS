@@ -15,9 +15,10 @@ Unreleased
     (Background Sync), or when a page opens or the device comes back
     online where there is none.  Every page carries one script,
     allowed by its hash, that says it is waiting and when it has gone.
-    Bookings, accounts, the newsletter, payment and forms with a file
-    are never kept, nor a form whose page is over a day old: the
-    visitor is asked to send it again.
+    Bookings, accounts, the newsletter, payment, forms with a file and
+    forms with a field marked sensitive are never kept, nor a form
+    whose page is over a day old: the visitor is asked to send it
+    again.
 
 ** New: notifications, sent by a person to the browsers that asked
 
@@ -27,6 +28,11 @@ Unreleased
     this program's, allowed by its hash.  Subscriptions are kept as
     members are, one file each, and dropped when the browser
     unsubscribes or its push service says it is gone.
+*** A subscription is taken only on the browsers' own push services
+    and those named in app.push.services, so nobody can subscribe
+    another server and have the site post to it with each send; at
+    most 50,000 are kept, and past that only a browser already
+    subscribed renews.
 *** quilzo app push send, or the Newsletter screen signed in with a
     passkey, sends one, encrypted to each browser (RFC 8291) and signed
     with the site's key (VAPID), with the standard library alone.  Only

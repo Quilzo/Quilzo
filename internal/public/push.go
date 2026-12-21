@@ -67,6 +67,9 @@ type Push struct {
 	Check func(ctx context.Context, endpoint string) error
 	// Limit bounds subscribing per address; nil is unlimited, for a test.
 	Limit *throttle.Limiter
+	// Most is how many subscriptions are kept; zero is
+	// webpush.MaxSubscriptions.
+	Most int
 	// Audit records that a subscription was added or removed, and from
 	// where. Never its address.
 	Audit func(action, source string, ok bool)
@@ -261,6 +264,25 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 		refuse(http.StatusBadRequest, err.Error())
 		return
 	}
+	// Past the most a site keeps, only a browser already subscribed renews.
+	// The count and the add are not one step, so a burst at the edge may
+	// pass it by a few: it bounds a disk, not a number anybody is promised.
+	n, err := p.Subs.Count()
+	if err != nil {
+		refuse(http.StatusInternalServerError, "that could not be kept")
+		return
+	}
+	if n >= p.most() {
+		held, err := p.Subs.Has(sub.Endpoint)
+		if err != nil {
+			refuse(http.StatusInternalServerError, "that could not be kept")
+			return
+		}
+		if !held {
+			refuse(http.StatusServiceUnavailable, "this site takes no more notifications for now")
+			return
+		}
+	}
 	if err := p.Subs.Add(sub); err != nil {
 		refuse(http.StatusInternalServerError, "that could not be kept")
 		return
@@ -301,4 +323,12 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(self.clients.openWindow(to));
 });
 `
+}
+
+// most is how many subscriptions the site keeps.
+func (p *Push) most() int {
+	if p.Most > 0 {
+		return p.Most
+	}
+	return webpush.MaxSubscriptions
 }

@@ -37,7 +37,15 @@ type Store interface {
 	All() ([]Subscription, error)
 	// Count is how many there are.
 	Count() (int, error)
+	// Has says whether a subscription with this address is kept.
+	Has(endpoint string) (bool, error)
 }
+
+// MaxSubscriptions is the most subscriptions a site keeps. Anybody may
+// subscribe, a few times a minute from each address, and one file each
+// is small, but an address that changes is not limited: past this, a new
+// one is refused, and a browser already subscribed may still renew.
+const MaxSubscriptions = 50_000
 
 // Dir is a Store in a directory: one file a subscription, named by the
 // SHA-256 of its address, so a name says nothing about whose it is.
@@ -134,4 +142,13 @@ func (d Dir) Count() (int, error) {
 		}
 	}
 	return n, err
+}
+
+// Has says whether a subscription with this address is kept.
+func (d Dir) Has(endpoint string) (bool, error) {
+	_, err := os.Stat(d.file(endpoint))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }

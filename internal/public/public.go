@@ -2269,7 +2269,7 @@ func (st *Site) workerJS() string {
 		js = offlineWorker
 	}
 	if st.OfflineForms {
-		js += formsWorker()
+		js += formsWorker(st.formsNeverKept())
 	}
 	if push {
 		js += st.pushWorker()

@@ -52,13 +52,44 @@ const MaxEndpoint = 2048
 // Resolver is how a host's addresses are looked up.
 type Resolver func(ctx context.Context, host string) ([]net.IP, error)
 
+// KnownServices are the push services the browsers' makers run, as the
+// host names their addresses end in: Chrome's and the browsers built on it
+// (Firebase Cloud Messaging), Firefox's (two names), Safari's, and Edge's
+// on Windows (the Windows Notification Service). A browser subscribes
+// with whichever its maker runs, so these are where a real subscription
+// points; quilzo config set app.push.services adds another, such as a
+// push service of a company's own.
+var KnownServices = []string{
+	"googleapis.com",
+	"push.services.mozilla.com",
+	"mozaws.net",
+	"push.apple.com",
+	"notify.windows.com",
+}
+
+// Known says whether host is one of services or a name under one.
+func Known(host string, services []string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, s := range services {
+		s = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".")
+		if s != "" && (host == s || strings.HasSuffix(host, "."+s)) {
+			return true
+		}
+	}
+	return false
+}
+
 // CheckEndpoint says whether an address is one this program sends to: an
-// https address on a host whose every address is public, as reach (the
-// fetch package's rule, fetch.CheckIP) judges each. A push service is
-// whichever the browser's maker runs, so any such address may be one; an
-// address on this machine or its network never is, and a subscription
-// naming one is somebody using the site to reach what it can reach.
-func CheckEndpoint(ctx context.Context, endpoint string, resolve Resolver, reach func(net.IP) string) error {
+// https address on one of services (KnownServices and what the site adds)
+// whose every address is public, as reach (the fetch package's rule,
+// fetch.CheckIP) judges each.
+//
+// Anybody may subscribe, so anybody may name the address: one on this
+// machine or its network is somebody using the site to reach what it can
+// reach, and one on somebody else's server, subscribed a thousand times,
+// is somebody using each notification the site sends to post to that
+// server a thousand times. Only a push service takes a subscription.
+func CheckEndpoint(ctx context.Context, endpoint string, services []string, resolve Resolver, reach func(net.IP) string) error {
 	if len(endpoint) > MaxEndpoint {
 		return fmt.Errorf("the push service's address is %d characters, and the most taken is %d", len(endpoint), MaxEndpoint)
 	}
@@ -73,6 +104,9 @@ func CheckEndpoint(ctx context.Context, endpoint string, resolve Resolver, reach
 		return errors.New("the push service's address carries a name and password")
 	}
 	host := u.Hostname()
+	if !Known(host, services) {
+		return fmt.Errorf("%s is not a push service this site sends to", host)
+	}
 	if ip := net.ParseIP(host); ip != nil {
 		if why := reach(ip); why != "" {
 			return fmt.Errorf("the push service's address is %s: %s", host, why)

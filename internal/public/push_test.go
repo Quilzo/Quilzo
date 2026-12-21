@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -159,5 +160,39 @@ func TestASubscriptionIsKeptOnlyAsTheSitesPageSendsIt(t *testing.T) {
 	}
 	if n, _ := subs.Count(); n != 0 {
 		t.Errorf("%d left after unsubscribing", n)
+	}
+}
+
+// Past the most a site keeps, a new subscription is refused and one
+// already kept still renews: a stream of addresses that change does not
+// fill the disk, and the people subscribed are not dropped by it.
+func TestPastTheMostOnlyABrowserAlreadySubscribedRenews(t *testing.T) {
+	st, subs, now := pushSite(t)
+	st.Push.Most = 2
+	page := get(st, NotificationsPath, nil).Body.String()
+	stamp := regexp.MustCompile(`data-stamp="([^"]+)"`).FindStringSubmatch(page)[1]
+	*now = now.Add(10 * time.Second)
+	b64 := base64.RawURLEncoding
+	sub := func(n int) int {
+		ua, _ := ecdh.P256().GenerateKey(rand.Reader)
+		auth := make([]byte, 16)
+		_, _ = rand.Read(auth)
+		b, _ := json.Marshal(map[string]any{"endpoint": "https://push.example.net/wp/" + strconv.Itoa(n),
+			"keys": map[string]string{"p256dh": b64.EncodeToString(ua.PublicKey().Bytes()), "auth": b64.EncodeToString(auth)}, "stamp": stamp})
+		return postPush(st, "/push/subscribe", string(b), true).Code
+	}
+	for n := 1; n <= 2; n++ {
+		if code := sub(n); code != http.StatusNoContent {
+			t.Fatalf("subscription %d: %d", n, code)
+		}
+	}
+	if code := sub(3); code != http.StatusServiceUnavailable {
+		t.Errorf("a third, past the most: %d", code)
+	}
+	if code := sub(1); code != http.StatusNoContent {
+		t.Errorf("a browser already subscribed renewing: %d", code)
+	}
+	if n, _ := subs.Count(); n != 2 {
+		t.Errorf("%d kept, and the most is 2", n)
 	}
 }
