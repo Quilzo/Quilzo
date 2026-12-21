@@ -519,9 +519,20 @@ func cmdReview(root string, args []string) error {
 		return reviewApprove(root, args[1:])
 	case "require":
 		return reviewRequire(root, args[1:])
+	// A draft for somebody outside, with notes and a verdict confirmed by
+	// mail (reviewlinkcmd.go).
+	case "link":
+		return reviewLinkMake(root, args[1:])
+	case "links":
+		if err := noArguments(args[1:]); err != nil {
+			return err
+		}
+		return reviewLinksList(root)
+	case "unlink":
+		return reviewUnlink(root, args[1:])
 	default:
-		return errMisused{fmt.Errorf("unknown review command %q; try status, approve "+
-			"or require", args[0])}
+		return errMisused{fmt.Errorf("unknown review command %q; try status, approve, "+
+			"require, link, links or unlink", args[0])}
 	}
 }
 
@@ -539,12 +550,22 @@ func reviewStatus(root string) error {
 		return err
 	}
 	d := pol.Evaluate(*prop, kindOfPrincipal(root), time.Now())
+	// The review links and what was left on them, beside the approvals and
+	// counted toward none of them. Unreadable is said, not left as none.
+	outside, oerr := outsideReview(root, s)
 
 	if w.JSON(map[string]any{
-		"proposal": prop, "decision": d, "policy": pol,
+		"proposal": prop, "decision": d, "policy": pol, "outside": outside,
 	}) {
 		return nil
 	}
+	defer func() {
+		if oerr != nil {
+			w.Human("\n  %sthe review links could not be read: %v%s\n", yellow, oerr, reset)
+			return
+		}
+		showOutsideReview(outside)
+	}()
 
 	by := prop.Author
 	if people := prop.ForWhom(); len(people) > 0 {

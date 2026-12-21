@@ -7,6 +7,27 @@ has the rest.
 Unreleased
 ==========
 
+** New: review links, a draft for somebody outside, with notes and an approval
+
+*** quilzo review link PAGE... (or --all) --for NAME --email ADDRESS
+    [--until 7d] makes a link to those pages as the draft is now,
+    frozen at that commit, for a client or a reviewer with no account.
+    It is shown once, lives thirty days at the most, and is listed and
+    ended with quilzo review links and quilzo review unlink ID.  Making
+    one takes the publish permission.
+
+*** The reviewer sees the draft with a banner on every page, the site's
+    own forms doing nothing, and after the page, drawn as it would be
+    published, a form for a note on each section and one to approve or
+    ask for changes.  No script: plain
+    forms with a token of the link's own.  A verdict is recorded only
+    once the code mailed to the link's address is typed back; with no
+    mail set up, notes are taken and verdicts are not.
+
+*** quilzo review status and the Review screen show each live link and
+    every note and verdict, newest first.  An outside approval is
+    recorded and does not count toward quilzo review require N.
+
 ** New: the EU AI Act gate for pages a model wrote
 
 *** With quilzo config set compliance.ai_act true, publishing refuses a

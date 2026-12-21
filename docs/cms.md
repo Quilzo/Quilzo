@@ -661,7 +661,9 @@ calendar (a copy of it, so a time already taken stays taken), the newsletter's
 list (empty: its subscribers are not copied), the members and the boards. What
 the site would send, the webhooks and the mail, is listed as what would have
 been sent, and is sent nowhere. The real log gets one line, `site.try`, with
-who tried which page and how many steps. The site's assistant is not asked,
+who tried which page and how many steps. Review links are not served in a
+try: they keep notes in the real store and mail real codes, and are for the
+person the team sent one to. The site's assistant is not asked,
 since its answers are a model's; a sign-up or sign-in that takes a passkey is
 not tried either, since only the browser's script makes one, and each page
 names the scripts it carries as not run; and a link off the site is not
@@ -4208,6 +4210,68 @@ headers asking that it not be indexed, stored, or referred onward; an ended link
 is the site's own 404, the same as one that never was. Sharing takes what
 publishing takes, since it shows the page outside; ending a link takes what
 editing the page takes. Both are in the audit log.
+
+### Review links: a draft for somebody outside, with notes and an approval
+
+A share shows one page. When somebody outside the store has to read a draft
+before it ships and say what they think of it, a client, a legal reviewer, a
+subject expert, make a review link:
+
+```bash
+quilzo review link pricing terms --for "Ana Ruiz" --email ana@client.example --until 7d
+quilzo review link --all --for "Legal" --email legal@client.example
+quilzo review links                  # for whom, until when, and whether the draft has changed since
+quilzo review unlink ID              # ends it at once
+```
+
+The link shows those pages, or every page with `--all`, as the draft was when
+it was made, rendered as they would publish: later edits do not reach it, and
+the commit it shows is recorded with it. Like a share, its address holds a
+random secret shown once, of which the store keeps a digest that is the ID it
+is listed, logged and ended by; it lives thirty days at the most (`--until`,
+seven days by default); and the public site serves it at `/shared/SECRET/`
+with the same headers, asking that it not be indexed, stored or referred
+onward. An ended link is the site's own 404. Making one takes what publishing
+its pages takes; listing and ending links take what editing them takes. All
+three are in the audit log.
+
+What the reviewer sees is the draft, with a plain banner on every page saying
+it is a draft, made for them, until when, and that the forms on it do
+nothing: the site's own forms are sent nowhere and their fields are disabled.
+The page itself is drawn exactly as it would be published, with nothing put
+inside it, so the reviewer approves what goes out. After it come a form for a
+note on the page as a whole, one for each section, named by its place, kind
+and heading, and one to approve the draft or ask for changes. None of it needs a script: each is an ordinary form,
+posted to the link's own address with a token made from a key the link was
+given, which is checked before anything else the form says is read. A form
+posted from another site is refused, and so is one without the token. Notes
+and codes are limited per link: thirty notes at once and two a minute after,
+three codes at once and six an hour after. A note is plain text of 4,000 characters at the most, shown escaped.
+
+A verdict is confirmed by mail. Choosing "Approve this draft" or "Ask for
+changes" mails a code of six digits to the address the link was made for;
+the verdict is recorded once the code is typed into the next form, with the
+name given, the address masked and as a digest, the time and the commit the
+reviewer saw. A code lasts fifteen minutes and takes five tries, and the
+store keeps only a digest of it. A site with no mail set up (`mail.json`)
+says on the page that it cannot confirm a verdict and records none; notes
+still work.
+
+The notes and verdicts are kept per link, page and section, in
+`review-links/ID.json`, beside the links in `review-links.json`; both are
+private to the store's account, like every other state file. `quilzo review
+status` and the Review screen show each live link, for whom, until when, the
+commit it shows and whether the draft has changed since, and every note and
+verdict, newest first, saying whether it was confirmed: a note never is,
+since anybody holding the link may leave one. A verdict given on a commit the
+draft has moved on from says so. In the audit log a reviewer is an outside
+reviewer, named by the link, never a user of the store: `review.link.note`,
+`review.link.code` and `review.link.verdict`.
+
+An outside reviewer's approval is recorded and does not count toward
+`quilzo review require N`. The approvals a publish needs are from this
+store's own people, signed over the hash of what they approve; a review link
+is how somebody else's view reaches them.
 
 ---
 

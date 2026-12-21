@@ -320,6 +320,10 @@ type Server struct {
 	// Shares are links to a draft page for somebody with no account
 	// (shares.go). Nil offers no sharing.
 	Shares *Shares
+	// OutsideReview is the review links made with `quilzo review link`
+	// and the notes and verdicts left through them, for the Review screen
+	// (reviewlinks.go). Nil shows none.
+	OutsideReview func() (OutsideReview, error)
 
 	// Assistants are the site's chatbots: declared here, served by the
 	// public site at /ask/NAME.
@@ -4079,7 +4083,11 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		ceremony = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
 		s.passkeyPolicy(w, n)
 	}
+	outside, outsideHidden, outsideErr := s.outsideReviewFor(p)
 	s.render(w, r, "review.html", map[string]any{
+		"Outside":                  outside,
+		"OutsideHidden":            outsideHidden,
+		"OutsideUnavailable":       outsideErr,
 		"AccessibilityUnavailable": a11yUnavailable,
 		"ProvenanceUnavailable":    provUnavailable,
 		"NavigationUnavailable":    navUnavailable,

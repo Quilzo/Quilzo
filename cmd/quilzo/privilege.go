@@ -351,6 +351,12 @@ var commandNeeds = map[string]need{
 	"review":         {action: auth.ActGrant},
 	"review approve": {action: auth.ActEditDraft},
 	"review require": {action: auth.ActGrant, hint: approvalCountHint},
+	// A draft shown to somebody outside, as `share` is: whoever may
+	// publish, since that shows it to everybody. Listing and ending links
+	// take less, as share's do; each also asks of the pages themselves.
+	"review link":   {action: auth.ActPublish},
+	"review links":  {action: auth.ActEditDraft},
+	"review unlink": {action: auth.ActEditDraft},
 	// Writes content, types, listings, menus and forms, and publishes. That is
 	// the whole store, so it needs the permission that covers the whole store —
 	// and it refuses outright on a store that already has anything in it.

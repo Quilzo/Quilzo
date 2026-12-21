@@ -427,6 +427,9 @@ working together
   quilzo review status                     who has agreed to the current draft
   quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
+  quilzo review link [PAGE...] [--all] --for NAME --email ADDRESS [--until 7d]   the draft for somebody outside: notes, and a verdict confirmed by mail
+  quilzo review links                      who each link is for, until when, and whether the draft has changed since
+  quilzo review unlink ID                  end a review link at once
 
 publishing
   quilzo env list                          what is where, and what is waiting
