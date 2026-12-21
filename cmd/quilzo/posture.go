@@ -442,6 +442,8 @@ func observeContent(root, tplDir string, st *store.Store) posture.ContentFacts {
 		}
 	}
 
+	article50Facts(root, st, live, tplDir, &c)
+
 	// Templates that disable escaping.
 	if tplDir != "" {
 		_ = filepath.Walk(tplDir, func(path string, info os.FileInfo, err error) error {
@@ -1064,6 +1066,32 @@ func agentProgramFacts(root string, agents *agentSet) []posture.AgentProgramFact
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Agent < out[j].Agent })
 	return out
+}
+
+// article50Facts is EU AI Act Article 50(4) as the posture scan and the site
+// report read it: the published pages a model wrote, and of them the ones
+// that show readers no disclosure and that no person of this store
+// reviewed. A stale record is content.stale-provenance's to report, so only
+// a record bound to what is live is counted here.
+func article50Facts(root string, st *store.Store, live, tplDir string, c *posture.ContentFacts) {
+	if standings, err := article50At(root, st, live, tplDir); err == nil {
+		for _, a := range standings {
+			if !a.Generated || a.Stale {
+				continue
+			}
+			c.GeneratedPages++
+			if a.Disclosed {
+				c.DisclosedAI++
+			}
+			if a.Reviewed {
+				c.ReviewedAI++
+			}
+			if !a.Publishes {
+				c.UndisclosedAI = append(c.UndisclosedAI, a.Page)
+			}
+		}
+	}
+	c.AIActGate, _ = aiActOn(root)
 }
 
 // askPageDiscloses reports whether the pages visitors see answers on say

@@ -54,8 +54,11 @@ import (
 // contentGates is every check about the bytes being published.
 //
 // ref names what would go live. Empty means the draft, which is what every
-// caller but `quilzo publish TARGET` means.
-func contentGates(root string, s *store.Store, ref string) gate.Set {
+// caller but `quilzo publish TARGET` means. tplDir is where the site's
+// layouts are, which the EU AI Act gate reads to know whether a page shows
+// readers its disclosure; every surface that publishes knows it, because
+// each already renders the pages for the accessibility gate.
+func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 	at := func() string {
 		if ref != "" {
 			return ref
@@ -160,6 +163,14 @@ func contentGates(root string, s *store.Store, ref string) gate.Set {
 				return blocking, nil, nil
 			},
 		},
+
+		// EU AI Act Article 50(4), with compliance.ai_act on: a page a model
+		// wrote shows readers the disclosure, or a person reviewed it and
+		// answers for it (aiact.go). Unwaivable, like the media check above
+		// and for its reason: there are two correct answers, each one
+		// command or one line of a layout away, and a reason typed into a
+		// box is neither of them. Off, it refuses nothing.
+		aiActGate(root, s, at, tplDir),
 
 		// Personal data and credentials, before they are public: a published
 		// page is copied, cached and archived within the hour, and nothing in

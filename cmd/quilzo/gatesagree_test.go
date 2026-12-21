@@ -93,7 +93,7 @@ func TestTheClaimsGateRefusesAnUnsubstantiatedClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refused, _, gerr := contentGates(root, s, "").Run()
+	refused, _, gerr := contentGates(root, s, "", "templates").Run()
 	if gerr != nil {
 		t.Fatalf("the gates could not run: %v", gerr)
 	}
@@ -131,7 +131,7 @@ func TestAGateThatCannotRunRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refused, _, gerr := contentGates(root, s, "").Run()
+	refused, _, gerr := contentGates(root, s, "", "templates").Run()
 	if gerr == nil {
 		t.Fatalf("an unreadable claim rules file was treated as no rules "+
 			"(refused=%v); corrupting it is then the way to publish anything",

@@ -303,6 +303,18 @@ var settings = []Setting{
 			"this will be sold in"),
 	},
 	{
+		Key: "compliance.ai_act", Kind: Bool, Default: "false",
+		Summary:  "a page a model wrote publishes only with its disclosure shown, or reviewed by a person",
+		Controls: []string{"PL-4"},
+		Why: "EU AI Act Article 50(4), which applies from 2 August 2026: text an AI system generated or " +
+			"changed, published to inform the public on matters of public interest, says so, unless a " +
+			"person reviewed it and holds editorial responsibility for publishing it. On, every way of " +
+			"publishing refuses a page whose provenance says a model wrote it unless its layout shows " +
+			"readers {{ provenance.disclosure }}, or a person of this store recorded a review of exactly " +
+			"its current content (quilzo provenance review PAGE, or the Provenance screen). Off, nothing " +
+			"is refused, and the posture scan reports a published page that is neither.",
+	},
+	{
 		Key: "publish.require_types", Kind: Bool, Default: "true",
 		Summary:  "content must satisfy its bound type before it is stored",
 		Controls: []string{"SI-10"},

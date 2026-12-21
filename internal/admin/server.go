@@ -472,6 +472,13 @@ type Server struct {
 	// saved whole lost theirs.
 	LoadProvenance   func() (*provenance.Index, error)
 	ChangeProvenance func(change func(*provenance.Index) error) error
+	// Article50 is where each page of a commit stands under the EU AI Act's
+	// Article 50(4), and whether compliance.ai_act has publishing refuse
+	// the pages that do not pass. Wired by whatever can read the site's
+	// layouts, which say whether a page shows its disclosure; nil leaves
+	// the Provenance and Review screens without it. Publishing does not
+	// ask this: the gate itself is one of ContentGates.
+	Article50 func(commit string) (on bool, standings []provenance.Standing, err error)
 
 	// CheckTypes validates a page set against the site's content types, and is
 	// wired to the same schema.Store the CLI uses. Nil means no types are
@@ -1915,6 +1922,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/sessions/revoke", s.handleSessionRevoke)
 	mux.HandleFunc("/provenance", s.handleProvenance)
 	mux.HandleFunc("/provenance/set", s.handleProvenanceSet)
+	mux.HandleFunc("/provenance/review/", s.handleProvenanceReview)
 	mux.HandleFunc("/history", s.handleHistory)
 	mux.HandleFunc("/rollback", s.handleRollback)
 	mux.HandleFunc("/preview/", s.handlePreview)
@@ -4050,6 +4058,19 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	expiredShown, expiredHidden := s.readableFindings(p, stale)
+	// The EU AI Act gate, asked here as Publish will ask it (it is one of
+	// ContentGates), so an editor meets a model's page that needs its
+	// disclosure or a person's review before pressing Publish rather than
+	// after. Unreadable shows nothing here; Publish refuses on it.
+	var aiActRefused []string
+	if s.Article50 != nil && draft != "" {
+		if on, standings, aerr := s.Article50(draft); aerr == nil && on {
+			for _, st := range provenance.Refused(standings) {
+				aiActRefused = append(aiActRefused, st.Page)
+			}
+		}
+	}
+	aiActShown, aiActHidden := s.readablePages(p, aiActRefused)
 	st := s.approvalFor(p, draft)
 	var ceremony map[string]any
 	n := ""
@@ -4072,6 +4093,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		"Reports":       reports, "Blocking": a11y.BlockingCount(reports),
 		"Unmarked": unmarkedShown, "UnmarkedHidden": unmarkedHidden,
 		"Expired": expiredShown, "ExpiredHidden": expiredHidden,
+		"AIActRefused": aiActShown, "AIActHidden": aiActHidden,
 		"BrokenLinks": broken,
 		"Saved":       r.URL.Query().Get("saved"),
 		"CanPublish":  s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
@@ -4965,11 +4987,38 @@ func (s *Server) handleProvenance(w http.ResponseWriter, r *http.Request) {
 		tree = t
 	}
 
+	// Where each page stands under the EU AI Act's Article 50(4): shows its
+	// disclosure, reviewed by a person, or neither, as the gate publishing
+	// runs would find it. Nothing when this build cannot read the layouts.
+	article50 := map[string]provenance.Standing{}
+	aiAct, aiActUnread := false, ""
+	if s.Article50 != nil && tree != nil {
+		on, standings, aerr := s.Article50(s.Store.GetRef(site.RefDraft))
+		if aerr != nil {
+			aiActUnread = aerr.Error()
+		}
+		aiAct = on
+		for _, st := range standings {
+			article50[st.Page] = st
+		}
+	}
 	type row struct {
 		Page, State, SourceType, Model, Disclosure string
 		NeedsMark                                  bool
+		// The Article 50(4) half: whether the page shows readers its
+		// disclosure, who reviewed it and when, and why the gate would
+		// refuse it if it would.
+		Article50              bool
+		Disclosed, Reviewed    bool
+		ReviewedBy, ReviewedOn string
+		Refused                string
+	}
+	type reviewable struct {
+		N                                     int
+		Page, Hash, Short, Challenge, Approve string
 	}
 	var rows []row
+	var canReview []reviewable
 	for _, st := range provenance.Check(idx, tree) {
 		rr := row{Page: st.Page, Disclosure: st.Disclosure, NeedsMark: st.NeedsMark}
 		switch {
@@ -4982,12 +5031,43 @@ func (s *Server) handleProvenance(w http.ResponseWriter, r *http.Request) {
 			rr.SourceType = string(st.Record.SourceType)
 			rr.Model = st.Record.Model
 		}
+		if a, ok := article50[st.Page]; ok && a.Generated {
+			rr.Article50, rr.Disclosed, rr.Reviewed = true, a.Disclosed, a.Reviewed
+			if a.Record.ReviewedBy != "" {
+				rr.ReviewedBy = a.Record.ReviewedBy
+				if a.Record.ReviewedAt != 0 {
+					rr.ReviewedOn = time.Unix(a.Record.ReviewedAt, 0).UTC().Format("2 January 2006")
+				}
+			}
+			if !a.Publishes {
+				rr.Refused = a.Why
+			}
+			// The button, for a page whose record is bound to the draft,
+			// that nobody has reviewed as it is, and somebody who may
+			// publish it, with a passkey to say so. Reviewing it again is
+			// the console's: quilzo provenance review.
+			if !a.Stale && !a.Reviewed && s.Passkeys != nil && !p.Limits.ReadOnly && s.mayUse(p, auth.ActPublish, pageResource(st.Page)) {
+				ch, ap := reviewURLs(st.Page)
+				canReview = append(canReview, reviewable{N: len(canReview), Page: st.Page, Hash: a.Hash,
+					Short: shortHash(a.Hash), Challenge: ch, Approve: ap})
+			}
+		}
 		rows = append(rows, rr)
+	}
+	var ceremony map[string]any
+	n := ""
+	if len(canReview) > 0 {
+		n, _ = nonce()
+		ceremony = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+		s.passkeyPolicy(w, n)
 	}
 
 	s.render(w, r, "provenance.html", map[string]any{
 		"Nav":   "provenance",
 		"Title": "Provenance", "Principal": p, "Rows": rows,
+		"AIAct": aiAct, "AIActUnread": aiActUnread, "Article50": s.Article50 != nil,
+		"Reviewable": canReview, "Ceremony": ceremony, "Nonce": n,
+		"Message": r.URL.Query().Get("m"),
 		// The IPTC source types in the words the form offers them in. The
 		// code itself is kept in a tooltip, for whoever checks the mark.
 		"SourceWords": map[string]string{

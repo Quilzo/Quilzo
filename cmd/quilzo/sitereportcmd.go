@@ -103,7 +103,10 @@ func buildSiteReport(root, tplDir string, now time.Time) (sitereport.Report, err
 	if content, err := provenanceFacts(root, s, live); err != nil {
 		in.MarkingUnread = err.Error()
 	} else {
-		for _, id := range []string{"content.unmarked-ai", "content.stale-provenance"} {
+		// And Article 50(4), which the duty names: a model's page shows its
+		// disclosure, or a person reviewed it.
+		article50Facts(root, s, live, tplDir, &content)
+		for _, id := range []string{"content.unmarked-ai", "content.stale-provenance", "content.ai-undisclosed"} {
 			for _, f := range rules[id].Check(posture.State{Content: content}) {
 				in.Unmarked = append(in.Unmarked, sitereport.Item{Detail: f.Detail, Fix: f.Fix})
 			}

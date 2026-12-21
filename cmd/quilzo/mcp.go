@@ -803,7 +803,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 
 		// Every check about the content, the same set the command line and
 		// the browser run. This surface had two of nine.
-		refused, _, gerr := contentGates(root, s, draft).Run()
+		refused, _, gerr := contentGates(root, s, draft, tplDir).Run()
 		if gerr != nil {
 			return nil, &mcp.Refusal{Reason: gerr.Error()}
 		}

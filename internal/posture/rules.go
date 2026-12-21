@@ -1353,6 +1353,34 @@ var rules = []Rule{
 		},
 	},
 	{
+		ID:       "content.ai-undisclosed",
+		Title:    "A page a model wrote is published with no disclosure and no reviewer",
+		Severity: Medium,
+		Controls: []string{"PL-4"},
+		Why: "EU AI Act Article 50(4), which applies from 2 August 2026: text an AI " +
+			"system generated, published to inform the public on matters of " +
+			"public interest, says so where readers see it, unless a person " +
+			"reviewed it and holds editorial responsibility for publishing it. " +
+			"The mark in the page's head is for machines and is not that " +
+			"disclosure.",
+		Check: func(s State) []Finding {
+			n := len(s.Content.UndisclosedAI)
+			if n == 0 {
+				return nil
+			}
+			fix := "quilzo provenance review PAGE, or print {{ provenance.disclosure }} in its layout"
+			if !s.Content.AIActGate {
+				fix += "; quilzo config set compliance.ai_act true refuses the next one"
+			}
+			return []Finding{{
+				Detail: fmt.Sprintf("%d published %s by a model, with no disclosure shown "+
+					"and no person's review: %s", n, plural(n, "page was written", "pages were written"),
+					joinShort(s.Content.UndisclosedAI, 5)),
+				Fix: fix,
+			}}
+		},
+	},
+	{
 		ID:       "content.untyped-pages",
 		Title:    "Published pages have no content type",
 		Severity: Low,

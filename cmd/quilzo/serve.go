@@ -834,7 +834,7 @@ func cmdServe(root string, args []string) error {
 			if err != nil {
 				return nil, nil, err
 			}
-			return contentGates(root, s, cid).Run()
+			return contentGates(root, s, cid, *tplDir).Run()
 		},
 	}
 	// What people say about themselves. A display name and a way to reach
@@ -1084,6 +1084,14 @@ func cmdServe(root string, args []string) error {
 	srv.Sources = renderContext(root, s)
 	srv.LoadProvenance = func() (*provenance.Index, error) { return loadProvenance(root) }
 	srv.ChangeProvenance = func(change func(*provenance.Index) error) error { return changeProvenance(root, change) }
+	srv.Article50 = func(commit string) (bool, []provenance.Standing, error) {
+		on, err := aiActOn(root)
+		if err != nil {
+			return false, nil, err
+		}
+		standings, err := article50At(root, s, commit, *tplDir)
+		return on, standings, err
+	}
 	// Types are re-read per request rather than captured once. A type added
 	// from the CLI while the server is running must take effect immediately,
 	// for the same reason revoked tokens do: a control that needs a restart is
@@ -1279,7 +1287,7 @@ func cmdServe(root string, args []string) error {
 	// claim rules and the menus. See internal/gate for what the browser used
 	// to publish that the command line refuses.
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
-		return contentGates(root, s, ref).Run()
+		return contentGates(root, s, ref, *tplDir).Run()
 	}
 
 	srv.Locks = func() (*collab.Locks, error) { return loadLocks(root) }

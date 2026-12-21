@@ -108,7 +108,7 @@ func TestAnExpiredLicenceInsideASectionRefusesThePublish(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			refused, _, gerr := contentGates(root, s, "").Run()
+			refused, _, gerr := contentGates(root, s, "", "templates").Run()
 			if gerr != nil {
 				t.Fatalf("the gates could not run: %v", gerr)
 			}
@@ -168,7 +168,7 @@ func TestThePageMarkHasToCoverItsPictures(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refused, _, gerr := contentGates(root, s, "").Run()
+	refused, _, gerr := contentGates(root, s, "", "templates").Run()
 	if gerr != nil {
 		t.Fatalf("the gates could not run: %v", gerr)
 	}
@@ -198,7 +198,7 @@ func TestThePageMarkHasToCoverItsPictures(t *testing.T) {
 	if err := saveJSON(provPath(root), idx); err != nil {
 		t.Fatal(err)
 	}
-	refused, _, gerr = contentGates(root, s, "").Run()
+	refused, _, gerr = contentGates(root, s, "", "templates").Run()
 	if gerr != nil {
 		t.Fatalf("the gates could not run: %v", gerr)
 	}
@@ -236,7 +236,7 @@ func TestUndeclaredMediaDoesNotStopAPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refused, _, gerr := contentGates(root, s, "").Run()
+	refused, _, gerr := contentGates(root, s, "", "templates").Run()
 	if gerr != nil {
 		t.Fatalf("the gates could not run: %v", gerr)
 	}
