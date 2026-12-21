@@ -661,7 +661,9 @@ calendar (a copy of it, so a time already taken stays taken), the newsletter's
 list (empty: its subscribers are not copied), the members and the boards. What
 the site would send, the webhooks and the mail, is listed as what would have
 been sent, and is sent nowhere. The real log gets one line, `site.try`, with
-who tried which page and how many steps. The site's assistant is not asked,
+who tried which page and how many steps. Review links are not served in a
+try: they keep notes in the real store and mail real codes, and are for the
+person the team sent one to. The site's assistant is not asked,
 since its answers are a model's; a sign-up or sign-in that takes a passkey is
 not tried either, since only the browser's script makes one, and each page
 names the scripts it carries as not run; and a link off the site is not

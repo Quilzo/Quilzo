@@ -207,6 +207,9 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 	}
 	// Counted, watched or announced: none of it is a visitor's.
 	st.Analytics, st.Signals, st.OnSignal, st.OnViolation, st.Federation = nil, nil, nil, nil, nil
+	// A review link keeps notes in the real store and mails real codes,
+	// and is for somebody the team sent it to, not a visitor a try plays.
+	st.Review = nil
 	return nil
 }
 
