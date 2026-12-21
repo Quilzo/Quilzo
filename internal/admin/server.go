@@ -5048,12 +5048,8 @@ func (s *Server) handleProvenance(w http.ResponseWriter, r *http.Request) {
 			// the console's: quilzo provenance review.
 			if !a.Stale && !a.Reviewed && s.Passkeys != nil && !p.Limits.ReadOnly && s.mayUse(p, auth.ActPublish, pageResource(st.Page)) {
 				ch, ap := reviewURLs(st.Page)
-				short := a.Hash
-				if len(short) > 12 {
-					short = short[:12]
-				}
 				canReview = append(canReview, reviewable{N: len(canReview), Page: st.Page, Hash: a.Hash,
-					Short: short, Challenge: ch, Approve: ap})
+					Short: shortHash(a.Hash), Challenge: ch, Approve: ap})
 			}
 		}
 		rows = append(rows, rr)
