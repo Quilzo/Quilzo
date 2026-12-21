@@ -798,6 +798,15 @@ func cmdServe(root string, args []string) error {
 		},
 		Pages: func() (map[string]any, error) { return draftPages(root) },
 		Save: func(p map[string]any, msg, by, base string) error {
+			// A model proposed it, whoever accepts it: a script only while
+			// the site's scripts are on (scriptWrittenByModel).
+			cur, err := draftPages(root)
+			if err != nil {
+				return err
+			}
+			if err := proposedScripts(root, cur, p); err != nil {
+				return err
+			}
 			return saveDraft(root, s, p, msg, by, base)
 		},
 		Record: func(pages []string, model, author string) error {

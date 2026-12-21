@@ -799,6 +799,54 @@ declaration is wrong, one not approved as it is, and a component section that
 names no boxed script, each with the command that fixes it; with them off it
 says none runs, and a component shows its fallback.
 
+### A script a model drafts, and the lint
+
+While the site's scripts are on, a model may draft a script: `write_page`,
+`quilzo assist` and the admin's assistant save one to the draft like any other
+entry, and a token issued to an agent may too. A draft is all it is. Its
+provenance record says a model wrote it, and the inventory, `quilzo site
+scripts show`, the approval and the Scripts screen each say it was drafted by
+a model; approving it does not change that, and a person who changes it
+afterwards leaves it saying a model drafted an earlier version. It runs
+nowhere until a person reads it and approves the digest they read, as any
+script: one on the page, or one that loads code, still takes a second
+administrator. A model approves none, takes no approval back and fetches no
+vendor's copy. With the site's scripts off a model's script is refused, and
+the refusal names what turns them on. An agent may read what there is
+(`site_scripts`), and `site_view` and `quilzo site view` name every script on
+a page, the site's own by the entry that declares it.
+
+Wherever a person reads a script before approving it, a lint points at the
+lines to read twice, each finding with the line it is on: `quilzo site scripts
+show` and its `--json`, the approval, the Scripts screen under the code,
+`site_scripts`, so a model drafting one can fix what it can, and the evidence
+inventory. It reads the code as text, knowing comments, strings and templates
+but with no JavaScript parser, and would rather raise a false alarm than miss
+something. It never refuses anything: a script it has findings for is
+approved like any other, and one it has none for is not thereby reviewed.
+
+- **cannot** is what will not work where the script runs. In a box: cookies,
+  storage and its databases, which throw at an opaque origin; reaching the
+  page past `postMessage` (`window.top`, `parent.document`, `top.location`);
+  dialogs, pop-ups and sending a form. Anywhere: a request (`fetch`,
+  `XMLHttpRequest`, `WebSocket`, `EventSource`, a beacon) to a written-out
+  address whose origin `connects` does not name, and code from an origin
+  `loads` does not name.
+- **look** is what a reviewer reads twice: code made from text (`eval`,
+  `new Function`, a timer given a string); code from elsewhere (an `import` of
+  an address, `importScripts`, a script element made or pointed somewhere);
+  markup written from text (`document.write`, `innerHTML`, `outerHTML`,
+  `insertAdjacentHTML`); reading what visitors type (`.value`, `FormData`,
+  key, input and submit listeners, a password or card field named); sending
+  data away (a beacon, `postMessage` to `'*'`, a picture's address); changing
+  where the visitor goes (`location`, `window.open`, a link's `href`, a form's
+  `action`), which on a page with Buy buttons is how a payment is sent
+  somewhere else; and text written to be hard to read (a long base64 string,
+  many escapes, `String.fromCharCode`, `atob`). Of the declaration, it names
+  each origin the script sends data to, each it runs code from that nobody
+  here approved, and a script on the page that stores on the visitor's device
+  without a consent category.
+
 ### A vendor's script, kept as a copy
 
 A supplier's widget or a charting library is somebody else's code, and loading
@@ -926,12 +974,6 @@ shared cache hands one visitor's page to another; a page that asks nothing is
 cached as before. A component whose script waits for consent says so where
 its frame would be, with the link. A static copy has nobody to ask: it runs
 the necessary scripts only, and shows such a component's fallback.
-
-A model writes no script. `write_page`, the admin's assistant and any token
-issued to an agent are refused one, because the approval is of what a person
-read. An agent may read what there is (`site_scripts`), and `site_view` and
-`quilzo site view` name every script on a page, the site's own by the entry
-that declares it.
 
 ## Taking bookings
 

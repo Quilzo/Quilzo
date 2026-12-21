@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // The scripts the site's people write, on a screen: each one's declaration,
@@ -18,7 +19,9 @@ import (
 //
 // What a person approves is what they read here. The approve form carries
 // the digest of the declaration on the screen, and a script changed between
-// reading and pressing is refused rather than approved unread.
+// reading and pressing is refused rather than approved unread. A script a
+// model drafted says so, and under each script's code is what the lint saw
+// in it, the lines to read twice; it never refuses anything.
 
 // ScriptRow is one script as the screen shows it.
 type ScriptRow struct {
@@ -42,6 +45,12 @@ type ScriptRow struct {
 	Problem    string
 	Code       string
 	Style      string
+	// Drafted says a model wrote it, from its provenance record, or is
+	// empty.
+	Drafted string
+	// Lint is what its code and declaration do that its reader should look
+	// at: advice, never a refusal.
+	Lint []site.LintFinding
 }
 
 // ScriptList is the site's scripts and whether any runs.
