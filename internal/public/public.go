@@ -310,6 +310,10 @@ type Site struct {
 	// Offline is whether the site, installed as an app, keeps the pages read
 	// on a device for reading when the network is gone (offline.go).
 	Offline bool
+	// OfflineForms is whether a form sent to /form/ while the device is
+	// offline is kept on it and sent when the connection returns
+	// (offlineforms.go).
+	OfflineForms bool
 	// Android is the store app that opens this site full screen, which
 	// /.well-known/assetlinks.json names; nil names none (assetlinks.go).
 	Android *AndroidApp
@@ -1048,6 +1052,9 @@ func (st *Site) securityHeaders(next http.Handler) http.Handler {
 			if st.Offline {
 				allowOffline(h)
 			}
+			if st.OfflineForms {
+				allowOfflineForms(h)
+			}
 		}
 
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -1508,6 +1515,9 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	b.WriteString(st.iconLink())
 	if st.Offline {
 		b.WriteString(offlineTag)
+	}
+	if st.OfflineForms {
+		b.WriteString(offlineFormsTag)
 	}
 
 	// The catalogue, so an agent finds it without being told where to look.
@@ -2251,12 +2261,15 @@ self.addEventListener('activate', (e) => {
 // need, or the worker that retires itself when none needs one.
 func (st *Site) workerJS() string {
 	push := st.Push != nil
-	if !st.Offline && !push {
+	if !st.Offline && !push && !st.OfflineForms {
 		return retiringWorker
 	}
 	js := keepNothingWorker
 	if st.Offline {
 		js = offlineWorker
+	}
+	if st.OfflineForms {
+		js += formsWorker()
 	}
 	if push {
 		js += st.pushWorker()

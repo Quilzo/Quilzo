@@ -413,6 +413,8 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		// Reading offline, when the site keeps pages for it.
 		st.Offline = cfg.Bool("site.offline")
+		// Forms that wait for the connection, when the site lets them.
+		st.OfflineForms = cfg.Bool("app.offline_forms")
 		// Notifications, when the site offers them: its subscriptions and
 		// the public half of its key. It sends nothing (apppush.go).
 		st.Push = sitePush(root, cfg, note)

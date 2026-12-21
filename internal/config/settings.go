@@ -1002,6 +1002,18 @@ var settings = []Setting{
 			"nothing is offered and nothing is sent.",
 	},
 	{
+		Key: "app.offline_forms", Kind: Bool, Default: "false",
+		Summary: "a form sent while the device is offline is kept on it and sent when the connection returns",
+		Why: "On a phone on a train a form that fails to send is lost, with what was typed. On, the " +
+			"site's service worker keeps a submission to one of the site's forms (/form/) when there is " +
+			"no connection, says so, and sends it when the connection returns: when the browser says so " +
+			"where it offers Background Sync, and when a page of the site opens where it does not. Every " +
+			"page carries the site's own script for that, allowed by its hash. What is kept is that " +
+			"submission, only until it is sent. A form whose page is over a day old is not sent: the " +
+			"visitor is asked to send it again. Bookings, accounts, the newsletter, payment and anything " +
+			"with a file are never kept. Turn it on only if every form of the site may arrive late.",
+	},
+	{
 		Key: "app.android.package", Kind: Text, Default: "",
 		Summary: "the package name of a store app for Android that opens this site (a Trusted Web Activity)",
 		Why: "A site can be published in an app store as an Android app that shows the site full " +

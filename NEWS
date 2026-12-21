@@ -7,6 +7,18 @@ has the rest.
 Unreleased
 ==========
 
+** New: a form sent offline is kept and sent when the connection returns
+
+*** With app.offline_forms on, the site's service worker keeps a
+    submission to one of its own forms (/form/) that cannot be sent,
+    and sends it when the browser says the connection is back
+    (Background Sync), or when a page opens or the device comes back
+    online where there is none.  Every page carries one script,
+    allowed by its hash, that says it is waiting and when it has gone.
+    Bookings, accounts, the newsletter, payment and forms with a file
+    are never kept, nor a form whose page is over a day old: the
+    visitor is asked to send it again.
+
 ** New: notifications, sent by a person to the browsers that asked
 
 *** With app.push on, the site's /notifications page has a "Get

@@ -4556,6 +4556,47 @@ checked against the RFC's own example, byte for byte. The connection to
 each push service is the `web-push` network purpose, held to the same
 address rules as every other.
 
+### Forms sent offline
+
+With `app.offline_forms` on, a form sent while the device has no connection
+is kept on the device and sent when the connection returns, where before it
+failed and took what was typed with it:
+
+```bash
+quilzo config set app.offline_forms true
+```
+
+It covers the site's own forms, the ones posted to `/form/NAME`, and only
+those sent as text: a submission there is anonymous and only added to the
+form's list, so one that arrives an hour late does what it would have done
+at once. A booking is never kept, since the time may be gone by then, and
+nor is signing in, an account, the newsletter's sign-up or leaving it, a
+board's post, a share, the assistant, an erasure or a payment: none of them
+posts to `/form/`, and the service worker looks at nothing else. A form with
+a file is not kept either, since a device should keep the least it can. The
+setting is for the whole site: turn it on only if every form of the site
+may arrive late.
+
+The service worker at `/sw.js` (the one worker the site has, with the parts
+`site.offline` and `app.push` add) sees the form's POST. When it cannot be
+sent, it keeps the form's fields and address in the device's IndexedDB,
+answers with a page that says so, and asks for Background Sync where the
+browser has it. It sends what it keeps when the browser says the connection
+is back and, where the browser has no Background Sync, when a page of the
+site opens or the device comes back online: every page carries one script,
+written in this program and allowed by its hash, that asks the worker to
+send and shows what it says in a line at the top of the page: waiting, sent,
+or to be sent again. What is sent is removed from the device at once, and so
+is what the site refuses, which the page says.
+
+A form carries its page's signed timing stamp, which the site refuses once
+the page is more than a day old. The worker reads that time: a form whose
+page is already too old is not kept, and one that grows too old while it
+waits is not sent and is removed. Either way the visitor is told to open the
+form and send it again, rather than the worker sending what the site would
+refuse. `quilzo site check` says whether it is on and working (a browser
+runs a service worker only on https).
+
 The admin is server-rendered HTML that works on a small screen because it is
 HTML, and it now carries a control to hide the navigation and give the content
 the width.

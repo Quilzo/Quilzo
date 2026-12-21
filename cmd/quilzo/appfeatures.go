@@ -95,5 +95,22 @@ func appFeatures(root string, st *public.Site) []appFeature {
 		push.Says = fmt.Sprintf("offered at %s; %d asked for them", public.NotificationsPath, n)
 	}
 	out = append(out, push)
+
+	forms := appFeature{Name: "offline forms", Setting: "app.offline_forms", On: cfg.Bool("app.offline_forms")}
+	switch {
+	case !forms.On:
+		forms.Says = "off: a form sent with no connection fails, as on any site"
+	case st.Forms == nil:
+		forms.Ready = true
+		forms.Says = "on, with nothing to keep: the site has no forms of its own"
+	case !strings.HasPrefix(strings.TrimSpace(st.BaseURL), "https://") &&
+		!strings.HasPrefix(strings.TrimSpace(st.BaseURL), "http://localhost"):
+		forms.Says = "on, and not working: a browser runs the service worker only on https; set site.base_url"
+	default:
+		forms.Ready = true
+		forms.Says = "a form sent to /form/ with no connection is kept on the device and sent when it returns; " +
+			"bookings, accounts, the newsletter, payment and forms with a file are not"
+	}
+	out = append(out, forms)
 	return out
 }
