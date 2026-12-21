@@ -97,6 +97,14 @@ func TestTheEvidenceIsWhatCanRunWhereBuyButtonsAre(t *testing.T) {
 		if !slices.Equal(s.ApprovedBy, []string{"dana"}) || s.Proof == "" || s.Purpose == "" || s.ApprovedAt.IsZero() {
 			t.Errorf("%s: %+v", s.Name, s)
 		}
+		// What the lint saw, an empty list when it saw nothing: it was
+		// looked for. Nobody recorded a model drafting either.
+		if s.Lint == nil || len(s.Lint) != 0 || s.Drafted != "" {
+			t.Errorf("%s's lint: %+v, drafted %q", s.Name, s.Lint, s.Drafted)
+		}
+	}
+	if strings.Count(string(raw), `"lint": []`) != 2 {
+		t.Errorf("the inventory does not say what the lint saw in each script: %s", raw)
 	}
 	if strings.Join(names, ",") != "calc,help" {
 		t.Fatalf("the scripts: %v", names)

@@ -801,6 +801,54 @@ declaration is wrong, one not approved as it is, and a component section that
 names no boxed script, each with the command that fixes it; with them off it
 says none runs, and a component shows its fallback.
 
+### A script a model drafts, and the lint
+
+While the site's scripts are on, a model may draft a script: `write_page`,
+`quilzo assist` and the admin's assistant save one to the draft like any other
+entry, and a token issued to an agent may too. A draft is all it is. Its
+provenance record says a model wrote it, and the inventory, `quilzo site
+scripts show`, the approval and the Scripts screen each say it was drafted by
+a model; approving it does not change that, and a person who changes it
+afterwards leaves it saying a model drafted an earlier version. It runs
+nowhere until a person reads it and approves the digest they read, as any
+script: one on the page, or one that loads code, still takes a second
+administrator. A model approves none, takes no approval back and fetches no
+vendor's copy. With the site's scripts off a model's script is refused, and
+the refusal names what turns them on. An agent may read what there is
+(`site_scripts`), and `site_view` and `quilzo site view` name every script on
+a page, the site's own by the entry that declares it.
+
+Wherever a person reads a script before approving it, a lint points at the
+lines to read twice, each finding with the line it is on: `quilzo site scripts
+show` and its `--json`, the approval, the Scripts screen under the code,
+`site_scripts`, so a model drafting one can fix what it can, and the evidence
+inventory. It reads the code as text, knowing comments, strings and templates
+but with no JavaScript parser, and would rather raise a false alarm than miss
+something. It never refuses anything: a script it has findings for is
+approved like any other, and one it has none for is not thereby reviewed.
+
+- **cannot** is what will not work where the script runs. In a box: cookies,
+  storage and its databases, which throw at an opaque origin; reaching the
+  page past `postMessage` (`window.top`, `parent.document`, `top.location`);
+  dialogs, pop-ups and sending a form. Anywhere: a request (`fetch`,
+  `XMLHttpRequest`, `WebSocket`, `EventSource`, a beacon) to a written-out
+  address whose origin `connects` does not name, and code from an origin
+  `loads` does not name.
+- **look** is what a reviewer reads twice: code made from text (`eval`,
+  `new Function`, a timer given a string); code from elsewhere (an `import` of
+  an address, `importScripts`, a script element made or pointed somewhere);
+  markup written from text (`document.write`, `innerHTML`, `outerHTML`,
+  `insertAdjacentHTML`); reading what visitors type (`.value`, `FormData`,
+  key, input and submit listeners, a password or card field named); sending
+  data away (a beacon, `postMessage` to `'*'`, a picture's address); changing
+  where the visitor goes (`location`, `window.open`, a link's `href`, a form's
+  `action`), which on a page with Buy buttons is how a payment is sent
+  somewhere else; and text written to be hard to read (a long base64 string,
+  many escapes, `String.fromCharCode`, `atob`). Of the declaration, it names
+  each origin the script sends data to, each it runs code from that nobody
+  here approved, and a script on the page that stores on the visitor's device
+  without a consent category.
+
 ### A vendor's script, kept as a copy
 
 A supplier's widget or a charting library is somebody else's code, and loading
@@ -928,12 +976,6 @@ shared cache hands one visitor's page to another; a page that asks nothing is
 cached as before. A component whose script waits for consent says so where
 its frame would be, with the link. A static copy has nobody to ask: it runs
 the necessary scripts only, and shows such a component's fallback.
-
-A model writes no script. `write_page`, the admin's assistant and any token
-issued to an agent are refused one, because the approval is of what a person
-read. An agent may read what there is (`site_scripts`), and `site_view` and
-`quilzo site view` name every script on a page, the site's own by the entry
-that declares it.
 
 ## Taking bookings
 
@@ -4438,6 +4480,58 @@ than for one that has to be described.
   AI-generated one — `quilzo provenance check` calls it "a gap, not a claim
   that a person wrote it". Marking a page as `humanEdits` satisfies the gate,
   and is meant to.
+
+  Article 50(4) asks more of text published "with the purpose of informing
+  the public on matters of public interest": that readers are told a model
+  wrote it. Its second subparagraph ends: "This obligation shall not apply
+  where the use is authorised by law to detect, prevent, investigate or
+  prosecute criminal offences or where the AI-generated content has undergone
+  a process of human review or editorial control and where a natural or legal
+  person holds editorial responsibility for the publication of the content."
+
+  With `quilzo config set compliance.ai_act true`, publishing refuses a page
+  whose provenance says a model wrote some or all of it
+  (`trainedAlgorithmicMedia` or `compositeWithTrainedAlgorithmicMedia`) unless
+  one of two things is true:
+
+  - **Readers are shown it.** The layout the page is drawn with prints
+    `{{ provenance.disclosure }}` (or `{% raw provenance.disclosure %}`). The
+    public site fills that in with the record's sentence, "This page was
+    generated by …", only for a page whose record is bound to the content
+    served. Naming it only in an `{% if %}` does not count: the check is that
+    the layout prints the sentence. The marks in the page's head are there
+    either way, and are Article 50(2)'s, not a disclosure a reader sees.
+  - **A person reviewed it.** `quilzo provenance review PAGE --note "..."`, or
+    "I reviewed this and take editorial responsibility" on the Provenance
+    screen, which takes the reviewer's passkey. Either one records who and
+    when on the record bound to the draft's content, and is audited as
+    `provenance.reviewed`. It takes somebody who may publish the page, and a
+    person: a model's or a program's credential is refused, and a reviewer
+    who is an agent, or not a principal of this store, does not count.
+    Approving a model's change on Review, or an agent's ask-first write,
+    records the same review. A name typed into `--reviewed-by` or the
+    reviewer field does not: that is somebody's word about a review, not the
+    reviewer's own.
+
+  A review is of the bytes read. The page changes and its review no longer
+  counts, and a record of an earlier version refuses the page while it says a
+  model wrote it. That is the usual way a page goes out: a model drafts it, a
+  person changes it, and the person reviews what they changed, in one step.
+  The review records the page as a person's work with a model's in it
+  (`compositeWithTrainedAlgorithmicMedia`), bound to the bytes they read and
+  keeping the model, and the log says so. A record of an earlier version a
+  person wrote says nothing about whether a model changed it since, so that
+  page is recorded again with `quilzo provenance set` first. Records reviewed before this setting existed carry no time
+  and are reviewed again. No reason waives the refusal. Which pages inform
+  the public on matters of public interest is a judgement Quilzo cannot make,
+  so every page a model wrote is treated as one; a site that publishes only
+  its opening hours can leave the setting off. Off, nothing is refused, and
+  the posture scan reports each published page that is neither disclosed nor
+  reviewed (`content.ai-undisclosed`, Medium). `quilzo compliance ai-act pages
+  [--json]` lists every page in the draft and in what is live: how it was
+  written, whether it shows the disclosure, who reviewed it and when, and
+  whether it would publish. The deployer duties (`quilzo compliance ai-act`)
+  carry the same counts as their Article 50(4) item.
 
 - **The Cyber Resilience Act.** Reporting an actively exploited vulnerability
   starts on 11 September 2026 and SBOMs are due in December 2027. You cannot

@@ -125,6 +125,26 @@ func Deployer(in Inputs) []Item {
 	}
 	add(it)
 
+	ct := in.State.Content
+	it = Item{Ref: "Art. 50(4)", Title: "Text an AI generated for the public says so, or a person holds editorial responsibility for it",
+		Status: Shown, Evidence: []string{"no published page is recorded as written by a model"},
+		Yours: "which pages inform the public on matters of public interest, the only text Article 50(4) covers; " +
+			"Quilzo treats every page a model wrote as if it does"}
+	if ct.GeneratedPages > 0 {
+		it.Evidence = []string{fmt.Sprintf("%d published pages were written by a model: %d show readers the disclosure, "+
+			"and a person of this store recorded a review of %d", ct.GeneratedPages, ct.DisclosedAI, ct.ReviewedAI)}
+	}
+	if ct.AIActGate {
+		it.Evidence = append(it.Evidence, "compliance.ai_act is on: publishing refuses a page a model wrote that is neither")
+	} else {
+		it.Evidence = append(it.Evidence, "compliance.ai_act is off: nothing refuses the next page that is neither")
+	}
+	if len(ct.UndisclosedAI) > 0 {
+		it.Status = Partly
+		it.Evidence = append(it.Evidence, "neither disclosed nor reviewed: "+list(ct.UndisclosedAI))
+	}
+	add(it)
+
 	add(Item{Ref: "Art. 86", Title: "An explanation of a decision, for the person it affects", Status: Yours,
 		Evidence: []string{"each run keeps its goal, its steps, what it read and what it was refused, and a receipt proves them"},
 		Yours:    "the explanation given to the person"})

@@ -66,6 +66,9 @@ func cmdCompliance(root string, args []string) error {
 	case "ksi":
 		return complianceKSI(root, args[1:])
 	case "ai-act", "iso42001", "aibom":
+		if args[0] == "ai-act" && len(args) > 1 && args[1] == "pages" {
+			return complianceAIActPages(root, args[2:])
+		}
 		return complianceAI(root, args[0], args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown compliance command %q; try site, implementation, component, ssp, ksi, pledge, "+

@@ -395,6 +395,8 @@ func settingGroupLabel(key string) string {
 		return "Content API"
 	case "publish":
 		return "Publishing"
+	case "compliance":
+		return "What the law asks of publishing"
 	case "schedule":
 		return "Scheduled publishing"
 	case "notify":

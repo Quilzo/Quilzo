@@ -127,6 +127,17 @@
   {{if and .Expired .ExpiredHidden}}<p class="hint">And {{plural .ExpiredHidden "page" "pages"}} you may not read.</p>{{end}}
 </div>
 {{end}}
+{{if or .AIActRefused .AIActHidden}}
+<div class="card bad">
+  <p><strong>{{with .AIActRefused}}{{plural (len .) "page a model wrote shows" "pages a model wrote show"}}{{else}}{{plural .AIActHidden "page you may not read, written by a model, shows" "pages you may not read, written by a model, show"}}{{end}}
+    readers no disclosure, and no person has reviewed {{with .AIActRefused}}{{if eq (len .) 1}}it{{else}}them{{end}}{{else}}them{{end}}.</strong>
+    Publishing refuses them while <code>compliance.ai_act</code> is on (EU AI Act Article 50(4)), and no
+    reason clears it. Show the disclosure in the page's layout, or review each on
+    <a href="/provenance">Provenance</a>.</p>
+  {{with .AIActRefused}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{if and .AIActRefused .AIActHidden}}<p class="hint">And {{plural .AIActHidden "page" "pages"}} you may not read.</p>{{end}}
+</div>
+{{end}}
 {{if .BrokenLinks}}
 <div class="card bad">
   <p><strong>{{plural (len .BrokenLinks) "navigation entry points" "navigation entries point"}}

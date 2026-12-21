@@ -228,6 +228,17 @@ type ContentFacts struct {
 	PaymentPageUnchecked []string `json:"payment_page_unchecked,omitempty"`
 	PublishedAt          int64    `json:"published_at,omitempty"`
 	LastTimestamped      int64    `json:"last_timestamped,omitempty"`
+	// UndisclosedAI are the published pages a model wrote that show readers
+	// no disclosure and that no person of this store recorded a review of
+	// (EU AI Act Article 50(4)). GeneratedPages is how many published pages
+	// a model wrote, and DisclosedAI and ReviewedAI how many of them show
+	// the disclosure and were reviewed. AIActGate says compliance.ai_act is
+	// on, so publishing refuses the next one.
+	UndisclosedAI  []string `json:"undisclosed_ai,omitempty"`
+	GeneratedPages int      `json:"generated_pages,omitempty"`
+	DisclosedAI    int      `json:"disclosed_ai,omitempty"`
+	ReviewedAI     int      `json:"reviewed_ai,omitempty"`
+	AIActGate      bool     `json:"ai_act_gate,omitempty"`
 }
 
 // UpkeepFacts are the things that were supposed to happen because time passed.

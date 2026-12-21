@@ -287,7 +287,10 @@ var commandNeeds = map[string]need{
 	// subcommand added later arrives guarded; checking steps down, and a
 	// bare command is asked as the check it runs (bareRuns). A backfill
 	// steps down too and asks to edit inside the command, once its flags
-	// are read, because a dry run writes nothing and stays a read.
+	// are read, because a dry run writes nothing and stays a read. A review
+	// takes editorial responsibility for publishing the page, so the command
+	// asks to publish it, beyond the edit this row asks: a child row may not
+	// ask more than its parent here.
 	"provenance":          {action: auth.ActEditDraft},
 	"provenance check":    {action: auth.ActView},
 	"provenance status":   {action: auth.ActView},
@@ -1098,6 +1101,10 @@ var pageArgs = map[string]int{
 	"types bind":     0,
 	"provenance set": 0,
 	"prov set":       0,
+
+	// Reviewing a page a model wrote, which the command asks to publish.
+	"provenance review": 0,
+	"prov review":       0,
 
 	// Recording that one page was translated from its source.
 	"lang translated":    0,

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -33,6 +34,13 @@ import (
 // change to the code or to anything it declares runs nowhere until it is
 // approved again, and taking an approval back stops it at once, with
 // nothing published.
+//
+// A model may draft one while the site's scripts are on, and its draft is
+// marked as a model's in the provenance record, which the inventory, the
+// Scripts screen and the approval each say. Only a person approves, takes
+// an approval back or fetches a vendor's copy, and what they approve is
+// the digest they read, with the lint (internal/site's scriptlint.go)
+// beside it pointing at the lines to read twice.
 
 // scriptApproval is one script's approval.
 type scriptApproval struct {
@@ -109,6 +117,12 @@ type scriptState struct {
 	ApprovedBy []string   `json:"approved_by,omitempty"`
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
 	Problem    string     `json:"problem,omitempty"`
+	// Drafted says a model wrote it, as its provenance record says
+	// (scriptsDrafted), or is empty.
+	Drafted string `json:"drafted,omitempty"`
+	// Lint is what its code and declaration do that its reader should
+	// look at. It is advice, and refuses nothing.
+	Lint []site.LintFinding `json:"lint,omitempty"`
 }
 
 // scriptsAt is every script in the pages, as the inventory says it.
@@ -133,6 +147,7 @@ func scriptsAt(pages map[string]any, a scriptApprovals, vc vendorChecks, on bool
 		st.Purpose, st.Runs, st.On, st.Connects, st.Consent = sc.Purpose, sc.Runs, sc.On, sc.Connects, sc.Consent
 		st.Loads, st.From, st.Vendor = sc.Loads, sc.From, vendorState(name, sc, vc.Scripts[name], now)
 		st.Digest, st.Bytes = sc.Digest(), len(sc.Code)+len(sc.Style)
+		st.Lint = site.Lint(sc)
 		ap, ok := a.Approved[name]
 		switch {
 		case !ok:
@@ -186,7 +201,7 @@ func siteScriptsCmd(root string, args []string) error {
 	if len(pos) != 0 {
 		return errMisused{errors.New("usage: quilzo site scripts [--draft] | show NAME | approve NAME | revoke NAME | fetch NAME | check | watch | evidence")}
 	}
-	_, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
+	s, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
 		return err
 	}
@@ -202,6 +217,9 @@ func siteScriptsCmd(root string, args []string) error {
 	list := scriptsAt(pages, a, vc, on, time.Now())
 	if list == nil {
 		list = []scriptState{}
+	}
+	if err := markDrafted(root, s, ref, list); err != nil {
+		return err
 	}
 	if w.JSON(map[string]any{"ref": ref, "scripts_on": on, "scripts": list}) {
 		return nil
@@ -219,6 +237,9 @@ func siteScriptsCmd(root string, args []string) error {
 			continue
 		}
 		w.Human("    %s\n", sc.Purpose)
+		if sc.Drafted != "" {
+			w.Human("    %s%s%s\n", bold, sc.Drafted, reset)
+		}
 		where := "boxed, where a component section places it"
 		if sc.Runs == site.OnPage {
 			where = "on the page, on " + strings.Join(sc.On, ", ")
@@ -238,6 +259,95 @@ func siteScriptsCmd(root string, args []string) error {
 				sc.ApprovedAt.Local().Format("2 Jan 2006 15:04"), reset)
 		}
 		w.Human("    %s%s%s\n", dim, sc.Digest, reset)
+		if len(sc.Lint) > 0 {
+			w.Human("    %sthe lint names %s: quilzo site scripts show %s%s\n", dim, lintCount(sc.Lint), sc.Name, reset)
+		}
+	}
+	return nil
+}
+
+// lintCount is how many findings of each kind a lint has, in words.
+func lintCount(fs []site.LintFinding) string {
+	cannot := 0
+	for _, f := range fs {
+		if f.Kind == site.LintCannot {
+			cannot++
+		}
+	}
+	var parts []string
+	if cannot > 0 {
+		parts = append(parts, count(cannot, "thing")+" it cannot do")
+	}
+	if look := len(fs) - cannot; look > 0 {
+		parts = append(parts, count(look, "thing")+" to look at")
+	}
+	return strings.Join(parts, " and ")
+}
+
+// sayLint writes what the lint saw, for a person about to approve.
+func sayLint(fs []site.LintFinding) {
+	if len(fs) == 0 {
+		w.Human("  the lint saw nothing to point at, which is not a review: read it all\n")
+		return
+	}
+	w.Human("  what the lint saw, which never refuses anything: read these lines twice\n")
+	for _, f := range fs {
+		w.Human("    %-6s  %s%s:%s %s\n", f.Kind, dim, f.Where(), reset, f.What)
+	}
+}
+
+// What the inventory says of a script a model wrote.
+const (
+	draftedByModel   = "drafted by a model"
+	draftedEarlier   = "a model drafted an earlier version of it, and it has changed since"
+	draftedReadFirst = "read every line before approving it"
+)
+
+// scriptsDrafted is what the inventory says of each page at ref a model
+// wrote, read from the provenance record of its content: every write a
+// model makes is marked (markAssisted, recordAssisted), and approving
+// changes nothing in the record, so a draft stays a model's when it is
+// approved and published. A record naming other content a model wrote is
+// an earlier version: somebody has changed it since, and who is not said.
+func scriptsDrafted(root string, s *store.Store, ref string) (map[string]string, error) {
+	idx, err := loadProvenance(root)
+	if err != nil {
+		return nil, fmt.Errorf("who drafted the scripts cannot be read: %w", err)
+	}
+	ids, err := site.PageIDsAt(s, ref)
+	if err != nil {
+		var unset *site.UnsetError
+		if errors.As(err, &unset) || s.GetRef(ref) == "" {
+			return map[string]string{}, nil
+		}
+		return nil, err
+	}
+	out := map[string]string{}
+	for name, r := range idx.Records {
+		id, ok := ids[name]
+		if !ok || !r.SourceType.RequiresDisclosure() {
+			continue
+		}
+		if r.ContentHash == id {
+			out[name] = draftedByModel
+		} else {
+			out[name] = draftedEarlier
+		}
+	}
+	return out, nil
+}
+
+// markDrafted says, of each script in list, whether a model wrote it.
+func markDrafted(root string, s *store.Store, ref string, list []scriptState) error {
+	if len(list) == 0 {
+		return nil
+	}
+	d, err := scriptsDrafted(root, s, ref)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		list[i].Drafted = d[list[i].Name]
 	}
 	return nil
 }
@@ -277,7 +387,7 @@ func siteScriptShow(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo site scripts show NAME [--draft]")}
 	}
-	_, pages, _, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
+	s, pages, ref, err := scriptPages(root, resolveCaller(root, flagToken), *draft)
 	if err != nil {
 		return err
 	}
@@ -289,13 +399,27 @@ func siteScriptShow(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if w.JSON(map[string]any{"name": pos[0], "script": sc, "digest": sc.Digest()}) {
+	d, err := scriptsDrafted(root, s, ref)
+	if err != nil {
+		return err
+	}
+	lint := site.Lint(sc)
+	if lint == nil {
+		lint = []site.LintFinding{}
+	}
+	if w.JSON(map[string]any{"name": pos[0], "script": sc, "digest": sc.Digest(), "drafted": d[pos[0]], "lint": lint}) {
 		return nil
 	}
-	w.Human("%s%s%s  %s\n  %s%s%s\n\n%s\n", bold, pos[0], reset, sc.Purpose, dim, sc.Digest(), reset, sc.Code)
+	w.Human("%s%s%s  %s\n  %s%s%s\n", bold, pos[0], reset, sc.Purpose, dim, sc.Digest(), reset)
+	if d[pos[0]] != "" {
+		w.Human("  %s%s%s: %s\n", bold, d[pos[0]], reset, draftedReadFirst)
+	}
+	w.Human("\n%s\n", sc.Code)
 	if sc.Style != "" {
 		w.Human("\n/* its style */\n%s\n", sc.Style)
 	}
+	w.Human("\n")
+	sayLint(lint)
 	return nil
 }
 
@@ -350,6 +474,17 @@ func approveScript(root string, caller *Caller, name, want, why string) (bool, e
 		return false, fmt.Errorf("%s has changed since it was read: it is %s now, not %s. Read it again before approving it",
 			name, digest, want)
 	}
+	// Said to whoever approves, and kept as it is: approving is no review
+	// the record could be changed for.
+	drafted, err := scriptsDrafted(root, s, site.RefDraft)
+	if err != nil {
+		return false, err
+	}
+	lint := site.Lint(sc)
+	if drafted[name] != "" {
+		w.Human("%s: %s%s%s\n", name, bold, drafted[name], reset)
+	}
+	sayLint(lint)
 	if sc.NeedsTwo() {
 		what := fmt.Sprintf("run the script %s on %s, where it can read what visitors type: %s",
 			name, strings.Join(sc.On, ", "), sc.Purpose)
@@ -359,6 +494,12 @@ func approveScript(root string, caller *Caller, name, want, why string) (bool, e
 		if len(sc.Loads) > 0 {
 			what += fmt.Sprintf(". It loads code from %s, which nobody here approves: whatever they serve",
 				strings.Join(sc.Loads, ", "))
+		}
+		if drafted[name] != "" {
+			what += "; " + drafted[name]
+		}
+		if len(lint) > 0 {
+			what += fmt.Sprintf(". The lint names %s: quilzo site scripts show %s --draft", lintCount(lint), name)
 		}
 		apply, err := proposeSecond(root, caller, dual.Script, what, dual.ScriptChange{Name: name, Digest: digest}, why)
 		if err != nil || !apply {
@@ -379,8 +520,18 @@ func applyScriptApproval(root, name, digest, runs string, by []string, caller *C
 	}); err != nil {
 		return err
 	}
-	if err := recordE(root, caller.auditRecord("site.script.approve", "/"+name, audit.Success,
-		map[string]string{"script": name, "digest": digest, "runs": runs, "by": strings.Join(by, ",")})); err != nil {
+	detail := map[string]string{"script": name, "digest": digest, "runs": runs, "by": strings.Join(by, ",")}
+	// Who drafted it, kept with the approval: the log is what an auditor
+	// reads, and "a model drafted this and a person approved it" is the
+	// fact they ask about.
+	if s, err := open(root); err != nil {
+		detail["drafted"] = "who drafted it could not be read: " + err.Error()
+	} else if drafted, err := scriptsDrafted(root, s, site.RefDraft); err != nil {
+		detail["drafted"] = err.Error()
+	} else if drafted[name] != "" {
+		detail["drafted"] = drafted[name]
+	}
+	if err := recordE(root, caller.auditRecord("site.script.approve", "/"+name, audit.Success, detail)); err != nil {
 		return err
 	}
 	w.Human("approved %s as it is in the draft (%s); it runs once it is published, while site.scripts is on\n", name, digest)
@@ -406,6 +557,12 @@ func siteScriptRevoke(root string, args []string) error {
 
 // revokeScript takes the approval of the script name back, as caller.
 func revokeScript(root string, caller *Caller, name string) error {
+	// Narrowing, and still a person's: a model that may draft scripts does
+	// not decide which of the approved ones stop.
+	if caller.Kind == audit.KindAI {
+		return errors.New("an approval is taken back by a person: which scripts run in visitors' browsers " +
+			"is not a model's to decide, either way")
+	}
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return err
 	}
@@ -500,16 +657,68 @@ func componentsNamingNothing(pages map[string]any, boxed map[string]bool) []gate
 }
 
 // scriptWrittenByModel is the refusal for a model writing a script entry,
-// or "" when what it writes is no script. Code that runs in visitors'
-// browsers is written by a person who can read it: a model's draft of one
-// is text for that person, and never an entry it saves itself, approved or
-// not, because the approval is of what a person read.
-func scriptWrittenByModel(page string, before, after any) string {
-	if site.IsScript(before) || site.IsScript(after) {
-		return fmt.Sprintf("%s is a script, and a model may not write one: code that runs in visitors' "+
-			"browsers is written by a person who reads it (quilzo site scripts)", page)
+// or "" when it may: what it writes is no script, or the site's scripts
+// are on. A model's script is a draft. It runs nowhere until a person
+// reads it and approves that digest, which a model cannot do
+// (approveScript), and it is marked as a model's (markAssisted), which the
+// inventory, the Scripts screen and the approval each say. With the site's
+// scripts off there is nothing to draft one for, and a model is not the
+// one to turn them on.
+func scriptWrittenByModel(root, page string, before, after any) string {
+	if !site.IsScript(before) && !site.IsScript(after) {
+		return ""
 	}
-	return ""
+	on, off := scriptsOn(root)
+	if on {
+		return ""
+	}
+	how := "quilzo config set site.scripts true --accept-risk REASON"
+	if strings.HasPrefix(off, "the security profile") {
+		how = "quilzo profile enable scripts"
+	}
+	return fmt.Sprintf("%s is a script, and a model drafts one only while the site's scripts are on: they are off "+
+		"(%s). A person turns them on with %s, and approves each script by its digest (quilzo site scripts)",
+		page, strings.SplitN(off, ";", 2)[0], how)
+}
+
+// markAgentScripts records each script an agent's token wrote with quilzo
+// add as a model's. The agent interface and the assistants mark every page
+// they write (markAssisted, recordAssisted); this door marked nothing, and
+// a script with no record is one the inventory does not say a model
+// drafted, which is the mark a person approving it most needs.
+func markAgentScripts(root string, s *store.Store, cid string, caller *Caller, author string,
+	pages map[string]any, names []string, had map[string]bool) error {
+	if caller == nil || caller.Kind != audit.KindAI {
+		return nil
+	}
+	var scripts []string
+	added := map[string]bool{}
+	for _, n := range names {
+		if site.IsScript(pages[n]) {
+			scripts = append(scripts, n)
+			added[n] = !had[n]
+		}
+	}
+	if len(scripts) == 0 {
+		return nil
+	}
+	return markAssisted(root, s, cid, scripts, added, caller.Model, "written with an agent's token (quilzo add)", author)
+}
+
+// proposedScripts is scriptWrittenByModel for a draft a model's proposal
+// was merged into: the admin's assistant saves the whole draft, and a page
+// it left as it was is no write of the model's. It was asked nothing, so
+// the assistant saved a script whatever the setting said.
+func proposedScripts(root string, before, after map[string]any) error {
+	for _, name := range sortedKeys(after) {
+		if b, ok := before[name]; ok && reflect.DeepEqual(b, after[name]) {
+			continue
+		}
+		if why := scriptWrittenByModel(root, name, before[name], after[name]); why != "" {
+			return errors.New(why)
+		}
+	}
+	return nil
 }
 
 // scriptsOn says whether the site's scripts run at all, and if not, what
@@ -529,7 +738,7 @@ func scriptsOn(root string) (bool, string) {
 func scriptsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Scripts {
 	return &admin.Scripts{
 		List: func(draft bool, by admin.Actor) (admin.ScriptList, error) {
-			_, pages, _, err := scriptPages(root, signedIn(by), draft)
+			s, pages, ref, err := scriptPages(root, signedIn(by), draft)
 			if err != nil {
 				return admin.ScriptList{}, err
 			}
@@ -543,12 +752,16 @@ func scriptsHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Script
 			}
 			on, off := scriptsOn(root)
 			out := admin.ScriptList{On: on, Off: off}
-			for _, sc := range scriptsAt(pages, a, vc, on, time.Now()) {
+			list := scriptsAt(pages, a, vc, on, time.Now())
+			if err := markDrafted(root, s, ref, list); err != nil {
+				return admin.ScriptList{}, err
+			}
+			for _, sc := range list {
 				row := admin.ScriptRow{Name: sc.Name, Purpose: sc.Purpose, Runs: sc.Runs, Consent: sc.Consent,
 					Digest: sc.Digest, On: sc.On, Connects: sc.Connects, Loads: sc.Loads, From: sc.From,
 					Vendor: sc.Vendor, Bytes: sc.Bytes, State: sc.State,
 					Running: strings.HasPrefix(sc.State, "runs"), ApprovedBy: sc.ApprovedBy,
-					ApprovedAt: sc.ApprovedAt, Problem: sc.Problem}
+					ApprovedAt: sc.ApprovedAt, Problem: sc.Problem, Drafted: sc.Drafted, Lint: sc.Lint}
 				_, row.Approved = a.Approved[sc.Name]
 				if decl, err := site.ScriptOf(pages[sc.Name]); err == nil {
 					row.Code, row.Style, row.Two = decl.Code, decl.Style, decl.NeedsTwo()

@@ -1410,6 +1410,15 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		unassembled(w, lerr, "this page could not be assembled")
 		return
 	}
+	// What readers are told about how the page came to say what it says,
+	// for a layout that prints it (render.ShowsDisclosure): EU AI Act
+	// Article 50(4). Looked up only then, so a site whose layouts never
+	// show it reads no provenance for it here.
+	if render.ShowsDisclosure(layout) {
+		if d := st.disclosureOf(name, tree[served]); d != "" {
+			ctx["provenance"] = map[string]any{"disclosure": d}
+		}
+	}
 	html, err := tmpl.Render(layout, ctx)
 	if err != nil {
 		unassembled(w, err, "template error")
@@ -1576,6 +1585,25 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	}
 
 	return insertBeforeHead(html, b.String())
+}
+
+// disclosureOf is the sentence a reader is shown about how page was
+// written, when its provenance record is bound to hash, the content served,
+// and says a model wrote some or all of it; "" otherwise. Bound as the mark
+// in the head is (injectHeadAt), so the two never say different things.
+func (st *Site) disclosureOf(page, hash string) string {
+	if st.LoadProvenance == nil || hash == "" {
+		return ""
+	}
+	idx, err := st.LoadProvenance()
+	if err != nil {
+		return ""
+	}
+	rec, ok := idx.Get(page)
+	if !ok || rec.ContentHash != hash {
+		return ""
+	}
+	return rec.Disclosure()
 }
 
 // insertBeforeHead puts markup at the end of the document head.

@@ -26,7 +26,7 @@ func blanksGate(t *testing.T, root string) []gate.Finding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range contentGates(root, s, "") {
+	for _, c := range contentGates(root, s, "", "templates") {
 		if c.Name == "blanks" {
 			blocking, _, err := c.Run()
 			if err != nil {

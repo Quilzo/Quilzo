@@ -12,18 +12,24 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // The Scripts screen shows each script's declaration and its code, as text,
-// and approves the one the person read, by its digest; an author reads it
-// and approves nothing.
+// with what the lint saw under it and whether a model drafted it, and
+// approves the one the person read, by its digest; an author reads it and
+// approves nothing.
 func TestTheScriptsScreen(t *testing.T) {
 	srv, token := setup(t)
 	at := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	list := ScriptList{On: true, Scripts: []ScriptRow{
 		{Name: "calc", Purpose: "works out repayments", Runs: "boxed", Consent: "necessary", Digest: "sha256-calc",
 			Connects: []string{"https://rates.example"}, Bytes: 40, State: "not approved",
-			Code: `document.body.innerHTML = "</pre><b>not markup</b>"`},
+			Code: `document.body.innerHTML = "</pre><b>not markup</b>"`, Drafted: "drafted by a model",
+			Lint: []site.LintFinding{
+				{Kind: site.LintCannot, What: "cannot use document.cookie: a box is at an opaque origin", Line: 3},
+				{Kind: site.LintLook, What: "writes text as markup (innerHTML =)", Line: 1, Also: []int{4}},
+				{Kind: site.LintLook, What: "sends data to https://rates.example (connects)"}}},
 		{Name: "tag", Purpose: "counts visits", Runs: "page", On: []string{"pricing"}, Consent: "statistics",
 			Digest: "sha256-tag", State: "runs for visitors who agree to statistics scripts", Running: true,
 			Approved: true, ApprovedBy: []string{"dana", "sam"}, ApprovedAt: &at, Code: "window.counted = 1"},
@@ -63,10 +69,18 @@ func TestTheScriptsScreen(t *testing.T) {
 		`&lt;/pre&gt;&lt;b&gt;not markup&lt;/b&gt;`, `name="digest" value="sha256-calc"`, "a script needs a purpose",
 		"Take the approval back", "The site's scripts are on.",
 		"<code>https://cdn.example/chart.js</code>. the vendor&#39;s copy is different, since 14 Dec 2026 09:00",
-		"<code>https://tags.example</code> <span class=\"tag tag-warn\">not pinned</span>"} {
+		"<code>https://tags.example</code> <span class=\"tag tag-warn\">not pinned</span>",
+		`<span class="tag tag-warn">drafted by a model</span> Read every line before approving it`,
+		`<span class="tag tag-bad">cannot</span> cannot use document.cookie: a box is at an opaque origin <span class="hint">(line 3)</span>`,
+		`<span class="tag tag-warn">look</span> writes text as markup (innerHTML =) <span class="hint">(line 1, and 4)</span>`,
+		`sends data to https://rates.example (connects) <span class="hint">(its declaration)</span>`,
+		"The lint saw nothing to point at"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the screen lacks %s", want)
 		}
+	}
+	if strings.Count(page, "drafted by a model") != 1 {
+		t.Error("a script nobody said a model drafted is marked as one")
 	}
 	if strings.Contains(page, `<b>not markup</b>`) {
 		t.Error("a script's code was drawn as markup")
