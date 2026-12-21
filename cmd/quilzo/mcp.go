@@ -629,8 +629,9 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		}
 		isNew := existing == nil
 		// Whoever's token it is, over this interface a model is writing
-		// (markAssisted below says so), and a model writes no script.
-		if why := scriptWrittenByModel(name, pages[name], body); why != "" {
+		// (markAssisted below says so), and a model drafts a script only
+		// while the site's scripts are on: a person approves what runs.
+		if why := scriptWrittenByModel(root, name, pages[name], body); why != "" {
 			return nil, &mcp.Refusal{Reason: why}
 		}
 		pages[name] = body
@@ -691,6 +692,17 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		})
 		said := fmt.Sprintf("wrote %s to the draft as %s; it is marked AI-generated "+
 			"and is not public until someone publishes", name, short(cid))
+		// A script, drafted: what runs is what a person approves, and what
+		// the lint saw is for the model to fix before they read it.
+		if sc, err := site.ScriptOf(body); err == nil {
+			said += fmt.Sprintf(". It is a script, drafted by a model: it runs nowhere until a person reads it and "+
+				"approves its digest, %s", sc.Digest())
+			for _, f := range site.Lint(sc) {
+				said += fmt.Sprintf("\n  %s, %s: %s", f.Kind, f.Where(), f.What)
+			}
+		} else if site.IsScript(body) {
+			said += ". It is a script whose declaration is wrong, so it runs nowhere: " + err.Error()
+		}
 		// Somebody's claim on the page, as the browser's editor shows it: an
 		// agent writing over an afternoon's rewrite was told nothing.
 		if claim := claimSaid(root, caller.Name, name); claim != "" {
@@ -922,9 +934,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Name: "site_scripts", NeedsRole: "reader",
 		Summary: "the scripts the site's people wrote: what each is for, where it runs, what it reaches, and whether it runs now",
 		Detail: "Each with its declaration's digest, its state (runs; approved, with the site's scripts off; not approved; " +
-			"changed since it was approved; or wrong, with why) and who approved it. Published by default; draft true " +
-			"for the draft's. Only the scripts this token may read. Reading only: a script is written and approved by a " +
-			"person, and write_page refuses one.",
+			"changed since it was approved; or wrong, with why), who approved it, whether a model drafted it, and what " +
+			"the lint saw in it (cannot: what will not work where it runs; look: what a reviewer reads twice). " +
+			"Published by default; draft true for the draft's. Only the scripts this token may read. Reading only: " +
+			"while the site's scripts are on, write_page drafts a script, and a person approves it by its digest; " +
+			"a model approves none, takes no approval back and fetches no vendor's copy.",
 		Args:     map[string]string{"draft": "optional; true for the draft's scripts"},
 		Types:    map[string]string{"draft": "boolean"},
 		Keywords: []string{"script", "scripts", "javascript", "js", "component", "widget", "tag", "approve", "csp"},
@@ -957,6 +971,9 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		list := scriptsAt(pages, approvals, vc, on, time.Now())
 		if list == nil {
 			list = []scriptState{}
+		}
+		if err := markDrafted(root, s, ref, list); err != nil {
+			return nil, err
 		}
 		b, err := mcpJSON(map[string]any{"ref": ref, "scripts_on": on, "scripts": list})
 		return string(b), err

@@ -109,7 +109,7 @@ func contentLimits(root string, c *Caller) func(action auth.Action, resource str
 // same write.
 func writeLimits(root string, c *Caller, page string, fields any) string {
 	if c != nil && c.Kind == audit.KindAI {
-		if why := scriptWrittenByModel(page, nil, fields); why != "" {
+		if why := scriptWrittenByModel(root, page, nil, fields); why != "" {
 			return why
 		}
 	}

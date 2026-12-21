@@ -9,7 +9,10 @@
   page; on the page, it can read what visitors type there, and takes a second
   administrator. A vendor's script is kept as a copy, checked against the
   vendor's each day; one that loads more code from a vendor runs what nobody
-  here approved, and takes a second administrator too. A model writes none.</p>
+  here approved, and takes a second administrator too. A model may draft one
+  while the site's scripts are on, and it says so here; a person approves
+  exactly what runs. Under each script's code is what a lint saw in it: lines
+  to read twice, never a refusal.</p>
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 <p>{{if .List.On}}The site's scripts are on.{{else}}The site's scripts are off ({{.List.Off}}), so none runs.{{end}}
   Showing {{if .Draft}}the draft, which is what an approval is given to{{else}}what is published{{end}}.
@@ -19,6 +22,7 @@
   <h2 id="script-{{.Name}}">{{.Name}} <span class="tag{{if .Running}} tag-ok{{end}}">{{.State}}</span></h2>
   {{if .Problem}}<p class="notice bad">{{.Problem}}</p>{{else}}
   <p>{{.Purpose}}</p>
+  {{if .Drafted}}<p class="notice"><span class="tag tag-warn">{{.Drafted}}</span> Read every line before approving it: what a person approves is what runs.</p>{{end}}
   <dl class="kv">
     <dt>Runs</dt><dd>{{if eq .Runs "page"}}on the page, on {{range $i, $o := .On}}{{if $i}}, {{end}}<code>{{$o}}</code>{{end}}{{else}}in a frame of its own, where a component section places it{{end}}</dd>
     <dt>Reaches</dt><dd>{{range $i, $c := .Connects}}{{if $i}}, {{end}}<code>{{$c}}</code>{{else}}nothing outside this site{{end}}</dd>
@@ -31,6 +35,10 @@
   </dl>
   <details><summary>Its code<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code whole" tabindex="0" aria-label="The code of {{.Name}}"><code>{{.Code}}</code></pre>
     {{if .Style}}<p class="hint">Its style</p><pre class="code whole" tabindex="0" aria-label="The style of {{.Name}}"><code>{{.Style}}</code></pre>{{end}}</details>
+  {{if .Lint}}<p class="hint">What the lint saw, which refuses nothing: read these lines twice</p>
+  <ul aria-label="What the lint saw in {{.Name}}">{{range .Lint}}
+    <li><span class="tag{{if eq .Kind "cannot"}} tag-bad{{else}} tag-warn{{end}}">{{.Kind}}</span> {{.What}} <span class="hint">({{.Where}})</span></li>{{end}}
+  </ul>{{else}}<p class="hint">The lint saw nothing to point at, which is not a review: read it all.</p>{{end}}
   {{end}}
   {{if and $.Draft $.CanFetch .From}}<form method="post" action="/scripts/change">
     <input type="hidden" name="op" value="fetch"><input type="hidden" name="name" value="{{.Name}}">

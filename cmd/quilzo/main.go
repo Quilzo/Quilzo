@@ -1814,6 +1814,9 @@ func cmdAdd(root string, args []string) error {
 	}
 
 	piped := false
+	// Which of the pages it writes were there before, for the provenance
+	// of a script an agent's token writes (markAgentScripts).
+	had := map[string]bool{}
 	for _, spec := range fs.Args() {
 		name, path, ok := strings.Cut(spec, "=")
 		if !ok {
@@ -1834,6 +1837,9 @@ func cmdAdd(root string, args []string) error {
 		var v any
 		if err := json.Unmarshal(body, &v); err != nil {
 			return fmt.Errorf("%s is not valid JSON: %w", path, err)
+		}
+		if _, ok := pages[name]; ok {
+			had[name] = true
 		}
 		pages[name] = v
 	}
@@ -1924,6 +1930,10 @@ func cmdAdd(root string, args []string) error {
 	// round.
 	if err := types.Keep(nil); err != nil {
 		return err
+	}
+	if err := markAgentScripts(root, s, cid, caller, who, pages, changed, had); err != nil {
+		return fmt.Errorf("the draft was saved and the script an agent wrote is not marked as a model's (%w). "+
+			"Do not approve it until quilzo provenance check is clean", err)
 	}
 	// The most ordinary write in the program, and it recorded nothing. AU-3
 	// wants who did what; a log that holds every grant and no content change

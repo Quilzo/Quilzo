@@ -164,7 +164,7 @@ func cmdAssist(root string, args []string) error {
 			return errBlocked{fmt.Errorf("%s: %s", n, why)}
 		}
 		// A model proposed it, whoever accepts it.
-		if why := scriptWrittenByModel(n, current[n], proposal.Pages[n]); why != "" {
+		if why := scriptWrittenByModel(root, n, current[n], proposal.Pages[n]); why != "" {
 			return errBlocked{errors.New(why)}
 		}
 	}

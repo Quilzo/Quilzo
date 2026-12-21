@@ -31,8 +31,9 @@ import (
 // features' scripts, as the page is served, and the scripts its people
 // wrote, as a visitor who agreed to every kind gets them. For each of
 // those it gives what it is for, where it runs and reaches, its digest,
-// who approved it and when, how its vendor's copy compares, and its whole
-// record in the log as a proof bundle that `quilzo proof verify` and
+// who approved it and when, how its vendor's copy compares, whether a
+// model drafted it, what the lint saw in it, and its whole record in the
+// log as a proof bundle that `quilzo proof verify` and
 // scripts/verify/verify.py check.
 //
 // PCI DSS 6.4.3 asks for that inventory of a payment page's scripts, each
@@ -78,6 +79,11 @@ type evidenceScript struct {
 	ApprovedBy []string  `json:"approved_by"`
 	ApprovedAt time.Time `json:"approved_at"`
 	Vendor     string    `json:"vendor,omitempty"`
+	// Drafted says a model wrote it, from its provenance record.
+	Drafted string `json:"drafted,omitempty"`
+	// Lint is what the lint saw in it: advice that refused nothing, and
+	// an empty list when it saw nothing.
+	Lint []site.LintFinding `json:"lint"`
 	// Proof is the file beside this one holding its record in the log.
 	Proof string `json:"proof,omitempty"`
 }
@@ -172,6 +178,10 @@ func scriptsEvidenceFor(root, tplDir string, now time.Time) (*scriptsEvidence, e
 	if len(ev.Pages) == 0 {
 		return nil, errors.New("no published page shows a listing, which is where Buy buttons go")
 	}
+	drafted, err := scriptsDrafted(root, s, site.RefLive)
+	if err != nil {
+		return nil, err
+	}
 	for _, name := range names {
 		if !used[name] {
 			continue
@@ -182,7 +192,10 @@ func scriptsEvidenceFor(root, tplDir string, now time.Time) (*scriptsEvidence, e
 		}
 		es := evidenceScript{Name: name, Purpose: sc.Purpose, Runs: sc.Runs, On: sc.On, Connects: sc.Connects,
 			Loads: sc.Loads, From: sc.From, Consent: sc.Consent, Digest: sc.Digest(), ApprovedBy: []string{},
-			Vendor: vendorState(name, sc, vc.Scripts[name], now)}
+			Vendor: vendorState(name, sc, vc.Scripts[name], now), Drafted: drafted[name], Lint: site.Lint(sc)}
+		if es.Lint == nil {
+			es.Lint = []site.LintFinding{}
+		}
 		if ap := a.Approved[name]; ap.Digest == es.Digest {
 			es.ApprovedBy, es.ApprovedAt = ap.By, ap.At
 		}

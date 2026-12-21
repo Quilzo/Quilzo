@@ -11,20 +11,29 @@ import (
 )
 
 // Records a chatbot may answer from: the site's structured data (products,
-// events, opening times, a menu), chosen by collection, published records
-// only.
+// events, opening times, a menu), chosen by collection.
+//
+// Which records, and which of their fields, is not decided here. The
+// caller hands over each record as the published site shows it to a
+// visitor who is not signed in (internal/public, records.go): only a record
+// a public page lists, with only the fields its listings show, and the
+// page a visitor reads it on.
 //
 // A record is one passage: what it is called, then each field as "name:
 // value". Fields whose names say they are about a person (an email
 // address, a telephone number, an address, a password or a token) are left
 // out whatever the collection is, since a chatbot is something anybody
-// asks, and the rest are cut short. A record has no page of its own to
-// cite, so its citation names it and links nowhere.
+// asks, and the rest are cut short. Its citation links to the page it was
+// read on.
 
 // RecordText is one record as a chatbot reads it.
 type RecordText struct {
 	ID     string
 	Fields map[string]any
+	// Page is where a visitor reads the record, which its passage cites:
+	// its own page when it has one (product/brass-pen), and otherwise the
+	// page that lists it. Empty cites nothing.
+	Page string
 }
 
 // Bounds on what records give a chatbot.
@@ -82,7 +91,7 @@ func ChunkRecords(collection string, records []RecordText) []Passage {
 		if title == "" {
 			title = collection + " " + r.ID
 		}
-		out = append(out, Passage{ID: "rec:" + collection + "/" + r.ID, Title: title,
+		out = append(out, Passage{ID: "rec:" + collection + "/" + r.ID, Page: r.Page, Title: title,
 			Heading: strings.ReplaceAll(collection, "_", " "), Text: text, Record: collection + "/" + r.ID})
 	}
 	return out

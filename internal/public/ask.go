@@ -71,14 +71,8 @@ type Assistants struct {
 	// is one, and whether the request was made at all. VisitorKey is the
 	// key the host site signs visitors' tokens with, for an assistant that
 	// names one. Nil Act offers no agent action.
-	// RecordsTree is the published tree records are read from, which
-	// keys the index of an assistant that reads records, so it is rebuilt
-	// when they change; Records are some collections' records in it, as
-	// passages, read only when the index is rebuilt.
-	RecordsTree func() string
-	Records     func(tree string, collections []string) []assistant.Passage
-	Act         func(chatact.Request) error
-	Answer      func(id string) (res chatact.Result, answered, made bool)
+	Act    func(chatact.Request) error
+	Answer func(id string) (res chatact.Result, answered, made bool)
 	// Taking reports whether anything takes those requests now (the admin
 	// server's dispatcher beats, chatact.Stale). With it stopped, the site
 	// offered the action, took the confirmation and said "Working on it"
@@ -454,10 +448,12 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	h.Write([]byte(strings.Join(a.Pages, ",") + "|" + strings.Join(a.Exclude, ",") +
 		"|" + strings.Join(a.Documents, ",") + "|" + strconv.FormatBool(a.KeepInstructions) +
 		"|" + strings.Join(a.Collections, ",")))
-	tree := ""
-	if len(a.Collections) > 0 && st.Assistants.RecordsTree != nil {
-		tree = st.Assistants.RecordsTree()
-		h.Write([]byte("|" + tree))
+	// And what it may read of the records: the records, and the pages and
+	// listings that decide which of them a visitor is shown and how
+	// (records.go). A page or a listing changing changes what it reads as
+	// surely as a record does.
+	if len(a.Collections) > 0 {
+		h.Write([]byte("|" + st.recordsKey(pages, hashes, a.Collections)))
 	}
 	for _, n := range names {
 		h.Write([]byte(n + "\x00" + hashes[n] + "\x00"))
@@ -477,8 +473,8 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 		return c.idx, nil
 	}
 	passages := assistant.Chunk(pages, a.Reads)
-	if tree != "" && st.Assistants.Records != nil {
-		passages = append(passages, st.Assistants.Records(tree, a.Collections)...)
+	if len(a.Collections) > 0 {
+		passages = append(passages, st.shownRecords(pages, a.Collections).Passages(a.Collections)...)
 	}
 	if as.Document != nil {
 		for _, id := range a.Documents {

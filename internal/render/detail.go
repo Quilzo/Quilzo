@@ -145,25 +145,33 @@ func Bundle(src Sources, layouts Layouts, pages map[string]any,
 // which fields of a record are public, and a second path around it would be a
 // disclosure nobody reviewed.
 //
-// Exported because two callers need the same enumeration — the bundle renders a
-// file per record, and the static copy of a site has to know which addresses
-// exist before it can ask for them. Two enumerations would be two answers to
-// "which records have pages".
+// Exported because three callers need the same enumeration — the bundle renders
+// a file per record, the static copy of a site has to know which addresses
+// exist before it can ask for them, and a chatbot cites a record at its own
+// page. Two enumerations would be two answers to "which records have pages".
 func DetailRows(src Sources, name string, body any, d Detail) (
 	keys []string, rows []listing.Row, err error) {
+	return RecordRows(src.Listings, name, d)
+}
 
-	if src.Listings == nil || src.Listings.Set == nil {
+// RecordRows is DetailRows for a caller with the site's listings and no
+// template context: the records a detail page stands for are decided by its
+// listing alone, so nobody needs to assemble a context to ask.
+func RecordRows(lr *listing.Resolver, name string, d Detail) (
+	keys []string, rows []listing.Row, err error) {
+
+	if lr == nil || lr.Set == nil {
 		return nil, nil, fmt.Errorf(
 			"%s reads records through %q and this build has no listings",
 			name, d.Listing)
 	}
-	l, ok := src.Listings.Set.Get(d.Listing)
+	l, ok := lr.Set.Get(d.Listing)
 	if !ok {
 		return nil, nil, fmt.Errorf(
 			"%s reads records through the listing %q, which is not declared",
 			name, d.Listing)
 	}
-	idx, err := src.Listings.Index.For(src.Listings.Store, src.Listings.At(),
+	idx, err := lr.Index.For(lr.Store, lr.At(),
 		l.Collection)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", name, err)

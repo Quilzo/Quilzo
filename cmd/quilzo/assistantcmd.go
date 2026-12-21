@@ -6,10 +6,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/admin"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,6 +93,9 @@ func assistantList(root string) error {
 		}
 		w.Human("%s%s%s  %s  %s(%s, %d action(s))%s\n", bold, a.Name, reset,
 			a.Title, dim, where, len(a.Actions), reset)
+		for _, note := range assistantUnshown(root, a) {
+			w.Human("  %s%s%s\n", yellow, note, reset)
+		}
 	}
 	return nil
 }
@@ -141,7 +144,7 @@ func assistantAdd(root string, args []string) error {
 	greeting := fs.String("greeting", "", "the first thing it says")
 	instructions := fs.String("instructions", "", "tone and focus, or @FILE")
 	pages := fs.String("pages", "", "comma-separated page prefixes it may read (default: all published)")
-	collections := fs.String("collections", "", "comma-separated record collections it may answer from too, published records only")
+	collections := fs.String("collections", "", "comma-separated record collections it may answer from too, as the public pages that list them show them")
 	exclude := fs.String("exclude", "", "comma-separated page prefixes it may not read")
 	refusal := fs.String("refusal", "", "what it says when it does not know")
 	public := fs.Bool("public", false, "serve it on the site at /ask/NAME")
@@ -301,6 +304,11 @@ func assistantAdd(root string, args []string) error {
 		w.Human("  %snot public; try it with quilzo assistant ask %s \"...\"%s\n",
 			dim, a.Name, reset)
 	}
+	// The records it was given that it will not answer from, said now
+	// rather than found out from a visitor's unanswered question.
+	for _, note := range assistantUnshown(root, a) {
+		w.Human("  %s%s%s\n", yellow, note, reset)
+	}
 	return nil
 }
 
@@ -454,11 +462,9 @@ func assistantKnowledgeOf(root string, a assistant.Assistant, c *Caller, visible
 		read = public.VisibleAt(pages, time.Now())
 	}
 	passages := assistant.Chunk(read, a.Reads)
-	var warnings []string
-	recs, rerr := assistantRecords(s, a)
-	if rerr != nil {
-		warnings = append(warnings, rerr.Error())
-	}
+	// The records, as those pages show them: a visitor's chatbot reads no
+	// record and no field a page does not show (public.ShownRecords).
+	recs, warnings := assistantRecords(root, s, read, a)
 	passages = append(passages, recs...)
 	for _, id := range a.Documents {
 		name, format, body, derr := assistantDocument(root, id)
@@ -478,54 +484,73 @@ func assistantKnowledgeOf(root string, a assistant.Assistant, c *Caller, visible
 	return withMeaning(root, a, assistant.NewIndex(passages), c), warnings, nil
 }
 
-// assistantRecords are the published records of the collections an
-// assistant reads, as passages.
-func assistantRecords(s *store.Store, a assistant.Assistant) ([]assistant.Passage, error) {
+// assistantRecords are the records of the collections an assistant reads,
+// as pages show them to a visitor who is not signed in, as passages; and a
+// sentence for each collection that gives none, for the owner.
+func assistantRecords(root string, s *store.Store, pages map[string]any, a assistant.Assistant) ([]assistant.Passage, []string) {
 	if len(a.Collections) == 0 {
 		return nil, nil
 	}
-	commit := s.GetRef(site.RefLive)
-	if commit == "" {
-		return nil, nil
-	}
-	c, err := s.GetCommit(commit)
+	shown, err := recordsShown(root, s, pages, a.Collections)
 	if err != nil {
-		return nil, err
+		return nil, []string{err.Error()}
 	}
-	return recordPassages(s, c.Tree, a.Collections)
+	return shown.Passages(a.Collections), shown.Notes(a.Collections)
 }
 
-// recordPassages are a tree's records of some collections, as passages.
-func recordPassages(s *store.Store, tree string, collections []string) ([]assistant.Passage, error) {
-	var out []assistant.Passage
-	var missing []string
-	for _, name := range collections {
-		recs, _, err := collection.List(s, tree, name, collection.Query{Limit: collection.MaxLimit})
+// recordsShown is what pages show a visitor of some collections' published
+// records, through the declared listings, as the site serving them shows
+// them (public.ShownRecords): with the site's events and blog, and the
+// records of the live commit.
+func recordsShown(root string, s *store.Store, pages map[string]any, collections []string) (public.Shown, error) {
+	tree := ""
+	if commit := s.GetRef(site.RefLive); commit != "" {
+		c, err := s.GetCommit(commit)
 		if err != nil {
-			missing = append(missing, name)
-			continue
+			return public.Shown{}, err
 		}
-		texts := make([]assistant.RecordText, len(recs))
-		for i, r := range recs {
-			fields := r.Fields
-			// The price a record shows a person is the price it charges,
-			// as on its page (listing.WrittenPrice). The chatbot read the
-			// copy kept by hand, which said £12.00 for a product the Buy
-			// button sold at £13.00 once its price had changed.
-			if _, shown := fields[listing.PriceDisplay]; shown {
-				if text, ok := listing.WrittenPrice(fields); ok {
-					fields = maps.Clone(fields)
-					fields[listing.PriceDisplay] = text
-				}
-			}
-			texts[i] = assistant.RecordText{ID: r.ID, Fields: fields}
+		tree = c.Tree
+	}
+	set, err := loadListings(root)
+	if err != nil {
+		// The site starts without its listings then, and shows no record.
+		return public.Shown{}, fmt.Errorf("the listings could not be read, so the chatbot "+
+			"answers from no record: %w", err)
+	}
+	cfg := mustConfig(root)
+	lr := &listing.Resolver{Store: s, Index: collection.NewCache(), Set: set, Tree: tree}
+	// The pages for members take their addresses from a record's own page,
+	// as the site answers them with the way to sign in.
+	published, err := site.PagesAt(s, site.RefLive)
+	if err != nil {
+		var unset *site.UnsetError
+		if !errors.As(err, &unset) {
+			return public.Shown{}, err
 		}
-		out = append(out, assistant.ChunkRecords(name, texts)...)
 	}
-	if len(missing) > 0 {
-		return out, fmt.Errorf("no published records in %s", strings.Join(missing, ", "))
+	return public.ShownRecords(pages, public.MemberNames(published), lr, strings.TrimSpace(cfg.Raw("site.events")),
+		strings.TrimSpace(cfg.Raw("site.blog")), collections), nil
+}
+
+// assistantUnshown says which of a chatbot's collections give it nothing
+// and why: none when it reads none, or nothing is published.
+func assistantUnshown(root string, a assistant.Assistant) []string {
+	if len(a.Collections) == 0 {
+		return nil
 	}
-	return out, nil
+	s, err := openEncrypted(root)
+	if err != nil {
+		return nil
+	}
+	pages, err := site.PagesAt(s, site.RefLive)
+	if err != nil {
+		return nil
+	}
+	shown, err := recordsShown(root, s, public.VisibleAt(pages, time.Now()), a.Collections)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	return shown.Notes(a.Collections)
 }
 
 // screenKnowledge leaves out of what an assistant reads the passages that
@@ -830,6 +855,7 @@ func assistantsCapability(root string) *admin.Assistants {
 		Index: func(a assistant.Assistant, by string) (*assistant.Index, []string, error) {
 			return assistantKnowledge(root, a, &Caller{Name: by})
 		},
+		Unshown: func(a assistant.Assistant) []string { return assistantUnshown(root, a) },
 		Documents: func() ([]admin.DocumentChoice, error) {
 			lib, err := openMedia(root)
 			if err != nil {
