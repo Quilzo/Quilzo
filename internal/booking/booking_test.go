@@ -187,6 +187,10 @@ func TestTheCalendarHoldsNoName(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Who.Name != "Ann Example" || list[0].Who.Note != "first time\nplease" {
 		t.Fatalf("the admin's list: %+v %v", list, err)
 	}
+	// And every booking's details, whenever it is, for finding a person.
+	if all, err := b.AllDetails(); err != nil || len(all) != 1 || all[0].ID != x.ID || all[0].Email != "ann@example.com" {
+		t.Fatalf("every booking's details: %+v %v", all, err)
+	}
 
 	// Cancelled with the token, and only with it; the time is free again.
 	if _, err := b.Cancel(x.ID, "wrong", "visitor", monday); !errors.Is(err, ErrNotFound) {

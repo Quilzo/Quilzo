@@ -352,6 +352,33 @@ func (b *Book) ReadDetails(id string) (Details, error) {
 	return d, json.Unmarshal(body, &d)
 }
 
+// AllDetails is who made each booking the book holds, the calendar's or
+// not, oldest first: for finding everything kept about one person (quilzo
+// person). For the admin: the site never calls it.
+func (b *Book) AllDetails() ([]Details, error) {
+	names, err := filepath.Glob(filepath.Join(b.dir, "details", "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var out []Details
+	for _, n := range names {
+		id := strings.TrimSuffix(filepath.Base(n), ".json")
+		if !ValidID(id) {
+			continue
+		}
+		d, err := b.ReadDetails(id)
+		if errors.Is(err, ErrNotFound) {
+			continue // erased or swept while this was reading
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out, nil
+}
+
 // List is every booking from a time to another, with who made it, by
 // start. For the admin.
 func (b *Book) List(from, to time.Time) ([]Booking, error) {

@@ -120,14 +120,11 @@ func cmdMember(root string, args []string) error {
 			onOneLine(args[1]))) {
 			return nil
 		}
-		if posts, perr := openPosts(root); perr == nil {
-			posts.RemoveAuthor(args[1])
-		}
-		if err := store.Delete(args[1]); err != nil {
+		if err := removeMember(root, store, args[1], func(id string) error { return done("member.removed", id) }); err != nil {
 			return err
 		}
 		w.Human("removed %s, with its passkeys, recovery codes, sessions and posts\n", args[1])
-		return done("member.removed", args[1])
+		return nil
 	case "invite":
 		fs := flag.NewFlagSet("member invite", flag.ContinueOnError)
 		note := fs.String("note", "", "who it is for, to recognise it in the list")

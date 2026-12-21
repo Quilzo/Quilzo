@@ -54,3 +54,57 @@ func Valid(addr string) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '<' || r == '>' || r == '"'
 	})
 }
+
+// Normal is an address in the one form it is kept and compared in, trimmed
+// and in lower case, so that one inbox is one entry; and whether it is an
+// address at all (Valid). The newsletter keeps its list in this form, and
+// a person is found by it in every store that holds them (quilzo person).
+func Normal(addr string) (string, bool) {
+	addr = strings.ToLower(strings.TrimSpace(addr))
+	return addr, Valid(addr)
+}
+
+// In reports whether text holds addr, an address in its Normal form, as an
+// address of its own: the whole of a field, or a word in a sentence, in any
+// case. An address inside a longer one is not it: ana@example.com is not
+// in joana@example.com, nor in ana@example.com.au. Finding a person by
+// their address finds what they sent and what names them, and nothing of
+// somebody else whose address happens to end the same way, which a search
+// for the words alone found and an erasure would then have deleted.
+func In(text, addr string) bool {
+	if addr == "" || len(text) < len(addr) {
+		return false
+	}
+	lower := strings.ToLower(text)
+	for from := 0; from < len(lower); {
+		i := strings.Index(lower[from:], addr)
+		if i < 0 {
+			return false
+		}
+		i += from
+		j := i + len(addr)
+		if (i == 0 || !inLocal(lower[i-1])) && (j == len(lower) || !domainGoesOn(lower[j:])) {
+			return true
+		}
+		from = i + 1
+	}
+	return false
+}
+
+// inLocal reports whether c can be part of an address's local part, so an
+// address after it is the end of a longer one.
+func inLocal(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c >= 0x80 ||
+		strings.IndexByte("!#$%&'*+/=?^_`{|}~.-", c) >= 0
+}
+
+// domainGoesOn reports whether what follows an address makes its domain a
+// longer one: a letter, a digit or a hyphen, or a dot with one of those
+// after it. A dot that ends a sentence does not.
+func domainGoesOn(rest string) bool {
+	label := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c >= 0x80 }
+	if label(rest[0]) {
+		return true
+	}
+	return rest[0] == '.' && len(rest) > 1 && label(rest[1])
+}

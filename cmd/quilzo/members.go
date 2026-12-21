@@ -133,14 +133,7 @@ func membersHooks(root string) *admin.MembersAdmin {
 			return note(action, by, id)
 		},
 		Remove: func(id, by string) error {
-			// What they wrote first: an erased account's posts go with it.
-			if posts, perr := openPosts(root); perr == nil {
-				posts.RemoveAuthor(id)
-			}
-			if err := store.Delete(id); err != nil {
-				return err
-			}
-			return note("member.removed", by, id)
+			return removeMember(root, store, id, func(id string) error { return note("member.removed", by, id) })
 		},
 		Invite: func(by, why string) (string, member.Invite, error) {
 			code, inv, err := store.NewInvite(by, why)
@@ -157,4 +150,19 @@ func membersHooks(root string) *admin.MembersAdmin {
 			return note("member.invite-revoked", by, hash[:min(12, len(hash))])
 		},
 	}
+}
+
+// removeMember deletes an account with everything that pointed at it, its
+// posts first, and records that it did with done. It is the one way an
+// account is removed by the site's staff: `quilzo member remove`, the
+// Members screen and `quilzo person erase` all come here.
+func removeMember(root string, store *member.Store, id string, done func(id string) error) error {
+	// What they wrote first: an erased account's posts go with it.
+	if posts, perr := openPosts(root); perr == nil {
+		posts.RemoveAuthor(id)
+	}
+	if err := store.Delete(id); err != nil {
+		return err
+	}
+	return done(id)
 }

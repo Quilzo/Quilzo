@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -174,26 +175,37 @@ func formsErase(root string, args []string) error {
 	if erasureHeld(*yes, fmt.Sprintf("\n%s would be erased", count(len(found), "submission"))) {
 		return nil
 	}
+	removed, err := eraseSubmissions(root, st, found, resolveCaller(root, ""))
+	if err != nil {
+		return err
+	}
+	if w.JSON(map[string]any{"matched": len(found), "removed": removed}) {
+		return nil
+	}
+	w.Human("\n%d submission(s) erased\n", removed)
+	return nil
+}
+
+// eraseSubmissions deletes submissions somebody asked to have erased, with
+// their files, and records that it did, as c. It is the one way a
+// submission is erased on request: `quilzo form erase` and `quilzo person
+// erase` both come here.
+func eraseSubmissions(root string, st *form.Store, found []form.Submission, c *Caller) (int, error) {
 	removed := 0
 	for _, s := range found {
 		if err := st.Delete(s.Form, s.ID); err != nil {
 			// What was done before the failure is said, not swallowed. An
 			// erasure that stopped halfway is a different state from one that
 			// never started, and the operator has to know which they have.
-			return fmt.Errorf("erased %d of %d, then %s/%s failed: %w",
+			return removed, fmt.Errorf("erased %d of %d, then %s/%s failed: %w",
 				removed, len(found), s.Form, short(s.ID), err)
 		}
 		removed++
 	}
-	// The count and the forms, never the value that was searched for — that
-	// value is the personal data somebody asked to have removed, and writing
-	// it into an append-only log is the one place it would survive the
-	// erasure.
-	record(root, resolveCaller(root, "").auditRecord("form.erase", "/",
+	// The count, never the value that was searched for — that value is the
+	// personal data somebody asked to have removed, and writing it into an
+	// append-only log is the one place it would survive the erasure.
+	record(root, c.auditRecord("form.erase", "/",
 		audit.Success, map[string]string{"removed": fmt.Sprint(removed)}))
-	if w.JSON(map[string]any{"matched": len(found), "removed": removed}) {
-		return nil
-	}
-	w.Human("\n%d submission(s) erased\n", removed)
-	return nil
+	return removed, nil
 }

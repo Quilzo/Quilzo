@@ -7,6 +7,32 @@ has the rest.
 Unreleased
 ==========
 
+** New: a person is one subject across the store: find, export and erase them
+
+*** quilzo person find EMAIL lists what every store keeps about one
+    person: form submissions holding their address, bookings, their
+    newsletter subscription, the meetings they were said to be in, the
+    accounts linked to them, and the register's subject map entry with
+    the words and files about them; with where each is, since when,
+    the retention that applies and when it ends.  It shows what each
+    holds only with --values.  Ana@Example.COM finds ana@example.com,
+    and not joana@example.com.
+*** quilzo person export EMAIL -o FILE writes all of it, what it holds
+    included, as one JSON file with why each thing is kept, and never
+    over a file that is there.
+*** quilzo person erase EMAIL --basis BASIS erases them from every store
+    in one act, each through the erasure that store's own command uses
+    (form erase, booking cancel --erase, newsletter remove, member
+    remove, meeting erase), and says what went from each.  The subject
+    map's entry is asked for in the same act and decided by a second
+    person, as every erasure from it is.  The audit log names the person
+    by a keyed digest of the address and still verifies.
+*** An account holds no address; quilzo person link EMAIL --member ID
+    records on it the pseudonym the subject map knows the person by, so
+    it is found and erased with the rest.  All four need the grant
+    permission and a person; an agent's or a program's token is refused,
+    and none is offered over MCP.
+
 ** New: review links, a draft for somebody outside, with notes and an approval
 
 *** quilzo review link PAGE... (or --all) --for NAME --email ADDRESS

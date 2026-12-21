@@ -1,0 +1,512 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/booking"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/mailaddr"
+	"github.com/quilzo/quilzo/internal/meeting"
+	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/register"
+	"github.com/quilzo/quilzo/internal/register/side"
+)
+
+// What each store keeps about a person, and how it erases it (personcmd.go).
+// Each finder reads its store as the store's own command reads it, and
+// each erasure is that command's own: eraseSubmissions, cancelBooking,
+// removeSubscriber, eraseFromMeeting, removeMember and raiseErasure.
+
+// exportFileLimit is the largest file an export carries the bytes of. A
+// raw evidence file beside the register can be 64 MB; past this the
+// export says what it is and where it is kept.
+const exportFileLimit = 8 << 20
+
+// keptUntil is when a retention period ends, as a held thing says it.
+func keptUntil(t time.Time) *time.Time {
+	t = t.UTC()
+	return &t
+}
+
+// inDays is a number of days in words.
+func inDays(d time.Duration) string {
+	n := int(d.Hours() / 24)
+	if n == 1 {
+		return "1 day"
+	}
+	return fmt.Sprintf("%d days", n)
+}
+
+// personForms is every submission holding the address, in every form a
+// submission is kept for, declared or not: a form taken off the site keeps
+// what it collected until somebody erases it.
+func personForms(q *personQuery) (personKept, error) {
+	var k personKept
+	set, err := loadForms(q.root)
+	if err != nil {
+		return k, err
+	}
+	entries, err := os.ReadDir(submissionDir(q.root))
+	if errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	if err != nil {
+		return k, err
+	}
+	st, err := openSubmissions(q.root)
+	if err != nil {
+		return k, err
+	}
+	var found []form.Submission
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		subs, err := st.List(e.Name())
+		if err != nil {
+			continue // not a form's directory
+		}
+		f, declared := set.Get(e.Name())
+		for _, s := range subs {
+			if !submissionNames(s, q.addr) {
+				continue
+			}
+			found = append(found, s)
+			at := time.Unix(s.At, 0).UTC()
+			h := personHeld{What: "a form submission", Ref: s.Form + "/" + s.ID, At: at}
+			if declared {
+				h.Kept = inDays(f.Retention()) + " after it was sent"
+				h.Until = keptUntil(at.Add(f.Retention()))
+				h.Why = strings.TrimSpace(f.Purpose)
+				if h.Why == "" {
+					h.Why = strings.TrimSpace(f.Notice)
+				}
+				if f.Basis != "" {
+					h.Why += " (lawful basis: " + f.Basis + ")"
+				}
+			} else {
+				h.Kept = "until it is erased: the form is no longer declared, and nothing sweeps it"
+				h.Why = "it was sent to the form " + s.Form + ", which the site no longer has"
+			}
+			if q.values {
+				h.Values = submissionValues(st, s)
+			}
+			k.held = append(k.held, h)
+		}
+	}
+	if len(found) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n, err := eraseSubmissions(q.root, st, found, c)
+			return personErased{Erased: n}, err
+		}
+	}
+	return k, nil
+}
+
+// submissionNames reports whether a submission holds the address: as the
+// whole of a field, or as an address of its own in what somebody typed.
+func submissionNames(s form.Submission, addr string) bool {
+	for _, v := range s.Values {
+		if mailaddr.In(v, addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// submissionValues is everything a submission holds: the answers, where
+// it came from, and its files.
+func submissionValues(st *form.Store, s form.Submission) map[string]any {
+	v := map[string]any{"answers": s.Values}
+	if s.Source != "" {
+		v["sent_from"] = s.Source
+	}
+	var files []map[string]any
+	for _, ref := range s.Files {
+		f := map[string]any{"field": ref.Field, "name": ref.Name, "format": ref.Format, "size": ref.Size, "sha256": ref.SHA256}
+		if _, data, err := st.File(s.Form, s.ID, ref.Field); err == nil && len(data) <= exportFileLimit {
+			f["base64"] = base64.StdEncoding.EncodeToString(data)
+		}
+		files = append(files, f)
+	}
+	if len(files) > 0 {
+		v["files"] = files
+	}
+	return v
+}
+
+// personBookings is every booking whose details hold the address.
+func personBookings(q *personQuery) (personKept, error) {
+	var k personKept
+	if _, err := os.Stat(bookingsDir(q.root)); errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	book, err := openBookings(q.root)
+	if err != nil {
+		return k, err
+	}
+	all, err := book.AllDetails()
+	if err != nil {
+		return k, err
+	}
+	keep := time.Duration(booking.DefaultKeep) * 24 * time.Hour
+	if s, err := loadBookingSetup(q.root); err == nil && s != nil {
+		keep = s.Keep()
+	}
+	var ids []string
+	for _, d := range all {
+		if !mailaddr.In(d.Email, q.addr) && !mailaddr.In(d.Note, q.addr) && !mailaddr.In(d.Name, q.addr) {
+			continue
+		}
+		ids = append(ids, d.ID)
+		h := personHeld{What: "a booking for " + d.Service, Ref: d.ID, At: d.At.UTC(),
+			Kept: inDays(keep) + " after the appointment", Why: "to keep the appointment, and to reach whoever made it about it"}
+		if x, err := book.Find(d.ID); err == nil {
+			h.Until = keptUntil(x.End().Add(keep))
+			if !x.Live() {
+				h.What += ", cancelled"
+			}
+		} else {
+			h.Kept = "until the next sweep: the calendar no longer holds its time"
+		}
+		if q.values {
+			h.Values = map[string]any{"name": d.Name, "email": d.Email, "service": d.Service, "start": d.Start, "booked": d.At}
+			if d.Phone != "" {
+				h.Values["phone"] = d.Phone
+			}
+			if d.Note != "" {
+				h.Values["note"] = d.Note
+			}
+			if d.Source != "" {
+				h.Values["made_through"] = d.Source
+			}
+		}
+		k.held = append(k.held, h)
+	}
+	if len(ids) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n := 0
+			for _, id := range ids {
+				if err := cancelBooking(q.root, id, true, c); err != nil {
+					return personErased{Erased: n}, err
+				}
+				n++
+			}
+			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personNewsletter is the newsletter's entry for the address, found by its
+// keyed id as signing up finds it, without reading the list.
+func personNewsletter(q *personQuery) (personKept, error) {
+	var k personKept
+	if _, err := os.Stat(newsletterDir(q.root)); errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	l, err := openNewsletter(q.root)
+	if err != nil {
+		return k, err
+	}
+	id := l.ID(q.addr)
+	s, err := l.Get(id)
+	if errors.Is(err, newsletter.ErrNotFound) {
+		return k, nil
+	}
+	if err != nil {
+		return k, err
+	}
+	h := personHeld{What: "a newsletter subscription", Ref: id, At: s.At.UTC(),
+		Why: "they asked for the newsletter: " + s.Consent}
+	if s.Confirmed.IsZero() {
+		h.What += ", not confirmed"
+		h.Kept = "a week after the last link was sent, unless they confirm"
+		h.Until = keptUntil(s.At.Add(newsletter.Keep))
+	} else {
+		h.Kept = "until they leave, or are removed"
+	}
+	if q.values {
+		h.Values = map[string]any{"email": s.Email, "joined": s.At, "how": s.Source, "agreed_to": s.Consent}
+		if s.Name != "" {
+			h.Values["name"] = s.Name
+		}
+		if s.Page != "" {
+			h.Values["page"] = s.Page
+		}
+		if !s.Confirmed.IsZero() {
+			h.Values["confirmed"] = s.Confirmed
+		}
+	}
+	k.held = append(k.held, h)
+	k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+		was, err := removeSubscriber(q.root, id, c)
+		if err != nil || !was {
+			return personErased{}, err
+		}
+		return personErased{Erased: 1}, nil
+	}
+	return k, nil
+}
+
+// personMeetings is every meeting somebody was said to be the address in
+// (quilzo meeting who): the account a commitment waits for.
+func personMeetings(q *personQuery) (personKept, error) {
+	var k personKept
+	all, err := meeting.At(q.root).List()
+	if err != nil {
+		return k, err
+	}
+	keep := meetingKeep(q.root)
+	type spoke struct{ id, name string }
+	var who []spoke
+	for _, m := range all {
+		for _, sp := range m.People {
+			if sp.Is == "" || !auth.SamePerson(sp.Is, q.addr) {
+				continue
+			}
+			who = append(who, spoke{m.ID, sp.Name})
+			said := 0
+			var words []string
+			for _, s := range m.Spans {
+				if s.Speaker == sp.Name && !s.Erased {
+					said++
+					words = append(words, s.Text)
+				}
+			}
+			h := personHeld{What: "a meeting they spoke in, " + count(said, "span"), Ref: m.ID + " as " + sp.Name,
+				At: m.Imported.UTC(), Why: "what they said in " + m.Title + ", for its minutes and what people agreed to do",
+				Kept: "until the meeting is removed"}
+			if keep > 0 {
+				h.Kept = inDays(keep) + " after its transcript was brought in"
+				h.Until = keptUntil(m.Imported.Add(keep))
+			}
+			if q.values {
+				h.Values = map[string]any{"meeting": m.Title, "held": m.Held, "name": sp.Name, "is": sp.Is, "said": words}
+				if sp.Where != "" {
+					h.Values["where"] = sp.Where
+				}
+				if sp.Consent != nil {
+					h.Values["consent"] = sp.Consent
+				}
+			}
+			k.held = append(k.held, h)
+		}
+	}
+	if len(who) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n := 0
+			for _, s := range who {
+				if _, err := eraseFromMeeting(q.root, s.id, s.name, true, c); err != nil {
+					return personErased{Erased: n}, err
+				}
+				n++
+			}
+			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personMembers is every account linked to the person's pseudonym (quilzo
+// person link), with the posts it wrote, which go with it.
+func personMembers(q *personQuery) (personKept, error) {
+	var k personKept
+	if len(q.subjects) == 0 {
+		return k, nil
+	}
+	if _, err := os.Stat(membersDir(q.root)); errors.Is(err, os.ErrNotExist) {
+		return k, nil
+	}
+	store, err := openMembers(q.root)
+	if err != nil {
+		return k, err
+	}
+	ms, err := store.OfSubject(q.subjects...)
+	if err != nil {
+		return k, err
+	}
+	posts, perr := openPosts(q.root)
+	var ids []string
+	for _, m := range ms {
+		ids = append(ids, m.ID)
+		written := 0
+		if perr == nil {
+			written = len(posts.ByAuthor(m.ID))
+		}
+		h := personHeld{What: "an account on the site, with " + count(written, "post"), Ref: m.ID, At: m.Created.UTC(),
+			Kept: "until the account is deleted", Why: "their account on the site, which signing in needs"}
+		if q.values {
+			var keys []map[string]any
+			for _, c := range m.Passkeys {
+				key := map[string]any{"label": c.Label, "added": time.Unix(c.CreatedAt, 0).UTC()}
+				if c.LastUsed > 0 {
+					key["last_used"] = time.Unix(c.LastUsed, 0).UTC()
+				}
+				keys = append(keys, key)
+			}
+			h.Values = map[string]any{"name": m.Name, "joined": m.Created, "last_seen": m.LastSeen, "disabled": m.Disabled,
+				"passkeys": keys, "unused_recovery_codes": m.Recovery, "sessions": store.Sessions(m.ID)}
+			if perr == nil {
+				var wrote []map[string]any
+				for _, post := range posts.ByAuthor(m.ID) {
+					wrote = append(wrote, map[string]any{"board": post.Board, "thread": post.Thread, "written": post.Created,
+						"as": post.Name, "words": post.Body, "state": post.State})
+				}
+				if len(wrote) > 0 {
+					h.Values["posts"] = wrote
+				}
+			}
+		}
+		k.held = append(k.held, h)
+	}
+	if len(ids) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n := 0
+			for _, id := range ids {
+				err := removeMember(q.root, store, id, func(id string) error {
+					return recordE(q.root, c.auditRecord("member.removed", "/account", audit.Success,
+						map[string]string{"member": id}))
+				})
+				if err != nil {
+					return personErased{Erased: n}, err
+				}
+				n++
+			}
+			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personRegister is the subject map's entry for the person, and every
+// entry of words and files the side store keeps about them, beside the
+// register. The register erases them, through its own decision.
+func personRegister(q *personQuery) (personKept, error) {
+	var k personKept
+	if len(q.subjects) == 0 {
+		return k, nil
+	}
+	s := q.reg.Side()
+	seen := map[string]bool{}
+	entries := 0
+	// An erasure asked for and not decided yet, which `find` says beside
+	// the entry it will erase.
+	waiting := map[register.ID]bool{}
+	if ps, err := q.reg.Proposals(); err == nil {
+		for _, p := range ps {
+			waiting[p.ID] = true
+		}
+	}
+	for _, id := range q.subjects {
+		mapped, err := s.Who(id)
+		if err != nil {
+			continue // erased, or never there: nothing of them is kept under it
+		}
+		h := personHeld{What: "who a pseudonym is, in the subject map", Ref: id, At: mapped.Created.UTC(),
+			Kept: "until the person is erased, which a second person decides",
+			Why:  "the register's records name people by pseudonym, and the map says whom each stands for"}
+		if waiting[register.ErasureID(register.ID(id))] {
+			h.What += ", its erasure asked for and waiting for a decision"
+		}
+		if q.values {
+			h.Values = map[string]any{"name": mapped.Name, "type": mapped.Type}
+		}
+		k.held = append(k.held, h)
+		about, err := s.About(id)
+		if err != nil {
+			return k, err
+		}
+		for _, e := range about {
+			if seen[e.Digest] {
+				continue
+			}
+			seen[e.Digest] = true
+			entries++
+			k.held = append(k.held, sideHeld(s, e, q.values))
+		}
+	}
+	if len(k.held) == 0 {
+		return k, nil
+	}
+	k.erase = func(c *Caller, basis register.ErasureBasis) (personErased, error) {
+		r, by, err := registerWriter(q.root, c)
+		if err != nil {
+			return personErased{}, err
+		}
+		// Asked by the person themselves, on the grounds only they can
+		// give; on the others, by whoever enters it.
+		var asked register.ID
+		switch basis {
+		case "request", "objection", "consent-withdrawn":
+			asked = register.ID(q.subjects[0])
+		}
+		raised, err := raiseErasure(q.root, c, r, by, register.ID(q.subjects[0]), basis, asked)
+		if err != nil {
+			return personErased{}, err
+		}
+		return personErased{Erased: entries, Waits: &raised}, nil
+	}
+	return k, nil
+}
+
+// sideHeld is one entry of the side store as a person is told it: which
+// kinds of record hold it, since when, and how long each keeps it.
+func sideHeld(s *side.Store, e side.Entry, values bool) personHeld {
+	what := "words written about them"
+	if e.Media != "text" {
+		what = "a file about them (" + e.Media + ")"
+	}
+	var kinds []string
+	for kind := range e.Kinds {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	h := personHeld{What: what, Ref: e.Digest, At: time.Unix(e.First, 0).UTC(),
+		Why: "a register record of the kind " + strings.Join(kinds, ", ") + " names it"}
+	// Kept until every kind holding it has kept it as long as it keeps
+	// anything, and until somebody erases it if one kind keeps it so.
+	var last time.Time
+	forever := false
+	for kind, put := range e.Kinds {
+		keep := register.RetentionOf(register.Kind(kind))
+		if keep <= 0 {
+			forever = true
+			break
+		}
+		if end := time.Unix(put, 0).Add(keep); end.After(last) {
+			last = end
+		}
+	}
+	if forever || last.IsZero() {
+		h.Kept = "until the person is erased"
+	} else {
+		h.Kept = "as long as the kinds of record holding it keep it"
+		h.Until = keptUntil(last)
+	}
+	if values {
+		h.Values = map[string]any{"media": e.Media, "size": e.Size}
+		if content, err := s.Get(e.Digest); err == nil {
+			switch {
+			case e.Media == "text":
+				h.Values["words"] = string(content)
+			case len(content) <= exportFileLimit:
+				h.Values["base64"] = base64.StdEncoding.EncodeToString(content)
+			default:
+				h.Values["kept"] = "too large to carry here; it is in the side store under its digest"
+			}
+		}
+	}
+	return h
+}

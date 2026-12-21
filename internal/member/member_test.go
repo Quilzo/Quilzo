@@ -393,3 +393,41 @@ func TestAChangeWaitsForOneMadeThroughAnotherStore(t *testing.T) {
 		t.Fatalf("a disabled member was signed in: %v", err)
 	}
 }
+
+// An account is linked to the person it is, by their pseudonym and never
+// their address, and is one person's: linking it to somebody else is
+// refused.
+func TestAnAccountIsLinkedToOnePerson(t *testing.T) {
+	s, _ := newStore(t)
+	m, _, err := s.Create("Ana", key("k1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Somebody else's account, linked to nobody.
+	if _, _, err := s.Create("Bea", key("k2")); err != nil {
+		t.Fatal(err)
+	}
+	const ana, bea = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	if err := s.Link(m.ID, "ana@example.com"); err == nil {
+		t.Error("an address was kept as a pseudonym")
+	}
+	if err := s.Link(m.ID, ana); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Link(m.ID, ana); err != nil {
+		t.Errorf("linking the same person again: %v", err)
+	}
+	if err := s.Link(m.ID, bea); err == nil {
+		t.Error("an account was given to a second person")
+	}
+	got, err := s.OfSubject(bea, ana)
+	if err != nil || len(got) != 1 || got[0].ID != m.ID {
+		t.Fatalf("the accounts of ana are %+v (%v)", got, err)
+	}
+	if none, _ := s.OfSubject(bea); len(none) != 0 {
+		t.Errorf("bea has %d accounts", len(none))
+	}
+	if err := s.Link("00000000000000000000000000000000", ana); !errors.Is(err, ErrNotFound) {
+		t.Errorf("linking an account that is not there: %v", err)
+	}
+}

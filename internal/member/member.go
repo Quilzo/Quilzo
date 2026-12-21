@@ -27,6 +27,11 @@
 // has to protect, disclose and erase, so the account holds what signing in
 // needs and nothing more.
 //
+// An account a person names in a request about their data is linked to
+// them (Link): it then holds the pseudonym the subject map knows them by,
+// and still no address, which is the map's to hold and to erase. That is
+// how `quilzo person` finds it with what else is kept about them.
+//
 // Passkeys rather than passwords: a passkey cannot be phished onto another
 // site, cannot be reused from a breach somewhere else, and leaves nothing
 // here worth stealing — the public key is public. Recovery codes rather than
@@ -85,6 +90,10 @@ type Member struct {
 	// FailedBefore is how many failed sign-ins came before the last one
 	// that worked, for the member to be told.
 	FailedBefore int `json:"failed_before,omitempty"`
+	// Subject is the pseudonym of the person the account is, in the
+	// register's subject map, once an administrator has linked it (Link).
+	// Empty for an account nobody has said whose it is.
+	Subject string `json:"subject,omitempty"`
 }
 
 // Session is one signed-in browser.
@@ -493,6 +502,57 @@ func (s *Store) SetDisabled(id string, disabled bool) error {
 		s.dropSessionsFor(id)
 	}
 	return s.write(m)
+}
+
+// reSubject is a pseudonym of the subject map: 128 random bits.
+var reSubject = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// Link records whose an account is: the pseudonym the subject map knows
+// the person by. An account is one person's, so one linked to somebody
+// else already is refused, and linking it to the same person again changes
+// nothing.
+func (s *Store) Link(id, subject string) error {
+	if !reSubject.MatchString(subject) {
+		return fmt.Errorf("%q is not a pseudonym", subject)
+	}
+	done, err := s.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
+	m, err := s.read(id)
+	if err != nil {
+		return err
+	}
+	switch m.Subject {
+	case subject:
+		return nil
+	case "":
+	default:
+		return fmt.Errorf("the account %s is somebody else's already, and an account is one person's", id)
+	}
+	m.Subject = subject
+	return s.write(m)
+}
+
+// OfSubject is every account linked to one of the pseudonyms, oldest
+// first.
+func (s *Store) OfSubject(subjects ...string) ([]Member, error) {
+	all, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []Member
+	for _, m := range all {
+		for _, p := range subjects {
+			if p != "" && m.Subject == p {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
 }
 
 // Rename changes a member's display name.

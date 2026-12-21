@@ -288,11 +288,17 @@ func bookingCancelCmd(root string, args []string, caller *Caller) error {
 	if *erase && erasureHeld(*yes, fmt.Sprintf("this would cancel %s and forget who booked it", onOneLine(pos[0]))) {
 		return nil
 	}
-	return cancelBooking(root, pos[0], *erase, caller)
+	if err := cancelBooking(root, pos[0], *erase, caller); err != nil {
+		return err
+	}
+	w.Human("cancelled %s%s\n", pos[0], map[bool]string{true: ", and forgot who booked it", false: ""}[*erase])
+	return nil
 }
 
 // cancelBooking cancels a booking for the site, and forgets who made it
-// when asked to.
+// when asked to. It is the one way who booked is forgotten on request:
+// `quilzo booking cancel --erase`, the Bookings screen and `quilzo person
+// erase` all come here.
 func cancelBooking(root, id string, erase bool, caller *Caller) error {
 	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 		return fmt.Errorf("a booking is cancelled by whoever reads who booked: %w", err)
@@ -303,7 +309,14 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 	}
 	x, err := book.Find(id)
 	if err != nil {
-		return fmt.Errorf("%s: %w", id, err)
+		// Who booked can outlive the time in the calendar: details written
+		// and the calendar not, which the sweep takes a day later. Forgetting
+		// them is still owed, and the details say which service it was for.
+		d, derr := book.ReadDetails(id)
+		if !erase || !errors.Is(err, booking.ErrNotFound) || derr != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+		x = booking.Busy{ID: id, Service: d.Service}
 	}
 	if erase {
 		err = book.Erase(id, "site", time.Now())
@@ -322,7 +335,6 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		return err
 	}
 	go fireBookingWebhooks(root, "booking-cancelled", x.Service)
-	w.Human("cancelled %s%s\n", id, map[bool]string{true: ", and forgot who booked it", false: ""}[erase])
 	return nil
 }
 
