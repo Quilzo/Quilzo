@@ -413,6 +413,9 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		// Reading offline, when the site keeps pages for it.
 		st.Offline = cfg.Bool("site.offline")
+		// Notifications, when the site offers them: its subscriptions and
+		// the public half of its key. It sends nothing (apppush.go).
+		st.Push = sitePush(root, cfg, note)
 		// The store app the site links to, when one is named. A value that
 		// does not check is refused when it is set; one written into the
 		// file by hand is left out here, and site check says why.

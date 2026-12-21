@@ -361,6 +361,15 @@ newsletter (a mailing list: each address confirms by mail first, and leaves with
   quilzo newsletter issues                 what was sent, how far it got, and what agents propose
   quilzo newsletter dismiss ISSUE          set aside an issue an agent proposed
 
+notifications (Web Push, to the browsers that asked on the site's /notifications page; on with app.push)
+  quilzo app push                          how many asked, how many went in the last day, and the drafts waiting
+  quilzo app push send --title T           send one to everybody who asked; a person only, three a day
+      --body B --url /page                 its line, and the page of the site it opens
+      --draft ID                           send a draft, its words replaced by any given here
+      --force --reason "…"                 past the day's limit, with why
+  quilzo app push draft --title T          write one for a person to send; agents may: --body, --url, --note
+  quilzo app push dismiss ID               set a draft aside
+
 features (one package of blocks, installed as one decision)
   quilzo feature example > FILE.json       a complete package to edit: a lab sample tracker
   quilzo feature draft "…" [-o FILE]       a model drafts a package from a sentence; content blocks only
@@ -1349,6 +1358,8 @@ func main() {
 		err = cmdBooking(root, cmdArgs)
 	case "newsletter":
 		err = cmdNewsletter(root, cmdArgs)
+	case "app":
+		err = cmdApp(root, cmdArgs)
 	case "events":
 		err = cmdEvents(root, cmdArgs)
 	case "blog":

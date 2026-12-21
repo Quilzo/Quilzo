@@ -31,6 +31,8 @@ var pageScripts = []struct {
 	PageScript
 }{
 	{body: offlineJS, PageScript: PageScript{"registers the worker that keeps pages for reading offline", "site.offline"}},
+	{body: pushJS, PageScript: PageScript{"asks for notifications when the visitor presses the button, and only then",
+		"app.push, on /notifications"}},
 	{body: liveJS, PageScript: PageScript{"shows a thread's new posts without a reload", "boards, on a page with a thread"}},
 	{body: agentJS, PageScript: PageScript{"opens the site's assistant beside the page", "an assistant's launcher"}},
 	{body: askVoiceJS, PageScript: PageScript{"speaks, listens and translates for the assistant, on the visitor's device",

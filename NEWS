@@ -7,6 +7,21 @@ has the rest.
 Unreleased
 ==========
 
+** New: notifications, sent by a person to the browsers that asked
+
+*** With app.push on, the site's /notifications page has a "Get
+    notifications" button; the browser asks for permission when it is
+    pressed, and no page asks on its own.  The page's one script is
+    this program's, allowed by its hash.  Subscriptions are kept as
+    members are, one file each, and dropped when the browser
+    unsubscribes or its push service says it is gone.
+*** quilzo app push send, or the Newsletter screen signed in with a
+    passkey, sends one, encrypted to each browser (RFC 8291) and signed
+    with the site's key (VAPID), with the standard library alone.  Only
+    a person sends; agents draft (quilzo app push draft,
+    propose_notification).  Three a day unless forced with a reason;
+    each send is logged with how many, never where.
+
 ** New: whether the app works by touch, and a link to its store app
 
 *** quilzo site check lays out the pages the app starts on and its

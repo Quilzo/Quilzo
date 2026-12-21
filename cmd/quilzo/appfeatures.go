@@ -79,5 +79,21 @@ func appFeatures(root string, st *public.Site) []appFeature {
 		}
 	}
 	out = append(out, store)
+
+	push := appFeature{Name: "push", Setting: "app.push", On: cfg.Bool("app.push")}
+	switch {
+	case !push.On:
+		push.Says = "off: no notifications are offered"
+	case st.Push == nil:
+		push.Says = "on, and not offered: the site's key cannot be had; run quilzo site --prepare as the store's owner"
+	case !strings.HasPrefix(strings.TrimSpace(st.BaseURL), "https://"):
+		push.Says = "on, and not working: a browser subscribes only on https, and a push service is told the site's " +
+			"https address as who sends; set site.base_url"
+	default:
+		n, _ := pushSubs(root).Count()
+		push.Ready = true
+		push.Says = fmt.Sprintf("offered at %s; %d asked for them", public.NotificationsPath, n)
+	}
+	out = append(out, push)
 	return out
 }

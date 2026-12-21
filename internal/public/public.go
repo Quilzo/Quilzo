@@ -313,6 +313,9 @@ type Site struct {
 	// Android is the store app that opens this site full screen, which
 	// /.well-known/assetlinks.json names; nil names none (assetlinks.go).
 	Android *AndroidApp
+	// Push is the visitors who asked for notifications (app.push); nil
+	// offers none (push.go).
+	Push *Push
 	// Scripts is whether the scripts the site's people write run
 	// (site.scripts), and ScriptApproved whether one is approved as it is,
 	// by its declaration's digest; nil approves none (userscripts.go).
@@ -391,6 +394,9 @@ func (st *Site) Handler() http.Handler {
 	mux.HandleFunc("/manifest.webmanifest", st.manifest)
 	mux.HandleFunc("/sw.js", st.serviceWorker)
 	mux.HandleFunc("/offline", st.offline)
+	mux.HandleFunc(NotificationsPath, st.notifications)
+	mux.HandleFunc("/push/subscribe", st.pushSubscribe)
+	mux.HandleFunc("/push/unsubscribe", st.pushUnsubscribe)
 	mux.HandleFunc("/sitemap.xml", st.sitemap)
 	mux.HandleFunc("/license.xml", st.licence)
 	mux.HandleFunc(SecurityTxtPath, st.securityTxt)
@@ -1755,60 +1761,7 @@ func (st *Site) shortcuts() []map[string]any {
 // CMS: publishing must take effect immediately, and a stale page is a worse
 // failure than a slow one.
 func (st *Site) serviceWorker(w http.ResponseWriter, r *http.Request) {
-	js := `// quilzo service worker. Network-first: publishing must take effect at once,
-// and a stale page is worse than a slow one.
-//
-// Registered by every page of this site, which keeps the pages read here
-// for reading offline (site.offline).
-//
-// quilzo-v2, not v1: the worker that filled quilzo-v1 kept every answer, a
-// booking, a conversation and a members' page among them. Activating deletes
-// every cache but this one, which is how what it kept leaves the device.
-const CACHE = 'quilzo-v2';
-const OFFLINE = '/offline';
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        // An answer the site marks no-store or private (a booking with its
-        // cancel link, a conversation, a shared draft, a members' page) and
-        // an address with a query (one visitor's search or sign-up) are
-        // that visitor's alone, and are not kept on a device the next
-        // person may open.
-        const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
-        const mine = cc.includes('no-store') || cc.includes('private') || url.search !== '';
-        if (res.ok && !mine) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-        }
-        return res;
-      })
-      .catch(() =>
-        caches.match(e.request).then((hit) => hit || caches.match(OFFLINE))
-      )
-  );
-});
-`
-	if !st.Offline {
-		js = retiringWorker
-	}
+	js := st.workerJS()
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(js))
@@ -2222,4 +2175,91 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		// whole site down when the page itself is fine.
 	}
 	return src
+}
+
+// offlineWorker is the worker's part that keeps pages for reading offline
+// (site.offline).
+const offlineWorker = `// quilzo service worker. Network-first: publishing must take effect at once,
+// and a stale page is worse than a slow one.
+//
+// Registered by every page of this site, which keeps the pages read here
+// for reading offline (site.offline).
+//
+// quilzo-v2, not v1: the worker that filled quilzo-v1 kept every answer, a
+// booking, a conversation and a members' page among them. Activating deletes
+// every cache but this one, which is how what it kept leaves the device.
+const CACHE = 'quilzo-v2';
+const OFFLINE = '/offline';
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => {
+        // An answer the site marks no-store or private (a booking with its
+        // cancel link, a conversation, a shared draft, a members' page) and
+        // an address with a query (one visitor's search or sign-up) are
+        // that visitor's alone, and are not kept on a device the next
+        // person may open.
+        const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
+        const mine = cc.includes('no-store') || cc.includes('private') || url.search !== '';
+        if (res.ok && !mine) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(e.request).then((hit) => hit || caches.match(OFFLINE))
+      )
+  );
+});
+`
+
+// keepNothingWorker is the worker's start on a site that keeps no pages
+// but needs a worker for something else (notifications, forms that wait):
+// it deletes whatever an earlier worker kept, and keeps nothing itself.
+const keepNothingWorker = `// quilzo service worker. This site keeps no pages for reading offline
+// (site.offline is off); the worker is here for what follows, and deletes
+// what an earlier one kept on this device.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+`
+
+// workerJS is /sw.js: one worker, made of the parts the site's features
+// need, or the worker that retires itself when none needs one.
+func (st *Site) workerJS() string {
+	push := st.Push != nil
+	if !st.Offline && !push {
+		return retiringWorker
+	}
+	js := keepNothingWorker
+	if st.Offline {
+		js = offlineWorker
+	}
+	if push {
+		js += st.pushWorker()
+	}
+	return js
 }

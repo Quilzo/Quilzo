@@ -97,4 +97,27 @@
 <p class="hint">An export from Mailchimp, Substack, Ghost, MailPoet, Buttondown and most others. They are added as having said yes, with where they agreed as the record of it. Anybody the file says unsubscribed, bounced or complained is kept as having left and never sent to, and anybody who left this list is not put back.</p>{{end}}
 </section>
 {{end}}
+
+{{with .Push}}<section aria-labelledby="nl-push">
+<h2 id="nl-push">Notifications</h2>
+{{if not .On}}<p>Off. With <code>app.push</code> on, the site's /notifications page offers visitors a button to ask for them.</p>
+{{else}}<p>{{.Subscribers}} asked for them. {{.SentToday}} of {{.PerDay}} sent in the last day.</p>
+{{if .Problem}}<p class="notice bad">{{.Problem}}</p>{{end}}
+{{range .Drafts}}<div class="card"><p><strong>{{.Title}}</strong>{{if .Body}}<br>{{.Body}}{{end}}{{if .URL}}<br><span class="hint">opens {{.URL}}</span>{{end}}<br><span class="hint">drafted by {{.By}}{{if .Note}}: {{.Note}}{{end}}</span></p>
+{{if $.ByPasskey}}<form method="post" action="/newsletter/act"><input type="hidden" name="draft" value="{{.ID}}">
+<label><input type="checkbox" name="sure" value="1"> It goes to everybody who asked, at once, and cannot be taken back.</label>
+<div class="auto-controls"><button type="submit" name="do" value="push-send">Send</button> <button type="submit" name="do" value="push-dismiss" class="btn-text">Dismiss</button></div></form>{{end}}</div>{{end}}
+{{if $.ByPasskey}}<form method="post" action="/newsletter/act" class="param-form">
+<label for="push-title">Title{{template "req"}}</label><input id="push-title" name="title" maxlength="80" required>
+<label for="push-body">Line</label><input id="push-body" name="body" maxlength="240">
+<label for="push-url">Page it opens</label><input id="push-url" name="url" placeholder="/opening-hours">
+<p><label><input type="checkbox" name="sure" value="1"> It goes to {{.Subscribers}} people at once and cannot be taken back.</label></p>
+{{if ge .SentToday .PerDay}}<p><label><input type="checkbox" name="force" value="1"> Send past today's limit</label> <label for="push-reason">because</label> <input id="push-reason" name="reason"></p>{{end}}
+<div class="auto-controls"><button type="submit" name="do" value="push-send">Send to {{.Subscribers}}</button></div></form>
+{{else}}<p class="hint">Sending takes a person signed in with a passkey; or <code>quilzo app push send</code>.</p>{{end}}
+{{if .Sent}}<div class="table-wrap"><table><thead><tr><th scope="col">Sent</th><th scope="col">Took it</th></tr></thead>
+<tbody>{{range .Sent}}<tr><td><strong>{{.Title}}</strong><br><span class="hint">{{.When}}, by {{.By}}{{if .Forced}}, past the limit: {{.Forced}}{{end}}</span></td>
+<td>{{.Delivered}} of {{.To}}{{if .Dropped}}<br><span class="hint">{{.Dropped}} gone, dropped</span>{{end}}{{if .Failed}}<br><span class="hint">{{.Failed}} not taken</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{end}}
+</section>{{end}}
 {{template "foot" .}}

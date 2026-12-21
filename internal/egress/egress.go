@@ -294,6 +294,12 @@ var Purposes = []Purpose{
 		Without: "a job cannot push evidence; a person brings the file in instead",
 	},
 	{
+		Name: "web-push",
+		What: "sending a notification a person sent (quilzo app push send) to each browser that asked for " +
+			"them, at the address its maker's push service gave it, encrypted to that browser",
+		Without: "no notification is sent; the site still takes subscriptions, and sending says it could not",
+	},
+	{
 		Name: "vendor-scripts",
 		What: "fetching the copy of a vendor's script that one of the site's scripts says it is (from), " +
 			"when a person asks for it, and each day to see whether the vendor has changed theirs",

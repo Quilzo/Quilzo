@@ -210,6 +210,8 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 	// A review link keeps notes in the real store and mails real codes,
 	// and is for somebody the team sent it to, not a visitor a try plays.
 	st.Review = nil
+	// Notifications are asked for by a script, which a try runs none of.
+	st.Push = nil
 	return nil
 }
 

@@ -363,6 +363,31 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	})
 
 	srv.Register(mcp.Operation{
+		Name: "propose_notification", NeedsRole: "author", Writes: true,
+		Summary: "draft a notification to the people who asked for them, for a person to send",
+		Detail: "A title, an optional line, and the page of this site it opens. The draft waits on the Newsletter " +
+			"screen and in quilzo app push, where a person signed in with a passkey sends it or dismisses it; it " +
+			"reaches everybody who asked at once and cannot be taken back, so an agent never sends one.",
+		Args: map[string]string{"title": "the notification's title, 80 characters at most",
+			"body": "optional: its line, 240 characters at most", "url": "optional: the page it opens, like /opening-hours",
+			"note": "optional: a line for the person deciding, such as why now"},
+		Keywords: []string{"notification", "push", "notify", "alert", "app", "propose", "draft"},
+		Required: []string{"title"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
+		title, _ := a["title"].(string)
+		body, _ := a["body"].(string)
+		page, _ := a["url"].(string)
+		note, _ := a["note"].(string)
+		d, err := draftPush(root, caller, title, body, page, note)
+		if err != nil {
+			return refuse(err)
+		}
+		b, err := mcpJSON(map[string]any{"draft": d.ID, "title": d.Title, "state": d.State,
+			"next": "a person sends it from the Newsletter screen or with quilzo app push send --draft " + d.ID})
+		return string(b), err
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "site_blanks", NeedsRole: "reader",
 		Summary: "what the draft's pages still need filled in, and the pages each is on",
 		Detail: "The facts a site package left blank rather than made up. A page holding one is not " +

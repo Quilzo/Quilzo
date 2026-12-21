@@ -991,6 +991,17 @@ var settings = []Setting{
 	// is off until it is turned on, and each that needs a script on a page
 	// has one of this program's own, allowed by its hash.
 	{
+		Key: "app.push", Kind: Bool, Default: "false",
+		Summary: "visitors who press the site's \"Get notifications\" button are sent the notifications a person sends",
+		Why: "Web Push: the site's /notifications page has a button that asks the browser for permission, " +
+			"and only when it is pressed, never as a page opens; the browser's push service then carries " +
+			"what a person sends with quilzo app push send or from the Newsletter screen, encrypted to that " +
+			"browser (RFC 8291) and signed with the site's own key (VAPID, RFC 8292). A subscription is " +
+			"personal data, kept beside the site's members, one file each, and removed when the browser " +
+			"says it is gone. Agents may draft a notification; only a person sends one, a few a day. Off, " +
+			"nothing is offered and nothing is sent.",
+	},
+	{
 		Key: "app.android.package", Kind: Text, Default: "",
 		Summary: "the package name of a store app for Android that opens this site (a Trusted Web Activity)",
 		Why: "A site can be published in an app store as an Android app that shows the site full " +

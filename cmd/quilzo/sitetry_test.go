@@ -267,7 +267,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"IconStyle": reads, "Scheme": reads, "Share": reads, "Offline": reads, "Media": reads,
 		"Icon": reads, "IconMaskable": reads, "IconInitial": reads, "Screenshots": reads,
 		"MediaStat": reads, "MediaOpen": reads, "Menus": reads, "Scripts": reads, "ScriptApproved": reads,
-		"Android": reads, "Analytics": off,
+		"Android": reads, "Analytics": off, "Push": off,
 		"Forms": swapped, "Bookings": swapped, "Newsletter": swapped, "Members": swapped, "Boards": swapped,
 		"Signals": off, "OnSignal": off, "OnViolation": off, "Federation": off, "Review": off,
 		"Assistants":  door,

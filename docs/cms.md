@@ -4499,6 +4499,63 @@ address answers 404. `quilzo site check` says whether it is set up: both
 settings set, and the site on https, which is the only way a phone reads
 it. A static copy carries the file too.
 
+### Notifications
+
+With `app.push` on, the site offers notifications by Web Push:
+
+```bash
+quilzo config set app.push true
+```
+
+The site's `/notifications` page has a "Get notifications" button. Nothing
+asks for permission as a page opens, on that page or any other: the
+browser's prompt comes when somebody presses the button. The page carries
+one script, written in this program and allowed by its hash, which
+registers the site's service worker, subscribes when the button is pressed
+and sends the subscription to `/push/subscribe`; pressed again, it
+unsubscribes. The service worker at `/sw.js` gains what shows a
+notification and opens its page, and only a page of the site's own. Link
+the page from a menu where people will find it.
+
+A subscription is the address the browser's push service gave for that
+browser, and its keys. It is personal data, and it is kept as members are:
+one file each, beside the members (`members/push/`), readable by the
+store's owner only, never in the content store, and removed when the
+browser unsubscribes or its push service answers that it is gone (404 or
+410). Nothing in it says who it belongs to, and the audit log says that one
+was added or removed and from where, never the address. A subscription is
+taken only from the site's own page (`Sec-Fetch-Site` or `Origin`) with the
+page's signed timing stamp, as a form is, and only to an https address on a
+host whose every address is public: a push service is whichever the
+browser's maker runs, and an address inside the network is somebody using
+the site to reach it.
+
+Only a person sends one:
+
+```bash
+quilzo app push send --title "Open on Sunday" --body "10 to 4" --url /opening-hours
+```
+
+or from the Notifications part of the Newsletter screen, signed in with a
+passkey. A model or a program's token is refused, and so is a session
+signed in with a token alone. An agent drafts one instead (`quilzo app push
+draft`, or `propose_notification` over MCP), which waits there for a person
+to send or dismiss. At most three go in a day: a fourth needs `--force`
+with `--reason`, and the reason is logged. Each send is in the audit log
+with its title and how many it went to, how many took it and how many were
+gone, never where. It needs `site.base_url` on https, which the push
+service is told as who sends.
+
+Each message is encrypted to the browser it goes to (RFC 8291, the
+`aes128gcm` coding of RFC 8188), so the push service carries what it
+cannot read, and signed with the site's own key (VAPID, RFC 8292), an ECDSA
+P-256 key kept in `push.key`, readable by the store's owner only, made the
+first time it is needed and never replaced, since every subscription is
+bound to it. All of it is the standard library's; the encryption is
+checked against the RFC's own example, byte for byte. The connection to
+each push service is the `web-push` network purpose, held to the same
+address rules as every other.
+
 The admin is server-rendered HTML that works on a small screen because it is
 HTML, and it now carries a control to hide the navigation and give the content
 the width.
