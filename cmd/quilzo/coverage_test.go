@@ -290,7 +290,7 @@ var coverage = map[string]surfaces{
 
 	"env":      {GUI: "/publishing", MCP: []string{"pipeline_status"}},
 	"schedule": {GUI: "/publishing", MCP: []string{"pipeline_status"}},
-	"lang":     {GUI: "/languages", MCP: []string{"check_translations"}},
+	"lang":     {GUI: "/languages", MCP: []string{"check_translations", "translate_page"}},
 	"scan":     {GUI: "/security/scan", MCP: []string{"scan_content"}},
 	"verify":   {GUI: "/security/integrity", MCP: []string{"verify_store"}},
 	"approvals": {GUI: "/approvals",
@@ -537,7 +537,7 @@ var coverage = map[string]surfaces{
 	// dispatched name, and shown in the help so they are findable.
 	"--version":    {Why: "prints a version", NoMCP: "prints a version"},
 	"-V":           {Why: "prints a version", NoMCP: "prints a version"},
-	"locales":      {Why: "an alias of lang", MCP: []string{"check_translations"}},
+	"locales":      {Why: "an alias of lang", MCP: []string{"check_translations", "translate_page"}},
 	"environments": {Why: "an alias of env", MCP: []string{"pipeline_status"}},
 	"webhooks":     {Why: "an alias of webhook", NoMCP: "as webhook"},
 	"extensions":   {Why: "an alias of ext", NoMCP: "as ext"},

@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -31,6 +32,28 @@ type Languages struct {
 	// Hashes returns every stored page name mapped to its content hash, which
 	// is what makes staleness checkable rather than a matter of trust.
 	Hashes func() (map[string]string, error)
+
+	// The rest is drafting and reviewing translations (translationreview.go),
+	// each the console's own function. A screen without one leaves out what
+	// it does.
+
+	// Translations is every translation in the draft that something drafted,
+	// that a person reviews, or that the glossary finds something in.
+	Translations func() ([]Translation, error)
+	// Translate drafts page in l into the draft.
+	Translate func(ctx context.Context, by Actor, page string, l i18n.Locale) (said string, err error)
+	// Review records that by read t as it is, and accepts the glossary's
+	// findings named in seen and no other.
+	Review func(by Actor, t Translation, note string, seen []string) (said string, err error)
+	// AlsoReviewed records the review a person gave a page on Provenance as
+	// its review as a translation too, when it is one; left says what is
+	// still to do where it cannot be.
+	AlsoReviewed func(by Actor, stored, hash, note string) (said, left string)
+	// SetReviewer names whose review a language's translations publish
+	// after, or with no name says nobody's.
+	SetReviewer func(by Actor, l i18n.Locale, name string) (said string, err error)
+	// ChangeGlossary keeps, sets or removes a term.
+	ChangeGlossary func(by Actor, verb string, t i18n.Term) (said string, err error)
 }
 
 func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
@@ -66,24 +89,58 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	states, counts := s.translationStates(cfg)
+	states, counts := s.translationStates(p, cfg)
 	// Each locale carries its own writing direction, which is a property of the
 	// language and not a setting. Showing it here is what stops somebody
 	// discovering at launch that their Arabic pages render left to right.
 	type localeRow struct {
-		Locale  i18n.Locale
-		Dir     string
-		Default bool
+		Locale   i18n.Locale
+		Dir      string
+		Default  bool
+		Reviewer string
 	}
 	rows := make([]localeRow, 0, len(cfg.Locales))
 	for _, l := range cfg.Locales {
 		rows = append(rows, localeRow{Locale: l, Dir: l.Dir(),
-			Default: l == cfg.Default})
+			Default: l == cfg.Default, Reviewer: cfg.Reviewers[l]})
 	}
+	// Each page's place in each language, with a draft offered for one that
+	// is missing or stale to somebody who may write it.
+	type stateRow struct {
+		i18n.State
+		CanDraft bool
+	}
+	stateRows := make([]stateRow, 0, len(states))
+	canDraft := false
+	for _, st := range states {
+		row := stateRow{State: st, CanDraft: s.Languages.Translate != nil &&
+			(st.Status == i18n.Missing || st.Status == i18n.Stale) &&
+			s.allows(p, auth.ActEditDraft, pageResource(cfg.Path(st.Page, st.Locale)))}
+		canDraft = canDraft || row.CanDraft
+		stateRows = append(stateRows, row)
+	}
+	translations, err := s.translationRows(p)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	for _, t := range translations {
+		if t.Reviewable {
+			n, _ := nonce()
+			data["Ceremony"], data["Nonce"] = map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}, n
+			s.passkeyPolicy(w, n)
+			break
+		}
+	}
+	data["CanDraft"] = canDraft
+	data["Translations"] = translations
+	data["Glossary"] = cfg.Glossary
+	data["CanGlossary"] = s.Languages.ChangeGlossary != nil && s.allows(p, auth.ActEditDraft, "/")
+	data["CanReviewer"] = s.Languages.SetReviewer != nil && len(cfg.Locales) > 1 && s.allows(p, auth.ActGrant, "/")
 
 	data["Default"] = cfg.Default
 	data["Locales"] = rows
-	data["States"] = states
+	data["States"] = stateRows
 	data["Stale"] = counts[i18n.Stale]
 	data["Missing"] = counts[i18n.Missing]
 	data["Untracked"] = counts[i18n.Untracked]
@@ -91,8 +148,9 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "languages.html", data)
 }
 
-// translationStates answers "what is each page in each language, right now".
-func (s *Server) translationStates(cfg *i18n.Config) ([]i18n.State, map[i18n.Status]int) {
+// translationStates answers "what is each page in each language, right now",
+// for the pages p may read.
+func (s *Server) translationStates(p principal, cfg *i18n.Config) ([]i18n.State, map[i18n.Status]int) {
 	if s.Languages.Hashes == nil {
 		return nil, nil
 	}
@@ -103,6 +161,9 @@ func (s *Server) translationStates(cfg *i18n.Config) ([]i18n.State, map[i18n.Sta
 	sources := map[string]string{}
 	present := map[string]bool{}
 	for stored, oid := range tree {
+		if !s.allows(p, auth.ActView, pageResource(stored)) {
+			continue
+		}
 		present[stored] = true
 		if l, page := cfg.Split(stored); l == cfg.Default {
 			sources[page] = oid

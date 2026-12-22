@@ -29,7 +29,8 @@
 //
 // # What is deliberately not here
 //
-// Nothing here machine-translates a page, and no fallback to a default
+// Nothing here machine-translates a page (internal/translate drafts one, and
+// says which sentences a model wrote), and no fallback to a default
 // language passes itself off as a match. Choosing among the translations a
 // site has, from Accept-Language, is here (Negotiate, in negotiate.go), and
 // when nothing the visitor asked for exists its answer says it fell back
@@ -179,6 +180,13 @@ type Config struct {
 	Locales []Locale `json:"locales"`
 	// Translations records what each translated page was made from.
 	Translations []Translation `json:"translations,omitempty"`
+	// Glossary is the terms a translation keeps as they are written, and
+	// the ones it translates one way (Term).
+	Glossary []Term `json:"glossary,omitempty"`
+	// Reviewers names, for a locale, the person whose review its
+	// translations publish after: a translation in that language goes live
+	// only once they have read it as it is (see Translation.Reviewed).
+	Reviewers map[Locale]string `json:"reviewers,omitempty"`
 }
 
 // Translation binds a translated page to the exact source it came from.
@@ -195,6 +203,42 @@ type Translation struct {
 	// translation needs redoing or was a trivial change.
 	TranslatedBy string `json:"translated_by,omitempty"`
 	At           int64  `json:"at"`
+
+	// Drafted says how a translation drafted by `quilzo lang translate`
+	// was made: how many of its sentences came from the translation memory
+	// and how many a model wrote, and which model. Nil for a translation a
+	// person recorded.
+	Drafted *Drafted `json:"drafted,omitempty"`
+
+	// ReviewedHash is the object id of the translated page as a person
+	// read it, ReviewedBy who and ReviewedAt when. Bound to the bytes, as an
+	// approval is: an edit after the review is a page nobody has reviewed.
+	ReviewedHash string `json:"reviewed_hash,omitempty"`
+	ReviewedBy   string `json:"reviewed_by,omitempty"`
+	ReviewedAt   int64  `json:"reviewed_at,omitempty"`
+	// Accepted are the glossary findings the reviewer was shown, by their
+	// Key, and published anyway: they may know better than the glossary,
+	// and a finding nobody was shown is not one they accepted.
+	Accepted []string `json:"accepted,omitempty"`
+}
+
+// Drafted is what drafted a translation.
+type Drafted struct {
+	// Hash is the object id of the page as it was drafted.
+	Hash string `json:"hash"`
+	// Model is the model or models that wrote sentences, as the gateway
+	// named the one that answered; empty when the memory had every one.
+	Model string `json:"model,omitempty"`
+	// FromMemory and FromModel count sentences.
+	FromMemory int   `json:"from_memory"`
+	FromModel  int   `json:"from_model"`
+	At         int64 `json:"at"`
+}
+
+// Reviewed reports whether by reviewed exactly the bytes hash.
+func (t Translation) Reviewed(hash string) bool {
+	return hash != "" && t.ReviewedHash == hash && t.ReviewedAt != 0 &&
+		strings.TrimSpace(t.ReviewedBy) != ""
 }
 
 // NewConfig returns a single-language configuration.
@@ -336,24 +380,124 @@ func (c *Config) Check(sources map[string]string, present map[string]bool) []Sta
 
 // Record notes that a page was translated from a specific source.
 func (c *Config) Record(page string, l Locale, sourceHash, by string, now time.Time) {
+	t := c.Translation(page, l)
+	t.SourceHash, t.TranslatedBy, t.At = sourceHash, by, now.Unix()
+}
+
+// Translation is the record of one page in one locale, made empty when
+// there is none yet, so a caller can fill it in.
+func (c *Config) Translation(page string, l Locale) *Translation {
 	for i := range c.Translations {
 		if c.Translations[i].Page == page && c.Translations[i].Locale == l {
-			c.Translations[i].SourceHash = sourceHash
-			c.Translations[i].TranslatedBy = by
-			c.Translations[i].At = now.Unix()
-			return
+			return &c.Translations[i]
 		}
 	}
-	c.Translations = append(c.Translations, Translation{
-		Page: page, Locale: l, SourceHash: sourceHash,
-		TranslatedBy: by, At: now.Unix(),
-	})
+	c.Translations = append(c.Translations, Translation{Page: page, Locale: l})
 	sort.Slice(c.Translations, func(i, j int) bool {
 		if c.Translations[i].Page != c.Translations[j].Page {
 			return c.Translations[i].Page < c.Translations[j].Page
 		}
 		return c.Translations[i].Locale < c.Translations[j].Locale
 	})
+	for i := range c.Translations {
+		if c.Translations[i].Page == page && c.Translations[i].Locale == l {
+			return &c.Translations[i]
+		}
+	}
+	return nil
+}
+
+// Recorded is the record of one page in one locale, if there is one.
+func (c *Config) Recorded(page string, l Locale) (Translation, bool) {
+	for _, t := range c.Translations {
+		if t.Page == page && t.Locale == l {
+			return t, true
+		}
+	}
+	return Translation{}, false
+}
+
+// -- the glossary --------------------------------------------------------------
+
+// MaxTerms bounds the glossary. Every drafted translation is checked against
+// each term, and a glossary is a list somebody reads: a few hundred is a
+// large one.
+const MaxTerms = 2000
+
+// Term is one entry of the glossary.
+//
+// A term with no As is kept as it is written: a brand, a product's name, a
+// word the site never translates. A term with As is translated that way and
+// no other, in its Locale. Locale is empty for a kept term that is kept in
+// every language, which is what a brand usually is.
+type Term struct {
+	Term   string `json:"term"`
+	Locale Locale `json:"locale,omitempty"`
+	As     string `json:"as,omitempty"`
+}
+
+// Kept reports whether the term is kept as written.
+func (t Term) Kept() bool { return t.As == "" }
+
+// For reports whether the term applies to translations into l.
+func (t Term) For(l Locale) bool { return t.Locale == "" || t.Locale == l }
+
+// SetTerm adds a term to the glossary, or changes the one there is for the
+// same words in the same locale.
+func (c *Config) SetTerm(t Term) error {
+	t.Term, t.As = strings.TrimSpace(t.Term), strings.TrimSpace(t.As)
+	switch {
+	case t.Term == "":
+		return fmt.Errorf("a glossary entry names a term")
+	case len(t.Term) > 200 || len(t.As) > 200:
+		return fmt.Errorf("a glossary term is a word or a name, at most 200 bytes")
+	case t.As != "" && t.Locale == "":
+		return fmt.Errorf("a required translation is for one language: say which with --locale")
+	case t.Locale != "" && !c.Has(t.Locale):
+		return fmt.Errorf("%s is not a configured language", t.Locale)
+	case t.Locale == c.Default && t.Locale != "":
+		return fmt.Errorf("%s is the language translations are made from", t.Locale)
+	}
+	for i := range c.Glossary {
+		if c.Glossary[i].Term == t.Term && c.Glossary[i].Locale == t.Locale {
+			c.Glossary[i] = t
+			return nil
+		}
+	}
+	if len(c.Glossary) >= MaxTerms {
+		return fmt.Errorf("a glossary may have at most %d terms", MaxTerms)
+	}
+	c.Glossary = append(c.Glossary, t)
+	sort.SliceStable(c.Glossary, func(i, j int) bool {
+		if c.Glossary[i].Term != c.Glossary[j].Term {
+			return c.Glossary[i].Term < c.Glossary[j].Term
+		}
+		return c.Glossary[i].Locale < c.Glossary[j].Locale
+	})
+	return nil
+}
+
+// RemoveTerm takes a term out of the glossary, and says whether it was there.
+func (c *Config) RemoveTerm(term string, l Locale) bool {
+	term = strings.TrimSpace(term)
+	for i, t := range c.Glossary {
+		if t.Term == term && t.Locale == l {
+			c.Glossary = append(c.Glossary[:i], c.Glossary[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// Terms are the glossary's entries for translations into l.
+func (c *Config) Terms(l Locale) []Term {
+	var out []Term
+	for _, t := range c.Glossary {
+		if t.For(l) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Counts summarises a check, for a dashboard or an exit code.

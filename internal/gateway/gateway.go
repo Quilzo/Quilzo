@@ -770,21 +770,30 @@ func (b *bound) serves(sampled bool) (route, model string) {
 }
 
 func (b *bound) Complete(ctx context.Context, system, user string) (string, error) {
-	out, _, _, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
+	out, _, _, _, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
 	return out, err
 }
 
 // CompleteMetered is Complete with what the call used.
 func (b *bound) CompleteMetered(ctx context.Context, system, user string) (string, assist.Usage, error) {
-	out, u, _, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
+	out, u, _, _, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
 	return out, u, err
 }
 
 // CompleteCosted is Complete with what the call used and what it cost, in
 // millionths of the configuration's currency.
 func (b *bound) CompleteCosted(ctx context.Context, system, user string) (string, assist.Usage, int64, error) {
-	out, u, cost, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
+	out, u, cost, _, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
 	return out, u, int64(cost), err
+}
+
+// CompleteAnswered is CompleteCosted with the model that answered, as the
+// route that answered names it. That is not always the route Serves
+// names: a route that fails is passed over for the next, and a record of
+// who wrote something has to say who did, not who was asked first.
+func (b *bound) CompleteAnswered(ctx context.Context, system, user string) (string, string, assist.Usage, int64, error) {
+	out, u, cost, model, err := b.g.complete(ctx, b.consumers, b.pick, system, user)
+	return out, model, u, int64(cost), err
 }
 
 // Currency is what costs are in.
@@ -905,7 +914,7 @@ func (g *Gateway) model(r Route) (Model, error) {
 	return m, nil
 }
 
-func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, system, user string) (string, assist.Usage, Money, error) {
+func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, system, user string) (string, assist.Usage, Money, string, error) {
 	consumer, also := consumers[0], consumers[1:]
 	in := len(system) + len(user)
 	if err := g.admit(consumers, in); err != nil {
@@ -913,10 +922,10 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
-		return "", assist.Usage{}, 0, err
+		return "", assist.Usage{}, 0, "", err
 	}
 	if len(g.cfg.Routes) == 0 {
-		return "", assist.Usage{}, 0, ErrNoRoute
+		return "", assist.Usage{}, 0, "", ErrNoRoute
 	}
 	var errs []string
 	for _, r := range g.routesFor(p) {
@@ -978,7 +987,7 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 			g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
 				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome()})
 			if kind != unavailable {
-				return "", assist.Usage{}, 0, err
+				return "", assist.Usage{}, 0, "", err
 			}
 			errs = append(errs, r.Name+": "+err.Error())
 			continue
@@ -992,12 +1001,12 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 			Model: r.Model, In: in, Out: len(out), Millis: took.Milliseconds(),
 			TokensIn: used.In, TokensOut: used.Out, Estimated: !used.Reported, Cost: cost,
 			Masked: masked, Outcome: "ok"})
-		return out, used, cost, nil
+		return out, used, cost, r.Model, nil
 	}
 	if p.only != "" && len(errs) == 0 {
-		return "", assist.Usage{}, 0, fmt.Errorf("%w: the route %s is not declared", ErrNoRoute, p.only)
+		return "", assist.Usage{}, 0, "", fmt.Errorf("%w: the route %s is not declared", ErrNoRoute, p.only)
 	}
-	return "", assist.Usage{}, 0, fmt.Errorf("%w: %s", ErrNoRoute, strings.Join(errs, "; "))
+	return "", assist.Usage{}, 0, "", fmt.Errorf("%w: %s", ErrNoRoute, strings.Join(errs, "; "))
 }
 
 // painter is a model that draws.

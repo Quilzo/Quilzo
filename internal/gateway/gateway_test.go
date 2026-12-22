@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/assist"
 )
 
 type fake struct {
@@ -378,5 +380,28 @@ func TestADeclarationIsNotSavedOverAChangeMadeSinceItWasRead(t *testing.T) {
 	now.Budgets = []Budget{{Consumer: "*", PerMinute: 5}}
 	if err := Save(path, now); err != nil {
 		t.Fatalf("a declaration saved twice was refused the second time: %v", err)
+	}
+}
+
+// What answered is named by the route that answered, not by the route
+// asked first: a translation's record says which model wrote it, and with
+// the first route down that was the second.
+func TestTheModelThatAnsweredIsTheOneNamed(t *testing.T) {
+	type answered interface {
+		CompleteAnswered(context.Context, string, string) (string, string, assist.Usage, int64, error)
+	}
+	hosted, local := &fake{name: "hosted", fail: true}, &fake{name: "local"}
+	g, _, _ := rig(t, two, map[string]*fake{"hosted": hosted, "local": local})
+	out, model, _, _, err := g.For("translate").(answered).CompleteAnswered(context.Background(), "s", "u")
+	if err != nil || out != "answer from local" || model != "small" {
+		t.Fatalf("answered %q by %q: %v", out, model, err)
+	}
+	g2, _, _ := rig(t, two, map[string]*fake{"hosted": {name: "hosted"}, "local": local})
+	if _, model, _, _, _ := g2.For("translate").(answered).CompleteAnswered(context.Background(), "s", "u"); model != "big" {
+		t.Errorf("the first route answered and the model named is %q", model)
+	}
+	g3, _, _ := rig(t, two, map[string]*fake{"hosted": {name: "hosted", fail: true}, "local": {name: "local", fail: true}})
+	if _, model, _, _, err := g3.For("translate").(answered).CompleteAnswered(context.Background(), "s", "u"); err == nil || model != "" {
+		t.Errorf("nothing answered and %q is named: %v", model, err)
 	}
 }

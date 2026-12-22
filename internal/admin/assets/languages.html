@@ -26,7 +26,7 @@ their names; every other language lives under its own prefix.</p>
 <table>
   <thead><tr>
     <th scope="col">Language</th><th scope="col">Reads</th>
-    <th scope="col">Path</th>
+    <th scope="col">Path</th><th scope="col">Reviewer</th>
   </tr></thead>
   <tbody>
   {{range .Locales}}
@@ -34,6 +34,7 @@ their names; every other language lives under its own prefix.</p>
     <th scope="row">{{.Locale}}{{if .Default}} <span class="hint">default</span>{{end}}</th>
     <td>{{if eq .Dir "rtl"}}right to left{{else}}left to right{{end}}</td>
     <td class="hint">{{if .Default}}(no prefix){{else}}{{.Locale}}/{{end}}</td>
+    <td>{{if .Default}}<span class="hint">translations are made from it</span>{{else if .Reviewer}}{{.Reviewer}}{{else}}<span class="hint">nobody</span>{{end}}</td>
   </tr>
   {{end}}
   </tbody>
@@ -46,6 +47,19 @@ their names; every other language lives under its own prefix.</p>
   <input id="l-add" name="locale" required spellcheck="false" placeholder="fr"></span>
   <button type="submit">Add</button>
 </form>
+{{end}}
+
+{{if .CanReviewer}}
+<h2>Who reviews a language</h2>
+<form method="post" action="/languages/reviewer" class="inline">
+  <span class="pair"><label for="r-locale">Language {{template "req"}}</label>
+  <select id="r-locale" name="locale" required>{{range .Locales}}{{if not .Default}}<option value="{{.Locale}}">{{.Locale}}</option>{{end}}{{end}}</select></span>
+  <span class="pair"><label for="r-name">Reviewed by</label>
+  <input id="r-name" name="name" spellcheck="false" autocomplete="off" aria-describedby="r-help"></span>
+  <button type="submit">Set the reviewer</button>
+</form>
+<p class="hint" id="r-help">A person who reads the language. Every translation into it then publishes only
+  after they have read it as it is. Leave the name empty for nobody.</p>
 {{end}}
 
 <h2>Translations</h2>
@@ -69,6 +83,7 @@ their names; every other language lives under its own prefix.</p>
   <thead><tr>
     <th scope="col">Page</th><th scope="col">Language</th>
     <th scope="col">State</th><th scope="col">Made from</th>
+    {{if .CanDraft}}<th scope="col">Draft</th>{{end}}
   </tr></thead>
   <tbody>
   {{range .States}}
@@ -88,11 +103,62 @@ their names; every other language lives under its own prefix.</p>
         {{if eq .Status "stale"}}, source is now <code>{{short .SourceHash}}</code>{{end}}
         {{if .TranslatedBy}}<br>by {{.TranslatedBy}}{{end}}{{end}}
     </td>
+    {{if $.CanDraft}}<td>{{if .CanDraft}}<form method="post" action="/languages/translate" class="inline">
+      <input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="locale" value="{{.Locale}}">
+      <button type="submit">Draft {{.Page}} in {{.Locale}}</button></form>{{end}}</td>{{end}}
   </tr>
   {{end}}
   </tbody>
 </table>
 </div>
+{{if .CanDraft}}<p class="hint">A draft reuses every sentence a person approved before, and asks the site's own
+  model for the rest. It goes into the draft, never live, marked with what made it. One a person wrote is
+  left as it is.</p>{{end}}
+{{end}}
+
+{{with .Translations}}
+<h2>Drafted and reviewed</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th scope="col">Translation</th><th scope="col">Made by</th>
+    <th scope="col">Review</th><th scope="col">Glossary</th>
+  </tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <th scope="row"><a href="/preview/{{.Stored}}">{{.Stored}}</a></th>
+    <td>{{if .Drafted}}{{.Drafted}}{{else}}<span class="hint">a person</span>{{end}}</td>
+    <td>{{if .Reviewed}}<span class="ok">reviewed by {{.Reviewed}}</span>
+      {{else if and .Reviewer .Live}}<span class="hint">not reviewed by {{.Reviewer}}; live as it is</span>
+      {{else if .Reviewer}}<span class="warn">waits for {{.Reviewer}}</span>
+      {{else}}<span class="hint">not reviewed</span>{{end}}
+      {{if .Blocked}}<br><span class="hint">not published as it is</span>{{end}}</td>
+    <td>{{if .Findings}}<ul>{{range .Findings}}<li>{{.Text}}{{with .Says}}<br><span class="hint">{{.}}</span>{{end}}{{if .Accepted}}<br><span class="hint">accepted in the review</span>{{end}}</li>{{end}}</ul>
+      {{else}}<span class="hint">nothing found</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{if .Ceremony}}
+<h3>Review a translation</h3>
+<p>Read it beside the page it was made from. Your passkey signs the translation as the draft has it
+  now, a change to it ends the review, and its sentences are kept for the next translation to reuse.</p>
+{{range .Translations}}{{if .Reviewable}}
+<form method="post" action="{{.Approve}}" class="inline" data-ceremony="translation" data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+  <p><a href="/preview/{{.Stored}}">{{.Stored}}</a>, from <a href="/preview/{{.Page}}">{{.Page}}</a></p>
+  <span class="pair"><label for="lr-{{.N}}">What you checked on {{.Stored}}</label>
+  <input id="lr-{{.N}}" name="note" size="40"></span>
+  {{if .Accept}}<p><input type="checkbox" id="la-{{.N}}" name="outcome" value="accept-glossary" required>
+    <label for="la-{{.N}}">I read what the glossary finds in {{.Stored}}, and it is right as it is {{template "req"}}</label></p>{{end}}
+  <p class="kit-approve-row"><button type="submit">I read {{.Stored}} and approve it</button>
+    <span class="hint">Your passkey signs {{.Stored}} as it is now, <code class="kit-hash" title="sha256:{{.Hash}}">{{.Short}}</code>.</span></p>
+</form>
+{{end}}{{end}}
+<p class="hint">Or at the console: <code>quilzo lang review PAGE LOCALE</code></p>
 {{end}}
 
 {{if .CanWrite}}
@@ -110,5 +176,47 @@ their names; every other language lives under its own prefix.</p>
   from, the honest answer to "is this up to date" is that nothing can be said.
 </p>
 {{end}}
+
+<h2>Glossary</h2>
+<p>A name every translation keeps, or a word with one translation. The translator is told it, every
+  translation is checked against it, and one that breaks it is not published until a person has read it
+  and said it is right.</p>
+{{if .Glossary}}
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th scope="col">Term</th><th scope="col">Is translated</th><th scope="col">In</th>
+    {{if .CanGlossary}}<th scope="col">Remove</th>{{end}}
+  </tr></thead>
+  <tbody>
+  {{range .Glossary}}
+  <tr>
+    <th scope="row">{{.Term}}</th>
+    <td>{{if .As}}{{.As}}{{else}}<span class="hint">never: kept as it is written</span>{{end}}</td>
+    <td>{{if .Locale}}{{.Locale}}{{else}}every language{{end}}</td>
+    {{if $.CanGlossary}}<td><form method="post" action="/languages/glossary" class="inline">
+      <input type="hidden" name="do" value="remove"><input type="hidden" name="term" value="{{.Term}}">
+      <input type="hidden" name="locale" value="{{.Locale}}">
+      <button type="submit">Remove {{.Term}}{{with .Locale}} in {{.}}{{end}}</button></form></td>{{end}}
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}<p class="hint">Nothing in it yet.</p>{{end}}
+{{if .CanGlossary}}
+<form method="post" action="/languages/glossary" class="inline">
+  <span class="pair"><label for="g-term">Term {{template "req"}}</label>
+  <input id="g-term" name="term" required spellcheck="false"></span>
+  <span class="pair"><label for="g-as">Translated as</label>
+  <input id="g-as" name="as" spellcheck="false" aria-describedby="g-help"></span>
+  <span class="pair"><label for="g-locale">In</label>
+  <select id="g-locale" name="locale"><option value="">every language</option>{{range .Locales}}{{if not .Default}}<option value="{{.Locale}}">{{.Locale}}</option>{{end}}{{end}}</select></span>
+  <button type="submit">Add the term</button>
+</form>
+<p class="hint" id="g-help">With no translation, the term is kept as it is written. One with a translation
+  names its language.</p>
 {{end}}
+{{end}}
+{{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
 {{template "foot" .}}

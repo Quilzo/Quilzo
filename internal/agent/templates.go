@@ -389,6 +389,31 @@ var templates = map[Kind]Template{
 			Budget: Budget{Steps: 60, Tools: 50, Duration: mins(10)},
 		},
 	},
+
+	KindTranslator: {
+		Summary: "drafts missing and stale translations, for a person to review",
+		When: "A site in more than one language, whose pages change more often than its translations do. It " +
+			"finds what is missing or stale and drafts it; each language's reviewer reads it before it is published.",
+		Research: "Machine translation reads well when it is wrong, which is what a reviewer who reads the " +
+			"language is for. So this one drafts and never publishes, reuses the sentences people approved before " +
+			"it asks a model for any, and cannot replace a translation a person wrote. A page it translates may " +
+			"hold words addressed to a model: they are translated like any others, and an answer that adds a link " +
+			"or an address the page has not got is not used.",
+		Manifest: Manifest{
+			Kind:    KindTranslator,
+			Purpose: "Find the pages whose translation is missing or stale, and draft each one.",
+			// translate_page and not write_page: the one way it changes the
+			// site is the one that marks the draft with what made it, checks
+			// the glossary and keeps every link as it is.
+			Capabilities: []string{"check_translations", "list_pages", "read_page", "translate_page"},
+			Autonomy:     AutonomyDraft,
+			Retrieval:    Retrieval{Ref: "draft"},
+			// No memory of its own: the translation memory is the site's, and
+			// only a person's review adds to it.
+			Memory: Memory{},
+			Budget: Budget{Steps: 60, Tools: 50, Duration: mins(30)},
+		},
+	},
 }
 
 // For returns the template for a kind.

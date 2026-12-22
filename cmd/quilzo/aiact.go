@@ -229,6 +229,10 @@ func provReview(root string, args []string) error {
 		return err
 	}
 
+	// A page that is a translation is reviewed as one in the same act,
+	// where the person may; where they may not, they are told what is left.
+	translation, translationLeft := reviewedAsTranslation(root, s, caller, page, hash, *note)
+
 	// What was reviewed, against what is live: the page is reviewed as the
 	// draft has it, and somebody about to answer for it should see the
 	// words that are new.
@@ -241,7 +245,8 @@ func provReview(root string, args []string) error {
 	if w.JSON(map[string]any{"page": page, "sha256": hash, "source": rec.SourceType,
 		"reviewed_by": rec.ReviewedBy, "reviewed_at": now.UTC().Format(time.RFC3339),
 		"note": rec.ReviewNote, "disclosure": rec.Disclosure(),
-		"changed_since_live": liveHash != hash, "restated": restated}) {
+		"changed_since_live": liveHash != hash, "restated": restated,
+		"translation_review": translation, "translation_review_left": translationLeft}) {
 		return nil
 	}
 	w.Human("%s%s%s reviewed by %s: you take editorial responsibility for publishing it\n",
@@ -264,6 +269,13 @@ func provReview(root string, args []string) error {
 		}
 	}
 	w.Human("  %sreaders will see, where the layout shows it: %s%s\n", dim, rec.Disclosure(), reset)
+	if translation != nil {
+		w.Human("  %sand recorded as its review as a translation into %s: %d sentence(s) kept in the translation memory%s\n",
+			dim, translation.Locale, translation.Kept, reset)
+	}
+	if translationLeft != "" {
+		w.Human("  %snot reviewed as a translation: %s%s\n", yellow, translationLeft, reset)
+	}
 	w.Human("  %sa change to the page ends the review; it is reviewed again as it is then%s\n", dim, reset)
 	return nil
 }

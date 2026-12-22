@@ -287,6 +287,13 @@ languages
   quilzo lang status                       which locales exist, and which is source
   quilzo lang check                        which translations are stale or missing
   quilzo lang translated PAGE LOCALE       record what it was translated from
+  quilzo lang translate PAGE --to fr       draft it in fr: the memory first, then the site's model
+  quilzo lang translate --all [--to fr]    draft every page missing or stale
+  quilzo lang review PAGE fr               a person read the translation as it is, and it may publish
+  quilzo lang reviewer fr NAME | --none    whose review every fr page publishes after
+  quilzo lang glossary keep NAME           a name no translation changes
+  quilzo lang glossary set WORD --locale fr --as MOT  the one translation of a word
+  quilzo lang memory [forget ID]           the approved sentences a translation reuses
 
 a whole site (one package: pages, menus, forms, a question box, a privacy page, the look)
   quilzo site new "…" [--name N] [--install]   build it from a sentence; a model writes the words when one is allowed
