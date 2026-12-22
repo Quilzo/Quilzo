@@ -475,7 +475,7 @@ func init() {
 		"form erase", "framework adopt", "framework map", "framework status",
 		"gateway budget", "import", "inbox reply", "integrations call",
 		"integrations gateway", "integrations import", "integrations template",
-		"ipfs id", "ipfs verify", "ipfs write", "lang translated", "links",
+		"ipfs id", "ipfs verify", "ipfs write", "lang memory", "lang review", "lang reviewer", "lang translate", "lang translated", "links",
 		"listing run", "lock", "log", "logd", "mcp", "media add", "media captions",
 		"media edit", "media film", "media focus", "media generate", "media get",
 		"media list", "media origin", "media remove", "media renditions",

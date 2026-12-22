@@ -334,6 +334,10 @@ func TestPairsLineUpByTheLine(t *testing.T) {
 	if want := []Pair{{"One.", "Un."}, {"Two.", "Deux."}}; !reflect.DeepEqual(pairs, want) || unaligned != 0 {
 		t.Errorf("split in two: pairs %q, unaligned %d", pairs, unaligned)
 	}
+	// One sentence said in two is nobody's translation by halves.
+	if pairs, unaligned = Pairs(map[string]any{"body": "One and two."}, map[string]any{"body": "Un. Deux."}, nil); pairs != nil || unaligned != 1 {
+		t.Errorf("one sentence said in two: pairs %q, unaligned %d", pairs, unaligned)
+	}
 	if pairs, unaligned = Pairs(map[string]any{"body": "One. Two."}, map[string]any{}, nil); pairs != nil || unaligned != 2 {
 		t.Errorf("a string that is not there: pairs %q, unaligned %d", pairs, unaligned)
 	}

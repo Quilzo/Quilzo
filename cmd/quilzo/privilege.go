@@ -647,16 +647,38 @@ var commandNeeds = map[string]need{
 	// what they need: an author denied use-models was refused the writing
 	// assistant and could still spend the models on media. Storing what
 	// comes back stays an author's, checked inside (mayStoreMade).
-	"media generate":     {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media film":         {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media speak":        {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media transcribe":   {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media captions":     {action: auth.ActEditDraft},
-	"agent probe":        {action: auth.ActView},
-	"media remove":       {action: auth.ActEditDraft},
-	"media renditions":   {action: auth.ActEditDraft},
-	"lang check":         {action: auth.ActView},
-	"locales check":      {action: auth.ActView},
+	"media generate":   {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media film":       {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media speak":      {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media transcribe": {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media captions":   {action: auth.ActEditDraft},
+	"agent probe":      {action: auth.ActView},
+	"media remove":     {action: auth.ActEditDraft},
+	"media renditions": {action: auth.ActEditDraft},
+	"lang check":       {action: auth.ActView, inContent: true},
+	"locales check":    {action: auth.ActView, inContent: true},
+	// Drafting a translation reads one page and writes another, the same
+	// one under its language, and the name on the line is the first: the
+	// table asks to read it, and the command asks to edit the page it
+	// writes, and for the models when it needs one. With --all it drafts
+	// the pages the caller may, of those they may read.
+	"lang translate":    {action: auth.ActView, inContent: true},
+	"locales translate": {action: auth.ActView, inContent: true},
+	// Reviewing one is the same: the line names the source, and the command
+	// asks to publish the translation.
+	"lang review":    {action: auth.ActView},
+	"locales review": {action: auth.ActView},
+	// Listed to anybody who may read the site. Changing the glossary or the
+	// memory is a person's who may edit it, and naming a reviewer a
+	// person's who may grant, each asked by the command.
+	"lang glossary":    {action: auth.ActView},
+	"locales glossary": {action: auth.ActView},
+	"lang reviewer":    {action: auth.ActView},
+	"locales reviewer": {action: auth.ActView},
+	// The memory's sentences are pages' own, and the list leaves out those
+	// of a page the caller may not read.
+	"lang memory":        {action: auth.ActView, inContent: true},
+	"locales memory":     {action: auth.ActView, inContent: true},
 	"posture scan":       {action: auth.ActView},
 	"posture rules":      {action: auth.ActView},
 	"posture explain":    {action: auth.ActView},
@@ -1118,6 +1140,13 @@ var pageArgs = map[string]int{
 	// Recording that one page was translated from its source.
 	"lang translated":    0,
 	"locales translated": 0,
+
+	// Drafting or reviewing a translation of the page named. The other lists
+	// name no page.
+	"lang translate":    0,
+	"locales translate": 0,
+	"lang review":       0,
+	"locales review":    0,
 }
 
 // pageResolvers is for the commands whose page arguments cannot be found by

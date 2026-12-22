@@ -161,6 +161,16 @@ func (s *Server) handleProvenanceReview(w http.ResponseWriter, r *http.Request) 
 		said += " A model wrote an earlier version and it has changed since, so it is recorded as a person's work with a model's in it."
 	}
 	s.audit("provenance.reviewed", pageResource(page), detail)
+	// The same reading of the same bytes, for a page that is a translation.
+	if s.Languages != nil && s.Languages.AlsoReviewed != nil {
+		also, left := s.Languages.AlsoReviewed(p.actor(), page, hash, rec.ReviewNote)
+		if also != "" {
+			said += " " + also
+		}
+		if left != "" {
+			said += " It is not yet reviewed as a translation: " + left + "."
+		}
+	}
 	writeJSON(w, map[string]any{"said": said,
 		"next": signFlash(s.flashKey, "/provenance?m="+url.QueryEscape(said+" A change to it ends the review."))})
 }

@@ -491,9 +491,10 @@ func cmdServe(root string, args []string) error {
 			if s.GetRef(ref) == "" {
 				ref = site.RefLive
 			}
-			return pageHashes(s, ref)
+			return translatable(s, ref)
 		},
 	}
+	languagesHooks(root, s, srv.Languages)
 	wireAuthZEN(root, srv)
 	srv.AIEvidence = &admin.AIEvidence{
 		Inputs: func(days int) (aievidence.Inputs, error) {

@@ -91,6 +91,9 @@ const (
 	// KindScribe takes the minutes of a meeting from its transcript, once the
 	// people in it have agreed (internal/meeting).
 	KindScribe Kind = "scribe"
+	// KindTranslator drafts the site's pages in its other languages, for the
+	// people who read them to review (internal/translate).
+	KindTranslator Kind = "translator"
 	// KindPipeline runs steps fixed in its declaration, each with a role:
 	// readers, checkers and deciders with a model and no tools, and one
 	// writer that acts. See pipeline.go.
@@ -101,6 +104,7 @@ const (
 var Kinds = []Kind{
 	KindRetrieval, KindTask, KindCopilot, KindAutonomous,
 	KindSupervisor, KindPipeline, KindArchivist, KindLearner, KindOperator, KindScribe,
+	KindTranslator,
 }
 
 func (k Kind) Valid() bool {

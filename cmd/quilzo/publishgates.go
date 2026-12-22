@@ -172,6 +172,14 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 		// box is neither of them. Off, it refuses nothing.
 		aiActGate(root, s, at, tplDir),
 
+		// A translation into a language with a reviewer goes live after the
+		// reviewer, a person, read it as it is; one the glossary finds fault
+		// with, after a person accepted the finding (translatecmd.go).
+		// Unwaivable for the same reason as the gate above: the answer is a
+		// person's review, one command away, and a reason typed into a box
+		// is not one.
+		translationGate(root, s, at),
+
 		// Personal data and credentials, before they are public: a published
 		// page is copied, cached and archived within the hour, and nothing in
 		// this program can take it back. A card number or a credential

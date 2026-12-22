@@ -527,7 +527,8 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 
 	srv.Register(mcp.Operation{
 		Name: "check_translations", NeedsRole: "reader",
-		Summary:  "which pages are missing a translation or were translated from content that has since changed",
+		Summary: "which pages are missing a translation, were translated from content that has since changed, " +
+			"or have a translation that would not publish as it is",
 		Keywords: []string{"languages", "locales", "translation", "stale", "i18n"},
 	}, func(context.Context, map[string]any) (any, error) {
 		cfg, err := loadLocales(root)
@@ -538,32 +539,23 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		if s.GetRef(ref) == "" {
 			ref = site.RefLive
 		}
-		tree, err := pageHashes(s, ref)
+		tree, err := translatable(s, ref)
 		if err != nil {
 			return nil, err
-		}
-		sources, present := map[string]string{}, map[string]bool{}
-		for stored, oid := range tree {
-			present[stored] = true
-			if l, page := cfg.Split(stored); l == cfg.Default {
-				sources[page] = oid
-			}
 		}
 		// The pages the caller may read, as list_pages has them: every page
 		// wanting a translation was named, a page a deny kept from them
 		// included.
-		may, err := pageCheck(root, caller, auth.ActView)
+		may, err := mayReadTranslation(root, caller, cfg)
 		if err != nil {
 			return nil, err
 		}
-		states := cfg.Check(sources, present)
-		kept := states[:0]
-		for _, st := range states {
-			if may(st.Page) {
-				kept = append(kept, st)
+		for stored := range tree {
+			if !may(stored) {
+				delete(tree, stored)
 			}
 		}
-		states = kept
+		states := statesOf(cfg, tree)
 		counts := i18n.Counts(states)
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d current, %d stale, %d missing, %d untracked\n",
@@ -574,7 +566,52 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 				fmt.Fprintf(&b, "%s %s %s\n", st.Status, st.Page, st.Locale)
 			}
 		}
+		notes, err := translationNotes(root, s, cfg, tree)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range notes {
+			if !n.Blocked {
+				continue
+			}
+			why := "a glossary finding nobody accepted"
+			if n.Reviewer != "" && n.Reviewed == "" {
+				why = "waits for " + n.Reviewer + ", the reviewer for " + string(n.Locale)
+			}
+			fmt.Fprintf(&b, "would not publish %s %s: %s\n", n.Page, n.Locale, why)
+			for _, f := range n.Findings {
+				if !f.Accepted {
+					fmt.Fprintf(&b, "  glossary: %s\n", f)
+				}
+			}
+		}
 		return strings.TrimSpace(b.String()), nil
+	})
+
+	srv.Register(mcp.Operation{
+		Name: "translate_page", NeedsRole: "author", Writes: true,
+		Summary: "draft one page in another of the site's languages, for a person to review",
+		Detail: "Sentences a person approved before are reused from the translation memory; the rest are written " +
+			"through the site's model gateway, told the glossary, with every link, address and piece of code kept as " +
+			"it is. The draft is marked with what made it. It never replaces a translation a person wrote, and where the " +
+			"language has a reviewer it is not published until they have read it.",
+		Args: map[string]string{"page": "the page to translate, as the site's default language names it, like about",
+			"locale": "the language to draft it in, one of the site's, like fr"},
+		Keywords: []string{"translate", "translation", "language", "locale", "localise", "i18n", "draft"},
+		Required: []string{"page", "locale"},
+	}, func(ctx context.Context, a map[string]any) (any, error) {
+		page, _ := a["page"].(string)
+		tag, _ := a["locale"].(string)
+		l, err := i18n.ParseLocale(tag)
+		if err != nil {
+			return nil, &mcp.ArgumentError{Reason: err.Error()}
+		}
+		tr, err := translatePage(ctx, root, s, caller, strings.TrimSpace(page), l, false)
+		if err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
+		b, err := mcpJSON(tr)
+		return string(b), err
 	})
 
 	// -- assurance, read-only -----------------------------------------------

@@ -7,6 +7,33 @@ has the rest.
 Unreleased
 ==========
 
+** New: translations drafted for a person to review, with a glossary and a memory
+
+*** quilzo lang translate PAGE --to fr drafts a page in another of the
+    site's languages, into the draft and never live; --all drafts every
+    page missing or stale.  Sentences a person approved before are
+    reused and sent nowhere; the rest go to a model through the site's
+    gateway alone, so a model on the site's own machine keeps the text
+    there.  Links, addresses and code are kept as they are, and an
+    answer that adds one is not used.  The draft is marked with what
+    made it.  A translation a person wrote is left unless --replace.
+*** quilzo lang reviewer fr NAME names whose review every French page
+    publishes after.  quilzo lang review PAGE fr, or a passkey on the
+    Languages screen, records it against the page's exact content, as
+    its EU AI Act review too when a model wrote any of it.
+*** quilzo lang glossary keeps names as they are and fixes the
+    translation of a word.  A translation that breaks it is not
+    published until a person has read it and accepted it.
+*** quilzo lang memory lists the approved sentences, and lang memory
+    forget takes them out.
+*** Agents draft with translate_page, and a new translator archetype
+    does that and nothing else.  Only a person reviews, names a
+    reviewer, or changes the glossary or the memory.
+*** quilzo lang check and check_translations also say which
+    translations would not publish as they are, no longer count a
+    script as a page without a translation, and leave out the pages
+    the caller may not read.
+
 ** New: a form sent offline is kept and sent when the connection returns
 
 *** With app.offline_forms on, the site's service worker keeps a

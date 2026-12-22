@@ -4356,6 +4356,81 @@ An outside reviewer's approval is recorded and does not count toward
 store's own people, signed over the hash of what they approve; a review link
 is how somebody else's view reaches them.
 
+### Translations: drafted, reviewed, and kept current
+
+A site in more than one language keeps each translation as a page of its own
+under the language's name, `fr/about`, and records which version of the source
+it was made from. When the source changes, the translation is stale, and
+`quilzo lang check` says so without anybody having to remember.
+
+```bash
+quilzo lang init en
+quilzo lang add fr
+quilzo lang translate about --to fr     # one page, into the draft
+quilzo lang translate --all             # every page missing or stale, in every language
+quilzo lang review about fr             # a person read it as it is
+quilzo lang check                       # missing, stale, waiting for a review, or against the glossary
+```
+
+**What drafts a page.** Each sentence a person approved before comes from the
+translation memory and is sent nowhere. The rest go to a model through the
+site's model gateway and no other way, so a site whose route is a model on its
+own machine keeps its text there; with no route, a page the memory covers is
+still drafted, and any other is refused. Links, addresses, tags and code are
+held back and put back where they were. A sentence whose translation lost one,
+or came back with one the source has not got, is left as it was and named; when
+no sentence can be used, nothing is written. Fields that are not words (a
+layout, an icon, a link) are copied. The draft is never live, and is marked
+with what made it: a model, by the name the gateway gives the one that
+answered; people's approved words; or both.
+
+**The glossary** keeps names as they are and fixes the translation of a word:
+
+```bash
+quilzo lang glossary keep Quilzo
+quilzo lang glossary set basket --locale fr --as panier
+quilzo lang glossary
+```
+
+The model is told it, and every translation is checked against it, whoever
+wrote it. The check is of what was dropped: a term the source uses that the
+translation of the same field does not. A finding stops the page publishing
+until a person who has read it says it is right as it is, with
+`--accept-glossary`; a finding that turns up later was not accepted then.
+
+**The reviewer** of a language is a person who reads it:
+
+```bash
+quilzo lang reviewer fr lee
+```
+
+From then on a new or changed French page publishes only after Lee has
+reviewed it, and the review is of its exact content: an edit afterwards is a
+page nobody has read. What is already live is left alone. Naming a reviewer
+takes the right to grant access; reviewing takes what publishing the page
+takes. Neither is ever an agent's. The review is also the page's human review
+under Article 50(4) of the EU AI Act when a model wrote any of it, and
+reviewing the page on Provenance records both.
+
+**The memory** is the sentences of reviewed pages beside their source, one
+translation for each sentence and language, matched exactly. A paragraph whose
+sentences do not line up with its source's is left out rather than guessed at.
+`quilzo lang memory` lists what it holds, from the pages you may read, and who
+approved each; `quilzo lang memory forget` takes sentences out by ID, language
+or page. Deleting a page does not, so forget its sentences too when what it
+said has to go.
+
+**A translation a person wrote is theirs.** Drafting leaves a page somebody
+wrote or changed since it was drafted, unless its review already put its
+sentences in the memory; `--replace` drafts over it.
+
+The Languages screen does all of this but `--replace` and the memory: a button
+drafts what is missing or stale, a reviewer signs the page they read with their
+passkey, and the glossary and the reviewers are set there. An agent drafts with
+`translate_page` and finds what needs it with `check_translations`. The
+`translator` archetype is one that does those two things and cannot write a page
+any other way.
+
 ---
 
 ## On a phone

@@ -49,9 +49,19 @@ func cmdLang(root string, args []string) error {
 		return langCheck(root)
 	case "translated":
 		return langTranslated(root, args[1:])
+	case "translate":
+		return langTranslate(root, args[1:])
+	case "review":
+		return langReview(root, args[1:])
+	case "reviewer":
+		return langReviewer(root, args[1:])
+	case "glossary":
+		return langGlossary(root, args[1:])
+	case "memory":
+		return langMemory(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown lang command %q; try status, init, add, "+
-			"check or translated", args[0])}
+			"check, translated, translate, review, reviewer, glossary or memory", args[0])}
 	}
 }
 
@@ -139,31 +149,56 @@ func langCheck(root string) error {
 	if s.GetRef(ref) == "" {
 		ref = site.RefLive
 	}
-	tree, err := pageHashes(s, ref)
+	tree, err := translatable(s, ref)
 	if err != nil {
 		return err
 	}
-
-	// Sources are the pages in the default language; present is everything that
-	// exists, in stored form.
-	sources := map[string]string{}
-	present := map[string]bool{}
-	for stored, oid := range tree {
-		present[stored] = true
-		if l, page := c.Split(stored); l == c.Default {
-			sources[page] = oid
+	// The pages the caller may read, as check_translations has them: this
+	// names each one, and quotes the glossary's findings from it.
+	may, err := mayReadTranslation(root, resolveCaller(root, flagToken), c)
+	if err != nil {
+		return err
+	}
+	for stored := range tree {
+		if !may(stored) {
+			delete(tree, stored)
 		}
 	}
 
-	states := c.Check(sources, present)
+	states := statesOf(c, tree)
 	counts := i18n.Counts(states)
-
-	if w.Mode == out.JSON {
-		w.JSON(map[string]any{"states": states, "counts": counts})
-		if counts[i18n.Stale] > 0 {
-			return errBlocked{fmt.Errorf("%d stale translation(s)", counts[i18n.Stale])}
+	// What drafted each translation, who reviewed it, and what the glossary
+	// finds in it: a finding blocks publishing until a person accepts it,
+	// so it is reported here as a stale translation is.
+	notes, err := translationNotes(root, s, c, tree)
+	if err != nil {
+		return err
+	}
+	blocked := 0
+	for _, n := range notes {
+		if n.Blocked {
+			blocked++
+		}
+	}
+	refusal := func() error {
+		switch {
+		case counts[i18n.Stale] > 0 && blocked > 0:
+			return errBlocked{fmt.Errorf("%d translation(s) are of content that has since changed, and %d would "+
+				"not publish as they are", counts[i18n.Stale], blocked)}
+		case counts[i18n.Stale] > 0:
+			return errBlocked{fmt.Errorf(
+				"%d translation(s) are of content that has since changed",
+				counts[i18n.Stale])}
+		case blocked > 0:
+			return errBlocked{fmt.Errorf("%d translation(s) would not publish as they are: unreviewed by "+
+				"their language's reviewer, or with a glossary finding nobody accepted", blocked)}
 		}
 		return nil
+	}
+
+	if w.Mode == out.JSON {
+		w.JSON(map[string]any{"states": states, "counts": counts, "translations": notes})
+		return refusal()
 	}
 
 	if len(states) == 0 {
@@ -192,12 +227,11 @@ func langCheck(root string) error {
 				"current%s\n", dim, reset)
 		}
 	}
-	if counts[i18n.Stale] > 0 {
-		return errBlocked{fmt.Errorf(
-			"%d translation(s) are of content that has since changed",
-			counts[i18n.Stale])}
+	if len(notes) > 0 {
+		w.Human("\n")
+		printTranslationNotes(notes)
 	}
-	return nil
+	return refusal()
 }
 
 // langTranslated records that a page was translated from the source as it
