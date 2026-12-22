@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // Scripts a site's own people write, each with a declaration.
@@ -106,6 +108,23 @@ func IsScript(body any) bool {
 	}
 	_, ok = m[ScriptField].(map[string]any)
 	return ok
+}
+
+// WithoutScripts is a commit's pages by name and object id (PageIDsAt)
+// without the scripts. A script is code: it has no language, and nothing
+// that asks which pages want a translation is asking about one.
+func WithoutScripts(s *store.Store, ids map[string]string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	for name, id := range ids {
+		var body any
+		if err := s.GetBlob(id, &body); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if !IsScript(body) {
+			out[name] = id
+		}
+	}
+	return out, nil
 }
 
 // Unlisted reports whether a page is never served as a page of its own:
