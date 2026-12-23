@@ -1817,11 +1817,12 @@ Separate binaries-in-one, separate ports, separate exposure. The public process
 holds no administrator's credential, cannot reach a ref and cannot cause a
 commit. On Linux it confines itself with Landlock before it opens anything: it
 reads the store and writes only its own state, each kept in a directory of its
-own (form submissions, boards, members, chatbot handoffs, analytics, bookings,
-the newsletter's list, the shield's state, its followers, the model ledger,
-webhook deliveries, a temporary directory) and the audit log's two files. The store's policy, tokens
-and configuration, and its root, are out of its reach, and it checks that at
-start and refuses to run if they are not. `quilzo site --prepare` makes and
+own (form submissions, boards, members and their records, chatbot handoffs,
+analytics, bookings, the newsletter's list, the shield's state, its followers,
+the model ledger, webhook deliveries, a temporary directory) and the audit
+log's two files. The store's policy, tokens and configuration, and its root,
+are out of its reach, and it checks that at start and refuses to run if they
+are not. `quilzo site --prepare` makes and
 lists those paths, for a service manager that makes the store read-only
 (see [deploy/](../deploy/)); run it again after an upgrade that adds one, or
 the site starts with that feature off and says which. `--confine=false` runs it

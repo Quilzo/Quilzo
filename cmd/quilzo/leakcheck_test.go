@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -121,6 +122,22 @@ func TestTheLeakCheckOfASiteWithoutMembersRecordsSaysSo(t *testing.T) {
 	}
 	if rep.Refused() || !strings.Contains(rep.Skipped, "no collection is kept for members") || rep.Asked != 0 {
 		t.Errorf("a site with no collection kept for members: %+v", rep)
+	}
+}
+
+// An address the site answers and the check does not know is named, and
+// refuses the publish: one nobody asked is not one that shows nothing.
+func TestAnAddressTheLeakCheckDoesNotKnowRefusesThePublish(t *testing.T) {
+	root, design := tryingSite(t)
+	was := leakAsks["/robots.txt"]
+	t.Cleanup(func() { leakAsks["/robots.txt"] = was })
+	delete(leakAsks, "/robots.txt")
+	rep, err := checkLeaks(root, "", design)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Refused() || !slices.Equal(rep.Unasked, []string{"/robots.txt"}) || len(rep.Leaks) != 0 {
+		t.Errorf("an address the check does not know: %+v", rep)
 	}
 }
 

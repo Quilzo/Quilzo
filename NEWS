@@ -53,6 +53,9 @@ Unreleased
 *** quilzo person find, export and erase cover them, through the same
     erasure quilzo memberdata erase uses; retention runs with the
     admin's upkeep.
+*** A store a service manager keeps read-only needs quilzo site
+    --prepare run once after the upgrade, and memberdata added to what
+    its unit lets the site write, as deploy/quilzo-site.service has it.
 
 ** New: translations drafted for a person to review, with a glossary and a memory
 
