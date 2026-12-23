@@ -761,13 +761,21 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 			return
 		}
 		// What they wrote first, so a failure part-way leaves an account
-		// that can try again rather than posts nobody can delete.
+		// that can try again rather than posts nobody can delete. Their
+		// records too: an account deleted leaves nothing of what they
+		// kept here.
 		if st.boardsOn() {
 			st.Boards.Store.RemoveAuthor(m.ID)
 		}
-		if err := store.Delete(m.ID); err != nil {
-			http.Error(w, "the account could not be deleted", http.StatusInternalServerError)
+		deleted, err := st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
+		if !deleted {
+			http.Error(w, "your account could not be deleted with everything it keeps, so it is kept; try again", http.StatusInternalServerError)
 			return
+		}
+		if err != nil {
+			// The account is gone and something sent as it went could not
+			// be erased after it: on the record, for the staff to erase.
+			st.ownedAudit("memberdata.erase", m.ID, "", false)
 		}
 		clearSession(w)
 		st.audit("member.deleted", m.ID, r, true)
@@ -804,8 +812,10 @@ type accountView struct {
 	// Filled in by renderAccount.
 	Site, Invite, Nonce, Message string
 	MemberPages                  []memberPage
-	Passkeys                     []passkeyRow
-	Posts                        []postRow
+	// Records are the collections they keep records in (memberdata.go).
+	Records  []memberPage
+	Passkeys []passkeyRow
+	Posts    []postRow
 }
 
 type postRow struct {
@@ -825,7 +835,7 @@ var doneMessages = map[string]string{
 	"renamed":         "Your name is changed.",
 	"passkey-added":   "The passkey is added.",
 	"passkey-removed": "The passkey is removed.",
-	"deleted":         "Your account is deleted, with its passkeys, recovery codes, sessions and posts. Nothing about it is kept.",
+	"deleted":         "Your account is deleted, with its passkeys, recovery codes, sessions, posts and records. Nothing about it is kept.",
 	"post-held":       "Your post is waiting for a person to read it. It is listed below until then.",
 	"post-deleted":    "Your post is deleted.",
 }
@@ -838,6 +848,7 @@ func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) 
 	}
 	if v.SignedIn {
 		v.MemberPages = st.memberPages()
+		v.Records = st.ownedCollections()
 		for _, c := range v.Member.Passkeys {
 			row := passkeyRow{ID: b64(c.ID), Label: c.Label,
 				Added: time.Unix(c.CreatedAt, 0).UTC().Format("2 January 2006")}
@@ -957,6 +968,10 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
   <h2 id="pages-h">For members</h2>
   <ul>{{range .V.MemberPages}}<li><a href="{{.Href}}">{{.Title}}</a></li>{{end}}</ul>
 </section>{{end}}
+{{if .V.Records}}<section class="qz-turn" aria-labelledby="records-h">
+  <h2 id="records-h">Your records</h2>
+  <ul>{{range .V.Records}}<li><a href="{{.Href}}">{{.Title}}</a></li>{{end}}</ul>
+</section>{{end}}
 {{if .V.Posts}}<section class="qz-turn" aria-labelledby="posts-h">
   <h2 id="posts-h">Your posts</h2>
   <ul class="qz-keys">{{range .V.Posts}}<li><span><a href="{{.Href}}#comments">{{.Board}}</a>, {{.When}}{{if .Waiting}} <strong>waiting for a person</strong>{{end}}<br><span class="qz-small">{{.Excerpt}}</span></span>
@@ -988,7 +1003,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 </section>
 <section class="qz-turn qz-danger" aria-labelledby="del-h">
   <h2 id="del-h">Delete your account</h2>
-  <p>Deletes your account, its passkeys, recovery codes and sessions, now and for good.</p>
+  <p>Deletes your account, its passkeys, recovery codes, sessions and records, now and for good.</p>
   <form method="post" action="/account/delete"><label for="confirm">Type <strong>delete</strong> to confirm</label><br>
     <input id="confirm" name="confirm" autocomplete="off" required>
     <button type="submit" class="qz-button-quiet">Delete my account</button></form>

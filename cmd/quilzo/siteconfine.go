@@ -50,7 +50,7 @@ func siteTempDir(root string) string { return filepath.Join(root, "tmp") }
 // siteWritable is where the public site may write.
 func siteWritable(root string) (dirs, files []string) {
 	dirs = []string{
-		submissionDir(root), postsDir(root), membersDir(root), handoffDir(root), analyticsDir(root),
+		submissionDir(root), postsDir(root), membersDir(root), memberDataDir(root), handoffDir(root), analyticsDir(root),
 		filepath.Dir(shield.Path(root)), filepath.Dir(fediverseFollowersPath(root)),
 		filepath.Dir(usagePath(root)), filepath.Dir(deliveriesPath(root)), siteTempDir(root),
 		bookingsDir(root), newsletterDir(root), siteEvents(root).Dir, gapsDir(root), chatActDir(root),

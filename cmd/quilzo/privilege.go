@@ -1804,6 +1804,14 @@ func commandArea(cmd string, args []string) (string, bool) {
 			return auth.AreaData, true
 		}
 	}
+	// So is a command on one collection kept for members; listing,
+	// declaring and expiring them is asked about them all.
+	if cmd == "memberdata" {
+		if len(args) > 1 && memberDataVerbs[args[0]] && collection.ValidName(args[1]) == nil {
+			return auth.DataResource(args[1]), true
+		}
+		return auth.AreaData, true
+	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		if a, ok := commandAreas[cmd+" "+args[0]]; ok {
 			return a, true

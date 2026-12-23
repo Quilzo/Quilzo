@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/listing"
-	"github.com/quilzo/quilzo/internal/site"
 )
 
 // Serving a page that shows a query.
@@ -34,11 +33,7 @@ import (
 // what changes when any record changes — which is precisely the thing a page
 // embedding a listing has to notice.
 func (st *Site) dataTree() string {
-	ref := st.Ref
-	if ref == "" {
-		ref = site.RefLive
-	}
-	commit := st.Store.GetRef(ref)
+	commit := st.served()
 	if commit == "" {
 		return ""
 	}

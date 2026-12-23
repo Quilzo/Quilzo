@@ -68,7 +68,8 @@ func exitCode(err error) int {
 		return out.OK
 	case errors.As(err, &blocked), errors.Is(err, dual.ErrRefused),
 		errors.Is(err, dual.ErrLastAdministrator), errors.Is(err, odp.ErrSameAdministrator),
-		errors.Is(err, shield.ErrSameProposer), errors.Is(err, collection.ErrReserved):
+		errors.Is(err, shield.ErrSameProposer), errors.Is(err, collection.ErrReserved),
+		errors.Is(err, collection.ErrForMembers):
 		return out.ExitBlocked
 	case errors.As(err, &misused):
 		return out.ExitUsage

@@ -117,6 +117,7 @@ var Features = map[string]string{
 	"forms":          "every form on the site",
 	"form":           "one form, by name",
 	"boards":         "members posting to boards",
+	"member-records": "members sending and changing their own records",
 	"signup":         "making a new member account",
 	"bookings":       "booking an appointment on the site",
 	"newsletter":     "signing up to the newsletter",

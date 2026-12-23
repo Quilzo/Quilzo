@@ -245,7 +245,7 @@ func (st *Site) notes() ([]activitypub.Note, error) {
 	}
 	// The commit, so a reader can ask for exactly this version rather than
 	// "the current one", which is a different thing the moment anybody edits.
-	ref := st.Store.GetRef(st.ref())
+	ref := st.served()
 	changed := st.lastChanged(ref)
 
 	names := make([]string, 0, len(pages))

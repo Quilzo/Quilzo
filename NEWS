@@ -7,6 +7,56 @@ has the rest.
 Unreleased
 ==========
 
+** New: a publish is refused when the site would show a member's record to anybody else
+
+*** Before anything is published, on a site that keeps a collection for
+    members, the site that would be served is built in a throwaway
+    copy, a made-up member's record is planted in every such
+    collection, and every address the site serves is asked twice, by
+    nobody and by another made-up member.  An answer carrying the
+    record refuses the publish and names the address.
+*** The addresses come from the site's own route table, so an address
+    added to the site is asked or nothing is published; a test fails
+    when one is added without saying how to ask it.
+*** It runs as a gate of every publish: quilzo publish, a promotion, a
+    scheduled publish, the agent interface, the admin's publish and
+    promote, and an assistant's proposal.  quilzo site check runs it on
+    the draft, under "members' records".
+
+** New: records kept for members, each opened by its owner alone
+
+*** A site with accounts can keep records for its members, a client's
+    claims or an applicant's applications: quilzo memberdata declare
+    FILE names the collection, its fields, what the member is told,
+    its purpose, basis and retention, and rules saying who reads,
+    sends and changes which fields.  The rules deny unless one allows:
+    the owner, staff, an agent (agent:NAME) or a program's token
+    (token:NAME), and nobody else; an agent or a token only ever reads.
+*** On the site a member finds them from their account page: /my/NAME
+    lists theirs and sends a new one, /my/NAME/ID shows one and changes
+    what the rules let them.  Drawn by the server, with no script and
+    nothing that answers data; another member's record is answered as
+    an address that names nothing, and every answer is no-store.
+    Deleting the account deletes its records.
+*** The records are each a file under the account, not in the content
+    store, which refuses a record under such a collection's name, from
+    quilzo records, the content API (403 for every method) and an
+    agent alike.  So no listing, record page, feed, sitemap, search,
+    chatbot, Markdown copy or export can show one.
+*** Staff read and decide on the admin's new Member records screen, a
+    list filtered by any choice the rules show them and a page for each
+    record, or at the console (quilzo memberdata records, show, decide,
+    erase, expire), with the edit permission on the collection's data;
+    an agent reads through member_records only where a rule names it.
+    Every read is on the record as memberdata.read, with how many and
+    whose, never what they say.
+*** quilzo person find, export and erase cover them, through the same
+    erasure quilzo memberdata erase uses; retention runs with the
+    admin's upkeep.
+*** A store a service manager keeps read-only needs quilzo site
+    --prepare run once after the upgrade, and memberdata added to what
+    its unit lets the site write, as deploy/quilzo-site.service has it.
+
 ** New: translations drafted for a person to review, with a glossary and a memory
 
 *** quilzo lang translate PAGE --to fr drafts a page in another of the

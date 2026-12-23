@@ -116,14 +116,14 @@ func cmdMember(root string, args []string) error {
 			return memberUsage()
 		}
 		args = []string{args[0], pos[0]}
-		if erasureHeld(*yes, fmt.Sprintf("this would erase %s, with its passkeys, recovery codes, sessions and posts",
+		if erasureHeld(*yes, fmt.Sprintf("this would erase %s, with its passkeys, recovery codes, sessions, posts and records",
 			onOneLine(args[1]))) {
 			return nil
 		}
 		if err := removeMember(root, store, args[1], func(id string) error { return done("member.removed", id) }); err != nil {
 			return err
 		}
-		w.Human("removed %s, with its passkeys, recovery codes, sessions and posts\n", args[1])
+		w.Human("removed %s, with its passkeys, recovery codes, sessions, posts and records\n", args[1])
 		return nil
 	case "invite":
 		fs := flag.NewFlagSet("member invite", flag.ContinueOnError)
