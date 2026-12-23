@@ -409,6 +409,15 @@ func cmdServe(root string, args []string) error {
 			unearnHook(root, name, signedIn(by))("reset by a person")
 			return nil
 		},
+		Rules: rulesHook(root),
+		Release: func(run string, step int, why string, by admin.Actor) error {
+			rec, err := loadAgentRun(root, run)
+			if err != nil {
+				return err
+			}
+			_, err = releaseCount(root, rec.Agent, run, step, why, signedIn(by))
+			return err
+		},
 		Lessons: func(name string) ([]lessons.Lesson, error) { return loadLessons(root, name) },
 		AdoptLesson: func(name, id string, taintedOK bool, by admin.Actor) error {
 			_, err := adoptLesson(root, name, id, taintedOK, signedIn(by))
@@ -1537,6 +1546,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And what the rules on agents' calls counted, past every window.
+	jobs = append(jobs, callCountsJob(root))
 	// And the log's head offered to its witnesses, when it has any.
 	jobs = append(jobs, witnessJob(root))
 	// And each vendor's script the site keeps a copy of, against the

@@ -63,6 +63,14 @@ func Write(m agent.Manifest, format string) (*Exported, error) {
 		if len(m.AskFirst) > 0 {
 			unheld = append(unheld, "asking a person before "+strings.Join(m.AskFirst, ", "))
 		}
+		if len(m.Rules) > 0 {
+			var rules []string
+			for _, r := range m.Rules {
+				rules = append(rules, r.Words())
+			}
+			unheld = append(unheld, "its "+map[bool]string{true: "rule", false: "rules"}[len(rules) == 1]+
+				" on its calls ("+strings.Join(rules, "; ")+")")
+		}
 		if m.Retrieval.Ref != "" {
 			unheld = append(unheld, "reading only the "+m.Retrieval.Ref+" pages")
 		}

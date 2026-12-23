@@ -290,28 +290,12 @@ func (c *Client) now() time.Time {
 // handed both: what it may not do is pick an integration from something a
 // model said.
 //
-// A tool that runs and reports that it failed is an answer here, not an
-// error: its text comes back saying so, which is what the protocol means
-// it for, because a model that reads "no such project" can try another.
-// Whatever has to tell a failure from a success — a command's exit
-// status, the outcome a call is recorded with — uses CallStrict.
+// A tool that runs and reports that it failed is a *ToolError, returned
+// with the text of what it said. A model is shown that text, since one that
+// reads "no such project" can try another; everything else that asks must
+// not take a failure for a success. It was once an answer like any other
+// here, and an agent's payment its tool refused was settled as paid.
 func (c *Client) Call(ctx context.Context, in agent.Integration, tool string,
-	args map[string]any) (string, error) {
-
-	out, err := c.CallStrict(ctx, in, tool, args)
-	var reported *ToolError
-	if errors.As(err, &reported) {
-		return out, nil
-	}
-	return out, err
-}
-
-// CallStrict is Call, and a tool that reports failing is a *ToolError,
-// returned with the same text Call returns for it.
-//
-// Call alone left `quilzo integrations call` exiting 0 for a tool that
-// failed, and recording the call as a success.
-func (c *Client) CallStrict(ctx context.Context, in agent.Integration, tool string,
 	args map[string]any) (string, error) {
 
 	if err := c.permits(in, tool); err != nil {
@@ -366,6 +350,10 @@ type ToolError struct {
 	// Text is what the tool said, as Call returns it.
 	Text string
 }
+
+// Is says it is an agent's tool that failed (agent.ErrToolFailed), so a run
+// keeps the step as a failure and shows the model what the tool said.
+func (e *ToolError) Is(target error) bool { return target == agent.ErrToolFailed }
 
 func (e *ToolError) Error() string {
 	return fmt.Sprintf("%s on %s: %s", e.Tool, e.Integration, e.Text)

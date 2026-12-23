@@ -55,6 +55,9 @@ func Reach(m Manifest, classes []string) []string {
 	for _, a := range m.AskFirst {
 		add("ask-first:" + a)
 	}
+	for _, r := range m.Rules {
+		add("rule:" + r.Words())
+	}
 	for _, d := range m.Delegates {
 		add("delegate:" + d)
 	}

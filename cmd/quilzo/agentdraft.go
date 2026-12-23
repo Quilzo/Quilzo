@@ -243,7 +243,7 @@ func readDraft(answer, name string, known map[string]bool) (agent.Manifest, []st
 		seen[c] = true
 	}
 	sort.Strings(m.Capabilities)
-	m.AskFirst = nil
+	m.AskFirst, m.Rules = nil, nil
 	switch agent.Autonomy(d.Autonomy) {
 	case agent.AutonomyPropose, agent.AutonomyDraft:
 		m.Autonomy = agent.Autonomy(d.Autonomy)

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -137,14 +138,15 @@ func (r Replay) Looser() int { return len(r.Changed) - r.Tighter() }
 // call nothing and are not counted; the call a run stopped at for a person
 // is.
 func ReplayRuns(inForce, proposed Manifest, runs []Record) Replay {
-	var out Replay
-	out.Runs, out.Calls = eachCall(runs, func(rec Record, st Step) {
-		now, then := GateSays(inForce, st.Action), GateSays(proposed, st.Action)
-		if now.Verdict != then.Verdict {
-			out.Changed = append(out.Changed, Replayed{Run: rec.ID, Step: st.N, Call: from(st.Action),
-				Ran: ran(st), InForce: now, Proposed: then})
+	calls, n := callsOf(runs)
+	now, then := rulings(inForce, calls), rulings(proposed, calls)
+	out := Replay{Runs: n, Calls: len(calls)}
+	for i, c := range calls {
+		if now[i].Verdict != then[i].Verdict {
+			out.Changed = append(out.Changed, Replayed{Run: c.rec.ID, Step: c.st.N, Call: from(c.st.Action),
+				Ran: ran(c.st), InForce: now[i], Proposed: then[i]})
 		}
-	})
+	}
 	return out
 }
 
@@ -161,36 +163,123 @@ type Met struct {
 
 // MeetRuns puts every call in runs to m, as ReplayRuns does.
 func MeetRuns(m Manifest, runs []Record) Met {
-	var out Met
-	out.Runs, out.Calls = eachCall(runs, func(rec Record, st Step) {
-		if r := GateSays(m, st.Action); r.Verdict != GateAllowed {
-			out.Stopped = append(out.Stopped, Replayed{Run: rec.ID, Step: st.N, Call: from(st.Action),
-				Ran: ran(st), Proposed: r})
+	calls, n := callsOf(runs)
+	out := Met{Runs: n, Calls: len(calls)}
+	for i, r := range rulings(m, calls) {
+		if c := calls[i]; r.Verdict != GateAllowed {
+			out.Stopped = append(out.Stopped, Replayed{Run: c.rec.ID, Step: c.st.N, Call: from(c.st.Action),
+				Ran: ran(c.st), Proposed: r})
 		}
-	})
+	}
 	return out
 }
 
-// eachCall hands every call runs made to do, oldest run first, and counts
-// the runs and the calls.
-func eachCall(runs []Record, do func(Record, Step)) (nRuns, nCalls int) {
+// recordedCall is one call a run made, with the run's steps before it and
+// when it was made.
+type recordedCall struct {
+	rec    Record
+	st     Step
+	before []Step
+	at     time.Time
+}
+
+// callsOf is every call runs made, oldest run first, and how many runs
+// there were.
+func callsOf(runs []Record) ([]recordedCall, int) {
 	runs = append([]Record(nil), runs...)
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].Started.Before(runs[j].Started) })
+	var out []recordedCall
 	for _, rec := range runs {
-		nRuns++
 		steps := rec.Trace.Steps
 		if w := rec.Trace.Waiting; w != nil {
-			steps = append(append([]Step(nil), steps...), Step{N: w.N, Action: w.Action, Why: "waiting for a person"})
+			steps = append(append([]Step(nil), steps...), Step{N: w.N, Action: w.Action, At: w.Since, Why: "waiting for a person"})
 		}
-		for _, st := range steps {
+		for i, st := range steps {
 			if st.Stage != "" || st.Action.Done() {
 				continue
 			}
-			nCalls++
-			do(rec, st)
+			at := st.At
+			if at.IsZero() {
+				at = rec.Started
+			}
+			out = append(out, recordedCall{rec, st, steps[:i], at})
 		}
 	}
-	return nRuns, nCalls
+	return out, len(runs)
+}
+
+// rulings is what m decides of each call, in the calls' order. Put to it in
+// the order they were made, whichever run made them, since a rule that
+// counts counts over every run.
+//
+// A call m would let go is counted, and one it would ask a person about is
+// when it went ahead then: that is the best there is to say of a person
+// nobody asked.
+func rulings(m Manifest, calls []recordedCall) []Ruling {
+	order := make([]int, len(calls))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return calls[order[i]].at.Before(calls[order[j]].at) })
+	out, counts := make([]Ruling, len(calls)), &callrule.Memory{}
+	for _, i := range order {
+		c := calls[i]
+		run := c.rec.ID
+		if c.st.Run != "" {
+			run = c.st.Run
+		}
+		var again *Step
+		for k := range c.before {
+			if c.before[k].SettledBy == c.st.N {
+				again = &c.before[k]
+			}
+		}
+		out[i] = m.decides(Asked{Action: c.st.Action, Run: run, N: c.st.N, Again: again, Before: c.before, At: c.at},
+			counts, func(v GateVerdict) bool { return v == GateAllowed || v == GateAsks && c.st.Allowed })
+	}
+	return out
+}
+
+// Asked is a call as a run puts it to a declaration being watched: which
+// step of which run it is, what it repeats when it is one asked for again,
+// and the steps before it.
+type Asked struct {
+	Action Action
+	Run    string
+	N      int
+	Again  *Step
+	Before []Step
+	At     time.Time
+}
+
+// decides is what the declaration says of a call: its gate (GateSays), and
+// then its rules, over what came before it and what counts holds. goes says
+// of the verdict whether the call is counted as having gone out.
+func (m Manifest) decides(c Asked, counts callrule.Ledger, goes func(GateVerdict) bool) Ruling {
+	r := GateSays(m, c.Action)
+	u := &ruled{rules: m.Rules, agent: m.Name, ledger: counts, run: c.Run}
+	call, under := u.callOf(c.Action, c.N, c.Again)
+	if r.Verdict == GateRefused || !under {
+		return r
+	}
+	bs, _ := callrule.Take(m.Rules, call, answeredCalls(c.Before), counts, c.At, func(bs []callrule.Broken) bool {
+		if callrule.Refused(bs) {
+			return false
+		}
+		if len(bs) > 0 {
+			return goes(GateAsks)
+		}
+		return goes(r.Verdict)
+	})
+	switch {
+	case callrule.Refused(bs):
+		return Ruling{Verdict: GateRefused, Why: callrule.Whys(bs)}
+	case len(bs) > 0 && r.Verdict == GateAsks:
+		return Ruling{Verdict: GateAsks, Why: r.Why + "; and " + callrule.Whys(bs)}
+	case len(bs) > 0:
+		return Ruling{Verdict: GateAsks, Why: callrule.Whys(bs)}
+	}
+	return r
 }
 
 // ran is what happened to a recorded call, in a few words.
@@ -215,10 +304,14 @@ func ran(st Step) string {
 // watched one says of it, where that differs. Each is put to the gate
 // alone, as a replay puts them (GateSays), so what the run had spent or
 // read before decides neither, and a difference is the declarations'.
-func Watching(inForce, watched Manifest) func(Action) *Ruling {
-	return func(a Action) *Ruling {
-		w := GateSays(watched, a)
-		if w.Verdict == GateSays(inForce, a).Verdict {
+//
+// The watched one's rules count in a ledger of their own, watching, which
+// begins empty with the watch: the calls they would have let go, whatever
+// the declaration in force did with them.
+func Watching(inForce, watched Manifest, counts, watching callrule.Ledger) func(Asked) *Ruling {
+	return func(c Asked) *Ruling {
+		w := watched.decides(c, watching, func(GateVerdict) bool { return true })
+		if w.Verdict == inForce.decides(c, counts, func(GateVerdict) bool { return false }).Verdict {
 			return nil
 		}
 		return &w

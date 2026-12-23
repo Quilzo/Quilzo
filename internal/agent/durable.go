@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/dataclass"
 )
 
@@ -77,6 +78,9 @@ type Pending struct {
 	// with beside the person's answer.
 	Questions []Question `json:",omitempty"`
 	Settled   []Settled  `json:",omitempty"`
+	// Rules are the declaration's rules the action does not meet, as Why
+	// tells them: an approval lets it past these and no others.
+	Rules []callrule.Broken `json:",omitempty"`
 }
 
 // PendingTTL is how long a question stays answerable. After that whatever
@@ -245,6 +249,8 @@ func observed(steps []Step) []Observation {
 		case !st.Allowed:
 			seen = append(seen, Observation{From: "quilzo",
 				Body: "refused: " + st.Why, Trusted: true})
+		case st.Reported:
+			seen = append(seen, Observation{From: from(st.Action), Body: st.Result})
 		case st.Err != "":
 			seen = append(seen, Observation{From: from(st.Action),
 				Body: "failed: " + st.Err, Err: errors.New(st.Err)})

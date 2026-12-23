@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -134,11 +136,24 @@ func drawAgent(m agent.Manifest) agentMap {
 	for _, a := range m.AskFirst {
 		asks[a] = true
 	}
-	asked := 0
+	rules := map[string]int{}
+	for _, r := range m.Rules {
+		rules[r.On]++
+	}
+	asked, ruled := 0, 0
 	for i := range does {
 		if asks[does[i].label] {
 			asked++
 			does[i].sub, does[i].class = "asks a person first", "ask"
+		}
+		// Before what it reaches, which is what is cut when both do not fit.
+		if n := rules[does[i].label]; n > 0 {
+			ruled++
+			held := "held to " + countOf(n, "rule", "rules")
+			if does[i].sub != "" {
+				held = countOf(n, "rule", "rules") + ", " + does[i].sub
+			}
+			does[i].sub = held
 		}
 	}
 	for _, d := range m.Delegates {
@@ -199,7 +214,10 @@ func drawAgent(m agent.Manifest) agentMap {
 			H: height - top - 20, TX: gx + 19, TY: top + (height-top-20)/2,
 			Label: "a person", Class: "gate"})
 	}
-	person := "nothing it does waits for a person"
+	person, rest := "nothing it does waits for a person", "the rest goes ahead without one"
+	if slices.ContainsFunc(m.Rules, func(r callrule.Rule) bool { return r.Else == callrule.Ask }) {
+		person, rest = "a person decides only where a rule on its calls asks for one", rest+", unless a rule asks for one"
+	}
 	switch {
 	case m.Autonomy == agent.AutonomyPropose:
 		person = "it proposes and a person decides"
@@ -217,12 +235,16 @@ func drawAgent(m agent.Manifest) agentMap {
 		countOf(len(does), "thing", "things"), writes, person)
 	if asked > 0 {
 		if m.Autonomy != agent.AutonomyPropose && !m.HumanApproval {
-			person = "the rest goes ahead without one"
+			person = rest
 		}
 		out.Says = fmt.Sprintf("%s reads %s and may do %s, "+
 			"%d of which write. It stops and asks a person before %d of "+
 			"them; %s.", who, countOf(len(reads), "source", "sources"),
 			countOf(len(does), "thing", "things"), writes, asked, person)
+	}
+	if ruled > 0 {
+		out.Says += fmt.Sprintf(" %d of them %s held to rules on what is sent, and when.", ruled,
+			map[bool]string{true: "is", false: "are"}[ruled == 1])
 	}
 	return out
 }
@@ -444,11 +466,113 @@ func (s *Server) handleAgentEdit(w http.ResponseWriter, r *http.Request) {
 			data["Runs"] = runRows(runs, time.Now().UTC())
 		}
 	}
+	s.ruleData(data, name, m)
 	data["Triggers"] = s.triggerRows(name, m)
 	data["Events"] = eventChoices()
 	data["Everies"] = []struct{ Value, Label string }{{"15m", "every 15 minutes"}, {"1h", "every hour"},
 		{"6h", "every 6 hours"}, {"24h", "every day"}, {"168h", "every week"}}
 	s.render(w, r, "agent_edit.html", data)
+}
+
+// ruleData is an agent's rules on its calls as its page shows them, and
+// what the form that adds one offers.
+func (s *Server) ruleData(data map[string]any, name string, m agent.Manifest) {
+	var rows []RuleView
+	var err error
+	if s.Agents.Rules != nil {
+		rows, err = s.Agents.Rules(name)
+	}
+	if len(rows) == 0 {
+		for _, r := range m.Rules {
+			rows = append(rows, RuleView{Name: r.Name, Words: r.Words()})
+		}
+	}
+	data["Rules"] = rows
+	if err != nil {
+		data["RulesError"] = err.Error()
+	}
+	var calls []string
+	for _, t := range m.Tools {
+		calls = append(calls, t.Name)
+	}
+	for _, c := range m.Capabilities {
+		if m.RuleNamed(c) == nil {
+			calls = append(calls, c)
+		}
+	}
+	data["RuleCalls"] = calls
+}
+
+// ruleFromForm is the rule the form describes. Each shape has fields of its
+// own there, and only the chosen one's are read.
+func ruleFromForm(r *http.Request) (callrule.Rule, error) {
+	shape := r.FormValue("shape")
+	text := func(field string) string { return strings.TrimSpace(r.FormValue(shape + "_" + field)) }
+	rule := callrule.Rule{Name: strings.TrimSpace(r.FormValue("rule")), On: r.FormValue("on"), Else: r.FormValue("else")}
+	var errs []error
+	number := func(field string) *callrule.Decimal {
+		v := text(field)
+		if v == "" {
+			return nil
+		}
+		d, err := callrule.ParseDecimal(v)
+		errs = append(errs, err)
+		return &d
+	}
+	within := func() callrule.Window {
+		v := text("within")
+		if v == "" {
+			return 0
+		}
+		d, err := callrule.ParseWindow(v)
+		errs = append(errs, err)
+		return d
+	}
+	where := func() *callrule.Where {
+		field, is := text("where"), text("is")
+		if field == "" && is == "" {
+			return nil
+		}
+		if field == "" || is == "" {
+			errs = append(errs, errors.New("what the earlier call answered needs both the field and what it must be"))
+		}
+		return &callrule.Where{Output: field, Is: callrule.ParseValue(is)}
+	}
+	switch shape {
+	case "limit":
+		l := &callrule.Limit{Field: text("field"), Min: number("min"), Max: number("max")}
+		for _, v := range list(text("in")) {
+			l.In = append(l.In, callrule.ParseValue(v))
+		}
+		rule.Limit = l
+	case "same":
+		from := callrule.Source{Call: text("call")}
+		if text("from") == "output" {
+			from.Output = text("as")
+		} else {
+			from.Input = text("as")
+		}
+		rule.Same = &callrule.Same{Field: text("field"), As: from, Where: where(), Within: within()}
+	case "after":
+		rule.After = &callrule.After{Call: text("call"), Where: where(), Within: within()}
+	case "at_most":
+		n, err := strconv.Atoi(text("calls"))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("how many calls is a whole number"))
+		}
+		rule.AtMost = &callrule.AtMost{Calls: n, Per: list(text("per")), Within: within()}
+	case "total":
+		most := number("max")
+		if most == nil {
+			most = &callrule.Decimal{}
+		}
+		rule.Total = &callrule.Total{Field: text("field"), Max: *most, Per: list(text("per")), Within: within()}
+	case "once":
+		rule.Once = &callrule.Once{Per: list(text("per")), Within: within()}
+	default:
+		return rule, fmt.Errorf("choose what the rule says")
+	}
+	return rule, errors.Join(errs...)
 }
 
 // triggerRow is one of an agent's triggers as its page shows it.
@@ -577,7 +701,9 @@ func manifestFromForm(r *http.Request, base agent.Manifest) (agent.Manifest, err
 		return m, fmt.Errorf("a budget is a number of steps, a number of " +
 			"tool calls and a duration like 5m")
 	}
-	m.Budget = agent.Budget{Steps: steps, Tools: tools, Duration: agent.Duration(d)}
+	// These three and no more: what a run may spend in tokens and money is
+	// in the declaration's text, and saving the form took both limits away.
+	m.Budget.Steps, m.Budget.Tools, m.Budget.Duration = steps, tools, agent.Duration(d)
 	m.Delegates = append([]string(nil), r.Form["delegate"]...)
 	sort.Strings(m.Delegates)
 	m.HumanApproval = r.FormValue("human_approval") != ""
@@ -656,7 +782,7 @@ func (s *Server) handleAgentsAct(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
 	do := r.FormValue("do")
-	if do == "answer" || do == "resume" || do == "replay" || do == "stop" || do == "person" {
+	if do == "answer" || do == "resume" || do == "replay" || do == "stop" || do == "person" || do == "release" {
 		s.handleRunAct(w, r, p, do, back)
 		return
 	}
@@ -760,6 +886,38 @@ func (s *Server) handleAgentsAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		back(page+"#triggers", said, nil)
+	case "rule-add", "rule-remove":
+		if !exists {
+			http.NotFound(w, r)
+			return
+		}
+		m := existing
+		var added callrule.Rule
+		if do == "rule-add" {
+			rule, rerr := ruleFromForm(r)
+			if rerr != nil {
+				back(page+"#rules", "", rerr)
+				return
+			}
+			m.Rules, added = append(slices.Clone(m.Rules), rule), rule
+		} else {
+			gone := strings.TrimSpace(r.FormValue("rule"))
+			m.Rules = slices.DeleteFunc(slices.Clone(m.Rules), func(x callrule.Rule) bool { return x.Name == gone })
+			if len(m.Rules) == len(existing.Rules) {
+				back(page+"#rules", "", fmt.Errorf("that is not one of its rules"))
+				return
+			}
+		}
+		if serr := s.Agents.Save(m, false, p.actor()); serr != nil {
+			back(page+"#rules", "", serr)
+			return
+		}
+		// Put in words once it is saved: one that is not whole has none.
+		said := name + " is no longer held to " + strings.TrimSpace(r.FormValue("rule")) + "."
+		if do == "rule-add" {
+			said = "Every call from now is held to " + added.Name + ". " + added.Words() + "."
+		}
+		back(page+"#rules", said, nil)
 	case "unearn":
 		if !exists || s.Agents.Unearn == nil {
 			http.NotFound(w, r)
@@ -1019,6 +1177,10 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		// Replay is whether the run may be made again from after it: a step
 		// that acted, not the end and not a pipeline's model step.
 		Replay bool
+		// Past are the rules a person let the call past, by name, and
+		// Release says it may be taken out of what they counted.
+		Past    string
+		Release bool
 		// Watched is what a declaration being watched would have decided
 		// otherwise, and why; nothing it said was acted on.
 		Watched, WatchedWhy string
@@ -1040,6 +1202,16 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 			slowest = d
 		}
 	}
+	// The calls a rule counts now, for whoever may take one that was not
+	// done out of the counts.
+	counted := map[string]bool{}
+	if s.Agents.Release != nil && s.Agents.Load != nil && rec.Eval == "" && s.allows(p, auth.ActManageAgents, auth.AreaAgents) {
+		if declared, lerr := s.Agents.Load(); lerr == nil {
+			for _, x := range declared[rec.Agent].Rules {
+				counted[x.On] = counted[x.On] || x.Counts()
+			}
+		}
+	}
 	for i, st := range rec.Trace.Steps {
 		sr := stepRow{N: st.N, Allowed: st.Allowed, Why: st.Why,
 			Result: st.Result, Err: st.Err, Redirected: st.Redirected}
@@ -1048,6 +1220,13 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		}
 		if w := st.Watched; w != nil {
 			sr.Watched, sr.WatchedWhy = string(w.Verdict), w.Why
+		}
+		if st.Allowed && len(st.Rules) > 0 {
+			sr.Past = strings.Join(st.Rules, ", ")
+		}
+		if counted[st.Action.Name()] {
+			_, serr := agent.Settles(rec, st.N)
+			sr.Release = serr == nil
 		}
 		if st.Tokens > 0 || st.Cost > 0 {
 			sr.Spend = fmt.Sprintf("%d tokens · %s", st.Tokens, agent.MoneyText(st.Cost, s.agentCurrency()))
@@ -1358,6 +1537,17 @@ func (s *Server) handleRunAct(w http.ResponseWriter, r *http.Request,
 		}
 		back("/agents/run/"+newID, fmt.Sprintf("Run again from after step %d "+
 			"of the earlier run.", step), nil)
+	case "release":
+		if s.Agents.Release == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			back(page, "", fmt.Errorf("say which step was not done"))
+			return
+		}
+		back(page, fmt.Sprintf("Step %d no longer counts against the rules on its calls.", step),
+			s.Agents.Release(id, step, r.FormValue("why"), p.actor()))
 	}
 }
 

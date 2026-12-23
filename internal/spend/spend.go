@@ -221,7 +221,9 @@ func AmountOf(v any, currency string, minor bool) (int64, error) {
 			}
 			return int64(x), nil
 		}
-		return ParseAmount(strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.6f", x), "0"), "."), currency)
+		// Every place it has, as it is sent: printed to six, 12.5000001
+		// was 12.50 to the mandate and 12.5000001 to who took it.
+		return ParseAmount(strconv.FormatFloat(x, 'f', -1, 64), currency)
 	case int:
 		if minor {
 			return int64(x), nil

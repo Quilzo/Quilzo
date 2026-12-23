@@ -139,6 +139,92 @@
 </table></div>
 <p class="hint"><a href="/agents/runs?agent={{.M.Name}}">Every run of {{.M.Name}}</a></p>{{end}}
 
+<h2 id="rules">Rules on its calls</h2>
+{{if .Rules}}<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Rule</th><th scope="col">What it says</th><th scope="col">Now</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>{{range .Rules}}<tr>
+    <th scope="row"><code>{{.Name}}</code></th>
+    <td data-label="Says">{{.Words}}</td>
+    <td data-label="Now">{{if .Stands}}{{.Stands}}{{else}}<span class="hint">counts nothing</span>{{end}}</td>
+    <td class="actions"><form method="post" action="/agents/act">
+      <input type="hidden" name="do" value="rule-remove"><input type="hidden" name="name" value="{{$.M.Name}}"><input type="hidden" name="rule" value="{{.Name}}">
+      <button type="submit" class="danger">Remove<span class="visually-hidden"> the rule {{.Name}}</span></button></form></td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{with .RulesError}}<p class="notice bad" role="alert">The counts cannot be read, so every call a rule counts is refused: {{.}}</p>{{end}}
+<p class="hint">Asked of every call as it goes out, in runs a person starts and in those nobody does. To change one, remove it and add it again: what it counted is kept.</p>
+{{else}}<p>It may send what it likes in the calls it holds. A rule says which of them may go out: a refund of at most 500, only for the customer it verified, once per order.</p>{{end}}
+{{if .RuleCalls}}<details class="card trigger-add rule-add">
+  <summary><h3>Add a rule</h3><span class="chev">{{icon "expand_more"}}</span></summary>
+  <form method="post" action="/agents/act">
+    <input type="hidden" name="do" value="rule-add"><input type="hidden" name="name" value="{{.M.Name}}">
+    <p><label for="r-on">The call it is on</label>
+      <select id="r-on" name="on">{{range .RuleCalls}}<option>{{.}}</option>{{end}}</select></p>
+    <p><label for="r-name">What to call it {{template "req"}}</label>
+      <input id="r-name" name="rule" maxlength="48" pattern="[a-z][a-z0-9_\-]*" required spellcheck="false" placeholder="refund-cap">
+      <span class="hint">Lower-case letters, digits, - and _. A refusal and an approval name it.</span></p>
+    <fieldset><legend>What it says</legend>
+      <label><input type="radio" name="shape" value="limit" checked> A field stays within a limit, or is one of a list</label>
+      <label><input type="radio" name="shape" value="same"> A field is the one an earlier call was about</label>
+      <label><input type="radio" name="shape" value="after"> Only after another call</label>
+      <label><input type="radio" name="shape" value="at_most"> At most so many times</label>
+      <label><input type="radio" name="shape" value="total"> A field adds up to at most so much</label>
+      <label><input type="radio" name="shape" value="once"> Once for each of something</label>
+    </fieldset>
+    <p class="hint">A field is one of what the call is given: <code>amount</code>, or <code>body.amount</code> where it is sent in a body. A length of time is written 90m, 24h or 30d.</p>
+    <fieldset class="for-limit"><legend>The limit</legend>
+      <p><label for="r-limit-field">The field</label><input id="r-limit-field" name="limit_field" maxlength="200" spellcheck="false" placeholder="amount"></p>
+      <p><label for="r-limit-max">At most</label><input id="r-limit-max" name="limit_max" maxlength="40" inputmode="decimal" placeholder="500"></p>
+      <p><label for="r-limit-min">At least</label><input id="r-limit-min" name="limit_min" maxlength="40" inputmode="decimal">
+        <span class="hint">Nought when only the most is given.</span></p>
+      <p><label for="r-limit-in">Or one of</label><input id="r-limit-in" name="limit_in" maxlength="4000" spellcheck="false" placeholder="EUR, GBP">
+        <span class="hint">Instead of a range: the values allowed, with commas between them, each exactly as it is sent.</span></p>
+    </fieldset>
+    <fieldset class="for-same"><legend>The one an earlier call was about</legend>
+      <p><label for="r-same-field">The field</label><input id="r-same-field" name="same_field" maxlength="200" spellcheck="false" placeholder="customer_id"></p>
+      <p><label for="r-same-call">is the one of the call</label><select id="r-same-call" name="same_call">{{range .RuleCalls}}<option>{{.}}</option>{{end}}</select></p>
+      <p><label for="r-same-from">from what it was</label><select id="r-same-from" name="same_from"><option value="input">sent</option><option value="output">answered with</option></select></p>
+      <p><label for="r-same-as">as the field</label><input id="r-same-as" name="same_as" maxlength="200" spellcheck="false" placeholder="customer_id"></p>
+      <p><label for="r-same-where">and it answered</label><input id="r-same-where" name="same_where" maxlength="200" spellcheck="false" placeholder="verified"></p>
+      <p><label for="r-same-is">with</label><input id="r-same-is" name="same_is" maxlength="200" spellcheck="false" placeholder="true">
+        <span class="hint">Leave both empty when any answer will do.</span></p>
+      <p><label for="r-same-within">no longer ago than</label><input id="r-same-within" name="same_within" maxlength="12" spellcheck="false" placeholder="24h">
+        <span class="hint">Any time earlier in the run when empty.</span></p>
+    </fieldset>
+    <fieldset class="for-after"><legend>Only after</legend>
+      <p><label for="r-after-call">The earlier call</label><select id="r-after-call" name="after_call">{{range .RuleCalls}}<option>{{.}}</option>{{end}}</select></p>
+      <p><label for="r-after-where">and it answered</label><input id="r-after-where" name="after_where" maxlength="200" spellcheck="false" placeholder="verified"></p>
+      <p><label for="r-after-is">with</label><input id="r-after-is" name="after_is" maxlength="200" spellcheck="false" placeholder="true">
+        <span class="hint">Leave both empty when any answer will do.</span></p>
+      <p><label for="r-after-within">no longer ago than</label><input id="r-after-within" name="after_within" maxlength="12" spellcheck="false" placeholder="24h"></p>
+    </fieldset>
+    <fieldset class="for-at-most"><legend>So many times</legend>
+      <p><label for="r-times-calls">At most this many calls</label><input id="r-times-calls" name="at_most_calls" type="number" min="1" max="1000000" inputmode="numeric" placeholder="5"></p>
+      <p><label for="r-times-per">for each</label><input id="r-times-per" name="at_most_per" maxlength="400" spellcheck="false" placeholder="customer_id">
+        <span class="hint">The fields that say which, with commas between them. Empty counts every call together.</span></p>
+      <p><label for="r-times-within">in</label><input id="r-times-within" name="at_most_within" maxlength="12" spellcheck="false" placeholder="24h"></p>
+    </fieldset>
+    <fieldset class="for-total"><legend>The sum</legend>
+      <p><label for="r-total-field">The field added up</label><input id="r-total-field" name="total_field" maxlength="200" spellcheck="false" placeholder="amount"></p>
+      <p><label for="r-total-max">comes to at most</label><input id="r-total-max" name="total_max" maxlength="40" inputmode="decimal" placeholder="1000"></p>
+      <p><label for="r-total-per">for each</label><input id="r-total-per" name="total_per" maxlength="400" spellcheck="false" placeholder="customer_id">
+        <span class="hint">The fields that say which, with commas between them. Empty adds every call together.</span></p>
+      <p><label for="r-total-within">in</label><input id="r-total-within" name="total_within" maxlength="12" spellcheck="false" placeholder="30d"></p>
+    </fieldset>
+    <fieldset class="for-once"><legend>Once</legend>
+      <p><label for="r-once-per">for each</label><input id="r-once-per" name="once_per" maxlength="400" spellcheck="false" placeholder="order_id">
+        <span class="hint">The fields that say which, with commas between them.</span></p>
+      <p><label for="r-once-within">in</label><input id="r-once-within" name="once_within" maxlength="12" spellcheck="false">
+        <span class="hint">Ever, when empty.</span></p>
+    </fieldset>
+    <fieldset><legend>When it does not hold</legend>
+      <label><input type="radio" name="else" value="refuse" checked> The call is refused</label>
+      <label><input type="radio" name="else" value="ask"> A person decides, shown the call and the rule</label>
+    </fieldset>
+    <p><button type="submit">Add the rule</button></p>
+  </form>
+</details>{{end}}
+
 <h2 id="triggers">When it runs on its own</h2>
 {{if .Triggers}}<div class="table-wrap"><table>
   <thead><tr><th scope="col">When</th><th scope="col">What it does</th><th scope="col">Today</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>

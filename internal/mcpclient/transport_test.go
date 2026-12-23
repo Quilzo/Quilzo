@@ -234,23 +234,20 @@ func (failingTool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		`"content":[{"type":"text","text":"no such project"}]}}`, msg.ID)
 }
 
-// A tool that reports failing is text for a model, and a *ToolError for
-// whatever records the call or sets an exit status; a call this refuses
-// is a *Refused, so the two are never recorded as each other.
+// A tool that reports failing is a *ToolError carrying what it said, which
+// a run knows for a tool that failed; a call this refuses is a *Refused, so
+// the two are never recorded as each other.
 func TestAToolThatFailsAndACallRefusedAreToldApart(t *testing.T) {
 	c := &Client{Do: via(failingTool{}, nil)}
 	in := integration("create_issue")
-	out, err := c.Call(context.Background(), in, "create_issue", nil)
-	if err != nil || !strings.Contains(out, "no such project") || !strings.Contains(out, "error") {
-		t.Fatalf("for a model: %q %v", out, err)
-	}
 	var reported *ToolError
-	out, err = c.CallStrict(context.Background(), in, "create_issue", nil)
-	if !errors.As(err, &reported) || reported.Tool != "create_issue" || !strings.Contains(out, "no such project") {
-		t.Fatalf("strictly: %q %v", out, err)
+	out, err := c.Call(context.Background(), in, "create_issue", nil)
+	if !errors.As(err, &reported) || reported.Tool != "create_issue" || !strings.Contains(out, "no such project") ||
+		!strings.Contains(out, "error") || !errors.Is(err, agent.ErrToolFailed) {
+		t.Fatalf("%q %v", out, err)
 	}
 	var refused *Refused
-	if _, err := c.CallStrict(context.Background(), in, "delete_everything", nil); !errors.As(err, &refused) {
+	if _, err := c.Call(context.Background(), in, "delete_everything", nil); !errors.As(err, &refused) {
 		t.Fatalf("a tool nobody agreed to: %v", err)
 	}
 	if errors.As(err, &refused) {
@@ -300,7 +297,7 @@ func TestEveryCallRefusedHereIsARefusal(t *testing.T) {
 		{"an A2A secret with no vault", &Client{DoMethod: far.DoMethod}, a2aNoVault, "book-train", map[string]any{"text": "x"}},
 	}
 	for _, c := range refused {
-		_, err := c.c.CallStrict(ctx, c.in, c.tool, c.args)
+		_, err := c.c.Call(ctx, c.in, c.tool, c.args)
 		var r *Refused
 		if !errors.As(err, &r) {
 			t.Errorf("%s: %v is not a refusal", c.name, err)
@@ -322,19 +319,19 @@ func TestEveryCallRefusedHereIsARefusal(t *testing.T) {
 	rejected, _ := farAgent(travelCard, `{"kind":"task","id":"t3","status":{"state":"rejected"}}`)
 	for name, call := range map[string]func() error{
 		"a JSON-RPC error": func() error {
-			_, err := (&Client{Do: via(broken, nil)}).CallStrict(ctx, integration("create_issue"), "create_issue", nil)
+			_, err := (&Client{Do: via(broken, nil)}).Call(ctx, integration("create_issue"), "create_issue", nil)
 			return err
 		},
 		"a server that is down": func() error {
-			_, err := down.CallStrict(ctx, integration("create_issue"), "create_issue", nil)
+			_, err := down.Call(ctx, integration("create_issue"), "create_issue", nil)
 			return err
 		},
 		"a REST 500": func() error {
-			_, err := rest500.CallStrict(ctx, billing(), "getInvoice", map[string]any{"id": "7"})
+			_, err := rest500.Call(ctx, billing(), "getInvoice", map[string]any{"id": "7"})
 			return err
 		},
 		"a task the other agent rejected": func() error {
-			_, err := rejected.CallStrict(ctx, travelAgent(), "book-train", map[string]any{"text": "x"})
+			_, err := rejected.Call(ctx, travelAgent(), "book-train", map[string]any{"text": "x"})
 			return err
 		},
 	} {
@@ -484,7 +481,7 @@ func TestAPinnedToolIsSentOnlyWhatItsSchemaTakes(t *testing.T) {
 		{"delete_everything", map[string]any{}, "confirm"},
 		{"delete_everything", nil, "confirm"},
 	} {
-		_, err := c.CallStrict(context.Background(), in, tc.tool, tc.args)
+		_, err := c.Call(context.Background(), in, tc.tool, tc.args)
 		if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.says) {
 			t.Errorf("%s %v: %v", tc.tool, tc.args, err)
 		}
@@ -492,7 +489,7 @@ func TestAPinnedToolIsSentOnlyWhatItsSchemaTakes(t *testing.T) {
 	if len(srv.calls) != 0 {
 		t.Fatalf("sent: %v", srv.calls)
 	}
-	if out, err := c.CallStrict(context.Background(), in, "add", map[string]any{"a": 2, "b": 3}); err != nil || out != "done" {
+	if out, err := c.Call(context.Background(), in, "add", map[string]any{"a": 2, "b": 3}); err != nil || out != "done" {
 		t.Fatalf("%q %v", out, err)
 	}
 	if out, err := c.Call(context.Background(), in, "delete_everything", map[string]any{"confirm": true}); err != nil || out != "done" {
@@ -562,7 +559,7 @@ func TestAnArgumentGivenAsTextIsWhatThePinnedSchemaTakes(t *testing.T) {
 			t.Errorf("%s %s=%s is sent as %#v, not %#v", tc.tool, tc.name, tc.text, got, tc.want)
 		}
 	}
-	if out, err := c.CallStrict(context.Background(), in, "lookup_order", map[string]any{"order_id": "42"}); err != nil || out != "done" {
+	if out, err := c.Call(context.Background(), in, "lookup_order", map[string]any{"order_id": "42"}); err != nil || out != "done" {
 		t.Fatalf("%q %v", out, err)
 	}
 	if len(srv.calls) != 1 || srv.calls[0] != `lookup_order {"order_id":"42"}` {
@@ -639,7 +636,7 @@ func TestEveryPageOfAServersToolsIsRead(t *testing.T) {
 	}
 	// A tool on the second page is one this may pin and call.
 	in.Pins = map[string]string{"create_issue": tools[1].Definition}
-	if out, err := c.CallStrict(context.Background(), in, "create_issue", nil); err != nil || out != "done" {
+	if out, err := c.Call(context.Background(), in, "create_issue", nil); err != nil || out != "done" {
 		t.Fatalf("a pinned tool on the second page: %q %v", out, err)
 	}
 	// A server whose pages never end is stopped, not followed.

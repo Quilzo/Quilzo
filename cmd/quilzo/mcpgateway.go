@@ -387,7 +387,7 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	if err != nil {
 		return "", err
 	}
-	out, err = mc.CallStrict(ctx, in, tool, args)
+	out, err = mc.Call(ctx, in, tool, args)
 	var failed *mcpclient.ToolError
 	if errors.As(err, &failed) {
 		// Answered as the server answered, what the tool said marked as

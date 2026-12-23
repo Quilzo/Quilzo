@@ -215,6 +215,11 @@ func (t Tools) Perform(s *agent.Session) func(context.Context, agent.Action) (st
 			if !writes {
 				return
 			}
+			// A tool that answered that it failed was reached, and what it
+			// was sent is settled: its answer is the answer.
+			if errors.Is(err, agent.ErrToolFailed) {
+				err = nil
+			}
 			if err == nil {
 				if _, _, repeat := agent.RepeatOf(ctx); repeat && key != "" && in.KeepsKeys && t.Settled != nil {
 					t.Settled(key)
