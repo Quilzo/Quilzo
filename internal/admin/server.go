@@ -247,6 +247,9 @@ type Server struct {
 	Members *MembersAdmin
 	// Boards is what the site's members write. See boards.go.
 	Boards *BoardsAdmin
+	// MemberRecords is the records the site keeps for its members. See
+	// memberrecords.go.
+	MemberRecords *MemberRecordsAdmin
 	// SCIM is provisioning from an identity provider. See scimadmin.go.
 	SCIM *SCIMAdmin
 	// AccessReview is the review of who has access, on People. See

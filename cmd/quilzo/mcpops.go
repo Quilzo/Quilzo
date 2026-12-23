@@ -331,6 +331,11 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		if err := authorise(root, caller, auth.ActView, auth.DataResource(name)); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
+		// A collection kept for members is read through member_records,
+		// by an agent its rules name, and never here.
+		if err := collection.ForMembers(s, name); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error() + "; member_records reads one for an agent a rule of it names"}
+		}
 		tree, err := draftTree(s)
 		if err != nil {
 			return nil, err

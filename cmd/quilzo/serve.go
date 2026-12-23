@@ -225,6 +225,7 @@ func cmdServe(root string, args []string) error {
 	srv.Inbox = inboxHooks(root)
 	srv.Members = membersHooks(root)
 	srv.Boards = boardsHooks(root)
+	srv.MemberRecords = memberRecordsHooks(root)
 	srv.SCIM = scimHooks(root)
 	srv.AccessReview = accessReviewHooks(root)
 	srv.Signals = signalsHooks(root)

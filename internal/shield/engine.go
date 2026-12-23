@@ -644,9 +644,9 @@ func (e *Engine) step(pb Playbook, stage int, step Step, mode, key string, addr 
 // feature by its own name.
 //
 // Form spam is said by everything that refuses spam as a form does, and
-// two of those are features of their own, not forms. They name themselves
-// "booking:SERVICE" and "newsletter:signup", with a colon no form's name
-// can have. Every such subject used to be made a form's: a flood at the
+// three of those are features of their own, not forms. They name themselves
+// "booking:SERVICE", "newsletter:signup" and "my:COLLECTION", with a colon
+// no form's name can have. Every such subject used to be made a form's: a flood at the
 // newsletter turned off form:newsletter, which closes a form called
 // newsletter if there is one and leaves the sign-up open, and a flood at a
 // booking named form:booking:SERVICE, which is not a name, so nothing was
@@ -663,6 +663,9 @@ func subjectFeature(s Signal) string {
 				return "bookings"
 			case "newsletter":
 				return "newsletter"
+			case "my":
+				// Members' records, sent at /my/COLLECTION: one feature too.
+				return "member-records"
 			}
 		}
 		return "form:" + s.Subject

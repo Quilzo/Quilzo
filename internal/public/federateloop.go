@@ -113,7 +113,7 @@ func (st *Site) Federate(ctx context.Context, sender interface {
 // announceNewPublishes queues whatever changed since the last announcement.
 func (st *Site) announceNewPublishes() error {
 	f := st.Federation
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil
 	}

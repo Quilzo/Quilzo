@@ -4,6 +4,7 @@
 package collection
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -461,5 +462,35 @@ func TestADamagedRecordLeavesTheRestReadable(t *testing.T) {
 	}
 	if n, err := Count(s, tree, "people"); err != nil || n != 1 {
 		t.Errorf("another collection counted %d, %v", n, err)
+	}
+}
+
+// A collection kept for members is not the content store's to write: a
+// record put, imported or restored under its name is refused, because in
+// the content store it would be kept for ever and shown by any listing
+// that names it. A declaration that does not read refuses every write
+// rather than none, so breaking the file is no way past it.
+func TestTheContentStoreRefusesACollectionKeptForMembers(t *testing.T) {
+	s := newStore(t)
+	decl := filepath.Join(s.Root(), MembersFile)
+	if err := os.WriteFile(decl, []byte(`{"collections":[{"name":"claims"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Put(s, "", "claims", Record{Fields: map[string]any{"subject": "x"}}, when, nil); !errors.Is(err, ErrForMembers) {
+		t.Errorf("a record was put in a collection kept for members: %v", err)
+	}
+	if _, _, err := PutMany(s, "", "claims", []Record{{Fields: map[string]any{"subject": "x"}}}, when); !errors.Is(err, ErrForMembers) {
+		t.Errorf("records were imported into a collection kept for members: %v", err)
+	}
+	if _, _, err := RestoreMany(s, "", "claims", []Record{{Fields: map[string]any{"subject": "x"}}}, when); !errors.Is(err, ErrForMembers) {
+		t.Errorf("records were restored into a collection kept for members: %v", err)
+	}
+	// Any other name is written as it always was.
+	put(t, s, "", "devices", map[string]any{"hostname": "laptop"})
+	if err := os.WriteFile(decl, []byte(`{"collections": [`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Put(s, "", "devices", Record{Fields: map[string]any{"hostname": "x"}}, when, nil); err == nil {
+		t.Error("a declaration that does not read let a write through")
 	}
 }

@@ -349,7 +349,7 @@ func (st *Site) shownRecords(pages map[string]any, collections []string) Shown {
 
 // memberNames are the names of the live pages for members only.
 func (st *Site) memberNames() map[string]bool {
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil
 	}

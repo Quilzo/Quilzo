@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -979,7 +980,8 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-rate{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0;font-size:.95em}
 .qz-sources{font-size:.9em;padding-left:1.4rem}
 .qz-offer{margin:1.2rem 0;padding:1rem 1.1rem;border-radius:12px;border:2px solid color-mix(in srgb,currentColor 30%,transparent)}
-.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
+.qz-offer input:not([type=checkbox]),.qz-offer textarea,.qz-offer select,.qz-ask-form textarea,.qz-record-form input:not([type=checkbox]),.qz-record-form textarea,.qz-record-form select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem .6rem;border-radius:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
+.qz-record dt{font-size:.9em;opacity:.8;margin-top:.8rem}.qz-record dd{margin:.1rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .qz-ask-form{display:grid;gap:.5rem;margin-top:1.5rem}
 .qz-ask-form button,.qz-offer button,.qz-button{justify-self:start;font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:999px;border:0;cursor:pointer;text-decoration:none;display:inline-block;background:var(--primary,CanvasText);color:var(--on-primary,Canvas)}
 .qz-hidden{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
@@ -1118,4 +1120,32 @@ func visitorToken(s string) string {
 		}
 	}
 	return s
+}
+
+// AssistantKnowledge is what each of the site's chatbots answers from, by
+// name, as the bytes of its index: every passage of the published pages
+// and of the records the listings show a visitor that it reads. A model
+// says nothing a chatbot was not given, so the leak check reads this
+// rather than asking one (cmd/quilzo/leakcheck.go).
+func (st *Site) AssistantKnowledge() (map[string][]byte, error) {
+	out := map[string][]byte{}
+	if st.Assistants == nil || st.Assistants.Set == nil {
+		return out, nil
+	}
+	set, err := st.Assistants.Set()
+	if err != nil || set == nil {
+		return out, err
+	}
+	for _, a := range set.Assistants {
+		idx, err := st.assistantIndex(a)
+		if err != nil {
+			return nil, err
+		}
+		body, err := json.Marshal(idx)
+		if err != nil {
+			return nil, err
+		}
+		out[a.Name] = body
+	}
+	return out, nil
 }
