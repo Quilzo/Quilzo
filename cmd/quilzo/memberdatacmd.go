@@ -464,7 +464,7 @@ func contentHolds(root, name string) (string, error) {
 }
 
 func memberDataDeclare(root, file string, c *Caller) error {
-	if err := memberDataStaff(root, c, auth.ActGrant); err != nil {
+	if err := memberDataStaff(root, c, auth.ActGrant, auth.AreaData); err != nil {
 		return err
 	}
 	body, err := os.ReadFile(file)
@@ -517,8 +517,8 @@ func memberDataDeclare(root, file string, c *Caller) error {
 
 // memberDataStaff refuses anybody but a person for what decides who reads
 // members' records, and what erases them.
-func memberDataStaff(root string, c *Caller, act auth.Action) error {
-	if err := authorise(root, c, act, auth.AreaData); err != nil {
+func memberDataStaff(root string, c *Caller, act auth.Action, on string) error {
+	if err := authorise(root, c, act, on); err != nil {
 		return err
 	}
 	if memberDataWho(c, false).Kind != memberdata.Staff {
@@ -529,7 +529,7 @@ func memberDataStaff(root string, c *Caller, act auth.Action) error {
 }
 
 func memberDataRemove(root, name string, c *Caller) error {
-	if err := memberDataStaff(root, c, auth.ActGrant); err != nil {
+	if err := memberDataStaff(root, c, auth.ActGrant, auth.AreaData); err != nil {
 		return err
 	}
 	st, err := heldMemberData(root)
@@ -769,10 +769,7 @@ func decideMembersRecord(root, name, id string, values map[string]string, c *Cal
 // mayEraseMembersRecords refuses anybody who may not erase members'
 // records of a collection: a person who may grant, on it.
 func mayEraseMembersRecords(root, coll string, c *Caller) error {
-	if err := memberDataStaff(root, c, auth.ActGrant); err != nil {
-		return err
-	}
-	return authorise(root, c, auth.ActGrant, auth.DataResource(coll))
+	return memberDataStaff(root, c, auth.ActGrant, auth.DataResource(coll))
 }
 
 // findMembersRecords is the records of a collection by their ids, whether

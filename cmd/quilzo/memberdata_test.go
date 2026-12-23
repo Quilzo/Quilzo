@@ -572,8 +572,12 @@ func TestTheMemberRecordsScreenAsksWhatTheConsoleAsks(t *testing.T) {
 	if err := h.Erase("claims", id, desk); err == nil {
 		t.Error("the desk erased a member's record")
 	}
-	if err := h.Erase("claims", id, owner); err != nil {
-		t.Errorf("an administrator cannot erase one: %v", err)
+	// Somebody who administers this collection and nothing else erases one.
+	if _, e, code := cliRun(t, root, token, "auth", "grant", "claims-lead", "admin", "--on", auth.DataResource("claims")); code != 0 {
+		t.Fatalf("granting one collection's administration: %s", e)
+	}
+	if err := h.Erase("claims", id, admin.Actor{Name: "claims-lead", Role: auth.RoleAdmin, Scope: "/"}); err != nil {
+		t.Errorf("the collection's administrator cannot erase one: %v", err)
 	}
 	if _, _, err := h.Record("claims", id, owner); !errors.Is(err, memberdata.ErrNotFound) {
 		t.Errorf("the record erased is answered %v", err)
