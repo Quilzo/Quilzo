@@ -51,6 +51,9 @@ func TestTheAssessmentResultsClaimOnlyWhatRan(t *testing.T) {
 	}
 	lone, alone := "", ""
 	for id, rule := range idx {
+		if id == "expose.file-mode" && !modesSayWho {
+			continue // does not run here
+		}
 		for _, c := range rule.Controls {
 			if share[oscal.ControlID(c)] == 1 {
 				lone, alone = id, oscal.ControlID(c)
