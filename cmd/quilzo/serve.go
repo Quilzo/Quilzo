@@ -44,6 +44,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/browser"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/compliance"
@@ -63,6 +64,7 @@ import (
 	"github.com/quilzo/quilzo/internal/profile"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/saml"
 	"github.com/quilzo/quilzo/internal/schedule"
 	"github.com/quilzo/quilzo/internal/schema"
@@ -412,6 +414,7 @@ func cmdServe(root string, args []string) error {
 			return nil
 		},
 		Rules: rulesHook(root),
+		Class: runReadClass,
 		Release: func(run string, step int, why string, by admin.Actor) error {
 			rec, err := loadAgentRun(root, run)
 			if err != nil {
@@ -511,7 +514,19 @@ func cmdServe(root string, args []string) error {
 		Inputs: func(days int) (aievidence.Inputs, error) {
 			return aiEvidenceInputs(root, days, time.Now())
 		},
-		Systems:  func() ([]admin.AISystemRow, error) { return aiSystemRows(root, time.Now()) },
+		Systems: func() ([]admin.AISystemRow, error) { return aiSystemRows(root, time.Now()) },
+		System: func(name string) (register.AISystem, error) {
+			_, sys, err := systemElsewhere(root, name, "quilzo agent prove")
+			return sys, err
+		},
+		RulesOf: func(sys register.AISystem) ([]callrule.Rule, []string, error) {
+			reg, err := openRegister(root)
+			if err != nil {
+				return nil, nil, err
+			}
+			rules, err := systemRules(reg, sys)
+			return rules, atomsOf(sys.Reach, atomTool), err
+		},
 		Enforced: func() bool { return mustConfig(root).Bool("agents.go_live") },
 	}
 	srv.Fleet = &admin.Fleet{

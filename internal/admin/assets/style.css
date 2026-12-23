@@ -3598,9 +3598,15 @@ td code, td .mono { overflow-wrap: break-word; }
   .rule-add:has([value="after"]:checked) .for-after,
   .rule-add:has([value="at_most"]:checked) .for-at-most,
   .rule-add:has([value="total"]:checked) .for-total,
-  .rule-add:has([value="once"]:checked) .for-once { display: block; }
+  .rule-add:has([value="once"]:checked) .for-once,
+  .rule-add:has([value="above"]:checked) .for-above,
+  .rule-add:has([value="is"]:checked) .for-is,
+  .rule-add:has([value="twice"]:checked) .for-twice,
+  .rule-add:has([value="without"]:checked) .for-without { display: block; }
 }
 .uncount input { width: 100%; }
+.proofs ol { margin: 0; padding-inline-start: 1.25rem; }
+.proofs td { max-width: 48rem; }
 
 /* -- security kit ----------------------------------------------------------
    The parts the security screens are made of (assets/seckit.html, whose

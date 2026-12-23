@@ -52,6 +52,8 @@ func init() {
 			"                                           --arguments JSON is what the tool would be called with\n" +
 			"  quilzo ai rules NAME [release CALL --why R]  the rules on its calls, and where each count stands; release\n" +
 			"                                           takes a call that was let through and not done out of the counts\n" +
+			"  quilzo ai prove NAME [--call CALL ...]   what those rules let a call do, worked out: the calls that show it, or\n" +
+			"                                           the rules that stop it; quilzo agent prove has the questions\n" +
 			"  quilzo ai suspend NAME --why TEXT        stop it now; going live again is a new decision\n" +
 			"  quilzo ai retire NAME --why TEXT         it is no longer used\n",
 		run: cmdAI,
@@ -63,6 +65,7 @@ func init() {
 			"ai show":      {action: auth.ActView},
 			"ai check":     {action: auth.ActView},
 			"ai rules":     {action: auth.ActView},
+			"ai prove":     {action: auth.ActView},
 			"ai propose": {action: auth.ActEditDraft, hint: "asking for an AI system to go live is for somebody who may draft in " +
 				"the register; a person who may approve decides it"},
 			"ai suspend": {action: auth.ActEditDraft, hint: "suspending an AI system is for somebody who may draft in the register"},
@@ -189,6 +192,8 @@ func cmdAI(root string, args []string) error {
 			release = pos[2]
 		}
 		return aiRules(root, pos[0], release, *why)
+	case "prove":
+		return aiProve(root, args[1:])
 	case "suspend", "retire":
 		fs := flag.NewFlagSet("ai "+args[0], flag.ContinueOnError)
 		why := fs.String("why", "", "why, in a sentence, for the record")

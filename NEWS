@@ -57,6 +57,26 @@ Unreleased
 *** Fixed: saving an agent's form took away the limits its declaration
     puts on what a run spends in tokens and money.
 
+** New: what an agent can do, proved before it goes live
+
+*** quilzo agent prove NAME answers from a declaration alone what it lets
+    the agent do: whether a refund can go out above 500, twice for one
+    order, or before the customer was looked up; whether anything can be
+    published, or sent out, with nobody asked; and which hosts it
+    reaches.  A yes comes with the calls that show it, and a no with the
+    rules that stop it.  No model is asked.
+*** The agent's page leads to the answers, with a form for a question of
+    your own, and a decision to go live is shown with them.  quilzo ai
+    prove NAME asks the same of a system that runs elsewhere.
+*** --against FILE asks a declaration that is not saved yet, and --expect
+    no fails a pipeline when the answer is looser.  --as-case GOAL keeps
+    the question as a test case of the agent.
+*** Fixed: an agent's own program could connect to the host of a tool
+    that is under a rule, or that asks a person first, without either.
+    Such a connection is now refused, and the program calls the tool
+    through the run's interface.  Check programs that connect to those
+    hosts themselves before you upgrade.
+
 ** New: the same rules for an agent that runs elsewhere
 
 *** quilzo ai propose NAME ... --rules FILE gives an AI system that runs

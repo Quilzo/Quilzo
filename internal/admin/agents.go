@@ -11,6 +11,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/lessons"
 )
 
@@ -35,6 +36,9 @@ type Agents struct {
 	// here.
 	Identities    func() (map[string]agent.Identity, error)
 	SponsorActive func(sponsor string) bool
+	// Class is the class of data a capability answers with, for one that
+	// says (agent.Around).
+	Class func(op string) (dataclass.Class, bool)
 	// Known is every capability the machine interface offers, which is
 	// what a declaration is validated against.
 	Known func() []string

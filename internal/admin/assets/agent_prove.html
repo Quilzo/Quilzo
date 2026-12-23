@@ -1,0 +1,59 @@
+{{define "proofs"}}<div class="table-wrap"><table class="proofs">
+  <thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">What shows it</th></tr></thead>
+  <tbody>{{range .}}<tr>
+    <th scope="row">{{.Question}}</th>
+    <td data-label="Answer">{{if .Unknown}}<span class="wf-word unknown">not answered</span>{{else if eq (print .Answer) "yes"}}<span class="wf-word warning">yes, nobody is asked</span>{{else if eq (print .Answer) "asked"}}<span class="wf-word unknown">if a person agrees</span>{{else}}<span class="wf-word good">no</span>{{end}}</td>
+    <td data-label="Shown by">{{with .Unknown}}{{.}}{{end}}{{range .Because}}<div>{{.}}</div>{{end}}{{if .How}}<ol>{{range .How}}<li>{{.}}</li>{{end}}</ol>{{end}}{{with .Note}}<div class="hint">{{.}}</div>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>{{end}}
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol>{{if .Here}}<li><a href="/agents">Agents</a></li><li>{{icon "chevron_right"}}<a href="/agents/edit/{{.Name}}">{{.Name}}</a></li>{{else}}<li><a href="/security">Security</a></li><li>{{icon "chevron_right"}}<a href="/security/ai-evidence">AI evidence</a></li>{{end}}</ol></nav>
+<h1>What {{.Name}} can do</h1>
+{{if .Unavailable}}<p class="notice bad" role="alert">{{.Unavailable}}</p>{{else}}
+<p class="lead">Worked out from {{if .Here}}its declaration{{else}}the rules it was approved with{{end}}, not from what it has done: a yes comes with the calls that show it, and a no with what stops it.</p>
+
+<h2 id="ask">Ask</h2>
+{{with .AskError}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+{{with .Answer}}<div role="status">{{template "proofs" .}}</div>{{end}}
+{{$form := .Form}}{{$calls := .Calls}}
+{{if .Calls}}<form method="get" action="{{.Action}}#ask" class="card rule-add">
+  <p><label for="q-call">Can this call go out</label>
+    <select id="q-call" name="call">{{range .Calls}}<option{{if eq . (index $form "call")}} selected{{end}}>{{.}}</option>{{end}}</select></p>
+  <fieldset><legend>How</legend>
+    <label><input type="radio" name="ask" value="can"{{if eq (index $form "ask") "can"}} checked{{end}}> At all</label>
+    <label><input type="radio" name="ask" value="above"{{if eq (index $form "ask") "above"}} checked{{end}}> With a field above a number</label>
+    <label><input type="radio" name="ask" value="is"{{if eq (index $form "ask") "is"}} checked{{end}}> With a field that is something</label>
+    <label><input type="radio" name="ask" value="twice"{{if eq (index $form "ask") "twice"}} checked{{end}}> Twice for one of something</label>
+    <label><input type="radio" name="ask" value="without"{{if eq (index $form "ask") "without"}} checked{{end}}> With no other call answered before it</label>
+  </fieldset>
+  <fieldset class="for-above"><legend>Above a number</legend>
+    <p><label for="q-above-field">The field</label><input id="q-above-field" name="above_field" maxlength="200" spellcheck="false" placeholder="amount" value="{{index $form "above_field"}}"></p>
+    <p><label for="q-above-than">is above</label><input id="q-above-than" name="above_than" maxlength="40" inputmode="decimal" placeholder="500" value="{{index $form "above_than"}}"></p>
+  </fieldset>
+  <fieldset class="for-is"><legend>Something</legend>
+    <p><label for="q-is-field">The field</label><input id="q-is-field" name="is_field" maxlength="200" spellcheck="false" placeholder="region" value="{{index $form "is_field"}}"></p>
+    <p><label for="q-is-value">is</label><input id="q-is-value" name="is_value" maxlength="200" spellcheck="false" placeholder="US" value="{{index $form "is_value"}}"></p>
+  </fieldset>
+  <fieldset class="for-twice"><legend>Twice</legend>
+    <p><label for="q-twice-for">for one</label><input id="q-twice-for" name="twice_for" maxlength="400" spellcheck="false" placeholder="order_id" value="{{index $form "twice_for"}}">
+      <span class="hint">The fields that say which, with commas between them.</span></p>
+    <p><label for="q-twice-within">within</label><input id="q-twice-within" name="twice_within" maxlength="12" spellcheck="false" placeholder="24h" value="{{index $form "twice_within"}}">
+      <span class="hint">Ever, when empty.</span></p>
+  </fieldset>
+  <fieldset class="for-without"><legend>Without another call</legend>
+    <p><label for="q-without-call">The other call</label><select id="q-without-call" name="without_call">{{range .Calls}}<option{{if eq . (index $form "without_call")}} selected{{end}}>{{.}}</option>{{end}}</select></p>
+  </fieldset>
+  <p><button type="submit">Ask</button></p>
+</form>{{end}}
+
+<h2>Questions its {{if .Here}}declaration raises{{else}}rules raise{{end}}</h2>
+{{if .Proved.Answers}}{{template "proofs" .Proved.Answers}}
+{{if .Proved.Left}}<p class="hint">{{plural .Proved.Left "more question is" "more questions are"}} not asked here. Ask one above.</p>{{end}}
+{{else}}<p>No rule holds its calls, so nothing here says no to one it may make.</p>{{end}}
+<p class="hint">{{.Legend}} What a call answers, and whether that is so, is up to the far side: an answer here takes it to say whatever lets the most through.</p>
+
+{{if .Here}}<h2>Where it reaches</h2>
+{{with .HostsError}}<p class="notice bad">{{.}}</p>{{end}}
+<p>{{range $i, $h := .Hosts}}{{if $i}}, {{end}}<code>{{$h}}</code>{{else}}No host.{{end}}</p>{{end}}
+{{end}}
+{{template "foot" .}}

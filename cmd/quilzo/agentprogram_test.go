@@ -415,6 +415,33 @@ func TestAProgramThatReadTheDraftCannotSendItOut(t *testing.T) {
 	}
 }
 
+// Nor does it connect to a host where a rule holds the tool: it says
+// neither which call it is nor with what, so nothing would ask the rule.
+func TestAProgramDoesNotConnectPastARule(t *testing.T) {
+	root := programAgent(t)
+	set, _ := loadAgents(root)
+	m := set.Agents["coder"]
+	m.AskFirst, m.Retrieval.Ref = nil, ""
+	m.Program.Command = []string{os.Args[0], "agentbox-program-leak"}
+	m.Rules = ruleSet(t, `[{"name":"one-region","on":"lookup","limit":{"field":"region","in":["EU"]},"else":"refuse"}]`)
+	if err := declareAgent(root, m, false, true, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	id, out, err := runAgentKeptBy(context.Background(), root, "coder", "look it up", false, true, asAdmin("dana"))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.ProgramErr)
+	}
+	if !strings.Contains(out.Trace.Answer, "read=200 sent=403") {
+		t.Fatalf("the program saw %q\n%s", out.Trace.Answer, out.ProgramErr)
+	}
+	for _, e := range auditFor(t, root, "agent.egress") {
+		if e.Detail["run"] == id && e.Outcome == audit.Denied && strings.Contains(e.Detail["why"], "one-region") {
+			return
+		}
+	}
+	t.Fatalf("the refused connection is not in the log with the rule that holds the call: %+v", auditFor(t, root, "agent.egress"))
+}
+
 // letApprove lets somebody decide what every agent waits for, and nothing
 // else.
 func letApprove(t *testing.T, root, who string) {

@@ -29,6 +29,10 @@
 {{if .Stopped}}<div class="table-wrap"><table><caption class="visually-hidden">Recorded calls its declaration would stop</caption><thead><tr><th scope="col">Run and step</th><th scope="col">Call</th><th scope="col">Now</th><th scope="col">When it ran</th></tr></thead><tbody>
 {{range .Stopped}}<tr><td><a href="/agents/run/{{.Run}}">{{.Run}}</a>, step {{.Step}}</td><td><code>{{.Call}}</code></td><td>{{.Proposed.Verdict}}{{with .Proposed.Why}}<br><span class="hint">{{.}}</span>{{end}}</td><td>{{.Ran}}</td></tr>
 {{end}}</tbody></table></div>{{end}}{{end}}
+{{with .Lets}}<h2>What it lets through</h2>
+<p>Worked out from {{if .More}}its declaration as it stands{{else}}the rules on its calls{{end}}, not from what it has done. <span class="hint">Shown beside what your passkey signs and not part of it.</span></p>
+{{template "proofs" .Answers}}
+<p class="hint">{{.Legend}}{{if .Left}} {{plural .Left "more question is" "more questions are"}} not asked here.{{end}}{{with .More}} <a href="{{.}}">Ask one of your own</a>{{end}}</p>{{end}}
 {{with .Signed}}<h2>Approvals given so far</h2>{{template "kit-timeline" .}}{{end}}
 {{template "kit-approval" .Approval}}
 {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}

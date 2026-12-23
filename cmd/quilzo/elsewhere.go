@@ -292,33 +292,44 @@ func systemAtGateway(root string, tok auth.Token, tool string, args map[string]a
 	return c, "", nil
 }
 
+// systemElsewhere is the AI system of a name that runs somewhere else. One
+// that runs here has its rules in its declaration, and a command of its own.
+func systemElsewhere(root, name, here string) (*register.Register, register.AISystem, error) {
+	none := register.AISystem{}
+	r, err := openRegister(root)
+	if err != nil {
+		return nil, none, err
+	}
+	id, err := register.DeriveID(register.KindAISystem, register.Local, name)
+	if err != nil {
+		return nil, none, errMisused{err}
+	}
+	e, err := r.Get(id)
+	if errors.Is(err, register.ErrNotFound) {
+		return nil, none, errNotFound{fmt.Errorf("no AI system called %q is recorded; `quilzo ai list`", name)}
+	}
+	if err != nil {
+		return nil, none, err
+	}
+	sys, ok := aiSystemOf(e.Record)
+	if !ok {
+		return nil, none, fmt.Errorf("%s is not an AI system record", id)
+	}
+	if sys.Here {
+		return nil, none, errMisused{fmt.Errorf("%s runs here, and its rules are in its declaration: %s %s", name, here, name)}
+	}
+	return r, sys, nil
+}
+
 const aiRulesUsage = "quilzo ai rules NAME [release CALL --why REASON]"
 
 // aiRules is `quilzo ai rules NAME [release CALL --why REASON]`: the rules a
 // system that runs elsewhere was approved with, where each count stands,
 // and one call taken out of the counts.
 func aiRules(root, name, release, why string) error {
-	r, err := openRegister(root)
+	r, sys, err := systemElsewhere(root, name, "quilzo agent rules")
 	if err != nil {
 		return err
-	}
-	id, err := register.DeriveID(register.KindAISystem, register.Local, name)
-	if err != nil {
-		return errMisused{err}
-	}
-	e, err := r.Get(id)
-	if errors.Is(err, register.ErrNotFound) {
-		return errNotFound{fmt.Errorf("no AI system called %q is recorded; `quilzo ai list`", name)}
-	}
-	if err != nil {
-		return err
-	}
-	sys, ok := aiSystemOf(e.Record)
-	if !ok {
-		return fmt.Errorf("%s is not an AI system record", id)
-	}
-	if sys.Here {
-		return errMisused{fmt.Errorf("%s runs here, and its rules are in its declaration: quilzo agent rules %s", name, name)}
 	}
 	if release != "" {
 		held, err := releaseSystemCall(root, sys, release, why, resolveCaller(root, flagToken))

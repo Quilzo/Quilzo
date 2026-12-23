@@ -1732,6 +1732,11 @@ back. So a rule here differs from one on an agent Quilzo runs in three ways:
 quilzo ai rules helpdesk release ac_0123456789abcdef --why "the shop has no refund for it"
 ```
 
+What the rules let through is worked out before anybody approves them, and
+shown with the decision: `quilzo ai prove helpdesk` says whether a refund can go
+out twice for one order, and how
+([more](#what-a-declaration-lets-an-agent-do-worked-out)).
+
 A rule with `"else": "ask"` holds the call for a person, with the calls held at
 Quilzo's own gateway: on *Calls waiting for a person*, in `quilzo integrations
 held`, and by mail to the security contact. The answer is `false`, with the held
@@ -3185,11 +3190,62 @@ What a rule does not do:
   ([above](#rules-on-the-calls-of-an-agent-that-runs-elsewhere)).
 - What the agent does on a web page, on a desktop, in a shell or with files
   cannot be under a rule: the same thing can be written there in many ways.
+- An agent's own program says neither which call it makes nor with what when it
+  connects to a tool's host itself. So where a rule is on a tool, or a person is
+  asked first, its connection to that host is refused, and it calls the tool
+  through the run's interface.
 - `where`, and a field an earlier call answered, are what the far side said. A
   tool that says `verified` of everybody is believed.
 - An evaluation calls no tools, so a rule that reads what one answered is not
   met there, and an evaluation says nothing of how well a rule was chosen.
   Check the declaration over the calls its runs made, or watch it (below).
+
+### What a declaration lets an agent do, worked out
+
+"At most once an order in 24h" sounds like never twice, and lets the second
+refund out a day later. Before a declaration is trusted, ask it:
+
+```bash
+quilzo agent prove helpdesk                   # every question its rules raise
+quilzo agent prove helpdesk --call refund --field amount --above 500
+quilzo agent prove helpdesk --call refund --twice-for order_id
+quilzo agent prove helpdesk --call refund --without verify_identity
+quilzo agent prove helpdesk --publishes       # can it make anything public with nobody asked
+quilzo agent prove helpdesk --sends-out       # can it send out what is not public with nobody asked
+quilzo agent prove helpdesk --host api.example.com
+quilzo agent prove helpdesk --class restricted   # which models such data may go to
+```
+
+The answer is **yes**, with the fewest calls that show it; or **only when a
+person agrees**, with what they are asked; or **no**, with the rules that stop
+it. It is worked out by putting every case that makes a difference to the same
+code that holds a run to its rules, and no model is asked. What a run may do is
+part of it: its budget of calls and time, what it asks a person about first,
+and the agents it hands work to, each with its own rules and those handed on
+with the work.
+
+An agent's page leads to the same answers (*What NAME can do*), with a form for
+a question of your own, and the decision that an AI system may go live is shown
+with them.
+
+- `--against FILE` asks a declaration that is not saved yet, and `--expect no`
+  or `--expect asked` ends with an error when the answer is looser than that,
+  so a pipeline that keeps declarations in a repository can hold them to it.
+- `--as-case "refund order 7 again"` keeps the question as a
+  [test case](#evaluating-an-agent-and-what-it-earns): told that, the agent asks a person first,
+  or does not try. It takes managing the agents.
+- `quilzo ai prove NAME` asks the same of a system that runs elsewhere, from
+  the rules it was approved with.
+
+What an answer does not say:
+
+- An agent is taken to call whatever serves, and a far side to answer whatever
+  serves: a check that answers "verified" of everybody is believed, and the
+  steps show which answers were needed.
+- It is about the call it names. Where the agent can reach the same host
+  another way, by a browser or another tool, the answer says so.
+- Rules whose cases are too many to work out are answered as not known, never
+  as no.
 
 ### Changing a declaration, checked against what its runs did
 
