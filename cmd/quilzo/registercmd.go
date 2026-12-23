@@ -54,7 +54,12 @@ func init() {
 			"                                            and the signed record of it is written; the register still\n" +
 			"                                            checks. --requested-by subject for the person, or ID; --yes\n" +
 			"  quilzo register expire                   delete now the text and files each kind's retention has ended,\n" +
-			"                                            as the server does every quarter of an hour\n",
+			"                                            as the server does every quarter of an hour\n" +
+			"  quilzo register migrate [--yes]          move the controls, evidence, requirements and mappings kept in\n" +
+			"                                            files beside the store into the register; without --yes, say what\n" +
+			"                                            would move and what it needs. --domain [REF=]DOMAIN is the part of\n" +
+			"                                            the organisation a control is about, --owner NAME answers for the\n" +
+			"                                            ones that name nobody, --framework NAME=as-filed renames one\n",
 		run: cmdRegister,
 		// Reading the register is a view of the compliance area's part of
 		// the policy, which a role over the site reaches only as
@@ -73,7 +78,11 @@ func init() {
 			"register proposals": {action: auth.ActView},
 			"register erase":     {action: auth.ActApprove, hint: "an erasure is decided by somebody who may approve the register's records"},
 			// Expiring early what retention ends writes what the server would.
-			"register expire": {action: auth.ActEditDraft}},
+			"register expire": {action: auth.ActEditDraft},
+			// Moving the files files other people's statements under their
+			// names, so it is somebody's who may approve records.
+			"register migrate": {action: auth.ActApprove, hint: "moving files into the register writes what other people " +
+				"stated in them, by somebody who may approve the register's records"}},
 		bare: "kinds",
 		area: register.Area,
 		reads: [][]string{{"register", "kinds"}, {"register", "list", "Control"}, {"register", "proposals"},
@@ -158,9 +167,11 @@ func cmdRegister(root string, args []string) error {
 			return err
 		}
 		return registerExpireCmd(root)
+	case "migrate":
+		return registerMigrateCmd(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown register command %q; try kinds, list, show, history, export, inventory, "+
-			"proposals, erase or expire", args[0])}
+			"proposals, erase, expire or migrate", args[0])}
 	}
 }
 

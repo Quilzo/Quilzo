@@ -5,6 +5,7 @@ package engagement
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,9 +41,13 @@ type InScope func(entity string) bool
 // that recorded it are found, and one inclusion proof per entry is taken
 // against a single head. The head is signed last, so what it commits to is
 // exactly what the package contains.
+//
+// bare says a piece of evidence may have no entry of its own because the
+// register holds it (Package.Apart); nil is none. Any other with no entry
+// stops the package.
 func Build(e Engagement, controls []assurance.Control,
 	evidence []assurance.Evidence, events []audit.Event, in InScope,
-	s Signer, now time.Time) (Package, error) {
+	s Signer, now time.Time, bare func(assurance.Evidence) bool) (Package, error) {
 
 	var p Package
 	if err := e.Validate(); err != nil {
@@ -78,25 +83,43 @@ func Build(e Engagement, controls []assurance.Control,
 		return p.Controls[i].ID < p.Controls[j].ID
 	})
 
-	// The audit entries, indexed by what they recorded. An entry is matched
-	// to its evidence on the reference, which is the field that identifies
-	// the artefact rather than the act.
-	byRef := map[string]audit.Event{}
-	index := map[string]int{}
+	// The audit entries, by the period each is about. Two pieces of
+	// evidence may point at one artefact, as one ticket does for two
+	// quarters, so the reference alone is not which entry recorded which;
+	// that is every field the two share (Item.agrees).
+	type period struct{ from, to string }
+	recorded := map[period][]int{}
 	for i, ev := range events {
-		if !strings.HasPrefix(ev.Action, "control.") {
-			continue
+		if strings.HasPrefix(ev.Action, "control.") {
+			k := period{ev.Detail["from"], ev.Detail["to"]}
+			recorded[k] = append(recorded[k], i)
 		}
-		ref := ev.Detail["ref"]
-		if ref == "" {
-			continue
+	}
+	find := func(item assurance.Evidence) (found Item, ok bool, otherwise error) {
+		for _, i := range slices.Backward(recorded[period{item.From.UTC().Format(time.RFC3339), item.To.UTC().Format(time.RFC3339)}]) {
+			it := Item{Evidence: item, Entry: events[i], Index: i}
+			// Words kept beside the register are erased when their time is
+			// up or a person asks. The entry that recorded them is the
+			// log's, and says them still.
+			if it.Evidence.Source == "" {
+				it.Evidence.Source = it.Entry.Detail["source"]
+			}
+			if it.Evidence.What == "" {
+				it.Evidence.What = it.Entry.Detail["what"]
+			}
+			err := it.agrees()
+			if err == nil {
+				return it, true, nil
+			}
+			if otherwise == nil && it.Entry.Detail["control"] == item.Control &&
+				audit.WithoutCredentials(it.Entry.Detail["ref"]) == audit.WithoutCredentials(item.Ref) {
+				otherwise = err
+			}
 		}
-		key := ev.Detail["control"] + "\x00" + ref
-		byRef[key] = ev
-		index[key] = i
+		return Item{}, false, otherwise
 	}
 
-	var missing []string
+	var missing, changed []string
 	seen := map[string]bool{}
 	for _, item := range evidence {
 		if !inScope[item.Control] {
@@ -109,30 +132,29 @@ func Build(e Engagement, controls []assurance.Control,
 			Overlap(e.Period); !ok {
 			continue
 		}
-		seen[item.Control] = true
-		// The reference as the log wrote it, which is without the
-		// credentials an address carries (audit.WithoutCredentials):
-		// evidence named by a share link with its key was otherwise never
-		// found. And as it was given, which is how an entry written before
-		// the log left them out holds it: looked up only as the log writes
-		// it now, every such piece of evidence in a log kept from before had
-		// no entry, and no package could be built for it.
-		key := item.Control + "\x00" + item.Ref
-		entry, ok := byRef[key]
-		if !ok {
-			key = item.Control + "\x00" + audit.WithoutCredentials(item.Ref)
-			entry, ok = byRef[key]
-		}
-		if !ok {
-			// Evidence with no audit entry. Reported rather than dropped:
-			// it is either evidence added by hand outside the recorded path
-			// or a log that has lost an entry, and both are things an
-			// auditor should be told rather than shown a shorter package.
+		it, ok, otherwise := find(item)
+		switch {
+		case ok:
+			seen[item.Control] = true
+			p.Items = append(p.Items, it)
+		// Evidence with no audit entry. Reported rather than dropped: it is
+		// either evidence added by hand outside the recorded path or a log
+		// that has lost an entry, and both are things an auditor should be
+		// told rather than shown a shorter package.
+		case bare != nil && bare(item):
+			p.Apart = append(p.Apart, item.Control+": "+item.What+" ("+item.Ref+")")
+		case otherwise != nil:
+			changed = append(changed, otherwise.Error())
+		default:
 			missing = append(missing, item.Ref)
-			continue
 		}
-		p.Items = append(p.Items, Item{Evidence: item, Entry: entry,
-			Index: index[key]})
+	}
+	if len(changed) > 0 {
+		sort.Strings(changed)
+		return p, fmt.Errorf(
+			"%d piece(s) of evidence say otherwise than the log's entry for "+
+				"them, so one of the two was changed since: %s",
+			len(changed), strings.Join(changed, "; "))
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
@@ -227,6 +249,12 @@ func note(p Package) string {
 			"\n%d control(s) in scope have nothing in the period: %s. They "+
 				"are named here rather than omitted.\n",
 			len(p.Unevidenced), strings.Join(p.Unevidenced, ", "))
+	}
+	if len(p.Apart) > 0 {
+		fmt.Fprintf(&b,
+			"\n%d more piece(s) of evidence are in the organisation's register "+
+				"and have no entry of their own in its log. They are named, "+
+				"carry no proof and are not counted.\n", len(p.Apart))
 	}
 	b.WriteString(
 		"\nWhat this proves: nothing in here was altered after it was " +

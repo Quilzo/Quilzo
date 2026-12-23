@@ -185,8 +185,14 @@ func TestADeclarationIsNarrowedToWhatWasUsed(t *testing.T) {
 	}
 	// Used in nothing, what stays is what it cannot be a declaration
 	// without, and the tool goes that only the other tool needed.
-	if n := NarrowTo(m, usedBy(50), nil, validBroad); len(n.Kept) != 0 || len(n.Proposed.Pieces()) != 0 {
+	n = NarrowTo(m, usedBy(50), nil, validBroad)
+	if len(n.Kept) != 0 || len(n.Proposed.Pieces()) != 0 {
 		t.Errorf("nothing is used and kept is %s: %+v", keysOf(n.Kept), n.Kept)
+	}
+	for _, i := range n.Out {
+		if i.Kept != "" {
+			t.Errorf("%s went once what needed it had, and is said to stay: %s", i.Key(), i.Kept)
+		}
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/odp"
 	"github.com/quilzo/quilzo/internal/posture"
+	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/scim"
 )
 
@@ -460,7 +461,9 @@ func recordReviewEvidence(root string, r *accessreview.Review) error {
 		return err
 	}
 	written := false
-	if have, err := loadEvidence(root); err == nil {
+	// The review's control is Quilzo's own, so its evidence is in the file.
+	files := programme.Files{Root: root}
+	if have, err := files.Evidence(); err == nil {
 		for _, h := range have {
 			if h.Control == e.Control && h.Ref == e.Ref {
 				written = true
@@ -468,7 +471,7 @@ func recordReviewEvidence(root string, r *accessreview.Review) error {
 		}
 	}
 	if !written {
-		if err := appendJSONL(evidencePath(root), e); err != nil {
+		if err := files.AddEvidence(e); err != nil {
 			return err
 		}
 	}

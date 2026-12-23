@@ -98,6 +98,9 @@ const (
 	FlagAttested
 	// FlagPrivileged is a record kept under legal privilege.
 	FlagPrivileged
+	// FlagEntity is evidence that speaks for one company of a group, whose
+	// name's hash is in Via, where evidence from a run has the run.
+	FlagEntity
 )
 
 // rowDisk is how many bytes a row takes in the index file: its fields, with

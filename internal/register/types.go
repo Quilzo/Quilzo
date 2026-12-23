@@ -46,6 +46,9 @@ func (id ID) bytes() (b [16]byte) {
 // idOf is the identifier sixteen bytes of an index row spell.
 func idOf(b [16]byte) ID { return ID(hex.EncodeToString(b[:])) }
 
+// IDFrom is the identifier a row of the index holds, as records name it.
+func IDFrom(b [16]byte) ID { return idOf(b) }
+
 // NewSubjectID mints the identifier of a Subject: 128 random bits.
 //
 // A Subject is the one kind whose identifier is not derived. Derived from a

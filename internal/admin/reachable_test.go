@@ -76,6 +76,20 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 		}
 	}
 
+	// Screens linked by a handler rather than a template: the programme's are
+	// all drawn by one template, which is given its links. Each names the
+	// test that follows the link from the screen it is on.
+	byHandler := map[string]string{
+		"/programme/controls/period": "Control tests links it; TestTheControlsOverAPeriodScreen follows it",
+	}
+	for path := range byHandler {
+		if !served[path] {
+			t.Errorf("%q is excused as linked by a handler and is not a route; "+
+				"the exemption is stale", path)
+		}
+		reachable[path] = true
+	}
+
 	// Routes that are not screens: write-only endpoints, subtrees needing a
 	// name, and the API. Written down rather than skipped quietly.
 	var unreachable []string

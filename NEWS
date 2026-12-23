@@ -30,6 +30,39 @@ Unreleased
 *** The whole suite now runs on Windows for every change, and so does the
     program itself, from a new store to a page read back.
 
+** New: controls and their evidence in one place
+
+*** `quilzo register migrate` moves the controls, evidence, requirements
+    and mappings kept in files beside the store into the register.  It
+    says first what would move and what it needs, and moves nothing
+    without --yes.  Files that are not moved are read as before.
+*** A control test's runs count as evidence over an audit period, so
+    `quilzo assurance report` and an auditor's package have them without
+    anybody copying them out.
+*** Control tests has a page for how each control stood over the last 90,
+    182 or 365 days; /api/v1/controls/period and control_period over MCP
+    give the same for any dates.
+*** `quilzo control add` takes how often a control happens, which company
+    operates it and whether each one does; `quilzo control map` takes
+    what a partial mapping leaves uncovered, and keeps who judged it.
+
+** Fixed: the last day named in an assurance period is in it
+
+*** `--to 2026-03-31` meant the first moment of that day, so two quarters'
+    evidence back to back showed a day between them that nobody could
+    speak to, and one day alone was refused.
+
+** Fixed: an auditor's package could be changed and still verify
+
+*** The check compared a piece of evidence with the log entry that
+    recorded it by its control, its reference, its source and its
+    period.  A failure could be rewritten as a success beside a genuine
+    proof.  What it shows, its outcome, its company and whether a person
+    or a service gathered it are compared as well.
+*** A package holding two pieces of evidence with one reference, as one
+    ticket for two quarters, could not be verified, and one whose
+    reference held the name of whoever gathered it could not be built.
+
 ** New: rules on an agent's calls
 
 *** An agent's declaration can say which of the calls it holds may go

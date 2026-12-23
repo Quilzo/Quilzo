@@ -41,7 +41,7 @@ func TestQuilzosControlsGatherEvidenceOverTime(t *testing.T) {
 		t.Fatalf("a new day closed only %d records", n)
 	}
 
-	ev, err := loadEvidence(root)
+	ev, err := programmeEvidence(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestQuilzosControlsGatherEvidenceOverTime(t *testing.T) {
 	if !found {
 		t.Fatal("the failed period is not in the audit chain")
 	}
-	ctl, err := loadControls(root)
+	ctl, err := programmeControls(root)
 	if err != nil {
 		t.Fatal(err)
 	}

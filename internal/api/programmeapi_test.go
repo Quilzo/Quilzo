@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/programme"
@@ -93,6 +94,7 @@ func init() {
 		"/api/v1/soa/{scope}":           "/api/v1/soa/group",
 		"/api/v1/controls":              "/api/v1/controls",
 		"/api/v1/controls/tests":        "/api/v1/controls/tests",
+		"/api/v1/controls/period":       "/api/v1/controls/period?from=2026-07-01",
 		"/api/v1/populations":           "/api/v1/populations",
 		"/api/v1/populations/{name}":    "/api/v1/populations/accounts",
 		"/api/v1/controls/runs/{id}":    "",
@@ -133,6 +135,19 @@ func TestTheProgrammeRoutesReadTheProgramme(t *testing.T) {
 	w = req(t, s, "GET", "/api/v1/populations/accounts", tok, nil, nil)
 	if !strings.Contains(w.Body.String(), `"said":"entra 2: single source, unchecked"`) {
 		t.Errorf("the population: %d %s", w.Code, w.Body)
+	}
+	// The one run is a moment of a period of which nobody can speak to the
+	// rest, and the control failed in it.
+	var over assurance.Over
+	w = req(t, s, "GET", "/api/v1/controls/period?from=2026-01-01&to=2099-01-01", tok, nil, nil)
+	if err := json.Unmarshal(w.Body.Bytes(), &over); err != nil || len(over.Coverage) != 1 || over.Coverage[0].Control != "AC-01" ||
+		over.Coverage[0].Failures != 1 || len(over.Coverage[0].Gaps) != 2 || over.Readiness.Partial != 1 {
+		t.Errorf("over a period: %d %v %s", w.Code, err, w.Body)
+	}
+	for _, bad := range []string{"from=yesterday", "from=2026-06-30&to=2026-01-01"} {
+		if w := req(t, s, "GET", "/api/v1/controls/period?"+bad, tok, nil, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("%s answered %d %s", bad, w.Code, w.Body)
+		}
 	}
 	for _, path := range []string{"/api/v1/soa/nowhere", "/api/v1/controls/runs/00000000000000000000000000000000",
 		"/api/v1/populations/nobody", "/api/v1/soa/", "/api/v1/controls/runs/", "/api/v1/populations/"} {

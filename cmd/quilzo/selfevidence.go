@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/controls"
 	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/posture"
+	"github.com/quilzo/quilzo/internal/programme"
 )
 
 // Evidence that Quilzo's own controls operated, over time.
@@ -35,6 +37,9 @@ import (
 // declared, so they never collide with the organisation's own.
 
 const selfEvidencePrefix = "quilzo/"
+
+// isSelfControl says a control is one of Quilzo's own.
+func isSelfControl(control string) bool { return strings.HasPrefix(control, selfEvidencePrefix) }
 
 type selfOutcome struct {
 	From    time.Time         `json:"from"`
@@ -119,26 +124,12 @@ func recordSelfEvidence(root string, rep posture.Report, now time.Time) (int, er
 		state[im.Control] = selfOutcome{From: now.UTC(), Outcome: outcome, Rules: ran}
 	}
 	if len(closed) > 0 {
-		if err := os.MkdirAll(assuranceDir(root), 0o700); err != nil {
-			return 0, err
-		}
-		f, err := os.OpenFile(evidencePath(root), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-		if err != nil {
+		closed = slices.DeleteFunc(closed, func(e assurance.Evidence) bool { return e.Validate() != nil })
+		if err := (programme.Files{Root: root}).AddEvidence(closed...); err != nil {
 			return 0, err
 		}
 		for _, e := range closed {
-			if e.Validate() != nil {
-				continue
-			}
-			line, _ := json.Marshal(e)
-			if _, err := f.Write(append(line, '\n')); err != nil {
-				f.Close()
-				return 0, err
-			}
 			record(root, e.Record())
-		}
-		if err := f.Close(); err != nil {
-			return 0, err
 		}
 	}
 	b, err := json.MarshalIndent(state, "", " ")

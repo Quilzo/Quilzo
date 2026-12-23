@@ -498,6 +498,17 @@ func (l *Log) namedIn(s string, people []string) string {
 	return s
 }
 
+// WithHandle is s with name written as handle wherever it stands as a word,
+// as a log kept with a key writes the people a record names. It lets
+// somebody holding what was recorded and the entry, and no key, see that the
+// one is the other: the entry's principal is the handle.
+func WithHandle(s, name, handle string) string {
+	if name = strings.TrimSpace(name); s == "" || name == "" || name == handle || name == "quilzo" || name == "anonymous" {
+		return s
+	}
+	return replaceWord(s, name, handle)
+}
+
 // replaceWord replaces each occurrence of word in s that is not part of a
 // longer word, address or path segment's name. A letter, digit, '_', '@'
 // or '-' on either side, a '.' before it, or anything not ASCII, joins it

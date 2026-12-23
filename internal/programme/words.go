@@ -62,12 +62,13 @@ func checkWords(words string) error {
 
 // keepWords keeps a person's justification for a record of kind in the
 // side store, as a write of the kind is asked of the policy, and gives the
-// digest the record holds.
-func (p *Programme) keepWords(by register.Actor, kind register.Kind, words string) (register.Text, error) {
+// digest the record holds. about is the people the words name, whose erasure
+// takes the words with it.
+func (p *Programme) keepWords(by register.Actor, kind register.Kind, words string, about ...register.ID) (register.Text, error) {
 	if err := checkWords(words); err != nil {
 		return "", fmt.Errorf("%w: %v", register.ErrInvalid, err)
 	}
-	return p.Reg.PutText(by, kind, words)
+	return p.Reg.PutText(by, kind, words, about...)
 }
 
 // Words is the words a justification's digest names, where they are held:

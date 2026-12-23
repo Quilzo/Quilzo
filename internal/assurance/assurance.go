@@ -331,7 +331,17 @@ type Period struct {
 func (p Period) Length() time.Duration { return p.To.Sub(p.From) }
 
 // Days is the period's length in whole days, for a report somebody reads.
-func (p Period) Days() int { return int(p.Length().Hours() / 24) }
+func (p Period) Days() int { return wholeDays(p.Length()) }
+
+// wholeDays is a length of time in whole days. A day named by its date ends
+// at its last second (Between), and is a day.
+func wholeDays(d time.Duration) int { return int((d + time.Minute) / (24 * time.Hour)) }
+
+// Missing is a period nobody can speak to as the days in it: it begins after
+// the last moment there was something to show, and ends before the next.
+func (p Period) Missing() string {
+	return Period{From: p.From.Add(time.Second), To: p.To.Add(-time.Second)}.String()
+}
 
 // Valid reports whether the period makes sense.
 func (p Period) Valid() bool {
@@ -375,7 +385,9 @@ func merge(in []Period) []Period {
 	out := []Period{sorted[0]}
 	for _, p := range sorted[1:] {
 		last := &out[len(out)-1]
-		if p.From.After(last.To) {
+		// Evidence is kept to the second, so one that ends at the last of a
+		// day and one that begins the next leave nothing between them.
+		if p.From.After(last.To.Add(time.Second)) {
 			out = append(out, p)
 			continue
 		}
