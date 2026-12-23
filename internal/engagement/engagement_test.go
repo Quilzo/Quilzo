@@ -123,7 +123,7 @@ func TestAPackageVerifiesWithNothingButTheKey(t *testing.T) {
 	events := logged(t, evidence)
 
 	p, err := Build(engaged(), controls, evidence, events, inUS, signer{s},
-		now)
+		now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestAPackageWithNoKeyIsNotVerified(t *testing.T) {
 	s, _ := keys(t)
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, signer{s}, now)
+		evidence, logged(t, evidence), inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestAHeadSignedByAnotherKeyIsRefused(t *testing.T) {
 	_, theirs := keys(t)
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, signer{mine}, now)
+		evidence, logged(t, evidence), inUS, signer{mine}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestARealProofAttachedToTheWrongEvidenceIsCaught(t *testing.T) {
 	controls := []assurance.Control{control("mfa", "acme-us")}
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), controls, evidence, logged(t, evidence),
-		inUS, signer{s}, now)
+		inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestAnAlteredEntryFailsTheProof(t *testing.T) {
 	s, v := keys(t)
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, signer{s}, now)
+		evidence, logged(t, evidence), inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestAPackageNeverCarriesAnotherCompanysEvidence(t *testing.T) {
 		ev("mfa-de", "acme-de", "audit:de", 0, 182),
 	}
 	p, err := Build(engaged(), controls, evidence, logged(t, evidence),
-		inUS, signer{s}, now)
+		inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestEvidenceOutsideThePeriodIsNotInThePackage(t *testing.T) {
 	evidence := []assurance.Evidence{old,
 		ev("mfa", "acme-us", "audit:now", 0, 182)}
 	p, err := Build(engaged(), controls, evidence, logged(t, evidence),
-		inUS, signer{s}, now)
+		inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestControlsWithNothingAreNamedRatherThanOmitted(t *testing.T) {
 		control("pentest", "acme-us")}
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), controls, evidence, logged(t, evidence),
-		inUS, signer{s}, now)
+		inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestEvidenceWithNoAuditEntryStopsTheBuild(t *testing.T) {
 
 	_, err := Build(engaged(), controls,
 		[]assurance.Evidence{recorded, unrecorded}, events, inUS,
-		signer{s}, now)
+		signer{s}, now, nil)
 	if err == nil {
 		t.Fatal("a package was built with evidence that nothing recorded")
 	}
@@ -330,7 +330,7 @@ func TestAClosedEngagementIssuesNothing(t *testing.T) {
 	e.Opened = now.Add(-200 * 24 * time.Hour)
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	_, err := Build(e, []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, signer{s}, now)
+		evidence, logged(t, evidence), inUS, signer{s}, now, nil)
 	if err == nil {
 		t.Fatal("a closed engagement issued a package")
 	}
@@ -345,7 +345,7 @@ func TestAClosedEngagementIssuesNothing(t *testing.T) {
 func TestAnUnsignedPackageIsRefused(t *testing.T) {
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	_, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, nil, now)
+		evidence, logged(t, evidence), inUS, nil, now, nil)
 	if err == nil {
 		t.Fatal("a package was built with no signer")
 	}
@@ -409,7 +409,7 @@ func TestTheNoteSaysWhatIsAndIsNotProved(t *testing.T) {
 	s, _ := keys(t)
 	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:1", 0, 182)}
 	p, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us")},
-		evidence, logged(t, evidence), inUS, signer{s}, now)
+		evidence, logged(t, evidence), inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestEvidenceNamedByAnAddressWithAKeyIsFoundInTheLog(t *testing.T) {
 			t.Fatalf("the log holds the key: %v", e.Detail)
 		}
 	}
-	p, err := Build(engaged(), controls, evidence, events, inUS, signer{s}, now)
+	p, err := Build(engaged(), controls, evidence, events, inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestEvidenceRecordedBeforeTheLogLeftKeysOutIsStillFound(t *testing.T) {
 	if ok, problems := audit.Verify(events); !ok {
 		t.Fatalf("the log as it was written before does not verify: %v", problems)
 	}
-	p, err := Build(engaged(), controls, evidence, events, inUS, signer{s}, now)
+	p, err := Build(engaged(), controls, evidence, events, inUS, signer{s}, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

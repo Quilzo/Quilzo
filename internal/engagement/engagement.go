@@ -222,6 +222,11 @@ type Package struct {
 	// package whose completeness depends on the audited party, which is the
 	// thing the proofs exist to remove — and an auditor finds them anyway.
 	Unevidenced []string `json:"unevidenced,omitempty"`
+	// Apart names evidence the register holds and the log has no entry of
+	// its own for, only the write it came in with: what a table said, or a
+	// control test's runs from before each was logged. It carries no proof,
+	// so it is not among Items and nothing in Coverage counts it.
+	Apart []string `json:"apart,omitempty"`
 	// Note is what the auditor should read first.
 	Note string `json:"note"`
 }
@@ -260,30 +265,45 @@ func (p Package) Verify(v *audit.HeadVerifier) error {
 	return nil
 }
 
-// agrees checks that the evidence and the audit entry describe the same act.
+// agrees checks that the evidence and the audit entry describe the same act,
+// field by field.
 //
-// The proof establishes that the entry is in the log. It says nothing about
-// whether the evidence handed over alongside it is the evidence that entry
-// recorded — so the fields the entry carries are compared, and a package
-// where they diverge is one where the proofs are real and attached to the
-// wrong thing.
+// Without this a package could carry a genuine proof for a real entry and
+// attach it to a different piece of evidence, which verifies: the proof says
+// the entry is in the log, and says nothing about whether it is the entry
+// this file claims it is. What the evidence shows and whether it shows the
+// control working are among the fields: a proof of a failure attached to a
+// claim that the control operated is the one substitution worth making.
+//
+// The log writes what it was given with two things changed, so they are
+// changed here before the two are compared: an address without the
+// credentials it carries (audit.WithoutCredentials), and the name of whoever
+// gathered the evidence as their handle, which is the entry's principal.
+// An entry from before the log left credentials out has them still.
 func (i Item) agrees() error {
+	asWritten := func(s string) string {
+		return audit.WithHandle(audit.WithoutCredentials(s), i.Evidence.By, i.Entry.Principal)
+	}
 	for _, f := range []struct{ name, entry, evidence string }{
 		{"control", i.Entry.Detail["control"], i.Evidence.Control},
-		// As the log wrote them, without the credentials an address
-		// carries (audit.WithoutCredentials), so evidence named by an
-		// address with a key agrees with the entry that recorded it; or as
-		// they were given, as an entry written before the log left the
-		// credentials out holds them.
 		{"reference", i.Entry.Detail["ref"], i.Evidence.Ref},
+		{"outcome", strings.TrimPrefix(i.Entry.Action, "control."), string(i.Evidence.Outcome)},
 		{"source", i.Entry.Detail["source"], i.Evidence.Source},
+		{"finding", i.Entry.Detail["what"], i.Evidence.What},
+		{"company", i.Entry.Detail["entity"], i.Evidence.Entity},
 	} {
-		if f.entry != f.evidence && f.entry != audit.WithoutCredentials(f.evidence) {
+		if f.entry != f.evidence && audit.WithoutCredentials(f.entry) != asWritten(f.evidence) {
 			return fmt.Errorf(
 				"the proof for %s is real and is attached to a different "+
 					"act: the log says the %s was %q and the evidence says "+
 					"%q", i.Evidence.Ref, f.name, f.entry, f.evidence)
 		}
+	}
+	if i.Entry.Kind != "" && i.Evidence.Kind != "" && i.Entry.Kind != i.Evidence.Kind {
+		return fmt.Errorf(
+			"the proof for %s is real and is attached to a different act: "+
+				"the log says a %s gathered it and the evidence says a %s",
+			i.Evidence.Ref, i.Entry.Kind, i.Evidence.Kind)
 	}
 	if i.Entry.Detail["from"] != i.Evidence.From.UTC().Format(time.RFC3339) ||
 		i.Entry.Detail["to"] != i.Evidence.To.UTC().Format(time.RFC3339) {

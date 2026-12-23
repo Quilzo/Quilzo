@@ -152,14 +152,7 @@ func entityReport(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
-	if err != nil {
-		return err
-	}
-	if len(controls) == 0 {
-		return fmt.Errorf("no controls in %s", controlsPath(root))
-	}
-	evidence, err := loadEvidence(root)
+	controls, evidence, _, err := loadProgramme(root)
 	if err != nil {
 		return err
 	}
@@ -243,7 +236,11 @@ func entityRelies(root string, args []string) error {
 	if err := r.Validate(t); err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
+	b, err := openBook(root)
+	if err != nil {
+		return err
+	}
+	controls, err := allControls(b)
 	if err != nil {
 		return err
 	}

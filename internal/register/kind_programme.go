@@ -33,6 +33,30 @@ type Control struct {
 	Objective Text   `json:"objective,omitempty" about:"what it is there to achieve, held as a digest"`
 	Owner     ID     `json:"owner" reg:"required,ref=Subject" about:"who answers for it"`
 	Scope     ID     `json:"scope,omitempty" reg:"ref=Scope" about:"the scope it applies in"`
+	// Cadence is how often it is meant to happen, which is what says how
+	// much evidence a period should hold. None is something always in force.
+	Cadence Cadence `json:"cadence,omitempty" about:"how often it is meant to happen; none is something always in force"`
+	// Entity is the company that operates it, in a group of companies, and
+	// PerEntity says each company in scope performs it separately: one
+	// company's access review is not another's.
+	Entity    string `json:"entity,omitempty" reg:"label" about:"the company that operates it; none is the group"`
+	PerEntity bool   `json:"per_entity,omitempty" about:"whether each company in scope performs it separately"`
+	// Automated says a machine leaves its evidence, which fails in another
+	// way than a person does: silently, when a token expires.
+	Automated bool `json:"automated,omitempty" about:"whether a machine leaves its evidence"`
+	// Cites are references it is usually filed under, for finding it by. A
+	// reference is not a mapping: it says nothing of whether one satisfies
+	// the other.
+	Cites []string `json:"cites,omitempty" reg:"label,max=100" about:"references it is filed under, for finding it by; not mappings"`
+}
+
+// Cadence is how often a control is meant to happen, spelt as the
+// assurance package measures it.
+type Cadence string
+
+// Values lists the cadences.
+func (Cadence) Values() []string {
+	return []string{"continuous", "daily", "weekly", "monthly", "quarterly", "annual", "on-event"}
 }
 
 const KindControl Kind = "Control"
@@ -53,6 +77,7 @@ type Requirement struct {
 	Ref       string `json:"ref" reg:"required,label" about:"the clause's reference in the framework, such as A.5.15"`
 	Title     string `json:"title" reg:"required,label" about:"what the clause asks, in a line"`
 	Words     Text   `json:"words,omitempty" about:"what it asks, in Quilzo's own words, held as a digest"`
+	Family    string `json:"family,omitempty" reg:"label" about:"the group of the framework's clauses it belongs to, for a report"`
 }
 
 const KindRequirement Kind = "Requirement"
@@ -82,6 +107,13 @@ type Mapping struct {
 	To        ID       `json:"to" reg:"required,ref=Requirement" about:"the requirement it is mapped to"`
 	Relation  Relation `json:"relation" reg:"required" about:"how the two relate, as NIST IR 8477 names it"`
 	Rationale Text     `json:"rationale" reg:"required" about:"why, held as a digest; IR 8477 asks for it"`
+	// Remainder is what the control does not cover, where the relation is a
+	// part of the requirement: "subset of" alone does not say what is left.
+	Remainder Text `json:"remainder,omitempty" about:"what is left uncovered by a relation that is a part, held as a digest"`
+	// Judged is who made the mapping, and On when. A mapping is a
+	// judgement, and the person who made it is the one an auditor asks.
+	Judged ID   `json:"judged,omitempty" reg:"ref=Subject" about:"the person who judged how the two relate"`
+	On     Time `json:"on,omitempty" about:"when they judged it"`
 }
 
 const KindMapping Kind = "Mapping"
@@ -89,8 +121,11 @@ const KindMapping Kind = "Mapping"
 func (Mapping) Kind() Kind              { return KindMapping }
 func (m Mapping) Key() (string, string) { return Local, string(m.From) + "/" + string(m.To) }
 func (m Mapping) Check() error {
-	if m.From == m.To {
+	switch {
+	case m.From == m.To:
 		return fmt.Errorf("a mapping relates two different things")
+	case m.Remainder != "" && m.Relation != "subset-of" && m.Relation != "intersects-with":
+		return fmt.Errorf("a remainder is what a part leaves uncovered, and %s is not a part", m.Relation)
 	}
 	return nil
 }
@@ -257,10 +292,16 @@ func (t TestRun) index(r *Row) {
 
 var _ = define[TestRun]("One run of a control test: when, over which members, and which failed.", ClassRestricted)
 
-// Evidence is what shows how a control stood at a moment: one record for
-// each control and each run of a test of it, or for each statement a person
-// made about it. It points at the run it came from, so the figure a board
-// reads can be followed back to the members that were counted.
+// Evidence is what shows how a control stood: one record for each control
+// and each run of a test of it, for each statement a person made about it,
+// or for each thing a service recorded of it. It points at the run it came
+// from, so the figure a board reads can be followed back to the members
+// that were counted.
+//
+// What came from a run is about the moment it ran. A statement, and what a
+// service recorded, may speak to a period, from From to At: an access review
+// covers the quarter it reviewed, and an auditor asks whether the control
+// operated throughout.
 //
 // A statement is a person's. A model cannot make one: Put refuses evidence
 // that names an attester and was written by an agent.
@@ -268,7 +309,9 @@ type Evidence struct {
 	Control  ID      `json:"control" reg:"required,ref=Control" about:"the control it is evidence about"`
 	Run      ID      `json:"run,omitempty" reg:"ref=TestRun" about:"the test run it came from"`
 	Attested ID      `json:"attested,omitempty" reg:"ref=Subject" about:"the person who stated it, when it is a statement"`
-	At       Time    `json:"at" reg:"required" about:"the moment it is evidence about"`
+	Recorded ID      `json:"recorded,omitempty" reg:"ref=Subject" about:"the service that recorded it, when neither a run nor a person did"`
+	At       Time    `json:"at" reg:"required" about:"the moment it is evidence about, or the end of the period it speaks to"`
+	From     Time    `json:"from,omitempty" about:"the start of the period it speaks to; none is a moment"`
 	Outcome  Outcome `json:"outcome" reg:"required" about:"how the control stood"`
 	Grade    Grade   `json:"grade" reg:"required" about:"how the facts behind it reached the record"`
 	Raw      Digest  `json:"raw,omitempty" about:"the sealed raw evidence behind a statement"`
@@ -276,6 +319,14 @@ type Evidence struct {
 	// that was a part a person opening the file would not see.
 	Place string `json:"place,omitempty" reg:"label" about:"where in the raw file it was read: a cell, a row or a JSON pointer"`
 	Taint Taint  `json:"taint,omitempty" about:"the part of the file it was read from that a person opening it would not see"`
+	// What, Produced, Artefact and Gathered are what a statement, or what a
+	// service recorded, says of itself: what it shows, what produced it,
+	// where the artefact is, and when it was gathered.
+	What     Text   `json:"what,omitempty" about:"what it shows, held as a digest"`
+	Produced Text   `json:"produced,omitempty" about:"what produced it: a connector, a person, a log; held as a digest"`
+	Artefact string `json:"artefact,omitempty" reg:"label" about:"where the artefact is: a ticket, an object, an entry of the audit log"`
+	Gathered Time   `json:"gathered,omitempty" about:"when it was gathered, which is not what it is about"`
+	Entity   string `json:"entity,omitempty" reg:"label" about:"the company it speaks for; none is the group"`
 }
 
 const KindEvidence Kind = "Evidence"
@@ -285,14 +336,40 @@ func (e Evidence) Key() (string, string) {
 	if e.Run != "" {
 		return Local, string(e.Control) + "/run/" + string(e.Run)
 	}
-	return Local, string(e.Control) + "/stated/" + string(e.Attested) + "/" + fmt.Sprint(int64(e.At))
+	who, how := e.Attested, "/stated/"
+	if who == "" {
+		who, how = e.Recorded, "/recorded/"
+	}
+	key := string(e.Control) + how + string(who) + "/" + fmt.Sprint(int64(e.At))
+	// A statement about a moment is one a person makes once. Two about one
+	// period may both stand: two reviews of one quarter, one for each
+	// company, or one that found the control working and one that did not.
+	if e.From != 0 || e.Artefact != "" {
+		sum := sha256.Sum256(fmt.Appendf(nil, "%d\n%s\n%s\n%s\n%d\n%s\n%s", int64(e.From), e.Outcome, e.Entity, e.Artefact, int64(e.Gathered),
+			e.What, e.Produced))
+		key += "/" + hex.EncodeToString(sum[:16])
+	}
+	return Local, key
 }
 func (e Evidence) Check() error {
-	if (e.Run == "") == (e.Attested == "") {
-		return fmt.Errorf("evidence comes from a test run or from a person's statement: name one, and only one")
+	from := 0
+	for _, id := range []ID{e.Run, e.Attested, e.Recorded} {
+		if id != "" {
+			from++
+		}
 	}
-	if e.Outcome == Errored {
+	switch {
+	case from != 1:
+		return fmt.Errorf("evidence comes from a test run, from a person's statement or from what a service recorded: " +
+			"name one, and only one")
+	case e.Run != "" && e.Outcome == Errored:
 		return fmt.Errorf("a run that could not finish is evidence of nothing; record the run and no evidence")
+	case e.Run != "" && (e.From != 0 || e.What != "" || e.Produced != "" || e.Artefact != "" || e.Gathered != 0 || e.Entity != ""):
+		return fmt.Errorf("evidence from a run says what the run says, and nothing of its own")
+	case e.From > e.At:
+		return fmt.Errorf("the period it speaks to ends before it begins")
+	case e.Recorded != "" && (e.What == "" || e.Artefact == ""):
+		return fmt.Errorf("what a service recorded says what it shows and where the artefact is; without them it is a claim")
 	}
 	return nil
 }
@@ -306,9 +383,14 @@ func (e Evidence) index(r *Row) {
 	if e.Attested != "" {
 		r.Flags |= FlagAttested
 	}
+	if e.Entity != "" {
+		sum := sha256.Sum256([]byte("entity\n" + e.Entity))
+		r.Flags |= FlagEntity
+		r.Via = [16]byte(sum[:16])
+	}
 }
 
-var _ = define[Evidence]("How a control stood at a moment, from a test run or a person's statement.", ClassInternal)
+var _ = define[Evidence]("How a control stood, from a test run, a person's statement or what a service recorded.", ClassInternal)
 
 // recordSurface is the hash of a decision's own fields, with its approval
 // left out: what stands in for what an approver is shown (Register.Surface)

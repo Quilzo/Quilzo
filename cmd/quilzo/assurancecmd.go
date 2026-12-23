@@ -4,25 +4,26 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assurance"
-	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/programme"
 )
 
 // What the evidence shows over a period, and what it does not.
 //
-// Controls live in a file the operator keeps; evidence is appended, one
-// record per line, and every piece of it also goes into the audit chain so
-// that the artefact an auditor is shown and the record of it being gathered
-// are the same thing.
+// The controls and their evidence are the register's (`quilzo control add`,
+// a control test's runs, a statement a person makes here), and, for an
+// organisation that declared them in files beside the store before, those
+// files' until `quilzo register migrate` moves them. programme.Book reads
+// both. Every piece of evidence also goes into the audit chain, so that the
+// artefact an auditor is shown and the record of it being gathered are the
+// same thing.
 //
 // The output is not a percentage. `assurance report` leads with the controls
 // that have no evidence at all for the window, because that is the number a
@@ -33,12 +34,29 @@ func assuranceDir(root string) string {
 	return filepath.Join(root, "assurance")
 }
 
-func controlsPath(root string) string {
-	return filepath.Join(assuranceDir(root), "controls.json")
-}
-
-func evidencePath(root string) string {
-	return filepath.Join(assuranceDir(root), "evidence.jsonl")
+// openBook is the organisation's programme, wherever each part of it is
+// kept, for whoever is asking. What the register holds of it is read as the
+// register is: whoever may not read the register is told so, and is not
+// handed a report with those controls missing from it.
+func openBook(root string) (*programme.Book, error) {
+	r, err := openRegister(root)
+	if err != nil {
+		return nil, err
+	}
+	b, err := programme.OpenBook(r)
+	if err != nil {
+		return nil, err
+	}
+	holds, err := b.Holds()
+	if err != nil {
+		return nil, err
+	}
+	if holds {
+		if err := registerMayRead(root, resolveCaller(root, flagToken)); err != nil {
+			return nil, errBlocked{fmt.Errorf("the organisation's controls are in the register: %w", err)}
+		}
+	}
+	return b, nil
 }
 
 func cmdAssurance(root string, args []string) error {
@@ -63,13 +81,14 @@ func cmdAssurance(root string, args []string) error {
 	}
 }
 
-func loadControls(root string) ([]assurance.Control, error) {
-	declared, err := loadDeclaredControls(root)
+// allControls is every control: the organisation's, and Quilzo's own, built
+// in, unless the organisation declared a control by the same name
+// (recordSelfEvidence gathers their evidence).
+func allControls(b *programme.Book) ([]assurance.Control, error) {
+	declared, err := b.Controls()
 	if err != nil {
 		return nil, err
 	}
-	// Quilzo's own controls, built in, unless the organisation declared a
-	// control by the same name (recordSelfEvidence gathers their evidence).
 	have := map[string]bool{}
 	for _, c := range declared {
 		have[c.ID] = true
@@ -82,41 +101,18 @@ func loadControls(root string) ([]assurance.Control, error) {
 	return declared, nil
 }
 
-func loadDeclaredControls(root string) ([]assurance.Control, error) {
-	var out []assurance.Control
-	b, err := atomicfile.Read(controlsPath(root))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+// loadProgramme is every control and every piece of evidence.
+func loadProgramme(root string) ([]assurance.Control, []assurance.Evidence, *programme.Book, error) {
+	b, err := openBook(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	if uerr := json.Unmarshal(b, &out); uerr != nil {
-		return nil, fmt.Errorf("%s is unreadable: %w", controlsPath(root),
-			uerr)
+	controls, err := allControls(b)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	for _, c := range out {
-		if verr := c.Validate(); verr != nil {
-			return nil, verr
-		}
-	}
-	return out, nil
-}
-
-func loadEvidence(root string) ([]assurance.Evidence, error) {
-	var out []assurance.Evidence
-	err := loadJSONL(evidencePath(root), func(b []byte) error {
-		var e assurance.Evidence
-		if uerr := json.Unmarshal(b, &e); uerr != nil {
-			return uerr
-		}
-		if verr := e.Validate(); verr != nil {
-			return verr
-		}
-		out = append(out, e)
-		return nil
-	})
-	return out, err
+	evidence, err := b.Evidence()
+	return controls, evidence, b, err
 }
 
 // window parses the period a report covers.
@@ -125,48 +121,19 @@ func loadEvidence(root string) ([]assurance.Evidence, error) {
 // cycles of a quarterly control and so gives an auditor nothing to sample
 // and no way to test around a gap.
 func window(from, to string) (assurance.Period, error) {
-	// One reading of the clock, used for both ends.
-	//
-	// Two calls to time.Now put a few hundred nanoseconds between them, and
-	// the period came out fractionally under 182 days — which integer
-	// division then turned into one expected quarter instead of two, so a
-	// control with a single occurrence read as proven. An off-by-one in a
-	// compliance report, caused by asking what time it is twice.
-	at := time.Now().UTC()
-	p := assurance.Period{To: at, From: at.Add(-182 * 24 * time.Hour)}
-	parse := func(s string, into *time.Time) error {
-		if strings.TrimSpace(s) == "" {
-			return nil
-		}
-		got, err := time.Parse("2006-01-02", strings.TrimSpace(s))
-		if err != nil {
-			return fmt.Errorf("dates are like 2026-04-01: %w", err)
-		}
-		*into = got.UTC()
-		return nil
-	}
-	if err := parse(from, &p.From); err != nil {
-		return p, err
-	}
-	if err := parse(to, &p.To); err != nil {
-		return p, err
-	}
-	if !p.Valid() {
-		return p, fmt.Errorf("%s is not a period", p)
-	}
-	return p, nil
+	return assurance.Between(from, to, time.Now())
 }
 
 func assuranceControls(root string) error {
-	controls, err := loadControls(root)
+	b, err := openBook(root)
+	if err != nil {
+		return err
+	}
+	controls, err := allControls(b)
 	if err != nil {
 		return err
 	}
 	if w.JSON(controls) {
-		return nil
-	}
-	if len(controls) == 0 {
-		w.Human("no controls in %s\n", controlsPath(root))
 		return nil
 	}
 	for _, c := range controls {
@@ -201,22 +168,12 @@ func assuranceReport(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
+	controls, evidence, _, err := loadProgramme(root)
 	if err != nil {
 		return err
 	}
-	if len(controls) == 0 {
-		return fmt.Errorf("no controls in %s", controlsPath(root))
-	}
-	evidence, err := loadEvidence(root)
-	if err != nil {
-		return err
-	}
-
 	ready, covs := assurance.Assess(controls, evidence, period)
-	if w.JSON(map[string]any{
-		"period": period, "readiness": ready, "coverage": covs,
-	}) {
+	if w.JSON(assurance.Over{Period: period, Readiness: ready, Coverage: covs}) {
 		return nil
 	}
 
@@ -275,11 +232,7 @@ func assuranceShow(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
-	if err != nil {
-		return err
-	}
-	evidence, err := loadEvidence(root)
+	controls, evidence, _, err := loadProgramme(root)
 	if err != nil {
 		return err
 	}
@@ -318,7 +271,7 @@ func assuranceShow(root string, args []string) error {
 		}
 		return nil
 	}
-	return errNotFound{fmt.Errorf("no control %q in %s", pos[0], controlsPath(root))}
+	return errNotFound{fmt.Errorf("there is no control called %q; quilzo assurance controls lists them", pos[0])}
 }
 
 func outcomeColour(o assurance.Outcome) string {
@@ -366,7 +319,11 @@ func assuranceRecord(root string, args []string) error {
 	if err := e.Validate(); err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
+	b, err := openBook(root)
+	if err != nil {
+		return err
+	}
+	controls, err := allControls(b)
 	if err != nil {
 		return err
 	}
@@ -381,30 +338,13 @@ func assuranceRecord(root string, args []string) error {
 		// nobody declared is evidence nothing will ever ask for, and it is
 		// usually a typo in an identifier.
 		return errNotFound{fmt.Errorf(
-			"there is no control called %q in %s. Evidence for a control "+
-				"nobody declared is evidence nothing will ever look at",
-			e.Control, controlsPath(root))}
+			"there is no control called %q. Evidence for a control nobody "+
+				"declared is evidence nothing will ever look at", e.Control)}
 	}
 	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(assuranceDir(root), 0o700); err != nil {
-		return err
-	}
-	line, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(evidencePath(root),
-		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
+	if err := addEvidence(root, caller, b, e); err != nil {
 		return err
 	}
 	// Also in the audit chain, so the artefact an auditor is shown and the
@@ -424,4 +364,18 @@ func assuranceRecord(root string, args []string) error {
 	w.Human("  %srecorded as %s in the audit chain%s\n",
 		dim, e.Record().Action, reset)
 	return nil
+}
+
+// addEvidence keeps a piece of evidence where its control is: in the
+// register for a control the register holds, and otherwise in the file.
+func addEvidence(root string, caller *Caller, b *programme.Book, e assurance.Evidence) error {
+	if !b.InRegister(e.Control) {
+		return b.Files.AddEvidence(e)
+	}
+	p, by, err := programmeWriter(root, caller)
+	if err != nil {
+		return err
+	}
+	_, _, err = p.RecordEvidence(by, e)
+	return programmeError(err)
 }

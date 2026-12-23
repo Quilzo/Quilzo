@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -62,6 +63,13 @@ func init() {
 				describe: map[string]map[string]any{"/api/v1/controls": {"get": op(
 					"The controls, each with how it stood at its newest run", "controlList", nil, nil,
 					map[string]any{"200": answer("Each control with its standing, which moves on a run of its tests and nothing else.", object)})}}},
+			{path: "/api/v1/controls/period", handle: (*Server).programmePeriod,
+				describe: map[string]map[string]any{"/api/v1/controls/period": {"get": op(
+					"Whether each of the organisation's controls operated over a period", "controlPeriod",
+					[]any{param("from", "query", "the first day, as 2026-04-01; half a year ago when not given", false, str),
+						param("to", "query", "the last day; today when not given", false, str)}, nil,
+					map[string]any{"200": answer("How much of the period there is evidence for, the parts nobody can speak to, "+
+						"and how often each control failed; those with the least to show first.", object)}, "400")}}},
 			{path: "/api/v1/controls/tests", handle: (*Server).programmeTests,
 				describe: map[string]map[string]any{"/api/v1/controls/tests": {"get": op(
 					"The approved control tests", "controlTests", nil, nil,
@@ -219,6 +227,29 @@ func (s *Server) programmeControls(w http.ResponseWriter, r *http.Request) {
 		return out[i].Record.(register.Control).Ref < out[j].Record.(register.Control).Ref
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"controls": out, "head": v.Commit()})
+}
+
+func (s *Server) programmePeriod(w http.ResponseWriter, r *http.Request) {
+	p, _, ok := s.programmeReadable(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	period, err := assurance.Between(q.Get("from"), q.Get("to"), time.Now())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, Error{Error: err.Error()})
+		return
+	}
+	var over assurance.Over
+	b, err := programme.OpenBook(p.Reg)
+	if err == nil {
+		over, err = b.Over(period)
+	}
+	if err != nil {
+		s.programmeUnreadable(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, over)
 }
 
 func (s *Server) programmeTests(w http.ResponseWriter, r *http.Request) {

@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
@@ -48,9 +51,10 @@ func init() {
 			"statement of applicability", "soa", "scope", "applies", "excluded")})
 	registerScreens(screens{module: "control",
 		routes: []screenRoute{{path: "/programme/controls", handle: (*Server).handleProgrammeControls},
+			{path: "/programme/controls/period", handle: (*Server).handleControlsOverPeriod},
 			{path: "/programme/controls/run/", handle: (*Server).handleProgrammeRun}},
 		nav: nav("control-tests", "Control tests", "/programme/controls", "check_circle",
-			"programme controls", "tests", "runs", "evidence", "replay", "failures")})
+			"programme controls", "tests", "runs", "evidence", "replay", "failures", "audit period", "gaps")})
 	registerScreens(screens{module: "population",
 		routes: []screenRoute{{path: "/programme/populations", handle: (*Server).handlePopulations}},
 		nav: nav("populations", "Populations", "/programme/populations", "groups",
@@ -476,7 +480,81 @@ func (s *Server) handleProgrammeControls(w http.ResponseWriter, r *http.Request)
 	}
 	s.renderProgramme(w, r, p, "control-tests", seckit.Header{Title: "Control tests",
 		Lead: "What the organisation does, and what shows it working: each control as its tests' runs left it."},
-		nil, sections, map[string]string{"/programme/populations": "Populations"})
+		nil, sections, map[string]string{"/programme/controls/period": "How they stood over a period", "/programme/populations": "Populations"})
+}
+
+// periods is the lengths of time the controls can be read over, in days.
+var periods = []int{90, 182, 365}
+
+// handleControlsOverPeriod is the organisation's controls over the last
+// days: not how each stands now, but how much of the time there is anything
+// to show for it. It reads every run and every piece of evidence, so it is
+// a page of its own.
+func (s *Server) handleControlsOverPeriod(w http.ResponseWriter, r *http.Request) {
+	p, prog, _, ok := s.programmeReady(w, r)
+	if !ok {
+		return
+	}
+	days := periods[0]
+	if asked := r.URL.Query().Get("days"); asked != "" {
+		n, err := strconv.Atoi(asked)
+		if err != nil || !slices.Contains(periods, n) {
+			http.NotFound(w, r)
+			return
+		}
+		days = n
+	}
+	now := time.Now().UTC()
+	var controls []assurance.Control
+	var over assurance.Over
+	book, err := programme.OpenBook(prog.Reg)
+	if err == nil {
+		controls, err = book.Controls()
+	}
+	if err == nil {
+		over, err = book.Over(assurance.Period{From: now.AddDate(0, 0, -days), To: now})
+	}
+	if err != nil {
+		s.registerUnreadable(w, r, p, err)
+		return
+	}
+	title := map[string]string{}
+	for _, c := range controls {
+		title[c.ID] = c.Name
+	}
+	var rows []seckit.Row
+	for _, c := range over.Coverage {
+		status := seckit.MustBadge(seckit.Good, "Nothing missing")
+		switch {
+		case c.Observations == 0:
+			status = seckit.NoEvidence
+		case c.Failures > 0:
+			status = seckit.MustBadge(seckit.Bad, "Failed in it")
+		case !c.Complete() || !c.Proven():
+			status = seckit.MustBadge(seckit.Warn, "Not shown throughout")
+		}
+		rows = append(rows, seckit.Row{Head: seckit.TextCell(c.Control), Cells: []seckit.Cell{seckit.TextCell(title[c.Control]),
+			seckit.BadgeCell(status), seckit.TextCell(fmt.Sprintf("%d of %d days", c.CoveredDays, days)),
+			seckit.TextCell(strconv.Itoa(c.Failures)), seckit.TextCell(c.Why())}})
+	}
+	sec := programmeSection{Heading: fmt.Sprintf("The last %d days", days), Command: "quilzo assurance report --from 2026-01-01 --to 2026-06-30",
+		Lead: "A test's runs speak for the time between them, and a person's statement for the period it names. What is missing " +
+			"is listed first: it is the number a compliance percentage leaves out."}
+	if len(rows) > 0 {
+		sec.Lines = []string{over.Readiness.Why()}
+		sec.Table = table("The controls, those with the least to show first", []string{"Control", "What it is", "Over the period", "Evidence for", "Failures", "What it shows"}, rows)
+	} else {
+		sec.Empty = &seckit.Empty{Title: "No control yet", Body: "A control is something the organisation does to meet a requirement."}
+	}
+	links := map[string]string{"/programme/controls": "Control tests"}
+	for _, n := range periods {
+		if n != days {
+			links[fmt.Sprintf("/programme/controls/period?days=%d", n)] = fmt.Sprintf("The last %d days", n)
+		}
+	}
+	s.renderProgramme(w, r, p, "control-tests", seckit.Header{Title: "Controls over a period",
+		Lead: "Whether each control operated throughout, which is what an auditor asks, and the days nobody can speak to."},
+		nil, []programmeSection{sec}, links)
 }
 
 func (s *Server) handleProgrammeRun(w http.ResponseWriter, r *http.Request) {

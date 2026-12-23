@@ -401,6 +401,10 @@ func (p *Programme) RunTest(by register.Actor, testID register.ID) (Run, registe
 			Outcome: run.Record.Outcome, Grade: run.Grade})
 	}
 	rc, err := p.Reg.Put(by, "a run of the control test "+run.Test.Name, recs...)
+	if err == nil && len(recs) > 1 && rc.Commit != "" {
+		runID, _ := register.IDOf(run.Record)
+		err = p.closed(run.Test, runID)
+	}
 	return run, rc, err
 }
 

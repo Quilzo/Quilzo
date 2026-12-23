@@ -35,8 +35,11 @@ func init() {
 		command: "control",
 		heading: "security programme: controls and control tests (typed queries a person approves, run on a schedule)",
 		help: "  quilzo control list                      the controls, each with how it stood at its newest run\n" +
-			"  quilzo control add REF --title T --domain D [--owner NAME]  add a control\n" +
-			"  quilzo control map REF FRAMEWORK REQ --relation R --why TEXT  map a control to a requirement (NIST IR 8477)\n" +
+			"  quilzo control add REF --title T --domain D [--owner NAME]  add a control; --cadence says how often it\n" +
+			"                                            happens, --entity whose it is, --per-entity that each company\n" +
+			"                                            performs it, --automated that a machine leaves its evidence\n" +
+			"  quilzo control map REF FRAMEWORK REQ --relation R --why TEXT [--remainder TEXT]  map a control to a requirement\n" +
+			"                                            (NIST IR 8477); --remainder is what a part leaves uncovered\n" +
 			"  quilzo control schema                    the JSON schema a test's draft fills in\n" +
 			"  quilzo control draft FILE                propose a test from a draft (FILE, or - for standard input)\n" +
 			"  quilzo control approve ID --surface HASH  approve a test that waits for you, and its query, typing back\n" +
@@ -67,7 +70,7 @@ func init() {
 			"approve its own check; a run reads the programme under the class of data its model accepts",
 		// How each control stands is counts; a test's newest run, its
 		// explanation and its replay name the members that failed.
-		runReads: map[string]dataclass.Class{"control_list": dataclass.Internal,
+		runReads: map[string]dataclass.Class{"control_list": dataclass.Internal, "control_period": dataclass.Internal,
 			"control_tests": dataclass.Restricted, "control_explain": dataclass.Restricted,
 			"control_replay": dataclass.Restricted},
 	})
@@ -114,6 +117,11 @@ func cmdControl(root string, args []string) error {
 		title := fs.String("title", "", "what the control is, in a line")
 		domain := fs.String("domain", "", "the part of the organisation it is about")
 		owner := fs.String("owner", "", "who answers for it; yourself when not given")
+		cadence := fs.String("cadence", "", "how often it is meant to happen, which says how much evidence a period should hold: "+
+			strings.Join(register.Cadence("").Values(), ", ")+"; continuous when not given")
+		entity := fs.String("entity", "", "the company that operates it, in a group; the group when not given")
+		perEntity := fs.Bool("per-entity", false, "each company in scope performs it separately")
+		automated := fs.Bool("automated", false, "a machine leaves its evidence")
 		var pos []string
 		if err := parseFlags(fs, args[1:], &pos, 1); err != nil {
 			return err
@@ -136,7 +144,8 @@ func cmdControl(root string, args []string) error {
 		if !who.Valid() {
 			return errMisused{fmt.Errorf("say who answers for the control with --owner NAME")}
 		}
-		id, rc, err := p.AddControl(by, register.Control{Ref: pos[0], Title: *title, Domain: register.Domain(*domain), Owner: who})
+		id, rc, err := p.AddControl(by, register.Control{Ref: pos[0], Title: *title, Domain: register.Domain(*domain), Owner: who,
+			Cadence: register.Cadence(*cadence), Entity: *entity, PerEntity: *perEntity, Automated: *automated})
 		if err != nil {
 			return programmeError(err)
 		}
@@ -145,19 +154,21 @@ func cmdControl(root string, args []string) error {
 		fs := flag.NewFlagSet("control map", flag.ContinueOnError)
 		relation := fs.String("relation", "", "how the control relates to the requirement: "+strings.Join(register.Relation("").Values(), ", "))
 		why := fs.String("why", "", "why, in a sentence or two")
+		remainder := fs.String("remainder", "", "for a relation that is a part of the requirement: what the control does not cover")
 		var pos []string
 		if err := parseFlags(fs, args[1:], &pos, 3); err != nil {
 			return err
 		}
 		if len(pos) != 3 || *relation == "" || strings.TrimSpace(*why) == "" {
-			return errMisused{fmt.Errorf("usage: quilzo control map REF FRAMEWORK REQ --relation R --why TEXT; the relations are %s",
+			return errMisused{fmt.Errorf("usage: quilzo control map REF FRAMEWORK REQ --relation R --why TEXT [--remainder TEXT]; the relations are %s",
 				strings.Join(register.Relation("").Values(), ", "))}
 		}
 		p, by, err := programmeWriter(root, resolveCaller(root, flagToken))
 		if err != nil {
 			return err
 		}
-		id, rc, err := p.MapControl(by, pos[0], pos[1], pos[2], register.Relation(*relation), *why)
+		id, rc, err := p.MapControl(by, programme.Judgement{Control: pos[0], Framework: pos[1], Ref: pos[2],
+			Relation: register.Relation(*relation), Why: *why, Remainder: strings.TrimSpace(*remainder)})
 		if err != nil {
 			return programmeError(err)
 		}
@@ -491,6 +502,32 @@ func controlOps(srv *mcp.Server, root string, caller *Caller) {
 		}
 		rows, head, err := controlRows(p)
 		return map[string]any{"controls": rows, "head": head}, err
+	})
+	srv.Register(mcp.Operation{
+		Name: "control_period", NeedsRole: "reader", Area: register.Area,
+		Summary: "whether each of the organisation's controls operated over a period: how much of it there is evidence for, the days nobody can speak to, and how often it failed",
+		Args: map[string]string{"from": "optional, the first day, as 2026-04-01; half a year ago when not given",
+			"to": "optional, the last day; today when not given"},
+		Keywords: []string{"assurance", "audit period", "gaps", "operated", "quarter", "coverage", "readiness"},
+	}, func(_ context.Context, a map[string]any) (any, error) {
+		if err := may(); err != nil {
+			return nil, err
+		}
+		from, _ := a["from"].(string)
+		to, _ := a["to"].(string)
+		period, err := window(from, to)
+		if err != nil {
+			return nil, &mcp.ArgumentError{Reason: err.Error()}
+		}
+		p, err := openProgramme(root)
+		if err != nil {
+			return nil, err
+		}
+		b, err := programme.OpenBook(p.Reg)
+		if err != nil {
+			return nil, err
+		}
+		return b.Over(period)
 	})
 	srv.Register(mcp.Operation{
 		Name: "control_tests", NeedsRole: "reader", Area: register.Area,

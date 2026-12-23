@@ -5,12 +5,15 @@ package admin
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/programme"
@@ -70,7 +73,7 @@ func withProgramme(t *testing.T, srv *Server) register.ID {
 	}
 	_, err = r.Put(olu, "facts", recs...)
 	check(err)
-	_, _, err = p.MapControl(olu, "AC-01", "iso-27001", "A.8.5", "subset-of", "Second factors are one part of signing in securely.")
+	_, _, err = p.MapControl(olu, programme.Judgement{Control: "AC-01", Framework: "iso-27001", Ref: "A.8.5", Relation: "subset-of", Why: "Second factors are one part of signing in securely."})
 	check(err)
 	fact := []register.Term{{Field: "fact", Op: register.OpEquals, Values: []register.Scalar{register.TextValue("mfa.registered")}}}
 	pop, _, err := p.Define(olu, programme.Definition{Name: "accounts", Title: "Accounts", Source: "entra",
@@ -211,6 +214,51 @@ func TestTheProgrammeScreensSayWhatTheProgrammeHolds(t *testing.T) {
 		!strings.Contains(reqs, `href="/register/approvals/item/`+string(sid)+`"`) {
 		t.Errorf("the waiting installation is not shown with the hash Sign-off asks a passkey for, and a way there:\n%s",
 			reqs[strings.Index(reqs, "<main"):])
+	}
+}
+
+// Over a period, the controls are shown with how much of it anybody can
+// speak to, from the register and from files that have not been moved
+// there; and a file that cannot be read is said, never shown as nothing.
+func TestTheControlsOverAPeriodScreen(t *testing.T) {
+	srv, token := setup(t)
+	empty := get(t, srv, "/programme/controls/period", token)
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), "No control yet") {
+		t.Fatalf("with no control it answered %d", empty.Code)
+	}
+	withProgramme(t, srv)
+	files := programme.Files{Root: srv.Store.Root()}
+	if err := os.MkdirAll(filepath.Dir(files.ControlsPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files.ControlsPath(), []byte(`[{"id":"SEC-01","name":"Accounts are <b>reviewed</b>","cadence":"quarterly"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := files.AddEvidence(assurance.Evidence{Control: "SEC-01", From: now.AddDate(0, 0, -40), To: now, Outcome: assurance.Operated, What: "a review",
+		Source: "dana", Ref: "ticket:7", At: now, By: "dana", Kind: audit.KindHuman}); err != nil {
+		t.Fatal(err)
+	}
+	if home := get(t, srv, "/programme/controls", token).Body.String(); !strings.Contains(home, `href="/programme/controls/period"`) {
+		t.Error("the controls screen does not lead to the one over a period")
+	}
+	page := get(t, srv, "/programme/controls/period?days=365", token).Body.String()
+	for _, want := range []string{"The last 365 days", "Failed in it", "Accounts are &lt;b&gt;reviewed&lt;/b&gt;", "Not shown throughout", "40 of 365 days",
+		`href="/programme/controls/period?days=90"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the screen does not say %q:\n%s", want, firstLines(page[strings.Index(page, "<main"):], 90))
+		}
+	}
+	for _, bad := range []string{"days=12", "days=-1", "days=x"} {
+		if w := get(t, srv, "/programme/controls/period?"+bad, token); w.Code != http.StatusNotFound {
+			t.Errorf("%s answered %d", bad, w.Code)
+		}
+	}
+	if err := os.WriteFile(files.EvidencePath(), []byte("{not json\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w := get(t, srv, "/programme/controls/period", token); w.Code == http.StatusOK {
+		t.Error("evidence that cannot be read is shown as if there were none")
 	}
 }
 

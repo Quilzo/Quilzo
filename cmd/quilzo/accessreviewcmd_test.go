@@ -477,7 +477,7 @@ func TestClosingWritesTheEvidenceAndTwoAreNeeded(t *testing.T) {
 		t.Error("the evidence is not in the audit chain")
 	}
 
-	controls, err := loadControls(root)
+	controls, err := programmeControls(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestClosingWritesTheEvidenceAndTwoAreNeeded(t *testing.T) {
 	if control.Cadence != assurance.Quarterly {
 		t.Fatalf("the built-in control is not declared: %+v", controls)
 	}
-	evidence, err := loadEvidence(root)
+	evidence, err := programmeEvidence(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +503,7 @@ func TestClosingWritesTheEvidenceAndTwoAreNeeded(t *testing.T) {
 	if err := recordReviewEvidence(root, earlier); err != nil {
 		t.Fatal(err)
 	}
-	evidence, _ = loadEvidence(root)
+	evidence, _ = programmeEvidence(root)
 	if cov := assurance.Measure(control, evidence, period); !cov.Proven() || !cov.Complete() {
 		t.Errorf("two reviews a quarter apart: %s", cov.Why())
 	}
@@ -1421,7 +1421,7 @@ func TestAClosedReviewIsNotClosedUntilItsEvidenceIsWritten(t *testing.T) {
 	if closed != 1 || operated != 1 {
 		t.Errorf("review.closed %d time(s) and control.operated %d, want once each", closed, operated)
 	}
-	evidence, err := loadEvidence(root)
+	evidence, err := programmeEvidence(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1481,7 +1481,7 @@ func TestARetriedCloseWritesItsEvidenceOnce(t *testing.T) {
 	if err := review(t, root, tokens["dana"], "close"); err == nil {
 		t.Fatal("control: closed with control.operated refused")
 	}
-	if ev, err := loadEvidence(root); err != nil || len(ev) != 1 {
+	if ev, err := programmeEvidence(root); err != nil || len(ev) != 1 {
 		t.Fatalf("control: the evidence was not written before the refusal: %v %+v", err, ev)
 	}
 	if err := os.Remove(logSocketPath(root)); err != nil {
@@ -1490,7 +1490,7 @@ func TestARetriedCloseWritesItsEvidenceOnce(t *testing.T) {
 	if err := review(t, root, tokens["dana"], "close"); err != nil {
 		t.Fatalf("closing again once the log can be written: %v", err)
 	}
-	evidence, err := loadEvidence(root)
+	evidence, err := programmeEvidence(root)
 	if err != nil {
 		t.Fatal(err)
 	}

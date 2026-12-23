@@ -4,11 +4,8 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -16,32 +13,24 @@ import (
 	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/crosswalk"
+	"github.com/quilzo/quilzo/internal/programme"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
 // Where a framework's requirements stand, and what it would cost to adopt
 // another one.
 //
-// The requirements are the operator's file: this ships no framework text,
-// because ISO's standards and the AICPA's criteria are copyrighted and a
-// bundled copy goes stale.
+// The requirements are the register's, from a starter (`quilzo requirement
+// install`) or moved in from the files an organisation kept beside the store
+// (`quilzo register migrate`), and those files' until then. No framework's
+// text ships with this: ISO's standards and the AICPA's criteria are
+// copyrighted, and a bundled copy goes stale.
 //
 // The answer joins three things that every platform collapses into one
 // number — what the framework asks, what anybody has claimed about it, and
 // whether the claimed controls actually operated. A requirement is met only
 // when a control is equal to it or broader than it *and* that control has
 // evidence across the period.
-
-func crosswalkDir(root string) string {
-	return filepath.Join(root, "assurance")
-}
-
-func requirementsPath(root string) string {
-	return filepath.Join(crosswalkDir(root), "requirements.jsonl")
-}
-
-func mappingsPath(root string) string {
-	return filepath.Join(crosswalkDir(root), "mappings.jsonl")
-}
 
 func cmdFramework(root string, args []string) error {
 	if len(args) == 0 {
@@ -91,57 +80,12 @@ func frameworkRelations() error {
 	return nil
 }
 
-func loadRequirements(root string) ([]crosswalk.Requirement, error) {
-	var out []crosswalk.Requirement
-	err := loadJSONL(requirementsPath(root), func(b []byte) error {
-		var r crosswalk.Requirement
-		if uerr := json.Unmarshal(b, &r); uerr != nil {
-			return uerr
-		}
-		if verr := r.Validate(); verr != nil {
-			return verr
-		}
-		out = append(out, r)
-		return nil
-	})
-	return out, err
-}
-
-func loadMappings(root string) ([]crosswalk.Mapping, error) {
-	var out []crosswalk.Mapping
-	err := loadJSONL(mappingsPath(root), func(b []byte) error {
-		var m crosswalk.Mapping
-		if uerr := json.Unmarshal(b, &m); uerr != nil {
-			return uerr
-		}
-		if verr := m.Validate(); verr != nil {
-			return verr
-		}
-		out = append(out, m)
-		return nil
-	})
-	return out, err
-}
-
-// evidenceCoverage measures every control over the period, so a framework
-// report can ask whether a mapped control actually operated.
-func evidenceCoverage(root string, period assurance.Period) (
-	[]assurance.Coverage, error) {
-
-	controls, err := loadControls(root)
-	if err != nil {
-		return nil, err
-	}
-	evidence, err := loadEvidence(root)
-	if err != nil {
-		return nil, err
-	}
-	_, covs := assurance.Assess(controls, evidence, period)
-	return covs, nil
-}
-
 func frameworkList(root string) error {
-	reqs, err := loadRequirements(root)
+	b, err := openBook(root)
+	if err != nil {
+		return err
+	}
+	reqs, err := b.Requirements()
 	if err != nil {
 		return err
 	}
@@ -158,9 +102,9 @@ func frameworkList(root string) error {
 		return nil
 	}
 	if len(names) == 0 {
-		w.Human("no frameworks in %s\n", requirementsPath(root))
-		w.Human("  %sone requirement per line: framework, id, title. This "+
-			"ships no framework text — ISO's standards and the AICPA's "+
+		w.Human("no framework's requirements are here\n")
+		w.Human("  %squilzo requirement starters lists the ones to take in. None "+
+			"carries a framework's text: ISO's standards and the AICPA's "+
 			"criteria are copyrighted, and a bundled copy goes stale%s\n",
 			dim, reset)
 		return nil
@@ -272,10 +216,15 @@ func frameworkAssess(root, name, from, to string) (crosswalk.Report,
 	if err != nil {
 		return crosswalk.Report{}, nil, err
 	}
-	reqs, err := loadRequirements(root)
+	controls, evidence, b, err := loadProgramme(root)
 	if err != nil {
 		return crosswalk.Report{}, nil, err
 	}
+	reqs, err := b.Requirements()
+	if err != nil {
+		return crosswalk.Report{}, nil, err
+	}
+	name = b.Framework(name, reqs)
 	var any bool
 	for _, r := range reqs {
 		if r.Framework == name {
@@ -283,17 +232,16 @@ func frameworkAssess(root, name, from, to string) (crosswalk.Report,
 		}
 	}
 	if !any {
-		return crosswalk.Report{}, nil, fmt.Errorf(
-			"no requirements for %q in %s", name, requirementsPath(root))
+		return crosswalk.Report{}, nil, errNotFound{fmt.Errorf(
+			"no requirements for %q; quilzo framework list names the frameworks here", name)}
 	}
-	maps, err := loadMappings(root)
+	maps, err := b.Mappings()
 	if err != nil {
 		return crosswalk.Report{}, nil, err
 	}
-	covs, err := evidenceCoverage(root, period)
-	if err != nil {
-		return crosswalk.Report{}, nil, err
-	}
+	// Every control over the period, so the report can ask whether a mapped
+	// control actually operated.
+	_, covs := assurance.Assess(controls, evidence, period)
 	report, standings := crosswalk.Assess(name, reqs, maps, covs, period)
 	return report, standings, nil
 }
@@ -331,7 +279,11 @@ func frameworkMap(root string, args []string) error {
 	if err := authorise(root, caller, auth.ActPublish, "/"); err != nil {
 		return err
 	}
-	controls, err := loadControls(root)
+	b, err := openBook(root)
+	if err != nil {
+		return err
+	}
+	controls, err := allControls(b)
 	if err != nil {
 		return err
 	}
@@ -348,10 +300,13 @@ func frameworkMap(root string, args []string) error {
 				"claims to satisfy would sit as met with nothing behind it",
 			m.Control)}
 	}
-	reqs, err := loadRequirements(root)
+	reqs, err := b.Requirements()
 	if err != nil {
 		return err
 	}
+	framework, ref, _ := strings.Cut(m.Requirement, ":")
+	framework = b.Framework(framework, reqs)
+	m.Requirement = framework + ":" + ref
 	var found bool
 	for _, r := range reqs {
 		if r.Key() == m.Requirement {
@@ -360,28 +315,24 @@ func frameworkMap(root string, args []string) error {
 	}
 	if !found {
 		return errNotFound{fmt.Errorf(
-			"there is no requirement %q in %s. A mapping to a clause that "+
-				"is not in the framework file is one nothing will ever "+
-				"report on", m.Requirement, requirementsPath(root))}
+			"there is no requirement %q. A mapping to a clause that no "+
+				"framework here has is one nothing will ever report on", m.Requirement)}
 	}
 
-	if err := os.MkdirAll(crosswalkDir(root), 0o700); err != nil {
-		return err
-	}
-	line, err := json.Marshal(m)
+	inRegister, err := b.HoldsRequirement(framework, ref)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(mappingsPath(root),
-		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
+	if b.InRegister(m.Control) && inRegister {
+		p, by, err := programmeWriter(root, caller)
+		if err != nil {
+			return err
+		}
+		if _, _, err := p.MapControl(by, programme.Judgement{Control: m.Control, Framework: framework, Ref: ref,
+			Relation: register.Relation(m.Relation), Why: m.Rationale, Remainder: m.Remainder}); err != nil {
+			return programmeError(err)
+		}
+	} else if err := b.Files.AddMapping(m); err != nil {
 		return err
 	}
 	record(root, m.Record())

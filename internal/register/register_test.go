@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -248,7 +249,7 @@ func TestPutChecksInvariantsWithoutSchema(t *testing.T) {
 		"a run that passed with failures": {TestRun{Test: owner, Ran: 1_790_000_000, Outcome: Pass, Population: digest(4),
 			Size: 10, Failing: []ID{owner}, Snapshot: digest(5)}, "names no failing members"},
 		"evidence from nowhere": {Evidence{Control: owner, At: 1_790_000_000, Outcome: Pass, Grade: GradeConnector},
-			"a test run or from a person's statement"},
+			"name one, and only one"},
 		"a minuted decision with no minute": {Decision{Ref: "D-1", Title: "T", Authority: "minuted", Decided: 1_790_000_000,
 			Decider: owner}, "minute's reference"},
 		"a connector that may reach anything": {Source{Name: "entra", Type: "connector", Fresh: 3600, Grade: GradeConnector},
@@ -353,7 +354,7 @@ func TestEveryPutHasAuditEntryAndReceipt(t *testing.T) {
 		t.Error("the receipt's digest is not the digest of the receipt")
 	}
 	got, err := b.Get(rc.Written[0].ID)
-	if err != nil || got.Object != rc.Written[0].Object || got.Record != Record(control("AC-01")) {
+	if err != nil || got.Object != rc.Written[0].Object || !reflect.DeepEqual(got.Record, Record(control("AC-01"))) {
 		t.Errorf("the receipt names %s, and the register holds %+v (%v)", rc.Written[0].Object, got, err)
 	}
 

@@ -12,7 +12,9 @@ type Coverage struct {
 	// Controls is N: every control in the register.
 	Controls int `json:"controls"`
 	// Passing and Failing count the controls whose newest evidence passed
-	// or failed, and NoEvidence those with none.
+	// or failed, and NoEvidence those with none. A control several companies
+	// of a group perform is failing while the newest of any one of them
+	// failed: one company's pass is not another's.
 	Passing    int `json:"passing"`
 	Failing    int `json:"failing"`
 	NoEvidence int `json:"no_evidence"`
@@ -44,11 +46,28 @@ func (ix *Index) Coverage() Coverage {
 		by[controls[i].ID] = &table[i]
 	}
 	pass, fail := ordinal(Pass), ordinal(Fail)
+	// ours is how one company of a group stands on one control, for the few
+	// controls whose evidence speaks for one.
+	type ours struct{ control, entity [16]byte }
+	var companies map[ours]*standing
 	var cov Coverage
 	for _, e := range ix.Rows(KindEvidence) {
 		s := by[e.About]
 		if s == nil {
 			continue // evidence about a control that is not in the register
+		}
+		if e.State != pass && e.State != fail {
+			continue // somebody looked and could not tell, which is neither
+		}
+		if e.Flags&FlagEntity != 0 {
+			k := ours{e.About, e.Via}
+			if companies == nil {
+				companies = map[ours]*standing{}
+			}
+			if companies[k] == nil {
+				companies[k] = &standing{}
+			}
+			s = companies[k]
 		}
 		if e.State == fail {
 			s.fails = true
@@ -60,6 +79,13 @@ func (ix *Index) Coverage() Coverage {
 		}
 		if Time(e.At) > cov.Latest {
 			cov.Latest = Time(e.At)
+		}
+	}
+	for k, c := range companies {
+		s := by[k.control]
+		s.fails = s.fails || c.fails
+		if !s.seen || c.state == fail {
+			s.at, s.state, s.seen = c.at, c.state, true
 		}
 	}
 	cov.Controls = len(controls)

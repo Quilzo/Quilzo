@@ -2759,6 +2759,28 @@ never matched is not trusted to catch anything. There is no percentage: a compli
 is controls-passing over controls-in-scope, and scope is chosen by whoever
 wants the number.
 
+The controls and the evidence are the register's. A control test's runs are
+evidence for the time between them, as long as they kept to the test's
+period: where the runs stopped, nothing is claimed. Each day's is recorded in
+the audit log once the next run closes it. A person states what they did with
+`quilzo assurance record`, for the period they name, and a service records
+what it saw. In a group, one company's evidence stands for that company, so
+one that passed does not hide one that failed. `quilzo assurance report`
+reads all of it, with Quilzo's own controls beside the organisation's; Control
+tests → How they stood over a period in the admin, `/api/v1/controls/period`
+and `control_period` over MCP read the organisation's.
+
+An organisation that kept its controls, evidence, requirements and mappings in
+files beside the store goes on being read from them, and moves them with one
+command. `quilzo register migrate` says what would move, what a person has to
+say first (which part of the organisation a control is about, and who answers
+for one that names nobody), what stays in its file and why, and writes
+nothing; `--yes` moves it, in one commit. Each file is sealed as it was, and
+every record names the line it was read from, so an auditor's package holds
+the same evidence with the same proofs after the move as before it. Running it
+again moves only what is new. Evidence of Quilzo's own controls stays in its
+file, beside the audit log that holds each line of it.
+
 **The security programme, in the register.** Starters bring a framework's
 requirements by the framework's own identifiers, each with a line in
 Quilzo's own words, never the standard's text: ISO/IEC 27001:2022 Annex A,

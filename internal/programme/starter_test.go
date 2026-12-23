@@ -222,12 +222,12 @@ func TestMappingCarriesIR8477Relation(t *testing.T) {
 			t.Errorf("a mapping related by %q was answered %v", rel, err)
 		}
 	}
-	if _, _, err := b.MapControl(dana, "AC-01", "iso-27001", "A.8.5", "subset-of", ""); !errors.Is(err, register.ErrInvalid) {
+	if _, _, err := b.MapControl(dana, Judgement{Control: "AC-01", Framework: "iso-27001", Ref: "A.8.5", Relation: "subset-of", Why: ""}); !errors.Is(err, register.ErrInvalid) {
 		t.Errorf("a mapping with no rationale was answered %v", err)
 	}
 	must(func() (register.ID, error) {
-		id, _, err := b.MapControl(dana, "AC-01", "iso-27001", "A.8.5", "subset-of",
-			"Second factors are one part of signing in securely; the control says nothing of passwords or sessions.")
+		id, _, err := b.MapControl(dana, Judgement{Control: "AC-01", Framework: "iso-27001", Ref: "A.8.5", Relation: "subset-of",
+			Why: "Second factors are one part of signing in securely; the control says nothing of passwords or sessions."})
 		return id, err
 	}())
 	for _, s := range Starters() {
@@ -261,7 +261,7 @@ func TestSoACSVExport(t *testing.T) {
 	ctl := register.Control{Ref: "AC-01", Title: "Second factor for every account", Domain: "identity", Owner: dana.Subject}
 	b.put(t, dana, ctl)
 	must(func() (register.ID, error) {
-		id, _, err := b.MapControl(dana, "AC-01", "nis2", "Art. 21(2)(j)", "subset-of", "Second factors are part of the point.")
+		id, _, err := b.MapControl(dana, Judgement{Control: "AC-01", Framework: "nis2", Ref: "Art. 21(2)(j)", Relation: "subset-of", Why: "Second factors are part of the point."})
 		return id, err
 	}())
 	st := must(StatementAt(b.view(t), b.Words, "group"))

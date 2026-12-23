@@ -277,6 +277,44 @@ func Assess(controls []Control, in []Evidence, period Period) (Readiness,
 	return out, covs
 }
 
+// Over is how some controls stood over a period, as every surface gives it.
+type Over struct {
+	Period    Period     `json:"period"`
+	Readiness Readiness  `json:"readiness"`
+	Coverage  []Coverage `json:"coverage"`
+}
+
+// Between is the period from one day to another, each as 2026-04-01: the
+// half year up to at when neither is given.
+//
+// at is one reading of the clock, used for both ends. Two calls to time.Now
+// put a few hundred nanoseconds between them, and the period came out
+// fractionally under 182 days, which integer division then turned into one
+// expected quarter instead of two, so a control with a single occurrence
+// read as proven. An off-by-one in a compliance report, caused by asking
+// what time it is twice.
+func Between(from, to string, at time.Time) (Period, error) {
+	at = at.UTC()
+	p := Period{To: at, From: at.Add(-182 * 24 * time.Hour)}
+	for _, end := range []struct {
+		said string
+		into *time.Time
+	}{{from, &p.From}, {to, &p.To}} {
+		if strings.TrimSpace(end.said) == "" {
+			continue
+		}
+		got, err := time.Parse(time.DateOnly, strings.TrimSpace(end.said))
+		if err != nil {
+			return p, fmt.Errorf("dates are like 2026-04-01: %w", err)
+		}
+		*end.into = got.UTC()
+	}
+	if !p.Valid() {
+		return p, fmt.Errorf("%s is not a period", p)
+	}
+	return p, nil
+}
+
 // describe renders gaps the way a report does, at most three.
 func describe(in []Period) string {
 	var parts []string

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -217,14 +218,13 @@ func engagementIssue(root string, args []string) error {
 		return err
 	}
 
-	controls, err := loadControls(root)
+	controls, evidence, book, err := loadProgramme(root)
 	if err != nil {
 		return err
 	}
-	evidence, err := loadEvidence(root)
-	if err != nil {
-		return err
-	}
+	// What a control test's newest run shows is closed by the next one, and
+	// is no record before.
+	evidence = slices.DeleteFunc(evidence, book.Open)
 	events, err := auditEntries(root)
 	if err != nil {
 		return err
@@ -243,7 +243,7 @@ func engagementIssue(root string, args []string) error {
 
 	at := time.Now().UTC()
 	p, err := engagement.Build(e, controls, evidence, events, inScope,
-		signer, at)
+		signer, at, book.Bare)
 	if err != nil {
 		return err
 	}
@@ -273,6 +273,10 @@ func engagementIssue(root string, args []string) error {
 	w.Human("%s%s%s\n", bold, *out, reset)
 	w.Human("  %s%d piece(s) of evidence for %d control(s), one signed "+
 		"head%s\n", dim, p.Count(), len(p.Controls), reset)
+	if len(p.Apart) > 0 {
+		w.Human("  %s%d more in the register have no entry of their own in the log; "+
+			"the package names them and proves nothing of them%s\n", yellow, len(p.Apart), reset)
+	}
 	if len(p.Unevidenced) > 0 {
 		w.Human("  %s%d control(s) in scope have nothing in the period, "+
 			"named in the package rather than left out: %s%s\n",
