@@ -284,3 +284,96 @@ func TestAFrameworkIsFoundByEitherName(t *testing.T) {
 		}
 	}
 }
+
+// A record that leaves something out, as one written by another version or
+// read from a table does, is read as what it does say: with a reference to
+// where it is, a gathering time, and words that say there were none.
+func TestWhatARecordLeavesOutIsSaidPlainly(t *testing.T) {
+	b := newBench(t)
+	b.facts(t, 1, 1)
+	b.installs(t, "iso-27001")
+	control := must(register.IDOf(register.Control{Ref: "AC-01"}))
+	at := register.TimeOf(day(3))
+	raw := register.Digest("sha256:" + strings.Repeat("ab", 32))
+	b.put(t, dana,
+		register.Evidence{Control: control, Attested: dana.Subject, At: at, Outcome: register.Pass, Grade: register.GradeUploaded},
+		register.Evidence{Control: control, Attested: dana.Subject, At: at + 60, Outcome: register.Fail, Grade: register.GradeUploaded, Raw: raw})
+	k := b.book(t)
+	got := must(k.Evidence())
+	if len(got) != 2 {
+		t.Fatalf("%d pieces", len(got))
+	}
+	for i, want := range []struct{ ref, what string }{{"the register", "a statement that it operated"}, {"sealed file " + string(raw), "a statement that it failed"}} {
+		e := got[i]
+		if e.Ref != want.ref || e.What != want.what || e.Source != "a person's statement" || !e.At.Equal(e.From) || !e.To.After(e.From) || !k.Bare(e) {
+			t.Errorf("it reads %+v", e)
+		}
+		if err := e.Validate(); err != nil {
+			t.Error(err)
+		}
+	}
+	// A mapping that is only part of a requirement, with nothing said of
+	// the rest and no day on it.
+	req := must(register.DeriveID(register.KindRequirement, "iso-27001", "A.8.5"))
+	why := must(b.keepWords(dana, register.KindMapping, "one part of signing in"))
+	b.put(t, dana, register.Mapping{From: control, To: req, Relation: "subset-of", Rationale: why})
+	written := b.clock.now()
+	b.clock.forward(time.Hour)
+	i := slices.IndexFunc(must(k.Mappings()), func(m crosswalk.Mapping) bool { return m.Control == "AC-01" })
+	if i >= 0 {
+		t.Fatal("a book opened before a write reads it")
+	}
+	k = b.book(t)
+	all := must(k.Mappings())
+	i = slices.IndexFunc(all, func(m crosswalk.Mapping) bool { return m.Control == "AC-01" && m.Requirement == "iso-27001:A.8.5" })
+	if i < 0 || all[i].Remainder != "not said" || !all[i].At.Equal(written) || all[i].By != "" || all[i].Kind != audit.KindUnknown {
+		t.Fatalf("the mapping reads %+v", all)
+	}
+	// The register has no requirement a name cannot spell, and says no.
+	for ref, want := range map[string]bool{"A.8.5": true, "A.99": false, "": false} {
+		if held, err := k.HoldsRequirement("iso-27001", ref); held != want || err != nil {
+			t.Errorf("iso-27001:%s is held: %v, %v", ref, held, err)
+		}
+	}
+	if cadenceOf("") != assurance.Continuous || cadenceOf("annual") != assurance.Annual {
+		t.Error("a control that names no cadence is not one always in force")
+	}
+}
+
+// Nothing to show is an empty list on every surface, not a null.
+func TestAProgrammeWithNothingInItIsEmptyOverAPeriod(t *testing.T) {
+	b := newBench(t)
+	over := must(b.book(t).Over(assurance.Period{From: day(0), To: day(90)}))
+	if over.Coverage == nil || len(over.Coverage) != 0 || over.Readiness.Controls != 0 {
+		t.Errorf("%+v", over)
+	}
+}
+
+// Each test's runs close that test's own days: another test's run between
+// them is no news of this one.
+func TestTwoTestsRunsAreLoggedApart(t *testing.T) {
+	b := newBench(t)
+	b.facts(t, 2, 2)
+	one := b.approvedTest(t, dana)
+	d := Draft{Control: "AC-01", Name: "weekly-seen", Population: "accounts", Assertion: "all",
+		Query: DraftQuery{Of: "Observation", Member: "about", Terms: []register.Term{
+			{Field: "fact", Op: register.OpEquals, Values: []register.Scalar{register.TextValue("nobody.saw.this")}}}}}
+	p := must(b.ProposeDraft(dana, d))
+	must(b.approve("lee", p.TestID))
+	b.log = nil
+	for range 3 {
+		must2(b.RunTest(Scheduler(), one))
+		b.clock.forward(12 * time.Hour)
+		must2(b.RunTest(Scheduler(), p.TestID))
+		b.clock.forward(12 * time.Hour)
+	}
+	logged := map[string]int{}
+	for _, r := range b.log {
+		if strings.HasPrefix(r.Action, "control.") {
+			logged[r.Action+" "+r.Detail["source"]]++
+		}
+	}
+	if len(logged) != 2 || logged["control.operated the control test weekly-mfa"] != 2 || logged["control.failed the control test weekly-seen"] != 2 {
+		t.Errorf("the log holds %v", logged)
+	}
+}
