@@ -26,6 +26,7 @@
 package authzen
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,7 +200,11 @@ func complete(e, def wire, at string) (Request, error) {
 	}
 	r := Request{Subject: *s, Action: *act, Resource: *res}
 	if len(ctx) > 0 && string(ctx) != "null" {
-		if err := json.Unmarshal(ctx, &r.Context); err != nil || r.Context == nil {
+		// Numbers as they were sent: two order numbers of eighteen digits
+		// are one as a float64, and a rule compares them.
+		dec := json.NewDecoder(bytes.NewReader(ctx))
+		dec.UseNumber()
+		if err := dec.Decode(&r.Context); err != nil || r.Context == nil {
 			return Request{}, BadRequest{at + "context is an object"}
 		}
 	}

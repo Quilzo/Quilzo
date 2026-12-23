@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/posture"
@@ -323,7 +322,7 @@ func TestAnAlertThatCouldNotBeSentIsAFailureInTheLog(t *testing.T) {
 		t.Fatalf("a drift mail that failed: %+v", told)
 	}
 
-	tellHeld(root, "crm", "delete_contact", "gq_0123456789ab", auth.Token{Principal: "dana", Client: "Desk"})
+	tellHeld(root, heldCall{ID: "gq_0123456789ab", Integration: "crm", Tool: "delete_contact", Principal: "dana", Client: "Desk"})
 	told = auditFor(t, root, "mcp.gateway.told")
 	if len(told) != 1 || told[0].Outcome != audit.Failure || told[0].Detail["held"] != "gq_0123456789ab" ||
 		!strings.Contains(told[0].Detail["error"], "refused") {
@@ -332,7 +331,7 @@ func TestAnAlertThatCouldNotBeSentIsAFailureInTheLog(t *testing.T) {
 
 	// And when it goes, the log says so.
 	box.fail = nil
-	tellHeld(root, "crm", "delete_contact", "gq_ba9876543210", auth.Token{Principal: "dana"})
+	tellHeld(root, heldCall{ID: "gq_ba9876543210", Integration: "crm", Tool: "delete_contact", Principal: "dana"})
 	told = auditFor(t, root, "mcp.gateway.told")
 	if len(told) != 2 || told[1].Outcome != audit.Success || told[1].Detail["did"] != "told security@crumb.example" {
 		t.Fatalf("a held call's mail that went: %+v", told)

@@ -543,10 +543,13 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 
 	// The daily count and any hold live in the gateway's own state, under
 	// the grant's name: one place a person looks at what waits for them.
-	gatewayMu.Lock()
+	unlock, lerr := lockGateway(root)
+	if lerr != nil {
+		return "", lerr
+	}
 	st, lerr := loadGatewayState(root)
 	if lerr != nil {
-		gatewayMu.Unlock()
+		unlock()
 		return "", lerr
 	}
 	day := now.UTC().Format("2006-01-02")
@@ -559,7 +562,7 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 		daily = agent.DefaultGatewayDaily
 	}
 	if st.Days[day][key] >= daily {
-		gatewayMu.Unlock()
+		unlock()
 		return "", &mcp.Refusal{Reason: fmt.Sprintf(
 			"this caller has made %d calls to the browser of %s today, which is as many as a caller may",
 			st.Days[day][key], grant)}
@@ -569,37 +572,33 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 	// rule, same approval screen — because a call that waits for a person
 	// over MCP waits the way every other one does.
 	if why != "" {
-		id, ok, wwhy, by, herr := decideHeld(root, st, "browser/"+grant, op, digest, tok, args, why, now)
+		h, ok, wwhy, herr := decideHeld(root, st, heldCall{Integration: "browser/" + grant, Tool: op, Principal: tok.Principal,
+			Client: tok.Client, Digest: digest, Why: why}, args, now)
 		if herr != nil {
-			gatewayMu.Unlock()
+			unlock()
 			return "", herr
 		}
-		held, decidedBy = id, by
+		held, decidedBy = h.ID, h.By
 		if !ok {
-			if serr := saveGatewayState(root, st, now); serr != nil {
-				gatewayMu.Unlock()
+			serr := saveGatewayState(root, st, now)
+			unlock()
+			if serr != nil {
 				return "", serr
 			}
-			gatewayMu.Unlock()
-			again := ""
-			if strings.HasPrefix(wwhy, heldAgain) {
-				again, wwhy = strings.TrimPrefix(wwhy, heldAgain)+". ", heldNew
+			if wwhy != "" && !strings.HasPrefix(wwhy, heldAgain) {
+				return "", &mcp.Refusal{Reason: wwhy}
 			}
-			if wwhy == heldNew {
-				tellHeld(root, "browser/"+grant, op, id, tok)
-				return "", &mcp.Refusal{Reason: again + "a person approves each press that commits to something on " +
-					grant + "'s browser. This one is held as " + id + " (" + why +
-					"): call again with the same arguments once they have decided"}
-			}
-			return "", &mcp.Refusal{Reason: wwhy}
+			tellHeld(root, h)
+			return "", &mcp.Refusal{Reason: heldSaid(h.ID, wwhy,
+				"a person approves each press that commits to something on "+grant+"'s browser ("+why+")")}
 		}
 	}
 	st.Days[day][key]++
-	if serr := saveGatewayState(root, st, now); serr != nil {
-		gatewayMu.Unlock()
+	serr = saveGatewayState(root, st, now)
+	unlock()
+	if serr != nil {
 		return "", serr
 	}
-	gatewayMu.Unlock()
 
 	s.actMu.Lock()
 	defer s.actMu.Unlock()

@@ -34,6 +34,33 @@ Unreleased
 *** Fixed: saving an agent's form took away the limits its declaration
     puts on what a run spends in tokens and money.
 
+** New: the same rules for an agent that runs elsewhere
+
+*** quilzo ai propose NAME ... --rules FILE gives an AI system that runs
+    elsewhere rules on the calls of its tools, approved with the rest of
+    its decision.  Its gateway sends what each call is given as
+    context.arguments, and is told yes only for a call that meets them:
+    a refund of at most 500, for a customer looked up for the same
+    person in the last hour, once an order.
+*** A rule can put a call to a person instead.  It waits with the calls
+    held at Quilzo's own gateway, is shown whole with the rule, and,
+    approved, goes through once when it is asked about again.
+*** quilzo ai rules NAME, ai show and the AI evidence screen list the
+    rules in words with where each count stands.  A call that was let
+    through and never made is taken out of the counts by a person, with
+    quilzo ai rules NAME release CALL --why REASON.
+*** With ai.authzen on, Quilzo's own MCP gateway holds an app that is
+    one of these systems to its decision and its rules.  Before you turn
+    it on, or upgrade with it on, check that each such app's decision
+    lists the tools it calls here: quilzo ai show NAME.
+*** Fixed: quilzo ai check and the ai_check operation counted as a
+    gateway asking, so a decision nobody's gateway asks about was shown
+    as enforced for a day after somebody tried it.
+*** Fixed: a whole number of more than 15 digits in a call through the
+    MCP gateway could reach the tool as the number next to it.
+*** Fixed: a call approved at the console while the server was holding
+    another could be lost, and had to be approved again.
+
 ** New: translations drafted for a person to review, with a glossary and a memory
 
 *** quilzo lang translate PAGE --to fr drafts a page in another of the

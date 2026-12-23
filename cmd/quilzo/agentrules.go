@@ -80,10 +80,16 @@ type ruleCount struct {
 // cannot be read are an error beside the rules: the rules are in force all
 // the same, and refuse.
 func ruleRows(root string, m agent.Manifest, now time.Time) ([]ruleRow, error) {
-	standing, err := callCounts(root).Standing(m.Name, m.Rules, now)
-	rows := make([]ruleRow, 0, len(m.Rules))
-	for _, r := range m.Rules {
-		row := ruleRow{Rule: r, Words: r.Words()}
+	return ruleRowsOf(root, m.Name, m.Rules, callrule.Rule.Words, now)
+}
+
+// ruleRowsOf is rules in the words they have where they are asked, each with
+// where its count stands among those kept as whose.
+func ruleRowsOf(root, whose string, rules []callrule.Rule, words func(callrule.Rule) string, now time.Time) ([]ruleRow, error) {
+	standing, err := callCounts(root).Standing(whose, rules, now)
+	rows := make([]ruleRow, 0, len(rules))
+	for _, r := range rules {
+		row := ruleRow{Rule: r, Words: words(r)}
 		if c, counts := standing[r.Name]; counts && err == nil {
 			row.Stands = r.Stands(c)
 			row.Count = &ruleCount{c.Keys, c.Calls, c.Most, c.Total, c.MostTotal}
@@ -91,6 +97,16 @@ func ruleRows(root string, m agent.Manifest, now time.Time) ([]ruleRow, error) {
 		rows = append(rows, row)
 	}
 	return rows, err
+}
+
+// printRuleRows lists rules at the console, each with where its count stands.
+func printRuleRows(rows []ruleRow) {
+	for _, r := range rows {
+		w.Human("  %s%s%s\n    %s\n", bold, r.Name, reset, printable(r.Words))
+		if r.Stands != "" {
+			w.Human("    %s%s%s\n", dim, printable(r.Stands), reset)
+		}
+	}
 }
 
 // ruledBy are the agents that hand work to name and have a rule on a call
@@ -160,12 +176,7 @@ func agentRulesCmd(root string, args []string) error {
 	if len(rows) == 0 {
 		w.Human("%s has no rules on its calls\n", name)
 	}
-	for _, r := range rows {
-		w.Human("  %s%s%s\n    %s\n", bold, r.Name, reset, r.Words)
-		if r.Stands != "" {
-			w.Human("    %s%s%s\n", dim, r.Stands, reset)
-		}
-	}
+	printRuleRows(rows)
 	if cerr != nil {
 		w.Human("  %sthe counts cannot be read, so every call a rule counts is refused: %v%s\n", yellow, cerr, reset)
 	}
@@ -228,10 +239,14 @@ func rulesHook(root string) func(name string) ([]admin.RuleView, error) {
 			return nil, err
 		}
 		rows, err := ruleRows(root, set.Agents[name], time.Now())
-		var out []admin.RuleView
-		for _, r := range rows {
-			out = append(out, admin.RuleView{Name: r.Name, Words: r.Words, Stands: r.Stands})
-		}
-		return out, err
+		return ruleViews(rows), err
 	}
+}
+
+func ruleViews(rows []ruleRow) []admin.RuleView {
+	var out []admin.RuleView
+	for _, r := range rows {
+		out = append(out, admin.RuleView{Name: r.Name, Words: r.Words, Stands: r.Stands})
+	}
+	return out
 }

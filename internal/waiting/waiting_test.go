@@ -301,6 +301,8 @@ func TestAHeldCallIsListedWithTheHashThatApprovesIt(t *testing.T) {
 		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "sam", Args: call.Args},
 		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", Args: call.Args, Why: "it promises"},
 		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", App: "another", Args: call.Args},
+		{ID: call.ID, Integration: "crm", System: "helpdesk", Tool: "create_contact", For: "rae", Args: call.Args},
+		{ID: call.ID, Integration: "crm", Tool: "create_contact", For: "rae", Args: call.Args, Rules: []string{"the rule cap"}},
 	} {
 		if c, _ := HeldDecision(changed); c.Digest() == d.Digest() {
 			t.Errorf("%+v hashes the same as the call shown", changed)
@@ -354,5 +356,33 @@ func TestAChangeWaitingForASecondAdministratorIsListed(t *testing.T) {
 	items, _ = List(src("lee", true, false), now)
 	if len(items) != 1 || !strings.Contains(items[0].Why, "for themselves") || !strings.Contains(items[0].Why, "ends by itself") {
 		t.Errorf("raised access listed as %+v", items)
+	}
+}
+
+// A call held for a rule on an AI system that runs elsewhere is of that
+// system, and of no integration, in the list and in what approving it
+// signs; one held for more than one reason says each.
+func TestAHeldCallOfASystemElsewhere(t *testing.T) {
+	now := time.Now()
+	call := Held{ID: "gq_0123456789ab", System: "helpdesk", Tool: "refund", For: "alice", App: "hd-agent", Asked: now,
+		Args: []byte(`{"amount":900}`), Rules: []string{"the rule cap does not hold: amount is 900"}}
+	items, err := List(Sources{Name: "dana", May: func(auth.Action, string) bool { return true },
+		Held: func() ([]Held, error) { return []Held{call}, nil }}, now)
+	if err != nil || len(items) != 1 || items[0].What != "refund by the AI system helpdesk" || items[0].Agent != "hd-agent" {
+		t.Fatalf("%v %+v", err, items)
+	}
+	d, err := HeldDecision(call)
+	if err != nil || d.Resource != "ai-system/helpdesk" || !strings.Contains(string(d.What), "amount is 900") {
+		t.Errorf("%v %+v", err, d)
+	}
+	if got := call.Because(); got != call.Rules[0] {
+		t.Errorf("because %q", got)
+	}
+	call.Integration, call.Why, call.Rules = "crm", "it promises", append(call.Rules, "the rule few")
+	if got := call.Because(); got != "it promises; and the rule cap does not hold: amount is 900; and the rule few" {
+		t.Errorf("because %q", got)
+	}
+	if call.On() != "on crm" || (Held{}).Because() != "" {
+		t.Errorf("%q %q", call.On(), (Held{}).Because())
 	}
 }

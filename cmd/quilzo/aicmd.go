@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/aigov"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -44,8 +46,12 @@ func init() {
 			"                                           for what it may reach now; a person approves it\n" +
 			"  quilzo ai propose NAME --title T --role ROLE [--use USE]...  the same for a system that runs elsewhere;\n" +
 			"                                           with --client ID [--tool T]... [--model M]... [--server URL]...,\n" +
-			"                                           what its gateway knows it by and what it may reach there\n" +
-			"  quilzo ai check --agent ID --tool T|--model M|--server URL  the answer a gateway asking over AuthZEN gets\n" +
+			"                                           what its gateway knows it by and what it may reach there; --rules FILE\n" +
+			"                                           is the rules its tools' calls are held to, or keep or none\n" +
+			"  quilzo ai check --agent ID --tool T|--model M|--server URL  the answer a gateway asking over AuthZEN gets;\n" +
+			"                                           --arguments JSON is what the tool would be called with\n" +
+			"  quilzo ai rules NAME [release CALL --why R]  the rules on its calls, and where each count stands; release\n" +
+			"                                           takes a call that was let through and not done out of the counts\n" +
 			"  quilzo ai suspend NAME --why TEXT        stop it now; going live again is a new decision\n" +
 			"  quilzo ai retire NAME --why TEXT         it is no longer used\n",
 		run: cmdAI,
@@ -56,6 +62,7 @@ func init() {
 			"ai assess":    {action: auth.ActView},
 			"ai show":      {action: auth.ActView},
 			"ai check":     {action: auth.ActView},
+			"ai rules":     {action: auth.ActView},
 			"ai propose": {action: auth.ActEditDraft, hint: "asking for an AI system to go live is for somebody who may draft in " +
 				"the register; a person who may approve decides it"},
 			"ai suspend": {action: auth.ActEditDraft, hint: "suspending an AI system is for somebody who may draft in the register"},
@@ -121,6 +128,8 @@ func cmdAI(root string, args []string) error {
 		fs.Var(&p.tools, "tool", "for a system that runs elsewhere: a tool it may call through its gateway; once for each")
 		fs.Var(&p.models, "model", "for a system that runs elsewhere: a model it may use through its gateway; once for each")
 		fs.Var(&p.servers, "server", "for a system that runs elsewhere: an MCP server it may reach (its resource address); once for each")
+		fs.StringVar(&p.rules, "rules", "", "for a system that runs elsewhere: a JSON file of the rules its tools' calls are held to, "+
+			"keep for those it has now, or none")
 		var pos []string
 		if err := parseFlags(fs, args[1:], &pos, 1); err != nil {
 			return err
@@ -137,6 +146,7 @@ func cmdAI(root string, args []string) error {
 		model := fs.String("model", "", "a model it would use")
 		server := fs.String("server", "", "an MCP server it would reach")
 		subject := fs.String("subject", "", "the person it acts for, as the gateway would name them")
+		arguments := fs.String("arguments", "", "what the tool would be called with, as a JSON object, for the rules on its calls")
 		var pos []string
 		if err := parseFlags(fs, args[1:], &pos, 0); err != nil {
 			return err
@@ -151,12 +161,34 @@ func cmdAI(root string, args []string) error {
 			}
 		}
 		if *agentID == "" || n != 1 {
-			return errMisused{fmt.Errorf("usage: quilzo ai check --agent ID --tool T|--model M|--server URL [--subject WHO]")}
+			return errMisused{fmt.Errorf("usage: quilzo ai check --agent ID --tool T|--model M|--server URL [--subject WHO] [--arguments JSON]")}
+		}
+		if *arguments != "" {
+			args, err := argumentsOf(*arguments)
+			if err != nil {
+				return errMisused{fmt.Errorf("--arguments: %w", err)}
+			}
+			q.Context["arguments"] = args
 		}
 		if q.Subject.ID == "" {
 			q.Subject.ID = "-"
 		}
 		return aiCheck(root, q)
+	case "rules":
+		fs := flag.NewFlagSet("ai rules", flag.ContinueOnError)
+		why := fs.String("why", "", "how it is known that the call was not done")
+		pos, err := parseAnywhere(fs, args[1:])
+		if err != nil {
+			return err
+		}
+		if (len(pos) != 1 || *why != "") && (len(pos) != 3 || pos[1] != "release") {
+			return errMisused{errors.New("usage: " + aiRulesUsage)}
+		}
+		release := ""
+		if len(pos) == 3 {
+			release = pos[2]
+		}
+		return aiRules(root, pos[0], release, *why)
 	case "suspend", "retire":
 		fs := flag.NewFlagSet("ai "+args[0], flag.ContinueOnError)
 		why := fs.String("why", "", "why, in a sentence, for the record")
@@ -173,7 +205,7 @@ func cmdAI(root string, args []string) error {
 		}
 		return aiStop(root, pos[0], status, *why)
 	default:
-		return errMisused{fmt.Errorf("unknown ai command %q; try list, questions, assess, show, propose, check, suspend or retire", args[0])}
+		return errMisused{fmt.Errorf("unknown ai command %q; try list, questions, assess, show, propose, check, rules, suspend or retire", args[0])}
 	}
 }
 
@@ -274,10 +306,20 @@ func aiSystemRows(root string, now time.Time) ([]admin.AISystemRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	reg, err := openRegister(root)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]admin.AISystemRow, 0, len(views))
 	for _, v := range views {
 		row := admin.AISystemRow{Name: v.System.Name, Title: v.System.Title, Here: v.System.Here, Gate: v.Gate,
 			Observed: v.Observed, ObservedBy: v.ObservedBy}
+		if v.System.Rules != "" {
+			var rerr error
+			if row.Rules, rerr = systemRuleViews(root, reg, v.System, now); rerr != nil {
+				row.RulesError = rerr.Error()
+			}
+		}
 		if !v.Undecided {
 			row.Risk, row.Status = string(v.System.Risk), string(v.System.Status)
 			if v.System.Status == "live" && v.System.Expires != 0 {
@@ -410,6 +452,23 @@ func printAssessment(a aigov.Assessment) {
 	fmt.Printf("  %s%s%s\n", dim, aigov.Disclaimer, reset)
 }
 
+// argumentsOf reads what a call would be given, its numbers as written.
+func argumentsOf(text string) (map[string]any, error) {
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
+	var args map[string]any
+	if err := dec.Decode(&args); err != nil || args == nil || dec.More() {
+		return nil, errors.New("it is one JSON object, such as {\"amount\": 90}")
+	}
+	return args, nil
+}
+
+// withoutRules is a reach without the rules in it, which are shown as what
+// they are and not in a list of what may be reached.
+func withoutRules(reach []string) []string {
+	return slices.DeleteFunc(slices.Clone(reach), func(a string) bool { return strings.HasPrefix(a, "rule:") })
+}
+
 func aiShow(root, name string) error {
 	views, err := aiSystems(root)
 	if err != nil {
@@ -431,8 +490,13 @@ func aiShow(root, name string) error {
 			if len(v.System.Uses) > 0 {
 				fmt.Printf("  answers: %s\n", strings.Join(usesWords(v.System.Uses), ", "))
 			}
-			if len(v.System.Reach) > 0 {
-				fmt.Printf("  reach as approved: %s\n", printable(strings.Join(v.System.Reach, ", ")))
+			if reach := withoutRules(v.System.Reach); len(reach) > 0 {
+				fmt.Printf("  reach as approved: %s\n", printable(strings.Join(reach, ", ")))
+			}
+			for _, a := range v.System.Reach {
+				if words, is := strings.CutPrefix(a, "rule:"); is {
+					fmt.Printf("  rule on its calls: %s\n", printable(words))
+				}
 			}
 			printAssessment(v.Assessment)
 		}
@@ -460,6 +524,9 @@ type aiProposal struct {
 	// For a system that runs elsewhere: what its gateway knows it by, and
 	// what it may reach there (aiaccess.go).
 	clients, tools, models, servers stringList
+	// And the file of the rules its tools' calls are held to, keep or none
+	// (rulesToPropose).
+	rules string
 }
 
 // inferredUses is what an agent's declaration already answers: an agent
@@ -506,10 +573,11 @@ func aiPropose(root string, p aiProposal) error {
 		return err
 	}
 	m, here := set.Agents[p.name]
-	if here && len(p.clients)+len(p.tools)+len(p.models)+len(p.servers) > 0 {
-		return errMisused{fmt.Errorf("%s is an agent this instance runs, and reaches what its declaration says; --client, --tool, "+
-			"--model and --server describe a system that runs elsewhere", p.name)}
+	if here && (len(p.clients)+len(p.tools)+len(p.models)+len(p.servers) > 0 || p.rules != "") {
+		return errMisused{fmt.Errorf("%s is an agent this instance runs, and reaches what its declaration says, under the rules it "+
+			"says; --client, --tool, --model, --server and --rules describe a system that runs elsewhere", p.name)}
 	}
+	var rules []callrule.Rule
 	sys := register.AISystem{Name: p.name, Title: p.title, Here: here, Classes: classes, Status: "live",
 		Expires: register.TimeOf(time.Now().Add(time.Duration(p.days) * 24 * time.Hour))}
 	sys.Enforcement = "recorded"
@@ -549,7 +617,10 @@ func aiPropose(root string, p aiProposal) error {
 				"(%s)", p.name, strings.Join(aigov.Roles(), ", "))}
 		}
 		sys.Role = register.AIRole(p.role)
-		if sys.Reach, err = elsewhereReach(p.clients, p.tools, p.models, p.servers); err != nil {
+		if rules, err = rulesToPropose(root, p); err != nil {
+			return errMisused{fmt.Errorf("--rules: %w", err)}
+		}
+		if sys.Reach, err = elsewhereReach(p.clients, p.tools, p.models, p.servers, rules); err != nil {
 			return errMisused{err}
 		}
 		if len(p.clients) > 0 {
@@ -594,6 +665,15 @@ func aiPropose(root string, p aiProposal) error {
 	}
 	if strings.TrimSpace(p.purpose) != "" {
 		if sys.Purpose, err = pr.Reg.PutText(by, register.KindAISystem, p.purpose, sys.Owner); err != nil {
+			return err
+		}
+	}
+	if text, err := encodeRules(rules); err != nil {
+		return err
+	} else if text != "" {
+		// About nobody: a rule names fields and amounts, and is kept for as
+		// long as the decision it is part of.
+		if sys.Rules, err = pr.Reg.PutText(by, register.KindAISystem, text); err != nil {
 			return err
 		}
 	}
@@ -720,20 +800,26 @@ func registerAIOps(srv *mcp.Server, root string, caller *Caller) {
 		Name: "ai_check", NeedsRole: "reader", Area: register.Area,
 		Summary: "whether an AI system that runs elsewhere may call a tool or use a model, as its gateway would be told",
 		Detail: "The answer the AuthZEN decision point (/access/v1/evaluation) gives a gateway in front of the agent: true " +
-			"only while its go-live decision is live, and only for a tool, model or MCP server it was approved for, with " +
-			"the reason when false. The agent is named as its gateway names it, by its OAuth client_id. Recorded in the " +
-			"audit log like a gateway's question; changes nothing else.",
+			"only while its go-live decision is live, only for a tool, model or MCP server it was approved for, and only for " +
+			"a call that meets the rules it was approved with, with the reason when false. The agent is named as its gateway " +
+			"names it, by its OAuth client_id. Recorded in the audit log as a try; counts against no rule and changes " +
+			"nothing else.",
 		Args: map[string]string{
-			"agent":  "the agent's OAuth client_id, as its gateway knows it",
-			"tool":   "a tool it would call",
-			"model":  "a model it would use",
-			"server": "an MCP server it would reach, by its resource address",
+			"agent":     "the agent's OAuth client_id, as its gateway knows it",
+			"tool":      "a tool it would call",
+			"model":     "a model it would use",
+			"server":    "an MCP server it would reach, by its resource address",
+			"arguments": "what the tool would be called with, for the rules on its calls",
 		},
+		Types:    map[string]string{"arguments": "object"},
 		Required: []string{"agent"},
 		Keywords: []string{"authzen", "gateway", "allowed", "may call", "tool", "agent", "go live", "enforce", "policy decision"},
 	}, func(_ context.Context, a map[string]any) (any, error) {
 		agentID, _ := a["agent"].(string)
 		q := authzen.Request{Subject: authzen.Entity{Type: "identity", ID: caller.Name}, Context: map[string]any{"agent": agentID}}
+		if args, ok := a["arguments"].(map[string]any); ok {
+			q.Context["arguments"] = args
+		}
 		n := 0
 		for _, r := range []struct{ arg, kind, action string }{{"tool", "tool", "tools/call"}, {"model", "model", "inference"},
 			{"server", "mcp_server", "tools/list"}} {
@@ -744,7 +830,7 @@ func registerAIOps(srv *mcp.Server, root string, caller *Caller) {
 		if agentID == "" || n != 1 {
 			return nil, &mcp.ArgumentError{Reason: "name the agent, and one of tool, model or server"}
 		}
-		decide, err := aiAccessDecider(root, caller, "")
+		decide, err := aiAccessDecider(root, caller, "", true)
 		if err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}
