@@ -38,7 +38,9 @@ func clean(t *testing.T) {
 		"IDENTITY_HEADER"} {
 		t.Setenv(k, "")
 	}
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // what Windows calls it
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	nowhere := "http://127.0.0.1:1"
 	for _, v := range []*string{&imdsBase, &containerHost, &googleMetadata, &azureIMDS, &googleTokenURL, &entraBase} {

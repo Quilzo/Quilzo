@@ -6,10 +6,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -158,5 +160,34 @@ func TestASystemElsewhereAndAFlaggedUse(t *testing.T) {
 	}
 	if o, _, _ := cliRun(t, root, owner, "--json", "approval", "list"); strings.Contains(o, "moods") {
 		t.Error("a flagged use was left waiting for an approval")
+	}
+}
+
+// An agent under any rule can be proposed to go live: what a register's
+// record will not hold, an address or a line too long to read, was in the
+// rule's own words, and nobody could approve the agent.
+func TestAnAgentUnderAnyRuleCanBeProposed(t *testing.T) {
+	root, owner := accessStore(t)
+	if _, e, code := cliRun(t, root, owner, "agent", "new", "tidy", "--kind", "task"); code != 0 {
+		t.Fatalf("agent new: %s", e)
+	}
+	set, err := loadAgents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []any
+	for i := range 60 {
+		values = append(values, "region number "+strconv.Itoa(i))
+	}
+	m := set.Agents["tidy"]
+	on := m.Capabilities[0]
+	m.Rules = []callrule.Rule{
+		{Name: "who", On: on, Limit: &callrule.Limit{Field: "to", In: []any{"finance@example.com"}}, Else: callrule.Refuse},
+		{Name: "where", On: on, Limit: &callrule.Limit{Field: "place", In: values}, Else: callrule.Ask}}
+	if err := declareAgent(root, m, false, true, asAdmin("owner")); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := cliRun(t, root, owner, "ai", "propose", "tidy"); code != 0 {
+		t.Fatalf("it cannot be proposed: exit %d %s", code, e)
 	}
 }

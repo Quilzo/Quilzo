@@ -35,7 +35,7 @@ func toolChangesPath(root string) string { return filepath.Join(root, "self", "t
 // loadToolChanges is the redefinitions seen, by integration/tool.
 func loadToolChanges(root string) map[string]toolChange {
 	out := map[string]toolChange{}
-	if b, err := os.ReadFile(toolChangesPath(root)); err == nil {
+	if b, err := atomicfile.Read(toolChangesPath(root)); err == nil {
 		_ = json.Unmarshal(b, &out)
 	}
 	return out

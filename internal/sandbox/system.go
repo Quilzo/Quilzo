@@ -6,6 +6,7 @@ package sandbox
 import (
 	"fmt"
 	"os"
+	slash "path"
 	"path/filepath"
 	"strings"
 )
@@ -115,16 +116,19 @@ func SystemReadsHere() []string {
 }
 
 // SystemReadCovers reports whether a path lies where SystemReads grants
-// reading it. The path should be absolute with its links resolved.
+// reading it. The path should be absolute with its links resolved. It is one
+// in the box, which is Linux whatever this runs on: taken for a path of this
+// system's, the walk up from it ended at a \ on Windows and never at the /
+// it was looking for.
 func SystemReadCovers(path string) bool {
 	for _, p := range systemReads {
 		if strings.Contains(p, "*") {
-			if ok, _ := filepath.Match(p, path); ok {
+			if ok, _ := slash.Match(p, path); ok {
 				return true
 			}
 			// Beneath a directory a pattern names.
-			for dir := filepath.Dir(path); dir != "/" && dir != "."; dir = filepath.Dir(dir) {
-				if ok, _ := filepath.Match(p, dir); ok {
+			for dir := slash.Dir(path); dir != "/" && dir != "."; dir = slash.Dir(dir) {
+				if ok, _ := slash.Match(p, dir); ok {
 					return true
 				}
 			}

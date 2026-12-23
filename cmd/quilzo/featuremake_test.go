@@ -52,7 +52,7 @@ func TestASpreadsheetInstallsWithItsRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := strings.TrimSuffix(out, ".json") + ".rows.json"
-	if fi, err := os.Stat(rows); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(rows); err != nil || fi.Mode().Perm() != 0o600 && modesSayWho {
 		t.Fatalf("the rows file %v %v", fi, err)
 	}
 	if err := installFeatureFile(root, out, "", rows, asAdmin("dana")); err != nil {

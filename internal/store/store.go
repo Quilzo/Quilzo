@@ -52,10 +52,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/vault"
-	"sync"
 )
 
 // MaxPathSegments bounds how deep a tree entry may be nested.
@@ -193,8 +194,8 @@ func (s *Store) Has(oid string) bool {
 
 // writeAtomic writes through a temporary file and renames.
 //
-// A reader must never observe a half-written object. Rename within a directory
-// is atomic on POSIX, so either the whole object is there or none of it is.
+// A reader must never observe a half-written object. Renaming within a directory
+// is atomic, so either the whole object is there or none of it is.
 func writeAtomic(path string, body []byte, perm os.FileMode, sync bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -222,7 +223,7 @@ func writeAtomic(path string, body []byte, perm os.FileMode, sync bool) error {
 	if err := os.Chmod(tmp, perm); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return atomicfile.Replace(tmp, path)
 }
 
 func (s *Store) write(kind string, payload []byte) (string, error) {
@@ -479,7 +480,7 @@ func (s *Store) open(oid string) (string, []byte, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return "", nil, fmt.Errorf("no object %s", oid)
 	}
@@ -578,7 +579,7 @@ func (s *Store) SetRef(name, oid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := ""
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := atomicfile.Read(path); err == nil {
 		previous = strings.TrimSpace(string(b))
 	}
 	if err := writeAtomic(path, []byte(oid), 0o600, true); err != nil {
@@ -660,7 +661,7 @@ func (s *Store) RefLog(name string) ([]RefEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -688,7 +689,7 @@ func (s *Store) GetRef(name string) string {
 	if err != nil {
 		return ""
 	}
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return ""
 	}
@@ -774,7 +775,7 @@ func (s *Store) Verify() (int, error) {
 				continue
 			}
 			oid := shard.Name() + n.Name()
-			body, err := os.ReadFile(filepath.Join(s.objects, shard.Name(), n.Name()))
+			body, err := atomicfile.Read(filepath.Join(s.objects, shard.Name(), n.Name()))
 			if err != nil {
 				return checked, err
 			}

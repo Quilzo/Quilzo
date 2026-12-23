@@ -153,16 +153,40 @@ func membersHooks(root string) *admin.MembersAdmin {
 }
 
 // removeMember deletes an account with everything that pointed at it, its
-// posts first, and records that it did with done. It is the one way an
-// account is removed by the site's staff: `quilzo member remove`, the
+// posts and the records it kept first, and records that it did with done.
+// It is the one way an account is removed by the site's staff: `quilzo member remove`, the
 // Members screen and `quilzo person erase` all come here.
 func removeMember(root string, store *member.Store, id string, done func(id string) error) error {
-	// What they wrote first: an erased account's posts go with it.
+	// What they wrote first: an erased account's posts go with it, and
+	// the records it kept. Those must go, or the account is kept for
+	// another try: a record left behind would belong to nobody who could
+	// ask for it.
 	if posts, perr := openPosts(root); perr == nil {
 		posts.RemoveAuthor(id)
 	}
-	if err := store.Delete(id); err != nil {
+	// Erased before the account goes, and again after: a record the site
+	// wrote as the account went is not left behind (forgetMembersRecords).
+	called, deleted := false, false
+	err := forgetMembersRecords(root, id, func() error {
+		called = true
+		if err := store.Delete(id); err != nil {
+			return err
+		}
+		deleted = true
+		return nil
+	})
+	switch {
+	case !called:
+		return fmt.Errorf("the account's records could not be erased, so the account is kept: %w", err)
+	case !deleted:
 		return err
 	}
-	return done(id)
+	if derr := done(id); derr != nil {
+		return derr
+	}
+	if err != nil {
+		return fmt.Errorf("the account is removed, and a record written as it went could not be erased "+
+			"after it; quilzo memberdata records names it: %w", err)
+	}
+	return nil
 }

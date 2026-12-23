@@ -312,7 +312,7 @@ func (l Log) Append(e Event) (Event, error) {
 		max = DefaultMaxBytes
 	}
 	if info, err := os.Stat(l.current()); err == nil && info.Size()+int64(len(line))+1 > max {
-		if err := os.Rename(l.current(), l.previous()); err != nil {
+		if err := atomicfile.Replace(l.current(), l.previous()); err != nil {
 			return e, err
 		}
 	}
@@ -343,7 +343,7 @@ func (l Log) Append(e Event) (Event, error) {
 // event take the same number, which a reader already past it would skip.
 func (l Log) lastSeq() (int64, error) {
 	var kept int64
-	b, err := os.ReadFile(l.seqPath())
+	b, err := atomicfile.Read(l.seqPath())
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
@@ -370,7 +370,7 @@ func (l Log) lastSeq() (int64, error) {
 // lastLineSeq reads the number of the last whole event in a log, looking
 // only at its end.
 func lastLineSeq(path string) (int64, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -408,7 +408,7 @@ func (l Log) Read(after int64, max int) (events []Event, refused int, err error)
 		max = 1000
 	}
 	for _, path := range []string{l.previous(), l.current()} {
-		f, err := os.Open(path)
+		f, err := atomicfile.Open(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

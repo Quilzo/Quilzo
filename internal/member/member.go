@@ -661,7 +661,7 @@ func (s *Store) session(token string) (Member, bool, error) {
 	}
 	defer s.holdAnyway()()
 	path := s.sessionPath(token)
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return Member{}, false, ErrNotFound
 	}
@@ -808,7 +808,7 @@ func (s *Store) UseInvite(code string) error {
 
 func (s *Store) invite(code string) (Invite, error) {
 	h := hashOf([]byte(normaliseCode(code)))
-	b, err := os.ReadFile(filepath.Join(s.Dir, "invites", h))
+	b, err := atomicfile.Read(filepath.Join(s.Dir, "invites", h))
 	if err != nil {
 		return Invite{}, ErrNoCode
 	}
@@ -823,7 +823,7 @@ func (s *Store) invites() []Invite {
 	entries, _ := os.ReadDir(filepath.Join(s.Dir, "invites"))
 	var out []Invite
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(s.Dir, "invites", e.Name()))
+		b, err := atomicfile.Read(filepath.Join(s.Dir, "invites", e.Name()))
 		if err != nil {
 			continue
 		}
@@ -842,7 +842,7 @@ func (s *Store) read(id string) (Member, error) {
 	if !reID.MatchString(id) {
 		return Member{}, ErrNotFound
 	}
-	b, err := os.ReadFile(filepath.Join(s.Dir, id+".json"))
+	b, err := atomicfile.Read(filepath.Join(s.Dir, id+".json"))
 	if err != nil {
 		return Member{}, ErrNotFound
 	}
@@ -871,7 +871,7 @@ func (s *Store) readIndex(kind, hash string) (string, error) {
 	if !reHash.MatchString(hash) {
 		return "", ErrNotFound
 	}
-	b, err := os.ReadFile(s.indexPath(kind, hash))
+	b, err := atomicfile.Read(s.indexPath(kind, hash))
 	if err != nil {
 		return "", err
 	}
@@ -889,7 +889,7 @@ func (s *Store) writeIndex(kind, hash, id string) error {
 func (s *Store) dropIndexFor(kind, id string) {
 	entries, _ := os.ReadDir(filepath.Join(s.Dir, kind))
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(s.Dir, kind, e.Name()))
+		b, err := atomicfile.Read(filepath.Join(s.Dir, kind, e.Name()))
 		if err == nil && strings.TrimSpace(string(b)) == id {
 			_ = os.Remove(filepath.Join(s.Dir, kind, e.Name()))
 		}
@@ -922,7 +922,7 @@ func (s *Store) eachSession(fn func(path string, sess Session)) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		b, err := os.ReadFile(path)
+		b, err := atomicfile.Read(path)
 		if err != nil {
 			continue
 		}

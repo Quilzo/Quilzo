@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/dpop"
 	"github.com/quilzo/quilzo/internal/egress"
 	"github.com/quilzo/quilzo/internal/evidence"
@@ -101,7 +102,7 @@ func pushEvidence(ctx context.Context, c *http.Client, o pushOptions, now func()
 	if err != nil {
 		return nil, errMisused{err}
 	}
-	body, err := os.ReadFile(o.file)
+	body, err := atomicfile.Read(o.file)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // What a machine set up for a cloud's tools already says about where its
@@ -66,7 +68,7 @@ func GoogleProject(key []byte) (project, from string) {
 		if f == "" {
 			continue
 		}
-		if b, err := os.ReadFile(f); err == nil {
+		if b, err := atomicfile.Read(f); err == nil {
 			if p, w := read(b, f); p != "" {
 				return p, w
 			}

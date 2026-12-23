@@ -57,7 +57,7 @@ func (s *Store) List() ([]*Review, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(s.Dir, e.Name()))
+		b, err := atomicfile.Read(filepath.Join(s.Dir, e.Name()))
 		if err != nil {
 			return nil, err
 		}

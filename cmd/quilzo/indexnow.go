@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/egress"
 	"github.com/quilzo/quilzo/internal/experiment"
@@ -56,7 +57,7 @@ func indexNowStatePath(root string) string { return filepath.Join(root, "indexno
 // indexNowKey is the site's IndexNow key, made the first time it is asked
 // for. It is public by design: the site serves it.
 func indexNowKey(root string) (string, error) {
-	if b, err := os.ReadFile(indexNowKeyPath(root)); err == nil {
+	if b, err := atomicfile.Read(indexNowKeyPath(root)); err == nil {
 		if k := strings.TrimSpace(string(b)); reIndexNowKey.MatchString(k) {
 			return k, nil
 		}
@@ -76,7 +77,7 @@ func servedIndexNowKey(root string) func() string {
 		if !mustConfig(root).Bool("site.indexnow") {
 			return ""
 		}
-		b, err := os.ReadFile(indexNowKeyPath(root))
+		b, err := atomicfile.Read(indexNowKeyPath(root))
 		if err != nil {
 			return ""
 		}
@@ -324,7 +325,7 @@ func indexNowAfterPublish(ctx context.Context, root string) string {
 		return ""
 	}
 	var st indexNowState
-	if b, err := os.ReadFile(indexNowStatePath(root)); err == nil {
+	if b, err := atomicfile.Read(indexNowStatePath(root)); err == nil {
 		_ = json.Unmarshal(b, &st)
 	}
 	if st.Commit == live {

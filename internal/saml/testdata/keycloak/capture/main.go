@@ -13,11 +13,12 @@ import (
 	"os"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/saml"
 )
 
 func main() {
-	b, err := os.ReadFile(os.Args[1])
+	b, err := atomicfile.Read(os.Args[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

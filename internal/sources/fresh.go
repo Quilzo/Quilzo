@@ -319,7 +319,7 @@ func oneLine(s string) string {
 
 func (a *Alerts) load() (alerted, error) {
 	st := alerted{Told: map[string]time.Time{}, Problem: map[string]string{}}
-	b, err := os.ReadFile(a.path())
+	b, err := atomicfile.Read(a.path())
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}

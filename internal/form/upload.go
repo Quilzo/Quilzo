@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/media"
 )
 
@@ -242,7 +243,7 @@ func (st *Store) File(form, id, field string) (FileRef, []byte, error) {
 	if err != nil {
 		return FileRef{}, nil, err
 	}
-	body, err := os.ReadFile(p)
+	body, err := atomicfile.Read(p)
 	if err != nil {
 		return FileRef{}, nil, errNoSubmission
 	}
@@ -255,7 +256,7 @@ func (st *Store) File(form, id, field string) (FileRef, []byte, error) {
 			continue
 		}
 		dir, _ := st.filesDir(form, id)
-		data, err := os.ReadFile(filepath.Join(dir, ref.Field))
+		data, err := atomicfile.Read(filepath.Join(dir, ref.Field))
 		if err != nil {
 			return FileRef{}, nil, err
 		}

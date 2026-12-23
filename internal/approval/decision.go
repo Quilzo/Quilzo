@@ -324,7 +324,7 @@ func LoadDecision(root string, d register.Digest) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Decision{}, fmt.Errorf("no decision is kept under %s", d)
 	}

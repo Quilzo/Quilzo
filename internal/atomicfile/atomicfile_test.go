@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,7 +71,7 @@ func TestAReaderNeverSeesAPartialFile(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 600; i++ {
-				b, err := os.ReadFile(path)
+				b, err := Read(path)
 				if err != nil {
 					torn.Add(1)
 					continue
@@ -105,6 +106,9 @@ func TestAReaderNeverSeesAPartialFile(t *testing.T) {
 
 // The mode is the mode asked for, not the one CreateTemp picks.
 func TestTheModeIsWhatWasAskedFor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file's mode is whether it can be written there, and no more")
+	}
 	dir := t.TempDir()
 	for _, mode := range []os.FileMode{0o600, 0o644} {
 		path := filepath.Join(dir, fmt.Sprintf("f%o", mode))
@@ -247,7 +251,7 @@ func TestAFileMadeOnceIsNeverReadHalfWritten(t *testing.T) {
 			}()
 			go func() {
 				defer wg.Done()
-				if got, err := os.ReadFile(path); err == nil && !bytes.Equal(got, body) {
+				if got, err := Read(path); err == nil && !bytes.Equal(got, body) {
 					t.Errorf("read half written: %d bytes", len(got))
 				}
 			}()
@@ -256,7 +260,7 @@ func TestAFileMadeOnceIsNeverReadHalfWritten(t *testing.T) {
 		if won.Load() != 1 {
 			t.Fatalf("%d makers won", won.Load())
 		}
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		if fi, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 			t.Fatalf("%v %v", fi, err)
 		}
 		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".new-*")); len(left) != 0 {

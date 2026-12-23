@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -134,7 +135,7 @@ func TestTheLogWriterMakesItsKeyWhenItFirstStarts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the writer did not make %s: %v", name, err)
 		}
-		if fi.Mode().Perm() != mode {
+		if fi.Mode().Perm() != mode && modesSayWho {
 			t.Errorf("%s is %v, not %v", name, fi.Mode().Perm(), mode)
 		}
 	}
@@ -143,6 +144,9 @@ func TestTheLogWriterMakesItsKeyWhenItFirstStarts(t *testing.T) {
 	}
 	if fileExists(filepath.Join(root, "head.key")) {
 		t.Error("a head key was made in the store")
+	}
+	if runtime.GOOS == "windows" {
+		return // where it cannot tell whether another account could read the key it finds
 	}
 	first, err := publishedVerifier(headKeysPath(root))
 	if err != nil {
@@ -445,6 +449,9 @@ func TestFeatureResearchAndEngagementSigningGoThroughTheWriter(t *testing.T) {
 // read, and the advice for one it could not was to chown it over, which
 // hands the writer a key somebody else has held.
 func TestTheWriterSignsWithNoKeyAnotherAccountCouldHaveHeld(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the writer holds its key by being another account, which it is where there are uids")
+	}
 	t.Setenv("HOME", t.TempDir())
 	root := demoStore(t)
 	dir := filepath.Join(t.TempDir(), "audit")

@@ -42,7 +42,7 @@ func TestAnAgentsCredentialIsKeptSealed(t *testing.T) {
 	if strings.Contains(string(b), "hunter2") {
 		t.Fatal("the credential is in the file as it was given")
 	}
-	if fi, _ := os.Stat(agentSecretsPath(root)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(agentSecretsPath(root)); fi.Mode().Perm() != 0o600 && modesSayWho {
 		t.Errorf("the file is mode %v", fi.Mode().Perm())
 	}
 	got, err := readSecret(root, "crm-login")

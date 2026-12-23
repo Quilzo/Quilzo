@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
@@ -170,7 +171,7 @@ func cmdControl(root string, args []string) error {
 		if file == "-" {
 			b, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 		} else {
-			b, err = os.ReadFile(file)
+			b, err = atomicfile.Read(file)
 		}
 		if err != nil {
 			return err

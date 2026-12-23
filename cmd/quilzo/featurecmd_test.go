@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -383,6 +384,9 @@ func TestAProgramChecksAndInstallsAFeatureUnderTheSameRules(t *testing.T) {
 // which file that was. A package that names a digest is held to it: another
 // file at that path is refused before anything of the package is applied.
 func TestAPackagesProgramIsPinnedWhenItIsInstalled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a file of the Linux system its box is made of")
+	}
 	prog := filepath.Join(t.TempDir(), "helper-run")
 	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho helper\n"), 0o700); err != nil {
 		t.Fatal(err)

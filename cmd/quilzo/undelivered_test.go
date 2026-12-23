@@ -29,7 +29,7 @@ func TestUndeliveredWritesAreKeptAndSettled(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	info, _ := os.Stat(undeliveredPath(root))
-	if info.Mode().Perm() != 0o600 {
+	if info.Mode().Perm() != 0o600 && modesSayWho {
 		t.Fatalf("%v", info.Mode())
 	}
 	if err := integrationsUndelivered(root, nil); err != nil {

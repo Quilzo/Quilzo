@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auditstream"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -32,7 +33,7 @@ func streamCursorPath(root string) string { return filepath.Join(root, "stream.j
 // streamKey is the key batches are signed with, made on first use and kept
 // beside the store, private to its account.
 func streamKey(root string) (ed25519.PrivateKey, error) {
-	b, err := os.ReadFile(streamKeyPath(root))
+	b, err := atomicfile.Read(streamKeyPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		_, key, gerr := ed25519.GenerateKey(rand.Reader)
 		if gerr != nil {

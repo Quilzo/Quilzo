@@ -116,7 +116,7 @@ func (d Dir) All() ([]Subscription, error) {
 		if !reFile.MatchString(e.Name()) {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(d.Path, e.Name()))
+		b, err := atomicfile.Read(filepath.Join(d.Path, e.Name()))
 		if err != nil {
 			continue
 		}

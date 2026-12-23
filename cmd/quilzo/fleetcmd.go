@@ -430,7 +430,7 @@ func toolServerOf(root, tool string) string {
 
 // recentUsage is the model ledger since a time.
 func recentUsage(root string, since time.Time) []gateway.Usage {
-	f, err := os.Open(usagePath(root))
+	f, err := atomicfile.Open(usagePath(root))
 	if err != nil {
 		return nil
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -243,7 +244,7 @@ func readDraft(answer, name string, known map[string]bool) (agent.Manifest, []st
 		seen[c] = true
 	}
 	sort.Strings(m.Capabilities)
-	m.AskFirst = nil
+	m.AskFirst, m.Rules = nil, nil
 	switch agent.Autonomy(d.Autonomy) {
 	case agent.AutonomyPropose, agent.AutonomyDraft:
 		m.Autonomy = agent.Autonomy(d.Autonomy)
@@ -411,7 +412,7 @@ func agentDeclareFile(root string, args []string) error {
 // agent check --against` read one.
 func readDeclarationFile(root, path string) (agent.Manifest, error) {
 	var m agent.Manifest
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return m, err
 	}

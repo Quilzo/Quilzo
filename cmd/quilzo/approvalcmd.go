@@ -10,10 +10,10 @@ import (
 	"flag"
 	"fmt"
 	"maps"
-	"os"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -549,7 +549,7 @@ func approvalPolicy(root string) error {
 }
 
 func approvalPolicySet(root, path string) error {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return err
 	}

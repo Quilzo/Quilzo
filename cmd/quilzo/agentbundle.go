@@ -114,7 +114,7 @@ func bundleHTML(root, run string, now time.Time) ([]byte, error) {
 		}
 		fmt.Fprintf(&b, "<tr><td>%d</td><td><code>%s</code></td><td class=\"%s\">%s</td><td>", st.N, esc(what), tone, esc(outcome))
 		if st.Err != "" {
-			fmt.Fprintf(&b, "%s", esc(st.Err))
+			fmt.Fprintf(&b, "%s", esc(clip(st.Failure(), 2000)))
 		} else if st.Result != "" {
 			fmt.Fprintf(&b, "<pre>%s</pre>", esc(clip(st.Result, 2000)))
 		} else if !st.Allowed {

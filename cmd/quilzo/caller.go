@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/site"
@@ -135,7 +136,7 @@ func findToken(explicit string) (string, string) {
 		return strings.TrimSpace(explicit), "--token"
 	}
 	if p := tokenFile(); p != "" {
-		if b, err := os.ReadFile(p); err == nil {
+		if b, err := atomicfile.Read(p); err == nil {
 			if t := strings.TrimSpace(string(b)); t != "" {
 				warnOpenTokenFile(p)
 				return t, p
@@ -160,18 +161,28 @@ var openTokenFileWarned sync.Once
 // command that stopped working would be a worse way to find out, and said
 // the way ssh says it of a key, with what closes it.
 func warnOpenTokenFile(path string) {
-	if runtime.GOOS == "windows" {
-		// A Windows file's mode bits do not say who may read it.
-		return
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm()&0o077 == 0 {
+	mode, open := openToOthers(path)
+	if !open {
 		return
 	}
 	openTokenFileWarned.Do(func() {
 		fmt.Fprintf(os.Stderr, "warning: %s can be read by other accounts (mode %04o), "+
-			"so they can act as you; chmod 600 %s\n", path, info.Mode().Perm(), path)
+			"so they can act as you; chmod 600 %s\n", path, mode, path)
 	})
+}
+
+// modesSayWho is false on Windows, where every file reads as 0666 and who may
+// read it is in the access list it takes from its folder.
+const modesSayWho = runtime.GOOS != "windows"
+
+// openToOthers says whether a file's mode lets an account other than its
+// owner's at it, and the mode; never where modes do not say.
+func openToOthers(path string) (os.FileMode, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !modesSayWho {
+		return 0, false
+	}
+	return info.Mode().Perm(), info.Mode().Perm()&0o077 != 0
 }
 
 // resolveCaller identifies whoever is running the command.

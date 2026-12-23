@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -206,7 +207,7 @@ func TestTheLedgerHoldsNoPrompt(t *testing.T) {
 		strings.Contains(string(b), "answer from") {
 		t.Fatalf("the ledger holds content: %s", b)
 	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm()&0o077 != 0 {
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 		t.Fatal("the ledger is readable by others")
 	}
 }

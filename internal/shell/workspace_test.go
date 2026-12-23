@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -142,9 +143,11 @@ func TestOneRunWorksOnAWorkspaceAtATime(t *testing.T) {
 	}
 	// Gone without letting go: the kernel lets go for it.
 	b.f.Close()
-	if _, err := ClaimWorkspace(p, "run-c"); err != nil {
-		t.Errorf("a dead run's claim was kept: %v", err)
+	c, err := ClaimWorkspace(p, "run-c")
+	if err != nil {
+		t.Fatalf("a dead run's claim was kept: %v", err)
 	}
+	c.Release()
 }
 
 // Writing is never redirected: not by a link or a named pipe left at the
@@ -179,6 +182,9 @@ func TestAWriteGoesWhereItSays(t *testing.T) {
 // A scan that cannot see a folder, or stops at its bound, says so, and a
 // changed mode is a change.
 func TestAScanSaysWhatItCouldNotSee(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a mode says nothing there, and an agent's shell runs on Linux")
+	}
 	w, dir := workspace(t)
 	_ = w.Write("build.sh", "echo")
 	before := w.Scan()

@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/meeting"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/register/side"
@@ -26,7 +29,8 @@ import (
 // What each store keeps about a person, and how it erases it (personcmd.go).
 // Each finder reads its store as the store's own command reads it, and
 // each erasure is that command's own: eraseSubmissions, cancelBooking,
-// removeSubscriber, eraseFromMeeting, removeMember and raiseErasure.
+// removeSubscriber, eraseFromMeeting, eraseMemberRecords, removeMember and
+// raiseErasure.
 
 // exportFileLimit is the largest file an export carries the bytes of. A
 // raw evidence file beside the register can be 64 MB; past this the
@@ -314,6 +318,117 @@ func personMeetings(q *personQuery) (personKept, error) {
 				n++
 			}
 			return personErased{Erased: n}, nil
+		}
+	}
+	return k, nil
+}
+
+// personMemberData is every record kept for one of the person's accounts,
+// in every collection kept for members, declared or not, and every record
+// whose answers hold their address: a record somebody sent about them, or
+// one they sent before their account was linked to them.
+func personMemberData(q *personQuery) (personKept, error) {
+	var k personKept
+	st, err := heldMemberData(q.root)
+	if err != nil || st == nil {
+		return k, err
+	}
+	set, err := memberdata.Load(q.root)
+	if err != nil {
+		return k, err
+	}
+	owners := map[string]bool{}
+	if len(q.subjects) > 0 {
+		if _, err := os.Stat(membersDir(q.root)); err == nil {
+			members, err := openMembers(q.root)
+			if err != nil {
+				return k, err
+			}
+			ms, err := members.OfSubject(q.subjects...)
+			if err != nil {
+				return k, err
+			}
+			for _, m := range ms {
+				owners[m.ID] = true
+			}
+		}
+	}
+	every, bad, err := memberUnread(st.Every())
+	if err != nil {
+		return k, err
+	}
+	// Of their own accounts, everything goes, the directories whole; of
+	// anybody else's, the records whose answers name them.
+	var found []memberdata.Record
+	theirs := map[string]bool{}
+	for _, r := range every {
+		hit := owners[r.Owner]
+		for _, v := range r.Values {
+			if hit {
+				break
+			}
+			hit = mailaddr.In(v, q.addr)
+		}
+		if !hit {
+			continue
+		}
+		if owners[r.Owner] {
+			theirs[r.Owner] = true
+		} else {
+			found = append(found, r)
+		}
+		h := personHeld{What: "a record kept for a member's account, in " + r.Collection,
+			Ref: r.Collection + "/" + r.ID, At: r.Created.UTC()}
+		if c, declared := set.Get(r.Collection); declared {
+			h.Kept = inDays(c.Retention()) + " after it last changed"
+			h.Until = keptUntil(r.Updated.Add(c.Retention()))
+			h.Why = strings.TrimSpace(c.Purpose) + " (lawful basis: " + c.Basis + ")"
+		} else {
+			h.Kept = "until it is erased: the collection is no longer kept for members, and nothing sweeps it"
+			h.Why = "it was kept in " + r.Collection + ", which the site no longer has"
+		}
+		if q.values {
+			h.Values = map[string]any{"account": r.Owner, "answers": r.Values, "sent": r.Created, "changed": r.Updated}
+		}
+		k.held = append(k.held, h)
+	}
+	// What could not be read is said, not left out. One in their own
+	// account's directory is theirs, and goes with the rest; one in
+	// anybody else's cannot be searched for their address, and the export
+	// says so, so it is not taken for a store that holds nothing of them.
+	others := 0
+	for _, u := range bad {
+		if !owners[u.Owner] {
+			others++
+			continue
+		}
+		theirs[u.Owner] = true
+		h := personHeld{What: "a record kept for a member's account, in " + u.Collection + ", which could not be read",
+			Ref: u.Collection + "/" + u.ID, Kept: "until it is erased",
+			Why: "it is kept for one of their accounts; what it says is not known, because it could not be read"}
+		if q.values {
+			h.Values = map[string]any{"account": u.Owner, "answers": "could not be read"}
+		}
+		k.held = append(k.held, h)
+	}
+	if others > 0 {
+		k.held = append(k.held, personHeld{What: fmt.Sprintf("%s kept for other accounts that could not be read, "+
+			"so whether they name this person is not known", count(others, "record")),
+			Ref: "memberdata", Kept: "until it is erased",
+			Why: "quilzo memberdata records names them, for somebody to read the files and erase what is theirs"})
+	}
+	if len(found) > 0 || len(theirs) > 0 {
+		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
+			n := 0
+			for _, owner := range slices.Sorted(maps.Keys(theirs)) {
+				m, err := eraseMemberOwner(q.root, st, "", owner, c)
+				n += m
+				if err != nil {
+					return personErased{Erased: n}, err
+				}
+			}
+			m, err := eraseMemberRecords(q.root, st, found, c)
+			return personErased{Erased: n + m}, err
 		}
 	}
 	return k, nil

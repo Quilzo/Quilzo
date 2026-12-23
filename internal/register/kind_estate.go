@@ -122,6 +122,7 @@ type AISystem struct {
 	Uses        []AIUse     `json:"uses,omitempty" about:"the typed answers its category and duties are worked out from"`
 	Here        bool        `json:"here,omitempty" about:"an agent this instance runs, held to this decision where it runs"`
 	Reach       []string    `json:"reach,omitempty" reg:"label" about:"what it may reach as approved: its model, capabilities, tools, autonomy and classes of data"`
+	Rules       Text        `json:"rules,omitempty" about:"for one that runs elsewhere, the rules its calls are held to, held as a digest"`
 	Classes     []Class     `json:"classes,omitempty" about:"the classes of data it handles"`
 	Status      AIStatus    `json:"status" reg:"required" about:"where it stands"`
 	Enforcement Enforcement `json:"enforcement" reg:"required" about:"how far the decision is enforced where its traffic is"`
@@ -152,6 +153,9 @@ func (a AISystem) Check() error {
 	if string(got.Risk) != string(a.Risk) {
 		return fmt.Errorf("an AI system's category is worked out from its answers, and these give %s, not %s: %s",
 			got.Risk, a.Risk, got.Why)
+	}
+	if a.Here && a.Rules != "" {
+		return fmt.Errorf("the rules on the calls of an agent this instance runs are in its declaration")
 	}
 	if a.Here && len(a.Reach) == 0 {
 		return fmt.Errorf("an agent this instance runs is approved for what it may reach; say what that is")

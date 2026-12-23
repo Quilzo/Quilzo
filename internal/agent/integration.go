@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/spend"
 )
@@ -232,42 +233,31 @@ type Pays struct {
 
 // Read finds a paying call's amount, currency and payee in its arguments.
 func (p Pays) Read(args map[string]any, host string) (amount any, currency, payee string, err error) {
+	// Read as a rule on the call reads a field (callrule.Field): one named
+	// twice, in capitals and not, is two amounts to a far side that takes
+	// either, and is refused.
 	get := func(ref string) (any, bool) {
 		if v, fixed := strings.CutPrefix(ref, "="); fixed {
 			return v, true
 		}
-		if field, inBody := strings.CutPrefix(ref, "body."); inBody {
-			var cur any = args["body"]
-			for _, k := range strings.Split(field, ".") {
-				m, ok := cur.(map[string]any)
-				if !ok {
-					return nil, false
-				}
-				cur, ok = m[k]
-				if !ok {
-					return nil, false
-				}
-			}
-			return cur, true
-		}
-		v, ok := args[ref]
-		return v, ok
+		v, err := callrule.Field(args, ref)
+		return v, err == nil
 	}
 	amount, ok := get(p.Amount)
 	if !ok {
-		return nil, "", "", fmt.Errorf("the call names no amount in %s", p.Amount)
+		return nil, "", "", fmt.Errorf("the call names no one amount in %s", p.Amount)
 	}
 	c, ok := get(p.Currency)
 	cs, _ := c.(string)
 	if !ok || cs == "" {
-		return nil, "", "", fmt.Errorf("the call names no currency in %s", p.Currency)
+		return nil, "", "", fmt.Errorf("the call names no one currency in %s", p.Currency)
 	}
 	payee = host
 	if p.Payee != "" {
 		v, ok := get(p.Payee)
 		ps, _ := v.(string)
 		if !ok || strings.TrimSpace(ps) == "" {
-			return nil, "", "", fmt.Errorf("the call names no payee in %s", p.Payee)
+			return nil, "", "", fmt.Errorf("the call names no one payee in %s", p.Payee)
 		}
 		payee = strings.TrimSpace(ps)
 	}

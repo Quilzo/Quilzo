@@ -59,7 +59,7 @@ func TestATokenIsBoundToAProgramsKey(t *testing.T) {
 	if err := tokenKeygen([]string{keyFile}); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(keyFile); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(keyFile); err != nil || info.Mode().Perm() != 0o600 && modesSayWho {
 		t.Fatalf("the key is not private to its owner: %v %v", info, err)
 	}
 	if err := tokenKeygen([]string{keyFile}); err == nil {

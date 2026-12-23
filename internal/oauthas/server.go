@@ -73,7 +73,7 @@ const (
 )
 
 func (s *Store) read(name string, v any) error {
-	b, err := os.ReadFile(filepath.Join(s.Dir, name))
+	b, err := atomicfile.Read(filepath.Join(s.Dir, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

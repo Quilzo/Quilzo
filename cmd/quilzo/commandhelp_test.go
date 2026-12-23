@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -535,11 +536,14 @@ func treeState(t *testing.T, dir string) string {
 		if err != nil {
 			return err
 		}
-		size := info.Size()
+		size, at := info.Size(), info.ModTime().UnixNano()
 		if d.IsDir() {
 			size = 0 // a directory's size is the filesystem's business
+			if runtime.GOOS == "windows" {
+				at = 0 // and there so is when: it is written down later
+			}
 		}
-		lines = append(lines, fmt.Sprintf("%s %d %v %d", path, size, info.Mode(), info.ModTime().UnixNano()))
+		lines = append(lines, fmt.Sprintf("%s %d %v %d", path, size, info.Mode(), at))
 		return nil
 	})
 	if err != nil {

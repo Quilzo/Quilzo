@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mail"
@@ -652,7 +653,7 @@ func newsletterImport(root string, args []string, caller *Caller) error {
 	}
 	var list io.Reader = os.Stdin
 	if pos[0] != stdio {
-		f, err := os.Open(pos[0])
+		f, err := atomicfile.Open(pos[0])
 		if err != nil {
 			return err
 		}

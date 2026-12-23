@@ -76,7 +76,7 @@ func TestABundleIsStampedByWhoeverHoldsIt(t *testing.T) {
 	if err := json.Unmarshal(raw, &fields); err != nil || string(fields["later"]) == "" {
 		t.Errorf("a field stamping does not know was dropped: %v", err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o640 {
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o640 && modesSayWho {
 		t.Errorf("the file's mode after stamping: %v %v", info.Mode(), err)
 	}
 	if r := proof.Check(b, nil, proof.Witnesses{}); !r.OK() || r.Timestamps != 1 {

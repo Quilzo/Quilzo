@@ -185,7 +185,7 @@ func proposalBody(root, id string) ([]byte, proposal, error) {
 	if err := loadJSON(proposalMetaPath(root, id), &pr); err != nil || time.Since(pr.At) > proposalTTL {
 		return nil, pr, errNotFound{fmt.Errorf("no proposal %s is waiting", id)}
 	}
-	body, err := os.ReadFile(proposalPath(root, id))
+	body, err := atomicfile.Read(proposalPath(root, id))
 	if err != nil {
 		return nil, pr, errNotFound{fmt.Errorf("no proposal %s is waiting", id)}
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -180,7 +181,7 @@ func TestTheCalendarHoldsNoName(t *testing.T) {
 	if strings.Contains(string(cal), "Ann") || strings.Contains(string(cal), "example.com") || strings.Contains(string(cal), token) {
 		t.Fatalf("the calendar holds who, or the token: %s", cal)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "details", x.ID+".json")); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, "details", x.ID+".json")); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("details are %v", fi.Mode())
 	}
 	list, err := b.List(monday, monday.AddDate(0, 0, 7))

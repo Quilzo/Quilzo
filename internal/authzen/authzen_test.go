@@ -6,6 +6,7 @@ package authzen
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -199,5 +200,20 @@ func TestTheMetadataNamesTheEndpointsUnderTheIdentifier(t *testing.T) {
 		if _, ok := m[k]; ok {
 			t.Errorf("%s is advertised and not served", k)
 		}
+	}
+}
+
+// A number in the context is the one that was sent: a rule on a call
+// compares it, and two order numbers of eighteen digits are one as a
+// float64.
+func TestTheContextsNumbersAreAsSent(t *testing.T) {
+	b, err := Parse([]byte(`{"subject":{"type":"u","id":"1"},"action":{"name":"a"},"resource":{"type":"tool","id":"refund"},
+	  "context":{"arguments":{"order":123456789012345679,"amount":12.50}}}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := b.Evaluations[0].Context["arguments"].(map[string]any)
+	if fmt.Sprint(args["order"], " ", args["amount"]) != "123456789012345679 12.50" {
+		t.Errorf("%v", args)
 	}
 }

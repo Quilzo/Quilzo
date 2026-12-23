@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/pii"
 )
@@ -189,6 +190,15 @@ type Step struct {
 	Stage  string `json:",omitempty"`
 	Role   Role   `json:",omitempty"`
 	Served string `json:",omitempty"`
+	// Reported says it failed because the tool answered that it had: Err
+	// says so, and Result is what the tool said.
+	Reported bool `json:",omitempty"`
+	// Ended is when an action that was performed answered.
+	Ended time.Time `json:",omitzero"`
+	// Rules are the declaration's rules the call did not meet, by name:
+	// what refused it, or, for one that went ahead, what the person who
+	// decided it let it past.
+	Rules []string `json:",omitempty"`
 	// Watched is what a declaration being watched for the agent says of
 	// the call, where it says otherwise than the declaration in force.
 	// Nothing it says is acted on (Runner.Watch).
@@ -325,7 +335,10 @@ type Runner struct {
 	// from the declaration in force (Watching); nil where it does not.
 	// Kept in the step, and nothing else: a rule is watched to learn what
 	// it would stop before it stops anything.
-	Watch func(Action) *Ruling
+	Watch func(Asked) *Ruling
+	// Ledger keeps what went out, for the declaration's rules that count
+	// (internal/callrule). With none, a call under such a rule is refused.
+	Ledger callrule.Ledger
 	// Earned says whether a kind of action (EarnClass) has earned running
 	// without asking, with the line its step records; empty asks. Nil asks
 	// every time. The exfiltration breaker is never earned away.
@@ -356,6 +369,20 @@ type Runner struct {
 	// done is sent there without asking; anywhere else a person decides.
 	// Nil says it of none.
 	KeepsKeys func(Action) bool
+}
+
+// repeatOf is what an action asks for again, when a step in doubt asked
+// for the same: that step, where the far side answers a repeat as it did
+// the first; or else why a person is asked before it may be done twice.
+func (r Runner) repeatOf(s *Session, steps []Step, a Action) (again *Step, why string) {
+	prior, ok := inDoubtOf(steps, a)
+	if !ok || !r.changes(s, a) {
+		return nil, ""
+	}
+	if r.keepsKeys(a) {
+		return &prior, ""
+	}
+	return nil, repeatWhy(prior.N)
 }
 
 // changes reports whether an action changes something, as this package
@@ -519,6 +546,8 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		maxTurns = s.Manifest().Budget.Steps * 3
 	}
 
+	rules := r.rulesOf(s)
+
 	for turn := len(t.Steps) + 1; turn <= maxTurns; turn++ {
 		if err := ctx.Err(); err != nil {
 			t.Stopped = "cancelled"
@@ -538,15 +567,30 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			st.Tokens, st.Cost = s.TokensUsed()-tokens0, s.Cost()-cost0
 			return st
 		}
+		// refused keeps a step that was not let go ahead, and tells the
+		// model why in this program's words.
+		refused := func(st Step) {
+			t.Steps = append(t.Steps, priced(st))
+			seen = append(seen, Observation{From: "quilzo", Body: "refused: " + st.Why, Trusted: true})
+			r.checkpoint(t, s)
+		}
 
 		var action Action
 		var err error
 		// Who let the action go ahead and what they were shown, when a
 		// person did: carried to its step.
 		var by Step
+		// The rules a person was shown the action does not meet, and why
+		// the reviewer held it, when it did.
+		var shown []callrule.Broken
+		reviewed := ""
 		approved := first != nil
 		if approved {
 			action, first = *first, nil
+			shown = held.Rules
+			if held.Kind == WaitReview {
+				reviewed = held.Why
+			}
 			by = Step{DecidedBy: decided.By, Approved: decided.Surface, Evidence: decided.Evidence}
 		} else if action, err = r.Decide(ctx, goal, seen); err != nil {
 			// The reviewer's refusal is a hold on the exact action, for a
@@ -558,29 +602,39 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				r.record(t, s)
 				return t, err
 			}
-			action = held.Action
+			action = s.named(held.Action)
 			r.unearn("the reviewer refused " + from(action) + ": " + held.Why)
 			if s.wouldAllow(action) {
 				w := Pending{N: turn, Action: action, Since: time.Now(), Kind: WaitReview,
 					Why: "the reviewer refused it: " + held.Why}
+				reviewed = w.Why
+				// One question, with the rules it does not meet; and none
+				// about what a rule refuses whoever agrees to it.
+				again, _ := r.repeatOf(s, t.Steps, action)
+				if w.Rules = rules.check(action, turn, again, t.Steps, w.Since); callrule.Refused(w.Rules) {
+					refused(Step{N: turn, Action: action, At: w.Since, Why: callrule.Whys(w.Rules), Rules: callrule.Names(w.Rules)})
+					continue
+				}
+				if len(w.Rules) > 0 {
+					w.Why += "; and " + callrule.Whys(w.Rules)
+				}
 				if r.Pause {
 					w.Tokens, w.Cost = s.TokensUsed()-tokens0, s.Cost()-cost0
 					t.Waiting = &w
 					t.Stopped = "waiting for a person: the reviewer refused " + from(action)
 					break
 				}
-				refused := Step{N: turn, Action: action, At: w.Since}
-				if !r.holdFor(ctx, &t, s, w, &refused) {
-					t.Steps = append(t.Steps, priced(refused))
-					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + refused.Why, Trusted: true})
-					r.checkpoint(t, s)
+				st := Step{N: turn, Action: action, At: w.Since}
+				if !r.holdFor(ctx, &t, s, w, &st) {
+					refused(st)
 					continue
 				}
-				approved = true
-				by = refused
+				approved, shown = true, w.Rules
+				by = st
 			}
 		}
 
+		action = s.named(action)
 		step := Step{N: turn, Action: action, At: time.Now(),
 			DecidedBy: by.DecidedBy, Approved: by.Approved, Evidence: by.Evidence}
 
@@ -623,17 +677,33 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			break
 		}
 
-		if r.Watch != nil {
-			step.Watched = r.Watch(action)
-		}
-
 		// What may already have been done: the same as a step in doubt,
 		// asked for again. Said in whatever question is asked about the
 		// action, and asked on its own when nothing else is, unless where it
 		// goes answers a repeat as the first time.
-		repeat := ""
-		if prior, ok := inDoubtOf(t.Steps, action); ok && r.changes(s, action) && !r.keepsKeys(action) {
-			repeat = repeatWhy(prior.N)
+		again, repeat := r.repeatOf(s, t.Steps, action)
+		if r.Watch != nil {
+			step.Watched = r.Watch(Asked{Action: action, Run: r.RunID, N: turn, Again: again, Before: t.Steps, At: step.At})
+		}
+
+		// The declaration's rules (rules.go), of a call it otherwise allows.
+		// One that refuses is not put to a person, and holds even when one
+		// has agreed to the call. One that asks is put with the rest of the
+		// reasons below; and again, when the person who agreed was not
+		// shown it.
+		var broken []callrule.Broken
+		if s.wouldAllow(action) {
+			broken = rules.check(action, turn, again, t.Steps, step.At)
+		}
+		if callrule.Refused(broken) {
+			step.Why, step.Rules = callrule.Whys(broken), callrule.Names(broken)
+			refused(step)
+			continue
+		}
+		since := ""
+		if approved && !callrule.Shown(broken, shown) {
+			approved, since = false, "since it was approved, "
+			step.DecidedBy, step.Approved, step.Evidence = "", "", ""
 		}
 		also := func(why string) string {
 			if repeat == "" {
@@ -653,13 +723,17 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		if r.Asks != nil && !approved {
 			asks = r.Asks(action)
 		}
-		if !approved && (s.AsksFirst(action) || asks != "") && s.wouldAllow(action) {
+		if !approved && (s.AsksFirst(action) || asks != "" || len(broken) > 0) && s.wouldAllow(action) {
 			// The question carries every reason there is to ask, so a
 			// person approving it has seen what the action commits to and
 			// what the breaker would say, and is not asked again.
 			var why []string
+			kind := ""
 			if asks != "" {
 				why = append(why, asks)
+			}
+			if since != "" && reviewed != "" {
+				why, kind = append(why, reviewed), WaitReview
 			}
 			if r.Weighs != nil {
 				if w := r.Weighs(action); w != "" {
@@ -673,21 +747,28 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			if repeat != "" {
 				why = append(why, repeat)
 			}
-			if note := r.earnedFor(s, action, strings.Join(why, "; and ")); note != "" {
+			// Last, so a payment's or a send's reason, which says what kind
+			// of thing is decided, still comes first (CommitOf).
+			if len(broken) > 0 {
+				why = append(why, since+callrule.Whys(broken))
+			}
+			w := Pending{N: turn, Action: action, Since: step.At, Kind: kind, Why: strings.Join(why, "; and "), Rules: broken}
+			note := ""
+			if len(broken) == 0 {
+				note = r.earnedFor(s, action, w.Why)
+			}
+			if note != "" {
 				step.Earned = note
 				approved = true
 			} else if !r.Pause {
-				w := Pending{N: turn, Action: action, Since: step.At, Why: strings.Join(why, "; and ")}
 				if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
-					t.Steps = append(t.Steps, priced(step))
-					seen = append(seen, Observation{From: "quilzo",
-						Body: "refused: " + step.Why, Trusted: true})
-					r.checkpoint(t, s)
+					refused(step)
 					continue
 				}
+				shown = broken
 			} else {
-				t.Waiting = &Pending{N: turn, Action: action, Since: step.At, Why: strings.Join(why, "; and "),
-					Tokens: s.TokensUsed() - tokens0, Cost: s.Cost() - cost0}
+				w.Tokens, w.Cost = s.TokensUsed()-tokens0, s.Cost()-cost0
+				t.Waiting = &w
 				t.Stopped = fmt.Sprintf("waiting for a person to decide on %s",
 					from(action))
 				break
@@ -710,10 +791,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				if note := r.earnedFor(s, action, why); note != "" {
 					step.Earned, approved = note, true
 				} else if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
-					t.Steps = append(t.Steps, priced(step))
-					seen = append(seen, Observation{From: "quilzo",
-						Body: "refused: " + step.Why, Trusted: true})
-					r.checkpoint(t, s)
+					refused(step)
 					continue
 				}
 			}
@@ -729,9 +807,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				if !r.Pause {
 					w := Pending{N: turn, Action: action, Since: step.At, Why: why}
 					if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
-						t.Steps = append(t.Steps, priced(step))
-						seen = append(seen, Observation{From: "quilzo", Body: "refused: " + step.Why, Trusted: true})
-						r.checkpoint(t, s)
+						refused(step)
 						continue
 					}
 				} else {
@@ -751,9 +827,7 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			if !r.Pause {
 				w := Pending{N: turn, Action: action, Since: step.At, Why: repeat}
 				if approved = r.holdFor(ctx, &t, s, w, &step); !approved {
-					t.Steps = append(t.Steps, priced(step))
-					seen = append(seen, Observation{From: "quilzo", Body: "refused: " + step.Why, Trusted: true})
-					r.checkpoint(t, s)
+					refused(step)
 					continue
 				}
 			} else {
@@ -862,8 +936,18 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 				break
 			}
 		}
+		// Counted as it goes out and not before, under one lock with the
+		// asking: another run may have taken the last there was since.
+		if bs, gone := rules.take(action, turn, again, t.Steps, shown, time.Now()); !gone {
+			t.Begun = nil
+			step.Allowed, step.Why, step.Rules = false, callrule.Whys(bs), callrule.Names(bs)
+			refused(step)
+			continue
+		} else {
+			step.Rules = callrule.Names(bs)
+		}
 		out, perr := r.Perform(pctx, action)
-		t.Begun = nil
+		t.Begun, step.Ended = nil, time.Now()
 		if c, ok := s.takeConfidence(); ok {
 			step.Confidence = &c
 		}
@@ -900,14 +984,19 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		if perr != nil && changes && errors.Is(perr, ErrInDoubt) {
 			step.Err, step.InDoubt = perr.Error(), true
 			seen = append(seen, inDoubtSeen(action, perr)...)
-		} else if perr != nil {
+		} else if perr != nil && !errors.Is(perr, ErrToolFailed) {
 			step.Err = perr.Error()
 			seen = append(seen, Observation{
 				From: from(action), Err: perr,
 				Body: "failed: " + perr.Error(),
 			})
 		} else {
+			// Answered: with what was asked for, or with the tool saying it
+			// failed, which the model reads as it reads any answer.
 			step.Result = out
+			if perr != nil {
+				step.Err, step.Reported = ErrToolFailed.Error(), true
+			}
 			// Answered as the first time, where that is what a repeat gets:
 			// the step it repeats is settled.
 			if repeats > 0 && r.keepsKeys(action) {

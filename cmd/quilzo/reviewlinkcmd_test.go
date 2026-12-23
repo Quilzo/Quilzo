@@ -151,7 +151,7 @@ func TestAReviewLinkIsFrozenAtItsCommit(t *testing.T) {
 		t.Fatalf("every page: %v %+v", err, all.Pages)
 	}
 	info, err := os.Stat(reviewLinksPath(root))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || info.Mode().Perm() != 0o600 && modesSayWho {
 		t.Fatalf("%v %v", info, err)
 	}
 }

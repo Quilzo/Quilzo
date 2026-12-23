@@ -47,7 +47,7 @@ func (st *Site) runnableScripts() map[string]site.Script {
 	if !st.Scripts || st.ScriptApproved == nil {
 		return nil
 	}
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil
 	}

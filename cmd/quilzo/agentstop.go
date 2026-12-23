@@ -93,7 +93,7 @@ func watchStop(ctx context.Context, root, id string, since time.Time) (context.C
 	if since.IsZero() {
 		since = time.Now()
 	}
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := atomicfile.Read(path); err == nil {
 		var n stopNote
 		if json.Unmarshal(b, &n) != nil || n.At.Before(since.Add(-time.Second)) {
 			_ = os.Remove(path)
@@ -110,7 +110,7 @@ func watchStop(ctx context.Context, root, id string, since time.Time) (context.C
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				b, err := os.ReadFile(path)
+				b, err := atomicfile.Read(path)
 				if err != nil {
 					continue
 				}

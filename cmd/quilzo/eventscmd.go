@@ -10,12 +10,12 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -179,7 +179,7 @@ func eventsSetup(root string, caller *Caller) error {
 		return err
 	}
 	// A layout written before events existed has nowhere to show them.
-	if b, err := os.ReadFile(filepath.Join(newsletterDesignDir, "page.html")); err == nil &&
+	if b, err := atomicfile.Read(filepath.Join(newsletterDesignDir, "page.html")); err == nil &&
 		!strings.Contains(string(b), "s.events") {
 		w.Human("%syour layout was made before events: choose your starter again under Design, or run "+
 			"quilzo template use sections --force, for the events section and each event's page%s\n", yellow, reset)

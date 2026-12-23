@@ -9,10 +9,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/mcp"
@@ -201,7 +201,7 @@ func cmdPopulation(root string, args []string) error {
 // readQuery reads a typed query from a file, refusing a field a query does
 // not have.
 func readQuery(path string) (register.Query, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return register.Query{}, err
 	}

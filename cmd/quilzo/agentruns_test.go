@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -169,7 +170,7 @@ func TestARunIsKeptAndCanBeReadBack(t *testing.T) {
 		}
 	}
 	fi, err := os.Stat(filepath.Join(agentRunsDir(root), id+".json"))
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("the run file is %v %v", fi, err)
 	}
 	mine, _ := listAgentRuns(root, "answers", 0)
@@ -528,6 +529,7 @@ func TestARunIsKeptAfterEveryStepAndSaysItIsStillGoing(t *testing.T) {
 	root := t.TempDir()
 	k := &keptRun{root: root, rec: agent.Record{ID: "run-20260930-0000beef",
 		Agent: "answers", Goal: "g", By: "dana", Started: time.Now().UTC()}}
+	t.Cleanup(k.letGo)
 	k.checkpoint(agent.Trace{Agent: "answers", Goal: "g", Steps: []agent.Step{
 		{N: 1, Action: agent.Action{Op: "read_page"}, Allowed: true,
 			Result: strings.Repeat("x", agent.MaxStored*2)}}})

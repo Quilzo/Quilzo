@@ -65,7 +65,7 @@ type heldFile[T any] struct {
 // that is not there is the empty value.
 func (h *heldFile[T]) load(path string) (*T, error) {
 	v := new(T)
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	switch {
 	case os.IsNotExist(err):
 		b = nil

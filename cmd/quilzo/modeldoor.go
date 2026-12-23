@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
@@ -115,7 +116,7 @@ func traceCall(root string, c otlp.Call) {
 	if exp == nil {
 		return
 	}
-	if key, err := os.ReadFile(auditKeyPath(root)); err == nil && len(key) > 0 && c.Payer != "" {
+	if key, err := atomicfile.Read(auditKeyPath(root)); err == nil && len(key) > 0 && c.Payer != "" {
 		c.Payer = audit.Pseudonym(key, c.Payer)
 	} else {
 		c.Payer = ""

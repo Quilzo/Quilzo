@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +151,49 @@ func TestAnEmptyListIsAListInTheContentAPI(t *testing.T) {
 		if strings.Contains(w.Body.String(), "null") {
 			t.Errorf("%s answered a null where an empty list is: %s", path, w.Body.String())
 		}
+	}
+}
+
+// A collection kept for members is refused to every token, for every
+// method, an administrator's included: its records are each member's own
+// and are not in the content store, and a list answered empty would be
+// taken for the truth by a client that then wrote one there.
+func TestACollectionKeptForMembersIsRefusedToEveryToken(t *testing.T) {
+	srv, tok := recordsServer(t)
+	srv.Records.Writable = true
+	srv.Records.Commit = func(string, string, string) error { return nil }
+	if err := os.WriteFile(filepath.Join(srv.Store.Root(), collection.MembersFile),
+		[]byte(`{"collections":[{"name":"payroll"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	admin, _, err := srv.Tokens.Issue("adm", "root-admin", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Policy.Grant(auth.Binding{Principal: "root-admin", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ method, path, who string }{
+		{"GET", "/api/v1/records/payroll", "reader"},
+		{"GET", "/api/v1/records/payroll/" + strings.Repeat("a", 32), "reader"},
+		{"GET", "/api/v1/records/payroll", "admin"},
+		{"POST", "/api/v1/records/payroll", "admin"},
+	} {
+		token := tok[c.who]
+		if c.who == "admin" {
+			token = admin
+		}
+		var body any
+		if c.method == "POST" {
+			body = map[string]any{"name": "x"}
+		}
+		w := req(t, srv, c.method, c.path, token, body, nil)
+		if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), `"name"`) {
+			t.Errorf("%s %s as %s: %d %s", c.method, c.path, c.who, w.Code, w.Body)
+		}
+	}
+	// Another collection is answered as it always was.
+	if w := req(t, srv, "GET", "/api/v1/records/samples", tok["reader"], nil, nil); w.Code != http.StatusOK {
+		t.Errorf("samples: %d", w.Code)
 	}
 }

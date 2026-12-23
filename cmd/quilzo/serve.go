@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/controls"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -225,6 +226,7 @@ func cmdServe(root string, args []string) error {
 	srv.Inbox = inboxHooks(root)
 	srv.Members = membersHooks(root)
 	srv.Boards = boardsHooks(root)
+	srv.MemberRecords = memberRecordsHooks(root)
 	srv.SCIM = scimHooks(root)
 	srv.AccessReview = accessReviewHooks(root)
 	srv.Signals = signalsHooks(root)
@@ -408,6 +410,15 @@ func cmdServe(root string, args []string) error {
 		Unearn: func(name string, by admin.Actor) error {
 			unearnHook(root, name, signedIn(by))("reset by a person")
 			return nil
+		},
+		Rules: rulesHook(root),
+		Release: func(run string, step int, why string, by admin.Actor) error {
+			rec, err := loadAgentRun(root, run)
+			if err != nil {
+				return err
+			}
+			_, err = releaseCount(root, rec.Agent, run, step, why, signedIn(by))
+			return err
 		},
 		Lessons: func(name string) ([]lessons.Lesson, error) { return loadLessons(root, name) },
 		AdoptLesson: func(name, id string, taintedOK bool, by admin.Actor) error {
@@ -1466,7 +1477,7 @@ func logPageHooks(srv *admin.Server, root string, pol *auth.Policy, toks *auth.T
 // to their name. Reading the key is all it does to the log; a log with no key
 // yet has no handles to match.
 func knownHandles(root string, pol *auth.Policy, toks *auth.TokenStore) map[string]string {
-	key, err := os.ReadFile(auditKeyPath(root))
+	key, err := atomicfile.Read(auditKeyPath(root))
 	if err != nil {
 		return nil
 	}
@@ -1537,6 +1548,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And what the rules on agents' calls counted, past every window.
+	jobs = append(jobs, callCountsJob(root))
 	// And the log's head offered to its witnesses, when it has any.
 	jobs = append(jobs, witnessJob(root))
 	// And each vendor's script the site keeps a copy of, against the

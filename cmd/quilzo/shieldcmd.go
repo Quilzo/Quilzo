@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -549,7 +550,7 @@ func shieldPlaybook(root string, args []string) error {
 		if *remove != "" {
 			pb.Name = *remove
 		} else {
-			b, err := os.ReadFile(*file)
+			b, err := atomicfile.Read(*file)
 			if err != nil {
 				return fmt.Errorf("--file: %w", err)
 			}
@@ -844,7 +845,7 @@ func shieldDryRun(root string, args []string) error {
 	var pbs []shield.Playbook
 	switch {
 	case *file != "":
-		b, err := os.ReadFile(*file)
+		b, err := atomicfile.Read(*file)
 		if err != nil {
 			return err
 		}

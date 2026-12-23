@@ -223,6 +223,12 @@ func earnOnAnswer(root string, caller *Caller, prior agent.Record, v agent.Verdi
 	if !agent.Earnable(w.Action, w.Why, w.Kind, stepWrites(root, m, w.Action.Tool)) {
 		return
 	}
+	// Letting one refund past the limit is an exception somebody made, and
+	// no reason for the next refund to go out unasked. A decline still
+	// counts against.
+	if v.Approve && len(w.Rules) > 0 {
+		return
+	}
 	class := agent.EarnClass(w.Action, w.Why)
 	now := time.Now().UTC()
 	earnedNow, had := false, false

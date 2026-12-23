@@ -160,7 +160,7 @@ def render(body):
 
 
 def build():
-    src = SOURCE.read_text()
+    src = SOURCE.read_text(encoding="utf-8")
     marker = "## Licensing\n"
     if marker not in src:
         raise SystemExit(f"{SOURCE} has no {marker!r} section to start from")
@@ -227,14 +227,14 @@ def main():
     if over:
         raise SystemExit(f"{len(over)} line(s) exceed {WIDTH} columns")
     if "--check" in sys.argv:
-        if not TARGET.exists() or TARGET.read_text() != text:
+        if not TARGET.exists() or TARGET.read_text(encoding="utf-8") != text:
             print(f"{TARGET} is not what this script produces. Run "
                   f"`python3 {pathlib.Path(__file__).relative_to(HERE)}`.",
                   file=sys.stderr)
             return 1
         print(f"{TARGET.name} matches its source")
         return 0
-    TARGET.write_text(text)
+    TARGET.write_text(text, encoding="utf-8")
     print(f"wrote {TARGET.relative_to(HERE)}: {len(text.splitlines())} lines")
     return 0
 

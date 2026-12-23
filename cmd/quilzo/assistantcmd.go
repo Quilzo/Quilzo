@@ -19,6 +19,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -178,7 +179,7 @@ func assistantAdd(root string, args []string) error {
 	}
 	instr := *instructions
 	if strings.HasPrefix(instr, "@") {
-		b, err := os.ReadFile(strings.TrimPrefix(instr, "@"))
+		b, err := atomicfile.Read(strings.TrimPrefix(instr, "@"))
 		if err != nil {
 			return err
 		}

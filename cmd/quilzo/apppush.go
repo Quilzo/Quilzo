@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -92,12 +91,12 @@ func makePushKey(path string) error {
 // can be written. The confined site cannot make it; it is made before the
 // site is confined (prepareSite), as the newsletter's is.
 func pushKey(root string) (*webpush.Key, error) {
-	raw, err := os.ReadFile(pushKeyPath(root))
+	raw, err := atomicfile.Read(pushKeyPath(root))
 	if errors.Is(err, fs.ErrNotExist) {
 		if merr := makePushKey(pushKeyPath(root)); merr != nil {
 			return nil, merr
 		}
-		raw, err = os.ReadFile(pushKeyPath(root))
+		raw, err = atomicfile.Read(pushKeyPath(root))
 	}
 	if err != nil {
 		return nil, err

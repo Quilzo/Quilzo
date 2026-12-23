@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -45,7 +46,8 @@ import (
 // So a system that runs elsewhere is proposed with what identifies it to
 // its gateway (--client, the client_id) and what it may reach there
 // (--tool, --model, --server), and those are atoms of its reach, which the
-// approver approves like an agent's. The answer is true only while the
+// approver approves like an agent's; and with the rules its tools' calls are
+// held to (--rules, elsewhere.go). The answer is true only while the
 // decision is live, and only for what was approved: a tool not approved, a
 // decision suspended, retired or past its end, an agent nobody decided on,
 // are all false, with the reason. Every answer is in the signed log, and
@@ -63,8 +65,8 @@ const (
 )
 
 // elsewhereReach is a system's reach from what its proposal says about it.
-func elsewhereReach(clients, tools, models, servers []string) ([]string, error) {
-	var out []string
+func elsewhereReach(clients, tools, models, servers []string, rules []callrule.Rule) ([]string, error) {
+	out := rulesAtoms(rules)
 	for _, l := range []struct {
 		flag, atom string
 		vals       []string
@@ -112,6 +114,7 @@ func clientHeld(views []aiView, name, client string) string {
 // are answered from one reading of the register.
 type aiAccess struct {
 	now     time.Time
+	reg     *register.Register
 	systems []aiAccessSystem
 }
 
@@ -125,7 +128,7 @@ func loadAIAccess(root string, now time.Time) (*aiAccess, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &aiAccess{now: now}
+	a := &aiAccess{now: now, reg: r}
 	for offset := 0; ; {
 		page, total, err := r.Find(register.KindAISystem, nil, offset, 200)
 		if err != nil {
@@ -157,15 +160,17 @@ func requestAgent(q authzen.Request) string {
 	return ""
 }
 
-// decide answers one evaluation, and says which system it was about ("" for
-// none) and why it was refused ("" when it was not).
-func (a *aiAccess) decide(q authzen.Request) (d authzen.Decision, system, why string) {
-	deny := func(reason string) (authzen.Decision, string, string) {
-		ctx := map[string]any{"reason": reason}
-		if system != "" {
-			ctx["system"] = system
+// decide answers one evaluation from the decision about the system, and
+// says which system it was about (nil for none) and why it was refused (""
+// when it was not). The rules on a tool's calls are asked after it
+// (elsewhere.go).
+func (a *aiAccess) decide(q authzen.Request) (d authzen.Decision, of *register.AISystem, why string) {
+	deny := func(reason string) (authzen.Decision, *register.AISystem, string) {
+		name := ""
+		if of != nil {
+			name = of.Name
 		}
-		return authzen.Decision{Decision: false, Context: ctx}, system, reason
+		return denied(name, reason), of, reason
 	}
 	agentID := requestAgent(q)
 	if agentID == "" {
@@ -181,7 +186,7 @@ func (a *aiAccess) decide(q authzen.Request) (d authzen.Decision, system, why st
 	if len(found) == 0 {
 		for _, s := range a.systems {
 			if slices.Contains(s.sys.Reach, atomClient+agentID) {
-				system = s.sys.Name
+				of = &s.sys
 				return deny("the AI system " + s.sys.Name + " is retired")
 			}
 		}
@@ -192,7 +197,8 @@ func (a *aiAccess) decide(q authzen.Request) (d authzen.Decision, system, why st
 		return deny("more than one AI system in the register is the agent " + agentID + "; retire all but one")
 	}
 	s := found[0]
-	system = s.sys.Name
+	of = &s.sys
+	system := s.sys.Name
 	if w := decisionWhy(s.sys, a.now); w != "" {
 		return deny("the AI system " + system + " may not go live: " + w)
 	}
@@ -220,14 +226,27 @@ func (a *aiAccess) decide(q authzen.Request) (d authzen.Decision, system, why st
 	if s.sys.Expires != 0 {
 		ctx["until"] = s.sys.Expires.At().UTC().Format(time.RFC3339)
 	}
-	return authzen.Decision{Decision: true, Context: ctx}, system, ""
+	return authzen.Decision{Decision: true, Context: ctx}, of, ""
+}
+
+// denied is the answer no, and why.
+func denied(system, reason string) authzen.Decision {
+	ctx := map[string]any{"reason": reason}
+	if system != "" {
+		ctx["system"] = system
+	}
+	return authzen.Decision{Decision: false, Context: ctx}
 }
 
 // aiAccessDecider is the decision function for one request from a gateway
 // holding the caller's token: refused when the holder may not see the
 // register, whose decisions the answers are. Each answer is recorded, with
 // the request's identifier when it carries one.
-func aiAccessDecider(root string, caller *Caller, requestID string) (func(authzen.Request) authzen.Decision, error) {
+//
+// trying is a person asking what a gateway would be told (`quilzo ai
+// check`): recorded as that, counted against no rule, holding nothing for
+// anybody, and no sign that a gateway enforces the decision.
+func aiAccessDecider(root string, caller *Caller, requestID string, trying bool) (func(authzen.Request) authzen.Decision, error) {
 	if err := authorise(root, caller, auth.ActView, register.Area); err != nil {
 		return nil, fmt.Errorf("%w: %v", admin.ErrForbidden, err)
 	}
@@ -237,23 +256,31 @@ func aiAccessDecider(root string, caller *Caller, requestID string) (func(authze
 		return nil, err
 	}
 	return func(q authzen.Request) authzen.Decision {
-		d, system, why := a.decide(q)
+		detail := map[string]string{"agent": requestAgent(q), "subject": q.Subject.ID, "subject_type": q.Subject.Type,
+			"action": q.Action.Name, "target": q.Resource.Type + ":" + q.Resource.ID}
+		d, sys, why := a.decide(q)
+		if d.Decision && q.Resource.Type == "tool" {
+			d, why = a.held(root, sys, q, d, trying, detail)
+		}
 		outcome := audit.Success
 		if !d.Decision {
 			outcome = audit.Denied
 		}
-		detail := map[string]string{"agent": requestAgent(q), "subject": q.Subject.ID, "subject_type": q.Subject.Type,
-			"action": q.Action.Name, "target": q.Resource.Type + ":" + q.Resource.ID}
 		if why != "" {
 			detail["why"] = why
 		}
 		if requestID != "" {
 			detail["request"] = requestID
 		}
+		if trying {
+			detail["trying"] = "true"
+		}
 		resource := "ai-system/-"
-		if system != "" {
-			resource = "ai-system/" + system
-			noteAsked(root, system, caller.Name, now)
+		if sys != nil {
+			resource = "ai-system/" + sys.Name
+			if !trying {
+				noteAsked(root, sys.Name, caller.Name, now)
+			}
 		}
 		record(root, caller.auditRecord("ai.access", resource, outcome, detail))
 		return d
@@ -356,16 +383,16 @@ func wireAuthZEN(root string, srv *admin.Server) {
 			if !ok {
 				return nil, fmt.Errorf("%w: the decision point answers a Quilzo token", admin.ErrForbidden)
 			}
-			return aiAccessDecider(root, tokenCaller(&tok), r.Header.Get("X-Request-ID"))
+			return aiAccessDecider(root, tokenCaller(&tok), r.Header.Get("X-Request-ID"), false)
 		},
 	}
 }
 
 // aiCheck is `quilzo ai check`: the answer a gateway would get, made here,
-// written to the log like a gateway's.
+// and written to the log as a person trying it.
 func aiCheck(root string, q authzen.Request) error {
 	c := resolveCaller(root, flagToken)
-	decide, err := aiAccessDecider(root, c, "")
+	decide, err := aiAccessDecider(root, c, "", true)
 	if err != nil {
 		return err
 	}

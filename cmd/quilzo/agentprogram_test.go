@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -331,6 +332,9 @@ func TestAProgramIsNeverGivenTheStore(t *testing.T) {
 // Whoever may change an agent's declaration may not give it a program
 // unless they are an administrator, on any path.
 func TestOnlyAnAdministratorGivesAnAgentAProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a file of the Linux system its box is made of")
+	}
 	root, pol := identityStore(t)
 	if err := pol.Grant(auth.Binding{Principal: "ann", Role: auth.RolePublisher, Resource: "/"}); err != nil {
 		t.Fatal(err)
@@ -433,6 +437,9 @@ func letApprove(t *testing.T, root, who string) {
 // file as it was when it was set, a run of any other file is refused with how
 // to review it again, and the run's receipt says which file decided it.
 func TestAProgramThatChangedAfterReviewIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+	}
 	root := argsStore(t)
 	prog := filepath.Join(t.TempDir(), "tidy-run")
 	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho reviewed\n"), 0o700); err != nil {
@@ -537,6 +544,9 @@ func TestAProgramThatChangedAfterReviewIsRefused(t *testing.T) {
 // declaring it that the file was not the one reviewed: it went through
 // without --widen, and the record named the new digest and no change.
 func TestAnAmendmentThatPinsAReplacedFileSaysSo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+	}
 	root := argsStore(t)
 	prog := filepath.Join(t.TempDir(), "tidy-run")
 	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho reviewed\n"), 0o700); err != nil {
@@ -606,6 +616,9 @@ func (b ranBackend) Run(context.Context, agentbox.Spec) (agentbox.Result, error)
 // pinned with it, a run of a replaced one never reaches the box, and a
 // declaration naming the digest it was pinned to is held to both files.
 func TestAScriptAnInterpreterRunsIsRefusedOnceItChanges(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+	}
 	root := argsStore(t)
 	ran := false
 	testBackend = ranBackend{&ran}

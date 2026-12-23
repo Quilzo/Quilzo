@@ -79,7 +79,7 @@ type kevStatus struct {
 // loadKEV is the catalogue kept, and how it stands.
 func loadKEV(root string) (kevKept, kevStatus) {
 	var k kevKept
-	b, err := os.ReadFile(kevPath(root))
+	b, err := atomicfile.Read(kevPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return k, kevStatus{}
 	}
@@ -247,7 +247,7 @@ func runSelfCheck(root string, now time.Time) (selfReport, error) {
 // loadSelfReport is the last self-check kept.
 func loadSelfReport(root string) (selfReport, error) {
 	var rep selfReport
-	b, err := os.ReadFile(selfReportPath(root))
+	b, err := atomicfile.Read(selfReportPath(root))
 	if err != nil {
 		return rep, err
 	}

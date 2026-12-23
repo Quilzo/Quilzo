@@ -231,7 +231,7 @@ func (s *Store) load(agent string) (file, error) {
 	if err != nil {
 		return f, err
 	}
-	b, err := os.ReadFile(p)
+	b, err := atomicfile.Read(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
 	}

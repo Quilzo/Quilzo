@@ -102,7 +102,7 @@ write.</p>
 <h2>Calls waiting for a person</h2>
 {{with .HeldError}}<p class="notice bad">{{.}}</p>{{end}}
 <p class="hint">Other systems' agents asked to call a tool through the gateway that a person
-  approves call by call, or wrote what the brand rules hold. Each is read whole and decided on
+  approves call by call, wrote what the brand rules hold, or made a call that a rule on them puts to a person. Each is read whole and decided on
   <a href="/integrations/held">Calls waiting for a person</a>, by somebody other than the person it acts for.</p>
 <div class="table-wrap">
 <table>
@@ -111,9 +111,9 @@ write.</p>
   <tbody>
   {{range .Held}}
   <tr>
-    <th scope="row"><a href="/integrations/held#{{.ID}}"><code>{{.Tool}}</code> on {{.Integration}}</a><div class="hint"><code>{{.ID}}</code></div></th>
+    <th scope="row"><a href="/integrations/held#{{.ID}}"><code>{{.Tool}}</code> {{.On}}</a><div class="hint"><code>{{.ID}}</code></div></th>
     <td>{{.For}}{{with .App}}<div class="hint">through {{.}}</div>{{end}}</td>
-    <td><code class="cmd">{{.Preview}}</code>{{with .Why}}<div class="hint">{{.}}</div>{{end}}</td>
+    <td><code class="cmd">{{.Preview}}</code>{{with .Because}}<div class="hint">{{.}}</div>{{end}}</td>
     <td>{{.When}}</td>
   </tr>
   {{end}}

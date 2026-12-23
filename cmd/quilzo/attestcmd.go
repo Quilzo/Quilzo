@@ -54,7 +54,7 @@ func parseAttestations(body []byte, now time.Time) (*attest.File, error) {
 
 // loadDraft is the draft, nil when none has been set.
 func loadDraft(root string, now time.Time) (*attest.File, error) {
-	body, err := os.ReadFile(attestationsPath(root))
+	body, err := atomicfile.Read(attestationsPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

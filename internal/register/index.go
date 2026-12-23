@@ -455,7 +455,7 @@ func (r *Register) saveIndex(ix *Index) error {
 // loadIndex reads the file. It answers nil with a reason when the file is
 // damaged, and nil with no reason when there is none yet.
 func (r *Register) loadIndex() (*Index, string) {
-	data, err := os.ReadFile(r.indexPath())
+	data, err := atomicfile.Read(r.indexPath())
 	if os.IsNotExist(err) {
 		return nil, ""
 	}

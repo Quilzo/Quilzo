@@ -52,11 +52,17 @@ jobs:
   # somebody who has just downloaded it would.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [program, internal, commands]
+        part: [program, internal, "1", "2", "3", "4"]
+    env:
+      PART: ${{ matrix.part }}
+      PARTS: "4"
+    defaults:
+      run:
+        shell: bash
     steps:
       # Bytes as they are in the repository: what is addressed by its hash
       # is not the same file with other line endings.
@@ -65,18 +71,28 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The runner's D: writes nine times as fast as the C: that holds its
+      # temporary files, and these tests are mostly files written and flushed.
+      - name: Temporary files on the fast disk
+        run: |
+          mkdir -p /d/t
+          echo 'TMP=D:\t' >> "$GITHUB_ENV"
+          echo 'TEMP=D:\t' >> "$GITHUB_ENV"
       - name: The program, from a new store to a page read back
         if: matrix.part == 'program'
-        shell: bash
         run: bash scripts/windows/firstrun.sh
       - name: The packages
         if: matrix.part == 'internal'
-        shell: bash
-        run: go test -timeout=60m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
+        run: go test -timeout=20m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
+      # As the race job splits them.
       - name: The commands
-        if: matrix.part == 'commands'
-        shell: bash
-        run: go test -timeout=80m -count=1 ./cmd/quilzo
+        if: matrix.part != 'program' && matrix.part != 'internal'
+        run: |
+          set -o pipefail
+          cmd=./cmd/quilzo
+          names=$(go test -list '.*' "$cmd" | tr -d '\r' | grep -E '^(Test|Example|Fuzz)' | sort | awk -v n="$PARTS" -v p="$PART" 'NR % n == p % n')
+          test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
+          go test -count=1 -timeout=15m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
 
   test:
     runs-on: ubuntu-latest

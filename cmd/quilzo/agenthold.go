@@ -109,7 +109,7 @@ func appendPersonNote(root string, rec agent.Record, n personNote, now time.Time
 // Nothing a person did is a reason to end the wait: their hands are on the
 // page, and the question still wants its answer.
 func watchPerson(root, id string, offset int64, act func(browser.PersonInput, string)) int64 {
-	f, err := os.Open(personPath(root, id))
+	f, err := atomicfile.Open(personPath(root, id))
 	if err != nil {
 		return offset
 	}

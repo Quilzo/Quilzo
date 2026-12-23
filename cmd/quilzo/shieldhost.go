@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/clientip"
@@ -37,7 +37,7 @@ type shieldHost struct {
 }
 
 func newShieldHost(root string) *shieldHost {
-	key, err := os.ReadFile(auditKeyPath(root))
+	key, err := atomicfile.Read(auditKeyPath(root))
 	if err != nil {
 		// Without the audit key no source has a handle, so nothing can be
 		// blocked by source; the rest (features, lockdown, freeze, agents)

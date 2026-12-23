@@ -4,9 +4,7 @@
 package main
 
 import (
-	"bytes"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,24 +164,18 @@ func TestAnImportedPlanIsReadAgainstTheClosedList(t *testing.T) {
 // The export is an OSCAL profile a governance tool reads back.
 func TestThePolicyExportsAsAProfile(t *testing.T) {
 	root, _, _ := twoAdmins(t)
-	r, wpipe, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = wpipe
+	_, said := captureStdout(t)
 	err := policyExport(root, nil)
-	wpipe.Close()
-	os.Stdout = stdout
+	body := said()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
-	body := buf.String()
 	for _, want := range []string{`"profile"`, `"set-parameters"`, `"param-id": "ac-07_odp.01"`, `"au-11_odp"`, `"indefinitely`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("export lacks %s", want)
 		}
 	}
-	if _, err := odp.FromOSCAL(buf.Bytes(), &odp.Policy{}); err != nil {
+	if _, err := odp.FromOSCAL([]byte(body), &odp.Policy{}); err != nil {
 		t.Fatalf("the export does not read back: %v", err)
 	}
 }

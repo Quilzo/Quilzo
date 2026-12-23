@@ -136,7 +136,7 @@ func featureChecks(root string) feature.Checks {
 // readFeature reads and validates a package file, and checks its signature
 // against published keys when keys are given.
 func readFeature(root, path, keys string) (*feature.Package, []byte, error) {
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -172,7 +172,7 @@ func verifyFeature(p *feature.Package, keysPath string) error {
 		return errors.New("--keys was given and the package is not signed")
 	}
 	var k publishedKeys
-	body, err := os.ReadFile(keysPath)
+	body, err := atomicfile.Read(keysPath)
 	if err != nil {
 		return err
 	}
@@ -685,7 +685,7 @@ func keepFeaturePackage(root, name, digest string, body []byte) error {
 }
 
 func loadFeaturePackage(root, name, digest string) (*feature.Package, []byte, error) {
-	body, err := os.ReadFile(featurePackagePath(root, name, digest))
+	body, err := atomicfile.Read(featurePackagePath(root, name, digest))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -795,7 +795,7 @@ func featureToDecide(root, id string, caller *Caller, verb string) (feature.Pend
 		return feature.Pending{}, errMisused{fmt.Errorf("%q is not a request id", id)}
 	}
 	var pend feature.Pending
-	body, err := os.ReadFile(featurePendingPath(root, id))
+	body, err := atomicfile.Read(featurePendingPath(root, id))
 	if err != nil {
 		return feature.Pending{}, errNotFound{fmt.Errorf("no request %s is waiting", id)}
 	}
@@ -857,7 +857,7 @@ func installDecision(root string, pend feature.Pending) (approval.Decision, *fea
 	var rows *feature.Rows
 	rowsDigest := ""
 	if pend.Rows > 0 {
-		raw, err := os.ReadFile(featurePendingPath(root, pend.ID) + ".rows")
+		raw, err := atomicfile.Read(featurePendingPath(root, pend.ID) + ".rows")
 		if err != nil {
 			return fail(fmt.Errorf("the records %s imports cannot be read, so it is not installed: %w", p.Name, err))
 		}

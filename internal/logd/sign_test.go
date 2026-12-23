@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -225,7 +226,9 @@ func TestAnAccountThatMayNotSubmitMayNotAskForAHead(t *testing.T) {
 	if _, err := SignHead(sock, 0); err == nil {
 		t.Fatal("an account the writer does not take records from was given a head")
 	}
-	if why := <-refused; !strings.Contains(why, "not permitted") {
+	// Where the kernel does not say who is connecting, nobody can be told
+	// from the accounts that may, and that is refused as well.
+	if why := <-refused; !strings.Contains(why, "not permitted") && (runtime.GOOS == "linux" || !strings.Contains(why, "cannot be named")) {
 		t.Errorf("the refusal was not reported: %q", why)
 	}
 }

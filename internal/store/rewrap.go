@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/vault"
 )
 
@@ -96,7 +97,7 @@ func (s *Store) Rewrap() (Rewrapped, error) {
 			oid := shard.Name() + n.Name()
 			path := filepath.Join(dir, n.Name())
 
-			body, err := os.ReadFile(path)
+			body, err := atomicfile.Read(path)
 			if err != nil {
 				return out, err
 			}

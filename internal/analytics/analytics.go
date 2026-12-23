@@ -125,7 +125,7 @@ func Open(dir string, now func() time.Time) (*Counter, error) {
 	}
 	c := &Counter{dir: dir, now: now}
 	c.reset(now().UTC().Format("2006-01-02"))
-	if b, err := os.ReadFile(c.path(c.day.Date)); err == nil {
+	if b, err := atomicfile.Read(c.path(c.day.Date)); err == nil {
 		var d Day
 		if json.Unmarshal(b, &d) == nil && d.Date == c.day.Date {
 			fill(&d)
@@ -384,7 +384,7 @@ func Read(dir string, days int, now time.Time) ([]Day, error) {
 	for i := days - 1; i >= 0; i-- {
 		date := now.UTC().AddDate(0, 0, -i).Format("2006-01-02")
 		d := newDay(date)
-		b, err := os.ReadFile(filepath.Join(dir, date+".json"))
+		b, err := atomicfile.Read(filepath.Join(dir, date+".json"))
 		if err == nil {
 			var got Day
 			if json.Unmarshal(b, &got) == nil && got.Date == date {
@@ -426,7 +426,7 @@ func Refold(dir string, fold func(string) string) error {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		b, err := os.ReadFile(path)
+		b, err := atomicfile.Read(path)
 		if err != nil {
 			return err
 		}

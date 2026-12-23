@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -779,6 +780,9 @@ func TestVerifyPyPrintsNoCharacterThatDrawsOverItsVerdict(t *testing.T) {
 	out, err := exec.Command(python, "-I", "../../scripts/verify/verify.py", "--ed25519-only", path).CombinedOutput()
 	if err == nil || !bytes.Contains(out, []byte("not verified")) {
 		t.Fatalf("a bundle about another subject: %v %s", err, out)
+	}
+	if runtime.GOOS == "windows" {
+		out = bytes.ReplaceAll(out, []byte("\r\n"), []byte("\n")) // how its lines end there
 	}
 	for _, bad := range []string{"\x1b", "\r", "‮"} {
 		if bytes.Contains(out, []byte(bad)) {

@@ -376,7 +376,7 @@ func (s *Store) path(person string) string {
 
 func (s *Store) read(path string) (personFile, error) {
 	var f personFile
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
 	}

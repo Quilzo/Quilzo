@@ -37,7 +37,7 @@ func tellTheShieldOfFlags(root string, now time.Time) (int, error) {
 	// The newest strike told, by the log's handle. An unreadable file is
 	// told again rather than kept quiet.
 	told := map[string]int64{}
-	if b, err := os.ReadFile(watchedPath(root)); err == nil {
+	if b, err := atomicfile.Read(watchedPath(root)); err == nil {
 		_ = json.Unmarshal(b, &told)
 	}
 	kept := map[string]int64{}
@@ -86,7 +86,7 @@ func flaggedPath(root string) string { return filepath.Join(root, "self", "flagg
 // flaggedAgents is when agentwatch last flagged each declared agent.
 func flaggedAgents(root string) map[string]time.Time {
 	out := map[string]time.Time{}
-	if b, err := os.ReadFile(flaggedPath(root)); err == nil {
+	if b, err := atomicfile.Read(flaggedPath(root)); err == nil {
 		_ = json.Unmarshal(b, &out)
 	}
 	return out
@@ -136,7 +136,7 @@ func remindSponsors(root string, now time.Time) (int, error) {
 		return 0, err
 	}
 	told := map[string]string{}
-	if b, err := os.ReadFile(remindedPath(root)); err == nil {
+	if b, err := atomicfile.Read(remindedPath(root)); err == nil {
 		_ = json.Unmarshal(b, &told)
 	}
 	kept := map[string]string{}

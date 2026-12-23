@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agentexec"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/out"
 
@@ -185,6 +186,8 @@ func cmdAgent(root string, args []string) error {
 		return agentCost(root, args[1:])
 	case "earned":
 		return agentEarned(root, args[1:])
+	case "rules":
+		return agentRulesCmd(root, args[1:])
 	case "lessons":
 		return agentLessons(root, args[1:])
 	case "credential":
@@ -277,6 +280,9 @@ func agentUsage() error {
   run NAME ["goal"]      exercise one against its manifest, and record it;
                          --page NAME, for a pipeline, names a page it reads first
   runs [NAME]            the runs that are kept, newest first
+  rules NAME [release RUN STEP --why R]
+                         the rules on its calls, and where each count stands; release takes a call
+                         that failed, or got no answer, out of the counts
   earned NAME [--reset]  which kinds of action it has earned running without asking
   credential issue NAME --grant browser:G [--act] (--holder did:key:… | --generate FILE) [--for D]
                          a signed credential another vendor's agent presents for one grant;
@@ -746,7 +752,7 @@ func agentCheckRun(root string, args []string) error {
 				// A pipeline's step that stopped the run, by its role.
 				what = string(step.Role) + " " + step.Stage
 			}
-			fmt.Printf("  %s%-22s%s %s\n", dim, what, reset, step.Err)
+			fmt.Printf("  %s%-22s%s %s\n", dim, what, reset, truncate(printable(step.Failure()), 300))
 		}
 	}
 	for _, step := range trace.Refused() {
@@ -1651,8 +1657,11 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// A declaration watched for it is asked of each call, and nothing it
 	// says is acted on (agentwatch.go). Not in an evaluation, whose calls
 	// are made up to test it and are not its work.
+	// Its rules that count do so in the store, and an evaluation's made-up
+	// calls in memory alone.
+	runner.Ledger = &callrule.Memory{}
 	if from.Eval == nil {
-		runner.Watch = watchFor(root, name)
+		runner.Watch, runner.Ledger = watchFor(root, name), callCounts(root)
 	}
 	// What changes something, so it is written down as begun before it is
 	// done and kept in doubt when no answer comes back; and where a write

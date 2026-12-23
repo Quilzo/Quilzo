@@ -136,7 +136,7 @@ func (f witnessKeyFile) signers() ([]checkpoint.Signer, error) {
 }
 
 func loadWitnessKey(path string) ([]checkpoint.Signer, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func witnessShow(args []string) error {
 	if *state == "" {
 		return errMisused{errors.New("usage: quilzo witness show --state FILE")}
 	}
-	raw, err := os.ReadFile(*state)
+	raw, err := atomicfile.Read(*state)
 	if err != nil {
 		return err
 	}

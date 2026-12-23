@@ -12,9 +12,127 @@ Unreleased
 *** Every command that wrote a page, a record or a setting to the store
     failed there with "Access is denied", since the first release: what
     was written was flushed to disk through a file opened for reading,
-    which Windows refuses.  The suite now runs on Windows for every
-    change, and so does the program itself, from a new store to a page
-    read back.
+    which Windows refuses.
+*** A file being read could not be saved over, so a busy server lost
+    writes.  It is now replaced while it is read, as elsewhere, and
+    whoever was reading it finishes with what they had.
+*** Checking what a box may read never ended there, which stopped
+    commands about agents' programs.
+*** A run and a workspace are held by a lock there too, so two processes
+    do not work on one, and a run that ended is seen to have ended.
+*** How much room is left on the disk is read there, so a log about to
+    fill it is said to be.
+*** A command that prints a store's key (QUILZO_KEY_COMMAND) runs there,
+    as a line for cmd.exe.
+*** The posture scan no longer calls every file of a store there readable
+    by other accounts: Windows does not say so in a file's mode, and the
+    check is listed as one that was not made.
+*** The whole suite now runs on Windows for every change, and so does the
+    program itself, from a new store to a page read back.
+
+** New: rules on an agent's calls
+
+*** An agent's declaration can say which of the calls it holds may go
+    out: a field within a limit or one of a list; the same as an
+    earlier call of the run was sent or answered with; only after
+    another call; at most so many times; adding up to at most so much;
+    or once.  The last three count over every run, for each customer,
+    order or whatever field is named.  A call that does not meet one
+    is refused, or a person decides, shown the call and the rule.
+*** The agent's page lists its rules in words with where each count
+    stands, and adds and removes them there.  quilzo agent rules NAME
+    lists the same.
+*** A call that failed, or got no answer, stays counted.  A person who
+    has looked and knows it was not done takes it out of the counts,
+    with quilzo agent rules NAME release RUN STEP --why REASON or on
+    the run's page.
+*** Loosening a rule or taking one away widens the declaration.
+    quilzo agent check and agent watch say what a rule would have
+    refused, before it is declared.  Exporting an agent to another
+    platform says that its rules are not held there.
+*** A tool that answers that it failed is now a failed step, with what
+    it said kept beside it.  It was counted as done.
+*** Fixed: a tool named with other capitals, or a space after it, was
+    called without the person ask_first says to ask.
+*** Fixed: saving an agent's form took away the limits its declaration
+    puts on what a run spends in tokens and money.
+
+** New: the same rules for an agent that runs elsewhere
+
+*** quilzo ai propose NAME ... --rules FILE gives an AI system that runs
+    elsewhere rules on the calls of its tools, approved with the rest of
+    its decision.  Its gateway sends what each call is given as
+    context.arguments, and is told yes only for a call that meets them:
+    a refund of at most 500, for a customer looked up for the same
+    person in the last hour, once an order.
+*** A rule can put a call to a person instead.  It waits with the calls
+    held at Quilzo's own gateway, is shown whole with the rule, and,
+    approved, goes through once when it is asked about again.
+*** quilzo ai rules NAME, ai show and the AI evidence screen list the
+    rules in words with where each count stands.  A call that was let
+    through and never made is taken out of the counts by a person, with
+    quilzo ai rules NAME release CALL --why REASON.
+*** With ai.authzen on, Quilzo's own MCP gateway holds an app that is
+    one of these systems to its decision and its rules.  Before you turn
+    it on, or upgrade with it on, check that each such app's decision
+    lists the tools it calls here: quilzo ai show NAME.
+*** Fixed: quilzo ai check and the ai_check operation counted as a
+    gateway asking, so a decision nobody's gateway asks about was shown
+    as enforced for a day after somebody tried it.
+*** Fixed: a whole number of more than 15 digits in a call through the
+    MCP gateway could reach the tool as the number next to it.
+*** Fixed: a call approved at the console while the server was holding
+    another could be lost, and had to be approved again.
+
+** New: a publish is refused when the site would show a member's record to anybody else
+
+*** Before anything is published, on a site that keeps a collection for
+    members, the site that would be served is built in a throwaway
+    copy, a made-up member's record is planted in every such
+    collection, and every address the site serves is asked twice, by
+    nobody and by another made-up member.  An answer carrying the
+    record refuses the publish and names the address.
+*** The addresses come from the site's own route table, so an address
+    added to the site is asked or nothing is published; a test fails
+    when one is added without saying how to ask it.
+*** It runs as a gate of every publish: quilzo publish, a promotion, a
+    scheduled publish, the agent interface, the admin's publish and
+    promote, and an assistant's proposal.  quilzo site check runs it on
+    the draft, under "members' records".
+
+** New: records kept for members, each opened by its owner alone
+
+*** A site with accounts can keep records for its members, a client's
+    claims or an applicant's applications: quilzo memberdata declare
+    FILE names the collection, its fields, what the member is told,
+    its purpose, basis and retention, and rules saying who reads,
+    sends and changes which fields.  The rules deny unless one allows:
+    the owner, staff, an agent (agent:NAME) or a program's token
+    (token:NAME), and nobody else; an agent or a token only ever reads.
+*** On the site a member finds them from their account page: /my/NAME
+    lists theirs and sends a new one, /my/NAME/ID shows one and changes
+    what the rules let them.  Drawn by the server, with no script and
+    nothing that answers data; another member's record is answered as
+    an address that names nothing, and every answer is no-store.
+    Deleting the account deletes its records.
+*** The records are each a file under the account, not in the content
+    store, which refuses a record under such a collection's name, from
+    quilzo records, the content API (403 for every method) and an
+    agent alike.  So no listing, record page, feed, sitemap, search,
+    chatbot, Markdown copy or export can show one.
+*** Staff read and decide on the admin's new Member records screen, a
+    list filtered by any choice the rules show them and a page for each
+    record, or at the console (quilzo memberdata records, show, decide,
+    erase, expire), with the edit permission on the collection's data;
+    an agent reads through member_records only where a rule names it.
+    Every read is on the record as memberdata.read, with how many and
+    whose, never what they say.
+*** quilzo person find, export and erase cover them, through the same
+    erasure quilzo memberdata erase uses; retention runs with the
+    admin's upkeep.
+*** A store a service manager keeps read-only needs quilzo site
+    --prepare run once after the upgrade, and memberdata added to what
+    its unit lets the site write, as deploy/quilzo-site.service has it.
 
 ** New: translations drafted for a person to review, with a glossary and a memory
 

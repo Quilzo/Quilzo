@@ -178,7 +178,7 @@ func (s *Store) now() time.Time {
 // Load reads the state; a missing file is an empty one.
 func (s *Store) Load() (*State, error) {
 	st := &State{Mapping: map[string]string{}}
-	b, err := os.ReadFile(s.Path)
+	b, err := atomicfile.Read(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}

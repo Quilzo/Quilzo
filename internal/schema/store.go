@@ -232,7 +232,7 @@ func storePath(dir string) string { return filepath.Join(dir, "types.json") }
 // Load reads the store, returning an empty one if the site has no types yet.
 func Load(dir string) (*Store, error) {
 	s := &Store{dir: dir, Registry: NewRegistry(), Bound: map[string]string{}}
-	raw, err := os.ReadFile(storePath(dir))
+	raw, err := atomicfile.Read(storePath(dir))
 	if os.IsNotExist(err) {
 		s.seen = atomicfile.Saw(nil)
 		return s, nil

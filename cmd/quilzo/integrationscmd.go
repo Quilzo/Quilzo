@@ -277,7 +277,7 @@ func integrationsCall(root string, args []string) error {
 		}
 	}
 
-	out, cerr := mc.CallStrict(ctx, in, tool, argv)
+	out, cerr := mc.Call(ctx, in, tool, argv)
 	if cerr != nil {
 		// Denied is for what this install refused. A call the far side
 		// failed — the tool said so, the server answered with an error, or
@@ -626,10 +626,11 @@ func integrationsHeld(root string) error {
 		// What another system's agent sent, and what was found in it: the
 		// arguments are JSON, which escapes the C0 controls and not the C1
 		// ones a terminal also obeys.
-		w.Human("%s%s%s  %s on %s, asked by %s at %s\n    %s\n", bold, h.ID, reset, onOneLine(h.Tool), h.Integration, onOneLine(by),
+		shown := h.waiting()
+		w.Human("%s%s%s  %s %s, asked by %s at %s\n    %s\n", bold, h.ID, reset, onOneLine(h.Tool), shown.On(), onOneLine(by),
 			h.Asked.UTC().Format("2006-01-02 15:04 UTC"), onOneLine(clip(h.Args, 300)))
-		if h.Why != "" {
-			w.Human("    %s%s%s\n", yellow, onOneLine(h.Why), reset)
+		if because := shown.Because(); because != "" {
+			w.Human("    %s%s%s\n", yellow, onOneLine(because), reset)
 		}
 	}
 	w.Human("  %squilzo integrations approve ID shows the whole call and the hash that approves it; "+
@@ -687,10 +688,10 @@ func showHeld(h waitlist.Held, d approval.Decision) {
 	if h.App != "" {
 		by = h.App + " for " + h.For
 	}
-	w.Human("%s%s%s on %s, held as %s, asked by %s at %s\n", bold, onOneLine(h.Tool), reset, h.Integration, h.ID,
+	w.Human("%s%s%s %s, held as %s, asked by %s at %s\n", bold, onOneLine(h.Tool), reset, h.On(), h.ID,
 		onOneLine(by), h.Asked.UTC().Format("2006-01-02 15:04 UTC"))
-	if h.Why != "" {
-		w.Human("  held because  %s%s%s\n", yellow, onOneLine(h.Why), reset)
+	if because := h.Because(); because != "" {
+		w.Human("  held because  %s%s%s\n", yellow, onOneLine(because), reset)
 	}
 	// Indented as they are, not decoded and written again: a number is
 	// shown as the digits that are approved.

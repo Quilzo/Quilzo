@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -35,11 +36,14 @@ func archive(t *testing.T, files map[string]string) []byte {
 func pinOf(body []byte, exe string) Pin {
 	sum := sha256.Sum256(body)
 	d := Download{URL: "https://example.test/hs.zip", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(body)), Exe: exe}
-	return Pin{Version: "1.2.3", Builds: map[string]Download{"linux/amd64": d, "linux/arm64": d}}
+	return Pin{Version: "1.2.3", Builds: map[string]Download{runtime.GOOS + "/" + runtime.GOARCH: d}}
 }
 
 // The pinned archive is installed once, where Installed then finds it.
 func TestThePinnedBrowserIsInstalledOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the pinned browser runs in the agent box, which is Linux")
+	}
 	body := archive(t, map[string]string{"hs/chrome-headless-shell": "#!/bin/sh\n", "hs/resources.pak": "x"})
 	pin := pinOf(body, "hs/chrome-headless-shell")
 	dir := t.TempDir()

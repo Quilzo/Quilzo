@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestNothingIdentifyingIsWritten(t *testing.T) {
 				t.Errorf("%s holds %q", f, bad)
 			}
 		}
-		if fi, _ := os.Stat(f); fi.Mode().Perm()&0o077 != 0 {
+		if fi, _ := os.Stat(f); runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s is readable by others", f)
 		}
 	}

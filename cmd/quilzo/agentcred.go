@@ -52,7 +52,7 @@ type issuedCred struct {
 // credIssuer loads the issuer key, creating it and publishing its public
 // half on first use.
 func credIssuer(root string) (ed25519.PrivateKey, error) {
-	b, err := os.ReadFile(credKeyPath(root))
+	b, err := atomicfile.Read(credKeyPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		seed := make([]byte, ed25519.SeedSize)
 		if _, err := rand.Read(seed); err != nil {
@@ -149,7 +149,7 @@ func agentCredentialCmd(root string, args []string) error {
 		if _, err := credIssuer(root); err != nil {
 			return err
 		}
-		b, err := os.ReadFile(credKeysPath(root))
+		b, err := atomicfile.Read(credKeysPath(root))
 		if err != nil {
 			return err
 		}
@@ -199,7 +199,7 @@ func agentCredentialCmd(root string, args []string) error {
 		if len(args) != 2 {
 			return usage
 		}
-		b, err := os.ReadFile(args[1])
+		b, err := atomicfile.Read(args[1])
 		if err != nil {
 			return err
 		}

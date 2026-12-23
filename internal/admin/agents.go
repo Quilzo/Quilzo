@@ -87,6 +87,12 @@ type Agents struct {
 	// it count, and why not. Unearn sends everything back to asking.
 	Earned func(name string) (EarnedView, error)
 	Unearn func(name string, by Actor) error
+	// Rules are an agent's rules on its calls, in words, with where each
+	// count stands; an error beside them is counts that cannot be read.
+	// Release takes a step's call that failed, or was not answered, out of
+	// the counts, for the reason a person gives.
+	Rules   func(name string) ([]RuleView, error)
+	Release func(run string, step int, why string, by Actor) error
 	// Lessons are what an agent learnt from its mistakes (internal/lessons);
 	// AdoptLesson and RetireLesson are a person's decisions about one.
 	Lessons      func(name string) ([]lessons.Lesson, error)
@@ -328,6 +334,11 @@ type EarnedView struct {
 	Counts  bool
 	WhyNot  string
 	Classes []agent.EarnRecord
+}
+
+// RuleView is one rule on an agent's calls, for its page.
+type RuleView struct {
+	Name, Words, Stands string
 }
 
 // TriggerStatus is one trigger's day: the runs it started, and when it

@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -522,8 +523,8 @@ func TestAKeptFilesErrorNamesNoPath(t *testing.T) {
 		t.Error("an error with no path changed")
 	}
 
-	if os.Geteuid() == 0 {
-		t.Skip("root writes where permissions say it may not")
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("this account writes where a folder's mode says it may not")
 	}
 	s, _, root := newSide(t)
 	if _, err := s.Put("Note", "text", []byte("first")); err != nil {

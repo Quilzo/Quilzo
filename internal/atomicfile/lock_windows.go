@@ -26,7 +26,9 @@ import (
 // flock locks a whole descriptor; LockFileEx locks a byte range. So this locks
 // the same one byte every time — the range is arbitrary, but it has to be the
 // same arbitrary range in every process or two writers lock different bytes
-// and both proceed.
+// and both proceed. It is far past the end of any file, because a locked byte
+// is one nobody else may read: whoever is told a file is held reads in it who
+// holds it.
 //
 // The second difference is the one to be careful about: flock is released by
 // the kernel when the descriptor closes, including on a crash, so a dead
@@ -60,12 +62,11 @@ const (
 	errorLockViolation syscall.Errno = 33
 )
 
-// overlapped is the OVERLAPPED structure LockFileEx takes. Declared here
-// because the standard library's syscall.Overlapped is available on Windows
-// and this is the same layout; using the stdlib type keeps the unsafe.Pointer
-// conversion to one that Go already blesses.
+// lockedByte says which byte is locked, in the structure LockFileEx takes.
+func lockedByte() syscall.Overlapped { return syscall.Overlapped{OffsetHigh: 0x7fffffff} }
+
 func lockExclusive(f *os.File) error {
-	var ol syscall.Overlapped
+	ol := lockedByte()
 	r, _, err := procLockFile.Call(
 		f.Fd(),
 		uintptr(lockfileExclusiveLock),
@@ -81,11 +82,16 @@ func lockExclusive(f *os.File) error {
 }
 
 // tryLock takes the lock if nobody holds it, and reports whether it did.
-func tryLock(f *os.File) (bool, error) {
-	var ol syscall.Overlapped
+func tryLock(f *os.File) (bool, error) { return try(f, lockfileExclusiveLock) }
+
+// tryShare takes it as one of several may, if nobody has it to themselves.
+func tryShare(f *os.File) (bool, error) { return try(f, 0) }
+
+func try(f *os.File, how uintptr) (bool, error) {
+	ol := lockedByte()
 	r, _, err := procLockFile.Call(
 		f.Fd(),
-		uintptr(lockfileExclusiveLock|lockfileFailImmediately),
+		how|lockfileFailImmediately,
 		0, // reserved, must be zero
 		1, // bytes to lock, low word
 		0, // bytes to lock, high word
@@ -101,6 +107,6 @@ func tryLock(f *os.File) (bool, error) {
 }
 
 func unlockFile(f *os.File) {
-	var ol syscall.Overlapped
+	ol := lockedByte()
 	_, _, _ = procUnlock.Call(f.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&ol)))
 }

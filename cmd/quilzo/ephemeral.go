@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // A store in a container's own layer is a store that goes with the container.
@@ -30,7 +32,7 @@ import (
 
 // readMountInfo is this process's mount table; a variable so a test can be
 // a container without running one.
-var readMountInfo = func() ([]byte, error) { return os.ReadFile("/proc/self/mountinfo") }
+var readMountInfo = func() ([]byte, error) { return atomicfile.Read("/proc/self/mountinfo") }
 
 // onContainerLayer reports whether path, absolute, is on the overlay that
 // is a container's root rather than on anything mounted over it.

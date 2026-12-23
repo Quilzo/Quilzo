@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Google Cloud: an OAuth access token for Vertex AI and Claude on Google
@@ -136,14 +138,14 @@ func (g *Google) fetch(ctx context.Context) (string, time.Time, error) {
 		return g.fromFile(ctx, g.Key, "the route's sealed key")
 	}
 	if f := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"); f != "" {
-		b, err := os.ReadFile(f)
+		b, err := atomicfile.Read(f)
 		if err != nil {
 			return "", time.Time{}, fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS: %w", err)
 		}
 		return g.fromFile(ctx, b, f)
 	}
 	if f := gcloudFile(); f != "" {
-		if b, err := os.ReadFile(f); err == nil {
+		if b, err := atomicfile.Read(f); err == nil {
 			return g.fromFile(ctx, b, f)
 		}
 	}
@@ -156,14 +158,16 @@ func (g *Google) fetch(ctx context.Context) (string, time.Time, error) {
 
 // gcloudFile is where gcloud keeps an application-default login.
 func gcloudFile() string {
-	if runtime.GOOS == "windows" {
-		if d := os.Getenv("APPDATA"); d != "" {
-			return filepath.Join(d, "gcloud", "application_default_credentials.json")
-		}
-		return ""
-	}
 	dir := os.Getenv("CLOUDSDK_CONFIG")
-	if dir == "" {
+	switch {
+	case dir != "":
+	case runtime.GOOS == "windows":
+		d := os.Getenv("APPDATA")
+		if d == "" {
+			return ""
+		}
+		dir = filepath.Join(d, "gcloud")
+	default:
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return ""

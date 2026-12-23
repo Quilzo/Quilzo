@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/quilzo/quilzo/internal/activitypub"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -60,6 +61,9 @@ type siteOpts struct {
 	BaseURL string
 	// Ref is the environment being served. Empty means production.
 	Ref string
+	// Commit, when set, is the one commit served, whatever Ref names: the
+	// leak check serves the commit about to be published (leakcheck.go).
+	Commit string
 	// Note receives the diagnostics a person watching a server start wants to
 	// see. Nil for callers that are not starting a server.
 	Note func(format string, a ...any)
@@ -81,6 +85,12 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	served := site.RefLive
 	if strings.TrimSpace(opt.Ref) != "" {
 		served = opt.Ref
+	}
+	servedCommit := func() string {
+		if opt.Commit != "" {
+			return opt.Commit
+		}
+		return s.GetRef(served)
 	}
 	st := public.New(s, design.Layouts)
 	// A draft shared for review, at /shared/ID (sharecmd.go).
@@ -290,7 +300,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.Listings = &listing.Resolver{
 			Store: s, Index: collection.NewCache(), Set: set,
 			Live: func() string {
-				commit := s.GetRef(served)
+				commit := servedCommit()
 				if commit == "" {
 					return ""
 				}
@@ -358,6 +368,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		st.Screenshots = public.ScreenshotIDs(cfg.Raw("site.screenshots"))
 		st.Members = siteMembers(root, cfg, st.BaseURL)
 		st.Boards = siteBoards(root)
+		st.MemberData = siteMemberData(root)
 		st.IconInitial = cfg.Bool("site.icon_initial")
 		st.ToolsOff = !cfg.Bool("site.webmcp")
 		st.ToolsTrial = strings.TrimSpace(cfg.Raw("site.webmcp_trial"))
@@ -573,7 +584,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 				}
 			}
 		}
-		if live := s.GetRef(served); live != "" {
+		if live := servedCommit(); live != "" {
 			if pages, perr := site.PagesAt(s, live); perr == nil {
 				policy := buildCSP(cfg, pages)
 				value := policy.Build()
@@ -611,6 +622,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	if strings.TrimSpace(opt.Ref) != "" {
 		st.Ref = opt.Ref
 	}
+	st.Commit = opt.Commit
 	// Languages, if configured. A single-language site never sees this: the
 	// sitemap is byte-identical to what it was before the feature existed.
 	if locales, lerr := loadLocales(root); lerr == nil && locales != nil &&
@@ -653,7 +665,7 @@ func federationFrom(root string, cfg *config.Config, baseURL string) (
 		}
 	}
 
-	pemBytes, err := os.ReadFile(fediverseKeyPath(root))
+	pemBytes, err := atomicfile.Read(fediverseKeyPath(root))
 	if err != nil {
 		return nil, fmt.Errorf(
 			"fediverse.handle is set and there is no signing key at %s. "+

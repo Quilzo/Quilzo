@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // A workspace: the agent's folder, kept between runs. Quilzo reads and
@@ -397,8 +399,11 @@ func ClaimWorkspace(path, run string) (*Claim, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := tryLock(f); err != nil {
-		held, _ := os.ReadFile(path)
+	if free, err := atomicfile.TryLockFile(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("cannot take the workspace's lock %s: %w", path, err)
+	} else if !free {
+		held, _ := atomicfile.Read(path)
 		f.Close()
 		who := strings.TrimSpace(string(held))
 		if who == "" {
@@ -423,7 +428,7 @@ func (c *Claim) Release() {
 		return
 	}
 	_ = c.f.Truncate(0)
-	unlock(c.f)
+	atomicfile.UnlockFile(c.f)
 	_ = c.f.Close()
 	c.f = nil
 }

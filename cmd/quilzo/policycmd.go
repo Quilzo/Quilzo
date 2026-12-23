@@ -337,7 +337,7 @@ func policyImport(root string, args []string) error {
 	if fs.NArg() != 1 {
 		return errMisused{errors.New("usage: quilzo policy import FILE.json --reason \"why\" (an OSCAL profile, system security plan or component definition)")}
 	}
-	body, err := os.ReadFile(fs.Arg(0))
+	body, err := atomicfile.Read(fs.Arg(0))
 	if err != nil {
 		return err
 	}

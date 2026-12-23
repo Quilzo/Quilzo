@@ -6,7 +6,6 @@ package shield
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"time"
 
@@ -99,7 +98,7 @@ func Repair(root string, now time.Time) (Repaired, error) {
 	if _, err := Load(root); err == nil {
 		return Repaired{}, fmt.Errorf("%s reads; there is nothing to repair", Path(root))
 	}
-	raw, err := os.ReadFile(Path(root))
+	raw, err := atomicfile.Read(Path(root))
 	if err != nil {
 		return Repaired{}, err
 	}
@@ -124,7 +123,7 @@ func Repair(root string, now time.Time) (Repaired, error) {
 		out.Lost = append(out.Lost, "trusted networks, vouched sources and planted decoys, if there were any")
 	}
 	out.Lost = append(out.Lost, "the protections that were in force")
-	if err := os.Rename(Path(root), out.Aside); err != nil {
+	if err := atomicfile.Replace(Path(root), out.Aside); err != nil {
 		return Repaired{}, err
 	}
 	b, err := json.MarshalIndent(fresh, "", " ")
@@ -142,5 +141,5 @@ func RepairBook(root string, now time.Time) (string, error) {
 		return "", fmt.Errorf("%s reads; there is nothing to repair", BookPath(root))
 	}
 	aside := BookPath(root) + ".unreadable-" + now.UTC().Format("20060102T150405Z")
-	return aside, os.Rename(BookPath(root), aside)
+	return aside, atomicfile.Replace(BookPath(root), aside)
 }

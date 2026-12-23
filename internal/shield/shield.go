@@ -117,6 +117,7 @@ var Features = map[string]string{
 	"forms":          "every form on the site",
 	"form":           "one form, by name",
 	"boards":         "members posting to boards",
+	"member-records": "members sending and changing their own records",
 	"signup":         "making a new member account",
 	"bookings":       "booking an appointment on the site",
 	"newsletter":     "signing up to the newsletter",
@@ -259,7 +260,7 @@ func Path(root string) string { return filepath.Join(root, "shield", "state.json
 
 // Load reads the shield; a store that has never had one has an empty one.
 func Load(root string) (*State, error) {
-	b, err := os.ReadFile(Path(root))
+	b, err := atomicfile.Read(Path(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return &State{}, nil
 	}

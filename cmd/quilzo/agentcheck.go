@@ -93,6 +93,10 @@ func agentCheckAgainst(root string, args []string) error {
 			}
 		}
 	}
+	if proposed.CountsCalls() || inForce.CountsCalls() {
+		w.Human("\n  %sa rule that counts calls is asked over the calls replayed here alone, so one made before them, or "+
+			"by an agent it hands work to, is not in its count%s\n", dim, reset)
+	}
 	w.Human("\n  %snot replayed, as no declaration decides them alone: budgets, what a run had read before (which "+
 		"stops a publish), the content types a scope admits, and what the host asks a person about%s\n", dim, reset)
 	return nil

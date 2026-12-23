@@ -252,6 +252,10 @@ var commandNeeds = map[string]need{
 	// agents; granting or taking one back is checked by the command as an
 	// administrator's, and a grant waits for a second one (agentsends.go).
 	"agent sends": {action: auth.ActView, or: agentWork},
+	// Its rules, and where their counts stand; taking a call out of a count
+	// is checked by the command as managing the agents, a person's
+	// (agentrules.go).
+	"agent rules": {action: auth.ActView, or: agentWork},
 	// Drafting asks a model, which is spent and recorded under the person,
 	// and saves nothing; declaring saves, as agent new does.
 	"agent draft": {action: auth.ActUseModels},
@@ -1803,6 +1807,14 @@ func commandArea(cmd string, args []string) (string, bool) {
 		default:
 			return auth.AreaData, true
 		}
+	}
+	// So is a command on one collection kept for members; listing,
+	// declaring and expiring them is asked about them all.
+	if cmd == "memberdata" {
+		if len(args) > 1 && memberDataVerbs[args[0]] && collection.ValidName(args[1]) == nil {
+			return auth.DataResource(args[1]), true
+		}
+		return auth.AreaData, true
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		if a, ok := commandAreas[cmd+" "+args[0]]; ok {

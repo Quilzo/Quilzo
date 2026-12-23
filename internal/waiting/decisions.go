@@ -39,11 +39,13 @@ const (
 // what the brand rules found in them when they held it for that.
 type heldShown struct {
 	Integration string          `json:"integration"`
+	System      string          `json:"system,omitempty"`
 	Tool        string          `json:"tool"`
 	For         string          `json:"for"`
 	App         string          `json:"app,omitempty"`
 	Args        json.RawMessage `json:"args"`
 	Why         string          `json:"why,omitempty"`
+	Rules       []string        `json:"rules,omitempty"`
 }
 
 // HeldDecision is the decision a call held at the gateway waits for, as its
@@ -56,8 +58,12 @@ func HeldDecision(h Held) (approval.Decision, error) {
 		return approval.Decision{}, fmt.Errorf("the call held as %s was not kept whole, so it cannot be shown to approve; "+
 			"decline it, and the caller asks again", h.ID)
 	}
-	return approval.NewDecision(SourceGateway, h.ID, "/integrations/"+h.Integration,
-		heldShown{Integration: h.Integration, Tool: h.Tool, For: h.For, App: h.App, Args: h.Args, Why: h.Why})
+	resource := "/integrations/" + h.Integration
+	if h.Integration == "" {
+		resource = "ai-system/" + h.System
+	}
+	return approval.NewDecision(SourceGateway, h.ID, resource, heldShown{Integration: h.Integration, System: h.System, Tool: h.Tool,
+		For: h.For, App: h.App, Args: h.Args, Why: h.Why, Rules: h.Rules})
 }
 
 // installShown is what approving an install lets happen: the package by

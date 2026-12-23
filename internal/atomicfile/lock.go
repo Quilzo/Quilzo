@@ -46,7 +46,22 @@ func Lock(path string) (func(), error) {
 // remembering it. One lock means one place to get it right.
 func LockFile(f *os.File) error { return lockWaiting(f, f.Name()) }
 
-// UnlockFile releases what LockFile took. Closing the file releases it too.
+// TryLockFile takes the lock LockFile takes when nobody holds it, without
+// waiting, and reports whether it did.
+func TryLockFile(f *os.File) (bool, error) { return tryLock(f) }
+
+// Unheld reports whether nobody holds the lock on a file. It is asked with
+// a shared lock, let go of at once, so two that ask at the same moment do not
+// find each other.
+func Unheld(f *os.File) (bool, error) {
+	free, err := tryShare(f)
+	if free {
+		unlockFile(f)
+	}
+	return free, err
+}
+
+// UnlockFile releases what LockFile or TryLockFile took. Closing the file releases it too.
 func UnlockFile(f *os.File) { unlockFile(f) }
 
 // WaitPolicy is how a lock another process holds is waited for.

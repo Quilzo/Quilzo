@@ -34,7 +34,7 @@ import (
 
 // Hash is the SHA-256 of a file, read as a stream.
 func Hash(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +91,7 @@ func Verify(root, path, version, startedAs string, now time.Time) (Verdict, erro
 	// version is recorded and not compared.
 	unversioned := version == "" || version == "dev"
 	var seen []Seen
-	if b, err := os.ReadFile(SeenPath(root)); err == nil {
+	if b, err := atomicfile.Read(SeenPath(root)); err == nil {
 		_ = json.Unmarshal(b, &seen)
 	}
 	found := false
@@ -116,7 +116,7 @@ func Verify(root, path, version, startedAs string, now time.Time) (Verdict, erro
 		b, _ := json.MarshalIndent(seen, "", " ")
 		_ = atomicfile.Write(SeenPath(root), b, 0o600)
 	}
-	if sums, err := os.ReadFile(SumsPath(root)); err == nil {
+	if sums, err := atomicfile.Read(SumsPath(root)); err == nil {
 		v.Released = "differs"
 		for _, line := range strings.Split(string(sums), "\n") {
 			if f := strings.Fields(line); len(f) >= 1 && strings.EqualFold(f[0], sum) {

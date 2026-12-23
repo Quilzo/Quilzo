@@ -96,6 +96,7 @@ func TestTheBudgetOfferedToADelegateIsWhatIsLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	time.Sleep(20 * time.Millisecond) // longer than a tick of any system's clock
 	left := s.Remaining()
 	if left.Steps != 6 {
 		t.Fatalf("after four steps of ten, %d are left", left.Steps)

@@ -22,7 +22,8 @@
 // like a flake, it is a race, and under load it stops being rare.
 //
 // Rename within a directory is atomic on every filesystem this runs on. A
-// reader sees the whole previous file or the whole next one.
+// reader sees the whole previous file or the whole next one. On Windows that
+// takes asking for (replace_windows.go), of the writer and of the reader.
 //
 // # Why fsync, and why on the directory too
 //
@@ -76,7 +77,7 @@ func Write(path string, data []byte, mode os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("closing %s: %w", path, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := Replace(tmp, path); err != nil {
 		return fmt.Errorf("replacing %s: %w", path, err)
 	}
 

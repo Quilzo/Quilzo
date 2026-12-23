@@ -187,7 +187,7 @@ func MakeKey(path string) error {
 // Open opens the list in dir with the key at keyPath, making the
 // directories it writes to.
 func Open(dir, keyPath string) (*List, error) {
-	raw, err := os.ReadFile(keyPath)
+	raw, err := atomicfile.Read(keyPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoKey
 	}
@@ -413,7 +413,7 @@ func (l *List) Get(id string) (Subscriber, error) {
 }
 
 func (l *List) read(id string) (Subscriber, error) {
-	body, err := os.ReadFile(l.subscriberPath(id))
+	body, err := atomicfile.Read(l.subscriberPath(id))
 	if errors.Is(err, os.ErrNotExist) {
 		return Subscriber{}, ErrNotFound
 	}
@@ -425,7 +425,7 @@ func (l *List) read(id string) (Subscriber, error) {
 		return Subscriber{}, fmt.Errorf("subscriber %s: %w", id, err)
 	}
 	s.Confirmed = time.Time{}
-	if b, err := os.ReadFile(l.marker("confirmed", id)); err == nil {
+	if b, err := atomicfile.Read(l.marker("confirmed", id)); err == nil {
 		s.Confirmed, _ = time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
 	}
 	return s, nil

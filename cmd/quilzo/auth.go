@@ -57,7 +57,7 @@ func passkeysPath(root string) string {
 }
 
 func loadJSON(path string, into any) error {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil // absent is empty, which is deny-by-default
 	}
@@ -78,7 +78,7 @@ func loadJSON(path string, into any) error {
 // Strict for this file and not for the others on purpose: this one is written by
 // hand, by somebody who has written a different tool's version of it.
 func loadRedirectFile(path string, into any) error {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -1016,7 +1016,7 @@ func tokenIssueAs(root string, args []string, approved bool) error {
 		if savePath == "" {
 			return fmt.Errorf("there is no home directory to keep the token in; issue it without --save")
 		}
-		if b, err := os.ReadFile(savePath); err == nil && strings.TrimSpace(string(b)) != "" {
+		if b, err := atomicfile.Read(savePath); err == nil && strings.TrimSpace(string(b)) != "" {
 			return fmt.Errorf("%s already holds a token, and --save does not replace one: "+
 				"move it aside first, or issue this one without --save", savePath)
 		}

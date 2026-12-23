@@ -155,6 +155,7 @@ func TestTheUnitLetsTheSiteWriteWhatItWrites(t *testing.T) {
 	dirs, files := siteWritable("/srv/quilzo/.quilzo")
 	want := map[string]bool{}
 	for _, p := range append(dirs, files...) {
+		p = filepath.ToSlash(p)
 		want[p] = true
 		if !unit[p] {
 			t.Errorf("the unit does not let the site write %s", p)
@@ -172,8 +173,8 @@ func TestTheUnitLetsTheSiteWriteWhatItWrites(t *testing.T) {
 // saying so, rather than not starting; --prepare, run by the owner to make
 // it, says what it could not make.
 func TestAnUpgradeInAReadOnlyStoreStillStartsTheSite(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permissions do not bind the superuser")
+	if os.Geteuid() == 0 || !modesSayWho {
+		t.Skip("a folder's mode does not bind this account")
 	}
 	root, _ := siteStore(t)
 	if _, err := prepareSite(root, true); err != nil {

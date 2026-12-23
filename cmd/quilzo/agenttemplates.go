@@ -75,7 +75,7 @@ func loadCustomTemplates(root string) (map[agent.Kind]agent.Template, error) {
 			continue
 		}
 		path := filepath.Join(templatesDir(root), e.Name())
-		b, err := os.ReadFile(path)
+		b, err := atomicfile.Read(path)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +210,7 @@ func cmdAgentTemplate(root string, args []string) error {
 }
 
 func saveCustomTemplate(root, file string) error {
-	b, err := os.ReadFile(file)
+	b, err := atomicfile.Read(file)
 	if err != nil {
 		return err
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auditstream"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -239,7 +240,11 @@ func Observe(root, tplDir string, srv posture.ServerFacts) posture.State {
 			fact.Exists = true
 			fact.Mode = uint32(info.Mode().Perm())
 		}
-		s.Files = append(s.Files, fact)
+		// Left out where a mode says nothing, so the rule about them is
+		// listed as one that was not checked.
+		if modesSayWho {
+			s.Files = append(s.Files, fact)
+		}
 	}
 
 	// The organisation's policy, and every setting below it.
@@ -450,7 +455,7 @@ func observeContent(root, tplDir string, st *store.Store) posture.ContentFacts {
 			if err != nil || info.IsDir() || !strings.HasSuffix(path, ".html") {
 				return nil
 			}
-			raw, err := os.ReadFile(path)
+			raw, err := atomicfile.Read(path)
 			if err != nil {
 				return nil
 			}

@@ -502,8 +502,9 @@ func (d destination) resource() string {
 }
 
 // underAnywhere are the screens that show part of their area to somebody
-// granted that part: Data, to somebody who may read one collection.
-var underAnywhere = map[string]bool{"records": true}
+// granted that part: Data, to somebody who may read one collection, and
+// Member records, to somebody who works on one.
+var underAnywhere = map[string]bool{"records": true, "memberrecords": true}
 
 // approver reports whether somebody may approve something that waits: on
 // content, which is the site and what an agent's step would change, or on

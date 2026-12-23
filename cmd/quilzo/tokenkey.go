@@ -79,7 +79,7 @@ func tokenKeygen(args []string) error {
 
 // readKey reads a key made by tokenKeygen.
 func readKey(path string) (*ecdsa.PrivateKey, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func readKey(path string) (*ecdsa.PrivateKey, error) {
 // publicKeyThumbprint reads a public JWK file, or the public half of a key
 // file, and returns its thumbprint.
 func publicKeyThumbprint(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return "", err
 	}

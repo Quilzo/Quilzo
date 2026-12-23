@@ -39,6 +39,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 //go:embed providers.json
@@ -486,7 +488,7 @@ func Load(overridePath string) (*Catalogue, error) {
 		return nil, err
 	}
 	if overridePath != "" {
-		b, err := os.ReadFile(overridePath)
+		b, err := atomicfile.Read(overridePath)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:

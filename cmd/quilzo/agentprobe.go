@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Asking the gate a question from outside the program.
@@ -183,7 +184,7 @@ func readProbe(path string) ([]byte, error) {
 	if path == "-" || path == "" {
 		return io.ReadAll(io.LimitReader(os.Stdin, maxProbeBytes))
 	}
-	return os.ReadFile(path)
+	return atomicfile.Read(path)
 }
 
 // maxProbeBytes bounds a question. A probe is a manifest and a list of calls;

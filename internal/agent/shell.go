@@ -5,7 +5,6 @@ package agent
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -177,7 +176,7 @@ func (m *Manifest) validateShell() error {
 		}
 	}
 	if w := sh.Workspace; w != "" {
-		if !filepath.IsAbs(w) || filepath.Clean(w) != w {
+		if !inBox(w) {
 			return fmt.Errorf("%s's workspace is %q, which is not a clean absolute path", m.Name, w)
 		}
 		for _, sys := range []string{"/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root",

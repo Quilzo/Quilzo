@@ -3571,6 +3571,8 @@ td code, td .mono { overflow-wrap: break-word; }
  * The form that starts an agent on its own: one field to a line with its
  * label above it, except how often, at what time and in which zone, which
  * read as one sentence and sit on one line where there is room. */
+.trigger-add > summary { display: flex; align-items: center; gap: .5rem; }
+.trigger-add > summary > h3 { margin: 0; }
 .trigger-add form > p { margin: .75rem 0; }
 .trigger-add form > p > label { display: block; font: var(--label-lg); margin-bottom: 4px; }
 .trigger-add select, .trigger-add textarea, .trigger-add input[name="where"] { width: 100%; max-width: 40rem; }
@@ -3579,6 +3581,26 @@ td code, td .mono { overflow-wrap: break-word; }
 .trigger-add .trigger-when > label { display: inline; margin: 0; font: var(--label-lg); }
 .trigger-add .trigger-when select, .trigger-add .trigger-when input { width: auto; max-width: 100%; }
 .trigger-add .trigger-when .hint { flex-basis: 100%; }
+
+/* -- the rules on an agent's calls ------------------------------------------------
+ * One form for six kinds of rule. Each has fields of its own, shown once it
+ * is chosen where the browser can tell, and all of them where it cannot. */
+.rule-add fieldset { margin: 1rem 0; }
+.rule-add fieldset > p { margin: .75rem 0; }
+.rule-add fieldset > p > label { display: block; font: var(--label-lg); margin-bottom: 4px; }
+.rule-add fieldset > label { display: flex; align-items: center; gap: .5rem; min-height: 40px; }
+.rule-add fieldset > label > input { flex: none; }
+.rule-add input:not([type="radio"], [type="number"]) { width: 100%; max-width: 40rem; }
+@supports selector(:has(*)) {
+  .rule-add [class^="for-"] { display: none; }
+  .rule-add:has([value="limit"]:checked) .for-limit,
+  .rule-add:has([value="same"]:checked) .for-same,
+  .rule-add:has([value="after"]:checked) .for-after,
+  .rule-add:has([value="at_most"]:checked) .for-at-most,
+  .rule-add:has([value="total"]:checked) .for-total,
+  .rule-add:has([value="once"]:checked) .for-once { display: block; }
+}
+.uncount input { width: 100%; }
 
 /* -- security kit ----------------------------------------------------------
    The parts the security screens are made of (assets/seckit.html, whose
@@ -3666,3 +3688,8 @@ td code, td .mono { overflow-wrap: break-word; }
   .kit-errors { border-color: CanvasText; }
   .kit-prov > summary:focus-visible, .kit-errors:focus { outline: 3px solid Highlight; }
 }
+
+/* One of a member's records, as staff read it (memberrecord.html). */
+.member-record { display: grid; gap: 1rem; margin: 0 0 1rem; }
+.member-record dt { font: var(--label-lg); color: var(--on-surface-variant); }
+.member-record dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 65ch; }

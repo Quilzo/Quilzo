@@ -633,6 +633,8 @@ agents and integrations
   quilzo agent list | show NAME | check     what is declared, and whether it still validates
   quilzo agent sponsor NAME PERSON         who answers for it, a person who works here; it stops when they no longer can
   quilzo agent renew NAME [--for 2160h]    another stretch before it has to be renewed
+  quilzo agent rules NAME                  the rules its declaration puts on its calls, such as a refund of at most 500,
+                                           and where each count stands; release RUN STEP --why R uncounts one not done
   quilzo agent sends NAME [grant TOOL --why R | revoke TOOL]   what it sends from runs nobody started without
                                            a person deciding each call; a grant waits for a second administrator
   quilzo agent trigger NAME [add|remove N] what starts it on its own: an event, or --every 24h --at 07:30
@@ -1498,6 +1500,17 @@ func needStore(root string) error {
 	fi, err := os.Stat(filepath.Join(root, "objects"))
 	if err == nil && fi.IsDir() {
 		return nil
+	}
+	// Nothing is at a path that runs through a file, says Windows, and init
+	// could make nothing there.
+	for up := root; errors.Is(err, os.ErrNotExist) && filepath.Dir(up) != up; {
+		up = filepath.Dir(up)
+		if fi, uerr := os.Stat(up); uerr == nil {
+			if !fi.IsDir() {
+				err = fmt.Errorf("%s is a file, not a folder", up)
+			}
+			break
+		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the store at %s cannot be looked into: %w", root, err)
@@ -2911,7 +2924,7 @@ func cmdRender(root string, args []string) error {
 		return errNotFound{fmt.Errorf("no page %q; have %s", pageName, strings.Join(names, ", "))}
 	}
 
-	src, err := os.ReadFile(templatePath)
+	src, err := atomicfile.Read(templatePath)
 	if err != nil {
 		return err
 	}
@@ -2987,7 +3000,7 @@ func cmdAudit(args []string) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := atomicfile.Read(path)
 		if err != nil {
 			return nil
 		}

@@ -7,11 +7,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -52,7 +52,7 @@ func mediaSpeak(root string, args []string) error {
 	}
 	text := rest[0]
 	if strings.HasPrefix(text, "@") {
-		b, err := os.ReadFile(strings.TrimPrefix(text, "@"))
+		b, err := atomicfile.Read(strings.TrimPrefix(text, "@"))
 		if err != nil {
 			return err
 		}

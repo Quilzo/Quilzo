@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -239,6 +240,9 @@ func TestAnUnreadableShieldIsAnError(t *testing.T) {
 }
 
 func TestTheFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("who may read a file is not its mode there")
+	}
 	root := t.TempDir()
 	Apply(root, ok(Freeze, ""), t0)
 	fi, err := os.Stat(Path(root))

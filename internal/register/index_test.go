@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +107,7 @@ func TestIndexDigestMismatchRebuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the index was not kept beside the store: %v", err)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("the index file is %v; it is the store owner's alone", info.Mode().Perm())
 	}
 

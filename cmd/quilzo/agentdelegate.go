@@ -116,6 +116,9 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 		RunID: "delegated-" + randomHex(12),
 		// A declaration watched for the delegate is asked of its calls too.
 		Watch: watchFor(d.root, m.Name),
+		// Its rules, and its supervisor's on what it may call, count where
+		// theirs do.
+		Ledger: callCounts(d.root),
 		Perform: agentexec.Dispatch(
 			agentexec.Reader{
 				Store:  d.store,

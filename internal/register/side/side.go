@@ -218,7 +218,7 @@ func (s *Store) write(path string, payload, aad []byte) error {
 
 // read is a sealed file's payload.
 func (s *Store) read(path string, aad []byte) ([]byte, error) {
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, Pathless(err)
 	}
@@ -522,7 +522,7 @@ func (s *Store) content(hexd string, size int64) ([]byte, error) {
 }
 
 func (s *Store) tomb(path string) (*Erased, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, err
 	}

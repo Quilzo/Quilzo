@@ -304,7 +304,7 @@ func (st *Store) Get(page string) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
-	body, err := os.ReadFile(p)
+	body, err := atomicfile.Read(p)
 	if os.IsNotExist(err) {
 		return Record{}, nil
 	}
@@ -325,7 +325,7 @@ func (st *Store) All() (map[string]Record, error) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
 			return nil
 		}
-		body, rerr := os.ReadFile(p)
+		body, rerr := atomicfile.Read(p)
 		if rerr != nil {
 			return nil
 		}

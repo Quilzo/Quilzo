@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/export"
 	"github.com/quilzo/quilzo/internal/out"
@@ -263,7 +264,7 @@ func cmdSiemVerify(root string, args []string) error {
 			"usage: quilzo siem verify EXPORT.jsonl --envelope envelope.json")}
 	}
 
-	raw, err := os.ReadFile(pos[0])
+	raw, err := atomicfile.Read(pos[0])
 	if err != nil {
 		return err
 	}

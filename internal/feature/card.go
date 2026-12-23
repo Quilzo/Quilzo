@@ -298,6 +298,13 @@ func agentLine(m agent.Manifest) (Line, []string, bool) {
 	if len(m.AskFirst) > 0 {
 		text += "; asks a person before " + strings.Join(m.AskFirst, ", ")
 	}
+	if len(m.Rules) > 0 {
+		var rules []string
+		for _, r := range m.Rules {
+			rules = append(rules, r.Words())
+		}
+		text += "; its calls are held to " + strings.Join(rules, "; and ")
+	}
 	if m.Budget.Money != "" {
 		text += "; spends at most " + m.Budget.Money + " a run"
 	}

@@ -92,6 +92,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -599,7 +600,7 @@ func MakeStampKey(path string) error {
 
 // LoadStampKey reads the key MakeStampKey made.
 func LoadStampKey(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, err
 	}
@@ -934,11 +935,7 @@ func (st *Store) Put(s Submission) error {
 	}
 	// 0600, because this is the one place in the store holding what a member
 	// of the public typed.
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return atomicfile.Write(p, append(body, '\n'), 0o600)
 }
 
 // List returns a form's submissions, newest first.
@@ -958,7 +955,7 @@ func (st *Store) List(form string) ([]Submission, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(st.dir, form, e.Name()))
+		body, err := atomicfile.Read(filepath.Join(st.dir, form, e.Name()))
 		if err != nil {
 			continue
 		}

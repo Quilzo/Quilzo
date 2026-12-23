@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/saml"
@@ -300,7 +301,7 @@ func samlAdd(root string, args []string) (*saml.Config, error) {
 	} else if *meta == "-" {
 		raw, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 	} else {
-		raw, err = os.ReadFile(*meta)
+		raw, err = atomicfile.Read(*meta)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the metadata: %w", err)

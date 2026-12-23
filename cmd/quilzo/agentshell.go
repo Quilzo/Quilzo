@@ -352,7 +352,7 @@ func loadRunOutputs(root, id string) ([]runOutput, error) {
 	if !agent.ValidRecordID(id) {
 		return nil, fmt.Errorf("%q is not a run", id)
 	}
-	b, err := os.ReadFile(filepath.Join(runOutputsDir(root, id), "outputs.json"))
+	b, err := atomicfile.Read(filepath.Join(runOutputsDir(root, id), "outputs.json"))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -373,7 +373,7 @@ func runOutputText(root, id string, n int) ([]byte, error) {
 		if o.N != n || o.File == "" {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(runOutputsDir(root, id), filepath.Base(o.File)))
+		b, err := atomicfile.Read(filepath.Join(runOutputsDir(root, id), filepath.Base(o.File)))
 		if err != nil || !o.Sealed {
 			return b, err
 		}
@@ -534,7 +534,7 @@ func markPrivate(root, ws, who string) {
 
 // privateMarker says which run left something private in the workspace.
 func privateMarker(root, ws string) (string, bool) {
-	b, err := os.ReadFile(privatePath(root, ws))
+	b, err := atomicfile.Read(privatePath(root, ws))
 	if err != nil {
 		return "", false
 	}

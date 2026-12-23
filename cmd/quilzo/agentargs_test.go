@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,13 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 		{name: "earned",
 			first: func(string) []string { return []string{"earned", "--reset", "tidy"} },
 			then:  func(string) []string { return []string{"earned", "tidy", "--reset"} }},
+		{name: "rules, releasing a step",
+			first: func(string) []string {
+				return []string{"rules", "--why", "it was not done", "tidy", "release", run, "1"}
+			},
+			then: func(string) []string {
+				return []string{"rules", "tidy", "release", run, "1", "--why", "it was not done"}
+			}},
 		{name: "could",
 			first: func(string) []string { return []string{"could", "tidy", "--as", "sam", "read_page", "index"} },
 			then:  func(string) []string { return []string{"could", "tidy", "read_page", "index", "--as", "sam"} }},
@@ -184,6 +192,9 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 			then:  func(string) []string { return []string{"workspace", "tidy", "--clear"} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "program" && runtime.GOOS == "windows" {
+				t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+			}
 			var got [2]string
 			for i, args := range []func(string) []string{c.first, c.then} {
 				root := argsStore(t)

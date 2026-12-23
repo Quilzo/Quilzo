@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -328,6 +329,9 @@ func TestAStaleSocketIsReplaced(t *testing.T) {
 // The socket's mode is the access control, and it must not be world-writable —
 // otherwise any account on the machine can submit audit records.
 func TestTheSocketIsNotWorldWritable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a socket there has the access of the folder it is in, and no mode")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.sock")
 	l, err := Listen(path)
@@ -353,6 +357,15 @@ func TestOwnershipIsCheckedRatherThanAssumed(t *testing.T) {
 	path := filepath.Join(dir, "audit.jsonl")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
+	}
+
+	if runtime.GOOS == "windows" {
+		// Who owns a file there is not a number this can read, and that is
+		// said rather than separation reported.
+		if ok, why := CheckOwnership(path, 1000); ok || !strings.Contains(why, "cannot tell who owns") {
+			t.Errorf("%v %s", ok, why)
+		}
+		return
 	}
 
 	// The file is owned by whoever runs the test, so claiming that account is

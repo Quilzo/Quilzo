@@ -7,13 +7,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/accessreview"
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -62,7 +62,7 @@ func auditActivity(root string, events []audit.Event) (func(string) time.Time, m
 	if events == nil {
 		events, _ = auditEntries(root)
 	}
-	key, _ := os.ReadFile(auditKeyPath(root))
+	key, _ := atomicfile.Read(auditKeyPath(root))
 	latest := map[string]time.Time{}
 	mapped := map[string]time.Time{}
 	for _, e := range events {

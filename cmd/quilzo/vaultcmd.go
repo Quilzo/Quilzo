@@ -8,11 +8,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/vault"
@@ -40,7 +40,7 @@ const (
 // a key generated on first run is a store whose contents are lost the first
 // time somebody reimages a machine.
 func loadKeyring(root string) (*vault.Keyring, error) {
-	raw, err := os.ReadFile(keyringPath(root))
+	raw, err := atomicfile.Read(keyringPath(root))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -82,22 +82,22 @@ func keyMaterial() (string, error) {
 		// arguments and a pipe. This is an operator-supplied command from the
 		// environment of the process, not caller input — anybody who can set it
 		// can already run anything as this user.
-		out, err := exec.Command("/bin/sh", "-c", cmd).Output()
+		out, err := shellCommand(cmd).Output()
 		if err != nil {
 			return "", fmt.Errorf("%s failed: %w", keyCmdEnv, err)
 		}
 		return strings.TrimSpace(string(out)), nil
 	}
 	if path := os.Getenv(keyFileEnv); path != "" {
-		b, err := os.ReadFile(path)
+		b, err := atomicfile.Read(path)
 		if err != nil {
 			return "", err
 		}
-		if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 {
+		if mode, open := openToOthers(path); open {
 			fmt.Fprintf(os.Stderr,
 				"%swarning: %s is mode %04o — the key is readable by other "+
 					"local accounts%s\n",
-				noteYellow, path, info.Mode().Perm(), noteReset)
+				noteYellow, path, mode, noteReset)
 		}
 		return strings.TrimSpace(string(b)), nil
 	}
@@ -208,7 +208,7 @@ func cmdVault(root string, args []string) error {
 }
 
 func vaultStatus(root string) error {
-	raw, err := os.ReadFile(keyringPath(root))
+	raw, err := atomicfile.Read(keyringPath(root))
 	if os.IsNotExist(err) {
 		if w.JSON(map[string]any{"encrypted": false}) {
 			return nil

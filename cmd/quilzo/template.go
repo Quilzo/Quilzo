@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/foreign"
@@ -213,7 +214,7 @@ func siteLayoutNames(dir string) []string {
 func brokenLayouts(dir string, names []string) map[string]error {
 	out := map[string]error{}
 	for _, n := range names {
-		b, err := os.ReadFile(filepath.Join(dir, n+".html"))
+		b, err := atomicfile.Read(filepath.Join(dir, n+".html"))
 		if err != nil {
 			out[n] = err
 			continue
@@ -434,7 +435,7 @@ func templateAdopt(root string, args []string) error {
 			"usage: quilzo template adopt <file.html> [--as name] [--dry-run]")}
 	}
 
-	src, err := os.ReadFile(pos[0])
+	src, err := atomicfile.Read(pos[0])
 	if err != nil {
 		return err
 	}

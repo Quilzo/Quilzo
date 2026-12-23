@@ -51,6 +51,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Magic begins every backup, so a file that is not one is said to be not
@@ -486,7 +488,7 @@ func Collect(dir, prefix string, skip func(rel string) bool, last ...string) ([]
 			return nil
 		}
 		full := p
-		src := Source{Path: path.Join(prefix, rel), Open: func() (io.ReadCloser, error) { return os.Open(full) }}
+		src := Source{Path: path.Join(prefix, rel), Open: func() (io.ReadCloser, error) { return atomicfile.Open(full) }}
 		for _, l := range last {
 			if rel == l || strings.HasPrefix(rel, l+"/") {
 				later = append(later, src)

@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -261,7 +262,7 @@ func TestShowSeqAndExportToAFileDoWhatTheHelpSays(t *testing.T) {
 	if strings.Contains(printed, `"seq"`) {
 		t.Errorf("export -o printed the log as well:\n%s", printed)
 	}
-	if info, err := os.Stat(file); err == nil && info.Mode().Perm()&0o077 != 0 {
+	if info, err := os.Stat(file); err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		t.Errorf("the export is readable by others: %v", info.Mode())
 	}
 

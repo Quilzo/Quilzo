@@ -312,7 +312,7 @@ func Covers(address, path string) bool {
 // cannot be read, or that names something this version does not know, is
 // an error, because guessing what it meant is guessing which features run.
 func Load(path string) (*State, error) {
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return &State{}, nil
 	}

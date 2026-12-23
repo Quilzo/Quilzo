@@ -22,7 +22,9 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/profile"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/ucp"
 )
 
 // securedStore is a store made the way the security install makes one, with
@@ -43,22 +45,17 @@ func securedStore(t *testing.T) string {
 	return root
 }
 
-// reSiteRoute is a route the public site registers, with the method some of
-// them are registered under taken off.
-var reSiteRoute = regexp.MustCompile(`mux\.HandleFunc\("(?:[A-Z]+ )?([^"]+)"`)
-
-// publicSiteRoutes is every address the public site's router registers, read from
-// its source as adminRoutes reads the admin's.
+// publicSiteRoutes is every route the public site serves, from the table
+// its own router is built from, each without the method some of them name.
 func publicSiteRoutes(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	for _, file := range []string{"../../internal/public/public.go", "../../internal/public/ucp.go"} {
-		for _, m := range reSiteRoute.FindAllStringSubmatch(readFile(t, file), -1) {
-			out = append(out, m[1])
+	for _, p := range (&public.Site{UCP: &ucp.Catalog{}}).Patterns() {
+		route := p.Pattern
+		if _, path, ok := strings.Cut(route, " "); ok {
+			route = path
 		}
-	}
-	if len(out) < 20 {
-		t.Fatalf("found %d site routes; the parse is wrong", len(out))
+		out = append(out, route)
 	}
 	return out
 }

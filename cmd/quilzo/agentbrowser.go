@@ -390,7 +390,7 @@ func takeBrowserSlot(ctx context.Context, root, run string, max int, beat func()
 		}
 		defer unlock()
 		var slots, live []browserSlot
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := atomicfile.Read(path); err == nil {
 			_ = json.Unmarshal(b, &slots)
 		}
 		for _, s := range slots {
@@ -590,7 +590,7 @@ func loadRunFrames(root, id string) ([]runFrame, error) {
 	if !agent.ValidRecordID(id) {
 		return nil, fmt.Errorf("%q is not a run", id)
 	}
-	b, err := os.ReadFile(filepath.Join(runFramesDir(root, id), "frames.json"))
+	b, err := atomicfile.Read(filepath.Join(runFramesDir(root, id), "frames.json"))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -618,7 +618,7 @@ func runFramePicture(root, id string, n int) ([]byte, error) {
 		if f.N != n {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(runFramesDir(root, id), filepath.Base(f.File)))
+		b, err := atomicfile.Read(filepath.Join(runFramesDir(root, id), filepath.Base(f.File)))
 		if err != nil || !f.Sealed {
 			return b, err
 		}

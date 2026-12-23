@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
@@ -29,6 +30,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/member"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/search"
@@ -139,6 +141,14 @@ func outcome(ok bool) string {
 // for the log. A site that serves the draft is built once per try.
 func tryable(root string, st *public.Site, dir string, log *tryLog, now func() time.Time) error {
 	limit := func() *throttle.Limiter { return throttle.New(throttlePolicy(mustConfig(root))) }
+	// A calendar and boards larger than a try copies start empty here. A
+	// try refuses before it comes to this; the leak check, which every
+	// publish of a site with members' records runs, only needs the pages
+	// that show them to answer, and must not copy gigabytes first.
+	copied := copyForTry
+	if treeSize(bookingsDir(root))+treeSize(postsDir(root)) > tryMaxCopy {
+		copied = func(_, to string) error { return os.MkdirAll(to, 0o700) }
+	}
 	if st.Forms != nil {
 		fs, err := form.Open(filepath.Join(dir, "submissions"))
 		if err != nil {
@@ -151,7 +161,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 	if st.Bookings != nil {
 		// The calendar as it is, so a slot taken is taken in the copy.
 		cal := filepath.Join(dir, "bookings")
-		if err := copyForTry(bookingsDir(root), cal); err != nil {
+		if err := copied(bookingsDir(root), cal); err != nil {
 			return err
 		}
 		b, err := booking.Open(cal)
@@ -193,7 +203,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 	}
 	if st.Boards != nil {
 		posts := filepath.Join(dir, "posts")
-		if err := copyForTry(postsDir(root), posts); err != nil {
+		if err := copied(postsDir(root), posts); err != nil {
 			return err
 		}
 		b, err := board.Open(posts)
@@ -203,6 +213,18 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 		st.Boards.Store, st.Boards.Limit = b, limit()
 		st.Boards.Audit = func(action, _, name, page string, ok bool) {
 			log.keep("%s on %s (%s): %s", action, page, name, outcome(ok))
+		}
+	}
+	// Members' records: none, as there are no members but those the try
+	// signs up, and what they send is kept in the throwaway directory.
+	if st.MemberData != nil {
+		md, err := memberdata.Open(filepath.Join(dir, "memberdata"))
+		if err != nil {
+			return err
+		}
+		st.MemberData.Store, st.MemberData.Limit = md, limit()
+		st.MemberData.Audit = func(action, _, coll string, ok bool) {
+			log.keep("%s in %s: %s", action, coll, outcome(ok))
 		}
 	}
 	// Counted, watched or announced: none of it is a visitor's.
@@ -217,7 +239,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 
 // tryWrites are the requests that reach a writer tryable swapped. Any
 // other request that is not a read is not tried.
-var tryWrites = regexp.MustCompile(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/)`)
+var tryWrites = regexp.MustCompile(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/|/my/)`)
 
 // notTried is why a try does not make a request, or "" when it does.
 //
@@ -271,7 +293,7 @@ func copyForTry(from, to string) error {
 		if !info.Mode().IsRegular() || strings.HasSuffix(p, ".lock") {
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := atomicfile.Read(p)
 		if err != nil {
 			return err
 		}

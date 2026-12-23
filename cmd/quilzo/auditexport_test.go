@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -115,7 +116,7 @@ func TestAuditLogExportWritesTheFileTheHelpNames(t *testing.T) {
 	if !bytes.Equal(b, stored) {
 		t.Error("the file is not the log as it is stored")
 	}
-	if fi, err := os.Stat(file); err == nil && fi.Mode().Perm()&0o077 != 0 {
+	if fi, err := os.Stat(file); err == nil && runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 		t.Errorf("the export is readable by others: %v", fi.Mode().Perm())
 	}
 

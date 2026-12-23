@@ -64,7 +64,7 @@ func openExport(path string) (*exportSource, func(), error) {
 	if info.Size() > webimport.MaxExportBytes {
 		return nil, nil, fmt.Errorf("%s is larger than %d MB", name, webimport.MaxExportBytes>>20)
 	}
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -252,7 +252,7 @@ func pruneStaged(root string) {
 // readStaged reads staged rows, refusing any whose bytes are not the ones
 // the package names.
 func readStaged(root string, set feature.RecordSet) ([]stagedRow, error) {
-	body, err := os.ReadFile(stagedPath(root, set.SHA256))
+	body, err := atomicfile.Read(stagedPath(root, set.SHA256))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("the %d record(s) this package brings into %s were staged where the site was brought "+
 			"in, not here: bring it in again on this installation", set.Count, set.Collection)

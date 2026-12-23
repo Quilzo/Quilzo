@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 )
 
@@ -44,7 +45,7 @@ type Signer interface {
 // SignTransfer signs the manifest RecordTransfer wrote into dir, and writes
 // the signature beside it.
 func SignTransfer(dir string, by Signer) error {
-	body, err := os.ReadFile(filepath.Join(dir, TransferName))
+	body, err := atomicfile.Read(filepath.Join(dir, TransferName))
 	if err != nil {
 		return fmt.Errorf("%s carries no transfer manifest to sign: %w", dir, err)
 	}
@@ -67,7 +68,7 @@ var ErrUnsigned = errors.New("the transfer is not signed, so it cannot be shown 
 // A signature that does not verify is an error, not a problem in the list:
 // nothing in a transfer from an unknown sender is worth reporting on.
 func VerifySignedTransfer(dir string, pinned *audit.HeadVerifier) (*Transfer, []string, error) {
-	sig, err := os.ReadFile(filepath.Join(dir, TransferSigName))
+	sig, err := atomicfile.Read(filepath.Join(dir, TransferSigName))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, ErrUnsigned
 	}
@@ -78,7 +79,7 @@ func VerifySignedTransfer(dir string, pinned *audit.HeadVerifier) (*Transfer, []
 	if err := json.Unmarshal(sig, &st); err != nil {
 		return nil, nil, fmt.Errorf("the transfer's signature does not parse: %w", err)
 	}
-	body, err := os.ReadFile(filepath.Join(dir, TransferName))
+	body, err := atomicfile.Read(filepath.Join(dir, TransferName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s carries no transfer manifest: %w", dir, err)
 	}

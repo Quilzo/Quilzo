@@ -146,7 +146,7 @@ func (q Queue) Pending() ([]Request, error) {
 		if _, err := os.Stat(q.res(id)); err == nil {
 			continue
 		}
-		b, err := os.ReadFile(q.req(id))
+		b, err := atomicfile.Read(q.req(id))
 		if err != nil {
 			continue
 		}
@@ -202,7 +202,7 @@ func (q Queue) Result(id string) (Result, bool) {
 	if !ValidID(id) {
 		return Result{}, false
 	}
-	b, err := os.ReadFile(q.res(id))
+	b, err := atomicfile.Read(q.res(id))
 	if err != nil {
 		return Result{}, false
 	}
@@ -218,7 +218,7 @@ func (q Queue) Request(id string) (Request, bool) {
 	if !ValidID(id) {
 		return Request{}, false
 	}
-	b, err := os.ReadFile(q.req(id))
+	b, err := atomicfile.Read(q.req(id))
 	if err != nil {
 		return Request{}, false
 	}
@@ -277,7 +277,7 @@ func (q Queue) Beat(now time.Time) error {
 // The site writes this folder too, so a beat it forged would only make it
 // offer what then waits; it cannot make anything run.
 func (q Queue) Taking(now time.Time) bool {
-	b, err := os.ReadFile(q.beat())
+	b, err := atomicfile.Read(q.beat())
 	if err != nil || len(b) > 64 {
 		return false
 	}

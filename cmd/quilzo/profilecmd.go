@@ -151,7 +151,7 @@ func saveManifest(root string, sm profile.Signed) error {
 // store's own keys. Absent is not an error: a store nobody applied a profile
 // to has none.
 func storedManifest(root string) (*profile.Signed, *profile.Manifest, error) {
-	body, err := os.ReadFile(manifestPath(root))
+	body, err := atomicfile.Read(manifestPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	}
@@ -454,7 +454,7 @@ func profileVerify(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo profile verify FILE [--keys head.pub.json]")}
 	}
-	body, err := os.ReadFile(pos[0])
+	body, err := atomicfile.Read(pos[0])
 	if err != nil {
 		return err
 	}
@@ -518,7 +518,7 @@ func securityProfileHooks(root string, signedIn func(admin.Actor) *Caller) *admi
 			return err
 		},
 		Manifest: func() ([]byte, error) {
-			body, err := os.ReadFile(manifestPath(root))
+			body, err := atomicfile.Read(manifestPath(root))
 			if errors.Is(err, os.ErrNotExist) {
 				return nil, nil
 			}

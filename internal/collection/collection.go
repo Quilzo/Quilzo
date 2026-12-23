@@ -35,13 +35,17 @@ package collection
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -114,6 +118,57 @@ func Reserved(name string) error {
 			"%q is %w: names beginning %s belong to it, "+
 				"and its records are written through the register and read with quilzo register",
 			name, ErrReserved, ReservedPrefix)
+	}
+	return nil
+}
+
+// MembersFile is where the collections kept for members are declared, at
+// the root of the store (internal/memberdata). Their records are not in
+// the content store at all: each is a file of its own, which its owner's
+// erasure deletes, beside the accounts. Named here because this package is
+// where every write to the content store passes, and it must know which
+// names are not its own to write.
+const MembersFile = "memberdata.json"
+
+// ErrForMembers is a write refused because the collection is kept for
+// members. It is a refusal, not a failure: no retry writes it.
+var ErrForMembers = errors.New("kept for members")
+
+// ForMembers refuses a content-store write under the name of a collection
+// kept for members, and answers nil for any other name.
+//
+// A record put into the content store is kept for ever, in every commit
+// after it, and whatever a listing names is on the public site. A member's
+// claim imported into a collection of the same name by `quilzo records
+// import`, the content API or an agent would be both: public through the
+// first listing to read it, and beyond erasure. So every write in this
+// package asks here first, as it asks Reserved, and a declaration that
+// cannot be read refuses every write rather than none: a broken file must
+// not be the way past this.
+func ForMembers(s *store.Store, name string) error {
+	if s == nil || s.Root() == "" {
+		return nil
+	}
+	body, err := atomicfile.Read(filepath.Join(s.Root(), MembersFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("the collections kept for members cannot be read, so no record is written: %w", err)
+	}
+	var decl struct {
+		Collections []struct {
+			Name string `json:"name"`
+		} `json:"collections"`
+	}
+	if err := json.Unmarshal(body, &decl); err != nil {
+		return fmt.Errorf("%s does not read, so no record is written until it does: %w", MembersFile, err)
+	}
+	for _, c := range decl.Collections {
+		if c.Name == name {
+			return fmt.Errorf("%q is %w: its records are each member's own, kept apart from the content "+
+				"store so they can be erased, and read with quilzo memberdata", name, ErrForMembers)
+		}
 	}
 	return nil
 }

@@ -122,6 +122,10 @@ func approveAndGoOn(root string, steps []admin.RunStep, person approval.Person, 
 // that writes, sends, pays, deletes or publishes is decided on its own.
 func batchable(root string, rec agent.Record) error {
 	w := rec.Trace.Waiting
+	if len(w.Rules) > 0 {
+		return errBlocked{fmt.Errorf("step %d of %s is an exception to a rule on %s's calls, and is approved on its own, "+
+			"not with others", w.N, rec.ID, rec.Agent)}
+	}
 	set, _ := loadAgents(root)
 	writes := set != nil && w.Action.Tool != "" && stepWrites(root, set.Agents[rec.Agent], w.Action.Tool)
 	if c := agent.CommitOf(w.Action, w.Why, w.Kind, writes); w.Kind != agent.WaitAsk || !agent.Batchable(c) {

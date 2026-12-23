@@ -52,7 +52,7 @@ func auditDir(root string) string {
 	if logDirOverride != "" {
 		return logDirOverride
 	}
-	b, err := os.ReadFile(filepath.Join(root, "auditlog.dir"))
+	b, err := atomicfile.Read(filepath.Join(root, "auditlog.dir"))
 	if err != nil {
 		return root
 	}
@@ -159,11 +159,11 @@ func sayKeysLeftBehind(oldKeys, dir string) {
 // nothing when there is nothing to say: for the People screen, where
 // approving a move of the log moves it as `quilzo pending approve` does.
 func keysLeftBehind(oldKeys, dir string) string {
-	old, err := os.ReadFile(oldKeys)
+	old, err := atomicfile.Read(oldKeys)
 	if err != nil {
 		return ""
 	}
-	if now, err := os.ReadFile(filepath.Join(dir, "head.pub.json")); err == nil && bytes.Equal(now, old) {
+	if now, err := atomicfile.Read(filepath.Join(dir, "head.pub.json")); err == nil && bytes.Equal(now, old) {
 		return ""
 	}
 	return fmt.Sprintf("Heads, receipts and statements signed before the move check against %s, not the "+
@@ -239,7 +239,7 @@ func exportedEntries(root string) ([]audit.Event, error) {
 // puts the key in a KMS and mounts the log read-only. The local default is the
 // bootstrap, not the destination.
 func openAudit(root string) (*audit.Log, error) {
-	key, err := os.ReadFile(auditKeyPath(root))
+	key, err := atomicfile.Read(auditKeyPath(root))
 	if os.IsNotExist(err) {
 		key, err = audit.NewKey()
 		if err != nil {
