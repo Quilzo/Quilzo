@@ -292,7 +292,7 @@ func recordDemo(root string, s *store.Store, d *demo.Site, m *demoManifest) (str
 	}
 
 	if len(d.ClaimRules.Terms) > 0 {
-		if b, err := os.ReadFile(brandPath(root)); err == nil {
+		if b, err := atomicfile.Read(brandPath(root)); err == nil {
 			m.Brand = demoDigest(b)
 		}
 	}
@@ -315,7 +315,7 @@ func recordDemo(root string, s *store.Store, d *demo.Site, m *demoManifest) (str
 // trustedManifest reads demo.json and checks it is the one the audit log
 // last recorded.
 func trustedManifest(root string) (*demoManifest, error) {
-	body, err := os.ReadFile(demoManifestPath(root))
+	body, err := atomicfile.Read(demoManifestPath(root))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.New("there is no record of a demonstration installed in this store, " +
 			"so there is nothing this can take back. A demonstration installed " +
@@ -806,7 +806,7 @@ func planDemoRemoval(root string, s *store.Store, m *demoManifest) (*demoRemoval
 
 	// The claim rules.
 	if m.Brand != "" {
-		if b, err := os.ReadFile(brandPath(root)); err == nil {
+		if b, err := atomicfile.Read(brandPath(root)); err == nil {
 			if demoDigest(b) == m.Brand {
 				p.brand = true
 			} else {
@@ -1119,6 +1119,7 @@ func (f demoFolder) take(files []string) (gone int) {
 		}
 	}
 	if slices.Contains(made, ".") {
+		r.Close() // Windows removes no folder that is open
 		_ = os.Remove(f.Dir)
 	}
 	return gone
@@ -1239,7 +1240,7 @@ func (p *demoRemoval) apply(root string, s *store.Store, caller *Caller) (err er
 	// removal is published.
 	saved := map[string][]byte{}
 	for _, path := range sideFiles(root) {
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := atomicfile.Read(path); err == nil {
 			saved[path] = b
 		}
 	}

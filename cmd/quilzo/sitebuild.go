@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/quilzo/quilzo/internal/activitypub"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -664,7 +665,7 @@ func federationFrom(root string, cfg *config.Config, baseURL string) (
 		}
 	}
 
-	pemBytes, err := os.ReadFile(fediverseKeyPath(root))
+	pemBytes, err := atomicfile.Read(fediverseKeyPath(root))
 	if err != nil {
 		return nil, fmt.Errorf(
 			"fediverse.handle is set and there is no signing key at %s. "+

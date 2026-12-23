@@ -463,7 +463,7 @@ func clearOfStore(root string, p *agent.Program) error {
 // within reports whether path is dir or below it.
 func within(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // agentProgramCmd is `quilzo agent program NAME [flags] -- COMMAND [ARG...]`

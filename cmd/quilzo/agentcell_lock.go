@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-//go:build unix
-
 package main
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // holdCell claims this machine's one cell, or says another run has it.
@@ -18,12 +17,16 @@ func holdCell(dir string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	free, err := atomicfile.TryLockFile(f)
+	if err == nil && !free {
+		err = errors.New("another run is using this machine's desktop cell; one runs at a time")
+	}
+	if err != nil {
 		f.Close()
-		return nil, errors.New("another run is using this machine's desktop cell; one runs at a time")
+		return nil, err
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		atomicfile.UnlockFile(f)
 		f.Close()
 	}, nil
 }

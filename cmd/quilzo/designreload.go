@@ -152,7 +152,7 @@ func publishedDesignPath(root string) string { return filepath.Join(root, "desig
 
 // publishedDesign is the digest the last publish recorded, "" before any.
 func publishedDesign(root string) string {
-	b, err := os.ReadFile(publishedDesignPath(root))
+	b, err := atomicfile.Read(publishedDesignPath(root))
 	if err != nil {
 		return ""
 	}
@@ -277,7 +277,7 @@ func siteSettingsFiles(root string) []string {
 func settingsDigest(root string) string {
 	h := sha256.New()
 	for _, p := range siteSettingsFiles(root) {
-		b, err := os.ReadFile(p)
+		b, err := atomicfile.Read(p)
 		fmt.Fprintf(h, "%s %d %v\n", filepath.Base(p), len(b), err == nil)
 		h.Write(b)
 	}
@@ -691,7 +691,7 @@ func (rl *siteReloader) reload(trigger string) error {
 // not take a blank one as the next (siteReloader.reload); `{}` or no file at
 // all is how to ask for the defaults.
 func configSays(root string) bool {
-	b, err := os.ReadFile(configPath(root))
+	b, err := atomicfile.Read(configPath(root))
 	return err == nil && len(bytes.TrimSpace(b)) > 0
 }
 

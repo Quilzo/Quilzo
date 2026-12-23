@@ -123,7 +123,7 @@ func (b *Book) month(t time.Time) string {
 func (b *Book) lock() (func(), error) { return atomicfile.Lock(filepath.Join(b.dir, "calendar.lock")) }
 
 func (b *Book) readMonth(path string) ([]Busy, error) {
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -342,7 +342,7 @@ func (b *Book) ReadDetails(id string) (Details, error) {
 	if !ValidID(id) {
 		return d, ErrNotFound
 	}
-	body, err := os.ReadFile(b.detailsPath(id))
+	body, err := atomicfile.Read(b.detailsPath(id))
 	if errors.Is(err, os.ErrNotExist) {
 		return d, ErrNotFound
 	}

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/config"
@@ -128,7 +129,7 @@ func collectInputs(root, tplDir, ref string) ([]codescan.Input, error) {
 				continue
 			}
 			path := filepath.Join(tplDir, e.Name())
-			body, err := os.ReadFile(path)
+			body, err := atomicfile.Read(path)
 			if err != nil {
 				continue
 			}

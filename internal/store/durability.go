@@ -6,6 +6,8 @@ package store
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // syncFile is the one place this package flushes to disk.
@@ -82,7 +84,7 @@ func (s *Store) Flush() error {
 	}
 	dirs := map[string]bool{}
 	for path := range pending {
-		f, err := os.Open(path)
+		f, err := atomicfile.Open(path)
 		if err != nil {
 			// Written and then removed, or never created because the object
 			// already existed. Neither is a failure: the invariant is about

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -467,7 +468,7 @@ func memberDataDeclare(root, file string, c *Caller) error {
 	if err := memberDataStaff(root, c, auth.ActGrant, auth.AreaData); err != nil {
 		return err
 	}
-	body, err := os.ReadFile(file)
+	body, err := atomicfile.Read(file)
 	if err != nil {
 		return err
 	}

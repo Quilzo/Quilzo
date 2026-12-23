@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/backup"
@@ -46,7 +47,7 @@ func backupKey() ([]byte, error) {
 	v := os.Getenv(backupKeyEnv)
 	if v == "" {
 		if f := os.Getenv(backupKeyFileEnv); f != "" {
-			b, err := os.ReadFile(f)
+			b, err := atomicfile.Read(f)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", backupKeyFileEnv, err)
 			}
@@ -110,7 +111,7 @@ func isBackupFile(p string) bool {
 	if !strings.HasSuffix(strings.TrimSuffix(p, ".part"), ".qzb") {
 		return false
 	}
-	f, err := os.Open(p)
+	f, err := atomicfile.Open(p)
 	if err != nil {
 		return false
 	}
@@ -201,7 +202,7 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 	// the history hashed to its name, with the store's keys where it has
 	// them. Without them a sealed object is checked only as a file, and
 	// said to be.
-	in, err := os.Open(tmp)
+	in, err := atomicfile.Open(tmp)
 	if err != nil {
 		return m, backupHistory{}, "", err
 	}
@@ -217,7 +218,7 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 		return m, hist, "", fmt.Errorf("the store's history does not check (%w), so no backup of it "+
 			"is kept: quilzo verify shows the damage, and the backups made before it are as they were", hist.damaged)
 	}
-	if err := os.Rename(tmp, file); err != nil {
+	if err := atomicfile.Replace(tmp, file); err != nil {
 		return m, hist, "", err
 	}
 	return m, hist, hex.EncodeToString(h.Sum(nil)), nil
@@ -312,7 +313,7 @@ func cmdBackup(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		f, err := os.Open(args[1])
+		f, err := atomicfile.Open(args[1])
 		if err != nil {
 			return err
 		}
@@ -347,7 +348,7 @@ func cmdBackup(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		f, err := os.Open(rest[0])
+		f, err := atomicfile.Open(rest[0])
 		if err != nil {
 			return err
 		}

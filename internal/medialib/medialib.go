@@ -46,6 +46,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/media"
 )
 
@@ -136,7 +137,7 @@ func (l *Library) Put(f media.File, body []byte) error {
 	// Written to a temporary name and renamed, so a reader never sees a
 	// half-written image. The bytes are immutable once placed, which is what
 	// makes that safe.
-	if err := writeAtomic(p, body, 0o600); err != nil {
+	if err := atomicfile.Write(p, body, 0o600); err != nil {
 		return err
 	}
 
@@ -178,7 +179,7 @@ func (l *Library) Put(f media.File, body []byte) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(p+".json", append(meta, '\n'), 0o600)
+	return atomicfile.Write(p+".json", append(meta, '\n'), 0o600)
 }
 
 // renditions makes and stores the narrower copies of one image.
@@ -315,14 +316,14 @@ func (l *Library) renditions(parent media.File, body []byte) ([]media.Rendition,
 		if err := os.MkdirAll(filepath.Dir(q), 0o700); err != nil {
 			return nil, err
 		}
-		if err := writeAtomic(q, m.Body, 0o600); err != nil {
+		if err := atomicfile.Write(q, m.Body, 0o600); err != nil {
 			return nil, err
 		}
 		meta, merr := json.MarshalIndent(f, "", "  ")
 		if merr != nil {
 			return nil, merr
 		}
-		if err := writeAtomic(q+".json", append(meta, '\n'), 0o600); err != nil {
+		if err := atomicfile.Write(q+".json", append(meta, '\n'), 0o600); err != nil {
 			return nil, err
 		}
 		out = append(out, media.Rendition{
@@ -367,7 +368,7 @@ func (l *Library) Get(id string) (media.File, []byte, error) {
 	if err != nil {
 		return media.File{}, nil, err
 	}
-	body, err := os.ReadFile(l.path(id))
+	body, err := atomicfile.Read(l.path(id))
 	if err != nil {
 		return media.File{}, nil, err
 	}
@@ -407,7 +408,7 @@ func (l *Library) Open(id string) (media.File, *os.File, error) {
 	if err != nil {
 		return media.File{}, nil, err
 	}
-	h, err := os.Open(l.path(id))
+	h, err := atomicfile.Open(l.path(id))
 	if err != nil {
 		return media.File{}, nil, err
 	}
@@ -484,7 +485,7 @@ func (l *Library) Stat(id string) (media.File, error) {
 		return f, nil
 	}
 
-	body, err := os.ReadFile(p)
+	body, err := atomicfile.Read(p)
 	if os.IsNotExist(err) {
 		return media.File{}, fmt.Errorf("there is no file %s here", id[:12])
 	}
@@ -517,7 +518,7 @@ func (l *Library) List() ([]media.File, error) {
 		if d.IsDir() || !strings.HasSuffix(p, ".json") {
 			return nil
 		}
-		body, err := os.ReadFile(p)
+		body, err := atomicfile.Read(p)
 		if err != nil {
 			// One unreadable record must not make the library unreadable. A
 			// listing that fails entirely tells somebody their files are gone
@@ -582,11 +583,3 @@ func (l *Library) Total() (files int, bytes int64, err error) {
 // nothing else — but reusing the record's own makes the check deterministic
 // rather than dependent on when it happened to run.
 func timeOf(f media.File) time.Time { return time.Unix(f.UploadedAt, 0) }
-
-func writeAtomic(path string, body []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, body, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}

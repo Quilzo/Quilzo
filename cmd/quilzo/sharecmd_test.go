@@ -97,7 +97,7 @@ func TestALinkShowsThePageAsItWasShared(t *testing.T) {
 		t.Error("a link to a page there is not")
 	}
 	info, err := os.Stat(sharesPath(root))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || info.Mode().Perm() != 0o600 && modesSayWho {
 		t.Fatalf("%v %v", info, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func TestTheStoreHoldsNoSecretAnybodyCouldUse(t *testing.T) {
 			return err
 		}
 		info, _ := d.Info()
-		if info.Mode().Perm() != 0o600 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 			t.Errorf("%s is %v", path, info.Mode().Perm())
 		}
 		b, _ := os.ReadFile(path)

@@ -139,7 +139,7 @@ func reloadingRedirects(root, file string, start *seo.Map) func() *seo.Map {
 			if p == "" {
 				continue
 			}
-			b, _ := os.ReadFile(p)
+			b, _ := atomicfile.Read(p)
 			h.Write([]byte(p + "\x00"))
 			h.Write(b)
 			h.Write([]byte{0})

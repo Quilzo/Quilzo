@@ -16,6 +16,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 type rules struct {
@@ -54,7 +56,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: gen fedramp-consolidated-rules.json")
 		os.Exit(2)
 	}
-	b, err := os.ReadFile(os.Args[1])
+	b, err := atomicfile.Read(os.Args[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

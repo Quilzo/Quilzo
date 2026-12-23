@@ -311,7 +311,7 @@ func (l Ledger) Read(chatbot string, since time.Time) ([]Entry, error) {
 		if perr != nil || !strings.HasSuffix(name, ".jsonl") || at.Add(24*time.Hour).Before(since) {
 			continue
 		}
-		f, err := os.Open(filepath.Join(d, name))
+		f, err := atomicfile.Open(filepath.Join(d, name))
 		if err != nil {
 			continue
 		}
@@ -416,7 +416,7 @@ func (l Ledger) Ratings(chatbot string, since time.Time) (helped, didNot int, er
 		if !ok || perr != nil || at.Before(from) {
 			continue
 		}
-		b, rerr := os.ReadFile(filepath.Join(d, day.Name()))
+		b, rerr := atomicfile.Read(filepath.Join(d, day.Name()))
 		if rerr != nil {
 			continue
 		}
@@ -459,7 +459,7 @@ func (l Ledger) Closures(chatbot string) (map[string]Closure, error) {
 		return nil, err
 	}
 	out := map[string]Closure{}
-	b, err := os.ReadFile(p)
+	b, err := atomicfile.Read(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}

@@ -146,7 +146,7 @@ func (l *List) Issue(id string) (Issue, error) {
 	if !ValidIssue(id) {
 		return Issue{}, fmt.Errorf("%w %q", ErrNoIssue, id)
 	}
-	body, err := os.ReadFile(l.issuePath(id))
+	body, err := atomicfile.Read(l.issuePath(id))
 	if errors.Is(err, os.ErrNotExist) {
 		return Issue{}, fmt.Errorf("%w %q", ErrNoIssue, id)
 	}
@@ -180,7 +180,7 @@ func (l *List) Issues() ([]Issue, error) {
 
 // Reached is the ids an issue has been sent to.
 func (l *List) Reached(id string) (map[string]bool, error) {
-	f, err := os.Open(l.reachedPath(id))
+	f, err := atomicfile.Open(l.reachedPath(id))
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]bool{}, nil
 	}

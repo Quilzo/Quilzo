@@ -395,7 +395,7 @@ func (s *Set) Remove(name string) bool {
 // validate, is an error, so nothing is served from a declaration that
 // was not checked.
 func Load(root string) (*Set, error) {
-	body, err := os.ReadFile(filepath.Join(root, collection.MembersFile))
+	body, err := atomicfile.Read(filepath.Join(root, collection.MembersFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return &Set{}, nil
 	}
@@ -589,7 +589,7 @@ func (s *Store) write(r Record) error {
 }
 
 func readRecord(p string) (Record, error) {
-	body, err := os.ReadFile(p)
+	body, err := atomicfile.Read(p)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Record{}, ErrNotFound

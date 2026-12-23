@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assurance"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 )
 
@@ -83,7 +84,7 @@ func loadControls(root string) ([]assurance.Control, error) {
 
 func loadDeclaredControls(root string) ([]assurance.Control, error) {
 	var out []assurance.Control
-	b, err := os.ReadFile(controlsPath(root))
+	b, err := atomicfile.Read(controlsPath(root))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

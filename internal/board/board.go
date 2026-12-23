@@ -144,7 +144,7 @@ func (s *Set) Remove(name string) bool {
 // Load reads a set from a file; a missing file is an empty set.
 func Load(path string) (*Set, error) {
 	s := &Set{}
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
@@ -510,7 +510,7 @@ func (s *Store) readDir(dir string) []Post {
 	entries, _ := os.ReadDir(dir)
 	var out []Post
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := atomicfile.Read(filepath.Join(dir, e.Name()))
 		if err != nil {
 			continue
 		}

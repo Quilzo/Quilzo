@@ -148,7 +148,7 @@ func proofVerify(name string, args []string) error {
 	if err != nil {
 		return err
 	}
-	body, err := os.ReadFile(args[0])
+	body, err := atomicfile.Read(args[0])
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func proofVerify(name string, args []string) error {
 	}
 	var keys *proof.Keys
 	if *keysPath != "" {
-		kb, err := os.ReadFile(*keysPath)
+		kb, err := atomicfile.Read(*keysPath)
 		if err != nil {
 			return err
 		}
@@ -231,7 +231,7 @@ func proofStamp(args []string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return err
 	}

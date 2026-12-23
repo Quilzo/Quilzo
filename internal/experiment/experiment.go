@@ -305,7 +305,7 @@ func (s *Set) Remove(name string) bool {
 // Load reads a set; missing is empty.
 func Load(path string) (*Set, error) {
 	s := &Set{}
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		s.seen = atomicfile.Saw(nil)
 		return s, nil

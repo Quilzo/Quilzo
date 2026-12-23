@@ -39,13 +39,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -149,7 +149,7 @@ func ForMembers(s *store.Store, name string) error {
 	if s == nil || s.Root() == "" {
 		return nil
 	}
-	body, err := os.ReadFile(filepath.Join(s.Root(), MembersFile))
+	body, err := atomicfile.Read(filepath.Join(s.Root(), MembersFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

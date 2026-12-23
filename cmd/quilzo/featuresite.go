@@ -314,12 +314,12 @@ func keepSitePrior(root string) error {
 		return err
 	}
 	prior := sitePrior{Name: cfg.Raw("site.name"), Description: cfg.Raw("site.description")}
-	if b, err := os.ReadFile(filepath.Join(featureDesignDir, themeFile)); err == nil {
+	if b, err := atomicfile.Read(filepath.Join(featureDesignDir, themeFile)); err == nil {
 		prior.ThemeExisted, prior.Theme = true, b
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if b, err := os.ReadFile(filepath.Join(featureDesignDir, theme.LayerFile)); err == nil {
+	if b, err := atomicfile.Read(filepath.Join(featureDesignDir, theme.LayerFile)); err == nil {
 		prior.LayerExisted, prior.Layer = true, b
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -60,6 +61,9 @@ func runningCell(t *testing.T) (socket string, asked func() []string, bodies map
 // microVM's own tools, the code said this program did, and nothing did:
 // cell.Snapshot and SnapshotCH ran only in tests.
 func TestACellIsWarmedWhereItsSettingsSay(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("desktop cells run on Linux")
+	}
 	root := demoStore(t)
 	set := func(kv ...string) {
 		t.Helper()

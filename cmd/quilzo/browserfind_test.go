@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,9 @@ import (
 // as one, a program that does not say it is a Chromium is refused, and
 // nothing is listed twice.
 func TestTheBrowsersAMachineHasAreFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's browser runs in the agent box, which is Linux")
+	}
 	dir := t.TempDir()
 	write := func(rel, body string) string {
 		p := filepath.Join(dir, rel)

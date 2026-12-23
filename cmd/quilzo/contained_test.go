@@ -38,7 +38,7 @@ func TestTheExporterWillNotWriteOutsideItsDirectory(t *testing.T) {
 
 // Ordinary names still resolve, including nested ones.
 func TestTheExporterWritesOrdinaryNames(t *testing.T) {
-	const dir = "/tmp/out"
+	dir := filepath.FromSlash("/tmp/out")
 	for _, name := range []string{
 		"content/about.md",
 		"index.md",

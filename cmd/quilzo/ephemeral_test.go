@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,9 @@ const containerRoot = "652 553 0:62 / / rw,relatime master:301 - overlay overlay
 // store made and lost without a word. Where that layer is the store's
 // filesystem, init says so.
 func TestInitSaysWhenTheStoreWouldGoWithTheContainer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the container's mount table is Linux's")
+	}
 	dir := t.TempDir()
 	root := filepath.Join(dir, "store")
 	volume := "700 652 8:1 /volumes/quilzo/_data " + escapeMount(dir) + " rw,relatime - ext4 /dev/sda1 rw\n"
@@ -68,6 +72,9 @@ func TestInitSaysWhenTheStoreWouldGoWithTheContainer(t *testing.T) {
 // command other than init refuses a --root that holds no store, that is init
 // alone, and demo there makes nothing to lose.
 func TestEveryCommandThatMakesTheStoreSaysWhenItWouldBeLost(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the container's mount table is Linux's")
+	}
 	t.Setenv("HOME", t.TempDir())
 	saved, savedW := readMountInfo, w
 	t.Cleanup(func() { readMountInfo, w = saved, savedW })

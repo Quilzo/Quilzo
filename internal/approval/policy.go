@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -332,7 +331,7 @@ func PolicyPath(root string) string { return filepath.Join(root, "separation.jso
 // LoadPolicy reads a store's separation policy, or the default when it has
 // declared none.
 func LoadPolicy(root string) (*Policy, bool, error) {
-	raw, err := os.ReadFile(PolicyPath(root))
+	raw, err := atomicfile.Read(PolicyPath(root))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Default(), false, nil
 	}

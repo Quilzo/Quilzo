@@ -460,7 +460,7 @@ func compliancePledge() error {
 // and kept, so every revision of the plan names the same system.
 func systemID(root string) (string, error) {
 	path := filepath.Join(root, "self", "system-id")
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := atomicfile.Read(path); err == nil {
 		if id := strings.TrimSpace(string(b)); id != "" {
 			return id, nil
 		}

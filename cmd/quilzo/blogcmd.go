@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -88,7 +88,7 @@ func blogSetup(root string, caller *Caller) error {
 		return err
 	}
 	// A layout written before the blog existed has nowhere to show it.
-	if b, err := os.ReadFile(filepath.Join(newsletterDesignDir, "page.html")); err == nil &&
+	if b, err := atomicfile.Read(filepath.Join(newsletterDesignDir, "page.html")); err == nil &&
 		!strings.Contains(string(b), "s.posts") {
 		w.Human("%syour layout was made before the blog: choose your starter again under Design, or run "+
 			"quilzo template use sections --force, for the list of posts and each post's page%s\n", yellow, reset)

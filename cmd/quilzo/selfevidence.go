@@ -77,7 +77,7 @@ func recordSelfEvidence(root string, rep posture.Report, now time.Time) (int, er
 		}
 	}
 	state := map[string]selfOutcome{}
-	if b, err := os.ReadFile(selfEvidenceState(root)); err == nil {
+	if b, err := atomicfile.Read(selfEvidenceState(root)); err == nil {
 		_ = json.Unmarshal(b, &state)
 	}
 	var closed []assurance.Evidence

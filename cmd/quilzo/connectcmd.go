@@ -53,7 +53,7 @@ type connectProviders struct {
 
 func loadConnectProviders(root string) (connectProviders, error) {
 	var f connectProviders
-	b, err := os.ReadFile(connectProvidersPath(root))
+	b, err := atomicfile.Read(connectProvidersPath(root))
 	if os.IsNotExist(err) {
 		return f, nil
 	}
@@ -104,7 +104,7 @@ func accountAAD(key string) []byte { return []byte("connection/" + key) }
 
 func loadAccounts(root string) (accounts, error) {
 	var f accounts
-	b, err := os.ReadFile(connectionsPath(root))
+	b, err := atomicfile.Read(connectionsPath(root))
 	if os.IsNotExist(err) {
 		return f, nil
 	}
@@ -257,7 +257,7 @@ func takePending(root, state string) (connect.Pending, error) {
 		return pd, errors.New("this answer does not come from a connection started here")
 	}
 	path := filepath.Join(connectPendingDir(root), state+".json")
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return pd, errors.New("this connection has finished already, expired, or was not started here")
 	}

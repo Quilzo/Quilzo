@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/mailaddr"
@@ -150,7 +151,7 @@ func personCaller(root string, c *Caller, act auth.Action) error {
 // Empty where this account cannot read the key, and the entry then names
 // nobody.
 func personDigest(root, addr string) string {
-	key, err := os.ReadFile(auditKeyPath(root))
+	key, err := atomicfile.Read(auditKeyPath(root))
 	if err != nil || len(key) == 0 {
 		return ""
 	}

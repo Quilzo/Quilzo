@@ -6,7 +6,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -478,22 +477,17 @@ func TestAChangedRecordIsNotTrusted(t *testing.T) {
 // With --json, standard output is one document, the publishing included.
 func TestTheRemovalSaysOneDocument(t *testing.T) {
 	root, _, _ := installedDemo(t)
-	r, pw, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved, savedW := os.Stdout, w
-	os.Stdout = pw
+	_, said := captureStdout(t)
+	saved := w
 	w = out.New(true)
 	runErr := removeDemo(root, true, resolveCaller(root, ""))
-	pw.Close()
-	os.Stdout, w = saved, savedW
-	got, _ := io.ReadAll(r)
+	w = saved
+	got := said()
 	if runErr != nil {
 		t.Fatal(runErr)
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(got, &doc); err != nil {
+	if err := json.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatalf("standard output is not one JSON document: %v\n%s", err, got)
 	}
 	if doc["published"] == "" || doc["kept"] == nil {

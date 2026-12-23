@@ -115,7 +115,7 @@ func liveSCIMTokens(root string, now time.Time) ([]scim.LiveToken, error) {
 // from now.
 func readSCIMToken(root string, now time.Time) (scimToken, bool, error) {
 	path := scimTokenPath(root)
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return scimToken{}, false, nil
 	}

@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -217,6 +218,9 @@ func answerText(t *testing.T, answer string) string {
 // a note in somebody else's name saying the page was signed off, to an agent
 // about to decide whether to publish it.
 func TestANoteCannotForgeAnotherOverMCP(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a page's notes are a folder with its name, and Windows has no names with a tab in them")
+	}
 	root, secrets := notedStore(t)
 	t.Setenv("QUILZO_TOKEN", secrets["bob"])
 	for _, args := range [][]string{

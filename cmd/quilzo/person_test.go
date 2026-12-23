@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -229,7 +230,7 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 	if strings.Contains(string(exported), joanaAddr) || strings.Contains(string(exported), "A gate that sticks") {
 		t.Error("the export holds somebody else's submission or record")
 	}
-	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 && modesSayWho {
 		t.Errorf("the export is %v (%v)", fi.Mode(), err)
 	}
 	if _, e, code := cliRun(t, root, token, "person", "export", anaAddr, "-o", file); code != 2 {
@@ -356,7 +357,7 @@ func namesOnDisk(t *testing.T, root string, values ...string) []string {
 		}
 		for _, v := range values {
 			if heldIn(body, v) {
-				found = append(found, strings.TrimPrefix(path, root)+" holds "+v)
+				found = append(found, filepath.ToSlash(strings.TrimPrefix(path, root))+" holds "+v)
 			}
 		}
 		return nil
@@ -412,10 +413,7 @@ func heldIn(body []byte, s string) bool {
 func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 	root, token, _ := withAna(t)
 	details := filepath.Join(bookingsDir(root), "details")
-	if err := os.Chmod(details, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(details, 0o700) })
+	mend := keepFilesIn(t, details)
 	o, _, code := cliRun(t, root, token, "--json", "person", "erase", anaTyped, "--basis", "request", "--yes")
 	if code == 0 {
 		t.Fatalf("an erasure a store failed answered as done: %s", firstLines(o, 20))
@@ -452,9 +450,7 @@ func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 	}
 	// Mended, and asked again: what is left is the booking and the subject
 	// map's entry, and the erasure finishes.
-	if err := os.Chmod(details, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mend()
 	left := findAna(t, root, token)
 	stores := map[string]bool{}
 	for _, h := range left.Held {
@@ -471,6 +467,40 @@ func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 			t.Errorf("the booking is left: %+v", h)
 		}
 	}
+}
+
+// keepFilesIn makes removing a file of a folder fail until what it returns
+// is called: the folder takes no changes, or, on Windows, where a mode does
+// not say so, another program has its files open.
+func keepFilesIn(t *testing.T, dir string) (mend func()) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		mend = func() { _ = os.Chmod(dir, 0o700) }
+		t.Cleanup(mend)
+		return mend
+	}
+	names, err := filepath.Glob(filepath.Join(dir, "*"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("%v %v", names, err)
+	}
+	var open []*os.File
+	for _, name := range names {
+		f, err := os.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, f)
+	}
+	mend = func() {
+		for _, f := range open {
+			f.Close()
+		}
+	}
+	t.Cleanup(mend)
+	return mend
 }
 
 func TestEachStoresOwnErasureIsThePersonsErasure(t *testing.T) {

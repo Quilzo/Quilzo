@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -123,7 +124,7 @@ func loadDesign(dir string) (*Design, error) {
 		d.LayerFindings = theme.CheckLayer(layer, th)
 	}
 
-	if own, oerr := os.ReadFile(filepath.Join(dir, "site.css")); oerr == nil {
+	if own, oerr := atomicfile.Read(filepath.Join(dir, "site.css")); oerr == nil {
 		d.Stylesheet = string(own)
 		d.OwnStylesheet = true
 		if layer != "" {
@@ -154,7 +155,7 @@ func loadDesign(dir string) (*Design, error) {
 // by mistake — a video renamed, a log — is refused for its size rather than
 // read whole into every process that loads the design.
 func readLayer(dir string) (string, error) {
-	f, err := os.Open(filepath.Join(dir, theme.LayerFile))
+	f, err := atomicfile.Open(filepath.Join(dir, theme.LayerFile))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
@@ -209,7 +210,7 @@ func loadLayouts(dir string) (render.Layouts, error) {
 			// server that will not run because of an editor backup.
 			continue
 		}
-		b, rerr := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, rerr := atomicfile.Read(filepath.Join(dir, e.Name()))
 		if rerr != nil {
 			return render.Layouts{}, rerr
 		}
@@ -232,7 +233,7 @@ func loadLayouts(dir string) (render.Layouts, error) {
 // getting, and starting anyway would hide that behind a site that looks wrong.
 func loadThemeFile(dir string) (map[string]string, error) {
 	path := filepath.Join(dir, themeFile)
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil

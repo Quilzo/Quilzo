@@ -245,7 +245,7 @@ func (st *Store) List(page string) ([]Note, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		body, rerr := os.ReadFile(filepath.Join(dir, e.Name()))
+		body, rerr := atomicfile.Read(filepath.Join(dir, e.Name()))
 		if rerr != nil {
 			continue
 		}
@@ -299,7 +299,7 @@ func (st *Store) Resolve(page, id, by string, now time.Time) error {
 	}
 	defer unlock()
 	path := filepath.Join(dir, id+".json")
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return ErrNotFound
 	}

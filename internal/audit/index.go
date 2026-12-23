@@ -15,6 +15,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // An index of a log, for a reader that shows it a page at a time.
@@ -165,7 +167,7 @@ func (x *Index) refresh() (*Snapshot, error) {
 	if x.actions == nil {
 		x.reset()
 	}
-	f, err := os.Open(x.path)
+	f, err := atomicfile.Open(x.path)
 	if os.IsNotExist(err) {
 		x.reset()
 		return x.snapshot(nil, nil, x.problems), nil
@@ -480,7 +482,7 @@ func (s *Snapshot) Events(at []int) ([]Event, error) {
 	if len(at) == 0 {
 		return out, nil
 	}
-	f, err := os.Open(s.path)
+	f, err := atomicfile.Open(s.path)
 	if os.IsNotExist(err) {
 		return nil, ErrChanged
 	}

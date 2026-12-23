@@ -141,6 +141,9 @@ func TestTheFsyncFloorIsPerCommitNotPerRecord(t *testing.T) {
 // as broken rather than as incomplete — much worse than losing an object
 // nothing points at.
 func TestARefIsNeverDurableBeforeWhatItReaches(t *testing.T) {
+	if !flushesLater {
+		t.Skip("an object is flushed as it is written here, so none waits for a ref")
+	}
 	s := newStore(t)
 	base, err := s.PutNested("", []Change{
 		{Path: "data/t/aa/bb/r1", Value: map[string]any{"n": 1}},

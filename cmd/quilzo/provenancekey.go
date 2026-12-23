@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // The identity a C2PA manifest is signed with.
@@ -54,13 +56,13 @@ func provenanceCertPath(root string) string {
 func provenanceSigner(root, siteName string, now time.Time) (
 	[][]byte, ed25519.PrivateKey, error) {
 
-	keyPEM, err := os.ReadFile(provenanceKeyPath(root))
+	keyPEM, err := atomicfile.Read(provenanceKeyPath(root))
 	if os.IsNotExist(err) {
 		return newProvenanceSigner(root, siteName, now)
 	} else if err != nil {
 		return nil, nil, err
 	}
-	certPEM, err := os.ReadFile(provenanceCertPath(root))
+	certPEM, err := atomicfile.Read(provenanceCertPath(root))
 	if err != nil {
 		return nil, nil, fmt.Errorf(
 			"there is a provenance key at %s and no certificate at %s. A "+

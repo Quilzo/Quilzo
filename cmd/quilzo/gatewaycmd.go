@@ -19,6 +19,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/codescan"
@@ -58,7 +59,7 @@ type gatewayEntry struct {
 // later) kept the first one's gateway, and a route just added was not
 // there to answer.
 func modelGateway(root string) (*gateway.Gateway, *gateway.Config, error) {
-	raw, err := os.ReadFile(gatewayPath(root))
+	raw, err := atomicfile.Read(gatewayPath(root))
 	if os.IsNotExist(err) {
 		return nil, nil, nil
 	}

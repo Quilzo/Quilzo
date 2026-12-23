@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -147,7 +148,7 @@ func findBrowsers(candidates, launchers, globs []string, pathDirs []string) []fo
 
 // isScript reports whether a program is a script rather than the browser.
 func isScript(p string) bool {
-	f, err := os.Open(p)
+	f, err := atomicfile.Open(p)
 	if err != nil {
 		return false
 	}

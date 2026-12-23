@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/quilzo/quilzo/internal/anchor"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/public"
@@ -22,7 +23,7 @@ func stampPath(root string) string { return filepath.Join(root, "timestamps.json
 
 func loadStamps(root string) (*timestamp.Store, error) {
 	st := &timestamp.Store{}
-	b, err := os.ReadFile(stampPath(root))
+	b, err := atomicfile.Read(stampPath(root))
 	if os.IsNotExist(err) {
 		return st, nil
 	}

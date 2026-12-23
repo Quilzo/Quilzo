@@ -73,6 +73,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // The bounds. A search is a loop a model drives, so every dimension of it
@@ -358,7 +360,7 @@ func (j Journal) Append(e Entry) error {
 
 // Read loads the whole journal, oldest first.
 func (j Journal) Read() ([]Entry, error) {
-	data, err := os.ReadFile(j.Path)
+	data, err := atomicfile.Read(j.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/controls"
 	"github.com/quilzo/quilzo/internal/dual"
@@ -1476,7 +1477,7 @@ func logPageHooks(srv *admin.Server, root string, pol *auth.Policy, toks *auth.T
 // to their name. Reading the key is all it does to the log; a log with no key
 // yet has no handles to match.
 func knownHandles(root string, pol *auth.Policy, toks *auth.TokenStore) map[string]string {
-	key, err := os.ReadFile(auditKeyPath(root))
+	key, err := atomicfile.Read(auditKeyPath(root))
 	if err != nil {
 		return nil
 	}

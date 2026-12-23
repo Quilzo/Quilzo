@@ -94,7 +94,7 @@ func shareIDFor(secret string) string {
 // store, the public site included, ever handles an old secret as an id.
 func readShares(root string) (shares, bool, error) {
 	var f shares
-	b, err := os.ReadFile(sharesPath(root))
+	b, err := atomicfile.Read(sharesPath(root))
 	if os.IsNotExist(err) {
 		return f, false, nil
 	}

@@ -136,7 +136,7 @@ func PeoplePath(root string) string { return filepath.Join(root, "approvals", "p
 // under is not brought back. A store with no such file has nothing to move.
 func MigratePeople(r *register.Register) error {
 	root := r.Store.Root()
-	raw, err := os.ReadFile(PeoplePath(root))
+	raw, err := atomicfile.Read(PeoplePath(root))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

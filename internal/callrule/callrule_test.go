@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -462,7 +463,7 @@ func TestTheFilesOfALedger(t *testing.T) {
 		if strings.Contains(p+string(b), "ana") || strings.Contains(p+string(b), "example") {
 			t.Errorf("%s names the customer: %s", p, b)
 		}
-		if fi, _ := d.Info(); fi.Mode().Perm() != 0o600 {
+		if fi, _ := d.Info(); fi.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 			t.Errorf("%s is %v", p, fi.Mode().Perm())
 		}
 		return nil

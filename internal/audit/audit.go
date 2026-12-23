@@ -303,7 +303,7 @@ func (l *Log) resync() error {
 // an entry, and is not a write left unfinished, is an error: the chain
 // cannot be continued from something that is not part of it.
 func tail(path string) (*Event, int64, bool, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if os.IsNotExist(err) {
 		return nil, 0, false, nil
 	}
@@ -791,7 +791,7 @@ func (l *Log) whole() (*os.File, int64, error) {
 		return nil, 0, err
 	}
 	defer unlock()
-	f, err := os.Open(l.path)
+	f, err := atomicfile.Open(l.path)
 	if os.IsNotExist(err) {
 		return nil, 0, nil
 	}
@@ -809,7 +809,7 @@ func (l *Log) whole() (*os.File, int64, error) {
 // Read loads every event, up to where the file stands once no write to it
 // is part way through (settled).
 func Read(path string) ([]Event, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -862,7 +862,7 @@ func settled(f *os.File, path string) (int64, error) {
 	if err != nil || ends {
 		return size, err
 	}
-	lock, err := os.Open(path + ".lock")
+	lock, err := atomicfile.Open(path + ".lock")
 	if os.IsNotExist(err) {
 		// Every writer makes the lock before it writes, so there is no
 		// write in progress.

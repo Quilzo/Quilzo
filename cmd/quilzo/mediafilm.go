@@ -7,11 +7,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -50,7 +50,7 @@ func mediaFilm(root string, args []string) error {
 	}
 	prompt := rest[0]
 	if strings.HasPrefix(prompt, "@") {
-		b, err := os.ReadFile(strings.TrimPrefix(prompt, "@"))
+		b, err := atomicfile.Read(strings.TrimPrefix(prompt, "@"))
 		if err != nil {
 			return err
 		}

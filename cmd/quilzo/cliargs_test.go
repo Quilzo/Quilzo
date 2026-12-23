@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1062,7 +1063,7 @@ func TestARootThatCannotBeLookedIntoIsNotSaidToBeEmpty(t *testing.T) {
 	roots := map[string]string{"through a file": filepath.Join(file, "store")}
 	// An account that is not root is stopped by a directory's mode; root is
 	// not, so there the file stands for both.
-	if os.Geteuid() != 0 {
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" {
 		locked := filepath.Join(dir, "locked")
 		if err := os.MkdirAll(filepath.Join(locked, "objects"), 0o700); err != nil {
 			t.Fatal(err)
@@ -1236,6 +1237,9 @@ func TestWhatIsNotAboutAStoreRunsWithoutOne(t *testing.T) {
 // and a program's own `--token X` became the caller's credential and was
 // gone from the program's command line.
 func TestGlobalFlagsStopAtTheDoubleDash(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+	}
 	root := filepath.Join(t.TempDir(), "st")
 	if _, e, code := cliRun(t, root, "", "init"); code != 0 {
 		t.Fatalf("init: %s", e)

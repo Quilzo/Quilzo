@@ -94,7 +94,7 @@ func settleUndelivered(root string) func(key string) {
 }
 
 func loadUndelivered(root string) ([]agentexec.Undelivered, error) {
-	f, err := os.Open(undeliveredPath(root))
+	f, err := atomicfile.Open(undeliveredPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

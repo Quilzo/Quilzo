@@ -428,7 +428,7 @@ func TestTheStdioInterfaceRecordsEveryCall(t *testing.T) {
 	}
 	saved := os.Stdin
 	os.Stdin = f
-	defer func() { os.Stdin = saved }()
+	defer func() { os.Stdin = saved; f.Close() }()
 	_, out := captureStdout(t)
 	err = cmdMCP(root, nil)
 	replies := out()

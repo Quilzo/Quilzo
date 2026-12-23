@@ -7,6 +7,29 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: on Windows, nothing could be saved
+
+*** Every command that wrote a page, a record or a setting to the store
+    failed there with "Access is denied", since the first release: what
+    was written was flushed to disk through a file opened for reading,
+    which Windows refuses.
+*** A file being read could not be saved over, so a busy server lost
+    writes.  It is now replaced while it is read, as elsewhere, and
+    whoever was reading it finishes with what they had.
+*** Checking what a box may read never ended there, which stopped
+    commands about agents' programs.
+*** A run and a workspace are held by a lock there too, so two processes
+    do not work on one, and a run that ended is seen to have ended.
+*** How much room is left on the disk is read there, so a log about to
+    fill it is said to be.
+*** A command that prints a store's key (QUILZO_KEY_COMMAND) runs there,
+    as a line for cmd.exe.
+*** The posture scan no longer calls every file of a store there readable
+    by other accounts: Windows does not say so in a file's mode, and the
+    check is listed as one that was not made.
+*** The whole suite now runs on Windows for every change, and so does the
+    program itself, from a new store to a page read back.
+
 ** New: rules on an agent's calls
 
 *** An agent's declaration can say which of the calls it holds may go

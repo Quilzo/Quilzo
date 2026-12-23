@@ -117,7 +117,7 @@ type grantsFile struct {
 
 func loadBrowserGrants(root string) (map[string]browserGrant, error) {
 	out := map[string]browserGrant{}
-	b, err := os.ReadFile(grantsPath(root))
+	b, err := atomicfile.Read(grantsPath(root))
 	if os.IsNotExist(err) {
 		return out, nil
 	}

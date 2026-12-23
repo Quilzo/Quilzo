@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -286,7 +287,7 @@ func SoundFrom(body []byte, max int) ([]byte, error) {
 	if st.Size() > int64(max) {
 		return nil, fmt.Errorf("its sound alone is %d MB, still over %d MB", (st.Size()+1<<20-1)>>20, max>>20)
 	}
-	b, err := os.ReadFile(out.Name())
+	b, err := atomicfile.Read(out.Name())
 	if err != nil {
 		return nil, err
 	}

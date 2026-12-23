@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/dtcg"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -407,7 +408,7 @@ func readTokenFile(path string) (*dtcg.File, error) {
 			"%s is %d bytes. The largest design system export published is "+
 				"about 93 KB, so this is not one of those", path, info.Size())
 	}
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
@@ -426,7 +427,7 @@ func readTokenFile(path string) (*dtcg.File, error) {
 func buildMapping(path string, sets stringList, scheme string) (map[string]string, error) {
 	out := map[string]string{}
 	if path != "" {
-		raw, err := os.ReadFile(path)
+		raw, err := atomicfile.Read(path)
 		if err != nil {
 			return nil, fmt.Errorf("reading the mapping %s: %w", path, err)
 		}

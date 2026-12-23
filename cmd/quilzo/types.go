@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -128,7 +129,7 @@ func typesAdd(root string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo type add <definition.json>\n" +
 			"  quilzo type example > article.json   writes one you can edit")}
 	}
-	raw, err := os.ReadFile(args[0])
+	raw, err := atomicfile.Read(args[0])
 	if err != nil {
 		return err
 	}

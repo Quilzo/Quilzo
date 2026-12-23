@@ -43,7 +43,7 @@ func (s Store) path(model, text string) string {
 
 // Get is a text's vector from a model, when one is kept.
 func (s Store) Get(model, text string) ([]float64, bool) {
-	b, err := os.ReadFile(s.path(model, text))
+	b, err := atomicfile.Read(s.path(model, text))
 	if err != nil || len(b) == 0 || len(b)%4 != 0 || len(b)/4 > MaxDims {
 		return nil, false
 	}
@@ -83,7 +83,7 @@ func (s Store) Touch(model string, now time.Time) error {
 
 // Stamp is when a model's vectors last changed: zero when never.
 func (s Store) Stamp(model string) time.Time {
-	b, err := os.ReadFile(filepath.Join(s.modelDir(model), "stamp"))
+	b, err := atomicfile.Read(filepath.Join(s.modelDir(model), "stamp"))
 	if err != nil {
 		return time.Time{}
 	}

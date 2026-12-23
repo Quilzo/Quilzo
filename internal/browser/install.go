@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // The browser this release drives.
@@ -83,7 +85,7 @@ func (p Pin) Installed(dir string) (string, bool) {
 		return "", false
 	}
 	base := filepath.Join(dir, p.Version)
-	mark, err := os.ReadFile(filepath.Join(base, "SHA256"))
+	mark, err := atomicfile.Read(filepath.Join(base, "SHA256"))
 	if err != nil || strings.TrimSpace(string(mark)) != d.SHA256 {
 		return "", false
 	}

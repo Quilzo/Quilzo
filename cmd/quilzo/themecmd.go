@@ -672,7 +672,7 @@ func themeLayer(root string, args []string) error {
 			return fmt.Errorf("%s is %d bytes, and a style layer may be at most %d",
 				pos[0], info.Size(), theme.MaxLayer)
 		}
-		b, err := os.ReadFile(pos[0])
+		b, err := atomicfile.Read(pos[0])
 		if err != nil {
 			return err
 		}

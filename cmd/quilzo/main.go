@@ -1501,6 +1501,17 @@ func needStore(root string) error {
 	if err == nil && fi.IsDir() {
 		return nil
 	}
+	// Nothing is at a path that runs through a file, says Windows, and init
+	// could make nothing there.
+	for up := root; errors.Is(err, os.ErrNotExist) && filepath.Dir(up) != up; {
+		up = filepath.Dir(up)
+		if fi, uerr := os.Stat(up); uerr == nil {
+			if !fi.IsDir() {
+				err = fmt.Errorf("%s is a file, not a folder", up)
+			}
+			break
+		}
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the store at %s cannot be looked into: %w", root, err)
 	}
@@ -2913,7 +2924,7 @@ func cmdRender(root string, args []string) error {
 		return errNotFound{fmt.Errorf("no page %q; have %s", pageName, strings.Join(names, ", "))}
 	}
 
-	src, err := os.ReadFile(templatePath)
+	src, err := atomicfile.Read(templatePath)
 	if err != nil {
 		return err
 	}
@@ -2989,7 +3000,7 @@ func cmdAudit(args []string) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := atomicfile.Read(path)
 		if err != nil {
 			return nil
 		}

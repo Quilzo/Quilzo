@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentport"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -76,7 +77,7 @@ func agentImport(root string, args []string) error {
 	if fi.Size() > agentport.MaxFile {
 		return fmt.Errorf("%s is over %d MiB", pos[0], agentport.MaxFile>>20)
 	}
-	data, err := os.ReadFile(pos[0])
+	data, err := atomicfile.Read(pos[0])
 	if err != nil {
 		return err
 	}

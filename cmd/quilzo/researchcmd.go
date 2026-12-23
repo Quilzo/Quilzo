@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -548,7 +549,7 @@ func projectFile(work, rel string) (string, string, error) {
 }
 
 func digestFile(path string) (string, int64, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return "", 0, err
 	}
@@ -562,7 +563,7 @@ func copyFile(from, to string) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
 	}
-	in, err := os.Open(from)
+	in, err := atomicfile.Open(from)
 	if err != nil {
 		return err
 	}
@@ -606,7 +607,7 @@ func researchAdd(root, name string, files []string, to string, caller *Caller) (
 		if err := copyFile(f, tmp); err != nil {
 			return added, err
 		}
-		if err := os.Rename(tmp, dst); err != nil {
+		if err := atomicfile.Replace(tmp, dst); err != nil {
 			return added, err
 		}
 		d, n, err := digestFile(dst)
@@ -856,7 +857,7 @@ func researchRunScript(ctx context.Context, root, name, script string, inputs []
 			return os.Remove(p)
 		}
 		if rel == "values.json" {
-			b, err := os.ReadFile(p)
+			b, err := atomicfile.Read(p)
 			if err != nil {
 				return err
 			}

@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -35,20 +34,13 @@ func TestLogdHelpAfterItsFlagsPrintsTheHelp(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "audit")
 
-	saved := os.Stdout
-	r, wr, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = wr
+	_, printed := captureStdout(t)
 	herr := cmdLogd(root, []string{"--log-dir", dir, "help"})
-	os.Stdout = saved
-	_ = wr.Close()
-	said, _ := io.ReadAll(r)
+	said := printed()
 	if herr != nil {
 		t.Fatalf("logd --log-dir DIR help: %v", herr)
 	}
-	if !strings.Contains(string(said), "quilzo logd") {
+	if !strings.Contains(said, "quilzo logd") {
 		t.Errorf("logd --log-dir DIR help printed %q", said)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

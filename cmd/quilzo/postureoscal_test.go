@@ -4,10 +4,7 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -28,17 +25,12 @@ func TestTheAssessmentResultsClaimOnlyWhatRan(t *testing.T) {
 	if err := cmdInit(root); err != nil {
 		t.Fatal(err)
 	}
-	r, pw, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = pw
+	_, said := captureStdout(t)
 	_ = postureScan(root, []string{"--oscal", "--templates", t.TempDir()})
-	pw.Close()
-	os.Stdout = stdout
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
+	scanned := said()
 	var doc oscal.Results
-	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
-		t.Fatalf("not OSCAL JSON: %v\n%s", err, buf.String())
+	if err := json.Unmarshal([]byte(scanned), &doc); err != nil {
+		t.Fatalf("not OSCAL JSON: %v\n%s", err, scanned)
 	}
 	listed := map[string]bool{}
 	for _, c := range doc.AssessmentResults.Results[0].ReviewedControls.ControlSelections[0].IncludeControls {
@@ -59,6 +51,9 @@ func TestTheAssessmentResultsClaimOnlyWhatRan(t *testing.T) {
 	}
 	lone, alone := "", ""
 	for id, rule := range idx {
+		if id == "expose.file-mode" && !modesSayWho {
+			continue // does not run here
+		}
 		for _, c := range rule.Controls {
 			if share[oscal.ControlID(c)] == 1 {
 				lone, alone = id, oscal.ControlID(c)
@@ -108,17 +103,12 @@ func TestAnAcceptedRiskStaysInTheAssessmentResults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, pw, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = pw
+	_, said := captureStdout(t)
 	_ = postureScan(root, []string{"--oscal", "--templates", tpl})
-	pw.Close()
-	os.Stdout = stdout
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
+	scanned := said()
 	var doc oscal.Results
-	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
-		t.Fatalf("not OSCAL JSON: %v\n%s", err, buf.String())
+	if err := json.Unmarshal([]byte(scanned), &doc); err != nil {
+		t.Fatalf("not OSCAL JSON: %v\n%s", err, scanned)
 	}
 	found := false
 	for _, got := range doc.AssessmentResults.Results[0].Findings {

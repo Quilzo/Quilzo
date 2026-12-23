@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -76,7 +77,7 @@ func TestTheStoreDoesNotHoldWhatTheVisitorHolds(t *testing.T) {
 			if strings.Contains(string(b), secret) {
 				t.Errorf("%s holds the secret", p)
 			}
-			if fi.Mode().Perm() != 0o600 {
+			if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 				t.Errorf("%s is readable by others: %v", p, fi.Mode())
 			}
 		}

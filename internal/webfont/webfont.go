@@ -58,6 +58,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -146,7 +147,7 @@ func Load(dir string) (*Set, error) {
 			set.Warnings = append(set.Warnings, notServed(dir, name))
 			continue
 		}
-		b, rerr := os.ReadFile(filepath.Join(dir, name))
+		b, rerr := atomicfile.Read(filepath.Join(dir, name))
 		if rerr != nil {
 			set.Warnings = append(set.Warnings, name+" could not be read: "+rerr.Error())
 			continue

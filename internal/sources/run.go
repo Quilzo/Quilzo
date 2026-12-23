@@ -388,7 +388,7 @@ func (s *Sources) LastAttempt(name string) (*Report, error) {
 	if !reName.MatchString(name) {
 		return nil, nil
 	}
-	b, err := os.ReadFile(s.attemptPath(name))
+	b, err := atomicfile.Read(s.attemptPath(name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

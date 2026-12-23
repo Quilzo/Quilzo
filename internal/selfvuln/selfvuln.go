@@ -42,6 +42,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 //go:embed stdlib.json.gz
@@ -71,7 +73,7 @@ func Load(root string) (Snapshot, error) {
 	if root == "" {
 		return in, nil
 	}
-	b, err := os.ReadFile(Path(root))
+	b, err := atomicfile.Read(Path(root))
 	if os.IsNotExist(err) {
 		return in, nil
 	}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/cdp"
 )
 
@@ -257,7 +258,7 @@ func (d *Driver) keepDownload(files Files, guid, suggested string, e Element) (s
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxDownload {
 		return "", errors.New("the download is not a plain file within the bound, so it was not kept")
 	}
-	data, err := os.ReadFile(p)
+	data, err := atomicfile.Read(p)
 	if err != nil {
 		return "", err
 	}

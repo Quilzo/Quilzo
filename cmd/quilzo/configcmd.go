@@ -30,7 +30,7 @@ func configPath(root string) string { return filepath.Join(root, "config.json") 
 // stock settings, and the operator's whole configuration stops applying at the
 // moment they are least likely to check.
 func loadConfig(root string) (*config.Config, error) {
-	body, err := os.ReadFile(configPath(root))
+	body, err := atomicfile.Read(configPath(root))
 	if os.IsNotExist(err) {
 		return config.New().WithFloors(floorsFor(root)), nil
 	}

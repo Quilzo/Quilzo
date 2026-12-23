@@ -165,7 +165,7 @@ func LoadEvidence(root string, d register.Digest) (Evidence, error) {
 	if err != nil {
 		return Evidence{}, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Evidence{}, fmt.Errorf("%w: %s", ErrNoEvidence, d)
 	}

@@ -71,7 +71,7 @@ const MaxPending = 50
 // error, and the caller treats it as a policy in force that cannot be read:
 // every setting it could bind refuses changes until it is repaired.
 func Load(path string) (*Policy, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return &Policy{}, nil
 	}

@@ -25,7 +25,7 @@ type extFile struct {
 
 func loadExts(root string) (*extFile, error) {
 	var f extFile
-	body, err := os.ReadFile(extPath(root))
+	body, err := atomicfile.Read(extPath(root))
 	if os.IsNotExist(err) {
 		return &f, nil
 	}

@@ -396,7 +396,7 @@ func (s Store) Get(id string) (*Meeting, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(p)
+	b, err := atomicfile.Read(p)
 	if os.IsNotExist(err) {
 		return nil, ErrNotFound
 	}

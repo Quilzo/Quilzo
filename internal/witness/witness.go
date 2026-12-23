@@ -136,7 +136,7 @@ func New(signers []checkpoint.Signer, logs []checkpoint.Verifier, path string) (
 	if len(w.logs) == 0 {
 		return nil, errors.New("a witness needs the key of at least one log to witness")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:

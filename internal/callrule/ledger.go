@@ -164,7 +164,7 @@ func (f *Files) path(secret []byte, t Tally) string {
 
 func readCounter(p string) (counterFile, error) {
 	var c counterFile
-	b, err := os.ReadFile(p)
+	b, err := atomicfile.Read(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}
@@ -203,7 +203,7 @@ const secretLen = 32
 // every rule here as met.
 func (f *Files) secret() ([]byte, error) {
 	p := filepath.Join(f.Dir, "key")
-	b, err := os.ReadFile(p)
+	b, err := atomicfile.Read(p)
 	if err == nil {
 		if len(b) != secretLen {
 			return nil, errors.New("the secret counts are kept under is not whole")

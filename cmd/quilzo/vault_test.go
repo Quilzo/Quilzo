@@ -4,6 +4,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -130,4 +133,28 @@ func mustKey(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return kr.Keys["x"].Key
+}
+
+// The command that prints the key is a line for the system's shell, as it
+// was written: a path with a space in quotes, and two commands on it.
+func TestTheKeyCommandIsALineForTheShell(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key store", "store.key")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	line := `cd . && cat "` + path + `"`
+	if runtime.GOOS == "windows" {
+		line = `cd . && type "` + path + `"`
+	}
+	t.Setenv(keyCmdEnv, line)
+	if got, err := keyMaterial(); err != nil || got != "a key" {
+		t.Errorf("%q %v", got, err)
+	}
+	t.Setenv(keyCmdEnv, "exit 3")
+	if _, err := keyMaterial(); err == nil || !strings.Contains(err.Error(), keyCmdEnv) {
+		t.Errorf("a command that failed: %v", err)
+	}
 }

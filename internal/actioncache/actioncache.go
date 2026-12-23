@@ -89,7 +89,7 @@ type Store struct {
 func Open(path, agent string, kr *vault.Keyring) (*Store, error) {
 	s := &Store{path: path, index: map[string]Entry{}, inputs: map[string]map[string]any{},
 		kr: kr, agentAAD: []byte("action-cache/v1/" + agent)}
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := atomicfile.Read(path); err == nil {
 		var file struct {
 			Entries []Entry        `json:"entries"`
 			Inputs  map[string]any `json:"inputs,omitempty"`

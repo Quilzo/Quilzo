@@ -37,7 +37,7 @@ type geoConfig struct {
 
 func loadGeo(root string) (*geo.Locator, string, error) {
 	var c geoConfig
-	if b, err := os.ReadFile(geoPath(root)); err == nil {
+	if b, err := atomicfile.Read(geoPath(root)); err == nil {
 		if err := json.Unmarshal(b, &c); err != nil {
 			return nil, "", fmt.Errorf("geo.json: %w", err)
 		}
@@ -57,7 +57,7 @@ func loadGeo(root string) (*geo.Locator, string, error) {
 		from = append(from, fmt.Sprintf("the %d networks you declared", n))
 	}
 	cityDB := false
-	if b, err := os.ReadFile(geoDBPath(root)); err == nil {
+	if b, err := atomicfile.Read(geoDBPath(root)); err == nil {
 		db, oerr := geo.Open(b)
 		if oerr != nil {
 			return nil, "", fmt.Errorf("%s: %w", geoDBPath(root), oerr)
@@ -73,7 +73,7 @@ func loadGeo(root string) (*geo.Locator, string, error) {
 	if !cityDB {
 		desc += "; with no city database, other addresses are not placed (quilzo geo help)"
 	}
-	if b, err := os.ReadFile(geoASNPath(root)); err == nil {
+	if b, err := atomicfile.Read(geoASNPath(root)); err == nil {
 		db, oerr := geo.Open(b)
 		if oerr != nil {
 			return nil, "", fmt.Errorf("%s: %w", geoASNPath(root), oerr)
@@ -81,7 +81,7 @@ func loadGeo(root string) (*geo.Locator, string, error) {
 		l.ASNDB = db
 		desc += "; networks named from " + db.Type
 	}
-	if b, err := os.ReadFile(geoTorPath(root)); err == nil {
+	if b, err := atomicfile.Read(geoTorPath(root)); err == nil {
 		l.Tor = geo.ParseTorExits(b)
 		desc += fmt.Sprintf("; %d Tor exits known", len(l.Tor))
 	}
@@ -147,7 +147,7 @@ func cmdGeo(root string, args []string) error {
 		args = []string{"status"}
 	}
 	var c geoConfig
-	if b, err := os.ReadFile(geoPath(root)); err == nil {
+	if b, err := atomicfile.Read(geoPath(root)); err == nil {
 		if err := json.Unmarshal(b, &c); err != nil {
 			return fmt.Errorf("geo.json: %w", err)
 		}

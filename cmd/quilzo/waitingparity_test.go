@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -495,7 +496,11 @@ func TestTheScreensListWhatWaitsWithoutAskingForTheKeyAgain(t *testing.T) {
 	if err := os.WriteFile(key, []byte(vault.EncodeKey(kr.Keys["k1"].Key)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(keyCmdEnv, fmt.Sprintf("echo asked >> '%s'; cat '%s'", asked, key))
+	line := fmt.Sprintf("echo asked >> '%s'; cat '%s'", asked, key)
+	if runtime.GOOS == "windows" {
+		line = fmt.Sprintf(`echo asked>> "%s" & type "%s"`, asked, key)
+	}
+	t.Setenv(keyCmdEnv, line)
 	screens, toks := approvalsScreens(t, root, s)
 	tok := tokenFor(t, toks, waitingSessions[0])
 	for _, path := range []string{"/approvals", "/today"} {

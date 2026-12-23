@@ -37,7 +37,7 @@ func openBookings(root string) (*booking.Book, error) { return booking.Open(book
 
 // loadBookingSetup is how the site takes bookings; nil when it takes none.
 func loadBookingSetup(root string) (*booking.Setup, error) {
-	body, err := os.ReadFile(bookingSetupPath(root))
+	body, err := atomicfile.Read(bookingSetupPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -245,7 +245,7 @@ func bookingSetupCmd(root string, args []string, caller *Caller) error {
 		_, err = os.Stdout.Write(append(body, '\n'))
 		return err
 	}
-	body, err := os.ReadFile(args[0])
+	body, err := atomicfile.Read(args[0])
 	if err != nil {
 		return err
 	}

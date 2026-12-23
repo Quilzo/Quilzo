@@ -5,9 +5,9 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/egress"
 )
@@ -71,7 +71,7 @@ func configuredNetworkMode(root string) (string, error) {
 	if err == nil {
 		return strings.TrimSpace(cfg.Raw("network.mode")), nil
 	}
-	if body, rerr := os.ReadFile(configPath(root)); rerr == nil {
+	if body, rerr := atomicfile.Read(configPath(root)); rerr == nil {
 		if m, known := config.ValueIn(body, "network.mode"); known {
 			return strings.TrimSpace(m), nil
 		}

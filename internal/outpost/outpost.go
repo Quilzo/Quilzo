@@ -189,7 +189,7 @@ type served struct {
 // Open is the instance in dir, serving the projection it last took, checked
 // again: a projection changed on disk since it was taken is not served.
 func Open(dir string) (*Instance, error) {
-	body, err := os.ReadFile(filepath.Join(dir, ConfigFile))
+	body, err := atomicfile.Read(filepath.Join(dir, ConfigFile))
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a public instance (quilzo init --profile public --pin FILE makes one): %w", dir, err)
 	}
@@ -207,7 +207,7 @@ func Open(dir string) (*Instance, error) {
 		return nil, err
 	}
 	in := &Instance{dir: dir, cfg: cfg, pinned: v, Now: time.Now, Intake: true}
-	if name, err := os.ReadFile(filepath.Join(dir, CurrentFile)); err == nil {
+	if name, err := atomicfile.Read(filepath.Join(dir, CurrentFile)); err == nil {
 		proj := filepath.Join(dir, "projections", filepath.Base(strings.TrimSpace(string(name))))
 		s, err := in.check(proj)
 		if err != nil {
@@ -329,7 +329,7 @@ func (in *Instance) stage(src string) (string, error) {
 // max bytes and one more: a file put in its place since, or a link, is
 // refused.
 func readListed(path string, listed os.FileInfo, max int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +369,7 @@ func (in *Instance) importStaged(src string, now time.Time) (Receipt, error) {
 		return Receipt{}, err
 	}
 	for _, f := range append(slices.Clone(Projection), marking.TransferName, marking.TransferSigName) {
-		body, err := os.ReadFile(filepath.Join(src, f))
+		body, err := atomicfile.Read(filepath.Join(src, f))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -511,7 +511,7 @@ func (in *Instance) check(dir string) (*served, error) {
 	}
 	s := &served{transfer: t, made: made, raw: map[string][]byte{}}
 	for name := range t.Files {
-		body, err := os.ReadFile(filepath.Join(dir, name))
+		body, err := atomicfile.Read(filepath.Join(dir, name))
 		if err != nil {
 			return nil, err
 		}
@@ -634,16 +634,16 @@ type envelope struct {
 // Pack is a transfer directory as one envelope, for the internal instance
 // to post. Only the projection's names are packed.
 func Pack(dir string) ([]byte, error) {
-	man, err := os.ReadFile(filepath.Join(dir, marking.TransferName))
+	man, err := atomicfile.Read(filepath.Join(dir, marking.TransferName))
 	if err != nil {
 		return nil, fmt.Errorf("%s carries no transfer manifest: %w", dir, err)
 	}
 	env := envelope{Format: 1, Transfer: base64.StdEncoding.EncodeToString(man), Files: map[string]string{}}
-	if sig, err := os.ReadFile(filepath.Join(dir, marking.TransferSigName)); err == nil {
+	if sig, err := atomicfile.Read(filepath.Join(dir, marking.TransferSigName)); err == nil {
 		env.Signature = base64.StdEncoding.EncodeToString(sig)
 	}
 	for _, name := range Projection {
-		body, err := os.ReadFile(filepath.Join(dir, name))
+		body, err := atomicfile.Read(filepath.Join(dir, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

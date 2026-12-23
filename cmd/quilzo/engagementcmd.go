@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/engagement"
@@ -319,7 +320,7 @@ func engagementCheck(root string, args []string) error {
 	if len(pos) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo engagement check FILE [--keys FILE]")}
 	}
-	body, err := os.ReadFile(pos[0])
+	body, err := atomicfile.Read(pos[0])
 	if err != nil {
 		return err
 	}
@@ -356,7 +357,7 @@ func engagementCheck(root string, args []string) error {
 // auditor was handed the public keys separately, and that separation is the
 // whole argument.
 func publishedVerifier(path string) (*audit.HeadVerifier, error) {
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the public keys at %s: %w",
 			path, err)

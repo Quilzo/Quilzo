@@ -145,8 +145,14 @@ func (k *keptRun) letGo() {
 	if k.alive == nil {
 		return
 	}
-	_ = os.Remove(aliveLock(k.root, k.rec))
+	// While it is held, so nobody takes a lock that is about to go; Windows
+	// removes no file that is open, and there it goes once it is not.
+	path := aliveLock(k.root, k.rec)
+	err := os.Remove(path)
 	k.alive.Close()
+	if err != nil {
+		_ = os.Remove(path)
+	}
 	k.alive = nil
 }
 

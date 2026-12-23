@@ -23,9 +23,14 @@ func lockExclusive(f *os.File) error {
 }
 
 // tryLock takes the lock if nobody holds it, and reports whether it did.
-func tryLock(f *os.File) (bool, error) {
+func tryLock(f *os.File) (bool, error) { return try(f, syscall.LOCK_EX) }
+
+// tryShare takes it as one of several may, if nobody has it to themselves.
+func tryShare(f *os.File) (bool, error) { return try(f, syscall.LOCK_SH) }
+
+func try(f *os.File, how int) (bool, error) {
 	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
 		switch {
 		case err == nil:
 			return true, nil

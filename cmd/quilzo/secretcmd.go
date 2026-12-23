@@ -66,7 +66,7 @@ func secretAAD(name string) []byte { return []byte("agent-secret/" + name) }
 
 func loadAgentSecrets(root string) (agentSecrets, error) {
 	var f agentSecrets
-	b, err := os.ReadFile(agentSecretsPath(root))
+	b, err := atomicfile.Read(agentSecretsPath(root))
 	if os.IsNotExist(err) {
 		return f, nil
 	}

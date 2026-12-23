@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -95,7 +96,7 @@ func TestAProposedDeclarationIsCheckedAgainstTheRunsItWouldHaveMet(t *testing.T)
 		{[]string{"check", "tidy", "--against", file, "--days", "0"}, "--days"},
 		{[]string{"check", "nobody", "--against", file}, "no agent is declared"},
 		{[]string{"check", "tidy", "--against", otherFile}, `declares "other"`},
-		{[]string{"check", "tidy", "--against", filepath.Join(t.TempDir(), "missing.json")}, "no such file"},
+		{[]string{"check", "tidy", "--against", filepath.Join(t.TempDir(), "missing.json")}, syscall.ENOENT.Error()},
 	} {
 		if err := cmdAgent(root, c.args); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)

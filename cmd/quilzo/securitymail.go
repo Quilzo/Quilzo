@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/egress"
 	"github.com/quilzo/quilzo/internal/mail"
@@ -47,10 +48,10 @@ func legacyMailConfigPath(root string) string { return filepath.Join(root, "noti
 // loadMailer is the relay, or nil when none is set up.
 func loadMailer(root string) (*mail.Mailer, error) {
 	path := mailConfigPath(root)
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		path = legacyMailConfigPath(root)
-		b, err = os.ReadFile(path)
+		b, err = atomicfile.Read(path)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

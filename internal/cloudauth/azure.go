@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Microsoft Entra ID: a token for Microsoft Foundry and Azure OpenAI, from
@@ -114,7 +116,7 @@ func (a *Azure) fetch(ctx context.Context) (string, time.Time, string, error) {
 		return tok, exp, "service principal " + client + ", from the environment", err
 	}
 	if file := os.Getenv("AZURE_FEDERATED_TOKEN_FILE"); file != "" && tenant != "" && client != "" {
-		b, err := os.ReadFile(file)
+		b, err := atomicfile.Read(file)
 		if err != nil {
 			return "", time.Time{}, "", fmt.Errorf("AZURE_FEDERATED_TOKEN_FILE: %w", err)
 		}

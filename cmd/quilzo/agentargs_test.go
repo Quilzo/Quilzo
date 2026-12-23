@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +192,9 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 			then:  func(string) []string { return []string{"workspace", "tidy", "--clear"} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "program" && runtime.GOOS == "windows" {
+				t.Skip("an agent's program is a path in the box, which is Linux, and there is none here to pin")
+			}
 			var got [2]string
 			for i, args := range []func(string) []string{c.first, c.then} {
 				root := argsStore(t)

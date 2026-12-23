@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Moving content between networks, with a record of who moved it.
@@ -111,7 +113,7 @@ func RecordTransfer(dir string, t Transfer, now time.Time) (*Transfer, error) {
 		if rel == TransferName || rel == TransferSigName {
 			return nil
 		}
-		body, rerr := os.ReadFile(path)
+		body, rerr := atomicfile.Read(path)
 		if rerr != nil {
 			return rerr
 		}
@@ -145,7 +147,7 @@ func RecordTransfer(dir string, t Transfer, now time.Time) (*Transfer, error) {
 // is present and not in the manifest is content that joined the transfer
 // somewhere between the two networks, and it is the one nobody looks for.
 func VerifyTransfer(dir string) (*Transfer, []string, error) {
-	body, err := os.ReadFile(filepath.Join(dir, TransferName))
+	body, err := atomicfile.Read(filepath.Join(dir, TransferName))
 	if err != nil {
 		return nil, nil, fmt.Errorf(
 			"%s carries no transfer manifest, so what arrived cannot be "+
@@ -188,7 +190,7 @@ func VerifyTransfer(dir string) (*Transfer, []string, error) {
 					"transfer after it was recorded", rel))
 			return nil
 		}
-		content, rerr := os.ReadFile(path)
+		content, rerr := atomicfile.Read(path)
 		if rerr != nil {
 			return rerr
 		}

@@ -62,7 +62,7 @@ func driftKey(rule, resource string) string { return rule + "|" + resource }
 // loadDrift is what the last scan found failing.
 func loadDrift(root string) (driftState, error) {
 	st := driftState{Failing: map[string]driftItem{}}
-	b, err := os.ReadFile(driftPath(root))
+	b, err := atomicfile.Read(driftPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}
@@ -262,7 +262,7 @@ func revertDrift(root string, now time.Time) ([]Reverted, error) {
 		return nil, err
 	}
 	var kept []Reverted
-	if b, err := os.ReadFile(revertedPath(root)); err == nil {
+	if b, err := atomicfile.Read(revertedPath(root)); err == nil {
 		_ = json.Unmarshal(b, &kept)
 	}
 	kept = append(kept, out...)

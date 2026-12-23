@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
@@ -292,7 +293,7 @@ func copyForTry(from, to string) error {
 		if !info.Mode().IsRegular() || strings.HasSuffix(p, ".lock") {
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := atomicfile.Read(p)
 		if err != nil {
 			return err
 		}

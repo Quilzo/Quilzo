@@ -376,7 +376,7 @@ func (s Store) Get(assistant, id string) (Conversation, error) {
 	if err != nil {
 		return Conversation{}, err
 	}
-	f, err := os.Open(p)
+	f, err := atomicfile.Open(p)
 	if os.IsNotExist(err) {
 		return Conversation{}, ErrNotFound
 	}

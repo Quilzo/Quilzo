@@ -147,7 +147,7 @@ func headsSignedBy(root string) (byWriter bool, refused string) {
 	// back to a key this account can read, as it did before the writer
 	// held one; without one, the heads wait for the writer.
 	if separated, _ := logd.CheckOwnership(auditPath(root), os.Geteuid()); separated {
-		if f, err := os.Open(headKeyPath(root)); err == nil {
+		if f, err := atomicfile.Open(headKeyPath(root)); err == nil {
 			_ = f.Close()
 			return false, ""
 		}
@@ -176,7 +176,7 @@ func writerSigns(root string) (string, bool) {
 // this when it starts, for the directory it owns.
 func localHeadSigner(root string) (*audit.HeadSigner, error) {
 	var seeds storedSeeds
-	body, err := os.ReadFile(headKeyPath(root))
+	body, err := atomicfile.Read(headKeyPath(root))
 	switch {
 	case os.IsNotExist(err):
 		edSeed, mlSeed, gerr := audit.GenerateHeadSeeds()
@@ -451,7 +451,7 @@ func logWasHere(root string) bool {
 // signatures against the published keys at keysPath: verify-head's check,
 // and consistency's for a head kept off the machine.
 func loadSignedHead(headPath, keysPath string) (audit.SignedHead, error) {
-	body, err := os.ReadFile(headPath)
+	body, err := atomicfile.Read(headPath)
 	if err != nil {
 		return audit.SignedHead{}, err
 	}
@@ -460,7 +460,7 @@ func loadSignedHead(headPath, keysPath string) (audit.SignedHead, error) {
 		return audit.SignedHead{}, fmt.Errorf("%s is not a signed head: %w", headPath, err)
 	}
 
-	kb, err := os.ReadFile(keysPath)
+	kb, err := atomicfile.Read(keysPath)
 	if err != nil {
 		return audit.SignedHead{}, fmt.Errorf("cannot read the public keys at %s: %w", keysPath, err)
 	}

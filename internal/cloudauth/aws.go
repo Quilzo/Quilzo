@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // AWS: Signature Version 4, and the credentials the AWS SDKs find by
@@ -306,7 +308,7 @@ func awsProfile() (AWSCredentials, bool, error) {
 
 // iniSection reads one [section] of an AWS shared file.
 func iniSection(path, section string) (map[string]string, bool) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return nil, false
 	}
@@ -413,7 +415,7 @@ func assumeRole(ctx context.Context, c AWSCredentials, region, role string, now 
 
 // webIdentity exchanges the token in file for the role's credentials.
 func webIdentity(ctx context.Context, region, file, role string) (AWSCredentials, error) {
-	tok, err := os.ReadFile(file)
+	tok, err := atomicfile.Read(file)
 	if err != nil {
 		return AWSCredentials{}, fmt.Errorf("AWS_WEB_IDENTITY_TOKEN_FILE: %w", err)
 	}
@@ -460,7 +462,7 @@ func awsContainer(ctx context.Context) (AWSCredentials, bool, error) {
 	}
 	auth := os.Getenv("AWS_CONTAINER_AUTHORIZATION_TOKEN")
 	if f := os.Getenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"); f != "" {
-		b, err := os.ReadFile(f)
+		b, err := atomicfile.Read(f)
 		if err != nil {
 			return AWSCredentials{}, true, fmt.Errorf("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: %w", err)
 		}

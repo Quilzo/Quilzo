@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -159,7 +160,7 @@ func TestTheDirectoryKeepsOneFileEach(t *testing.T) {
 		t.Fatalf("%+v %v", all, err)
 	}
 	info, err := os.Stat(d.file(a.Endpoint))
-	if err != nil || info.Mode().Perm() != 0o600 || strings.Contains(info.Name(), "push.example") {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 || strings.Contains(info.Name(), "push.example") {
 		t.Errorf("%v %v", info, err)
 	}
 	if was, err := d.Remove(a.Endpoint); !was || err != nil {

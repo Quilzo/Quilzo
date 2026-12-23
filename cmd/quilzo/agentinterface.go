@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a2a"
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/config"
@@ -197,7 +197,7 @@ func wireInterface(root string, s *store.Store, srv *admin.Server, sh *shieldHos
 			if _, err := credIssuer(root); err != nil {
 				return nil, err
 			}
-			return os.ReadFile(credKeysPath(root))
+			return atomicfile.Read(credKeysPath(root))
 		},
 		Browser: func(r *http.Request, c *mcp.Caller, name string) (*mcp.Server, error) {
 			tok, ok := c.Data.(auth.Token)

@@ -71,7 +71,7 @@ func BookPath(root string) string { return filepath.Join(root, "shield-playbooks
 
 // LoadBook reads the book; none is an empty one.
 func LoadBook(root string) (*Book, error) {
-	b, err := os.ReadFile(BookPath(root))
+	b, err := atomicfile.Read(BookPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return &Book{}, nil
 	}

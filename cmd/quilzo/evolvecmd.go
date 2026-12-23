@@ -165,7 +165,7 @@ func evolveRun(root string, args []string, caller *Caller) (err error) {
 			}
 		}
 	}
-	progBytes, err := os.ReadFile(*program)
+	progBytes, err := atomicfile.Read(*program)
 	if err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func evolveRun(root string, args []string, caller *Caller) (err error) {
 	if err != nil {
 		return err
 	}
-	evaluatorBytes, err := os.ReadFile(*evaluator)
+	evaluatorBytes, err := atomicfile.Read(*evaluator)
 	if err != nil {
 		return err
 	}
@@ -395,7 +395,7 @@ func inputsDigest(in []evolve.Input) string {
 
 // fileDigest is the SHA-256 of a file, when it can be read.
 func fileDigest(path string) (string, bool) {
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.Read(path)
 	if err != nil {
 		return "", false
 	}
@@ -569,7 +569,7 @@ func readRegular(path string, limit int64) ([]byte, error) {
 	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a file", filepath.Base(path))
 	}
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -605,7 +605,7 @@ func readInputs(paths []string) ([]evolve.Input, error) {
 		if fi.Size() > MaxInputAbs {
 			return nil, fmt.Errorf("%s is larger than an input may be", p)
 		}
-		data, err := os.ReadFile(p)
+		data, err := atomicfile.Read(p)
 		if err != nil {
 			return nil, err
 		}

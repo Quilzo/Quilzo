@@ -27,7 +27,7 @@ const maxLine = 1 << 20
 // loadJSONL reads a file of one object per line. Blank lines and lines
 // starting with # are skipped; a missing file is empty.
 func loadJSONL(path string, each func([]byte) error) error {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -121,7 +121,7 @@ func notStdio(path, flag string) error {
 
 // readBounded reads a file, refusing one larger than limit.
 func readBounded(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func readBounded(path string, limit int64) ([]byte, error) {
 // readFileMaybe reads a file, returning nil rather than an error when it is
 // not there.
 func readFileMaybe(path string) ([]byte, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

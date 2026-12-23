@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // Program is an agent's own program: a coding agent's command line, a
@@ -63,11 +66,16 @@ var reImage = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$`)
 var reservedEnv = []string{"QUILZO_", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
 	"OPENAI_", "ANTHROPIC_", "HOME", "TMPDIR", "PATH", "LD_", "SSL_CERT"}
 
+// inBox says whether a path is a clean, absolute one in the box, which is
+// Linux whatever system Quilzo runs on: a declaration means the same
+// wherever it is read.
+func inBox(p string) bool { return path.IsAbs(p) && path.Clean(p) == p }
+
 func (p *Program) validate(name string) error {
 	if p == nil {
 		return nil
 	}
-	if len(p.Command) == 0 || !filepath.IsAbs(p.Command[0]) || filepath.Clean(p.Command[0]) != p.Command[0] {
+	if len(p.Command) == 0 || !inBox(p.Command[0]) {
 		return fmt.Errorf("%s's program is named by an absolute path, like /opt/agent/bin/run", name)
 	}
 	if len(p.Command) > 64 {
@@ -85,7 +93,7 @@ func (p *Program) validate(name string) error {
 		return fmt.Errorf("%s's program reads more than 32 paths", name)
 	}
 	for _, r := range p.Read {
-		if !filepath.IsAbs(r) || filepath.Clean(r) != r || r == "/" {
+		if !inBox(r) || r == "/" {
 			return fmt.Errorf("%q is not a path %s's program may read: an absolute path, below the root", r, name)
 		}
 	}
@@ -127,7 +135,7 @@ func (p *Program) Pinnable() bool { return p != nil && p.Backend != "openshell" 
 
 // FileDigest is a program file's SHA-256, written as a pin is.
 func FileDigest(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := atomicfile.Open(path)
 	if err != nil {
 		return "", err
 	}

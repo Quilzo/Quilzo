@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -120,7 +121,7 @@ func MigrateKeeper(r *register.Register) error {
 		if de.IsDir() || !strings.HasSuffix(de.Name(), ".json") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(subjects, de.Name()))
+		raw, err := atomicfile.Read(filepath.Join(subjects, de.Name()))
 		if err != nil {
 			return err
 		}
@@ -145,7 +146,7 @@ func MigrateKeeper(r *register.Register) error {
 			return err
 		}
 		for _, de := range words {
-			raw, err := os.ReadFile(filepath.Join(texts, de.Name()))
+			raw, err := atomicfile.Read(filepath.Join(texts, de.Name()))
 			if err != nil {
 				return err
 			}

@@ -436,8 +436,8 @@ func cmdDemo(root string, args []string) (err error) {
 		"may write%s\n", dim, reset)
 	if len(d.Examples) > 0 {
 		w.Human("\n  %sand on files%s\n", bold, reset)
-		w.Human("    %s/evolve/  %sa program search, judged where the programs cannot reach (README.txt)%s\n",
-			*exDir, dim, reset)
+		w.Human("    %s  %sa program search, judged where the programs cannot reach (README.txt)%s\n",
+			filepath.Join(*exDir, "evolve")+string(filepath.Separator), dim, reset)
 	}
 	for _, rp := range d.Research {
 		w.Human("\n  %sand a research project%s\n", bold, reset)

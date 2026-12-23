@@ -203,7 +203,7 @@ func themeFontAdd(root string, args []string) error {
 		return errMisused{fmt.Errorf("usage: quilzo theme font add FILE [--name Family-400-700] " +
 			"[--dir templates] [--force]")}
 	}
-	f, err := os.Open(pos[0])
+	f, err := atomicfile.Open(pos[0])
 	if err != nil {
 		return err
 	}

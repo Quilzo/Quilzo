@@ -126,7 +126,7 @@ func loadEvalCases(root, name string) ([]evals.Case, error) {
 	if err := evalAgentOK(name); err != nil {
 		return nil, err
 	}
-	f, err := os.Open(evalCasesPath(root, name))
+	f, err := atomicfile.Open(evalCasesPath(root, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

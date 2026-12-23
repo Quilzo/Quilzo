@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/atomicfile"
 )
 
 // The Cyber Resilience Act requires a machine-readable software bill of
@@ -262,7 +264,7 @@ func selfHash() (string, error) {
 			hashErr = err
 			return
 		}
-		f, err := os.Open(path)
+		f, err := atomicfile.Open(path)
 		if err != nil {
 			hashErr = err
 			return

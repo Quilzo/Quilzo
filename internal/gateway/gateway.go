@@ -542,7 +542,7 @@ func (c Config) BudgetFor(consumer string) (Budget, bool) {
 // Load reads a declaration; a missing file is (nil, nil), meaning no gateway
 // is configured and callers use the single configured model as before.
 func Load(path string) (*Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -1346,7 +1346,7 @@ const MaxKept = 500
 func OpenLedger(path string, now time.Time) (*Ledger, error) {
 	l := &Ledger{path: path, day: now.UTC().Format("2006-01-02"), month: now.UTC().Format("2006-01"),
 		used: map[string]int{}, tokens: map[string]int{}, cost: map[string]Money{}, monthCost: map[string]Money{}}
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}

@@ -92,7 +92,7 @@ func (v *Vault) Get(source, name string) (string, error) {
 	if err := checkNames(source, name); err != nil {
 		return "", err
 	}
-	body, err := os.ReadFile(filepath.Join(v.dir(source), name))
+	body, err := atomicfile.Read(filepath.Join(v.dir(source), name))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("the vault keeps no credential %s for the source %s: quilzo source credential %s %s, "+
 			"from standard input", name, source, source, name)

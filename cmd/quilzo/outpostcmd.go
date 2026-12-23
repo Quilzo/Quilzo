@@ -55,7 +55,7 @@ func initPublicInstance(root, pin string) error {
 				"its own, on a host of its own, so a bug in what it serves reaches nothing but what was published", root)}
 		}
 	}
-	body, err := os.ReadFile(pin)
+	body, err := atomicfile.Read(pin)
 	if err != nil {
 		return fmt.Errorf("cannot read the key to pin: %w", err)
 	}
@@ -314,7 +314,7 @@ func publishProjection(root, path string, p publication) (publicSent, error) {
 			"https://PUBLIC-HOST says where the public instance is, or a directory to carry it from")}
 	}
 	now := time.Now()
-	body, err := os.ReadFile(path)
+	body, err := atomicfile.Read(path)
 	if err != nil {
 		return publicSent{}, err
 	}
@@ -474,7 +474,7 @@ func deliver(stage, to string, now time.Time) error {
 		return err
 	}
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(stage, e.Name()))
+		b, err := atomicfile.Read(filepath.Join(stage, e.Name()))
 		if err != nil {
 			return err
 		}
@@ -706,7 +706,7 @@ func publicInstanceHooks(root string, signedIn func(admin.Actor) *Caller) *admin
 			}
 			out := admin.PublicView{Target: v.Target, KeyID: v.KeyID, Draft: v.Draft, Digest: v.Digest,
 				Problem: v.Problem, Waiting: v.Waiting}
-			if body, err := os.ReadFile(attestationsPath(root)); err == nil {
+			if body, err := atomicfile.Read(attestationsPath(root)); err == nil {
 				out.DraftText = string(body)
 			}
 			if s := v.Sent; s != nil {
@@ -734,7 +734,7 @@ func publicInstanceHooks(root string, signedIn func(admin.Actor) *Caller) *admin
 			if _, err := headSigner(root); err != nil {
 				return nil, err
 			}
-			return os.ReadFile(headKeysPath(root))
+			return atomicfile.Read(headKeysPath(root))
 		},
 	}
 }

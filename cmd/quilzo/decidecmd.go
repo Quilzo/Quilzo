@@ -9,13 +9,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/decide"
@@ -129,7 +129,7 @@ func decideSet(root string, args []string) error {
 	if len(args) != 1 {
 		return errMisused{fmt.Errorf("usage: quilzo decide set FILE.json   (one decider, as JSON)")}
 	}
-	b, err := os.ReadFile(args[0])
+	b, err := atomicfile.Read(args[0])
 	if err != nil {
 		return err
 	}
@@ -197,7 +197,7 @@ func loadDecider(root, name string) (decide.Decider, error) {
 func readState(arg string) (any, error) {
 	raw := []byte(arg)
 	if strings.HasPrefix(arg, "@") {
-		b, err := os.ReadFile(strings.TrimPrefix(arg, "@"))
+		b, err := atomicfile.Read(strings.TrimPrefix(arg, "@"))
 		if err != nil {
 			return nil, err
 		}

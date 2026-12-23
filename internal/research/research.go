@@ -346,7 +346,7 @@ func (s *Store) Load(name string) (Project, error) {
 		// passes on whatever that was.
 		return Project{}, fmt.Errorf("%q is not a project's name", plaintext.Clip(name, 80, "…"))
 	}
-	b, err := os.ReadFile(s.projectPath(name))
+	b, err := atomicfile.Read(s.projectPath(name))
 	if os.IsNotExist(err) {
 		return Project{}, fmt.Errorf("%w called %q; quilzo research list", ErrNoProject, name)
 	}
@@ -472,7 +472,7 @@ func (s *Store) LoadRun(project, id string) (Run, error) {
 	if !ValidName(project) || !ValidRunID(id) {
 		return Run{}, fmt.Errorf("%q is not a computation of %q", id, project)
 	}
-	b, err := os.ReadFile(filepath.Join(s.RunDir(project, id), "run.json"))
+	b, err := atomicfile.Read(filepath.Join(s.RunDir(project, id), "run.json"))
 	if os.IsNotExist(err) {
 		return Run{}, fmt.Errorf("%s has no computation %s", project, id)
 	}

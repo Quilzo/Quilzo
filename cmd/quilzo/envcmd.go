@@ -27,7 +27,7 @@ func envsPath(root string) string { return filepath.Join(root, "environments.jso
 // did, because the default set names the ref that already exists rather than
 // introducing a new one.
 func loadEnvs(root string) (*site.Envs, error) {
-	body, err := os.ReadFile(envsPath(root))
+	body, err := atomicfile.Read(envsPath(root))
 	if os.IsNotExist(err) {
 		return site.DefaultEnvs(), nil
 	}

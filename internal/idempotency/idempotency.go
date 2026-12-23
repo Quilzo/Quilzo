@@ -243,7 +243,7 @@ func nameOf(scope, key string) string {
 
 // read is the key kept at path, when it is there and not past its day.
 func (s *Store) read(path string, now time.Time) (entry, bool) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return entry{}, false
 	}

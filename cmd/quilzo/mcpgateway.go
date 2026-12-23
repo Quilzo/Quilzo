@@ -137,7 +137,7 @@ func gatewayStatePath(root string) string { return filepath.Join(gatewayDir(root
 
 func loadGatewayState(root string) (*gatewayState, error) {
 	st := &gatewayState{Days: map[string]map[string]int{}}
-	b, err := os.ReadFile(gatewayStatePath(root))
+	b, err := atomicfile.Read(gatewayStatePath(root))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return st, nil
@@ -668,7 +668,7 @@ func (h heldCall) waiting() waitlist.Held {
 func heldWaiting(root string, h heldCall) waitlist.Held {
 	out := h.waiting()
 	if path, err := heldArgsPath(root, h.ID); err == nil {
-		if raw, err := os.ReadFile(path); err == nil {
+		if raw, err := atomicfile.Read(path); err == nil {
 			out.Args = raw
 		}
 	}

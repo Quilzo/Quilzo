@@ -50,7 +50,7 @@ func moveSiteState(root string) error {
 			errs = append(errs, err)
 			continue
 		}
-		if err := os.Rename(from, to); err != nil {
+		if err := atomicfile.Replace(from, to); err != nil {
 			errs = append(errs, err)
 			continue
 		}

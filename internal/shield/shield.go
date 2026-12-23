@@ -260,7 +260,7 @@ func Path(root string) string { return filepath.Join(root, "shield", "state.json
 
 // Load reads the shield; a store that has never had one has an empty one.
 func Load(root string) (*State, error) {
-	b, err := os.ReadFile(Path(root))
+	b, err := atomicfile.Read(Path(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return &State{}, nil
 	}

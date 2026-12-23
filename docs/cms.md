@@ -22,6 +22,13 @@ signing in to the admin makes one.
 
 Linux, macOS and Windows, amd64 and arm64.
 
+What an agent runs on the machine itself needs Linux: a program of its own, its
+browser, the commands of its workspace and its desktop cell run in a box made
+of Linux's namespaces, Landlock and seccomp, and are refused where there is
+none. Everything else runs on all three. On Windows a file is private by the
+folder it is in and not by a mode of its own, so keep the store in your own
+profile's folder, such as `C:\Users\you\quilzo`.
+
 Go, no third-party dependencies, one static binary. Everything below is
 reachable from the command line, the browser and the agent interface, and a test
 fails when one of them falls behind the others.
