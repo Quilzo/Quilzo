@@ -539,6 +539,54 @@ func TestAWatchedRuleCountsApart(t *testing.T) {
 	}
 }
 
+// What a watch asks of the declaration in force takes nothing from its
+// counts: a call a person then declines never went out.
+func TestAWatchTakesNothingFromTheCountsInForce(t *testing.T) {
+	inForce := ruledManifest(t, `[{"name":"one","on":"refund","at_most":{"calls":1,"within":"24h"},"else":"refuse"}]`)
+	watched := ruledManifest(t, `[{"name":"few","on":"refund","at_most":{"calls":3,"within":"24h"},"else":"refuse"}]`)
+	l := &callrule.Memory{}
+	ask := Watching(inForce, watched, l, &callrule.Memory{})
+	for n := 1; n <= 2; n++ {
+		if said := ask(Asked{Action: refund(5, "a"), Run: "run-1", N: n, At: time.Now()}); said != nil {
+			t.Fatalf("step %d: %+v", n, said)
+		}
+	}
+	c := &till{}
+	mustRun(t, Runner{Perform: c.perform, RunID: "run-2", Ledger: l, Decide: script(refund(5, "a"), Action{Say: "done"})}, inForce)
+	c.went(t, "a")
+}
+
+// Every rule is a line the register keeps, whatever it says, and two that
+// differ are two: a reach nobody could record was an agent nobody could
+// approve.
+func TestARuleIsALineOfTheReach(t *testing.T) {
+	long := func(n int) string {
+		var vs []string
+		for i := range n {
+			vs = append(vs, fmt.Sprintf(`"region number %d"`, i))
+		}
+		return "[" + strings.Join(vs, ",") + "]"
+	}
+	seen := map[string]bool{}
+	for _, in := range []string{`["finance@example.com"]`, `["payroll@example.com"]`, `["EU","UK"]`, long(40), long(41)} {
+		m := ruledManifest(t, `[{"name":"to","on":"refund","limit":{"field":"to","in":`+in+`},"else":"refuse"}]`)
+		n := 0
+		for _, a := range Reach(m, nil) {
+			if !strings.HasPrefix(a, "rule:") {
+				continue
+			}
+			n++
+			if len(a) > 200 || strings.Contains(a, "@") || seen[a] {
+				t.Errorf("%s is %q", in, a)
+			}
+			seen[a] = true
+		}
+		if n != 1 {
+			t.Errorf("%s is %d atoms", in, n)
+		}
+	}
+}
+
 // A tool named in other capitals, or with a space after it, is the tool: it
 // is asked about first, and under its rules, as the declaration names it.
 func TestAToolIsItselfHoweverItIsWritten(t *testing.T) {
