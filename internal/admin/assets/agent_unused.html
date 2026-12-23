@@ -3,22 +3,22 @@
 <h1>What {{.Name}} does not use</h1>
 {{with .Error}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad" role="alert">{{.Unavailable}}</p>{{else}}
-<p class="lead">What it was given that none of its runs used, from the log. Taken out, it is one thing fewer for a mistake, or a page it was made to read, to use.</p>
+<p class="lead">What it holds that no run used, from the log. Taken out, it is one thing fewer for a mistake, or a page it was made to read, to use.</p>
 <form method="get" action="/agents/unused/{{.Name}}">
   <p><label for="u-days">Runs of the last</label>
     <select id="u-days" name="days">{{$days := .Days}}{{$known := false}}{{range .Spans}}{{if eq . $days}}{{$known = true}}{{end}}<option value="{{.}}"{{if eq . $days}} selected{{end}}>{{.}} days</option>{{end}}{{if not $known}}<option value="{{$days}}" selected>{{$days}} days</option>{{end}}</select>
     <button type="submit" class="btn-text">Look</button></p>
 </form>
-<p>{{if eq .Use.Runs 1}}One run{{else}}{{.Use.Runs}} runs{{end}} in the last {{.Days}} days.{{if lt .Use.Runs .Enough}} Nothing is called unused on fewer than {{.Enough}}.{{end}}</p>
+<p>{{if eq .Use.Runs 1}}One run{{else}}{{.Use.Runs}} runs{{end}} finished in the last {{.Days}} days.{{if lt .Use.Runs .Enough}} Nothing is called unused on fewer than {{.Enough}}.{{end}}</p>
 {{if or .Use.Out .Lowers}}<form method="post" action="/agents/act">
   <input type="hidden" name="do" value="narrow"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="days" value="{{.Days}}">
   {{if .Use.Out}}<h2>No run used</h2>
   <div class="table-wrap"><table>
-    <thead><tr><th scope="col">Take out</th><th scope="col">What it gives</th><th scope="col">Runs without it</th></tr></thead>
+    <thead><tr><th scope="col">Take out</th><th scope="col">What it gives</th><th scope="col">Runs that had it</th></tr></thead>
     <tbody>{{range .Use.Out}}<tr>
       <th scope="row"><label><input type="checkbox" name="take" value="{{.Key}}" checked> {{.Kind}} <code>{{.Name}}</code></label></th>
       <td data-label="Gives">{{range .Lets}}<div>{{.}}</div>{{end}}</td>
-      <td data-label="Runs without it">{{.Runs}}{{if not .Since.IsZero}}, since it was given on {{.Since.UTC.Format "2 Jan 2006"}}{{end}}</td>
+      <td data-label="Runs that had it">{{.Runs}}{{if not .Since.IsZero}}, since it was given on {{.Since.UTC.Format "2 Jan 2006"}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>{{end}}
   {{if .Lowers}}<h2>Limits higher than anything sent</h2>

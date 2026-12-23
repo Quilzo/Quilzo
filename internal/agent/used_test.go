@@ -108,9 +108,9 @@ func TestAPieceIsTakenOut(t *testing.T) {
 }
 
 func usedBy(runs int, did ...Piece) Use {
-	u := Use{Began: map[string]time.Time{}, Did: map[Piece]bool{}, Unsaid: map[PieceKind]string{}}
+	u := Use{Runs: map[string]UseRun{}, Did: map[Piece]bool{}}
 	for i := range runs {
-		u.Began[fmt.Sprint("r", i)] = time.Date(2026, 12, 1+i, 9, 0, 0, 0, time.UTC)
+		u.Runs[fmt.Sprint("r", i)] = UseRun{Began: time.Date(2026, 12, 1+i, 9, 0, 0, 0, time.UTC)}
 	}
 	for _, p := range did {
 		u.Did[p] = true
@@ -182,7 +182,7 @@ func TestNothingIsCalledUnusedOnLittleEvidence(t *testing.T) {
 		}
 		return ""
 	}
-	if n := NarrowTo(m, usedBy(UseRuns-1), nil, valid); len(n.Out) != 0 || !strings.Contains(kept(n, "tool:refund"), "too few runs") {
+	if n := NarrowTo(m, usedBy(UseRuns-1), nil, valid); len(n.Out) != 0 || kept(n, "tool:refund") != "only 9 runs had it, and it takes 10 to say" {
 		t.Errorf("%d runs took out %s", UseRuns-1, keysOf(n.Out))
 	}
 	if n := NarrowTo(m, usedBy(UseRuns), nil, valid); len(n.Kept) != 0 || n.Runs != UseRuns {
@@ -200,11 +200,11 @@ func TestNothingIsCalledUnusedOnLittleEvidence(t *testing.T) {
 	for _, i := range n.Out {
 		switch i.Key() {
 		case "tool:refund":
-			if i.Runs != 16 || !strings.Contains(i.Words(), "16 runs since it was given on 5 Dec 2026") || !strings.Contains(i.Words(), "may now call refund at pay.example.com") {
+			if i.Runs != 16 || !strings.Contains(i.Words(), "16 runs had it since it was given on 5 Dec 2026") || !strings.Contains(i.Words(), "may now call refund at pay.example.com") {
 				t.Errorf("refund, given on the 5th: %s", i.Words())
 			}
 		case "web-host:news.example.com":
-			if i.Runs != 20 || !i.Since.IsZero() || !strings.HasSuffix(i.Words(), "; 20 runs") {
+			if i.Runs != 20 || !i.Since.IsZero() || !strings.HasSuffix(i.Words(), "; 20 runs had it") {
 				t.Errorf("a host whose name begins another's: %s", i.Words())
 			}
 		}
@@ -219,16 +219,18 @@ func TestNothingIsCalledUnusedOnLittleEvidence(t *testing.T) {
 	use = usedBy(20)
 	if n := NarrowTo(m, use, nil, valid); keysOf(n.Out) != "capability:read_page capability:web_fetch tool:look_up tool:refund web-host:news.example.com web-host:news.example.com.au" {
 		t.Errorf("a capability takes its hosts along: out %s, kept %+v", keysOf(n.Out), n.Kept)
-	}
-	use.Unsaid[PieceWebHost] = "the log does not say"
-	use.Did[Piece{PieceCapability, "web_fetch"}] = true
-	if n := NarrowTo(m, use, nil, valid); kept(n, "web-host:news.example.com") != "the log does not say" || strings.Contains(keysOf(n.Out), "web-host") {
-		t.Errorf("hosts the log does not say: out %s, kept %+v", keysOf(n.Out), n.Kept)
-	}
+	} // What runs were not given they could not use: a tool withheld from all
+	// of them, and one from all but one.
 	use = usedBy(20)
-	use.Blind = "nothing says"
-	if n := NarrowTo(m, use, nil, valid); len(n.Out) != 0 || kept(n, "tool:refund") != "nothing says" {
-		t.Errorf("a log that says nothing took out %s", keysOf(n.Out))
+	for id, r := range use.Runs {
+		if r.Without = []Piece{{PieceTool, "refund"}}; id != "r3" {
+			r.Without = append(r.Without, Piece{PieceTool, "look_up"})
+		}
+		use.Runs[id] = r
+	}
+	if n := NarrowTo(m, use, nil, valid); kept(n, "tool:refund") != "no run that finished had it" || kept(n, "tool:look_up") != "only one run had it, and it takes 10 to say" ||
+		n.Runs != 20 || !strings.Contains(keysOf(n.Out), "web-host:news.example.com") {
+		t.Errorf("what was held back from the runs: out %s, kept %+v", keysOf(n.Out), n.Kept)
 	}
 	if n := NarrowTo(m, usedBy(20), nil, func(m Manifest) error { return m.Validate(map[string]bool{"read_page": true}) }); len(n.Out) != 0 ||
 		!strings.Contains(kept(n, "tool:refund"), "refused as it stands: ") {
@@ -237,6 +239,33 @@ func TestNothingIsCalledUnusedOnLittleEvidence(t *testing.T) {
 	if n := NarrowTo(m, usedBy(20), []string{"refund", "web-host:news.example.com"}, valid); kept(n, "tool:refund") != "asked to be kept" ||
 		kept(n, "web-host:news.example.com") != "asked to be kept" || !strings.Contains(kept(n, "capability:web_fetch"), needed) {
 		t.Errorf("asked to keep two: out %s, kept %+v", keysOf(n.Out), n.Kept)
+	}
+}
+
+// What a run was not given is in its record, and is read again against the
+// declaration as it is now.
+func TestWhatARunWasNotGivenIsInItsRecord(t *testing.T) {
+	m := broad(t)
+	if got := HeldBack(m, m); got != "nothing" {
+		t.Errorf("given all of it, %q was held back", got)
+	}
+	less := m.Without(Piece{PieceTool, "refund"}).Without(Piece{PieceCapability, "web_fetch"})
+	held := HeldBack(m, less)
+	if held != "capability:web_fetch tool:refund web-host:news.example.com web-host:old.example.com" {
+		t.Errorf("held back: %q", held)
+	}
+	for said, want := range map[string]int{held: 4, "nothing": 0, "tool:gone tool:refund": 1} {
+		if got, ok := m.WithoutHeld(said); !ok || len(got) != want {
+			t.Errorf("%q is read as %v, %v", said, got, ok)
+		}
+	}
+	for i := range 200 {
+		m.Tools = append(m.Tools, Tool{Name: fmt.Sprint("tool_", i)})
+	}
+	for _, said := range []string{"", HeldBack(m, less)} {
+		if _, ok := m.WithoutHeld(said); ok {
+			t.Errorf("a record that says %q says what was held back", said)
+		}
 	}
 }
 

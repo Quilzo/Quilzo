@@ -92,8 +92,10 @@ Unreleased
 *** Fixed: the calls of an agent that was handed work were not in the
     log one by one, only how many there were.  Each is now, with who
     handed it over.
-*** The log now says which hosts an agent read from the web, and which
-    of its programs each command was.
+*** The log now says which hosts an agent read from the web, which of
+    its programs each command was, and what of its declaration each run
+    was not given (held_back).  Runs from before the upgrade do not
+    count towards what is unused.
 
 ** New: the same rules for an agent that runs elsewhere
 

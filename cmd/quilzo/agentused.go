@@ -80,8 +80,8 @@ func unusedFacts(root string, events []audit.Event, set *agentSet, now time.Time
 	var out []posture.AgentUnusedFact
 	for _, name := range slices.Sorted(maps.Keys(uses)) {
 		use, settled := uses[name], false
-		for _, at := range use.Began {
-			settled = settled || at.Before(now.Add(-unusedSettled*day))
+		for _, r := range use.Runs {
+			settled = settled || r.Began.Before(now.Add(-unusedSettled*day))
 		}
 		if !settled {
 			continue
@@ -113,7 +113,7 @@ func calledPiece(op, tool, delegate string) agent.Piece {
 // is its use too.
 func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) agent.Use {
 	m := set.Agents[name]
-	u := agent.Use{Began: map[string]time.Time{}, Did: map[agent.Piece]bool{}, Unsaid: map[agent.PieceKind]string{}}
+	u := agent.Use{Runs: map[string]agent.UseRun{}, Did: map[agent.Piece]bool{}}
 	line := map[string]bool{name: true}
 	for grew := true; grew; {
 		grew = false
@@ -125,12 +125,13 @@ func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) a
 			}
 		}
 	}
+	started := map[string]time.Time{}
 	began := func(run string, at time.Time) {
-		if was, ok := u.Began[run]; run != "" && (!ok || at.Before(was)) {
-			u.Began[run] = at
+		if was, ok := started[run]; !ok || at.Before(was) {
+			started[run] = at
 		}
 	}
-	readWeb, fromWeb := map[string]bool{}, map[string]bool{}
+	finished := map[string]bool{}
 	for _, e := range events {
 		d := e.Detail
 		its := d["agent"] == name
@@ -155,15 +156,17 @@ func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) a
 		case "agent.run", "agent.delegate":
 			// One with no model walked its declaration, trying everything
 			// once, and says nothing of what the agent needs.
-			if e.Kind != audit.KindAI {
+			if e.Kind != audit.KindAI || !its || d["run"] == "" {
 				continue
 			}
-			if e.Action == "agent.delegate" && d["run"] == "" {
-				u.Blind = "work it handed on or was handed is in the log without its calls, until " + at.UTC().Format("2 Jan 2006")
-				continue
-			}
-			if its {
-				began(d["run"], at)
+			began(d["run"], at)
+			// Once for each stretch of a run that waited for somebody, and
+			// what any of them was not given it may have wanted.
+			if without, says := m.WithoutHeld(d["held_back"]); says {
+				r := u.Runs[d["run"]]
+				r.Without = append(r.Without, without...)
+				u.Runs[d["run"]] = r
+				finished[d["run"]] = finished[d["run"]] || d["complete"] == "true"
 			}
 		case "agent.action":
 			if e.Kind != audit.KindAI {
@@ -178,17 +181,11 @@ func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) a
 			u.Did[calledPiece(d["op"], d["tool"], d["delegate"])] = true
 			switch d["op"] {
 			case "shell_run":
-				if p := d["program"]; p != "" {
-					u.Did[agent.Piece{Kind: agent.PieceProgram, Name: p}] = true
-				} else {
-					u.Unsaid[agent.PieceProgram] = "commands are in the log without which program each was, until " + at.UTC().Format("2 Jan 2006")
-				}
+				u.Did[agent.Piece{Kind: agent.PieceProgram, Name: d["program"]}] = true
 			case "code_run":
 				for _, p := range agent.CodeInterpreters {
 					u.Did[agent.Piece{Kind: agent.PieceProgram, Name: p}] = true
 				}
-			case "web_fetch":
-				readWeb[d["run"]] = true
 			}
 		case "agent.egress":
 			if e.Outcome != audit.Success || !its {
@@ -202,7 +199,6 @@ func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) a
 				u.Did[agent.Piece{Kind: agent.PieceCommandHost, Name: host}] = true
 			case "web":
 				u.Did[agent.Piece{Kind: agent.PieceWebHost, Name: host}] = true
-				fromWeb[d["run"]] = true
 			default:
 				// Its own program, which reaches a tool's host itself.
 				for _, t := range m.Tools {
@@ -213,9 +209,11 @@ func usedIn(events []audit.Event, set *agentSet, name string, since time.Time) a
 			}
 		}
 	}
-	for run := range readWeb {
-		if !fromWeb[run] {
-			u.Unsaid[agent.PieceWebHost] = "some addresses it read are in the log without where they were"
+	for run, r := range u.Runs {
+		if r.Began = started[run]; finished[run] {
+			u.Runs[run] = r
+		} else {
+			delete(u.Runs, run)
 		}
 	}
 	return u
@@ -304,7 +302,7 @@ func agentNarrow(root string, args []string) error {
 	if w.JSON(map[string]any{"agent": name, "days": *days, "use": n}) {
 		return nil
 	}
-	w.Human("%s made %d %s in the last %d days\n", name, n.Runs, plural(n.Runs, "run", "runs"), *days)
+	w.Human("%s finished %d %s in the last %d days\n", name, n.Runs, plural(n.Runs, "run", "runs"), *days)
 	if len(n.Out) > 0 {
 		w.Human("\n  %sno run used:%s\n", bold, reset)
 		for _, i := range n.Out {

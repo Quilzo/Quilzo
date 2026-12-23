@@ -24,8 +24,11 @@ import (
 // changes nothing by itself.
 //
 // Nothing is called unused on little evidence. Something has to have been
-// there for so many runs to use (UseRuns), counted from when it was given;
-// and where the log cannot say, the piece stays, with why.
+// there for so many runs to use (UseRuns): runs that finished, that were
+// given it, and that began after its declaration was. What a run was not
+// given, because the agent has not earned it or whoever started the run may
+// not do it, is in the run's record (HeldBack), and one that does not say is
+// not counted.
 
 // UseRuns is how many runs have to have been able to use something before
 // it counts that none did.
@@ -191,18 +194,57 @@ func (g Grant) of(lines []string) bool {
 
 // Use is what the log holds of what an agent's runs did.
 type Use struct {
-	// Began is when each run began, by its ID. Work it was handed by a
-	// supervisor is a run of its own.
-	Began map[string]time.Time
-	// Did is what they used.
+	// Runs are those that finished and say what they were not given, by ID.
+	// Work it was handed by a supervisor is a run of its own.
+	Runs map[string]UseRun
+	// Did is what every run used, one that did not finish included.
 	Did map[Piece]bool
-	// Unsaid is why the log cannot say what of a kind was used, for a kind
-	// it cannot; and Blind why it cannot say what was used at all.
-	Unsaid map[PieceKind]string
-	Blind  string
 	// Grants are the changes that let the agent do more, within the time
 	// looked at.
 	Grants []Grant
+}
+
+// UseRun is one run: when it began, and what of the declaration it was not
+// given.
+type UseRun struct {
+	Began   time.Time
+	Without []Piece
+}
+
+// allHeld is what a run's record says when it was given all of it, and
+// tooMuch when what it was not given is more than a record holds.
+const allHeld, tooMuch, heldRoom = "nothing", "…", 2000
+
+// HeldBack is, for a run's record, what of a declaration the run was not
+// given.
+func HeldBack(declared, run Manifest) string {
+	given := run.Pieces()
+	var out []string
+	for _, p := range declared.Pieces() {
+		if !slices.Contains(given, p) {
+			out = append(out, p.Key())
+		}
+	}
+	held := cmp.Or(strings.Join(out, " "), allHeld)
+	if len(held) > heldRoom {
+		return tooMuch
+	}
+	return held
+}
+
+// WithoutHeld reads HeldBack again, against the declaration as it is now. Not
+// ok is a record that does not say.
+func (m Manifest) WithoutHeld(held string) (without []Piece, ok bool) {
+	if held == "" || held == tooMuch {
+		return nil, false
+	}
+	keys := strings.Fields(held)
+	for _, p := range m.Pieces() {
+		if slices.Contains(keys, p.Key()) {
+			without = append(without, p)
+		}
+	}
+	return without, true
 }
 
 // Idle is something no run used.
@@ -221,7 +263,7 @@ type Idle struct {
 
 // Words are what holding it lets the agent do, and how many runs did not.
 func (i Idle) Words() string {
-	runs := fmt.Sprintf("%d runs", i.Runs)
+	runs := fmt.Sprintf("%d runs had it", i.Runs)
 	if !i.Since.IsZero() {
 		runs += " since it was given on " + i.Since.UTC().Format("2 Jan 2006")
 	}
@@ -251,39 +293,40 @@ type Narrower struct {
 // is a declaration valid accepts. keep are what a person wants kept, by
 // Key or name.
 func NarrowTo(m Manifest, use Use, keep []string, valid func(Manifest) error) Narrower {
-	out := Narrower{Runs: len(use.Began), Proposed: m, Out: []Idle{}}
+	out := Narrower{Runs: len(use.Runs), Proposed: m, Out: []Idle{}}
 	// Refused as it stands, whatever is taken out would be said to be needed.
-	if err := valid(m); err != nil && use.Blind == "" {
-		use.Blind = "its declaration is refused as it stands: " + err.Error()
+	refused := ""
+	if err := valid(m); err != nil {
+		refused = "its declaration is refused as it stands: " + err.Error()
 	}
 	var idle []Idle
 	for _, h := range m.Pieces() {
 		if use.Did[h] {
 			continue
 		}
-		i := Idle{Piece: h, Lets: m.Lets(h), Runs: len(use.Began)}
+		i := Idle{Piece: h, Lets: m.Lets(h)}
 		// A capability was given when it was, whenever a host it reads was.
 		by := i.Lets
 		if h.Kind == PieceCapability {
 			by = []string{"may now " + h.Name}
 		}
-		if i.Since = use.given(by); !i.Since.IsZero() {
-			i.Runs = 0
-			for _, at := range use.Began {
-				if at.After(i.Since) {
-					i.Runs++
-				}
+		i.Since = use.given(by)
+		for _, r := range use.Runs {
+			if (i.Since.IsZero() || r.Began.After(i.Since)) && !slices.Contains(r.Without, h) {
+				i.Runs++
 			}
 		}
 		switch {
 		case slices.Contains(keep, h.Name) || slices.Contains(keep, h.Key()):
 			i.Kept = "asked to be kept"
-		case use.Blind != "":
-			i.Kept = use.Blind
-		case use.Unsaid[h.Kind] != "":
-			i.Kept = use.Unsaid[h.Kind]
+		case refused != "":
+			i.Kept = refused
+		case i.Runs == 0:
+			i.Kept = "no run that finished had it"
+		case i.Runs == 1:
+			i.Kept = fmt.Sprintf("only one run had it, and it takes %d to say", UseRuns)
 		case i.Runs < UseRuns:
-			i.Kept = "too few runs could have used it to say"
+			i.Kept = fmt.Sprintf("only %d runs had it, and it takes %d to say", i.Runs, UseRuns)
 		}
 		idle = append(idle, i)
 	}

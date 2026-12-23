@@ -203,6 +203,10 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 			// unrelated, and the question an auditor actually asks — who told
 			// it to do that — has no answer in the record.
 			detail["delegated_by"], detail["run"] = d.parent, runID
+			// As its supervisor's says what that did not have.
+			if set, err := loadAgents(d.root); err == nil {
+				detail["held_back"] = agent.HeldBack(set.Agents[m.Name], m)
+			}
 			record(d.root, actorRecord(caller, "agent.delegate", outcomeOf(rc),
 				m, d.model, detail))
 		},

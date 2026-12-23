@@ -3267,15 +3267,16 @@ runs that are kept as [any change is](#changing-a-declaration-checked-against-wh
 Nothing changes until it is declared. The agent's page has the same list
 (*What NAME does not use*), to tick and take out there.
 
-- Nothing is called unused on fewer than 10 runs, counted from when the agent
-  was last given it. Only runs whose calls a model chose count: a run with no
-  model tries everything once.
+- Nothing is called unused on fewer than 10 runs that had it: runs that
+  finished, and began after the agent was last given it. What a run was not
+  given, because the agent has not [earned it](#evaluating-an-agent-and-what-it-earns)
+  or whoever started the run may not do it, is in the run's line in the log
+  (`held_back`). A run with no model tries everything once, and does not count.
 - A call that was refused is not a use. One that waits for a person is.
 - What the rest needs stays, and the reason is given: the look-up that a rule
   on refunds asks for goes only when the refund does.
-- What the log does not say stays too, as for runs older than its record of
-  which websites were read, which program a command was, and each call of work
-  that was handed on.
+- A run whose line in the log does not say what it was given does not count
+  either, as those of older versions do not.
 - Work an agent was handed counts as used by it and by the agent that handed it
   over, whose declaration bounds it too.
 - Memory is left as it is: it is used outside runs as well.

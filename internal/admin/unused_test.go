@@ -37,9 +37,9 @@ func TestWhatAnAgentDoesNotUseIsTakenOutOnItsPage(t *testing.T) {
 		t.Error("a build that cannot say has a page")
 	}
 
-	use := agent.Use{Began: map[string]time.Time{}, Did: map[agent.Piece]bool{{Kind: agent.PieceCapability, Name: "read_page"}: true, {Kind: agent.PieceTool, Name: "refund"}: true}}
+	use := agent.Use{Runs: map[string]agent.UseRun{}, Did: map[agent.Piece]bool{{Kind: agent.PieceCapability, Name: "read_page"}: true, {Kind: agent.PieceTool, Name: "refund"}: true}}
 	for i := range agent.UseRuns {
-		use.Began[fmt.Sprint(i)] = time.Date(2026, 12, 3, 9, i, 0, 0, time.UTC)
+		use.Runs[fmt.Sprint(i)] = agent.UseRun{Began: time.Date(2026, 12, 3, 9, i, 0, 0, time.UTC)}
 	}
 	var asked []int
 	var failing error
@@ -71,7 +71,7 @@ func TestWhatAnAgentDoesNotUseIsTakenOutOnItsPage(t *testing.T) {
 		return w.Body.String()
 	}
 	body := page("")
-	for _, want := range []string{"10 runs in the last 30 days", `name="take" value="capability:search" checked`, `name="take" value="capability:write_page" checked`, "may now search"} {
+	for _, want := range []string{"10 runs finished in the last 30 days", `name="take" value="capability:search" checked`, `name="take" value="capability:write_page" checked`, "may now search"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)
 		}
@@ -144,8 +144,8 @@ func TestWhatAnAgentDoesNotUseIsTakenOutOnItsPage(t *testing.T) {
 		t.Errorf("lowered to %+v", got)
 	}
 
-	use.Began = map[string]time.Time{"1": {}}
-	if body := page(""); !strings.Contains(body, "One run in the last 30 days. Nothing is called unused on fewer than 10.") || strings.Contains(body, `name="take"`) {
+	use.Runs = map[string]agent.UseRun{"1": {}}
+	if body := page(""); !strings.Contains(body, "One run finished in the last 30 days. Nothing is called unused on fewer than 10.") || strings.Contains(body, `name="take"`) {
 		t.Error("one run is enough to call something unused")
 	}
 	failing = errors.New("the log is gone")

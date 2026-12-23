@@ -1648,6 +1648,10 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 			if out.Earned != "" {
 				detail["earned"] = out.Earned
 			}
+			// What of its declaration it did not have to work with, so what
+			// it left unused is not taken for something it did not need
+			// (agentused.go).
+			detail["held_back"] = agent.HeldBack(set.Agents[name], m)
 			record(root, actorRecord(caller, "agent.run", outcomeOf(rc), m,
 				delegateModel, detail))
 		},
