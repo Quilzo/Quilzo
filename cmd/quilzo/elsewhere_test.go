@@ -381,6 +381,20 @@ func TestACallSentWithoutArgumentsIsNotPutToAPerson(t *testing.T) {
 	d.refused("alice", "reply", "null", "held as gq_")
 }
 
+// What a call is tried with is one object, its numbers as they are written:
+// an order's number of 18 digits is not the number next to it.
+func TestACallIsTriedWithItsNumbersAsWritten(t *testing.T) {
+	got, err := argumentsOf(`{"order_id":123456789012345678,"amount":12.50}`)
+	if err != nil || fmt.Sprintf("%v %v", got["order_id"], got["amount"]) != "123456789012345678 12.50" {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, text := range []string{"", "null", "[1]", `{"a":1} {"b":2}`, `{"a":`} {
+		if got, err := argumentsOf(text); err == nil {
+			t.Errorf("%s: %v", text, got)
+		}
+	}
+}
+
 // Trying a call says what a gateway would be told and does nothing else:
 // no count, nobody asked, and no sign that a gateway enforces the decision.
 func TestTryingACallChangesNothing(t *testing.T) {
@@ -523,6 +537,17 @@ func TestRulesThatCannotBeRead(t *testing.T) {
 func TestOnlySoManyOfOneSystemsCallsWait(t *testing.T) {
 	d := newDesk(t, deskRules)
 	d.mustGo("alice", "look_up", `{"customer_id":"C-7"}`)
+	// Its calls held for another reason, a tool each of whose calls a person
+	// approves, are not of these.
+	st, err := loadGatewayState(d.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Held = append(st.Held, heldCall{ID: "gq_0123456789ab", Integration: "crm", System: "helpdesk", Tool: "add_contact",
+		Principal: "alice", Client: "hd-agent", Asked: time.Now().UTC()})
+	if err := saveGatewayState(d.root, st, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	for i := range maxWaiting {
 		d.refused("alice", "refund", fmt.Sprintf(`{"customer_id":"C-7","order_id":"O-%d","amount":900}`, i), "held as gq_")
 	}
@@ -531,10 +556,10 @@ func TestOnlySoManyOfOneSystemsCallsWait(t *testing.T) {
 		t.Errorf("held one more: %v", a.Context)
 	}
 	held := mustHeld(t, d.root)
-	if len(held) != maxWaiting {
+	if len(held) != maxWaiting+1 {
 		t.Fatalf("%d waiting", len(held))
 	}
-	if err := gatewayDecline(d.root, held[0].ID, asAdmin("owner"), time.Now()); err != nil {
+	if err := gatewayDecline(d.root, held[1].ID, asAdmin("owner"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	d.refused("alice", "refund", one, "held as gq_")
