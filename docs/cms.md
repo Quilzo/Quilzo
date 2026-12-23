@@ -2504,7 +2504,7 @@ licence and the commit the bytes came from, for a deposit somebody has to
 verify later.
 
 **Evidence for an assessor.** A posture scan over the real deployment mapped to
-58 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
+59 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
 CycloneDX SBOM from the build, an audit-log export as OCSF or CEF with an
 integrity envelope, and a crypto inventory with post-quantum positions.
 
@@ -5161,7 +5161,7 @@ than for one that has to be described.
 
 - **`quilzo posture scan`** reads your actual deployment rather than a
   checklist, and every rule already names the NIST SP 800-53 controls it bears
-  on and the OWASP category it belongs to. **58 controls have an automated
+  on and the OWASP category it belongs to. **59 controls have an automated
   check.** `quilzo compliance controls` prints the map. It and the Security
   screen open on the findings counted by severity, every severity with its
   count, and on coverage, the rules that ran on the input they need of every
