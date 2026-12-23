@@ -112,14 +112,18 @@ func sayMove(plan programme.MovePlan, done bool) {
 				count(plan.Folded, "judgement")+map[bool]string{true: " was", false: " were"}[plan.Folded == 1], reset)
 		}
 	}
+	sealed, kept, gone := "would be sealed", "keep", "be taken away"
+	if done {
+		sealed, kept, gone = "is sealed", "keeps", "is taken away"
+	}
 	for _, f := range plan.Files {
 		switch {
 		case f.Moves == 0:
 			w.Human("  %s%s stays: %s that belong there%s\n", dim, f.Name, count(f.Stays, "line"), reset)
 		case f.Stays == 0:
-			w.Human("  %s%s is sealed as %s and taken away%s\n", dim, f.Name, f.Digest, reset)
+			w.Human("  %s%s %s as %s and %s%s\n", dim, f.Name, sealed, f.Digest, gone, reset)
 		default:
-			w.Human("  %s%s is sealed as %s and keeps %s%s\n", dim, f.Name, f.Digest, count(f.Stays, "line"), reset)
+			w.Human("  %s%s %s as %s and %s %s%s\n", dim, f.Name, sealed, f.Digest, kept, count(f.Stays, "line"), reset)
 		}
 	}
 	names := make([]string, 0, len(plan.Frameworks))

@@ -360,6 +360,7 @@ func (m *mover) theControls(files Files) error {
 			noOwner = append(noOwner, c.ID)
 		}
 		if domain == "" || owner == "" {
+			m.plan.Controls++
 			continue
 		}
 		who, err := m.subject(owner, "person")

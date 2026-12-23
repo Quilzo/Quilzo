@@ -141,7 +141,7 @@ func missingDays(in []Period) int {
 	for _, p := range in {
 		total += p.Length()
 	}
-	return int(total.Hours() / 24)
+	return wholeDays(total)
 }
 
 // Measure works out what a control's evidence shows over a period.
@@ -189,7 +189,7 @@ func Measure(c Control, in []Evidence, period Period) Coverage {
 	for _, p := range merge(covers) {
 		out.Covered += p.Length()
 	}
-	out.CoveredDays = int(out.Covered.Hours() / 24)
+	out.CoveredDays = wholeDays(out.Covered)
 	out.Gaps = gaps(period, covers)
 	return out
 }
@@ -284,8 +284,11 @@ type Over struct {
 	Coverage  []Coverage `json:"coverage"`
 }
 
-// Between is the period from one day to another, each as 2026-04-01: the
-// half year up to at when neither is given.
+// Between is the period from one day to another, each as 2026-04-01 and
+// both in it: the half year up to at when neither is given. The last day
+// ends at its last second, or at at when it is today. Read as its first
+// moment, two quarters' evidence back to back had a day between them that
+// nobody could speak to, and one day alone was not a period.
 //
 // at is one reading of the clock, used for both ends. Two calls to time.Now
 // put a few hundred nanoseconds between them, and the period came out
@@ -307,7 +310,14 @@ func Between(from, to string, at time.Time) (Period, error) {
 		if err != nil {
 			return p, fmt.Errorf("dates are like 2026-04-01: %w", err)
 		}
-		*end.into = got.UTC()
+		if got = got.UTC(); end.into == &p.To {
+			last := got.Add(24*time.Hour - time.Second)
+			if !got.After(at) && last.After(at) {
+				last = at
+			}
+			got = last
+		}
+		*end.into = got
 	}
 	if !p.Valid() {
 		return p, fmt.Errorf("%s is not a period", p)
@@ -323,7 +333,7 @@ func describe(in []Period) string {
 			return fmt.Sprintf("%s, and %d more",
 				strings.Join(parts, "; "), len(in)-3)
 		}
-		parts = append(parts, p.String())
+		parts = append(parts, p.Missing())
 	}
 	return strings.Join(parts, "; ")
 }

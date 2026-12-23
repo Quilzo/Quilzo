@@ -538,8 +538,7 @@ func (s *Server) handleControlsOverPeriod(w http.ResponseWriter, r *http.Request
 			seckit.TextCell(strconv.Itoa(c.Failures)), seckit.TextCell(c.Why())}})
 	}
 	sec := programmeSection{Heading: fmt.Sprintf("The last %d days", days), Command: "quilzo assurance report --from 2026-01-01 --to 2026-06-30",
-		Lead: "A test's runs speak for the time between them, and a person's statement for the period it names. What is missing " +
-			"is listed first: it is the number a compliance percentage leaves out."}
+		Lead: "A test's runs speak for the time between them, and a person's statement for the period it names."}
 	if len(rows) > 0 {
 		sec.Lines = []string{over.Readiness.Why()}
 		sec.Table = table("The controls, those with the least to show first", []string{"Control", "What it is", "Over the period", "Evidence for", "Failures", "What it shows"}, rows)

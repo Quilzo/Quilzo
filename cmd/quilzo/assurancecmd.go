@@ -265,7 +265,7 @@ func assuranceShow(root string, args []string) error {
 		if len(cov.Gaps) > 0 {
 			w.Human("\n  %snothing to show for%s\n", yellow, reset)
 			for _, g := range cov.Gaps {
-				w.Human("    %s%s  (%d day(s))%s\n", yellow, g, g.Days(),
+				w.Human("    %s%s  (%d day(s))%s\n", yellow, g.Missing(), g.Days(),
 					reset)
 			}
 		}

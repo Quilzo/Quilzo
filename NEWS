@@ -46,6 +46,12 @@ Unreleased
     operates it and whether each one does; `quilzo control map` takes
     what a partial mapping leaves uncovered, and keeps who judged it.
 
+** Fixed: the last day named in an assurance period is in it
+
+*** `--to 2026-03-31` meant the first moment of that day, so two quarters'
+    evidence back to back showed a day between them that nobody could
+    speak to, and one day alone was refused.
+
 ** Fixed: an auditor's package could be changed and still verify
 
 *** The check compared a piece of evidence with the log entry that
