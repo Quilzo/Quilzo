@@ -107,6 +107,24 @@ func DeltaOf(old, new Manifest) Delta {
 		}
 	}
 
+	// The web it reads without a browser: any public host, or more of them
+	// by name. A host is not gained where every one was open already.
+	oldWeb, newWeb := old.Web, new.Web
+	if oldWeb == nil {
+		oldWeb = &Web{}
+	}
+	if newWeb == nil {
+		newWeb = &Web{}
+	}
+	if newWeb.Any && !oldWeb.Any {
+		add("may now read any public address")
+	}
+	if !oldWeb.Any {
+		for _, h := range hostsGained(oldWeb.Fetch, newWeb.Fetch) {
+			add("may now read addresses at " + h)
+		}
+	}
+
 	// Delegates: another agent's hands, newly available.
 	od := map[string]bool{}
 	for _, n := range old.Delegates {
@@ -304,7 +322,10 @@ func DeltaOf(old, new Manifest) Delta {
 			k, _, _ := strings.Cut(e, "=")
 			add("its program's environment now sets " + k)
 		}
-		if np.MemoryMB > op.MemoryMB || np.CPUSeconds > op.CPUSeconds {
+		if old.Program != nil && new.Program != nil && np.Box() != op.Box() {
+			add("its program now runs in a box of " + np.Box() + " rather than " + op.Box())
+		}
+		if old.Program != nil && new.Program != nil && (np.Memory() > op.Memory() || np.CPU() > op.CPU()) {
 			add("its program may use more memory or CPU time")
 		}
 	}
@@ -314,7 +335,8 @@ func DeltaOf(old, new Manifest) Delta {
 		if new.Shell.Workspace != old.Shell.Workspace {
 			add(fmt.Sprintf("its workspace is now %q rather than %q", new.Shell.Workspace, old.Shell.Workspace))
 		}
-		if new.Shell.Timeout > old.Shell.Timeout || new.Shell.MemoryMB > old.Shell.MemoryMB || new.Shell.QuotaMB > old.Shell.QuotaMB {
+		if new.Shell.CommandTimeout() > old.Shell.CommandTimeout() || new.Shell.Memory() > old.Shell.Memory() ||
+			new.Shell.Quota() > old.Shell.Quota() {
 			add("its commands may run longer, or use more memory or disc")
 		}
 	}
@@ -420,5 +442,7 @@ func asks(s *Shell, kind string) bool {
 
 // Lines is the delta as one block of prose, for a record or a refusal.
 func (d Delta) Lines() string {
-	return strings.Join(d.Added, "; ")
+	return strings.Join(d.Added, deltaSep)
 }
+
+const deltaSep = "; "

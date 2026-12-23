@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -40,7 +41,8 @@ type Program struct {
 	// community sandbox's name or an image reference. The native box runs
 	// the program from this machine.
 	Image string `json:"image,omitempty"`
-	// MemoryMB and CPUSeconds bound it; zero is Quilzo's default.
+	// MemoryMB and CPUSeconds bound it; zero is Quilzo's default (Memory,
+	// CPU).
 	MemoryMB   int `json:"memory_mb,omitempty"`
 	CPUSeconds int `json:"cpu_seconds,omitempty"`
 	// Digest is the SHA-256 of the program's file as it was when a person
@@ -55,6 +57,13 @@ type Program struct {
 	// OpenShell sandbox runs from its image, which is what pins it there.
 	Digest string `json:"digest,omitempty"`
 }
+
+// Box is where its box is, the default said by name.
+func (p *Program) Box() string { return cmp.Or(p.Backend, "native") }
+
+// Memory and CPU are what bounds it, in MiB and seconds.
+func (p *Program) Memory() int { return cmp.Or(p.MemoryMB, 2048) }
+func (p *Program) CPU() int    { return cmp.Or(p.CPUSeconds, 600) }
 
 // Backends a program may run on.
 var Backends = map[string]bool{"native": true, "openshell": true}

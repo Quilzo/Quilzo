@@ -160,6 +160,16 @@ func amount(v any) (*big.Rat, error) {
 	return nil, fmt.Errorf("%s is not a number", kindOf(v))
 }
 
+// Sent is the number a call sent in the field l limits.
+func (l Limit) Sent(args map[string]any) (Decimal, error) {
+	v, err := Field(args, l.Field)
+	if err != nil {
+		return Decimal{}, err
+	}
+	n, err := amount(v)
+	return Decimal{n}, err
+}
+
 func kindOf(v any) string {
 	switch v.(type) {
 	case nil:

@@ -170,6 +170,37 @@ func TestWhatRulesLetThrough(t *testing.T) {
 
 // What a run may do is part of the answer: how long it lasts, how many
 // calls it makes, and what the declaration asks a person about.
+// A question as its parts are typed is one question, or none and why.
+func TestAQuestionIsOneQuestion(t *testing.T) {
+	for _, c := range []struct{ call, field, above, is, twice, within, without, want string }{
+		{call: "refund", want: "Can refund go out?"},
+		{call: "refund", field: "amount", above: "500", want: "Can refund go out with amount above 500?"},
+		{call: "refund", field: "region", is: "US", want: `Can refund go out with region "US"?`},
+		{call: "refund", field: "gift", is: "true", want: "Can refund go out with gift true?"},
+		{call: "refund", twice: "order, customer", within: "24h", want: "Can refund go out twice for one order and customer within 24h?"},
+		{call: "refund", without: "look_up", want: "Can refund go out with no look_up answered before it?"},
+		{want: "none"},
+		{field: "amount", above: "5", want: "name the call"},
+		{call: "refund", field: "amount", want: "one of them"},
+		{call: "refund", field: "amount", above: "5", is: "5", want: "one of them"},
+		{call: "refund", above: "5", want: "field"},
+		{call: "refund", within: "24h", want: "within is of a call that goes out twice"},
+		{call: "refund", without: "refund", want: "name the other one"},
+		{call: "refund", field: "amount", above: "5", without: "look_up", want: "one thing at a time"},
+	} {
+		q, err := ReadQuestion(c.call, c.field, c.above, c.is, c.twice, c.within, c.without)
+		got := "none"
+		if err != nil {
+			got = err.Error()
+		} else if q != nil {
+			got = q.Words()
+		}
+		if got != c.want && (err == nil || !strings.Contains(got, c.want)) {
+			t.Errorf("%+v is %q", c, got)
+		}
+	}
+}
+
 func TestAProofKeepsToWhatARunMayDo(t *testing.T) {
 	daily := rulesOf(t, `[{"name":"dup","on":"refund","at_most":{"calls":1,"per":["order"],"within":"24h"},"else":"refuse"},
 		{"name":"checked","on":"refund","after":{"call":"look_up","within":"30d"},"else":"refuse"}]`)

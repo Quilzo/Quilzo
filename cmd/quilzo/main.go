@@ -637,6 +637,8 @@ agents and integrations
                                            and where each count stands; release RUN STEP --why R uncounts one not done
   quilzo agent prove NAME                  what its declaration lets it do, worked out: can a refund go out twice for one
                                            order, or above 500; the calls that show it, or the rules that stop it
+  quilzo agent narrow NAME [--limits] [-o FILE]   what it holds that no run of the last 30 days used, and its declaration
+                                           without that; --keep NAME leaves something in
   quilzo agent sends NAME [grant TOOL --why R | revoke TOOL]   what it sends from runs nobody started without
                                            a person deciding each call; a grant waits for a second administrator
   quilzo agent trigger NAME [add|remove N] what starts it on its own: an event, or --every 24h --at 07:30

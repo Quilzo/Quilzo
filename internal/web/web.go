@@ -66,6 +66,9 @@ type Driver struct {
 	// agents.search_url.
 	Key  func() (string, error)
 	Base string
+	// Reached is told each host a request is about to go to: the one asked
+	// for, and any a redirect leads to. Nil tells nobody.
+	Reached func(host string)
 	// Plain allows http, for tests on loopback only.
 	Plain bool
 }
@@ -127,6 +130,11 @@ func (d *Driver) fetch(ctx context.Context, raw string) (string, error) {
 	// is refused, as a program's connection is: whoever approved the read saw
 	// that host and no other, and nobody can be asked in the middle of a
 	// redirect.
+	reached := func(h string) {
+		if d.Reached != nil {
+			d.Reached(h)
+		}
+	}
 	var passed []*url.URL
 	hop := func(next *url.URL) error {
 		nh := strings.ToLower(next.Hostname())
@@ -139,8 +147,10 @@ func (d *Driver) fetch(ctx context.Context, raw string) (string, error) {
 			}
 		}
 		passed = append(passed, next)
+		reached(nh)
 		return nil
 	}
+	reached(host)
 	page, err := d.Get(ctx, u.String(), hop)
 	if err != nil {
 		return "", err

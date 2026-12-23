@@ -2504,7 +2504,7 @@ licence and the commit the bytes came from, for a deposit somebody has to
 verify later.
 
 **Evidence for an assessor.** A posture scan over the real deployment mapped to
-58 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
+59 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
 CycloneDX SBOM from the build, an audit-log export as OCSF or CEF with an
 integrity envelope, and a crypto inventory with post-quantum positions.
 
@@ -3246,6 +3246,43 @@ What an answer does not say:
   another way, by a browser or another tool, the answer says so.
 - Rules whose cases are too many to work out are answered as not known, never
   as no.
+
+### Taking out what an agent does not use
+
+A declaration written before an agent's first run holds what somebody thought
+it would need. What its runs did need is in the log, and the rest can be taken
+away from a mistake, or from whoever plants an instruction in what it reads:
+
+```bash
+quilzo agent narrow tidy                       # what the last 30 days of runs did not use
+quilzo agent narrow tidy --days 90 --keep web_fetch
+quilzo agent narrow tidy --limits -o tidy.json   # and the narrower declaration, to declare
+```
+
+It names each capability, tool, agent it hands work to, website, program and
+host that no run used, with what each lets the agent do, and the largest value
+each limited field was sent. `--limits` lowers each rule's limit to that. What
+is written out only takes away, still validates, and is put to the calls of the
+runs that are kept as [any change is](#changing-a-declaration-checked-against-what-its-runs-did).
+Nothing changes until it is declared. The agent's page has the same list
+(*What NAME does not use*), to tick and take out there.
+
+- Nothing is called unused on fewer than 10 runs that had it: runs that
+  finished, and began after the agent was last given it. What a run was not
+  given, because the agent has not [earned it](#evaluating-an-agent-and-what-it-earns)
+  or whoever started the run may not do it, is in the run's line in the log
+  (`held_back`). A run with no model tries everything once, and does not count.
+- A call that was refused is not a use. One that waits for a person is.
+- What the rest needs stays, and the reason is given: the look-up that a rule
+  on refunds asks for goes only when the refund does.
+- A run whose line in the log does not say what it was given does not count
+  either, as those of older versions do not.
+- Work an agent was handed counts as used by it and by the agent that handed it
+  over, whose declaration bounds it too.
+- Memory is left as it is: it is used outside runs as well.
+
+The Security screen says so of an agent that has run for a month or more and
+holds what 90 days of runs did not use (`agent.holds-unused`).
 
 ### Changing a declaration, checked against what its runs did
 
@@ -5124,7 +5161,7 @@ than for one that has to be described.
 
 - **`quilzo posture scan`** reads your actual deployment rather than a
   checklist, and every rule already names the NIST SP 800-53 controls it bears
-  on and the OWASP category it belongs to. **58 controls have an automated
+  on and the OWASP category it belongs to. **59 controls have an automated
   check.** `quilzo compliance controls` prints the map. It and the Security
   screen open on the findings counted by severity, every severity with its
   count, and on coverage, the rules that ran on the input they need of every

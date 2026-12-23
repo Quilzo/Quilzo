@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/web"
 	"github.com/quilzo/quilzo/internal/websearch"
@@ -61,9 +63,16 @@ var webSearchDo = func(local bool) websearch.Do {
 	}
 }
 
-// newWebDriver is a run's web driver.
-func newWebDriver(root string, sess *agent.Session) *web.Driver {
-	d := &web.Driver{Session: sess, Get: webGet}
+// newWebDriver is a run's web driver. Each host it reads from is in the log,
+// against the run, as those its other ways out reach are.
+func newWebDriver(root string, m agent.Manifest, sess *agent.Session, caller *Caller, model assist.Model, runID string) *web.Driver {
+	d := &web.Driver{Session: sess, Get: webGet, Reached: func(host string) {
+		detail := map[string]string{"agent": m.Name, "host": host, "port": "443", "method": "GET", "via": "web"}
+		if runID != "" {
+			detail["run"] = runID
+		}
+		record(root, actorRecord(caller, "agent.egress", audit.Success, m, model, detail))
+	}}
 	cfg := mustConfig(root)
 	if p, ok := websearch.Get(strings.TrimSpace(cfg.Raw("agents.search"))); ok {
 		d.Search, d.Do, d.Base = p, webSearchDo(p.Local), cfg.Raw("agents.search_url")

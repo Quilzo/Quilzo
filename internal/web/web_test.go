@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,7 +230,8 @@ func TestEveryHopOfARedirectIsHeldToTheDeclaration(t *testing.T) {
 		"https://mirror.example/a": "https://docs.example/b",
 	}}
 	open := reader(&agent.Web{Any: true})
-	d = &Driver{Session: open, Get: c.get}
+	var reached []string
+	d = &Driver{Session: open, Get: c.get, Reached: func(host string) { reached = append(reached, host) }}
 	if _, err := do(t, d, "web_fetch", map[string]any{"url": "https://docs.example/a"}); err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +241,15 @@ func TestEveryHopOfARedirectIsHeldToTheDeclaration(t *testing.T) {
 	}
 	if !named {
 		t.Errorf("the host the chain passed through is not among the run's sources: %+v", open.Sources())
+	}
+	if !slices.Equal(reached, []string{"docs.example", "mirror.example", "docs.example"}) {
+		t.Errorf("told of %q", reached)
+	}
+	// Told of the host asked for and not of the one it was kept from.
+	reached = nil
+	d.Session, d.Get = reader(&agent.Web{Fetch: []string{"docs.example"}}), (&chain{next: out}).get
+	if _, err := do(t, d, "web_fetch", map[string]any{"url": "https://docs.example/out?to=x"}); err == nil || !slices.Equal(reached, []string{"docs.example"}) {
+		t.Errorf("kept from a host, told of %q, %v", reached, err)
 	}
 }
 

@@ -97,6 +97,10 @@ type Agents struct {
 	// the counts, for the reason a person gives.
 	Rules   func(name string) ([]RuleView, error)
 	Release func(run string, step int, why string, by Actor) error
+	// Unused is what an agent's declaration gives it that no run used in some
+	// days, and the declaration without it but for the pieces to keep, with
+	// the limits of the rules named in lower lowered (agent.NarrowTo).
+	Unused func(name string, days int, keep, lower []string) (agent.Narrower, error)
 	// Lessons are what an agent learnt from its mistakes (internal/lessons);
 	// AdoptLesson and RetireLesson are a person's decisions about one.
 	Lessons      func(name string) ([]lessons.Lesson, error)

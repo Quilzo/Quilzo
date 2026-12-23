@@ -221,6 +221,9 @@ func (d Decimal) rat() *big.Rat {
 	return d.r
 }
 
+// Cmp compares two numbers exactly.
+func (d Decimal) Cmp(o Decimal) int { return d.rat().Cmp(o.rat()) }
+
 // String writes it in full, with no more places than it has.
 func (d Decimal) String() string {
 	r := d.rat()

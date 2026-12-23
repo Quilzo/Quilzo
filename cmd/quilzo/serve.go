@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -414,6 +415,9 @@ func cmdServe(root string, args []string) error {
 			return nil
 		},
 		Rules: rulesHook(root),
+		Unused: func(name string, days int, keep, lower []string) (agent.Narrower, error) {
+			return narrowed(root, name, days, keep, func(rule string) bool { return slices.Contains(lower, rule) }, time.Now())
+		},
 		Class: runReadClass,
 		Release: func(run string, step int, why string, by admin.Actor) error {
 			rec, err := loadAgentRun(root, run)

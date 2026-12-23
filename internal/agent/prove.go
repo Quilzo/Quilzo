@@ -435,15 +435,14 @@ func SendsOut(hands []Manifest, in Around) Proved {
 			if err != nil {
 				return Proved{Question: out.Question, Unknown: err.Error()}
 			}
-			if answer == callrule.No {
-				continue
-			}
 			for _, p := range privates {
 				s := NewSession(h, nil)
 				if !p.holds(h, in, s) {
 					continue
 				}
-				holds = true
+				if holds = true; answer == callrule.No {
+					break
+				}
 				why, breaks := s.breaksTo(way.host, way.tool)
 				verdict := answer
 				if breaks {

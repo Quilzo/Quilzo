@@ -1968,6 +1968,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/agents/import", s.handleAgentImport)
 	mux.HandleFunc("/agents/export/", s.handleAgentExport)
 	mux.HandleFunc("/agents/prove/", s.handleAgentProve)
+	mux.HandleFunc("/agents/unused/", s.handleAgentUnused)
 	mux.HandleFunc("/agents/act", s.handleAgentsAct)
 	mux.HandleFunc("/agents/runs", s.handleAgentRuns)
 	mux.HandleFunc("/agents/cost", s.handleAgentCost)
