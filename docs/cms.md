@@ -1302,7 +1302,10 @@ worker keeps one, and a form sent offline is never kept on the device for
 later, since the worker keeps only what is posted to `/form/NAME`. Sending
 and changing are posts from the site's own pages, with the timing stamp
 and the hidden field every form carries, limited per member as posts to a
-board are. Deleting an account deletes its records, its directories
+board are. A flood of spam sent this way rests sending and changing for a
+while, by the playbook that closes a flooded form, and `quilzo shield off
+member-records` does the same by hand; members still read what they sent.
+Deleting an account deletes its records, its directories
 whole, and again once the account has gone, so a record sent by a
 request that was signed in as the deletion began does not outlive it; a
 record written after the account went is erased by the site at once, and

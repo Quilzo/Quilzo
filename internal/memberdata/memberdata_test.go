@@ -476,3 +476,43 @@ func TestDeclarationsMadeAtOnceAreAllKept(t *testing.T) {
 		t.Errorf("8 declared at once, %d kept: %v", len(set.Collections), set.Names())
 	}
 }
+
+// A record is its owner's by what it says, and not only by the directory it
+// is in: a file copied under another account, by a restore gone wrong or by
+// hand, is not that member's record.
+func TestARecordUnderAnotherAccountIsNotTheirs(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := claims()
+	ana, bo := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	r, err := st.Create(&c, ana, map[string]string{"subject": "A broken window"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := st.path("claims", ana, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := st.path("claims", bo, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Mine("claims", bo, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Bo opened Ana's record from under their own account: %+v %v", got, err)
+	}
+	if got, _ := st.Owned("claims", bo); len(got) != 0 {
+		t.Errorf("Bo's list holds Ana's record: %+v", got)
+	}
+}

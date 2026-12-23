@@ -287,10 +287,6 @@ func (s *Server) memberPost(w http.ResponseWriter, r *http.Request) (p principal
 		return p, "", "", false
 	}
 	p, ok = s.memberRecordsReady(w, r, name)
-	if ok && p.Limits.ReadOnly {
-		http.Error(w, "this session is read-only", http.StatusForbidden)
-		return p, "", "", false
-	}
 	return p, name, id, ok
 }
 

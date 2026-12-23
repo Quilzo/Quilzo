@@ -171,6 +171,10 @@ func (st *Site) ownedAudit(action, id, coll string, ok bool) {
 }
 
 func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member) {
+	if _, until, off := st.shielded("member-records"); off {
+		st.resting(w, r, "Sending this", until)
+		return
+	}
 	fields := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create)
 	if len(fields) == 0 {
 		privately(w)
@@ -205,6 +209,10 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 }
 
 func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, id string) {
+	if _, until, off := st.shielded("member-records"); off {
+		st.resting(w, r, "Changing this", until)
+		return
+	}
 	rec, err := st.MemberData.Store.Mine(c.Name, m.ID, id)
 	if err != nil {
 		privately(w)

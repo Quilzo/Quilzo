@@ -112,7 +112,7 @@ func (s *Server) handleShield(w http.ResponseWriter, r *http.Request) {
 }
 
 func shieldFeatures() []map[string]string {
-	keys := []string{"chatbots", "search-answers", "forms", "boards", "signup", "bookings", "newsletter", "fediverse",
+	keys := []string{"chatbots", "search-answers", "forms", "boards", "member-records", "signup", "bookings", "newsletter", "fediverse",
 		"uploads", "api", "mcp", "scim", "signals", "import", "feeds"}
 	var out []map[string]string
 	for _, k := range keys {

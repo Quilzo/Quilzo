@@ -270,3 +270,37 @@ func TestACollectionItsOwnerMayOnlySendToSaysSo(t *testing.T) {
 		t.Errorf("the page of a collection its owner may not read:\n%s", body)
 	}
 }
+
+// With the shield keeping members' records from being sent, a member is told
+// to come back later, nothing is kept, and what they sent before is still
+// theirs to read.
+func TestSendingARecordRestsWithTheShield(t *testing.T) {
+	st, store := memberDataSite(t)
+	ana := &visitor{t: t, st: st, site: "same-origin"}
+	if w, out := signUp(t, ana, newDevice(t), "Ana", ""); w.Code != 200 {
+		t.Fatalf("Ana signs up: %d %v", w.Code, out)
+	}
+	c := claimsKept()
+	r, err := store.Create(&c, ana.memberID(t), map[string]string{"subject": "A broken window", "details": "As it was"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := ana.do(http.MethodGet, "/my/claims", nil, "").Body.String()
+	st.Shield = func(target string) (string, time.Time, bool) {
+		return "off", time.Now().Add(time.Hour), target == "member-records"
+	}
+	if w := sendFrom(t, ana, page, "/my/claims", url.Values{"subject": {"Another"}}); w.Code != http.StatusServiceUnavailable ||
+		w.Header().Get("Retry-After") == "" {
+		t.Errorf("sending while it rests: %d", w.Code)
+	}
+	form := url.Values{"details": {"Changed"}, form.StampField: {form.Stamp(st.stampKey(), time.Now().Add(-10*time.Second))}}
+	if w := ana.form("/my/claims/"+r.ID, form); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("changing while it rests: %d", w.Code)
+	}
+	if all, _ := store.All("claims"); len(all) != 1 || all[0].Values["details"] != "As it was" {
+		t.Errorf("the store holds %+v", all)
+	}
+	if w := ana.do(http.MethodGet, "/my/claims/"+r.ID, nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "As it was") {
+		t.Errorf("the member's own record while it rests: %d", w.Code)
+	}
+}
