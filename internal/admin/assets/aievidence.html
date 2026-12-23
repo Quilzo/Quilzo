@@ -43,7 +43,7 @@
   <thead><tr><th scope="col">System</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Duties</th><th scope="col">Enforced</th><th scope="col">The gate</th></tr></thead>
   <tbody>{{range .Systems}}<tr>
     <th scope="row">{{.Title}}<div class="hint"><code>{{.Name}}</code> · {{if .Here}}an agent here{{else}}runs elsewhere{{end}}</div>
-      {{if .Rules}}<details class="hint"><summary>{{len .Rules}} {{if eq (len .Rules) 1}}rule{{else}}rules{{end}} on its calls</summary>
+      {{if .Rules}}<details class="hint"><summary>{{len .Rules}} {{if eq (len .Rules) 1}}rule{{else}}rules{{end}} on its calls<span class="chev">{{icon "expand_more"}}</span></summary>
         <ul>{{range .Rules}}<li><code>{{.Name}}</code>: {{.Words}}{{with .Stands}} <em>({{.}})</em>{{end}}</li>{{end}}</ul></details>{{end}}
       {{with .RulesError}}<div class="hint warn">The rules on its calls cannot be read whole, so the calls they are on are refused: {{.}}</div>{{end}}</th>
     <td>{{if .Risk}}<span class="wf-word {{if eq .Risk "prohibited-flagged"}}bad{{else if eq .Risk "high-risk"}}warning{{else}}unknown{{end}}">{{.Risk}}</span>{{else}}<span class="hint">not assessed</span>{{end}}</td>

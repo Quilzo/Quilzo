@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -230,11 +232,15 @@ func TestAGatewayIsAnsweredByTheRulesOnACall(t *testing.T) {
 	if evs := auditFor(t, d.root, "ai.count-released"); len(evs) != 1 || evs[0].Detail["call"] != id || evs[0].Detail["why"] == "" {
 		t.Errorf("the release in the log: %+v", evs)
 	}
-	d.mustGo("alice", "refund", refund("C-7", "O-1", 90))
-	program := issueToken(t, d.root, d.owner, "robot", "robot", "admin")
-	if _, e, code := cliRun(t, d.root, program, "ai", "rules", "helpdesk", "release", id, "--why", "it says so"); code == 0 {
-		t.Errorf("a program released a call: %s", e)
+	id, _ = d.mustGo("alice", "refund", refund("C-7", "O-1", 90)).Context["call"].(string)
+	if _, e, code := cliRun(t, d.root, d.owner, "auth", "grant", "robot", "admin", "--on", "/"); code != 0 {
+		t.Fatal(e)
 	}
+	program := issueToken(t, d.root, d.owner, "robot", "robot", "admin")
+	if _, e, code := cliRun(t, d.root, program, "ai", "rules", "helpdesk", "release", id, "--why", "it says so"); code == 0 || !strings.Contains(e, "a person") {
+		t.Errorf("a program released a call: %d %s", code, e)
+	}
+	d.refused("alice", "refund", refund("C-7", "O-1", 90), "once-an-order")
 }
 
 // A rule that asks holds the call for a person, who is shown it whole with
@@ -310,6 +316,69 @@ func TestAnApprovalElsewhereIsOfTheRulesShown(t *testing.T) {
 	if again.held() == "" || again.held() == id {
 		t.Errorf("not held again: %v", again.Context)
 	}
+}
+
+// The rules are asked again as a call goes out, since another may have gone
+// since it was asked about: what broke in between stops it, unless a person
+// was shown exactly that, and what refuses is past nobody.
+func TestTheRulesAreAskedAgainAsACallGoes(t *testing.T) {
+	d := newDesk(t, deskRules)
+	now := time.Now()
+	a, err := loadAIAccess(d.root, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(args string) *ruledCall {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal([]byte(args), &m); err != nil {
+			t.Fatal(err)
+		}
+		c, err := a.callOf(d.root, a.systems[0].sys, "refund", "alice", m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Of the order's rule and the amount's: whose it is, is another test.
+		c.rules = slices.DeleteFunc(slices.Clone(c.rules), func(r callrule.Rule) bool { return r.Name == "whose" })
+		return c
+	}
+	one, two := call(`{"order_id":"O-1","amount":10}`), call(`{"order_id":"O-1","amount":10}`)
+	if one.check(now) != nil || two.check(now) != nil {
+		t.Fatal("asked before either went, one was refused")
+	}
+	if id, bs, goes := one.take(nil, now); !goes || id == "" || bs != nil {
+		t.Fatalf("the first: %q %v %v", id, bs, goes)
+	}
+	id, bs, goes := two.take(nil, now)
+	if goes || id != "" || len(bs) != 1 || bs[0].Rule != "once-an-order" {
+		t.Fatalf("the second went after the first had: %q %v %v", id, bs, goes)
+	}
+	if _, _, goes := two.take(bs, now); goes {
+		t.Error("shown to somebody, a call a rule refuses went")
+	}
+
+	big := call(`{"order_id":"O-2","amount":900}`)
+	if _, _, goes := big.take(nil, now); goes {
+		t.Error("a call nobody was asked about went past a rule that asks")
+	}
+	if id, _, goes := big.take(big.check(now), now); !goes || id == "" {
+		t.Error("a call somebody let past the rule they were shown did not go")
+	}
+}
+
+// A call whose arguments the gateway did not send is not put to a person,
+// who could not be shown what they would let through.
+func TestACallSentWithoutArgumentsIsNotPutToAPerson(t *testing.T) {
+	d := newDesk(t, `[{"name":"few","on":"reply","else":"ask","at_most":{"calls":1,"within":"24h"}}]`)
+	d.mustGo("alice", "reply", "")
+	if a := d.refused("alice", "reply", "", "carried no arguments"); a.held() != "" {
+		t.Errorf("held as %s", a.held())
+	}
+	if st, err := loadGatewayState(d.root); err != nil || len(st.Held) != 0 {
+		t.Errorf("waiting: %+v %v", st.Held, err)
+	}
+	// Sent as null, it is a call given nothing, and that can be shown.
+	d.refused("alice", "reply", "null", "held as gq_")
 }
 
 // Trying a call says what a gateway would be told and does nothing else:

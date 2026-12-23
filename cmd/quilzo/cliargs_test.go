@@ -59,7 +59,7 @@ func cliRun(t *testing.T, root, token string, args ...string) (stdout, stderr st
 // control on, every command needs one.
 func accessStore(t *testing.T) (root, token string) {
 	t.Helper()
-	root = filepath.Join(t.TempDir(), "st")
+	root = filepath.Join(storeFolder(t), "st")
 	if _, e, code := cliRun(t, root, "", "init", "--admin", "owner"); code != 0 {
 		t.Fatalf("init: %s", e)
 	}
