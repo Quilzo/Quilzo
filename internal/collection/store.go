@@ -65,6 +65,9 @@ func Put(s *store.Store, baseTree, collection string, r Record,
 	if err := Reserved(collection); err != nil {
 		return "", Record{}, err
 	}
+	if err := ForMembers(s, collection); err != nil {
+		return "", Record{}, err
+	}
 	if r.ID == "" {
 		id, err := NewID()
 		if err != nil {
@@ -132,6 +135,9 @@ func putMany(s *store.Store, baseTree, collection string, records []Record,
 		return "", nil, err
 	}
 	if err := Reserved(collection); err != nil {
+		return "", nil, err
+	}
+	if err := ForMembers(s, collection); err != nil {
 		return "", nil, err
 	}
 	changes := make([]store.Change, 0, len(records))

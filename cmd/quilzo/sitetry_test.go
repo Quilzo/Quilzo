@@ -25,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/browser"
 	"github.com/quilzo/quilzo/internal/mcp"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/public"
@@ -53,6 +54,9 @@ func tryingSite(t *testing.T) (root, design string) {
 		t.Fatal(err)
 	}
 	if err := saveBookingSetup(root, bookingExample(), asAdmin("dana"), "setup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := memberdata.Save(root, &memberdata.Set{Collections: []memberdata.Collection{claimsDeclared()}}); err != nil {
 		t.Fatal(err)
 	}
 	menus, err := loadMenus(root)
@@ -259,7 +263,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 	site := map[string]string{
 		"Store": reads, "Shared": reads, "Layouts": reads, "Name": reads, "Description": reads,
 		"LoadProvenance": reads, "CSP": reads, "CSPValue": reads, "Speculate": reads, "HSTS": reads,
-		"Ref": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
+		"Ref": reads, "Commit": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
 		"Security": reads, "Crawl": reads, "Fonts": reads, "Background": reads, "ThemeColour": reads,
 		"Stylesheet": reads, "BaseURL": reads, "Redirects": reads, "Locales": reads, "Listings": reads,
 		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads,
@@ -269,7 +273,8 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"MediaStat": reads, "MediaOpen": reads, "Menus": reads, "Scripts": reads, "ScriptApproved": reads,
 		"Android": reads, "Analytics": off, "Push": off,
 		"Forms": swapped, "Bookings": swapped, "Newsletter": swapped, "Members": swapped, "Boards": swapped,
-		"Signals": off, "OnSignal": off, "OnViolation": off, "Federation": off, "Review": off,
+		"MemberData": swapped,
+		"Signals":    off, "OnSignal": off, "OnViolation": off, "Federation": off, "Review": off,
 		"Assistants":  door,
 		"Personalise": unset, "Experiments": unset, "Shield": unset, "IndexLive": unset,
 		"RedirectsAt": unset, "IndexNowKey": unset, "LastChanged": unset,
@@ -281,6 +286,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
+		"MemberData": {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
 	}
 	check := func(what string, typ reflect.Type, known map[string]string) {
 		for i := range typ.NumField() {

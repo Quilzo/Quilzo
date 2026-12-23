@@ -16,15 +16,17 @@ import "net/http"
 // Reads only: nothing here keeps anything a caller sends, and this adds no
 // write to the ones the public server already takes (forms, bookings,
 // sign-ups and the rest, each on a route of its own).
-func (st *Site) ucpRoutes(mux *http.ServeMux) {
+func (st *Site) ucpRoutes() []Pattern {
 	if st.UCP == nil {
-		return
+		return nil
 	}
-	mux.HandleFunc("/.well-known/ucp", st.UCP.Profile)
-	mux.HandleFunc("/ucp/", func(w http.ResponseWriter, r *http.Request) {
-		// The terms travel with the data here as on the catalogue: an
-		// agent reading products is about to repeat them to somebody.
-		st.tdmHeaders(w)
-		st.UCP.ServeHTTP(w, r)
-	})
+	return []Pattern{
+		{Pattern: "/.well-known/ucp", Handler: st.UCP.Profile},
+		{Pattern: "/ucp/", Handler: func(w http.ResponseWriter, r *http.Request) {
+			// The terms travel with the data here as on the catalogue: an
+			// agent reading products is about to repeat them to somebody.
+			st.tdmHeaders(w)
+			st.UCP.ServeHTTP(w, r)
+		}},
+	}
 }

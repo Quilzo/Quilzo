@@ -407,6 +407,12 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 				return blocking, advisory, err
 			},
 		},
+
+		// Last, being the slowest: the site that would be served, asked at
+		// every address whether it shows a member's record to somebody who
+		// is not that member (leakcheck.go). Nothing to plant on a site
+		// that keeps no collection for members, which passes at once.
+		leakGate(root, tplDir, at),
 	}
 }
 
@@ -500,7 +506,7 @@ func linkToNoPage(name, field, href string, pages map[string]any, moved map[stri
 var siteRoutes = map[string]bool{
 	"@": true, "account": true, "api": true, "ask": true, "board": true, "book": true,
 	"fonts": true, "form": true, "live": true, "mcp": true, "media": true,
-	"newsletter": true, "offline": true, "search": true, "share": true, "shared": true,
+	"my": true, "newsletter": true, "offline": true, "search": true, "share": true, "shared": true,
 	"ucp": true,
 }
 

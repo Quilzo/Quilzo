@@ -128,7 +128,7 @@ func (s *Server) handleMembersAct(w http.ResponseWriter, r *http.Request) {
 		}
 		err = s.Members.Remove(id, p.Name)
 		if err == nil {
-			back("m", "Removed, with its passkeys, recovery codes and sessions.")
+			back("m", "Removed, with its passkeys, recovery codes, sessions, posts and records.")
 			return
 		}
 	case "invite":

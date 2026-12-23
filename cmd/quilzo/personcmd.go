@@ -29,8 +29,9 @@ import (
 // own way to look and its own erasure: form submissions (`form erase`),
 // bookings (`booking cancel --erase`), the newsletter (`newsletter
 // remove`), accounts (`member remove`), meetings (`meeting erase`) and the
-// register's subject map (`register erase`). An operator had to know all
-// six and find the person in each, and one missed was data kept that the
+// register's subject map (`register erase`); records kept for members
+// (`memberdata erase`) made seven. An operator had to know all of them
+// and find the person in each, and one missed was data kept that the
 // person was told had gone.
 //
 // So the address is the person. It is put in the one form addresses are
@@ -159,8 +160,8 @@ func personDigest(root, addr string) string {
 // personHeld is one thing a store keeps about a person: what it is, where,
 // since when, for how long and why, and, asked for, what it holds.
 type personHeld struct {
-	// Store is which store keeps it: forms, bookings, newsletter, members,
-	// meetings or register.
+	// Store is which store keeps it: forms, bookings, newsletter,
+	// meetings, memberdata, members or register.
 	Store string `json:"store"`
 	// What it is, and Ref which one: an identifier, never a value.
 	What string `json:"what"`
@@ -218,6 +219,10 @@ var personStores = []struct {
 	{"bookings", personBookings},
 	{"newsletter", personNewsletter},
 	{"meetings", personMeetings},
+	// Before the accounts: an account removed takes its records with it
+	// (removeMember), and asked first they are counted and erased as the
+	// records they are, through their own erasure.
+	{"memberdata", personMemberData},
 	{"members", personMembers},
 	{"register", personRegister},
 }

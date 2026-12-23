@@ -163,6 +163,18 @@ func (s *Server) records(w http.ResponseWriter, r *http.Request) {
 			Fix: "GET /api/v1/register/kinds reads the register; its records are written by the modules that own them"})
 		return
 	}
+	// A collection kept for members is not in the content store, and no
+	// token reads it here, whatever it is granted: its records are each
+	// member's own, read by staff at the console and by an agent a rule
+	// names, every read of them on the record (internal/memberdata). So
+	// it is refused for every method, before anything is read, rather
+	// than answered as an empty collection a client would take for the
+	// truth.
+	if err := collection.ForMembers(s.Store, name); err != nil {
+		writeError(w, http.StatusForbidden, Error{Error: "kept for members", Detail: err.Error(),
+			Fix: "quilzo memberdata show reads one, for staff and for an agent or a token a rule of the collection names"})
+		return
+	}
 	switch {
 	case id == "" && readMethod(r):
 		s.listRecords(w, r, name)

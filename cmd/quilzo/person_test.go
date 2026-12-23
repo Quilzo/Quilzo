@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/meeting"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/newsletter"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
@@ -32,11 +34,14 @@ const (
 	anaPhone = "+44 20 7946 0123"
 	// joana's address ends as Ana's does, and she is somebody else.
 	joanaAddr = "joana@example.com"
+	// anaClaim is what a claim she keeps on the site is about.
+	anaClaim = "The boiler in the flat above"
 )
 
 // withAna is a store where Ana sent the contact form, booked a visit,
 // joined the newsletter and has an account on the site, linked to her by
-// `person link`; and where Joana sent the form too. It answers the store,
+// `person link`, which keeps a claim; and where Joana sent the form too,
+// and another account keeps a claim of its own. It answers the store,
 // the administrator's token and Ana's account.
 func withAna(t *testing.T) (root, token, account string) {
 	t.Helper()
@@ -114,6 +119,23 @@ func withAna(t *testing.T) (root, token, account string) {
 	if _, e, code := cliRun(t, root, token, "person", "link", anaTyped, "--member", m.ID); code != 0 {
 		t.Fatalf("person link: %d %s", code, e)
 	}
+
+	// A claim her account keeps on the site, and one another account
+	// keeps, which is not hers.
+	claims := claimsDeclared()
+	if err := memberdata.Save(root, &memberdata.Set{Collections: []memberdata.Collection{claims}}); err != nil {
+		t.Fatal(err)
+	}
+	md, err := openMemberData(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := md.Create(&claims, m.ID, map[string]string{"subject": anaClaim, "details": "it leaks at night"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := md.Create(&claims, strings.Repeat("b", 32), map[string]string{"subject": "A gate that sticks"}); err != nil {
+		t.Fatal(err)
+	}
 	return root, token, m.ID
 }
 
@@ -151,7 +173,7 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 	if f.Address != anaAddr {
 		t.Errorf("Ana@Example.COM was found as %q", f.Address)
 	}
-	for _, store := range []string{"forms", "bookings", "newsletter", "members", "register"} {
+	for _, store := range []string{"forms", "bookings", "newsletter", "memberdata", "members", "register"} {
 		if f.Counts[store] != 1 {
 			t.Errorf("person find lists %d in %s: %+v", f.Counts[store], store, f.Held)
 		}
@@ -194,18 +216,18 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 			t.Errorf("the export's %s %s says too little: %+v", h.Store, h.Ref, h)
 		}
 	}
-	for _, s := range []string{"forms", "bookings", "newsletter", "members", "register"} {
+	for _, s := range []string{"forms", "bookings", "newsletter", "memberdata", "members", "register"} {
 		if !stores[s] {
 			t.Errorf("the export holds nothing from %s", s)
 		}
 	}
-	for _, v := range []string{anaPhone, anaName, "the side door, please", "Is the shop open on Sunday?", "the monthly letter"} {
+	for _, v := range []string{anaPhone, anaName, "the side door, please", "Is the shop open on Sunday?", "the monthly letter", anaClaim} {
 		if !strings.Contains(string(exported), v) {
 			t.Errorf("the export does not hold %q", v)
 		}
 	}
-	if strings.Contains(string(exported), joanaAddr) {
-		t.Error("the export holds somebody else's submission")
+	if strings.Contains(string(exported), joanaAddr) || strings.Contains(string(exported), "A gate that sticks") {
+		t.Error("the export holds somebody else's submission or record")
 	}
 	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the export is %v (%v)", fi.Mode(), err)
@@ -219,8 +241,9 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 
 	// The scan finds her before: it is looking in the right places, the
 	// subject map's entry among them.
-	before := namesOnDisk(t, root, anaAddr, anaName, anaPhone, "the side door, please")
-	if !strings.Contains(strings.Join(before, "\n"), "/side/subjects/") || len(before) < 5 {
+	before := namesOnDisk(t, root, anaAddr, anaName, anaPhone, "the side door, please", anaClaim)
+	if !strings.Contains(strings.Join(before, "\n"), "/side/subjects/") || !strings.Contains(strings.Join(before, "\n"), "/memberdata/") ||
+		len(before) < 6 {
 		t.Fatalf("before the erasure the scan finds only %q; it is looking in the wrong places", before)
 	}
 
@@ -245,7 +268,7 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 			waits = x.Waits
 		}
 	}
-	for _, s := range []string{"forms", "bookings", "newsletter", "members"} {
+	for _, s := range []string{"forms", "bookings", "newsletter", "memberdata", "members"} {
 		if got[s] != 1 {
 			t.Errorf("person erase erased %d in %s", got[s], s)
 		}
@@ -274,8 +297,21 @@ func TestAPersonIsFoundExportedAndErasedInEveryStore(t *testing.T) {
 
 	// Nothing on the disk names her: not her address, her name or her
 	// telephone number, in any file of the store, the audit log included.
-	for _, hit := range namesOnDisk(t, root, anaAddr, anaName, anaPhone, "the side door, please") {
+	for _, hit := range namesOnDisk(t, root, anaAddr, anaName, anaPhone, "the side door, please", anaClaim, "it leaks at night") {
 		t.Error(hit)
+	}
+	// Nor a directory named for her account among the records: the
+	// other account's claim is all that is left there.
+	_ = filepath.WalkDir(memberDataDir(root), func(path string, d fs.DirEntry, err error) error {
+		if strings.Contains(path, account) {
+			t.Errorf("%s is left", path)
+		}
+		return nil
+	})
+	if md, _ := openMemberData(root); md != nil {
+		if left, _ := md.All("claims"); len(left) != 1 || left[0].Values["subject"] != "A gate that sticks" {
+			t.Errorf("erasing Ana left %+v of the claims", left)
+		}
 	}
 	if _, e, code := cliRun(t, root, token, "auditlog", "verify"); code != 0 {
 		t.Errorf("the audit log does not verify after the erasure: %d %s", code, firstLines(e, 4))
@@ -399,7 +435,7 @@ func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 	for _, x := range erased.Erased {
 		got[x.Store] = x.Erased
 	}
-	for _, s := range []string{"forms", "newsletter", "members"} {
+	for _, s := range []string{"forms", "newsletter", "memberdata", "members"} {
 		if got[s] != 1 {
 			t.Errorf("with bookings failing, %s erased %d", s, got[s])
 		}
@@ -424,7 +460,7 @@ func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 	for _, h := range left.Held {
 		stores[h.Store] = true
 	}
-	if !stores["bookings"] || stores["forms"] || stores["newsletter"] || stores["members"] {
+	if !stores["bookings"] || stores["forms"] || stores["newsletter"] || stores["memberdata"] || stores["members"] {
 		t.Fatalf("after the partial erasure, person find lists %+v", left.Held)
 	}
 	if _, e, code := cliRun(t, root, token, "person", "erase", anaTyped, "--basis", "request", "--yes"); code != 0 {
@@ -440,19 +476,22 @@ func TestAStoreThatFailsDoesNotKeepTheRest(t *testing.T) {
 func TestEachStoresOwnErasureIsThePersonsErasure(t *testing.T) {
 	root, token, account := withAna(t)
 	f := findAna(t, root, token)
-	var bookingID, subscriber string
+	var bookingID, subscriber, claim string
 	for _, h := range f.Held {
 		switch h.Store {
 		case "bookings":
 			bookingID = h.Ref
 		case "newsletter":
 			subscriber = h.Ref
+		case "memberdata":
+			claim = strings.TrimPrefix(h.Ref, "claims/")
 		}
 	}
 	for _, line := range [][]string{
 		{"form", "erase", anaAddr, "--yes"},
 		{"booking", "cancel", bookingID, "--erase", "--yes"},
 		{"newsletter", "remove", anaAddr, "--yes"},
+		{"memberdata", "erase", "claims", claim, "--yes"},
 		{"member", "remove", account, "--yes"},
 	} {
 		if _, e, code := cliRun(t, root, token, line...); code != 0 {
@@ -466,7 +505,8 @@ func TestEachStoresOwnErasureIsThePersonsErasure(t *testing.T) {
 		}
 	}
 	events, _ := audit.Read(auditPath(root))
-	want := map[string]bool{"form.erase": false, "booking.erased": false, "newsletter.removed": false, "member.removed": false}
+	want := map[string]bool{"form.erase": false, "booking.erased": false, "newsletter.removed": false,
+		"memberdata.erase": false, "member.removed": false}
 	for _, ev := range events {
 		if _, ok := want[ev.Action]; ok {
 			want[ev.Action] = true
@@ -518,8 +558,8 @@ func TestOnlyAPersonWhoGrantsFindsOrErasesAPerson(t *testing.T) {
 			}
 		}
 	}
-	if f := findAna(t, root, token); len(f.Held) != 5 {
-		t.Errorf("after the refusals, %d things are kept about Ana, not 5", len(f.Held))
+	if f := findAna(t, root, token); len(f.Held) != 6 {
+		t.Errorf("after the refusals, %d things are kept about Ana, not 6", len(f.Held))
 	}
 }
 
@@ -534,7 +574,7 @@ func TestAPersonIsFoundByTheirAddressHoweverItIsTyped(t *testing.T) {
 		}
 		var f found
 		_ = json.Unmarshal([]byte(o), &f)
-		if f.Address != anaAddr || len(f.Held) != 5 {
+		if f.Address != anaAddr || len(f.Held) != 6 {
 			t.Errorf("person find %q found %q with %d things", typed, f.Address, len(f.Held))
 		}
 	}
@@ -544,7 +584,7 @@ func TestAPersonIsFoundByTheirAddressHoweverItIsTyped(t *testing.T) {
 	if _, _, code := cliRun(t, root, token, "person", "erase", anaAddr, "--basis", "whim", "--yes"); code != 2 {
 		t.Errorf("a basis that is none exited %d", code)
 	}
-	if f := findAna(t, root, token); len(f.Held) != 5 {
+	if f := findAna(t, root, token); len(f.Held) != 6 {
 		t.Errorf("a refused erasure erased something: %d left", len(f.Held))
 	}
 }
@@ -583,5 +623,38 @@ func TestAPersonIsFoundAndErasedInAMeeting(t *testing.T) {
 	}
 	if o, _, _ := cliRun(t, root, token, "--json", "person", "find", grace); !strings.Contains(o, `"held": []`) {
 		t.Errorf("after the erasure person find answers %s", firstLines(o, 10))
+	}
+}
+
+// A record kept for the person's account that cannot be read is listed,
+// as one that could not be read, and erased with the rest: skipped, it
+// was left on the disk of a person told everything of theirs had gone.
+// One in another account's directory is said too, since whether it names
+// them cannot be known.
+func TestAPersonsRecordThatCannotBeReadIsListedAndErased(t *testing.T) {
+	root, token, account := withAna(t)
+	theirs := damagedRecord(t, root, "claims", account, strings.Repeat("c", 32))
+	damagedRecord(t, root, "claims", strings.Repeat("e", 32), strings.Repeat("d", 32))
+
+	f := findAna(t, root, token)
+	if f.Counts["memberdata"] != 3 {
+		t.Errorf("person find lists %d in memberdata: %+v", f.Counts["memberdata"], f.Held)
+	}
+	said, others := false, false
+	for _, h := range f.Held {
+		if h.Store != "memberdata" {
+			continue
+		}
+		said = said || h.Ref == "claims/"+strings.Repeat("c", 32) && strings.Contains(h.What, "could not be read")
+		others = others || strings.Contains(h.What, "other accounts that could not be read")
+	}
+	if !said || !others {
+		t.Errorf("person find does not say what could not be read: %+v", f.Held)
+	}
+	if _, e, code := cliRun(t, root, token, "person", "erase", anaTyped, "--basis", "request", "--yes"); code != 0 {
+		t.Fatalf("person erase: %d %s", code, firstLines(e, 4))
+	}
+	if _, err := os.Stat(filepath.Dir(theirs)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Ana is erased and a record of her account is left on the disk: %v", err)
 	}
 }

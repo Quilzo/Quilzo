@@ -35,6 +35,10 @@ type siteCheck struct {
 	Features []appFeature `json:"features"`
 	// Touch is whether its pages work by touch (sitetouch.go).
 	Touch *touchReport `json:"touch"`
+	// MemberData is the leak check of the draft, the site the next
+	// publish would serve: whether any address shows a member's record
+	// to somebody else (leakcheck.go).
+	MemberData *leakReport `json:"member_data"`
 }
 
 func checkSite(root, tplDir string) (*siteCheck, error) {
@@ -54,6 +58,9 @@ func checkSiteTouching(root, tplDir string, touch bool) (*siteCheck, error) {
 	}
 	c := siteCheckOf(st.Install())
 	c.Features = appFeatures(root, st)
+	if c.MemberData, err = checkLeaks(root, "", tplDir); err != nil {
+		return nil, err
+	}
 	c.Touch = &touchReport{Why: "not asked for (--no-touch)", Pages: []touchPage{}}
 	if touch {
 		exe, _, berr := browserPath(root)
@@ -192,5 +199,31 @@ func printSiteCheck(c *siteCheck) {
 	w.Human("\nwhat a visitor gets\n")
 	for _, p := range c.Platforms {
 		w.Human("  %s%s%s: %s\n", bold, p.Platform, reset, p.Gets)
+	}
+	printLeakReport(c.MemberData)
+}
+
+// printLeakReport says what the leak check found, plainly: a publish it
+// refuses is said to be refused, with each address.
+func printLeakReport(r *leakReport) {
+	if r == nil {
+		return
+	}
+	w.Human("\nmembers' records\n")
+	switch {
+	case r.Skipped != "":
+		w.Human("  %s\n", r.Skipped)
+	case !r.Refused():
+		w.Human("  %sno address shows one to anybody else%s: %d requests, by nobody and by another member, "+
+			"with a made-up member's record in %s\n", green, reset, r.Asked, strings.Join(r.Collections, ", "))
+	default:
+		w.Human("  %s!%s publishing is refused: these show a member's record to somebody who is not that member\n",
+			yellow, reset)
+		for _, l := range r.Leaks {
+			w.Human("    %s, asked by %s (%d)\n", l.Address, l.As, l.Status)
+		}
+		for _, p := range r.Unasked {
+			w.Human("    %s, which the site serves and the leak check does not know how to ask\n", p)
+		}
 	}
 }

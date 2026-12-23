@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/shield"
@@ -269,10 +271,13 @@ func shieldView(x shield.Protection, now time.Time) shieldProtection {
 }
 
 func sentenceCase(s string) string {
-	if s == "" {
+	// By the letter and not the byte: a purpose that starts "établir" lost
+	// its first letter.
+	first, n := utf8.DecodeRuneInString(s)
+	if n == 0 || first == utf8.RuneError {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return string(unicode.ToUpper(first)) + s[n:]
 }
 
 // shieldTrigger is a playbook's trigger in words: "5 failed sign-ins from
