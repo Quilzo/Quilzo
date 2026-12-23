@@ -501,6 +501,7 @@ func (s *Server) ruleData(data map[string]any, name string, m agent.Manifest) {
 		}
 	}
 	data["RuleCalls"] = calls
+	data["Unused"] = s.Agents.Unused != nil
 }
 
 // ruleFromForm is the rule the form describes. Each shape has fields of its
@@ -918,6 +919,18 @@ func (s *Server) handleAgentsAct(w http.ResponseWriter, r *http.Request) {
 			said = "Every call from now is held to " + added.Name + ". " + added.Words() + "."
 		}
 		back(page+"#rules", said, nil)
+	case "narrow":
+		if !exists || s.Agents.Unused == nil {
+			http.NotFound(w, r)
+			return
+		}
+		days := daysIn(r.FormValue("days"))
+		said, nerr := s.takeOut(name, days, r.Form["take"], r.Form["lower"], p.actor())
+		if nerr != nil {
+			back(fmt.Sprintf("/agents/unused/%s?days=%d", url.PathEscape(name), days), "", nerr)
+			return
+		}
+		back(page, said, nil)
 	case "unearn":
 		if !exists || s.Agents.Unearn == nil {
 			http.NotFound(w, r)

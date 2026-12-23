@@ -308,13 +308,8 @@ func startProgram(ctx context.Context, root string, m agent.Manifest, sess *agen
 	// address space it reserves: a JavaScript engine, in Node or in a
 	// browser, reserves tens of gigabytes it never touches, and an
 	// address-space limit killed it before it started.
-	limits := sandbox.Limits{CPUSeconds: 600, DataBytes: 2 << 30, FileBytes: 256 << 20, OpenFiles: 1024, Processes: 4096}
-	if m.Program.MemoryMB > 0 {
-		limits.DataBytes = uint64(m.Program.MemoryMB) << 20
-	}
-	if m.Program.CPUSeconds > 0 {
-		limits.CPUSeconds = uint64(m.Program.CPUSeconds)
-	}
+	limits := sandbox.Limits{CPUSeconds: uint64(m.Program.CPU()), DataBytes: uint64(m.Program.Memory()) << 20,
+		FileBytes: 256 << 20, OpenFiles: 1024, Processes: 4096}
 	spec := agentbox.Spec{Run: runID, Agent: m.Name, Program: m.Program.Command[0], Args: m.Program.Command[1:],
 		Env: env, Workdir: work, Read: m.Program.Read, Limits: limits, Wall: time.Duration(m.Budget.Duration),
 		Stdin: strings.NewReader(goal), Stdout: p.stdout, Stderr: p.stderr,

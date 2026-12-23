@@ -10,12 +10,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/web"
 	"github.com/quilzo/quilzo/internal/websearch"
 )
@@ -80,7 +83,7 @@ func TestAnAgentSearchesAndReadsTheWeb(t *testing.T) {
 	if err := declareAgent(root, m, true, true, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
-	_, out, err := runAgentKeptBy(context.Background(), root, "scout", "what do bakeries in Bristol bake on Fridays?",
+	runID, out, err := runAgentKeptBy(context.Background(), root, "scout", "what do bakeries in Bristol bake on Fridays?",
 		true, false, asAdmin("dana"))
 	if err != nil || !out.Trace.Complete {
 		t.Fatalf("%v\n%s", err, describeRun(out.Trace))
@@ -98,6 +101,20 @@ func TestAnAgentSearchesAndReadsTheWeb(t *testing.T) {
 	if len(searched) != 1 || !strings.HasPrefix(searched[0], "GET https://api.search.brave.com/res/v1/web/search?q=bakery+bristol+rye") ||
 		!strings.HasSuffix(searched[0], " brave-key") || len(read) != 1 {
 		t.Fatalf("searched %v, read %v", searched, read)
+	}
+	// Where it read is in the log, against the run.
+	events, err := audit.Read(auditPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var went []string
+	for _, e := range events {
+		if e.Action == "agent.egress" {
+			went = append(went, e.Detail["agent"]+" "+e.Detail["via"]+" "+e.Detail["host"]+" "+strconv.FormatBool(e.Detail["run"] == runID))
+		}
+	}
+	if !slices.Equal(went, []string{"scout web hartsbakery.co.uk true"}) {
+		t.Errorf("the log says it went to %q", went)
 	}
 	// The key is not in what the run kept.
 	if strings.Contains(describeRun(out.Trace), "brave-key") {

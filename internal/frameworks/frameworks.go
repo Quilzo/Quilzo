@@ -290,6 +290,7 @@ var fromRule = map[string][]Ref{
 	"mfa.no-second-factor":       {{"iso-27001", "A.8.5"}, {"soc2", "CC6.1"}, {"nis2", "Art. 21(2)(j)"}},
 	"siem.stream-failing":        {{"iso-27001", "A.8.15"}, {"soc2", "CC7.2"}},
 	"agent.sponsor-gone":         {{"iso-42001", "A.3.2"}, {"eu-ai-act", "Art. 26(2)"}, {"nist-ai-rmf", "GOVERN 2.1"}},
+	"agent.holds-unused":         {{"iso-42001", "A.9.2"}, {"owasp-llm", "LLM03"}, {"owasp-asi", "ASI03"}, {"iso-27001", "A.5.18"}},
 	"agent.memory-held":          {{"iso-42001", "A.7.4"}, {"owasp-llm", "LLM05"}, {"owasp-asi", "ASI06"}},
 	"model.personal-data-leaves": {{"iso-42001", "A.10.3"}, {"gdpr", "Art. 28"}},
 	"integration.unpinned":       {{"iso-42001", "A.4.4"}, {"owasp-llm", "LLM04"}, {"owasp-asi", "ASI04"}},

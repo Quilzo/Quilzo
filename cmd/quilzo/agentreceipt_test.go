@@ -160,6 +160,22 @@ func TestARefusedActionIsRecordedAsRefused(t *testing.T) {
 	if failed.Outcome != audit.Failure || failed.Detail["tool"] != "x" {
 		t.Fatalf("%+v", failed)
 	}
+	// Which program a command was, once it is one the declaration names: a
+	// name of the model's own making is not put in the log.
+	m.Shell = &agent.Shell{Programs: []string{"git"}}
+	for _, c := range []struct {
+		op, program string
+		allowed     bool
+		want        string
+	}{{"shell_run", "git", true, "git"}, {"shell_run", "rm -rf", false, ""}, {"shell_run", "curl", true, ""}, {"read_page", "git", true, ""}} {
+		r := actionRecord(asAdmin("dana"), m, nil, "", agent.Step{N: 1, Allowed: c.allowed, Action: agent.Action{Op: c.op, Input: map[string]any{"program": c.program}}})
+		if r.Detail["program"] != c.want {
+			t.Errorf("%+v: the log says the program was %q", c, r.Detail["program"])
+		}
+	}
+	if r := actionRecord(asAdmin("dana"), asker("tidy"), nil, "", agent.Step{N: 1, Allowed: true, Action: agent.Action{Op: "shell_run", Input: map[string]any{"program": "git"}}}); r.Detail["program"] != "" {
+		t.Errorf("an agent with no workspace ran %q", r.Detail["program"])
+	}
 	if long := clip(strings.Repeat("é", 400), 301); !utf8.ValidString(long) {
 		t.Fatal("clipping split a character")
 	}

@@ -142,6 +142,20 @@ func TestHeldMemoriesAreAFindingUntilSomebodyLooks(t *testing.T) {
 	}
 }
 
+func TestWhatAnAgentHoldsUnusedIsAFinding(t *testing.T) {
+	s := State{Now: time.Now(), AI: AIFacts{Checked: true, Unused: []AgentUnusedFact{{Agent: "helper", Runs: 41, Days: 90, Pieces: []string{"tool:refund", "web-host:docs.example.com"}}}}}
+	var got []Finding
+	for _, f := range Scan(s, nil).Findings {
+		if f.Rule == "agent.holds-unused" {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 || got[0].Resource != "agent/helper" || got[0].Detail != "none of helper's 41 runs in the last 90 days used tool:refund, web-host:docs.example.com" ||
+		!strings.HasSuffix(got[0].Fix, "quilzo agent narrow helper --days 90") {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestShadowAIAndAChangedCardAreFindings(t *testing.T) {
 	rules := func(s State) map[string][]string {
 		out := map[string][]string{}

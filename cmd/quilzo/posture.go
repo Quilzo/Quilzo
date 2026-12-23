@@ -954,6 +954,7 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 		}
 		facts.Tools = agentToolFacts(root, agents)
 		facts.Programs = agentProgramFacts(root, agents)
+		facts.Unused = unusedFacts(root, events, agents, time.Now())
 		if held, err := memoryStore(root).List(memory.Filter{Held: true}); err == nil && len(held) > 0 {
 			facts.HeldMemories = map[string]int{}
 			for _, e := range held {

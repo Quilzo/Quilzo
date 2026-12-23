@@ -1,0 +1,34 @@
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Agents</a></li><li>{{icon "chevron_right"}}<a href="/agents/edit/{{.Name}}">{{.Name}}</a></li></ol></nav>
+<h1>What {{.Name}} does not use</h1>
+{{with .Error}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+{{if .Unavailable}}<p class="notice bad" role="alert">{{.Unavailable}}</p>{{else}}
+<p class="lead">What it was given that none of its runs used, from the log. Taken out, it is one thing fewer for a mistake, or a page it was made to read, to use.</p>
+<form method="get" action="/agents/unused/{{.Name}}">
+  <p><label for="u-days">Runs of the last</label>
+    <select id="u-days" name="days">{{$days := .Days}}{{$known := false}}{{range .Spans}}{{if eq . $days}}{{$known = true}}{{end}}<option value="{{.}}"{{if eq . $days}} selected{{end}}>{{.}} days</option>{{end}}{{if not $known}}<option value="{{$days}}" selected>{{$days}} days</option>{{end}}</select>
+    <button type="submit" class="btn-text">Look</button></p>
+</form>
+<p>{{if eq .Use.Runs 1}}One run{{else}}{{.Use.Runs}} runs{{end}} in the last {{.Days}} days.{{if lt .Use.Runs .Enough}} Nothing is called unused on fewer than {{.Enough}}.{{end}}</p>
+{{if or .Use.Out .Lowers}}<form method="post" action="/agents/act">
+  <input type="hidden" name="do" value="narrow"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="days" value="{{.Days}}">
+  {{if .Use.Out}}<h2>No run used</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Take out</th><th scope="col">What it gives</th><th scope="col">Runs without it</th></tr></thead>
+    <tbody>{{range .Use.Out}}<tr>
+      <th scope="row"><label><input type="checkbox" name="take" value="{{.Key}}" checked> {{.Kind}} <code>{{.Name}}</code></label></th>
+      <td data-label="Gives">{{range .Lets}}<div>{{.}}</div>{{end}}</td>
+      <td data-label="Runs without it">{{.Runs}}{{if not .Since.IsZero}}, since it was given on {{.Since.UTC.Format "2 Jan 2006"}}{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if .Lowers}}<h2>Limits higher than anything sent</h2>
+  {{range .Use.Largest}}{{if .Lowers}}<p><label><input type="checkbox" name="lower" value="{{.Rule}}"> Lower <code>{{.Rule}}</code> from {{.Limit}} to {{.Value}}</label> <span class="hint">The largest <code>{{.Field}}</code> of {{.Calls}} calls to <code>{{.Call}}</code>.</span></p>{{end}}{{end}}{{end}}
+  <p><button type="submit">Take out what is ticked</button> <span class="hint">Declared at once, and in the log. Giving any of it back is a widening, said as one.</span></p>
+</form>{{else if and (ge .Use.Runs .Enough) (not .Use.Kept)}}<p>Its runs used everything it was given.</p>{{end}}
+{{if .Use.Kept}}<h2>No run used, and it stays</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">What</th><th scope="col">Why it stays</th></tr></thead>
+  <tbody>{{range .Use.Kept}}<tr><th scope="row">{{.Kind}} <code>{{.Name}}</code></th><td data-label="Stays">{{.Kept}}</td></tr>{{end}}</tbody>
+</table></div>{{end}}
+{{end}}
+{{template "foot" .}}

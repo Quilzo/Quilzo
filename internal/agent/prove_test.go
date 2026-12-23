@@ -5,6 +5,7 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func provable(t *testing.T, change func(m *Manifest)) Manifest {
 			{Name: "refund", Host: "pay.example.com", Purpose: "gives money back", Writes: true}},
 		Budget: Budget{Steps: 20, Tools: 10, Duration: Duration(10 * time.Minute)}}
 	change(&m)
-	if err := m.Validate(map[string]bool{"read_page": true, "publish": true, "recall": true, "write_page": true, "web_fetch": true, "browser_open": true, "browser_type": true, "browser_read": true}); err != nil {
+	if err := m.Validate(broadly); err != nil {
 		t.Fatal(err)
 	}
 	return m
@@ -136,9 +137,57 @@ func TestWhatADeclarationLetsThoseItHandsWorkTo(t *testing.T) {
 	if err != nil || p.Answer != callrule.Asked || len(p.Proof.Steps) != 1 || p.Proof.Steps[0].By != "" {
 		t.Errorf("through one that waits for a person: %s %v", answers(p), err)
 	}
+	// Asking changes nothing of what was asked about.
+	if r := set["bo"].Rules; set["ana"].AskFirst[0] != "refund" || len(r) != 0 {
+		t.Errorf("asking changed those asked about: %v", r)
+	}
+	kept := ruleSet(t, `[{"name":"cap","on":"refund","limit":{"field":"amount","max":5},"else":"ask"}]`)
+	set["ana"] = helper("ana", func(m *Manifest) { m.Rules = kept })
+	bossed := boss(func(m *Manifest) { m.Rules = kept })
+	if _, err := Prove(bossed, in, callrule.Question{Call: "refund"}); err != nil || kept[0].Else != callrule.Ask {
+		t.Errorf("asking made a rule that asks %s, %v", kept[0].Else, err)
+	}
+
 	hands, err := Hands(boss(func(*Manifest) {}), in)
 	if err != nil || len(hands) != 2 || hands[1].Name != "ana" || hands[1].Budget.Steps != 19 {
 		t.Errorf("the hands are %d, %v", len(hands), err)
+	}
+	// Two that hand work to each other, and to one more: each is asked about
+	// once with each number of steps it may have left, and it ends.
+	lead := func(name, other string) Manifest {
+		return boss(func(m *Manifest) {
+			m.Name, m.Delegates = name, []string{other, "ana", "ana2"}
+			m.Budget.Steps = 5
+		})
+	}
+	set["lee"], set["kim"] = lead("lee", "kim"), lead("kim", "lee")
+	hands, err = Hands(set["lee"], in)
+	var names []string
+	for _, h := range hands {
+		names = append(names, fmt.Sprint(h.Name, h.Budget.Steps))
+	}
+	if want := "lee5 kim4 ana4 lee3 ana3 kim2 ana2 lee1 ana1"; err != nil || strings.Join(names, " ") != want {
+		t.Errorf("two that hand work to each other are %s, %v; want %s", strings.Join(names, " "), err, want)
+	}
+}
+
+// What a person's approvals earn is said of a call the declaration asks
+// about, not of one past a rule, which no number of approvals changes.
+func TestWhatApprovalsEarnIsSaidWithTheAnswer(t *testing.T) {
+	note := func(change func(*Manifest)) string {
+		p, err := Prove(provable(t, func(m *Manifest) { m.EarnAfter = 3; change(m) }), Around{}, callrule.Question{Call: "look_up"})
+		if err != nil || p.Answer != callrule.Asked {
+			t.Fatalf("%s, %v", answers(p), err)
+		}
+		return p.Note
+	}
+	if got := note(func(m *Manifest) { m.AskFirst = []string{"look_up"} }); !strings.Contains(got, "After 3 approvals of it in a row it goes out unasked") {
+		t.Errorf("asked first: %q", got)
+	}
+	if got := note(func(m *Manifest) {
+		m.Rules = ruleSet(t, `[{"name":"none","on":"look_up","limit":{"field":"n","min":1,"max":2},"else":"ask"},{"name":"some","on":"look_up","limit":{"field":"n","min":5,"max":6},"else":"ask"}]`)
+	}); got != "" {
+		t.Errorf("past a rule: %q", got)
 	}
 }
 
@@ -187,7 +236,12 @@ func TestWhetherItPublishesAndSendsOut(t *testing.T) {
 		{"whose one tool a rule never lets out", func(m *Manifest) {
 			m.Tools = m.Tools[1:]
 			m.Rules = ruleSet(t, `[{"name":"none","on":"refund","limit":{"field":"amount","min":1,"max":2},"else":"refuse"},{"name":"some","on":"refund","limit":{"field":"amount","min":5,"max":6},"else":"refuse"}]`)
-		}, false, "no: ", "no: "},
+		}, false, "no: ", "no: what would send it is refused in a run that holds it"},
+		{"whose record says no class", func(m *Manifest) {
+			m.Tools = nil
+			m.Capabilities = []string{"web_search", "web_fetch"}
+			m.Web = &Web{Any: true}
+		}, true, "no: ", "no: it holds nothing that shows it what is not public"},
 	} {
 		m := provable(t, c.change)
 		in := Around{}
@@ -375,5 +429,10 @@ func TestEveryQuestionADeclarationRaises(t *testing.T) {
 	}
 	if some, left := ProveAll(m, Around{}, 3, 0); len(some) != 3 || left != 5 {
 		t.Errorf("%d answers, %d left", len(some), left)
+	}
+	world := Elsewhere("desk", m.Rules, []string{"refund", "look_up"})
+	every, left := ProveAllElsewhere(world, 100, 0)
+	if some, over := ProveAllElsewhere(world, 2, 0); left != 0 || len(every) < 4 || len(some) != 2 || over != len(every)-2 {
+		t.Errorf("elsewhere: %d answers of %d, %d left", len(some), len(every), over)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -128,6 +130,42 @@ func outcomeOf(rc agent.Receipt) audit.Outcome {
 	return audit.Failure
 }
 
+// stepLog puts each step of a run into the log as it ends, allowed or
+// refused: one record each, which an auditor can be handed with its proof
+// (quilzo agent receipt). As each ends rather than when the run does, so a
+// run cut off half way still left a record of what it did.
+//
+// No action is performed while its record could not be written (SP 800-53
+// AU-5): the log is asked before each one (auditReady), and a step whose
+// record was refused ends the run at the next action.
+type stepLog struct {
+	root   string
+	record func(agent.Step) audit.Record
+	// done is how many steps are in the log, those of a run being taken on
+	// among them.
+	done   int
+	failed error
+}
+
+func (l *stepLog) keep(t agent.Trace) {
+	for ; l.done < len(t.Steps); l.done++ {
+		st := t.Steps[l.done]
+		if err := recordE(l.root, l.record(st)); err != nil {
+			fmt.Fprintf(os.Stderr, "%s%v%s\n", noteRed, err, noteReset)
+			if l.failed == nil {
+				l.failed = fmt.Errorf("step %d's record was not written (%v), so this run does nothing more", st.N, err)
+			}
+		}
+	}
+}
+
+func (l *stepLog) admit(agent.Action) error {
+	if l.failed != nil {
+		return l.failed
+	}
+	return auditReady(l.root)
+}
+
 // actionRecord is one action of a run, for the log: what the agent did or
 // was refused, in which run and at which step, for whom. The action's input
 // is not kept, only its digest: what a page said or a person typed is not
@@ -147,6 +185,11 @@ func actionRecord(caller *Caller, m agent.Manifest, model assist.Model, run stri
 		d["op"] = st.Action.Op
 	default:
 		d["op"] = "done"
+	}
+	// Which program a command was: one its declaration names, so a word of
+	// this program's and not of the model's.
+	if p, _ := st.Action.Input["program"].(string); st.Action.Op == "shell_run" && st.Allowed && m.Shell.Runs(strings.TrimSpace(p)) {
+		d["program"] = strings.TrimSpace(p)
 	}
 	if len(st.Action.Input) > 0 {
 		if b, err := json.Marshal(st.Action.Input); err == nil {

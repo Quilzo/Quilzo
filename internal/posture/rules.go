@@ -243,6 +243,24 @@ var rules = []Rule{
 		},
 	},
 	{
+		ID:       "agent.holds-unused",
+		Title:    "An agent holds what none of its runs used",
+		Severity: Low,
+		Controls: []string{"AC-6", "AC-6(7)"},
+		Why: "What an agent does not use, a mistake or a planted instruction still " +
+			"can. AC-6(7) asks that what each account may do is reviewed, and taken " +
+			"away once it is not needed; the log says what an agent did need.",
+		Check: func(s State) []Finding {
+			var out []Finding
+			for _, u := range s.AI.Unused {
+				out = append(out, Finding{Resource: "agent/" + u.Agent,
+					Detail: fmt.Sprintf("none of %s's %d runs in the last %d days used %s", u.Agent, u.Runs, u.Days, strings.Join(u.Pieces, ", ")),
+					Fix:    fmt.Sprintf("take it out on the agent's page, under what it does not use, or quilzo agent narrow %s --days %d", u.Agent, u.Days)})
+			}
+			return out
+		},
+	},
+	{
 		ID:       "agent.program-cannot-run",
 		Title:    "An agent's program has no box it can run in here",
 		Severity: Medium,

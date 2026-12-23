@@ -77,6 +77,24 @@ Unreleased
     through the run's interface.  Check programs that connect to those
     hosts themselves before you upgrade.
 
+** New: what an agent does not use, taken out of its declaration
+
+*** quilzo agent narrow NAME reads from the log what none of an agent's
+    runs used: capabilities, tools, agents it hands work to, websites,
+    programs and hosts.  -o FILE writes its declaration without them,
+    and --limits lowers each rule's limit to the largest value sent.
+    The agent's page has the same list, to tick and take out.  The
+    posture scan names agents that hold what 90 days of runs did not
+    use (agent.holds-unused).
+*** Fixed: a change that lets an agent read more of the web, or runs its
+    program in another kind of box, was not said to be a widening, so it
+    was declared without --widen and without a word in the log.
+*** Fixed: the calls of an agent that was handed work were not in the
+    log one by one, only how many there were.  Each is now, with who
+    handed it over.
+*** The log now says which hosts an agent read from the web, and which
+    of its programs each command was.
+
 ** New: the same rules for an agent that runs elsewhere
 
 *** quilzo ai propose NAME ... --rules FILE gives an AI system that runs

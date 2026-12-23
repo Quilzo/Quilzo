@@ -12,6 +12,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/agentmodel"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/audit"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -109,11 +110,22 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 			personConsumer(caller)), decide)
 	}
 
+	// What it does is in the log step by step, as its supervisor's is, and
+	// says whose work it was. Only how many it did was: of a delegate that
+	// had called a tool or been refused one, nothing said which.
+	runID := "delegated-" + randomHex(12)
+	steps := &stepLog{root: d.root, record: func(st agent.Step) audit.Record {
+		r := actionRecord(caller, m, d.model, runID, st)
+		r.Detail["delegated_by"] = d.parent
+		return r
+	}}
+
 	runner := agent.Runner{
 		Decide:     decide,
 		OwnDomains: ownDomains(d.root),
 		// Named for its writes' keys, as every run is.
-		RunID: "delegated-" + randomHex(12),
+		RunID:      runID,
+		Checkpoint: steps.keep,
 		// A declaration watched for the delegate is asked of its calls too.
 		Watch: watchFor(d.root, m.Name),
 		// Its rules, and its supervisor's on what it may call, count where
@@ -178,8 +190,8 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 			child,
 		),
 		// A delegate's actions are refused while the log could not hold
-		// them, as its parent's are (auditReady).
-		Admit: func(agent.Action) error { return auditReady(d.root) },
+		// them, as its parent's are.
+		Admit: steps.admit,
 		// Its writes are kept in doubt, and sent again, as its parent's are
 		// (agentonce.go). It is not kept, so a repeat that would wait for a
 		// person is refused, with why.
@@ -190,13 +202,14 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 			// than delegation. Without it the log holds two runs that look
 			// unrelated, and the question an auditor actually asks — who told
 			// it to do that — has no answer in the record.
-			detail["delegated_by"] = d.parent
+			detail["delegated_by"], detail["run"] = d.parent, runID
 			record(d.root, actorRecord(caller, "agent.delegate", outcomeOf(rc),
 				m, d.model, detail))
 		},
 	}
 
 	trace, runErr := runner.Run(ctx, child, instruction)
+	steps.keep(trace)
 	if runErr != nil {
 		return "", runErr
 	}

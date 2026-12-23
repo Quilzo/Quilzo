@@ -502,6 +502,9 @@ type AIFacts struct {
 	// Programs is each agent that runs its own program, and whether its
 	// box can be opened here.
 	Programs []AgentProgramFact `json:"programs,omitempty"`
+	// Unused is what each agent that has run for a while was given and no
+	// run of it used.
+	Unused []AgentUnusedFact `json:"unused,omitempty"`
 	// PersonalRoutes are model routes off this organisation's network that
 	// are told they may receive personal data.
 	PersonalRoutes []string `json:"personal_routes,omitempty"`
@@ -523,6 +526,15 @@ type AIFacts struct {
 	Reviewer        string `json:"reviewer,omitempty"`
 	ReviewerFirst   bool   `json:"reviewer_first,omitempty"`
 	ReviewerMissing bool   `json:"reviewer_missing,omitempty"`
+}
+
+// AgentUnusedFact is what an agent's declaration gives it that none of its
+// runs in some days used.
+type AgentUnusedFact struct {
+	Agent  string   `json:"agent"`
+	Runs   int      `json:"runs"`
+	Days   int      `json:"days"`
+	Pieces []string `json:"pieces"`
 }
 
 // AgentProgramFact is an agent's program and its backend's standing here.

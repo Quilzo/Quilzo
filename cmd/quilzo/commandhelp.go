@@ -456,7 +456,7 @@ var answersOwnHelp = map[string]bool{}
 func init() {
 	for _, key := range []string{
 		"a11y", "add", "agent cost", "agent could", "agent declare", "agent draft",
-		"agent export", "agent import", "agent probe", "agent run", "agent workspace",
+		"agent export", "agent import", "agent narrow", "agent probe", "agent run", "agent workspace",
 		"analytics", "anchor export", "anchor submit", "annotate follow", "apps could",
 		"assist", "assistant action", "assistant add", "assurance record",
 		"assurance report", "assurance show", "auditlog consistency", "auditlog head",

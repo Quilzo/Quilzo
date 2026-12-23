@@ -190,6 +190,8 @@ func cmdAgent(root string, args []string) error {
 		return agentRulesCmd(root, args[1:])
 	case "prove":
 		return agentProve(root, args[1:])
+	case "narrow":
+		return agentNarrow(root, args[1:])
 	case "lessons":
 		return agentLessons(root, args[1:])
 	case "credential":
@@ -1779,7 +1781,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// Its reach onto the web without a browser (agentweb.go): reading an
 	// address, and searching.
 	if holdsWeb(m) {
-		runner.Perform = newWebDriver(root, sess).Perform(runner.Perform)
+		runner.Perform = newWebDriver(root, m, sess, caller, delegateModel, from.RunID).Perform(runner.Perform)
 	}
 	// Its desktop cell (agentcell.go): a microVM from the warm snapshot,
 	// worked through the same governed shape as the browser. Nothing is
@@ -1835,37 +1837,21 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		}
 		runner.Perform = agentexec.WithMemory(runMemory(root, m, caller, from.RunID), sess, runner.Perform)
 	}
-	// Every action into the log as it happens, allowed or refused: one
-	// record each, which an auditor can be handed with its proof (quilzo
-	// agent receipt). As each step ends rather than when the run does, so a
-	// run cut off half way still left a record of what it did; and once
-	// more when it ends, for the step no checkpoint follows.
-	//
-	// No action is performed while its record could not be written (SP
-	// 800-53 AU-5): the log is asked before each one (auditReady), and a
-	// step whose record was refused ends the run at the next action.
-	recorded := 0
-	if from.Prior != nil {
-		recorded = len(from.Prior.Trace.Steps)
-	}
-	var unrecorded error
-	recordSteps := func(t agent.Trace) {
-		for ; recorded < len(t.Steps); recorded++ {
-			st := t.Steps[recorded]
-			r := actionRecord(caller, m, delegateModel, from.RunID, st)
-			// What the step saw or printed, by digest, so the signed log
-			// proves it and not only that it acted.
-			for k, v := range stepEvidence(root, from.RunID, st) {
-				r.Detail[k] = v
-			}
-			if err := recordE(root, r); err != nil {
-				fmt.Fprintf(os.Stderr, "%s%v%s\n", noteRed, err, noteReset)
-				if unrecorded == nil {
-					unrecorded = fmt.Errorf("step %d's record was not written (%v), so this run does nothing more", st.N, err)
-				}
-			}
+	// Every action into the log as it happens (stepLog), and once more when
+	// the run ends, for the step no checkpoint follows.
+	steps := &stepLog{root: root, record: func(st agent.Step) audit.Record {
+		r := actionRecord(caller, m, delegateModel, from.RunID, st)
+		// What the step saw or printed, by digest, so the signed log
+		// proves it and not only that it acted.
+		for k, v := range stepEvidence(root, from.RunID, st) {
+			r.Detail[k] = v
 		}
+		return r
+	}}
+	if from.Prior != nil {
+		steps.done = len(from.Prior.Trace.Steps)
 	}
+	recordSteps := steps.keep
 	// A run that starts waiting for a person says so, once for each wait:
 	// staff hear of it where notify.events asks (approval.waiting), with
 	// which agent and never what it would do.
@@ -1877,12 +1863,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		toldWaiting = t.Waiting.N
 		emitEvent(root, event.Event{Type: event.ApprovalWaiting, Subject: m.Name}, caller)
 	}
-	runner.Admit = func(agent.Action) error {
-		if unrecorded != nil {
-			return unrecorded
-		}
-		return auditReady(root)
-	}
+	runner.Admit = steps.admit
 	if from.Eval != nil {
 		// An evaluation's actions are played against its cases and leave
 		// nothing behind, so there is nothing for the log to hold.
