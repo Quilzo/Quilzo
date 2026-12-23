@@ -556,6 +556,23 @@ func TestAWatchTakesNothingFromTheCountsInForce(t *testing.T) {
 	c.went(t, "a")
 }
 
+// What a person was shown lets a call past a rule that asks, and never past
+// one that refuses, though it reads the same: the rule may have been made to
+// refuse since they were asked.
+func TestAnApprovalLetsNothingPastARuleThatRefuses(t *testing.T) {
+	for how, want := range map[string]bool{callrule.Ask: true, callrule.Refuse: false} {
+		m := ruledManifest(t, fmt.Sprintf(capOf500, how))
+		u := &ruled{rules: m.Rules, agent: m.Name, ledger: &callrule.Memory{}, run: "run-1"}
+		bs := u.check(refund(900, "a"), 1, nil, nil, time.Now())
+		if len(bs) != 1 {
+			t.Fatalf("%s: %+v", how, bs)
+		}
+		if _, gone := u.take(refund(900, "a"), 1, nil, nil, bs, time.Now()); gone != want {
+			t.Errorf("a rule to %s, approved as shown: gone is %v", how, gone)
+		}
+	}
+}
+
 // Every rule is a line the register keeps, whatever it says, and two that
 // differ are two: a reach nobody could record was an agent nobody could
 // approve.

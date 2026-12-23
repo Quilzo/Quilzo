@@ -190,9 +190,6 @@ func releaseCount(root, name, run string, n int, why string, caller *Caller) (in
 		return 0, errBlocked{errors.New("a call is taken out of an agent's counts by a person, who has looked whether it " +
 			"was done; an agent or a program's token may not, whatever it is granted")}
 	}
-	if caller.Limits.ReadOnly {
-		return 0, errBlocked{errors.New("this credential is read-only")}
-	}
 	if why = strings.TrimSpace(why); why == "" {
 		return 0, errMisused{errors.New("say how it is known that the call was not done (--why)")}
 	}

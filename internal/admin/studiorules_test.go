@@ -261,6 +261,9 @@ func TestARunsPageNamesTheRulesAndReleasesAFailedStep(t *testing.T) {
 			t.Errorf("the run's page is missing %q", want)
 		}
 	}
+	if n := strings.Count(body, "a person let it past"); n != 1 {
+		t.Errorf("%d steps say a person let them past a rule, want the one a person did", n)
+	}
 	if strings.Contains(body, `value="release"`) {
 		t.Error("a release is offered where nothing performs one")
 	}
