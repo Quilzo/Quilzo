@@ -70,6 +70,13 @@ func TestLookingBackForTheSamePerson(t *testing.T) {
 					t.Errorf("%s for %s after %s: %q", c.args, c.person, c.after, got)
 				}
 			}
+			// Nobody is nobody, looked up or not.
+			if got := lets(rs, asked(t, "look_up", `{"id":""}`, "alice", "6"), l, now); got != "" {
+				t.Fatal(got)
+			}
+			if got := refund(`{"customer_id":""}`, "alice", "7", now); !strings.HasSuffix(got, "cannot be read: customer_id is empty") {
+				t.Errorf("no customer, after no customer was looked up: %q", got)
+			}
 			// A refund is not a look-up: asking twice is not looking up once.
 			if got := refund(`{"customer_id":"C-9"}`, "alice", "4", now); got == "" {
 				t.Error("a customer nobody looked up")
@@ -172,6 +179,9 @@ func TestWhatIsWrittenForLookingBack(t *testing.T) {
 				t.Errorf("after the look-up: %s", got)
 			}
 		})
+	}
+	if Kept(rs, call(t, "look_up", `{"id":"C-7"}`)) {
+		t.Error("a call in a run here is kept for looking back")
 	}
 	if !Kept(rs, asked(t, "look_up", `{"id":"C-7"}`, "alice", "1")) || Kept(rs, asked(t, "look_up", `{"n":1}`, "alice", "1")) ||
 		Kept(rs, asked(t, "refund", `{"id":"C-7"}`, "alice", "1")) {

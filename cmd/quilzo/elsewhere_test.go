@@ -430,6 +430,13 @@ func TestRulesThatCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sys := a.systems[0].sys
+	// Held to what they were when they were proposed: with a tool they turn
+	// on gone from what it may reach, they are not rules it can be held to.
+	less := sys
+	less.Reach = []string{"client:hd-agent", "tool:refund"}
+	if _, err := systemRules(a.reg, less); err == nil || !strings.Contains(err.Error(), "not a tool it may call") {
+		t.Errorf("rules on a tool it does not have: %v", err)
+	}
 	sys.Rules = "sha256:" + "00" + sys.Rules[9:]
 	if _, err := systemRules(a.reg, sys); err == nil || !strings.Contains(err.Error(), "propose it again") {
 		t.Errorf("rules not held here: %v", err)
