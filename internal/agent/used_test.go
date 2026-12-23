@@ -94,6 +94,19 @@ func TestAPieceIsTakenOut(t *testing.T) {
 	if n := m.Without(Piece{PieceCapability, "desktop_look"}); n.Cell == nil || n.Cell.Pictures {
 		t.Errorf("the cell is %+v", n.Cell)
 	}
+	// A name that is both a capability and a tool goes as the one it is
+	// asked as, and what holds of the other stays; and a declaration that
+	// names no cell is no reason to stop.
+	both := m
+	both.Capabilities = append(slices.Clone(m.Capabilities), "refund")
+	if n := both.Without(Piece{PieceCapability, "refund"}); len(n.Rules) != 3 || !slices.Contains(n.AskFirst, "refund") {
+		t.Errorf("the tool's own rules went with the capability of its name: %v %v", n.Rules, n.AskFirst)
+	}
+	bare := m
+	bare.Cell = nil
+	if n := bare.Without(Piece{PieceCapability, "desktop_look"}); n.Cell != nil || n.Holds("desktop_look") {
+		t.Errorf("a cell out of nowhere: %+v", n.Cell)
+	}
 	for _, c := range m.Capabilities {
 		if IsBrowser(c) || IsShell(c) || IsDesktop(c) || c == "web_fetch" {
 			n = n.Without(Piece{PieceCapability, c})
@@ -137,6 +150,16 @@ func TestADeclarationIsNarrowedToWhatWasUsed(t *testing.T) {
 		"capability:code_run capability:desktop_look capability:desktop_press delegate:writer browser-host:pay.example.com program:git program:python3 "+
 		"command-host:code.example.com web-host:old.example.com"; got != want {
 		t.Errorf("out went\n%s\nwant\n%s", got, want)
+	}
+	for _, i := range n.Out {
+		if i.Kept != "" {
+			t.Errorf("%s went, and is said to stay: %s", i.Key(), i.Kept)
+		}
+	}
+	// Something that was used does not go along with something that was not.
+	odd := NarrowTo(m, usedBy(12, Piece{PieceWebHost, "news.example.com"}), nil, validBroad)
+	if !slices.Contains(odd.Proposed.Pieces(), Piece{PieceWebHost, "news.example.com"}) || !odd.Proposed.Holds("web_fetch") {
+		t.Errorf("a host that was used went with the capability that reads it: %s", keysOf(odd.Out))
 	}
 	// Every refund is for whoever look_up was asked about, so look_up is
 	// needed though the log has no call of it.
@@ -329,5 +352,27 @@ func TestTheLargestValueSent(t *testing.T) {
 	}
 	if got := LargestSent(m, sent(below...)); len(got) != 1 || limit(LowerLimits(m, got)) != "500" {
 		t.Errorf("a limit below nought: %+v", got)
+	}
+	// Nought itself is a limit, and sending just what is allowed is neither
+	// past it nor a reason to change it.
+	times := func(v float64) []any {
+		var out []any
+		for range UseRuns {
+			out = append(out, v)
+		}
+		return out
+	}
+	if got := LargestSent(m, sent(times(0)...)); len(got) != 1 || !got[0].Lowers() || limit(LowerLimits(m, got)) != "0" {
+		t.Errorf("only nought was sent: %+v", got)
+	}
+	if got := LargestSent(m, sent(times(500)...)); len(got) != 1 || got[0].Past != 0 || got[0].Lowers() || limit(LowerLimits(m, got)) != "500" {
+		t.Errorf("just the limit was sent: %+v", got)
+	}
+	// What was sent under a rule that sets no limit now lowers nothing.
+	other := m
+	other.Rules = slices.Clone(m.Rules)
+	other.Rules[0].Limit = nil
+	if n := LowerLimits(other, LargestSent(m, sent(times(5)...))); n.Rules[0].Limit != nil {
+		t.Errorf("a limit where the rule sets none: %+v", n.Rules[0])
 	}
 }

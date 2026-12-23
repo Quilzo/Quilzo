@@ -154,8 +154,9 @@ func base(control string) string {
 // allocated differently from its base control.
 var fedramp = map[string]string{
 	"AC-2": "LMH", "AC-2(3)": "MH", "AC-3": "LMH", "AC-5": "MH",
-	"AC-6": "MH", "AC-6(2)": "MH", "AC-6(5)": "MH", "AC-17": "LMH",
-	"AU-2": "LMH", "AU-3": "LMH", "AU-8": "LMH", "AU-9": "LMH",
+	"AC-6": "MH", "AC-6(2)": "MH", "AC-6(5)": "MH", "AC-6(7)": "MH",
+	"AC-17": "LMH",
+	"AU-2":  "LMH", "AU-3": "LMH", "AU-8": "LMH", "AU-9": "LMH",
 	"AU-9(4)": "MH", "AU-10": "H", "AU-11": "LMH", "AU-12": "LMH",
 	"CM-3": "MH", "CM-6": "LMH", "CM-7": "LMH", "CP-2": "LMH",
 	"IA-2": "LMH", "IA-5": "LMH", "PL-4": "LMH",
