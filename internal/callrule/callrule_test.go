@@ -632,7 +632,7 @@ func TestTheGuidesRulesAreRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, after, ok := strings.Cut(string(b), "\"rules\": [\n")
+	_, after, ok := strings.Cut(string(b), "\n\"rules\": [\n")
 	text, _, closed := strings.Cut(after, "\n]\n")
 	if !ok || !closed {
 		t.Fatal("the guide shows no rules")
