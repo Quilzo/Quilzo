@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/callrule"
 )
 
 // known is every operation a store here offers an agent, for checking the
@@ -391,6 +392,41 @@ func TestWrittenOutAndReadBackItKeepsWhatTheFormatHolds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// No other platform holds an agent to its rules, and each is named in what
+// is left behind; this program's own format carries them.
+func TestAnExportSaysWhichRulesItLeaves(t *testing.T) {
+	limit, err := callrule.ParseDecimal("500")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := agent.Manifest{Name: "refunds", Kind: agent.KindTask, Purpose: "Refund what customers send back.", Autonomy: agent.AutonomyDraft,
+		Tools:  []agent.Tool{{Name: "refund", Host: "shop.example", Purpose: "refund"}},
+		Budget: agent.Budget{Steps: 9, Tools: 4, Duration: agent.Duration(3 * time.Minute)},
+		Rules: []callrule.Rule{{Name: "cap", On: "refund", Else: callrule.Ask, Limit: &callrule.Limit{Field: "amount", Max: &limit}},
+			{Name: "once", On: "refund", Else: callrule.Refuse, Once: &callrule.Once{Per: []string{"order"}}}}}
+	for _, f := range Formats {
+		if !f.Export {
+			continue
+		}
+		e, err := Write(m, f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		says := slices.ContainsFunc(e.Notes, func(n Note) bool {
+			return n.Kind == Left && strings.Contains(n.Text, "its rules on its calls (refund: amount is at most 500, or a person decides; "+
+				"refund: once per order, or it is refused)")
+		})
+		if says == (f.Name == "quilzo") {
+			t.Errorf("%s: what is left is %+v", f.Name, e.Notes)
+		}
+		for name, b := range e.Files {
+			if f.Name == "quilzo" && !strings.Contains(string(b), `"once"`) {
+				t.Errorf("%s does not carry the rules:\n%s", name, b)
+			}
+		}
 	}
 }
 

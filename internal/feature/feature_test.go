@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/schema"
 )
@@ -264,5 +265,21 @@ func TestTheCardSaysWhenAnAgentStartsOnItsOwn(t *testing.T) {
 	}
 	if !strings.Contains(boxed, "/sandbox/run") || !strings.Contains(boxed, "OpenShell sandbox made from base") {
 		t.Errorf("a sandboxed program:\n%s", boxed)
+	}
+}
+
+// Somebody deciding whether to install a feature reads what its agent's
+// calls are held to.
+func TestTheCardSaysTheRulesAnAgentIsHeldTo(t *testing.T) {
+	m := agent.Manifest{Name: "refunds", Kind: agent.KindTask, Purpose: "refunds orders", Autonomy: agent.AutonomyDraft,
+		Tools: []agent.Tool{{Name: "refund", Host: "shop.example", Purpose: "refund"}}}
+	if l, _, _ := agentLine(m); strings.Contains(l.Text, "held to") {
+		t.Errorf("an agent with no rules: %s", l.Text)
+	}
+	m.Rules = []callrule.Rule{{Name: "few", On: "refund", Else: callrule.Ask, AtMost: &callrule.AtMost{Calls: 2, Within: callrule.Window(time.Hour)}},
+		{Name: "once", On: "refund", Else: callrule.Refuse, Once: &callrule.Once{Per: []string{"order"}}}}
+	want := "; its calls are held to refund: at most 2 calls in 1h, or a person decides; and refund: once per order, or it is refused"
+	if l, _, _ := agentLine(m); !strings.Contains(l.Text, want) {
+		t.Errorf("the card says %q", l.Text)
 	}
 }

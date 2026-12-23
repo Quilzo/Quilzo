@@ -1671,8 +1671,8 @@ gateway asks about is recorded and not enforced, and the column says so rather
 than counting it as enforced.
 
 Export writes what the other platform has words for, and lists what it does
-not. Budgets, autonomy, asking first and which site an agent reads are this
-program's, so they are always on that list.
+not. Budgets, autonomy, asking first, rules on calls and which site an agent
+reads are this program's, so they are always on that list.
 
 ## An agent acting for a person
 
@@ -3015,6 +3015,100 @@ what a re-check costs. Off, a decider decides alone whenever its answers
 reach its threshold, measured or not, and what it decides alone is still put
 to a person to re-check.
 
+### Rules on an agent's calls
+
+A declaration says which calls an agent has. A rule says which of those may
+go out: with these arguments, after what came before in the run, and however
+many went already. Each is one of six kinds, on one tool or operation the
+agent holds:
+
+```json
+"rules": [
+  {"name": "cap", "on": "refund", "else": "ask",
+   "limit": {"field": "amount", "max": 500}},
+  {"name": "whose", "on": "refund", "else": "refuse",
+   "same": {"field": "customer_id",
+            "as": {"call": "verify_identity", "input": "customer_id"},
+            "where": {"output": "verified", "is": true}, "within": "24h"}},
+  {"name": "invoiced", "on": "refund", "else": "refuse",
+   "after": {"call": "find_invoice", "within": "1h"}},
+  {"name": "a-day", "on": "refund", "else": "ask",
+   "at_most": {"calls": 5, "per": ["customer_id"], "within": "24h"}},
+  {"name": "a-month", "on": "refund", "else": "refuse",
+   "total": {"field": "amount", "max": 1000, "per": ["customer_id"], "within": "30d"}},
+  {"name": "once-an-order", "on": "refund", "else": "refuse",
+   "once": {"per": ["order_id"]}}
+]
+```
+
+- **limit**: a number from `min` to `max`, or one of a list, `in`. A `max`
+  alone starts at nought.
+- **same**: a field is the one an earlier call of the same run was sent
+  (`input`) or answered with (`output`).
+- **after**: only after another call of the same run was answered.
+- **at_most**, **total**, **once**: how many calls went out, what a field of
+  theirs adds up to, or whether one did, over every run of the agent and for
+  each value of the fields in `per`. `once` with no `within` is for ever.
+
+A field is an argument's name, or `body.` and a path where the call sends a
+body. `within` is written 90m, 24h or 30d.
+
+A call that does not meet a rule is refused, and the model is told the rule in
+words; or, with `"else": "ask"`, a person decides, shown the call and the rule.
+Their approval is for that call and that rule. Every rule is asked again as the
+call goes out, and one it no longer meets that they were not shown refuses it.
+Letting an exception through counts nothing towards the agent asking
+less (`earn_after`), and one is approved on its own, not with others. No
+approval lets through what a rule refuses: that takes changing the rule.
+Loosening one or taking it away widens the declaration, and is declared with
+`--widen`.
+
+A rule that cannot be read refuses, whatever it says to do: a field that is
+missing, is not a number where one is compared, or is there twice in capitals
+and not. In a count, two values that differ only in capitals, in spaces around
+them, or in being text or a number are one.
+
+```bash
+quilzo agent rules helpdesk            # each rule in words, and where its count stands
+quilzo agent rules helpdesk release RUN STEP --why "the shop has no refund for it"
+```
+
+They are on the agent's page as well (Agents, then the agent), where one is
+added and removed.
+
+A call is counted before it goes out and stays counted however it went, since
+one that got no answer may have been done. When a step failed, or got no
+answer, and somebody has looked and it was not done, a person who manages the
+agents takes it out of the counts, with how they know: with `release`, or on
+the run's page. It is in the log as `agent.count-released`. A step that was
+answered stays counted. What each count is for (an order, a customer) is kept
+as a keyed digest and never as itself.
+
+- An agent that hands work on hands its rules on with it: on the calls the
+  delegate holds they are asked as well as the delegate's own, and counted
+  with the calls of the agent that handed the work on.
+- Withdrawing an agent keeps its counts until they are past their windows, so
+  declaring it again under its name does not begin a limit afresh. Under
+  another name it does, as for any other agent.
+- A count begins when a rule that keeps it is declared: calls made before are
+  not in it. A longer window begins with what the shorter one before it still
+  kept.
+- Each run's log lines name the rules a step did not meet (`rules`), whether
+  it was refused for them or let past.
+
+What a rule does not do:
+
+- It holds the call it names, in runs here. The same thing done through another
+  tool the agent holds is another call: a rule on `refund` says nothing of
+  `update_order`. An agent that runs elsewhere is not held to these rules.
+- What the agent does on a web page, on a desktop, in a shell or with files
+  cannot be under a rule: the same thing can be written there in many ways.
+- `where`, and a field an earlier call answered, are what the far side said. A
+  tool that says `verified` of everybody is believed.
+- An evaluation calls no tools, so a rule that reads what one answered is not
+  met there, and an evaluation says nothing of how well a rule was chosen.
+  Check the declaration over the calls its runs made, or watch it (below).
+
 ### Changing a declaration, checked against what its runs did
 
 Before a declaration is changed, its effect can be read off the work the agent
@@ -3030,8 +3124,9 @@ The answer lists each call the new declaration would stop or ask a person
 about where the one in force did not, and each it would let through that is
 stopped or asked about now, with the run and step and what happened when it
 ran. It is exact, because the gate is code: a capability, a tool and its
-declared host, a hand-off, what autonomy allows, and what it asks a person
-about first. What no declaration decides alone is not replayed: a run's
+declared host, a hand-off, what autonomy allows, what it asks a person about
+first, and its rules on calls, whose counts are over the calls replayed alone.
+What no declaration decides alone is not replayed: a run's
 budget, what it had read before (which stops a publish), the content types its
 scope admits, and what the host asks a person about, such as a payment.
 Evaluations' runs are left out. Nothing is declared by checking; `quilzo agent
@@ -3051,7 +3146,8 @@ well, alone, as a replay puts it. Where it decides otherwise, the step says
 so: on the run's page, in its line in the log (`watched`, `watched_why`), and
 in the run's line, which counts them and names the calls it would have stopped
 or asked about. Nothing it says is acted on: the run does what the declaration
-in force allows. A hand-off to the agent is watched too, and counted in the
+in force allows. Its rules on calls count from when the watch starts, apart
+from those in force. A hand-off to the agent is watched too, and counted in the
 hand-off's line in the log. Evaluations are not watched: their calls are made
 up to test the agent. Starting a watch says what the watched declaration
 changes both ways, and what it would have done to the last 30 days' runs.

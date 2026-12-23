@@ -896,7 +896,10 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 	case watchEnded:
 		detail["watch"] = "ended, as another declaration was made"
 	}
-	return recordE(root, caller.auditRecord(did, "/", audit.Success, detail))
+	if err := recordE(root, caller.auditRecord(did, "/", audit.Success, detail)); err != nil || !watchEnded {
+		return err
+	}
+	return watchedCounts(root).Forget(m.Name)
 }
 
 // sameTriggers reports whether two lists of triggers are the same ones.
@@ -957,8 +960,14 @@ func withdrawAgent(root, name string, caller *Caller) error {
 	if err != nil {
 		return err
 	}
-	return recordE(root, caller.auditRecord("agent.withdrawn", "/",
-		audit.Success, map[string]string{"agent": name, "memories_erased": strconv.Itoa(len(gone))}))
+	if err := recordE(root, caller.auditRecord("agent.withdrawn", "/",
+		audit.Success, map[string]string{"agent": name, "memories_erased": strconv.Itoa(len(gone))})); err != nil {
+		return err
+	}
+	// What its rules counted stays until it is past their windows: taken
+	// away and declared again would otherwise be a way to begin a limit
+	// afresh. What a watched declaration's counted limits nothing.
+	return watchedCounts(root).Forget(name)
 }
 
 // runAgentOnce runs a declared agent from the screen and keeps the run.
@@ -1156,7 +1165,7 @@ func printAgentRun(r agent.Record) {
 		case st.InDoubt:
 			word, said = "in doubt", st.Err
 		case st.Err != "":
-			word, said = "failed", st.Err
+			word, said = "failed", st.Failure()
 		}
 		lines := claimLines(st)
 		if len(lines) > 0 && st.Err == "" {

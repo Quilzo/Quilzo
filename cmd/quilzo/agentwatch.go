@@ -37,7 +37,7 @@ type watchedDeclaration struct {
 
 // watchFor is the question a run of the agent asks of each call while a
 // declaration is watched for it, or nil.
-func watchFor(root, name string) func(agent.Action) *agent.Ruling {
+func watchFor(root, name string) func(agent.Asked) *agent.Ruling {
 	set, err := loadAgents(root)
 	if err != nil {
 		return nil
@@ -47,7 +47,7 @@ func watchFor(root, name string) func(agent.Action) *agent.Ruling {
 	if !ok || !declared {
 		return nil
 	}
-	return agent.Watching(inForce, w.Manifest)
+	return agent.Watching(inForce, w.Manifest, callCounts(root), watchedCounts(root))
 }
 
 // sameDeclaration says neither declaration lets an agent do anything the
@@ -152,6 +152,11 @@ func startWatching(root string, inForce agent.Manifest, file string, caller *Cal
 			"back_adds": clip(strings.Join(changes.Back, "; "), 1000)})); err != nil {
 		return err
 	}
+	// Its rules count from here, and not on from another declaration
+	// watched before it.
+	if err := watchedCounts(root).Forget(m.Name); err != nil {
+		return err
+	}
 	rep, err := replayAgent(root, inForce, m, agent.ReplayDays, time.Now())
 	if err != nil {
 		return err
@@ -166,6 +171,9 @@ func startWatching(root string, inForce agent.Manifest, file string, caller *Cal
 	w.Human("  %sover the last %d days it would have stopped or asked about %d of %d calls, and let through %d "+
 		"stopped now (quilzo agent check %s --against %s)%s\n", dim, agent.ReplayDays, rep.Tighter(), rep.Calls,
 		rep.Looser(), m.Name, file, reset)
+	if m.CountsCalls() {
+		w.Human("  %sits rules that count calls count from now, over what the runs do while it is watched%s\n", dim, reset)
+	}
 	w.Human("  %squilzo agent declare %s puts it in force; quilzo agent watch %s --stop ends it%s\n",
 		dim, file, m.Name, reset)
 	return nil
@@ -186,6 +194,9 @@ func stopWatching(root, name string, caller *Caller) error {
 	}
 	if err := recordE(root, caller.auditRecord("agent.unwatch", auth.AgentResource(name), audit.Success,
 		map[string]string{"agent": name})); err != nil {
+		return err
+	}
+	if err := watchedCounts(root).Forget(name); err != nil {
 		return err
 	}
 	if w.JSON(map[string]any{"agent": name, "watching": false}) {

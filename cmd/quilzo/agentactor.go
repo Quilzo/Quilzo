@@ -167,6 +167,11 @@ func actionRecord(caller *Caller, m agent.Manifest, model assist.Model, run stri
 	if st.Redirected != "" {
 		d["redirected"] = clip(st.Redirected, 200)
 	}
+	// The rules it did not meet: what refused it, or what a person let it
+	// past. By name, and never what the tool said.
+	if len(st.Rules) > 0 {
+		d["rules"] = clip(strings.Join(st.Rules, ", "), 300)
+	}
 	// What a declaration being watched would have decided: in the log, so
 	// what a rule would stop is read where everything a run did is.
 	if w := st.Watched; w != nil {

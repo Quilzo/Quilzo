@@ -490,7 +490,8 @@ func runItems(src Sources, now time.Time) ([]Item, error) {
 		if d, ok, derr := StepDecision(rec); derr == nil && ok {
 			it.Surface = string(d.Digest())
 			it.Decide = fmt.Sprintf("quilzo agent approve %s %d --surface %s", rec.ID, w.N, it.Surface)
-			if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired {
+			// Nor an exception to a rule, which is decided on its own.
+			if agent.Batchable(it.Commits) && w.Kind == agent.WaitAsk && !it.Expired && len(w.Rules) == 0 {
 				it.Batch = string(d.What)
 			}
 		}

@@ -633,6 +633,8 @@ agents and integrations
   quilzo agent list | show NAME | check     what is declared, and whether it still validates
   quilzo agent sponsor NAME PERSON         who answers for it, a person who works here; it stops when they no longer can
   quilzo agent renew NAME [--for 2160h]    another stretch before it has to be renewed
+  quilzo agent rules NAME                  the rules its declaration puts on its calls, such as a refund of at most 500,
+                                           and where each count stands; release RUN STEP --why R uncounts one not done
   quilzo agent sends NAME [grant TOOL --why R | revoke TOOL]   what it sends from runs nobody started without
                                            a person deciding each call; a grant waits for a second administrator
   quilzo agent trigger NAME [add|remove N] what starts it on its own: an event, or --every 24h --at 07:30

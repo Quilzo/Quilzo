@@ -238,7 +238,7 @@ func resendUndelivered(ctx context.Context, root, key string, caller *Caller, ch
 	if caller != nil {
 		by = caller.Name
 	}
-	out, cerr := newMCPClientFor(root, actingFor(caller)).CallStrict(ctx, in, u.Tool, args)
+	out, cerr := newMCPClientFor(root, actingFor(caller)).Call(ctx, in, u.Tool, args)
 	settle(cerr)
 	detail := map[string]string{"write": u.Key, "run": u.Run, "step": strconv.Itoa(u.Step), "tool": u.Tool,
 		"integration": u.Integration}

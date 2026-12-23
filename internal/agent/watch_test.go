@@ -29,7 +29,7 @@ func TestAWatchedDeclarationIsAskedAndNotActedOn(t *testing.T) {
 			Action{Say: "done"},
 		),
 		Perform: echoPerform,
-		Watch:   Watching(inForce, watched),
+		Watch:   Watching(inForce, watched, nil, nil),
 	}
 	tr, err := r.Run(context.Background(), s, "tidy the books")
 	if err != nil {
@@ -98,7 +98,7 @@ func TestAWatchThatOnlyLoosensStopsNothing(t *testing.T) {
 	wider.Capabilities = append(wider.Capabilities, "list_pages")
 	s := NewSession(inForce, time.Now)
 	r := Runner{Decide: script(Action{Op: "list_pages"}, Action{Say: "done"}), Perform: echoPerform,
-		Watch: Watching(inForce, wider)}
+		Watch: Watching(inForce, wider, nil, nil)}
 	tr, err := r.Run(context.Background(), s, "list")
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +117,9 @@ func TestAWatchThatAgreesSaysNothing(t *testing.T) {
 	m := replayManifest()
 	same := replayManifest()
 	same.Purpose = "keep the books, carefully"
-	ask := Watching(m, same)
+	ask := Watching(m, same, nil, nil)
 	for _, a := range []Action{{Op: "read_page"}, {Op: "publish"}, {Tool: "pay", Input: map[string]any{"host": "pay.example.com"}}} {
-		if got := ask(a); got != nil {
+		if got := ask(Asked{Action: a}); got != nil {
 			t.Errorf("%s: %+v", a.Name(), *got)
 		}
 	}

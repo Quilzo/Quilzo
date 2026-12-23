@@ -7,6 +7,33 @@ has the rest.
 Unreleased
 ==========
 
+** New: rules on an agent's calls
+
+*** An agent's declaration can say which of the calls it holds may go
+    out: a field within a limit or one of a list; the same as an
+    earlier call of the run was sent or answered with; only after
+    another call; at most so many times; adding up to at most so much;
+    or once.  The last three count over every run, for each customer,
+    order or whatever field is named.  A call that does not meet one
+    is refused, or a person decides, shown the call and the rule.
+*** The agent's page lists its rules in words with where each count
+    stands, and adds and removes them there.  quilzo agent rules NAME
+    lists the same.
+*** A call that failed, or got no answer, stays counted.  A person who
+    has looked and knows it was not done takes it out of the counts,
+    with quilzo agent rules NAME release RUN STEP --why REASON or on
+    the run's page.
+*** Loosening a rule or taking one away widens the declaration.
+    quilzo agent check and agent watch say what a rule would have
+    refused, before it is declared.  Exporting an agent to another
+    platform says that its rules are not held there.
+*** A tool that answers that it failed is now a failed step, with what
+    it said kept beside it.  It was counted as done.
+*** Fixed: a tool named with other capitals, or a space after it, was
+    called without the person ask_first says to ask.
+*** Fixed: saving an agent's form took away the limits its declaration
+    puts on what a run spends in tokens and money.
+
 ** New: a publish is refused when the site would show a member's record to anybody else
 
 *** Before anything is published, on a site that keeps a collection for

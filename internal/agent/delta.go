@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/callrule"
 )
 
 // Delta is what an amendment to a declaration changed, in reach: the
@@ -179,6 +181,13 @@ func DeltaOf(old, new Manifest) Delta {
 	sort.Strings(unasked)
 	for _, c := range unasked {
 		add("stopped asking a person before " + c)
+	}
+	// A rule gone, or changed for one that is not provably as strict, on a
+	// call it may still make.
+	for _, r := range callrule.Loosened(old.Rules, new.Rules) {
+		if new.Holds(r.On) {
+			add("is no longer held to the rule " + r.Name + " (" + r.Words() + ")")
+		}
 	}
 	if new.EarnAfter > 0 && (old.EarnAfter == 0 || new.EarnAfter < old.EarnAfter) {
 		add(fmt.Sprintf("may stop asking about a kind of action after %d approvals of it in a row", new.EarnAfter))

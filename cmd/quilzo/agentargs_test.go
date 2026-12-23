@@ -97,6 +97,13 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 		{name: "earned",
 			first: func(string) []string { return []string{"earned", "--reset", "tidy"} },
 			then:  func(string) []string { return []string{"earned", "tidy", "--reset"} }},
+		{name: "rules, releasing a step",
+			first: func(string) []string {
+				return []string{"rules", "--why", "it was not done", "tidy", "release", run, "1"}
+			},
+			then: func(string) []string {
+				return []string{"rules", "tidy", "release", run, "1", "--why", "it was not done"}
+			}},
 		{name: "could",
 			first: func(string) []string { return []string{"could", "tidy", "--as", "sam", "read_page", "index"} },
 			then:  func(string) []string { return []string{"could", "tidy", "read_page", "index", "--as", "sam"} }},

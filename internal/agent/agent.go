@@ -59,6 +59,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/callrule"
 )
 
 // Kind is an agent archetype.
@@ -343,6 +345,11 @@ type Manifest struct {
 	// its autonomy. Zero, the default, asks every time. See earn.go.
 	EarnAfter int `json:"earn_after,omitempty"`
 
+	// Rules are what a call has to meet to go out: an amount within a
+	// limit, a customer whose identity was checked in the same run, so many
+	// a day. See rules.go and internal/callrule.
+	Rules []callrule.Rule `json:"rules,omitempty"`
+
 	// Program is the agent's own program, when it decides for itself. See
 	// program.go.
 	Program *Program `json:"program,omitempty"`
@@ -481,6 +488,10 @@ func (m *Manifest) ValidateWith(known map[string]bool, customKinds map[Kind]bool
 						"is not", m.Name, a)
 			}
 		}
+	}
+
+	if err := m.validateRules(); err != nil {
+		return err
 	}
 
 	if m.EarnAfter != 0 && (m.EarnAfter < MinEarnAfter || m.EarnAfter > MaxEarnAfter) {
@@ -732,13 +743,15 @@ func (m Manifest) Narrow(by Manifest) Manifest {
 	var ask []string
 	asked := map[string]bool{}
 	for _, a := range append(append([]string(nil), m.AskFirst...), by.AskFirst...) {
-		if !asked[a] && out.holds(a) {
+		if !asked[a] && out.Holds(a) {
 			asked[a] = true
 			ask = append(ask, a)
 		}
 	}
 	sort.Strings(ask)
 	out.AskFirst = ask
+	// So are the rules on what the delegate may call.
+	out.Rules = m.narrowRules(by, out.Holds)
 	// Earning is the declaration's (by) to give, and the bounding side
 	// (m) may only make it slower: a higher threshold there wins, and zero
 	// there says nothing about it.
@@ -749,8 +762,8 @@ func (m Manifest) Narrow(by Manifest) Manifest {
 	return out
 }
 
-// holds reports whether a name is a capability or a tool of this manifest.
-func (m Manifest) holds(name string) bool {
+// Holds reports whether a name is a capability or a tool of this manifest.
+func (m Manifest) Holds(name string) bool {
 	for _, c := range m.Capabilities {
 		if c == name {
 			return true

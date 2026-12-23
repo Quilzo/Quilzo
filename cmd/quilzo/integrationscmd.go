@@ -277,7 +277,7 @@ func integrationsCall(root string, args []string) error {
 		}
 	}
 
-	out, cerr := mc.CallStrict(ctx, in, tool, argv)
+	out, cerr := mc.Call(ctx, in, tool, argv)
 	if cerr != nil {
 		// Denied is for what this install refused. A call the far side
 		// failed — the tool said so, the server answered with an error, or
