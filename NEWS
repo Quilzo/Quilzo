@@ -7,6 +7,15 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: on Windows, nothing could be saved
+
+*** Every command that wrote a page, a record or a setting to the store
+    failed there with "Access is denied", since the first release: what
+    was written was flushed to disk through a file opened for reading,
+    which Windows refuses.  The suite now runs on Windows for every
+    change, and so does the program itself, from a new store to a page
+    read back.
+
 ** New: translations drafted for a person to review, with a glossary and a memory
 
 *** quilzo lang translate PAGE --to fr drafts a page in another of the

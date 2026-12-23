@@ -211,7 +211,7 @@ func writeAtomic(path string, body []byte, perm os.FileMode, sync bool) error {
 		return err
 	}
 	if sync {
-		if err := f.Sync(); err != nil {
+		if err := syncFile(f); err != nil {
 			f.Close()
 			return err
 		}
@@ -261,10 +261,11 @@ func (s *Store) write(kind string, payload []byte) (string, error) {
 	// Objects are deferred by default: immutable, named by their own hash, and
 	// unreachable until a ref points at them, so an unflushed one is garbage
 	// rather than corruption.
-	if err := writeAtomic(path, body, 0o400, s.durability == SyncEach); err != nil {
+	now := s.durability == SyncEach || !flushesLater
+	if err := writeAtomic(path, body, 0o400, now); err != nil {
 		return "", fmt.Errorf("cannot store %s: %w", kind, err)
 	}
-	if s.durability != SyncEach {
+	if !now {
 		// Recorded inline rather than through a helper, because write already
 		// holds the mutex and a Go mutex is not reentrant. Calling a locking
 		// helper from here deadlocked on the very first object written, which

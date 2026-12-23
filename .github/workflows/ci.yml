@@ -43,6 +43,41 @@ permissions:
   contents: read
 
 jobs:
+  # The released Windows program, run on Windows.
+  #
+  # It was compiled on every push and never started, and v0.1.1 went out
+  # unable to save a page: an object was flushed through a file opened for
+  # reading, which Windows refuses. A program that compiles is not one that
+  # works, so the suite runs there too, and then the program itself, as
+  # somebody who has just downloaded it would.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [program, internal, commands]
+    steps:
+      # Bytes as they are in the repository: what is addressed by its hash
+      # is not the same file with other line endings.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The program, from a new store to a page read back
+        if: matrix.part == 'program'
+        shell: bash
+        run: bash scripts/windows/firstrun.sh
+      - name: The packages
+        if: matrix.part == 'internal'
+        shell: bash
+        run: go test -timeout=60m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
+      - name: The commands
+        if: matrix.part == 'commands'
+        shell: bash
+        run: go test -timeout=80m -count=1 ./cmd/quilzo
+
   test:
     runs-on: ubuntu-latest
     steps:
