@@ -693,6 +693,9 @@ func (s *Server) renderAsk(w http.ResponseWriter, r *http.Request, p principal, 
 	if met, ok := s.goLiveMet(a.Proposal.Record); ok {
 		data["Met"] = met
 	}
+	if lets, ok := s.goLiveProved(a.Proposal.Record); ok {
+		data["Lets"] = lets
+	}
 	if batch == "" {
 		data["Ceremony"] = map[string]any{"Nonce": n, "Challenge": base + "/challenge", "Approve": base + "/approve"}
 		data["Reject"] = base + "/reject"
@@ -1192,19 +1195,8 @@ func (s *Server) renderPolicy(w http.ResponseWriter, r *http.Request, p principa
 // against (`quilzo agent check NAME --against FILE` does that, before a
 // declaration is made).
 func (s *Server) goLiveMet(rec register.Record) (agent.Met, bool) {
-	var sys register.AISystem
-	switch r := register.WithApproval(rec, nil).(type) {
-	case register.AISystem:
-		sys = r
-	case *register.AISystem:
-		if r == nil {
-			return agent.Met{}, false
-		}
-		sys = *r
-	default:
-		return agent.Met{}, false
-	}
-	if !sys.Here || s.Agents == nil || s.Agents.Load == nil || s.Agents.Runs == nil {
+	sys, ok := aiSystemIn(rec)
+	if !ok || !sys.Here || s.Agents == nil || s.Agents.Load == nil || s.Agents.Runs == nil {
 		return agent.Met{}, false
 	}
 	declared, err := s.Agents.Load()

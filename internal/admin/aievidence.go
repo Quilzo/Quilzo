@@ -8,6 +8,8 @@ import (
 	"net/http"
 
 	"github.com/quilzo/quilzo/internal/aievidence"
+	"github.com/quilzo/quilzo/internal/callrule"
+	"github.com/quilzo/quilzo/internal/register"
 )
 
 // The AI evidence screen is the ai module's (`quilzo ai`): the AI systems
@@ -19,6 +21,7 @@ func init() {
 		routes: []screenRoute{
 			{path: "/security/ai-evidence", handle: (*Server).handleAIEvidence},
 			{path: "/security/ai-evidence/aibom.json", handle: (*Server).handleAIEvidence},
+			{path: "/security/ai-evidence/rules/", handle: (*Server).handleSystemProve},
 		},
 	})
 }
@@ -30,6 +33,10 @@ type AIEvidence struct {
 	// Systems is the AI systems in the register and the agents declared
 	// here, with what the go-live gate finds for each; nil shows none.
 	Systems func() ([]AISystemRow, error)
+	// System is one of the register's by its name, and RulesOf the rules one
+	// that runs elsewhere has on its calls, with the tools it may call.
+	System  func(name string) (register.AISystem, error)
+	RulesOf func(sys register.AISystem) ([]callrule.Rule, []string, error)
 	// Enforced says whether the go-live gate refuses (agents.go_live).
 	Enforced func() bool
 }

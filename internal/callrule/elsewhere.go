@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 // Rules on an agent that runs somewhere else.
@@ -141,6 +142,15 @@ func (c Call) noted(rules []Rule) []note {
 // a rule that looks back for it.
 func Kept(rules []Rule, c Call) bool { return Counted(rules, c.Name) || len(c.noted(rules)) > 0 }
 
+// before is the counter the calls a rule looks back for are noted under, and
+// how far back it looks.
+func (r Rule) before() (string, time.Duration) {
+	if r.After != nil {
+		return "before " + r.After.Call, r.After.Within.Duration()
+	}
+	return "before " + r.Same.As.Call + " by " + r.Same.As.Input, r.Same.Within.Duration()
+}
+
 // earlier is the counter of the calls a rule looks back for, and the key of
 // one call there: whom it is for, and the value of the field it is matched
 // by. The value is exact, and not folded as a count's is: two customers
@@ -152,11 +162,9 @@ func (r Rule) earlier(c Call, field string) (Tally, error) {
 	}
 	key := func(s string) { t.Key += strconv.Itoa(len(s)) + ":" + s }
 	key(c.For)
-	if r.After != nil {
-		t.Counter, t.Within = "before "+r.After.Call, r.After.Within.Duration()
+	if t.Counter, t.Within = r.before(); r.After != nil {
 		return t, nil
 	}
-	t.Counter, t.Within = "before "+r.Same.As.Call+" by "+r.Same.As.Input, r.Same.Within.Duration()
 	v, err := Field(c.Args, field)
 	if err != nil {
 		return t, err

@@ -12,9 +12,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/callrule"
 )
 
 // Program is an agent's own program: a coding agent's command line, a
@@ -233,6 +235,35 @@ func (p *Program) Check(agentName string) (string, error) {
 			"so it is not run. %s", agentName, path, p.Digest, now, again)
 	}
 	return now, nil
+}
+
+// MayConnect authorises a connection of a program's own to a host, through
+// its proxy. The declaration names a host for the tools there, and a
+// connection says neither which of them it is for nor with what: where one
+// of them is under a rule, or a person is asked before it, the connection
+// would be that call with nobody asked and nothing counted. Such a tool is
+// called through the agent interface, which asks.
+func (s *Session) MayConnect(host string) error {
+	h := strings.TrimSpace(host)
+	m := s.Manifest()
+	for _, t := range m.Tools {
+		if !strings.EqualFold(strings.TrimSpace(t.Host), h) {
+			continue
+		}
+		why := ""
+		if i := slices.IndexFunc(m.Rules, func(r callrule.Rule) bool { return r.On == t.Name }); i >= 0 {
+			why = "is under the rule " + m.Rules[i].Name
+		} else if s.AsksFirst(Action{Tool: t.Name}) {
+			why = "waits for a person"
+		}
+		if why != "" {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.refuse("fetch", fmt.Sprintf("%s at %s %s, and a connection of the program's own would not be asked: "+
+				"it is called through the agent interface", t.Name, h, why))
+		}
+	}
+	return s.MayReach(host)
 }
 
 // FromProgram is a run whose every decision was a program's.

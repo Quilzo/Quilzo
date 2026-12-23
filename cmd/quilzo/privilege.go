@@ -256,6 +256,10 @@ var commandNeeds = map[string]need{
 	// is checked by the command as managing the agents, a person's
 	// (agentrules.go).
 	"agent rules": {action: auth.ActView, or: agentWork},
+	// What its declaration lets it do, worked out from the declaration.
+	// Keeping a question as an evaluation case is checked by the command as
+	// `quilzo eval add` is (agentprove.go).
+	"agent prove": {action: auth.ActView, or: agentWork},
 	// Drafting asks a model, which is spent and recorded under the person,
 	// and saves nothing; declaring saves, as agent new does.
 	"agent draft": {action: auth.ActUseModels},

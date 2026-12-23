@@ -269,7 +269,7 @@ func startProgram(ctx context.Context, root string, m agent.Manifest, sess *agen
 			if why, breaks := sess.BreaksTo(host); breaks {
 				return errors.New(why)
 			}
-			return sess.MayReach(host)
+			return sess.MayConnect(host)
 		},
 		Record: func(e agentbox.Egress) {
 			outcome := audit.Success

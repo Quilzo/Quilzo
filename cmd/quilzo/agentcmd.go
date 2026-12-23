@@ -188,6 +188,8 @@ func cmdAgent(root string, args []string) error {
 		return agentEarned(root, args[1:])
 	case "rules":
 		return agentRulesCmd(root, args[1:])
+	case "prove":
+		return agentProve(root, args[1:])
 	case "lessons":
 		return agentLessons(root, args[1:])
 	case "credential":
@@ -283,6 +285,10 @@ func agentUsage() error {
   rules NAME [release RUN STEP --why R]
                          the rules on its calls, and where each count stands; release takes a call
                          that failed, or got no answer, out of the counts
+  prove NAME [--call CALL ...] [--host H] [--class C] [--publishes] [--sends-out]
+                         what the declaration lets it do, worked out and not guessed: the calls
+                         that show it, or the rules that stop it; without a question, every one
+                         it raises; --expect no|asked fails a build when the answer is looser
   earned NAME [--reset]  which kinds of action it has earned running without asking
   credential issue NAME --grant browser:G [--act] (--holder did:key:… | --generate FILE) [--for D]
                          a signed credential another vendor's agent presents for one grant;
