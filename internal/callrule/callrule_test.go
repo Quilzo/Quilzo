@@ -626,6 +626,27 @@ func TestARuleThatIsNotWholeIsStillWords(t *testing.T) {
 	}
 }
 
+// The rules the guide shows are ones that can be declared, one of each kind.
+func TestTheGuidesRulesAreRules(t *testing.T) {
+	b, err := os.ReadFile("../../docs/cms.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(string(b), "\"rules\": [\n")
+	text, _, closed := strings.Cut(after, "\n]\n")
+	if !ok || !closed {
+		t.Fatal("the guide shows no rules")
+	}
+	rs := rules(t, "["+text+"]")
+	shapes := map[string]bool{}
+	for _, r := range rs {
+		shapes[r.shape()] = true
+	}
+	if err := ValidateAll(rs, nil); err != nil || len(shapes) != 6 {
+		t.Errorf("the guide's rules are %d kinds, %v", len(shapes), err)
+	}
+}
+
 // Where a count stands, in words and without whose it is.
 func TestWhereACountStands(t *testing.T) {
 	l := &Files{Dir: filepath.Join(t.TempDir(), "counts")}

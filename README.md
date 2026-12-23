@@ -178,6 +178,12 @@ picks from the list in it and cannot add to the list.
 stops before using it. A person sees the exact call; if they agree, that call goes
 ahead and no other.
 
+**A call has limits, not only a name.** An agent that may refund may refund any
+amount, to anybody, as often as it is talked into it. Its declaration can say
+otherwise: at most 500, or a person decides; only for the customer it verified;
+1,000 a month for each customer; once per order. Code decides each one before the
+call goes out, and the counts run across every run.
+
 **It knows what the agent read.** Reading content somebody else could have
 written marks the run, by page and tool. A run that holds something private and
 has read somebody else's words cannot send anything out without a person: the
@@ -236,6 +242,7 @@ Help link opens its own.
 | **Could it?** | Whether an agent's run, or an app through one connection, could do something, and the exact chain of reasons, asked of the code that enforces it. | `quilzo agent could NAME OP [PAGE]`, `quilzo apps could CONNECTION OP` |
 | **Changing a declaration safely** | A new declaration is decided over every call the agent's runs made in the last 30 days, and can then be watched beside the one in force: each run says which calls it would have stopped, and nothing is stopped until it is declared. | `quilzo agent check NAME --against FILE`, `quilzo agent watch NAME FILE` |
 | **Ask first** | Capabilities and tools that stop the run for a person, whose passkey signs the hash of exactly that call; the run checks the hash before it acts, so what was approved is what runs. | `ask_first` in the declaration; `quilzo agent approve RUN STEP --surface HASH`, the run's page or Approvals |
+| **Rules on calls** | Which of the calls an agent holds may go out: a field within a limit or of a list, the same as in an earlier call, only after another, at most so many times or so much for each customer, once per order. One that does not hold refuses the call or asks a person, shown the rule; counts are kept over every run, and loosening a rule is a widening. | `rules` in the declaration; the agent's page; `quilzo agent rules NAME` |
 | **Agents that pay** | A paying tool declares where its amount, currency and payee are; a person grants an agent a mandate (payees, a limit per payment, a budget, an end date) and payments within it go ahead, others wait; every payment leaves a receipt. | `quilzo spend grant AGENT ...`, `spend receipts` |
 | **Evolve** | Search over programs: a model proposes diffs, candidates run in the box with no network and bounded disk, and an evaluator in its own box, receiving only what the candidate wrote, scores them; a test set reports how the winner does on cases the search never chose by. Every generation and program kept. | `quilzo evolve run --program F --evaluator F ...` |
 | **Today** | The first screen after signing in: everything waiting for you to decide, questions and what cannot be taken back first; a brief whose every figure is put in by Quilzo as a link, never by the model; counts from the parts of the store you can open; and questions answered with cards Quilzo draws from what you may read, kept as views. | Today screen; Pages instead, if you choose |
