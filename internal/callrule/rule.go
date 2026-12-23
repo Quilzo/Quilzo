@@ -40,6 +40,7 @@
 package callrule
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,6 +96,15 @@ type Rule struct {
 	// second allowance. Set by this program, and never read from what is
 	// declared.
 	Agent string `json:"-"`
+}
+
+// UnmarshalJSON reads a rule, and refuses a part it does not know: "wher"
+// for "where" would otherwise be a rule that asks less than was written.
+func (r *Rule) UnmarshalJSON(b []byte) error {
+	type rule Rule
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	return dec.Decode((*rule)(r))
 }
 
 // Reads are the fields of the call a rule reads.
@@ -518,7 +528,9 @@ func validWindow(w Window, optional bool) error {
 // Words is the rule as a sentence without its subject: "refund: amount is
 // at most 500, or a person decides". It is what an approval shows and what
 // a declaration's reach carries, so two rules that differ read differently.
-func (r Rule) Words() string {
+func (r Rule) Words() string { return r.words("earlier in the run") }
+
+func (r Rule) words(before string) string {
 	var s string
 	switch {
 	case r.Limit != nil:
@@ -528,9 +540,9 @@ func (r Rule) Words() string {
 		if r.Same.As.Output != "" {
 			from = "what " + r.Same.As.Call + " answered as " + r.Same.As.Output
 		}
-		s = r.Same.Field + " is " + from + earlier(r.Same.Where, r.Same.Within) + ", earlier in the run"
+		s = r.Same.Field + " is " + from + earlier(r.Same.Where, r.Same.Within) + ", " + before
 	case r.After != nil:
-		s = "only after " + r.After.Call + earlier(r.After.Where, r.After.Within) + ", earlier in the run"
+		s = "only after " + r.After.Call + earlier(r.After.Where, r.After.Within) + ", " + before
 	case r.AtMost != nil:
 		s = "at most " + times(r.AtMost.Calls) + perWords(r.AtMost.Per) + " in " + r.AtMost.Within.String()
 	case r.Total != nil:

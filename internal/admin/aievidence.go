@@ -54,6 +54,10 @@ type AISystemRow struct {
 	// Observed is how far its decision is seen enforced (enforced, recorded
 	// or none), and ObservedBy what that is seen from.
 	Observed, ObservedBy string
+	// Rules are the rules on the calls of a system that runs elsewhere,
+	// and RulesError why they, or where their counts stand, cannot be read.
+	Rules      []RuleView
+	RulesError string
 }
 
 func (s *Server) handleAIEvidence(w http.ResponseWriter, r *http.Request) {

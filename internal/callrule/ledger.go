@@ -27,8 +27,9 @@ import (
 type Ledger interface {
 	// Count hands decide what each tally's counter holds within its
 	// window, leaving out the call named id, and when decide says so
-	// writes the call into each of them. One caller at a time, from the
-	// reading to the writing, in this process and every other.
+	// writes the call into each of them that is not only read. One caller
+	// at a time, from the reading to the writing, in this process and
+	// every other.
 	Count(asks []Tally, id string, now time.Time, decide func([]Sum) bool) error
 }
 
@@ -117,6 +118,9 @@ func (m *Memory) Count(asks []Tally, id string, now time.Time, decide func([]Sum
 		return nil
 	}
 	for _, t := range asks {
+		if t.Reads {
+			continue
+		}
 		m.events[t.place()] = with(m.events[t.place()], t, farthest(asks, t), id, now)
 	}
 	return nil
@@ -254,6 +258,9 @@ func (f *Files) Count(asks []Tally, id string, now time.Time, decide func([]Sum)
 	// A failure part of the way leaves some counted and the call not made,
 	// which errs toward refusing the next.
 	for i, t := range asks {
+		if t.Reads {
+			continue
+		}
 		far := farthest(asks, t)
 		if err := writeCounter(f.path(secret, t), counterFile{Agent: t.Agent, Counter: t.Counter,
 			Within: int64(far / time.Second), Events: with(held[i].Events, t, far, id, now)}); err != nil {
@@ -358,8 +365,13 @@ func (r Rule) Stands(c Counter) string {
 // many did: a person has found that it did not do what it was counted for.
 // Whoever's counts they are: a delegate's call counts with its supervisor's
 // as well as its own.
-func (f *Files) Release(id string) (int, error) {
-	if _, err := os.Stat(f.Dir); errors.Is(err, fs.ErrNotExist) {
+func (f *Files) Release(id string) (int, error) { return f.release(f.Dir, id) }
+
+// ReleaseOf is Release within the counts kept for one agent.
+func (f *Files) ReleaseOf(agent, id string) (int, error) { return f.release(f.agentDir(agent), id) }
+
+func (f *Files) release(dir, id string) (int, error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
 	unlock, err := f.lock()
@@ -368,7 +380,7 @@ func (f *Files) Release(id string) (int, error) {
 	}
 	defer unlock()
 	n := 0
-	err = each(f.Dir, func(p string, c counterFile) error {
+	err = each(dir, func(p string, c counterFile) error {
 		var kept []event
 		for _, e := range c.Events {
 			if e.ID != id {

@@ -170,3 +170,24 @@ func TestAHeldCallNotKeptWholeIsOnlyDeclined(t *testing.T) {
 		t.Error("a call not kept whole was given a challenge")
 	}
 }
+
+// A call an AI system that runs elsewhere made is shown as that system's,
+// with the rule that put it to a person, and approved like any other.
+func TestAHeldCallOfASystemElsewhereIsShownWithItsRule(t *testing.T) {
+	srv, token := setup(t)
+	srv.Passkeys = &Passkeys{}
+	wireHeld(srv, waiting.Held{ID: "gq_0123456789ab", System: "helpdesk", Tool: "refund", For: "rae", App: "hd-agent",
+		Asked: time.Now(), Args: []byte(`{"amount":900}`), Rules: []string{"the rule cap (refund: amount is at most 500) does not hold: amount is 900"}})
+	body := get(t, srv, "/integrations/held", token).Body.String()
+	whole(t, body)
+	for _, want := range []string{"<code>refund</code> by the AI system helpdesk</h2>", "through hd-agent",
+		"</strong> the rule cap (refund: amount is at most 500) does not hold: amount is 900.", "Let it through with my passkey"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if body := get(t, srv, "/integrations", token).Body.String(); !strings.Contains(body, "</code> by the AI system helpdesk</a>") ||
+		!strings.Contains(body, "amount is 900") {
+		t.Error("Integrations does not say whose call it is and why it waits")
+	}
+}

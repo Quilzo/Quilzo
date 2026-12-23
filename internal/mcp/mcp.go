@@ -605,6 +605,15 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *Error) {
 			Message: "a tool is called with its name, a string, and its arguments, an object"}
 	}
 	if s.Direct != nil {
+		// Its numbers as they were written: they are sent on, and an
+		// account number of eighteen digits read as a float64 went out as
+		// the one next to it.
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		p = callParams{}
+		if err := dec.Decode(&p); err != nil {
+			return nil, &Error{Code: CodeInvalidParams, Message: err.Error()}
+		}
 		return s.callDirect(p)
 	}
 

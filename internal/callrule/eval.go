@@ -21,6 +21,9 @@ type Call struct {
 	// ID names the call, so the same call asked about again, as one sent
 	// again after no answer came back, is that call and not a second.
 	ID string
+	// For is whom it is made for, when the agent runs elsewhere and is
+	// asked about one call at a time (elsewhere.go); empty in a run here.
+	For string
 }
 
 // Past is an earlier call of the same run that was answered.
@@ -104,17 +107,22 @@ func Take(rules []Rule, c Call, past []Past, l Ledger, now time.Time, allow func
 func judge(rules []Rule, c Call, past []Past, l Ledger, now time.Time, allow func([]Broken) bool) ([]Broken, bool) {
 	var broken []Broken
 	say := func(r Rule, ask bool, format string, a ...any) {
-		broken = append(broken, Broken{Rule: r.Name, Says: r.Words(), Ask: ask, Why: "the rule " + r.Name + " (" + r.Words() + ") " +
+		words := r.Words()
+		if c.For != "" {
+			words = r.WordsElsewhere()
+		}
+		broken = append(broken, Broken{Rule: r.Name, Says: words, Ask: ask, Why: "the rule " + r.Name + " (" + words + ") " +
 			fmt.Sprintf(format, a...)})
 	}
+	// The rules the ledger is asked for, and for each what it is asked.
 	var counting []Rule
 	var asks []Tally
 	for _, r := range rules {
 		if r.On != c.Name {
 			continue
 		}
-		if r.Counts() {
-			t, err := r.tally(c)
+		if r.Counts() || c.For != "" && r.looksBack() {
+			t, err := r.asks(c)
 			if err != nil {
 				say(r, false, "cannot be read: %v", err)
 				continue
@@ -130,11 +138,16 @@ func judge(rules []Rule, c Call, past []Past, l Ledger, now time.Time, allow fun
 			say(r, r.Else == Ask, "does not hold: %s", why)
 		}
 	}
-	if len(counting) == 0 {
+	// And, of a call made elsewhere, what a later one is asked about it.
+	kept := slices.Clone(counting)
+	for _, n := range c.noted(rules) {
+		kept, asks = append(kept, n.rule), append(asks, n.tally)
+	}
+	if len(asks) == 0 {
 		return broken, allow(broken)
 	}
 	if l == nil {
-		for _, r := range counting {
+		for _, r := range kept {
 			say(r, false, "cannot be asked: nothing here keeps the count")
 		}
 		return broken, false
@@ -142,7 +155,13 @@ func judge(rules []Rule, c Call, past []Past, l Ledger, now time.Time, allow fun
 	gone := false
 	err := l.Count(asks, c.ID, now, func(sofar []Sum) bool {
 		for i, r := range counting {
-			if why := r.over(asks[i], sofar[i]); why != "" {
+			why := ""
+			if r.Counts() {
+				why = r.over(asks[i], sofar[i])
+			} else {
+				why = r.missing(sofar[i])
+			}
+			if why != "" {
 				say(r, r.Else == Ask, "does not hold: %s", why)
 			}
 		}
@@ -150,7 +169,7 @@ func judge(rules []Rule, c Call, past []Past, l Ledger, now time.Time, allow fun
 		return gone
 	})
 	if err != nil {
-		for _, r := range counting {
+		for _, r := range kept {
 			say(r, false, "cannot be asked: the count could not be kept: %v", err)
 		}
 		return broken, false
@@ -298,6 +317,9 @@ type Tally struct {
 	Within time.Duration
 	// Adds is the amount this call adds, for a total, as a decimal.
 	Adds string
+	// Reads says the counter is asked and this call is not written there:
+	// it is what came before that is counted, and not this.
+	Reads bool
 }
 
 // Sum is what a counter holds within a tally's window, without the call

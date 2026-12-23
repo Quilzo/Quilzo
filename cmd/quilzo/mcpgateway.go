@@ -26,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/mcpclient"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -56,10 +57,13 @@ func gatewayDir(root string) string { return filepath.Join(root, "gateway") }
 type heldCall struct {
 	ID          string `json:"id"`
 	Integration string `json:"integration"`
-	Tool        string `json:"tool"`
-	Principal   string `json:"principal"`
-	Client      string `json:"client,omitempty"`
-	Digest      string `json:"digest"`
+	// System is the AI system that made it, when it is one the register
+	// names (elsewhere.go); at another gateway there is no Integration.
+	System    string `json:"system,omitempty"`
+	Tool      string `json:"tool"`
+	Principal string `json:"principal"`
+	Client    string `json:"client,omitempty"`
+	Digest    string `json:"digest"`
 	// Args is the start of the arguments, for a list to show; the whole
 	// of them, which is what is approved, is kept beside the state under
 	// the call's ID (heldArgsPath).
@@ -73,6 +77,9 @@ type heldCall struct {
 	// was held for what it says, and not because its tool is one they
 	// approve call by call: what the brand rules found (outwardClaims).
 	Why string `json:"why,omitempty"`
+	// Rules are the rules on the system's calls it did not meet, as the
+	// person deciding reads them: an approval lets it past these alone.
+	Rules []callrule.Broken `json:"rules,omitempty"`
 	// Surface and Evidence are an approval's: the hash of the call as its
 	// approver was shown it (waiting.HeldDecision), and of their passkey's
 	// signature over it or the hash they typed back. The call that comes
@@ -93,9 +100,38 @@ const (
 	heldWaits    = 24 * time.Hour
 	approvalLast = time.Hour
 	maxHeld      = 500
+	// maxWaiting is how many calls of one AI system wait at once for the
+	// rules on them. An agent that makes a new one of each refusal would
+	// otherwise push out what everybody else is waiting for.
+	maxWaiting = 20
 )
 
+// on is what a held call is on, as the log names it.
+func (h heldCall) on() string {
+	if h.Integration == "" {
+		return "ai-system/" + h.System
+	}
+	return "/integrations/" + h.Integration
+}
+
 var gatewayMu sync.Mutex
+
+// lockGateway holds the held calls from reading them to writing them, in
+// this process and in every other: a call approved at the console while the
+// server held another was lost to whichever wrote last.
+func lockGateway(root string) (func(), error) {
+	gatewayMu.Lock()
+	err := os.MkdirAll(gatewayDir(root), 0o700)
+	var unlock func()
+	if err == nil {
+		unlock, err = atomicfile.Lock(filepath.Join(gatewayDir(root), "lock"))
+	}
+	if err != nil {
+		gatewayMu.Unlock()
+		return nil, err
+	}
+	return func() { unlock(); gatewayMu.Unlock() }, nil
+}
 
 func gatewayStatePath(root string) string { return filepath.Join(gatewayDir(root), "state.json") }
 
@@ -272,7 +308,7 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 
 	g := *in.Gateway
 	digest := argsDigest(in.Name, tool, args)
-	held, decidedBy := "", ""
+	held, decidedBy, counted, system := "", "", "", ""
 	reported := false
 	defer func() {
 		d := map[string]string{"integration": in.Name, "tool": tool, "on_behalf_of": tok.Principal, "args_digest": digest}
@@ -285,6 +321,12 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 		noteCredential(d, tok)
 		if held != "" {
 			d["held"] = held
+		}
+		if system != "" {
+			d["system"] = system
+		}
+		if counted != "" {
+			d["call"] = counted
 		}
 		outcome := audit.Success
 		if err != nil {
@@ -335,11 +377,28 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	if (agent.Integrations{Declared: []agent.Integration{in}}).ToolWrites(agent.Manifest{}, tool) {
 		claims = outwardClaims(root, tool, args)
 	}
+	// The decision about the AI system the app is, when it is one of the
+	// register's, and the rules on its calls (elsewhere.go).
+	of, why, err := systemAtGateway(root, tok, tool, args, now)
+	if err != nil {
+		return "", err
+	}
+	system = of.name()
+	if why != "" {
+		return refuse(why)
+	}
+	broken := of.check(now)
+	if callrule.Refused(broken) {
+		return refuse(callrule.Whys(broken))
+	}
 	who := gatewayCallerKey(tok)
-	gatewayMu.Lock()
+	unlock, err := lockGateway(root)
+	if err != nil {
+		return "", err
+	}
 	st, err := loadGatewayState(root)
 	if err != nil {
-		gatewayMu.Unlock()
+		unlock()
 		return "", err
 	}
 	day := now.UTC().Format("2006-01-02")
@@ -348,44 +407,49 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	}
 	key := who + "|" + in.Name
 	if st.Days[day][key] >= g.DailyLimit() {
-		gatewayMu.Unlock()
+		unlock()
 		return refuse(fmt.Sprintf("this caller has made %d calls to %s today, which is as many as a caller may", st.Days[day][key], in.Name))
 	}
-	if g.Asks(tool) || claims != "" {
-		id, ok, why, by, err := decideHeld(root, st, in.Name, tool, digest, tok, args, claims, now)
+	if g.Asks(tool) || claims != "" || len(broken) > 0 {
+		want := heldCall{Integration: in.Name, System: system, Tool: tool, Principal: tok.Principal, Client: tok.Client,
+			Digest: digest, Why: claims, Rules: broken}
+		h, ok, why, err := decideHeld(root, st, want, args, now)
 		if err != nil {
-			gatewayMu.Unlock()
+			unlock()
 			return "", err
 		}
-		held, decidedBy = id, by
+		held, decidedBy = h.ID, h.By
 		if !ok {
 			err := saveGatewayState(root, st, now)
-			gatewayMu.Unlock()
+			unlock()
 			if err != nil {
 				return "", err
 			}
-			again := ""
-			if strings.HasPrefix(why, heldAgain) {
-				again, why = strings.TrimPrefix(why, heldAgain)+". ", heldNew
+			if why != "" && !strings.HasPrefix(why, heldAgain) {
+				return refuse(why)
 			}
-			switch {
-			case why == heldNew && claims != "":
-				tellHeld(root, in.Name, tool, id, tok)
-				return refuse(again + claims + ". This call is held as " + id + " for a person, who is shown that: " +
-					"call again with the same arguments once they have decided")
-			case why == heldNew:
-				tellHeld(root, in.Name, tool, id, tok)
-				return refuse(again + "a person approves each call of " + tool + " on " + in.Name + ". This one is held as " + id +
-					": call again with the same arguments once they have decided")
+			tellHeld(root, h)
+			because := "a person approves each call of " + tool + " on " + in.Name
+			if b := h.waiting().Because(); b != "" {
+				because = b
 			}
-			return refuse(why)
+			return refuse(heldSaid(h.ID, why, because))
 		}
 	}
-	st.Days[day][key]++
+	// Counted as it goes, with what the rules say then: another call may
+	// have taken the last there was since.
+	id, bs, gone := of.take(broken, now)
+	if gone {
+		counted = id
+		st.Days[day][key]++
+	}
 	err = saveGatewayState(root, st, now)
-	gatewayMu.Unlock()
+	unlock()
 	if err != nil {
 		return "", err
+	}
+	if !gone {
+		return refuse(callrule.Whys(bs))
 	}
 	out, err = mc.Call(ctx, in, tool, args)
 	var failed *mcpclient.ToolError
@@ -399,27 +463,34 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	return out, err
 }
 
-// What decideHeld says of a call it has just held: heldNew, or heldAgain
-// and why the approval it came back with did not hold.
-const (
-	heldNew   = "new"
-	heldAgain = "again:"
-)
+// heldAgain is before what decideHeld says of a call held again, because
+// the approval it came back with did not hold.
+const heldAgain = "again:"
 
-// decideHeld finds what a person decided about exactly this call, or
-// holds it: ok says it may go ahead, why says why not, and by is who
-// decided, when somebody has. claims is what the brand rules found in it.
+// heldSaid is what the caller is told of a call just held.
+func heldSaid(id, why, because string) string {
+	if again, ok := strings.CutPrefix(why, heldAgain); ok {
+		because = again + ". " + because
+	}
+	return because + ". This call is held as " + id + " for a person, who is shown that: call again with the same arguments " +
+		"once they have decided"
+}
+
+// decideHeld finds what a person decided about exactly the call want is, or
+// holds it. ok says it may go ahead; why says why not, and is empty (or
+// heldAgain and why the approval did not hold) for a call held just now. It
+// answers the call as it is held, with who decided it when somebody has.
 //
 // An approval lets the call go through once it holds for the call as it
 // came back (approval.Holds): what the approver was shown, signed by them.
 // One that does not is spent, and the call is held again for somebody to
 // decide what it is now.
-func decideHeld(root string, st *gatewayState, integration, tool, digest string, tok auth.Token, args map[string]any,
-	claims string, now time.Time) (id string, ok bool, why, by string, err error) {
+func decideHeld(root string, st *gatewayState, want heldCall, args map[string]any, now time.Time) (got heldCall, ok bool,
+	why string, err error) {
 
 	raw, err := json.Marshal(args) // map keys are sorted, as argsDigest writes them
 	if err != nil {
-		return "", false, "", "", err
+		return heldCall{}, false, "", err
 	}
 	again := ""
 	// Only the newest decision about exactly this call counts: one used,
@@ -427,42 +498,61 @@ func decideHeld(root string, st *gatewayState, integration, tool, digest string,
 newest:
 	for i := len(st.Held) - 1; i >= 0; i-- {
 		h := &st.Held[i]
-		if h.Integration != integration || h.Tool != tool || h.Digest != digest || h.Principal != tok.Principal || h.Client != tok.Client {
+		if h.Integration != want.Integration || h.System != want.System || h.Tool != want.Tool || h.Digest != want.Digest ||
+			h.Principal != want.Principal || h.Client != want.Client {
 			continue
 		}
 		switch {
 		case h.Decided.IsZero() && now.Sub(h.Asked) < heldWaits:
-			return h.ID, false, "still waiting for a person to decide about " + h.ID, "", nil
+			return *h, false, "still waiting for a person to decide about " + h.ID, nil
 		case !h.Decided.IsZero() && !h.Approved && now.Sub(h.Decided) < heldWaits:
-			return h.ID, false, h.ID + " was declined by " + h.By, h.By, nil
+			return *h, false, h.ID + " was declined by " + h.By, nil
 		case h.Approved && !h.Used && now.Sub(h.Decided) < approvalLast:
 			h.Used = true
-			if err := heldApprovalHolds(root, *h, waitlist.Held{ID: h.ID, Integration: integration, Tool: tool,
-				For: tok.Principal, App: tok.Client, Args: raw, Why: claims}); err != nil {
+			if !callrule.Shown(want.Rules, h.Rules) {
+				again = heldAgain + "the approval of " + h.ID + " was not of a call past the rules it does not meet now"
+				break newest
+			}
+			// Of the rules, as they were shown: an amount they name may
+			// have moved since, and the rule is the one approved.
+			came := want
+			came.ID, came.Rules = h.ID, h.Rules
+			shown := came.waiting()
+			shown.Args = raw
+			if err := heldApprovalHolds(root, *h, shown); err != nil {
 				again = heldAgain + "the approval of " + h.ID + " does not hold for this call: " + err.Error()
 				break newest
 			}
-			return h.ID, true, "", h.By, nil
+			return *h, true, "", nil
 		}
 		break newest
 	}
-	id = "gq_" + randomHex(6)
-	path, err := heldArgsPath(root, id)
+	if len(want.Rules) > 0 {
+		waiting := 0
+		for _, h := range st.Held {
+			if h.System == want.System && len(h.Rules) > 0 && h.Decided.IsZero() && now.Sub(h.Asked) < heldWaits {
+				waiting++
+			}
+		}
+		if waiting >= maxWaiting {
+			return want, false, fmt.Sprintf("%d calls of the AI system %s wait for a person already, which is as many as may; "+
+				"ask again once some are decided", waiting, want.System), nil
+		}
+	}
+	want.ID = "gq_" + randomHex(6)
+	path, err := heldArgsPath(root, want.ID)
 	if err != nil {
-		return "", false, "", "", err
+		return heldCall{}, false, "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", false, "", "", err
+		return heldCall{}, false, "", err
 	}
 	if err := atomicfile.Write(path, raw, 0o600); err != nil {
-		return "", false, "", "", err
+		return heldCall{}, false, "", err
 	}
-	st.Held = append(st.Held, heldCall{ID: id, Integration: integration, Tool: tool, Principal: tok.Principal,
-		Client: tok.Client, Digest: digest, Args: clip(string(raw), 4000), Asked: now.UTC(), Why: claims})
-	if again != "" {
-		return id, false, again, "", nil
-	}
-	return id, false, heldNew, "", nil
+	want.Args, want.Asked = clip(string(raw), 4000), now.UTC()
+	st.Held = append(st.Held, want)
+	return want, false, again, nil
 }
 
 // heldApprovalHolds checks an approved call's approval against the call as
@@ -495,21 +585,31 @@ var reHeldID = regexp.MustCompile(`^gq_[0-9a-f]{12}$`)
 // background (background.go), and records whether it reached them. The
 // result used to be thrown away, so a call nobody was told about waited
 // with nothing to say why nobody came.
-func tellHeld(root, integration, tool, id string, tok auth.Token) {
-	by := tok.Principal
-	if tok.Client != "" {
-		by = tok.Client + " for " + tok.Principal
+func tellHeld(root string, h heldCall) {
+	by := h.Principal
+	if h.Client != "" {
+		by = h.Client + " for " + h.Principal
 	}
-	summary := fmt.Sprintf("%s asks to call %s on %s, which a person approves call by call (%s). "+
-		"Read it whole and decide on Calls waiting for a person, or with quilzo integrations approve %s.", by, tool, integration, id, id)
+	puts := "on " + h.Integration + ", which a person approves call by call"
+	if len(h.Rules) > 0 {
+		puts = "which a rule on the AI system " + h.System + " puts to a person"
+	}
+	summary := fmt.Sprintf("%s asks to call %s, %s (%s). "+
+		"Read it whole and decide on Calls waiting for a person, or with quilzo integrations approve %s.", by, h.Tool, puts, h.ID, h.ID)
 	inBackground(func() {
 		did, err := tellSecurity(root, summary)
-		detail := map[string]string{"held": id, "integration": integration, "tool": tool, "did": did}
+		detail := map[string]string{"held": h.ID, "tool": h.Tool, "did": did}
+		if h.Integration != "" {
+			detail["integration"] = h.Integration
+		}
+		if h.System != "" {
+			detail["system"] = h.System
+		}
 		outcome := audit.Success
 		if err != nil {
 			detail["error"], outcome = err.Error(), audit.Failure
 		}
-		record(root, audit.Record{Action: "mcp.gateway.told", Resource: "/integrations/" + integration, Outcome: outcome,
+		record(root, audit.Record{Action: "mcp.gateway.told", Resource: h.on(), Outcome: outcome,
 			Principal: "quilzo", Kind: audit.KindService, Verified: true, Detail: detail})
 	})
 }
@@ -553,11 +653,20 @@ func heldWaitsFor(h heldCall, by *Caller, now time.Time) error {
 	return nil
 }
 
+// waiting is a held call as its approver reads it, without its arguments.
+func (h heldCall) waiting() waitlist.Held {
+	out := waitlist.Held{ID: h.ID, Integration: h.Integration, System: h.System, Tool: h.Tool, For: h.Principal, App: h.Client,
+		Asked: h.Asked, Why: h.Why}
+	for _, b := range h.Rules {
+		out.Rules = append(out.Rules, b.Why)
+	}
+	return out
+}
+
 // heldWaiting is a held call as the list of what waits and its approver
 // read it, with its whole arguments.
 func heldWaiting(root string, h heldCall) waitlist.Held {
-	out := waitlist.Held{ID: h.ID, Integration: h.Integration, Tool: h.Tool, For: h.Principal, App: h.Client,
-		Asked: h.Asked, Why: h.Why}
+	out := h.waiting()
 	if path, err := heldArgsPath(root, h.ID); err == nil {
 		if raw, err := os.ReadFile(path); err == nil {
 			out.Args = raw
@@ -624,8 +733,11 @@ func gatewayDecline(root, id string, by *Caller, now time.Time) error {
 // settleHeld records a decision about a held call, checked again under the
 // lock: somebody else may have decided it meanwhile.
 func settleHeld(root, id string, by *Caller, now time.Time, decide func(*heldCall)) error {
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
+	unlock, err := lockGateway(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	st, err := loadGatewayState(root)
 	if err != nil {
 		return err
@@ -647,7 +759,7 @@ func settleHeld(root, id string, by *Caller, now time.Time, decide func(*heldCal
 		if h.Approved {
 			detail["surface"] = h.Surface
 		}
-		return recordE(root, by.auditRecord("mcp.gateway.decided", "/integrations/"+h.Integration, audit.Success, detail))
+		return recordE(root, by.auditRecord("mcp.gateway.decided", h.on(), audit.Success, detail))
 	}
 	return errNotFound{fmt.Errorf("no held call is %q", clip(id, 40))}
 }

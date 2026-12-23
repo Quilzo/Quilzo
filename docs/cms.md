@@ -1665,6 +1665,79 @@ AuthZEN decision point before it forwards a tool call; the example in its
 repository (`examples/mcp-authzen`) is the configuration to start from, with
 its path set to `/access/v1/evaluation` and a Quilzo token as its bearer.
 
+Quilzo's own MCP gateway asks the same, of an app connected to it whose client
+ID is one of these systems, while `ai.authzen` is on.
+
+### Rules on the calls of an agent that runs elsewhere
+
+A decision says which tools the agent may call. Rules say which calls of them
+may go, as they do for an agent here
+([rules on an agent's calls](#rules-on-an-agents-calls)), and are part of the
+proposal and of what is approved:
+
+```bash
+cat > refunds.json <<'JSON'
+[
+  {"name": "cap", "on": "refund", "else": "ask",
+   "limit": {"field": "amount", "max": 500}},
+  {"name": "whose", "on": "refund", "else": "refuse",
+   "same": {"field": "customer_id",
+            "as": {"call": "look_up", "input": "customer_id"}, "within": "1h"}},
+  {"name": "once-an-order", "on": "refund", "else": "refuse",
+   "once": {"per": ["order_id"]}}
+]
+JSON
+quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
+  --client hd-agent --tool look_up --tool refund --rules refunds.json
+quilzo ai rules helpdesk                 # each rule, and where its count stands
+quilzo ai check --agent hd-agent --subject alice@example.com --tool refund \
+  --arguments '{"customer_id": "C-7", "order_id": "O-1", "amount": 90}'
+```
+
+The gateway sends what the call is given, as `context.arguments`, which the
+AuthZEN MCP binding's own mapping of a tool call does not:
+
+```json
+{"subject":  {"type": "identity", "id": "alice@example.com"},
+ "action":   {"name": "tools/call"},
+ "resource": {"type": "tool", "id": "refund"},
+ "context":  {"agent": "hd-agent",
+              "arguments": {"customer_id": "C-7", "order_id": "O-1", "amount": 90}}}
+```
+
+In agentgateway that is `mcp.tool.arguments` in the expression that builds the
+context. A call under a rule, asked about without them, is refused, and the
+reason says to send them.
+
+A gateway asks about one call at a time, before it, and never says what came
+back. So a rule here differs from one on an agent Quilzo runs in three ways:
+
+- `same` and `after` look for an earlier call that was let through for the same
+  person, as the gateway names them, and always say `within`.
+- What a call answered is not known, so `where` and an `output` are refused in
+  the proposal.
+- Every yes is counted as a call, whether or not the gateway then made it. When
+  somebody has looked and it was not made, or not done, a person who manages
+  the agents takes it out of the counts by the ID in the answer's
+  `context.call`, which is in the log too:
+
+```bash
+quilzo ai rules helpdesk release ac_0123456789abcdef --why "the shop has no refund for it"
+```
+
+A rule with `"else": "ask"` holds the call for a person, with the calls held at
+Quilzo's own gateway: on *Calls waiting for a person*, in `quilzo integrations
+held`, and by mail to the security contact. The answer is `false`, with the held
+call's ID in `context.held`. Approved, exactly that call, asked about again for
+the same person within the hour, is let through once. At most 20 of one system's
+calls wait at a time. The person it is for may not approve it, so have the
+gateway name people as Quilzo does: under another name Quilzo cannot tell that
+they are one.
+
+Trying a call, with `quilzo ai check` or the `ai_check` operation, counts
+nothing and holds nothing. A system held to rules is not proposed again without
+them by leaving `--rules` out: say `keep`, another file, or `none`.
+
 Under Security → Frameworks → AI evidence, the *Enforced* column says whether a
 gateway has asked about each system in the last day. A decision nobody's
 gateway asks about is recorded and not enforced, and the column says so rather
@@ -3100,7 +3173,9 @@ What a rule does not do:
 
 - It holds the call it names, in runs here. The same thing done through another
   tool the agent holds is another call: a rule on `refund` says nothing of
-  `update_order`. An agent that runs elsewhere is not held to these rules.
+  `update_order`. An agent that runs elsewhere is held to rules of its own, by
+  the gateway in front of it
+  ([above](#rules-on-the-calls-of-an-agent-that-runs-elsewhere)).
 - What the agent does on a web page, on a desktop, in a shell or with files
   cannot be under a rule: the same thing can be written there in many ways.
 - `where`, and a field an earlier call answered, are what the far side said. A

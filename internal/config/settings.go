@@ -821,8 +821,9 @@ var settings = []Setting{
 		Controls: []string{"AC-3", "CA-6"},
 		Why: "An AI system that runs elsewhere is decided on in the register like an agent here, and a gateway in front " +
 			"of it (agentgateway, or any AuthZEN enforcement point) asks here before each call it forwards: may this " +
-			"agent call this tool, use this model, reach this server. The answer is true only while its decision is live " +
-			"and only for what was approved, and every answer is in the signed log. A gateway authenticates with a Quilzo " +
+			"agent call this tool, use this model, reach this server. The answer is true only while its decision is live, " +
+			"only for what was approved and only for a call that meets the rules it was approved with, and every answer is in " +
+			"the signed log. Quilzo's own MCP gateway asks the same of an app that is one of these systems. A gateway authenticates with a Quilzo " +
 			"token whose holder may see the register. Off by default, like every interface reached from outside: on, " +
 			"the admin answers POST /access/v1/evaluation and /access/v1/evaluations, and, when admin.base_url is https, " +
 			"publishes /.well-known/authzen-configuration.",

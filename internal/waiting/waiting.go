@@ -102,6 +102,10 @@ var CommitsOrder = []string{"answers", "installs", "pays", "deletes", "publishes
 // Held is a tool call held at the gateway until a second person decides.
 type Held struct {
 	ID, Integration, Tool string
+	// System is the AI system that made it, when the register names it.
+	// One held for a rule on its calls at another gateway has no
+	// Integration.
+	System string
 	// For is whose call it is, and App the app that made it, when one did.
 	For, App string
 	Asked    time.Time
@@ -110,6 +114,28 @@ type Held struct {
 	// lets happen (HeldDecision).
 	Args json.RawMessage
 	Why  string
+	// Rules are the rules on the system's calls it does not meet, and how,
+	// in words: what approving it lets it past.
+	Rules []string
+}
+
+// On is what the call is on, in words: the integration it goes to, or the
+// AI system that makes it elsewhere.
+func (h Held) On() string {
+	if h.Integration != "" {
+		return "on " + h.Integration
+	}
+	return "by the AI system " + h.System
+}
+
+// Because is why it was held, in one sentence, or nothing when its tool is
+// one a person approves call by call.
+func (h Held) Because() string {
+	why := h.Rules
+	if h.Why != "" {
+		why = append([]string{h.Why}, why...)
+	}
+	return strings.Join(why, "; and ")
 }
 
 // Proposal is a feature an agent drafted for a person to read and install.
@@ -251,7 +277,7 @@ func List(src Sources, now time.Time) ([]Item, error) {
 				continue
 			}
 			it := Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
-				What: h.Tool + " on " + h.Integration, Why: "for " + h.For + ", held until a second person decides",
+				What: h.Tool + " " + h.On(), Why: "for " + h.For + ", held until a second person decides",
 				Commits: "acts", Since: h.Asked, Href: "/integrations/held#" + h.ID,
 				Decide: "quilzo integrations approve " + h.ID}
 			if d, err := HeldDecision(h); err == nil {

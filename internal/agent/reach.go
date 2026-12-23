@@ -13,13 +13,13 @@ import (
 	"github.com/quilzo/quilzo/internal/callrule"
 )
 
-// RuleAtom is a rule as an atom of a reach: in words, where those are a
+// RuleAtom is a rule as an atom of a reach: its words, where those are a
 // line the register keeps. A set of addresses is not (a record that cannot
 // be erased names nobody), and nor is one of two hundred values: those are
 // the rule's name, its call and a digest, so a change is still a change,
 // and what it says is read where the rules are.
-func RuleAtom(r callrule.Rule) string {
-	w := "rule:" + r.Words()
+func RuleAtom(r callrule.Rule, words string) string {
+	w := "rule:" + words
 	if len(w) > 200 || strings.Contains(w, "@") {
 		return "rule:" + r.Name + " on " + r.On + ", " + short(w)
 	}
@@ -72,7 +72,7 @@ func Reach(m Manifest, classes []string) []string {
 		add("ask-first:" + a)
 	}
 	for _, r := range m.Rules {
-		add(RuleAtom(r))
+		add(RuleAtom(r, r.Words()))
 	}
 	for _, d := range m.Delegates {
 		add("delegate:" + d)

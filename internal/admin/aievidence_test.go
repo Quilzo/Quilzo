@@ -44,3 +44,31 @@ func TestAIEvidenceIsShownAndTheBillOfMaterialsDownloaded(t *testing.T) {
 		t.Fatal("Frameworks does not link to the evidence")
 	}
 }
+
+// The rules on the calls of a system that runs elsewhere are listed under
+// it with where each count stands, and rules that cannot be read say so.
+func TestAIEvidenceShowsTheRulesOnASystemElsewhere(t *testing.T) {
+	srv, token := setup(t)
+	srv.AIEvidence = &AIEvidence{
+		Inputs: func(int) (aievidence.Inputs, error) {
+			return aievidence.Inputs{Name: "Northwind", Now: time.Now()}, nil
+		},
+		Systems: func() ([]AISystemRow, error) {
+			return []AISystemRow{
+				{Name: "helpdesk", Title: "Help desk", Status: "live", Rules: []RuleView{
+					{Name: "cap", Words: "refund: amount is at most 500, or a person decides"},
+					{Name: "once", Words: "refund: once <per> order_id", Stands: "2 counted for each order_id"}}},
+				{Name: "sorter", Title: "Sorter", Status: "live", Rules: []RuleView{{Name: "one", Words: "sort: once"}}},
+				{Name: "broken", Title: "Broken", Status: "live", RulesError: "the rules are erased"},
+			}, nil
+		}}
+	w := get(t, srv, "/security/ai-evidence", token)
+	body := w.Body.String()
+	whole(t, body)
+	for _, want := range []string{"2 rules on its calls", "1 rule on its calls", "<code>cap</code>: refund: amount is at most 500, or a person decides</li>",
+		"once &lt;per&gt; order_id <em>(2 counted for each order_id)</em>", "are refused: the rules are erased"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}

@@ -673,3 +673,29 @@ func TestAServerThatReadsItsOwnArgumentsIsHandedThemAsGiven(t *testing.T) {
 		t.Fatalf("arguments as a string: %+v", r.Error)
 	}
 }
+
+// A number in a call through the gateway goes on as it was written, and is
+// still held to the tool's schema. Read as a float64 an account number of
+// eighteen digits went to the tool as the one next to it.
+func TestAGatewaySendsANumberAsItCame(t *testing.T) {
+	gw := NewServer("gw", "1")
+	var sent string
+	gw.Direct = &Direct{Tools: []Tool{{Name: "pay", InputSchema: map[string]any{"type": "object",
+		"properties": map[string]any{"account": map[string]any{"type": "integer"}, "amount": map[string]any{"type": "number", "maximum": 100}}}}},
+		Call: func(_ string, args map[string]any) (string, error) {
+			b, err := json.Marshal(args)
+			sent = string(b)
+			return "paid", err
+		}}
+	r := call(t, gw, "tools/call", json.RawMessage(`{"name":"pay","arguments":{"account":123456789012345679,"amount":12.50}}`))
+	if r.Error != nil || sent != `{"account":123456789012345679,"amount":12.50}` {
+		t.Errorf("sent on as %s: %+v", sent, r.Error)
+	}
+	sent = ""
+	for _, args := range []string{`{"account":1.5}`, `{"amount":101}`, `{"account":"1"}`} {
+		r := call(t, gw, "tools/call", json.RawMessage(`{"name":"pay","arguments":`+args+`}`))
+		if r.Error == nil || r.Error.Code != CodeInvalidParams || sent != "" {
+			t.Errorf("%s was sent on as %s: %+v", args, sent, r.Error)
+		}
+	}
+}
