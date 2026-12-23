@@ -242,10 +242,10 @@ func besides(hands []Manifest, call string) string {
 	return "This is about " + call + ". " + strings.Join(by, ", and ") + ", which no rule on " + call + " is asked about."
 }
 
-// Often answers whether a call can go out any number of times: whether some
-// rule counts all of them, whoever they are for.
+// Often answers whether some rule counts every one of a call, whoever they
+// are for: once an order says nothing of how many orders.
 func Often(m Manifest, in Around, call string) (Proved, error) {
-	out := Proved{Question: "Can " + call + " go out any number of times a day?"}
+	out := Proved{Question: oftenWords(call)}
 	one, err := Prove(m, in, callrule.Question{Call: call})
 	if err != nil {
 		return out, err
@@ -291,7 +291,7 @@ func Often(m Manifest, in Around, call string) (Proved, error) {
 	if out.Answer = one.Answer; one.Answer == callrule.Asked {
 		out.Because = one.Because
 	}
-	out.How = []string{"no rule counts every one of them"}
+	out.How = []string{"no rule counts them all"}
 	if len(keys) > 0 {
 		slices.Sort(keys)
 		keys = slices.Compact(keys)
@@ -299,7 +299,7 @@ func Often(m Manifest, in Around, call string) (Proved, error) {
 		if len(keys) > 1 {
 			again = " each start again for another value"
 		}
-		out.How = []string{strings.Join(keys, " and ") + again + ", and no rule counts every one of them"}
+		out.How = []string{strings.Join(keys, " and ") + again + ", and no rule counts them all"}
 	}
 	out.How = append(out.How, "one run makes at most "+strconv.Itoa(m.Budget.Tools)+" tool calls, and nothing here limits the runs")
 	return out, nil
@@ -355,9 +355,13 @@ func ProveAll(m Manifest, in Around, most int, within time.Duration) (out []Prov
 		for _, q := range callrule.Questions(rules, call) {
 			ask(q.Words(), func() (Proved, error) { return Prove(m, in, q) })
 		}
-		ask("Can "+call+" go out any number of times a day?", func() (Proved, error) { return Often(m, in, call) })
+		ask(oftenWords(call), func() (Proved, error) { return Often(m, in, call) })
 	}
 	return out, left
+}
+
+func oftenWords(call string) string {
+	return "Can " + call + " go out with no rule that counts them all?"
 }
 
 // Publishes answers whether what an agent makes can be public without a
@@ -427,14 +431,12 @@ func SendsOut(hands []Manifest, in Around) Proved {
 				continue
 			}
 			sends = true
-			answer := callrule.Yes
-			if way.tool != "" {
-				p, err := callrule.Prove(w, callrule.Question{Call: way.tool})
-				if err != nil {
-					out.Unknown = err.Error()
-				} else if answer = p.Answer; answer == callrule.No {
-					continue
-				}
+			answer, _, err := way.goes(w)
+			if err != nil {
+				return Proved{Question: out.Question, Unknown: err.Error()}
+			}
+			if answer == callrule.No {
+				continue
 			}
 			for _, p := range privates {
 				s := NewSession(h, nil)
@@ -462,7 +464,7 @@ func SendsOut(hands []Manifest, in Around) Proved {
 					return out
 				}
 				if out.Because = []string{why}; why == "" {
-					out.Because = []string{"a person is asked before " + way.tool}
+					out.Because = []string{"a person is asked before " + way.calls[0]}
 				}
 			}
 		}
@@ -488,9 +490,31 @@ type way struct {
 	any  bool
 	what string
 	// sends says it can carry words the model chose.
-	sends   bool
+	sends bool
+	// calls are the calls it takes, none for a program's own connection;
+	// and tool the tool it is, when it is one.
+	calls   []string
 	tool    string
 	program bool
+}
+
+// goes is whether every call a way takes can go out, and what stands in the
+// way of the one least free to.
+func (w way) goes(world callrule.World) (callrule.Verdict, []string, error) {
+	answer, because := callrule.Yes, []string(nil)
+	for _, call := range w.calls {
+		p, err := callrule.Prove(world, callrule.Question{Call: call})
+		if err != nil {
+			return "", nil, err
+		}
+		if p.Answer == callrule.No || p.Answer == callrule.Asked && answer == callrule.Yes {
+			answer, because = p.Answer, ProvedOf(p).Because
+		}
+		if answer == callrule.No {
+			break
+		}
+	}
+	return answer, because, nil
 }
 
 func (w way) to(host string) bool { return w.any || strings.EqualFold(w.host, host) }
@@ -502,7 +526,7 @@ func (m Manifest) ways() []way {
 	var out []way
 	s := NewSession(m, nil)
 	for _, t := range m.Tools {
-		out = append(out, way{host: t.Host, what: "calls " + t.Name + " at " + t.Host, sends: true, tool: t.Name})
+		out = append(out, way{host: t.Host, what: "calls " + t.Name + " at " + t.Host, sends: true, calls: []string{t.Name}, tool: t.Name})
 		if m.Program != nil && NewSession(m, nil).MayConnect(t.Host) == nil {
 			out = append(out, way{host: t.Host, what: "connects to " + t.Host + " from its program", sends: true, program: true})
 		}
@@ -514,30 +538,33 @@ func (m Manifest) ways() []way {
 		case !sends:
 		case c == "browser_open" && m.Browser != nil:
 			for _, h := range append(slices.Clone(m.Browser.Write), m.Browser.Read...) {
-				out = append(out, way{host: h, what: "opens a page of " + h + " in its browser", sends: true})
+				out = append(out, way{host: h, what: "opens a page of " + h + " in its browser", sends: true, calls: []string{c}})
 			}
 		case c == "browser_type" || c == "browser_upload":
 			if m.Browser != nil && holds("browser_open") {
 				for _, h := range m.Browser.Write {
-					out = append(out, way{host: h, what: "fills in a page of " + h + " in its browser", sends: true})
+					out = append(out, way{host: h, what: "fills in a page of " + h + " in its browser", sends: true, calls: []string{"browser_open", c}})
 				}
 			}
 		case c == "web_fetch" && m.Web != nil:
 			if m.Web.Any {
-				out = append(out, way{host: "any public host", any: true, what: "reads any public address", sends: true})
+				out = append(out, way{host: "any public host", any: true, what: "reads any public address", sends: true, calls: []string{c}})
 			}
 			for _, h := range m.Web.Fetch {
-				out = append(out, way{host: h, what: "reads an address at " + h, sends: true})
+				out = append(out, way{host: h, what: "reads an address at " + h, sends: true, calls: []string{c}})
 			}
 		case IsDesktop(c):
-			out = append(out, way{host: to, any: true, what: "types into " + to + ", on the network that was given", sends: true})
+			out = append(out, way{host: to, any: true, what: "types into " + to + ", on the network that was given", sends: true, calls: []string{c}})
 		default:
-			out = append(out, way{host: to, what: "asks " + to + " (" + c + ")", sends: true})
+			out = append(out, way{host: to, what: "asks " + to + " (" + c + ")", sends: true, calls: []string{c}})
 		}
 	}
-	if m.Shell != nil && (holds("shell_run") || holds("code_run")) {
+	for _, c := range []string{"shell_run", "code_run"} {
+		if m.Shell == nil || !holds(c) {
+			continue
+		}
 		for _, h := range m.Shell.Hosts {
-			out = append(out, way{host: h, what: "runs a command that reaches " + h, sends: true})
+			out = append(out, way{host: h, what: "runs a command that reaches " + h + " (" + c + ")", sends: true, calls: []string{c}})
 		}
 	}
 	return out
@@ -561,28 +588,28 @@ func Reaches(m Manifest, in Around, host string) (Proved, error) {
 			if !way.to(host) {
 				continue
 			}
-			answer := callrule.Yes
-			if way.tool != "" {
-				p, err := callrule.Prove(w, callrule.Question{Call: way.tool})
-				if err != nil {
-					return out, err
-				}
-				answer = p.Answer
-				if out.Answer == callrule.No && answer != callrule.Yes {
-					out.Because = append(out.Because, p.Because...)
-				}
+			answer, because, err := way.goes(w)
+			if err != nil {
+				return out, err
 			}
-			if answer == callrule.No {
+			// What stands in the way of the freest: a rule on one tool is
+			// no answer where another reaches the host unasked.
+			switch {
+			case answer == out.Answer:
+				for _, why := range because {
+					if !slices.Contains(out.Because, why) {
+						out.Because = append(out.Because, why)
+					}
+				}
+			case answer == callrule.Yes, answer == callrule.Asked && out.Answer == callrule.No:
+				out.Answer, out.Because, out.How = answer, because, nil
+			default:
 				continue
 			}
-			if out.Answer != callrule.Yes {
-				out.Answer = answer
+			if answer != callrule.No {
+				out.How = append(out.How, way.says(h.Name))
 			}
-			out.How = append(out.How, way.says(h.Name))
 		}
-	}
-	if out.Answer == callrule.Yes {
-		out.Because = nil
 	}
 	if out.Answer == callrule.No && len(out.Because) == 0 {
 		out.Because = []string{"nothing it holds names that host"}

@@ -146,9 +146,9 @@ func TestWhatADeclarationLetsThoseItHandsWorkTo(t *testing.T) {
 // of how many customers.
 func TestHowOftenACallCanGoOut(t *testing.T) {
 	for rules, want := range map[string]string{
-		`[]`: "yes: no rule counts every one of them / one run makes at most 10 tool calls, and nothing here limits the runs",
-		`[{"name":"each","on":"refund","at_most":{"calls":3,"per":["customer"],"within":"24h"},"else":"refuse"}]`:                                                                       "yes: each starts again for another value, and no rule counts every one of them / one run makes at most 10 tool calls, and nothing here limits the runs",
-		`[{"name":"dup","on":"refund","once":{"per":["order"]},"else":"refuse"},{"name":"each","on":"refund","at_most":{"calls":3,"per":["customer"],"within":"24h"},"else":"refuse"}]`: "yes: dup and each each start again for another value, and no rule counts every one of them / one run makes at most 10 tool calls, and nothing here limits the runs",
+		`[]`: "yes: no rule counts them all / one run makes at most 10 tool calls, and nothing here limits the runs",
+		`[{"name":"each","on":"refund","at_most":{"calls":3,"per":["customer"],"within":"24h"},"else":"refuse"}]`:                                                                       "yes: each starts again for another value, and no rule counts them all / one run makes at most 10 tool calls, and nothing here limits the runs",
+		`[{"name":"dup","on":"refund","once":{"per":["order"]},"else":"refuse"},{"name":"each","on":"refund","at_most":{"calls":3,"per":["customer"],"within":"24h"},"else":"refuse"}]`: "yes: dup and each each start again for another value, and no rule counts them all / one run makes at most 10 tool calls, and nothing here limits the runs",
 		`[{"name":"all","on":"refund","at_most":{"calls":50,"within":"24h"},"else":"refuse"}]`:                                                                                          "no: the rule all",
 	} {
 		p, err := Often(provable(t, func(m *Manifest) { m.Rules = ruleSet(t, rules) }), Around{}, "refund")
@@ -243,6 +243,76 @@ func TestWhatHostsItReaches(t *testing.T) {
 	}
 }
 
+// What a person is asked about first holds for every way out, and not only for
+// a tool; and one way that is free is the answer, whatever stops another.
+func TestEveryWayOutIsAskedOfTheGate(t *testing.T) {
+	browsing := func(m *Manifest) {
+		m.Tools = nil
+		m.Capabilities = []string{"read_page", "browser_open", "browser_read", "browser_type", "web_fetch"}
+		m.Browser = &Browser{Read: []string{"docs.example.com"}, Write: []string{"pay.example.com"}}
+		m.Web = &Web{Fetch: []string{"pay.example.com", "news.example.com"}}
+		m.Retrieval.Ref = "draft"
+	}
+	for _, c := range []struct {
+		name  string
+		first []string
+		host  string
+		want  string
+	}{
+		{"nothing asked first", nil, "docs.example.com", "yes: clerk opens a page of docs.example.com in its browser"},
+		{"opening is asked first", []string{"browser_open"}, "docs.example.com",
+			"asked: clerk opens a page of docs.example.com in its browser / the declaration asks a person before each browser_open"},
+		{"filling in is asked first, opening is not", []string{"browser_type"}, "pay.example.com",
+			"yes: clerk opens a page of pay.example.com in its browser / clerk reads an address at pay.example.com"},
+		{"every way is asked first", []string{"browser_open", "browser_type", "web_fetch"}, "pay.example.com",
+			"asked: clerk opens a page of pay.example.com in its browser / clerk fills in a page of pay.example.com in its browser / clerk reads an address at pay.example.com / " +
+				"the declaration asks a person before each browser_open / the declaration asks a person before each web_fetch"},
+	} {
+		m := provable(t, func(m *Manifest) { browsing(m); m.AskFirst = c.first })
+		p, err := Reaches(m, Around{}, c.host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := answers(p); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+
+	// A tool a rule never lets out is no answer about a host that something
+	// else reaches, whichever of the two is looked at first.
+	never := `[{"name":"none","on":"refund","limit":{"field":"amount","min":1,"max":2},"else":"refuse"},{"name":"some","on":"refund","limit":{"field":"amount","min":5,"max":6},"else":"refuse"}]`
+	shut := provable(t, func(m *Manifest) { m.Rules = ruleSet(t, never) })
+	if p, err := Reaches(shut, Around{}, "pay.example.com"); err != nil || p.Answer != callrule.No || !strings.Contains(answers(p), "none") {
+		t.Errorf("a tool no rule lets out: %s %v", answers(p), err)
+	}
+	open := provable(t, func(m *Manifest) {
+		m.Rules = ruleSet(t, never)
+		m.Capabilities = append(m.Capabilities, "web_fetch")
+		m.Web = &Web{Fetch: []string{"pay.example.com"}}
+	})
+	if p, err := Reaches(open, Around{}, "pay.example.com"); err != nil || answers(p) != "yes: clerk reads an address at pay.example.com" {
+		t.Errorf("and an address there that is read freely: %s %v", answers(p), err)
+	}
+
+	// Sending out what only it may see asks the same: recalled memory leaves
+	// with nobody asked, unless a person is asked before the one way out.
+	remembers := func(first ...string) Proved {
+		return SendsOut([]Manifest{provable(t, func(m *Manifest) {
+			m.Tools = nil
+			m.Capabilities = append(m.Capabilities, "recall", "web_fetch")
+			m.Memory = Memory{Semantic: true, Retain: Duration(24 * time.Hour)}
+			m.Web = &Web{Any: true}
+			m.AskFirst = first
+		})}, Around{})
+	}
+	if p := remembers(); p.Answer != callrule.Yes {
+		t.Errorf("with nothing asked first: %s", answers(p))
+	}
+	if p := remembers("web_fetch"); p.Answer != callrule.Asked || !strings.Contains(answers(p), "a person is asked before web_fetch") {
+		t.Errorf("with a person asked first: %s", answers(p))
+	}
+}
+
 // A program connects to its tools' hosts itself, and says neither what for
 // nor with what: where a rule or a person holds a tool there, it is called
 // through the agent interface or not at all.
@@ -299,7 +369,7 @@ func TestEveryQuestionADeclarationRaises(t *testing.T) {
 	want := []string{"Can it make anything public here with nobody asked? no", "Can it send out what is not public with nobody asked? asked",
 		"Can refund go out? yes", "Can refund go out with amount above 500? asked", "Can refund go out with no look_up answered before it? no",
 		"Can refund go out twice for one order within 24h? no", "Can refund go out twice for one order? yes",
-		"Can refund go out any number of times a day? yes"}
+		"Can refund go out with no rule that counts them all? yes"}
 	if left != 0 || strings.Join(asked, "\n") != strings.Join(want, "\n") {
 		t.Errorf("%d left:\n%s", left, strings.Join(asked, "\n"))
 	}
