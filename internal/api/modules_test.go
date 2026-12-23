@@ -38,7 +38,8 @@ func officer(t *testing.T, s *Server) string {
 }
 
 // Every module's route keeps the API's rules: it is described, it answers
-// GET in JSON and HEAD the same, it refuses every other method with Allow,
+// GET in JSON and HEAD the same (or neither, when it only writes), it
+// refuses every other method with Allow,
 // it needs a token, and a token whose holder may not read it is refused.
 func TestEveryModuleRouteKeepsTheAPIsRules(t *testing.T) {
 	described := moduleDescriptions()
@@ -53,6 +54,31 @@ func TestEveryModuleRouteKeepsTheAPIsRules(t *testing.T) {
 		}
 		s, readTok, _ := setup(t)
 		path, tok := ex(t, s)
+		// A route that writes answers its method as well, and says so in
+		// Allow; what that does is its module's own tests' to show.
+		item := described[tmpl].(map[string]any)
+		var allow, refused []string
+		for _, m := range []string{"GET", "PUT", "POST"} {
+			if _, ok := item[strings.ToLower(m)]; !ok {
+				refused = append(refused, m)
+				continue
+			}
+			if allow = append(allow, m); m == "GET" {
+				allow = append(allow, "HEAD")
+			}
+		}
+		for _, method := range append(refused, "DELETE", "PATCH") {
+			w := req(t, s, method, path, tok, nil, nil)
+			if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != strings.Join(allow, ", ") {
+				t.Errorf("%s %s answered %d with Allow %q", method, path, w.Code, w.Header().Get("Allow"))
+			}
+		}
+		if w := req(t, s, allow[0], path, "", nil, nil); w.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s without a token answered %d", allow[0], path, w.Code)
+		}
+		if _, reads := item["get"]; !reads {
+			continue
+		}
 		get := req(t, s, "GET", path, tok, nil, nil)
 		if get.Code != http.StatusOK || !strings.HasPrefix(get.Header().Get("Content-Type"), "application/json") ||
 			!json.Valid(get.Body.Bytes()) {
@@ -61,22 +87,6 @@ func TestEveryModuleRouteKeepsTheAPIsRules(t *testing.T) {
 		}
 		if head := req(t, s, "HEAD", path, tok, nil, nil); head.Code != http.StatusOK {
 			t.Errorf("HEAD %s answered %d", path, head.Code)
-		}
-		// A route that writes answers POST as well, and says so in Allow;
-		// what its POST does is its module's own tests' to show.
-		_, writes := described[tmpl].(map[string]any)["post"]
-		allow, refused := "GET, HEAD", []string{"POST", "PUT", "DELETE", "PATCH"}
-		if writes {
-			allow, refused = "GET, HEAD, POST", []string{"PUT", "DELETE", "PATCH"}
-		}
-		for _, method := range refused {
-			w := req(t, s, method, path, tok, nil, nil)
-			if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != allow {
-				t.Errorf("%s %s answered %d with Allow %q", method, path, w.Code, w.Header().Get("Allow"))
-			}
-		}
-		if w := req(t, s, "GET", path, "", nil, nil); w.Code != http.StatusUnauthorized {
-			t.Errorf("GET %s without a token answered %d", path, w.Code)
 		}
 		if w := req(t, s, "GET", path, readTok, nil, nil); w.Code != http.StatusForbidden {
 			t.Errorf("GET %s by a reader of the site answered %d", path, w.Code)

@@ -18,45 +18,36 @@ import (
 	"github.com/quilzo/quilzo/internal/profile"
 )
 
-// The security record's routes on the HTTP API: the profile, and what the
-// public instance is sent. Each is behind the content API's own door
-// (api.Server.Guard), is asked of the policy as the command line asks it,
-// and writes as the command line writes, recorded, with a reason.
+// What this installation runs and what its public instance is sent, on the
+// HTTP API: the answers to the routes the API registers for them
+// (internal/api/hosted.go). Each read is asked of the compliance area
+// there, and each write here is the command line's: asked of the policy,
+// recorded, with a reason.
 
-// apiRoute is one security route: its address, as the mux takes it.
-type apiRoute struct {
-	path   string
-	handle func(root string, c *Caller, w http.ResponseWriter, r *http.Request)
+// hostedRoute answers one route, as the caller its token makes.
+type hostedRoute func(root string, c *Caller, w http.ResponseWriter, r *http.Request)
+
+// hostedRoutes is each route the program answers, by its method and its
+// address.
+var hostedRoutes = map[string]hostedRoute{
+	"GET /api/v1/profile":               apiProfile,
+	"POST /api/v1/profile/apply":        apiProfileApply,
+	"POST /api/v1/profile/features/":    apiProfileFeature,
+	"GET /api/v1/attestations":          apiAttestations,
+	"PUT /api/v1/attestations":          apiAttestationsSet,
+	"POST /api/v1/attestations/publish": apiAttestationsPublish,
+	"GET /api/v1/public/target":         apiPublicTarget,
+	"PUT /api/v1/public/target":         apiPublicTargetSet,
+	"POST /api/v1/public/send":          apiPublicSend,
 }
 
-// securityRoutes is every route this file and its siblings add.
-var securityRoutes = []apiRoute{
-	{"/api/v1/profile", apiProfile},
-	{"/api/v1/profile/apply", apiProfileApply},
-	{"/api/v1/profile/features/", apiProfileFeature},
-	{"/api/v1/attestations", apiAttestations},
-	{"/api/v1/attestations/publish", apiAttestationsPublish},
-	{"/api/v1/public/target", apiPublicTarget},
-	{"/api/v1/public/send", apiPublicSend},
-}
-
-// securityAPI is the content API with the security routes in front of it.
-func securityAPI(root string, apiSrv *api.Server) http.Handler {
-	content := apiSrv.Handler()
-	mux := http.NewServeMux()
-	for _, rt := range securityRoutes {
-		handle := rt.handle
-		mux.Handle(rt.path, apiSrv.Guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tok := api.TokenOf(r)
-			if tok == nil {
-				apiFail(w, http.StatusUnauthorized, errors.New("not authenticated"))
-				return
-			}
-			handle(root, tokenCaller(tok), w, r)
-		})))
+// hostRoutes gives the API what answers them for the store at root.
+func hostRoutes(root string, srv *api.Server) *api.Server {
+	srv.Hosted = map[string]api.HostedRoute{}
+	for key, answer := range hostedRoutes {
+		srv.Hosted[key] = func(w http.ResponseWriter, r *http.Request, tok *auth.Token) { answer(root, tokenCaller(tok), w, r) }
 	}
-	mux.Handle("/", content)
-	return mux
+	return srv
 }
 
 // tokenCaller is the caller a token the API authenticated makes, as
@@ -74,6 +65,11 @@ func tokenCaller(tok *auth.Token) *Caller {
 // error is: a refusal by a gate is 403, a request that does not make sense
 // is 400, something missing 404.
 func apiFail(w http.ResponseWriter, status int, err error) {
+	var refused *api.Refusal
+	if errors.As(err, &refused) {
+		refused.Write(w)
+		return
+	}
 	if status == 0 {
 		var blocked errBlocked
 		var misused errMisused
@@ -92,6 +88,29 @@ func apiFail(w http.ResponseWriter, status int, err error) {
 	apiJSON(w, status, map[string]string{"error": err.Error()})
 }
 
+// basedOn is whether a PUT may replace what is there now, as the API asks
+// of every write: it names what it is based on, and that is what is there.
+func basedOn(r *http.Request, what string) basis {
+	return func(current string) error {
+		if refused := api.Basis(r, what, current != "", current); refused != nil {
+			return refused
+		}
+		return nil
+	}
+}
+
+// basis says whether a write may replace what is there now, by its ETag, ""
+// for nothing. A nil one lets it: the command line and the admin write what
+// the person in front of them asked for.
+type basis func(current string) error
+
+func (b basis) allows(current string) error {
+	if b == nil {
+		return nil
+	}
+	return b(current)
+}
+
 func apiJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -99,19 +118,6 @@ func apiJSON(w http.ResponseWriter, status int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
-}
-
-// onlyMethods refuses any method but those given, with the Allow header
-// that says which.
-func onlyMethods(w http.ResponseWriter, r *http.Request, methods ...string) bool {
-	for _, m := range methods {
-		if r.Method == m {
-			return true
-		}
-	}
-	w.Header().Set("Allow", strings.Join(methods, ", "))
-	apiFail(w, http.StatusMethodNotAllowed, errors.New(r.Method+" is not answered here"))
-	return false
 }
 
 // readBody is a small JSON body, refused when it is not one.
@@ -126,13 +132,6 @@ func readBody(r *http.Request, into any) error {
 
 // apiProfile is GET /api/v1/profile: the profile and the signed manifest.
 func apiProfile(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodGet, http.MethodHead) {
-		return
-	}
-	if err := authoriseUnder(root, c, auth.ActView, auth.AreaSecurity); err != nil {
-		apiFail(w, 0, err)
-		return
-	}
 	v, err := viewProfile(root)
 	if err != nil {
 		apiFail(w, 0, err)
@@ -146,9 +145,6 @@ func apiProfile(root string, c *Caller, w http.ResponseWriter, r *http.Request) 
 // "security", "reason": "..."}: an administrator applying a profile, which
 // starts from it again, as quilzo profile apply does.
 func apiProfileApply(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodPost) {
-		return
-	}
 	var body struct {
 		Profile string `json:"profile"`
 		Reason  string `json:"reason"`
@@ -169,9 +165,6 @@ func apiProfileApply(root string, c *Caller, w http.ResponseWriter, r *http.Requ
 // apiProfileFeature is POST /api/v1/profile/features/NAME with
 // {"on": true, "reason": "..."}: an administrator switching one feature.
 func apiProfileFeature(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodPost) {
-		return
-	}
 	name := strings.TrimPrefix(r.URL.Path, "/api/v1/profile/features/")
 	var body struct {
 		On     bool   `json:"on"`
@@ -197,46 +190,41 @@ func apiProfileFeature(root string, c *Caller, w http.ResponseWriter, r *http.Re
 	apiJSON(w, http.StatusOK, map[string]string{"feature": name, "state": onOff(body.On), "manifest": sm.Digest})
 }
 
-// apiAttestations is GET /api/v1/attestations, the public instance as the
-// internal one sees it, and PUT with a file of attestations, which keeps it
-// as the draft.
+// apiAttestations is GET /api/v1/attestations: the public instance as the
+// internal one sees it.
 func apiAttestations(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodGet, http.MethodHead, http.MethodPut) {
-		return
-	}
-	if r.Method == http.MethodPut {
-		body, err := io.ReadAll(io.LimitReader(r.Body, attest.MaxBytes+1))
-		if err != nil {
-			apiFail(w, http.StatusBadRequest, err)
-			return
-		}
-		f, err := setDraft(root, c, body, "api")
-		if err != nil {
-			apiFail(w, 0, err)
-			return
-		}
-		apiJSON(w, http.StatusOK, map[string]string{"draft_digest": f.Digest()})
-		return
-	}
-	if err := authoriseUnder(root, c, auth.ActView, auth.AreaSecurity); err != nil {
-		apiFail(w, 0, err)
-		return
-	}
 	v, err := viewPublic(root)
 	if err != nil {
 		apiFail(w, 0, err)
 		return
 	}
+	if v.Digest != "" {
+		api.SetETag(w, v.Digest)
+	}
 	apiJSON(w, http.StatusOK, v)
+}
+
+// apiAttestationsSet is PUT /api/v1/attestations with a file of
+// attestations, which keeps it as the draft.
+func apiAttestationsSet(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, attest.MaxBytes+1))
+	if err != nil {
+		apiFail(w, http.StatusBadRequest, err)
+		return
+	}
+	f, err := setDraft(root, c, body, "api", basedOn(r, "draft of attestations"))
+	if err != nil {
+		apiFail(w, 0, err)
+		return
+	}
+	api.SetETag(w, f.Digest())
+	apiJSON(w, http.StatusOK, map[string]string{"draft_digest": f.Digest()})
 }
 
 // apiAttestationsPublish is POST /api/v1/attestations/publish with
 // {"reason": "..."}: a proposal, which a second administrator approves
 // before anything is sent.
 func apiAttestationsPublish(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodPost) {
-		return
-	}
 	var body struct {
 		Reason string `json:"reason"`
 	}
@@ -257,26 +245,23 @@ func apiAttestationsPublish(root string, c *Caller, w http.ResponseWriter, r *ht
 	apiJSON(w, http.StatusOK, map[string]string{"state": state, "request": v.Waiting})
 }
 
-// apiPublicTarget is PUT /api/v1/public/target with {"to": "..."}: where
-// transfers go, the public instance's address or a directory to carry them
-// from, as quilzo public target says it. GET is the address.
+// apiPublicTarget is GET /api/v1/public/target: where transfers go.
 func apiPublicTarget(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodGet, http.MethodHead, http.MethodPut) {
+	to, err := loadTarget(root)
+	if err != nil {
+		apiFail(w, 0, err)
 		return
 	}
-	if r.Method != http.MethodPut {
-		if err := authoriseUnder(root, c, auth.ActView, auth.AreaSecurity); err != nil {
-			apiFail(w, 0, err)
-			return
-		}
-		to, err := loadTarget(root)
-		if err != nil {
-			apiFail(w, 0, err)
-			return
-		}
-		apiJSON(w, http.StatusOK, map[string]string{"to": to})
-		return
+	if to != "" {
+		api.SetETag(w, targetETag(to))
 	}
+	apiJSON(w, http.StatusOK, map[string]string{"to": to})
+}
+
+// apiPublicTargetSet is PUT /api/v1/public/target with {"to": "..."}: the
+// public instance's address or a directory to carry transfers from, as
+// quilzo public target says it.
+func apiPublicTargetSet(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		To string `json:"to"`
 	}
@@ -284,11 +269,12 @@ func apiPublicTarget(root string, c *Caller, w http.ResponseWriter, r *http.Requ
 		apiFail(w, 0, err)
 		return
 	}
-	if err := setTarget(root, c, body.To); err != nil {
+	to, err := setTarget(root, c, body.To, basedOn(r, "address"))
+	if err != nil {
 		apiFail(w, 0, err)
 		return
 	}
-	to, _ := loadTarget(root)
+	api.SetETag(w, targetETag(to))
 	apiJSON(w, http.StatusOK, map[string]string{"to": to})
 }
 
@@ -297,9 +283,6 @@ func apiPublicTarget(root string, c *Caller, w http.ResponseWriter, r *http.Requ
 // public send sends it. It carries what two administrators published and
 // nothing changed since, so it is one administrator's.
 func apiPublicSend(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
-	if !onlyMethods(w, r, http.MethodPost) {
-		return
-	}
 	var body struct {
 		Reason string `json:"reason"`
 	}

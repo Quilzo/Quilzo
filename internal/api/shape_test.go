@@ -455,7 +455,7 @@ func TestEachServerDescribesWhatItServes(t *testing.T) {
 			tok := c.tok
 			// A module's route is tried as its own test file says, with a
 			// token that may read it (moduleExamples).
-			if moduleRoute(strings.SplitN(p, "{", 2)[0]) {
+			if _, ok := moduleRoute(strings.SplitN(p, "{", 2)[0]); ok {
 				ex, ok := moduleExamples[p]
 				if !ok {
 					t.Errorf("%s is a module's and no test file of the module says how to try it", p)

@@ -486,7 +486,7 @@ func TestTheProfileIsOnEverySurface(t *testing.T) {
 	// The HTTP API.
 	pol, _ := loadPolicy(root)
 	toks, _ := loadTokens(root)
-	h := securityAPI(root, &api.Server{Policy: pol, Tokens: toks})
+	h := hostRoutes(root, &api.Server{Policy: pol, Tokens: toks}).Handler()
 	call := func(method, path, token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -519,7 +519,7 @@ func TestTheProfileIsOnEverySurface(t *testing.T) {
 	kit := personToken(t, root, "kit", auth.RoleReader)
 	toks, _ = loadTokens(root)
 	pol, _ = loadPolicy(root)
-	h = securityAPI(root, &api.Server{Policy: pol, Tokens: toks})
+	h = hostRoutes(root, &api.Server{Policy: pol, Tokens: toks}).Handler()
 	if rec = call(http.MethodPost, "/api/v1/profile/features/boards", kit, `{"on": true, "reason": "mine"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("a reader switched a feature through the API: %d", rec.Code)
 	}
@@ -584,7 +584,7 @@ func TestApplyingAProfileIsOnEverySurface(t *testing.T) {
 	kit := personToken(t, root, "kit", auth.RoleReader)
 	toks, _ = loadTokens(root)
 	pol, _ = loadPolicy(root)
-	h := securityAPI(root, &api.Server{Policy: pol, Tokens: toks})
+	h := hostRoutes(root, &api.Server{Policy: pol, Tokens: toks}).Handler()
 	call := func(token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/profile/apply", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)

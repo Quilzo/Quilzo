@@ -26,6 +26,40 @@ import (
 // shows and changes it, and the gates every surface puts in front of what
 // it switches off.
 
+func init() {
+	registerCLI(cliModule{
+		module:  "profile",
+		command: "profile",
+		heading: whatRunsHeading,
+		help: "  quilzo profile show | manifest [-o FILE]   which features run, and the signed manifest that says so\n" +
+			"  quilzo profile apply security|standard --reason WHY   the security profile switches off what has no security use\n" +
+			"  quilzo profile enable|disable FEATURE --reason WHY    switch one back on, or off, on the record\n" +
+			"  quilzo profile verify FILE [--keys head.pub.json]     check a manifest somebody was handed\n",
+		run: cmdProfile,
+		// Its reads are the compliance area's, as the screen is and as the
+		// manifest is evidence there; what runs is changed by an
+		// administrator only, with a reason. The command is an
+		// administrator's and its reads are narrower, so a subcommand added
+		// later asks the most until somebody decides otherwise.
+		needs: map[string]need{
+			"profile":          {action: auth.ActGrant},
+			"profile show":     {action: auth.ActView},
+			"profile manifest": {action: auth.ActView},
+			"profile verify":   {action: auth.ActView},
+		},
+		area:       auth.AreaCompliance,
+		bare:       "show",
+		reads:      [][]string{{"profile", "show"}},
+		absent:     []string{"profile", "verify", "nowhere.json"},
+		ops:        profileOps,
+		notForRuns: "an administrator's report: which features run, and the manifest that records it",
+	})
+}
+
+// whatRunsHeading is the section of the help for what this installation
+// runs and what its public instance shows.
+const whatRunsHeading = "what this installation runs, and what its public instance shows"
+
 func profilePath(root string) string { return filepath.Join(root, "profile.json") }
 
 // manifestPath is the signed feature manifest, rewritten at every change:
@@ -361,7 +395,7 @@ func viewProfile(root string) (profileView, error) {
 }
 
 func profileShow(root string) error {
-	if err := authorise(root, resolveCaller(root, ""), auth.ActView, "/"); err != nil {
+	if err := authorise(root, resolveCaller(root, ""), auth.ActView, auth.AreaCompliance); err != nil {
 		return err
 	}
 	v, err := viewProfile(root)
@@ -412,7 +446,7 @@ func profileManifest(root string, args []string) error {
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
 	}
-	if err := authorise(root, resolveCaller(root, ""), auth.ActView, "/"); err != nil {
+	if err := authorise(root, resolveCaller(root, ""), auth.ActView, auth.AreaCompliance); err != nil {
 		return err
 	}
 	sm, _, err := storedManifest(root)
@@ -456,7 +490,7 @@ func profileVerify(root string, args []string) error {
 	}
 	body, err := atomicfile.Read(pos[0])
 	if err != nil {
-		return err
+		return missingFile(err)
 	}
 	var sm profile.Signed
 	if err := json.Unmarshal(body, &sm); err != nil {

@@ -65,6 +65,11 @@ type Server struct {
 	// decided on, and whether the go-live gate refuses runs. Nil, the
 	// route answers that this server does not serve it.
 	AISystems func() (map[string]any, error)
+	// Hosted answers the routes whose work is the program's that holds the
+	// store and not this package's, each by its method and its address: GET
+	// /api/v1/profile (hosted.go). One with no answer here is not served by
+	// this server, and says so.
+	Hosted map[string]HostedRoute
 	// Index is the decoded-collection cache, shared with the admin when both
 	// run in one process. Nil means every listing pays the full scan, which is
 	// correct for a test and wrong for anything serving traffic.
@@ -700,10 +705,12 @@ func (s *Server) allow(p string) string {
 	const reads = "GET, HEAD"
 	records := s.Records != nil && s.Records.Tree != nil
 	vectors := s.Vectors != nil && s.Tokenise != nil
+	if r, ok := moduleRoute(p); ok {
+		return r.allow()
+	}
 	switch {
 	case p == "/api/v1/openapi.json", p == "/api/v1/pages",
-		strings.HasPrefix(p, "/api/v1/replica/ref/"), strings.HasPrefix(p, "/api/v1/replica/object/"),
-		moduleRoute(p):
+		strings.HasPrefix(p, "/api/v1/replica/ref/"), strings.HasPrefix(p, "/api/v1/replica/object/"):
 		return reads
 	case p == "/api/v1/collections":
 		if records {

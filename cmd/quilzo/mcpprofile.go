@@ -14,9 +14,9 @@ import (
 // the command line; an agent may read what was decided and the manifest
 // that records it, and switches nothing.
 
-func registerProfileOps(srv *mcp.Server, root string, caller *Caller) {
+func profileOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
-		Name: "profile_status", NeedsRole: "reader", Area: auth.AreaSecurity,
+		Name: "profile_status", NeedsRole: "reader", Area: auth.AreaCompliance,
 		Summary: "which features this installation runs: the profile in force, each feature it " +
 			"switches off, and the signed feature manifest that records it",
 		Detail: "The profile (security or standard), each feature it can switch with whether it is on, " +
@@ -32,9 +32,13 @@ func registerProfileOps(srv *mcp.Server, root string, caller *Caller) {
 		}
 		return v, nil
 	})
+}
 
+// publicOps is what the public instance is sent, for an agent: read-only
+// too, since setting, proposing and approving a publication are people's.
+func publicOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
-		Name: "public_status", NeedsRole: "reader", Area: auth.AreaSecurity,
+		Name: "public_status", NeedsRole: "reader", Area: auth.AreaCompliance,
 		Summary: "what the public instance is sent: where it is, the draft of attestations, the last " +
 			"publication and who approved it, and any publication waiting for a second administrator",
 		Detail: "The public instance's address, the key it is pinned to, the draft of attestations (reports " +

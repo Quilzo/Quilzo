@@ -1090,9 +1090,9 @@ func cmdServe(root string, args []string) error {
 			},
 		})
 	}
-	// With the security record's routes in front, behind the same door
-	// (apisecurity.go).
-	srv.API = securityAPI(root, apiSrv)
+	// With what this installation runs and what its public instance is
+	// sent, which this program answers (apisecurity.go).
+	srv.API = hostRoutes(root, apiSrv).Handler()
 	srv.OnAuthFailure = func(source string, failures int) {
 		// ASVS 5.0 asks for a reaction above five failures an hour. An audit
 		// record is the reaction: a SIEM rule can match it, and this program

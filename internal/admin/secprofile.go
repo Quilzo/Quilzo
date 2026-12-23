@@ -61,6 +61,14 @@ func (f ProfileFeature) Where() string {
 	return strings.Join(parts, ", ")
 }
 
+func init() {
+	registerScreens(screens{module: "profile", routes: []screenRoute{
+		{"/security/profile", (*Server).handleSecurityProfile},
+		{"/security/profile/act", (*Server).handleSecurityProfileAct},
+		{"/security/profile/manifest.json", (*Server).handleSecurityProfileManifest},
+	}})
+}
+
 func (s *Server) handleSecurityProfile(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.assuranceReader(w, r)
 	if !ok {

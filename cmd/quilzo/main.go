@@ -516,16 +516,6 @@ access
   quilzo saml list | show NAME | metadata NAME | presets | remove NAME
   quilzo network                           what this may connect to, and whether
   quilzo marking                           the classification scheme, if any
-  quilzo profile show | manifest [-o FILE]   which features run, and the signed manifest that says so
-  quilzo profile apply security|standard --reason WHY   the security profile switches off what has no security use
-  quilzo profile enable|disable FEATURE --reason WHY    switch one back on, or off, on the record
-  quilzo profile verify FILE [--keys head.pub.json]     check a manifest somebody was handed
-  quilzo attest show | set FILE            the attestations the public page shows: reports, certificates, policies
-  quilzo attest publish --reason WHY       publish them to the public instance; a second administrator approves
-  quilzo public status | key               where the public instance is, what was sent, and the key it pins
-  quilzo public target [URL|DIR]           where signed transfers go: its intake, or a directory to carry
-  quilzo public send [--reason WHY]        send what was published again, with a fresh head of the record
-  quilzo public import DIR                 on the public host: take a transfer carried to it
   quilzo serve [--profile public] [--intake=false]   on a public instance: the page, the head feed, security.txt
   quilzo transfer record DIR --approved-by WHO   paperwork for carrying an export
   quilzo transfer verify DIR               check what arrived is what left
@@ -1166,12 +1156,6 @@ func main() {
 		err = cmdNetwork(root, cmdArgs)
 	case "marking":
 		err = cmdMarking(root, cmdArgs)
-	case "profile":
-		err = cmdProfile(root, cmdArgs)
-	case "public":
-		err = cmdPublic(root, cmdArgs)
-	case "attest":
-		err = cmdAttest(root, cmdArgs)
 	case "transfer":
 		err = cmdTransfer(root, cmdArgs)
 	case "compliance":

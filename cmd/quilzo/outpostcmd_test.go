@@ -514,7 +514,7 @@ func TestTransferIsOutboundOnly(t *testing.T) {
 // securityAPIFor is the API's security routes over a store's policy and
 // tokens.
 func securityAPIFor(root string, pol *auth.Policy, toks *auth.TokenStore) http.Handler {
-	return securityAPI(root, &api.Server{Policy: pol, Tokens: toks})
+	return hostRoutes(root, &api.Server{Policy: pol, Tokens: toks}).Handler()
 }
 
 // The public instance is on every surface: the admin's screen shows the
@@ -561,8 +561,10 @@ func TestThePublicInstanceIsOnEverySurface(t *testing.T) {
 	pol, _ := loadPolicy(root)
 	toks, _ := loadTokens(root)
 	h := securityAPIFor(root, pol, toks)
+	based := "*"
 	call := func(method, path, token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("If-Match", based)
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -575,8 +577,19 @@ func TestThePublicInstanceIsOnEverySurface(t *testing.T) {
 	if rec = call(http.MethodPut, "/api/v1/attestations", tokens["sam"], `{"format": 1, "organisation": "Fernhollow Ltd", "attestations": [], "policies": [], "score": 97}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a draft with a score was kept through the API: %d", rec.Code)
 	}
+	// A draft replaces the one that was read, and not one somebody has kept
+	// since.
 	changed, _ := held().Encode()
-	if rec = call(http.MethodPut, "/api/v1/attestations", tokens["sam"], string(changed)); rec.Code != http.StatusOK {
+	based = ""
+	if rec = call(http.MethodPut, "/api/v1/attestations", tokens["sam"], string(changed)); rec.Code != http.StatusPreconditionRequired {
+		t.Errorf("a draft written over one nobody said they had read answered %d %s", rec.Code, rec.Body.String())
+	}
+	based = `"sha256:0"`
+	if rec = call(http.MethodPut, "/api/v1/attestations", tokens["sam"], string(changed)); rec.Code != http.StatusPreconditionFailed {
+		t.Errorf("a draft written over one kept since answered %d %s", rec.Code, rec.Body.String())
+	}
+	based = call(http.MethodGet, "/api/v1/attestations", tokens["sam"], "").Header().Get("ETag")
+	if rec = call(http.MethodPut, "/api/v1/attestations", tokens["sam"], string(changed)); rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {
 		t.Errorf("a draft could not be kept through the API: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec = call(http.MethodPost, "/api/v1/attestations/publish", tokens["sam"], `{"reason": "from the pipeline"}`); rec.Code != http.StatusOK ||
@@ -630,6 +643,12 @@ func TestTheTargetAndSendingAgainAreOnTheAPI(t *testing.T) {
 	}
 	if got, _ := loadTarget(root); got != srv.URL {
 		t.Errorf("the target is %q after the API set it to %s", got, srv.URL)
+	}
+	if rec := call(http.MethodPut, "/api/v1/public/target", tokens["dana"], `{"to": "/srv/carried"}`); rec.Code != http.StatusPreconditionRequired {
+		t.Errorf("the address was written over by somebody who had not read it: %d", rec.Code)
+	}
+	if rec := call(http.MethodGet, "/api/v1/public/target", tokens["dana"], ""); rec.Header().Get("ETag") != `"`+targetETag(srv.URL)+`"` {
+		t.Errorf("the address is answered with the ETag %s", rec.Header().Get("ETag"))
 	}
 	if ev := lastEvent(t, root, "public.target"); ev == nil || ev.Detail["to"] != srv.URL {
 		t.Errorf("the API's target is not recorded: %+v", ev)
