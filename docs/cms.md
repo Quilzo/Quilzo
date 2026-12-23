@@ -1179,6 +1179,10 @@ never over a file that is there. Each answers for every store:
   person by on the account, so the address stays in the map alone, and the
   account is found and erased with the rest. Kept until it is deleted, with
   its posts.
+- **Records kept for members**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
+  every record her accounts keep, and any record whose answers hold her
+  address. Kept for the collection's retention period after it last
+  changed (see "Records kept for members" below).
 - **Meetings**, in `meetings/ID.json`: found where somebody was said to be
   the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
 - **The subject map and the side store**, beside the register: who a
@@ -1189,9 +1193,10 @@ never over a file that is there. Each answers for every store:
 `person erase` erases each through the code that store's own command
 erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
-who made it, the address as `newsletter remove` takes it off, an account as
-`member remove` deletes it with its passkeys, recovery codes, sessions and
-posts, and a meeting as `meeting erase` takes their words out, with the
+who made it, the address as `newsletter remove` takes it off, a member's
+records as `memberdata erase` deletes them, an account as `member remove`
+deletes it with its passkeys, recovery codes, sessions, posts and records,
+and a meeting as `meeting erase` takes their words out, with the
 link to their address. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
@@ -1222,6 +1227,185 @@ pseudonyms stand for. All four lines need the grant permission on the
 whole site, which removing an account already needs, and a person: a
 reader, an agent and a program's token are refused. None of them is
 offered over MCP or to an agent's run.
+
+## Records kept for members
+
+A site with accounts can keep records for its members: a client's claims,
+an applicant's applications, a partner's requests. Each record belongs to
+one member, its owner, and the collection's rules say who reads, sends and
+changes records, and which fields each of them sees. The rules deny unless
+one allows.
+
+Such a record is the member's personal data, so it is not kept in the
+content store, which keeps everything for ever and shows whatever a listing
+names. Each record is a file of its own, `memberdata/COLLECTION/ACCOUNT/ID.json`,
+under the account it belongs to, readable by the store's owner alone, and
+erased as the account's posts are. The content store refuses a record under
+the name of a collection kept for members, from `quilzo records`, the
+content API, an import and an agent alike (exit 3), and a collection is not
+declared under a name the draft or the live site already holds records
+under, or that a listing reads, or where a page already answers: a page at
+`/my/NAME`, or one level under it, would be hidden behind the members'
+own pages, so the declaration is refused instead. Two declarations made at
+once both land, each made under the file's lock.
+
+A collection is declared in a JSON file:
+
+```json
+{"collections": [{
+  "name": "claims", "title": "Your claims",
+  "notice": "We read every claim within a week.",
+  "purpose": "to settle what you claim", "basis": "contract",
+  "retention_days": 365, "per_member": 20,
+  "fields": [
+    {"name": "subject", "label": "What it is about", "kind": "line", "required": true},
+    {"name": "details", "label": "Details", "kind": "para"},
+    {"name": "status", "label": "Status", "kind": "choice", "choices": ["open", "paid", "refused"]},
+    {"name": "notes", "label": "Staff notes", "kind": "para"}
+  ],
+  "rules": [
+    {"who": "owner", "may": "read",   "fields": ["subject", "details", "status"]},
+    {"who": "owner", "may": "create", "fields": ["subject", "details"]},
+    {"who": "owner", "may": "change", "fields": ["details"]},
+    {"who": "staff", "may": "read",   "fields": ["subject", "details", "status", "notes"]},
+    {"who": "staff", "may": "change", "fields": ["status", "notes"]},
+    {"who": "agent:triage", "may": "read", "fields": ["subject"]}
+  ]
+}]}
+```
+
+```bash
+quilzo memberdata declare claims.json   # needs grant; replaces one of the same name
+quilzo memberdata                       # the collections, their rules, how many records
+```
+
+The fields are the kinds a form asks for, but a file. A rule names
+somebody and what it lets them do with which fields: the owner reads,
+creates and changes; staff read and change; an agent (`agent:NAME`) or a
+program's token (`token:NAME`, by the name it was issued with) only ever
+reads. Nobody else can be named: there is no rule that shows one member's
+record to another member, or to a visitor. A field changed is one read,
+and a collection with no rules is one nobody can use. The notice, the
+purpose and the basis are what the member is told before they send one,
+as a form tells them.
+
+On the site, with `site.members` on, a member finds their records from
+their account page. `/my/claims` lists theirs and draws the form that sends
+a new one; `/my/claims/ID` shows one, and the form that changes what the
+rules let them change. Everything is drawn by the server, with no script
+and no address that answers data: the list is read from the member's own
+directory, and a record's page reads the file under their own account, so
+another member's id is answered as an address that names nothing (404).
+A visitor who is not signed in is shown the way to sign in. Every answer is
+`no-store` and `noindex`, so no cache, no search engine and no service
+worker keeps one, and a form sent offline is never kept on the device for
+later, since the worker keeps only what is posted to `/form/NAME`. Sending
+and changing are posts from the site's own pages, with the timing stamp
+and the hidden field every form carries, limited per member as posts to a
+board are. A flood of spam sent this way rests sending and changing for a
+while, by the playbook that closes a flooded form, and `quilzo shield
+feature member-records --for 1h --reason "..."` does the same by hand;
+members still read what they sent. Deleting an account deletes its records, its directories
+whole, and again once the account has gone, so a record sent by a
+request that was signed in as the deletion began does not outlive it; a
+record written after the account went is erased by the site at once, and
+the member told nothing was kept.
+
+Staff read and decide on the admin's Member records screen, or at the
+console, with the edit permission on the collection's data
+(`/@data/claims`) and a rule that names staff. Somebody granted one
+collection finds that one there and no other. A reader of the whole site is
+not staff for this: an auditor who may read the pages does not read
+members' claims. The screen lists a collection's records by member, with
+each choice the rules show staff as a column and a filter (the claims still
+open, say), and none of what the member wrote until one is opened; a
+record's page shows the fields staff may read and a form for those they may
+change. Both ways ask the same permission, apply the same rules and write
+the same lines in the log; a decision names in the log the fields that
+changed, never what they say. Erasing one there needs the grant permission
+and the word typed, as erasing at the console needs it.
+
+```bash
+quilzo memberdata records claims             # ids, accounts and dates; no field of any record
+quilzo memberdata show claims ID             # one record: the fields the staff rule names
+quilzo memberdata decide claims ID status=paid notes="Paid on the 3rd"
+quilzo memberdata erase claims ID --yes      # or --owner ACCOUNT; needs grant
+quilzo memberdata expire                     # retention, which the admin's upkeep also runs
+quilzo memberdata remove claims              # refused while it holds records
+```
+
+A record whose file cannot be read (cut short by a full disk, say) is
+never left out as though it were not there: `quilzo memberdata` counts it,
+`records` names it, `remove` counts it as held, `person find` and
+`person export` list it, and erasing its owner, by `--owner`, a person's
+erasure or deleting the account, removes it with the account's directory.
+Retention ages it by when its file last changed. The member is shown the
+rest of their records, and told one could not be read. Retention decides a
+record's age as it reads it, under the store's lock, so a record its owner
+has just changed is not erased for the age it had before.
+
+Every read of anybody's records is on the record as `memberdata.read`:
+who read which collection, as whom, how many records and accounts, and the
+accounts' ids for a read of up to 20 (`owners_cut` says when there were
+more), never what they say. An agent or a program's token reads a member's
+records only where a rule names it, at the console or through the agent
+interface's `member_records`, and only the fields named; an agent's run
+reads them as restricted data. Nothing else reads them: listings, record
+pages, feeds, the catalogue, the sitemap, search, the chatbot, the Markdown
+copies, the exports, the content API (which refuses the collection for
+every method), `list_records` and `write_record` all read the content
+store, which does not hold them.
+
+A person's erasure finds and erases them (see "Personal data: find,
+export, erase a person" above), through the code `quilzo memberdata erase`
+erases with.
+
+### The leak check
+
+That nothing else reads them is the design, and a design is what a later
+change breaks without anybody noticing. So before anything is published,
+on a site that keeps a collection for members, the site that would be
+served is asked whether it shows a member's record to anybody else.
+
+The site is built from the commit about to be published, with every writer
+swapped for a throwaway directory as `quilzo site try` swaps them. Into that
+copy go two members nobody has: one who owns a record in every collection
+kept for members, each field of it words made at random for this check, and
+another, signed in. Then every address the site serves is asked twice, by
+nobody and by the other member: every page, those for members only too, and
+its Markdown copy, every record page, component frame and generated document, the feeds, the
+sitemap, the catalogue, the agentic commerce routes, the search page and
+its JSON asked for the words, the chatbots' pages and what each answers
+from, the agent interface, every form, board, booking and newsletter
+address, the account pages, and the made-up member's own records, by their
+ids. Any answer that carries the words, or only the start of them, in its
+body or its headers, refuses the publish and names the address and who
+asked. The site's calendar and boards are copied in too, unless they are
+larger than a try copies, when they start empty.
+
+The addresses come from the site's own route table, the one its server is
+built from, so the list is complete by construction: a pattern the check
+does not know how to ask refuses the publish too, and a test fails when an
+address is added to the site without saying how the check asks it. The
+check runs as one of the gates every publish passes, from `quilzo publish`,
+a promotion between environments, a scheduled publish, the agent interface,
+the admin's publish and promote, and an assistant's proposal, and `quilzo
+site check` runs it on the draft:
+
+```bash
+quilzo site check
+#   members' records
+#     ! publishing is refused: these show a member's record to somebody who is not that member
+#       GET /claims-this-week, asked by nobody (200)
+```
+
+A refused publish says so: "N addresses would show a member's record to
+somebody who is not that member, or could not be asked, so nothing was
+published", each address named above it. A site with no collection kept
+for members has nothing to plant, and passes at once. The content API that
+`quilzo site --api` serves beside the site is not asked: it is a separate
+server that answers only to a token, and it refuses a collection kept for
+members for every method.
 
 ## Taking payments
 
@@ -1706,11 +1890,12 @@ Separate binaries-in-one, separate ports, separate exposure. The public process
 holds no administrator's credential, cannot reach a ref and cannot cause a
 commit. On Linux it confines itself with Landlock before it opens anything: it
 reads the store and writes only its own state, each kept in a directory of its
-own (form submissions, boards, members, chatbot handoffs, analytics, bookings,
-the newsletter's list, the shield's state, its followers, the model ledger,
-webhook deliveries, a temporary directory) and the audit log's two files. The store's policy, tokens
-and configuration, and its root, are out of its reach, and it checks that at
-start and refuses to run if they are not. `quilzo site --prepare` makes and
+own (form submissions, boards, members and their records, chatbot handoffs,
+analytics, bookings, the newsletter's list, the shield's state, its followers,
+the model ledger, webhook deliveries, a temporary directory) and the audit
+log's two files. The store's policy, tokens and configuration, and its root,
+are out of its reach, and it checks that at start and refuses to run if they
+are not. `quilzo site --prepare` makes and
 lists those paths, for a service manager that makes the store read-only
 (see [deploy/](../deploy/)); run it again after an upgrade that adds one, or
 the site starts with that feature off and says which. `--confine=false` runs it

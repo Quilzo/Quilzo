@@ -134,8 +134,8 @@ type Site struct {
 	// off: no endpoint is named and none answers.
 	OnViolation func(v Violation, r *http.Request)
 	// Shield reports whether the shield has turned a feature down:
-	// "chatbot:NAME", "form:NAME", "boards", "signup", "bookings",
-	// "newsletter", "fediverse", "search-answers", "upload:ID". The level is
+	// "chatbot:NAME", "form:NAME", "boards", "member-records", "signup",
+	// "bookings", "newsletter", "fediverse", "search-answers", "upload:ID". The level is
 	// "off" or "limited" (a chatbot that quotes pages and asks no model).
 	// Nil means never.
 	Shield   func(target string) (level string, until time.Time, on bool)
@@ -152,6 +152,10 @@ type Site struct {
 	// is what every deployment used before environments existed — so a Site
 	// constructed without one behaves exactly as it always did.
 	Ref string
+	// Commit, when set, is the one commit this site serves, whatever Ref
+	// names: the leak check serves the commit about to be published, which
+	// no ref names yet (cmd/quilzo/leakcheck.go).
+	Commit string
 
 	// Index is the page served at "/".
 	Index string
@@ -335,6 +339,9 @@ type Site struct {
 	Members *Members
 	// Boards is what members may write under pages. See boards.go.
 	Boards *Boards
+	// MemberData is the records members keep, each shown to its owner
+	// alone at /my/. Nil means there are none. See memberdata.go.
+	MemberData *MemberData
 	// Bookings takes appointments on pages with a booking section. Nil
 	// means /book/ answers 404. See booking.go.
 	Bookings *Bookings
@@ -392,88 +399,115 @@ func New(s *store.Store, layouts render.Layouts) *Site {
 	return &Site{Store: s, Layouts: layouts, Index: "index", Name: "quilzo site"}
 }
 
-// Handler routes the public surface.
-func (st *Site) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/manifest.webmanifest", st.manifest)
-	mux.HandleFunc("/sw.js", st.serviceWorker)
-	mux.HandleFunc("/offline", st.offline)
-	mux.HandleFunc(NotificationsPath, st.notifications)
-	mux.HandleFunc("/push/subscribe", st.pushSubscribe)
-	mux.HandleFunc("/push/unsubscribe", st.pushUnsubscribe)
-	mux.HandleFunc("/sitemap.xml", st.sitemap)
-	mux.HandleFunc("/license.xml", st.licence)
-	mux.HandleFunc(SecurityTxtPath, st.securityTxt)
-	mux.HandleFunc("/.well-known/tdmrep.json", st.tdmRep)
-	mux.HandleFunc(AssetLinksPath, st.assetLinks)
-	mux.HandleFunc("/.well-known/agent-card.json", st.agentCard)
-	mux.HandleFunc("/.well-known/webfinger", st.webfinger)
-	mux.HandleFunc("/@", st.actor)
-	mux.HandleFunc("/@/inbox", st.inbox)
-	mux.HandleFunc("/@/outbox", st.outbox)
-	mux.HandleFunc("/@/followers", st.followers)
-	mux.HandleFunc("/search.json", st.searchAPI)
+// Pattern is one pattern the public site serves, as its mux takes it, and
+// what serves it.
+type Pattern struct {
+	Pattern string
+	Handler http.HandlerFunc
+}
+
+// Patterns is every pattern the site serves, in the order the mux is given
+// them. Handler serves exactly these, and the leak check that runs before
+// every publish asks every one of them (cmd/quilzo/leakcheck.go): a
+// pattern added here and not there refuses the publish, and fails a test,
+// rather than going unasked.
+func (st *Site) Patterns() []Pattern {
+	var out []Pattern
+	add := func(pattern string, h http.HandlerFunc) { out = append(out, Pattern{Pattern: pattern, Handler: h}) }
+	add("/manifest.webmanifest", st.manifest)
+	add("/sw.js", st.serviceWorker)
+	add("/offline", st.offline)
+	add(NotificationsPath, st.notifications)
+	add("/push/subscribe", st.pushSubscribe)
+	add("/push/unsubscribe", st.pushUnsubscribe)
+	add("/sitemap.xml", st.sitemap)
+	add("/license.xml", st.licence)
+	add(SecurityTxtPath, st.securityTxt)
+	add("/.well-known/tdmrep.json", st.tdmRep)
+	add(AssetLinksPath, st.assetLinks)
+	add("/.well-known/agent-card.json", st.agentCard)
+	add("/.well-known/webfinger", st.webfinger)
+	add("/@", st.actor)
+	add("/@/inbox", st.inbox)
+	add("/@/outbox", st.outbox)
+	add("/@/followers", st.followers)
+	add("/search.json", st.searchAPI)
 	// And the same index, rendered. See searchpage.go: the JSON route was the
 	// only way in, and reaching it needs a script this site's own policy
 	// forbids.
-	mux.HandleFunc("/search", st.searchPage)
-	mux.HandleFunc("/catalogue.json", st.catalogue)
-	st.ucpRoutes(mux)
+	add("/search", st.searchPage)
+	add("/catalogue.json", st.catalogue)
+	out = append(out, st.ucpRoutes()...)
 	// Both feed formats through one handler, which picks by suffix: the rows
 	// and their order come from the same listing, so a reader and a program
 	// cannot see different journals.
-	mux.HandleFunc(atomPath, st.feed)
-	mux.HandleFunc(jsonPath, st.feed)
-	mux.HandleFunc("/site.css", st.stylesheet)
-	mux.HandleFunc("/fonts/", st.font)
-	mux.HandleFunc("/robots.txt", st.robots)
+	add(atomPath, st.feed)
+	add(jsonPath, st.feed)
+	add("/site.css", st.stylesheet)
+	add("/fonts/", st.font)
+	add("/robots.txt", st.robots)
 	// The speculation rules, as a document rather than an element: this site
 	// sends script-src 'none', so the usual script tag would never run.
-	mux.HandleFunc(SpeculationPath, st.speculationRules)
-	mux.HandleFunc("/llms.txt", st.llms)
-	mux.HandleFunc("/media/", st.mediaFile)
-	mux.HandleFunc("/shared/", st.shared)
-	mux.HandleFunc(ReportsPath, st.reportsHandler)
-	mux.HandleFunc("/favicon.ico", st.favicon)
+	add(SpeculationPath, st.speculationRules)
+	add("/llms.txt", st.llms)
+	add("/media/", st.mediaFile)
+	add("/shared/", st.shared)
+	add(ReportsPath, st.reportsHandler)
+	add("/favicon.ico", st.favicon)
 	for _, size := range IconSizes {
-		mux.HandleFunc(iconPath(size), st.iconAtSize(size))
+		add(iconPath(size), st.iconAtSize(size))
 	}
-	mux.HandleFunc("/form/", st.submit)
-	mux.HandleFunc("/ask/", st.ask)
+	add("/form/", st.submit)
+	add("/ask/", st.ask)
 	// NLWeb: the site asked in natural language by any agent, as data. See
 	// nlweb.go. Exact patterns, so they sit beside the chatbots at /ask/.
-	mux.HandleFunc("GET /ask", st.nlwebAsk)
-	mux.HandleFunc("POST /ask", st.nlwebAsk)
-	mux.HandleFunc("OPTIONS /ask", st.nlwebPreflight)
+	add("GET /ask", st.nlwebAsk)
+	add("POST /ask", st.nlwebAsk)
+	add("OPTIONS /ask", st.nlwebPreflight)
 	// Every method, so a GET looking for a stream is told there is none
 	// rather than given a page; a page the site has at /mcp is still
 	// served to whoever asks for a page (nlwebMCP).
-	mux.HandleFunc("/mcp", st.nlwebMCP)
-	mux.HandleFunc("/ask.css", st.askStylesheet)
-	mux.HandleFunc("/agent.css", st.agentStylesheet)
-	mux.HandleFunc("/ask-live.js", st.askLiveScript)
-	mux.HandleFunc("GET /_component/{script}/{n}/{page...}", st.componentFrame)
-	mux.HandleFunc("/_consent", st.consentPage)
-	mux.HandleFunc("GET /consent.css", st.consentStylesheet)
-	mux.HandleFunc("/share", st.handleShare)
-	mux.HandleFunc("/account", st.account)
-	mux.HandleFunc("/account/", st.account)
-	mux.HandleFunc("/account.js", st.accountScript)
-	mux.HandleFunc("/board/", st.post)
+	add("/mcp", st.nlwebMCP)
+	add("/ask.css", st.askStylesheet)
+	add("/agent.css", st.agentStylesheet)
+	add("/ask-live.js", st.askLiveScript)
+	add("GET /_component/{script}/{n}/{page...}", st.componentFrame)
+	add("/_consent", st.consentPage)
+	add("GET /consent.css", st.consentStylesheet)
+	add("/share", st.handleShare)
+	add("/account", st.account)
+	add("/account/", st.account)
+	add("/account.js", st.accountScript)
+	add("/board/", st.post)
+	// A member's own records (memberdata.go): patterns, so an address
+	// under /my/ that names no collection kept for members is a page's.
+	add("GET /my/{collection}", st.mine)
+	add("POST /my/{collection}", st.mine)
+	add("GET /my/{collection}/{id}", st.mineOne)
+	add("POST /my/{collection}/{id}", st.mineOne)
 	// Patterns rather than a subtree: a subtree at /book/ would send a page
 	// called "book", the name a booking page is most likely to have, to
 	// /book/ and away from itself.
-	mux.HandleFunc("POST /book/{service}", st.book)
-	mux.HandleFunc("GET /book/{file}", st.book)
-	mux.HandleFunc("GET /book/feed/{file}", st.book)
-	mux.HandleFunc("GET /events.ics", st.eventsCalendar)
-	mux.HandleFunc("POST /newsletter/subscribe", st.newsletterSubscribe)
-	mux.HandleFunc("GET /newsletter/confirm", st.newsletterConfirm)
-	mux.HandleFunc("POST /newsletter/confirm", st.newsletterConfirm)
-	mux.HandleFunc("GET /newsletter/leave", st.newsletterLeave)
-	mux.HandleFunc("POST /newsletter/leave", st.newsletterLeave)
-	mux.HandleFunc("/live/board/", st.live)
-	mux.HandleFunc("/", st.page)
+	add("POST /book/{service}", st.book)
+	add("GET /book/{file}", st.book)
+	add("GET /book/feed/{file}", st.book)
+	add("GET /events.ics", st.eventsCalendar)
+	add("POST /newsletter/subscribe", st.newsletterSubscribe)
+	add("GET /newsletter/confirm", st.newsletterConfirm)
+	add("POST /newsletter/confirm", st.newsletterConfirm)
+	add("GET /newsletter/leave", st.newsletterLeave)
+	add("POST /newsletter/leave", st.newsletterLeave)
+	add("/live/board/", st.live)
+	add("/", st.page)
+	return out
+}
+
+// Handler routes the public surface.
+func (st *Site) Handler() http.Handler {
+	mux := http.NewServeMux()
+	for _, p := range st.Patterns() {
+		mux.HandleFunc(p.Pattern, p.Handler)
+	}
 	// The banner is innermost, so it wraps the handler's own output and
 	// nothing else: the headers and the crawl gate go outside it, where a
 	// refusal is not a page and has nothing to mark.
@@ -645,7 +679,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 			http.StatusNotFound)
 		return
 	}
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		http.NotFound(w, r)
 		return
@@ -765,7 +799,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 // Empty when nothing is published, which the caller reads as "send no
 // validator": a document with no content behind it has no version to name.
 func (st *Site) contentTag(what string) string {
-	commit := st.Store.GetRef(st.ref())
+	commit := st.served()
 	if commit == "" {
 		return ""
 	}
@@ -991,7 +1025,7 @@ func (st *Site) searchIndex() *search.Index {
 	if !st.IndexLive {
 		return st.Search
 	}
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	st.searchMu.Lock()
 	defer st.searchMu.Unlock()
 	if live == "" || (st.Search != nil && st.Search.Commit == live) {
@@ -1099,7 +1133,7 @@ const defaultCSP = "default-src 'none'; img-src 'self' data:; " +
 
 // pages returns the live content and the tree that names each page's hash.
 func (st *Site) pages() (map[string]any, map[string]string, error) {
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil, nil, fmt.Errorf("nothing is published")
 	}
@@ -1117,7 +1151,7 @@ func (st *Site) pages() (map[string]any, map[string]string, error) {
 
 // membersOnlyPages is the published pages for members, visible now.
 func (st *Site) membersOnlyPages() (map[string]any, error) {
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil, fmt.Errorf("nothing is published")
 	}
@@ -1134,7 +1168,7 @@ func (st *Site) memberPage(name string) (any, string, bool) {
 	if !st.membersOn() {
 		return nil, "", false
 	}
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return nil, "", false
 	}
@@ -1979,6 +2013,15 @@ func (st *Site) ref() string {
 	return st.Ref
 }
 
+// served is the commit this site serves: Commit when it is set, and
+// otherwise whatever its ref names now.
+func (st *Site) served() string {
+	if st.Commit != "" {
+		return st.Commit
+	}
+	return st.Store.GetRef(st.ref())
+}
+
 // sources is what a template may see on this server.
 //
 // Built per request rather than held, because the menus are re-read per request
@@ -2137,7 +2180,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 	src := st.sources()
 	if r.Header.Get(CopyHeader) != "" {
 		at := time.Unix(0, 0)
-		if c, err := st.Store.GetCommit(st.Store.GetRef(st.ref())); err == nil {
+		if c, err := st.Store.GetCommit(st.served()); err == nil {
 			at = time.Unix(c.At, 0)
 		}
 		src.Now = func() time.Time { return at }

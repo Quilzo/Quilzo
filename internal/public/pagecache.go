@@ -89,7 +89,7 @@ type pageSet struct {
 // unreadablePage reports whether the live content names a page at name
 // whose object cannot be read.
 func (st *Site) unreadablePage(name string) bool {
-	live := st.Store.GetRef(st.ref())
+	live := st.served()
 	if live == "" {
 		return false
 	}

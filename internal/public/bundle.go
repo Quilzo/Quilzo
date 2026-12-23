@@ -88,6 +88,21 @@ func (st *Site) Bundle() (map[string][]byte, error) {
 	return out, nil
 }
 
+// Addresses is every address a static copy of this site has (Routes):
+// each page, each record's detail page, and the documents the server
+// generates. The leak check asks each of them.
+func (st *Site) Addresses() ([]string, error) {
+	routes, err := st.Routes()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(routes))
+	for _, r := range routes {
+		out = append(out, r.path)
+	}
+	return out, nil
+}
+
 // route is one address in the bundle and the file it becomes.
 type route struct {
 	path string

@@ -1,0 +1,250 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/memberdata"
+)
+
+// keptForMembers is a collection of claims as the screens' hooks answer
+// it, and what was asked of them.
+type keptForMembers struct {
+	records []MemberRecord
+	damaged []memberdata.Unreadable
+	asked   []string
+	refuse  error
+}
+
+func aClaim(n int, who, status string) MemberRecord {
+	at := time.Date(2026, 3, 1, 9, n, 0, 0, time.UTC)
+	choice := MemberField{Name: "status", Label: "Status", Kind: "choice", Value: status, Choices: []string{"open", "paid"}}
+	return MemberRecord{ID: fmt.Sprintf("%032x", n), Owner: strings.Repeat("a", 31) + fmt.Sprint(n%10), OwnerName: who,
+		Created: at, Updated: at,
+		Shown: []MemberField{{Name: "subject", Label: "What it is about", Kind: "line", Value: "A broken <window>"}, choice},
+		Ask: []MemberField{choice, {Name: "notes", Label: "Staff notes", Kind: "para", Help: "The member does not see these."},
+			{Name: "urgent", Label: "It is urgent", Kind: "agree"}}}
+}
+
+func wireMemberRecords(srv *Server) *keptForMembers {
+	k := &keptForMembers{records: []MemberRecord{aClaim(2, "Bo", "open"), aClaim(1, "Ada Lovelace", "paid")}}
+	coll := MemberCollection{Name: "claims", Title: "Your claims", Purpose: "to settle what you claim", Basis: "contract",
+		KeptDays: 365, Held: 2, Reads: true, Rules: []memberdata.Rule{{Who: "staff", May: "read", Fields: []string{"subject", "status"}}}}
+	srv.MemberRecords = &MemberRecordsAdmin{
+		Collections: func(Actor) ([]MemberCollection, error) { return []MemberCollection{coll}, k.refuse },
+		Records: func(name, owner string, by Actor) (MemberCollection, []MemberRecord, []memberdata.Unreadable, error) {
+			k.asked = append(k.asked, "list "+name+" "+owner+" as "+by.Name)
+			return coll, slices.Clone(k.records), k.damaged, k.refuse
+		},
+		Record: func(name, id string, by Actor) (MemberCollection, MemberRecord, error) {
+			k.asked = append(k.asked, "read "+name+" "+id)
+			for _, m := range k.records {
+				if m.ID == id {
+					return coll, m, k.refuse
+				}
+			}
+			return coll, MemberRecord{}, fmt.Errorf("%w: %s", memberdata.ErrNotFound, id)
+		},
+		Decide: func(name, id string, values map[string]string, by Actor) ([]string, error) {
+			var set []string
+			for f, v := range values {
+				set = append(set, f+"="+v)
+			}
+			slices.Sort(set)
+			k.asked = append(k.asked, "decide "+name+" "+id+" "+strings.Join(set, " "))
+			if values["status"] == "nonsense" {
+				return nil, fmt.Errorf("Status is not one of its choices")
+			}
+			if values["status"] == "open" {
+				return nil, nil
+			}
+			return []string{"status"}, nil
+		},
+		Erase: func(name, id string, by Actor) error {
+			k.asked = append(k.asked, "erase "+name+" "+id)
+			return nil
+		},
+	}
+	return k
+}
+
+func (k *keptForMembers) did(prefix string) bool {
+	return slices.ContainsFunc(k.asked, func(s string) bool { return strings.HasPrefix(s, prefix) })
+}
+
+// Staff find a claim by where it stands and by whose it is, read it, and
+// decide on it; what is typed and refused is given back with why; and each
+// page passes the accessibility checks.
+func TestStaffWorkOnMembersRecords(t *testing.T) {
+	srv, token := setup(t)
+	k := wireMemberRecords(srv)
+	id := k.records[0].ID
+	for _, path := range []string{"/member-records", "/member-records/in/claims", "/member-records/in/claims/" + id} {
+		w := get(t, srv, path, token)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Your claims") {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		if got := w.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s may be kept: Cache-Control %q", path, got)
+		}
+		for _, f := range a11y.Check(path, w.Body.String()).Findings {
+			if f.Severity == a11y.Blocking {
+				t.Errorf("%s: %s (%s): %s", path, f.Rule, f.Criterion, f.Detail)
+			}
+		}
+	}
+
+	list := get(t, srv, "/member-records/in/claims", token).Body.String()
+	if !strings.Contains(list, "Ada Lovelace") || !strings.Contains(list, ">Bo<") || strings.Contains(list, "broken") {
+		t.Error("the list names whose each is, and shows nothing they wrote in words")
+	}
+	list = get(t, srv, "/member-records/in/claims?f.status=paid", token).Body.String()
+	if !strings.Contains(list, "Ada Lovelace") || strings.Contains(list, ">Bo<") {
+		t.Error("the list was not narrowed to what is paid")
+	}
+	get(t, srv, "/member-records/in/claims?member="+k.records[0].Owner, token)
+	if !k.did("list claims " + k.records[0].Owner + " as ") {
+		t.Errorf("one member's records were not asked for: %v", k.asked)
+	}
+
+	page := get(t, srv, "/member-records/in/claims/"+id, token).Body.String()
+	if !strings.Contains(page, "A broken &lt;window&gt;") || !strings.Contains(page, `name="f.status"`) ||
+		strings.Contains(page, `name="f.subject"`) {
+		t.Error("the record's page shows what it says, escaped, and asks only for what staff may change")
+	}
+	w := postForm(t, srv, "/member-records/decide", token, "collection=claims&id="+id+
+		"&asked=status&asked=notes&asked=urgent&f.status=paid&f.notes=Paid+on+the+3rd")
+	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), id+"?said=decided") ||
+		!k.did("decide claims "+id+" notes=Paid on the 3rd status=paid urgent=") {
+		t.Errorf("deciding: %d %q %v", w.Code, w.Header().Get("Location"), k.asked)
+	}
+	w = postForm(t, srv, "/member-records/decide", token, "collection=claims&id="+id+"&asked=status&f.status=open")
+	if !strings.HasSuffix(w.Header().Get("Location"), "?said=same") {
+		t.Errorf("nothing changed, and it was said to be: %q", w.Header().Get("Location"))
+	}
+	w = postForm(t, srv, "/member-records/decide", token, "collection=claims&id="+id+
+		"&asked=status&asked=notes&f.status=nonsense&f.notes=Kept+for+you")
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "not one of its choices") ||
+		!strings.Contains(w.Body.String(), "Kept for you") {
+		t.Errorf("a refused decision: %d, and what was typed is gone", w.Code)
+	}
+
+	// Erasing wants the word, and a change is never a GET's.
+	postForm(t, srv, "/member-records/erase", token, "collection=claims&id="+id+"&confirm=yes")
+	if k.did("erase") {
+		t.Error("a record was erased without the word")
+	}
+	if w := postForm(t, srv, "/member-records/erase", token, "collection=claims&id="+id+"&confirm=erase"); w.Code != http.StatusSeeOther ||
+		!k.did("erase claims "+id) {
+		t.Errorf("erasing: %d %v", w.Code, k.asked)
+	}
+	for _, path := range []string{"/member-records/decide", "/member-records/erase"} {
+		if w := get(t, srv, path, token); w.Code != http.StatusMethodNotAllowed {
+			t.Errorf("GET %s: %d", path, w.Code)
+		}
+	}
+
+	if w := get(t, srv, "/member-records/in/claims/"+strings.Repeat("f", 32), token); w.Code != http.StatusNotFound {
+		t.Errorf("a record that is not there: %d", w.Code)
+	}
+	// One whose file is damaged is named, and can be erased.
+	k.damaged = []memberdata.Unreadable{{Collection: "claims", Owner: strings.Repeat("b", 32), ID: strings.Repeat("c", 32)}}
+	k.records = nil
+	list = get(t, srv, "/member-records/in/claims", token).Body.String()
+	if !strings.Contains(list, strings.Repeat("c", 32)) || strings.Contains(list, "Nobody has sent one") {
+		t.Error("a damaged record is not named, or the list says there is nothing")
+	}
+}
+
+// Who works on members' records is whoever holds the edit permission on
+// that collection's data: somebody granted one opens that one, a reader of
+// the whole site opens none, an author erases none, and a session made
+// from a read-only credential changes none.
+func TestWhoWorksOnMembersRecords(t *testing.T) {
+	as := func(limits auth.Scope, bindings ...auth.Binding) (*Server, string, *keptForMembers) {
+		srv, _ := fullyWired(t)
+		k := wireMemberRecords(srv)
+		pol, top := &auth.Policy{}, auth.RoleReader
+		for _, b := range bindings {
+			b.Principal = "worker"
+			if err := pol.Grant(b); err != nil {
+				t.Fatal(err)
+			}
+			if b.Role.AtLeast(top) {
+				top = b.Role
+			}
+		}
+		ts := &auth.TokenStore{}
+		secret, tok, err := ts.IssueSession("test", "worker", top, "/", time.Hour, top, auth.MethodPasskey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range ts.Tokens {
+			if ts.Tokens[i].ID == tok.ID {
+				ts.Tokens[i].Scope = limits
+			}
+		}
+		srv.Policy, srv.Tokens = pol, ts
+		return srv, secret, k
+	}
+	id := aClaim(2, "", "").ID
+	one, decide, erase := "/member-records/in/claims/"+id, "collection=claims&id="+id+"&asked=status&f.status=paid",
+		"collection=claims&id="+id+"&confirm=erase"
+
+	srv, token, k := as(auth.Scope{}, auth.Binding{Role: auth.RoleReader, Resource: "/"})
+	for _, path := range []string{"/member-records", "/member-records/in/claims", one} {
+		if w := get(t, srv, path, token); w.Code == http.StatusOK {
+			t.Errorf("a reader of the site opened %s", path)
+		}
+	}
+	postForm(t, srv, "/member-records/decide", token, decide)
+	if len(k.asked) != 0 {
+		t.Errorf("a reader reached %v", k.asked)
+	}
+	if strings.Contains(get(t, srv, "/", token).Body.String(), `href="/member-records"`) {
+		t.Error("a reader is offered Member records in the menu")
+	}
+
+	srv, token, k = as(auth.Scope{}, auth.Binding{Role: auth.RoleAuthor, Resource: auth.DataResource("claims")})
+	if w := get(t, srv, "/member-records", token); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/member-records"`) {
+		t.Errorf("somebody granted claims cannot open the screen from the menu: %d", w.Code)
+	}
+	if w := get(t, srv, one, token); w.Code != http.StatusOK {
+		t.Errorf("somebody granted claims cannot open one: %d", w.Code)
+	}
+	if w := get(t, srv, "/member-records/in/refunds", token); w.Code == http.StatusOK {
+		t.Error("somebody granted claims opened refunds")
+	}
+	if w := postForm(t, srv, "/member-records/decide", token, decide); w.Code != http.StatusSeeOther {
+		t.Errorf("somebody granted claims cannot decide on one: %d", w.Code)
+	}
+	postForm(t, srv, "/member-records/erase", token, erase)
+	if k.did("erase") {
+		t.Error("an author erased a member's record")
+	}
+
+	srv, token, k = as(auth.Scope{ReadOnly: true}, auth.Binding{Role: auth.RoleAdmin, Resource: "/"})
+	postForm(t, srv, "/member-records/decide", token, decide)
+	postForm(t, srv, "/member-records/erase", token, erase)
+	if k.did("decide") || k.did("erase") {
+		t.Errorf("a read-only session changed a member's record: %v", k.asked)
+	}
+}
+
+// A sentence begun with a letter that is more than one byte keeps it.
+func TestASentenceKeepsItsFirstLetter(t *testing.T) {
+	for in, want := range map[string]string{"établir": "Établir", "to settle": "To settle", "": "", "日本": "日本"} {
+		if got := sentenceCase(in); got != want {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+}

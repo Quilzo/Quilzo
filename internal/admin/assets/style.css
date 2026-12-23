@@ -3688,3 +3688,8 @@ td code, td .mono { overflow-wrap: break-word; }
   .kit-errors { border-color: CanvasText; }
   .kit-prov > summary:focus-visible, .kit-errors:focus { outline: 3px solid Highlight; }
 }
+
+/* One of a member's records, as staff read it (memberrecord.html). */
+.member-record { display: grid; gap: 1rem; margin: 0 0 1rem; }
+.member-record dt { font: var(--label-lg); color: var(--on-surface-variant); }
+.member-record dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 65ch; }
