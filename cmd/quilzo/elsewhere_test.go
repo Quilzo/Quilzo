@@ -502,6 +502,19 @@ func TestProposingRules(t *testing.T) {
 	if _, e, code := cliRun(t, d.root, d.owner, "ai", "propose", "tidy", "--rules", "none"); code != 2 || !strings.Contains(e, "runs elsewhere") {
 		t.Errorf("rules on an agent here: %d %s", code, e)
 	}
+	o, e, code := cliRun(t, d.root, d.owner, "--json", "ai", "propose", "tidy")
+	var raised struct {
+		Decision struct{ ID, Surface string } `json:"decision"`
+	}
+	if code != 0 || json.Unmarshal([]byte(o), &raised) != nil {
+		t.Fatalf("ai propose: %d %s", code, e)
+	}
+	if _, e, code := cliRun(t, d.root, d.lee, "approval", "approve", raised.Decision.ID, "--surface", raised.Decision.Surface); code != 0 {
+		t.Fatalf("approval approve: %d %s", code, e)
+	}
+	if _, e, code := cliRun(t, d.root, d.owner, "ai", "rules", "tidy"); code != 2 || !strings.Contains(e, "quilzo agent rules tidy") {
+		t.Errorf("the rules of an agent here: %d %s", code, e)
+	}
 }
 
 // Rules that cannot be read refuse the calls of the system, and the screen
@@ -565,25 +578,34 @@ func TestOnlySoManyOfOneSystemsCallsWait(t *testing.T) {
 	d.refused("alice", "refund", one, "held as gq_")
 }
 
-// Quilzo's own gateway holds an app that is one of the register's AI
-// systems to its decision and its rules, with whatever else holds the call.
-func TestTheGatewayHereAsksTheSame(t *testing.T) {
+// gatewayDesk is a desk whose app calls a tool server through Quilzo's own
+// gateway, a person approving each call of the tools asked about.
+func gatewayDesk(t *testing.T, ask ...string) (*desk, auth.Token) {
+	t.Helper()
 	d := newDesk(t, deskRules)
-	root, app := d.root, appToken("owner", auth.RoleAuthor)
+	app := appToken("owner", auth.RoleAuthor)
 	mcpTransport = viaHandler(&tracker{description: "File an issue."})
 	t.Cleanup(func() { mcpTransport = nil })
-	if err := saveJSON(integrationsPath(root), agent.Integrations{Declared: []agent.Integration{{Name: "tracker",
+	if err := saveJSON(integrationsPath(d.root), agent.Integrations{Declared: []agent.Integration{{Name: "tracker",
 		Kind: agent.IntegrationMCP, Enabled: true, Purpose: "file issues", Endpoint: "tracker.example", Uses: []string{"create_issue"},
-		Writes: true, Gateway: &agent.GatewayPolicy{Role: "author"}}}}); err != nil {
+		Writes: true, Gateway: &agent.GatewayPolicy{Role: "author", Ask: ask}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := integrationsPin(root, []string{"tracker"}); err != nil {
+	if err := integrationsPin(d.root, []string{"tracker"}); err != nil {
 		t.Fatal(err)
 	}
 	d.client, d.tools = app.Client, []string{"create_issue"}
-	if _, e, code := cliRun(t, root, d.owner, "auth", "grant", "lee", "admin", "--on", "/"); code != 0 {
+	if _, e, code := cliRun(t, d.root, d.owner, "auth", "grant", "lee", "admin", "--on", "/"); code != 0 {
 		t.Fatal(e)
 	}
+	return d, app
+}
+
+// Quilzo's own gateway holds an app that is one of the register's AI
+// systems to its decision and its rules, with whatever else holds the call.
+func TestTheGatewayHereAsksTheSame(t *testing.T) {
+	d, app := gatewayDesk(t)
+	root := d.root
 	d.propose(rulesOnDisk(t, `[{"name":"few","on":"create_issue","else":"ask","at_most":{"calls":1,"within":"24h"}}]`))
 
 	// Off, the gateway's own checks are all there is.
@@ -652,22 +674,8 @@ func TestTheGatewayHereAsksTheSame(t *testing.T) {
 // that a rule puts to a person as well, is held once and shown with both.
 // Approved, it goes though the rule holds by then.
 func TestTheGatewayHereAsksAPersonOnce(t *testing.T) {
-	d := newDesk(t, deskRules)
-	root, app := d.root, appToken("owner", auth.RoleAuthor)
-	mcpTransport = viaHandler(&tracker{description: "File an issue."})
-	t.Cleanup(func() { mcpTransport = nil })
-	if err := saveJSON(integrationsPath(root), agent.Integrations{Declared: []agent.Integration{{Name: "tracker",
-		Kind: agent.IntegrationMCP, Enabled: true, Purpose: "file issues", Endpoint: "tracker.example", Uses: []string{"create_issue"},
-		Writes: true, Gateway: &agent.GatewayPolicy{Role: "author", Ask: []string{"create_issue"}}}}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := integrationsPin(root, []string{"tracker"}); err != nil {
-		t.Fatal(err)
-	}
-	d.client, d.tools = app.Client, []string{"create_issue"}
-	if _, e, code := cliRun(t, root, d.owner, "auth", "grant", "lee", "admin", "--on", "/"); code != 0 {
-		t.Fatal(e)
-	}
+	d, app := gatewayDesk(t, "create_issue")
+	root := d.root
 	d.propose(rulesOnDisk(t, `[{"name":"short","on":"create_issue","else":"ask","limit":{"field":"title","in":["Printer"]}}]`))
 	if _, err := gatewayCallAs(t, root, app); err == nil || !strings.Contains(err.Error(), "title is none of these. This call is held as") {
 		t.Fatalf("%v", err)
@@ -682,6 +690,36 @@ func TestTheGatewayHereAsksAPersonOnce(t *testing.T) {
 	d.propose("none")
 	if out, err := gatewayCallAs(t, root, app); err != nil || !strings.Contains(out, "filed") {
 		t.Fatalf("approved, and past fewer rules than it was shown with: %q %v", out, err)
+	}
+}
+
+// A call that met its rules when it was asked about, and does not once it is
+// its turn to go, is not made: another took the last there was in between.
+func TestACallThatLostTheLastPlaceIsNotMade(t *testing.T) {
+	d, app := gatewayDesk(t)
+	d.propose(rulesOnDisk(t, `[{"name":"few","on":"create_issue","else":"refuse","at_most":{"calls":1,"within":"24h"}}]`))
+	unlock, err := lockGateway(d.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() {
+		_, err := gatewayCallAs(t, d.root, app)
+		got <- err
+	}()
+	// Asked about by now, and waiting for the lock to go: were it slower
+	// than this, it would be refused as it is asked about.
+	time.Sleep(500 * time.Millisecond)
+	other, why, err := systemAtGateway(d.root, app, "create_issue", nil, time.Now())
+	if err != nil || why != "" {
+		t.Fatalf("%q %v", why, err)
+	}
+	if _, bs, goes := other.take(nil, time.Now()); !goes {
+		t.Fatalf("the other call: %v", bs)
+	}
+	unlock()
+	if err := <-got; err == nil || !strings.Contains(err.Error(), "the rule few") {
+		t.Errorf("made, with none left: %v", err)
 	}
 }
 
