@@ -27,14 +27,14 @@ func placeAppData(page any, name string, args map[string]string,
 		if !ok {
 			continue
 		}
-		d, ok := sec["app_data"].(map[string]any)
+		placed, ok := sec["app_data"].(map[string]any)
 		if !ok {
 			continue
 		}
 		n++
-		d["body"] = tmpl.Markup("")
+		placed["body"] = tmpl.Markup("")
 		if draw != nil {
-			d["body"] = draw(d, n, name, args)
+			placed["body"] = draw(placed, n, name, args)
 		}
 	}
 }
