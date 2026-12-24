@@ -648,9 +648,11 @@ func TestATimeTakenOnTheSiteIsTakenInATry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A day whose only time is taken is not on the page at all: late
+		// in the day, the first free time is the last one of its day.
 		_, rest, ok := strings.Cut(res.Start.Outline, day.Label)
 		if !ok {
-			t.Fatalf("%q is not offered:\n%s", day.Label, res.Start.Outline)
+			return false
 		}
 		if len(days) > 1 {
 			rest, _, _ = strings.Cut(rest, days[1].Label)
@@ -659,7 +661,7 @@ func TestATimeTakenOnTheSiteIsTakenInATry(t *testing.T) {
 		return strings.Contains(rest, `radio "`+slot.Start.In(zone).Format("15:04")+`"`)
 	}
 	if !offered() {
-		t.Fatal("the first free time is not offered to begin with")
+		t.Fatalf("the first free time, %s %s, is not offered to begin with", day.Label, slot.Label)
 	}
 	book, err := openBookings(root)
 	if err != nil {
