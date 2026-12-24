@@ -7,6 +7,24 @@ has the rest.
 Unreleased
 ==========
 
+** New: change the site by talking about it, beside the draft
+
+*** The Assistant screen is a conversation next to a live draft.  Say what
+    you want and see it there as soon as the answer comes.
+*** Point at it: click what you mean, or draw a box round several things,
+    and only that is changed.
+*** Every change is tried on the whole site before it is written, with
+    every check a publish makes.  What it broke goes back to the model
+    once, and what was not done is said.
+*** Undo, for any change in the conversation.  It keeps what anybody has
+    written since.
+*** A page being taken away waits for a yes, and so does every change if
+    you ask to be shown first.  "Plan it first" and "Only talk" change
+    nothing.
+*** A conversation can be opened by its owner and nobody else.
+*** A colour or a style saved in the admin is in its preview at once.  It
+    could be a second behind.
+
 ** Fixed: a change to a designed page is shown by the part that changed
 
 *** Review, `quilzo diff` and the agent interface showed the whole list of

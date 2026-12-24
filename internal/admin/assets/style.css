@@ -3720,21 +3720,33 @@ td code, td .mono { overflow-wrap: break-word; }
  * itself, so that what was asked and what came of it are both in sight. On a
  * narrow screen the draft comes first, as short as shows a change, and the
  * box to type in stays at the bottom. */
-main.shell:has(.talk) { max-width: none; padding-block: 12px; }
+main.shell:has(.talk) { max-width: none; padding-block: 0 8px; }
+main.shell:has(.talk) > .crumbs { margin-block: 0; }
+/* The one screen that is a frame and not a page: two things to watch at once,
+ * neither of them at the end of a scroll. The bar, the menu and the footer
+ * are rows and columns of the same grid as everywhere, and the row between
+ * them takes what they leave, so nothing here knows how tall any of them is. */
+@media (min-width: 62.01rem) {
+  body:has(.talk) { height: 100dvh; min-height: 34rem; grid-template-rows: auto minmax(0, 1fr) auto; }
+  body:has(.talk) > .sidenav { overflow-y: auto; }
+  main.shell:has(.talk) { display: flex; flex-direction: column; min-height: 0; }
+  main.shell > .talk { flex: 1; min-height: 0; }
+  body:has(.talk) > footer { margin-top: 0; padding-block: 6px 8px; font: var(--body-sm); }
+}
 .talk { display: grid; grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); gap: 16px;
-  height: calc(100dvh - 104px); min-height: 28rem; }
+  grid-template-rows: minmax(0, 1fr); }
 .talk-chat, .talk-site { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .talk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .talk-head h1 { font: var(--title-lg); margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .talk-more[open] { flex-basis: 100%; }
-.talk-turns { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px; }
+.talk-turns { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px; }
 .turns { display: grid; gap: 20px; }
 .turn { display: grid; gap: 10px; }
 .turn p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.turn .asked { justify-self: end; max-width: 92%; padding: 10px 14px; white-space: pre-line;
+.turn .asked { justify-self: end; max-width: 92%; padding: 10px 14px;
   border-radius: var(--shape-lg) var(--shape-lg) var(--shape-sm) var(--shape-lg);
   background: var(--secondary-container); color: var(--on-secondary-container); }
-.turn .asked p:last-child { margin: 0; }
+.turn .asked p { margin: 0; white-space: pre-line; }
 .turn .say { white-space: pre-line; }
 .turn .marks { margin: 0 0 6px; padding: 0; list-style: none; font: var(--body-sm); }
 .turn details > summary { cursor: pointer; }
@@ -3750,17 +3762,22 @@ main.shell:has(.talk) { max-width: none; padding-block: 12px; }
 }
 @keyframes talk-think { from { transform: scale(.5); } to { transform: scale(1); } }
 .talk-say { border-top: 1px solid var(--outline-variant); padding-top: 12px; }
-.talk-say textarea { width: 100%; max-width: none; resize: vertical; }
+.talk-say textarea { width: 100%; max-width: none; min-height: 0; resize: vertical; }
+.talk-say .hint { margin: 6px 0 0; }
+.talk select { min-height: 40px; height: 40px; padding-block: 0; width: auto; max-width: 16rem; }
 .talk-send { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 8px; }
 .pointed { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.pointed[hidden], .widths[hidden] { display: none; }
+.pointed[hidden], .widths[hidden], .talk .check[hidden] { display: none; }
 .talk-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .talk-bar .inline { display: flex; gap: 8px; align-items: center; }
 .widths [aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
 .talk [data-point][aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
-.talk-frame { flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto;
+.talk-frame { position: relative; flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto;
   border-radius: var(--shape-md); background: var(--surface-container); }
 .talk-frame iframe { width: 100%; height: 100%; border: 1px solid var(--outline-variant); border-radius: var(--shape-md); background: #fff; }
+/* Drawn out of sight and then put in the old one's place, so a change is
+   seen to happen and the page never goes blank for one. */
+.talk-frame iframe.coming { position: absolute; inset-block: 0; visibility: hidden; }
 .talk-frame[data-at="phone"] iframe { width: 390px; }
 .talk-frame[data-at="tablet"] iframe { width: 820px; }
 .talk-frame[data-pointing] iframe { outline: 3px solid var(--primary); outline-offset: -3px; }
@@ -3771,8 +3788,9 @@ main.shell:has(.talk) { max-width: none; padding-block: 12px; }
 .talk-list li { padding: 12px 0; border-bottom: 1px solid var(--outline-variant); display: flex; flex-wrap: wrap;
   gap: 4px 16px; justify-content: space-between; }
 @media (max-width: 62rem) {
-  .talk { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .talk { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .talk-site { order: -1; height: 46dvh; }
   .talk-turns { max-height: none; overflow: visible; }
+  .turn { scroll-margin-bottom: 15rem; }
   .talk-say { position: sticky; bottom: 0; background: var(--surface); padding-bottom: 8px; }
 }

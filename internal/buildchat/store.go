@@ -4,6 +4,8 @@
 package buildchat
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,7 +53,15 @@ const (
 	sealedExt = ".sealed"
 )
 
-func (s *Store) path(id, ext string) string { return filepath.Join(s.Dir, id+ext) }
+// dir is a person's own directory, so that listing theirs reads theirs and
+// not everybody's. Named by a digest: a person's name is not a file name,
+// and need not be in one.
+func (s *Store) dir(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return filepath.Join(s.Dir, hex.EncodeToString(sum[:12]))
+}
+
+func (s *Store) path(owner, id, ext string) string { return filepath.Join(s.dir(owner), id+ext) }
 
 func (s *Store) box() (Box, error) {
 	if s.Box == nil {
@@ -60,12 +70,13 @@ func (s *Store) box() (Box, error) {
 	return s.Box()
 }
 
-// read opens a conversation whoever's it is.
-func (s *Store) read(id string) (*Talk, error) {
+// read opens a person's conversation. Somebody else's is not in their
+// directory, and one moved there still says whose it is.
+func (s *Store) read(owner, id string) (*Talk, error) {
 	if !ValidID(id) {
 		return nil, ErrNotFound
 	}
-	b, err := atomicfile.Read(s.path(id, sealedExt))
+	b, err := atomicfile.Read(s.path(owner, id, sealedExt))
 	if err == nil {
 		box, berr := s.box()
 		if berr != nil {
@@ -78,7 +89,7 @@ func (s *Store) read(id string) (*Talk, error) {
 			return nil, fmt.Errorf("this conversation could not be opened: %w", err)
 		}
 	} else if os.IsNotExist(err) {
-		if b, err = atomicfile.Read(s.path(id, plainExt)); os.IsNotExist(err) {
+		if b, err = atomicfile.Read(s.path(owner, id, plainExt)); os.IsNotExist(err) {
 			return nil, ErrNotFound
 		}
 	}
@@ -89,7 +100,7 @@ func (s *Store) read(id string) (*Talk, error) {
 	if err := json.Unmarshal(b, &t); err != nil {
 		return nil, fmt.Errorf("this conversation's file is damaged: %w", err)
 	}
-	if t.ID != id {
+	if t.ID != id || t.Owner != owner {
 		return nil, ErrNotFound
 	}
 	return &t, nil
@@ -103,7 +114,7 @@ func (s *Store) write(t *Talk) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := os.MkdirAll(s.dir(t.Owner), 0o700); err != nil {
 		return err
 	}
 	box, err := s.box()
@@ -117,12 +128,12 @@ func (s *Store) write(t *Talk) error {
 		}
 		to, other = sealedExt, plainExt
 	}
-	if err := atomicfile.Write(s.path(t.ID, to), b, 0o600); err != nil {
+	if err := atomicfile.Write(s.path(t.Owner, t.ID, to), b, 0o600); err != nil {
 		return err
 	}
 	// The other form, from before the store had a keyring: kept, it would
 	// be a readable copy of what is now sealed, and an old one.
-	if err := os.Remove(s.path(t.ID, other)); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(s.path(t.Owner, t.ID, other)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
@@ -132,18 +143,7 @@ func (s *Store) write(t *Talk) error {
 func (s *Store) Get(owner, id string) (*Talk, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.get(owner, id)
-}
-
-func (s *Store) get(owner, id string) (*Talk, error) {
-	t, err := s.read(id)
-	if err != nil {
-		return nil, err
-	}
-	if t.Owner != owner {
-		return nil, ErrNotFound
-	}
-	return t, nil
+	return s.read(owner, id)
 }
 
 // Update reads a person's conversation, changes it and writes it back,
@@ -151,7 +151,7 @@ func (s *Store) get(owner, id string) (*Talk, error) {
 func (s *Store) Update(owner, id string, change func(*Talk) error) (*Talk, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, err := s.get(owner, id)
+	t, err := s.read(owner, id)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (s *Store) Update(owner, id string, change func(*Talk) error) (*Talk, error
 func (s *Store) Create(t *Talk) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.read(t.ID); err == nil {
+	if _, err := s.read(t.Owner, t.ID); err == nil {
 		return errors.New("that conversation is already there")
 	}
 	mine, err := s.list(t.Owner)
@@ -175,7 +175,7 @@ func (s *Store) Create(t *Talk) error {
 	}
 	for len(mine) >= MaxTalks {
 		oldest := mine[len(mine)-1]
-		if err := s.remove(oldest.ID); err != nil {
+		if err := s.remove(t.Owner, oldest.ID); err != nil {
 			return err
 		}
 		mine = mine[:len(mine)-1]
@@ -199,7 +199,7 @@ func (s *Store) List(owner string) ([]Summary, error) {
 }
 
 func (s *Store) list(owner string) ([]Summary, error) {
-	entries, err := os.ReadDir(s.Dir)
+	entries, err := os.ReadDir(s.dir(owner))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -214,10 +214,10 @@ func (s *Store) list(owner string) ([]Summary, error) {
 			continue
 		}
 		seen[id] = true
-		t, err := s.read(id)
+		t, err := s.read(owner, id)
 		// One that cannot be read is left out of the list rather than taking
 		// the list with it; opening it says why.
-		if err != nil || t.Owner != owner {
+		if err != nil {
 			continue
 		}
 		out = append(out, Summary{ID: t.ID, Title: t.Title, Changed: t.Changed, Turns: len(t.Turns), Busy: t.Busy()})
@@ -231,15 +231,15 @@ func (s *Store) list(owner string) ([]Summary, error) {
 func (s *Store) Delete(owner, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.get(owner, id); err != nil {
+	if _, err := s.read(owner, id); err != nil {
 		return err
 	}
-	return s.remove(id)
+	return s.remove(owner, id)
 }
 
-func (s *Store) remove(id string) error {
+func (s *Store) remove(owner, id string) error {
 	for _, ext := range []string{plainExt, sealedExt} {
-		if err := os.Remove(s.path(id, ext)); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(s.path(owner, id, ext)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}

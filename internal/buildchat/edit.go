@@ -78,24 +78,40 @@ func WithIDs(pages map[string]any) map[string]any {
 	return out
 }
 
+// Applied is what became of a list of edits.
+type Applied struct {
+	Pages map[string]any
+	// Refused is what the limits do not allow, which asking again would not
+	// change.
+	Refused []string
+	// Wrong is what did not fit the page, which a model can put right.
+	Wrong []Miss
+	// Made is what was done, in the words a miss is named by.
+	Made map[string]bool
+}
+
+// Miss is an edit that could not be made, and why.
+type Miss struct{ What, Why string }
+
+func (m Miss) String() string { return m.What + ": " + m.Why }
+
 // Apply makes the edits to a copy of the pages, which must have ids
 // (WithIDs). An edit that is not made is left out and said, and the others
-// are still made: refused is what the limits do not allow, which asking
-// again would not change, and wrong is what did not fit the page, which a
-// model can put right.
-func Apply(pages map[string]any, edits []Edit, lim Limits) (next map[string]any, refused, wrong []string) {
-	next = make(map[string]any, len(pages))
+// are still made.
+func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
+	next := make(map[string]any, len(pages))
 	for k, v := range pages {
 		next[k] = v
 	}
+	out := Applied{Pages: next, Made: map[string]bool{}}
 	copied := map[string]bool{}
 	for i, e := range edits {
 		if i >= MaxEdits {
-			refused = append(refused, fmt.Sprintf("%d more edits, past the %d one answer may make", len(edits)-MaxEdits, MaxEdits))
+			out.Refused = append(out.Refused, fmt.Sprintf("%d more edits, past the %d one answer may make", len(edits)-MaxEdits, MaxEdits))
 			break
 		}
 		if why := lim.refuse(e); why != "" {
-			refused = append(refused, why)
+			out.Refused = append(out.Refused, why)
 			continue
 		}
 		if !copied[e.Page] {
@@ -105,10 +121,12 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) (next map[string]any,
 			copied[e.Page] = true
 		}
 		if err := apply(next, e, lim); err != nil {
-			wrong = append(wrong, fmt.Sprintf("%s: %v", e.words(), err))
+			out.Wrong = append(out.Wrong, Miss{e.words(), err.Error()})
+			continue
 		}
+		out.Made[e.words()] = true
 	}
-	return next, refused, wrong
+	return out
 }
 
 // words is an edit named the way a person would.

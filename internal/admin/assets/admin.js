@@ -689,50 +689,68 @@
     var pageField = say.querySelector("[data-page]");
     var marksField = say.querySelector("[data-marks]");
     var pointed = say.querySelector("[data-pointed]");
+    var only = say.querySelector("[data-only]");
     var pick = talk.querySelector("[data-page-pick]");
     var holder = talk.querySelector("[data-frame]");
     var pointButton = talk.querySelector("[data-point]");
     var frame = holder.querySelector("iframe");
-    var marks = [], pointing = false, lit = null, asking = 0;
+    var marks = [], pointing = false, lit = null, asking = 0, coming = null, drag = null;
 
     function turns() { return log.querySelector(".turns"); }
     function busy() { return turns().hasAttribute("data-busy"); }
     function address(page) { return "/preview/" + page.split("/").map(encodeURIComponent).join("/") + "?plain=1&points=1"; }
 
-    // What was done to the draft, as a word that changes with it, so the
-    // page beside is drawn again when it has changed and not otherwise.
-    function done() {
-      return Array.prototype.map.call(log.querySelectorAll("[data-shows]"), function (t) {
-        return t.id + t.getAttribute("data-state");
-      }).join(" ");
+    // What each turn has made of the draft, so the page beside is drawn
+    // again when that changes and not otherwise.
+    function made() {
+      var all = {};
+      log.querySelectorAll("[data-made]").forEach(function (t) { all[t.id] = t.getAttribute("data-made"); });
+      return all;
     }
 
-    function show(page, again) {
+    function names() { return Array.prototype.map.call(pick.options, function (o) { return o.value; }); }
+
+    // The pages there are now, after a change that may have added or taken
+    // away some. Returns the ones that were not there before.
+    function pages() {
+      var list = log.querySelector("[data-pages]"), had = names(), at = pick.value;
+      if (!list) return [];
+      var now = Array.prototype.map.call(list.children, function (li) { return li.textContent; });
+      if (now.join("\n") !== had.join("\n")) {
+        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(n, n); }));
+        pick.value = now.indexOf(at) >= 0 ? at : now[0] || "";
+      }
+      return now.filter(function (n) { return had.indexOf(n) < 0; });
+    }
+
+    // The page is drawn out of sight and then takes the old one's place, at
+    // the same scroll when it is the same page.
+    function show(page) {
       if (!page) return;
-      if (!frame) {
-        frame = document.createElement("iframe");
-        frame.name = "talk-site";
-        holder.textContent = "";
-        holder.appendChild(frame);
-        frame.addEventListener("load", framed);
-      }
-      frame.title = "The draft of " + page;
-      pageField.value = page;
-      if (![].some.call(pick.options, function (o) { return o.value === page; })) pick.add(new Option(page, page));
-      pick.value = page;
-      var here = "";
-      try { here = frame.contentWindow.location.pathname + frame.contentWindow.location.search; } catch (e) { here = ""; }
-      if (again && here === address(page)) {
-        var top = frame.contentWindow.scrollY;
-        frame.addEventListener("load", function () { frame.contentWindow.scrollTo(0, top); }, { once: true });
-        frame.contentWindow.location.reload();
-      } else {
-        frame.src = address(page);
-      }
+      var next = document.createElement("iframe"), old = frame;
+      next.className = "coming";
+      next.title = "The draft of " + page;
+      next.src = address(page);
+      if (coming) coming.remove();
+      coming = next;
+      next.addEventListener("load", function () {
+        if (coming !== next) return;
+        coming = null;
+        var top = old && pageField.value === page ? old.contentWindow.scrollY : 0;
+        next.contentWindow.scrollTo({ top: top, behavior: "instant" });
+        holder.querySelectorAll(":scope > :not(.coming)").forEach(function (was) { was.remove(); });
+        next.className = "";
+        frame = next;
+        pageField.value = page;
+        pick.value = page;
+        next.addEventListener("load", framed);
+        framed();
+      }, { once: true });
+      holder.appendChild(next);
     }
 
     function put(html) {
-      var had = done(), open = {};
+      var had = made(), open = {};
       log.querySelectorAll("details[open]").forEach(function (d) {
         var t = d.closest(".turn");
         if (t) open[t.id + d.className] = true;
@@ -746,15 +764,14 @@
         if (t && open[t.id + d.className]) d.open = true;
       });
       if (low) log.scrollTop = log.scrollHeight;
+      if (low && log.lastElementChild.lastElementChild) log.lastElementChild.lastElementChild.scrollIntoView({ block: "nearest" });
       send.hidden = busy();
       stop.hidden = !busy();
-      if (done() !== had) {
-        var shows = log.querySelectorAll("[data-shows]");
-        var last = shows[shows.length - 1];
-        show(last ? last.getAttribute("data-shows") : pageField.value, true);
-      } else if (!frame && !busy()) {
-        show("index");
-      }
+      var fresh = pages(), is = made(), at = "";
+      Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
+      if (!at) return;
+      var on = document.getElementById(at).getAttribute("data-shows");
+      show(names().indexOf(on) >= 0 ? on : fresh[0] || pick.value);
     }
 
     // Asked with the version on the page, the server answers when there is
@@ -859,8 +876,8 @@
     function clearMarks() {
       marks = [];
       marksField.value = "";
-      pointed.hidden = true;
-      pointed.textContent = "";
+      only.querySelector("input").checked = false;
+      drawMarks();
     }
 
     function drawMarks() {
@@ -874,10 +891,12 @@
         chip.addEventListener("click", function () { marks.splice(i, 1); drawMarks(); });
         pointed.appendChild(chip);
       });
-      pointed.hidden = !marks.length;
+      pointed.hidden = only.hidden = !marks.length;
     }
 
     function setPointing(on) {
+      if (drag && drag.el) drag.el.remove();
+      drag = null;
       pointing = on;
       pointButton.setAttribute("aria-pressed", String(on));
       holder.toggleAttribute("data-pointing", on);
@@ -885,14 +904,44 @@
       try { frame.contentDocument.documentElement.style.cursor = on ? "crosshair" : ""; } catch (e) { /* not drawn yet */ }
     }
 
-    function markAt(el) {
-      var words = (el.innerText || el.alt || el.getAttribute("aria-label") || el.value || "").replace(/\s+/g, " ").trim();
-      if (marks.length >= 8) return;
-      marks.push({ page: pageField.value, at: sectionOf(el), what: kinds[el.tagName.toUpperCase()] || "section",
-        quote: words.slice(0, 240), shape: "point" });
+    function wordsOf(el) {
+      return (el.innerText || el.alt || el.getAttribute("aria-label") || el.value || "").replace(/\s+/g, " ").trim();
+    }
+
+    function mark(at, what, words) {
+      if (marks.length < 8) marks.push({ page: pageField.value, at: at, what: what, quote: words.slice(0, 240) });
+    }
+
+    function marked() {
       drawMarks();
       setPointing(false);
       box.focus();
+    }
+
+    function markAt(el) {
+      mark(sectionOf(el), kinds[el.tagName.toUpperCase()] || "section", wordsOf(el));
+      marked();
+    }
+
+    // A box drawn round several things marks them together, once for each
+    // section it is over.
+    function markIn(doc, r) {
+      var by = {}, order = [], took = [];
+      doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,a,button,img,li,td,th,label,input,select,textarea,blockquote,figcaption").forEach(function (el) {
+        var q = el.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+        if (!q.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+        if (took.some(function (t) { return t.contains(el); })) return;
+        took.push(el);
+        var at = sectionOf(el);
+        if (!by[at]) { by[at] = []; order.push(at); }
+        by[at].push(wordsOf(el));
+      });
+      order.forEach(function (at) { mark(at, "area", by[at].filter(Boolean).join(" / ")); });
+      if (order.length) marked();
+    }
+
+    function rect(d) {
+      return { left: Math.min(d.x, d.x2), right: Math.max(d.x, d.x2), top: Math.min(d.y, d.y2), bottom: Math.max(d.y, d.y2) };
     }
 
     // Every page the frame shows: which one it is, and what pointing does.
@@ -901,27 +950,61 @@
       try { doc = frame.contentDocument; at = frame.contentWindow.location; } catch (e) { return; }
       if (!doc || at.pathname.indexOf("/preview/") !== 0) return;
       var page = decodeURIComponent(at.pathname.slice("/preview/".length));
-      if (page && [].some.call(pick.options, function (o) { return o.value === page; })) {
+      if (page && names().indexOf(page) >= 0) {
         pick.value = page;
         pageField.value = page;
       }
       // A link followed inside the page loses the part of the address that
       // makes it this preview.
-      if (at.search.indexOf("points=1") < 0 && page) { frame.src = address(page); return; }
+      if (at.search.indexOf("points=1") < 0 && page) { show(page); return; }
       setPointing(pointing);
       doc.addEventListener("mouseover", function (e) {
-        if (!pointing || !e.target.style) return;
+        if (!pointing || drag || !e.target.style) return;
         unlight();
         lit = e.target;
         lit.qzOutline = lit.style.outline;
         lit.style.outline = "3px solid #0b57d0";
       });
+      doc.addEventListener("mousedown", function (e) {
+        if (!pointing || e.button) return;
+        e.preventDefault();
+        drag = { x: e.clientX, y: e.clientY, x2: e.clientX, y2: e.clientY, el: null };
+      }, true);
+      doc.addEventListener("mousemove", function (e) {
+        if (!drag) return;
+        if (!e.buttons) {
+          // Let go outside the page, which it was never told.
+          if (drag.el) drag.el.remove();
+          drag = null;
+          return;
+        }
+        drag.x2 = e.clientX;
+        drag.y2 = e.clientY;
+        if (!drag.el && Math.abs(drag.x2 - drag.x) + Math.abs(drag.y2 - drag.y) > 12) {
+          unlight();
+          drag.el = doc.createElement("div");
+          Object.assign(drag.el.style, { position: "fixed", zIndex: "2147483647", pointerEvents: "none",
+            border: "3px solid #0b57d0", borderRadius: "8px", background: "rgba(11, 87, 208, .12)" });
+          doc.body.appendChild(drag.el);
+        }
+        if (drag.el) {
+          var r = rect(drag);
+          Object.assign(drag.el.style, { left: r.left + "px", top: r.top + "px", width: r.right - r.left + "px", height: r.bottom - r.top + "px" });
+        }
+      }, true);
       doc.addEventListener("click", function (e) {
+        var was = drag;
+        drag = null;
         if (!pointing) return;
         e.preventDefault();
         e.stopPropagation();
         unlight();
-        markAt(e.target);
+        if (was && was.el) {
+          was.el.remove();
+          markIn(doc, rect(was));
+        } else {
+          markAt(e.target);
+        }
       }, true);
       doc.addEventListener("keydown", function (e) {
         if (!pointing) return;

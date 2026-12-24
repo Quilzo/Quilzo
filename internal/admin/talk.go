@@ -268,9 +268,12 @@ type turnRun struct {
 	menus []buildchat.MenuEdit
 	look  buildchat.Look
 	pkg   json.RawMessage
-	// refused is what may not be done, and wrong what did not fit.
-	refused, wrong []string
-	tried          Tried
+	// refused is what may not be done, wrong what did not fit the page, and
+	// missed all that was asked for and not made, for the person.
+	refused, missed []string
+	wrong           []buildchat.Miss
+	made            map[string]bool
+	tried           Tried
 }
 
 func (r *turnRun) step(words string) {
@@ -389,6 +392,13 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 			keep := *r
 			r.wrong = nil
 			r.take(again)
+			// What the first answer could not do and the second did not do
+			// either is still not done. Forgotten, it read as put right.
+			for _, m := range keep.wrong {
+				if !r.made[m.What] {
+					r.wrong = append(r.wrong, m)
+				}
+			}
 			// The second answer is used only when it leaves less wrong than
 			// the first did.
 			left, terr := r.try(ctx)
@@ -398,6 +408,9 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 				r.t.Asks, r.t.TokensIn, r.t.TokensOut = asks, in, out
 			} else {
 				r.t.Mended = true
+				if again.Say != "" {
+					r.t.Say = again.Say
+				}
 			}
 		} else if errors.Is(aerr, context.Canceled) {
 			return aerr
@@ -455,8 +468,9 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 			lim.Only = append(lim.Only, buildchat.Spot{Page: m.Page, Section: m.Section})
 		}
 	}
-	next, refused, wrong := buildchat.Apply(r.next, ans.Edits, lim)
-	r.refused, r.wrong = append(r.refused, refused...), append(r.wrong, wrong...)
+	did := buildchat.Apply(r.next, ans.Edits, lim)
+	next := did.Pages
+	r.refused, r.wrong, r.made = append(r.refused, did.Refused...), append(r.wrong, did.Wrong...), did.Made
 	// As the page would be, since a credential may be limited to a kind of
 	// page or a language, and an edit can change which one a page is.
 	for _, c := range buildchat.Diff(r.next, next) {
@@ -533,14 +547,16 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 	}
 	r.step("Trying the change")
 	s := r.s
-	trouble = append(trouble, r.wrong...)
+	for _, m := range r.wrong {
+		trouble = append(trouble, m.String())
+	}
 	pages, changed := r.whole()
 
 	r.t.Look, r.t.Menus, r.t.Offer = nil, nil, nil
 	if !r.look.Empty() {
 		look, why := s.newLook(r.p, r.look)
 		if why != "" {
-			trouble = append(trouble, "the look was not changed: "+why)
+			trouble = append(trouble, "changing the look: "+why)
 		} else {
 			r.t.Look = look
 		}
@@ -550,6 +566,7 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 		trouble = append(trouble, left...)
 		r.t.Menus = m
 	}
+	r.missed = slices.Clone(trouble)
 	if len(r.pkg) > 0 {
 		offer := r.offer(r.pkg)
 		if offer.Invalid != "" {
@@ -619,7 +636,7 @@ func (r *turnRun) finish(ctx context.Context) error {
 	}
 	_, changed := r.whole()
 	r.t.Changes = buildchat.Diff(r.mine, r.next)
-	r.t.LeftOut = append(r.refused, r.wrong...)
+	r.t.LeftOut = append(slices.Clone(r.refused), r.missed...)
 	r.t.Checked = r.tried.Opened
 	for i, f := range r.tried.Found {
 		if i == maxFound {
@@ -637,6 +654,10 @@ func (r *turnRun) finish(ctx context.Context) error {
 	}
 	if len(changed) == 0 && r.t.Look == nil && r.t.Menus == nil {
 		r.t.State = buildchat.Said
+		if r.t.Offer == nil && len(r.t.LeftOut) > 0 {
+			// What the model said it did is not so.
+			r.t.Say = "I could not make that change, so nothing is different."
+		}
 		return nil
 	}
 
@@ -978,15 +999,11 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 	}
 	o.Title, o.Purpose, o.Risk, o.Conflict = card.Title, card.Purpose, card.Risk, plan.Conflicts
 	o.Two = card.Approvers >= 2 && (s.Features.OnlyAdmin == nil || !s.Features.OnlyAdmin(p.Name))
-	for _, g := range []struct {
-		does  string
-		lines []feature.Line
-	}{{"Keeps ", card.Stores}, {"Collects ", card.Collects}, {"Shows ", card.Shows}, {"Sends ", card.Sends}, {"Chatbot: ", card.Chatbots},
-		// What works by itself, and who could be given what: the two a
-		// person agreeing to it most needs to have read.
-		{"Works by itself: ", card.Agents}, {"Role: ", card.Roles}} {
-		for _, l := range g.lines {
-			o.Lines = append(o.Lines, g.does+l.Text)
+	// Every heading of the card the Make screen shows, in its order, with
+	// what works by itself and who could be given what among them.
+	for _, lines := range [][]feature.Line{card.Stores, card.Collects, card.Shows, card.Sends, card.Chatbots, card.Agents, card.Roles} {
+		for _, l := range lines {
+			o.Lines = append(o.Lines, l.Text)
 		}
 	}
 	return o

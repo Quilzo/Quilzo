@@ -27,8 +27,10 @@
     <input type="hidden" name="page" value="{{.Page}}" data-page>
     <input type="hidden" name="marks" value="" data-marks>
     <p class="pointed" data-pointed hidden></p>
+    <p class="check" data-only hidden><input id="t-any" type="checkbox" name="anywhere" value="1">
+      <label for="t-any">Other parts may change too</label></p>
     <label for="t-asked" class="visually-hidden">What next?{{template "req"}}</label>
-    <textarea id="t-asked" name="asked" rows="3" maxlength="6000" required placeholder="What next?">{{.Asked}}</textarea>
+    <textarea id="t-asked" name="asked" rows="2" maxlength="6000" required placeholder="What next?">{{.Asked}}</textarea>
     <div class="talk-send">
       <label for="t-mode" class="visually-hidden">What to do with it</label>
       <select id="t-mode" name="mode">

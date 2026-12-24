@@ -182,7 +182,7 @@ func (a Ask) Request() string {
 	}
 	b.WriteString("\nThe person says:\n" + t.Asked + "\n")
 	if len(a.Trouble) > 0 {
-		b.WriteString("\nYou answered, and your changes are already in the site shown above. Trying it found this. Answer with only the edits that put it right, and with no say:\n")
+		b.WriteString("\nYou answered, and your changes are already in the site shown above. Trying it found this. Answer with only the edits that put it right. Leave say out unless what you told the person is no longer true:\n")
 		for _, s := range a.Trouble {
 			b.WriteString("- " + s + "\n")
 		}

@@ -53,8 +53,12 @@ func text(t *testing.T, v any) string {
 
 // applyAll is Apply with everything it left out in one list.
 func applyAll(pages map[string]any, edits []Edit, lim Limits) (map[string]any, []string) {
-	next, refused, wrong := Apply(pages, edits, lim)
-	return next, append(refused, wrong...)
+	a := Apply(pages, edits, lim)
+	left := a.Refused
+	for _, m := range a.Wrong {
+		left = append(left, m.String())
+	}
+	return a.Pages, left
 }
 
 func TestAnAnswerIsReadWhateverIsAroundIt(t *testing.T) {
@@ -411,7 +415,7 @@ func TestAMenuChangeSaysWhetherVisitorsSeeIt(t *testing.T) {
 
 func TestAMarkSaysWhatIsThereFromTheDraft(t *testing.T) {
 	pages := shop(t)
-	marks, err := ReadMarks(`[{"page":"index","at":1,"what":"heading","quote":"  White ","kind":"made up","section":"made-up","shape":"pen","line":[{"x":99999,"y":-9}]},
+	marks, err := ReadMarks(`[{"page":"index","at":1,"what":"heading","quote":"  White ","kind":"made up","section":"made-up"},
 		{"page":"index","at":0,"what":"<b>","quote":"Bread before seven."},{"page":"index","at":9},{"page":"gone","at":0}]`)
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +425,7 @@ func TestAMarkSaysWhatIsThereFromTheDraft(t *testing.T) {
 		t.Fatalf("placed %+v, gone %q", placed, gone)
 	}
 	m := placed[0]
-	if m.Section != "aa" || m.Kind != "features" || m.Field != "items.1.title" || m.Quote != "White" || m.Line[0].X != 1500 {
+	if m.Section != "aa" || m.Kind != "features" || m.Field != "items.1.title" || m.Quote != "White" {
 		t.Errorf("the first mark is %+v", m)
 	}
 	if m := placed[1]; m.Field != "hero.lead" || m.What != "" {
@@ -524,7 +528,7 @@ func TestAConversationIsItsOwners(t *testing.T) {
 	if err := s.Delete("ada", k.ID); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := os.ReadDir(s.Dir); len(left) != 0 {
+	if left := kept(t, s); len(left) != 0 {
 		t.Errorf("%d files are left of it", len(left))
 	}
 }
@@ -543,11 +547,14 @@ func TestAConversationIsSealedOnceThereIsAKeyring(t *testing.T) {
 	if _, err := s.Update("ada", k.ID, func(k *Talk) error { k.Last().State = Said; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	files, _ := os.ReadDir(s.Dir)
+	files := kept(t, s)
+	if len(files) != 1 {
+		t.Fatalf("it is kept in %q", files)
+	}
 	for _, f := range files {
-		b, _ := os.ReadFile(filepath.Join(s.Dir, f.Name()))
+		b, _ := os.ReadFile(f)
 		if bytes.Contains(b, []byte("secret")) {
-			t.Errorf("%s can be read", f.Name())
+			t.Errorf("%s can be read", f)
 		}
 	}
 	if got, err := s.Get("ada", k.ID); err != nil || got.Last().State != Said {
@@ -686,4 +693,14 @@ func TestTheRulesNameEveryKindOfSection(t *testing.T) {
 	if len(p) > 40<<10 {
 		t.Errorf("the rules are %d KiB", len(p)>>10)
 	}
+}
+
+// kept is the conversations' files, whoever's they are.
+func kept(t *testing.T, s *Store) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(s.Dir, "*", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

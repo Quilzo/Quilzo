@@ -601,7 +601,7 @@ func Screens() []find.Destination {
 		"sections":      {"block", "component", "section", "backdrop", "background", "background video", "hero"},
 		"scripts":       {"script", "javascript", "js", "code", "widget", "tag", "embed", "calculator", "consent", "cookie"},
 		"languages":     {"translation", "locale", "i18n", "language"},
-		"assist":        {"ai", "assistant", "model", "llm"},
+		"assist":        {"ai", "assistant", "model", "llm", "chat", "conversation", "build", "undo", "point at it"},
 		"notes":         {"note", "comment", "remark", "feedback", "review"},
 		"review":        {"approval", "approve", "sign off"},
 		"publishing":    {"environment", "staging", "promote", "schedule", "deploy"},

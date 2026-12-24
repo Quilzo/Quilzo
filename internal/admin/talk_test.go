@@ -207,6 +207,10 @@ func TestAChangeAskedForIsMadeAndCanBeTakenBack(t *testing.T) {
 		}
 	}
 
+	if made := regexp.MustCompile(`data-made="[^"]+"`).FindString(html); made == "" || !strings.Contains(html, "<li>legal/terms</li>") {
+		t.Errorf("the page is not told what was made (%q) or which pages there are", made)
+	}
+
 	talk = b.act(t, talk, tok["ann"], "do=undo&n=1")
 	if talk.Last().State != buildchat.Undone || b.title(t, "about") != "About" || b.records["about"].Author != "bob" {
 		t.Fatalf("after undo: %s, %q, recorded as %+v", talk.Last().State, b.title(t, "about"), b.records["about"])
@@ -219,6 +223,22 @@ func TestAChangeAskedForIsMadeAndCanBeTakenBack(t *testing.T) {
 	b.act(t, talk, tok["ann"], "do=undo&n=1")
 	if b.title(t, "about") != "About" {
 		t.Errorf("the second undo left %q", b.title(t, "about"))
+	}
+}
+
+// Somebody who points at a place has that place changed and no other,
+// unless they say other parts may change too.
+func TestPointingKeepsAChangeToThatPlace(t *testing.T) {
+	const at = "&marks=%5B%7B%22page%22%3A%22index%22%2C%22at%22%3A0%2C%22what%22%3A%22heading%22%2C%22quote%22%3A%22Home%22%7D%5D"
+	for _, tc := range []struct{ form, want string }{{at, "About"}, {at + "&anywhere=1", "Our story"}} {
+		srv, tok := admins(t, "ann")
+		b := bench(t, srv, `{"say":"Done.","edits":[{"do":"set","page":"index","field":"title","value":"Welcome"},
+			{"do":"set","page":"about","field":"title","value":"Our story"}]}`)
+		talk := b.start(t, "ann", tok["ann"], "asked=hello&mode=discuss")
+		talk = b.act(t, talk, tok["ann"], "do=say&asked=x"+tc.form)
+		if b.title(t, "index") != "Welcome" || b.title(t, "about") != tc.want {
+			t.Errorf("%q left %q and %q: %+v", tc.form, b.title(t, "index"), b.title(t, "about"), talk.Last())
+		}
 	}
 }
 
@@ -445,6 +465,32 @@ func TestAMistakeIsSentBackOnce(t *testing.T) {
 	}
 	if len(talk.Last().Found) != 1 || talk.Last().Asks != 2 {
 		t.Errorf("what is still wrong is not said: %+v", talk.Last())
+	}
+}
+
+// What the first answer could not do and the second did not either is said,
+// and never passed off as put right; and what the model claims is not
+// repeated when nothing was changed.
+func TestWhatWasNotDoneIsSaid(t *testing.T) {
+	const add = `{"say":"I added delivery.","edits":[{"do":"add_section","page":"index","after":"end","value":{"%s":{"title":"Delivery"}}}]}`
+	wrong := strings.Replace(add, "%s", "no_such_kind", 1)
+	other := `{"edits":[{"do":"set","page":"index","field":"title","value":"Something else"}]}`
+
+	srv, tok := admins(t, "ann")
+	b := bench(t, srv, wrong, other)
+	last := b.start(t, "ann", tok["ann"], "asked=x").Last()
+	if last.Mended || b.title(t, "index") != "Home" {
+		t.Errorf("an answer that put nothing right was used: %+v", last)
+	}
+	if len(last.LeftOut) != 1 || !strings.Contains(last.LeftOut[0], "no_such_kind") || strings.Contains(last.Say, "I added") {
+		t.Errorf("it says %q and that %q was not done", last.Say, last.LeftOut)
+	}
+
+	srv, tok = admins(t, "ann")
+	b = bench(t, srv, wrong, strings.Replace(add, "%s", "prose", 1))
+	last = b.start(t, "ann", tok["ann"], "asked=x").Last()
+	if !last.Mended || len(last.LeftOut) != 0 || last.Say != "I added delivery." || last.State != buildchat.Done {
+		t.Errorf("a mistake put right reads as %+v", last)
 	}
 }
 

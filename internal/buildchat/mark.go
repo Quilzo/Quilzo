@@ -47,17 +47,6 @@ type Mark struct {
 	// Field is where in the page's content those words are, when they are
 	// found there: hero.lead, items.2.title.
 	Field string `json:"field,omitempty"`
-	// Shape is how it was marked, and Line the line drawn, each point in
-	// thousandths of the width and height of what it was drawn on. So it is
-	// still around the same thing on a phone.
-	Shape string  `json:"shape,omitempty"`
-	Line  []Point `json:"line,omitempty"`
-}
-
-// Point is a place in thousandths of the marked thing's width and height.
-type Point struct {
-	X int `json:"x"`
-	Y int `json:"y"`
 }
 
 const (
@@ -67,10 +56,10 @@ const (
 	maxMarksJSON = 64 << 10
 )
 
-var shapes = map[string]bool{"point": true, "box": true, "pen": true, "arrow": true}
-
 var whats = map[string]bool{"heading": true, "text": true, "button": true, "link": true, "picture": true,
-	"video": true, "list": true, "form": true, "field": true, "table": true, "menu": true, "section": true}
+	"video": true, "list": true, "form": true, "field": true, "table": true, "menu": true, "section": true,
+	// A box drawn round several things: Quote is the words of all of them.
+	"area": true}
 
 // ReadMarks reads the marks a browser sent, holding each to its bounds.
 func ReadMarks(raw string) ([]Mark, error) {
@@ -94,26 +83,14 @@ func ReadMarks(raw string) ([]Mark, error) {
 			return nil, errors.New("what was pointed at is not on a page of this site; point at it again")
 		}
 		// Only what a browser may say. The rest is read from the draft.
-		k := Mark{Page: m.Page, At: m.At, Quote: quote(m.Quote), Shape: "point"}
+		k := Mark{Page: m.Page, At: m.At, Quote: quote(m.Quote)}
 		if whats[m.What] {
 			k.What = m.What
-		}
-		if shapes[m.Shape] {
-			k.Shape = m.Shape
-		}
-		for _, p := range m.Line {
-			if len(k.Line) == MaxStroke {
-				break
-			}
-			// A line may run a little outside what it is around.
-			k.Line = append(k.Line, Point{X: clamp(p.X), Y: clamp(p.Y)})
 		}
 		out = append(out, k)
 	}
 	return out, nil
 }
-
-func clamp(n int) int { return min(max(n, -500), 1500) }
 
 // quote is words from a page as one line, without what a reader cannot see.
 func quote(s string) string {

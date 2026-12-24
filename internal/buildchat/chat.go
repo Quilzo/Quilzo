@@ -64,8 +64,6 @@ const (
 	MaxPlan = 20
 	// MaxMarks bounds the places pointed at in one turn.
 	MaxMarks = 8
-	// MaxStroke bounds the points kept of one drawn line.
-	MaxStroke = 200
 	// MaxTitle bounds a conversation's name.
 	MaxTitle = 80
 	// HoldPages is how many pages one answer may change before it waits for

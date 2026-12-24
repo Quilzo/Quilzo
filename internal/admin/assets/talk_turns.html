@@ -1,7 +1,8 @@
 {{define "turns"}}
 <div class="turns" data-version="{{.Version}}"{{if .Busy}} data-busy{{end}}>
+{{if .Pages}}<ul hidden data-pages>{{range .Pages}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{range $t := .Turns}}
-<article class="turn" id="turn-{{.N}}"{{if .Show}} data-shows="{{.Show}}"{{end}} data-state="{{.State}}">
+<article class="turn" id="turn-{{.N}}"{{if .Show}} data-shows="{{.Show}}"{{end}} data-state="{{.State}}" data-made="{{.Made}}">
   <div class="asked">
     <h3 class="visually-hidden">You</h3>
     {{if .Marks}}<ul class="marks">{{range .Marks}}<li>{{.Words}}</li>{{end}}</ul>{{end}}
@@ -25,7 +26,7 @@
 
     {{if or .Changes .Look .Menus}}
     <details class="did"{{if .Yes}} open{{end}}>
-      <summary>{{if .Yes}}Waiting for you: {{else if eq .State "undone"}}Taken back: {{else if eq .State "dropped"}}Not made: {{end}}{{if .Changes}}{{plural (len .Changes) "page" "pages"}}{{if .Look}} and the look{{end}}{{else if .Look}}The look{{else}}The menus{{end}}{{if and .Checked (eq .State "done")}}, tried and in the draft{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+      <summary>{{if .Yes}}Waiting for you: {{else if eq .State "undone"}}Taken back: {{else if eq .State "dropped"}}Not made: {{end}}{{if .Changes}}{{plural (len .Changes) "page" "pages"}}{{if .Look}} and the look{{end}}{{else if .Look}}The look changed{{else}}The menus changed{{end}}{{if and .Checked (eq .State "done")}}, tried and in the draft{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
       <ul>
         {{range .Changes}}<li><strong>{{.Page}}</strong> {{.What}}
           {{if .Parts}}<ul>{{range .Parts}}<li>{{.Part}} {{.What}}{{range .Words}}
@@ -58,7 +59,7 @@
     <section class="card" aria-labelledby="offer-{{$.Talk.ID}}-{{.Digest}}">
       <h4 id="offer-{{$.Talk.ID}}-{{.Digest}}">{{.Title}}</h4>
       {{if .Purpose}}<p>{{.Purpose}}</p>{{end}}
-      {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      {{if .Lines}}<ul>{{range .Lines}}<li>{{sentence .}}</li>{{end}}</ul>{{end}}
       {{range .Conflict}}<p class="notice warn">{{sentence .}}</p>{{end}}
       {{range .Notes}}<p class="hint">{{sentence .}}</p>{{end}}
       {{if .Invalid}}<p class="notice warn">It cannot be added as it is: {{.Invalid}}</p>
@@ -73,10 +74,10 @@
     </section>
     {{end}}
 
-    {{if .LeftOut}}<details><summary>{{plural (len .LeftOut) "thing was" "things were"}} left out<span class="chev">{{icon "expand_more"}}</span></summary>
+    {{if .LeftOut}}<details open><summary>{{plural (len .LeftOut) "thing was" "things were"}} not done<span class="chev">{{icon "expand_more"}}</span></summary>
       <ul>{{range .LeftOut}}<li>{{sentence .}}</li>{{end}}</ul></details>{{end}}
-    {{if .Mended}}<p class="hint">Trying it found a mistake, which was put right before anything was written.</p>{{end}}
-    {{if .Found}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
+    {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
+    {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 
     {{if or .Undo .Redo}}<form method="post" action="/assist/{{.ID}}" class="actions">
       <input type="hidden" name="n" value="{{.N}}">

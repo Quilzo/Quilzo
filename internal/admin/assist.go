@@ -6,9 +6,10 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -165,12 +166,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		data["Error"] = err.Error()
 	}
-	names := make([]string, 0, len(mine))
-	for n := range mine {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	data["Pages"] = names
+	data["Pages"] = slices.Sorted(maps.Keys(mine))
 	data["Page"] = pageToShow(r.URL.Query().Get("page"), talk, mine)
 	s.render(w, r, "talk.html", data)
 }
@@ -237,6 +233,13 @@ func (s *Server) talkTurns(w http.ResponseWriter, r *http.Request, p principal, 
 func (s *Server) renderTurns(w http.ResponseWriter, r *http.Request, p principal, talk *buildchat.Talk, problem string) {
 	data := s.talkData(p, talk)
 	data["Error"] = problem
+	// The pages there are now, once an answer that may have changed them is
+	// in. Not while it is coming: nothing has been written yet.
+	if !talk.Busy() {
+		if _, _, mine, err := s.draftFor(p); err == nil {
+			data["Pages"] = slices.Sorted(maps.Keys(mine))
+		}
+	}
 	s.render(w, r, "talk_turns.html", data)
 }
 
@@ -250,6 +253,10 @@ type turnView struct {
 	Yes, Go bool
 	// Show is a page the turn changed that is there to look at.
 	Show string
+	// Made is what of the site stands changed by this turn, and "" when
+	// nothing does. The page beside the conversation is drawn again when it
+	// changes: a look and a menu touch no page, and show on every one.
+	Made string
 	// Took is how long the answer was in coming.
 	Took string
 }
@@ -266,6 +273,17 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 		v.Go = !busy && t.State == buildchat.Planned && i == len(talk.Turns)-1
 		if kept, _ := buildchat.Touched(t.Changes); len(kept) > 0 {
 			v.Show = kept[0]
+		}
+		if t.State == buildchat.Done && changed {
+			v.Made = "done " + t.After
+		} else if t.State == buildchat.Undone {
+			v.Made = "undone"
+		}
+		if t.Menus != nil && t.Menus.Done {
+			v.Made += " menus"
+		}
+		if t.Offer != nil && t.Offer.Taken {
+			v.Made += " added"
 		}
 		if !t.Ended.IsZero() && t.Asks > 0 {
 			v.Took = t.Ended.Sub(t.At).Round(time.Second).String()

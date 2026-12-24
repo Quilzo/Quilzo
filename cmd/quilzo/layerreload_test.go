@@ -134,6 +134,22 @@ func TestALayerSavedOnTheScreenIsInThePreviewAtOnce(t *testing.T) {
 	if css := do(http.MethodGet, "/site.css", nil).Body.String(); !strings.Contains(css, layerRule) {
 		t.Fatal("the preview's stylesheet does not have the layer just saved")
 	}
+	// A token likewise, which is what the assistant changes the look by: the
+	// preview beside it is drawn again as soon as the save answers.
+	tokens, err := srv.DesignSet.Tokens()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tokens == nil {
+		tokens = map[string]string{}
+	}
+	tokens["radius"] = "7px"
+	if err := srv.DesignSet.Save(tokens); err != nil {
+		t.Fatal(err)
+	}
+	if css := do(http.MethodGet, "/site.css", nil).Body.String(); !strings.Contains(css, "--radius: 7px") {
+		t.Fatal("the preview's stylesheet does not have the token just saved")
+	}
 
 	// Taken away from the screen: gone from the preview as the screen
 	// comes back.
