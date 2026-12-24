@@ -192,6 +192,24 @@ func TestTheCardSaysWhatAJobHolds(t *testing.T) {
 	}
 
 	m := p.Agents[0]
+	// Approved with the card is what it says happens without asking, and no
+	// more: nothing for a job that only starts when somebody starts it.
+	if by := SendsByItself(m); len(by) != 1 || by[0].Name != "example_tidy" {
+		t.Errorf("sends by itself: %+v", by)
+	}
+	byHand := m
+	byHand.Triggers = nil
+	if by := SendsByItself(byHand); len(by) != 0 {
+		t.Errorf("started by a person it is let send unattended: %+v", by)
+	}
+	// Started by the clock it reads what several people sent, and what it
+	// could do by itself waits from then on.
+	weekly := m
+	weekly.Triggers = []agent.Trigger{{On: agent.OnSchedule, Every: agent.Duration(24 * time.Hour), At: "09:00", Goal: "x"}}
+	if _, sends, _ := agentLine(weekly); len(sends) != 3 || !strings.Contains(sends[1], "example_tidy, without asking until it has read what people sent") ||
+		!strings.Contains(sends[2], "until it has read what people sent; after that a person is asked each time") {
+		t.Errorf("a job that reads many people's messages says %q", sends)
+	}
 	for name, more := range map[string]func(*agent.Manifest){
 		"publishes":          func(m *agent.Manifest) { m.Autonomy = agent.AutonomyPublish },
 		"has a browser":      func(m *agent.Manifest) { m.Browser = &agent.Browser{Read: []string{"example.org"}} },

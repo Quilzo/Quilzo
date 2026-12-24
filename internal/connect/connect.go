@@ -643,7 +643,7 @@ func (e Ends) LapsesSoon(now time.Time) bool {
 }
 
 // Said is when the tokens end, in words, with times in loc: the same on
-// Your accounts and in quilzo connect list.
+// Connections and in quilzo connect list.
 func (e Ends) Said(loc *time.Location) string {
 	access := "access token: end not known"
 	if !e.Access.IsZero() {

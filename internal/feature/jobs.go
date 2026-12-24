@@ -428,3 +428,15 @@ func jobWords(m agent.Manifest) (string, bool) {
 	}
 	return text + " It publishes nothing.", true
 }
+
+// SendsByItself are the tools a job changes something elsewhere with, in
+// runs nobody started, asking nobody: what its card says it does "without
+// asking". Whoever approves the card has approved these, so nobody has to
+// be asked for them a second time (cmd/quilzo agentsends.go). None for a
+// declaration the card describes in other words.
+func SendsByItself(m agent.Manifest) []agent.Tool {
+	if _, ok := jobWords(m); !ok || len(m.Triggers) == 0 {
+		return nil
+	}
+	return m.GoesAhead()
+}

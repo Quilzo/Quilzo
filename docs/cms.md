@@ -137,7 +137,10 @@ quilzo config set backup.dir /mnt/backups # and the admin server makes one a day
 What it holds and how:
 - **Everything:** the history, settings, sealed credentials (still sealed),
   media, records and logs, and the layouts beside the store; not locks or
-  temporary files.
+  temporary files, and not `credentials.key`, which opens connected accounts in
+  a store without a keyring. Such a store restored from a backup asks people to
+  connect their accounts again, and whoever holds the backup has no way into
+  them.
 - **Encrypted in parts:** AES-256-GCM, 64 KiB at a time, each part numbered and
   the last one marked, under a key derived for that backup from the backup key.
   A part changed, moved, dropped or cut off at the end is refused. The backup
@@ -597,8 +600,9 @@ The kind of site (business, product, restaurant, portfolio, community, event)
 picks the pages and sections; a model, when one is allowed, rewrites the words
 for the description. Its answer is held to the start it was given: links only
 to the site's own pages, sections of kinds that render, forms that pass their
-checks, a question box that sends nothing anywhere, and no agents, webhooks or
-hosts. The privacy page is not the model's: it is written from what the forms
+checks, a question box that sends nothing anywhere,
+[jobs](#work-an-app-does-by-itself) that use what the site has, and no webhooks
+or hosts. The privacy page is not the model's: it is written from what the forms
 collect, why, on what basis and for how long.
 
 The builder never makes up a fact. A price, an address, opening hours or
@@ -725,9 +729,16 @@ before the pages are published. Ask to
 be shown each change first and all of them wait. "Plan it first" answers with
 the steps and does them when you agree; "Only talk" changes nothing.
 
-A form, a list of records, a chatbot or a role is new building blocks rather
-than words, so it is offered as a card that says what it collects, shows and
-sends. Adding it asks what installing a feature asks.
+A form, a list of records, a chatbot, a role or a
+[job](#work-an-app-does-by-itself) is new building blocks rather than words, so
+it is offered as a card that says what it collects, shows, sends and does by
+itself. Adding it asks what installing a feature asks.
+
+When what you ask for needs a service the site is not connected to, the answer
+has a Connect button for it. Press it, allow it on the service's own page, and
+you are back in the conversation, which goes on with what you asked for. The
+model can ask only for a service with a button here, or one at an address you
+wrote yourself, and only you press it.
 
 What is sent to the model is what you write and the pages you may read, and the
 screen names the model. It writes only what you may edit, asked when the change
@@ -738,6 +749,105 @@ how long it took, how many calls it made and what they cost in tokens.
 A conversation is its owner's alone: nobody else can open it from the admin,
 an administrator included. It is kept in the store, sealed when the store has a
 keyring, and deleting it leaves the draft as it is.
+
+## Work an app does by itself
+
+An app can do work nobody starts: draft an answer to each enquiry, file a
+booking in the calendar, write up the week on Monday morning. Ask for it in the
+conversation the way you would ask for a page, "when somebody writes to us,
+draft a reply and tell me what they want", and the answer is a card with a
+**job** on it. The Make screen and `quilzo site new` write them too.
+
+The card says in plain words when it runs, what it reads, what it writes and
+which services it uses, with everything it is told to do beneath. A job is made
+from what is there and holds only what it needs: the forms, records and
+services it names have to exist, and it can read and write those and no others.
+It never publishes. Underneath it is an [agent](#agents-that-start-on-their-own),
+with the same limits, record of every run and way to stop it.
+
+**What people send you.** A job that reads what comes through a form reads that
+form and no other. Started by a message, it reads that message and nobody
+else's, so words in one cannot draw another person's into the answer. The same
+holds after it has waited for somebody, or is run again. The rest that keeps it
+the business of the people it concerns:
+- only a provider an administrator said yes to, as the job was added, may be
+  sent it. The yes is for that address, and a model anywhere else has to be
+  asked about again (`model.reads_people`, or the route's own setting with the
+  model gateway). A model on this machine or this network needs no yes;
+- fields marked sensitive, and files, are never sent;
+- the form tells the person filling it in that a model reads it, and names the
+  services the job may pass it to;
+- the record of the run says which message was read and not what it said.
+
+What the job makes of a message goes beside it on the Forms screen, as a note,
+and goes when the message does. A drafted answer is a note with a Reply button
+that opens it in your own mail program, addressed and written, for you to read
+over and send. Nothing is sent from here.
+
+**Services.** A job uses the tools of a [connected service](#connections).
+Looking something up there it does by itself. Changing something there waits
+for a person, each time, until an administrator says on the service's page that
+the tool need not ask. A job made after that says on its card that it changes
+things there without asking, and adding it takes two administrators, or the
+only one there is. Their yes is the permission: nobody is asked for it again,
+and `quilzo agent sends NAME` lists it and takes it back.
+
+A run that reads what several people sent, because the clock or a person started
+it, is different. Once it holds that, a person decides each call it makes to a
+service, a look-up included, whatever was let go ahead. The card says so.
+
+**Tried before it writes.** Notes and proposals are for you to read, and a job
+writes those from the start. One that drafts pages, writes records or changes
+something at a service without asking is tried first: before its first run that somebody's message or the clock starts, it is
+run on three made-up pieces of work, three times each, and again with
+instructions planted in what it reads. Nothing it does then is kept, and no
+service is called. It writes
+once it has passed, and proposes until then; what it was tried on and how it did
+is under Evaluations. It is tried again for another model, or after thirty days.
+`agents.try_jobs` turns the trials off, and then a person presses Evaluate.
+
+## Connections
+
+The services your apps work with are on one screen, Connections. Press Connect,
+allow it on the service's own page, and it is ready. Nobody makes an app there,
+copies a client id or a secret, picks scopes, or edits a file: what a service
+publishes about itself says how an app introduces itself, and the rest is worked
+out from that.
+
+- **With a button:** documents, calendars, project trackers, payments,
+  development tools and more, listed on the screen.
+- **Anything else:** paste the address of an MCP server, which many services
+  give in their help.
+- **One that signs nobody in** and wants a key says so, and takes the key there.
+  The key is tried once and kept sealed.
+- **In the conversation:** ask for something that needs a service and Connect is
+  in the answer.
+
+A service may still take only the apps it knows. It says so when you press
+Connect, and what it said is shown as it said it.
+
+**What it may do.** Each service has a page that lists its tools:
+- what only looks something up goes ahead, by the service's own word for it. A
+  tool that does not say is taken to change something;
+- what changes something asks a person first, each time. An administrator can
+  say of one tool that it need not, and take that back;
+- a tool is agreed to as it reads on the day. When its description or what it
+  takes changes, it waits until an administrator has looked at both;
+- what a service says of its own tools is a stranger's text, shown as such and
+  never followed as instructions.
+
+**Whose account.** An app reaches a service as the person it works for, with
+the account that person connected and nobody else's. An administrator adds a
+service to the site. After that, each person connects their own account to it
+with one press. A key is the exception, and is one for everybody, which the
+screen says before it is pasted.
+
+**How it is kept.** What a service hands back goes to that service alone, is
+renewed when due, and is given back when you disconnect, where the service
+offers that. It is sealed under the store's keyring when there is one. Without one it is sealed under a key made here the first time,
+`credentials.key`, which no backup holds. That keeps it from anybody with a copy
+of one file or with a backup. It does not keep it from somebody who can read the
+whole store directory, and `quilzo vault enable` is for that.
 
 ## Scripts your people write
 
@@ -2532,6 +2642,11 @@ later field, on a choice the field does not offer, or on anything but a choice
 or a box is refused when the form is declared, and consent cannot rest on a box
 only some people are asked to tick.
 
+An app's [job](#work-an-app-does-by-itself) may read what is sent through a form
+and leave a note beside it. The form then says to the person filling it in that
+an AI model reads what they send, and which services it may go on to, in the
+notice they see before they press Send. Nobody has to remember to write it.
+
 The retention ceiling is enforced by the program. Both long-running servers
 sweep on a timer of their own, and `quilzo form expire` still forces it. This
 used to say that nothing called it on its own and that a deployment needed a
@@ -3658,9 +3773,16 @@ quilzo agent sends tidy revoke post_update
   mandates and the exfiltration breaker still wait for a person.
 - Taking it back holds the next call at once.
 
+**Nothing is missed while a run is going.** An event a trigger cannot start for
+yet waits its turn, in the order it came, and is started when the run before it
+ends. The line is kept in the store, so it is there after a restart. The agent's
+page says how many are waiting. What is left when the day's runs are used up is
+started the next day, and a line too long to keep says how many it let go.
+
 **Safeguards against runaway runs.** Each trigger:
 - starts at most its runs for the day (24 unless it says otherwise);
-- never starts a second run while its first is going;
+- never starts a second run while its first is going, except for messages and
+  bookings, where each run is about its own;
 - never starts from something its own agent caused.
 
 An event that agents' runs led to carries their names, and once three agents
@@ -3669,9 +3791,10 @@ while the server was down fires once when it starts, not once for every time it
 missed.
 
 **No people in it.** An event says what kind of thing happened and to what (a
-page, a collection, a form, a chatbot), never who, nor what a visitor wrote. The
-run is given that as data, after its goal, and reads anything more through the
-operations it holds.
+page, a collection, a form, a chatbot), never who, nor what a visitor wrote. For
+a message or a booking it carries the identifier, which means nothing to anybody
+without access to it. The run is given that as data, after its goal, and reads
+anything more through the operations it holds.
 
 **Where an event came from is where it is kept.**
 - The confined public site writes the events visitors cause in a log of its own,
@@ -4040,8 +4163,11 @@ and a prompt the provider's filters decline is said so.
 integration used to carry one credential for the whole install: an agent
 filing into somebody's calendar did it as whoever owned the key, and every
 agent that could reach the integration could do it in every calendar the key
-reached. Now people connect their own accounts, on Your accounts in the admin
-or with `quilzo connect start NAME`, at providers an administrator declares:
+reached. Now people connect their own accounts, with one press for a service
+that says how an app introduces itself ([Connections](#connections)). One that
+does not, as Google and Microsoft do not, needs an app of your own there once,
+which an administrator declares. Then people connect on the same screen, or with
+`quilzo connect start NAME`:
 
 ```
 quilzo secret set google-oauth < client-secret.txt
@@ -4118,9 +4244,8 @@ is sent, so a card cannot send this installation's credential somewhere else,
 and the message carries the step's idempotency key as its id. An agent that
 needs more ("input-required") is said so, with what it asked.
 
-A remote MCP server that asks people to sign in — an issue tracker's, a
-document store's — is set up from what it publishes, rather than by copying
-endpoints from its documentation:
+What Connect works out for a remote MCP server can be asked for on its own, to
+declare the integration by hand or to use a client id the service issued:
 
 ```bash
 quilzo connect provider discover tracker https://mcp.tracker.example/mcp
@@ -4131,17 +4256,18 @@ or at the well-known address, says which authorization server it trusts; that
 server's own metadata (RFC 8414, or OpenID discovery) gives the endpoints. PKCE
 with S256 is required, and a server that does not say it supports it is
 refused. This installation registers there as a public client (RFC 7591) when
-the server takes registrations, or uses `--client-id`; a server that answers a
-registration with a secret is refused, so a secret is never kept that nobody
-chose to keep. A server that takes no registrations and takes Client ID
-Metadata Documents, as another Quilzo's does, knows this installation by its
-own document, which the admin serves at `/connections/client.json` for the
-server to read. A connection asks for the scopes the server lists, or those
+the server takes registrations, or uses `--client-id`, and then says which
+address to give the service to send people back to. Where a server takes only
+clients with a secret, the one it issues is sealed as every credential is; one
+sent along with a public client is not kept. A server that takes no
+registrations and takes Client ID Metadata Documents, as another Quilzo's does,
+knows this installation by its own document, which the admin serves at
+`/connections/client.json` for the server to read. A connection asks for the scopes the server lists, or those
 `--scope` names. The metadata has to be for the server asked about, and the
 authorization server's for itself: one server cannot speak for another. Every
 request carries the resource indicator (RFC 8707), so a token is for that server
 and is sent to it alone. Then an MCP integration naming the connection reaches
-it as each person who connected, in Your accounts.
+it as each person who connected.
 
 A write an agent makes elsewhere is named by the step of the run that makes it:
 an `Idempotency-Key` header, the same for that step however often it is sent —
@@ -4169,9 +4295,10 @@ How it is kept safe:
   browser; templates for Google, Microsoft and GitHub, every endpoint https.
 - **Where a token goes:** each provider names the API hosts its tokens are
   for, and a token goes to those and nowhere else.
-- **How it is kept:** sealed under the store's keyring, in a file that names
-  nobody; refreshed when due, keeping a rotated refresh token.
-- **When it ends:** Your accounts and `quilzo connect list` (and its `--json`,
+- **How it is kept:** sealed, under the store's keyring where there is one and
+  otherwise under this install's own key (see [Connections](#connections)), in a
+  file that names nobody; refreshed when due, keeping a rotated refresh token.
+- **When it ends:** the Connections screen and `quilzo connect list` (and its `--json`,
   as `access_expires` and `refresh_expires`) say when the access token ends,
   and the refresh token where the provider says, as LinkedIn's does: a year
   from the first, not renewed by using it. Today counts your connections that

@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/shell"
 )
 
@@ -379,6 +380,30 @@ func grantSends(root string, ch dual.SendsChange, why, by, approver string, alon
 		detail["alone"] = "true"
 	}
 	return recordE(root, caller.auditRecord("agent.changed", "/", audit.Success, detail))
+}
+
+// letJobsSend grants what a package's card said its jobs do elsewhere
+// without asking, as the package goes in: the card is what the two
+// administrators read and approved, and a job that waited all the same,
+// until somebody ran agent sends, would not be the one they approved.
+func letJobsSend(root string, p *feature.Package, act map[feature.Ref]string, caller *Caller, by []string) error {
+	for _, m := range p.Agents {
+		if a := act[feature.Ref{Kind: "agent", Name: m.Name}]; a != feature.Add && a != feature.Change {
+			continue
+		}
+		for _, t := range feature.SendsByItself(m) {
+			host := toolHost(m, t.Name)
+			if sendsUnattended(root, m.Name, t.Name, host) {
+				continue
+			}
+			ch := dual.SendsChange{Agent: m.Name, Tool: t.Name, Host: host}
+			why := "the card of " + p.Name + " " + p.Version + " said it does this without asking"
+			if err := grantSends(root, ch, why, by[0], by[len(by)-1], len(by) == 1, caller); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // revokeSends takes a grant back, at once: narrowing waits for nobody.

@@ -298,14 +298,25 @@ func agentLine(m agent.Manifest) (Line, []string, bool) {
 	if text, ok := jobWords(m); ok {
 		var sends []string
 		line := Line{Text: text}
+		// Once it holds what several people sent, whatever would carry that
+		// out waits for a person (the breaker), a look-up included.
+		until := ""
+		if m.ReadsMany() {
+			until = " until it has read what people sent; after that a person is asked each time"
+		}
+		ahead := m.GoesAhead()
 		for _, t := range m.Tools {
 			switch {
 			case !t.Writes:
-				sends = append(sends, fmt.Sprintf("%s looks things up at %s with %s", m.Name, t.Host, t.Name))
-			case m.HumanApproval || slices.Contains(m.AskFirst, t.Name):
+				s := fmt.Sprintf("%s looks things up at %s with %s", m.Name, t.Host, t.Name)
+				if until != "" {
+					s += "," + until
+				}
+				sends = append(sends, s)
+			case !slices.Contains(ahead, t):
 				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, and asks a person each time", m.Name, t.Host, t.Name))
 			default:
-				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, without asking", m.Name, t.Host, t.Name))
+				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, without asking%s", m.Name, t.Host, t.Name, until))
 				line.Flag = "acts"
 			}
 		}

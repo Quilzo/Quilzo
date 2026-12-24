@@ -1021,7 +1021,7 @@ func featureNeeds(root string, caller *Caller, p *feature.Package) error {
 			return fmt.Errorf("%s declares the agent %s, and that takes managing it: %w", p.Name, m.Name, err)
 		}
 	}
-	if len(p.Webhooks) > 0 {
+	if len(p.Webhooks) > 0 || slices.ContainsFunc(p.Agents, func(m agent.Manifest) bool { return len(feature.SendsByItself(m)) > 0 }) {
 		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 			return fmt.Errorf("%s sends to other systems, which is an administrator's decision: %w", p.Name, err)
 		}
@@ -1362,6 +1362,9 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 				return nil, err
 			}
 		}
+	}
+	if err := letJobsSend(root, p, act, caller, by); err != nil {
+		return nil, err
 	}
 	for _, name := range removing("agent") {
 		if err := withdrawAgent(root, name, caller); err != nil {

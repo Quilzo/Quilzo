@@ -1311,6 +1311,12 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		c.Limits.ReadOnly = true
 		caller = &c
 	}
+	// Nor does it read what anybody else sent than who started it.
+	if from.Prior != nil && from.Prior.About != "" && caller != nil {
+		c := *caller
+		c.About = from.Prior.About
+		caller = &c
+	}
 	// And it goes on no further than whoever started it reached, for the
 	// same reason (agent.Record's Bound): the role, the part of the site,
 	// the content types and the locales both of them hold.

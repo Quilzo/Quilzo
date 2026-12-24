@@ -608,8 +608,12 @@ func triggeredCaller(root string, s triggerStart) (*Caller, error) {
 	if s.Runner != nil && s.Runner.Name != "" {
 		runner = s.Runner.Name
 	}
+	about := ""
+	if e := s.Event; e != nil && e.Type == event.FormSubmitted && e.Ref != "" {
+		about = e.Subject + "/" + e.Ref
+	}
 	return &Caller{Name: id.Sponsor, Kind: audit.KindHuman, Verified: true, Role: auth.RoleAuthor,
-		Via: viaTrigger, FiredBy: runner, Chain: chain}, nil
+		Via: viaTrigger, FiredBy: runner, Chain: chain, About: about}, nil
 }
 
 // triggerGoal is what the run is asked: the trigger's goal, and after it

@@ -232,6 +232,9 @@ type Form struct {
 	// and never kept with it, so the form cannot say one thing and the
 	// jobs do another.
 	ReadBy []string `json:"-"`
+	// SentOn are the hosts of the services those jobs work with, where what
+	// somebody sent may go on to.
+	SentOn []string `json:"-"`
 }
 
 // MaxThanks bounds what a form says once it is sent.
@@ -288,7 +291,11 @@ func (f *Form) Told() string {
 		parts = append(parts, "We rely on "+b+".")
 	}
 	if len(f.ReadBy) > 0 {
-		parts = append(parts, "An AI model reads your answers to help us deal with them.")
+		says := "An AI model reads your answers to help us deal with them"
+		if len(f.SentOn) > 0 {
+			says += ", and may pass them to " + strings.Join(f.SentOn, ", ")
+		}
+		parts = append(parts, says+".")
 	}
 	parts = append(parts, "We keep your answers for "+inWords(int(f.Retention().Hours()/24))+", then delete them.")
 	return strings.TrimSpace(strings.Join(parts, " "))

@@ -108,6 +108,9 @@ func connectDiscover(root string, caller *Caller, args []string) error {
 		w.Human("  %sknown there by this installation's client metadata document, %s, which it reads from the admin%s\n",
 			dim, p.ClientID, reset)
 	}
+	if strings.TrimSpace(*clientID) != "" {
+		w.Human("  %sthat client has to be registered there to come back to %s%s\n", dim, p.Callback(base), reset)
+	}
 	if len(p.Scopes) > 0 {
 		w.Human("  %sasks for %s%s\n", dim, strings.Join(p.Scopes, " "), reset)
 	}

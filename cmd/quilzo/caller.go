@@ -107,6 +107,9 @@ type Caller struct {
 	// else's words in the goal that is two of the exfiltration breaker's
 	// three, so whatever would send outside waits for a person.
 	Errand, Holds string
+	// About is the one message a triggered run was started by, "form/id",
+	// and the only one it may read (formanswers.go).
+	About string
 	// run is the agent run whose operations this caller performs through
 	// the agent interface, when it is one (agentplatform.go): a model an
 	// operation asks is charged to it.

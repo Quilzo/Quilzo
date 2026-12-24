@@ -233,6 +233,14 @@ func TestWhetherItPublishesAndSendsOut(t *testing.T) {
 			m.Capabilities = append(m.Capabilities, "recall")
 			m.Memory = Memory{Semantic: true, Retain: Duration(24 * time.Hour)}
 		}, false, "no: ", "yes: clerk recalls what it remembers about the person it acts for / it calls look_up at crm.example.com (Only in a run"},
+		{"reads the one message that started it", func(m *Manifest) {
+			m.Capabilities = append(m.Capabilities, "form_answers")
+			m.Triggers = []Trigger{{On: "form.submitted", Where: "contact", Goal: "x"}}
+		}, false, "no: ", "yes: clerk reads what one person sent, in the run their sending it started / it calls look_up"},
+		{"reads what everybody sent", func(m *Manifest) {
+			m.Capabilities = append(m.Capabilities, "form_answers")
+			m.Triggers = []Trigger{{On: "page.published", Goal: "x"}}
+		}, false, "no: ", "asked: clerk reads what people sent through a form / it calls look_up"},
 		{"whose one tool a rule never lets out", func(m *Manifest) {
 			m.Tools = m.Tools[1:]
 			m.Rules = ruleSet(t, `[{"name":"none","on":"refund","limit":{"field":"amount","min":1,"max":2},"else":"refuse"},{"name":"some","on":"refund","limit":{"field":"amount","min":5,"max":6},"else":"refuse"}]`)

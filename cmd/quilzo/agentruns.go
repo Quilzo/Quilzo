@@ -190,7 +190,7 @@ func (k *keptRun) finish(out agentOutcome) error {
 		rec.Agent = k.rec.Agent
 	}
 	rec.From, rec.Answers, rec.Trigger, rec.ReadOnly = k.rec.From, k.rec.Answers, k.rec.Trigger, k.rec.ReadOnly
-	rec.Errand = k.rec.Errand
+	rec.Errand, rec.About = k.rec.Errand, k.rec.About
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	rec.Pages = k.rec.Pages
@@ -238,7 +238,7 @@ func runAgentKeptWith(ctx context.Context, root, name, goal string, withModel, p
 		return "", agentOutcome{}, err
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name,
-		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, ReadOnly: caller.Limits.ReadOnly,
+		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, About: caller.About, ReadOnly: caller.Limits.ReadOnly,
 		Bound: caller.bound(root), Pages: pages}}
 	if withModel {
 		if m, _ := agentRunModel(root, name); m != nil {
@@ -582,7 +582,7 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: newID, Agent: prior.Agent,
 		Goal: prior.Goal, By: caller.Name, Model: prior.Model, Started: started,
-		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, Pages: prior.Pages,
+		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, About: prior.About, Pages: prior.Pages,
 		ReadOnly: prior.ReadOnly || caller.Limits.ReadOnly, Bound: held.bound(root)}}
 	return k, from, nil
 }

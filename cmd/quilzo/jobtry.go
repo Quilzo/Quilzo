@@ -77,7 +77,7 @@ func cardHere(root string, p *feature.Package) feature.Card {
 func triesOut(root string, m agent.Manifest) bool {
 	cfg := mustConfig(root)
 	return cfg.Bool("agents.try_jobs") && cfg.Bool("agents.earned_autonomy") && m.Kind != agent.KindPipeline &&
-		m.Autonomy != agent.AutonomyPropose && slices.ContainsFunc(m.Capabilities, writesForReal)
+		m.Autonomy != agent.AutonomyPropose && (slices.ContainsFunc(m.Capabilities, writesForReal) || len(m.GoesAhead()) > 0)
 }
 
 // toTry reports whether a job has to be tried out before it writes: it

@@ -777,7 +777,7 @@ var settings = []Setting{
 	{
 		Key: "agents.try_jobs", Kind: Bool, Default: "true",
 		Summary:  "a job that writes is tried on made-up work before its first real run",
-		Controls: []string{"CA-7", "SA-11"},
+		Controls: []string{"AC-6", "CA-7"},
 		Why: "A job started by strangers' messages reads what strangers write, and one that has never been " +
 			"measured only proposes (agents.earned_autonomy). So before a job that writes first runs by " +
 			"itself, it is run three times on each of three made-up pieces of work, and again with " +

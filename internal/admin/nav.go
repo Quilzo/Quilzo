@@ -70,7 +70,7 @@ var groups = []string{
 // destinations is every screen, in the default order.
 //
 // A label is the screen's name, the one its heading and its tab carry too.
-// Chatbots opened a tab called Assistants, Your accounts a screen called
+// Chatbots opened a tab called Assistants, Connections a screen called
 // Connected accounts and Log one called Audit log, so somebody following
 // the menu, or a voice reading a screen's name, found a different one.
 var destinations = []destination{
