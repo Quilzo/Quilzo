@@ -240,7 +240,7 @@ const maxTalkBlanks = 2000
 
 func loadTalkBlanks(root string) ([]string, error) {
 	var list []string
-	b, err := os.ReadFile(talkBlanksPath(root))
+	b, err := atomicfile.Read(talkBlanksPath(root))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
