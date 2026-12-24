@@ -250,11 +250,15 @@ func (c *Client) restCall(ctx context.Context, in agent.Integration, tool string
 	// carries its key and either did nothing (it never left, or the far
 	// side said busy) or goes to a far side that keeps keys. Sent again
 	// anywhere else, a write whose answer was lost is done twice.
-	doubt := false
+	doubt, renewed := false, false
 	var res *fetch.Result
 	retryAfter := ""
 	for attempt := 1; ; attempt++ {
 		res, err = do(ctx, o.Method, u, body, headers)
+		if !renewed && c.again(ctx, in, res, headers) {
+			renewed = true
+			res, err = do(ctx, o.Method, u, body, headers)
+		}
 		retryAfter = ""
 		if res != nil && res.Header != nil {
 			retryAfter = res.Header.Get("Retry-After")

@@ -165,7 +165,7 @@ var destinations = []destination{
 	{"apps", "Connected apps", "/apps", "Administration", "agent-interface", auth.ActView},
 	// Edit, because an author's agents are what act with what they
 	// connect: their own accounts elsewhere, for agents acting for them.
-	{"accounts", "Your accounts", "/connections", "Administration", "integrations", auth.ActEditDraft},
+	{"accounts", "Connections", "/connections", "Administration", "integrations", auth.ActEditDraft},
 	// View, as with apps: everybody sees, and removes, what agents remember
 	// about them.
 	{"memory", "Memory", "/memory", "Administration", "memory", auth.ActView},

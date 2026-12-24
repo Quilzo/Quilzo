@@ -136,14 +136,13 @@ func TestEveryStartLandsWhereItIsDone(t *testing.T) {
 }
 
 // Today counts the person's own connections that stop working within a
-// week, or have stopped, as a link to Your accounts; one whose end is not
+// week, or have stopped, as a link to Connections; one whose end is not
 // known, or is further off, is not counted.
 func TestTodayListsConnectionsExpiringWithinAWeek(t *testing.T) {
 	srv, token := setup(t)
 	now := time.Now().UTC()
 	var asked []string
 	srv.Connections = &Connections{
-		Providers: func() ([]connect.Provider, error) { return nil, nil },
 		Mine: func(person string) ([]ConnectedAccount, error) {
 			asked = append(asked, person)
 			return []ConnectedAccount{
@@ -153,12 +152,13 @@ func TestTodayListsConnectionsExpiringWithinAWeek(t *testing.T) {
 				{Provider: "google", Expires: connect.Ends{Access: now.Add(time.Hour), Renews: true}},
 				{Provider: "far", Expires: connect.Ends{Access: now.Add(30 * 24 * time.Hour)}},
 				{Provider: "old"},
+				{Provider: "refused", Trouble: "invalid_grant"},
 			}, nil
 		},
 	}
 	body := get(t, srv, "/today", token).Body.String()
 	whole(t, body)
-	if !strings.Contains(body, `<dt>Connected accounts to connect again within a week</dt><dd><a href="/connections">3</a></dd>`) {
+	if !strings.Contains(body, `<dt>Connected accounts to connect again within a week</dt><dd><a href="/connections">4</a></dd>`) {
 		t.Errorf("the connections ending soon are not counted as a link:\n%s", firstLines(body[strings.Index(body, "happening"):], 12))
 	}
 	if len(asked) == 0 || asked[0] != "editor" {

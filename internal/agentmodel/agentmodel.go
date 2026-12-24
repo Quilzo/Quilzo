@@ -179,6 +179,12 @@ type ToolChoice struct {
 	Name    string
 	Purpose string
 	Args    []string
+	// Takes says what each argument is, in this program's words built from
+	// the tool's schema: "title: text, required; labels: list of text".
+	// Empty says the names alone.
+	Takes string
+	// Changes says a call may change something on the other system.
+	Changes bool
 }
 
 // DelegateChoice is an agent a supervisor may hand work to.
@@ -509,8 +515,14 @@ Tools on other systems, chosen as "tool:NAME" with the arguments named:
 		for _, name := range sortedKeys(v.tools) {
 			t := v.tools[name]
 			fmt.Fprintf(&b, "  tool:%s — %s", name, oneLine(t.Purpose, 200))
-			if len(t.Args) > 0 {
+			switch {
+			case t.Takes != "":
+				fmt.Fprintf(&b, " (takes %s)", oneLine(t.Takes, MaxTakes))
+			case len(t.Args) > 0:
 				fmt.Fprintf(&b, " (arguments: %s)", strings.Join(t.Args, ", "))
+			}
+			if t.Changes {
+				b.WriteString(" [changes something there]")
 			}
 			b.WriteString("\n")
 		}
@@ -564,7 +576,7 @@ func (v vocab) parse(raw string) (agent.Action, error) {
 				return agent.Action{}, &agent.NotHeld{Action: agent.Action{Tool: asked(name)},
 					Why: fmt.Sprintf("the model asked for tool %q, which is not one it was offered", clamp(name, 60))}
 			}
-			return agent.Action{Tool: name, Input: onlyArgs(bounded(c.Input), t.Args)}, nil
+			return agent.Action{Tool: name, Input: onlyArgs(c.Input, t.Args)}, nil
 		}
 		if name, ok := strings.CutPrefix(op, "delegate:"); ok {
 			if _, known := v.delegates[name]; !known {
@@ -588,21 +600,23 @@ func (v vocab) parse(raw string) (agent.Action, error) {
 	return parse(raw, v.ops)
 }
 
-// onlyArgs keeps the inputs a tool takes, by name.
+// MaxTakes bounds what is said of one tool's arguments.
+const MaxTakes = 1500
+
+// onlyArgs keeps the inputs a tool takes, by name, as the model gave them:
+// a list or an object where the tool has one, which is how a service takes
+// the fields of what it is to make. An object was dropped here, so a model
+// that chose a REST call with a body, or an MCP tool with more to it than a
+// few words, had it made without the part that mattered. The model's whole
+// answer is bounded already (MaxAnswer), and what a call may carry is
+// checked where it is made, against the schema agreed to
+// (internal/agentexec, internal/mcpclient), which refuses and says why
+// rather than sending less than was asked.
 func onlyArgs(in map[string]any, args []string) map[string]any {
-	if len(in) == 0 {
-		return nil
-	}
-	allowed := map[string]bool{}
-	for _, a := range args {
-		allowed[a] = true
-	}
 	out := map[string]any{}
-	for k, val := range in {
-		if allowed[k] {
-			if _, nested := val.(map[string]any); !nested {
-				out[k] = val
-			}
+	for _, a := range args {
+		if v, ok := in[a]; ok && v != nil {
+			out[a] = v
 		}
 	}
 	if len(out) == 0 {

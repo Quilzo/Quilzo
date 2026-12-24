@@ -343,20 +343,7 @@ func integrationsTemplate(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	set, err := loadIntegrations(root)
-	if err != nil {
-		return err
-	}
-	for _, d := range set.Declared {
-		if d.Name == in.Name {
-			return fmt.Errorf("an integration called %s is already declared; use --as to call this one something else", in.Name)
-		}
-	}
-	set.Declared = append(set.Declared, in)
-	if err := set.Validate(); err != nil {
-		return err
-	}
-	if err := saveJSON(integrationsPath(root), set); err != nil {
+	if err := declareIntegration(root, in, "use --as to call this one something else"); err != nil {
 		return err
 	}
 	caller := resolveCaller(root, flagToken)

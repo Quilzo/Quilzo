@@ -271,7 +271,7 @@ func (d delegation) decider(ctx context.Context, child *agent.Session, m agent.M
 	if err != nil {
 		return nil, err
 	}
-	tools, delegates := modelChoices(ctx, d.root, m, set)
+	tools, delegates := modelChoices(ctx, d.root, actingFor(d.caller), m, set)
 	playbook, _ := lessonsPlaybook(d.root, m.Name, servedBy(d.model).Model, d.model.Name())
 	return reviewedBy(d.root, m.Name, child, agentmodel.Decider{
 		Model:        d.model,
@@ -405,6 +405,8 @@ func manifestLoader(root string) func(string) (agent.Manifest, error) {
 		if err := m.ValidateWith(knownCapabilities(root), customKinds(root)); err != nil {
 			return agent.Manifest{}, err
 		}
-		return m, nil
+		// As a run started by a person has it: a tool that changes
+		// something is said to, and a service that asks first asks.
+		return underServices(root, m), nil
 	}
 }

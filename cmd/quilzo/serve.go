@@ -1517,6 +1517,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, memoryJob(root))
 	// And what the rules on agents' calls counted, past every window.
 	jobs = append(jobs, callCountsJob(root))
+	// Accounts people connected, renewed before they lapse unused.
+	jobs = append(jobs, connectionsJob(root))
 	// And the log's head offered to its witnesses, when it has any.
 	jobs = append(jobs, witnessJob(root))
 	// And each vendor's script the site keeps a copy of, against the

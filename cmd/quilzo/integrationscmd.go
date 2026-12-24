@@ -187,7 +187,7 @@ func integrationsTools(root string, args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	tools, err := newMCPClient(root).Tools(ctx, in)
+	tools, err := newMCPClientFor(root, actingFor(resolveCaller(root, flagToken))).Tools(ctx, in)
 	if err != nil {
 		return farError{err}
 	}
@@ -369,6 +369,9 @@ func newMCPClientFor(root, person string) *mcpclient.Client {
 		c.Connection = func(ctx context.Context, provider, host string) (string, error) {
 			return connectionToken(ctx, root, provider, person, host)
 		}
+		c.Reconnect = func(ctx context.Context, provider, host, refused string) (string, error) {
+			return connectionTokenAgain(ctx, root, provider, person, host, refused)
+		}
 	}
 	return c
 }
@@ -379,23 +382,16 @@ func integrationsPin(root string, args []string) error {
 	if len(args) < 1 {
 		return errMisused{errors.New("quilzo integrations pin NAME [TOOL...]")}
 	}
-	set, err := loadIntegrations(root)
+	in, err := oneIntegration(root, args[0])
 	if err != nil {
 		return err
 	}
-	idx := -1
-	for i, in := range set.Declared {
-		if in.Name == args[0] {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return errNotFound{fmt.Errorf("no integration called %q; `quilzo integrations list`", args[0])}
-	}
-	in := set.Declared[idx]
+	// Asked as whoever is pinning: one reached with each person's own
+	// account was asked for nobody, and could not be pinned at all.
+	caller := resolveCaller(root, flagToken)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	tools, err := newMCPClient(root).Tools(ctx, in)
+	tools, err := newMCPClientFor(root, actingFor(caller)).Tools(ctx, in)
 	if err != nil {
 		return farError{err}
 	}
@@ -410,11 +406,7 @@ func integrationsPin(root string, args []string) error {
 	for _, t := range args[1:] {
 		want[t] = true
 	}
-	if in.Pins == nil {
-		in.Pins = map[string]string{}
-	}
-	caller := resolveCaller(root, flagToken)
-	pinned := 0
+	fresh := map[string]string{}
 	var looked []string
 	for _, t := range tools {
 		if !t.Allowed || (named && !want[t.Name]) {
@@ -435,8 +427,7 @@ func integrationsPin(root string, args []string) error {
 			fmt.Printf("  %sinput: %s%s\n", dim, onOneLine(clampString(string(t.InputSchema), 400)), reset)
 		}
 		if old := in.Pins[t.Name]; old != t.Definition {
-			in.Pins[t.Name] = t.Definition
-			pinned++
+			fresh[t.Name] = t.Definition
 			_ = recordE(root, caller.auditRecord("integration.pinned", "/integrations/"+in.Name, audit.Success,
 				map[string]string{"integration": in.Name, "tool": t.Name, "definition": t.Definition, "was": old}))
 		}
@@ -446,12 +437,18 @@ func integrationsPin(root string, args []string) error {
 			return fmt.Errorf("%s does not use %q, or the server no longer offers it", in.Name, t)
 		}
 	}
-	if pinned > 0 {
-		set.Declared[idx] = in
-		if err := set.Validate(); err != nil {
-			return err
-		}
-		if err := saveJSON(integrationsPath(root), set); err != nil {
+	if len(fresh) > 0 {
+		// Onto what is declared now, which somebody may have changed while
+		// the server was answering.
+		if err := changeIntegration(root, in.Name, func(in *agent.Integration) error {
+			if in.Pins == nil {
+				in.Pins = map[string]string{}
+			}
+			for t, d := range fresh {
+				in.Pins[t] = d
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
@@ -460,11 +457,11 @@ func integrationsPin(root string, args []string) error {
 	if err := forgetToolChanges(root, in.Name, looked); err != nil {
 		return err
 	}
-	if pinned == 0 {
+	if len(fresh) == 0 {
 		fmt.Printf("\n  %snothing changed: every definition was already pinned as it is%s\n", dim, reset)
 		return nil
 	}
-	fmt.Printf("\npinned %d definition(s) of %s; a change by the server is refused until pinned again\n", pinned, in.Name)
+	fmt.Printf("\npinned %d definition(s) of %s; a change by the server is refused until pinned again\n", len(fresh), in.Name)
 	return nil
 }
 
@@ -551,41 +548,28 @@ func integrationsGateway(root string, args []string) error {
 	if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 		return fmt.Errorf("offering an outside system to other agents is an administrator's: %w", err)
 	}
-	set, err := loadIntegrations(root)
-	if err != nil {
-		return err
-	}
-	idx := -1
-	for i, in := range set.Declared {
-		if in.Name == pos[0] {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return errNotFound{fmt.Errorf("no integration called %q; quilzo integrations list", pos[0])}
-	}
-	in := &set.Declared[idx]
-	detail := map[string]string{"integration": in.Name}
+	detail := map[string]string{"integration": pos[0]}
+	var g *agent.GatewayPolicy
 	if *off {
-		in.Gateway = nil
 		detail["offered"] = "false"
 	} else {
-		g := &agent.GatewayPolicy{Role: *role, Daily: *daily}
+		g = &agent.GatewayPolicy{Role: *role, Daily: *daily}
 		for _, t := range strings.Split(*ask, ",") {
 			if t = strings.TrimSpace(t); t != "" {
 				g.Ask = append(g.Ask, t)
 			}
 		}
-		in.Gateway = g
 		detail["offered"], detail["role"], detail["daily"] = "true", g.Role, strconv.Itoa(g.DailyLimit())
 		if len(g.Ask) > 0 {
 			detail["ask"] = strings.Join(g.Ask, " ")
 		}
 	}
-	if err := set.Validate(); err != nil {
-		return err
-	}
-	if err := saveJSON(integrationsPath(root), set); err != nil {
+	var in agent.Integration
+	if err := changeIntegration(root, pos[0], func(d *agent.Integration) error {
+		d.Gateway = g
+		in = *d
+		return nil
+	}); err != nil {
 		return err
 	}
 	if err := recordE(root, caller.auditRecord("integration.gateway", "/integrations/"+in.Name, audit.Success, detail)); err != nil {

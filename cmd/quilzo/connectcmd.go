@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -83,6 +82,9 @@ type account struct {
 	Connected time.Time       `json:"connected"`
 	Refreshed time.Time       `json:"refreshed,omitempty"`
 	Sealed    json.RawMessage `json:"sealed"`
+	// Trouble is why it could not be used the last time it was asked for,
+	// in words for its person, until it works again.
+	Trouble string `json:"trouble,omitempty"`
 	// When its tokens end, beside them rather than in them, so a list
 	// says it without opening them; one kept before this was learns it
 	// the next time it is used.
@@ -119,13 +121,9 @@ func loadAccounts(root string) (accounts, error) {
 
 // changeAccounts changes the file under its lock.
 func changeAccounts(root string, change func(*accounts, *vault.Keyring) error) error {
-	kr, err := loadKeyring(root)
+	kr, err := credentialKeys(root, true)
 	if err != nil {
 		return err
-	}
-	if kr == nil {
-		return errors.New("a connected account's tokens are kept sealed, and this store has no keyring yet. " +
-			"Run quilzo vault enable first")
 	}
 	unlock, err := atomicfile.Lock(connectionsPath(root) + ".lock")
 	if err != nil {
@@ -174,15 +172,17 @@ func openToken(kr *vault.Keyring, key string, raw json.RawMessage) (connect.Toke
 	return t, json.Unmarshal(b, &t)
 }
 
-// connectRedirect is where a provider sends a person back: the admin's
-// own address, which has to be declared to be known.
-func connectRedirect(root string) (string, error) {
+// connectBase is the admin's own address, which providers send people back
+// under (connect.Provider.Callback): declared, to be known on a command
+// line.
+func connectBase(root string) (string, error) {
 	base := strings.TrimRight(mustConfig(root).Raw("admin.base_url"), "/")
 	if base == "" {
 		return "", errors.New("set admin.base_url to the admin's address first: a provider sends people back " +
-			"to exactly one address, registered with it, and it is that address with /connections/callback")
+			"to exactly one address, registered with it, and it is that address with /connections/callback. " +
+			"In the admin itself, Connections needs nothing set")
 	}
-	return base + "/connections/callback", nil
+	return base, nil
 }
 
 // connectPoster sends a form to a provider's endpoint, through the checked
@@ -228,14 +228,23 @@ func beginConnect(root, name, person string) (string, error) {
 	if !ok {
 		return "", errNotFound{fmt.Errorf("no provider called %s: quilzo connect providers", name)}
 	}
-	redirect, err := connectRedirect(root)
+	base, err := connectBase(root)
 	if err != nil {
 		return "", err
 	}
+	return beginConnectAt(root, p, p.Callback(base), person, false, "")
+}
+
+// beginConnectAt starts one that comes back to redirect. service says the
+// provider's service is added with it, and back is the page of the admin
+// the person was on.
+func beginConnectAt(root string, p connect.Provider, redirect, person string, service bool, back string) (string, error) {
+	sweepPending(root, time.Now())
 	pd, to, err := connect.Begin(p, redirect, person, time.Now())
 	if err != nil {
 		return "", err
 	}
+	pd.Service, pd.Back = service, back
 	b, err := json.Marshal(pd)
 	if err != nil {
 		return "", err
@@ -270,39 +279,63 @@ func takePending(root, state string) (connect.Pending, error) {
 	return pd, nil
 }
 
+// answered is what a provider sent a person back with: the state, the code,
+// the name its return address ended in, and who it says it is.
+type answered struct{ State, Code, Callback, Issuer string }
+
+// finished is a connection that is made: the provider's title, the service
+// that was added with it, where the person was, and, when the account is
+// connected and the service could not be added, why.
+type finished struct {
+	Title, Back string
+	Added       *agreedTo
+	Trouble     error
+}
+
 // finishConnect finishes a connection, for the person signed in where the
-// provider sent them back: the one who started it, or nobody.
-func finishConnect(ctx context.Context, root, state, code, person string) (string, error) {
-	pd, err := takePending(root, state)
+// provider sent them back: the one who started it, or nobody. manage says
+// they may add a service, asked again now: the answer comes minutes after
+// the press.
+func finishConnect(ctx context.Context, root string, a answered, person string, manage bool) (finished, error) {
+	pd, err := takePending(root, a.State)
 	if err != nil {
-		return "", err
+		return finished{}, err
+	}
+	refused := func(why string, err error) (finished, error) {
+		recordE(root, audit.Record{Action: "connect.refused", Resource: "/connections", Outcome: audit.Denied,
+			Principal: person, Kind: audit.KindHuman,
+			Detail: map[string]string{"provider": pd.Provider, "why": why}})
+		return finished{}, err
 	}
 	if pd.Person != person {
 		// Somebody else's connection, finished in this browser, would put
 		// their account in this person's name (and an agent acting for
 		// this person would write into it). Refused.
-		recordE(root, audit.Record{Action: "connect.refused", Resource: "/connections", Outcome: audit.Denied,
-			Principal: person, Kind: audit.KindHuman,
-			Detail: map[string]string{"provider": pd.Provider, "why": "started by somebody else"}})
-		return "", errors.New("this connection was started by somebody else; start your own")
+		return refused("started by somebody else", errors.New("this connection was started by somebody else; start your own"))
 	}
 	set, err := loadConnectProviders(root)
 	if err != nil {
-		return "", err
+		return finished{}, err
 	}
 	p, ok := set.get(pd.Provider)
 	if !ok {
-		return "", fmt.Errorf("%s is no longer a provider here", pd.Provider)
+		return finished{}, fmt.Errorf("%s is no longer a provider here", pd.Provider)
+	}
+	done := finished{Title: p.Title, Back: pd.Back}
+	// Before the code goes anywhere: one that another service issued would
+	// be handed to this one (connect.Provider.Answered).
+	if err := p.Answered(a.Callback, a.Issuer); err != nil {
+		return refused("the answer is not from the provider asked", err)
 	}
 	secret, err := clientSecret(root, p)
 	if err != nil {
-		return "", err
+		return done, err
 	}
-	tok, err := connect.Exchange(ctx, connectPoster, connectGetter, p, secret, pd, code, time.Now())
+	tok, err := connect.Exchange(ctx, connectPoster, connectGetter, p, secret, pd, a.Code, time.Now())
 	if err != nil {
 		recordE(root, audit.Record{Action: "connect.failed", Resource: "/connections", Outcome: audit.Failure,
 			Principal: person, Kind: audit.KindHuman, Detail: map[string]string{"provider": pd.Provider, "why": clip(err.Error(), 200)}})
-		return "", err
+		return done, err
 	}
 	key := accountKey(p.Name, person)
 	err = changeAccounts(root, func(f *accounts, kr *vault.Keyring) error {
@@ -314,97 +347,43 @@ func finishConnect(ctx context.Context, root, state, code, person string) (strin
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return done, err
 	}
 	recordE(root, audit.Record{Action: "connect.connected", Resource: "/connections", Outcome: audit.Success,
 		Principal: person, Kind: audit.KindHuman, Verified: true, Detail: map[string]string{"provider": pd.Provider}})
-	return p.Title, nil
-}
-
-// connectionToken is the access token of a person's account at a
-// provider, refreshed when due, for a call to host. A token that was only
-// due to be renewed (Meta's, a day after the last renewal) and could not
-// be still works, and is used as it is: the renewal is tried again at the
-// next use, rather than the call failing while the token is good.
-func connectionToken(ctx context.Context, root, provider, person, host string) (string, error) {
-	set, err := loadConnectProviders(root)
-	if err != nil {
-		return "", err
-	}
-	p, ok := set.get(provider)
-	if !ok {
-		return "", fmt.Errorf("%s is not a provider here", provider)
-	}
-	if !p.Allows(host) {
-		return "", fmt.Errorf("a %s token goes to %s, not to %s", p.Title, strings.Join(p.Hosts, ", "), host)
-	}
-	if person == "" {
-		return "", errors.New("this acts for nobody, and a connected account is somebody's")
-	}
-	key := accountKey(provider, person)
-	var out string
-	err = changeAccounts(root, func(f *accounts, kr *vault.Keyring) error {
-		a, ok := f.Accounts[key]
-		if !ok {
-			return fmt.Errorf("%s has not connected an account at %s: quilzo connect start %s, or Your accounts in the admin", person, p.Title, p.Name)
+	if pd.Service {
+		if !manage {
+			done.Trouble = fmt.Errorf("adding %s to this site is an administrator's", p.Title)
+			return done, nil
 		}
-		tok, err := openToken(kr, key, a.Sealed)
-		if err != nil {
-			return err
-		}
-		if tok.Due(time.Now()) {
-			secret, err := clientSecret(root, p)
-			if err != nil && tok.Lapsing(time.Now()) {
-				return err
-			}
-			// A renewal that cannot be asked for, the client secret being
-			// unreadable here (a process started without the variable that
-			// carries it), is one that failed: the call failed a day after
-			// connecting, with a token that worked for weeks more.
-			var fresh connect.Token
-			if err == nil {
-				fresh, err = connect.Refresh(ctx, connectPoster, connectGetter, p, secret, tok, time.Now())
-			}
-			switch {
-			case err != nil && tok.Lapsing(time.Now()):
-				return fmt.Errorf("%s's account at %s could not be refreshed (%v): connect it again", person, p.Title, err)
-			case err == nil:
-				// A refresh token kept as it was ends when it did: the
-				// answer that kept it says nothing new of that. (LinkedIn's
-				// dialect keeps its own year from the first issue, which
-				// using it does not renew.)
-				if fresh.Refresh == tok.Refresh && fresh.RefreshExpiry.IsZero() {
-					fresh.RefreshExpiry = tok.RefreshExpiry
-				}
-				if a.Sealed, err = sealToken(kr, key, fresh); err != nil {
-					return err
-				}
-				a.Refreshed = time.Now().UTC()
-				tok = fresh
-			}
-		}
-		a.Ends = tok.Ends()
-		f.Accounts[key] = a
-		out = tok.Access
-		return nil
-	})
-	return out, err
+		done.Added, done.Trouble = agreeToService(ctx, root, serviceOf(p), p.Name, "", person)
+	}
+	return done, nil
 }
 
 // revokeConnection disconnects a person's account: revoked at the
 // provider, where it offers that, and forgotten here either way.
 func revokeConnection(ctx context.Context, root, provider, person string) error {
+	err := revokeAccount(ctx, root, provider, accountKey(provider, person))
+	if errors.Is(err, errNotConnected) {
+		return fmt.Errorf("%s has no account connected at %s", person, provider)
+	}
+	return err
+}
+
+// revokeAccount disconnects one account by what it is kept under, which
+// does not say whose it is.
+func revokeAccount(ctx context.Context, root, provider, key string) error {
 	set, err := loadConnectProviders(root)
 	if err != nil {
 		return err
 	}
 	p, known := set.get(provider)
-	key := accountKey(provider, person)
 	var tok connect.Token
 	err = changeAccounts(root, func(f *accounts, kr *vault.Keyring) error {
 		a, ok := f.Accounts[key]
 		if !ok {
-			return fmt.Errorf("%s has no account connected at %s", person, provider)
+			return errNotConnected
 		}
 		tok, _ = openToken(kr, key, a.Sealed)
 		delete(f.Accounts, key)
@@ -499,7 +478,7 @@ func cmdConnect(root string, args []string) error {
 			w.Human("%s%s%s  connected %s%s\n    %s\n", bold, a.Provider, reset, a.Connected.Local().Format("2 Jan 2006"),
 				map[bool]string{true: ", scopes " + a.Scope, false: ""}[a.Scope != ""], a.Ends.Said(time.Local))
 			if a.LapsesSoon(now) {
-				// One that has stopped says so, as Your accounts does: told to
+				// One that has stopped says so, as the Connections screen does: told to
 				// connect it again "before" a time gone by, a person read a
 				// connection that no longer worked as one that still did.
 				when := "connect it again before " + a.Lapses().Local().Format("2 Jan 2006 15:04")
@@ -649,8 +628,8 @@ func connectProvider(root string, caller *Caller, args []string) error {
 			w.Human("  %sit speaks %s, its platform's dialect of OAuth; --dialect oauth2 declares it otherwise%s\n",
 				dim, inferred, reset)
 		}
-		if redirect, err := connectRedirect(root); err == nil {
-			w.Human("  %sregister this address with the provider as the redirect: %s%s\n", dim, redirect, reset)
+		if base, err := connectBase(root); err == nil {
+			w.Human("  %sregister this address with the provider as the redirect: %s%s\n", dim, connect.Provider{}.Callback(base), reset)
 		}
 	}
 	return nil
@@ -664,65 +643,4 @@ func actingFor(c *Caller) string {
 		return ""
 	}
 	return c.Name
-}
-
-// connectionsCapability is the admin's Connected accounts screen.
-func connectionsCapability(root string) *admin.Connections {
-	return &admin.Connections{
-		Providers: func() ([]connect.Provider, error) {
-			set, err := loadConnectProviders(root)
-			return set.Providers, err
-		},
-		Mine: func(person string) ([]admin.ConnectedAccount, error) {
-			mine, err := myConnections(root, person)
-			out := make([]admin.ConnectedAccount, 0, len(mine))
-			for _, a := range mine {
-				out = append(out, admin.ConnectedAccount{Provider: a.Provider, Scope: a.Scope, Connected: a.Connected, Expires: a.Ends})
-			}
-			return out, err
-		},
-		Start: func(provider, person string) (string, error) { return beginConnect(root, provider, person) },
-		Finish: func(ctx context.Context, state, code, person string) (string, error) {
-			return finishConnect(ctx, root, state, code, person)
-		},
-		Revoke: func(ctx context.Context, provider, person string) error {
-			return revokeConnection(ctx, root, provider, person)
-		},
-		Document: func() ([]byte, error) { return connectClientDocument(root) },
-	}
-}
-
-// connectDocumentURL is the address of this installation's Client ID
-// Metadata Document, and so its client id at a server that takes those:
-// the admin's, as the redirect is (connectRedirect). The server fetches it
-// from there, so the admin must be reachable from it.
-func connectDocumentURL(root string) (string, error) {
-	base := strings.TrimRight(mustConfig(root).Raw("admin.base_url"), "/")
-	if base == "" {
-		return "", errors.New("set admin.base_url to the admin's address first: a server that takes client " +
-			"metadata documents reads this installation's from there")
-	}
-	return base + admin.ConnectionsDocumentPath, nil
-}
-
-// connectClientDocument is the document served at connectDocumentURL.
-func connectClientDocument(root string) ([]byte, error) {
-	id, err := connectDocumentURL(root)
-	if err != nil {
-		return nil, err
-	}
-	redirect, err := connectRedirect(root)
-	if err != nil {
-		return nil, err
-	}
-	return connect.ClientDocument(id, connectClientName(root), redirect)
-}
-
-// connectClientName is what a provider's consent screen calls this
-// installation.
-func connectClientName(root string) string {
-	if n := strings.TrimSpace(siteName(root)); n != "" {
-		return "Quilzo at " + n
-	}
-	return "Quilzo"
 }

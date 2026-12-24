@@ -70,7 +70,7 @@ func TestAModelIsOfferedOnlyPinnedUnchangedTools(t *testing.T) {
 	m.Tools = []agent.Tool{{Name: "create_issue", Host: "tracker.example", Purpose: "file what you find"}}
 	agents, _ := loadAgents(root)
 	choices := func() int {
-		tools, _ := modelChoices(context.Background(), root, m, agents)
+		tools, _ := modelChoices(context.Background(), root, "", m, agents)
 		if len(tools) == 1 && (tools[0].Purpose != "file what you find" || len(tools[0].Args) != 1 || tools[0].Args[0] != "title") {
 			t.Fatalf("%+v", tools)
 		}

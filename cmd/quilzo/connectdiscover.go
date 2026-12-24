@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/connect"
@@ -76,90 +75,43 @@ func connectDiscover(root string, caller *Caller, args []string) error {
 	name, server := pos[0], pos[1]
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	d, err := connect.Discover(ctx, discoverGet, server)
+	base, err := connectBase(root)
 	if err != nil {
 		return err
 	}
-	redirect, err := connectRedirect(root)
-	if err != nil {
-		return err
-	}
-	if len(asked) > 0 {
-		d.Scopes = asked
-	}
-	id := strings.TrimSpace(*clientID)
-	registered, byDocument := false, false
-	switch {
-	case id != "":
-	case d.RegisterURL == "" && d.MetadataDocs:
-		// A server that takes Client ID Metadata Documents and no
-		// registrations, as another Quilzo's is: this installation's own
-		// document is its client id. Only where nothing else would do, so
-		// a server that also takes registrations is registered with as
-		// before, which works for an admin it cannot reach.
-		if id, err = connectDocumentURL(root); err != nil {
-			return err
-		}
-		// And the document is one the admin can serve from there. An admin
-		// at http on this machine was set up with that address as its
-		// client id, which no server takes and none could read, and the
-		// person learned it at the other side's sign-in page.
-		if _, err := connectClientDocument(root); err != nil {
-			return fmt.Errorf("%s takes a client's metadata document and no registrations, and this installation "+
-				"has none to give it: %w. Give --client-id for a client registered there by hand", d.Issuer, err)
-		}
-		byDocument = true
-	default:
-		if id, err = connect.Register(ctx, discoverPost, d, connectClientName(root), redirect); err != nil {
-			return err
-		}
-		registered = true
+	if !connect.ValidName(name) {
+		return errMisused{fmt.Errorf("%q is not a provider's name: lower-case letters, digits and hyphens", name)}
 	}
 	t := strings.TrimSpace(*title)
 	if t == "" {
-		t = strings.TrimPrefix(strings.TrimPrefix(d.Resource, "https://"), "www.")
+		t = strings.TrimPrefix(strings.TrimPrefix(strings.TrimRight(server, "/"), "https://"), "www.")
 	}
-	p, err := connect.FromDiscovered(name, t, id, d)
+	p, how, err := introduce(ctx, root, base, connect.Service{Name: name, Title: t, Address: server},
+		strings.TrimSpace(*clientID), asked, caller.Name)
 	if err != nil {
 		return err
 	}
-	unlock, err := atomicfile.Lock(connectProvidersPath(root) + ".lock")
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	set, err := loadConnectProviders(root)
-	if err != nil {
-		return err
-	}
-	kept := []connect.Provider{p}
-	for _, x := range set.Providers {
-		if x.Name != name {
-			kept = append(kept, x)
-		}
-	}
-	set.Providers = kept
-	if err := saveJSON(connectProvidersPath(root), set); err != nil {
+	if err := saveProvider(root, p); err != nil {
 		return err
 	}
 	record(root, caller.auditRecord("connect.provider.discovered", "/connections", audit.Success, map[string]string{
-		"provider": name, "resource": d.Resource, "issuer": d.Issuer, "registered": fmt.Sprint(registered),
-		"metadata_document": fmt.Sprint(byDocument)}))
+		"provider": name, "resource": p.Resource, "issuer": p.Issuer, "registered": fmt.Sprint(how.registered),
+		"metadata_document": fmt.Sprint(how.byDocument)}))
 	if w.JSON(p) {
 		return nil
 	}
-	w.Human("%s%s%s: people connect at %s, for %s\n", bold, name, reset, d.Issuer, d.Resource)
-	if registered {
+	w.Human("%s%s%s: people connect at %s, for %s\n", bold, name, reset, p.Issuer, p.Resource)
+	if how.registered {
 		w.Human("  %sregistered there as a public client; PKCE protects it%s\n", dim, reset)
 	}
-	if byDocument {
+	if how.byDocument {
 		w.Human("  %sknown there by this installation's client metadata document, %s, which it reads from the admin%s\n",
-			dim, id, reset)
+			dim, p.ClientID, reset)
 	}
 	if len(p.Scopes) > 0 {
 		w.Human("  %sasks for %s%s\n", dim, strings.Join(p.Scopes, " "), reset)
 	}
-	w.Human("\nnext: an MCP integration at %s with \"connection\": %q, then each person connects in Your accounts\n",
+	w.Human("\nnext: an MCP integration at %s with \"connection\": %q, then each person connects in Connections\n",
 		p.Hosts[0], name)
 	return nil
 }
