@@ -1,0 +1,92 @@
+{{define "turns"}}
+<div class="turns" data-version="{{.Version}}"{{if .Busy}} data-busy{{end}}>
+{{range $t := .Turns}}
+<article class="turn" id="turn-{{.N}}"{{if .Show}} data-shows="{{.Show}}"{{end}} data-state="{{.State}}">
+  <div class="asked">
+    <h3 class="visually-hidden">You</h3>
+    {{if .Marks}}<ul class="marks">{{range .Marks}}<li>{{.Words}}</li>{{end}}</ul>{{end}}
+    <p>{{.Asked}}</p>
+  </div>
+  <div>
+    <h3 class="visually-hidden">Assistant</h3>
+    {{if eq .State "working"}}
+      <p class="working" role="status"><span class="dots" aria-hidden="true"></span>{{or .Step "Thinking"}}</p>
+    {{end}}
+    {{if .Say}}<p class="say">{{.Say}}</p>{{end}}
+    {{if .Problem}}<p class="notice bad">{{sentence .Problem}}</p>{{end}}
+    {{if eq .State "stopped"}}<p class="hint">Stopped. Nothing was changed.</p>{{end}}
+
+    {{if .Plan}}<ol>{{range .Plan}}<li>{{.}}</li>{{end}}</ol>{{end}}
+    {{if .Go}}<form method="post" action="/assist/{{.ID}}" class="actions">
+      <input type="hidden" name="n" value="{{.N}}">
+      <button type="submit" name="do" value="go">Go ahead</button>
+      <button type="submit" class="btn-text" name="do" value="no">Not this</button>
+    </form>{{end}}
+
+    {{if or .Changes .Look .Menus}}
+    <details class="did"{{if .Yes}} open{{end}}>
+      <summary>{{if .Yes}}Waiting for you: {{else if eq .State "undone"}}Taken back: {{else if eq .State "dropped"}}Not made: {{end}}{{if .Changes}}{{plural (len .Changes) "page" "pages"}}{{if .Look}} and the look{{end}}{{else if .Look}}The look{{else}}The menus{{end}}{{if and .Checked (eq .State "done")}}, tried and in the draft{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+      <ul>
+        {{range .Changes}}<li><strong>{{.Page}}</strong> {{.What}}
+          {{if .Parts}}<ul>{{range .Parts}}<li>{{.Part}} {{.What}}{{range .Words}}
+            <span class="words">{{if .Before}}<del>{{.Before}}</del> {{end}}{{if .After}}<ins>{{.After}}</ins>{{end}}</span>{{end}}{{if .More}} and {{.More}} more{{end}}</li>{{end}}
+            {{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}</li>{{end}}
+        {{with .Look}}{{range .Words}}<li>{{sentence .}}</li>{{end}}{{end}}
+        {{with .Menus}}{{range .Words}}<li>Menu: {{.}}</li>{{end}}{{end}}
+      </ul>
+    </details>
+    {{end}}
+
+    {{if .Yes}}
+    <p class="hint">It waits because {{range $i, $w := .Why}}{{if $i}}, and {{end}}{{$w}}{{end}}.</p>
+    <form method="post" action="/assist/{{.ID}}" class="actions">
+      <input type="hidden" name="n" value="{{.N}}">
+      <button type="submit" name="do" value="yes">Put it in the draft</button>
+      <button type="submit" class="btn-text" name="do" value="no">Do not</button>
+    </form>
+    {{end}}
+
+    {{if and .Menus (eq .State "done")}}{{if .Menus.Waits}}
+    <form method="post" action="/assist/{{.ID}}" class="card">
+      <input type="hidden" name="n" value="{{.N}}">
+      <p>Visitors see a menu as soon as it changes, before you publish anything else.</p>
+      <p class="actions"><button type="submit" class="btn tonal" name="do" value="menus">Change the menu now</button></p>
+    </form>
+    {{end}}{{end}}
+
+    {{with .Offer}}
+    <section class="card" aria-labelledby="offer-{{$.Talk.ID}}-{{.Digest}}">
+      <h4 id="offer-{{$.Talk.ID}}-{{.Digest}}">{{.Title}}</h4>
+      {{if .Purpose}}<p>{{.Purpose}}</p>{{end}}
+      {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      {{range .Conflict}}<p class="notice warn">{{sentence .}}</p>{{end}}
+      {{range .Notes}}<p class="hint">{{sentence .}}</p>{{end}}
+      {{if .Invalid}}<p class="notice warn">It cannot be added as it is: {{.Invalid}}</p>
+      {{else if .Taken}}<p class="notice" role="status">Added. You can take it out again under <a href="/make">Make</a>.</p>
+      {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
+      {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">
+        <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="digest" value="{{.Digest}}">
+        <button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>
+        {{if .Two}}<span class="hint">A second administrator approves it.</span>{{end}}
+      </form>
+      {{else}}<p class="hint">Somebody who may install features can add this.</p>{{end}}
+    </section>
+    {{end}}
+
+    {{if .LeftOut}}<details><summary>{{plural (len .LeftOut) "thing was" "things were"}} left out<span class="chev">{{icon "expand_more"}}</span></summary>
+      <ul>{{range .LeftOut}}<li>{{sentence .}}</li>{{end}}</ul></details>{{end}}
+    {{if .Mended}}<p class="hint">Trying it found a mistake, which was put right before anything was written.</p>{{end}}
+    {{if .Found}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
+
+    {{if or .Undo .Redo}}<form method="post" action="/assist/{{.ID}}" class="actions">
+      <input type="hidden" name="n" value="{{.N}}">
+      {{if .Undo}}<button type="submit" class="btn-text" name="do" value="undo">Undo</button>{{end}}
+      {{if .Redo}}<button type="submit" class="btn-text" name="do" value="redo">Put it back</button>{{end}}
+    </form>{{end}}
+    {{if .Took}}<p class="hint cost">{{.Took}}, {{plural .Asks "call" "calls"}} to {{.Model}}{{if .TokensIn}}, {{.TokensIn}} tokens in and {{.TokensOut}} out{{end}}</p>{{end}}
+  </div>
+</article>
+{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{sentence .Error}}</p>{{end}}
+</div>
+{{end}}{{template "turns" .}}

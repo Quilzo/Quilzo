@@ -51,6 +51,9 @@ import (
 // possible: every gate below either passes or refuses, on every surface, with
 // no per-surface question about what an override means.
 
+// blanksCheck names the check for what a person still has to fill in.
+const blanksCheck = "blanks"
+
 // contentGates is every check about the bytes being published.
 //
 // ref names what would go live. Empty means the draft, which is what every
@@ -286,7 +289,7 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 		// package was built with count: a page about shell scripts says
 		// [[ -f file ]], and is not missing anything.
 		{
-			Name: "blanks",
+			Name: blanksCheck,
 			Refusal: func(n int) string {
 				return fmt.Sprintf("%d blank(s) are still to be filled in.\n  "+
 					"Write in what goes there (`quilzo site fill`, or Fill in on "+

@@ -100,6 +100,17 @@ func viewPath(p string) (*url.URL, error) {
 // visitor gets it. Whether the caller may see the draft is the caller's
 // to check (everyDraftPage), since its menus name every page in it.
 func viewSite(root, tplDir, path string, draft bool) (*siteView, error) {
+	opt := siteOpts{}
+	if draft {
+		opt.Ref = site.RefDraft
+	}
+	return viewSiteAt(root, tplDir, path, opt)
+}
+
+// viewSiteAt is viewSite of whatever opt serves: a ref, or one commit
+// nothing points at yet.
+func viewSiteAt(root, tplDir, path string, opt siteOpts) (*siteView, error) {
+	draft := opt.Ref == site.RefDraft
 	u, err := viewPath(path)
 	if err != nil {
 		return nil, err
@@ -107,10 +118,6 @@ func viewSite(root, tplDir, path string, draft bool) (*siteView, error) {
 	design, err := loadDesign(tplDir)
 	if err != nil {
 		return nil, fmt.Errorf("nothing to render against: %w", err)
-	}
-	opt := siteOpts{}
-	if draft {
-		opt.Ref = site.RefDraft
 	}
 	st, err := siteFor(root, design, opt)
 	if err != nil {

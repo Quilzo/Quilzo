@@ -1,0 +1,72 @@
+{{template "head" .}}
+<div class="talk" data-talk="/assist/{{.Talk.ID}}">
+<section class="talk-chat" aria-labelledby="talk-h">
+  <header class="talk-head">
+    <h1 id="talk-h">{{.Title}}</h1>
+    <details class="talk-more"><summary>Options<span class="chev">{{icon "expand_more"}}</span></summary>
+      <form method="post" action="/assist/{{.Talk.ID}}">
+        <p><label for="t-title">Name</label>
+          <input id="t-title" name="title" maxlength="80" value="{{.Title}}"></p>
+        <p class="check"><input id="t-first" type="checkbox" name="show_first" value="1"{{if .Talk.ShowFirst}} checked{{end}}>
+          <label for="t-first">Show me each change before it goes into the draft</label></p>
+        <p class="actions"><button type="submit" class="btn tonal" name="do" value="settings">Save</button>
+          <button type="submit" class="btn-text danger" name="do" value="delete">Delete this conversation</button></p>
+        <p class="hint">Deleting it leaves the draft as it is.</p>
+      </form>
+      <p><a href="/assist">All conversations</a></p>
+    </details>
+  </header>
+
+  {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+  <div class="talk-turns" tabindex="0" role="log" aria-label="Conversation" id="latest">
+    {{template "turns" .}}
+  </div>
+
+  <form method="post" action="/assist/{{.Talk.ID}}" class="talk-say" data-say>
+    <input type="hidden" name="do" value="say">
+    <input type="hidden" name="page" value="{{.Page}}" data-page>
+    <input type="hidden" name="marks" value="" data-marks>
+    <p class="pointed" data-pointed hidden></p>
+    <label for="t-asked" class="visually-hidden">What next?{{template "req"}}</label>
+    <textarea id="t-asked" name="asked" rows="3" maxlength="6000" required placeholder="What next?">{{.Asked}}</textarea>
+    <div class="talk-send">
+      <label for="t-mode" class="visually-hidden">What to do with it</label>
+      <select id="t-mode" name="mode">
+        <option value="change">Change the site</option>
+        <option value="plan">Plan it first</option>
+        <option value="discuss">Only talk</option>
+      </select>
+      <button type="submit" data-send{{if .Busy}} hidden{{end}}>Send</button>
+    </div>
+    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read.</p>{{end}}
+  </form>
+  <form method="post" action="/assist/{{.Talk.ID}}" data-stop{{if not .Busy}} hidden{{end}}>
+    <button type="submit" class="btn tonal" name="do" value="stop">Stop</button>
+    <noscript><a href="/assist/{{.Talk.ID}}#latest">See whether it has answered</a></noscript>
+  </form>
+</section>
+
+<section class="talk-site" aria-labelledby="site-h">
+  <div class="talk-bar">
+    <h2 id="site-h" class="visually-hidden">The draft</h2>
+    <form method="get" action="/assist/{{.Talk.ID}}" class="inline">
+      <label for="t-page">Page</label>
+      <select id="t-page" name="page" data-page-pick>
+        {{$page := .Page}}{{range .Pages}}<option value="{{.}}"{{if eq . $page}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <noscript><button type="submit" class="btn tonal">Show</button></noscript>
+    </form>
+    <div class="widths" role="group" aria-label="Width" data-widths hidden>
+      <button type="button" class="btn-text" data-width="phone" aria-pressed="false">Phone</button>
+      <button type="button" class="btn-text" data-width="tablet" aria-pressed="false">Tablet</button>
+      <button type="button" class="btn-text" data-width="full" aria-pressed="true">Full</button>
+    </div>
+    <button type="button" class="btn tonal" data-point aria-pressed="false" hidden>Point at it</button>
+  </div>
+  <div class="talk-frame" data-frame>
+    {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="The draft of {{.Page}}"></iframe>
+    {{else}}<div class="emptystate"><p>Your site shows here as soon as it has a page.</p></div>{{end}}
+  </div>
+</section>
+</div>
+{{template "foot" .}}

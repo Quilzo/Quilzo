@@ -1862,7 +1862,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/transfer/import", s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
-	mux.HandleFunc("/assist/accept", s.handleAssistAccept)
+	mux.HandleFunc("/assist/", s.handleTalk)
 	mux.HandleFunc("/review", s.handleReview)
 	mux.HandleFunc("/publish", s.handlePublish)
 	mux.HandleFunc("/review/propose", s.handlePropose)
@@ -5352,7 +5352,13 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, lerr.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	out, err := tmpl.Render(layout, ctx)
+	// ?points=1 is the assistant's preview, which has to know the section
+	// that drew what somebody points at.
+	var mark tmpl.Marker
+	if r.URL.Query().Get("points") == "1" {
+		mark = markSections
+	}
+	out, err := tmpl.RenderMarked(layout, ctx, mark)
 	if err != nil {
 		http.Error(w, "template: "+err.Error(), http.StatusInternalServerError)
 		return

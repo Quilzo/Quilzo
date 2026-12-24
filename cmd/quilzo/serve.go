@@ -40,7 +40,6 @@ import (
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/aievidence"
 	"github.com/quilzo/quilzo/internal/approval"
-	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
@@ -820,58 +819,7 @@ func cmdServe(root string, args []string) error {
 	designPublishHooks(root, *tplDir, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, *tplDir, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
-	srv.Assist = &admin.Assist{
-		Model: func(person string) (assist.Model, error) {
-			m, err := assistModel(root, person)
-			if err != nil {
-				// No model configured is not an error condition, it is a
-				// configuration. The screen says so and offers nothing rather
-				// than offering a box that cannot answer.
-				return nil, nil
-			}
-			return m, nil
-		},
-		Pages: func() (map[string]any, error) { return draftPages(root) },
-		Save: func(p map[string]any, msg, by, base string) error {
-			// A model proposed it, whoever accepts it: a script only while
-			// the site's scripts are on (scriptWrittenByModel).
-			cur, err := draftPages(root)
-			if err != nil {
-				return err
-			}
-			if err := proposedScripts(root, cur, p); err != nil {
-				return err
-			}
-			return saveDraft(root, s, p, msg, by, base)
-		},
-		Record: func(pages []string, model, author string) error {
-			return recordAssisted(root, s, pages, model, author)
-		},
-		// The publish gates, asked about a draft that does not exist yet.
-		//
-		// CommitOnto writes the objects and moves no ref, which is what a
-		// content-addressed store makes cheap: the candidate is a real commit
-		// the checks can be pointed at, and nothing anybody can reach points
-		// at it. The alternative — teaching every check to read a map of
-		// pages instead of a commit — would be a second implementation of
-		// seven gates, which is the drift internal/gate exists to have
-		// stopped.
-		//
-		// It leaves a commit nothing points at, one per proposal. That is
-		// what this store does with every commit — it cannot forget, and a
-		// rolled-back publication is still in it — so the cost is the tree
-		// objects for the pages that changed, and the page bodies are already
-		// stored under their hashes by the time the gates run.
-		Gates: func(pages map[string]any) (*gate.Report, []gate.Finding, error) {
-			cid, err := site.CommitOnto(s, pages,
-				"a proposal, considered and not published", "assistant",
-				s.GetRef(site.RefDraft))
-			if err != nil {
-				return nil, nil, err
-			}
-			return contentGates(root, s, cid, *tplDir).Run()
-		},
-	}
+	srv.Assist = assistHooks(root, s, *tplDir)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
 	// system did not need before and now holds about a person.

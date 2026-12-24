@@ -1,0 +1,342 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/gate"
+	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/provenance"
+	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/section"
+	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
+	"github.com/quilzo/quilzo/internal/vault"
+)
+
+// The assistant's reach into the store: where conversations are kept, what
+// it is told about the site, and how a change is tried and written.
+
+// talksDir holds the conversations, one file each.
+func talksDir(root string) string { return filepath.Join(root, "talks") }
+
+// talkBox seals a conversation with the store's keys, each to its own id so
+// one cannot be put in another's place.
+type talkBox struct{ kr *vault.Keyring }
+
+func talkAAD(id string) []byte { return []byte("talk/" + id) }
+
+func (b talkBox) Seal(id string, plain []byte) ([]byte, error) {
+	s, err := b.kr.Seal(plain, talkAAD(id))
+	if err != nil {
+		return nil, err
+	}
+	return vault.Marshal(s)
+}
+
+func (b talkBox) Open(id string, sealed []byte) ([]byte, error) {
+	s, err := vault.Unmarshal(sealed)
+	if err != nil {
+		return nil, err
+	}
+	return b.kr.Open(s, talkAAD(id))
+}
+
+func talkStore(root string) *buildchat.Store {
+	return &buildchat.Store{Dir: talksDir(root), Box: func() (buildchat.Box, error) {
+		kr, err := frameKeyring(root)
+		if err != nil || kr == nil {
+			return nil, err
+		}
+		return talkBox{kr}, nil
+	}}
+}
+
+// assistHooks is the assistant as the admin runs it.
+func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
+	return &admin.Assist{
+		Model: func(person string) (assist.Model, error) {
+			m, err := assistModel(root, person)
+			if err != nil {
+				// No model configured is not an error condition, it is a
+				// configuration. The screen says so and offers nothing rather
+				// than offering a box that cannot answer.
+				return nil, nil
+			}
+			return m, nil
+		},
+		Talks: talkStore(root),
+		Facts: func() buildchat.Facts { return talkFacts(root) },
+		Save: func(pages map[string]any, message, author, read string) (string, error) {
+			was, err := pagesOrNone(s, read)
+			if err != nil {
+				return "", err
+			}
+			// A model proposed it, whoever accepts it: a script only while
+			// the site's scripts are on (scriptWrittenByModel).
+			if err := proposedScripts(root, was, pages); err != nil {
+				return "", err
+			}
+			// Before the pages, so a blank is never in the draft without the
+			// publish check knowing it for one.
+			if err := keepTalkBlanks(root, was, pages); err != nil {
+				return "", err
+			}
+			types, err := gateWrite(root, pages)
+			if err != nil {
+				return "", err
+			}
+			commit, _, err := site.SaveDraftOver(s, pages, message, author, read)
+			if err != nil {
+				return "", err
+			}
+			return commit, types.Keep(nil)
+		},
+		Record: func(pages []string, model, author string) (map[string]provenance.Record, error) {
+			was := map[string]provenance.Record{}
+			err := changeProvenance(root, func(idx *provenance.Index) error {
+				for _, name := range pages {
+					was[name], _ = idx.Get(name)
+				}
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return was, recordAssisted(root, s, pages, model, author)
+		},
+		Unrecord: func(was map[string]provenance.Record) error {
+			return changeProvenance(root, func(idx *provenance.Index) error {
+				for name, r := range was {
+					if r.ContentHash == "" {
+						delete(idx.Records, name)
+						continue
+					}
+					idx.Records[name] = r
+				}
+				return nil
+			})
+		},
+		Check: func(pages map[string]any, open []string) (admin.Tried, error) {
+			return trySite(root, s, tplDir, pages, open)
+		},
+	}
+}
+
+func pagesOrNone(s *store.Store, commit string) (map[string]any, error) {
+	if commit == "" {
+		return map[string]any{}, nil
+	}
+	return site.PagesAt(s, commit)
+}
+
+// maxTried bounds the pages opened to try one change. A change to more is
+// checked by the publish checks on every page and opened on these.
+const maxTried = 8
+
+// trySite is what is wrong with a set of pages as a site: every content
+// check a publish makes, all of them and not up to the first refusal, and
+// the named pages opened as a visitor would open them.
+//
+// CommitOnto writes the objects and moves no ref, which is what a
+// content-addressed store makes cheap: the candidate is a real commit the
+// checks can be pointed at, and nothing anybody can reach points at it.
+// Teaching every check to read a map of pages instead would be a second
+// implementation of each, which is the drift internal/gate exists to stop.
+func trySite(root string, s *store.Store, tplDir string, pages map[string]any, open []string) (admin.Tried, error) {
+	var out admin.Tried
+	cid, err := site.CommitOnto(s, pages, "a change being tried, and not published", "assistant", s.GetRef(site.RefDraft))
+	if err != nil {
+		return out, err
+	}
+	seen := map[buildchat.Finding]bool{}
+	add := func(t admin.Trouble) {
+		if !seen[t.Finding] {
+			seen[t.Finding] = true
+			out.Found = append(out.Found, t)
+		}
+	}
+
+	for _, name := range sortedNames(pages) {
+		for _, b := range section.Unfilled(pages[name]) {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true, Detail: "needs " + b.What + ", which only you can fill in"}})
+		}
+	}
+	for _, c := range contentGates(root, s, cid, tplDir) {
+		if c.Name == blanksCheck {
+			continue // Said above, for the blanks nothing knows of yet too.
+		}
+		refused, advice, err := gate.Set{c}.Run()
+		if err != nil {
+			return out, fmt.Errorf("%s could not be checked: %w", c.Name, err)
+		}
+		if refused != nil {
+			for _, f := range refused.Findings {
+				add(admin.Trouble{Finding: buildchat.Finding{Page: f.Page, Detail: f.Detail, Blocks: true}, Fix: true})
+			}
+		}
+		for _, f := range advice {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: f.Page, Detail: f.Detail}})
+		}
+	}
+
+	if len(open) > maxTried {
+		open = open[:maxTried]
+	}
+	for _, name := range open {
+		path := "/" + name
+		if name == "index" {
+			path = "/"
+		}
+		v, err := viewSiteAt(root, tplDir, path, siteOpts{Commit: cid})
+		if err != nil {
+			return out, fmt.Errorf("%s could not be opened: %w", name, err)
+		}
+		out.Opened++
+		page, _ := pages[name].(map[string]any)
+		// A members' page answers a visitor with the way to sign in, which
+		// is that page working.
+		if members, _ := page["members_only"].(bool); members {
+			continue
+		}
+		if v.Status/100 != 2 && v.Status/100 != 3 {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true,
+				Detail: fmt.Sprintf("does not open: it answers %d %s", v.Status, strings.ToLower(http.StatusText(v.Status)))}, Fix: true})
+			continue
+		}
+		for _, l := range v.Nowhere {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Detail: "has a link to " + l.Href + ", where there is nothing"}, Fix: true})
+		}
+		for _, f := range v.Access {
+			if f.Severity == a11y.Blocking {
+				add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true, Detail: f.Detail}, Fix: true})
+			}
+		}
+	}
+	return out, nil
+}
+
+// talkBlanksPath keeps the blanks the assistant left for a person, so the
+// publish check and Fill in know [[your opening hours]] for one. Two square
+// brackets are not a blank on their own (builderBlanks).
+func talkBlanksPath(root string) string { return filepath.Join(talksDir(root), "blanks.json") }
+
+// maxTalkBlanks bounds the list; the oldest give way.
+const maxTalkBlanks = 2000
+
+func loadTalkBlanks(root string) ([]string, error) {
+	var list []string
+	b, err := os.ReadFile(talkBlanksPath(root))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func keepTalkBlanks(root string, was, is map[string]any) error {
+	var fresh []string
+	for _, name := range sortedNames(is) {
+		had := map[string]bool{}
+		for _, b := range section.Unfilled(was[name]) {
+			had[b.What] = true
+		}
+		for _, b := range section.Unfilled(is[name]) {
+			if !had[b.What] {
+				fresh = append(fresh, b.What)
+			}
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	return atomicfile.Update(talkBlanksPath(root), func(list *[]string) error {
+		have := map[string]bool{}
+		for _, w := range *list {
+			have[w] = true
+		}
+		n := len(*list)
+		for _, w := range fresh {
+			if !have[w] {
+				have[w] = true
+				*list = append(*list, w)
+			}
+		}
+		if len(*list) == n {
+			return atomicfile.ErrUnchanged
+		}
+		if len(*list) > maxTalkBlanks {
+			*list = (*list)[len(*list)-maxTalkBlanks:]
+		}
+		return nil
+	})
+}
+
+// talkFacts is what a model is told about the site beside its pages: names
+// and shapes, never an answer somebody sent or a record somebody keeps.
+// What cannot be read is left out, since it is for the model's help and
+// everything it makes is checked against the real thing.
+func talkFacts(root string) buildchat.Facts {
+	var f buildchat.Facts
+	if cfg, err := loadConfig(root); err == nil {
+		f.Name = cfg.Raw("site.name")
+	}
+	if forms, err := loadForms(root); err == nil && forms != nil {
+		for _, x := range forms.Forms {
+			f.Forms = append(f.Forms, x.Name+": "+nonBlank(x.Label, "a form"))
+		}
+	}
+	if lists, err := loadListings(root); err == nil && lists != nil {
+		for _, x := range lists.Listings {
+			f.Listings = append(f.Listings, fmt.Sprintf("%s: %s, from %s", x.Name, nonBlank(x.Label, "a list"), x.Collection))
+		}
+	}
+	if types, err := schema.Load(root); err == nil && types != nil {
+		for coll, kind := range types.Collections {
+			line := coll + ": records of type " + kind
+			if t, ok := types.Registry.Get(kind); ok {
+				var fields []string
+				for _, x := range t.Fields {
+					fields = append(fields, x.Name)
+				}
+				line += " (" + strings.Join(fields, ", ") + ")"
+			}
+			f.Records = append(f.Records, line)
+		}
+		sort.Strings(f.Records)
+	}
+	if bots, err := assistant.Load(assistantsPath(root)); err == nil && bots != nil {
+		for _, x := range bots.Assistants {
+			f.Chatbots = append(f.Chatbots, x.Name+": "+nonBlank(x.Title, "a chatbot"))
+		}
+	}
+	if lib, err := openMedia(root); err == nil {
+		if files, err := lib.List(); err == nil {
+			for _, x := range files {
+				if x.Kind == media.Image {
+					f.Pictures = append(f.Pictures, "/media/"+x.ID+": "+nonBlank(x.Alt, "no description"))
+				}
+			}
+		}
+	}
+	return f
+}

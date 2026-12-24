@@ -521,8 +521,6 @@ func fullyWired(t *testing.T) (*Server, string) {
 	// would never exercise.
 	srv.Assist = &Assist{
 		Model: func(string) (assist.Model, error) { return nil, nil },
-		Pages: func() (map[string]any, error) { return srv.draftPages() },
-		Save:  func(map[string]any, string, string, string) error { return nil },
 	}
 
 	cfg := config.New()
