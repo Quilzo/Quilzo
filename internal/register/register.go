@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -207,28 +206,7 @@ func (rd *reader) tree(oid string) (map[string]string, error) {
 // reports the object at its end. It reads five trees to find a record among
 // any number, where flattening the tree would read them all.
 func (rd *reader) lookup(root, path string) (string, bool, error) {
-	oid := root
-	for len(path) > 0 {
-		if oid == "" {
-			return "", false, nil
-		}
-		t, err := rd.tree(oid)
-		if err != nil {
-			return "", false, err
-		}
-		seg := path
-		if i := strings.IndexByte(path, '/'); i >= 0 {
-			seg, path = path[:i], path[i+1:]
-		} else {
-			path = ""
-		}
-		next, ok := t[seg]
-		if !ok {
-			return "", false, nil
-		}
-		oid = next
-	}
-	return oid, oid != "", nil
+	return store.Descend(rd.tree, root, path)
 }
 
 // treeAt is the tree a ref's head commit holds, and the commit. Both are

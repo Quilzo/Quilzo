@@ -173,7 +173,7 @@ func TestAPageCalledDataIsRefusedBeforeAnyRecordExists(t *testing.T) {
 
 // A page left under data/ by a store from before the rule is refused with
 // the set it is in, by name, and moving it out of data/ lets the save
-// through. Carried forward, it went on being read as a record.
+// through. Carried forward, it would sit beside the records' own branch.
 func TestAPageLeftUnderDataIsMovedOutToSave(t *testing.T) {
 	s := newStore(t)
 	// As such a store holds it: one key of the root tree beside the others,
@@ -198,9 +198,10 @@ func TestAPageLeftUnderDataIsMovedOutToSave(t *testing.T) {
 	if err := s.SetRef(RefDraft, cid); err != nil {
 		t.Fatal(err)
 	}
-	if _, n, _ := collection.List(s, tree, "users", collection.Query{}); n != 1 {
-		t.Fatalf("the fixture is wrong: the old page is not read as a user (%d), "+
-			"so this shows nothing about moving it", n)
+	// A page, whatever its address looks like. It was read as a user, for
+	// having an address that begins as a user's does.
+	if _, n, _ := collection.List(s, tree, "users", collection.Query{}); n != 0 {
+		t.Errorf("the old page is read as a user (%d)", n)
 	}
 
 	pages, err := PagesAt(s, RefDraft)
