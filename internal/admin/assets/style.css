@@ -932,9 +932,10 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: .8125rem; }
 tr.detail td { padding-top: 0; border-top: 0; }
-.kv { display: inline-block; margin: 0 .9rem .2rem 0; font-size: .75rem;
+.logbit { display: inline-block; max-width: 100%; margin: 0 .9rem .2rem 0; font-size: .75rem;
+  overflow-wrap: anywhere;
   color: var(--on-surface-variant); }
-.kv b { font-weight: 600; color: var(--on-surface); }
+.logbit b { font-weight: 600; color: var(--on-surface); }
 
 /* -- navigation layout ------------------------------------------------------ */
 /*

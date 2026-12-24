@@ -170,23 +170,9 @@ func lineDiff(before, after string) []LineChange {
 	}
 	rest := a[len(a)-tail:]
 	a, b = a[:len(a)-tail], b[:len(b)-tail]
-	if len(a) > maxLineDiff || len(b) > maxLineDiff {
+	steps, ok := walkLists(a, b)
+	if !ok {
 		return nil
-	}
-	// lcs[i][j] is the length of the longest common subsequence of a[i:]
-	// and b[j:].
-	lcs := make([][]int, len(a)+1)
-	for i := range lcs {
-		lcs[i] = make([]int, len(b)+1)
-	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
-			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-			}
-		}
 	}
 	// Grown by append rather than sized up front: the lines before and
 	// after the change are as many as the text holds, so a capacity summed
@@ -197,25 +183,8 @@ func lineDiff(before, after string) []LineChange {
 	for _, l := range same {
 		out = append(out, LineChange{" ", l})
 	}
-	i, j := 0, 0
-	for i < len(a) && j < len(b) {
-		switch {
-		case a[i] == b[j]:
-			out = append(out, LineChange{" ", a[i]})
-			i, j = i+1, j+1
-		case lcs[i+1][j] >= lcs[i][j+1]:
-			out = append(out, LineChange{"-", a[i]})
-			i++
-		default:
-			out = append(out, LineChange{"+", b[j]})
-			j++
-		}
-	}
-	for ; i < len(a); i++ {
-		out = append(out, LineChange{"-", a[i]})
-	}
-	for ; j < len(b); j++ {
-		out = append(out, LineChange{"+", b[j]})
+	for _, st := range steps {
+		out = append(out, LineChange{string(st.op), st.text})
 	}
 	for _, l := range rest {
 		out = append(out, LineChange{" ", l})

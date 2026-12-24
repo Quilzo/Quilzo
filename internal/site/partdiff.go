@@ -164,10 +164,6 @@ func (d *parts) lists(at string, a, b []any) {
 		tail++
 	}
 	x, y := a[head:len(a)-tail], b[head:len(b)-tail]
-	if len(x) > maxLineDiff || len(y) > maxLineDiff {
-		d.full = true
-		return
-	}
 	// Each item as its JSON, so that comparing two is comparing two texts.
 	text := func(items []any) []string {
 		out := make([]string, len(items))
@@ -176,7 +172,11 @@ func (d *parts) lists(at string, a, b []any) {
 		}
 		return out
 	}
-	steps := walkLists(text(x), text(y))
+	steps, ok := walkLists(text(x), text(y))
+	if !ok {
+		d.full = true
+		return
+	}
 	moved := d.moved(at, head, x, steps)
 	var gone, came []int
 	for _, st := range append(steps, listStep{op: ' '}) {
@@ -202,8 +202,15 @@ type listStep struct {
 	text string
 }
 
-// walkLists steps through two lists by their longest common subsequence.
-func walkLists(a, b []string) []listStep {
+// walkLists steps through two lists by their longest common subsequence, or
+// says no when either is longer than maxLineDiff, since the table grows with
+// the product of the two.
+func walkLists(a, b []string) ([]listStep, bool) {
+	if len(a) > maxLineDiff || len(b) > maxLineDiff {
+		return nil, false
+	}
+	// lcs[i][j] is the length of the longest common subsequence of a[i:]
+	// and b[j:].
 	lcs := make([][]int, len(a)+1)
 	for i := range lcs {
 		lcs[i] = make([]int, len(b)+1)
@@ -231,7 +238,7 @@ func walkLists(a, b []string) []listStep {
 			j++
 		}
 	}
-	return out
+	return out, true
 }
 
 // moved finds the items taken out of one place and put in at another, and

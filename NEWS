@@ -16,6 +16,8 @@ Unreleased
     refused as a system colour, and other names that are colours elsewhere.
 *** The audit log's Filter button and the records' Search have a name for
     somebody who hears the screen.
+*** An audit log entry's details read along the line again, and on a phone
+    they are no longer headed "When".
 
 ** Fixed: a site made from one colour is no longer faded
 
