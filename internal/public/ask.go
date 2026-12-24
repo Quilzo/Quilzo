@@ -913,7 +913,7 @@ var askTemplate = template.Must(template.New("ask").Parse(`<!doctype html>
     {{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
     {{else if eq .Kind "agree"}}<input id="f-{{.Name}}" name="{{.Name}}" type="checkbox" value="yes"{{if .Required}} required{{end}}>
     {{else if eq .Kind "file"}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if .Required}} required{{end}}>
-    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number{{else}}text{{end}}" value="{{.Value}}"{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small">{{.When}}</span>{{end}}</p>
+    {{else}}<input id="f-{{.Name}}" name="{{.Name}}" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number" step="any{{else if eq .Kind "date"}}date{{else}}text{{end}}" value="{{.Value}}"{{if .Required}} required{{end}}>{{end}}{{if .When}}<br><span class="qz-small">{{.When}}</span>{{end}}</p>
     {{end}}
     <p class="qz-hidden" aria-hidden="true"><label>Leave this empty <input name="{{$.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
     <input type="hidden" name="{{$.StampField}}" value="{{.Stamp}}">

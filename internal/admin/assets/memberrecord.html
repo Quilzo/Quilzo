@@ -17,7 +17,7 @@
       {{else}}<label for="d-{{.Name}}">{{.Label}}{{if .Required}} {{template "req"}}{{end}}</label>
       {{if eq .Kind "para"}}<textarea id="d-{{.Name}}" name="f.{{.Name}}" rows="4"{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}>{{.Value}}</textarea>
       {{else if eq .Kind "choice"}}<select id="d-{{.Name}}" name="f.{{.Name}}"{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}><option value="">Not set</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
-      {{else}}<input id="d-{{.Name}}" name="f.{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email"{{else if eq .Kind "number"}} inputmode="decimal"{{end}}{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
+      {{else}}<input id="d-{{.Name}}" name="f.{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
       {{if .Help}}<p id="d-{{.Name}}-help" class="help">{{.Help}}</p>{{end}}</div>{{end}}
     <button type="submit">Save the decision</button>
   </form>

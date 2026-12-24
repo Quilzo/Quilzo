@@ -33,13 +33,15 @@
 //	{"who": "staff", "may": "change", "fields": ["status"]}
 //	{"who": "agent:triage", "may": "read", "fields": ["subject", "amount"]}
 //
-// The owner is the member a record belongs to, and only ever them: there
-// is no rule that shows one member's record to another, or to a visitor.
-// Staff are people at the console or in the admin, with the permission on
-// the collection's data (/@data/NAME) as well. An agent, or a program's
-// token, is named one by one and may only read. A field no rule names for
-// someone is not shown to them, not taken from them and not changed by
-// them; a collection with no rules is one nobody can use.
+// The owner is the member a record belongs to. "member" is anybody signed
+// in, who may read and change what a rule names of somebody else's record,
+// and "anyone" whoever opens the page, who may only read (shared.go). With
+// neither named, nobody's record is shown to another. Staff are people at
+// the console or in the admin, with the permission on the collection's data
+// (/@data/NAME) as well. An agent is named one by one, and so is a
+// program's token, which may only read. A field no rule names for someone
+// is not shown to them, not taken from them and not changed by them; a
+// collection with no rules is one nobody can use.
 //
 // # Files
 //
@@ -71,7 +73,7 @@ import (
 
 // Who is somebody a rule may name.
 type Who struct {
-	// Kind is Owner, Staff, Agent or Token.
+	// Kind is Owner, Member, Anyone, Staff, Agent or Token.
 	Kind string
 	// Name is the agent's or the token's, for those two.
 	Name string
@@ -79,14 +81,17 @@ type Who struct {
 
 // The kinds of somebody a rule names, and what a rule lets them do.
 const (
-	Owner = "owner"
-	Staff = "staff"
-	Agent = "agent"
-	Token = "token"
+	Owner  = "owner"
+	Member = "member"
+	Anyone = "anyone"
+	Staff  = "staff"
+	Agent  = "agent"
+	Token  = "token"
 
 	Read   = "read"
 	Create = "create"
 	Change = "change"
+	Delete = "delete"
 )
 
 // Limits.
@@ -112,14 +117,14 @@ type Rule struct {
 // whom is who a rule names.
 func (r Rule) whom() (Who, error) {
 	switch r.Who {
-	case Owner, Staff:
+	case Owner, Member, Anyone, Staff:
 		return Who{Kind: r.Who}, nil
 	}
 	kind, name, ok := strings.Cut(r.Who, ":")
 	if ok && (kind == Agent || kind == Token) && reName.MatchString(name) {
 		return Who{Kind: kind, Name: name}, nil
 	}
-	return Who{}, fmt.Errorf("a rule names %q, which is nobody a rule may name: owner, staff, "+
+	return Who{}, fmt.Errorf("a rule names %q, which is nobody a rule may name: owner, member, anyone, staff, "+
 		"agent:NAME or token:NAME", r.Who)
 }
 
@@ -129,7 +134,8 @@ type Collection struct {
 	Title string `json:"title"`
 	Intro string `json:"intro,omitempty"`
 	// Fields are what a record holds, of the kinds a form asks for: a
-	// line, a paragraph, an address, a number, a choice or a box to tick.
+	// line, a paragraph, an address, a number, a day, a choice or a box to
+	// tick.
 	// Not a file: a record here holds words and choices.
 	Fields []form.Field `json:"fields"`
 	// Notice is what the member is told before they send one, Purpose
@@ -142,6 +148,16 @@ type Collection struct {
 	// RetentionDays is how long a record is kept after it last changed.
 	// Zero is the forms' default.
 	RetentionDays int `json:"retention_days,omitempty"`
+	// UntilErased keeps a record until its owner deletes it, or their
+	// account: what somebody keeps in an app is theirs to end, and goes
+	// with no date. The owner must be allowed to delete one.
+	UntilErased bool `json:"until_erased,omitempty"`
+	// Signed shows whose a record is, by the name on their account, to
+	// others a rule shows it to.
+	Signed bool `json:"signed,omitempty"`
+	// Review keeps a record from other people until staff let it be seen,
+	// and again after its owner changes it.
+	Review bool `json:"review,omitempty"`
 	// PerMember is how many records one member may keep here; zero is
 	// DefaultPerMember.
 	PerMember int    `json:"per_member,omitempty"`
@@ -199,8 +215,11 @@ func (c *Collection) Validate() error {
 	for _, fl := range c.Fields {
 		declared[fl.Name] = true
 	}
-	for _, who := range []Who{{Kind: Owner}, {Kind: Staff}} {
+	for _, who := range []Who{{Kind: Owner}, {Kind: Member}, {Kind: Staff}} {
 		reads := c.FieldsFor(who, Read)
+		if who.Kind == Member {
+			reads = c.Shared(true)
+		}
 		for _, f := range c.FieldsFor(who, Change) {
 			if !slices.Contains(reads, f) {
 				return fmt.Errorf("%s lets %s change %s and not read it; a field somebody changes is one "+
@@ -221,12 +240,28 @@ func (c *Collection) Validate() error {
 					"%s may not", c.Name, i+1, r.Who)
 			}
 		case Change:
-			if who.Kind != Owner && who.Kind != Staff {
-				return fmt.Errorf("%s, rule %d: an agent or a program's token may read what a rule names "+
-					"and change nothing; %s may not change", c.Name, i+1, r.Who)
+			if who.Kind == Token || who.Kind == Anyone {
+				return fmt.Errorf("%s, rule %d: a program's token, and whoever opens the page, may read what a "+
+					"rule names and change nothing; %s may not change", c.Name, i+1, r.Who)
 			}
+			if who.Kind == Agent {
+				for _, f := range r.Fields {
+					if declared[f] && !slices.Contains(c.FieldsFor(who, Read), f) {
+						return fmt.Errorf("%s, rule %d lets %s change %s and not read it", c.Name, i+1, r.Who, f)
+					}
+				}
+			}
+		case Delete:
+			if who.Kind != Owner {
+				return fmt.Errorf("%s, rule %d: a record is deleted by its owner; staff erase one in the admin, and %s may not",
+					c.Name, i+1, r.Who)
+			}
+			if len(r.Fields) > 0 {
+				return fmt.Errorf("%s, rule %d: a record is deleted whole, so the rule names no fields", c.Name, i+1)
+			}
+			continue
 		default:
-			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create or change",
+			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create, change or delete",
 				c.Name, i+1, r.May)
 		}
 		if len(r.Fields) == 0 {
@@ -243,7 +278,7 @@ func (c *Collection) Validate() error {
 			seen[f] = true
 		}
 	}
-	return nil
+	return c.validateShared()
 }
 
 // FieldsFor is what the rules allow who to do may with, in the order the
@@ -283,10 +318,6 @@ func (c *Collection) Field(name string) (form.Field, bool) {
 
 // Retention is how long a record is kept after it last changed.
 func (c *Collection) Retention() time.Duration { return c.asForm(nil).Retention() }
-
-// Told is what a member is told before they send one: the notice, what it
-// is for, the basis and how long it is kept (form.Form.Told).
-func (c *Collection) Told() string { return c.asForm(nil).Told() }
 
 // Limit is how many records one member may keep here.
 func (c *Collection) Limit() int {
@@ -452,6 +483,11 @@ type Record struct {
 	Values  map[string]string `json:"values"`
 	Created time.Time         `json:"created"`
 	Updated time.Time         `json:"updated"`
+	// Open is who else was told they would see it when its owner last
+	// wrote it, "member" or "anyone", and which fields; Held is one that
+	// waits for staff before others do (shared.go).
+	Open map[string][]string `json:"open,omitempty"`
+	Held bool                `json:"held,omitempty"`
 }
 
 // Shown is the record's values cut to the fields named, in that order.
@@ -514,6 +550,9 @@ var (
 	// ErrNotFound is a record that is not there, or not the asker's: the
 	// same answer, so the address is no way to learn which records exist.
 	ErrNotFound = errors.New("no such record")
+	// ErrChanged is a record that somebody else changed while it was being
+	// written.
+	ErrChanged = errors.New("somebody changed this while you were writing")
 	// ErrFull is a member at the collection's limit.
 	ErrFull = errors.New("you already keep as many of these as this site takes")
 )
@@ -530,6 +569,8 @@ type Store struct {
 	Now func() time.Time
 
 	mu sync.Mutex
+	// seen is what the site last read of each collection (shared.go).
+	seen looks
 }
 
 // Open returns the store under dir, making it.
@@ -557,7 +598,7 @@ func (s *Store) hold() (func(), error) {
 		s.mu.Unlock()
 		return nil, err
 	}
-	return func() { unlock(); s.mu.Unlock() }, nil
+	return func() { s.seen.stale(); unlock(); s.mu.Unlock() }, nil
 }
 
 func (s *Store) path(coll, owner, id string) (string, error) {
@@ -627,6 +668,7 @@ func (s *Store) Create(c *Collection, owner string, values map[string]string) (R
 	for k, v := range values {
 		r.Values[k] = v
 	}
+	r.written(c)
 	return r, s.write(r)
 }
 
@@ -709,8 +751,14 @@ func readDir(dir, coll, owner string) ([]Record, []Unreadable, error) {
 // Change sets fields of a record, with values already accepted for
 // exactly those fields: one left out of values is cleared, as a form sent
 // with a field left empty says. The owner changes only their own (owner
-// non-empty); staff name the record by its id alone (owner empty).
+// non-empty); staff and a job name the record by its id alone (owner
+// empty). It is shown to whoever saw it before: what its owner, or another
+// member, writes is Rewrite.
 func (s *Store) Change(coll, owner, id string, fields []string, values map[string]string) (Record, error) {
+	return s.change(coll, owner, id, fields, values, "", nil)
+}
+
+func (s *Store) change(coll, owner, id string, fields []string, values map[string]string, was string, after func(*Record)) (Record, error) {
 	done, err := s.hold()
 	if err != nil {
 		return Record{}, err
@@ -725,6 +773,9 @@ func (s *Store) Change(coll, owner, id string, fields []string, values map[strin
 	if err != nil {
 		return Record{}, err
 	}
+	if was != "" && was != r.Mark(fields) {
+		return r, ErrChanged
+	}
 	for _, f := range fields {
 		if v, ok := values[f]; ok {
 			r.Values[f] = v
@@ -733,6 +784,9 @@ func (s *Store) Change(coll, owner, id string, fields []string, values map[strin
 		}
 	}
 	r.Updated = s.now().UTC()
+	if after != nil {
+		after(&r)
+	}
 	return r, s.write(r)
 }
 
@@ -1027,6 +1081,9 @@ func (s *Store) Expire(set *Set, now time.Time) (int, error) {
 		recs, bad, err := s.all(c.Name)
 		if err != nil {
 			return n, err
+		}
+		if c.UntilErased {
+			continue
 		}
 		cutoff := now.Add(-c.Retention())
 		for _, r := range recs {

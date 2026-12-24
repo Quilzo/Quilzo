@@ -398,6 +398,10 @@ var templates = map[string]Template{
 					"title": "Comments", "board": "comments",
 					"intro": "What members write under this page. A site with accounts on shows a form to add to it.",
 				}},
+				map[string]any{"app_data": map[string]any{
+					"title": "The team's tasks", "name": "tasks", "view": "board", "group": "status",
+					"intro": "What the people who use an app keep in it, shown to whoever its rules name and changed where it is.",
+				}},
 				map[string]any{"booking": map[string]any{
 					"title": "Book a time", "service": "consultation",
 					"intro": "Free times for one of the site's services. A site taking bookings shows them here to choose from.",

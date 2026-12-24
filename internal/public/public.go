@@ -497,6 +497,11 @@ func (st *Site) Patterns() []Pattern {
 	add("POST /newsletter/confirm", st.newsletterConfirm)
 	add("GET /newsletter/leave", st.newsletterLeave)
 	add("POST /newsletter/leave", st.newsletterLeave)
+	// What an app's people keep, on its own pages (appdata.go).
+	add("POST /app/{collection}", st.appCreate)
+	add("POST /app/{collection}/{id}", st.appChange)
+	add("GET /app.css", st.appStylesheet)
+	add("/live/app/", st.appLives)
 	add("/live/board/", st.live)
 	add("/", st.page)
 	return out
@@ -1384,6 +1389,8 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	// and a page showing one visitor's booking is theirs alone: neither is
 	// stored by anybody, and neither is answered "not modified".
 	booking := len(bookingsOnPage(body)) > 0 && st.bookingsOn()
+	// What an app's people keep is drawn for whoever is asking.
+	keeps := len(appOn(body)) > 0 && st.memberDataOn()
 	// What a page says after a sign-up is said to the one who signed up.
 	signedUp := signup && (r.URL.Query().Get("newsletter") != "" || r.URL.Query().Get("newsletter_error") != "")
 	if signedUp {
@@ -1393,6 +1400,13 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.URL.Query().Get("booking") != "" {
+			w.Header().Set("X-Robots-Tag", "noindex")
+		}
+	} else if keeps {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Vary", "Cookie")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if forMembers {
 			w.Header().Set("X-Robots-Tag", "noindex")
 		}
 	} else if forMembers {
@@ -1423,7 +1437,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 	}
-	if !booking && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
+	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -1480,6 +1494,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	html = lang.in(html)
 	if live {
 		html = insertBeforeHead(html, liveScript())
+	}
+	if len(appOn(body)) > 0 {
+		html = insertBeforeHead(html, `<link rel="stylesheet" href="/app.css">`)
 	}
 	if launch {
 		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
@@ -2138,7 +2155,9 @@ func (st *Site) formData(name string) map[string]any {
 		case form.Email:
 			out.Type = "email"
 		case form.Number:
-			out.Type = "number"
+			out.Type, out.Step = "number", "any"
+		case form.Date:
+			out.Type = "date"
 		case form.File:
 			out.File, out.Accept = true, fl.AcceptTypes()
 		default:
@@ -2192,6 +2211,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 	// consent allows, a question for one it does not yet (consent.go).
 	asked, _ := st.consentAsking()
 	src.Component = st.componentFor(visitorConsent(r, asked))
+	src.AppData = st.appDataFor(r)
 	return src
 }
 
@@ -2213,7 +2233,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{})}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

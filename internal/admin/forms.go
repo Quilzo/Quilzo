@@ -120,7 +120,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		"Forms": rows, "Selected": selected, "Submissions": subs,
 		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "SentOn": sentOn, "Found": found, "Query": r.URL.Query().Get("q"),
 		"Embed": embed,
-		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number,
+		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number, form.Date,
 			form.Choice, form.Agree, form.File},
 		"MaxRetention": form.MaxRetentionDays, "Bases": form.Bases,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),

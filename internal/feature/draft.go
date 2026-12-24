@@ -60,7 +60,7 @@ Keys you may use, all optional except name, title and purpose:
 - types: [{name, description, fields: [{name, kind, label, required, choices, max_len}]}]. A type is a flat list of fields. kind is one of text, longtext, number, boolean, date, url, email, slug, choice (needs choices) or list. Names are lower-case with underscores.
 - collections: [{name, type}]: records of one of your types.
 - listings: [{name, label, collection, where: [{field, match: "is", value}], fields, sort, rows}]: a query a page shows. Name the fields it shows.
-- forms: [{name, label, intro, fields: [{name, label, kind, required, choices}], notice, purpose, basis, retention_days}]. Form field kinds: line, para, email, number, choice, agree. notice says what happens to the answers; basis is one of consent, contract, legal-obligation, vital-interests, public-task, legitimate-interests; consent needs a required agree field.
+- forms: [{name, label, intro, fields: [{name, label, kind, required, choices}], notice, purpose, basis, retention_days}]. Form field kinds: line, para, email, number, date, choice, agree. notice says what happens to the answers; basis is one of consent, contract, legal-obligation, vital-interests, public-task, legitimate-interests; consent needs a required agree field.
 - pages: [{name, body: {title, members_only, sections: [...]}}]. Page names are lower-case words joined by hyphens. A section is an object with one key, its kind. To show a listing: {"listing": {"name": "LISTING"}}. To write prose: {"prose": {"title": "...", "paragraphs": ["...", "..."]}}.
 - menus: [{name, label, items: [{id, label, kind: "page", target: PAGE, order}]}]: entries pointing at pages of this site.
 - chatbots: [{name, title}].

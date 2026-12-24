@@ -187,7 +187,8 @@ func sampleAsItWas(st Template) map[string]any {
 	out["description"] = descriptionBefore
 	var kept []any
 	for _, s := range st.Sample["sections"].([]any) {
-		if _, added := s.(map[string]any)["component"]; !added {
+		sec := s.(map[string]any)
+		if sec["component"] == nil && sec["app_data"] == nil {
 			kept = append(kept, s)
 		}
 	}
@@ -198,7 +199,8 @@ func sampleAsItWas(st Template) map[string]any {
 // descriptionBefore is the sections sample's description as it was, which
 // counted the kinds of section and was out of date by four when the
 // component section made it five; and the component section is new to the
-// sample. Both are put back before its hash is compared.
+// sample, as the app_data section is after it. Each is put back before its
+// hash is compared.
 const descriptionBefore = "One layout, twenty-four kinds of section, arranged by the content rather than the markup."
 
 // asTheyWere is a layout with the deliberate changes put back.

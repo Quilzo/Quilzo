@@ -119,7 +119,7 @@ PACKAGE
 - types: [{name, description, fields: [{name, kind, label, required, choices}]}]. kind is text, longtext, number, boolean, date, url, email, slug, choice (with choices) or list.
 - collections: [{name, type}]: records of a type.
 - listings: [{name, label, collection, fields: [...], sort, rows}]: a list a page shows. Name the fields it shows.
-- forms: [{name, label, intro, fields: [{name, label, kind, required, choices}], notice, purpose, basis, retention_days}]. kind is line, para, email, number, choice or agree. notice says what happens to the answers. basis is consent (which needs a required agree field), contract, legal-obligation, vital-interests, public-task or legitimate-interests. Ask only for what it is for.
+- forms: [{name, label, intro, fields: [{name, label, kind, required, choices}], notice, purpose, basis, retention_days}]. kind is line, para, email, number, date, choice or agree. notice says what happens to the answers. basis is consent (which needs a required agree field), contract, legal-obligation, vital-interests, public-task or legitimate-interests. Ask only for what it is for.
 - pages: [{name, body}]. menus: [{name, items: [{id, label, kind: "page", target: PAGE, order}]}]. chatbots: [{name, title, greeting}].
 ` + feature.JobsPrompt + `- Pages that list records about people have "members_only": true. No agents, webhooks or secrets.
 `
