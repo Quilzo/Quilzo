@@ -149,29 +149,6 @@ func TestADenyOnAPathBindsInTheBrowser(t *testing.T) {
 	}
 }
 
-// The assistant writes whatever the proposal names, so every name is checked.
-func TestAcceptingAProposalChecksEveryPageItNames(t *testing.T) {
-	srv, tok := scoped(t,
-		auth.Binding{Principal: "editor", Role: auth.RoleAdmin, Resource: "/"},
-		auth.Binding{Principal: "editor", Role: auth.RoleAuthor,
-			Resource: "/about", Deny: true},
-	)
-	srv.Assist = &Assist{
-		Pages: func() (map[string]any, error) { return map[string]any{}, nil },
-		Save: func(map[string]any, string, string, string) error {
-			t.Error("the proposal was written although it named a denied page")
-			return nil
-		},
-	}
-	proposal := `{"pages":{"about":{"title":"T","body":"B"}}}`
-	w := postForm(t, srv, "/assist/accept", tok["editor"],
-		"overwrite=1&model=m&proposal="+url.QueryEscape(proposal)+
-			"&seal="+srv.sealProposal("editor", "m", proposal))
-	if w.Code != http.StatusForbidden {
-		t.Errorf("accepting a proposal naming a denied page answered %d", w.Code)
-	}
-}
-
 // And the other direction: a grant scoped to a path is usable.
 //
 // covers("/blog", "/") is false, so asking whether a /blog author may act on

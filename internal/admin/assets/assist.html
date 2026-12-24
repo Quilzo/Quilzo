@@ -1,124 +1,43 @@
 {{template "head" .}}
 <h1>Assistant</h1>
 
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
-{{if .Error}}<p class="notice bad">{{.Error}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Unconfigured}}
-<p class="notice"><strong>No model is set up yet, so there is nothing to ask.</strong>
-  To use the assistant, start the server with <code>QUILZO_MODEL_URL</code> and
-  <code>QUILZO_MODEL_KEY</code> set to any OpenAI-compatible service: one you
-  host yourself, a gateway or a hosted provider. Which one decides where this
-  site's content is sent.</p>
+<div class="emptystate">
+  <p><strong>No model is set up yet, so there is nothing to ask.</strong></p>
+  <p>It can be one you run yourself or a provider's. Which one decides where this site's content is sent.</p>
+  {{if .MayModels}}<p><a class="btn" href="/models">Set up a model</a></p>
+  {{else}}<p>Ask an administrator to add one under Models.</p>{{end}}
+</div>
 
 {{else}}
-<p class="lead">Describe what you want. Nothing is written until you accept it.</p>
-
-{{/*
-  The buttons say what they do, not what answers. They once read "Ask" and
-  the model's name, which through the gateway is a binding such as
-  gateway:assist and otherwise a vendor's product: neither is an action a
-  person can read. Where the request goes is still said, in the line under
-  the button, because it decides where this site's content is sent.
-*/}}
-
-<form method="post" action="/assist">
-  <p><label for="a-instruction">What should this site have? {{template "req"}}</label>
-    <textarea id="a-instruction" name="instruction" rows="4" required
-      >{{.Instruction}}</textarea></p>
-  <button type="submit">Ask the assistant</button>
-  <p class="hint">What you write here, and this site's pages, are sent to
-    <code>{{.Model}}</code>.</p>
+<form method="post" action="/assist" class="talk-start">
+  <label for="a-asked">{{if .Empty}}What do you want to make?{{else}}What would you like to change?{{end}}{{template "req"}}</label>
+  <textarea id="a-asked" name="asked" rows="4" maxlength="6000" required
+    aria-describedby="a-help">{{.Asked}}</textarea>
+  <p class="help" id="a-help">{{if .Empty}}A sentence or two is enough: what it is, who it is for and what people should be able to do.
+    {{else}}Say it in your own words. You see the site beside the conversation as it changes.{{end}}
+    Nothing is public until you publish.</p>
+  <p class="actions">
+    <button type="submit" name="mode" value="change">Start</button>
+    <button type="submit" class="btn tonal" name="mode" value="plan">Plan it first</button>
+  </p>
+  <p class="check"><input id="a-first" type="checkbox" name="show_first" value="1">
+    <label for="a-first">Show me each change before it goes into the draft</label></p>
+  <p class="hint">What you write, and the pages you may read, are sent to <code>{{.Model}}</code>.</p>
 </form>
 
-{{if .Proposal}}
-<h2>Proposed: {{plural (len .Names) "page" "pages"}}</h2>
-{{if .Retried}}<p class="hint">Asked again, with the findings from the last
-  attempt.</p>{{end}}
-{{if .Proposal.Notes}}<p>{{.Proposal.Notes}}</p>{{end}}
-
-{{if .Collides}}
-<div class="card warn">
-  <p><strong>{{len .Collides}} of these already exist.</strong> They are left
-    alone unless you say otherwise:
-    {{range $i, $c := .Collides}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}.</p>
-</div>
-{{end}}
-
-<div class="table-wrap">
-<table>
-  <thead><tr><th scope="col">Page</th><th scope="col">Fields</th></tr></thead>
-  <tbody>
-  {{range $name := .Names}}
-  <tr>
-    <th scope="row">{{$name}}</th>
-    <td class="hint">{{range $k, $v := index $.Proposal.Pages $name}}{{$k}} {{end}}</td>
-  </tr>
+{{if .Talks}}
+<h2>Your conversations</h2>
+<ul class="talk-list">
+  {{range .Talks}}
+  <li><a href="/assist/{{.ID}}">{{.Title}}</a>
+    <span class="hint">{{if .Busy}}Answering now{{else}}{{plural .Turns "message" "messages"}}, <time datetime="{{.Changed.Format "2006-01-02T15:04:05Z07:00"}}">{{.Changed.Format "2 January, 15:04"}} UTC</time>{{end}}</span></li>
   {{end}}
-  </tbody>
-</table>
-</div>
-
-{{/*
-  What the publish gates say about the draft this would make.
-
-  The checks were only ever asked at publication, which for a proposal is the
-  last possible moment: a model writes a claim with nothing behind it, somebody
-  accepts it because it reads well, and the refusal arrives days later against
-  a draft nobody remembers proposing. Asked here, the model that wrote it is
-  still one button away. See internal/admin/assist.go.
-*/}}
-{{if .GateError}}
-<div class="card warn">
-  <p><strong>A check could not run,</strong> so nothing here says whether this
-    would publish: {{.GateError}}</p>
-</div>
-{{end}}
-
-{{if .GateRefusal}}
-<div class="card warn">
-  <p><strong>This would not publish yet.</strong> {{.GateRefusal}}</p>
-  <ul class="findings">
-    {{range .GateFindings}}<li>{{.}}</li>{{end}}
-  </ul>
-  <p class="hint">You can still accept it — the draft is where unfinished work
-    belongs, and nothing is published by accepting. Or send the findings back
-    and ask for them fixed.</p>
-  <form method="post" action="/assist" class="inline">
-    <input type="hidden" name="instruction" value="{{.Instruction}}">
-    <input type="hidden" name="fix" value="{{.Fix}}">
-    <button type="submit">Ask the assistant to fix this</button>
-  </form>
-</div>
-{{end}}
-
-{{if .GateClean}}
-<p class="hint">Every content check this site enforces at publication
-  passes on the draft this would make.</p>
-{{end}}
-
-{{if .GateAdvice}}
-<div class="card">
-  <p><strong>Worth knowing.</strong> None of these blocks anything:</p>
-  <ul class="findings">
-    {{range .GateAdvice}}<li>{{.}}</li>{{end}}
-  </ul>
-</div>
-{{end}}
-
-<form method="post" action="/assist/accept">
-  <input type="hidden" name="proposal" value="{{.Serialised}}">
-  <input type="hidden" name="model" value="{{.Model}}">
-  <input type="hidden" name="seal" value="{{.Seal}}">
-  <p><label for="a-over">Replace pages that already exist</label>
-    <input id="a-over" type="checkbox" name="overwrite" value="1"></p>
-  <button type="submit">Accept into the draft</button>
-</form>
-<p class="hint">
-  Accepted pages are recorded as generated by {{.Model}}, so readers can be
-  told they were written by a model.
-</p>
-
+</ul>
+<p class="hint">Only you can see these.</p>
 {{end}}
 {{end}}
 {{template "foot" .}}

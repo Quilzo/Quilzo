@@ -695,6 +695,50 @@ in waits for a person's approval before it is published, as anything a model
 writes does. The person it was filling in for gives it when nobody else may
 publish and no count of approvals is set; otherwise somebody else does.
 
+## Changing the site in a conversation
+
+The Assistant screen is a conversation beside the draft. Say what you want in
+your own words, and the page next to it shows the change as soon as the answer
+comes. On an empty site the first message builds the whole thing, as
+[above](#building-a-whole-site-from-a-sentence).
+
+**Point at it.** Press Point at it and click what you mean, or draw a box round
+several things, and "make this shorter" is about that and nothing else: a
+change anywhere else is left out and said, unless you tick that other parts may
+change too. The keyboard does it as well: Tab to the thing and press Enter.
+
+**Every change is tried first.** Before anything is written, the site is put
+together with the change in it. Every check a publish makes runs on the result,
+and each page that changed is opened as a visitor would open it. What the
+change broke goes back to the model once. What is still wrong, and anything
+asked for that was not done, is said under the answer. A change that cannot be
+tried is not made.
+
+**Undo is one press**, for any change in the conversation and not only the
+last. It keeps what other people have written since, and refuses rather than
+guess when the same words were changed again. Changes go into the draft;
+nothing is public until somebody publishes it.
+
+Some things wait for a yes: a page being taken away, a members' page opened to
+everybody, a change to many pages at once, and a menu that visitors would see
+before the pages are published. Ask to
+be shown each change first and all of them wait. "Plan it first" answers with
+the steps and does them when you agree; "Only talk" changes nothing.
+
+A form, a list of records, a chatbot or a role is new building blocks rather
+than words, so it is offered as a card that says what it collects, shows and
+sends. Adding it asks what installing a feature asks.
+
+What is sent to the model is what you write and the pages you may read, and the
+screen names the model. It writes only what you may edit, asked when the change
+is written and not when you began. Pages it wrote are recorded as a model's,
+and taking the change back puts the earlier record back too. Each answer says
+how long it took, how many calls it made and what they cost in tokens.
+
+A conversation is its owner's alone: nobody else can open it from the admin,
+an administrator included. It is kept in the store, sealed when the store has a
+keyring, and deleting it leaves the draft as it is.
+
 ## Scripts your people write
 
 A page here needs no script, and the site's policy runs none but the few its
@@ -1396,8 +1440,8 @@ does not know how to ask refuses the publish too, and a test fails when an
 address is added to the site without saying how the check asks it. The
 check runs as one of the gates every publish passes, from `quilzo publish`,
 a promotion between environments, a scheduled publish, the agent interface,
-the admin's publish and promote, and an assistant's proposal, and `quilzo
-site check` runs it on the draft:
+the admin's publish and promote, and the assistant trying a change, and
+`quilzo site check` runs it on the draft:
 
 ```bash
 quilzo site check

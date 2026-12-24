@@ -27,6 +27,9 @@
 //     moment after typing stops, by pressing the form's own preview button;
 //     and what is typed and not saved is kept for the tab, offered back
 //     after a reload, and leaving with it unsaved asks first;
+//   * in the assistant, a message is sent without leaving the page, the
+//     answer is shown as it comes, the draft beside it shows the change, and
+//     somebody can point at a place on it instead of describing it;
 //   * a form that saves is sent once: a second click while the first is on
 //     its way does nothing. Without the script the second is sent, and a
 //     new record's form is saved once all the same, by the server.
@@ -671,6 +674,357 @@
       try { sessionStorage.removeItem(key); } catch (e) { /* nothing kept */ }
       note.remove();
     });
+  });
+
+  // The assistant: a conversation beside the draft it changes. The server
+  // answers every request with the turns as HTML, the same as the page has
+  // without the script; nothing is put together here.
+  document.querySelectorAll("[data-talk]").forEach(function (talk) {
+    var home = talk.getAttribute("data-talk");
+    var log = talk.querySelector(".talk-turns");
+    var say = talk.querySelector("form[data-say]");
+    var stop = talk.querySelector("form[data-stop]");
+    var send = say.querySelector("[data-send]");
+    var box = say.querySelector("textarea");
+    var pageField = say.querySelector("[data-page]");
+    var marksField = say.querySelector("[data-marks]");
+    var pointed = say.querySelector("[data-pointed]");
+    var only = say.querySelector("[data-only]");
+    var pick = talk.querySelector("[data-page-pick]");
+    var holder = talk.querySelector("[data-frame]");
+    var pointButton = talk.querySelector("[data-point]");
+    var frame = holder.querySelector("iframe");
+    var marks = [], pointing = false, lit = null, asking = 0, coming = null, drag = null;
+
+    function turns() { return log.querySelector(".turns"); }
+    function busy() { return turns().hasAttribute("data-busy"); }
+    function address(page) { return "/preview/" + page.split("/").map(encodeURIComponent).join("/") + "?plain=1&points=1"; }
+
+    // What each turn has made of the draft, so the page beside is drawn
+    // again when that changes and not otherwise.
+    function made() {
+      var all = {};
+      log.querySelectorAll("[data-made]").forEach(function (t) { all[t.id] = t.getAttribute("data-made"); });
+      return all;
+    }
+
+    function names() { return Array.prototype.map.call(pick.options, function (o) { return o.value; }); }
+
+    // The pages there are now, after a change that may have added or taken
+    // away some. Returns the ones that were not there before.
+    function pages() {
+      var list = log.querySelector("[data-pages]"), had = names(), at = pick.value;
+      if (!list) return [];
+      var now = Array.prototype.map.call(list.children, function (li) { return li.textContent; });
+      if (now.join("\n") !== had.join("\n")) {
+        pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(n, n); }));
+        pick.value = now.indexOf(at) >= 0 ? at : now[0] || "";
+      }
+      return now.filter(function (n) { return had.indexOf(n) < 0; });
+    }
+
+    // The page is drawn out of sight and then takes the old one's place, at
+    // the same scroll when it is the same page.
+    function show(page) {
+      if (!page) return;
+      var next = document.createElement("iframe"), old = frame;
+      next.className = "coming";
+      next.title = "The draft of " + page;
+      next.src = address(page);
+      if (coming) coming.remove();
+      coming = next;
+      next.addEventListener("load", function () {
+        if (coming !== next) return;
+        coming = null;
+        var top = old && pageField.value === page ? old.contentWindow.scrollY : 0;
+        next.contentWindow.scrollTo({ top: top, behavior: "instant" });
+        holder.querySelectorAll(":scope > :not(.coming)").forEach(function (was) { was.remove(); });
+        next.className = "";
+        frame = next;
+        pageField.value = page;
+        pick.value = page;
+        next.addEventListener("load", framed);
+        framed();
+      }, { once: true });
+      holder.appendChild(next);
+    }
+
+    function put(html) {
+      var had = made(), open = {};
+      log.querySelectorAll("details[open]").forEach(function (d) {
+        var t = d.closest(".turn");
+        if (t) open[t.id + d.className] = true;
+      });
+      var low = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+      var next = new DOMParser().parseFromString(html, "text/html").querySelector(".turns");
+      if (!next) return;
+      log.replaceChildren(document.adoptNode(next));
+      log.querySelectorAll("details").forEach(function (d) {
+        var t = d.closest(".turn");
+        if (t && open[t.id + d.className]) d.open = true;
+      });
+      if (low) log.scrollTop = log.scrollHeight;
+      if (low && log.lastElementChild.lastElementChild) log.lastElementChild.lastElementChild.scrollIntoView({ block: "nearest" });
+      send.hidden = busy();
+      stop.hidden = !busy();
+      var fresh = pages(), is = made(), at = "";
+      Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
+      if (!at) return;
+      var on = document.getElementById(at).getAttribute("data-shows");
+      show(names().indexOf(on) >= 0 ? on : fresh[0] || pick.value);
+    }
+
+    // Asked with the version on the page, the server answers when there is
+    // another; a request that fails is tried again, less and less often.
+    function follow(tries) {
+      if (!busy()) return;
+      var mine = ++asking;
+      fetch(home + "/turns?has=" + encodeURIComponent(turns().getAttribute("data-version")), { headers: { "X-Quilzo-Turns": "1" } })
+        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+        .then(function (html) { if (mine === asking) { put(html); follow(0); } })
+        .catch(function () {
+          if (mine !== asking) return;
+          if (tries > 6) { location.reload(); return; }
+          setTimeout(function () { follow(tries + 1); }, 500 * Math.pow(2, tries));
+        });
+    }
+
+    function post(form, button) {
+      var body = new URLSearchParams(new FormData(form));
+      if (button && button.name) body.set(button.name, button.value);
+      asking++;
+      return fetch(home, { method: "POST", body: body, headers: { "X-Quilzo-Turns": "1" } }).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text().then(function (html) {
+          put(html);
+          follow(0);
+          return r.headers.get("X-Quilzo-Refused") !== "1";
+        });
+      });
+    }
+
+    talk.addEventListener("submit", function (e) {
+      var form = e.target, button = e.submitter;
+      if (form !== say && form !== stop && !log.contains(form)) return;
+      e.preventDefault();
+      if (form === say) {
+        if (busy()) return;
+        marksField.value = marks.length ? JSON.stringify(marks) : "";
+      }
+      if (button) button.disabled = true;
+      post(form, button).then(function (ok) {
+        if (form === say && ok) {
+          box.value = "";
+          clearMarks();
+          log.scrollTop = log.scrollHeight;
+          box.focus();
+        }
+      }).catch(function () {
+        // The ordinary way, which says what went wrong on a page of its own.
+        var hidden = document.createElement("input");
+        hidden.type = "hidden";
+        if (button && button.name) { hidden.name = button.name; hidden.value = button.value; form.appendChild(hidden); }
+        form.submit();
+      }).then(function () { if (button) button.disabled = false; });
+    });
+
+    // Enter sends and Shift with Enter starts a line, and an Enter that ends
+    // a word being composed is neither.
+    box.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (!busy() && box.value.trim()) say.requestSubmit(send);
+    });
+
+    pick.addEventListener("change", function () { show(pick.value); });
+
+    var widths = talk.querySelector("[data-widths]");
+    widths.hidden = false;
+    widths.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-width]");
+      if (!b) return;
+      widths.querySelectorAll("[data-width]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      holder.setAttribute("data-at", b.getAttribute("data-width"));
+    });
+
+    // Pointing. The draft is a page of this site, so what is under the
+    // pointer can be read; the server is told where it was and the words
+    // there, and looks up for itself what that is.
+    var kinds = { A: "link", BUTTON: "button", IMG: "picture", PICTURE: "picture", SVG: "picture", VIDEO: "video",
+      UL: "list", OL: "list", LI: "list", FORM: "form", INPUT: "field", SELECT: "field", TEXTAREA: "field", LABEL: "field",
+      TABLE: "table", TD: "table", TH: "table", NAV: "menu", SECTION: "section", P: "text", SPAN: "text",
+      H1: "heading", H2: "heading", H3: "heading", H4: "heading", H5: "heading", H6: "heading" };
+
+    // The section a thing on the page was drawn by, 0 for none: the last
+    // mark before it whose end is after it.
+    function sectionOf(node) {
+      var doc = node.ownerDocument, at = 0, c;
+      var walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT);
+      while ((c = walk.nextNode())) {
+        if (!(c.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+        var m = /^qz-section (\d+)$/.exec(c.data);
+        if (m) at = Number(m[1]);
+        else if (c.data === "/qz-section") at = 0;
+      }
+      return at;
+    }
+
+    function unlight() {
+      if (lit) { lit.style.outline = lit.qzOutline || ""; lit = null; }
+    }
+
+    function clearMarks() {
+      marks = [];
+      marksField.value = "";
+      only.querySelector("input").checked = false;
+      drawMarks();
+    }
+
+    function drawMarks() {
+      pointed.textContent = "";
+      marks.forEach(function (m, i) {
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = (m.quote ? "“" + m.quote.slice(0, 40) + (m.quote.length > 40 ? "…" : "") + "”" : m.what || "this place");
+        chip.setAttribute("aria-label", "Remove what you pointed at: " + chip.textContent);
+        chip.addEventListener("click", function () { marks.splice(i, 1); drawMarks(); });
+        pointed.appendChild(chip);
+      });
+      pointed.hidden = only.hidden = !marks.length;
+    }
+
+    function setPointing(on) {
+      if (drag && drag.el) drag.el.remove();
+      drag = null;
+      pointing = on;
+      pointButton.setAttribute("aria-pressed", String(on));
+      holder.toggleAttribute("data-pointing", on);
+      if (!on) unlight();
+      try { frame.contentDocument.documentElement.style.cursor = on ? "crosshair" : ""; } catch (e) { /* not drawn yet */ }
+    }
+
+    function wordsOf(el) {
+      return (el.innerText || el.alt || el.getAttribute("aria-label") || el.value || "").replace(/\s+/g, " ").trim();
+    }
+
+    function mark(at, what, words) {
+      if (marks.length < 8) marks.push({ page: pageField.value, at: at, what: what, quote: words.slice(0, 240) });
+    }
+
+    function marked() {
+      drawMarks();
+      setPointing(false);
+      box.focus();
+    }
+
+    function markAt(el) {
+      mark(sectionOf(el), kinds[el.tagName.toUpperCase()] || "section", wordsOf(el));
+      marked();
+    }
+
+    // A box drawn round several things marks them together, once for each
+    // section it is over.
+    function markIn(doc, r) {
+      var by = {}, order = [], took = [];
+      doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,a,button,img,li,td,th,label,input,select,textarea,blockquote,figcaption").forEach(function (el) {
+        var q = el.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+        if (!q.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+        if (took.some(function (t) { return t.contains(el); })) return;
+        took.push(el);
+        var at = sectionOf(el);
+        if (!by[at]) { by[at] = []; order.push(at); }
+        by[at].push(wordsOf(el));
+      });
+      order.forEach(function (at) { mark(at, "area", by[at].filter(Boolean).join(" / ")); });
+      if (order.length) marked();
+    }
+
+    function rect(d) {
+      return { left: Math.min(d.x, d.x2), right: Math.max(d.x, d.x2), top: Math.min(d.y, d.y2), bottom: Math.max(d.y, d.y2) };
+    }
+
+    // Every page the frame shows: which one it is, and what pointing does.
+    function framed() {
+      var doc, at;
+      try { doc = frame.contentDocument; at = frame.contentWindow.location; } catch (e) { return; }
+      if (!doc || at.pathname.indexOf("/preview/") !== 0) return;
+      var page = decodeURIComponent(at.pathname.slice("/preview/".length));
+      if (page && names().indexOf(page) >= 0) {
+        pick.value = page;
+        pageField.value = page;
+      }
+      // A link followed inside the page loses the part of the address that
+      // makes it this preview.
+      if (at.search.indexOf("points=1") < 0 && page) { show(page); return; }
+      setPointing(pointing);
+      doc.addEventListener("mouseover", function (e) {
+        if (!pointing || drag || !e.target.style) return;
+        unlight();
+        lit = e.target;
+        lit.qzOutline = lit.style.outline;
+        lit.style.outline = "3px solid #0b57d0";
+      });
+      doc.addEventListener("mousedown", function (e) {
+        if (!pointing || e.button) return;
+        e.preventDefault();
+        drag = { x: e.clientX, y: e.clientY, x2: e.clientX, y2: e.clientY, el: null };
+      }, true);
+      doc.addEventListener("mousemove", function (e) {
+        if (!drag) return;
+        if (!e.buttons) {
+          // Let go outside the page, which it was never told.
+          if (drag.el) drag.el.remove();
+          drag = null;
+          return;
+        }
+        drag.x2 = e.clientX;
+        drag.y2 = e.clientY;
+        if (!drag.el && Math.abs(drag.x2 - drag.x) + Math.abs(drag.y2 - drag.y) > 12) {
+          unlight();
+          drag.el = doc.createElement("div");
+          Object.assign(drag.el.style, { position: "fixed", zIndex: "2147483647", pointerEvents: "none",
+            border: "3px solid #0b57d0", borderRadius: "8px", background: "rgba(11, 87, 208, .12)" });
+          doc.body.appendChild(drag.el);
+        }
+        if (drag.el) {
+          var r = rect(drag);
+          Object.assign(drag.el.style, { left: r.left + "px", top: r.top + "px", width: r.right - r.left + "px", height: r.bottom - r.top + "px" });
+        }
+      }, true);
+      doc.addEventListener("click", function (e) {
+        var was = drag;
+        drag = null;
+        if (!pointing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        unlight();
+        if (was && was.el) {
+          was.el.remove();
+          markIn(doc, rect(was));
+        } else {
+          markAt(e.target);
+        }
+      }, true);
+      doc.addEventListener("keydown", function (e) {
+        if (!pointing) return;
+        if (e.key === "Escape") { setPointing(false); pointButton.focus(); }
+        if (e.key === "Enter" && doc.activeElement && doc.activeElement !== doc.body) {
+          e.preventDefault();
+          markAt(doc.activeElement);
+        }
+      }, true);
+    }
+    pointButton.hidden = false;
+    pointButton.addEventListener("click", function () { if (frame) setPointing(!pointing); });
+    talk.addEventListener("keydown", function (e) { if (e.key === "Escape" && pointing) setPointing(false); });
+    if (frame) {
+      frame.addEventListener("load", framed);
+      if (frame.contentDocument && frame.contentDocument.readyState === "complete") framed();
+    }
+
+    log.scrollTop = log.scrollHeight;
+    follow(0);
   });
 
   // A route's form shows the fields its provider takes: a cloud's

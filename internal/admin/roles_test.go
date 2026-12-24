@@ -137,7 +137,7 @@ func TestAReaderIsRefusedByEveryWriteEndpoint(t *testing.T) {
 		"/languages/reviewer", "/languages/glossary",
 		"/integrations/webhook", "/integrations/extension", "/integrations/siem",
 		"/transfer/import", "/transfer/starter",
-		"/assist/accept",
+		"/assist/0123456789abcdef",
 		"/people/grant", "/people/revoke", "/sessions/revoke",
 		"/settings/save", "/security/verify", "/page/delete",
 	}

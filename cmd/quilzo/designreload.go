@@ -380,9 +380,17 @@ func (dw *designWatch) Wrap(next http.Handler) http.Handler {
 // dir, answering from the design as dw last read it.
 func adminDesignHooks(dir string, dw *designWatch) *admin.Design {
 	return &admin.Design{
-		Dir:     dir,
-		Tokens:  func() (map[string]string, error) { return loadThemeFile(dir) },
-		Save:    func(values map[string]string) error { return writeThemeFile(dir, values) },
+		Dir:    dir,
+		Tokens: func() (map[string]string, error) { return loadThemeFile(dir) },
+		// Read again straight after, as SaveLayer is and for its reason: the
+		// preview is drawn again as soon as this answers.
+		Save: func(values map[string]string) error {
+			if err := writeThemeFile(dir, values); err != nil {
+				return err
+			}
+			_ = dw.Reload()
+			return nil
+		},
 		Layouts: func() []string { return dw.Current().Layouts.Names() },
 		Fonts:   func() []string { return dw.Current().Fonts.Names() },
 		FontNotes: func() []string {
@@ -402,7 +410,11 @@ func adminDesignHooks(dir string, dw *designWatch) *admin.Design {
 			return fileExists(filepath.Join(dir, "site.css"))
 		},
 		InstallLayout: func(name string) ([]string, error) {
-			return installStarter(dir, name)
+			wrote, err := installStarter(dir, name)
+			if err == nil {
+				_ = dw.Reload()
+			}
+			return wrote, err
 		},
 		// The style layer as the file holds it, which is what the screen
 		// edits and gives back, as Tokens reads theme.json.

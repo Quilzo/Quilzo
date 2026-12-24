@@ -40,8 +40,8 @@ does not load a model pack from the repository by itself.
   `html/template` and not this. The case for it is #64 below, and it is tested
   rather than argued there. Literal text in a template is markup its author
   wrote, which is #32's case. With the barrier, every flow through a rendered
-  page stops at the render: the search box, the chatbot's question, the
-  assistant's proposal, the page name.
+  page stops at the render: the search box, the chatbot's question, the page
+  name.
 - **`scim.reply`'s value.** A SCIM reply is JSON under
   `application/scim+json`, and the admin sends `nosniff` on every response.
   The analyser lost the content type at the wrappers the bytes pass through
@@ -117,6 +117,14 @@ does not load a model pack from the repository by itself.
 > per-process key, and `TestOnlyTheProposalTheAssistantWroteIsAccepted`
 > refuses an unsealed one, another model's name, changed pages and somebody
 > else's.
+
+> **24 December 2026:** the route is gone, and the first two of the four
+> flows with it. The Assistant screen is a conversation now: a model's answer
+> is kept on the server, and a button sends the number of the turn it is
+> about. Nothing a model wrote comes back from a browser, so there is no
+> proposal to seal and the seal went too. What follows is kept as the reason
+> the alerts were dismissed when they were. `quilzo assist` still reads a
+> proposal, from the model and not from a request.
 
 **Dismissed** September 2026 as *false positive*.
 
