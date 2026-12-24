@@ -6,6 +6,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -91,17 +92,37 @@ func (s *Server) programmeReady(w http.ResponseWriter, r *http.Request) (princip
 	return p, &programme.Programme{Reg: reg}, v, true
 }
 
+// programmeSaid is what a screen says once a form on another has done its
+// work: a word in the address chooses one of these, and nothing else in the
+// address is shown.
+var programmeSaid = map[string]string{
+	"raised":  "The risk is in the register, and open.",
+	"revised": "Its facts are written as you said them, and its numbers worked out again.",
+	"waits":   "It is raised. It waits on Sign-off for whoever may approve it, and is listed below until then.",
+}
+
 // renderProgramme draws a programme screen.
 func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, p principal, nav string, h seckit.Header,
 	tiles []seckit.Tile, sections []programmeSection, links map[string]string) {
-	var hrefs []struct{ Href, Text string }
-	for href, text := range links {
-		hrefs = append(hrefs, struct{ Href, Text string }{href, text})
+	var hrefs, does []struct{ Href, Text string }
+	for _, href := range slices.Sorted(maps.Keys(links)) {
+		to := struct{ Href, Text string }{href, links[href]}
+		if slices.ContainsFunc(programmeDoes, func(under string) bool { return strings.HasPrefix(href, under) }) {
+			does = append(does, to)
+			continue
+		}
+		hrefs = append(hrefs, to)
 	}
-	sort.Slice(hrefs, func(i, j int) bool { return hrefs[i].Href < hrefs[j].Href })
 	s.render(w, r, "programme.html", map[string]any{"Title": h.Title, "Nav": nav, "Principal": p, "Header": h,
-		"Tiles": tiles, "Sections": sections, "Links": hrefs})
+		"Said": programmeSaid[r.URL.Query().Get("said")], "Tiles": tiles, "Sections": sections, "Links": hrefs, "Does": does})
 }
+
+// programmeDoes is where a link does something, and does not only lead to
+// another screen: a form, or a file to keep. Those are drawn as buttons under
+// the heading, where somebody looks for what they can do.
+var programmeDoes = []string{"/programme/risks/raise", "/programme/risks/revise/", "/programme/risks/accept/", "/programme/risks/close/",
+	"/programme/exceptions/ask", "/programme/decisions/record", "/programme/decisions/extract/", "/programme/metrics/propose",
+	"/programme/metrics/appetite", "/programme/soa-csv/"}
 
 // table is a kit table, or the screen saying it could not be drawn.
 func table(caption string, columns []string, rows []seckit.Row) *seckit.Table {
@@ -133,6 +154,9 @@ func (s *Server) waitingFor(p principal, kinds ...register.Kind) ([]seckit.Appro
 				continue
 			}
 			what := decisionWhat(a.Proposal.Record)
+			if a.Proposal.Agent != "" {
+				what = askLabel(a) // an agent's name for it is the agent's until it is approved
+			}
 			out = append(out, seckit.Approval{What: what + ", raised " + seckit.When(a.Proposal.At.At()), Hash: a.Hash,
 				Who: a.Rule.Describe(), Needed: a.Needed, Of: a.Of, Alone: a.Yours(p.Name, me)})
 			links = append(links, decideLink{Href: "/register/approvals/item/" + string(a.Proposal.ID),
@@ -164,6 +188,19 @@ func decisionWhat(rec register.Record) string {
 		return "A requirement " + word + " within a scope"
 	case register.ControlTest:
 		return "The control test " + d.Name
+	case register.Risk:
+		if d.Status == "closed" {
+			return "Close the risk " + d.Ref
+		}
+		return "Accept the risk " + d.Ref
+	case register.Exception:
+		return "The exception " + d.Ref
+	case register.Decision:
+		return "The record of the decision " + d.Ref
+	case register.Metric:
+		return "The metric " + d.Name
+	case register.RiskAppetite:
+		return "The risk appetite " + d.Name
 	}
 	return string(rec.Kind())
 }

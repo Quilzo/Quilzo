@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -65,6 +66,9 @@ type navEntry struct {
 	// also is what else somebody looking for the screen would type into
 	// Find.
 	also []string
+	// first puts the entry before the rest of its section, for the screen
+	// the others are read from.
+	first bool
 }
 
 var (
@@ -95,7 +99,11 @@ func registerScreens(m screens) {
 	}
 	register.Offer(m.module, register.SurfaceAdmin, paths...)
 	for _, n := range m.nav {
-		destinations = append(destinations, n.destination)
+		at := len(destinations)
+		if n.first {
+			at = slices.IndexFunc(destinations, func(d destination) bool { return d.Group == n.Group })
+		}
+		destinations = slices.Insert(destinations, at, n.destination)
 		iconPath[n.Key] = icons.Path(n.icon, "rounded")
 		moduleFilled[n.Key] = icons.Path(n.icon, "rounded-filled")
 		if n.area != "" {
@@ -150,6 +158,8 @@ func checkScreens(m screens) error {
 			return fmt.Errorf("the menu entry %q points at %q, which is not a page the manual carries", n.Key, n.Doc)
 		case icons.Path(n.icon, "rounded") == "":
 			return fmt.Errorf("the menu entry %q has the icon %q, which is not one of internal/icons", n.Key, n.icon)
+		case n.first && !slices.ContainsFunc(destinations, func(d destination) bool { return d.Group == n.Group }):
+			return fmt.Errorf("the menu entry %q goes first in the section %q, which has nothing in it", n.Key, n.Group)
 		case n.area != "" && !auth.IsArea(n.area):
 			return fmt.Errorf("the menu entry %q belongs to %q, which is not an area", n.Key, n.area)
 		}

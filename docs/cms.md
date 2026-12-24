@@ -2844,18 +2844,62 @@ the console by typing that hash back (`quilzo requirement approve ID
 --surface HASH`, and the same for `soa` and `control`; `quilzo approval
 show ID` shows the decision and its hash).
 
-The admin's four programme screens (Requirements, Applicability, Control
-tests and Populations, under Assurance) and the content API under
-`/api/v1/requirements`, `/api/v1/soa`, `/api/v1/controls` and
-`/api/v1/populations` read the programme; each waiting decision is shown
+**What is decided about it, and where it stands.** `quilzo programme
+posture`, which is the first screen under Assurance, has a row for each part
+of the organisation: how many of its controls pass, fail and have no
+evidence, with the source the facts came from, how old the oldest is and how
+weak the weakest. Beside them are the controls that have never failed, whose
+test may be one that cannot, the populations a second source disagrees with
+or was never asked about, and what one person approved alone. Nothing on it
+is a score or a percentage. Above the rows is every decision somebody has to
+make, which Today, Approvals and `quilzo approvals` list as well.
+
+A risk (`quilzo risk`) is raised by its facts: whether it has happened, what
+data it reaches, what it would stop, whether somebody outside could set it
+off and whether it can be undone. How likely it is and how bad, each from 1
+to 5, are worked out from those facts and from how the controls that treat
+it stand today, by one rule for every risk, which the risk's own page
+explains line by line. Accepting one is a decision made at those numbers by
+somebody who did not raise it, and by two people when it is bad; when a
+control behind it starts to fail, or the acceptance lapses, the risk is back
+among the decisions needed. An exception (`quilzo exception`) is leave to go
+without a control or to carry a risk, for a term with a last day. It ends on
+that day, nothing extends it, and one that goes on after another names it
+and says what has changed since.
+
+A decision (`quilzo decision`) says on whose authority it was made. One a
+board or a committee minuted carries the reference of the minute and the
+signed extract, kept under its hash; one made on a delegated power names the
+decision that delegated it. It is written once, and a wrong one is reversed
+by another. A metric (`quilzo metric`) is n of N, counted by a typed query
+over a population that somebody other than its author approved, on a schedule
+the admin server keeps. Each value is stored on the day with the sources,
+the grade and the commit it was counted at, and is never worked out again,
+so changing what a metric counts moves nothing in its past and the trend
+says where it changed. The risk appetite (`quilzo metric appetite`) is what
+leadership will accept of each metric. Two people who did not raise it
+approve it, and a metric outside it is a decision needed.
+
+Approving any of these is recorded as approval with authentication evidence:
+who it was, the passkey they showed again to give it, and the hash of
+exactly what they were shown. It is not offered as an electronic signature.
+
+The admin's programme screens (under Assurance) and the content API under
+`/api/v1/requirements`, `/api/v1/soa`, `/api/v1/controls`,
+`/api/v1/populations`, `/api/v1/programme/posture`, `/api/v1/risks`,
+`/api/v1/exceptions`, `/api/v1/decisions` and `/api/v1/metrics`
+read the programme; each waiting decision is shown
 with the hash of exactly what would be approved, the hash Sign-off asks a
-passkey for, and a link to Sign-off, where it is decided. Adding a control, mapping it, defining and counting a
-population and running a test are done on the command line, and an agent
-drafts a test through the agent interface's `control_draft`, which waits
-like any other draft. Not built yet: the posture rows counted against these
-populations, and a replay that parses the sealed raw files again; a replay
-today reads the facts as the register held them at the run's commit, each
-fact naming the digest of the raw file it was read from.
+passkey for, and a link to Sign-off, where it is decided. Risks, exceptions,
+decisions, the appetite and a metric that counts the members with a fact are
+raised from forms in the admin as well as on the command line. Adding a
+control, mapping it, defining and counting a population, running a test and
+a metric with any other query are done on the command line. An agent drafts
+a test with the agent interface's `control_draft` and a metric with
+`metric_draft`, which wait like any other draft. Not built yet: a replay
+that parses the sealed raw files again; a replay today reads the facts as
+the register held them at the run's commit, each fact naming the digest of
+the raw file it was read from.
 
 ## How this uses AI, and why it is not what everyone else means
 

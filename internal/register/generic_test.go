@@ -231,7 +231,7 @@ func TestDataInventoryIsGeneratedFromTheSchemas(t *testing.T) {
 		!strings.Contains(got, "approval.signers.subject") {
 		t.Errorf("the risk's fields about a person are %q", got)
 	}
-	if got := names(risk.Text); got != "description" {
+	if got := names(risk.Text); got != "description reason" {
 		t.Errorf("the risk's free text is %q", got)
 	}
 	if obs := byKind[KindObservation]; names(obs.Files) != "raw" || obs.RetainDays != 400 {

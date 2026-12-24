@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -183,14 +184,20 @@ func has(v *register.View, id register.ID) bool {
 // nothing, and the person approving would have approved a denominator that
 // is no longer the population's.
 func (p *Programme) sameDenominator(t register.ControlTest) error {
-	e, err := p.Reg.Get(t.Population)
+	return p.stillDefined(t.Population, t.Denominator, "test")
+}
+
+// stillDefined is that check for whatever is counted over a population:
+// what it is called, a test or a metric, is in the refusal.
+func (p *Programme) stillDefined(population register.ID, denominator register.Digest, what string) error {
+	e, err := p.Reg.Get(population)
 	if err != nil {
-		return fmt.Errorf("%w: the population the test is run over is not in the register", register.ErrNotFound)
+		return fmt.Errorf("%w: the population the %s is run over is not in the register", register.ErrNotFound, what)
 	}
 	pop, ok := e.Record.(register.Population)
-	if !ok || t.Denominator != DenominatorOf(pop) {
-		return fmt.Errorf("%w: the population was redefined after the test was drafted; draft it again over the "+
-			"population as it now is", register.ErrInvalid)
+	if !ok || denominator != DenominatorOf(pop) {
+		return fmt.Errorf("%w: the population was redefined after the %s was drafted; draft it again over the "+
+			"population as it now is", register.ErrInvalid, what)
 	}
 	return nil
 }
@@ -255,51 +262,15 @@ func Evaluate(v *register.View, testID register.ID, at time.Time) (Run, error) {
 		run.Record.Snapshot = readDigest()
 		return run, nil
 	}
-	// An approval lapses at the end of its rule's term, and a test whose
-	// approval lapsed is a decision nobody holds until a person approves
-	// it again.
-	if test.Approval.Lapsed(register.TimeOf(at)) {
-		return fail("its approval lapsed on " + test.Approval.Expires.At().Format("2 January 2006") +
-			", so the test runs again once a person approves it again")
+	c, problem := countAt(v, countOf{Population: test.Population, Denominator: test.Denominator, Query: test.Query,
+		Approval: test.Approval, What: "test"}, at)
+	run.Query, run.PopQuery, run.Population = c.query, c.popQuery, c.population
+	if problem != "" {
+		return fail(problem)
 	}
-	q, err := queryAt(v, test.Query)
-	if err != nil {
-		return fail("the query the test runs is not in the register")
-	}
-	run.Query = q
-	// The register holds a reference to the kind it names by the schema,
-	// not by a check at each write, so what the test names is asked to be
-	// a population before it is read as one: a run on the admin server's
-	// timer that met anything else would stop the timer.
-	pe, err := v.Get(test.Population)
-	pop, isPopulation := pe.Record.(register.Population)
-	if err != nil || !isPopulation {
-		return fail("the population the test is run over is not in the register")
-	}
-	run.Population = pop
-	if test.Denominator != DenominatorOf(pop) {
-		return fail("the population was redefined after the test was approved, so the test runs again once a person " +
-			"approves it over the population as it now is")
-	}
-	pq, err := queryAt(v, pop.Query)
-	if err != nil {
-		return fail("the query that selects the population is not in the register")
-	}
-	run.PopQuery = pq
-	members, err := Select(v, pq, pop.Source)
-	if err != nil {
-		return fail("the population's query could not be run")
-	}
-	selected, err := Select(v, q, "")
-	if err != nil {
-		return fail("the test's query could not be run")
-	}
+	members, in := c.members, c.in
 	if len(members.Members) == 0 {
 		return fail("the population has no members, so the test shows nothing")
-	}
-	in := map[register.ID]bool{}
-	for _, id := range selected.Members {
-		in[id] = true
 	}
 	var failing []register.ID
 	for _, id := range members.Members {
@@ -310,14 +281,96 @@ func Evaluate(v *register.View, testID register.ID, at time.Time) (Run, error) {
 	run.Record.Population = membersDigest(members.Members)
 	run.Record.Size = int64(len(members.Members))
 	run.Record.Failing = failing
-	run.Record.Snapshot = readDigest(members.Read, selected.Read)
+	run.Record.Snapshot = c.snapshot
 	run.Record.Outcome = register.Pass
 	if len(failing) > 0 {
 		run.Record.Outcome = register.Fail
 	}
-	run.Circular = selected.Sources[pop.Source]
-	run.Grade = weakest(v, pop.Source, selected.Grades)
+	run.Circular, run.Grade = c.circular, c.grade
 	return run, nil
+}
+
+// countOf is what a count over a population is approved as: who it is
+// counted over, as they were defined, the query that selects who counts,
+// and the approval of both.
+type countOf struct {
+	Population         register.ID
+	Denominator, Query register.Digest
+	Approval           *register.Approval
+	// What is what counts, for the words of a problem: a test, a metric.
+	What string
+}
+
+// counted is a population with who among it a query selects.
+type counted struct {
+	population      register.Population
+	popQuery, query register.Query
+	members         Selection
+	in              map[register.ID]bool
+	// sources are where the facts came from, the population's own first.
+	sources  []register.ID
+	circular bool
+	grade    register.Grade
+	snapshot register.Digest
+}
+
+// countAt counts what a test or a metric counts, at a view, as of at. It is
+// one function so that a metric and the test beside it, over one population
+// and one query, cannot disagree. What stops it is said in a line code
+// wrote, and nothing is counted.
+func countAt(v *register.View, of countOf, at time.Time) (counted, string) {
+	var c counted
+	// An approval lapses at the end of its rule's term, and what it
+	// approved is then a decision nobody holds until a person approves it
+	// again.
+	if of.Approval.Lapsed(register.TimeOf(at)) {
+		return c, "its approval lapsed on " + of.Approval.Expires.At().Format("2 January 2006") +
+			", so the " + of.What + " runs again once a person approves it again"
+	}
+	q, err := queryAt(v, of.Query)
+	if err != nil {
+		return c, "the query the " + of.What + " runs is not in the register"
+	}
+	c.query = q
+	// The register holds a reference to the kind it names by the schema,
+	// not by a check at each write, so what is named is asked to be a
+	// population before it is read as one: a run on the admin server's
+	// timer that met anything else would stop the timer.
+	pe, err := v.Get(of.Population)
+	pop, isPopulation := pe.Record.(register.Population)
+	if err != nil || !isPopulation {
+		return c, "the population the " + of.What + " is run over is not in the register"
+	}
+	c.population = pop
+	if of.Denominator != DenominatorOf(pop) {
+		return c, "the population was redefined after the " + of.What + " was approved, so the " + of.What +
+			" runs again once a person approves it over the population as it now is"
+	}
+	if c.popQuery, err = queryAt(v, pop.Query); err != nil {
+		return c, "the query that selects the population is not in the register"
+	}
+	if c.members, err = Select(v, c.popQuery, pop.Source); err != nil {
+		return c, "the population's query could not be run"
+	}
+	selected, err := Select(v, q, "")
+	if err != nil {
+		return c, "the " + of.What + "'s query could not be run"
+	}
+	c.in = make(map[register.ID]bool, len(selected.Members))
+	for _, id := range selected.Members {
+		c.in[id] = true
+	}
+	c.sources = []register.ID{pop.Source}
+	for id := range selected.Sources {
+		if id != pop.Source && id.Valid() {
+			c.sources = append(c.sources, id)
+		}
+	}
+	slices.Sort(c.sources[1:])
+	c.circular = selected.Sources[pop.Source]
+	c.grade = weakest(v, pop.Source, selected.Grades)
+	c.snapshot = readDigest(c.members.Read, selected.Read)
+	return c, ""
 }
 
 // DenominatorOf is what a test binds of its population: the digest of the
@@ -369,12 +422,12 @@ func weakest(v *register.View, source register.ID, grades []register.Grade) regi
 func Scheduler() register.Actor {
 	return register.Actor{Name: "control-test-scheduler", Kind: audit.KindService, Verified: true,
 		May: func(act auth.Action, resource string) error {
-			for _, k := range []register.Kind{register.KindTestRun, register.KindEvidence, register.KindPopulation} {
+			for _, k := range []register.Kind{register.KindTestRun, register.KindEvidence, register.KindPopulation, register.KindMetricValue} {
 				if s, _ := register.SpecOf(string(k)); act == auth.ActEditDraft && resource == s.Resource() {
 					return nil
 				}
 			}
-			return fmt.Errorf("the scheduler writes runs, their evidence and counts, and not %s", resource)
+			return fmt.Errorf("the scheduler writes runs, their evidence, counts and metrics' values, and not %s", resource)
 		}}
 }
 

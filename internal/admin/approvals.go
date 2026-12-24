@@ -16,6 +16,8 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dual"
+	"github.com/quilzo/quilzo/internal/programme"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/waiting"
@@ -90,7 +92,25 @@ func (s *Server) waitingItems(p principal, now time.Time) []approvalItem {
 	// Held memories are one row here, which opens the page that confirms
 	// them; the command line lists each by the ID it is confirmed by.
 	memories, first := 0, now
+	// Decisions one person approved alone are one row too, which opens
+	// Sign-off: a programme that began with one administrator has many of
+	// them, and Today lists seven things.
+	var reviews []waiting.Item
 	for _, it := range list {
+		if it.Source == "programme" && it.Kind == "review" {
+			reviews = append(reviews, it)
+		}
+	}
+	if len(reviews) > 1 {
+		items = append(items, approvalItem{Source: "programme", Agent: "programme",
+			Title:   fmt.Sprintf("Review %d decisions one person approved alone", len(reviews)),
+			Detail:  "nobody else had looked at them by the day each was due a review",
+			Commits: "writes", Href: "/register/approvals", Since: reviews[0].Since})
+	}
+	for _, it := range list {
+		if len(reviews) > 1 && it.Source == "programme" && it.Kind == "review" {
+			continue
+		}
 		if it.Source == "memory" {
 			memories++
 			if it.Since.Before(first) {
@@ -192,6 +212,10 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 	// Records proposed for the security register (registerscreen.go).
 	if s.Store != nil {
 		src.Register = s.registerWaiting
+		// What the security programme's record says is due.
+		src.Due = func() ([]waiting.Due, error) {
+			return waiting.OfProgramme(&programme.Programme{Reg: register.Open(s.Store), Approvals: s.approvalsFor()})
+		}
 		// Commitments from meetings' minutes (meetings.go).
 		src.Commitments = s.meetingsWaiting
 		src.Minutes = s.meetingsDrafted

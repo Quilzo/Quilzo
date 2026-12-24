@@ -12,6 +12,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/shield"
 	"github.com/quilzo/quilzo/internal/site"
 )
@@ -126,6 +127,15 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 			add(wrong, "Agent run failed, was refused or stopped in the last day", "Agent runs failed, were refused or stopped in the last day", "/agents", true)
 			add(doubt, "Agent run in the last day sent something that got no answer, so it may have been done",
 				"Agent runs in the last day sent something that got no answer, so it may have been done", "/agents", true)
+		}
+	}
+	// How the controls of the security programme stand, where it has any;
+	// what somebody has to decide about it is in the list above.
+	if visible["programme-posture"] && s.Store != nil {
+		if ix, err := register.Open(s.Store).Index(); err == nil {
+			c := register.CoverageOf(ix.Stands())
+			add(c.Failing, "Control failing", "Controls failing", "/programme/posture", true)
+			add(c.NoEvidence, "Control with no evidence", "Controls with no evidence", "/programme/posture", false)
 		}
 	}
 	// What an evaluation earned holds only on the model it measured, and

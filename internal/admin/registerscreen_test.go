@@ -15,13 +15,18 @@ import (
 	"github.com/quilzo/quilzo/internal/register"
 )
 
+// seeded is when the examples' records were written: two days ago, because
+// the server reads them by today's clock, and a date written here would one
+// day be older than the exceptions and reviews it is an example of.
+var seeded = time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Hour)
+
 // withRecords puts two controls in the register of the server's store and
 // proposes a third, as a crew would.
 func withRecords(t *testing.T, srv *Server) (put, proposed register.ID) {
 	t.Helper()
 	r := register.Open(srv.Store)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded }
 	allow := func(auth.Action, string) error { return nil }
 	owner := register.ID("0123456789abcdef0123456789abcdef")
 	person := register.Actor{Name: "editor", Subject: "d0000000000000000000000000000001", Kind: audit.KindHuman, May: allow}

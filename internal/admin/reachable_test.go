@@ -81,7 +81,12 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 	// with a name from the store in the address. Each names the test that
 	// follows the link from the screen it is on.
 	byHandler := map[string]string{
-		"/programme/controls/period": "Control tests links it; TestTheControlsOverAPeriodScreen follows it",
+		"/programme/controls/period":  "Control tests links it; TestTheControlsOverAPeriodScreen follows it",
+		"/programme/risks/raise":      "Risks links it; TestEachListLinksItsForm follows it, as it does the four below",
+		"/programme/exceptions/ask":   "Exceptions links it",
+		"/programme/decisions/record": "Decisions links it",
+		"/programme/metrics/propose":  "Metrics links it",
+		"/programme/metrics/appetite": "Metrics links it, once there is a metric",
 		"/security/profile/solution": "What runs here and Get started link it with each solution's name; " +
 			"TestTheSolutionsAreOnEverySurface follows it",
 	}

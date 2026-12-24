@@ -82,6 +82,9 @@ type Policy struct {
 	// provider said it used one. Anybody else is asked for their passkey
 	// before they go on.
 	PhishingResistant bool `json:"phishing_resistant"`
+
+	// builtIn marks the default policy, which has nothing behind it.
+	builtIn bool
 }
 
 // Rule is what the policy says about one kind of decision.
@@ -146,16 +149,19 @@ type Second struct {
 // person's erasure and a third party's key pinned among them.
 func Default() *Policy {
 	return &Policy{
-		ReviewDays: 30, WaitDays: 14, PhishingResistant: true,
+		ReviewDays: 30, WaitDays: 14, PhishingResistant: true, builtIn: true,
 		Rules: []Rule{
 			{Name: "risk-acceptance", Kind: register.KindRisk, When: &Condition{Field: "status", Equals: "accepted"},
 				Atom: auth.ActAcceptRisk, Level: L3, Above: []Threshold{{Field: "impact", AtLeast: 4}}, TermDays: 365},
+			{Name: "risk-closure", Kind: register.KindRisk, When: &Condition{Field: "status", Equals: "closed"},
+				Atom: auth.ActAcceptRisk, Level: L3},
 			{Name: "exception", Kind: register.KindException, Atom: auth.ActApproveException, Level: L3,
 				Above: []Threshold{{Field: "about.impact", AtLeast: 4}, {Field: "term_days", AtLeast: 92}}},
 			{Name: "risk-appetite", Kind: register.KindRiskAppetite, Atom: auth.ActSignBoardPack, Level: L4, TermDays: 366},
 			{Name: "minuted-decision", Kind: register.KindDecision, When: &Condition{Field: "authority", Equals: "minuted"},
 				Atom: auth.ActRecordMinute, Level: L3},
 			{Name: "decision", Kind: register.KindDecision, Atom: auth.ActApprove, Level: L3},
+			{Name: "metric", Kind: register.KindMetric, Atom: auth.ActApprove, Level: L3, TermDays: 365},
 			{Name: "write-scope", Kind: register.KindSource, Atom: auth.ActManageConnectors, Level: L4, TermDays: 365},
 			{Name: "control-test", Kind: register.KindControlTest, Atom: auth.ActApprove, Level: L3, TermDays: 365},
 			{Name: "starter", Kind: register.KindStarter, Atom: auth.ActApprove, Level: L3},
@@ -258,7 +264,9 @@ func carriesApproval(spec register.Spec) bool {
 }
 
 // RuleFor is the rule that decides a record: the first about its kind whose
-// condition its fields meet.
+// condition its fields meet, and where a declared policy has none, the
+// default's. A policy declared before the program knew a kind of decision
+// says nothing about it, and nothing said is not that nobody may decide.
 func (p *Policy) RuleFor(rec register.Record) (Rule, bool) {
 	fields := fieldsOf(rec)
 	for _, r := range p.Rules {
@@ -270,8 +278,14 @@ func (p *Policy) RuleFor(rec register.Record) (Rule, bool) {
 		}
 		return r, true
 	}
+	if !p.builtIn {
+		return defaults.RuleFor(rec)
+	}
 	return Rule{}, false
 }
+
+// defaults is the default policy, asked what a declared one does not say.
+var defaults = Default()
 
 // seconds is who the policy names as a possible second approver for a
 // rule, by name.
@@ -290,14 +304,17 @@ func (p *Policy) seconds(r Rule) []Second {
 func (p *Policy) SecondAs(name string) string { return p.functionOf(name) }
 
 // Atoms are the permissions the policy's rules make people eligible by, in
-// the order of the rules, each once.
+// the order of the rules, each once: its own, and the default's, which
+// decide what its own say nothing about (RuleFor).
 func (p *Policy) Atoms() []auth.Action {
 	var out []auth.Action
 	seen := map[auth.Action]bool{}
-	for _, r := range p.Rules {
-		if !seen[r.Atom] {
-			seen[r.Atom] = true
-			out = append(out, r.Atom)
+	for _, rules := range [][]Rule{p.Rules, defaults.Rules} {
+		for _, r := range rules {
+			if !seen[r.Atom] {
+				seen[r.Atom] = true
+				out = append(out, r.Atom)
+			}
 		}
 	}
 	return out

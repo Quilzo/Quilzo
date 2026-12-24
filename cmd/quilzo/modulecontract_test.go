@@ -51,6 +51,10 @@ func TestAWordNoRecordCanBeCalledIsMisusedInEveryModule(t *testing.T) {
 		{"control", "replay", "ID"},
 		{"requirement", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
 		{"soa", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
+		{"risk", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
+		{"exception", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
+		{"decision", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
+		{"metric", "approve", "ID", "--surface", "sha256:" + strings.Repeat("0", 64)},
 	} {
 		for word, want := range map[string]int{
 			"ab": out.ExitUsage, "": out.ExitUsage, "not an id at all": out.ExitUsage,
@@ -114,6 +118,7 @@ func TestAModulesWriteAnswersOneDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(dir, "manifest.json")
+	extract := write("signed.pdf", "%PDF-1.7 the signed extract")
 	// answered is what the lines before answered, by the field's name: a
 	// decision's id and the hash its approver types back.
 	answered := map[string]string{}
@@ -132,6 +137,16 @@ func TestAModulesWriteAnswersOneDocument(t *testing.T) {
 		{[]string{"soa", "decide", "group", "iso-27001", "A.5.1", "--applies", "--why", "it is ours"}, "id"},
 		{[]string{"soa", "approve", "ID", "--surface", "SURFACE"}, "receipt"},
 		{[]string{"soa", "show", "group", "--csv"}, "lines"},
+		{[]string{"risk", "raise", "R-1", "--title", "Shared accounts", "--seen", "here", "--controls", "AC-01"}, "risk"},
+		{[]string{"risk", "revise", "R-1", "--outside", "--why", "They can be reached from outside."}, "risk"},
+		{[]string{"risk", "accept", "R-1", "--why", "Few of them are left."}, "id"},
+		{[]string{"risk", "approve", "ID", "--surface", "SURFACE"}, "receipt"},
+		{[]string{"exception", "ask", "EX-1", "--control", "AC-01", "--days", "30", "--why", "The part is on its way."}, "id"},
+		{[]string{"exception", "approve", "ID", "--surface", "SURFACE"}, "receipt"},
+		{[]string{"decision", "record", "D-1", "--title", "Buy the keys", "--authority", "minuted", "--minute", "M-7", "--extract", extract}, "id"},
+		{[]string{"decision", "approve", "ID", "--surface", "SURFACE"}, "receipt"},
+		{[]string{"decision", "extract", "D-1", "-o", filepath.Join(dir, "extract.pdf")}, "extract"},
+		{[]string{"metric", "measure", "--due"}, "measured"},
 		{[]string{"ingest", "ocsf", evidenceFixturePath(t, "ocsf/prowler-1.2.0.json")}, "receipt"},
 		{[]string{"register", "expire"}, "expired"},
 		{[]string{"approval", "policy", "set", "POLICY"}, "policy"},

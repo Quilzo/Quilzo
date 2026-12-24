@@ -12,6 +12,8 @@ import (
 	"github.com/quilzo/quilzo/internal/dual"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/newsletter"
+	"github.com/quilzo/quilzo/internal/programme"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
 	// Named so, because a test helper in this package is called waiting.
@@ -22,7 +24,8 @@ import (
 // agents are waiting on, tool calls held for a second person, acts on
 // other tools a case is waiting to have approved, features and newsletter
 // issues agents proposed, the change to the site waiting for approvals,
-// and memories held until somebody confirms them. Each line says what
+// memories held until somebody confirms them, and what the security
+// programme's record says has to be decided again. Each line says what
 // deciding commits to and the command that decides it.
 //
 // The list itself is internal/waiting's, built from this store's records
@@ -110,6 +113,19 @@ func waitingSources(root string, s *store.Store, c *Caller, now time.Time) waitl
 		Memories: memoryStore(root).List,
 		// Records proposed for the security register (registercmd.go).
 		Register: registerWaiting(held),
+		// What the security programme's record says is due.
+		Due: func() ([]waitlist.Due, error) {
+			s, err := held()
+			if err != nil {
+				return nil, err
+			}
+			r := register.Open(s)
+			m, err := approvalsOn(root, r)
+			if err != nil {
+				return nil, err
+			}
+			return waitlist.OfProgramme(&programme.Programme{Reg: r, Approvals: m})
+		},
 		// Commitments from meetings' minutes (meetingcmd.go).
 		Commitments: meetingWaiting(root),
 		Minutes:     meetingDrafts(root),

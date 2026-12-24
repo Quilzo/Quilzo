@@ -28,7 +28,7 @@ func withProgramme(t *testing.T, srv *Server) register.ID {
 	t.Helper()
 	r := register.Open(srv.Store)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded }
 	allow := func(auth.Action, string) error { return nil }
 	check := func(err error) {
 		t.Helper()
@@ -271,7 +271,7 @@ func TestTheDisagreementNamesBothSources(t *testing.T) {
 	withProgramme(t, srv)
 	r := register.Open(srv.Store)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded }
 	allow := func(auth.Action, string) error { return nil }
 	oluID, err := r.SubjectFor("olu", "person")
 	if err != nil {

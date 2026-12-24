@@ -5,8 +5,10 @@
 // what agents are waiting on, tool calls held for a second person, an
 // install or a feature an agent drafted, the change to the site waiting
 // for approvals, a newsletter issue an agent proposed, memories held
-// until somebody confirms them, and records proposed for the security
-// register.
+// until somebody confirms them, records proposed for the security
+// register, and what the security programme's record says has to be decided
+// again: an exception that lapsed, a risk that got worse than it was when
+// it was accepted.
 //
 // It was written twice, once for `quilzo approvals` and once for the
 // admin's Approvals and Today, and the two drifted. A question asked too
@@ -34,6 +36,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,10 +60,11 @@ import (
 // the same thing.
 type Item struct {
 	// Source is where it waits: run, gateway, feature, review, newsletter,
-	// memory, register or meeting.
+	// memory, register, programme or meeting.
 	Source string `json:"source"`
 	// Kind is what sort of wait a run's item is (agent.WaitAsk and the
-	// rest); empty for the other sources.
+	// rest), and review for what one person approved alone; empty for the
+	// rest.
 	Kind string `json:"kind,omitempty"`
 	// ID is the waiting thing's own identifier where it has one: the held
 	// call, the install request, the proposal, the memory.
@@ -185,6 +189,10 @@ type Sources struct {
 	// (internal/register): records a crew, a model or a person proposed,
 	// which no figure reads until a person accepts them.
 	Register func() ([]Proposed, error)
+	// Due is what the security programme's record says somebody has to
+	// decide again (internal/programme), apart from what waits for its
+	// approval, which Register lists.
+	Due func() ([]Due, error)
 	// Commitments are the actions meetings' minutes say somebody agreed to,
 	// each waiting for the person who did (internal/meeting).
 	Commitments func() ([]Owed, error)
@@ -221,6 +229,26 @@ type Owed struct {
 	// Is is the principal it waits for.
 	Is   string
 	Made time.Time
+}
+
+// Due is something the security programme's record says has to be decided
+// again: an exception past its day, a risk worse than it was when it was
+// accepted, a number outside the appetite, an approval that lapsed or one
+// given alone that nobody else has looked at.
+type Due struct {
+	// ID is the record, What says what to do about it and Why what is
+	// wrong, both in code's words and the record's own reference.
+	ID, What, Why string
+	// Kind is review for something one person approved alone.
+	Kind string
+	// Act is what doing it takes, over Resource.
+	Act      auth.Action
+	Resource string
+	// Not are the names of who may not, whatever they hold: whoever
+	// approved something alone does not review their own approval.
+	Not          []string
+	Href, Decide string
+	Since        time.Time
 }
 
 // Proposed is a record proposed for the security register, waiting for a
@@ -421,6 +449,18 @@ func List(src Sources, now time.Time) ([]Item, error) {
 				Why:     why + "; nothing reaches the register until a person accepts it",
 				Commits: "writes", Since: p.At, Href: "/register/proposals#p-" + p.ID,
 				Decide: "quilzo register proposals"})
+		}
+	}
+	// What the security programme's record says has to be decided again, for
+	// whoever may raise the decision, or review the one there is.
+	if src.Due != nil {
+		list, _ := src.Due()
+		for _, d := range list {
+			if !src.may(d.Act, d.Resource) || slices.ContainsFunc(d.Not, func(name string) bool { return auth.SamePerson(name, src.Name) }) {
+				continue
+			}
+			out = append(out, Item{Source: "programme", Kind: d.Kind, ID: d.ID, Agent: "programme", What: clip(d.What, 200), Why: clip(d.Why, 240),
+				Commits: "writes", Since: d.Since, Href: d.Href, Decide: d.Decide})
 		}
 	}
 	// A commitment, for the person the minutes say made it and nobody else:
