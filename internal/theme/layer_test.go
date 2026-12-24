@@ -93,9 +93,27 @@ func TestALayerMayUseWhatTheStylesUse(t *testing.T) {
 		"readable pair":    `.box { color: var(--on-primary); background: var(--primary); }`,
 		"ids in selectors": `#main .card:has(> img) { gap: var(--space-2); }`,
 		"a focus ring":     `a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }`,
+		"names that are colours elsewhere": `.a { transition: background .3s, Color .3s; will-change: background; -webkit-transition: background 1s; }
+  .b { grid-area: menu; container-name: window; view-transition-name: gold; animation: mark 2s; }`,
 	} {
 		if f := CheckLayer(css, th); Blocks(f) {
 			t.Errorf("%s was refused: %v", name, f)
+		}
+	}
+}
+
+// The words of a transition are properties; the same words where a colour can
+// be written are still colours.
+func TestAColourIsStillOneBesideATransition(t *testing.T) {
+	th, _ := New(nil, nil)
+	for _, css := range []string{
+		`.a { transition: background .3s; background: gold; }`,
+		`.a { transition: background .3s; background: Window; }`,
+		`.a { --transition: gold; background: var(--transition); }`,
+		`@keyframes gold { to { color: gold; } } .a { animation: gold 1s; }`,
+	} {
+		if !Blocks(CheckLayer(css, th)) {
+			t.Errorf("%s was let past", css)
 		}
 	}
 }

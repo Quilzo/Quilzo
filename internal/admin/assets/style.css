@@ -901,6 +901,9 @@ form.stack { margin: 0 0 1rem; }
   font-size: .8125rem; color: var(--on-surface-variant); flex: 1 1 12rem; }
 .row label.check { flex-direction: row; align-items: center; gap: .45rem;
   flex: 0 0 auto; padding-bottom: .55rem; }
+/* A button beside the fields it sends. Not a label: one around a button
+   leaves the button with no name for somebody who hears the screen. */
+.row .row-send { flex: 0 0 auto; padding-bottom: .55rem; }
 .row input[type=text], .row input:not([type]), .row select {
   font: var(--body-lg); padding: 0 16px; min-height: 56px; border-radius: var(--shape-xs);
   border: 1px solid var(--outline); background: var(--surface);
@@ -929,9 +932,10 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: .8125rem; }
 tr.detail td { padding-top: 0; border-top: 0; }
-.kv { display: inline-block; margin: 0 .9rem .2rem 0; font-size: .75rem;
+.logbit { display: inline-block; max-width: 100%; margin: 0 .9rem .2rem 0; font-size: .75rem;
+  overflow-wrap: anywhere;
   color: var(--on-surface-variant); }
-.kv b { font-weight: 600; color: var(--on-surface); }
+.logbit b { font-weight: 600; color: var(--on-surface); }
 
 /* -- navigation layout ------------------------------------------------------ */
 /*

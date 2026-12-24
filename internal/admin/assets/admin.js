@@ -523,7 +523,8 @@
 
   // Tables that become cards on a phone (style.css, table.stacks): each
   // cell is labelled with its column's heading, spans included, so a
-  // value never appears without the name of what it is. A table can opt
+  // value never appears without the name of what it is. A cell across
+  // several columns has no one heading and is given none. A table can opt
   // out with data-nostack; one with fewer than four columns needs no help.
   document.querySelectorAll(".table-wrap table").forEach(function (t) {
     if (t.hasAttribute("data-nostack") || !t.tHead) return;
@@ -539,7 +540,7 @@
         var at = 0;
         Array.prototype.forEach.call(tr.cells, function (cell) {
           var name = names[at] || "";
-          if (name && cell.tagName === "TD" && !cell.hasAttribute("data-label")) cell.setAttribute("data-label", name);
+          if (name && cell.tagName === "TD" && cell.colSpan === 1 && !cell.hasAttribute("data-label")) cell.setAttribute("data-label", name);
           at += cell.colSpan || 1;
         });
       });
