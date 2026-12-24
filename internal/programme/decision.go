@@ -4,6 +4,7 @@
 package programme
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/register"
+	"github.com/quilzo/quilzo/internal/register/side"
 )
 
 // Decisions, and the authority each was made on.
@@ -243,4 +245,21 @@ func AuthorityWords(d register.Decision, under string) string {
 		return "on a power delegated by " + under
 	}
 	return "management's own"
+}
+
+// Extract is the signed extract kept with a minuted decision, byte for
+// byte as it was given: its digest is in the decision.
+func (p *Programme) Extract(d register.Decision) ([]byte, error) {
+	if d.Extract == "" {
+		return nil, fmt.Errorf("%w: %s is not a minuted decision, so no extract is kept with it", register.ErrInvalid, clip(d.Ref))
+	}
+	b, err := p.Reg.Side().Get(string(d.Extract))
+	var gone *side.Erased
+	switch {
+	case errors.As(err, &gone):
+		return nil, fmt.Errorf("%w: the extract of %s was erased", register.ErrNotFound, clip(d.Ref))
+	case errors.Is(err, side.ErrNotHeld):
+		return nil, fmt.Errorf("%w: the extract of %s is not held here", register.ErrNotFound, clip(d.Ref))
+	}
+	return b, err
 }
