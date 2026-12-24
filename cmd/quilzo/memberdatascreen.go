@@ -165,7 +165,7 @@ func memberNames(root string) func(id string) string {
 
 func memberCollectionView(c *memberdata.Collection) admin.MemberCollection {
 	return admin.MemberCollection{Name: c.Name, Title: c.Title, Purpose: c.Purpose, Basis: c.Basis,
-		Kept: c.Kept(), SeenBy: c.SeenBy(), Rules: c.Rules,
+		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules,
 		Reads: c.Allows(memberdata.Who{Kind: memberdata.Staff}, memberdata.Read)}
 }
 

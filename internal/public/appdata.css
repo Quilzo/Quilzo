@@ -27,7 +27,7 @@
 .qz-app-title a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 .qz-app-facts{margin:0;display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:var(--text-sm,.875rem)}
 .qz-app-facts div{display:flex;gap:.4rem;align-items:baseline;min-width:0}
-.qz-app-facts dt{color:var(--on-surface-variant,inherit)}
+.qz-app-facts dt{color:var(--on-surface-variant,inherit);flex:none;max-width:50%}
 .qz-app-facts dt::after{content:":"}
 .qz-app-facts dd{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qz-app-foot{margin:0;font-size:var(--text-sm,.875rem)}
@@ -44,6 +44,9 @@
 .qz-app-colh{margin:0;font-size:var(--text-sm,.875rem);display:flex;justify-content:space-between}
 .qz-app-card[draggable="true"]{cursor:grab}
 .qz-app-card.qz-app-held{opacity:.5}
+.qz-app-new{animation:qz-app-new 2.4s ease-out}
+@keyframes qz-app-new{0%,40%{outline:2px solid var(--primary,currentColor);outline-offset:2px}100%{outline:2px solid transparent;outline-offset:6px}}
+@media (prefers-reduced-motion:reduce){.qz-app-new{animation:none}}
 .qz-app-table{overflow-x:auto}
 .qz-app-table th[scope="row"]{text-align:left;font-weight:600}
 .qz-app-table td,.qz-app-table th{vertical-align:middle}

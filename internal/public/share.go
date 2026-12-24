@@ -129,7 +129,7 @@ func (st *Site) shareManifest() map[string]any {
 // notice to be wrong.
 func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 	if st.Share == nil || st.Share.Form == "" {
-		http.NotFound(w, r)
+		st.page(w, r)
 		return
 	}
 	if r.Method != http.MethodPost {

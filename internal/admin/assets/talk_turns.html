@@ -83,6 +83,7 @@
       {{range .Notes}}<p class="hint">{{sentence .}}</p>{{end}}
       {{if .Invalid}}<p class="notice warn">It cannot be added as it is: {{.Invalid}}</p>
       {{else if .Taken}}<p class="notice" role="status">Added. You can take it out again under <a href="/make">Make</a>.</p>
+      {{if .Invites}}<p class="actions"><a class="btn tonal" href="/members">Invite the people who use it</a></p>{{end}}
       {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
       {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">
         <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="digest" value="{{.Digest}}">

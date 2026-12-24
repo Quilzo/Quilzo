@@ -5,7 +5,7 @@
 {{with .Problem}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
 <section aria-labelledby="says-h">
   <h2 id="says-h">What it says</h2>
-  <dl class="member-record">{{range .M.Shown}}<div><dt>{{.Label}}</dt><dd>{{if .Value}}{{.Value}}{{else}}<span class="hint">not given</span>{{end}}</dd></div>{{end}}</dl>
+  <dl class="member-record">{{range .M.Shown}}<div><dt>{{.Label}}</dt><dd>{{if .Value}}{{.Says}}{{else}}<span class="hint">not given</span>{{end}}</dd></div>{{end}}</dl>
   <p class="hint">Record <span class="mono">{{.M.ID}}</span>{{if .Changed}}, last changed <time datetime="{{.M.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.M.Updated.Format "2 January 2006"}}</time>{{end}}. <a href="/member-records/in/{{.Coll.Name}}?member={{.M.Owner}}">Everything this person keeps here</a></p>
 </section>
 {{if .Coll.SeenBy}}<section aria-labelledby="seen-h">

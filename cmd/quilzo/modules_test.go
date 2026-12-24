@@ -123,7 +123,7 @@ func TestEveryRegisteredCommandKeepsItsContract(t *testing.T) {
 	if err := json.Unmarshal([]byte(o), &tok); err != nil || tok.Token == "" {
 		t.Fatalf("token issue answered no token: %v", err)
 	}
-	for _, m := range cliModules {
+	atOnce(cliModules, func(m cliModule) {
 		if len(m.reads) == 0 {
 			t.Errorf("quilzo %s names no line that reads, so nothing here checks it answers --json", m.command)
 		}
@@ -140,21 +140,21 @@ func TestEveryRegisteredCommandKeepsItsContract(t *testing.T) {
 			if _, e, code := cliRun(t, root, tok.Token, line...); code != 3 {
 				t.Errorf("`quilzo %s` by a reader with no role on %s exited %d, not 3: %s", name, m.area, code, firstLines(e, 3))
 			}
-			if _, e, code := cliRun(t, root, token, append(line, "zzw1")...); code != 2 {
+			if _, e, code := cliRun(t, root, token, append(slices.Clone(line), "zzw1")...); code != 2 {
 				t.Errorf("`quilzo %s zzw1` exited %d, not 2: %s", name, code, firstLines(e, 3))
 			}
 		}
 		if len(m.absent) == 0 && isRealReason(m.noNames) {
-			continue
+			return
 		}
 		if len(m.absent) == 0 {
 			t.Errorf("quilzo %s names no line about something that is not there, so nothing checks it exits 4", m.command)
-			continue
+			return
 		}
 		if _, e, code := cliRun(t, root, token, m.absent...); code != 4 {
 			t.Errorf("`quilzo %s` exited %d, not 4: %s", strings.Join(m.absent, " "), code, firstLines(e, 3))
 		}
-	}
+	})
 }
 
 // Each module's lines are in the help as it is printed, not only in the

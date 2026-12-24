@@ -221,6 +221,7 @@ func appDataChange(root string, p *feature.Package, plan feature.Plan, prev *fea
 	if err := change(now); err != nil {
 		return nil, err
 	}
+	from := p.Name
 	return func() error {
 		if err := memberdata.Update(root, change); err != nil {
 			return err
@@ -231,7 +232,7 @@ func appDataChange(root string, p *feature.Package, plan feature.Plan, prev *fea
 		}
 		slices.Sort(all)
 		return recordE(root, caller.auditRecord("memberdata.declare", auth.AreaData, audit.Success,
-			map[string]string{"collections": strings.Join(all, ","), "feature": p.Name}))
+			map[string]string{"collections": strings.Join(all, ","), "feature": from}))
 	}, nil
 }
 

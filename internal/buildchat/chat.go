@@ -261,6 +261,8 @@ type Offer struct {
 	Reader string `json:"reader,omitempty"`
 	Whole  bool   `json:"whole,omitempty"`
 	Told   []Told `json:"told,omitempty"`
+	// Invites says the app is for people who are invited to it.
+	Invites bool `json:"invites,omitempty"`
 }
 
 // Told is what one job is told to do, in full.

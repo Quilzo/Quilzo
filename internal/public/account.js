@@ -151,10 +151,34 @@
       list.appendChild(li);
     });
     box.hidden = false;
+    box.querySelector("a").href = next();
     box.querySelector("h2").focus();
   }
 
   var signup = document.getElementById("signup-form");
+  // An invitation opened as a link: the code is after the #, which a
+  // browser sends to nobody, and leaves the address bar once it is read.
+  var sent = signup && new URLSearchParams(location.hash.slice(1)).get("invite");
+  if (sent) {
+    var into = signup.querySelector("[name=invite]");
+    if (into) {
+      into.value = sent;
+      into.closest("p").hidden = true;
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+    var hello = document.getElementById("account-h");
+    if (hello) {
+      hello.textContent = "You are invited";
+    }
+    var before = document.getElementById("in-h");
+    if (before) {
+      before.textContent = "Been here before?";
+    }
+    // Making the account comes before signing in to one.
+    var mine = signup.closest("section");
+    mine.parentNode.insertBefore(mine, mine.parentNode.querySelector("section"));
+    signup.querySelector("[name=name]").focus();
+  }
   if (signup) {
     signup.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -190,6 +214,9 @@
         showCodes(done.codes || []);
       }).catch(function (err) {
         button.disabled = false;
+        if (inviteField && err.name !== "NotAllowedError") {
+          inviteField.closest("p").hidden = false;
+        }
         say(err.name === "NotAllowedError" ? "The passkey prompt was closed. Nothing was made." : err.message);
       });
     });

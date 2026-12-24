@@ -432,3 +432,32 @@ func TestAnAccountIsLinkedToOnePerson(t *testing.T) {
 		t.Errorf("linking an account that is not there: %v", err)
 	}
 }
+
+// One invitation can be for a team: it makes as many accounts as it says,
+// and not one more.
+func TestAnInvitationForSeveralPeople(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "members"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _, err := s.NewInviteFor("staff", "the team", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := s.UseInvite(code); err != nil {
+			t.Fatalf("person %d: %v", i+1, err)
+		}
+	}
+	if err := s.UseInvite(code); !errors.Is(err, ErrNoCode) {
+		t.Errorf("a fourth account was made with it: %v", err)
+	}
+	if len(s.Invites()) != 0 {
+		t.Error("a spent invitation is still listed")
+	}
+	for _, n := range []int{0, -1, MaxInvited + 1} {
+		if _, _, err := s.NewInviteFor("staff", "", n); err == nil {
+			t.Errorf("an invitation for %d was made", n)
+		}
+	}
+}

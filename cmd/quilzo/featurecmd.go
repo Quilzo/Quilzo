@@ -246,7 +246,7 @@ func featureState(root string) (feature.State, map[string]*feature.Installed, er
 // featureStateWith is featureState, with a site made by hand left for a
 // site package to take over when takeSite is set.
 func featureStateWith(root string, takeSite bool) (feature.State, map[string]*feature.Installed, error) {
-	st := feature.State{Current: map[feature.Ref]json.RawMessage{}, Owner: map[feature.Ref]string{}}
+	st := feature.State{Current: map[feature.Ref]json.RawMessage{}, Owner: map[feature.Ref]string{}, Taken: ownAddresses(root)}
 	put := func(kind, name string, v any) {
 		if b, err := json.Marshal(v); err == nil {
 			st.Current[feature.Ref{Kind: kind, Name: name}] = b

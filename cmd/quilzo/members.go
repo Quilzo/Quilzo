@@ -5,10 +5,12 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/admin"
@@ -17,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
@@ -120,6 +123,16 @@ func membersHooks(root string) *admin.MembersAdmin {
 			}
 			return "off"
 		},
+		Problem: func() string {
+			cfg, err := loadConfig(root)
+			if err == nil {
+				_, err = memberParty(cfg.Raw("site.base_url"))
+			}
+			if err != nil {
+				return err.Error()
+			}
+			return ""
+		},
 		List:     store.List,
 		Sessions: store.Sessions,
 		SetDisabled: func(id string, disabled bool, by string) error {
@@ -135,8 +148,9 @@ func membersHooks(root string) *admin.MembersAdmin {
 		Remove: func(id, by string) error {
 			return removeMember(root, store, id, func(id string) error { return note("member.removed", by, id) })
 		},
-		Invite: func(by, why string) (string, member.Invite, error) {
-			code, inv, err := store.NewInvite(by, why)
+		Link: func(code string) string { return inviteLink(root, code) },
+		Invite: func(by, why string, people int) (string, member.Invite, error) {
+			code, inv, err := store.NewInviteFor(by, why, people)
 			if err != nil {
 				return "", inv, err
 			}
@@ -150,6 +164,33 @@ func membersHooks(root string) *admin.MembersAdmin {
 			return note("member.invite-revoked", by, hash[:min(12, len(hash))])
 		},
 	}
+}
+
+// inviteLink is the address that opens the site's sign-up with a code in
+// it, and goes on to the app the person is invited to; empty while nobody
+// could sign in at the address the site has. The code is after the #, which is sent to no server and
+// so is in nobody's log.
+func inviteLink(root, code string) string {
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return ""
+	}
+	base := strings.TrimSpace(cfg.Raw("site.base_url"))
+	if _, err := memberParty(base); err != nil {
+		return ""
+	}
+	next := ""
+	if s, err := open(root); err == nil {
+		if pages, err := site.PagesAt(s, site.RefLive); err == nil {
+			for _, name := range slices.Sorted(maps.Keys(pages)) {
+				if len(public.AppsOn(pages[name])) > 0 {
+					next = "?next=" + url.QueryEscape(public.PagePath(name))
+					break
+				}
+			}
+		}
+	}
+	return base + "/account" + next + "#invite=" + url.QueryEscape(code)
 }
 
 // removeMember deletes an account with everything that pointed at it, its

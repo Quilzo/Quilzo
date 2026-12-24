@@ -185,7 +185,7 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		text += ", for: " + c.Purpose + "."
 		flag := "personal"
 		because = append(because, "people keep their own data in it")
-		if seen := c.SeenBy(); seen != "" {
+		if seen := c.ShownTo(); seen != "" {
 			text += " " + seen
 		} else {
 			text += " Nobody sees it but the one who wrote it and your staff."
@@ -576,6 +576,7 @@ func (p *Package) jobRules(job, of string, read, change []string, around Around)
 	for i := range p.AppData {
 		if c := p.AppData[i]; c.Name == of {
 			c.Rules = append(slices.Clone(c.Rules), rules...)
+			leaveToJob(&c, change)
 			if err := c.Validate(); err != nil {
 				return err
 			}
@@ -601,6 +602,27 @@ func (p *Package) jobRules(job, of string, read, change []string, around Around)
 		p.AppParts[i] = part
 	}
 	return nil
+}
+
+// leaveToJob stops asking whoever adds a record for the fields a job fills
+// in: a form that wants a summary, and a job that writes one, leave somebody
+// wondering which it is. They may put it right afterwards, where the rules
+// let them.
+func leaveToJob(c *memberdata.Collection, fills []string) {
+	for i, r := range c.Rules {
+		if r.Who != memberdata.Owner || r.May != memberdata.Create {
+			continue
+		}
+		var asked []string
+		for _, f := range r.Fields {
+			if fl, _ := c.Field(f); fl.Required || !slices.Contains(fills, f) {
+				asked = append(asked, f)
+			}
+		}
+		if len(asked) > 0 {
+			c.Rules[i].Fields = asked
+		}
+	}
 }
 
 // appFields is app data a job may name, with what this package adds to it.

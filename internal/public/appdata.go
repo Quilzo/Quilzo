@@ -959,6 +959,20 @@ func (st *Site) appStylesheet(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(appCSS))
 }
 
+// WithApp links that stylesheet from a drawn page that shows an app's data,
+// wherever the page is drawn: the site, a preview of the draft, and a link
+// that shares one.
+func WithApp(html string, body any) string {
+	if len(appOn(body)) == 0 {
+		return html
+	}
+	return insertBeforeHead(html, `<link rel="stylesheet" href="/app.css">`)
+}
+
+// AppStylesheet is what draws an app's data on a page, for the admin's
+// preview of one.
+func AppStylesheet() string { return appCSS }
+
 // appVersion is a word for what one person is shown of a collection now, so
 // a page of theirs is told of what they can see and of nothing else.
 func (st *Site) appVersion(c *memberdata.Collection, member string) string {

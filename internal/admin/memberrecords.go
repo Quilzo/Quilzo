@@ -280,6 +280,16 @@ func (s *Server) memberRecord(w http.ResponseWriter, r *http.Request, p principa
 	s.render(w, r, "memberrecord.html", data)
 }
 
+// Says is a value as somebody reads it, a date with its month named.
+func (f MemberField) Says() string {
+	if f.Kind == "date" {
+		if t, err := time.Parse(time.DateOnly, f.Value); err == nil {
+			return t.Format("2 January 2006")
+		}
+	}
+	return f.Value
+}
+
 // memberCalled is who a record belongs to, by the name on their account.
 func memberCalled(m MemberRecord) string {
 	if m.OwnerName == "" {

@@ -422,7 +422,7 @@ func memberDataList(root string) error {
 			held, unreadable, waits = len(all)+len(bad), len(bad), len(waitingRecords(all))
 		}
 		r := row{Name: c.Name, Title: c.Title, Held: held, Unreadable: unreadable, Waiting: waits,
-			Kept: c.Kept(), SeenBy: c.SeenBy(), Rules: []rule{}}
+			Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: []rule{}}
 		if !c.UntilErased {
 			r.KeptDays = int(c.Retention().Hours() / 24)
 		}

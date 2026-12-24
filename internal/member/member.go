@@ -116,7 +116,13 @@ type Invite struct {
 	Note    string    `json:"note,omitempty"`
 	Created time.Time `json:"created"`
 	Expires time.Time `json:"expires"`
+	// Left is how many accounts it makes yet, when it is for several people:
+	// one link for a team. None is one account.
+	Left int `json:"left,omitempty"`
 }
+
+// MaxInvited is the most people one invitation is for.
+const MaxInvited = 200
 
 // Limits on what a session and an invitation are good for.
 const (
@@ -736,6 +742,15 @@ func (s *Store) Sweep() {
 
 // NewInvite makes an invitation code, returned once; only its hash is kept.
 func (s *Store) NewInvite(by, note string) (string, Invite, error) {
+	return s.NewInviteFor(by, note, 1)
+}
+
+// NewInviteFor is NewInvite for as many people, each making one account
+// with the same code.
+func (s *Store) NewInviteFor(by, note string, people int) (string, Invite, error) {
+	if people < 1 || people > MaxInvited {
+		return "", Invite{}, fmt.Errorf("an invitation is for between 1 and %d people", MaxInvited)
+	}
 	code, err := newCode()
 	if err != nil {
 		return "", Invite{}, err
@@ -748,6 +763,9 @@ func (s *Store) NewInvite(by, note string) (string, Invite, error) {
 	now := s.now()
 	inv := Invite{Hash: hashOf([]byte(normaliseCode(code))), By: by,
 		Note: strings.TrimSpace(note), Created: now, Expires: now.Add(InviteLife)}
+	if people > 1 {
+		inv.Left = people
+	}
 	b, _ := json.Marshal(inv)
 	if err := atomicfile.Write(filepath.Join(s.Dir, "invites", inv.Hash), b, 0o600); err != nil {
 		return "", Invite{}, err
@@ -789,7 +807,8 @@ func (s *Store) CheckInvite(code string) error {
 	return err
 }
 
-// UseInvite spends an invitation.
+// UseInvite spends an invitation: the whole of it, or one of the accounts
+// it is for.
 func (s *Store) UseInvite(code string) error {
 	done, err := s.hold()
 	if err != nil {
@@ -800,7 +819,13 @@ func (s *Store) UseInvite(code string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(s.Dir, "invites", inv.Hash)); err != nil {
+	path := filepath.Join(s.Dir, "invites", inv.Hash)
+	if inv.Left > 1 {
+		inv.Left--
+		b, _ := json.Marshal(inv)
+		return atomicfile.Write(path, b, 0o600)
+	}
+	if err := os.Remove(path); err != nil {
 		return ErrNoCode
 	}
 	return nil

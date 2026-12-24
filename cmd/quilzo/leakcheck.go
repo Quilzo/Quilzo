@@ -317,6 +317,9 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return append(leakGet("/account/", "/account/recover"), leakPost("/account/signin/start", "application/json", "{}"))
 	},
 	"/account.js": oneAddress,
+	// A page may have the name one of the site's own begins with.
+	"/fonts": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
+	"/live/app": oneAddress, "/live/board": oneAddress,
 	"/board/": func(e *leakEnv) []leakAsk {
 		out := []leakAsk{}
 		for _, b := range e.boards {

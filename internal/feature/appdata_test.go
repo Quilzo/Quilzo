@@ -51,7 +51,7 @@ func TestADraftSaysWhatPeopleKeepInAnApp(t *testing.T) {
 	job := memberdata.Who{Kind: memberdata.Agent, Name: "summarise"}
 	for _, x := range [][3]string{
 		{"the writer reads", may(owner, memberdata.Read), "what status due note summary agreed key"},
-		{"the writer writes", may(owner, memberdata.Create), "what status due note summary key"},
+		{"the writer writes", may(owner, memberdata.Create), "what status due note key"},
 		{"the team reads", may(member, memberdata.Read), "what status due summary agreed"},
 		{"the team changes", may(member, memberdata.Change), "status"},
 		{"staff set", may(staff, memberdata.Change), "agreed"},

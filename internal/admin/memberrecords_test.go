@@ -14,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/memberdata"
+	"github.com/quilzo/quilzo/internal/site"
 )
 
 // keptForMembers is a collection of claims as the screens' hooks answer
@@ -295,5 +296,29 @@ func TestSomebodyLetsOthersSeeARecord(t *testing.T) {
 				t.Errorf("%s: %s (%s): %s", path, f.Rule, f.Criterion, f.Detail)
 			}
 		}
+	}
+}
+
+// A draft page with an app's data is previewed as the site draws it: with
+// the stylesheet the site links from it, which the admin serves too.
+func TestAPreviewOfAnAppIsDrawnAsTheSiteDrawsIt(t *testing.T) {
+	srv, token := setup(t)
+	pages, err := site.PagesAt(srv.Store, srv.Store.GetRef(site.RefDraft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["board"] = map[string]any{"title": "Board", "sections": []any{map[string]any{"app_data": map[string]any{"name": "tasks"}}}}
+	if _, err := site.SaveDraft(srv.Store, pages, "a board", "test"); err != nil {
+		t.Fatal(err)
+	}
+	const link = `<link rel="stylesheet" href="/app.css">`
+	if body := get(t, srv, "/preview/board", token).Body.String(); strings.Count(body, link) != 1 {
+		t.Errorf("the preview is not given the app's styles")
+	}
+	if body := get(t, srv, "/preview/index", token).Body.String(); strings.Contains(body, link) {
+		t.Error("a page with no app is given its styles")
+	}
+	if w := get(t, srv, "/app.css", token); w.Code != 200 || !strings.Contains(w.Body.String(), ".qz-app-board") {
+		t.Errorf("the styles: %d", w.Code)
 	}
 }

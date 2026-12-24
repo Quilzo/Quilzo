@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/pii"
+	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/seo"
@@ -50,6 +51,17 @@ import (
 // Nothing in here is waivable. That is the property that makes one list
 // possible: every gate below either passes or refuses, on every surface, with
 // no per-surface question about what an override means.
+
+// ownAddresses is what this site itself answers with at the address of a page
+// of some name, empty where the page is what is there (public.OwnAddress).
+func ownAddresses(root string) func(page string) string {
+	cfg, err := loadConfig(root)
+	if err != nil {
+		return func(string) string { return "" }
+	}
+	accounts, push, share := membersMode(cfg) != "off", cfg.Bool("app.push"), cfg.Raw("share.form") != ""
+	return func(page string) string { return public.OwnAddress(page, accounts, push, share) }
+}
 
 // blanksCheck names the check for what a person still has to fill in.
 const blanksCheck = "blanks"
@@ -230,6 +242,29 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 				}
 				for _, f := range st.Unresolved(pages) {
 					blocking = append(blocking, gate.Finding{Detail: f.String()})
+				}
+				return blocking, nil, nil
+			},
+		},
+
+		// A page the site can never open: something of the site's own is at its
+		// address, so a reader of it gets that instead.
+		{
+			Name: "addresses",
+			Refusal: func(n int) string {
+				return fmt.Sprintf("%s could never be opened: the site itself answers at the address.\n"+
+					"  Give it another name: quilzo move OLD NEW", count(n, "page"))
+			},
+			Run: func() (blocking, advisory []gate.Finding, err error) {
+				pages, perr := pagesAt()
+				if perr != nil {
+					return nil, nil, perr
+				}
+				own := ownAddresses(root)
+				for _, name := range sortedNames(pages) {
+					if what := own(name); what != "" {
+						blocking = append(blocking, gate.Finding{Page: name, Detail: "/" + name + " is " + what})
+					}
 				}
 				return blocking, nil, nil
 			},

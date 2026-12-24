@@ -41,7 +41,7 @@ import (
 // never reads through it.
 
 // asForm's parts that only a record kept here has.
-func (c *Collection) seenBy() string {
+func (c *Collection) seenBy(signed string) string {
 	named := func(fields []string) string {
 		var out []string
 		for _, f := range fields {
@@ -76,7 +76,7 @@ func (c *Collection) seenBy() string {
 		return ""
 	}
 	if c.Signed {
-		says = append(says, "Your name is shown with it.")
+		says = append(says, signed)
 	}
 	if c.Review {
 		says = append(says, "A person looks at it before others see it.")
@@ -86,7 +86,11 @@ func (c *Collection) seenBy() string {
 
 // SeenBy is who sees one beside its owner and the staff, in a sentence or
 // two; empty when nobody does.
-func (c *Collection) SeenBy() string { return c.seenBy() }
+func (c *Collection) SeenBy() string { return c.seenBy("Your name is shown with it.") }
+
+// ShownTo is SeenBy as somebody who did not write it is told: the site's
+// staff, and whoever adds the app.
+func (c *Collection) ShownTo() string { return c.seenBy("The writer's name is shown with it.") }
 
 // Told is what a member is told before they send one: the notice, what it
 // is for, the basis, who else sees it, whether a model reads it, and how
@@ -97,7 +101,7 @@ func (c *Collection) Told() string { return c.TellingOf(nil) }
 // at these hosts, which it may go on to.
 func (c *Collection) TellingOf(hosts []string) string {
 	f := c.asForm(nil)
-	f.SeenBy, f.SentOn = c.seenBy(), hosts
+	f.SeenBy, f.SentOn = c.SeenBy(), hosts
 	for _, r := range c.Rules {
 		if w, err := r.whom(); err == nil && w.Kind == Agent && r.May == Read && !slices.Contains(f.ReadBy, w.Name) {
 			f.ReadBy = append(f.ReadBy, w.Name)

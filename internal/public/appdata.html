@@ -39,7 +39,7 @@
 {{else}}{{if .Sample}}<p class="notice">Made-up rows, to show how it looks. What people add is here once this is published.</p>{{end}}
 <div class="qz-app-bar">
 {{with .Add}}<details class="qz-app-add"{{if .Open}} open{{end}}><summary class="btn">{{.Button}}</summary>
-<form method="post" action="{{$v.Action}}" class="card qz-app-form" data-app-send data-app-more>{{if $v.Sample}}<fieldset disabled>{{end}}{{template "with" $v}}
+<form method="post" action="{{$v.Action}}" class="card qz-app-form" data-app-send{{if le (len .Fields) 3}} data-app-more{{end}}>{{if $v.Sample}}<fieldset disabled>{{end}}{{template "with" $v}}
 <p class="hp" aria-hidden="true"><label>Leave this empty <input name="{{$v.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
 {{range .Fields}}{{template "field" .}}{{end}}
 <p><button type="submit" class="btn">{{.Button}}</button></p>{{template "told" .}}{{if $v.Sample}}</fieldset>{{end}}</form></details>{{end}}

@@ -69,11 +69,24 @@
       fetch(location.pathname + location.search, { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.text() : null; })
         .then(function (html) {
-          var next = html && parse(html).getElementById(id);
+          var page = html && parse(html);
+          var next = page && page.getElementById(id);
           var current = document.getElementById(id);
+          var app = current && current.closest("[data-app]");
+          if (app && !next && page && page.getElementById(app.id)) {
+            // What was open here is gone, or is not shown to them any more.
+            app.replaceWith(document.importNode(page.getElementById(app.id), true));
+            app = document.getElementById(app.id);
+            app.querySelectorAll("[data-live]").forEach(listen);
+            cards(app);
+            say(app);
+            history.replaceState(null, "", location.pathname);
+            return;
+          }
           if (!next || !current || next.innerHTML === current.innerHTML) {
             return;
           }
+          var were = shown(app);
           var before = current.children.length;
           var says = current.getAttribute("data-live-says");
           var held = focused(current);
@@ -84,9 +97,9 @@
           setTimeout(function () {
             status.textContent = says || (added > 0 ? (added === 1 ? "A new post." : added + " new posts.") : "");
           }, 50);
-          var app = document.getElementById(id).closest("[data-app]");
           if (app) {
             cards(app);
+            point(app, were);
           }
         })
         .catch(function () {});
@@ -189,6 +202,7 @@
           if (!now) {
             return;
           }
+          var were = shown(now);
           now.replaceWith(document.importNode(next, true));
           var here = document.getElementById(id);
           if (move) {
@@ -205,6 +219,13 @@
           if (more && r.ok && add) {
             add.open = true;
             held = (add.querySelector("input:not([type=hidden]):not([tabindex]),textarea,select") || {}).id;
+          } else if (body && r.ok && add && !held) {
+            // Back where the next one is added from, with what was added in
+            // sight.
+            add.querySelector("summary").focus({ preventScroll: true });
+          }
+          if (body && r.ok) {
+            point(here, were, true);
           }
           var bad = !r.ok && here.querySelector("details[open] input:not([type=hidden]):not([tabindex]),details[open] textarea");
           refocus(bad ? bad.id : held);
@@ -217,6 +238,29 @@
           said.textContent = body ? "That was not sent. Check your connection and try again." : "That could not be loaded. Check your connection and try again.";
         }
       });
+  }
+
+  // What is on the page now that was not a moment ago is pointed out: what
+  // somebody just added, brought into sight, and what others add.
+  function shown(app) {
+    var there = {};
+    if (app) {
+      app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) { there[c.querySelector("a").pathname + c.querySelector("a").search] = true; });
+    }
+    return there;
+  }
+  function point(app, were, mine) {
+    var first = null, n = 0;
+    app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) {
+      if (!were[c.querySelector("a").pathname + c.querySelector("a").search]) {
+        c.classList.add("qz-app-new");
+        first = first || c;
+        n++;
+      }
+    });
+    if (mine && n === 1) {
+      first.scrollIntoView({ block: "nearest" });
+    }
   }
 
   // A message that arrives with the page is not read out: said again, it is.
