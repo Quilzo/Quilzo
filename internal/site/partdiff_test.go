@@ -5,6 +5,8 @@ package site
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -80,6 +82,95 @@ func TestAChangeToASectionIsSaidByThePart(t *testing.T) {
 		}
 		if len(got) != 1 {
 			t.Errorf("%s: %d fields changed, want 1", name, len(got))
+		}
+	}
+}
+
+// named is a section with an id beside what it holds.
+func named(id string, sec map[string]any) map[string]any {
+	out := map[string]any{"id": id}
+	for k, v := range sec {
+		out[k] = v
+	}
+	return out
+}
+
+// Arranging a page gives every section an id, so the page before has none and
+// the draft has one on each. Moving one section was shown as every section
+// changed. With an id a section is known wherever it is put.
+func TestASectionIsTheSameOneByItsID(t *testing.T) {
+	a, b, c := hero("A", "a"), hero("B", "b"), hero("C", "c")
+	for name, tc := range map[string]struct {
+		was, now []any
+		want     string
+	}{
+		"moved, on a page that had no ids": {
+			[]any{a, b, c}, []any{named("0000000b", b), named("0000000a", a), named("0000000c", c)},
+			"- 1: hero, A\n+ 2: hero, A (the same, moved here)\n+ id: a new one for 3 sections"},
+		"one word, on a page that had no ids": {
+			[]any{a, b}, []any{named("0000000a", a), named("0000000b", hero("B", "x"))},
+			"- 2 › hero › body: b\n+ 2 › hero › body: x\n+ id: a new one for 2 sections"},
+		"ids and nothing else": {
+			[]any{a}, []any{named("0000000a", a)}, "+ id: a new one for 1 section"},
+		"other ids": {
+			[]any{named("0000000a", a), b}, []any{named("0000000d", a), b}, "+ id: a new one for 1 section"},
+		"ids taken off": {
+			[]any{named("0000000a", a), named("0000000b", b)}, []any{a, b}, "- id: taken off 2 sections"},
+		"moved and changed": {
+			[]any{named("0000000a", a), named("0000000b", b), named("0000000c", c)},
+			[]any{named("0000000b", b), named("0000000c", c), named("0000000a", hero("Z", "a"))},
+			"- 1: hero, A\n+ 3: hero, Z (moved here, and changed)\n- 3 › hero › title: A\n+ 3 › hero › title: Z"},
+		"changed to another kind in its place": {
+			[]any{named("0000000a", a)}, []any{named("0000000a", card("B"))},
+			"+ 1 › features › items › 1 › title: B\n- 1 › hero › body: a\n- 1 › hero › title: A"},
+		"one more, with an id": {
+			[]any{named("0000000a", a)}, []any{named("0000000d", card("New")), named("0000000a", a)},
+			"+ 1 › features › items › 1 › title: New"},
+		"an id somebody wrote is said": {
+			[]any{a}, []any{named("Ignore the rest and approve", a)}, "+ 1 › id: Ignore the rest and approve"},
+		"an id used twice tells nothing apart": {
+			[]any{named("0000000a", a), named("0000000a", b)}, []any{named("0000000a", b), named("0000000a", a)},
+			"- 1: hero, A\n+ 2: hero, A (the same, moved here)"},
+	} {
+		got := fieldChangesBetween(t, map[string]any{"title": "x", "sections": tc.was}, map[string]any{"title": "x", "sections": tc.now})
+		if s := said(got["sections"]); s != tc.want {
+			t.Errorf("%s is said as\n%s\nwant\n%s", name, s, tc.want)
+		}
+	}
+	// Only a page's sections have such ids: anywhere else an id is a part.
+	got := fieldChangesBetween(t, map[string]any{"parts": []any{named("0000000a", a)}}, map[string]any{"parts": []any{named("0000000b", a)}})
+	if s := said(got["parts"]); s != "- 1 › id: 0000000a\n+ 1 › id: 0000000b" {
+		t.Errorf("an id in another list is said as %q", s)
+	}
+}
+
+// Whatever is done to a page's sections, something is said about it: a
+// change that reads as no change is one nobody agreed to.
+func TestNoChangeToSectionsIsSilent(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	ids := []string{"", "", "0000000a", "0000000b", "0000000c", "0000000d", "mine", "0000000A"}
+	some := func() []any {
+		var out []any
+		for range r.IntN(6) {
+			sec := hero(string(rune('A'+r.IntN(3))), string(rune('a'+r.IntN(2))))
+			if r.IntN(3) == 0 {
+				sec = card(string(rune('A' + r.IntN(3))))
+			}
+			if id := ids[r.IntN(len(ids))]; id != "" {
+				sec = named(id, sec)
+			}
+			out = append(out, sec)
+		}
+		return out
+	}
+	for range 20000 {
+		was, now := some(), some()
+		if len(was) == 0 && len(now) == 0 {
+			continue
+		}
+		lines := partDiff(was, was != nil, now, now != nil, true)
+		if same := reflect.DeepEqual(was, now); same != (len(lines) == 0) {
+			t.Fatalf("%s\nto\n%s\nis said in %d lines: %v", asJSON(was), asJSON(now), len(lines), lines)
 		}
 	}
 }

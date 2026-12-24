@@ -12,6 +12,7 @@ Unreleased
 *** Review, `quilzo diff` and the agent interface showed the whole list of
     sections before and after, as JSON.  They say each part that differs, by
     where it stands, and an item that only moved is said to have moved.
+    A section is known by its id, so moving one is not every one changed.
 *** A theme's style layer may write "transition: background", which was
     refused as a system colour, and other names that are colours elsewhere.
 *** The audit log's Filter button and the records' Search have a name for

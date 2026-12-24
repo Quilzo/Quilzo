@@ -114,7 +114,7 @@ func FieldChanges(s *store.Store, c Change) ([]FieldChange, error) {
 		}
 		switch {
 		case hasParts(was) || hasParts(now):
-			fc.Lines = partDiff(was, had, now, has)
+			fc.Lines = partDiff(was, had, now, has, k == "sections")
 		case strings.Contains(fc.Before, "\n") || strings.Contains(fc.After, "\n"):
 			fc.Lines = lineDiff(fc.Before, fc.After)
 		}
@@ -183,8 +183,18 @@ func lineDiff(before, after string) []LineChange {
 	for _, l := range same {
 		out = append(out, LineChange{" ", l})
 	}
+	i, j := 0, 0
 	for _, st := range steps {
-		out = append(out, LineChange{string(st.op), st.text})
+		if st == '+' {
+			out = append(out, LineChange{"+", b[j]})
+			j++
+			continue
+		}
+		out = append(out, LineChange{string(st), a[i]})
+		i++
+		if st == ' ' {
+			j++
+		}
 	}
 	for _, l := range rest {
 		out = append(out, LineChange{" ", l})

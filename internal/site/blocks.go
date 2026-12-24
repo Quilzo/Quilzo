@@ -30,6 +30,9 @@ import (
 // BlockField marks a page as a block.
 const BlockField = "block"
 
+// sectionID is where a section's id is, beside its kind (internal/section).
+const sectionID = "id"
+
 // membersField is the public site's members-only flag (internal/public);
 // a block carrying it is never shown on a page.
 const membersField = "members_only"
@@ -52,7 +55,7 @@ func BlockRef(sec any) (string, bool) {
 		return "", false
 	}
 	for k := range m {
-		if k != BlockField && k != "id" {
+		if k != BlockField && k != sectionID {
 			return "", false
 		}
 	}
