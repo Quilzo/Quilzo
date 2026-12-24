@@ -77,7 +77,7 @@ func TestTheBuilderTakesASchemeAndNoLayer(t *testing.T) {
 		"site": {"name": "Nyxvale", "style": "neon", "scheme": "dusk", "corner": "wavy",
 			"layer": ".notice { display: none; }"},
 		"pages": [{"name": "index", "body": {"title": "Nyxvale"}}]}`
-	p, notes, err := ReadSiteDraft(answer, SiteBrief{Description: "A games studio", Name: "Nyxvale"}, start, "dana", "m", buildTime)
+	p, notes, err := ReadSiteDraft(answer, SiteBrief{Description: "A games studio", Name: "Nyxvale"}, start, "dana", "m", buildTime, Around{})
 	if err != nil {
 		t.Fatal(err)
 	}

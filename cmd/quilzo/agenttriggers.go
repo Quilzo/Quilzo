@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,7 +92,7 @@ func eventOfWebhook(ev webhook.Event) (event.Event, bool) {
 	if _, told := event.WebhookName(t); !ok || !told {
 		return event.Event{}, false
 	}
-	e := event.Event{Type: t, Commit: ev.Commit, Pages: ev.Pages}
+	e := event.Event{Type: t, Commit: ev.Commit, Pages: ev.Pages, Ref: ev.Ref}
 	switch t {
 	case event.FormSubmitted:
 		e.Subject = ev.Form
@@ -121,6 +122,36 @@ type triggerFired struct {
 	Count int       `json:"count"`
 	Last  time.Time `json:"last,omitzero"`
 	Next  time.Time `json:"next,omitzero"`
+	// Waiting are the events it has yet to start for, oldest first: ones
+	// that came while its last run was going, while every worker was busy,
+	// or past its day's runs, which are started for the next day. An event
+	// says names and never what anybody wrote (internal/event).
+	Waiting []event.Event `json:"waiting,omitempty"`
+	// Missed is how many came with maxInLine waiting already, since it was
+	// last without one.
+	Missed int `json:"missed,omitempty"`
+}
+
+// maxInLine is how many events wait for one trigger. A site sent more than
+// this has a flood and not a queue, and what is past it is counted.
+const maxInLine = 500
+
+// wait puts an event in the line, and reports whether it was the first to
+// find no room. One that says no more than another waiting already, as a
+// hundred changes to the same records do, is that one.
+func (f *triggerFired) wait(e event.Event) (full bool) {
+	if e.Ref == "" && slices.ContainsFunc(f.Waiting, func(w event.Event) bool {
+		return w.Type == e.Type && w.Subject == e.Subject && w.Ref == "" && w.Commit == e.Commit &&
+			slices.Equal(w.Pages, e.Pages) && w.Agent == e.Agent && slices.Equal(w.Chain, e.Chain)
+	}) {
+		return false
+	}
+	if len(f.Waiting) >= maxInLine {
+		f.Missed++
+		return f.Missed == 1
+	}
+	f.Waiting = append(f.Waiting, e)
+	return false
 }
 
 // firedKey names one trigger of one agent.
@@ -220,7 +251,7 @@ func runTriggers(ctx context.Context, root string, d dispatcher) {
 	sem := make(chan struct{}, d.workers)
 	var mu, noticeMu sync.Mutex
 	checking := make(chan struct{}, 1)
-	running := map[string]bool{}
+	running := map[string]int{}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 
@@ -236,11 +267,13 @@ func runTriggers(ctx context.Context, root string, d dispatcher) {
 			if d.noticeTypes != nil {
 				types = d.noticeTypes()
 			}
-			work, err := dueWork(root, time.Now(), func(key string) bool {
-				mu.Lock()
-				defer mu.Unlock()
-				return running[key] || !on
-			}, nil, types)
+			mu.Lock()
+			going := goingNow{Off: !on, Free: d.workers, Runs: maps.Clone(running)}
+			mu.Unlock()
+			for _, n := range going.Runs {
+				going.Free -= n
+			}
+			work, err := dueWork(root, time.Now(), going, nil, types)
 			if err != nil {
 				d.say("agents' triggers: " + err.Error())
 			}
@@ -282,14 +315,16 @@ func runTriggers(ctx context.Context, root string, d dispatcher) {
 			for _, s := range starts {
 				key := firedKey(s.Agent, s.Trigger)
 				mu.Lock()
-				running[key] = true
+				running[key]++
 				mu.Unlock()
 				wg.Add(1)
 				go func(s triggerStart) {
 					defer wg.Done()
 					defer func() {
 						mu.Lock()
-						delete(running, key)
+						if running[key]--; running[key] <= 0 {
+							delete(running, key)
+						}
 						mu.Unlock()
 					}()
 					select {
@@ -322,12 +357,15 @@ func (d dispatcher) say(s string) {
 	}
 }
 
-// dueStarts reads what has happened since it last looked and what the
-// clock says, and returns the runs to start, counting each against its
-// trigger's day before it is started, so a cap holds even when runs fail.
-func dueStarts(root string, now time.Time, isRunning func(string) bool, runner *Caller) ([]triggerStart, error) {
-	w, err := dueWork(root, now, isRunning, runner, nil)
-	return w.starts, err
+// goingNow is what the dispatcher has going as it looks for more.
+type goingNow struct {
+	// Off is triggers turned off: what happens is passed over, and nothing
+	// waits.
+	Off bool
+	// Free is how many more runs may go at once, and Runs how many each
+	// trigger has going, by firedKey.
+	Free int
+	Runs map[string]int
 }
 
 // due is what one pass found to do: runs to start, and events to tell
@@ -341,9 +379,16 @@ type due struct {
 	published bool
 }
 
-// dueWork is dueStarts, and gathers the events staff are told about
-// (notify, by type; nil tells nobody), counted against the hour's notices.
-func dueWork(root string, now time.Time, isRunning func(string) bool, runner *Caller,
+// dueWork reads what has happened since it last looked and what the clock
+// says, and returns the runs to start, counting each against its trigger's
+// day before it is started, so a cap holds even when runs fail. It gathers
+// the events staff are told about (notify, by type; nil tells nobody),
+// counted against the hour's notices.
+//
+// An event a trigger cannot start for now waits its turn. It was let go by:
+// a second enquiry sent while the first was being read started nothing, that
+// day or ever, and only the first of two people was answered.
+func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 	notify map[event.Type]bool) (due, error) {
 
 	var out due
@@ -419,13 +464,48 @@ func dueWork(root string, now time.Time, isRunning func(string) bool, runner *Ca
 					if !wt.t.Matches(e) || !startsFrom(wt.name, e) {
 						continue
 					}
-					key := firedKey(wt.name, wt.t)
-					if isRunning(key) || !fired(wt.name, wt.t).spend(wt.t, now) {
-						continue
+					if !going.Off && fired(wt.name, wt.t).wait(e) {
+						if err := recordE(root, audit.Record{Action: "agent.trigger.full", Resource: auth.AgentResource(wt.name),
+							Outcome: audit.Failure, Principal: "quilzo", Kind: audit.KindService, Verified: true,
+							Detail: map[string]string{"agent": wt.name, "on": wt.t.On, "waiting": strconv.Itoa(maxInLine),
+								"why": "more happened than it can keep up with, and what comes now is not kept for it"}}); err != nil {
+							return err
+						}
 					}
-					ev := e
-					starts = append(starts, triggerStart{Agent: wt.name, Trigger: wt.t, Event: &ev, Runner: runner})
 				}
+			}
+		}
+		// Those waiting, each trigger's oldest in turn, so one with a long
+		// line does not keep the others from starting. Events that are each
+		// about a thing of their own (Ref) may go side by side; for the
+		// rest a trigger has one run at a time.
+		runs, free := maps.Clone(going.Runs), going.Free
+		if runs == nil {
+			runs = map[string]int{}
+		}
+		for more := true; more && free > 0; {
+			more = false
+			for _, wt := range all {
+				f := st.Fired[firedKey(wt.name, wt.t)]
+				if f == nil || len(f.Waiting) == 0 || free == 0 {
+					continue
+				}
+				if going.Off {
+					f.Waiting, f.Missed, changed = nil, 0, true
+					continue
+				}
+				key := firedKey(wt.name, wt.t)
+				e := f.Waiting[0]
+				if (runs[key] > 0 && e.Ref == "") || !f.spend(wt.t, now) {
+					continue
+				}
+				if f.Waiting = f.Waiting[1:]; len(f.Waiting) == 0 {
+					f.Waiting, f.Missed = nil, 0
+				}
+				starts = append(starts, triggerStart{Agent: wt.name, Trigger: wt.t, Event: &e, Runner: runner})
+				runs[key]++
+				free--
+				changed, more = true, true
 			}
 		}
 		// What the clock says. A schedule seen for the first time fires at
@@ -446,8 +526,7 @@ func dueWork(root string, now time.Time, isRunning func(string) bool, runner *Ca
 			}
 			f.Next = wt.t.Next(now)
 			changed = true
-			key := firedKey(wt.name, wt.t)
-			if isRunning(key) || !f.spend(wt.t, now) {
+			if going.Off || going.Runs[firedKey(wt.name, wt.t)] > 0 || !f.spend(wt.t, now) {
 				continue
 			}
 			starts = append(starts, triggerStart{Agent: wt.name, Trigger: wt.t, Runner: runner})
@@ -529,8 +608,12 @@ func triggeredCaller(root string, s triggerStart) (*Caller, error) {
 	if s.Runner != nil && s.Runner.Name != "" {
 		runner = s.Runner.Name
 	}
+	about := ""
+	if e := s.Event; e != nil && e.Type == event.FormSubmitted && e.Ref != "" {
+		about = e.Subject + "/" + e.Ref
+	}
 	return &Caller{Name: id.Sponsor, Kind: audit.KindHuman, Verified: true, Role: auth.RoleAuthor,
-		Via: viaTrigger, FiredBy: runner, Chain: chain}, nil
+		Via: viaTrigger, FiredBy: runner, Chain: chain, About: about}, nil
 }
 
 // triggerGoal is what the run is asked: the trigger's goal, and after it
@@ -549,6 +632,9 @@ func triggerGoal(s triggerStart) string {
 	b.WriteString(event.Describe(e.Type) + ", at " + e.At.UTC().Format(time.RFC3339))
 	if e.Subject != "" {
 		b.WriteString("; about " + strconv.Quote(e.Subject))
+	}
+	if e.Ref != "" {
+		b.WriteString("; its id is " + strconv.Quote(e.Ref))
 	}
 	if len(e.Pages) > 0 {
 		quoted := make([]string, len(e.Pages))
@@ -611,6 +697,7 @@ func startTriggered(ctx context.Context, root string, s triggerStart) (string, e
 			}
 		}
 	}
+	tryJob(root, s, caller)
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	id, _, runErr := runAgentKeptWith(ctx, root, s.Agent, triggerGoal(s), true, false, caller, s.describe(), pages)

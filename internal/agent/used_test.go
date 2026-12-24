@@ -32,7 +32,7 @@ func broad(t *testing.T) Manifest {
 
 var broadly = func() map[string]bool {
 	out := map[string]bool{"publish": true}
-	for _, list := range [][]string{{"read_page", "write_page", "recall", "remember", "web_fetch", "web_search"}, BrowserCapabilities, ShellCapabilities, CellCapabilities[:]} {
+	for _, list := range [][]string{{"read_page", "write_page", "recall", "remember", "web_fetch", "web_search", "form_answers"}, BrowserCapabilities, ShellCapabilities, CellCapabilities[:]} {
 		for _, c := range list {
 			out[c] = true
 		}

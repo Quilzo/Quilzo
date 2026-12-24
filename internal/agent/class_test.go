@@ -31,6 +31,14 @@ func TestARunsLabelOnlyRises(t *testing.T) {
 	if p := s.Private(); len(p) != 2 || p[0] != "the incidents" || p[1] != "the vendors" {
 		t.Fatalf("private: %v", p)
 	}
+	// The one message a run is about raises the label as any read does, and
+	// is nobody else's to keep from anybody.
+	one := NewSession(poster(), nil)
+	one.ReadTheirs(dataclass.Restricted)
+	one.ReadTheirs("secret")
+	if one.Class() != dataclass.Restricted || len(one.Private()) != 0 {
+		t.Fatalf("after one person's own words: %q %v", one.Class(), one.Private())
+	}
 	d := NewSession(poster(), nil)
 	d.Inherit(s)
 	if d.Class() != dataclass.Restricted {

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
@@ -50,6 +51,10 @@ type Facts struct {
 	Forms, Listings, Records, Chatbots []string
 	// Pictures are the pictures in the library, address and description.
 	Pictures []string
+	// Jobs are what the site does by itself, Connected the services it is
+	// connected to with the names of their tools, and Services the ones
+	// that can be connected.
+	Jobs, Connected, Services []string
 	// MayInstall says the person may add building blocks to the site.
 	MayInstall bool
 }
@@ -60,7 +65,7 @@ func SystemPrompt(kinds []section.Kind) string {
 	b.WriteString(`You build and change a website with the person who owns it, in a conversation. They see the site's draft beside the conversation, and it shows your changes as soon as you make them. Nothing you do is public: publishing is theirs.
 
 Answer with one JSON object and nothing else. All keys are optional:
-{"say": "...", "read": [], "plan": [], "edits": [], "look": {}, "menus": [], "package": {}}
+{"say": "...", "read": [], "plan": [], "edits": [], "look": {}, "menus": [], "package": {}, "connect": []}
 
 - say: what you tell the person, in the language they write in. Short and plain, as to somebody who has never made a website: what you did or what you need to know, in one to three sentences. No JSON, no field names, no section ids.
 - read: names of pages you need to see in full before you can answer, when only their outline is shown. Send it alone.
@@ -76,12 +81,14 @@ Answer with one JSON object and nothing else. All keys are optional:
   {"do":"remove_page","page":P}
 - look: {"style","colour","motion","scheme","corner"}, only what changes. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb, from which a readable palette is made; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + `; corner is one of ` + strings.Join(theme.Corners, ", ") + `.
 - menus: {"menu":"main","do":"add","label":"Prices","page":P,"after":ID}, or do is "rename" with id and label, "point" with id and page, "move" with id and after, "remove" with id. after is an entry's id, "start" or "end".
-- package: new building blocks the site does not have yet: forms, records with their types and listings, chatbots, and the pages and menu entries that belong to them. Keys: name, title, purpose, types, collections, listings, forms, pages, menus, chatbots, in the shapes given under PACKAGE below. The person reads what it does and adds it themselves; do not also write its pages as edits.
+- package: new building blocks the site does not have yet: forms, records with their types and listings, chatbots, jobs the site does by itself, and the pages and menu entries that belong to them. Keys: name, title, purpose, types, collections, listings, forms, pages, menus, chatbots, jobs, in the shapes given under PACKAGE below. The person reads what it does and adds it themselves; do not also write its pages as edits.
+- connect: services that what the person wants needs and the site is not connected to: names from the list of services that can be connected, or an https address the person gave you. Say in say what each is for. The person gets a button for each, and once they are connected you are asked to carry on: write the job that uses one then, not before.
 
 Rules:
 - Do what was asked and nothing else. Leave every word, section and page you were not asked about exactly as it is. If you see something else worth changing, say so instead of changing it.
 - When the person pointed at a place, that is what "this" and "that" mean, and the only part you change.
 - Prefer the smallest edit that does it. Never write a page again to change a part of it.
+- When the person wants something to happen by itself, such as sorting enquiries, drafting replies, telling somebody or a weekly summary, send a package with a job. If they only want to know, answer in say.
 - If the request could mean two different things, ask one question in say and change nothing.
 - Never make up a fact: a price, an address, a phone number, opening hours, a date, a name, a quote, a review, a figure, an award. Write [[what goes here]] in its place, such as [[your opening hours]], and say that they need to fill it in.
 - A page name is lower-case words joined by hyphens. A link to a page of the site is "/" and its name, or "/" for index. Link to pages that exist, or that you write in the same answer. Link to another site only when the person gave its address.
@@ -114,7 +121,7 @@ PACKAGE
 - listings: [{name, label, collection, fields: [...], sort, rows}]: a list a page shows. Name the fields it shows.
 - forms: [{name, label, intro, fields: [{name, label, kind, required, choices}], notice, purpose, basis, retention_days}]. kind is line, para, email, number, choice or agree. notice says what happens to the answers. basis is consent (which needs a required agree field), contract, legal-obligation, vital-interests, public-task or legitimate-interests. Ask only for what it is for.
 - pages: [{name, body}]. menus: [{name, items: [{id, label, kind: "page", target: PAGE, order}]}]. chatbots: [{name, title, greeting}].
-- Pages that list records about people have "members_only": true. No agents, webhooks, tools or secrets.
+` + feature.JobsPrompt + `- Pages that list records about people have "members_only": true. No agents, webhooks or secrets.
 `
 
 // Ask is one request to a model.
@@ -215,12 +222,25 @@ func (a Ask) site(b *strings.Builder) {
 	for _, g := range []struct {
 		name string
 		list []string
-	}{{"Forms", f.Forms}, {"Records", f.Records}, {"Listings", f.Listings}, {"Chatbots", f.Chatbots}, {"Pictures", f.Pictures}} {
+	}{{"Forms", f.Forms}, {"Records", f.Records}, {"Listings", f.Listings}, {"Chatbots", f.Chatbots},
+		{"Jobs", f.Jobs}, {"Pictures", f.Pictures}} {
 		if len(g.list) > 0 {
 			b.WriteString(g.name + ":\n")
 			for _, s := range lines(g.list, 60, 200) {
 				b.WriteString("- " + s + "\n")
 			}
+		}
+	}
+	if len(f.Connected) > 0 {
+		b.WriteString("Connected services:\n")
+		for _, s := range lines(f.Connected, 40, 3000) {
+			b.WriteString("- " + s + "\n")
+		}
+	}
+	if len(f.Services) > 0 {
+		b.WriteString("Services that can be connected:\n")
+		for _, s := range lines(f.Services, 60, 200) {
+			b.WriteString("- " + s + "\n")
 		}
 	}
 	if !f.MayInstall {
@@ -363,6 +383,13 @@ func (a Ask) past() string {
 		}
 		if len(t.Plan) > 0 {
 			b.WriteString("  Your plan: " + one(strings.Join(t.Plan, " / ")) + "\n")
+		}
+		if len(t.Connect) > 0 {
+			var titles []string
+			for _, w := range t.Connect {
+				titles = append(titles, w.Title)
+			}
+			b.WriteString("  You asked for " + one(strings.Join(titles, ", ")) + " to be connected.\n")
 		}
 		if s := t.outcome(); s != "" {
 			b.WriteString("  " + s + "\n")

@@ -7,6 +7,46 @@ has the rest.
 Unreleased
 ==========
 
+** New: an app does work by itself, asked for in the conversation
+
+*** Ask for it as you would ask for a page: "when somebody writes to us,
+    draft a reply".  The answer is a card that says when the job runs, what
+    it reads and writes, which services it uses and what it does without
+    asking.  The Make screen and `quilzo site new` write jobs too.
+*** A job holds the forms, records and services it names and no others, and
+    never publishes.
+*** Started by a message, it reads that message and nobody else's.  One
+    that reads many people's messages asks a person before each call to a
+    service.
+*** An administrator says yes, once, to the provider that may be sent what
+    people write.  Sensitive fields are never sent, and the form tells the
+    person filling it in that a model reads it and where it may go on to.
+*** What a job makes of a message is a note beside it on the Forms screen.
+    A drafted answer has a Reply button that opens it in your mail program.
+*** A job that writes, or changes something at a service by itself, is first
+    tried 18 times on made-up work, planted instructions included.  It
+    writes once it has passed.  `agents.try_jobs` turns that off.
+
+** New: connect a service in one press
+
+*** Press Connect on the Connections screen, allow it on the service's own
+    page, and it is ready.  Nobody makes an app there, copies a client id or
+    edits a file.  A service without a button is connected by its address.
+*** Ask in the conversation for something that needs a service and Connect
+    is in the answer.  It goes on with what you asked for afterwards.
+*** Each service has a page of what it may do.  What only looks goes ahead,
+    what changes something asks a person first until an administrator says it
+    need not, and a tool whose description changed waits to be looked at.
+*** Connected accounts and keys are sealed in a store without a keyring too,
+    which had to have one first.  The key they are sealed under is in no
+    backup.
+
+** Fixed: no event an agent waits for is lost while it is busy
+
+*** What came while a run was going was let go, so the second of two close
+    enquiries was never looked at.  Each waits its turn, in order, across a
+    restart.
+
 ** New: change the site by talking about it, beside the draft
 
 *** The Assistant screen is a conversation next to a live draft.  Say what

@@ -47,6 +47,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strconv"
@@ -88,6 +89,12 @@ type Client struct {
 	// the provider must name. Nil means this client acts for nobody, and
 	// such an integration is refused rather than called anonymously.
 	Connection func(ctx context.Context, provider, host string) (string, error)
+
+	// Reconnect is another token in place of one the service just refused:
+	// a token can end before its date says, when a service restarts or a
+	// person signs out there, and the call it was for has done nothing.
+	// Asked once a call. Nil leaves the refusal as it is.
+	Reconnect func(ctx context.Context, provider, host, refused string) (string, error)
 
 	// Now is a clock for the definitions' cache, and for when a far side
 	// that answered Retry-After with a date asked to be tried again.
@@ -329,7 +336,7 @@ func (c *Client) Call(ctx context.Context, in agent.Integration, tool string,
 		args = map[string]any{}
 	}
 	raw, err := c.send(ctx, in, "tools/call", map[string]any{
-		"name": tool, "arguments": args,
+		"name": in.Remote(tool), "arguments": args,
 	})
 	if err != nil {
 		return "", err
@@ -396,6 +403,10 @@ func guarded(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "refusing to")
 }
 
+// NoLongerReads is what Changed is given for what a tool now is, when its
+// definition is as it was and it has stopped saying that it only reads.
+const NoLongerReads = "no-longer-only-reads"
+
 // checkPin refuses a tool whose definition is not the one approved, and
 // returns the one that is.
 func (c *Client) checkPin(ctx context.Context, in agent.Integration, tool, pin string) (Tool, error) {
@@ -406,6 +417,17 @@ func (c *Client) checkPin(ctx context.Context, in agent.Integration, tool, pin s
 	for _, t := range tools {
 		if t.Name != tool {
 			continue
+		}
+		if t.Definition == pin && in.OnlyReads(tool) && !t.Annotations.SaysReadOnly() {
+			// Agreed to as one that only reads, on the server's word, and it
+			// no longer gives it. The word is no part of the definition, so
+			// the pin alone would let it on as a read nobody is asked about.
+			if c.Changed != nil {
+				c.Changed(in, tool, pin, NoLongerReads)
+			}
+			return Tool{}, &Refused{Reason: fmt.Sprintf("%s said that %q only reads when it was agreed to, and no longer does. "+
+				"Nothing is called until somebody looks: read what it offers again under Connections, or "+
+				"quilzo integrations tools %s", in.Name, tool, in.Name)}
 		}
 		if t.Definition == pin {
 			return t, nil
@@ -561,7 +583,9 @@ func (c *Client) Tools(ctx context.Context, in agent.Integration) ([]Tool, error
 		params = map[string]any{"cursor": out.NextCursor}
 	}
 	for i := range tools {
+		// Pinned as the server names it, and known here with the prefix.
 		tools[i].Definition = definitionOf(tools[i])
+		tools[i].Name = in.Prefix + tools[i].Name
 		tools[i].Pinned = in.Pins[tools[i].Name]
 	}
 	return markAllowed(tools, in.Uses), nil
@@ -832,6 +856,9 @@ func (c *Client) post(ctx context.Context, in agent.Integration, msg rpc, versio
 	// Integration.Validate refuses a URL — so the scheme is this package's
 	// to choose and there is one right answer.
 	res, err := do(ctx, in.URL(), body, headers)
+	if c.again(ctx, in, res, headers) {
+		res, err = do(ctx, in.URL(), body, headers)
+	}
 	// A tool called and not answered may have done what it was asked: no
 	// answer came back, the server failed part way, or what came back was
 	// not an answer to this call. A refusal, in a status or in JSON-RPC, is
@@ -861,6 +888,9 @@ func (c *Client) post(ctx context.Context, in agent.Integration, msg rpc, versio
 	}
 	if res.Status < 200 || res.Status > 299 {
 		err := fmt.Errorf("%s answered %d", in.Name, res.Status)
+		if res.Status == http.StatusUnauthorized && in.Connection != "" {
+			err = fmt.Errorf("%s no longer takes the account it is reached with (401): connect it again under Connections", in.Name)
+		}
 		if mayHaveDone(res, nil) {
 			err = unanswered(err)
 		}
@@ -1009,4 +1039,21 @@ func (c *Client) connected(ctx context.Context, in agent.Integration) (string, e
 		return "", fmt.Errorf("%s: %w", in.Name, err)
 	}
 	return tok, nil
+}
+
+// again reports whether a call is worth sending once more with another
+// token, which it puts in the headers: it goes with a person's connected
+// account, and was refused for the token it went with (401), so nothing was
+// done with it.
+func (c *Client) again(ctx context.Context, in agent.Integration, res *fetch.Result, headers map[string]string) bool {
+	if in.Connection == "" || c.Reconnect == nil || res == nil || res.Status != http.StatusUnauthorized || ctx.Err() != nil {
+		return false
+	}
+	refused := strings.TrimPrefix(headers["Authorization"], "Bearer ")
+	tok, err := c.Reconnect(ctx, in.Connection, in.Endpoint, refused)
+	if err != nil || tok == "" || tok == refused {
+		return false
+	}
+	headers["Authorization"] = "Bearer " + tok
+	return true
 }

@@ -1,0 +1,55 @@
+{{template "head" .}}
+{{$name := .Service.Name}}
+<h1>{{.Service.Title}}</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+<p class="lead">What apps on this site may use at {{.Service.Title}}, and which of it waits for a person.</p>
+
+{{if .Silent}}<p class="notice warn">It could not be asked what it offers now: {{.Silent}} This is what was agreed to.</p>{{end}}
+
+{{if .Moved}}
+<h2>Changed since it was agreed to</h2>
+<p>None of this is used until somebody looks. Read what each does now, in the service's own words.</p>
+<form method="post" action="/connections/change">
+  <input type="hidden" name="op" value="agree"><input type="hidden" name="service" value="{{$name}}">
+  <ul class="conn-tools">
+  {{range .Moved}}<li>
+    <div><strong><code>{{.Name}}</code></strong>
+      {{if eq .State "new"}}<span class="pill ok">New</span>{{else if eq .State "gone"}}<span class="pill">No longer offered</span>{{else}}<span class="pill medium">Changed</span>{{end}}
+      {{if ne .State "gone"}}<span class="hint">{{if .Reads}}only reads, it says{{else}}may change something there, so it will ask first{{end}}</span>{{end}}
+      {{with .What}}<p class="conn-says">{{.}}</p>{{end}}</div>
+    {{if .Definition}}<input type="hidden" name="seen" value="{{.Definition}} {{.Name}}">{{end}}
+  </li>{{end}}
+  </ul>
+  {{if .Manage}}<button type="submit">Agree to these</button>{{else}}<p class="notice">An administrator agrees to these.</p>{{end}}
+</form>
+{{end}}
+
+{{if .Changes}}
+<h2>May change something there</h2>
+<p>Each waits for a person, with what it is about to do on the screen, unless you say it need not.</p>
+<ul class="conn-tools">
+{{range .Changes}}<li>
+  <div><strong><code>{{.Name}}</code></strong> {{if .Let}}<span class="pill medium">Goes ahead</span>{{else}}<span class="pill ok">Asks first</span>{{end}}
+    {{with .What}}<p class="conn-says">{{.}}</p>{{end}}</div>
+  {{if $.Manage}}<form method="post" action="/connections/change"><input type="hidden" name="op" value="{{if .Let}}ask{{else}}let{{end}}"><input type="hidden" name="service" value="{{$name}}"><input type="hidden" name="tool" value="{{.Name}}"><button class="btn-text" type="submit">{{if .Let}}Ask first again{{else}}Let it go ahead{{end}}<span class="visually-hidden">: {{.Name}}</span></button></form>{{end}}
+</li>{{end}}
+</ul>
+{{end}}
+
+{{if .Reads}}
+<h2>Only reads</h2>
+<ul class="conn-tools">
+{{range .Reads}}<li><div><strong><code>{{.Name}}</code></strong>{{with .What}}<p class="conn-says">{{.}}</p>{{end}}</div></li>{{end}}
+</ul>
+{{end}}
+
+{{if .Manage}}
+<details class="conn-fine"><summary>Take it off this site<span class="chev">{{icon "expand_more"}}</span></summary>
+<p>{{if .Service.Own}}{{.Service.People}} {{if eq .Service.People 1}}person has{{else}}people have{{end}} an account of theirs connected. Those are
+  disconnected at {{.Service.Title}} too, where it offers that, and every app here stops reaching it at once.{{else}}Every app here
+  stops reaching it at once, and its key, if it had one, is removed.{{end}}</p>
+<form method="post" action="/connections/change"><input type="hidden" name="op" value="remove"><input type="hidden" name="service" value="{{$name}}"><button class="btn-danger" type="submit">Remove {{.Service.Title}}</button></form>
+</details>
+{{end}}
+{{template "foot" .}}

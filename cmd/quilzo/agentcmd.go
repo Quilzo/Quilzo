@@ -1264,19 +1264,24 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	// run is told: its own label defaults to off, and a tool on an
 	// integration declared as writing was a read to the session, so a
 	// propose-only run called it with nobody asked (agent.Session.AsksFirst).
-	if len(m.Tools) > 0 {
-		var installed agent.Integrations
-		if set, err := loadIntegrations(root); err == nil && set != nil {
-			installed = *set
-		}
-		m.Tools = append([]agent.Tool(nil), m.Tools...)
-		for i := range m.Tools {
-			if !m.Tools[i].Writes && installed.ToolWrites(m, m.Tools[i].Name) {
-				m.Tools[i].Writes = true
-			}
-		}
-	}
+	// And a service that asks before anything is changed there asks of
+	// every agent (agent.Integrations.Under).
+	m = underServices(root, m)
 	return m, withLive(), nil
+}
+
+// underServices is a manifest as the services this install connects have
+// it. One whose services cannot be read is left as it is: no call of a tool
+// is made without reading them again.
+func underServices(root string, m agent.Manifest) agent.Manifest {
+	if len(m.Tools) == 0 {
+		return m
+	}
+	set, err := loadIntegrations(root)
+	if err != nil || set == nil {
+		return m
+	}
+	return set.Under(m)
 }
 
 func nonEmpty(s, fallback string) string {
@@ -1304,6 +1309,12 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	if from.Prior != nil && from.Prior.ReadOnly && caller != nil && !caller.Limits.ReadOnly {
 		c := *caller
 		c.Limits.ReadOnly = true
+		caller = &c
+	}
+	// Nor does it read what anybody else sent than who started it.
+	if from.Prior != nil && from.Prior.About != "" && caller != nil {
+		c := *caller
+		c.About = from.Prior.About
 		caller = &c
 	}
 	// And it goes on no further than whoever started it reached, for the
@@ -1464,7 +1475,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		// and children walking their manifests would be a pipeline where the
 		// stages that do the work cannot choose anything.
 		delegateModel = model
-		tools, delegates := modelChoices(ctx, root, m, set)
+		tools, delegates := modelChoices(ctx, root, actingFor(caller), m, set)
 		// Adopted for the model the route reaches, as a trial through the
 		// gateway names it, and so read by that model's runs: they were
 		// looked up by the gateway's caller alone, which such a trial does

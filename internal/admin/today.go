@@ -190,7 +190,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		if mine, err := s.Connections.Mine(p.Name); err == nil {
 			n := 0
 			for _, a := range mine {
-				if a.Expires.LapsesSoon(now) {
+				if a.Lapsing(now) {
 					n++
 				}
 			}

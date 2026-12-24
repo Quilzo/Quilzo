@@ -78,6 +78,14 @@ func clipText(s string, n int) string {
 	return s
 }
 
+// askedOf is the first paragraph of what a run was asked. After it, for
+// one that started by itself, comes what started it, which is written for
+// the model and is no heading.
+func askedOf(goal string) string {
+	first, _, _ := strings.Cut(goal, "\n\n")
+	return first
+}
+
 // drawAgent lays a declaration out: what it reads, the agent, what it may
 // do. Positions are computed here so the template only places them.
 func drawAgent(m agent.Manifest) agentMap {
@@ -582,6 +590,9 @@ type triggerRow struct {
 	Means, Goal string
 	Today, Max  int
 	Last, Next  string
+	// Waiting is how many events wait their turn, and Missed how many came
+	// with no room left for them.
+	Waiting, Missed int
 }
 
 func (s *Server) triggerRows(name string, m agent.Manifest) []triggerRow {
@@ -593,7 +604,7 @@ func (s *Server) triggerRows(name string, m agent.Manifest) []triggerRow {
 	for i, t := range m.Triggers {
 		row := triggerRow{N: i + 1, Means: t.Describe(), Goal: t.Goal, Max: t.PerDayOrDefault()}
 		if st, ok := status[t.Key()]; ok {
-			row.Today = st.Today
+			row.Today, row.Waiting, row.Missed = st.Today, st.Waiting, st.Missed
 			if !st.Last.IsZero() {
 				row.Last = st.Last.UTC().Format("15:04 on 2 Jan") + " UTC"
 			}
@@ -994,7 +1005,7 @@ func (s *Server) agentCurrency() string {
 func runRows(in []agent.Record, now time.Time) []runRow {
 	var out []runRow
 	for _, r := range in {
-		row := runRow{ID: r.ID, Agent: r.Agent, Goal: clipText(r.Goal, 120),
+		row := runRow{ID: r.ID, Agent: r.Agent, Goal: clipText(askedOf(r.Goal), 120),
 			By: r.By, Model: r.Model, When: agoText(now.Sub(r.Started)),
 			Outcome: r.OutcomeAt(now), Did: r.Receipt.Did,
 			Refused: r.Receipt.Refused, Failed: r.Receipt.Failed, InDoubt: r.Receipt.InDoubt,
@@ -1415,6 +1426,13 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		s.Agents.Person != nil && agent.IsBrowser(rec.Trace.Waiting.Action.Op) {
 		data["Takeover"] = true
 		data["LiveView"] = "/agents/frame/" + rec.ID + "/live"
+	}
+	data["Asked"] = askedOf(rec.Goal)
+	if _, rest, ok := strings.Cut(rec.Goal, "\n\n"); ok {
+		data["Given"] = rest
+	}
+	if form, id, ok := strings.Cut(rec.About, "/"); ok {
+		data["MessageForm"], data["MessageID"] = form, id
 	}
 	data["CanStop"] = s.Agents.Stop != nil && rec.Eval == "" && (row.Outcome == "running" ||
 		(rec.Trace.Waiting != nil && rec.Trace.Waiting.Live && row.Outcome == "waiting"))

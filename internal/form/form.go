@@ -226,6 +226,15 @@ type Form struct {
 	// carries the site's design and language: a thank-you page, what
 	// happens now. Empty, or not published, shows Thanks on a plain page.
 	Next string `json:"next,omitempty"`
+	// ReadBy are the site's jobs whose declarations let them read the
+	// answers, with an AI model: the person is told before they send
+	// (Told). Worked out from the declarations by whoever loads the form,
+	// and never kept with it, so the form cannot say one thing and the
+	// jobs do another.
+	ReadBy []string `json:"-"`
+	// SentOn are the hosts of the services those jobs work with, where what
+	// somebody sent may go on to.
+	SentOn []string `json:"-"`
 }
 
 // MaxThanks bounds what a form says once it is sent.
@@ -280,6 +289,13 @@ func (f *Form) Told() string {
 	}
 	if b, ok := told[f.Basis]; ok {
 		parts = append(parts, "We rely on "+b+".")
+	}
+	if len(f.ReadBy) > 0 {
+		says := "An AI model reads your answers to help us deal with them"
+		if len(f.SentOn) > 0 {
+			says += ", and may pass them to " + strings.Join(f.SentOn, ", ")
+		}
+		parts = append(parts, says+".")
 	}
 	parts = append(parts, "We keep your answers for "+inWords(int(f.Retention().Hours()/24))+", then delete them.")
 	return strings.TrimSpace(strings.Join(parts, " "))
@@ -624,6 +640,9 @@ type Submission struct {
 	Source string `json:"source,omitempty"`
 	// Files are the files it carries, kept beside it (upload.go).
 	Files []FileRef `json:"files,omitempty"`
+	// Notes are what the site's jobs made of it, kept beside it and gone
+	// with it (note.go).
+	Notes []Note `json:"notes,omitempty"`
 	// data are the files' bytes, from arrival until Put writes them.
 	data map[string][]byte
 }
@@ -888,6 +907,16 @@ type Store struct {
 	// one step, so two arriving together cannot both take the room that
 	// was left for one.
 	files sync.Mutex
+	// Erased is told that something kept here has gone, once for each
+	// Delete, Purge or Expire that took any: what was made of a message
+	// goes with it. Nil tells nobody.
+	Erased func()
+}
+
+func (st *Store) erased(n int) {
+	if n > 0 && st.Erased != nil {
+		st.Erased()
+	}
 }
 
 func Open(dir string) (*Store, error) {
@@ -973,18 +1002,31 @@ func (st *Store) List(form string) ([]Submission, error) {
 //
 // The operation the content store cannot offer, and the reason this data is
 // not in it.
-// errNoSubmission is returned when there is nothing there to remove.
+// ErrNoSubmission is returned when there is nothing there to remove.
 //
 // A value rather than a new error each time, so Expire can tell "already gone"
 // from "the disk is broken" — which is the difference between carrying on with
 // the sweep and stopping it.
-var errNoSubmission = errors.New("there is no such submission")
+var ErrNoSubmission = errors.New("there is no such submission")
 
 func (st *Store) Delete(form, id string) error {
+	err := st.remove(form, id)
+	if err == nil {
+		st.erased(1)
+	}
+	return err
+}
+
+func (st *Store) remove(form, id string) error {
 	p, err := st.path(form, id)
 	if err != nil {
 		return err
 	}
+	unlock, err := st.lock(form)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// Its files go with it, and first: a submission that is gone keeps no
 	// file behind.
 	if dir, derr := st.filesDir(form, id); derr == nil {
@@ -994,7 +1036,7 @@ func (st *Store) Delete(form, id string) error {
 	}
 	if err := os.Remove(p); err != nil {
 		if os.IsNotExist(err) {
-			return errNoSubmission
+			return ErrNoSubmission
 		}
 		return err
 	}
@@ -1009,6 +1051,7 @@ func (st *Store) Delete(form, id string) error {
 // rather than leaving anything behind.
 func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 	n := 0
+	defer func() { st.erased(n) }()
 	for _, f := range forms.Forms {
 		subs, err := st.List(f.Name)
 		if err != nil {
@@ -1025,8 +1068,8 @@ func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 			// directory — reporting that as a failure would abandon the rest
 			// of the sweep over a file that reached the state it was headed
 			// for anyway.
-			if err := st.Delete(f.Name, s.ID); err != nil {
-				if errors.Is(err, errNoSubmission) {
+			if err := st.remove(f.Name, s.ID); err != nil {
+				if errors.Is(err, ErrNoSubmission) {
 					continue
 				}
 				return n, err
@@ -1047,12 +1090,15 @@ func (st *Store) Purge(form string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	n := 0
+	defer func() { st.erased(n) }()
 	for _, s := range subs {
-		if err := st.Delete(form, s.ID); err != nil {
+		if err := st.remove(form, s.ID); err != nil {
 			return 0, err
 		}
+		n++
 	}
-	return len(subs), nil
+	return n, nil
 }
 
 // Search finds submissions containing a string, for an erasure request.

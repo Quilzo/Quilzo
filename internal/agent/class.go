@@ -34,6 +34,22 @@ func (s *Session) ReadClass(c dataclass.Class, what string) {
 	}
 }
 
+// ReadTheirs records that the run read what one person sent, in the run
+// their sending it started, which reads nobody else's. The label rises as
+// for any data of the class, so only a model that accepts it is sent it.
+// The breaker is not armed by it: what it guards against is one person's
+// words taking what is another's out, and here there is only the one. The
+// run is tainted by it all the same, so anything else it holds that is not
+// public waits for a person as ever.
+func (s *Session) ReadTheirs(c dataclass.Class) {
+	if !c.Valid() {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.class = dataclass.Max(s.class, c)
+}
+
 // Class is the highest class of data the run has read: empty when it has
 // read none an operation named, which any model route accepts.
 func (s *Session) Class() dataclass.Class {

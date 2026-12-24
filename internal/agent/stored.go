@@ -70,6 +70,10 @@ type Record struct {
 	// to the agent (internal/meeting). Kept so that a person letting the
 	// run go on is refused once the words it rests on are taken out.
 	Errand string `json:"errand,omitempty"`
+	// About is the one message a run was started by, "form/id": what it may
+	// read of what people sent is that one (cmd/quilzo formanswers.go). Kept
+	// so a run that waited, or is run again, reads no further.
+	About string `json:"about,omitempty"`
 	// ReadOnly is a run whoever started it could only read for: a
 	// read-only credential, or a chatbot's request that only looks things
 	// up. Kept because a run that waited goes on as whoever answered it,

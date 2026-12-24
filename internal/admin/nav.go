@@ -70,7 +70,7 @@ var groups = []string{
 // destinations is every screen, in the default order.
 //
 // A label is the screen's name, the one its heading and its tab carry too.
-// Chatbots opened a tab called Assistants, Your accounts a screen called
+// Chatbots opened a tab called Assistants, Connections a screen called
 // Connected accounts and Log one called Audit log, so somebody following
 // the menu, or a voice reading a screen's name, found a different one.
 var destinations = []destination{
@@ -165,7 +165,7 @@ var destinations = []destination{
 	{"apps", "Connected apps", "/apps", "Administration", "agent-interface", auth.ActView},
 	// Edit, because an author's agents are what act with what they
 	// connect: their own accounts elsewhere, for agents acting for them.
-	{"accounts", "Your accounts", "/connections", "Administration", "integrations", auth.ActEditDraft},
+	{"accounts", "Connections", "/connections", "Administration", "integrations", auth.ActEditDraft},
 	// View, as with apps: everybody sees, and removes, what agents remember
 	// about them.
 	{"memory", "Memory", "/memory", "Administration", "memory", auth.ActView},

@@ -704,3 +704,30 @@ func kept(t *testing.T, s *Store) []string {
 	}
 	return files
 }
+
+// What a site is connected to and could be is said to the model, and what
+// it asks to have connected is read, bounded, and told to it again later.
+func TestTheServicesAChangeNeedsAreAskedFor(t *testing.T) {
+	a, err := ReadAnswer(`{"say": "This needs Notes.", "connect": ["notes", "https://mcp.example.com/mcp", "c", "d"]}`)
+	if err != nil || len(a.Connect) != MaxConnect || a.Connect[0] != "notes" {
+		t.Fatalf("%+v, %v", a, err)
+	}
+	if a, err = ReadAnswer(`{"say": "Hello", "connect": "notes", "edits": []}`); err != nil || len(a.Connect) != 0 {
+		t.Errorf("a wrong shape was read as %+v, %v", a.Connect, err)
+	}
+	k := talk(t, "ada")
+	first, _ := k.Say(Change, "File enquiries in Notes", "index", nil, 0, at)
+	first.State, first.Connect = Said, []Wanted{{Name: "notes", Title: "Notes"}}
+	turn, err := k.Say(Change, "Notes is connected now. Carry on with what I asked for.", "index", nil, 0, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Ask{Facts: Facts{Name: "Hart", Jobs: []string{"helper: answers"}, Connected: []string{"Notes: notes.find (reads)"}, Services: []string{"tracker"}},
+		Pages: shop(t), Talk: k, Turn: turn}.Request()
+	for _, want := range []string{"Connected services:\n- Notes: notes.find (reads)", "Services that can be connected:\n- tracker", "helper: answers",
+		"You asked for Notes to be connected."} {
+		if !strings.Contains(req, want) {
+			t.Errorf("the request does not say %q", want)
+		}
+	}
+}

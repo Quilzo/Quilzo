@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -152,9 +153,34 @@ type Integration struct {
 	// list to a third party's next release.
 	Uses []string `json:"uses"`
 
+	// Prefix is put before each of an MCP server's tool names to make the
+	// name this install knows it by, "linear_" making the server's
+	// list_issues linear_list_issues: Uses, Pins, Reads and a manifest have
+	// the name with it, and the server is sent its own. Two services both
+	// offering "search" is ordinary, and a name two integrations offer
+	// reaches neither (Resolve). Empty is the server's names as they are.
+	Prefix string `json:"prefix,omitempty"`
+
 	// Writes marks an integration that changes something on the far side, so
 	// the reviewer does not have to infer it from the tool names.
 	Writes bool `json:"writes,omitempty"`
+
+	// Reads are the tools of a writing MCP server that only look something
+	// up: the ones it said so of, in so many words, when they were agreed
+	// to. Every other tool of it counts as changing something. What a
+	// server says is a claim, so it is held to it: one of these that stops
+	// saying it is refused where it is called until somebody looks again
+	// (internal/mcpclient).
+	Reads []string `json:"reads,omitempty"`
+
+	// Asks says a call that changes something there waits for a person,
+	// whatever the agent's own declaration says, except by a tool in Let:
+	// how a service connected in one press starts. An agent that has read
+	// anything at all may have read somebody's instructions to it.
+	Asks bool `json:"asks,omitempty"`
+	// Let are the tools of a service that asks which a person has said may
+	// go ahead without being asked about each time.
+	Let []string `json:"let,omitempty"`
 
 	// KeepsKeys says the far side answers a write that carries the key of
 	// one it has already had as it answered that one, without doing it
@@ -315,6 +341,31 @@ type OperationParam struct {
 // Writes reports whether an operation changes something on the far side:
 // anything but a read.
 func (o Operation) Writes() bool { return o.Method != "GET" && o.Method != "HEAD" }
+
+// Changes reports whether a call of one of its tools may change something
+// on the far side: a REST operation by its method; an MCP server's or
+// another agent's tool when the integration writes, unless it is one of
+// those agreed to as only reading.
+func (in Integration) Changes(tool string) bool {
+	if op, ok := in.Operation(tool); ok {
+		return op.Writes()
+	}
+	return in.Writes && !in.OnlyReads(tool)
+}
+
+// OnlyReads reports whether a tool was agreed to as one that changes
+// nothing (Reads).
+func (in Integration) OnlyReads(tool string) bool { return slices.Contains(in.Reads, tool) }
+
+// AsksFirst reports whether a call of one of its tools waits for a person
+// whoever makes it (Asks).
+func (in Integration) AsksFirst(tool string) bool {
+	return in.Asks && in.Changes(tool) && !slices.Contains(in.Let, tool)
+}
+
+// Remote is the server's own name for a tool this install knows with a
+// prefix.
+func (in Integration) Remote(tool string) string { return strings.TrimPrefix(tool, in.Prefix) }
 
 // Operation is the declared operation a tool name is, when it is one.
 func (in Integration) Operation(tool string) (Operation, bool) {
@@ -553,6 +604,34 @@ func (in *Integration) validate(stored bool) error {
 		}
 		seen[u] = true
 	}
+	if in.Prefix != "" {
+		switch {
+		case in.Kind != IntegrationMCP:
+			return fmt.Errorf("%s has a prefix, which only an MCP server's tools take: a REST operation is named here already", in.Name)
+		case !reToolPrefix.MatchString(in.Prefix):
+			return fmt.Errorf("%s has the prefix %q: lower-case letters, digits and '-', then '_'", in.Name, in.Prefix)
+		}
+		for _, u := range in.Uses {
+			if in.Remote(u) == u || in.Remote(u) == "" {
+				return fmt.Errorf("%s lists %q, which does not begin with its prefix %q", in.Name, u, in.Prefix)
+			}
+		}
+	}
+	for _, r := range in.Reads {
+		switch {
+		case in.Kind != IntegrationMCP:
+			return fmt.Errorf("%s says which of its tools only read, which is for an MCP server: a REST operation says so by its method", in.Name)
+		case !seen[r]:
+			return fmt.Errorf("%s says %q only reads, and does not use it", in.Name, r)
+		case in.Pins[r] == "":
+			return fmt.Errorf("%s says %q only reads and has not pinned it: what it is could change without anybody knowing", in.Name, r)
+		}
+	}
+	for _, l := range in.Let {
+		if !seen[l] {
+			return fmt.Errorf("%s lets %q go ahead, and does not use it", in.Name, l)
+		}
+	}
 	for tool, pin := range in.Pins {
 		if !seen[tool] {
 			return fmt.Errorf("%s pins %q, which it does not use", in.Name, tool)
@@ -632,6 +711,9 @@ func (in *Integration) validate(stored bool) error {
 	}
 	return nil
 }
+
+// reToolPrefix is what an MCP server's tool names may be given in front.
+var reToolPrefix = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}_$`)
 
 // rePath is a server's path: letters, digits and . _ ~ - between slashes.
 // Nothing that a URL parser would read as a query, a fragment or an escape.
@@ -888,16 +970,37 @@ func (s Integrations) ToolWrites(m Manifest, tool string) bool {
 			if strings.ToLower(strings.TrimSpace(u)) != name {
 				continue
 			}
-			if op, ok := in.Operation(u); ok {
-				if op.Writes() {
-					return true
-				}
-			} else if in.Writes {
+			if in.Changes(u) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// Under is a manifest as these integrations have it: each of its tools that
+// changes something marked so, and each whose service asks first, asked
+// about first. The declarations say the least a run is held to, and a
+// service says it for every agent that uses it, so neither has to repeat
+// the other and neither can leave it out.
+func (s Integrations) Under(m Manifest) Manifest {
+	if len(m.Tools) == 0 {
+		return m
+	}
+	m.Tools = append([]Tool(nil), m.Tools...)
+	asks := append([]string(nil), m.AskFirst...)
+	for i, t := range m.Tools {
+		if !t.Writes && s.ToolWrites(m, t.Name) {
+			m.Tools[i].Writes = true
+		}
+		for _, in := range s.Declared {
+			if slices.Contains(in.Uses, t.Name) && in.AsksFirst(t.Name) && !slices.Contains(asks, t.Name) {
+				asks = append(asks, t.Name)
+			}
+		}
+	}
+	m.AskFirst = asks
+	return m
 }
 
 // Hosts returns the hostnames the enabled integrations reach, for building an

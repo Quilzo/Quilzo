@@ -101,7 +101,44 @@ type Provider struct {
 	// graph.instagram.com.
 	ExchangeURL string `json:"exchange_url,omitempty"`
 	RenewURL    string `json:"renew_url,omitempty"`
+	// Issuer is who the provider says it is, as discovered: an answer that
+	// names another (RFC 9207) is refused.
+	Issuer string `json:"issuer,omitempty"`
+	// OwnCallback says this provider sends people back to an address of
+	// its own, Callback(base, name), and knows this install by a document
+	// of its own (Document). Every provider connected in one press has it.
+	// One found by its address alone may be anybody's, and with one return
+	// address for them all, such a provider could send a person on to
+	// another they trust and be handed the code that one issued. A
+	// provider declared before this, or registered by hand with the shared
+	// address, keeps that.
+	OwnCallback bool `json:"own_callback,omitempty"`
+	// IntroducedAt is the admin's address this install was made known
+	// there with: at another, the provider refuses to send anybody back.
+	IntroducedAt string `json:"introduced_at,omitempty"`
+	// Address is the server the provider signs people in for, which
+	// Resource may name by its origin alone.
+	Address string `json:"address,omitempty"`
 }
+
+// Callback is where a provider sends people back to, under the admin's
+// address, and Document where this install's identity document for it is.
+func (p Provider) Callback(base string) string {
+	base = strings.TrimRight(base, "/") + "/connections/callback"
+	if p.OwnCallback {
+		return base + "/" + p.Name
+	}
+	return base
+}
+
+// Document is where this install's Client ID Metadata Document for a
+// provider with its own return address is, under the admin's address.
+func Document(base, name string) string {
+	return strings.TrimRight(base, "/") + "/connections/client/" + name + ".json"
+}
+
+// ValidName reports whether s could be a provider's name.
+func ValidName(s string) bool { return reName.MatchString(s) }
 
 // Dialect is a way of speaking OAuth 2 that one provider has.
 type Dialect string
@@ -315,6 +352,31 @@ func checkEndpoint(raw string) error {
 	return nil
 }
 
+// checkRedirect refuses an address to be sent back to that is neither https
+// nor this machine: the code arrives there. Plain http is taken on loopback
+// alone, where nothing between the browser and here can read it, and which
+// the protocol allows for that reason (RFC 8252 section 7.3): an admin
+// somebody runs on their own machine is one, and could connect nothing.
+func checkRedirect(raw string) error {
+	if err := checkEndpoint(raw); err == nil {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" {
+		return fmt.Errorf("%q is not an address", raw)
+	}
+	if u.Scheme == "http" && Loopback(u.Hostname()) {
+		return nil
+	}
+	return fmt.Errorf("%q is neither https nor on this machine: a code that becomes a token arrives there", raw)
+}
+
+// Loopback reports whether a host is this machine by its name alone, with
+// nothing looked up.
+func Loopback(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
 // Allows reports whether a token from this provider may be sent to host.
 func (p Provider) Allows(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
@@ -428,6 +490,24 @@ type Pending struct {
 	Person   string    `json:"person"`
 	Redirect string    `json:"redirect"`
 	Created  time.Time `json:"created"`
+	// Service says the person is adding what the provider is for, in the
+	// same press: its tools are read and agreed to when this finishes.
+	Service bool `json:"service,omitempty"`
+	// Back is the page of the admin they were on, to return to.
+	Back string `json:"back,omitempty"`
+}
+
+// Answered checks that an answer came from the provider it was asked of:
+// at callback, the name its own return address ends in ("" for the shared
+// one), and naming the issuer it is, where it names one.
+func (p Provider) Answered(callback, issuer string) error {
+	switch {
+	case p.OwnCallback && callback != p.Name, !p.OwnCallback && callback != "":
+		return fmt.Errorf("this answer came back to another service's address than %s's, so it is not used", p.Title)
+	case issuer != "" && p.Issuer != "" && strings.TrimRight(issuer, "/") != strings.TrimRight(p.Issuer, "/"):
+		return fmt.Errorf("this answer says it is from another service than %s, so it is not used", p.Title)
+	}
+	return nil
 }
 
 // Expired reports whether it took too long.
@@ -458,7 +538,7 @@ func Begin(p Provider, redirect, person string, now time.Time) (Pending, string,
 	if err := p.Check(); err != nil {
 		return Pending{}, "", err
 	}
-	if err := checkEndpoint(redirect); err != nil {
+	if err := checkRedirect(redirect); err != nil {
 		return Pending{}, "", fmt.Errorf("the address the provider sends people back to: %w", err)
 	}
 	if strings.TrimSpace(person) == "" {
@@ -563,7 +643,7 @@ func (e Ends) LapsesSoon(now time.Time) bool {
 }
 
 // Said is when the tokens end, in words, with times in loc: the same on
-// Your accounts and in quilzo connect list.
+// Connections and in quilzo connect list.
 func (e Ends) Said(loc *time.Location) string {
 	access := "access token: end not known"
 	if !e.Access.IsZero() {
@@ -661,14 +741,14 @@ func Refresh(ctx context.Context, post Poster, get Getter, p Provider, secret st
 	}
 	if old.Refresh == "" {
 		if p.dialect() == LinkedIn {
-			return Token{}, errors.New("LinkedIn issues refresh tokens only to the apps it has approved for them, " +
-				"and gave this connection none: connect again")
+			return Token{}, &Refused{"LinkedIn issues refresh tokens only to the apps it has approved for them, " +
+				"and gave this connection none: connect again"}
 		}
-		return Token{}, errors.New("the connection has no refresh token: connect again")
+		return Token{}, &Refused{"the connection has no refresh token: connect again"}
 	}
 	if !old.RefreshExpiry.IsZero() && !now.Before(old.RefreshExpiry) {
-		return Token{}, fmt.Errorf("the connection's refresh token lapsed on %s: connect again",
-			old.RefreshExpiry.Format("2 Jan 2006"))
+		return Token{}, &Refused{fmt.Sprintf("the connection's refresh token lapsed on %s: connect again",
+			old.RefreshExpiry.Format("2 Jan 2006"))}
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.Refresh}, p.clientParam(): {p.ClientID}}
 	if p.Resource != "" {
@@ -684,11 +764,11 @@ func Refresh(ctx context.Context, post Poster, get Getter, p Provider, secret st
 // it is a day old and only before it expires.
 func renew(ctx context.Context, get Getter, p Provider, secret string, old Token, now time.Time) (Token, error) {
 	if old.Access == "" {
-		return Token{}, errors.New("the connection has no token to renew: connect again")
+		return Token{}, &Refused{"the connection has no token to renew: connect again"}
 	}
 	if !old.Expiry.IsZero() && !now.Before(old.Expiry) {
-		return Token{}, fmt.Errorf("the connection's token lapsed on %s, and %s renews a token only before it does: connect again",
-			old.Expiry.Format("2 Jan 2006"), p.Title)
+		return Token{}, &Refused{fmt.Sprintf("the connection's token lapsed on %s, and %s renews a token only before it does: connect again",
+			old.Expiry.Format("2 Jan 2006"), p.Title)}
 	}
 	q := url.Values{}
 	if p.dialect() == MetaInstagram {
@@ -782,7 +862,10 @@ func answer(p Provider, body []byte, old Token, now time.Time) (Token, error) {
 		return Token{}, fmt.Errorf("%s's token endpoint did not answer in JSON", p.Title)
 	}
 	if why := refusal(p, body, out.Error, out.Desc); why != "" {
-		return Token{}, fmt.Errorf("%s refused: %s", p.Title, why)
+		if code, _, _ := strings.Cut(why, " "); passing[code] {
+			return Token{}, fmt.Errorf("%s could not answer: %s", p.Title, why)
+		}
+		return Token{}, &Refused{p.Title + " refused: " + why}
 	}
 	if out.Access == "" || len(out.Access) > 16<<10 {
 		return Token{}, fmt.Errorf("%s sent no access token", p.Title)
@@ -847,6 +930,17 @@ func answer(p Provider, body []byte, old Token, now time.Time) (Token, error) {
 	}
 	return t, nil
 }
+
+// Refused is a provider's no, or a connection with nothing left to renew it
+// with: asking again changes nothing, and its person has to connect it
+// again. Any other failure is one of the moment, a provider that is down or
+// a network that is, and is worth asking again.
+type Refused struct{ Why string }
+
+func (r *Refused) Error() string { return r.Why }
+
+// passing are OAuth's errors that say to try later, not no.
+var passing = map[string]bool{"temporarily_unavailable": true, "server_error": true, "slow_down": true}
 
 // refusal is why a provider refused, in whichever shape its dialect says
 // it, or empty: OAuth 2's error and error_description; the Graph API's

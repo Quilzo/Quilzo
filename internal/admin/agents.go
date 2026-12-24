@@ -354,4 +354,7 @@ type RuleView struct {
 type TriggerStatus struct {
 	Today      int
 	Last, Next time.Time
+	// Waiting is how many events it has yet to start for, and Missed how
+	// many more came with no room left in the line.
+	Waiting, Missed int
 }

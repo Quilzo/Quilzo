@@ -190,10 +190,11 @@ func (k *keptRun) finish(out agentOutcome) error {
 		rec.Agent = k.rec.Agent
 	}
 	rec.From, rec.Answers, rec.Trigger, rec.ReadOnly = k.rec.From, k.rec.Answers, k.rec.Trigger, k.rec.ReadOnly
-	rec.Errand = k.rec.Errand
+	rec.Errand, rec.About = k.rec.Errand, k.rec.About
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	rec.Pages = k.rec.Pages
+	rec = withoutAnswers(rec)
 	k.rec = rec
 	if err := writeAgentRun(k.root, rec); err != nil {
 		return err
@@ -237,7 +238,7 @@ func runAgentKeptWith(ctx context.Context, root, name, goal string, withModel, p
 		return "", agentOutcome{}, err
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name,
-		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, ReadOnly: caller.Limits.ReadOnly,
+		Goal: goal, By: caller.Name, Started: started, Trigger: trigger, Errand: caller.Errand, About: caller.About, ReadOnly: caller.Limits.ReadOnly,
 		Bound: caller.bound(root), Pages: pages}}
 	if withModel {
 		if m, _ := agentRunModel(root, name); m != nil {
@@ -304,6 +305,11 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 	// deleted. Declining what it waits for is always allowed.
 	if prior.Errand != "" && (v == nil || v.Approve) {
 		if err := errandStands(root, prior.Errand); err != nil {
+			return none, nil, err
+		}
+	}
+	if prior.About != "" && (v == nil || v.Approve) {
+		if err := messageStands(root, prior.About); err != nil {
 			return none, nil, err
 		}
 	}
@@ -543,6 +549,11 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 			return nil, prior, err
 		}
 	}
+	if prior.About != "" {
+		if err := messageStands(root, prior.About); err != nil {
+			return nil, prior, err
+		}
+	}
 	cut, err := prior.Trace.Upto(n)
 	if err != nil {
 		return nil, prior, err
@@ -581,7 +592,7 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	}
 	k := &keptRun{root: root, rec: agent.Record{ID: newID, Agent: prior.Agent,
 		Goal: prior.Goal, By: caller.Name, Model: prior.Model, Started: started,
-		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, Pages: prior.Pages,
+		From: fmt.Sprintf("%s@%d", id, n), Errand: prior.Errand, About: prior.About, Pages: prior.Pages,
 		ReadOnly: prior.ReadOnly || caller.Limits.ReadOnly, Bound: held.bound(root)}}
 	return k, from, nil
 }

@@ -155,7 +155,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 			return err
 		}
 		st.Forms.Store, st.Forms.Limit, st.Forms.Now = fs, limit(), now
-		st.Forms.Notify = func(name string) { log.send("the webhooks for a submission to the %s form", name) }
+		st.Forms.Notify = func(name, _ string) { log.send("the webhooks for a submission to the %s form", name) }
 		st.Forms.Audit = func(name, _ string, ok bool) { log.keep("the %s form: %s", name, outcome(ok)) }
 	}
 	if st.Bookings != nil {
@@ -169,7 +169,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 			return err
 		}
 		st.Bookings.Book, st.Bookings.Limit, st.Bookings.Now = b, limit(), now
-		st.Bookings.Notify = func(action, service string) { log.send("the webhooks for %s (%s)", action, service) }
+		st.Bookings.Notify = func(action, service, _ string) { log.send("the webhooks for %s (%s)", action, service) }
 		st.Bookings.Audit = func(action, service, _ string, ok bool) { log.keep("%s, %s: %s", action, service, outcome(ok)) }
 	}
 	if st.Newsletter != nil {

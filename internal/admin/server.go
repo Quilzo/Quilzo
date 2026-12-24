@@ -692,6 +692,12 @@ func New(s *store.Store, p *auth.Policy, ts *auth.TokenStore, layouts render.Lay
 			r, n := utf8.DecodeRuneInString(s)
 			return string(unicode.ToUpper(r)) + s[n:]
 		},
+		// initial is the letter a name begins with, for the mark beside a
+		// service: its own logo is not ours to draw.
+		"initial": func(s string) string {
+			r, _ := utf8.DecodeRuneInString(strings.TrimSpace(s))
+			return string(unicode.ToUpper(r))
+		},
 		// severities is the order severities are listed in: worst first,
 		// whatever order a map would range them in.
 		"severities": func() []string { return []string{"critical", "high", "medium", "low", "info"} },
@@ -1530,6 +1536,16 @@ const exportUploadPath = "/make/import-file"
 // collection.
 const recordUploadPath = "/records/import"
 
+// connectionsPath is the screen.
+const connectionsPath = "/connections"
+
+// connectionsDocuments is where each service's own copy of this
+// installation's document is served.
+const connectionsDocuments = "/connections/client/"
+
+// connectionsAnswers is where each service sends a person back to.
+const connectionsAnswers = "/connections/callback/"
+
 // ConnectionsDocumentPath is where this installation's Client ID Metadata
 // Document is served (connections.go), and so its client id at a server
 // that takes those: another Quilzo's authorization server registers apps
@@ -1745,7 +1761,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/security/agents", s.handleAgentsScreen)
 	mux.HandleFunc("/models", s.handleModels)
 	mux.HandleFunc("/shares", s.handleShares)
-	mux.HandleFunc("/connections", s.handleConnections)
+	mux.HandleFunc(connectionsPath, s.handleConnections)
+	mux.HandleFunc("/connections/service", s.handleConnection)
+	mux.HandleFunc(connectionsAnswers, s.handleConnectionsCallback)
+	mux.HandleFunc(connectionsDocuments, s.handleConnectionsDocument)
 	mux.HandleFunc("/connections/change", s.handleConnectionsChange)
 	mux.HandleFunc("/connections/callback", s.handleConnectionsCallback)
 	mux.HandleFunc(ConnectionsDocumentPath, s.handleConnectionsDocument)

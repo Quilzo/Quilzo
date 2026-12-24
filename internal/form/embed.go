@@ -113,8 +113,10 @@ func Embed(f *Form) string {
 		esc(Honeypot), esc(Honeypot), esc(Honeypot),
 		MinFillSeconds, esc(StampField))
 
-	if f.Notice != "" {
-		fmt.Fprintf(&b, "\n  <p class=\"privacy\">%s</p>\n", esc(f.Notice))
+	// All a person is told and not the notice alone: what the answers are
+	// for, on what basis, how long they are kept, and who else reads them.
+	if told := f.Told(); told != "" {
+		fmt.Fprintf(&b, "\n  <p class=\"privacy\">%s</p>\n", esc(told))
 	}
 	b.WriteString("\n  <p><button type=\"submit\">Send</button></p>\n</form>\n")
 	return b.String()

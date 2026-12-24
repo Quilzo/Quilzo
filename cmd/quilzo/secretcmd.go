@@ -32,8 +32,9 @@ import (
 //
 // Stricter than those in one way. A connector's credential is kept in plain
 // text, readable only by this account, when the store has no keyring; an
-// agent's is refused instead, because an agent's credentials are the ones a
-// stolen backup would be read for.
+// agent's is always sealed, with a key of this install's own that no backup
+// holds, because an agent's credentials are the ones a stolen backup would
+// be read for (credentialkeys.go).
 //
 // The value never comes from the command line, which is in the shell's
 // history and in the process table: it is read from standard input, or from
@@ -98,12 +99,12 @@ func sealedSecret(root, name string) (string, bool, error) {
 	if !ok {
 		return "", false, nil
 	}
-	kr, err := loadKeyring(root)
+	kr, err := credentialReader(root)
 	if err != nil {
 		return "", false, err
 	}
 	if kr == nil {
-		return "", false, fmt.Errorf("%s holds sealed credentials and this store has no keyring", agentSecretsPath(root))
+		return "", false, fmt.Errorf("%s holds sealed credentials and the key they are sealed with is not here", agentSecretsPath(root))
 	}
 	s, err := vault.Unmarshal(raw)
 	if err != nil {
@@ -165,13 +166,9 @@ func secretSetCmd(root, name string, caller *Caller) error {
 
 // setAgentSecret seals and keeps one credential.
 func setAgentSecret(root, name, value, by string, now time.Time) error {
-	kr, err := loadKeyring(root)
+	kr, err := credentialKeys(root, true)
 	if err != nil {
 		return err
-	}
-	if kr == nil {
-		return errors.New("an agent's credentials are kept sealed, and this store has no keyring yet. " +
-			"Run quilzo vault enable first; it prints the key once, and says where to keep it")
 	}
 	unlock, err := atomicfile.Lock(agentSecretsPath(root) + ".lock")
 	if err != nil {
@@ -228,6 +225,16 @@ func checkSecretValue(v string) (string, error) {
 }
 
 func secretRemove(root, name string, caller *Caller) error {
+	if err := removeAgentSecret(root, name); err != nil {
+		return err
+	}
+	record(root, caller.auditRecord("secret.remove", "/", audit.Success, map[string]string{"name": name}))
+	fmt.Printf("%s is gone.\n", name)
+	return nil
+}
+
+// removeAgentSecret forgets one credential.
+func removeAgentSecret(root, name string) error {
 	unlock, err := atomicfile.Lock(agentSecretsPath(root) + ".lock")
 	if err != nil {
 		return err
@@ -242,12 +249,7 @@ func secretRemove(root, name string, caller *Caller) error {
 	}
 	delete(f.Sealed, name)
 	delete(f.Set, name)
-	if err := saveAgentSecrets(root, f); err != nil {
-		return err
-	}
-	record(root, caller.auditRecord("secret.remove", "/", audit.Success, map[string]string{"name": name}))
-	fmt.Printf("%s is gone.\n", name)
-	return nil
+	return saveAgentSecrets(root, f)
 }
 
 func secretList(root string) error {

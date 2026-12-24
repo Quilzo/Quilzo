@@ -307,11 +307,15 @@ func agentIdentityCmdAs(root, verb string, args []string, caller *Caller) error 
 // the manifest's tools whose definition a person pinned and the server
 // still gives as pinned, and the manifest's delegates, each described by
 // what the operator wrote about it.
-func modelChoices(ctx context.Context, root string, m agent.Manifest, set *agentSet) ([]agentmodel.ToolChoice, []agentmodel.DelegateChoice) {
+//
+// Asked for the person the run acts for, as its calls are made: a service
+// each person connects their own account at says nothing to nobody, so asked
+// for nobody its tools were never offered, and no model could use one.
+func modelChoices(ctx context.Context, root, person string, m agent.Manifest, set *agentSet) ([]agentmodel.ToolChoice, []agentmodel.DelegateChoice) {
 	var tools []agentmodel.ToolChoice
 	if len(m.Tools) > 0 {
 		if installed, err := loadIntegrations(root); err == nil && installed != nil {
-			client := newMCPClient(root)
+			client := newMCPClientFor(root, person)
 			for _, t := range m.Tools {
 				in, err := installed.Resolve(t.Name)
 				if err != nil || in.Pins[t.Name] == "" {
@@ -325,7 +329,8 @@ func modelChoices(ctx context.Context, root string, m agent.Manifest, set *agent
 				}
 				for _, d := range defs {
 					if d.Name == t.Name && d.Allowed && d.Matches() {
-						tools = append(tools, agentmodel.ToolChoice{Name: t.Name, Purpose: t.Purpose, Args: d.Args()})
+						tools = append(tools, agentmodel.ToolChoice{Name: t.Name, Purpose: t.Purpose, Args: d.Args(),
+							Takes: d.Takes(), Changes: t.Writes || in.Changes(t.Name)})
 					}
 				}
 			}

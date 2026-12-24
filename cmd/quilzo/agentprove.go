@@ -292,7 +292,7 @@ func modelsSent(root string, c dataclass.Class) (agent.Proved, error) {
 		if u, err := url.Parse(m.BaseURL); err == nil {
 			host = u.Hostname()
 		}
-		add("the model at "+host, directAccepts(host))
+		add("the model at "+host, directAccepts(root, host))
 	}
 	switch {
 	case out.Answer == callrule.Yes && len(never) > 0:

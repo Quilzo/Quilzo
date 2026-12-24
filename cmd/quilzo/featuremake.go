@@ -67,7 +67,7 @@ func draftFeature(ctx context.Context, root, description string, caller *Caller)
 	names, kinds := renderedSections()
 	system := feature.DraftPrompt(names)
 	read := func(answer string) (*feature.Package, []string, error) {
-		return feature.ReadDraft(answer, kinds, caller.Name, description, model.Name(), time.Now())
+		return feature.ReadDraft(answer, kinds, caller.Name, description, model.Name(), time.Now(), jobsAround(root))
 	}
 	answer, err := model.Complete(ctx, system, description)
 	if err != nil {

@@ -5,6 +5,7 @@ package feature
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -253,6 +254,9 @@ func (p *Package) MakeCard() Card {
 		if len(sends) > 0 {
 			need("an agent it adds reaches other servers")
 		}
+		if slices.Contains(m.Capabilities, "form_answers") {
+			need("an agent it adds reads what people send through forms")
+		}
 		if acts {
 			need("an agent it adds acts without asking first")
 		}
@@ -291,6 +295,33 @@ func (p *Package) MakeCard() Card {
 // agentLine describes an agent: what it may do, where it reaches, and
 // whether it acts without asking.
 func agentLine(m agent.Manifest) (Line, []string, bool) {
+	if text, ok := jobWords(m); ok {
+		var sends []string
+		line := Line{Text: text}
+		// Once it holds what several people sent, whatever would carry that
+		// out waits for a person (the breaker), a look-up included.
+		until := ""
+		if m.ReadsMany() {
+			until = " until it has read what people sent; after that a person is asked each time"
+		}
+		ahead := m.GoesAhead()
+		for _, t := range m.Tools {
+			switch {
+			case !t.Writes:
+				s := fmt.Sprintf("%s looks things up at %s with %s", m.Name, t.Host, t.Name)
+				if until != "" {
+					s += "," + until
+				}
+				sends = append(sends, s)
+			case !slices.Contains(ahead, t):
+				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, and asks a person each time", m.Name, t.Host, t.Name))
+			default:
+				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, without asking%s", m.Name, t.Host, t.Name, until))
+				line.Flag = "acts"
+			}
+		}
+		return line, sends, line.Flag == "acts"
+	}
 	text := fmt.Sprintf("Agent %q (%s): %s. Autonomy %s", m.Name, m.Kind, m.Purpose, m.Autonomy)
 	if len(m.Capabilities) > 0 {
 		text += "; may " + strings.Join(m.Capabilities, ", ")

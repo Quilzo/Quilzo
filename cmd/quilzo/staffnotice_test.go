@@ -135,7 +135,7 @@ func TestNoticesDoNotFlood(t *testing.T) {
 	sent := 0
 	for i := 0; i < noticesPerHour+5; i++ {
 		siteEvents(root).Append(event.Event{Type: event.FormSubmitted, Subject: "enquiries"})
-		w, err := dueWork(root, now, never, nil, types)
+		w, err := dueWork(root, now, idle, nil, types)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestNoticesDoNotFlood(t *testing.T) {
 		t.Fatalf("%d notices in an hour", sent)
 	}
 	siteEvents(root).Append(event.Event{Type: event.FormSubmitted, Subject: "enquiries"})
-	w, err := dueWork(root, now.Add(time.Hour), never, nil, types)
+	w, err := dueWork(root, now.Add(time.Hour), idle, nil, types)
 	if err != nil || len(w.notices) != 1 || w.held != 5 {
 		t.Fatalf("the next hour: %+v %v", w, err)
 	}

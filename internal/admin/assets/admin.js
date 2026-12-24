@@ -805,7 +805,7 @@
 
     talk.addEventListener("submit", function (e) {
       var form = e.target, button = e.submitter;
-      if (form !== say && form !== stop && !log.contains(form)) return;
+      if (form !== say && form !== stop && !log.contains(form) || form.hasAttribute("data-leaves")) return;
       e.preventDefault();
       if (form === say) {
         if (busy()) return;
@@ -837,6 +837,11 @@
     });
 
     pick.addEventListener("change", function () { show(pick.value); });
+
+    // Back from connecting what was asked for: what was asked goes on, as a
+    // press of Carry on would have it. Once: that turn is no longer the last.
+    var carry = log.querySelector("form[data-carry]");
+    if (carry && !busy()) carry.requestSubmit(carry.querySelector("button"));
 
     var widths = talk.querySelector("[data-widths]");
     widths.hidden = false;

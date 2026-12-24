@@ -391,6 +391,22 @@ var privates = []private{
 	{"reads the draft", func(m Manifest, in Around, s *Session) bool {
 		return isUnpublished(m.Retrieval.Ref) && s.RetrieveSet(m.Retrieval.Ref) == nil
 	}},
+	{"reads what one person sent, in the run their sending it started", func(m Manifest, in Around, s *Session) bool {
+		if !m.Holds("form_answers") || !slices.ContainsFunc(m.Triggers, Trigger.ByMessage) {
+			return false
+		}
+		s.ReadStore("form_answers")
+		s.ReadTheirs(dataclass.Restricted)
+		return true
+	}},
+	{"reads what people sent through a form", func(m Manifest, in Around, s *Session) bool {
+		if !m.ReadsMany() {
+			return false
+		}
+		s.ReadStore("form_answers")
+		s.ReadClass(dataclass.Restricted, "what people sent through a form")
+		return true
+	}},
 	{"reads a record that is not for everybody", func(m Manifest, in Around, s *Session) bool {
 		if in.Class == nil || !slices.ContainsFunc(m.Capabilities, func(op string) bool {
 			c, says := in.Class(op)

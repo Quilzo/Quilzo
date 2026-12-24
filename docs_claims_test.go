@@ -683,6 +683,63 @@ func TestTheDocumentsStateNoCountThatGoesStale(t *testing.T) {
 	}
 }
 
+// A link from one document to another, or to a heading in the same one,
+// leads somewhere.
+//
+// A heading that is renamed leaves every link to it behind, and a page
+// opened at a heading it does not have opens at its top without a word.
+func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
+	fenced := regexp.MustCompile("(?s)```.*?```")
+	link := regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	heading := regexp.MustCompile(`(?m)^#+ (.*)$`)
+	linked := regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	id := regexp.MustCompile(`(?:id|name)="([^"]+)"`)
+	left := regexp.MustCompile(`[^\p{L}\p{N}_\- ]`)
+	known := map[string]map[string]bool{}
+	headings := func(name string) map[string]bool {
+		if known[name] == nil {
+			at := map[string]bool{}
+			for _, m := range heading.FindAllStringSubmatch(fenced.ReplaceAllString(read(t, name), ""), -1) {
+				h := strings.ToLower(strings.TrimSpace(linked.ReplaceAllString(m[1], "$1")))
+				at[strings.ReplaceAll(left.ReplaceAllString(h, ""), " ", "-")] = true
+			}
+			for _, m := range id.FindAllStringSubmatch(read(t, name), -1) {
+				at[m[1]] = true
+			}
+			known[name] = at
+		}
+		return known[name]
+	}
+	docs, err := filepath.Glob("docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, name := range append(docs, "README.md", "CONTRIBUTING.md", "GOVERNANCE.md") {
+		for _, m := range link.FindAllStringSubmatch(fenced.ReplaceAllString(read(t, name), ""), -1) {
+			to := m[1]
+			if strings.Contains(to, ":") || strings.HasPrefix(to, "/") {
+				continue // elsewhere, or a path of a running install
+			}
+			seen++
+			file, at, _ := strings.Cut(to, "#")
+			if file == "" {
+				file = name
+			} else {
+				file = filepath.Join(filepath.Dir(name), file)
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Errorf("%s links to %s, and there is no such file", name, to)
+			} else if at != "" && strings.HasSuffix(file, ".md") && !headings(file)[at] {
+				t.Errorf("%s links to %s, and %s has no such heading", name, to, file)
+			}
+		}
+	}
+	if seen < 10 {
+		t.Fatalf("%d links were read, so this did not look", seen)
+	}
+}
+
 // No document asks for an image tag that begins with "v".
 //
 // The git tag is v0.1.0 and the image tags are 0.1.0, 0.1 and latest, because

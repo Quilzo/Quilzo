@@ -101,6 +101,13 @@ func itoa(n int) string {
 	return string(b)
 }
 
+// finishAs finishes a connection at a provider with the shared return
+// address, for somebody who may add nothing: the provider's title.
+func finishAs(root, state, code, person string) (string, error) {
+	got, err := finishConnect(context.Background(), root, answered{State: state, Code: code}, person, false)
+	return got.Title, err
+}
+
 // keyedDemo is the demo store with a keyring, its key supplied as an
 // operator would.
 func keyedDemo(t *testing.T) string {
@@ -157,15 +164,15 @@ func TestAPersonConnectsTheirAccount(t *testing.T) {
 		t.Fatalf("%s", to)
 	}
 	// Finished in somebody else's session: refused, and spent.
-	if _, err := finishConnect(context.Background(), root, state, "the-code", "eve"); err == nil {
+	if _, err := finishAs(root, state, "the-code", "eve"); err == nil {
 		t.Fatal("somebody else finished dana's connection")
 	}
-	if _, err := finishConnect(context.Background(), root, state, "the-code", "dana"); err == nil {
+	if _, err := finishAs(root, state, "the-code", "dana"); err == nil {
 		t.Fatal("a state finished twice")
 	}
 	to, _ = beginConnect(root, "acme", "dana")
 	u, _ = url.Parse(to)
-	if title, err := finishConnect(context.Background(), root, u.Query().Get("state"), "the-code", "dana"); err != nil || title != "Acme" {
+	if title, err := finishAs(root, u.Query().Get("state"), "the-code", "dana"); err != nil || title != "Acme" {
 		t.Fatalf("%q %v", title, err)
 	}
 	b, _ := os.ReadFile(connectionsPath(root))
@@ -305,7 +312,7 @@ func TestAnInstagramAccountIsRenewedWhereItIsUsed(t *testing.T) {
 	if u.Query().Get("scope") != "instagram_business_basic,instagram_business_content_publish" {
 		t.Fatalf("%s", to)
 	}
-	if title, err := finishConnect(context.Background(), root, u.Query().Get("state"), "the-code", "dana"); err != nil || title != "Instagram" {
+	if title, err := finishAs(root, u.Query().Get("state"), "the-code", "dana"); err != nil || title != "Instagram" {
 		t.Fatalf("%q %v", title, err)
 	}
 	if tok, err := connectionToken(context.Background(), root, "instagram", "dana", "graph.instagram.com"); err != nil ||
@@ -489,7 +496,7 @@ func TestConnectListSaysWhenTokensEnd(t *testing.T) {
 	}
 	to, _ := beginConnect(root, "acme", "dana")
 	u, _ := url.Parse(to)
-	if _, err := finishConnect(context.Background(), root, u.Query().Get("state"), "the-code", "dana"); err != nil {
+	if _, err := finishAs(root, u.Query().Get("state"), "the-code", "dana"); err != nil {
 		t.Fatal(err)
 	}
 	old := w

@@ -3794,3 +3794,33 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
   .turn { scroll-margin-bottom: 15rem; }
   .talk-say { position: sticky; bottom: 0; background: var(--surface); padding-bottom: 8px; }
 }
+
+/* Connections: a service to a card, one press each. */
+.conn-grid { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
+.conn-grid.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 8px; }
+.conn { min-width: 0; padding: 16px 20px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
+.conn p { margin: 8px 0; }
+.conn .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.conn-head { display: flex; align-items: center; gap: 12px; }
+.conn-head > div { flex: 1; min-width: 0; }
+.conn-head h3, .conn-head h4 { font: var(--title-md); margin: 0; overflow-wrap: anywhere; }
+.conn-head .hint { margin: 0; }
+.conn-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-md);
+  background: var(--primary-container); color: var(--on-primary-container); font: var(--title-md); }
+.conn-fine { margin-top: 8px; }
+.conn-any { max-width: 44rem; margin: 0 0 24px; }
+.conn-any label { display: block; margin: 0 0 6px; }
+.conn-paste { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.conn-paste input { flex: 1 1 18rem; min-width: 0; max-width: none; margin: 0; }
+.conn-tools { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 8px; max-width: 60rem; }
+.conn-tools li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between;
+  padding: 12px 16px; border-radius: var(--shape-md); background: var(--surface-container-lowest); }
+.conn-tools li > div { flex: 1 1 20rem; min-width: 0; overflow-wrap: anywhere; }
+.conn-says { font: var(--body-sm); color: var(--on-surface-variant); margin: 4px 0 0; white-space: pre-line; }
+
+/* What a job wrote beside a message, and what a job is told. */
+.told { white-space: pre-line; overflow-wrap: anywhere; max-width: 44rem; }
+td.job-notes { background: var(--surface-container-low); }
+.job-notes > div + div { margin-top: 12px; }
+.job-notes p { margin: 0 0 4px; }

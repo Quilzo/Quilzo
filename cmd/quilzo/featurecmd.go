@@ -414,7 +414,7 @@ func featureCheck(root string, args []string) error {
 	if in := installed[p.Name]; in != nil {
 		owned = in.Owns
 	}
-	card, plan := p.MakeCard(), p.MakePlan(st, owned)
+	card, plan := cardHere(root, p), p.MakePlan(st, owned)
 	if w.JSON(map[string]any{"card": card, "plan": plan}) {
 		return nil
 	}
@@ -1021,7 +1021,7 @@ func featureNeeds(root string, caller *Caller, p *feature.Package) error {
 			return fmt.Errorf("%s declares the agent %s, and that takes managing it: %w", p.Name, m.Name, err)
 		}
 	}
-	if len(p.Webhooks) > 0 {
+	if len(p.Webhooks) > 0 || slices.ContainsFunc(p.Agents, func(m agent.Manifest) bool { return len(feature.SendsByItself(m)) > 0 }) {
 		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 			return fmt.Errorf("%s sends to other systems, which is an administrator's decision: %w", p.Name, err)
 		}
@@ -1362,6 +1362,9 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 				return nil, err
 			}
 		}
+	}
+	if err := letJobsSend(root, p, act, caller, by); err != nil {
+		return nil, err
 	}
 	for _, name := range removing("agent") {
 		if err := withdrawAgent(root, name, caller); err != nil {
@@ -2076,6 +2079,9 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			return fillSite(root, values, caller)
 		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
+		Around:    func() feature.Around { return jobsAround(root) },
+		Reader:    func() (string, bool) { return readerOfPeople(root) },
+		LetRead:   func(shown string, by admin.Actor) error { return letReadPeople(root, shown, signedIn(by)) },
 		Remove:    func(name string, by admin.Actor) error { return removeFeature(root, name, signedIn(by)) },
 		Rollback: func(name string, by admin.Actor) (string, error) {
 			_, o, err := rollbackFeature(root, name, signedIn(by))
@@ -2108,7 +2114,7 @@ func checkFeatureWith(root string, body []byte, takeSite bool) (*feature.Package
 	if in := installed[p.Name]; in != nil {
 		owned = in.Owns
 	}
-	return p, p.MakeCard(), p.MakePlan(st, owned), nil
+	return p, cardHere(root, p), p.MakePlan(st, owned), nil
 }
 
 // programCaller is a program presenting a token over HTTP, such as a CI job:

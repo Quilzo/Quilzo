@@ -307,7 +307,8 @@ func cmdServe(root string, args []string) error {
 			}
 			out := map[string]admin.TriggerStatus{}
 			for _, v := range triggerViews(root, name, set.Agents[name], time.Now()) {
-				out[v.Trigger.Key()] = admin.TriggerStatus{Today: v.Today, Last: v.Last, Next: v.Next}
+				out[v.Trigger.Key()] = admin.TriggerStatus{Today: v.Today, Last: v.Last, Next: v.Next,
+					Waiting: v.Waiting, Missed: v.Missed}
 			}
 			return out
 		},
@@ -1517,6 +1518,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, memoryJob(root))
 	// And what the rules on agents' calls counted, past every window.
 	jobs = append(jobs, callCountsJob(root))
+	// Accounts people connected, renewed before they lapse unused.
+	jobs = append(jobs, connectionsJob(root))
 	// And the log's head offered to its witnesses, when it has any.
 	jobs = append(jobs, witnessJob(root))
 	// And each vendor's script the site keeps a copy of, against the
@@ -1581,6 +1584,9 @@ func retentionJob(root string) (upkeep.Job, bool) {
 				return gone, nil
 			}
 			n, err := st.Expire(set, now)
+			// What the public site's own sweep took, it may not say to the
+			// runs that waited about it: that is the admin's to write.
+			letGoOfAnswers(root, st, now)
 			return n + gone, err
 		},
 	}, true

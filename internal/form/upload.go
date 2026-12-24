@@ -245,7 +245,7 @@ func (st *Store) File(form, id, field string) (FileRef, []byte, error) {
 	}
 	body, err := atomicfile.Read(p)
 	if err != nil {
-		return FileRef{}, nil, errNoSubmission
+		return FileRef{}, nil, ErrNoSubmission
 	}
 	var s Submission
 	if err := json.Unmarshal(body, &s); err != nil {

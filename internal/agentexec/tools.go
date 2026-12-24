@@ -68,6 +68,9 @@ const MaxToolValue = 4 << 10
 // MaxToolBody bounds a JSON body, as an integration's body schema is.
 const MaxToolBody = 32 << 10
 
+// MaxToolDepth bounds how deep a list or an object in a call goes.
+const MaxToolDepth = 8
+
 // Caller performs one tool call on one integration.
 //
 // An interface rather than *mcpclient.Client, because this package must not
@@ -203,7 +206,7 @@ func (t Tools) Perform(s *agent.Session) func(context.Context, agent.Action) (st
 		// A write is named by its step, so repeating it is recognised: the
 		// step it repeats when it asks again for what one in doubt asked
 		// for (agent.KeyStep), so the far side is sent the same key.
-		writes := !isOp || op.Writes()
+		writes := !in.OnlyReads(name) && (!isOp || op.Writes())
 		key := ""
 		if writes {
 			key = StepKey(ctx, in.Name, name)
@@ -281,21 +284,30 @@ func sameHost(declared, endpoint string) bool {
 // by a person (quilzo integrations undelivered --resend) sends the same.
 func Args(in agent.Integration, tool string, input map[string]any) (map[string]any, error) {
 	op, isOp := in.Operation(tool)
-	return boundArgs(input, isOp && len(op.Body) > 0)
+	return boundArgs(input, func(arg string) bool {
+		// Where the shape was agreed to: a body a declaration has a schema
+		// for, and a pinned MCP tool, whose arguments are held to the input
+		// schema pinned with it (mcpclient.Call).
+		return isOp && arg == "body" && len(op.Body) > 0 ||
+			in.Kind == agent.IntegrationMCP && in.Pins[tool] != ""
+	})
 }
 
 // boundArgs copies what a model asked to send, within limits.
 //
-// Scalars only. A nested structure is where a model spends this process's
-// memory and where a far side's parser is most likely to disagree with this
-// one about what it received — and no tool this program ships needs one.
-func boundArgs(in map[string]any, body bool) (map[string]any, error) {
+// A list or an object only where shaped says there is a schema it is held
+// to. Without one, a nested structure is where a model spends this
+// process's memory and where a far side's parser is most likely to disagree
+// with this one about what it received. With one it is what most services
+// take: a page's properties, an issue's labels, the people in a meeting.
+func boundArgs(in map[string]any, shaped func(arg string) bool) (map[string]any, error) {
 	if len(in) > MaxToolArgs {
 		return nil, fmt.Errorf(
 			"a tool call may carry %d arguments and this one has %d",
 			MaxToolArgs, len(in))
 	}
 	out := make(map[string]any, len(in))
+	held := 0
 	for k, v := range in {
 		// The host, when a model sent one, is not an argument. It was the
 		// thing Session.MayCallTool refused to take instruction from, and
@@ -313,16 +325,20 @@ func boundArgs(in map[string]any, body bool) (map[string]any, error) {
 			out[k] = val
 		case bool, float64, int:
 			out[k] = val
-		case map[string]any:
-			// A JSON body, for an operation that declares one: the one
-			// structured argument, bounded as a whole.
-			if k != "body" || !body {
-				return nil, fmt.Errorf(
-					"the argument %q is an object; only an operation that declares a body takes one, as body", k)
+		case map[string]any, []any:
+			if !shaped(k) {
+				return nil, fmt.Errorf("the argument %q is a list or an object; only an operation that declares a body "+
+					"takes one, as body, or a tool whose definition is pinned", k)
+			}
+			if depthTo(val, MaxToolDepth+1) > MaxToolDepth {
+				return nil, fmt.Errorf("the argument %q is nested more than %d deep", k, MaxToolDepth)
 			}
 			raw, err := json.Marshal(val)
-			if err != nil || len(raw) > MaxToolBody {
-				return nil, fmt.Errorf("the body is more than %d bytes of JSON", MaxToolBody)
+			if err != nil {
+				return nil, fmt.Errorf("the argument %q is not JSON: %w", k, err)
+			}
+			if held += len(raw); held > MaxToolBody {
+				return nil, fmt.Errorf("the arguments are more than %d bytes of JSON", MaxToolBody)
 			}
 			out[k] = val
 		default:

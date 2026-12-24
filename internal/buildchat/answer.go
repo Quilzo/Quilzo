@@ -38,8 +38,10 @@ type Answer struct {
 	// Read is the pages it asks to be shown before it answers.
 	Read  []string
 	Edits []Edit
-	Look  Look
-	Menus []MenuEdit
+	// Connect is services it needs connected: names, or an address.
+	Connect []string
+	Look    Look
+	Menus   []MenuEdit
 	// Package is a package of forms, records, bookings and the like, as it
 	// was written: internal/feature reads it.
 	Package json.RawMessage
@@ -118,6 +120,11 @@ func ReadAnswer(raw string) (*Answer, error) {
 			if len(a.Read) > maxRead {
 				a.Read = a.Read[:maxRead]
 			}
+		case "connect":
+			if err := json.Unmarshal(v, &a.Connect); err != nil {
+				bad("the services it asked for", err)
+			}
+			a.Connect = lines(a.Connect, MaxConnect, 300)
 		case "edits":
 			var list []json.RawMessage
 			if err := json.Unmarshal(v, &list); err != nil {

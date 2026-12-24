@@ -36,6 +36,7 @@ import (
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/webhook"
 )
 
 // One place that knows what this store publishes.
@@ -174,12 +175,12 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 			// event ever named a form, so a booking sat in a store until
 			// somebody opened the admin.
 			//
-			// In its own goroutine: a receiver that is slow must not be a form
-			// that is slow, and the person who filled it in is owed their
-			// answer whatever the receiver does. Delivery is bounded by the
-			// sender's own timeout and retry count.
-			Notify: func(name string) {
-				go fireWebhooks(root, "submitted", "", nil, name)
+			// The receivers in the background: one that is slow must not be a
+			// form that is slow, and the person who filled it in is owed
+			// their answer whatever the receiver does. Delivery is bounded by
+			// the sender's own timeout and retry count.
+			Notify: func(name, id string) {
+				tellOfVisitor(root, webhook.Event{Type: "submitted", Form: name, Ref: id})
 			},
 			Audit: func(name, source string, accepted bool) {
 				outcome := audit.Success

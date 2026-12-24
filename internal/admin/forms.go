@@ -84,8 +84,9 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 
-	var subs []form.Submission
+	var subs []submissionRow
 	var fields []form.Field
+	var readBy, sentOn []string
 	// The markup to paste into a template.
 	//
 	// A form needs two fields nobody declares — the honeypot and the timestamp
@@ -96,13 +97,14 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	// read. Printing the markup is the fix, because the rule is about markup.
 	embed := ""
 	if selected != "" {
-		subs, _ = s.Forms.Store.List(selected)
-		if f, ok := set.Get(selected); ok {
-			fields = f.Fields
+		f, ok := set.Get(selected)
+		if ok {
+			fields, readBy, sentOn = f.Fields, f.ReadBy, f.SentOn
 			embed = form.Embed(f)
 		}
-		if len(subs) > 50 {
-			subs = subs[:50]
+		all, _ := s.Forms.Store.List(selected)
+		for _, one := range all[:min(len(all), 50)] {
+			subs = append(subs, submissionRow{Submission: one, Reply: replyTo(f, one)})
 		}
 	}
 
@@ -116,7 +118,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "forms.html", map[string]any{
 		"Nav": "forms", "Title": "Forms", "Principal": p,
 		"Forms": rows, "Selected": selected, "Submissions": subs,
-		"Fields": fields, "Found": found, "Query": r.URL.Query().Get("q"),
+		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "SentOn": sentOn, "Found": found, "Query": r.URL.Query().Get("q"),
 		"Embed": embed,
 		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number,
 			form.Choice, form.Agree, form.File},
@@ -125,6 +127,56 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		"CanErase": s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 	})
 }
+
+// submissionRow is one message with a way to answer it.
+type submissionRow struct {
+	form.Submission
+	// Reply opens an answer in the reader's own mail program, with what a
+	// job drafted in it when one did. Nothing is sent from here.
+	Reply string
+}
+
+// maxReplyBody bounds a draft in a mail link: past about this, a browser
+// or a mail program cuts the address off without saying so.
+const maxReplyBody = 1500
+
+// replyTo is a mail link to whoever sent a message, and "" when they gave
+// no address, or one the form holds back from this screen.
+func replyTo(f *form.Form, s form.Submission) string {
+	if f == nil {
+		return ""
+	}
+	to := ""
+	for _, fl := range f.Fields {
+		if fl.Kind == form.Email && !fl.Sensitive && s.Values[fl.Name] != "" {
+			to = s.Values[fl.Name]
+			break
+		}
+	}
+	if to == "" {
+		return ""
+	}
+	body := ""
+	for _, n := range s.Notes {
+		if n.Reply {
+			body = n.Text
+		}
+	}
+	about := f.Label
+	if about == "" {
+		about = f.Name
+	}
+	link := "mailto:" + mailPart(to) + "?subject=" + mailPart("Re: "+about)
+	if body != "" && len(body) <= maxReplyBody {
+		link += "&body=" + mailPart(strings.ReplaceAll(body, "\n", "\r\n"))
+	}
+	return link
+}
+
+// mailPart is one part of a mail link (RFC 6068). Every mark that could
+// begin another part is escaped: the body was drafted by a model reading a
+// stranger's message, and an "&bcc=" in it would copy the answer to them.
+func mailPart(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
 
 // formFieldFromRequest reads one field out of the panel.
 //

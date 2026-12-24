@@ -1,42 +1,89 @@
 {{template "head" .}}
-<h1>Your accounts</h1>
+<h1>Connections</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-<p class="lead">Your own accounts elsewhere, for agents acting for you: an agent you
-  run, or one you sponsor, reaches them as you, where an integration says so, and
-  nobody else's agents do. Disconnect one and it stops at once.</p>
+<p class="lead">The services your apps work with. Press Connect, allow it on the service's own page,
+  and it is ready. An app reaches a service as you, only ever with your account, and asks you
+  before it changes anything there.</p>
 
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
-{{if not .Providers}}
-<p>No provider is declared yet. An administrator declares one with
-  <code>quilzo connect provider add NAME --template google --client-id ID --client-secret SECRET</code>.</p>
-{{else}}
-<div class="table-wrap">
-<table>
-  <thead><tr><th scope="col">Provider</th><th scope="col">What agents may do there</th>
-    <th scope="col">Tokens go to</th><th scope="col">Yours</th></tr></thead>
-  <tbody>
-  {{range .Providers}}{{$c := index $.Connected .Name}}{{$name := .Name}}
-  <tr>
-    <th scope="row">{{.Title}}</th>
-    <td>{{if .Scopes}}{{range .Scopes}}<code>{{.}}</code> {{end}}{{else}}<span class="hint">what the provider grants by default</span>{{end}}</td>
-    <td>{{range .Hosts}}<code>{{.}}</code> {{end}}</td>
-    <td>{{if $c.Provider}}
-      <p>Connected {{$c.Connected.Format "2 Jan 2006"}}</p>
-      <p class="hint">{{$c.EndsSaid}}</p>
-      {{with $c.Notice $.Now}}<p class="notice warn" role="status">{{.}}</p>
-      <form method="post" action="/connections/change"><input type="hidden" name="op" value="connect"><input type="hidden" name="provider" value="{{$name}}"><button type="submit">Connect again</button></form>{{end}}
-      <form method="post" action="/connections/change"><input type="hidden" name="op" value="revoke"><input type="hidden" name="provider" value="{{.Name}}"><button class="danger" type="submit">Disconnect</button></form>
-    {{else}}
-      <form method="post" action="/connections/change"><input type="hidden" name="op" value="connect"><input type="hidden" name="provider" value="{{.Name}}"><button type="submit">Connect</button></form>
-    {{end}}</td>
-  </tr>
-  {{end}}
-  </tbody>
-</table>
-</div>
-<p class="help">Connecting sends you to the provider to sign in and agree. What it hands back is kept sealed
-  here, refreshed when due, and revoked at the provider when you disconnect, where it offers that.</p>
+{{with .KeyFor}}
+<form method="post" action="/connections/change" class="card conn-any" id="key">
+  <h2>{{.Title}} takes a key</h2>
+  <input type="hidden" name="op" value="connect"><input type="hidden" name="address" value="{{.Address}}">
+  {{with $.Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+  <div class="field"><label for="conn-key">Its key {{template "req"}}</label>
+    <input id="conn-key" name="key" type="password" autocomplete="off" required maxlength="4096" aria-describedby="conn-key-help">
+    <p class="hint" id="conn-key-help">It signs nobody in: make a key in its settings and paste it here. It is tried once
+      and then kept sealed. Everybody's apps on this site use this one key.</p></div>
+  <button type="submit">Connect</button>
+</form>
+{{end}}
+
+{{if .Added}}
+<h2>On this site</h2>
+<ul class="conn-grid">
+{{range .Added}}
+  <li class="conn" id="{{.Name}}">
+    <div class="conn-head"><span class="conn-mark" aria-hidden="true">{{initial .Title}}</span>
+      <div><h3>{{.Title}}</h3>{{with .What}}<p class="hint">{{.}}</p>{{end}}</div>
+      {{if .Changed}}<span class="pill medium">Changed</span>
+      {{else if and .Mine (.Mine.Lapsing $.Now)}}<span class="pill high">Connect again</span>
+      {{else if or .Mine (not .Own)}}<span class="pill ok">Connected</span>{{end}}</div>
+    {{if .Agreed}}<p>{{template "conn-counts" .}}</p>{{end}}
+    {{if .Changed}}<p class="notice warn">What it offers changed since it was agreed to, so {{len .Changed}} of its tools
+      wait until {{if $.Manage}}you look{{else}}an administrator looks{{end}}.</p>{{end}}
+    {{with .Notice $.Now}}<p class="notice warn">{{.}}</p>{{end}}
+    <div class="actions">
+      {{if .Own}}{{if or (not .Mine) (.Mine.Lapsing $.Now)}}
+      <form method="post" action="/connections/change"><input type="hidden" name="op" value="connect"><input type="hidden" name="service" value="{{.Name}}"><button type="submit">Connect{{if .Mine}} again{{end}}<span class="visually-hidden"> {{.Title}}</span></button></form>
+      {{end}}{{end}}
+      {{if .Agreed}}<a class="btn tonal" href="/connections/service?name={{.Name}}">{{if .Changed}}See what changed{{else}}What it may do{{end}}<span class="visually-hidden"> at {{.Title}}</span></a>{{end}}
+      {{if .Mine}}
+      <form method="post" action="/connections/change"><input type="hidden" name="op" value="revoke"><input type="hidden" name="service" value="{{.Name}}"><button class="btn-text" type="submit">Disconnect<span class="visually-hidden"> {{.Title}}</span></button></form>
+      {{end}}
+    </div>
+    <details class="conn-fine"><summary>Details<span class="chev">{{icon "expand_more"}}</span></summary>
+      {{with .Mine}}<p class="hint">Yours since {{.Connected.Format "2 Jan 2006"}}: {{.EndsSaid}}.</p>{{end}}
+      <p class="hint">{{if .Own}}{{if .Scopes}}Access asked for: {{range .Scopes}}<code>{{.}}</code> {{end}}{{else}}The access it gives by default.{{end}}
+        {{else}}Reached the same way for everybody here. {{end}}{{if .Hosts}}What it is reached with is only ever sent to {{range .Hosts}}<code>{{.}}</code> {{end}}{{end}}</p></details>
+  </li>
+{{end}}
+</ul>
+{{end}}
+
+{{if .Manage}}
+<form method="post" action="/connections/change" class="conn-any">
+  <h2>Connect anything else</h2>
+  <input type="hidden" name="op" value="connect">
+  <label for="conn-address">Its address {{template "req"}}</label>
+  <div class="conn-paste"><input id="conn-address" name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
+      maxlength="2048" placeholder="https://mcp.example.com/mcp" aria-describedby="conn-address-help">
+    <button type="submit">Connect</button></div>
+  <p class="hint" id="conn-address-help">The address of an MCP server, which many services list in their help. The rest is worked out from it.</p>
+</form>
+{{end}}
+
+{{if .More}}
+<h2>{{if .Added}}More services{{else}}Services{{end}}</h2>
+{{if not .Manage}}<p class="notice">An administrator adds one of these to the site. Then you connect your own account to it here.</p>{{end}}
+{{range .More}}
+<h3>{{.Name}}</h3>
+<ul class="conn-grid small">
+{{range .Services}}
+  <li class="conn" id="{{.Name}}">
+    <div class="conn-head"><span class="conn-mark" aria-hidden="true">{{initial .Title}}</span>
+      <div><h4>{{.Title}}</h4><p class="hint">{{.What}}</p></div>
+      {{if $.Manage}}<form method="post" action="/connections/change"><input type="hidden" name="op" value="connect"><input type="hidden" name="service" value="{{.Name}}"><button class="btn-tonal" type="submit">Connect<span class="visually-hidden"> {{.Title}}</span></button></form>{{end}}</div>
+  </li>
+{{end}}
+</ul>
+{{end}}
+<p class="help">These publish how an app may introduce itself, so nobody copies a client id or a secret. A few may still
+  take only the apps they know, and say so when you press Connect. What a service hands back is kept sealed here,
+  renewed when it is due, and given back when you disconnect, where the service offers that.</p>
 {{end}}
 {{end}}
 {{template "foot" .}}
+
+{{define "conn-counts"}}{{with .Reading}}{{.}} {{if eq . 1}}thing{{else}}things{{end}} it can read{{end}}{{if and .Reading (or .Asking .Letting)}}, {{end}}{{with .Asking}}{{.}} it asks you about first{{end}}{{if and .Asking .Letting}}, {{end}}{{with .Letting}}{{.}} it may change without asking{{end}}{{end}}

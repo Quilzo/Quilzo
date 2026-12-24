@@ -53,7 +53,7 @@ func TestARemoteMCPServersSignInIsDiscovered(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	uris, _ := registered["redirect_uris"].([]any)
-	if len(uris) != 1 || uris[0] != "https://cms.example/connections/callback" || registered["token_endpoint_auth_method"] != "none" {
+	if len(uris) != 1 || uris[0] != "https://cms.example/connections/callback/tracker" || registered["token_endpoint_auth_method"] != "none" {
 		t.Fatalf("%v", registered)
 	}
 	// With a client id given, nothing is registered.
@@ -106,20 +106,27 @@ func TestAnotherQuilzoIsConnectedByItsMetadataDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := set.get("hub")
-	const doc = "https://cms.example/connections/client.json"
+	const doc = "https://cms.example/connections/client/hub.json"
 	if p.ClientID != doc || strings.Join(p.Scopes, " ") != "mcp:read mcp:write" || posted != 0 {
 		t.Fatalf("%+v, %d registrations", p, posted)
 	}
 	// The document the admin serves is one this program's own authorization
 	// server takes, sending people back to this admin.
-	b, err := connectClientDocument(root)
+	b, err := connectClientDocument(root, "hub")
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, err := oauthas.ParseDocument(doc, b)
-	if err != nil || len(c.RedirectURIs) != 1 || c.RedirectURIs[0] != "https://cms.example/connections/callback" ||
+	if err != nil || len(c.RedirectURIs) != 1 || c.RedirectURIs[0] != "https://cms.example/connections/callback/hub" ||
 		!strings.Contains(c.Name, "Hart's") {
 		t.Fatalf("%+v %v\n%s", c, err, b)
+	}
+	// Nobody else's document is made up, and one is served only where a
+	// service here is known by it.
+	for _, name := range []string{"", "tracker"} {
+		if b, err := connectClientDocument(root, name); err == nil {
+			t.Fatalf("%q has a document: %s", name, b)
+		}
 	}
 	if err := cmdConnect(root, []string{"provider", "discover", "hub", "https://hub.example/mcp", "--scope", "mcp:read bad\"scope"}); err == nil {
 		t.Fatal("a scope that is not one was asked for")

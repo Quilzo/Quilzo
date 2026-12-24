@@ -748,6 +748,16 @@ func adminRoutes(t *testing.T) []string {
 	t.Helper()
 	body := readFile(t, "../../internal/admin/server.go")
 	var out []string
+	// A route registered by a constant of that file, by what it says.
+	named := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^const (\w+) = "([^"]+)"`).FindAllStringSubmatch(body, -1) {
+		named[m[1]] = m[2]
+	}
+	for _, m := range regexp.MustCompile(`mux\.(?:HandleFunc|Handle)\(([A-Za-z_]\w*),`).FindAllStringSubmatch(body, -1) {
+		if route := named[m[1]]; route != "" {
+			out = append(out, route)
+		}
+	}
 	for _, line := range strings.Split(body, "\n") {
 		i := strings.Index(line, `mux.HandleFunc("`)
 		if i < 0 {

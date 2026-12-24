@@ -207,7 +207,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 		if err != nil {
 			return out, fmt.Errorf("the model did not answer: %w", err)
 		}
-		drafted, notes, err := feature.ReadSiteDraft(answer, b, start, caller.Name, model.Name(), time.Now())
+		drafted, notes, err := feature.ReadSiteDraft(answer, b, start, caller.Name, model.Name(), time.Now(), jobsAround(root))
 		if err != nil {
 			out.Notes = append(out.Notes, "the model's site could not be read, so this is the builder's own: "+err.Error())
 		} else if verr := drafted.Validate(featureChecks(root)); verr != nil {
