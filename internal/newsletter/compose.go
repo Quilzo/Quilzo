@@ -57,7 +57,7 @@ type block struct {
 // skipKinds are the sections a mail cannot be: each needs the page.
 var skipKinds = map[string]bool{
 	"ask": true, "comments": true, "booking": true, "newsletter": true,
-	"listing": true, "video": true,
+	"listing": true, "video": true, "app_data": true,
 }
 
 var (

@@ -796,7 +796,11 @@ func (s *Store) change(coll, owner, id string, fields []string, values map[strin
 			delete(r.Values, f)
 		}
 	}
-	r.Updated = s.now().UTC()
+	if len(fields) > 0 {
+		// Who may see it is not what it says: how long it is kept counts
+		// from when that last changed.
+		r.Updated = s.now().UTC()
+	}
 	if after != nil {
 		after(&r)
 	}

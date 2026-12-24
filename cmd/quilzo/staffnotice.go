@@ -106,6 +106,11 @@ func staffNotice(events []event.Event, held int, admin string) (subject, body st
 		case event.FormSubmitted:
 			lines = append(lines, fmt.Sprintf("%s sent through the form %s. They are under Forms.",
 				plural2(n, "A form was", "forms were"), about))
+		case event.MemberRecordAdded:
+			lines = append(lines, fmt.Sprintf("%s to %s. They are under App data.",
+				plural2(n, "A record was added", "records were added"), about))
+		case event.MemberRecordChanged:
+			lines = append(lines, fmt.Sprintf("%s in %s.", plural2(n, "A record was changed", "records were changed"), about))
 		case event.ChatbotUnanswered:
 			lines = append(lines, fmt.Sprintf("The chatbot %s could not answer %s.", about,
 				plural2(n, "a question", "questions")))

@@ -108,6 +108,9 @@ var prose = map[string]bool{
 	"paragraphs": true, "suggestions": true, "empty": true,
 }
 
+// appData is the section that shows what an app's people keep.
+const appData = "app_data"
+
 // isProseKey reports whether a key's strings are text whatever their shape.
 func isProseKey(k string) bool { return prose[k] || strings.HasSuffix(k, "_label") }
 
@@ -233,6 +236,12 @@ func walk(v any, path []string, key string, sure bool, typed Typed,
 				if text, declared := typed[k]; declared {
 					kSure, kSkip = text, !text
 				}
+			}
+			if key == appData && !kSure {
+				// What a part of an app shows, by the names of its fields and
+				// what is chosen in them, which are not read out: "Doing" in
+				// one language is not a status in another.
+				kSkip = true
 			}
 			if kSkip {
 				out[k] = copyOf(t[k])

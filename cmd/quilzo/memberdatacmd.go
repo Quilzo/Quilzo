@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -32,6 +33,7 @@ import (
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/upkeep"
+	waitlist "github.com/quilzo/quilzo/internal/waiting"
 )
 
 // quilzo memberdata: the records a site keeps for its members
@@ -54,16 +56,19 @@ func init() {
 	registerCLI(cliModule{
 		module:  "memberdata",
 		command: "memberdata",
-		heading: "personal data: records kept for members (claims, applications, requests)",
+		heading: "app data: what an app's people keep in it (tasks, claims, requests), and who sees it",
 		help: "  quilzo memberdata list                   the collections kept for members, their rules, and how many records\n" +
 			"                                            each holds\n" +
 			"  quilzo memberdata declare FILE           declare collections kept for members from a JSON file of them; one that\n" +
 			"                                            is there is replaced\n" +
 			"  quilzo memberdata remove NAME            take a collection off the site; refused while it holds records\n" +
-			"  quilzo memberdata records NAME [--owner ID]  every record's id, account and dates, with no field of it; the read\n" +
-			"                                            is on the record\n" +
+			"  quilzo memberdata records NAME [--owner ID] [--waiting]  every record's id, account and dates, with no field of\n" +
+			"                                            it; the read is on the record. --waiting is those nobody else sees\n" +
+			"                                            until you let them\n" +
 			"  quilzo memberdata show NAME ID           one record, the fields the rules show you; the read is on the record\n" +
 			"  quilzo memberdata decide NAME ID FIELD=VALUE...  set fields the rules let staff change, and nothing else\n" +
+			"  quilzo memberdata let NAME ID            let the people its rules show it to see a record that waits\n" +
+			"  quilzo memberdata hide NAME ID           show it to nobody but its writer and the staff until it is let again\n" +
 			"  quilzo memberdata erase NAME ID... [--yes]  erase records, as a member's own erasure and a person's do;\n" +
 			"                                            --owner ID erases every record of one account\n" +
 			"  quilzo memberdata expire                 erase every record kept longer than its collection keeps one\n",
@@ -76,6 +81,8 @@ func init() {
 			"memberdata records": {action: auth.ActView, hint: "members' records are read by staff with the edit permission on the collection, and by an agent or a token a rule of it names"},
 			"memberdata show":    {action: auth.ActView, hint: "members' records are read by staff with the edit permission on the collection, and by an agent or a token a rule of it names"},
 			"memberdata decide":  {action: auth.ActEditDraft, hint: "deciding on a member's record needs the edit permission on the collection, and a rule of it that lets staff change the field"},
+			"memberdata let":     {action: auth.ActEditDraft, hint: "who sees a record that waits is let by staff with the edit permission on the collection"},
+			"memberdata hide":    {action: auth.ActEditDraft, hint: "a record is kept from others by staff with the edit permission on the collection"},
 			"memberdata erase":   {action: auth.ActGrant, hint: "a member's records are erased by whoever removes an account, as `quilzo member remove` and `quilzo person erase` are"},
 			"memberdata expire":  {action: auth.ActEditDraft, hint: "retention erases what is kept past its time, as `quilzo form expire` does"},
 		},
@@ -93,7 +100,8 @@ func init() {
 
 // memberDataVerbs are the subcommands that name one collection, and are
 // asked about its data alone (commandArea).
-var memberDataVerbs = map[string]bool{"remove": true, "records": true, "show": true, "decide": true, "erase": true}
+var memberDataVerbs = map[string]bool{"remove": true, "records": true, "show": true, "decide": true, "erase": true,
+	"let": true, "hide": true}
 
 // memberDataDir is where the records are, beside the accounts they belong
 // to.
@@ -167,8 +175,8 @@ func siteMemberData(root string) *public.MemberData {
 }
 
 func memberDataUsage() error {
-	return errMisused{errors.New("usage: quilzo memberdata list | declare FILE | remove NAME | records NAME [--owner ID] | " +
-		"show NAME ID | decide NAME ID FIELD=VALUE... | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
+	return errMisused{errors.New("usage: quilzo memberdata list | declare FILE | remove NAME | records NAME [--owner ID] [--waiting] | " +
+		"show NAME ID | decide NAME ID FIELD=VALUE... | let NAME ID | hide NAME ID | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
 }
 
 func cmdMemberData(root string, args []string) error {
@@ -216,6 +224,15 @@ func cmdMemberData(root string, args []string) error {
 			return errMisused{errors.New("usage: quilzo memberdata decide NAME ID FIELD=VALUE...")}
 		}
 		return memberDataDecide(root, args[1], args[2], args[3:], caller)
+	case "let", "hide":
+		pos, err := positionals(args[1:], 2)
+		if err != nil {
+			return err
+		}
+		if len(pos) != 2 {
+			return errMisused{fmt.Errorf("usage: quilzo memberdata %s NAME ID", args[0])}
+		}
+		return memberDataLet(root, pos[0], pos[1], args[0] == "let", caller)
 	case "erase":
 		return memberDataErase(root, args[1:], caller)
 	case "expire":
@@ -385,23 +402,30 @@ func memberDataList(root string) error {
 		Name  string `json:"name"`
 		Title string `json:"title"`
 		Held  int    `json:"held"`
-		// Unreadable is how many of those held could not be read.
+		// Unreadable is how many of those held could not be read, and
+		// Waiting how many nobody else sees until a person lets them.
 		Unreadable int    `json:"unreadable"`
+		Waiting    int    `json:"waiting"`
 		KeptDays   int    `json:"kept_days"`
+		Kept       string `json:"kept"`
+		SeenBy     string `json:"seen_by,omitempty"`
 		Rules      []rule `json:"rules"`
 	}
 	rows := []row{}
 	for _, c := range set.Collections {
-		held, unreadable := 0, 0
+		held, unreadable, waits := 0, 0, 0
 		if st != nil {
 			all, bad, err := memberUnread(st.All(c.Name))
 			if err != nil {
 				return err
 			}
-			held, unreadable = len(all)+len(bad), len(bad)
+			held, unreadable, waits = len(all)+len(bad), len(bad), len(waitingRecords(all))
 		}
-		r := row{Name: c.Name, Title: c.Title, Held: held, Unreadable: unreadable,
-			KeptDays: int(c.Retention().Hours() / 24), Rules: []rule{}}
+		r := row{Name: c.Name, Title: c.Title, Held: held, Unreadable: unreadable, Waiting: waits,
+			Kept: c.Kept(), SeenBy: c.SeenBy(), Rules: []rule{}}
+		if !c.UntilErased {
+			r.KeptDays = int(c.Retention().Hours() / 24)
+		}
 		for _, ru := range c.Rules {
 			r.Rules = append(r.Rules, rule{Who: ru.Who, May: ru.May, Fields: ru.Fields})
 		}
@@ -415,14 +439,24 @@ func memberDataList(root string) error {
 		return nil
 	}
 	for _, r := range rows {
-		w.Human("%s%-18s%s %s, %d held, kept %d days after the last change\n", bold, r.Name, reset,
-			r.Title, r.Held, r.KeptDays)
+		w.Human("%s%-18s%s %s, %d held, kept %s\n", bold, r.Name, reset, r.Title, r.Held, r.Kept)
+		if r.SeenBy != "" {
+			w.Human("    %s\n", r.SeenBy)
+		}
+		if r.Waiting > 0 {
+			w.Human("    %s%s for a person: quilzo memberdata records %s --waiting%s\n", yellow,
+				map[bool]string{true: "1 record waits", false: fmt.Sprintf("%d records wait", r.Waiting)}[r.Waiting == 1], r.Name, reset)
+		}
 		if r.Unreadable > 0 {
 			w.Human("    %s%s could not be read: quilzo memberdata records %s names them%s\n", yellow,
 				count(r.Unreadable, "record"), r.Name, reset)
 		}
 		for _, ru := range r.Rules {
-			w.Human("    %-16s may %-6s %s\n", ru.Who, ru.May, strings.Join(ru.Fields, ", "))
+			on := strings.Join(ru.Fields, ", ")
+			if ru.May == memberdata.Delete {
+				on = "their own"
+			}
+			w.Human("    %-16s may %-6s %s\n", ru.Who, ru.May, on)
 		}
 		if len(r.Rules) == 0 {
 			w.Human("    %sno rules, so nobody may do anything with it%s\n", dim, reset)
@@ -534,7 +568,7 @@ func memberDataDeclare(root, file string, c *Caller) error {
 	if w.JSON(map[string]any{"declared": names}) {
 		return nil
 	}
-	w.Human("kept for members: %s; members find them at /my/NAME once the site is restarted\n", strings.Join(names, ", "))
+	w.Human("kept for members: %s; members find them at /my/NAME, and on any page with an app_data section that names one\n", strings.Join(names, ", "))
 	return nil
 }
 
@@ -545,7 +579,7 @@ func memberDataStaff(root string, c *Caller, act auth.Action, on string) error {
 		return err
 	}
 	if memberDataWho(c, false).Kind != memberdata.Staff {
-		return errBlocked{errors.New("who may read members' records, and erasing them, is decided by a person; " +
+		return errBlocked{errors.New("who sees members' records, and erasing them, is decided by a person; " +
 			"an agent or a program's token may not, whatever it is granted")}
 	}
 	return nil
@@ -602,7 +636,7 @@ func memberDataRemove(root, name string, c *Caller) error {
 // listMembersRecords is every record of a collection, or of one account in
 // it, as c may read them, with those on the disk that could not be read,
 // and the read put on the record. The console's records and the admin's
-// Member records screen both come here.
+// App data screen both come here.
 func listMembersRecords(root, name, owner string, c *Caller) (*memberdata.Collection, []memberdata.Record,
 	[]memberdata.Unreadable, error) {
 	_, coll, err := memberCollection(root, name)
@@ -664,12 +698,13 @@ func noMembersRecord(coll, id string) error {
 func memberDataRecords(root string, args []string, c *Caller) error {
 	fs := flag.NewFlagSet("memberdata records", flag.ContinueOnError)
 	owner := fs.String("owner", "", "only this account's records")
+	waits := fs.Bool("waiting", false, "only those nobody but their writer and the staff sees until they are let")
 	var pos []string
 	if err := parseFlags(fs, args, &pos, 1); err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errMisused{errors.New("usage: quilzo memberdata records NAME [--owner ID]")}
+		return errMisused{errors.New("usage: quilzo memberdata records NAME [--owner ID] [--waiting]")}
 	}
 	coll, recs, bad, err := listMembersRecords(root, pos[0], *owner, c)
 	if err != nil {
@@ -680,10 +715,14 @@ func memberDataRecords(root string, args []string, c *Caller) error {
 		Owner   string    `json:"owner"`
 		Created time.Time `json:"created"`
 		Updated time.Time `json:"updated"`
+		Waiting bool      `json:"waiting,omitempty"`
+	}
+	if *waits {
+		recs, bad = waitingRecords(recs), nil
 	}
 	rows := []row{}
 	for _, r := range recs {
-		rows = append(rows, row{r.ID, r.Owner, r.Created, r.Updated})
+		rows = append(rows, row{r.ID, r.Owner, r.Created, r.Updated, r.Held})
 	}
 	if bad == nil {
 		bad = []memberdata.Unreadable{}
@@ -696,12 +735,13 @@ func memberDataRecords(root string, args []string, c *Caller) error {
 			yellow, u.ID, u.Owner, coll.Name, u.ID, reset)
 	}
 	if len(rows) == 0 && len(bad) == 0 {
-		w.Human("no records in %s\n", coll.Name)
+		w.Human("no records in %s%s\n", coll.Name, map[bool]string{true: " wait for a person"}[*waits])
 		return nil
 	}
 	for _, r := range rows {
-		w.Human("%s  %saccount %s, sent %s, changed %s%s\n", r.ID, dim, r.Owner,
-			r.Created.Format("2006-01-02"), r.Updated.Format("2006-01-02"), reset)
+		w.Human("%s  %saccount %s, sent %s, changed %s%s%s\n", r.ID, dim, r.Owner,
+			r.Created.Format("2006-01-02"), r.Updated.Format("2006-01-02"),
+			map[bool]string{true: ", waits to be seen: quilzo memberdata let " + coll.Name + " " + r.ID}[r.Waiting], reset)
 	}
 	return nil
 }
@@ -726,6 +766,117 @@ func memberDataShow(root, name, id string, c *Caller) error {
 		w.Human("  %s%s%s\n    %s\n", dim, label, reset, v.Value)
 	}
 	return nil
+}
+
+// memberDataLet lets a record that waits be seen, or keeps one from being.
+func memberDataLet(root, name, id string, let bool, c *Caller) error {
+	rec, err := letMembersRecord(root, name, id, let, c)
+	if err != nil {
+		return err
+	}
+	if w.JSON(map[string]any{"id": rec.ID, "waiting": rec.Held}) {
+		return nil
+	}
+	if let {
+		w.Human("%s is shown to the people the rules of %s show it to\n", rec.ID, rec.Collection)
+	} else {
+		w.Human("%s is shown to nobody but its writer and the staff: quilzo memberdata let %s %s undoes it\n", rec.ID, rec.Collection, rec.ID)
+	}
+	return nil
+}
+
+// letMembersRecord is staff letting a record be seen by the people the
+// collection's rules show it to, or keeping it from them until they do. A
+// person's to say: what is asked is whether somebody has looked.
+func letMembersRecord(root, name, id string, let bool, c *Caller) (memberdata.Record, error) {
+	_, coll, err := memberCollection(root, name)
+	if err != nil {
+		return memberdata.Record{}, err
+	}
+	if err := memberDataStaff(root, c, auth.ActEditDraft, auth.DataResource(coll.Name)); err != nil {
+		return memberdata.Record{}, err
+	}
+	if len(coll.Shared(true)) == 0 {
+		return memberdata.Record{}, errBlocked{fmt.Errorf("no rule of %s shows its records to anybody but their writer and the staff", coll.Name)}
+	}
+	st, err := openMemberData(root)
+	if err != nil {
+		return memberdata.Record{}, err
+	}
+	act, do := "memberdata.let", st.Let
+	if !let {
+		act, do = "memberdata.hide", st.Hold
+	}
+	rec, err := do(coll.Name, id)
+	if errors.Is(err, memberdata.ErrNotFound) {
+		return rec, noMembersRecord(coll.Name, id)
+	}
+	if err != nil {
+		return rec, err
+	}
+	return rec, recordE(root, c.auditRecord(act, auth.DataResource(coll.Name), audit.Success,
+		map[string]string{"id": rec.ID, "owner": rec.Owner}))
+}
+
+// waitingRecords are those that wait for a person.
+func waitingRecords(recs []memberdata.Record) []memberdata.Record {
+	var out []memberdata.Record
+	for _, r := range recs {
+		if r.Held {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// lookedAt is one store for each root, kept while this process runs: what
+// it last read of a collection is what makes looking again cheap.
+var lookedAt sync.Map
+
+// recordsWaiting is every collection with records that wait for a person,
+// for the one list of what does (internal/waiting).
+func recordsWaiting(root string) func() ([]waitlist.Kept, error) {
+	return func() ([]waitlist.Kept, error) {
+		set, err := memberdata.Load(root)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(set.Collections, func(c memberdata.Collection) bool { return len(c.Shared(true)) > 0 }) {
+			return nil, nil
+		}
+		at, known := lookedAt.Load(root)
+		if !known {
+			st, err := heldMemberData(root)
+			if st == nil || err != nil {
+				return nil, err
+			}
+			at, _ = lookedAt.LoadOrStore(root, st)
+		}
+		st := at.(*memberdata.Store)
+		var out []waitlist.Kept
+		for i := range set.Collections {
+			c := &set.Collections[i]
+			if len(c.Shared(true)) == 0 {
+				continue
+			}
+			// As the site reads them: this list is on every page of the
+			// admin, and what could not be read is on its own screen.
+			recs, _, _, err := st.Look(c.Name)
+			if err != nil {
+				return nil, err
+			}
+			k := waitlist.Kept{Collection: c.Name, Title: c.Title}
+			for _, r := range waitingRecords(recs) {
+				if k.Count++; k.Since.IsZero() || r.Updated.Before(k.Since) {
+					k.Since = r.Updated
+				}
+			}
+			if k.Count > 0 {
+				out = append(out, k)
+			}
+		}
+		return out, nil
+	}
 }
 
 func memberDataDecide(root, name, id string, sets []string, c *Caller) error {
@@ -1052,9 +1203,13 @@ func memberDataOps(srv *mcp.Server, root string, caller *Caller) {
 		Required: []string{"collection", "id", "fields"},
 		Keywords: []string{"member", "members", "app data", "records", "set", "fill", "status", "update"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		into, _ := a["collection"].(string)
+		if err := collection.Reserved(into); err != nil {
+			return nil, &mcp.Refusal{Reason: err.Error()}
+		}
 		if caller == nil || caller.run == nil {
 			return nil, &mcp.Refusal{Reason: "a member's record is changed by a job while it runs, where a rule of the " +
-				"collection lets it; a person does it on the Members' records screen"}
+				"collection lets it; a person does it on the admin's App data screen"}
 		}
 		name, _ := a["collection"].(string)
 		name = strings.TrimSpace(name)

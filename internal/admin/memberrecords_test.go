@@ -19,6 +19,7 @@ import (
 // keptForMembers is a collection of claims as the screens' hooks answer
 // it, and what was asked of them.
 type keptForMembers struct {
+	coll    *MemberCollection
 	records []MemberRecord
 	damaged []memberdata.Unreadable
 	asked   []string
@@ -37,22 +38,22 @@ func aClaim(n int, who, status string) MemberRecord {
 
 func wireMemberRecords(srv *Server) *keptForMembers {
 	k := &keptForMembers{records: []MemberRecord{aClaim(2, "Bo", "open"), aClaim(1, "Ada Lovelace", "paid")}}
-	coll := MemberCollection{Name: "claims", Title: "Your claims", Purpose: "to settle what you claim", Basis: "contract",
-		KeptDays: 365, Held: 2, Reads: true, Rules: []memberdata.Rule{{Who: "staff", May: "read", Fields: []string{"subject", "status"}}}}
+	k.coll = &MemberCollection{Name: "claims", Title: "Your claims", Purpose: "to settle what you claim", Basis: "contract",
+		Kept: "365 days after it last changed", Held: 2, Reads: true, Rules: []memberdata.Rule{{Who: "staff", May: "read", Fields: []string{"subject", "status"}}}}
 	srv.MemberRecords = &MemberRecordsAdmin{
-		Collections: func(Actor) ([]MemberCollection, error) { return []MemberCollection{coll}, k.refuse },
+		Collections: func(Actor) ([]MemberCollection, error) { return []MemberCollection{*k.coll}, k.refuse },
 		Records: func(name, owner string, by Actor) (MemberCollection, []MemberRecord, []memberdata.Unreadable, error) {
 			k.asked = append(k.asked, "list "+name+" "+owner+" as "+by.Name)
-			return coll, slices.Clone(k.records), k.damaged, k.refuse
+			return *k.coll, slices.Clone(k.records), k.damaged, k.refuse
 		},
 		Record: func(name, id string, by Actor) (MemberCollection, MemberRecord, error) {
 			k.asked = append(k.asked, "read "+name+" "+id)
 			for _, m := range k.records {
 				if m.ID == id {
-					return coll, m, k.refuse
+					return *k.coll, m, k.refuse
 				}
 			}
-			return coll, MemberRecord{}, fmt.Errorf("%w: %s", memberdata.ErrNotFound, id)
+			return *k.coll, MemberRecord{}, fmt.Errorf("%w: %s", memberdata.ErrNotFound, id)
 		},
 		Decide: func(name, id string, values map[string]string, by Actor) ([]string, error) {
 			var set []string
@@ -68,6 +69,10 @@ func wireMemberRecords(srv *Server) *keptForMembers {
 				return nil, nil
 			}
 			return []string{"status"}, nil
+		},
+		Let: func(name, id string, let bool, by Actor) error {
+			k.asked = append(k.asked, fmt.Sprintf("let %s %s %v", name, id, let))
+			return k.refuse
 		},
 		Erase: func(name, id string, by Actor) error {
 			k.asked = append(k.asked, "erase "+name+" "+id)
@@ -147,7 +152,7 @@ func TestStaffWorkOnMembersRecords(t *testing.T) {
 		!k.did("erase claims "+id) {
 		t.Errorf("erasing: %d %v", w.Code, k.asked)
 	}
-	for _, path := range []string{"/member-records/decide", "/member-records/erase"} {
+	for _, path := range []string{"/member-records/decide", "/member-records/erase", "/member-records/let"} {
 		if w := get(t, srv, path, token); w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: %d", path, w.Code)
 		}
@@ -160,7 +165,7 @@ func TestStaffWorkOnMembersRecords(t *testing.T) {
 	k.damaged = []memberdata.Unreadable{{Collection: "claims", Owner: strings.Repeat("b", 32), ID: strings.Repeat("c", 32)}}
 	k.records = nil
 	list = get(t, srv, "/member-records/in/claims", token).Body.String()
-	if !strings.Contains(list, strings.Repeat("c", 32)) || strings.Contains(list, "Nobody has sent one") {
+	if !strings.Contains(list, strings.Repeat("c", 32)) || strings.Contains(list, "Nobody has added one") {
 		t.Error("a damaged record is not named, or the list says there is nothing")
 	}
 }
@@ -245,6 +250,50 @@ func TestASentenceKeepsItsFirstLetter(t *testing.T) {
 	for in, want := range map[string]string{"établir": "Établir", "to settle": "To settle", "": "", "日本": "日本"} {
 		if got := sentenceCase(in); got != want {
 			t.Errorf("%q became %q", in, got)
+		}
+	}
+}
+
+// What waits for a person is found from the list of apps' data and from
+// what waits for them anywhere, and let from its own page.
+func TestSomebodyLetsOthersSeeARecord(t *testing.T) {
+	srv, token := setup(t)
+	k := wireMemberRecords(srv)
+	k.coll.SeenBy, k.coll.Waiting = "Other people with an account here can see “What it is about”.", 1
+	k.records[0].Waiting, k.records[1].Seen = true, true
+	waits, seen := k.records[0].ID, k.records[1].ID
+
+	if page := get(t, srv, "/member-records", token).Body.String(); !strings.Contains(page, `/member-records/in/claims?waiting=yes`) ||
+		!strings.Contains(page, "1 record waits") || !strings.Contains(page, "Other people with an account") {
+		t.Error("the list does not say that one waits, or who sees them")
+	}
+	if page := get(t, srv, "/approvals", token).Body.String(); !strings.Contains(page, "Look at a record in “Your claims”") {
+		t.Error("what waits for a person does not say so")
+	}
+	list := get(t, srv, "/member-records/in/claims?waiting=yes", token).Body.String()
+	if !strings.Contains(list, waits) || strings.Contains(list, "/"+seen) {
+		t.Error("the list was not narrowed to what waits")
+	}
+	page := get(t, srv, "/member-records/in/claims/"+waits, token).Body.String()
+	if !strings.Contains(page, "Let others see it") || strings.Contains(page, "Stop showing it") {
+		t.Error("one that waits is not offered to be let")
+	}
+	w := postForm(t, srv, "/member-records/let", token, "collection=claims&id="+waits+"&let=yes")
+	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), waits+"?said=let") || !k.did("let claims "+waits+" true") {
+		t.Errorf("letting: %d %q %v", w.Code, w.Header().Get("Location"), k.asked)
+	}
+	page = get(t, srv, "/member-records/in/claims/"+seen, token).Body.String()
+	if !strings.Contains(page, "Stop showing it") || strings.Contains(page, "Let others see it") {
+		t.Error("one others see is not offered to be kept from them")
+	}
+	if postForm(t, srv, "/member-records/let", token, "collection=claims&id="+seen+"&let=no"); !k.did("let claims " + seen + " false") {
+		t.Errorf("keeping it from them: %v", k.asked)
+	}
+	for _, path := range []string{"/member-records", "/member-records/in/claims?waiting=yes", "/member-records/in/claims/" + waits, "/member-records/in/claims/" + seen} {
+		for _, f := range a11y.Check(path, get(t, srv, path, token).Body.String()).Findings {
+			if f.Severity == a11y.Blocking {
+				t.Errorf("%s: %s (%s): %s", path, f.Rule, f.Criterion, f.Detail)
+			}
 		}
 	}
 }

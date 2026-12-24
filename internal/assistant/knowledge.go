@@ -124,7 +124,7 @@ const (
 // the question.
 var skipField = map[string]bool{
 	"layout": true, "screen": true, "detail": true, "detail_key": true,
-	"listings": true, "listing": true, "template": true, "slug": true,
+	"listings": true, "listing": true, "app_data": true, "template": true, "slug": true,
 	"id": true, "href": true, "url": true, "src": true, "image": true,
 	// Arrangement.
 	"style": true, "surface": true, "tone": true, "columns": true,

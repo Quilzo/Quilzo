@@ -4,14 +4,16 @@
 {{if .Collections}}
 {{range .Collections}}<section class="card" aria-labelledby="coll-{{.Name}}">
   <h2 id="coll-{{.Name}}">{{if .Reads}}<a href="/member-records/in/{{.Name}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
-  <p>{{plural .Held "record" "records"}}, kept {{plural .KeptDays "day" "days"}} after each last changed. {{.Purpose}}.</p>
+  <p>{{plural .Held "record" "records"}}{{if .Purpose}}, {{.Purpose}}{{end}}. Each is kept {{.Kept}}.</p>
+  <p>{{if .SeenBy}}{{.SeenBy}}{{else}}Only the person who wrote one, and your staff, see it.{{end}}</p>
+  {{if .Waiting}}<p class="notice warn"><a href="/member-records/in/{{.Name}}?waiting=yes">{{plural .Waiting "record waits" "records wait"}} for you to look at</a>. Others see one once you let them.</p>{{end}}
   {{if .Unreadable}}<p class="notice warn">{{plural .Unreadable "record" "records"}} could not be read. Open the list to see which.</p>{{end}}
   {{if not .Reads}}<p class="hint">No rule lets staff read these, so they cannot be opened here.</p>{{end}}
   <details><summary>Who may do what<span class="chev">{{icon "expand_more"}}</span></summary>
   {{if .Rules}}<div class="table-wrap"><table>
     <caption class="visually-hidden">Who may do what with {{.Title}}</caption>
     <thead><tr><th scope="col">Who</th><th scope="col">May</th><th scope="col">Fields</th></tr></thead>
-    <tbody>{{range .Rules}}<tr><th scope="row">{{if eq .Who "owner"}}The member{{else if eq .Who "staff"}}Staff{{else}}<code>{{.Who}}</code>{{end}}</th><td>{{.May}}</td><td>{{range $i, $f := .Fields}}{{if $i}}, {{end}}{{$f}}{{end}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Rules}}<tr><th scope="row">{{if eq .Who "owner"}}Whoever wrote it{{else if eq .Who "staff"}}Staff{{else if eq .Who "member"}}Anybody with an account{{else if eq .Who "anyone"}}Anybody who visits{{else}}<code>{{.Who}}</code>{{end}}</th><td>{{.May}}</td><td>{{if eq .May "delete"}}their own{{else}}{{range $i, $f := .Fields}}{{if $i}}, {{end}}{{$f}}{{end}}{{end}}</td></tr>{{end}}</tbody>
   </table></div>{{else}}<p>It has no rules, so nobody may do anything with it.</p>{{end}}
   </details>
 </section>{{end}}

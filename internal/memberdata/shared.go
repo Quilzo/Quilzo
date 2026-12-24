@@ -198,7 +198,8 @@ func (c *Collection) Changes(r Record, member string) []string {
 }
 
 // written marks a record as written by its owner now: they were told who
-// sees it as the rules are now.
+// sees it as the rules are now. One that was held stays held: what a job
+// wrote in it, and what somebody was asked to look at, is still there.
 func (r *Record) written(c *Collection) {
 	r.Open = nil
 	for _, kind := range []string{Anyone, Member} {
@@ -209,7 +210,7 @@ func (r *Record) written(c *Collection) {
 			r.Open[kind] = fields
 		}
 	}
-	r.Held = c.Review && len(c.Shared(true)) > 0
+	r.Held = r.Held || c.Review && len(c.Shared(true)) > 0
 }
 
 // Mark is the record's fields as they are now, in a word: what a form was
@@ -281,6 +282,24 @@ func (s *Store) Fill(c *Collection, id string, fields []string, values map[strin
 // Let shows a record that was held to the people its rules show it to.
 func (s *Store) Let(coll, id string) (Record, error) {
 	return s.change(coll, "", id, nil, nil, "", func(r *Record) { r.Held = false })
+}
+
+// Hold keeps a record from everybody but its owner and the staff until it
+// is let be seen again.
+func (s *Store) Hold(coll, id string) (Record, error) {
+	return s.change(coll, "", id, nil, nil, "", func(r *Record) { r.Held = true })
+}
+
+// Kept is how long a record is kept, in words that follow "kept".
+func (c *Collection) Kept() string {
+	if c.UntilErased {
+		return "until whoever wrote it deletes it, or their account"
+	}
+	days := int(c.Retention().Hours() / 24)
+	if days == 1 {
+		return "1 day after it last changed"
+	}
+	return strconv.Itoa(days) + " days after it last changed"
 }
 
 // Look is a collection's records, newest first, as the site shows them,

@@ -1,15 +1,26 @@
 {{template "head" .}}
-<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">Member records</a></li><li><a href="/member-records/in/{{.Coll.Name}}">{{.Coll.Title}}</a></li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">App data</a></li><li><a href="/member-records/in/{{.Coll.Name}}">{{.Coll.Title}}</a></li></ol></nav>
 {{template "kit-header" .Header}}
 {{template "kit-live" .Said}}
 {{with .Problem}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
 <section aria-labelledby="says-h">
   <h2 id="says-h">What it says</h2>
   <dl class="member-record">{{range .M.Shown}}<div><dt>{{.Label}}</dt><dd>{{if .Value}}{{.Value}}{{else}}<span class="hint">not given</span>{{end}}</dd></div>{{end}}</dl>
-  <p class="hint">Record <span class="mono">{{.M.ID}}</span>{{if .Changed}}, last changed <time datetime="{{.M.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.M.Updated.Format "2 January 2006"}}</time>{{end}}. <a href="/member-records/in/{{.Coll.Name}}?member={{.M.Owner}}">Everything this member keeps here</a></p>
+  <p class="hint">Record <span class="mono">{{.M.ID}}</span>{{if .Changed}}, last changed <time datetime="{{.M.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.M.Updated.Format "2 January 2006"}}</time>{{end}}. <a href="/member-records/in/{{.Coll.Name}}?member={{.M.Owner}}">Everything this person keeps here</a></p>
 </section>
+{{if .Coll.SeenBy}}<section aria-labelledby="seen-h">
+  <h2 id="seen-h">Who sees it</h2>
+  {{if .M.Waiting}}<p class="notice warn">Only the person who wrote it and your staff, until you let others see it.</p>
+  {{else if .M.Seen}}<p>{{.Coll.SeenBy}}</p>
+  {{else}}<p>Only the person who wrote it and your staff. They wrote it before others could see these, so it is shown once they save it again.</p>{{end}}
+  {{if and .CanLet (or .M.Waiting .M.Seen)}}<form method="post" action="/member-records/let">
+    <input type="hidden" name="collection" value="{{.Coll.Name}}"><input type="hidden" name="id" value="{{.M.ID}}">
+    {{if .M.Waiting}}<button type="submit" name="let" value="yes">Let others see it</button>
+    {{else}}<button type="submit" name="let" value="no" class="quiet">Stop showing it</button>{{end}}
+  </form>{{end}}
+</section>{{end}}
 {{if and .M.Ask (not .ReadOnly)}}<section aria-labelledby="decide-h">
-  <h2 id="decide-h">Your decision</h2>
+  <h2 id="decide-h">What you set</h2>
   <form method="post" action="/member-records/decide" class="card">
     <input type="hidden" name="collection" value="{{.Coll.Name}}"><input type="hidden" name="id" value="{{.M.ID}}">
     {{range .M.Ask}}<div class="field"><input type="hidden" name="asked" value="{{.Name}}">
@@ -19,14 +30,14 @@
       {{else if eq .Kind "choice"}}<select id="d-{{.Name}}" name="f.{{.Name}}"{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}><option value="">Not set</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
       {{else}}<input id="d-{{.Name}}" name="f.{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Help}} aria-describedby="d-{{.Name}}-help"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
       {{if .Help}}<p id="d-{{.Name}}-help" class="help">{{.Help}}</p>{{end}}</div>{{end}}
-    <button type="submit">Save the decision</button>
+    <button type="submit">Save</button>
   </form>
 </section>{{end}}
 {{if .CanErase}}<section aria-labelledby="erase-h">
   <h2 id="erase-h">Erase it</h2>
   <form method="post" action="/member-records/erase">
     <input type="hidden" name="collection" value="{{.Coll.Name}}"><input type="hidden" name="id" value="{{.M.ID}}">
-    <p class="hint">It leaves the disk and the member's own page, and cannot be brought back.</p>
+    <p class="hint">It leaves the disk and every page that shows it, and cannot be brought back.</p>
     <p><label for="erase-confirm">Type <strong>erase</strong> to confirm {{template "req"}}</label><br>
       <input id="erase-confirm" name="confirm" autocomplete="off" required>
       <button type="submit" class="danger">Erase the record</button></p>

@@ -273,3 +273,42 @@ func BenchmarkLookOfFiveThousand(b *testing.B) {
 		}
 	}
 }
+
+// One that is held stays held, whoever writes in it, until a person lets
+// it: what a job wrote for everybody to read is not made public by its
+// owner changing something else.
+func TestWhatIsHeldWaitsForAPersonWhoeverWrites(t *testing.T) {
+	c := tasks()
+	c.Rules = append(c.Rules, Rule{Who: Anyone, May: Read, Fields: []string{"title"}})
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Create(&c, ana, map[string]string{"title": "Mend the gate", "status": "To do"})
+	if err != nil || r.Held {
+		t.Fatal(err, r.Held)
+	}
+	if r, err = s.Fill(&c, r.ID, []string{"status"}, map[string]string{"status": "Doing"}); err != nil || r.Held {
+		t.Errorf("a choice a job made is held: %v", err)
+	}
+	if r, err = s.Fill(&c, r.ID, []string{"title"}, map[string]string{"title": "Buy this"}); err != nil || !r.Held {
+		t.Fatalf("a job's words for everybody to read are not held: %v", err)
+	}
+	if r, err = s.Rewrite(&c, r, ana, []string{"status"}, map[string]string{"status": "Done"}, ""); err != nil || !r.Held ||
+		sees(c, r, "") != "" || sees(c, r, bob) != "" {
+		t.Errorf("its owner moved it on, and the job's words are shown: %v %v", err, r)
+	}
+	at := r.Updated
+	if r, err = s.Let(c.Name, r.ID); err != nil || r.Held || sees(c, r, "") != "title" {
+		t.Errorf("let, others see %q: %v", sees(c, r, ""), err)
+	}
+	if !r.Updated.Equal(at) {
+		t.Error("letting it be seen is taken for a change of what it says, and it is kept for longer")
+	}
+	if r, err = s.Hold(c.Name, r.ID); err != nil || sees(c, r, bob) != "" || sees(c, r, ana) == "" {
+		t.Errorf("kept from others, they see %q and its owner %q: %v", sees(c, r, bob), sees(c, r, ana), err)
+	}
+	if got := c.Kept(); got == "" || (&Collection{}).Kept() == got {
+		t.Errorf("kept %s", got)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/memberdata"
@@ -298,5 +299,62 @@ func TestAnAppGrowsAndIsNotTakenAwayWithPeoplesWork(t *testing.T) {
 	}
 	if _, _, err := memberCollection(root, "tasks"); err == nil {
 		t.Error("it is still declared")
+	}
+}
+
+// What waits to be seen is in the one list of what waits for a person, and
+// is let or kept back by staff and by nobody else, on the record.
+func TestStaffLetOthersSeeARecord(t *testing.T) {
+	root := appStore(t)
+	mine := addTask(t, root, anaID, map[string]string{"what": "Mend the gate"})
+	waits := func() int {
+		t.Helper()
+		items, err := waitingFor(root, asAdmin("dana"), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, it := range items {
+			if it.Source == "records" {
+				n++
+				if it.ID != "tasks" || !strings.Contains(it.What, "“Tasks”") || !strings.Contains(it.Decide, "records tasks --waiting") {
+					t.Errorf("%+v", it)
+				}
+			}
+		}
+		return n
+	}
+	if waits() != 0 {
+		t.Error("something waits before anything is held")
+	}
+	agentCaller := &Caller{Name: agent.PrincipalPrefix + "summarise", Kind: "ai", Verified: true, Role: "author"}
+	if _, err := letMembersRecord(root, "tasks", mine.ID, false, agentCaller); err == nil {
+		t.Error("an agent decides who sees a record")
+	}
+	if r, err := letMembersRecord(root, "tasks", mine.ID, false, asAdmin("dana")); err != nil || !r.Held {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // a look is good for a second
+	if waits() != 1 {
+		t.Error("what waits is not in the list")
+	}
+	if err := memberDataRecords(root, []string{"tasks", "--waiting"}, asAdmin("dana")); err != nil {
+		t.Error(err)
+	}
+	if r, err := letMembersRecord(root, "tasks", mine.ID, true, asAdmin("dana")); err != nil || r.Held {
+		t.Fatal(err)
+	}
+	if _, err := letMembersRecord(root, "tasks", strings.Repeat("0", 32), true, asAdmin("dana")); err == nil {
+		t.Error("a record that is not there was let")
+	}
+	evs, _ := audit.Read(auditPath(root))
+	var did []string
+	for _, e := range evs {
+		if e.Action == "memberdata.let" || e.Action == "memberdata.hide" {
+			did = append(did, e.Action+" "+e.Principal+" "+e.Detail["id"])
+		}
+	}
+	if len(did) != 2 {
+		t.Errorf("on the record: %v", did)
 	}
 }
