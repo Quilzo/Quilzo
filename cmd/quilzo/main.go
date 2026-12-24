@@ -133,7 +133,8 @@ const usageText = `quilzo — the self-hosted AI agent platform: a control plane
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo init [--admin NAME]               create a content store, and its first administrator
-  quilzo init [--profile security]         the security install: features with no security use switched off
+  quilzo init [--solution NAMES]           what it is for: websites, agents, security; asked when it is not said
+  quilzo init [--profile security]         the security install: the security solution alone
   quilzo init [--profile public --pin FILE]   a public instance, which serves only what the internal one sends it
   quilzo add NAME=FILE.json [...]          stage pages into a draft
   quilzo add ... --based-on ID --merge     keep both edits unless you collided
@@ -379,6 +380,7 @@ notifications (Web Push, to the browsers that asked on the site's /notifications
 
 features (one package of blocks, installed as one decision)
   quilzo feature example > FILE.json       a complete package to edit: a lab sample tracker
+  quilzo feature ready [NAME]              the packages it ships ready made; with NAME, that one, to read and install
   quilzo feature draft "…" [-o FILE]       a model drafts a package from a sentence; content blocks only
   quilzo feature from FILE.csv [-o FILE]   a package from a spreadsheet or JSON list, and its rows to import
   quilzo feature check FILE [--keys K]     what it would store, show, send and change; installs nothing
@@ -1665,7 +1667,8 @@ func splitFlags(args []string, valued map[string]bool) (flags, positional []stri
 	return flags, positional
 }
 
-// runInit is `quilzo init [--admin NAME] [--profile security|public]`.
+// runInit is `quilzo init [--admin NAME] [--solution NAMES | --profile
+// security|public]`.
 //
 // The line is read before anything is made. `quilzo init mysite`, as git
 // takes a directory, made ./.quilzo and said so, and the store was not where
@@ -1685,10 +1688,17 @@ func runInit(root string, args []string) error {
 	if err := cmdInit(root); err != nil {
 		return err
 	}
-	// The profile before the administrator, so the first thing a person
+	// What it is for before the administrator, so the first thing a person
 	// is shown in the admin is the installation as it is meant to run.
-	if err := applyProfileAtInit(root, opts.profile, created); err != nil {
-		return err
+	if !opts.said && asksWhatFor(root, created) {
+		if opts.solutions, err = askWhatFor(os.Stdin); err != nil {
+			return err
+		}
+	}
+	if len(opts.solutions) > 0 || opts.said && fileExists(profilePath(root)) {
+		if err := applySolutionsAtInit(root, opts.solutions, created); err != nil {
+			return err
+		}
 	}
 	return initAdmin(root, args, created)
 }

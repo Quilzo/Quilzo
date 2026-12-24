@@ -9,21 +9,22 @@ import (
 	"github.com/quilzo/quilzo/internal/mcp"
 )
 
-// The security profile, for an agent: read-only. Which features run is a
-// person's decision, made with a reason on the Security profile screen or
+// What this installation is for and runs, for an agent: read-only. Both are
+// a person's decision, made with a reason on the What runs here screen or
 // the command line; an agent may read what was decided and the manifest
 // that records it, and switches nothing.
 
 func profileOps(srv *mcp.Server, root string, caller *Caller) {
 	srv.Register(mcp.Operation{
 		Name: "profile_status", NeedsRole: "reader", Area: auth.AreaCompliance,
-		Summary: "which features this installation runs: the profile in force, each feature it " +
-			"switches off, and the signed feature manifest that records it",
-		Detail: "The profile (security or standard), each feature it can switch with whether it is on, " +
-			"why it is off, and the recorded change that set it when one did (who, when and why), and " +
-			"the digest and key of the signed feature manifest, which is CM-7 evidence in Quilzo's " +
-			"OSCAL component. Read-only: switching a feature is a person's, with a reason.",
-		Keywords: []string{"profile", "feature", "least functionality", "cm-7", "switched off",
+		Summary: "what this installation is for and which features it runs: the solutions chosen, each " +
+			"feature that is switched off, and the signed feature manifest that records both",
+		Detail: "Every solution (websites, agents, security) with whether it is one this installation runs, who " +
+			"chose it, when and why, what switching it would change and the ready-made packages that suit it; " +
+			"each feature that can be switched with whether it is on and the recorded change that set it when " +
+			"one did; and the digest and key of the signed feature manifest, which is CM-7 evidence in Quilzo's " +
+			"OSCAL component. Read-only: switching a solution or a feature is a person's, with a reason.",
+		Keywords: []string{"profile", "solution", "feature", "least functionality", "cm-7", "switched off",
 			"manifest", "security profile"},
 	}, func(context.Context, map[string]any) (any, error) {
 		v, err := viewProfile(root)

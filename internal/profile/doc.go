@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Package profile is the security profile: the features a security install
-// has no use for, switched off while the program runs, and the signed
-// record of which ones are off.
+// Package profile is what an installation is for and what it therefore
+// runs: the solutions somebody chose, the features none of them uses
+// switched off while the program runs, and the signed record of both.
 //
 // # Why off, and not removed
 //
@@ -16,12 +16,15 @@
 // every installation that does use it, which the project does not do: a
 // feature is switched off by a recorded decision, never deleted.
 //
-// So a profile is a baseline, applied by `quilzo init --profile security`
-// or `quilzo profile apply security`, and every feature in the catalogue is
-// off under it. An administrator can switch any one back on, and that takes
-// a written reason, which is kept with who made the change and when. The
-// standard profile, which a store has when nobody applied one, has
-// everything on, exactly as before this package existed.
+// So an installation says what it is for, and runs what that uses
+// (solution.go): websites and apps, agents, the security programme, or
+// several of them. `quilzo init --solution` or `quilzo solution on` chooses,
+// each change is one recorded decision, and a store nobody has said it of
+// has everything on, exactly as before this package existed. The security
+// programme alone is the security profile, `quilzo profile apply security`,
+// which uses nothing in the catalogue. An administrator can still switch any
+// one feature on or off, and that takes a written reason, which is kept with
+// who made the change and when, and stands when the solutions change.
 //
 // # Where it is enforced
 //

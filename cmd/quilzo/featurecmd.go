@@ -81,6 +81,8 @@ func cmdFeature(root string, args []string) error {
 		}
 		_, err := os.Stdout.Write(feature.Example())
 		return err
+	case "ready":
+		return featureReady(rest)
 	case "check":
 		return featureCheck(root, rest)
 	case "install":
@@ -116,9 +118,44 @@ func cmdFeature(root string, args []string) error {
 	case "from":
 		return featureFromCmd(root, rest)
 	default:
-		return errMisused{fmt.Errorf("unknown feature command %q; try example, draft, from, check, install, approve, decline, "+
+		return errMisused{fmt.Errorf("unknown feature command %q; try example, ready, draft, from, check, install, approve, decline, "+
 			"pending, proposals, list, show, remove, rollback, export or capture", args[0])}
 	}
+}
+
+// featureReady lists the packages this program ships ready made, or prints
+// one, as the file quilzo feature install takes.
+func featureReady(args []string) error {
+	switch len(args) {
+	case 0:
+		list := []map[string]string{}
+		for _, r := range readyMade() {
+			list = append(list, map[string]string{"name": r.p.Name, "version": r.p.Version, "title": r.p.Title, "about": r.about})
+		}
+		if w.JSON(list) {
+			return nil
+		}
+		for _, r := range list {
+			w.Human("%s%s%s %s: %s\n", bold, r["name"], reset, r["version"], r["about"])
+		}
+		w.Human("%squilzo feature ready NAME > FILE.json writes one to read, change and install%s\n", dim, reset)
+		return nil
+	case 1:
+		r, ok := readyNamed(args[0])
+		if !ok {
+			return errNotFound{fmt.Errorf("%q is not a package it ships; quilzo feature ready lists them", args[0])}
+		}
+		if w.JSON(r.p) {
+			return nil
+		}
+		body, err := json.MarshalIndent(r.p, "", "  ")
+		if err != nil {
+			return err
+		}
+		w.Human("%s\n", body)
+		return nil
+	}
+	return errMisused{errors.New("usage: quilzo feature ready [NAME]")}
 }
 
 // featureChecks are the validations that need this installation.
@@ -1869,21 +1906,12 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 	return &admin.FeatureHooks{
 		Ready: func() []admin.ReadyFeature {
 			var out []admin.ReadyFeature
-			for _, r := range []struct {
-				p            *feature.Package
-				title, about string
-			}{
-				{blogPackage(), "Blog", "Posts, newest first: a page for each, older ones a page at a time, a feed " +
-					"readers follow, and when each went out and who wrote it for search engines."},
-				{eventsPackage(), "Events", "What is on: a page of events still to come, a page for each with when " +
-					"and where for search engines, and a calendar visitors subscribe to. Events leave the list " +
-					"when they are over."},
-			} {
+			for _, r := range readyMade() {
 				body, err := readyPackage(root, r.p)
 				if err != nil {
 					return nil
 				}
-				out = append(out, admin.ReadyFeature{Name: r.p.Name, Title: r.title, About: r.about, Body: body})
+				out = append(out, admin.ReadyFeature{Name: r.p.Name, Title: r.p.Title, About: r.about, Body: body})
 			}
 			return out
 		},

@@ -31,6 +31,7 @@ type hostedRoute func(root string, c *Caller, w http.ResponseWriter, r *http.Req
 // address.
 var hostedRoutes = map[string]hostedRoute{
 	"GET /api/v1/profile":               apiProfile,
+	"POST /api/v1/profile/solutions":    apiProfileSolutions,
 	"POST /api/v1/profile/apply":        apiProfileApply,
 	"POST /api/v1/profile/features/":    apiProfileFeature,
 	"GET /api/v1/attestations":          apiAttestations,
@@ -160,6 +161,35 @@ func apiProfileApply(root string, c *Caller, w http.ResponseWriter, r *http.Requ
 		return
 	}
 	apiJSON(w, http.StatusOK, map[string]string{"profile": body.Profile, "manifest": sm.Digest})
+}
+
+// apiProfileSolutions is POST /api/v1/profile/solutions with {"solutions":
+// ["websites"], "on": true, "packages": ["blog"], "reason": "..."}: an
+// administrator saying what the installation is for, as quilzo solution on
+// and off do. Without "packages" it asks for the ones they come with, and
+// an empty list asks for none.
+func apiProfileSolutions(root string, c *Caller, w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Solutions []string `json:"solutions"`
+		On        *bool    `json:"on"`
+		Packages  []string `json:"packages"`
+		Reason    string   `json:"reason"`
+	}
+	if err := readBody(r, &body); err != nil {
+		apiFail(w, 0, err)
+		return
+	}
+	if body.On == nil {
+		apiFail(w, 0, errMisused{errors.New(`"on" says which way: true to switch the solutions on, false to switch them off`)})
+		return
+	}
+	did, err := switchSolutions(root, c, solutionSwitch{Names: body.Solutions, On: *body.On, Packages: body.Packages,
+		Reason: body.Reason, Surface: "api"})
+	if err != nil {
+		apiFail(w, 0, err)
+		return
+	}
+	apiJSON(w, http.StatusOK, did)
 }
 
 // apiProfileFeature is POST /api/v1/profile/features/NAME with

@@ -431,7 +431,7 @@ func TestTheProfileIsOnEverySurface(t *testing.T) {
 	srv, tok := screenFor(t, root, func(srv *admin.Server) { wireProfile(srv, root, sessionCaller) })
 
 	body := adminGet(t, srv, "/security/profile", tok)
-	for _, want := range []string{"<h1>Security profile</h1>", "Payments and commerce", "Off", `action="/security/profile/act"`,
+	for _, want := range []string{"<h1>What runs here</h1>", "Payments and commerce", "Off", `action="/security/profile/act"`,
 		"<caption>", `scope="row"`, "/security/profile/manifest.json"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the screen does not show %q", want)

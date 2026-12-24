@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/profile"
 )
 
 // The routes the program answers: what this installation runs, and what
@@ -105,11 +106,21 @@ func init() {
 	}
 	registerRoutes(apiModule{module: "profile", routes: []apiRoute{
 		route("/api/v1/profile", "/api/v1/profile", map[string]any{"get": op(
-			"Which features this installation runs, and the signed manifest that says so", "profileShow", nil, nil,
-			map[string]any{"200": answer("The profile, each feature with whether it is on and the change that set it, and the "+
-				"signed feature manifest.", object)})}),
+			"What this installation is for, which features it runs, and the signed manifest that says so", "profileShow", nil, nil,
+			map[string]any{"200": answer("Every solution with whether it runs, what switching it would change and the packages "+
+				"that suit it, each feature with whether it is on and the change that set it, and the signed feature manifest.", object)})}),
+		route("/api/v1/profile/solutions", "/api/v1/profile/solutions", map[string]any{"post": op(
+			"Say what this installation is for: switch solutions on or off, as one decision", "profileSolutions", nil,
+			jsonBody(map[string]any{"type": "object", "required": []string{"solutions", "on"}, "properties": map[string]any{
+				"solutions": map[string]any{"type": "array", "items": map[string]any{"type": "string",
+					"enum": profile.SolutionNames()}},
+				"on": map[string]any{"type": "boolean"}, "reason": str,
+				"packages": map[string]any{"type": "array", "items": str,
+					"description": "the ready-made packages to ask for with them; left out, the ones they come with, and empty, none"}}}),
+			map[string]any{"200": answer("What runs now, which features changed, what became of each package, and the new "+
+				"manifest's digest.", object)}, "400", "404")}),
 		route("/api/v1/profile/apply", "/api/v1/profile/apply", map[string]any{"post": op(
-			"Apply a profile, starting from it again", "profileApply", nil, jsonBody(words("profile", "reason")),
+			"Start again from security, standard, or the solutions chosen", "profileApply", nil, jsonBody(words("profile", "reason")),
 			map[string]any{"200": answer("The profile in force and the new manifest's digest.", object)}, "400")}),
 		route("/api/v1/profile/features/", "/api/v1/profile/features/{name}", map[string]any{"post": op(
 			"Switch one feature on or off", "profileFeature",

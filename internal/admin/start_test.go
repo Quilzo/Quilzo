@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -224,8 +225,8 @@ func TestGetStartedSaysWhatQuilzoIsAndReachesAnAgent(t *testing.T) {
 		t.Errorf("the agent step does not link the studio, or is done with none declared:\n%s", m[1])
 	}
 	steps := regexp.MustCompile(`<li class="step`).FindAllString(body, -1)
-	if counted := regexp.MustCompile(`<h2>(\w+) things, in order</h2>`).FindStringSubmatch(body); counted == nil ||
-		counted[1] != map[int]string{4: "Four", 5: "Five", 6: "Six"}[len(steps)] {
+	if counted := regexp.MustCompile(`<strong>\d+ of (\d+)</strong> complete`).FindStringSubmatch(body); counted == nil ||
+		counted[1] != strconv.Itoa(len(steps)) {
 		t.Errorf("the checklist says %v and lists %d steps", counted, len(steps))
 	}
 

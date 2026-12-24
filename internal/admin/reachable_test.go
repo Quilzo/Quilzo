@@ -77,10 +77,13 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 	}
 
 	// Screens linked by a handler rather than a template: the programme's are
-	// all drawn by one template, which is given its links. Each names the
-	// test that follows the link from the screen it is on.
+	// all drawn by one template, which is given its links; or by a template
+	// with a name from the store in the address. Each names the test that
+	// follows the link from the screen it is on.
 	byHandler := map[string]string{
 		"/programme/controls/period": "Control tests links it; TestTheControlsOverAPeriodScreen follows it",
+		"/security/profile/solution": "What runs here and Get started link it with each solution's name; " +
+			"TestTheSolutionsAreOnEverySurface follows it",
 	}
 	for path := range byHandler {
 		if !served[path] {

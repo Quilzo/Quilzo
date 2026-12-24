@@ -5,9 +5,12 @@ package admin
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/profile"
+	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -48,6 +51,11 @@ const StartDismissedCookie = "quilzo_started"
 // step is one thing to do, and whether this store shows it done.
 type step struct {
 	Title string
+	// For is the solutions the step belongs to (internal/profile), empty
+	// for every installation; and Always is one shown as well where nobody
+	// has said what the installation is for.
+	For    []string
+	Always bool
 	// Body says what the step is for. Never what to click — a screen that
 	// narrates its own buttons goes stale the moment one is renamed.
 	Body string
@@ -64,8 +72,19 @@ type step struct {
 	DoneNote string
 }
 
-// startState answers each step against the store.
+// chosenSolutions is what this installation is for, by name, and none where
+// nobody has said.
+func (s *Server) chosenSolutions() []string {
+	if s.SecurityProfile == nil || s.SecurityProfile.Chosen == nil {
+		return nil
+	}
+	return s.SecurityProfile.Chosen()
+}
+
+// startState answers each step of what this installation is for against the
+// store.
 func (s *Server) startState(p principal) []step {
+	chosen := s.chosenSolutions()
 	pages := 0
 	if got, err := site.PagesAt(s.Store, site.RefDraft); err == nil {
 		pages = len(got)
@@ -104,8 +123,43 @@ func (s *Server) startState(p principal) []step {
 		}
 	}
 
-	steps := []step{
+	installed := 0
+	if s.Features != nil && s.Features.Installed != nil {
+		if got, err := s.Features.Installed(); err == nil {
+			installed = len(got)
+		}
+	}
+
+	routes := 0
+	if s.Models != nil && s.Models.Load != nil {
+		if cfg, _, _, err := s.Models.Load(); err == nil && cfg != nil {
+			routes = len(cfg.Routes)
+		}
+	}
+
+	// What the register holds, for an installation the security programme is
+	// part of and a person who may read it.
+	var requirements, sources, tests int
+	if slices.Contains(chosen, profile.Security) && s.allows(p, auth.ActView, register.Area) {
+		if ix, err := register.Open(s.Store).Index(); err == nil {
+			requirements, sources, tests = len(ix.Rows(register.KindRequirement)), len(ix.Rows(register.KindSource)), len(ix.Rows(register.KindControlTest))
+		}
+	}
+
+	web, agentic, programme := []string{profile.Websites}, []string{profile.Agents}, []string{profile.Security}
+	all := []step{
 		{
+			For:   []string{profile.Websites, profile.Agents},
+			Title: "Start from something ready made",
+			Body: "A site from a sentence, a blog, events, or a first pair of " +
+				"agents. Each is a package somebody reads before it is " +
+				"installed and can take out again, so starting from one " +
+				"commits nobody to it.",
+			Where: "/make", What: "Make", Who: "an administrator",
+			Done: installed > 0, DoneNote: counted(installed, "package", "packages"),
+		},
+		{
+			For: web, Always: true,
 			Title: "Write something",
 			Body: "A page is fields, not markup. What it looks like is the " +
 				"template's job, which is why the same page can be a web page, " +
@@ -115,6 +169,7 @@ func (s *Server) startState(p principal) []step {
 			Done: pages > 0, DoneNote: counted(pages, "page", "pages"),
 		},
 		{
+			For: web, Always: true,
 			Title: "Give it a shape",
 			Body: "A content type says which fields a page must have and what " +
 				"they may contain. Every surface checks it — the browser, the " +
@@ -124,6 +179,7 @@ func (s *Server) startState(p principal) []step {
 			Done: types > 0, DoneNote: counted(types, "type", "types"),
 		},
 		{
+			For: web, Always: true,
 			Title: "Publish it",
 			Body: "Publishing moves one pointer. Nothing is overwritten and the " +
 				"previous version is still addressable, so rolling back is the " +
@@ -132,6 +188,17 @@ func (s *Server) startState(p principal) []step {
 			Done: published, DoneNote: "live",
 		},
 		{
+			For:   agentic,
+			Title: "Give the agents a model",
+			Body: "A route names a provider, a model and a daily budget, and the " +
+				"key is named rather than typed here. It also says which " +
+				"classes of data may go to it, so what is sent where is " +
+				"decided before anything is sent.",
+			Where: "/models", What: "Models", Who: "an administrator",
+			Done: routes > 0, DoneNote: counted(routes, "route", "routes"),
+		},
+		{
+			For: agentic, Always: true,
 			Title: "Declare an agent",
 			Body: "An agent is a declaration: what it may do, over what, on " +
 				"what budget, and who answers for it. One gate enforces it on " +
@@ -142,6 +209,33 @@ func (s *Server) startState(p principal) []step {
 			Done: agents > 0, DoneNote: counted(agents, "agent", "agents"),
 		},
 		{
+			For:   programme,
+			Title: "Choose what the programme answers to",
+			Body: "A framework's starter brings its requirements and a control " +
+				"for each to make your own. Nothing in it says you meet " +
+				"them: that is what the evidence is for.",
+			Where: "/programme/requirements", What: "Requirements",
+			Done: requirements > 0, DoneNote: counted(requirements, "requirement", "requirements"),
+		},
+		{
+			For:   programme,
+			Title: "Connect a source",
+			Body: "What a connector reads for itself is worth more than what " +
+				"somebody exports, and the record says which each fact was. " +
+				"A source is read only, and what it may read is on its card.",
+			Where: "/sources", What: "Sources",
+			Done: sources > 0, DoneNote: counted(sources, "source", "sources"),
+		},
+		{
+			For:   programme,
+			Title: "Have a control tested",
+			Body: "A test counts every member of a population against one rule, " +
+				"and two people approve the exact query before it runs. Its " +
+				"runs are the evidence an auditor's period is measured over.",
+			Where: "/programme/controls", What: "Control tests",
+			Done: tests > 0, DoneNote: counted(tests, "test", "tests"),
+		},
+		{
 			Title: "Decide who else may do what",
 			Body: "Four roles on a ladder: reader, author, publisher, admin. A " +
 				"token can carry less than the person holding it and never " +
@@ -150,6 +244,13 @@ func (s *Server) startState(p principal) []step {
 			Where: "/people", What: "People", Who: "an administrator",
 			Done: others > 0, DoneNote: counted(others, "other person", "other people"),
 		},
+	}
+	var steps []step
+	for _, st := range all {
+		if len(st.For) == 0 || len(chosen) == 0 && st.Always ||
+			slices.ContainsFunc(st.For, func(name string) bool { return slices.Contains(chosen, name) }) {
+			steps = append(steps, st)
+		}
 	}
 	// Each step links to its screen only for somebody who may open it. People
 	// was linked for every reader, author and publisher this screen is for,
@@ -162,6 +263,26 @@ func (s *Server) startState(p principal) []step {
 		}
 	}
 	return steps
+}
+
+// asksWhatFor is the solutions to choose from, for somebody who may say what
+// this installation is for, while nobody has.
+func (s *Server) asksWhatFor(p principal) []profile.Solution {
+	if s.SecurityProfile == nil || s.SecurityProfile.SwitchSolution == nil || len(s.chosenSolutions()) > 0 || !s.allows(p, auth.ActGrant, "/") {
+		return nil
+	}
+	return profile.Solutions()
+}
+
+// chosenTitles is what this installation is for, as it is called.
+func (s *Server) chosenTitles() []string {
+	var out []string
+	for _, name := range s.chosenSolutions() {
+		if sol, ok := profile.SolutionNamed(name); ok {
+			out = append(out, sol.Title)
+		}
+	}
+	return out
 }
 
 // counted renders "1 page" or "3 pages", so a completed step states what was
@@ -240,6 +361,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "start.html", map[string]any{
 		"Title": "Get started", "Principal": p, "Nav": "start",
 		"Steps": steps, "Done": done, "Total": len(steps),
+		// Asked of whoever may answer, until somebody has.
+		"Solutions": s.asksWhatFor(p), "Runs": s.chosenTitles(),
 		"Gates":     gates,
 		"Dismissed": startDismissed(r),
 		"Next":      next,

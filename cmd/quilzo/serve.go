@@ -943,7 +943,7 @@ func cmdServe(root string, args []string) error {
 		}
 		return json.MarshalIndent(plan, "", "  ")
 	}
-	// Which features run, on the Security profile screen (profilecmd.go).
+	// Which features run, on the What runs here screen (profilecmd.go).
 	wireProfile(srv, root, signedIn)
 	srv.Parameters = &admin.Parameters{Path: paramsPath(root), Organisation: organisationOf(root),
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) }}

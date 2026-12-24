@@ -4,6 +4,7 @@
 package profile
 
 import (
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"os"
@@ -44,9 +45,9 @@ a:focus-visible{outline:3px solid Highlight;outline-offset:2px}
 </style></head>
 <body><main>
 <h1>Switched off: {{.Title}}</h1>
-<p>This installation runs the security profile, which switches this feature off, because {{.Why}}.</p>
+<p>{{.Because}}</p>
 <p>Nothing is removed. An administrator can switch it back on, with a reason that is kept in the
-record, on the <a href="/security/profile">Security profile</a> screen or with:</p>
+record, on the <a href="/security/profile">What runs here</a> screen or with:</p>
 <p><code>quilzo profile enable {{.Name}} --reason "why it is needed"</code></p>
 </main></body></html>
 `))
@@ -64,7 +65,8 @@ const siteRefusal = `<!doctype html>
 // next request rather than the next restart.
 func Gate(h http.Handler, on Surface, state func() *State) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f, off := state().Refuses(on, r.URL.Path)
+		st := state()
+		f, off := st.Refuses(on, r.URL.Path)
 		if !off {
 			h.ServeHTTP(w, r)
 			return
@@ -81,13 +83,13 @@ func Gate(h http.Handler, on Surface, state func() *State) http.Handler {
 		if strings.Contains(r.Header.Get("Accept"), "application/json") {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":"` + f.Name + ` is switched off by the security profile",` +
-				`"fix":"quilzo profile enable ` + f.Name + ` --reason WHY"}` + "\n"))
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": f.Name + " is switched off", "detail": st.Because(f),
+				"fix": "quilzo profile enable " + f.Name + " --reason WHY"})
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
-		_ = refusalPage.Execute(w, f)
+		_ = refusalPage.Execute(w, struct{ Name, Title, Because string }{f.Name, f.Title, st.Because(f)})
 	})
 }
 

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -173,6 +174,11 @@ type initOptions struct {
 	// profile is the profile to apply (internal/profile): security for the
 	// security install, public for a public instance, empty for none.
 	profile string
+	// solutions are what the installation is for, and said is whether the
+	// line said it, with --solution or --profile, so that nobody is asked
+	// what they have answered.
+	solutions []string
+	said      bool
 	// pin is the internal instance's published head keys, which a public
 	// instance imports transfers signed by and nothing else.
 	pin string
@@ -181,7 +187,9 @@ type initOptions struct {
 func initFlags(args []string) (initOptions, error) {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	admin := fs.String("admin", "", "make this person the first administrator and print the link that adds their passkey")
-	prof := fs.String("profile", "", "security: switch off the features with no security use, as the security install does; "+
+	what := fs.String("solution", "", "what the installation is for, with commas between: "+strings.Join(profile.SolutionNames(), ", ")+
+		"; what none of them uses is switched off")
+	prof := fs.String("profile", "", "security: the security solution alone, as the security install is; "+
 		"public: make a public instance, which serves only what the internal instance sends it")
 	pin := fs.String("pin", "", "with --profile public: the internal instance's head.pub.json, the only key transfers are taken from")
 	var pos []string
@@ -189,11 +197,25 @@ func initFlags(args []string) (initOptions, error) {
 		return initOptions{}, err
 	}
 	if len(pos) > 0 {
-		return initOptions{}, errMisused{fmt.Errorf("usage: quilzo init [--admin NAME] [--profile security|public]\n"+
+		return initOptions{}, errMisused{fmt.Errorf("usage: quilzo init [--admin NAME] [--solution NAMES | --profile security|public]\n"+
 			"  the store goes where --root says, not where a word after init does: quilzo --root %s init", pos[0])}
+	}
+	solutions := commaNames(*what)
+	if *what != "" && *prof != "" {
+		return initOptions{}, errMisused{errors.New("--profile and --solution both say what the installation is for: give one. " +
+			"The security profile is the security solution alone")}
+	}
+	for i, name := range solutions {
+		if _, ok := profile.SolutionNamed(name); !ok || slices.Contains(solutions[:i], name) {
+			return initOptions{}, errMisused{fmt.Errorf("%q is not a solution, or is named twice; there are %s", name,
+				strings.Join(profile.SolutionNames(), ", "))}
+		}
 	}
 	switch *prof {
 	case "", profile.Standard, profile.Security:
+		if *prof == profile.Security {
+			solutions = []string{profile.Security}
+		}
 		if *pin != "" {
 			return initOptions{}, errMisused{errors.New("--pin is for a public instance: quilzo init --profile public --pin head.pub.json")}
 		}
@@ -209,7 +231,7 @@ func initFlags(args []string) (initOptions, error) {
 	default:
 		return initOptions{}, errMisused{fmt.Errorf("%q is not a profile; there are security, standard and public", *prof)}
 	}
-	return initOptions{admin: *admin, profile: *prof, pin: *pin}, nil
+	return initOptions{admin: *admin, profile: *prof, solutions: solutions, said: *what != "" || *prof != "", pin: *pin}, nil
 }
 
 // nobodyHasBeenHere reports whether a store has never had a person: no
