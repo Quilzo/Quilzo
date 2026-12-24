@@ -277,13 +277,28 @@ func TestLapsedExceptionShowsAsProblem(t *testing.T) {
 	}
 }
 
+// One that waited past its own end is not given: it would be an exception
+// that had never run, on the record as one that did.
+func TestAnExceptionIsNotGivenAfterItsEnd(t *testing.T) {
+	b := newBench(t)
+	b.unmet(t)
+	d := must(b.ask(t, "EX-1", 5, "", ""))
+	b.clock.forward(5 * daysLong)
+	if _, err := b.approve("lee", d.ID); err == nil || !strings.Contains(err.Error(), "would have ended on 29 November 2026, before it was given") {
+		t.Errorf("an exception approved at its end was answered %v", err)
+	}
+	if l := first(b.Exceptions()); len(l) != 0 {
+		t.Errorf("it is in the register: %+v", l)
+	}
+}
+
 // An exception runs for at most a year and a day, whoever asks and however
 // it is written.
 func TestTermBeyondMaxRefused(t *testing.T) {
 	b := newBench(t)
 	b.unmet(t)
 	for _, days := range []int{0, -3, 367, 4000} {
-		if _, err := b.ask(t, "EX-1", days, "", ""); !errors.Is(err, register.ErrInvalid) {
+		if _, err := b.ask(t, "EX-1", days, "", ""); !errors.Is(err, register.ErrInvalid) || !strings.Contains(err.Error(), "from 1 to 366") {
 			t.Errorf("an exception of %d days was answered %v", days, err)
 		}
 	}

@@ -335,6 +335,12 @@ func TestAPostureRowSaysWhatItRestsOn(t *testing.T) {
 	if r = must(b.PostureOfRecord()).Rows[0]; r.Unchecked != 0 || r.Unexplained != 4 {
 		t.Errorf("with a second source that knows of nobody the row is %+v", r)
 	}
+	// Two controls tested over one population have one population between
+	// them, and what is wrong with it once.
+	b.approvedTestOf(t, dana, "AC-02", "quarterly-mfa")
+	if r = must(b.PostureOfRecord()).Rows[0]; r.Unexplained != 4 || r.Unchecked != 0 {
+		t.Errorf("with the population shared by two controls the row is %+v", r)
+	}
 	for c, want := range map[register.Cadence]time.Duration{"quarterly": 91 * 36 * time.Hour, "daily": 36 * time.Hour, "on-event": 0, "": ContinuousWithin, "continuous": ContinuousWithin} {
 		if got := fresh(c, 0); got != want {
 			t.Errorf("evidence of a %q control is good for %v, not %v", c, got, want)

@@ -256,8 +256,9 @@ func TestADecisionIsRecordedWithItsExtract(t *testing.T) {
 		!strings.Contains(w.Body.String(), "Keys for everybody.") {
 		t.Fatalf("a minuted decision with no extract answered %d\n%s", w.Code, formProblems(w.Body.String()))
 	}
-	if w := record(map[string]string{"ref": "D-9", "title": "x", "authority": "board"}, nil); w.Code != http.StatusUnprocessableEntity {
-		t.Errorf("an authority nobody offered answered %d", w.Code)
+	if w := record(map[string]string{"ref": "D-9", "title": "x", "authority": "board"}, nil); w.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(w.Body.String(), `<a href="#f-authority">On whose authority: choose one of those offered</a>`) {
+		t.Errorf("an authority nobody offered answered %d\n%s", w.Code, formProblems(w.Body.String()))
 	}
 	if w := record(minuted, extract); w.Code != http.StatusSeeOther {
 		t.Fatalf("recording it answered %d\n%s", w.Code, formProblems(w.Body.String()))
@@ -273,31 +274,87 @@ func TestADecisionIsRecordedWithItsExtract(t *testing.T) {
 		w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Errorf("the extract came as %d %v", w.Code, w.Header())
 	}
-	if err := b.srv.Policy.Grant(auth.Binding{Principal: "rae", Role: auth.RoleReader, Resource: "/"}); err != nil {
-		t.Fatal(err)
+}
+
+// somebody is signed in, holding only what is granted here on the register.
+func (b *decidingBench) somebody(name string, as ...auth.Binding) string {
+	b.t.Helper()
+	for _, g := range as {
+		g.Principal, g.Resource = name, auth.AreaCompliance
+		if err := b.srv.Policy.Grant(g); err != nil {
+			b.t.Fatal(err)
+		}
 	}
-	reader, _, err := b.srv.Tokens.IssueSession("rae", "rae", auth.RoleReader, "/", time.Hour, auth.RoleReader, auth.MethodPasskey)
+	token, _, err := b.srv.Tokens.IssueSession(name, name, auth.RoleReader, "/", time.Hour, auth.RoleReader, auth.MethodPasskey)
 	if err != nil {
+		b.t.Fatal(err)
+	}
+	return token
+}
+
+// Whoever may only read the programme reads it, and is offered no form and
+// given none; a decision's extract is evidence, for whoever may read
+// evidence, and each time it is read is on the log.
+func TestAReaderOfTheProgrammeIsOfferedNoForm(t *testing.T) {
+	b := newDecidingBench(t)
+	r, by := writerOn(t, b.srv)
+	p := &programme.Programme{Reg: r}
+	if _, _, err := p.RaiseRisk(by, programme.RiskAsk{Ref: "R-1", Title: "Shared accounts", RiskFacts: programme.RiskFacts{Seen: "here"}}); err != nil {
 		t.Fatal(err)
 	}
-	if w := get(t, b.srv, file, reader); w.Code == http.StatusOK || bytes.Contains(w.Body.Bytes(), []byte("%PDF")) {
-		t.Errorf("somebody who may not read evidence was handed the extract: %d", w.Code)
+	if _, err := p.RecordDecision(by, programme.DecisionAsk{Ref: "D-1", Title: "Buy the keys", Authority: "minuted", Minute: "M-7",
+		Extract: []byte("%PDF-1.7 the extract")}); err != nil {
+		t.Fatal(err)
 	}
-	for _, path := range []string{"/programme/risks/raise", "/programme/exceptions/ask", "/programme/decisions/record", "/programme/metrics/propose", "/programme/metrics/appetite"} {
-		if w := get(t, b.srv, path, reader); w.Code == http.StatusOK {
-			t.Errorf("a reader was given the form at %s", path)
+	b.approves(1, register.KindDecision, register.Local, "D-1")
+	auditor, looks := b.somebody("rae", auth.Binding{Role: auth.RoleReader}), b.somebody("sam", auth.Binding{Role: auth.RoleReader}, auth.Binding{Permission: auth.ActReadEvidence, Deny: true})
+	head := r.Head()
+
+	forms := []string{"/programme/risks/raise", "/programme/risks/accept/", "/programme/risks/close/", "/programme/risks/revise/",
+		"/programme/exceptions/ask", "/programme/decisions/record", "/programme/metrics/propose", "/programme/metrics/appetite"}
+	risk := mustID(t, register.KindRisk, "R-1")
+	for _, page := range []string{"/programme/posture", "/programme/risks", "/programme/risks/item/" + risk, "/programme/exceptions",
+		"/programme/decisions", "/programme/metrics"} {
+		w := get(t, b.srv, page, auditor)
+		if w.Code != http.StatusOK {
+			t.Errorf("an auditor asking for %s is answered %d", page, w.Code)
 		}
-		if w := postForm(t, b.srv, path, reader, "ref=X-1&title=x&why=x&days=1&name=x"); w.Code == http.StatusOK || w.Code == http.StatusSeeOther {
-			t.Errorf("a reader's form at %s was taken: %d", path, w.Code)
-		}
-	}
-	for _, path := range []string{"/programme/risks", "/programme/exceptions", "/programme/decisions", "/programme/metrics"} {
-		body := get(t, b.srv, path, reader).Body.String()
-		for _, form := range []string{"/raise", "/ask", "/record\"", "/propose", "/appetite"} {
-			if strings.Contains(body, `href="`+path+form) {
-				t.Errorf("%s offers a reader the form %s they would be refused", path, form)
+		for _, form := range forms {
+			if strings.Contains(w.Body.String(), `href="`+form) {
+				t.Errorf("%s offers an auditor %s, which they would be refused", page, form)
 			}
 		}
+	}
+	for _, form := range forms {
+		if strings.HasSuffix(form, "/") {
+			form += risk
+		}
+		if w := get(t, b.srv, form, auditor); w.Code != http.StatusForbidden {
+			t.Errorf("an auditor asking for the form %s is answered %d", form, w.Code)
+		}
+		if w := postForm(t, b.srv, form, auditor, "ref=X-1&title=x&why=x&days=1&name=x&seen=here"); w.Code != http.StatusForbidden {
+			t.Errorf("an auditor's form at %s was answered %d", form, w.Code)
+		}
+	}
+	if r.Head() != head {
+		t.Error("an auditor wrote to the register")
+	}
+
+	var read []string
+	b.srv.Audit = func(action, resource string, _ map[string]string) {
+		if action == "register.extract" {
+			read = append(read, resource)
+		}
+	}
+	id := mustID(t, register.KindDecision, "D-1")
+	if w := get(t, b.srv, "/programme/decisions/extract/"+id, looks); w.Code != http.StatusForbidden || len(read) != 0 {
+		t.Errorf("somebody who may not read evidence asked for the extract and was answered %d, logged %v", w.Code, read)
+	}
+	if w := get(t, b.srv, "/programme/decisions/item/"+id, looks); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "/programme/decisions/extract/") {
+		t.Errorf("somebody who may not read evidence is offered it: %d", w.Code)
+	}
+	if w := get(t, b.srv, "/programme/decisions/extract/"+id, auditor); w.Code != http.StatusOK || len(read) != 1 || read[0] != id {
+		t.Errorf("an auditor reading the extract was answered %d, logged %v", w.Code, read)
 	}
 }
 

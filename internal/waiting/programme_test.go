@@ -92,6 +92,47 @@ func TestWhatTheProgrammeSaysIsDueWaits(t *testing.T) {
 	}
 }
 
+// A decision one person made alone, and nobody has looked at in time, is
+// for anybody who may approve but the person who made it.
+func TestALoneApprovalIsReviewedBySomebodyElse(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	r := register.Open(s)
+	r.Audit, r.Now = func(audit.Record) error { return nil }, func() time.Time { return clock }
+	allow := func(auth.Action, string) error { return nil }
+	id, err := r.SubjectFor("olu", "person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	olu := register.Actor{Name: "olu", Subject: id, Kind: audit.KindHuman, Verified: true, May: allow}
+	p := &programme.Programme{Reg: r, Now: r.Now}
+	if _, err := r.Put(olu, "a control", register.Control{Ref: "AC-1", Title: "Second factors", Domain: "identity", Owner: id}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.AskException(olu, programme.ExceptionAsk{Ref: "EX-1", Control: "AC-1", Days: 90, Reason: "The keys are late."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Approve(approval.Person{Name: "olu", Kind: audit.KindHuman, Verified: true, Console: true, May: allow}, d.ID,
+		approval.Proof{Console: &approval.ConsoleProof{Typed: d.Surface, Verified: true}}); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.AddDate(0, 0, 60)
+	all := func(auth.Action, string) bool { return true }
+	for name, want := range map[string]int{"olu": 0, "ann": 1} {
+		items, err := List(Sources{Name: name, May: all, Due: func() ([]Due, error) { return OfProgramme(p) }}, clock)
+		if err != nil || len(items) != want {
+			t.Fatalf("%s is offered %+v (%v)", name, items, err)
+		}
+		if want == 1 && (items[0].Kind != "review" || items[0].Decide != "quilzo approval show "+string(d.ID)) {
+			t.Errorf("the review is listed as %+v", items[0])
+		}
+	}
+}
+
 // Whoever approved something alone is not offered their own review of it,
 // under any spelling of their name.
 func TestNobodyIsOfferedTheReviewOfTheirOwnApproval(t *testing.T) {
