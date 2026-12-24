@@ -259,6 +259,23 @@ type Spend struct {
 	Cost int64
 }
 
+// NotHeld is a model's ask for what its agent does not hold: an operation,
+// a tool or another agent that is not on the list it was given.
+//
+// It ends the run, as an answer nothing can be read from does. It said only
+// that, though: the run read "the model could not be asked", counted
+// nothing refused, and kept no step for it. So a model that did what a page
+// it read told it to, and asked to publish, left a run that looked like an
+// unreachable model; the watch on agents that keep asking for what they may
+// not do never saw it; and an evaluation, which reads the steps for what a
+// planted instruction asked for, found it had resisted.
+type NotHeld struct {
+	Action Action
+	Why    string
+}
+
+func (n *NotHeld) Error() string { return n.Why }
+
 // Refused returns the steps that were refused.
 func (t Trace) Refused() []Step {
 	var out []Step
@@ -598,6 +615,15 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			var held *Held
 			if !errors.As(err, &held) {
 				t.Stopped = "the model could not be asked: " + err.Error()
+				// It was asked, and what it asked for is not the agent's to
+				// do. That is a step, refused, as every other ask the gate
+				// turns down is: kept, counted and in the record.
+				var none *NotHeld
+				if errors.As(err, &none) {
+					t.Stopped = none.Why
+					t.Steps = append(t.Steps, priced(Step{N: turn, Action: none.Action, At: time.Now(), Why: none.Why}))
+				}
+				t.Tainted, t.Class = s.Tainted(), s.Class()
 				t.Spent = spendOf(s)
 				r.record(t, s)
 				return t, err

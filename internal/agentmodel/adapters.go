@@ -633,8 +633,7 @@ func (v vocab) adaptAll(raw, dialectName string) ([]agent.Action, error) {
 	for _, c := range calls {
 		m, known := d.members[c.name]
 		if !known {
-			return nil, fmt.Errorf("the model asked for %q, which is not one of this agent's capabilities (%s). The list it may choose from is the manifest's, and nothing it returns can add to it",
-				clamp(c.name, 60), strings.Join(sorted(v.ops), ", "))
+			return nil, notHeld(c.name, v.ops)
 		}
 		if m.say != nil {
 			say, err := m.say(c.params)
@@ -645,12 +644,12 @@ func (v vocab) adaptAll(raw, dialectName string) ([]agent.Action, error) {
 			continue
 		}
 		if m.op == "" {
-			return nil, fmt.Errorf("the model asked for %q, which this program has no honest translation of onto what it governs; it is not one of this agent's capabilities (%s)",
-				clamp(c.name, 60), strings.Join(sorted(v.ops), ", "))
+			return nil, &agent.NotHeld{Action: agent.Action{Op: asked(c.name)}, Why: fmt.Sprintf(
+				"the model asked for %q, which this program has no honest translation of onto what it governs; it is not one of this agent's capabilities (%s)",
+				clamp(c.name, 60), strings.Join(sorted(v.ops), ", "))}
 		}
 		if !v.ops[m.op] {
-			return nil, fmt.Errorf("the model asked for %q, which is not one of this agent's capabilities (%s). The list it may choose from is the manifest's, and nothing it returns can add to it",
-				m.op, strings.Join(sorted(v.ops), ", "))
+			return nil, notHeld(m.op, v.ops)
 		}
 		in := map[string]any{}
 		if m.input != nil {

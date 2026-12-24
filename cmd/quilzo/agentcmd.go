@@ -817,6 +817,11 @@ func pageGate(root string) func(string, map[string]any) error {
 				"the type store could not be read, so this write cannot be "+
 					"checked against the type bound to %s: %w", page, err)
 		}
+		// A model drafts a script only while the site's scripts are on, as
+		// at every other door a model writes through.
+		if why := scriptWrittenByModel(root, page, nil, body); why != "" {
+			return errors.New(why)
+		}
 		problems := st.Check(page, body)
 		if len(problems) == 0 {
 			return nil
