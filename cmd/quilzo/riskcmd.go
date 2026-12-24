@@ -253,12 +253,11 @@ func riskShow(root, ref string) error {
 	if err != nil {
 		return err
 	}
-	l, _, err := p.RiskNamed(ref)
+	l, err := p.ShowRisk(ref)
 	if err != nil {
 		return programmeError(err)
 	}
-	doc := riskDoc(p, l)
-	if w.JSON(doc) {
+	if w.JSON(l) {
 		return nil
 	}
 	r := l.Risk
@@ -271,34 +270,17 @@ func riskShow(root, ref string) error {
 	if len(l.Refs) > 0 {
 		fmt.Printf("  treated by %s\n", printable(strings.Join(l.Refs, ", ")))
 	}
-	for _, s := range []struct{ label, words string }{{"in full", doc.Description}, {"last said of it", doc.Reason}} {
+	for _, s := range []struct{ label, words string }{{"in full", l.Description}, {"last said of it", l.Reason}} {
 		if s.words != "" {
 			fmt.Printf("  %s: %s\n", s.label, printable(s.words))
 		}
 	}
 	fmt.Println()
-	for _, line := range doc.Why {
+	for _, line := range l.Why {
 		fmt.Printf("    %s\n", line)
 	}
 	sayApproval(p, r.Approval)
 	return nil
-}
-
-// riskDocument is a risk as it is shown: with its words, and how its
-// numbers come from its facts.
-type riskDocument struct {
-	programme.RiskLine
-	ID          register.ID `json:"id"`
-	Description string      `json:"description_words,omitempty"`
-	Reason      string      `json:"reason_words,omitempty"`
-	Why         []string    `json:"why"`
-}
-
-func riskDoc(p *programme.Programme, l programme.RiskLine) riskDocument {
-	d := riskDocument{RiskLine: l, ID: l.ID, Why: programme.WhyRisk(l.Risk)}
-	d.Description, _ = p.Words(l.Risk.Description)
-	d.Reason, _ = p.Words(l.Risk.Reason)
-	return d
 }
 
 // sayApproval is the approval a decision carries, in a line: who gave it,
@@ -367,10 +349,10 @@ func riskOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		l, _, err := p.RiskNamed(ref)
+		l, err := p.ShowRisk(ref)
 		if err != nil {
 			return nil, opError(err)
 		}
-		return riskDoc(p, l), nil
+		return l, nil
 	})
 }

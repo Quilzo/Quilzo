@@ -146,7 +146,7 @@ func (p *Programme) PostureOfRecord() (*PostureOfRecord, error) {
 	}
 	now := p.now()
 	list := ix.Stands()
-	out := &PostureOfRecord{Commit: ix.Head, At: register.TimeOf(now)}
+	out := &PostureOfRecord{Commit: ix.Head, At: register.TimeOf(now), Rows: []PostureRow{}}
 
 	domains := register.Domain("").Values()
 	rows := map[register.Domain]*rowBuilder{"": newRow("")}
@@ -222,7 +222,7 @@ func (p *Programme) PostureOfRecord() (*PostureOfRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	out.Due = due
+	out.Due = append([]Due{}, due...)
 	for _, d := range due {
 		each(d.Domains, func(b *rowBuilder) { b.row.Due++ })
 	}

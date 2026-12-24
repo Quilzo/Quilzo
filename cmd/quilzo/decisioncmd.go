@@ -178,23 +178,22 @@ func decisionShow(root, ref string) error {
 	if err != nil {
 		return err
 	}
-	l, _, err := p.DecisionNamed(ref)
+	l, err := p.ShowDecision(ref)
 	if err != nil {
 		return programmeError(err)
 	}
-	doc := decisionDoc(p, l)
-	if w.JSON(doc) {
+	if w.JSON(l) {
 		return nil
 	}
 	d := l.Decision
 	fmt.Printf("  %s%s%s  %s\n", bold, printable(d.Ref), reset, printable(d.Title))
 	fmt.Printf("  decided %s, %s; recorded by %s\n", d.Decided.At().Format("2 Jan 2006"),
 		printable(programme.AuthorityWords(d, l.Under)), printable(p.Who(d.Decider)))
-	if doc.Words != "" {
-		fmt.Printf("  %s\n", printable(doc.Words))
+	if l.Words != "" {
+		fmt.Printf("  %s\n", printable(l.Words))
 	}
 	if d.Extract != "" {
-		fmt.Printf("  the signed extract is %s (%s); `quilzo decision extract %s -o FILE` writes it out\n", d.Extract, doc.Extract, printable(d.Ref))
+		fmt.Printf("  the signed extract is %s (%s); `quilzo decision extract %s -o FILE` writes it out\n", d.Extract, l.Extract, printable(d.Ref))
 	}
 	if l.Reverses != "" {
 		fmt.Printf("  reverses %s\n", printable(l.Reverses))
@@ -204,23 +203,6 @@ func decisionShow(root, ref string) error {
 	}
 	sayApproval(p, d.Approval)
 	return nil
-}
-
-// decisionDocument is a decision as it is shown: with its words, and what
-// became of the extract kept with it.
-type decisionDocument struct {
-	programme.DecisionLine
-	Words   string `json:"words_text,omitempty"`
-	Extract string `json:"extract_state,omitempty"`
-}
-
-func decisionDoc(p *programme.Programme, l programme.DecisionLine) decisionDocument {
-	d := decisionDocument{DecisionLine: l}
-	d.Words, _ = p.Words(l.Decision.Words)
-	if l.Decision.Extract != "" {
-		d.Extract = p.Reg.RawOf(l.Decision.Extract).State
-	}
-	return d
 }
 
 func decisionExtract(root, ref, dest string) error {
@@ -286,10 +268,10 @@ func decisionOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		l, _, err := p.DecisionNamed(ref)
+		l, err := p.ShowDecision(ref)
 		if err != nil {
 			return nil, opError(err)
 		}
-		return decisionDoc(p, l), nil
+		return l, nil
 	})
 }

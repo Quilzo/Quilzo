@@ -200,7 +200,7 @@ func (p *Programme) Decisions() ([]DecisionLine, *register.View, error) {
 		return nil, nil, err
 	}
 	refs := map[register.ID]string{}
-	var out []DecisionLine
+	out := []DecisionLine{}
 	if err := v.Each(register.KindDecision, func(e register.Entry, _ map[string]any) error {
 		d := e.Record.(register.Decision)
 		refs[e.ID] = d.Ref

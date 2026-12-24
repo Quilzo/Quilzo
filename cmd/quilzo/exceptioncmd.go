@@ -163,12 +163,11 @@ func exceptionShow(root, ref string) error {
 	if err != nil {
 		return err
 	}
-	l, _, err := p.ExceptionNamed(ref)
+	l, err := p.ShowException(ref)
 	if err != nil {
 		return programmeError(err)
 	}
-	doc := exceptionDoc(p, l)
-	if w.JSON(doc) {
+	if w.JSON(l) {
 		return nil
 	}
 	x := l.Exception
@@ -178,11 +177,11 @@ func exceptionShow(root, ref string) error {
 	if l.Problem != "" {
 		fmt.Printf("  %sneeds somebody: %s%s\n", bold, printable(l.Problem), reset)
 	}
-	if doc.Reason != "" {
-		fmt.Printf("  why: %s\n", printable(doc.Reason))
+	if l.Reason != "" {
+		fmt.Printf("  why: %s\n", printable(l.Reason))
 	}
-	if doc.Changed != "" {
-		fmt.Printf("  what had changed: %s\n", printable(doc.Changed))
+	if l.Changed != "" {
+		fmt.Printf("  what had changed: %s\n", printable(l.Changed))
 	}
 	if row := l.Row(); row != "" {
 		fmt.Printf("  %s\n", row)
@@ -192,20 +191,6 @@ func exceptionShow(root, ref string) error {
 	}
 	sayApproval(p, x.Approval)
 	return nil
-}
-
-// exceptionDocument is an exception as it is shown, with its words.
-type exceptionDocument struct {
-	programme.ExceptionLine
-	Reason  string `json:"reason_words,omitempty"`
-	Changed string `json:"changed_words,omitempty"`
-}
-
-func exceptionDoc(p *programme.Programme, l programme.ExceptionLine) exceptionDocument {
-	d := exceptionDocument{ExceptionLine: l}
-	d.Reason, _ = p.Words(l.Exception.Reason)
-	d.Changed, _ = p.Words(l.Exception.Changed)
-	return d
 }
 
 func exceptionOps(srv *mcp.Server, root string, caller *Caller) {
@@ -248,10 +233,10 @@ func exceptionOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		l, _, err := p.ExceptionNamed(ref)
+		l, err := p.ShowException(ref)
 		if err != nil {
 			return nil, opError(err)
 		}
-		return exceptionDoc(p, l), nil
+		return l, nil
 	})
 }

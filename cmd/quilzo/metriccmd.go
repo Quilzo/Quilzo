@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -338,65 +337,41 @@ func appetiteSet(root string, args []string) error {
 	return sayDecided(d, "metric")
 }
 
-// appetiteRow is one tolerance of the appetite in force, beside how the
-// metric stands to it.
-type appetiteRow struct {
-	Metric string                `json:"metric"`
-	Allows register.Target       `json:"allows"`
-	State  programme.MetricState `json:"state"`
-	Breach string                `json:"breach,omitempty"`
-}
-
-// appetiteRows is the appetite in force as every surface shows it.
-func appetiteRows(p *programme.Programme) (a register.RiskAppetite, set bool, rows []appetiteRow, err error) {
-	if a, set, err = p.Appetite(); err != nil || !set {
-		return a, set, nil, err
-	}
-	list, _, err := p.Metrics()
-	if err != nil {
-		return a, set, nil, err
-	}
-	for _, l := range list {
-		if l.Tolerance != nil {
-			rows = append(rows, appetiteRow{Metric: l.Metric.Name, Allows: *l.Tolerance, State: l.State, Breach: l.Breach})
-		}
-	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Metric < rows[j].Metric })
-	return a, set, rows, nil
-}
-
 func appetiteShow(root string) error {
 	p, err := openProgramme(root)
 	if err != nil {
 		return err
 	}
-	a, set, rows, err := appetiteRows(p)
+	list, _, err := p.Metrics()
 	if err != nil {
 		return err
 	}
-	if !set {
+	a, err := p.ShowAppetite(list)
+	if err != nil {
+		return err
+	}
+	if a == nil {
 		if w.JSON(map[string]any{"appetite": nil}) {
 			return nil
 		}
 		fmt.Println("  no appetite is set; `quilzo metric appetite set NAME --allow 'METRIC>=N'` sets one, and two people approve it")
 		return nil
 	}
-	words, _ := p.Words(a.Words)
-	if w.JSON(map[string]any{"appetite": a, "words": words, "allows": rows}) {
+	if w.JSON(a) {
 		return nil
 	}
-	fmt.Printf("  %s%s%s, set %s\n", bold, printable(a.Name), reset, a.Decided.At().Format("2 Jan 2006"))
-	if words != "" {
-		fmt.Printf("  %s\n", printable(words))
+	fmt.Printf("  %s%s%s, set %s\n", bold, printable(a.Appetite.Name), reset, a.Appetite.Decided.At().Format("2 Jan 2006"))
+	if a.Words != "" {
+		fmt.Printf("  %s\n", printable(a.Words))
 	}
-	for _, r := range rows {
+	for _, r := range a.Allows {
 		where := "within it"
 		if r.Breach != "" {
 			where = bold + "outside it: " + reset + printable(r.Breach)
 		}
 		fmt.Printf("  %-16s %s; %s\n", printable(r.Metric), programme.TargetWords(r.Allows), where)
 	}
-	sayApproval(p, a.Approval)
+	sayApproval(p, a.Appetite.Approval)
 	return nil
 }
 
@@ -436,15 +411,11 @@ func metricOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		a, set, rows, err := appetiteRows(p)
+		a, err := p.ShowAppetite(list)
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"metrics": list, "head": v.Commit()}
-		if set {
-			out["appetite"] = map[string]any{"name": a.Name, "decided": a.Decided, "allows": rows}
-		}
-		return out, nil
+		return map[string]any{"metrics": list, "appetite": a, "head": v.Commit()}, nil
 	})
 	srv.Register(mcp.Operation{
 		Name: "metric_show", NeedsRole: "reader", Area: register.Area,

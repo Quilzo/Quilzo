@@ -322,7 +322,7 @@ func (p *Programme) Metrics() ([]MetricLine, *register.View, error) {
 
 func metricsAt(v *register.View, now time.Time) ([]MetricLine, error) {
 	at := map[register.ID]int{}
-	var out []MetricLine
+	out := []MetricLine{}
 	if err := v.Each(register.KindMetric, func(e register.Entry, _ map[string]any) error {
 		m := e.Record.(register.Metric)
 		l := MetricLine{ID: e.ID, Metric: m, State: MetricNone, Population: string(m.Population)}
@@ -348,7 +348,7 @@ func metricsAt(v *register.View, now time.Time) ([]MetricLine, error) {
 		return nil, err
 	}
 	if len(out) == 0 {
-		return nil, nil
+		return out, nil
 	}
 	if err := v.Each(register.KindMetricValue, func(e register.Entry, _ map[string]any) error {
 		val := e.Record.(register.MetricValue)

@@ -307,7 +307,7 @@ func risksAt(v *register.View, list []register.Stand, excepted []ExceptionLine, 
 			running[x.Exception.About] = append(running[x.Exception.About], x.Exception.Ref)
 		}
 	}
-	var out []RiskLine
+	out := []RiskLine{}
 	refs := map[register.ID]string{}
 	err := v.Each(register.KindRisk, func(e register.Entry, _ map[string]any) error {
 		r := e.Record.(register.Risk)
