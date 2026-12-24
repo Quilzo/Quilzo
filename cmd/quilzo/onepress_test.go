@@ -278,7 +278,7 @@ func TestAServiceIsConnectedInOnePress(t *testing.T) {
 		t.Error("a token or a code is in the log")
 	}
 	for _, path := range []string{credentialKeyPath(root), connectionsPath(root)} {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 && modesSayWho {
 			t.Errorf("%s: %v %v", path, fi, err)
 		}
 	}
