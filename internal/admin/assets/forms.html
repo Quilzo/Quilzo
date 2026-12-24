@@ -75,7 +75,8 @@ the page, with its spam checks.</p>
 {{if .Submissions}}
 <h2>{{.Selected}}</h2>
 {{if .ReadBy}}<p class="hint">Read by {{range $i, $j := .ReadBy}}{{if $i}}, {{end}}<a href="/agents/edit/{{$j}}">{{$j}}</a>{{end}},
-  which writes what it makes of each message under it. It sends nothing.</p>{{end}}
+  which write{{if eq (len .ReadBy) 1}}s what it makes{{else}} what they make{{end}} of each message under it.
+  {{if .SentOn}}What it says may go on to {{range $i, $h := .SentOn}}{{if $i}}, {{end}}{{$h}}{{end}}, and the form says so.{{else}}It goes nowhere else.{{end}}</p>{{end}}
 <div class="table-wrap">
 <table>
   <thead><tr>
@@ -85,7 +86,7 @@ the page, with its spam checks.</p>
   </tr></thead>
   <tbody>
   {{range $sub := .Submissions}}
-  <tr>
+  <tr id="s-{{$sub.ID}}">
     <th scope="row" class="hint">{{ago $sub.At}}
       <div class="hint"><code>{{short $sub.ID}}</code></div></th>
     {{range $f := $.Fields}}

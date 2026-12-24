@@ -780,7 +780,8 @@ the business of the people it concerns:
 - the record of the run says which message was read and not what it said.
 
 What the job makes of a message goes beside it on the Forms screen, as a note,
-and goes when the message does. A drafted answer is a note with a Reply button
+and goes when the message does. So does a run that was waiting for somebody
+about it. A drafted answer is a note with a Reply button
 that opens it in your own mail program, addressed and written, for you to read
 over and send. Nothing is sent from here.
 
@@ -2645,7 +2646,9 @@ only some people are asked to tick.
 An app's [job](#work-an-app-does-by-itself) may read what is sent through a form
 and leave a note beside it. The form then says to the person filling it in that
 an AI model reads what they send, and which services it may go on to, in the
-notice they see before they press Send. Nobody has to remember to write it.
+notice they see before they press Send. Nobody has to remember to write it. The
+code for a design of your own holds that notice as it stood when you copied it,
+so copy it again after adding a job.
 
 The retention ceiling is enforced by the program. Both long-running servers
 sweep on a timer of their own, and `quilzo form expire` still forces it. This

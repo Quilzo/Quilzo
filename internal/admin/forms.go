@@ -86,7 +86,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 
 	var subs []submissionRow
 	var fields []form.Field
-	var readBy []string
+	var readBy, sentOn []string
 	// The markup to paste into a template.
 	//
 	// A form needs two fields nobody declares — the honeypot and the timestamp
@@ -99,7 +99,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	if selected != "" {
 		f, ok := set.Get(selected)
 		if ok {
-			fields, readBy = f.Fields, f.ReadBy
+			fields, readBy, sentOn = f.Fields, f.ReadBy, f.SentOn
 			embed = form.Embed(f)
 		}
 		all, _ := s.Forms.Store.List(selected)
@@ -118,7 +118,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "forms.html", map[string]any{
 		"Nav": "forms", "Title": "Forms", "Principal": p,
 		"Forms": rows, "Selected": selected, "Submissions": subs,
-		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "Found": found, "Query": r.URL.Query().Get("q"),
+		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "SentOn": sentOn, "Found": found, "Query": r.URL.Query().Get("q"),
 		"Embed": embed,
 		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number,
 			form.Choice, form.Agree, form.File},

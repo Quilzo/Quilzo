@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -311,4 +312,72 @@ func withoutAnswers(rec agent.Record) agent.Record {
 	}
 	rec.Trace.Steps = steps
 	return rec
+}
+
+// errMessageGone is a run about a message that is no longer here.
+var errMessageGone = errors.New("the message this run is about has been erased, so there is nothing left to do about it")
+
+// messageStands refuses taking a run further once the message it is about
+// is gone. Declining what it waits for is always allowed.
+func messageStands(root, about string) error {
+	st, err := openSubmissions(root)
+	if err != nil {
+		return err
+	}
+	name, id, _ := strings.Cut(about, "/")
+	if _, err := st.Get(name, id); errors.Is(err, form.ErrNoSubmission) {
+		return errBlocked{errMessageGone}
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
+// letGoOfAnswers ends the runs that wait, or were interrupted, about a
+// message that is gone. Such a run keeps what it read, to go on from
+// (withoutAnswers), and a message somebody asked to have erased was kept
+// in it until a person happened to decide.
+//
+// Nothing to answer with when one cannot be: the next sweep finds it, and
+// it is refused if somebody lets it go on before (messageStands).
+func letGoOfAnswers(root string, st *form.Store, now time.Time) {
+	recs, err := listAgentRuns(root, "", 0)
+	if err != nil {
+		return
+	}
+	for _, rec := range recs {
+		if rec.About == "" || !heldOpen(rec, now) {
+			continue
+		}
+		name, id, _ := strings.Cut(rec.About, "/")
+		if _, err := st.Get(name, id); !errors.Is(err, form.ErrNoSubmission) {
+			continue
+		}
+		release, err := holdAgentRun(root, rec.ID)
+		if err != nil {
+			continue
+		}
+		if rec, err = loadAgentRun(root, rec.ID); err == nil && heldOpen(rec, now) {
+			rec.State, rec.Trace.Waiting, rec.Trace.Begun = "", nil, nil
+			rec.Trace.Complete, rec.Trace.Stopped = false, errMessageGone.Error()
+			if writeAgentRun(root, withoutAnswers(rec)) == nil {
+				record(root, audit.Record{Action: "agent.stop", Resource: "/agents/" + rec.Agent, Outcome: audit.Success,
+					Principal: "quilzo", Kind: audit.KindService, Verified: true,
+					Detail: map[string]string{"agent": rec.Agent, "run": rec.ID, "why": "its message was erased"}})
+			}
+		}
+		release()
+	}
+}
+
+// heldOpen reports whether a run nobody is working on keeps what it read,
+// to go on from.
+func heldOpen(rec agent.Record, now time.Time) bool {
+	switch rec.OutcomeAt(now) {
+	case "waiting":
+		return !rec.Trace.Waiting.Live
+	case "interrupted":
+		return true
+	}
+	return false
 }

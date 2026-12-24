@@ -107,6 +107,7 @@ func TestAJobIsTriedOutBeforeItFirstWrites(t *testing.T) {
 		t.Errorf("the message was sent to the model %d times", got)
 	}
 	was := calls()
+	sent(t, root, "contact", strings.Repeat("b", 32), "And on Sundays?")
 	noteWebhookEvent(root, webhook.Event{Type: "submitted", Form: "contact", Ref: strings.Repeat("b", 32)})
 	runDueFor(t, root, 2)
 	if more := calls() - was; more > 6 {

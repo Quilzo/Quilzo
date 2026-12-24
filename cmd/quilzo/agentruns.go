@@ -308,6 +308,11 @@ func prepareContinue(root, id string, v *agent.Verdict, caller *Caller) (agent.R
 			return none, nil, err
 		}
 	}
+	if prior.About != "" && (v == nil || v.Approve) {
+		if err := messageStands(root, prior.About); err != nil {
+			return none, nil, err
+		}
+	}
 	// An evaluation's run read planted instructions and did nothing real;
 	// taken on, it would do for real what they asked.
 	if prior.Eval != "" {
@@ -541,6 +546,11 @@ func prepareReplay(root, id string, n int, caller *Caller) (*keptRun, agent.Reco
 	// somebody else's words, from what the run it is made from recorded.
 	if prior.Errand != "" {
 		if err := errandStands(root, prior.Errand); err != nil {
+			return nil, prior, err
+		}
+	}
+	if prior.About != "" {
+		if err := messageStands(root, prior.About); err != nil {
 			return nil, prior, err
 		}
 	}

@@ -1584,6 +1584,9 @@ func retentionJob(root string) (upkeep.Job, bool) {
 				return gone, nil
 			}
 			n, err := st.Expire(set, now)
+			// What the public site's own sweep took, it may not say to the
+			// runs that waited about it: that is the admin's to write.
+			letGoOfAnswers(root, st, now)
 			return n + gone, err
 		},
 	}, true

@@ -6,9 +6,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -226,5 +229,50 @@ func TestWhatAJobMaySendOutIsAnswered(t *testing.T) {
 		if string(p.Answer) != c.want {
 			t.Errorf("let %v: %+v", c.let, p)
 		}
+	}
+}
+
+// A message erased while a run about it waits is gone from the run too,
+// which ends: it can be neither let through nor started again.
+func TestARunLetsGoOfAMessageThatIsErased(t *testing.T) {
+	root, far := filesStore(t, false)
+	run := filed(t, root)
+	if run.Trace.Waiting == nil {
+		t.Fatalf("it does not wait: %s", describeRun(run.Trace))
+	}
+	held := func() string {
+		b, _ := os.ReadFile(filepath.Join(agentRunsDir(root), run.ID+".json"))
+		return string(b)
+	}
+	if !strings.Contains(held(), "The gate is broken") {
+		t.Fatal("a waiting run does not keep what it goes on from")
+	}
+	v := approvedStep(t, root, run.ID, asAdmin("dana"))
+	st, err := openSubmissions(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The message of somebody else going changes nothing here.
+	if err := st.Delete("contact", otherID); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := loadAgentRun(root, run.ID); now.Trace.Waiting == nil {
+		t.Fatal("it ended when another message was erased")
+	}
+	if err := st.Delete("contact", enquiryID); err != nil {
+		t.Fatal(err)
+	}
+	now, err := loadAgentRun(root, run.ID)
+	if err != nil || now.Trace.Waiting != nil || now.OutcomeAt(time.Now()) != "stopped" || !strings.Contains(now.Trace.Stopped, "has been erased") {
+		t.Fatalf("%s, %+v, %v", now.OutcomeAt(time.Now()), now.Trace.Waiting, err)
+	}
+	if strings.Contains(held(), "The gate is broken") {
+		t.Error("the run still holds what was erased")
+	}
+	if _, err := continueAgentRun(context.Background(), root, run.ID, v, asAdmin("dana")); err == nil || far.calls != 0 {
+		t.Errorf("it went on without its message: %v, filed %d times", err, far.calls)
+	}
+	if err := messageStands(root, run.About); !errors.Is(err, errMessageGone) {
+		t.Errorf("a run about it may be started again: %v", err)
 	}
 }

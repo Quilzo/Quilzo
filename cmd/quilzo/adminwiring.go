@@ -72,7 +72,12 @@ func loadForms(root string) (*form.Set, error) {
 }
 
 func openSubmissions(root string) (*form.Store, error) {
-	return form.Open(submissionDir(root))
+	st, err := form.Open(submissionDir(root))
+	if err != nil {
+		return nil, err
+	}
+	st.Erased = func() { letGoOfAnswers(root, st, time.Now()) }
+	return st, nil
 }
 
 func profilesPath(root string) string { return filepath.Join(root, "profiles.json") }

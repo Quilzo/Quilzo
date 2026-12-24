@@ -869,9 +869,9 @@
       <p class="hp"><label for="f-website-url">Leave this empty</label>
         <input id="f-website-url" name="website_url" type="text" tabindex="-1" autocomplete="off"></p>
       <input type="hidden" name="form_started" value="{{ stamp }}">
+      <p class="field"><span class="hint">{{ form.notice }}</span></p>
       <p><button class="btn" type="submit">{{ form.submit }}</button></p>
     </form>
-    <p class="muted">{{ form.notice }}</p>
   </div>
 </section>
 {% end %}

@@ -52,7 +52,7 @@ const (
 func (st *Store) lock(form string) (func(), error) {
 	dir := filepath.Join(st.dir, form)
 	if _, err := os.Stat(dir); err != nil {
-		return nil, errNoSubmission
+		return nil, ErrNoSubmission
 	}
 	return atomicfile.Lock(filepath.Join(dir, ".lock"))
 }
@@ -66,7 +66,7 @@ func (st *Store) Get(form, id string) (Submission, error) {
 	}
 	body, err := atomicfile.Read(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return s, errNoSubmission
+		return s, ErrNoSubmission
 	}
 	if err != nil {
 		return s, err
