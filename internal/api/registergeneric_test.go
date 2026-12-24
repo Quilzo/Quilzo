@@ -42,7 +42,7 @@ func TestTheRegisterRoutesFilterExportAndFollowHistory(t *testing.T) {
 	tok := officer(t, s)
 	r := register.Open(s.Store)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded.Add(24 * time.Hour) }
 	by := register.Actor{Name: "olu", Subject: "d0000000000000000000000000000001", Kind: audit.KindHuman,
 		May: func(auth.Action, string) error { return nil }}
 	renamed := register.Control{Ref: "AC-01", Title: "+cmd|' /C calc'!A0", Domain: "identity",

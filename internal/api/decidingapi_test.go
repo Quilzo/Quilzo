@@ -29,7 +29,7 @@ func withDecisions(t *testing.T, s *Server) {
 	}
 	withProgramme(t, s)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 24, 11, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded.Add(time.Hour) }
 	allow := func(auth.Action, string) error { return nil }
 	must := func(err error) {
 		t.Helper()
