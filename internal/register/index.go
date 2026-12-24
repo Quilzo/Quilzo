@@ -401,7 +401,7 @@ func rowOf(rec Record, id ID, oid string) Row {
 
 // The file.
 //
-//	"QZRIDX1\n"                       eight bytes
+//	"QZRIDX2\n"                       eight bytes
 //	the head commit                   64 bytes of hexadecimal, or 64 zero bytes
 //	how many kinds                    uint32
 //	for each kind, in order:
@@ -411,9 +411,11 @@ func rowOf(rec Record, id ID, oid string) Row {
 //	  how many rows, then each        uint32; 76 bytes
 //	SHA-256 of everything above       32 bytes
 //
-// Numbers are little-endian.
+// Numbers are little-endian. The number in the first line goes up when what
+// a kind keeps in its row changes, so an index an older program wrote is
+// built again and not read for something it does not say.
 
-var indexMagic = []byte("QZRIDX1\n")
+var indexMagic = []byte("QZRIDX2\n")
 
 func (r *Register) indexPath() string {
 	return filepath.Join(r.Store.Root(), "register", "index")

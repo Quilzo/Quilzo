@@ -61,8 +61,8 @@ var solutions = []Solution{
 	{Name: Security, Title: "Security programme",
 		Summary: "The governed record of a security programme: controls, evidence, tests, sources and approvals, " +
 			"with nothing running that the record has no use for.",
-		Preview: "The register, evidence, control tests, sources, approvals and the auditor's package are here. The " +
-			"risk register, the board pack, the trust centre, incidents and vendors are not yet."},
+		Preview: "The register, evidence, control tests, sources, approvals, risks, exceptions, decisions, metrics and " +
+			"the auditor's package are here. The board pack, the trust centre, incidents and vendors are not yet."},
 }
 
 // Solutions is every solution, a copy.

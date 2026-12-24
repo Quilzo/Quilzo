@@ -25,7 +25,7 @@ func withProgramme(t *testing.T, s *Server) register.ID {
 	t.Helper()
 	r := register.Open(s.Store)
 	r.Audit = func(audit.Record) error { return nil }
-	r.Now = func() time.Time { return time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC) }
+	r.Now = func() time.Time { return seeded }
 	allow := func(auth.Action, string) error { return nil }
 	must := func(err error) {
 		t.Helper()

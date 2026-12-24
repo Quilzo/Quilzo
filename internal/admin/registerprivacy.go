@@ -293,20 +293,8 @@ func (s *Server) handleRegisterErase(w http.ResponseWriter, r *http.Request) {
 // write.
 func (s *Server) registerWriter(p principal) (*register.Register, register.Actor, error) {
 	reg := register.Open(s.Store)
-	if s.Audit != nil {
-		reg.Audit = func(rec audit.Record) error {
-			detail := map[string]string{}
-			for k, v := range rec.Detail {
-				detail[k] = v
-			}
-			detail["by"] = rec.Principal
-			action := rec.Action
-			if rec.Outcome == audit.Denied {
-				action += ".denied"
-			}
-			s.audit(action, rec.Resource, detail)
-			return nil
-		}
+	if s.Audit != nil || s.AuditRecord != nil {
+		reg.Audit, reg.Ready = s.recordRegister, s.AuditReady
 	}
 	by := register.Actor{Name: p.Name, Kind: audit.KindHuman, Verified: true,
 		May: func(act auth.Action, resource string) error {

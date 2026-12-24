@@ -77,6 +77,41 @@ Unreleased
     runs everything, and the security profile is the security solution
     alone.  A feature manifest signed before this still verifies.
 
+** New: where the security programme stands, and what was decided
+
+*** `quilzo programme posture`, and the Programme screen, count how the
+    controls of each part of the organisation stand, with the source, the
+    age and the grade of what was counted, and no score.  Beside them is
+    every decision somebody has to make: an exception that lapsed, a risk
+    worse than it was when it was accepted, a metric outside the
+    appetite.  Today, Approvals and `quilzo approvals` list them too.
+*** `quilzo risk` keeps risks by their facts, and works out how likely and
+    how bad each is by one rule, from how its controls stand today.
+    Accepting one is somebody else's decision, and it lapses.
+*** `quilzo exception` gives leave to go without a control for a term that
+    ends.  One that goes on after another says what has changed since.
+*** `quilzo decision` keeps what was decided and on whose authority: a
+    minute with its signed extract, a delegated power or management's own.
+*** `quilzo metric` counts n of N by a query a second person approved, and
+    stores each value with what it rests on; changing the query moves no
+    value from before.  `quilzo metric appetite` says what leadership will
+    accept of each.
+*** Each has its screens, with forms that raise it for Sign-off, its
+    routes in the API and its operations over MCP.
+
+** Fixed: what the admin wrote to the register when nothing could log it
+
+*** A person's data exported or erased, a source, a file's reading and
+    whatever else the admin writes to the security register went ahead
+    when the audit log could not take the entry, on a full disk say.  It
+    is refused with nothing written, as approvals were.
+
+** Fixed: a name that would have run in a command you copy
+
+*** A finding's fix named a token or a far side's tool as it was written,
+    so one called `$(…)` would have run when the command was pasted.  A
+    name a shell reads as more than one plain word is left for you to type.
+
 ** Fixed: agents made before there was an administrator stopped running
 
 *** An agent made on a new store was answered for by the account of the

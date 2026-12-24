@@ -41,6 +41,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -507,6 +508,24 @@ func (m *Approvals) needed(rule Rule, rec register.Record) (int, []string, error
 	return n, over, nil
 }
 
+// worstTreated is the worst impact among the open risks a control treats.
+// A control has no impact of its own, and leaving one unmet leaves unmet
+// whatever it was there for: an exception to the control over a risk of
+// impact five is asked of as many people as an exception to the risk.
+func (m *Approvals) worstTreated(control register.ID) (int64, bool, error) {
+	entries, _, err := m.Register.List(register.KindRisk, 0, 0)
+	if err != nil {
+		return 0, false, err
+	}
+	worst := int64(0)
+	for _, e := range entries {
+		if r, ok := e.Record.(register.Risk); ok && r.Status != "closed" && slices.Contains(r.Controls, control) {
+			worst = max(worst, r.Impact)
+		}
+	}
+	return worst, worst > 0, nil
+}
+
 // number is a whole-number fact about a record for a threshold: one of its
 // fields, one of the fields of the record it is about, or how many days it
 // runs.
@@ -531,6 +550,9 @@ func (m *Approvals) number(rec register.Record, field string) (int64, bool, erro
 		}
 		if err != nil {
 			return 0, false, err
+		}
+		if e.Kind == register.KindControl && sub == "impact" {
+			return m.worstTreated(e.ID)
 		}
 		fields, field = fieldsOf(e.Record), sub
 	}

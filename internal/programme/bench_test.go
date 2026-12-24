@@ -210,7 +210,13 @@ func (b *bench) facts(t testing.TB, n, enrolled int) identity {
 // lee, and returns the test's identifier.
 func (b *bench) approvedTest(t testing.TB, by register.Actor) register.ID {
 	t.Helper()
-	d := Draft{Control: "AC-01", Name: "weekly-mfa", Population: "accounts", Assertion: "all",
+	return b.approvedTestOf(t, by, "AC-01", "weekly-mfa")
+}
+
+// approvedTestOf is the same test, of any control and by any name.
+func (b *bench) approvedTestOf(t testing.TB, by register.Actor, control, name string) register.ID {
+	t.Helper()
+	d := Draft{Control: control, Name: name, Population: "accounts", Assertion: "all",
 		Query: DraftQuery{Of: "Observation", Member: "about", Terms: []register.Term{
 			{Field: "fact", Op: register.OpEquals, Values: []register.Scalar{register.TextValue("mfa.registered")}},
 			{Field: "value", Op: register.OpEquals, Values: []register.Scalar{register.BoolValue(true)}}}}}

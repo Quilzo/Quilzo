@@ -54,13 +54,13 @@ func TestAJobOpensItsScreensAndNoOthers(t *testing.T) {
 			[]string{"/people", "/access", "/settings", "/page/index", "/security", "/security/frameworks", "/inbox", "/members"},
 			"/security/shield"},
 		{"compliance",
-			[]string{"/security", "/security/frameworks", "/logs"},
+			[]string{"/programme/posture", "/programme/risks", "/security", "/security/frameworks", "/logs"},
 			[]string{"/security/shield", "/security/signins", "/people", "/page/index", "/inbox"},
-			"/security"},
+			"/programme/posture"},
 		{"auditor",
-			[]string{"/security", "/security/frameworks", "/security/rules", "/security/integrity", "/security/inventory", "/security/scan", "/security/agents", "/logs"},
+			[]string{"/programme/posture", "/programme/decisions", "/security", "/security/frameworks", "/security/rules", "/security/integrity", "/security/inventory", "/security/scan", "/security/agents", "/logs"},
 			[]string{"/security/shield", "/security/signins", "/people", "/access", "/page/index", "/inbox", "/boards", "/members"},
-			"/security"},
+			"/programme/posture"},
 		// The Shield and Sign-ins screens are for operating them, and the
 		// inbox and boards for answering and moderating: internal audit
 		// reads the shield's state from the command line and the API.

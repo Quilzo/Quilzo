@@ -76,7 +76,7 @@
 
 {{/* Starting on Pages is offered to somebody who may open it; the way back
      to Today, to everybody who chose Pages. */}}
-{{if or (not .StartsHere) .OpensPages}}<form method="post" action="/today/start" class="inline">
+{{if or (not .StartsHere) .OpensPages}}<form method="post" action="/today/start" class="inline start-here">
   {{if .StartsHere}}<input type="hidden" name="to" value="pages">
   <button type="submit" class="quiet">Open Pages first when I sign in</button>
   {{else}}<input type="hidden" name="to" value="today">

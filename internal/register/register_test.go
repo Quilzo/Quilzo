@@ -251,7 +251,22 @@ func TestPutChecksInvariantsWithoutSchema(t *testing.T) {
 		"evidence from nowhere": {Evidence{Control: owner, At: 1_790_000_000, Outcome: Pass, Grade: GradeConnector},
 			"name one, and only one"},
 		"a minuted decision with no minute": {Decision{Ref: "D-1", Title: "T", Authority: "minuted", Decided: 1_790_000_000,
-			Decider: owner}, "minute's reference"},
+			Decider: owner, Approval: signedBy(owner, approver)}, "minute's reference"},
+		"a decision nobody approved": {Decision{Ref: "D-1", Title: "T", Authority: "management", Decided: 1_790_000_000,
+			Decider: owner}, "\"approval\" is needed"},
+		"a delegated decision naming no delegation": {Decision{Ref: "D-1", Title: "T", Authority: "delegated", Decided: 1_790_000_000,
+			Decider: owner, Approval: signedBy(owner, approver)}, "names the decision that delegated it"},
+		"a management decision naming one": {Decision{Ref: "D-1", Title: "T", Authority: "management", Decided: 1_790_000_000,
+			Decider: owner, Under: approver, Approval: signedBy(owner, approver)}, "names the decision that delegated it"},
+		"a renewal that does not say what changed": {func() Record { e := good; e.Renews = approver; return e }(),
+			"says what has changed since"},
+		"a risk whose numbers somebody typed": {Risk{Ref: "R-1", Title: "T", Owner: owner, Raised: owner, Likelihood: 1, Impact: 1,
+			Status: "open", Seen: "often", Data: ClassRestricted}, "these give likelihood 4 and impact 4, not 1 and 1"},
+		"a risk with more controls passed than treat it": {Risk{Ref: "R-1", Title: "T", Owner: owner, Raised: owner, Likelihood: 1,
+			Impact: 1, Status: "open", Seen: "never", Holding: 1}, "more controls passed or failed"},
+		"a target nobody could meet": {Metric{Name: "mfa", Title: "T", Owner: owner, Population: owner, Query: digest(1),
+			Denominator: digest(2), Target: Target{Direction: "at-least", InHundred: 101}, Approval: signedBy(owner, approver)},
+			"from 0 to 100"},
 		"a connector that may reach anything": {Source{Name: "entra", Type: "connector", Fresh: 3600, Grade: GradeConnector},
 			"names the hosts"},
 		"a host that is a pattern": {Source{Name: "entra", Type: "connector", Fresh: 3600, Grade: GradeConnector,
@@ -438,11 +453,18 @@ func TestAnImmutableKindIsWrittenOnce(t *testing.T) {
 	b := newBench(t)
 	d := Decision{Ref: "D-2026-014", Title: "Accept the residual risk on the legacy VPN", Authority: "management",
 		Decided: 1_790_000_000, Decider: owner}
+	d.Approval = signedBy(dana.Subject, lee.Subject)
+	d.Approval.Surface = recordSurface(d)
 	mustPut(t, b, dana, d)
 	if rc := mustPut(t, b, dana, d); rc.Commit != "" {
 		t.Error("the same decision written again made a commit")
 	}
 	d.Title = "Accept nothing"
+	// Approved as it is now, so that what refuses it is that it was made
+	// already and not that nobody approved the change.
+	again := *d.Approval
+	d.Approval = &again
+	d.Approval.Surface = recordSurface(d)
 	if _, err := b.Put(dana, "a test's write", d); !errors.Is(err, ErrImmutable) {
 		t.Errorf("a change to a decision was answered %v", err)
 	}
@@ -483,7 +505,7 @@ func TestAnApprovalIsHandedToItsVerifier(t *testing.T) {
 func TestEveryKindIsDefinedWhole(t *testing.T) {
 	want := []Kind{KindAISystem, KindAcknowledgement, KindApplicability, KindAsset, KindControl, KindControlTest,
 		KindDecision, KindEvidence, KindException, KindExtracted, KindIncident, KindLink, KindMapping,
-		KindMetricValue, KindObservation, KindPolicy, KindPopulation, KindRequirement, KindRisk, KindRiskAppetite,
+		KindMetric, KindMetricValue, KindObservation, KindPolicy, KindPopulation, KindRequirement, KindRisk, KindRiskAppetite,
 		KindScope, KindService, KindSource, KindSubject, KindTestRun, KindVendor}
 	have := map[Kind]Spec{}
 	for _, s := range Kinds() {

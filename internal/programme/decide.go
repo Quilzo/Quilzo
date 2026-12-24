@@ -70,6 +70,19 @@ func (p *Programme) now() time.Time {
 	return time.Now().UTC()
 }
 
+// Who is who a pseudonym stands for, for a person who may read the record
+// to be told: their name while the subject map holds it, and what became of
+// it when it does not.
+func (p *Programme) Who(id register.ID) string {
+	if id == "" {
+		return "nobody"
+	}
+	if name := (&Book{reg: p.Reg}).nameOf(id); name != "" {
+		return name
+	}
+	return "somebody erased"
+}
+
 func (p *Programme) approvals() *approval.Approvals {
 	if p.Approvals != nil {
 		return p.Approvals

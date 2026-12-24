@@ -65,7 +65,7 @@ func (Control) Kind() Kind              { return KindControl }
 func (c Control) Key() (string, string) { return Local, c.Ref }
 func (Control) Check() error            { return nil }
 func (c Control) index(r *Row) {
-	r.About, r.Via, r.State = c.Owner.bytes(), c.Scope.bytes(), ordinal(c.Domain)
+	r.About, r.Via, r.State, r.Grade = c.Owner.bytes(), c.Scope.bytes(), ordinal(c.Domain), ordinal(c.Cadence)
 }
 
 var _ = define[Control]("Something the organisation does to meet a requirement.", ClassInternal)
@@ -231,7 +231,7 @@ func (c ControlTest) Key() (string, string) {
 }
 func (ControlTest) Check() error { return nil }
 func (c ControlTest) index(r *Row) {
-	r.About, r.Via, r.State = c.Control.bytes(), c.Population.bytes(), ordinal(c.Assertion)
+	r.About, r.Via, r.N, r.State = c.Control.bytes(), c.Population.bytes(), clamp32(c.Every), ordinal(c.Assertion)
 }
 
 var _ = define[ControlTest]("How a control is checked: an approved query and what it must find.", ClassInternal, signed)

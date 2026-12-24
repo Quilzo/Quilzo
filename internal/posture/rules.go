@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
 // The rules, grouped by the control family they belong to.
@@ -299,7 +300,7 @@ var rules = []Rule{
 				seen[key] = true
 				out = append(out, Finding{Resource: "/integrations/" + t.Integration,
 					Detail: t.Integration + " changed " + t.Tool + " since it was approved (now " + short(t.Changed) + ")",
-					Fix:    "quilzo integrations tools " + t.Integration + ", then quilzo integrations pin " + t.Integration + " " + t.Tool})
+					Fix:    "quilzo integrations tools " + t.Integration + ", then quilzo integrations pin " + t.Integration + " " + untrusted.Word(t.Tool, "TOOL")})
 			}
 			return out
 		},
@@ -320,7 +321,7 @@ var rules = []Rule{
 				}
 				out = append(out, Finding{Resource: "agent/" + t.Agent,
 					Detail: t.Agent + " uses " + t.Tool + " on " + t.Integration + ", and nobody pinned what it is",
-					Fix:    "quilzo integrations tools " + t.Integration + ", then quilzo integrations pin " + t.Integration + " " + t.Tool})
+					Fix:    "quilzo integrations tools " + t.Integration + ", then quilzo integrations pin " + t.Integration + " " + untrusted.Word(t.Tool, "TOOL")})
 			}
 			return out
 		},
@@ -1102,7 +1103,7 @@ var rules = []Rule{
 				// administrator's command, and `auth recover` the only way
 				// back to the command line.
 				on := onFlag(t.Resource)
-				fix := "quilzo token issue " + t.Name + "-publisher --principal HOLDER --role publisher" + on + "; " +
+				fix := "quilzo token issue " + untrusted.Word(t.Name, "NAME") + "-publisher --principal HOLDER --role publisher" + on + "; " +
 					"quilzo token revoke " + t.ID + "  # a program drafts and publishes with less"
 				switch {
 				case !ownAdminToken(s, t.Principal, t.Resource):

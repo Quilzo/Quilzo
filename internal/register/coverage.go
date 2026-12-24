@@ -22,22 +22,50 @@ type Coverage struct {
 	// It is flagged, not praised: a test that has never failed may be a
 	// test that cannot.
 	NeverFailed int `json:"never_failed"`
-	// Latest is the moment of the newest evidence counted.
+	// Latest is the moment of the newest evidence that decided how a control
+	// stands.
 	Latest Time `json:"latest,omitempty"`
 }
 
-// Coverage counts how the controls stand. It reads the Control and Evidence
-// rows of the index and nothing else: not Extracted, which is never
-// evidence, and not the proposals ref, which the index does not hold.
+// Stand is how one control stands by its evidence: what the newest showed,
+// when, and how strong it is.
+type Stand struct {
+	Control ID     `json:"control"`
+	Domain  Domain `json:"domain"`
+	// Cadence is how often the control is meant to happen, as the register
+	// holds it: none is something always in force.
+	Cadence Cadence `json:"cadence,omitempty"`
+	// Outcome is what its newest evidence showed, empty when there is none,
+	// and At and Grade when and how strong that was.
+	Outcome Outcome `json:"outcome,omitempty"`
+	At      Time    `json:"at,omitempty"`
+	Grade   Grade   `json:"grade,omitempty"`
+	// Stated says the newest was a person's statement and not a run.
+	Stated bool `json:"stated,omitempty"`
+	// Count is how many pieces of evidence said one thing or the other, and
+	// Failed how many of them that it failed.
+	Count  int `json:"count,omitempty"`
+	Failed int `json:"failed,omitempty"`
+}
+
+// NeverFailed is a control that has evidence and has never once failed. It
+// is flagged, not praised.
+func (s Stand) NeverFailed() bool { return s.Count > 0 && s.Failed == 0 }
+
+// Stands is how every control stands, in the order of their identifiers. It
+// reads the Control and Evidence rows of the index and nothing else: not
+// Extracted, which is never evidence, and not the proposals ref, which the
+// index does not hold.
 //
 // It is one pass over the evidence rows, with a small table keyed by
 // control. Over a thousand controls and a hundred and fifty thousand rows
 // that is a few milliseconds, which is the bound this index was designed to.
-func (ix *Index) Coverage() Coverage {
+func (ix *Index) Stands() []Stand {
 	type standing struct {
-		at          int64
-		state       uint8
-		seen, fails bool
+		at            int64
+		state, grade  uint8
+		seen, stated  bool
+		count, failed int
 	}
 	controls := ix.Rows(KindControl)
 	by := make(map[[16]byte]*standing, len(controls))
@@ -50,7 +78,6 @@ func (ix *Index) Coverage() Coverage {
 	// controls whose evidence speaks for one.
 	type ours struct{ control, entity [16]byte }
 	var companies map[ours]*standing
-	var cov Coverage
 	for _, e := range ix.Rows(KindEvidence) {
 		s := by[e.About]
 		if s == nil {
@@ -58,6 +85,10 @@ func (ix *Index) Coverage() Coverage {
 		}
 		if e.State != pass && e.State != fail {
 			continue // somebody looked and could not tell, which is neither
+		}
+		s.count++
+		if e.State == fail {
+			s.failed++
 		}
 		if e.Flags&FlagEntity != 0 {
 			k := ours{e.About, e.Via}
@@ -69,33 +100,60 @@ func (ix *Index) Coverage() Coverage {
 			}
 			s = companies[k]
 		}
-		if e.State == fail {
-			s.fails = true
-		}
 		// The newest evidence decides; of two at one moment, a failure
 		// does, so the order the rows happen to be in decides nothing.
 		if !s.seen || e.At > s.at || e.At == s.at && e.State == fail {
-			s.at, s.state, s.seen = e.At, e.State, true
-		}
-		if Time(e.At) > cov.Latest {
-			cov.Latest = Time(e.At)
+			s.at, s.state, s.grade, s.stated, s.seen = e.At, e.State, e.Grade, e.Flags&FlagAttested != 0, true
 		}
 	}
+	// A control several companies of a group perform is failing while the
+	// newest of any one of them failed: one company's pass is not another's.
+	// Of several that agree, the oldest speaks: the control is as fresh as
+	// the company nobody has looked at for longest.
 	for k, c := range companies {
 		s := by[k.control]
-		s.fails = s.fails || c.fails
-		if !s.seen || c.state == fail {
-			s.at, s.state, s.seen = c.at, c.state, true
+		switch older := c.at < s.at || c.at == s.at && c.grade > s.grade; {
+		case !s.seen, c.state == fail && s.state != fail, c.state == s.state && older:
+			s.at, s.state, s.grade, s.stated, s.seen = c.at, c.state, c.grade, c.stated, true
 		}
 	}
-	cov.Controls = len(controls)
-	for i := range table {
-		switch s := &table[i]; {
-		case !s.seen:
+	domains, cadences, outcomes, grades := Domain("").Values(), Cadence("").Values(), Outcome("").Values(), Grade("").Values()
+	out := make([]Stand, len(controls))
+	for i := range controls {
+		s := Stand{Control: IDFrom(controls[i].ID), Domain: Domain(valueAt(domains, controls[i].State)),
+			Cadence: Cadence(valueAt(cadences, controls[i].Grade)), Count: table[i].count, Failed: table[i].failed}
+		if t := table[i]; t.seen {
+			s.Outcome, s.At, s.Grade, s.Stated = Outcome(valueAt(outcomes, t.state)), Time(t.at), Grade(valueAt(grades, t.grade)), t.stated
+		}
+		out[i] = s
+	}
+	return out
+}
+
+// valueAt is the value an ordinal stands for, or "" for none.
+func valueAt(values []string, n uint8) string {
+	if n == 0 || int(n) > len(values) {
+		return ""
+	}
+	return values[n-1]
+}
+
+// Coverage counts how the controls stand (Stands).
+func (ix *Index) Coverage() Coverage {
+	return CoverageOf(ix.Stands())
+}
+
+// CoverageOf counts how some controls stand: a domain's, or all of them.
+func CoverageOf(stands []Stand) Coverage {
+	cov := Coverage{Controls: len(stands)}
+	for _, s := range stands {
+		cov.Latest = max(cov.Latest, s.At)
+		switch s.Outcome {
+		case "":
 			cov.NoEvidence++
-		case s.state == pass:
+		case Pass:
 			cov.Passing++
-			if !s.fails {
+			if s.NeverFailed() {
 				cov.NeverFailed++
 			}
 		default:
