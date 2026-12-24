@@ -236,6 +236,22 @@ func TestADelegatesWriteIsMarkedAsAModelsWork(t *testing.T) {
 	}
 }
 
+// An agent's run drafts a designed page whole, and a script only while the
+// site's scripts are on, as over the agent interface: a page's structure
+// never reached a run's write before, so this door had not been asked.
+func TestARunsWriteIsHeldToTheScriptSetting(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := demoStore(t)
+	gate := pageGate(root)
+	if err := gate("landing", map[string]any{"title": "T", "sections": []any{map[string]any{"hero": map[string]any{"title": "T"}}}}); err != nil {
+		t.Errorf("a page of sections was refused: %v", err)
+	}
+	script := map[string]any{"title": "Sky", site.ScriptField: map[string]any{"js": "1"}}
+	if err := gate("sky", script); err == nil || !strings.Contains(err.Error(), "script") {
+		t.Errorf("a run drafted a script with the site's scripts off: %v", err)
+	}
+}
+
 // goalOf is the goal a reviewer's prompt says a person set.
 func goalOf(prompt string) string {
 	_, after, _ := strings.Cut(prompt, "The goal, set by a person: ")

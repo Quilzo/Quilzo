@@ -31,6 +31,7 @@ package agentexec
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -48,7 +49,10 @@ import (
 // reads one is spending context and money on it. Truncating is honest here in
 // a way it usually is not, because the alternative is a run that fails on a
 // page nobody thought was large.
-const MaxBody = 8 << 10
+//
+// Enough for a designed page whole: an agent that reads part of a page and
+// writes its sections back writes back the part.
+const MaxBody = 24 << 10
 
 // Reader performs the read operations an agent holds.
 type Reader struct {
@@ -268,9 +272,26 @@ func render(page any) string {
 
 	var b strings.Builder
 	for _, k := range keys {
-		fmt.Fprintf(&b, "%s: %v\n", k, fields[k])
+		fmt.Fprintf(&b, "%s: %s\n", k, shown(fields[k]))
 	}
 	return b.String()
+}
+
+// shown is one field's value as a model reads it: text and numbers as they
+// are, and a list or an object as the JSON it is written back in. They were
+// printed as this language prints them ("[map[prose:map[title:…"), which no
+// model can give back as a field.
+func shown(v any) string {
+	switch v.(type) {
+	case []any, map[string]any:
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(v); err == nil {
+			return strings.TrimSuffix(b.String(), "\n")
+		}
+	}
+	return fmt.Sprint(v)
 }
 
 func truncate(s string) string {

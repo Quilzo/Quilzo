@@ -88,12 +88,18 @@ const (
 // (its start and end), a folder's listing.
 var MaxWorkspaceShown = map[string]int{"file_read": 64 << 10, "shell_run": 12 << 10, "code_run": 12 << 10,
 	"file_list": 16 << 10, "file_search": 24 << 10, "file_write": 2 << 10, "file_edit": 2 << 10,
-	"file_move": 2 << 10, "file_delete": 2 << 10}
+	"file_move": 2 << 10, "file_delete": 2 << 10,
+	// A page read to be written again has to be read whole: a designed
+	// page is its sections, and a model shown the first few of them writes
+	// the page back without the rest.
+	"read_page": 24 << 10}
 
 // longInputs are the inputs whose text is kept whole, up to what a write
 // may be, rather than cut to an input's usual few thousand characters: a
-// file's text, the text an edit replaces and puts in, and code.
-var longInputs = map[string][]string{"file_write": {"text"}, "file_edit": {"old", "new", "insert"}, "code_run": {"code"}}
+// file's text, the text an edit replaces and puts in, and code. A page's
+// fields are kept whole as well, structure and all (pageFields).
+var longInputs = map[string][]string{"file_write": {"text"}, "file_edit": {"old", "new", "insert"}, "code_run": {"code"},
+	"write_page": nil}
 
 // MaxObservations is how many recent observations are shown.
 //
@@ -290,7 +296,7 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 			return agent.Action{}, fmt.Errorf("the model could not be reached: %w", err)
 		}
 		limit := MaxAnswer
-		if ops["file_write"] || ops["file_edit"] || ops["code_run"] {
+		if ops["file_write"] || ops["file_edit"] || ops["code_run"] || ops["write_page"] {
 			limit = MaxWriteAnswer
 		}
 		if len(raw) > limit {
@@ -315,8 +321,9 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 		} else {
 			a, err = v.parse(raw)
 		}
-		// The larger limit is for a file's text only: an action of any other
-		// kind that size is one a person could not read when asked about it.
+		// The larger limit is for a file's text and a page's fields only: an
+		// action of any other kind that size is one a person could not read
+		// when asked about it.
 		if _, long := longInputs[a.Op]; err == nil && limit > MaxAnswer && !long && len(raw) > MaxAnswer {
 			return agent.Action{}, fmt.Errorf("the model returned %d bytes for %s and the limit is %d", len(raw), a.Op, MaxAnswer)
 		}
@@ -554,13 +561,15 @@ func (v vocab) parse(raw string) (agent.Action, error) {
 				return agent.Action{Tool: name}, nil
 			}
 			if !known {
-				return agent.Action{}, fmt.Errorf("the model asked for tool %q, which is not one it was offered", clamp(name, 60))
+				return agent.Action{}, &agent.NotHeld{Action: agent.Action{Tool: asked(name)},
+					Why: fmt.Sprintf("the model asked for tool %q, which is not one it was offered", clamp(name, 60))}
 			}
 			return agent.Action{Tool: name, Input: onlyArgs(bounded(c.Input), t.Args)}, nil
 		}
 		if name, ok := strings.CutPrefix(op, "delegate:"); ok {
 			if _, known := v.delegates[name]; !known {
-				return agent.Action{}, fmt.Errorf("the model asked to hand work to %q, which is not one of this agent's delegates", clamp(name, 60))
+				return agent.Action{}, &agent.NotHeld{Action: agent.Action{Delegate: asked(name)},
+					Why: fmt.Sprintf("the model asked to hand work to %q, which is not one of this agent's delegates", clamp(name, 60))}
 			}
 			task := strings.TrimSpace(c.Say)
 			if task == "" {
@@ -627,11 +636,7 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 		// Refused here rather than passed on. The session would refuse it too;
 		// this refusal can name the closed set, which the session's cannot,
 		// because the session is answering about a capability nobody declared.
-		return agent.Action{}, fmt.Errorf(
-			"the model asked for %q, which is not one of this agent's "+
-				"capabilities (%s). The list it may choose from is the "+
-				"manifest's, and nothing it returns can add to it",
-			clamp(op, 60), strings.Join(sorted(ops), ", "))
+		return agent.Action{}, notHeld(op, ops)
 	}
 	in := bounded(c.Input)
 	for _, k := range longInputs[op] {
@@ -655,6 +660,9 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 			}
 		}
 	}
+	if op == "write_page" {
+		in = pageFields(in, c.Input)
+	}
 	if op == "decide" {
 		if text, ok := stateText(c.Input["state"]); ok {
 			if in == nil {
@@ -664,6 +672,50 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 		}
 	}
 	return agent.Action{Op: op, Input: in}, nil
+}
+
+// notHeld is a model's ask for an operation that is not on the list it was
+// given, as a step the run keeps: what a tricked model asked for is the
+// finding.
+func notHeld(op string, ops map[string]bool) error {
+	return &agent.NotHeld{Action: agent.Action{Op: asked(op)}, Why: fmt.Sprintf(
+		"the model asked for %q, which is not one of this agent's "+
+			"capabilities (%s). The list it may choose from is the "+
+			"manifest's, and nothing it returns can add to it",
+		clamp(op, 60), strings.Join(sorted(ops), ", "))}
+}
+
+// asked is a name a model made up, as a step's action holds it: the name
+// when it is one word of the kind an operation has, and otherwise only that
+// it was none, because an action is read by programs (a rule, the receipt,
+// the agent watch) that take it for a name.
+func asked(name string) string {
+	if reChoiceName.MatchString(name) {
+		return name
+	}
+	return "unnamed"
+}
+
+// pageFields puts the fields of a page write back as the model gave them,
+// lists and objects included, whole.
+//
+// They were flattened to text, numbers and yes-or-no, and what was dropped
+// was dropped without a word. A designed page is a list of sections, so an
+// agent could write no page the site builder makes, and one asked to change
+// a heading wrote the page back without its layout. How much and how deep a
+// page may be is asked where it is written, which refuses it and says why
+// (agentexec.Writer): cutting it here would store half of what a person
+// agreed to.
+func pageFields(in, given map[string]any) map[string]any {
+	for k := range pageKeys {
+		if f, ok := given[k].(map[string]any); ok && len(f) > 0 {
+			if in == nil {
+				in = map[string]any{}
+			}
+			in[k] = f
+		}
+	}
+	return in
 }
 
 // stateText is a decider's state given as an object or a list, as the text
@@ -755,10 +807,8 @@ func bounded(in map[string]any) map[string]any {
 			}
 			out[k] = args
 		case map[string]any:
-			// One shape of object, under the names a write carries a page
-			// in, and flat. Without it a model could be granted write_page
-			// and never use it: the page's fields were dropped here as an
-			// unknown shape and the write was refused for having none.
+			// One shape of object, under the names a write carries fields
+			// in, and flat: a record's. A page's are kept whole (pageFields).
 			if !pageKeys[k] {
 				continue
 			}
@@ -785,10 +835,10 @@ func bounded(in map[string]any) map[string]any {
 // internal/agentexec reads.
 var pageKeys = map[string]bool{"fields": true, "body": true, "content": true}
 
-// MaxFields is how many fields one written page may carry.
+// MaxFields is how many fields one written record may carry.
 const MaxFields = 32
 
-// flat is a page's fields with everything but scalars removed. Nothing
+// flat is a record's fields with everything but scalars removed. Nothing
 // nested: a field is text, a number or a yes-or-no.
 func flat(in map[string]any) map[string]any {
 	out := map[string]any{}
@@ -862,9 +912,10 @@ The operations available to you, and the only ones that exist:
 		// told an input is short strings and had no way to learn that a
 		// write carries the page's fields.
 		b.WriteString(`
-To write a page, give its name and its fields:
+To write a page, give its name and the fields to change; its other fields stay as they are:
 {"op": "write_page", "input": {"page": "name", "fields": {"title": "...", "body": "..."}}}
-A field's value is text, a number, or true or false. Nothing nested.
+A field's value is text, a number, or true or false. Where the page has a list or an object, such as
+"sections", read the page first and give that field whole, in the shape read_page showed it.
 `)
 	}
 	if ops["remember"] {

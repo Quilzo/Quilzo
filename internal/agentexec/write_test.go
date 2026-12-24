@@ -5,6 +5,8 @@ package agentexec
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +70,92 @@ func TestAnAgentWritesToTheDraft(t *testing.T) {
 	}
 	if _, ok := site.PagesOf(s, before)["pricing"]; ok {
 		t.Error("the page is published")
+	}
+}
+
+// What an agent reads of a designed page it can write back, and what it
+// does not give stays: the page is not replaced by the fields it names.
+func TestAnAgentChangesPartOfADesignedPage(t *testing.T) {
+	s := testStore(t)
+	sess := writerSession(t, nil, agent.AutonomyDraft)
+	w := Writer{Store: s, Author: "agent/editor"}
+	sections := []any{map[string]any{"hero": map[string]any{"title": "Tonight & every night",
+		"actions": []any{map[string]any{"label": "Book", "href": "/book"}}}}}
+	if _, err := write(t, w, sess, "tonight", map[string]any{"title": "Tonight", "sections": sections}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write(t, w, sess, "tonight", map[string]any{"title": "Tonight, clear"}); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := site.PagesAt(s, site.RefDraft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := pages["tonight"].(map[string]any)
+	if page["title"] != "Tonight, clear" || !reflect.DeepEqual(page["sections"], sections) {
+		t.Fatalf("the page is now %v", page)
+	}
+
+	// As the model reads it: JSON it can give back, in the characters it
+	// was written in.
+	line := ""
+	for _, l := range strings.Split(render(page), "\n") {
+		if rest, ok := strings.CutPrefix(l, "sections: "); ok {
+			line = rest
+		}
+	}
+	var back []any
+	if err := json.Unmarshal([]byte(line), &back); err != nil || !reflect.DeepEqual(back, sections) {
+		t.Errorf("read_page showed the sections as %q (%v)", line, err)
+	}
+	if !strings.Contains(line, "Tonight & every night") {
+		t.Errorf("the text was escaped for a web page: %q", line)
+	}
+}
+
+// What cannot be a page is refused, and nothing of it is stored.
+func TestAPageTooDeepOrWithANullIsRefused(t *testing.T) {
+	s := testStore(t)
+	sess := writerSession(t, nil, agent.AutonomyDraft)
+	deep := func(n int) any {
+		var v any = "end"
+		for i := 0; i < n; i++ {
+			v = []any{v}
+		}
+		return v
+	}
+	for want, fields := range map[string]map[string]any{
+		"nested": {"sections": deep(MaxDepth)},
+		"null":   {"title": nil},
+	} {
+		if _, err := write(t, Writer{Store: s}, sess, "odd", fields); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+	if pages, _ := site.PagesAt(s, site.RefDraft); pages["odd"] != nil {
+		t.Error("a refused page was stored")
+	}
+	if _, err := write(t, Writer{Store: s}, sess, "ok", map[string]any{"sections": deep(MaxDepth - 1)}); err != nil {
+		t.Errorf("a page at the limit was refused: %v", err)
+	}
+}
+
+// The gate is asked about the page as it will be, not about the fields
+// given: a type that wants a title is met by the title the page has.
+func TestTheGateSeesThePageAsItWillBe(t *testing.T) {
+	s := testStore(t)
+	sess := writerSession(t, nil, agent.AutonomyDraft)
+	if _, err := write(t, Writer{Store: s}, sess, "typed", map[string]any{"title": "T"}); err != nil {
+		t.Fatal(err)
+	}
+	wr := Writer{Store: s, Gate: func(_ string, body map[string]any) error {
+		if body["title"] != "T" || body["body"] != "B" {
+			return errMissingTitle
+		}
+		return nil
+	}}
+	if _, err := write(t, wr, sess, "typed", map[string]any{"body": "B"}); err != nil {
+		t.Error(err)
 	}
 }
 

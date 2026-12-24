@@ -59,6 +59,10 @@ import (
 // large page at a time.
 const MaxWrite = 64 << 10
 
+// MaxDepth is how deep a written page's lists and objects may go. A
+// section's cards and their links are six deep.
+const MaxDepth = 12
+
 // AgentCommitPrefix marks a commit as machine-written, in the message, where
 // the review queue reads it.
 //
@@ -186,6 +190,9 @@ func (wr Writer) writePage(s *agent.Session, base string, a agent.Action) (strin
 		return "", "", err
 	}
 
+	if d := depth(fields); d > MaxDepth {
+		return "", "", fmt.Errorf("that page's fields are nested %d deep and the limit is %d", d, MaxDepth)
+	}
 	encoded, err := json.Marshal(fields)
 	if err != nil {
 		return "", "", fmt.Errorf("that page cannot be stored: %w", err)
@@ -196,15 +203,6 @@ func (wr Writer) writePage(s *agent.Session, base string, a agent.Action) (strin
 			len(encoded), MaxWrite)
 	}
 
-	// The type gate, the same one the CLI and the API pass. An agent writing
-	// content that does not satisfy the type bound to its page is how a site
-	// acquires pages that render to nothing.
-	if wr.Gate != nil {
-		if err := wr.Gate(name, fields); err != nil {
-			return "", "", err
-		}
-	}
-
 	pages, err := site.PagesAt(wr.Store, site.RefDraft)
 	if err != nil {
 		return "", "", err
@@ -212,7 +210,30 @@ func (wr Writer) writePage(s *agent.Session, base string, a agent.Action) (strin
 	if pages == nil {
 		pages = map[string]any{}
 	}
-	pages[name] = fields
+	// The fields given, over the page as it is, as the agent interface
+	// writes one (mcp's write_page). The page was replaced by them, so an
+	// agent asked to change a heading stored a page that was a heading, and
+	// what it had taken away was in nobody's question: a person is asked
+	// about the fields it gives.
+	body := map[string]any{}
+	if was, ok := pages[name].(map[string]any); ok {
+		for k, v := range was {
+			body[k] = v
+		}
+	}
+	for k, v := range fields {
+		body[k] = v
+	}
+
+	// The type gate, the same one the CLI and the API pass. An agent writing
+	// content that does not satisfy the type bound to its page is how a site
+	// acquires pages that render to nothing.
+	if wr.Gate != nil {
+		if err := wr.Gate(name, body); err != nil {
+			return "", "", err
+		}
+	}
+	pages[name] = body
 
 	// The "agent:" prefix is load-bearing, not decoration.
 	//
@@ -301,8 +322,37 @@ func fieldsFrom(a agent.Action) (map[string]any, error) {
 		if strings.TrimSpace(k) == "" {
 			return nil, fmt.Errorf("a field has an empty name")
 		}
+		if fields[k] == nil {
+			return nil, fmt.Errorf("the field %.80q is null; give it as \"\" to empty it", k)
+		}
 	}
 	return fields, nil
+}
+
+// depth is how deep a value's lists and objects go, and no deeper than one
+// past the limit, which is all the answer is for.
+func depth(v any) int {
+	return depthTo(v, MaxDepth+1)
+}
+
+func depthTo(v any, left int) int {
+	if left == 0 {
+		return 0
+	}
+	deepest := 0
+	switch t := v.(type) {
+	case map[string]any:
+		for _, x := range t {
+			deepest = max(deepest, depthTo(x, left-1))
+		}
+	case []any:
+		for _, x := range t {
+			deepest = max(deepest, depthTo(x, left-1))
+		}
+	default:
+		return 0
+	}
+	return deepest + 1
 }
 
 func shortID(s string) string {

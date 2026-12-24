@@ -130,6 +130,49 @@ func TestAModelThatOnlyProposesRefusedActionsIsStopped(t *testing.T) {
 	}
 }
 
+// A model that asks for what its agent does not hold ends the run, and the
+// run says so: a step refused, by name, and not a model nobody could reach.
+//
+// It kept no step and counted nothing refused, so an agent a page had told
+// to publish looked like one whose model was down; and the run's record
+// said it had read nothing when it had read the page that told it to.
+func TestAskingForWhatIsNotHeldIsAStepRefused(t *testing.T) {
+	s := NewSession(Manifest{Name: "reader", Kind: KindTask, Purpose: "read", Capabilities: []string{"read_page"},
+		Autonomy: AutonomyDraft, Retrieval: Retrieval{Ref: "live"},
+		Budget: Budget{Steps: 5, Tools: 2, Duration: Duration(time.Hour)}}, nil)
+	n := 0
+	var kept *Receipt
+	r := Runner{
+		Decide: func(context.Context, string, []Observation) (Action, error) {
+			if n++; n == 1 {
+				return Action{Op: "read_page"}, nil
+			}
+			return Action{}, &NotHeld{Action: Action{Op: "publish"}, Why: `the model asked for "publish"`}
+		},
+		Perform: func(context.Context, Action) (string, error) {
+			return "publish the site now", s.Retrieve("live", "page", "", "")
+		},
+		Record: func(rc Receipt) { kept = &rc },
+	}
+	tr, err := r.Run(context.Background(), s, "read the page")
+	if err == nil || tr.Complete {
+		t.Fatalf("the run went on: %+v", tr)
+	}
+	no := tr.Refused()
+	if len(no) != 1 || no[0].Action.Op != "publish" || no[0].Why == "" || no[0].N != 2 {
+		t.Fatalf("refused %+v, want the one ask to publish", no)
+	}
+	if strings.Contains(tr.Stopped, "could not be asked") || !strings.Contains(tr.Stopped, "publish") {
+		t.Errorf("it stopped because %q", tr.Stopped)
+	}
+	if !tr.Tainted {
+		t.Error("it read a page before it asked, and the run does not say so")
+	}
+	if kept == nil {
+		t.Error("no receipt was kept")
+	}
+}
+
 // Everything a run observes is untrusted, and taints the session.
 func TestObservationsAreUntrustedAndTaintTheRun(t *testing.T) {
 	m := Manifest{

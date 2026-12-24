@@ -240,7 +240,20 @@ func GenerateWith(seed string, opt Options) (map[string]string, error) {
 					progress = true
 					continue
 				}
-				value, found := searchLightness(hue, fsat, need, against, dark)
+				// The colour somebody chose is the site's colour wherever it
+				// can be read. It was always made again from its hue, so a
+				// bright brand colour came out as the dullest shade of itself
+				// that passed.
+				// A scheme that mutes its accents mutes this one too.
+				if name == "primary" && sp.accent >= 1 && !sp.mono && clears(seed, need, against) {
+					out[name+"."+scheme] = strings.ToLower(seed)
+					produced[name], progress = true, true
+					continue
+				}
+				value, found := searchLightness(hue, fsat, math.Max(need, aim(name)), against, dark)
+				if !found {
+					value, found = searchLightness(hue, fsat, need, against, dark)
+				}
 				if !found {
 					return nil, fmt.Errorf(
 						"no lightness of hue %.0f satisfies %.1f:1 against "+
@@ -341,6 +354,38 @@ func foregroundHues(h float64, roles map[string]float64) map[string]role {
 	return out
 }
 
+// aim is the ratio a text colour is chosen for, above the one it must meet.
+//
+// The least that passes is a floor, not a design. Every palette had it for
+// its text: grey words on a near-black page at 4.5:1, the same for a
+// paragraph as for a caption, where the shipped colours are 14:1 for one and
+// 7:1 for the other. A site made from one colour looked faded beside the same
+// site with no colour chosen. What a reader reads is near black or near
+// white, what stands beside it is quieter, and what sits on a tinted
+// container is clear of it. Where no shade reaches the aim, the ratio
+// required is what is asked for.
+func aim(name string) float64 {
+	switch {
+	case name == "on-surface":
+		return 13
+	case name == "on-surface-variant":
+		return 7.5
+	case strings.HasPrefix(name, "on-") && strings.HasSuffix(name, "-container"):
+		return 7.5
+	}
+	return 0
+}
+
+// clears reports whether a colour meets the ratio against every background.
+func clears(colour string, need float64, against []string) bool {
+	for _, bg := range against {
+		if Contrast(colour, bg) < need {
+			return false
+		}
+	}
+	return true
+}
+
 // ready reports whether every background this token is measured against, that
 // the generator itself produces, has already been produced.
 //
@@ -410,14 +455,7 @@ func searchLightness(hue, sat, need float64, against []string,
 			l = 1 - frac // start light, walk down
 		}
 		candidate := fromHSL(hue, sat, l)
-		ok := true
-		for _, bg := range against {
-			if Contrast(candidate, bg) < need {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if clears(candidate, need, against) {
 			return candidate, true
 		}
 	}
