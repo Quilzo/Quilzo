@@ -644,7 +644,8 @@ func TestTheTargetAndSendingAgainAreOnTheAPI(t *testing.T) {
 	if got, _ := loadTarget(root); got != srv.URL {
 		t.Errorf("the target is %q after the API set it to %s", got, srv.URL)
 	}
-	if rec := call(http.MethodPut, "/api/v1/public/target", tokens["dana"], `{"to": "/srv/carried"}`); rec.Code != http.StatusPreconditionRequired {
+	carried, _ := json.Marshal(map[string]string{"to": t.TempDir()})
+	if rec := call(http.MethodPut, "/api/v1/public/target", tokens["dana"], string(carried)); rec.Code != http.StatusPreconditionRequired {
 		t.Errorf("the address was written over by somebody who had not read it: %d", rec.Code)
 	}
 	if rec := call(http.MethodGet, "/api/v1/public/target", tokens["dana"], ""); rec.Header().Get("ETag") != `"`+targetETag(srv.URL)+`"` {
