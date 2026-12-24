@@ -572,7 +572,12 @@ type budget struct {
 	output     int
 	iterations int
 	html       htmlContext
+	mark       Marker
 }
+
+// Marker is what to write around item i of the loop over path, both empty
+// for nothing. See RenderMarked.
+type Marker func(path string, i int, item any) (before, after string)
 
 func (b *budget) spendOutput(n int) error {
 	b.output += n
@@ -691,8 +696,12 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 			if !ok {
 				continue
 			}
-			for _, item := range items {
+			for i, item := range items {
 				if err := b.spendIteration(); err != nil {
+					return err
+				}
+				after, err := b.marked(n.path, i, item, out)
+				if err != nil {
 					return err
 				}
 				// A shallow copy per iteration, so a loop variable cannot leak
@@ -705,20 +714,56 @@ func walk(nodes []node, data map[string]any, out *strings.Builder, b *budget, de
 				if err := walk(n.children, scope, out, b, depth+1); err != nil {
 					return err
 				}
+				out.WriteString(after)
 			}
 		}
 	}
 	return nil
 }
 
+// marked writes the mark before an item, and returns the one to write
+// after it.
+func (b *budget) marked(path string, i int, item any, out *strings.Builder) (after string, err error) {
+	if b.mark == nil {
+		return "", nil
+	}
+	before, after := b.mark(path, i, item)
+	if before == "" && after == "" {
+		return "", nil
+	}
+	// Only where markup belongs: a loop that writes an attribute's value
+	// has nowhere to put a comment.
+	ctx, err := b.html.context(out.String())
+	if err != nil || ctx != ctxText {
+		return "", err
+	}
+	if err := b.spendOutput(len(before) + len(after)); err != nil {
+		return "", err
+	}
+	out.WriteString(before)
+	return after, nil
+}
+
 // Render renders a template against decoded JSON data. Terminates for all input.
 func Render(src string, data map[string]any) (string, error) {
+	return RenderMarked(src, data, nil)
+}
+
+// RenderMarked is Render with something written around the items of a loop.
+//
+// It is for a preview that has to know which section drew what somebody is
+// pointing at. Only the layout knows how a section is drawn, and a layout is
+// the operator's own file, so markup added to it would be markup added to
+// every site; the loop over the sections is the one thing every layout has.
+// The marker writes HTML that is not escaped, so it is written by this
+// program and never made from content.
+func RenderMarked(src string, data map[string]any, mark Marker) (string, error) {
 	nodes, err := parsed(src)
 	if err != nil {
 		return "", err
 	}
 	var out strings.Builder
-	if err := walk(nodes, data, &out, &budget{}, 0); err != nil {
+	if err := walk(nodes, data, &out, &budget{mark: mark}, 0); err != nil {
 		return "", err
 	}
 	return out.String(), nil
