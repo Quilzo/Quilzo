@@ -140,7 +140,7 @@ func (f *programmeForm) read(w http.ResponseWriter, r *http.Request) bool {
 			fd.Value = ""
 		}
 		if fd.Required && fd.Value == "" {
-			f.bad(fd.Name, "this is needed")
+			f.bad(fd.Name, "This is needed")
 		}
 	}
 	return len(f.problems) == 0

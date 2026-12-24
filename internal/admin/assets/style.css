@@ -2943,6 +2943,11 @@ dialog.idle-warn .btn-text { margin-left: 12px; }
 .param-form { display: grid; gap: 6px; max-width: 32rem; margin-top: 8px; }
 .param-form fieldset { border: 0; padding: 0; margin: 0 0 4px; display: grid; gap: 6px; }
 .param-form legend { font-weight: 500; margin-bottom: 4px; }
+/* A form of the programme asks for a dozen things one under another: each
+   question stands clear of the answer above it, and a set of ticks begins on
+   the same line as every other question. */
+.programme-form > label, .programme-form > fieldset { margin-top: 14px; }
+.programme-form legend { padding: 0; font-weight: 700; }
 /* A service is six fields: a grid two or three across, not a table whose
    columns shrink to a character in a form this narrow. */
 .param-form .service-fields { border-top: 1px solid var(--outline-variant); padding-top: 8px; }
@@ -3641,7 +3646,7 @@ td code, td .mono { overflow-wrap: break-word; }
   border-radius: var(--shape-xs); }
 .kit-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .75rem;
   margin: .5rem 0 0; }
-.kit-facts dt { font-weight: 600; }
+.kit-facts dt { font-weight: 600; margin: 0; }
 .kit-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 30rem) {
   .kit-facts { grid-template-columns: minmax(0, 1fr); }

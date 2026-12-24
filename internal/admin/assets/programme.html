@@ -1,6 +1,8 @@
 {{template "head" .}}
 {{template "kit-header" .Header}}
 {{with .Said}}{{template "kit-live" .}}{{end}}
+{{with .Does}}<p class="actions">{{range .}}<a class="btn{{if gt (len $.Does) 1}} btn-tonal{{end}}" href="{{.Href}}">{{.Text}}</a>
+{{end}}</p>{{end}}
 {{with .Tiles}}{{template "kit-tiles" .}}{{end}}
 {{range .Sections}}<section>
 <h2>{{.Heading}}</h2>

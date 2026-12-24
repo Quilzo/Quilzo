@@ -426,9 +426,43 @@ func TestEachListLinksItsForm(t *testing.T) {
 		"/programme/decisions": {"/programme/decisions/record"}, "/programme/metrics": {"/programme/metrics/propose", "/programme/metrics/appetite"}} {
 		body := b.page(list)
 		for _, form := range forms {
-			has(t, list, body, `href="`+form+`"`)
+			if !regexp.MustCompile(`<a class="btn[^"]*" href="` + form + `">`).MatchString(body) {
+				t.Errorf("%s does not offer %s as a button", list, form)
+			}
 			has(t, form, b.page(form), `id="programme-form"`)
 		}
+	}
+}
+
+// A command is filled in only with what a shell reads as one plain word: a
+// reference is somebody's own words, and pasted it must not run.
+func TestACommandToCopyHoldsNothingThatRuns(t *testing.T) {
+	for ref, want := range map[string]string{"R-1": "quilzo risk show R-1", "mfa.2026_q4": "quilzo risk show mfa.2026_q4", "$(id)": "quilzo risk show REF",
+		"R-1; id": "quilzo risk show REF", "R 1": "quilzo risk show REF", "--all": "quilzo risk show REF", "": "quilzo risk show REF", "R-1\nid": "quilzo risk show REF"} {
+		if got := commandAbout("quilzo risk show", ref); got != want {
+			t.Errorf("a command about %q reads %q, not %q", ref, got, want)
+		}
+	}
+}
+
+// Everything a screen of the programme offers to do is drawn as a button,
+// and what only leads elsewhere is not.
+func TestWhatAScreenDoesIsAButton(t *testing.T) {
+	b := filled(t)
+	r, _ := writerOn(t, b.srv)
+	list, _, err := (&programme.Programme{Reg: r}).Risks()
+	if err != nil || len(list) == 0 {
+		t.Fatalf("no risk to open: %v", err)
+	}
+	at := "/programme/risks/item/" + string(list[0].ID)
+	body := b.page(at)
+	for _, does := range []string{"/programme/risks/revise/", "/programme/exceptions/ask"} {
+		if !strings.Contains(body, `<a class="btn btn-tonal" href="`+does) {
+			t.Errorf("%s does not offer %s as a button", at, does)
+		}
+	}
+	if strings.Contains(body, `<a class="btn btn-tonal" href="/programme/risks">`) {
+		t.Errorf("%s draws the way back to the list as something it does", at)
 	}
 }
 

@@ -6,6 +6,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -103,14 +104,25 @@ var programmeSaid = map[string]string{
 // renderProgramme draws a programme screen.
 func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, p principal, nav string, h seckit.Header,
 	tiles []seckit.Tile, sections []programmeSection, links map[string]string) {
-	var hrefs []struct{ Href, Text string }
-	for href, text := range links {
-		hrefs = append(hrefs, struct{ Href, Text string }{href, text})
+	var hrefs, does []struct{ Href, Text string }
+	for _, href := range slices.Sorted(maps.Keys(links)) {
+		to := struct{ Href, Text string }{href, links[href]}
+		if slices.ContainsFunc(programmeDoes, func(under string) bool { return strings.HasPrefix(href, under) }) {
+			does = append(does, to)
+			continue
+		}
+		hrefs = append(hrefs, to)
 	}
-	sort.Slice(hrefs, func(i, j int) bool { return hrefs[i].Href < hrefs[j].Href })
 	s.render(w, r, "programme.html", map[string]any{"Title": h.Title, "Nav": nav, "Principal": p, "Header": h,
-		"Said": programmeSaid[r.URL.Query().Get("said")], "Tiles": tiles, "Sections": sections, "Links": hrefs})
+		"Said": programmeSaid[r.URL.Query().Get("said")], "Tiles": tiles, "Sections": sections, "Links": hrefs, "Does": does})
 }
+
+// programmeDoes is where a link does something, and does not only lead to
+// another screen: a form, or a file to keep. Those are drawn as buttons under
+// the heading, where somebody looks for what they can do.
+var programmeDoes = []string{"/programme/risks/raise", "/programme/risks/revise/", "/programme/risks/accept/", "/programme/risks/close/",
+	"/programme/exceptions/ask", "/programme/decisions/record", "/programme/decisions/extract/", "/programme/metrics/propose",
+	"/programme/metrics/appetite", "/programme/soa-csv/"}
 
 // table is a kit table, or the screen saying it could not be drawn.
 func table(caption string, columns []string, rows []seckit.Row) *seckit.Table {

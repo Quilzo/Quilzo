@@ -6,6 +6,7 @@ package admin
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -320,6 +321,19 @@ func (s *Server) handleRisks(w http.ResponseWriter, r *http.Request) {
 		nil, append([]programmeSection{sec}, s.waitingSection(p, "risk", register.KindRisk)...), links)
 }
 
+// commandAbout is a command with the thing it is about filled in, to be
+// copied as it stands. A reference is the organisation's own words, and one
+// holding anything a shell reads would run as whatever it says when it was
+// pasted: that one is left for the person to type.
+func commandAbout(command, ref string) string {
+	if !rePasted.MatchString(ref) {
+		ref = "REF"
+	}
+	return command + " " + ref
+}
+
+var rePasted = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
 // lineByID finds one line of a list by the identifier that ends the path,
 // or answers that there is none.
 func lineByID[T any](w http.ResponseWriter, r *http.Request, under string, list []T, id func(T) register.ID) (T, bool) {
@@ -370,7 +384,7 @@ func (s *Server) handleRisk(w http.ResponseWriter, r *http.Request) {
 			first.Lines = append(first.Lines, words.label+words.text)
 		}
 	}
-	sections := []programmeSection{first, {Heading: "How its numbers were worked out", Lines: shown.Why, Command: "quilzo risk show REF",
+	sections := []programmeSection{first, {Heading: "How its numbers were worked out", Lines: shown.Why, Command: commandAbout("quilzo risk show", x.Ref),
 		Lead: "From the facts it was written with, by a rule that is the same for every risk."}}
 	sections = append(sections, approvalSection(prog, x.Approval, l.ID)...)
 	links := map[string]string{"/programme/risks": "Every risk"}
@@ -457,7 +471,7 @@ func (s *Server) handleException(w http.ResponseWriter, r *http.Request) {
 		{Head: seckit.TextCell("Answered for by"), Cells: []seckit.Cell{seckit.TextCell(prog.Who(x.Owner))}},
 		{Head: seckit.TextCell("One after another"), Cells: []seckit.Cell{seckit.TextCell(l.Row())}},
 		{Head: seckit.TextCell("Goes on as"), Cells: []seckit.Cell{seckit.TextCell(l.RenewedBy)}}}
-	sec := programmeSection{Heading: "Where it stands", Command: "quilzo exception show REF",
+	sec := programmeSection{Heading: "Where it stands", Command: commandAbout("quilzo exception show", x.Ref),
 		Table: table("The exception "+x.Ref+" today", []string{"What", "Now"}, rows)}
 	if l.Problem != "" {
 		sec.Lead = "It needs somebody: " + l.Problem + "."
@@ -549,7 +563,7 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, seckit.Row{Head: seckit.TextCell("The signed extract's hash"), Cells: []seckit.Cell{cell}})
 	}
-	sec := programmeSection{Heading: "What was decided", Command: "quilzo decision show REF",
+	sec := programmeSection{Heading: "What was decided", Command: commandAbout("quilzo decision show", d.Ref),
 		Table: table("The decision "+d.Ref, []string{"What", "Which"}, rows)}
 	if shown.Words != "" {
 		sec.Lines = []string{shown.Words}
@@ -737,7 +751,7 @@ func (s *Server) handleMetric(w http.ResponseWriter, r *http.Request) {
 			sec.Lines = append(sec.Lines, wrong)
 		}
 	}
-	trend := programmeSection{Heading: "Every count of it", Command: "quilzo metric show NAME",
+	trend := programmeSection{Heading: "Every count of it", Command: commandAbout("quilzo metric show", l.Metric.Name),
 		Lead: "The newest first, each as it was stored on the day. None is worked out again, so what the facts say now moves none of them."}
 	var counts []seckit.Row
 	for i := len(l.Trend) - 1; i >= 0 && len(counts) < maxTrend; i-- {

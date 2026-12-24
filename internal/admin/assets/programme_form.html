@@ -2,7 +2,7 @@
 {{template "kit-header" .Header}}
 {{template "kit-errors" .Problems}}
 {{with .Facts}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-<form id="programme-form" method="post" action="{{.Action}}"{{if .Files}} enctype="multipart/form-data"{{end}} class="param-form" novalidate>
+<form id="programme-form" method="post" action="{{.Action}}"{{if .Files}} enctype="multipart/form-data"{{end}} class="param-form programme-form" novalidate>
 {{range .Fields}}{{$f := .}}{{if eq .Type "checks"}}<fieldset id="{{.ID}}"{{with .Describes}} aria-describedby="{{.}}"{{end}}><legend>{{.Label}}</legend>
 {{template "kit-field-error" .Problem}}{{with .Hint}}<p class="hint" id="{{$f.ID}}-hint">{{.}}</p>{{end}}
 {{range .Options}}<p><label><input type="checkbox" name="{{$f.Name}}" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Words}}</label></p>
