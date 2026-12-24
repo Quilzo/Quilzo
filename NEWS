@@ -7,6 +7,13 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: a site made from one colour is no longer faded
+
+*** Its text was the greyest that passes the contrast rule.  Body text is
+    now near black or near white, and what stands beside it is quieter.
+*** The colour chosen is the site's own wherever it can be read, rather
+    than a duller shade of it.  Make the palette again to have it.
+
 ** Fixed: an agent changes part of a designed page without losing the rest
 
 *** A run's write replaced the page with the fields it named, and left out

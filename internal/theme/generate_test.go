@@ -135,6 +135,55 @@ func TestTheSeedsHueSurvives(t *testing.T) {
 	}
 }
 
+// The colour somebody chose is the site's own, where it can be read.
+//
+// It was made again from its hue at the first lightness that passed, so
+// #7ff0c3 on a dark site came out as #219a69.
+func TestAReadableSeedIsUsedAsItIs(t *testing.T) {
+	out, err := theme.Generate("#7FF0C3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["primary.dark"] != "#7ff0c3" {
+		t.Errorf("a mint chosen for a dark site came out as %s", out["primary.dark"])
+	}
+	if out["primary.light"] == "#7ff0c3" {
+		t.Error("a mint nobody can read on white was used for links there")
+	}
+	muted, err := theme.GenerateWith("#7ff0c3", theme.Options{Scheme: "neutral"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if muted["primary.dark"] == "#7ff0c3" {
+		t.Error("the barely tinted scheme kept the full colour")
+	}
+}
+
+// Text is chosen to be read and not only to pass. Every generated palette
+// had the least its pair allows, 4.5:1 for a paragraph as for a caption,
+// and a site made from a colour looked faded beside one with none.
+func TestGeneratedTextIsMoreThanTheLeastThatPasses(t *testing.T) {
+	for _, scheme := range theme.Schemes {
+		for hue := 0; hue < 360; hue += 30 {
+			out, err := theme.GenerateWith(seedAt(hue, 0.62, 0.48), theme.Options{Scheme: scheme})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, mode := range []string{"light", "dark"} {
+				for _, p := range []struct {
+					fg, bg string
+					least  float64
+				}{{"on-surface", "surface", 13}, {"on-surface", "surface-container-high", 13},
+					{"on-surface-variant", "surface", 7.5}, {"on-primary-container", "primary-container", 7}} {
+					if c := theme.Contrast(out[p.fg+"."+mode], out[p.bg+"."+mode]); c < p.least {
+						t.Errorf("%s, hue %d, %s: %s on %s is %.1f:1, want %.1f", scheme, hue, mode, p.fg, p.bg, c, p.least)
+					}
+				}
+			}
+		}
+	}
+}
+
 func seedAt(hue int, s, l float64) string {
 	return theme.HexFromHSL(float64(hue), s, l)
 }
