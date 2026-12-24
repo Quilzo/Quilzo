@@ -415,7 +415,11 @@ func metricOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"metrics": list, "appetite": a, "head": v.Commit()}, nil
+		out := map[string]any{"metrics": list, "head": v.Commit()}
+		if a != nil {
+			out["appetite"] = a
+		}
+		return out, nil
 	})
 	srv.Register(mcp.Operation{
 		Name: "metric_show", NeedsRole: "reader", Area: register.Area,

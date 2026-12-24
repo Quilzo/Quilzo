@@ -34,7 +34,7 @@ func init() {
 			"  quilzo programme due                     the decisions somebody has to make, the most pressing first\n",
 		run: cmdProgramme,
 		needs: map[string]need{
-			"programme":         {action: auth.ActApprove},
+			"programme":         {action: auth.ActView},
 			"programme posture": {action: auth.ActView},
 			"programme due":     {action: auth.ActView},
 		},
