@@ -203,6 +203,8 @@ var notAScreen = map[string]string{
 		"answer for a store that renders elsewhere",
 	"/manifest.webmanifest": "is the JSON that lets a browser install this " +
 		"interface as a desktop application; there is no page to render",
+	"/security/profile/solution": "is one solution, named by the link from What runs here or Get started, and " +
+		"answers 404 for none; TestTheSolutionsAreOnEverySurface opens it and holds it to the same checks",
 	"/security/profile/manifest.json": "is a download of the signed feature manifest, a file for an " +
 		"auditor, and answers 404 until a profile is applied",
 	"/security/public/key.json": "is a download of the published head keys, the file a public " +

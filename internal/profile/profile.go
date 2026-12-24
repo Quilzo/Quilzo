@@ -23,6 +23,10 @@ const (
 	Standard = "standard"
 	// Security is the security install's: the catalogue off.
 	Security = "security"
+	// BySolution is an installation that said what it is for, when that is
+	// anything but the security programme alone: what runs is what its
+	// solutions use (solution.go).
+	BySolution = "solutions"
 	// Public is the public instance's, which is not a store's profile at
 	// all but a separate process that serves what it was sent
 	// (internal/outpost). Named here so it cannot be applied to a store by
@@ -30,8 +34,8 @@ const (
 	Public = "public"
 )
 
-// Feature is one thing the security profile switches off, and everywhere
-// it is reached from.
+// Feature is one thing an installation can do without, and everywhere it
+// is reached from.
 type Feature struct {
 	// Name is how a person names it to switch it back on.
 	Name string `json:"name"`
@@ -54,7 +58,8 @@ type Feature struct {
 	Also string `json:"also,omitempty"`
 }
 
-// catalogue is every feature the security profile switches off.
+// catalogue is every feature that can be switched off: the security profile
+// switches off them all, and another solution those it does not use.
 //
 // A list somebody decided, not an inference: each entry is a feature the
 // strategy names as having no security use, and each one's addresses are
@@ -101,7 +106,7 @@ var catalogue = []Feature{
 		Also: "no script the site's people wrote runs, whatever site.scripts says"},
 }
 
-// Catalogue is every feature the security profile switches off, a copy.
+// Catalogue is every feature that can be switched off, a copy.
 func Catalogue() []Feature {
 	out := make([]Feature, len(catalogue))
 	for i, f := range catalogue {
@@ -148,19 +153,28 @@ type Change struct {
 // profile is starting from it again, and the audit log holds what came
 // before.
 type State struct {
-	Profile string    `json:"profile"`
+	Profile string `json:"profile"`
+	// Solutions are what the installation is for (solution.go), empty for
+	// one nobody has said it of.
+	Solutions []Chosen `json:"solutions,omitempty"`
+	// Since, By and Reason are the last decision about either.
 	Since   time.Time `json:"since,omitzero"`
 	By      string    `json:"by,omitempty"`
 	Reason  string    `json:"reason,omitempty"`
 	Changes []Change  `json:"changes,omitempty"`
 }
 
-// Name is the profile's name, Standard for a store nobody applied one to.
+// Name is the profile's name: Standard for a store that runs everything,
+// Security for one that is the security programme's alone, and BySolution
+// for any other that has said what it is for.
 func (s *State) Name() string {
-	if s == nil || s.Profile == "" {
+	switch chosen := s.Chosen(); {
+	case len(chosen) == 0:
 		return Standard
+	case len(chosen) == 1 && chosen[0].Name == Security:
+		return Security
 	}
-	return s.Profile
+	return BySolution
 }
 
 // Last is the change that set a feature as it is, if one did.
@@ -177,12 +191,12 @@ func (s *State) Last(name string) (Change, bool) {
 }
 
 // On reports whether a feature is on: as the last change to it set it, or
-// else as the profile has it.
+// else as the solutions the installation runs have it.
 func (s *State) On(name string) bool {
 	if ch, ok := s.Last(name); ok {
 		return ch.On
 	}
-	return s.Name() != Security
+	return usedBy(s.names(), name)
 }
 
 // Off is every feature that is off, in the catalogue's order.
@@ -196,15 +210,40 @@ func (s *State) Off() []Feature {
 	return out
 }
 
-// Apply makes profile the store's, starting from it again.
+// Apply makes profile the store's, starting from it again: the security
+// profile is the security solution alone, the standard one no solution, and
+// BySolution the ones the installation runs already.
 func (s *State) Apply(profile, reason, by string, now time.Time) error {
 	switch profile {
-	case Standard, Security:
+	case Standard:
+		return s.StartWith(nil, nil, reason, by, now)
+	case Security:
+		return s.StartWith([]string{Security}, nil, reason, by, now)
+	case BySolution:
+		if len(s.Chosen()) == 0 {
+			return errors.New("no solution has been chosen to start again from; quilzo solution on chooses one")
+		}
+		return s.StartWith(s.names(), nil, reason, by, now)
 	case Public:
 		return errors.New("the public profile is a public instance's, made with " +
 			"quilzo init --profile public on its own host, and not a store's")
-	default:
-		return fmt.Errorf("%q is not a profile; there are %s and %s", profile, Security, Standard)
+	}
+	return fmt.Errorf("%w: %q is not a profile; there are %s, %s and %s", ErrUnknown, profile, Security, Standard, BySolution)
+}
+
+// StartWith makes the solutions named the ones the installation runs, and
+// starts from them again: the changes made to single features since the
+// last decision about them all are the audit log's from now on. None named
+// is everything running. A solution that ran before keeps who chose it, and
+// packages are those asked for with each of the others.
+func (s *State) StartWith(which []string, packages map[string][]PackageRef, reason, by string, now time.Time) error {
+	for i, name := range which {
+		if _, ok := SolutionNamed(name); !ok {
+			return fmt.Errorf("%w: %q is not a solution; there are %s", ErrUnknown, name, strings.Join(SolutionNames(), ", "))
+		}
+		if slices.Contains(which[:i], name) {
+			return fmt.Errorf("%s is named twice", name)
+		}
 	}
 	if strings.TrimSpace(by) == "" {
 		return errors.New("a profile is applied by somebody: nobody was named")
@@ -217,15 +256,38 @@ func (s *State) Apply(profile, reason, by string, now time.Time) error {
 		return errors.New("a reason is required: changing the profile changes what this " +
 			"installation runs, and the record has to say why")
 	}
-	s.Profile, s.Since, s.By, s.Reason, s.Changes = profile, now.UTC(), by, reason, nil
+	s.Changes = nil
+	s.run(which, packages, reason, by, now)
 	return nil
+}
+
+// run sets the solutions the installation runs, in the order they are
+// offered. One that ran already keeps the decision that chose it; the rest
+// have this one, with the packages asked for with each.
+func (s *State) run(which []string, packages map[string][]PackageRef, reason, by string, now time.Time) {
+	had := s.Chosen()
+	s.Since, s.By, s.Reason = now.UTC(), by, reason
+	// Standard until the solutions say otherwise: a security profile with
+	// no solutions reads as one from before there were any (Chosen).
+	s.Profile, s.Solutions = Standard, nil
+	for _, sol := range solutions {
+		if !slices.Contains(which, sol.Name) {
+			continue
+		}
+		c := Chosen{Name: sol.Name, By: s.By, At: s.Since, Reason: s.Reason, Packages: slices.Clone(packages[sol.Name])}
+		if i := slices.IndexFunc(had, func(c Chosen) bool { return c.Name == sol.Name }); i >= 0 {
+			c = had[i]
+		}
+		s.Solutions = append(s.Solutions, c)
+	}
+	s.Profile = s.Name()
 }
 
 // Switch turns one feature on or off, with a reason, and returns the change.
 func (s *State) Switch(name string, on bool, reason, by string, now time.Time) (Change, error) {
 	if _, ok := Lookup(name); !ok {
-		return Change{}, fmt.Errorf("%q is not a feature the profile switches; there are %s",
-			name, strings.Join(Names(), ", "))
+		return Change{}, fmt.Errorf("%w: %q is not a feature the profile switches; there are %s",
+			ErrUnknown, name, strings.Join(Names(), ", "))
 	}
 	if strings.TrimSpace(by) == "" {
 		return Change{}, errors.New("a feature is switched by somebody: nobody was named")
@@ -325,11 +387,26 @@ func Load(path string) (*State, error) {
 	if err := dec.Decode(st); err != nil {
 		return nil, fmt.Errorf("the profile at %s does not parse: %w", path, err)
 	}
-	switch st.Name() {
-	case Standard, Security:
+	for i, c := range st.Solutions {
+		if _, ok := SolutionNamed(c.Name); !ok {
+			return nil, fmt.Errorf("the profile at %s runs the %q solution, which this version does not have", path, c.Name)
+		}
+		if slices.ContainsFunc(st.Solutions[:i], func(b Chosen) bool { return b.Name == c.Name }) {
+			return nil, fmt.Errorf("the profile at %s names the %s solution twice", path, c.Name)
+		}
+	}
+	// The profile and the solutions are one thing said twice, for a reader
+	// of the file; one that says two things says neither.
+	switch st.Profile {
+	case "", Standard, Security, BySolution:
 	default:
 		return nil, fmt.Errorf("the profile at %s is %q, which this version does not know", path, st.Profile)
 	}
+	if st.Profile != "" && st.Profile != st.Name() {
+		return nil, fmt.Errorf("the profile at %s is %q and its solutions are %q, which do not agree", path, st.Profile,
+			strings.Join(st.names(), ", "))
+	}
+	st.Solutions = st.Chosen()
 	for _, ch := range st.Changes {
 		if _, ok := Lookup(ch.Feature); !ok {
 			return nil, fmt.Errorf("the profile at %s switches %q, which this version does not have",

@@ -943,7 +943,7 @@ func cmdServe(root string, args []string) error {
 		}
 		return json.MarshalIndent(plan, "", "  ")
 	}
-	// Which features run, on the Security profile screen (profilecmd.go).
+	// Which features run, on the What runs here screen (profilecmd.go).
 	wireProfile(srv, root, signedIn)
 	srv.Parameters = &admin.Parameters{Path: paramsPath(root), Organisation: organisationOf(root),
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) }}
@@ -1090,9 +1090,9 @@ func cmdServe(root string, args []string) error {
 			},
 		})
 	}
-	// With the security record's routes in front, behind the same door
-	// (apisecurity.go).
-	srv.API = securityAPI(root, apiSrv)
+	// With what this installation runs and what its public instance is
+	// sent, which this program answers (apisecurity.go).
+	srv.API = hostRoutes(root, apiSrv).Handler()
 	srv.OnAuthFailure = func(source string, failures int) {
 		// ASVS 5.0 asks for a reaction above five failures an hour. An audit
 		// record is the reaction: a SIEM rule can match it, and this program

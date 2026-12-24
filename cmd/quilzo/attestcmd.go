@@ -34,6 +34,27 @@ import (
 // applies it).
 const dualPublishExternal = "publish-external"
 
+func init() {
+	registerCLI(cliModule{
+		module:  "public",
+		command: "attest",
+		heading: whatRunsHeading,
+		help: "  quilzo attest show | set FILE            the attestations the public page shows: reports, certificates, policies\n" +
+			"  quilzo attest publish --reason WHY       publish them to the public instance; a second administrator approves\n",
+		run: cmdAttest,
+		// Read in the compliance area; setting the draft is an
+		// administrator's, and publishing it is two.
+		needs: map[string]need{
+			"attest":      {action: auth.ActGrant},
+			"attest show": {action: auth.ActView},
+		},
+		area:   auth.AreaCompliance,
+		bare:   "show",
+		reads:  [][]string{{"attest", "show"}},
+		absent: []string{"attest", "set", "nowhere.json"},
+	})
+}
+
 func attestationsPath(root string) string { return filepath.Join(root, "attestations.json") }
 
 // publishChange is what a publication request carries: the draft it is for,
@@ -65,8 +86,9 @@ func loadDraft(root string, now time.Time) (*attest.File, error) {
 }
 
 // setDraft keeps a file of attestations as the draft, as c, after checking
-// it; recorded with its digest.
-func setDraft(root string, c *Caller, body []byte, surface string) (*attest.File, error) {
+// it; recorded with its digest. on is asked, inside the lock the file is
+// written under, whether the draft there now may be replaced.
+func setDraft(root string, c *Caller, body []byte, surface string, on basis) (*attest.File, error) {
 	if err := personSpeaks(c); err != nil {
 		return nil, err
 	}
@@ -81,12 +103,34 @@ func setDraft(root string, c *Caller, body []byte, surface string) (*attest.File
 	if err != nil {
 		return nil, err
 	}
+	unlock, err := atomicfile.Lock(attestationsPath(root) + ".lock")
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	// One that no longer reads as a draft may be replaced by one that does.
+	was := ""
+	if old, err := loadDraft(root, time.Now()); err == nil && old != nil {
+		was = old.Digest()
+	}
+	if err := on.allows(was); err != nil {
+		return nil, err
+	}
 	if err := recordE(root, c.auditRecord("attest.draft", "/security/public", audit.Success, map[string]string{
 		"digest": f.Digest(), "attestations": fmt.Sprint(len(f.Attestations)),
 		"policies": fmt.Sprint(len(f.Policies)), "surface": surface})); err != nil {
 		return nil, err
 	}
 	return f, atomicfile.Write(attestationsPath(root), enc, 0o600)
+}
+
+// missingFile is an error reading a file somebody named, as not found when
+// there is no such file.
+func missingFile(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return errNotFound{err}
+	}
+	return err
 }
 
 // personSpeaks refuses anybody but a person what the attestation page
@@ -199,9 +243,9 @@ func cmdAttest(root string, args []string) error {
 		}
 		body, err := readInput(args[1], attest.MaxBytes+1)
 		if err != nil {
-			return err
+			return missingFile(err)
 		}
-		f, err := setDraft(root, resolveCaller(root, ""), body, "cli")
+		f, err := setDraft(root, resolveCaller(root, ""), body, "cli", nil)
 		if err != nil {
 			return err
 		}
@@ -280,7 +324,7 @@ func viewPublic(root string) (publicView, error) {
 }
 
 func attestShow(root string) error {
-	if err := authorise(root, resolveCaller(root, ""), auth.ActView, "/"); err != nil {
+	if err := authorise(root, resolveCaller(root, ""), auth.ActView, auth.AreaCompliance); err != nil {
 		return err
 	}
 	v, err := viewPublic(root)

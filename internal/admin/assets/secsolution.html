@@ -1,0 +1,63 @@
+{{/*
+  One solution, before it is switched on or off: what it is for, exactly
+  which features that starts and stops, the ready-made packages that suit
+  it, and the reason, which is asked for because what the installation is
+  for is a decision the record has to explain. Nothing changes until the
+  form is sent.
+*/}}
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/security/profile">What runs here</a></li></ol></nav>
+{{with .Solution}}
+<h1>{{if .On}}Switch off{{else}}Switch on{{end}}: {{.Title}}</h1>
+<p class="lead">{{.Summary}}</p>
+{{if $.Error}}
+<div class="notice bad" role="alert">
+  <h2>There is a problem</h2>
+  <p>{{if $.CanSwitch}}<a href="#reason">{{$.Error}}</a>{{else}}{{$.Error}}{{end}}</p>
+</div>
+{{end}}
+{{with .Preview}}<p class="notice"><strong>A preview.</strong> {{.}}</p>{{end}}
+
+{{if .Refused}}
+<p class="notice"><span class="wf-icon">{{icon "info"}}</span> {{sentence .Refused}}.</p>
+{{else}}
+<h2>What changes</h2>
+{{if or .Would.On .Would.Off}}
+<ul>
+  {{range .Would.On}}<li><strong>{{.Title}}</strong> is switched on.</li>{{end}}
+  {{range .Would.Off}}<li><strong>{{.Title}}</strong> is switched off{{with .Also}}: {{.}}{{end}}.</li>{{end}}
+</ul>
+{{else}}<p>No feature that runs changes.</p>{{end}}
+{{if .Would.Kept}}
+<p>Left as somebody set them, with a reason of their own:
+  {{range $i, $f := .Would.Kept}}{{if $i}}, {{end}}{{$f.Title}}{{end}}.</p>
+{{end}}
+<p class="hint">Nothing is removed. Pages, records, packages and settings stay as they are, and what is switched
+  off can be switched on again.</p>
+
+{{if $.CanSwitch}}
+<form method="post" action="/security/profile/act" class="card">
+  <input type="hidden" name="solution" value="{{.Name}}">
+  <input type="hidden" name="to" value="{{if .On}}off{{else}}on{{end}}">
+  {{if and (not .On) .Offers}}
+  <fieldset><legend>Ready-made packages that suit it</legend>
+    {{range .Offers}}
+    <p>{{if .State}}<strong>{{.Title}}</strong> <span class="hint">{{.About}} {{if eq .State "installed"}}It is installed already.{{else}}It waits for a second person already.{{end}}</span>
+      {{else}}<label><input type="checkbox" name="package" value="{{.Name}}"{{if .Brought}} checked{{end}}> <strong>{{.Title}}</strong> <span class="hint">{{.About}}</span></label>{{end}}</p>
+    {{end}}
+    <p class="help">Each is installed as any package is: read it on <a href="/make">Make</a>, where it can be taken out
+      again. One that asks for two approvals waits for the second.</p>
+  </fieldset>
+  {{end}}
+  <div class="field"><label for="reason">Reason for switching {{.Title}} {{if .On}}off{{else}}on{{end}}{{if $.NeedsReason}} {{template "req"}}{{else}} <span class="hint">(optional the first time)</span>{{end}}</label>
+    <input id="reason" name="reason"{{if $.NeedsReason}} required{{end}} maxlength="300"
+      aria-describedby="help-reason{{if $.Error}} err-reason{{end}}"{{if $.Error}} aria-invalid="true"{{end}}>
+    <p id="help-reason" class="help">Kept with your name in the audit log and the signed manifest.</p>
+    {{if $.Error}}<p id="err-reason" class="hint warn">Error: {{$.Error}}</p>{{end}}
+  </div>
+  <button type="submit" class="btn-tonal">{{if .On}}Switch off{{else}}Switch on{{end}} {{.Title}}</button>
+</form>
+{{else}}<p class="hint">An administrator of this store switches it, with a reason.</p>{{end}}
+{{end}}
+{{end}}
+{{template "foot" .}}

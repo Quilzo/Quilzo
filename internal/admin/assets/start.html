@@ -7,8 +7,23 @@ pointer, so rolling back cannot half-complete, and the template language cannot
 execute anything — there is no query to inject into and nothing to escape
 from.</p>
 
-<h2>Five things, in order</h2>
-<p>Read from this store as the page loads, so a step is ticked because it is
+{{with .Solutions}}
+<h2>What is this installation for?</h2>
+<p>Nobody has said yet, so every feature runs. Choose one, or several one after another: it then runs what they use
+  and leaves the rest off, and these steps become theirs. Each choice says exactly what it would change before
+  anything does.</p>
+<ul class="solutions">
+{{range .}}
+  <li class="card">
+    <h3><a href="/security/profile/solution?name={{.Name}}">{{.Title}}</a>{{if .Preview}} <span class="tag">preview</span>{{end}}</h3>
+    <p>{{.Summary}}</p>
+  </li>
+{{end}}
+</ul>
+{{end}}
+
+<h2>What to do first</h2>
+<p>{{with .Runs}}For what this installation runs: {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}. {{end}}Read from this store as the page loads, so a step is ticked because it is
 done rather than because you clicked past it.
 <strong>{{.Done}} of {{.Total}}</strong> complete.</p>
 

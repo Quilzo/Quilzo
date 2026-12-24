@@ -49,6 +49,14 @@ type PublicSent struct {
 	Head                   int
 }
 
+func init() {
+	registerScreens(screens{module: "public", routes: []screenRoute{
+		{"/security/public", (*Server).handlePublicInstance},
+		{"/security/public/act", (*Server).handlePublicInstanceAct},
+		{"/security/public/key.json", (*Server).handlePublicInstanceKeys},
+	}})
+}
+
 func (s *Server) handlePublicInstance(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.assuranceReader(w, r)
 	if !ok {

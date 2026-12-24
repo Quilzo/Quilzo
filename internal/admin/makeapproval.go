@@ -133,7 +133,7 @@ func (s *Server) handleInstallApproval(w http.ResponseWriter, r *http.Request) {
 		installError(w, err)
 		return
 	}
-	said := fmt.Sprintf("Approved: your passkey signed %s, and exactly that is installed. Its pages are in the draft; "+
+	said := fmt.Sprintf("Approved: your passkey signed %s, and exactly that is installed. Any pages it has are in the draft; "+
 		"publishing them is the usual review.", d.Digest())
 	if len(secrets) > 0 {
 		// Shown once, on this answer and nowhere else: not in a redirect,

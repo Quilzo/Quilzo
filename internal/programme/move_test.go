@@ -478,3 +478,94 @@ func TestErasingSomebodyReachesTheSealedFile(t *testing.T) {
 		t.Errorf("%d pieces of evidence, and the controls are %+v", n, must(k.Controls()))
 	}
 }
+
+// What a plan says reads as a sentence, however many it names.
+func TestAPlanNamesWhatItIsAbout(t *testing.T) {
+	names := strings.Fields("a b c d e f g h i j k l")
+	for n, want := range map[int]string{1: "a is", 2: "a, b are", 10: "a, b, c, d, e, f, g, h, i, j are",
+		12: "a, b, c, d, e, f, g, h, i, j and 2 more are"} {
+		if got := listed(names[:n], "is", "are"); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}
+
+// Two frameworks that would be filed under one name wait for a person to
+// say what one of them is called, and saying so for either is enough.
+func TestTwoFrameworksNeedTwoNames(t *testing.T) {
+	b := newBench(t)
+	f := b.filed(t)
+	body := string(must(os.ReadFile(f.RequirementsPath()))) + `{"framework":"SOC 2","id":"CC6.1","title":"Another edition","family":"CC6"}` + "\n" +
+		`{"framework":"soc-2","id":"CC6.2","title":"A third spelling","family":"CC6"}` + "\n"
+	if err := os.WriteFile(f.RequirementsPath(), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan := must(b.PlanMove(dana, said()))
+	if len(plan.Needs) != 1 || !strings.Contains(plan.Needs[0], "SOC 2 and soc-2 would both be called soc-2") {
+		t.Fatalf("it needs %q", plan.Needs)
+	}
+	for _, name := range []string{"SOC 2", "soc-2"} {
+		ask := said()
+		ask.Frameworks = map[string]string{name: "soc2-2022"}
+		if plan := must(b.PlanMove(dana, ask)); len(plan.Needs) != 0 || plan.Requirements != 4 || plan.Frameworks[name] != "soc2-2022" {
+			t.Errorf("with %s named: %+v", name, plan)
+		}
+	}
+}
+
+// A control the register holds stands, and the plan says so whichever part
+// of it the file says otherwise, and says nothing when they agree.
+func TestAnyPartOfAControlSaidOtherwiseIsNamed(t *testing.T) {
+	b := newBench(t)
+	f := b.filed(t)
+	must(b.Move(dana, said()))
+	for body, differs := range map[string]bool{
+		`{"id":"SEC-02","name":"Changes are approved","cadence":"continuous","owner":"omar","entity":"acme-us","per_entity":true}`: false,
+		`{"id":"SEC-02","name":"Changes are looked at","cadence":"continuous","entity":"acme-us","per_entity":true}`:               true,
+		`{"id":"SEC-02","name":"Changes are approved","cadence":"daily","entity":"acme-us","per_entity":true}`:                     true,
+		`{"id":"SEC-02","name":"Changes are approved","cadence":"continuous","entity":"acme-de","per_entity":true}`:                true,
+		`{"id":"SEC-02","name":"Changes are approved","cadence":"continuous","entity":"acme-us"}`:                                  true,
+	} {
+		if err := os.WriteFile(f.ControlsPath(), []byte("["+body+"]"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		plan := must(b.PlanMove(dana, said()))
+		if said := len(plan.Stands) == 1; said != differs || plan.Controls != 0 || plan.Held != 1 {
+			t.Errorf("%s: %+v", body, plan)
+		}
+	}
+}
+
+// A file nothing moves from is left byte for byte as it is, one that is
+// not there is not in the plan, and a line the register refuses stays in
+// its file as the line it was.
+func TestWhatDoesNotMoveIsNotTouched(t *testing.T) {
+	b := newBench(t)
+	f := b.filed(t)
+	for _, p := range []string{f.MappingsPath(), f.ControlsPath()} {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := `{"framework":"SOC2","id":"` + strings.Repeat("9", register.MaxLabel+1) + `","title":"A clause nobody could cite"}`
+	kept := "# a note somebody left\n" + string(must(os.ReadFile(f.EvidencePath())))
+	for p, body := range map[string]string{f.EvidencePath(): kept, f.RequirementsPath(): filedRequirements + bad + "\n"} {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := must(b.Move(dana, said()))
+	var files []string
+	for _, m := range plan.Files {
+		files = append(files, m.Name)
+	}
+	if strings.Join(files, " ") != "requirements.jsonl evidence.jsonl" || plan.Requirements != 2 || plan.Evidence != 0 {
+		t.Errorf("moved %+v", plan)
+	}
+	if got := string(must(os.ReadFile(f.EvidencePath()))); got != kept {
+		t.Errorf("the evidence file is now\n%s", got)
+	}
+	if got := string(must(os.ReadFile(f.RequirementsPath()))); got != bad+"\n" {
+		t.Errorf("the requirements file is now\n%s", got)
+	}
+}

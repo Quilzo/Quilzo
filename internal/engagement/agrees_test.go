@@ -6,6 +6,7 @@ package engagement
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assurance"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -131,5 +132,56 @@ func TestWhatTheRegisterHoldsApart(t *testing.T) {
 	}
 	if _, err := Build(engaged(), controls, []assurance.Evidence{kept, bare}, events, inUS, signer{s}, now, nil); err == nil {
 		t.Error("evidence with no entry and no reason for it went into a package")
+	}
+}
+
+// A package holds the scope's controls and nothing about any other, in the
+// controls' order and then the evidence's, and its note names what is
+// missing only when something is.
+func TestAPackageIsInOrderAndOnlyAboutItsScope(t *testing.T) {
+	s, v := keys(t)
+	evidence := []assurance.Evidence{ev("mfa", "acme-us", "audit:3", 90, 182), ev("backup", "acme-us", "audit:9", 0, 182),
+		ev("mfa", "acme-us", "audit:1", 0, 90), ev("firewall", "acme-us", "audit:4", 0, 182)}
+	p, err := Build(engaged(), []assurance.Control{control("mfa", "acme-us"), control("backup", "acme-us")}, evidence, logged(t, evidence),
+		nil, signer{s}, now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refs []string
+	for _, it := range p.Items {
+		refs = append(refs, it.Evidence.Ref)
+	}
+	if strings.Join(refs, " ") != "audit:9 audit:1 audit:3" {
+		t.Errorf("it holds %v", refs)
+	}
+	if strings.Contains(p.Note, "nothing in the period") {
+		t.Errorf("the note says something is missing:\n%s", p.Note)
+	}
+	if err := p.Verify(v); err != nil {
+		t.Error(err)
+	}
+	// What is outside is said once, for why it is.
+	p.Items[0].Evidence.Entity = "acme-de"
+	p.Items[0].Evidence.From, p.Items[0].Evidence.To = day(-30), day(-20)
+	p.Items[1].Evidence.From, p.Items[1].Evidence.To = day(-30), day(-20)
+	if out := p.Outside(inUS); len(out) != 2 || out[0] != "audit:1 is outside the period" || out[1] != "audit:9 speaks for acme-de" {
+		t.Errorf("outside: %q", out)
+	}
+}
+
+// An engagement says when it opened, and its record who by.
+func TestAnEngagementSaysWhoOpenedItAndWhen(t *testing.T) {
+	e := engaged()
+	if r := e.Record(); !r.Verified || r.Principal != "rashik" || r.Kind != audit.KindHuman {
+		t.Errorf("%+v", r)
+	}
+	e.Kind = audit.KindUnknown
+	if r := e.Record(); r.Verified {
+		t.Error("somebody nobody knows is verified in the record")
+	}
+	e = engaged()
+	e.Opened = time.Time{}
+	if err := e.Validate(); err == nil || !strings.Contains(err.Error(), "has no start") {
+		t.Errorf("an engagement that never opened: %v", err)
 	}
 }

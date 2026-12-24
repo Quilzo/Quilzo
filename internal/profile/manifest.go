@@ -40,8 +40,17 @@ type Manifest struct {
 	Since  time.Time `json:"since,omitzero"`
 	By     string    `json:"by,omitempty"`
 	Reason string    `json:"reason,omitempty"`
+	// Solutions are what the installation is for, and the packages asked
+	// for with each. A manifest of format 1 was made before there were any.
+	Solutions []SolutionEntry `json:"solutions,omitempty"`
 	// Features is every feature the profile can switch, and how it stands.
 	Features []Entry `json:"features"`
+}
+
+// SolutionEntry is one solution in the manifest.
+type SolutionEntry struct {
+	Chosen
+	Title string `json:"title"`
 }
 
 // Entry is one feature in the manifest.
@@ -49,8 +58,11 @@ type Entry struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
 	// State is "off" or "on".
-	State      string   `json:"state"`
+	State string `json:"state"`
+	// Why is why a security install has no use for it, and UsedBy the
+	// solutions that have one.
 	Why        string   `json:"why"`
+	UsedBy     []string `json:"used_by,omitempty"`
 	Commands   []string `json:"commands,omitempty"`
 	Admin      []string `json:"admin,omitempty"`
 	Site       []string `json:"site,omitempty"`
@@ -63,10 +75,14 @@ type Entry struct {
 
 // Build is the manifest of a state, made now.
 func Build(st *State, version string, now time.Time) Manifest {
-	m := Manifest{Format: 1, Control: "cm-7", Software: "Quilzo", Version: version,
+	m := Manifest{Format: 2, Control: "cm-7", Software: "Quilzo", Version: version,
 		Profile: st.Name(), Made: now.UTC(), Since: st.Since, By: st.By, Reason: st.Reason}
+	for _, c := range st.Chosen() {
+		sol, _ := SolutionNamed(c.Name)
+		m.Solutions = append(m.Solutions, SolutionEntry{Chosen: c, Title: sol.Title})
+	}
 	for _, f := range Catalogue() {
-		e := Entry{Name: f.Name, Title: f.Title, State: "on", Why: f.Why, Commands: f.Commands,
+		e := Entry{Name: f.Name, Title: f.Title, State: "on", Why: f.Why, UsedBy: f.UsedBy(), Commands: f.Commands,
 			Admin: f.Admin, Site: f.Site, Operations: f.Operations, Also: f.Also}
 		if !st.On(f.Name) {
 			e.State = "off"
@@ -90,15 +106,32 @@ func (m Manifest) Off() []Entry {
 	return out
 }
 
-// Says reports whether the manifest says what st runs: the same profile,
+// InForce is what the manifest says the installation runs, as State.InForce
+// says it.
+func (m Manifest) InForce() string {
+	if m.Profile != BySolution || len(m.Solutions) == 0 {
+		return "the " + m.Profile + " profile"
+	}
+	return said(m.names())
+}
+
+func (m Manifest) names() []string {
+	var out []string
+	for _, s := range m.Solutions {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+// Says reports whether the manifest says what st runs: the same solutions,
 // and every feature in the same state. The gates read the state and not the
 // manifest, so a state changed outside the record (a file edited by hand, a
 // restore that missed it, a write cut off between the two files) leaves a
 // manifest that still verifies and is no longer true; it is evidence only
 // while this holds. The error names the first feature that differs.
 func (m Manifest) Says(st *State) error {
-	if m.Profile != st.Name() {
-		return fmt.Errorf("it is of the %s profile, and the %s profile is in force", m.Profile, st.Name())
+	if m.Profile != st.Name() || m.Format > 1 && !slices.Equal(m.names(), st.names()) {
+		return fmt.Errorf("it is of %s, and what is in force is %s", m.InForce(), st.InForce())
 	}
 	said := map[string]string{}
 	for _, e := range m.Features {
@@ -181,8 +214,8 @@ func (sm Signed) Verify(v *audit.HeadVerifier) (Manifest, error) {
 	if err := json.Unmarshal(body.Bytes(), &m); err != nil {
 		return Manifest{}, fmt.Errorf("the manifest does not parse: %w", err)
 	}
-	if m.Format != 1 {
-		return Manifest{}, fmt.Errorf("the manifest is format %d and this reads format 1", m.Format)
+	if m.Format != 1 && m.Format != 2 {
+		return Manifest{}, fmt.Errorf("the manifest is format %d and this reads formats 1 and 2", m.Format)
 	}
 	return m, nil
 }
@@ -204,22 +237,25 @@ func Annotate(cd *oscal.ComponentDefinition, sm Signed, m Manifest) bool {
 				}
 				found = true
 				ir.Props = slices.DeleteFunc(ir.Props, func(p oscal.Prop) bool {
-					return p.NS == oscal.Namespace && (strings.HasPrefix(p.Name, "feature-") || p.Name == "profile")
+					return p.NS == oscal.Namespace && (strings.HasPrefix(p.Name, "feature-") || p.Name == "profile" || p.Name == "solution")
 				})
 				ir.Props = append(ir.Props,
 					oscal.Prop{Name: "profile", NS: oscal.Namespace, Value: m.Profile},
 					oscal.Prop{Name: "feature-manifest", NS: oscal.Namespace, Value: sm.Digest},
 					oscal.Prop{Name: "feature-manifest-key", NS: oscal.Namespace, Value: sm.Signature.KeyID})
+				for _, name := range m.names() {
+					ir.Props = append(ir.Props, oscal.Prop{Name: "solution", NS: oscal.Namespace, Value: name})
+				}
 				var titles []string
 				for _, e := range m.Off() {
 					ir.Props = append(ir.Props, oscal.Prop{Name: "feature-off", NS: oscal.Namespace, Value: e.Name})
 					titles = append(titles, e.Title)
 				}
-				said := fmt.Sprintf("The %s profile is in force", m.Profile)
+				said := "This installation runs " + m.InForce()
 				if len(titles) > 0 {
-					said += " and switches off: " + strings.Join(titles, ", ")
+					said += ", with these switched off: " + strings.Join(titles, ", ")
 				} else {
-					said += " and switches nothing off"
+					said += ", with nothing switched off"
 				}
 				said += fmt.Sprintf(". The signed feature manifest %s (key %s) records each switched-off "+
 					"feature and every one switched back on, with who did it and why.", sm.Digest, sm.Signature.KeyID)

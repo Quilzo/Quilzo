@@ -62,3 +62,33 @@ func TestDaysNamedOneAfterAnotherLeaveNoGap(t *testing.T) {
 		t.Errorf("23 hours are %d days", d)
 	}
 }
+
+// What a set of controls adds up to: a control with nothing to show is
+// silent and nothing else, one with too little is unproven too, one nobody
+// answers for is counted, and those with the least to show come first, by
+// name where they tie.
+func TestWhatControlsAddUpTo(t *testing.T) {
+	at := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
+	year, _ := Between("2026-01-01", "2026-12-31", at)
+	half, _ := Between("2026-01-01", "2026-06-30", at)
+	says := func(control string, p Period) Evidence {
+		return Evidence{Control: control, From: p.From, To: p.To, Outcome: Operated}
+	}
+	ready, covs := Assess([]Control{{ID: "D", Cadence: Quarterly, Owner: "lee"}, {ID: "C", Cadence: Quarterly, Owner: " "},
+		{ID: "B", Cadence: Annual, Owner: "lee"}, {ID: "A", Cadence: Annual, Owner: "lee"}},
+		[]Evidence{says("C", half), says("B", year)}, year)
+	want := Readiness{Period: year, Controls: 4, Covered: 1, Partial: 1, Silent: 2, Unproven: 1, Untested: ready.Untested, Unowned: 1}
+	if ready != want {
+		t.Errorf("%+v\nwant %+v", ready, want)
+	}
+	var order string
+	for _, c := range covs {
+		order += c.Control
+	}
+	if order != "ADCB" {
+		t.Errorf("in the order %s", order)
+	}
+	if c := Measure(Control{ID: "A", Cadence: Annual}, []Evidence{says("A", year)}, Period{From: year.To, To: year.From}); c.Observations != 0 || c.Expected != 0 {
+		t.Errorf("over a period that ends before it begins: %+v", c)
+	}
+}

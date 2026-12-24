@@ -433,6 +433,7 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 	}
 	// The policy as it now stands, for the consequence shown below: the one
 	// read before the change does not hold it.
+	first := !dual.Administered(p)
 	written, err := updatePolicy(root, func(p *auth.Policy) error {
 		for _, b := range bindings {
 			b.Deny, b.GrantedBy, b.Note, b.Expires, b.Guest = *deny, by2, *note, expires, *guest
@@ -467,6 +468,11 @@ func authGrantAs(root string, args []string, denying bool) (err error) {
 			"expires": expiryText(expires), "guest": fmt.Sprintf("%t", *guest),
 		},
 	})
+	if first && p.Evaluate(rest[0], auth.ActGrant, "/").Allowed {
+		if err := firstAnswersForAgents(root, rest[0], caller); err != nil {
+			return err
+		}
+	}
 
 	// One document under --json, the same for a role, a permission and a
 	// job: the binding made and what it lets the principal do. This was a

@@ -921,7 +921,7 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 
 .card { border: 1px solid var(--outline-variant); border-radius: var(--shape-md);
   padding: 1rem 1.15rem; margin: 0 0 1.25rem; background: var(--surface-container-low); }
-.card.ok { border-left: 4px solid var(--primary); }
+.card.ok { border-left: 4px solid var(--primary); color: inherit; font-weight: inherit; }
 .card.bad { border-left: 4px solid var(--error); background: var(--error-container); }
 .card p { margin: .2rem 0; }
 .card ul { margin: .4rem 0 0; padding-left: 1.1rem; }
@@ -2468,6 +2468,10 @@ th[scope="row"] { font-weight: 500; }
 .inline-remove form { display: grid; gap: .4rem; margin-top: .5rem; max-width: 18rem; }
 
 /* Boards: what members wrote, as text, one card each. */
+/* What an installation is for, side by side where there is room. */
+.solutions { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.solutions h3 { margin: 0 0 .4rem; }
 .post-queue { list-style: none; padding: 0; display: grid; gap: .75rem; }
 .post-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0; }
 

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +194,67 @@ func TestAnAdministratorWhoseNameHasASpaceAnswersForTheirAgent(t *testing.T) {
 	set, _ := loadAgents(root)
 	if id := set.identityOf("tidy"); id == nil || id.Sponsor != "Dana Reyes" {
 		t.Fatalf("the agent is answered for by %+v", id)
+	}
+}
+
+// The quickstart makes an agent and names an administrator after it. The
+// administrator answers for it from then on, by init or by the first
+// grant, until the day it ended anyway; an agent somebody here answers for
+// already is theirs still, and a second administrator takes nothing over.
+func TestTheFirstAdministratorAnswersForTheAgentsAlreadyHere(t *testing.T) {
+	for how, first := range map[string][]string{"init": {"init", "--admin", "dana"}, "grant": {"auth", "grant", "dana", "admin"}} {
+		root := filepath.Join(t.TempDir(), "st")
+		run := func(token string, args ...string) string {
+			t.Helper()
+			o, e, code := cliRun(t, root, token, args...)
+			if code != 0 {
+				t.Fatalf("%s: quilzo %v answered %d: %s", how, args, code, e)
+			}
+			return o
+		}
+		run("", "init")
+		run("", "agent", "new", "helper", "--kind", "retrieval")
+		set, err := loadAgents(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		was := set.identityOf("helper")
+		if was == nil || was.Sponsor == "dana" {
+			t.Fatalf("%s: before there is an administrator: %+v", how, was)
+		}
+		if o := run("", first...); !strings.Contains(o, "answered for by dana from now on: helper") {
+			t.Errorf("%s does not say who answers for the agent now: %s", how, o)
+		}
+		set, _ = loadAgents(root)
+		if id := set.identityOf("helper"); id.Sponsor != "dana" || !id.Expires.Equal(was.Expires) || id.CreatedBy != was.CreatedBy {
+			t.Errorf("%s: %+v became %+v", how, was, id)
+		}
+		if ev := lastEvent(t, root, "agent.sponsor"); ev == nil || ev.Detail["agent"] != "helper" || ev.Detail["because"] != "the first administrator" {
+			t.Errorf("%s: recorded as %+v", how, ev)
+		}
+		tok := personToken(t, root, "dana", auth.RoleAdmin)
+		if _, e, code := cliRun(t, root, tok, "agent", "run", "helper"); code != 0 {
+			t.Errorf("%s: the agent does not run: %s", how, e)
+		}
+
+		// Orphaned later on, it is an administrator's to give to somebody,
+		// and nobody's by being granted access.
+		if err := updateAgents(root, func(set *agentSet) error {
+			id := set.Identities["helper"]
+			id.Sponsor = "gone"
+			set.Identities["helper"] = id
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := updatePolicyForTest(root, auth.Binding{Principal: "sam", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+			t.Fatal(err)
+		}
+		if o := run(tok, "auth", "grant", "kit", "reader"); strings.Contains(o, "answers for") {
+			t.Errorf("%s: %s", how, o)
+		}
+		if set, _ = loadAgents(root); set.identityOf("helper").Sponsor != "gone" {
+			t.Errorf("%s: a later grant took the agent over", how)
+		}
 	}
 }

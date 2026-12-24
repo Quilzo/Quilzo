@@ -5,6 +5,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -32,6 +34,32 @@ import (
 // `quilzo init --profile public` makes it and `quilzo serve --profile public`
 // serves it; on the internal instance, `quilzo public` says where it is and
 // sends it what was published, one way, signed.
+
+func init() {
+	registerCLI(cliModule{
+		module:  "public",
+		command: "public",
+		heading: whatRunsHeading,
+		help: "  quilzo public status | key               where the public instance is, what was sent, and the key it pins\n" +
+			"  quilzo public target [URL|DIR]           where signed transfers go: its intake, or a directory to carry\n" +
+			"  quilzo public send [--reason WHY]        send what was published again, with a fresh head of the record\n" +
+			"  quilzo public import DIR                 on the public host: take a transfer carried to it\n",
+		run: cmdPublic,
+		// Read in the compliance area, as the screen is; saying where it
+		// goes and sending it are an administrator's.
+		needs: map[string]need{
+			"public":        {action: auth.ActGrant},
+			"public status": {action: auth.ActView},
+			"public key":    {action: auth.ActView},
+		},
+		area:       auth.AreaCompliance,
+		bare:       "status",
+		reads:      [][]string{{"public", "status"}, {"public", "key"}},
+		absent:     []string{"public", "send"},
+		ops:        publicOps,
+		notForRuns: "an administrator's report: what the public instance is sent, and by whom",
+	})
+}
 
 // publicDir is a public instance's directory under its root.
 func publicDir(root string) string { return filepath.Join(root, "public") }
@@ -551,38 +579,56 @@ func publicTargetCmd(root string, args []string) error {
 		return errMisused{errors.New("usage: quilzo public target [https://PUBLIC-HOST | /DIRECTORY]")}
 	}
 	c := resolveCaller(root, "")
-	if err := setTarget(root, c, args[0]); err != nil {
+	to, err := setTarget(root, c, args[0], nil)
+	if err != nil {
 		return err
 	}
 	// Under --json, where transfers go now, as the line with no address
 	// answers it: setting one confirmed only in prose, so a script got an
 	// empty stdout and exit 0, as from a line that had set nothing.
-	to, err := loadTarget(root)
-	if err != nil {
-		return err
+	if !w.JSON(map[string]string{"to": to}) {
+		w.Human("transfers go to %s\n", to)
 	}
-	w.JSON(map[string]string{"to": to})
 	return nil
 }
 
-// setTarget says where transfers go, as c, an administrator, recorded.
-func setTarget(root string, c *Caller, to string) error {
+// setTarget says where transfers go, as c, an administrator, recorded, and
+// gives it as it is kept. on is asked, inside the lock it is written under,
+// whether the address there now may be replaced.
+func setTarget(root string, c *Caller, to string, on basis) (string, error) {
 	if err := authorise(root, c, auth.ActGrant, "/"); err != nil {
-		return err
+		return "", err
 	}
 	to = strings.TrimSpace(to)
 	if err := checkTarget(to); err != nil {
-		return err
+		return "", err
+	}
+	unlock, err := atomicfile.Lock(publicTargetPath(root) + ".lock")
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	was, err := loadTarget(root)
+	if err != nil {
+		return "", err
+	}
+	if err := on.allows(targetETag(was)); err != nil {
+		return "", err
 	}
 	if err := recordE(root, c.auditRecord("public.target", "/security/public", audit.Success,
 		map[string]string{"to": to})); err != nil {
-		return err
+		return "", err
 	}
-	if err := saveJSON(publicTargetPath(root), publicTarget{To: to}); err != nil {
-		return err
+	return to, saveJSON(publicTargetPath(root), publicTarget{To: to})
+}
+
+// targetETag names an address as an ETag may be written, "" for none.
+func targetETag(to string) string {
+	if to == "" {
+		return ""
 	}
-	w.Human("transfers go to %s\n", to)
-	return nil
+	sum := sha256.Sum256([]byte(to))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // publicSend sends again what was last published, with a fresh head of the
@@ -672,7 +718,7 @@ func publicStatus(root string) error {
 		}
 		return nil
 	}
-	if err := authorise(root, resolveCaller(root, ""), auth.ActView, "/"); err != nil {
+	if err := authorise(root, resolveCaller(root, ""), auth.ActView, auth.AreaCompliance); err != nil {
 		return err
 	}
 	v, err := viewPublic(root)
@@ -715,9 +761,12 @@ func publicInstanceHooks(root string, signedIn func(admin.Actor) *Caller) *admin
 			}
 			return out, nil
 		},
-		SetTarget: func(to string, by admin.Actor) error { return setTarget(root, signedIn(by), to) },
+		SetTarget: func(to string, by admin.Actor) error {
+			_, err := setTarget(root, signedIn(by), to, nil)
+			return err
+		},
 		SetDraft: func(body []byte, by admin.Actor) error {
-			_, err := setDraft(root, signedIn(by), body, "admin")
+			_, err := setDraft(root, signedIn(by), body, "admin", nil)
 			return err
 		},
 		Propose: func(reason string, by admin.Actor) (bool, error) {

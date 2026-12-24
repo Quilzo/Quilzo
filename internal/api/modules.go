@@ -26,8 +26,9 @@ import (
 // cross-origin request. Each describes itself in OpenAPI, and the tests that
 // hold the API to its description read the modules' routes with the rest.
 //
-// A route may also write, by declaring a handler for POST (post) and
-// describing it. Its handler asks the policy and writes through the
+// A route may also write, by declaring a handler for POST (post) or PUT
+// (put) and describing it, and one that only writes reads nothing. Its
+// handler asks the policy and writes through the
 // module's own write path, which records what it wrote, as the command
 // line's does; nothing here writes for it. And a route may take a token
 // bound to a key (proved): presented as DPoP with a fresh proof made by the
@@ -50,11 +51,13 @@ type apiRoute struct {
 	// for one address, "/api/v1/register/records/" for everything below.
 	path string
 	// handle answers a GET or a HEAD; any other method is refused before
-	// it is called, unless post answers a POST.
+	// it is called, unless post or put answers it.
 	handle func(*Server, http.ResponseWriter, *http.Request)
-	// post, when set, answers a POST: a write, which the handler asks of
-	// the policy and makes through its module's one write path.
+	// post and put, when set, answer a POST and a PUT: a write, which the
+	// handler asks of the policy and makes through its module's one write
+	// path.
 	post func(*Server, http.ResponseWriter, *http.Request)
+	put  func(*Server, http.ResponseWriter, *http.Request)
 	// proved says the route takes a token bound to a key, with the
 	// request's proof made by that key.
 	proved bool
@@ -113,7 +116,7 @@ func checkRoutes(m apiModule) error {
 		switch {
 		case !reAPIRoute.MatchString(r.path):
 			return fmt.Errorf("%q is not an address of the API", r.path)
-		case r.handle == nil:
+		case len(r.methods()) == 0:
 			return fmt.Errorf("%s has no handler", r.path)
 		case taken[r.path]:
 			return fmt.Errorf("%s is served twice", r.path)
@@ -129,13 +132,14 @@ func checkRoutes(m apiModule) error {
 			if !routeAnswers(r.path, tmpl) {
 				return fmt.Errorf("%s describes %s, which it does not answer", r.path, tmpl)
 			}
-			_, writes := item["post"]
-			if _, ok := item["get"]; !ok || len(item) != 1 && !(writes && len(item) == 2) {
-				return fmt.Errorf("%s is described with methods other than get and post, and a module's route reads "+
-					"or, with a handler for it, writes", tmpl)
+			answered := r.methods()
+			for method := range item {
+				if answered[strings.ToUpper(method)] == nil {
+					return fmt.Errorf("%s describes a %s it does not answer", tmpl, method)
+				}
 			}
-			if writes != (r.post != nil) {
-				return fmt.Errorf("%s describes a post it does not answer, or answers one it does not describe", tmpl)
+			if len(item) != len(answered) {
+				return fmt.Errorf("%s answers a method it does not describe", tmpl)
 			}
 		}
 		taken[r.path] = true
@@ -151,23 +155,49 @@ func routeAnswers(pattern, tmpl string) bool {
 	return pattern == tmpl
 }
 
+// methods is what the route answers, by the method; a HEAD is answered as
+// the GET it stands for.
+func (r apiRoute) methods() map[string]func(*Server, http.ResponseWriter, *http.Request) {
+	out := map[string]func(*Server, http.ResponseWriter, *http.Request){}
+	for method, handle := range map[string]func(*Server, http.ResponseWriter, *http.Request){
+		http.MethodGet: r.handle, http.MethodPost: r.post, http.MethodPut: r.put} {
+		if handle != nil {
+			out[method] = handle
+		}
+	}
+	return out
+}
+
+// allow is the methods the route answers, as the Allow header says them.
+func (r apiRoute) allow() string {
+	var out []string
+	if r.handle != nil {
+		out = append(out, http.MethodGet, http.MethodHead)
+	}
+	if r.put != nil {
+		out = append(out, http.MethodPut)
+	}
+	if r.post != nil {
+		out = append(out, http.MethodPost)
+	}
+	return strings.Join(out, ", ")
+}
+
 // mountModules adds every module's routes to the API's mux.
 func (s *Server) mountModules(mux *http.ServeMux) {
 	for _, m := range apiModules {
 		for _, r := range m.routes {
-			handle, post := r.handle, r.post
+			answered := r.methods()
 			mux.HandleFunc(r.path, func(w http.ResponseWriter, req *http.Request) {
-				switch {
-				case post != nil && req.Method == http.MethodPost:
-					post(s, w, req)
-				case !readMethod(req) && post != nil:
-					w.Header().Set("Allow", "GET, HEAD, POST")
-					writeError(w, http.StatusMethodNotAllowed, Error{Error: "GET or POST only"})
-				case !readMethod(req):
-					s.notAllowed(w, req, Error{Error: "GET only"})
-				default:
-					handle(s, w, req)
+				method := req.Method
+				if readMethod(req) {
+					method = http.MethodGet
 				}
+				if handle := answered[method]; handle != nil {
+					handle(s, w, req)
+					return
+				}
+				s.notAllowed(w, req, Error{Error: r.allow() + " only"})
 			})
 		}
 	}
@@ -186,16 +216,17 @@ func moduleProved(p string) bool {
 	return false
 }
 
-// moduleRoute reports whether a path is a module's.
-func moduleRoute(p string) bool {
+// moduleRoute is the module's route that answers a path, and whether one
+// does: the longest that covers it, as the mux chooses.
+func moduleRoute(p string) (route apiRoute, ok bool) {
 	for _, m := range apiModules {
 		for _, r := range m.routes {
-			if p == r.path || strings.HasSuffix(r.path, "/") && strings.HasPrefix(p, r.path) {
-				return true
+			if (p == r.path || strings.HasSuffix(r.path, "/") && strings.HasPrefix(p, r.path)) && len(r.path) > len(route.path) {
+				route, ok = r, true
 			}
 		}
 	}
-	return false
+	return route, ok
 }
 
 // moduleDescriptions is every module route's path items, for the

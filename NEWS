@@ -30,6 +30,53 @@ Unreleased
 *** The whole suite now runs on Windows for every change, and so does the
     program itself, from a new store to a page read back.
 
+** New: an installation says what it is for
+
+*** `quilzo init` asks whether it is for websites, agents or a security
+    programme, or several of them, and so does the first screen of the
+    admin.  It then runs what they use and leaves the rest off.
+    `quilzo init --solution NAMES` says it from a script.
+*** `quilzo solution on NAME` and `off NAME`, the What runs here screen
+    and the API change it later, as one recorded decision.  Each says
+    first exactly which features it would start and stop.  Nothing is
+    removed.
+*** Agents come with a first pair: one answers questions from what is
+    published and can change nothing, one drafts a page from claims it
+    checked against the pages it read.  `quilzo feature ready` lists the
+    packages that ship ready made.
+*** Nothing changes for a store that is in use: with nothing chosen it
+    runs everything, and the security profile is the security solution
+    alone.  A feature manifest signed before this still verifies.
+
+** Fixed: agents made before there was an administrator stopped running
+
+*** An agent made on a new store was answered for by the account of the
+    computer it was made on, and refused to run once the store had an
+    administrator of another name, which is the order the quickstart goes
+    in.  The first administrator now answers for the agents already there,
+    each until the day it ended anyway, and the audit log says so.
+    `quilzo agent sponsor NAME PERSON` still changes it.
+
+** Fixed: the admin could not be installed as an application
+
+*** Its pages linked the manifest a browser needs for that without saying
+    to send the sign-in cookie, so the browser was refused it.  It is
+    offered again, and the console no longer reports it on every page.
+
+** Fixed: who may read what runs, and writes that overwrote each other
+
+*** `quilzo profile` and `quilzo public status` let any reader of the site
+    see what this installation runs and what its public instance is sent.
+    They ask for the viewer's role in the compliance area, as the screens
+    did; so do the API and the agent interface.
+*** Two people who read the draft of attestations, or where transfers go,
+    over the API could overwrite each other without being told.  A PUT
+    names what it replaces with If-Match, and is refused 428 without it
+    and 412 when somebody has changed it since.  A program that writes
+    either has to send it from this version on.
+*** A file, a feature or a profile that is not there is answered 404 and
+    exit code 4 by these commands, not as an error of another kind.
+
 ** New: controls and their evidence in one place
 
 *** `quilzo register migrate` moves the controls, evidence, requirements

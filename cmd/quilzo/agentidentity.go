@@ -8,11 +8,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentmodel"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 )
@@ -59,6 +62,50 @@ func canSponsor(root, who string) bool {
 	}
 	_, guest := pol.GuestUntil(who, time.Now())
 	return !guest
+}
+
+// firstAnswersForAgents has a store's first administrator answer for the
+// agents made before there was one, and says which.
+//
+// Until somebody holds access an agent is answered for by the account it
+// was made from, which then holds nothing here. The quickstart makes an
+// agent and names its administrator after it, so the first agent of an
+// installation stopped the moment it had an administrator, and posture
+// reported it as answered for by somebody who had left. An agent whose
+// sponsor holds access is left with them, and each ends when it did.
+func firstAnswersForAgents(root, admin string, by *Caller) error {
+	if !canSponsor(root, admin) {
+		return nil
+	}
+	ends := map[string]time.Time{}
+	if err := updateAgents(root, func(set *agentSet) error {
+		clear(ends)
+		for name, id := range set.Identities {
+			if canSponsor(root, id.Sponsor) {
+				continue
+			}
+			id.Sponsor = admin
+			set.Identities[name], ends[name] = id, id.Expires
+		}
+		if len(ends) == 0 {
+			return atomicfile.ErrUnchanged
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(ends) == 0 {
+		return nil
+	}
+	names := slices.Sorted(maps.Keys(ends))
+	for _, name := range names {
+		if err := recordE(root, by.auditRecord("agent.sponsor", "/", audit.Success, map[string]string{"agent": name,
+			"sponsor": admin, "until": ends[name].UTC().Format(time.RFC3339), "because": "the first administrator"})); err != nil {
+			return err
+		}
+	}
+	w.Human("  %smade before there was an administrator, and answered for by %s from now on: %s%s\n", dim, admin, strings.Join(names, ", "), reset)
+	return nil
 }
 
 // roleOrder is the roles from the most to the least, with the action that
