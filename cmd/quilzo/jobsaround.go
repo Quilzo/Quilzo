@@ -127,29 +127,31 @@ func jobsForChat(root string) []string {
 
 // readerOfPeople is the model an administrator would have to let read what
 // people send before a job could, and "" when one already may, or when
-// there is none to let.
+// there is none to let. whole says it would be sent it as it was written:
+// its route in the gateway may receive personal data, so nothing is taken
+// out on the way.
 //
 // With the gateway it is the route a job's calls go to first; without, the
 // one configured model.
-func readerOfPeople(root string) string {
+func readerOfPeople(root string) (name string, whole bool) {
 	if dataclass.Accepts(runAccepts(root), dataclass.Restricted) {
-		return ""
+		return "", false
 	}
 	gw, cfg, err := modelGateway(root)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	if gw != nil && cfg != nil {
 		if i := textRoute(cfg); i >= 0 {
-			return cfg.Routes[i].Model + " at " + modelHost(cfg.Routes[i].URL)
+			return cfg.Routes[i].Model + " at " + modelHost(cfg.Routes[i].URL), cfg.Routes[i].Personal
 		}
-		return ""
+		return "", false
 	}
 	m, err := assist.NewHTTPModel()
 	if err != nil {
-		return ""
+		return "", false
 	}
-	return m.Name() + " at " + modelHost(m.BaseURL)
+	return m.Name() + " at " + modelHost(m.BaseURL), false
 }
 
 func modelHost(address string) string {
@@ -178,7 +180,7 @@ func letReadPeople(root, shown string, by *Caller) error {
 	if err := authorise(root, by, auth.ActGrant, "/"); err != nil {
 		return err
 	}
-	now := readerOfPeople(root)
+	now, _ := readerOfPeople(root)
 	switch {
 	case now == "":
 		return nil

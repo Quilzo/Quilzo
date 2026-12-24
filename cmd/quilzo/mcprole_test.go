@@ -45,6 +45,7 @@ func TestEveryMCPOperationDeclaresACheckableRole(t *testing.T) {
 	// reader does not read anywhere else either.
 	visitorsWords := map[string]string{
 		"list_chatbot_gaps": "visitors' unanswered questions, masked, an author's as the Inbox is",
+		"form_answers":      "what people sent through a form, an author's as the Forms screen is, and only in a job's run",
 	}
 	for _, op := range ops {
 		action, err := actionForRole(op.NeedsRole)

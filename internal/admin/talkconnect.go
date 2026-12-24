@@ -186,10 +186,11 @@ func readsPeople(pkg *feature.Package) bool {
 }
 
 // readerFor is the model somebody would have to let read what people send
-// before a package's jobs could, and "" when nobody has to.
-func (s *Server) readerFor(pkg *feature.Package) string {
+// before a package's jobs could, and "" when nobody has to; whole says it
+// would be sent it as it was written.
+func (s *Server) readerFor(pkg *feature.Package) (name string, whole bool) {
 	if s.Features == nil || s.Features.Reader == nil || pkg == nil || !readsPeople(pkg) {
-		return ""
+		return "", false
 	}
 	return s.Features.Reader()
 }
@@ -198,7 +199,7 @@ func (s *Server) readerFor(pkg *feature.Package) string {
 // package goes in and done after: who was named on their screen, and that
 // they said so.
 func (s *Server) letRead(p principal, pkg *feature.Package, ticked bool, shown string) (func() error, error) {
-	reader := s.readerFor(pkg)
+	reader, _ := s.readerFor(pkg)
 	switch {
 	case reader == "":
 		return func() error { return nil }, nil

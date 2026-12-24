@@ -255,9 +255,11 @@ type Offer struct {
 	Waiting  string   `json:"waiting,omitempty"`
 	Conflict []string `json:"conflict,omitempty"`
 	// Reader is the model an administrator has to let read what people send
-	// before a job in it can, when there is one. Told is what each job is
-	// told to do.
+	// before a job in it can, when there is one, and Whole says it would be
+	// sent it with email addresses and telephone numbers in it. Told is what
+	// each job is told to do.
 	Reader string `json:"reader,omitempty"`
+	Whole  bool   `json:"whole,omitempty"`
 	Told   []Told `json:"told,omitempty"`
 }
 

@@ -123,6 +123,6 @@ func readCredentialKey(path string) (*vault.KEK, error) {
 	}
 	// Named by what it is, so something sealed with another install's, or
 	// with one since replaced, is said to be that, and not to be damaged.
-	sum := sha256.Sum256(append([]byte("quilzo credential key "), key...))
+	sum := sha256.Sum256(append([]byte("credentials.key "), key...))
 	return &vault.KEK{ID: "own-" + hex.EncodeToString(sum[:6]), Key: key}, nil
 }

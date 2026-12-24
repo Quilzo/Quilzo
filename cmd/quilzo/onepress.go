@@ -280,7 +280,7 @@ func connectService(ctx context.Context, root string, in pressed) (landed, error
 			return landed{}, err
 		}
 		recordE(root, audit.Record{Action: "connect.provider.discovered", Resource: "/connections", Outcome: audit.Success,
-			Principal: in.Person, Kind: audit.KindHuman, Verified: true, Detail: map[string]string{"provider": p.Name,
+			Principal: in.Person, Kind: audit.KindHuman, Verified: true, Detail: map[string]string{"provider": svc.Name,
 				"resource": p.Resource, "issuer": p.Issuer, "registered": strconv.FormatBool(how.registered),
 				"metadata_document": strconv.FormatBool(how.byDocument)}})
 	}

@@ -37,7 +37,7 @@
   {{if .Reader}}{{if .MayGrant}}<p class="check"><input id="let-read" type="checkbox" name="let_read" value="1" required>
     <label for="let-read">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
     <input type="hidden" name="reader" value="{{.Reader}}"></p>
-  <p class="hint">A job in it cannot work without this. Email addresses and phone numbers are taken out first, and people are told on the form.</p>
+  <p class="hint">A job in it cannot work without this. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
   {{else}}<p class="notice warn">A job in it reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
   <div class="confirmactions"><button type="submit">{{if and (eq .Card.Approvers 2) (not .Alone)}}Ask for it to be installed{{else}}Install it{{end}}</button><a href="/make">Cancel</a></div>
 </form>

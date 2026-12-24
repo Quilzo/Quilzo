@@ -228,7 +228,8 @@ func TestWhatPeopleSendGoesOnlyToTheModelNamed(t *testing.T) {
 	if got := runAccepts(root); got != dataclass.Internal {
 		t.Fatalf("a model nobody named accepts %s", got)
 	}
-	shown := readerOfPeople(root)
+	named := func() string { name, _ := readerOfPeople(root); return name }
+	shown := named()
 	if !strings.Contains(shown, "large-one at api.provider.example") {
 		t.Fatalf("shown %q", shown)
 	}
@@ -244,11 +245,11 @@ func TestWhatPeopleSendGoesOnlyToTheModelNamed(t *testing.T) {
 	if err := letReadPeople(root, shown, asAdmin("dana")); err != nil {
 		t.Fatal(err)
 	}
-	if runAccepts(root) != dataclass.Restricted || readerOfPeople(root) != "" {
+	if runAccepts(root) != dataclass.Restricted || named() != "" {
 		t.Error("the model named may not read it")
 	}
 	t.Setenv("QUILZO_MODEL_URL", "https://api.other.example/v1")
-	if runAccepts(root) != dataclass.Internal || readerOfPeople(root) == "" {
+	if runAccepts(root) != dataclass.Internal || named() == "" {
 		t.Error("a yes to one provider was taken for another")
 	}
 }
@@ -262,9 +263,9 @@ func TestLettingOneRouteReadLeavesTheOthers(t *testing.T) {
 		{Name: "spare", URL: "https://spare.example/v1", Model: "s"}}}); err != nil {
 		t.Fatal(err)
 	}
-	shown := readerOfPeople(root)
-	if shown != "m at main.example" {
-		t.Fatalf("shown %q", shown)
+	shown, whole := readerOfPeople(root)
+	if shown != "m at main.example" || whole {
+		t.Fatalf("shown %q, whole %v", shown, whole)
 	}
 	if err := letReadPeople(root, shown, asAdmin("dana")); err != nil {
 		t.Fatal(err)
@@ -277,6 +278,15 @@ func TestLettingOneRouteReadLeavesTheOthers(t *testing.T) {
 		if got := cfg.Routes[i].AcceptsClass(); got != want || cfg.Routes[i].Personal {
 			t.Errorf("%s accepts %s, personal %v", cfg.Routes[i].Name, got, cfg.Routes[i].Personal)
 		}
+	}
+	// A route that is sent personal data as it is says so before anybody
+	// lets it.
+	cfg.Routes[1].Accepts, cfg.Routes[1].Personal = "", true
+	if err := gateway.Save(gatewayPath(root), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, whole := readerOfPeople(root); !whole {
+		t.Error("nobody is told the model is sent addresses and numbers as they are")
 	}
 }
 

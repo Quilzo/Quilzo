@@ -166,12 +166,17 @@ func replyTo(f *form.Form, s form.Submission) string {
 	if about == "" {
 		about = f.Name
 	}
-	link := "mailto:" + url.PathEscape(to) + "?subject=" + url.PathEscape("Re: "+about)
+	link := "mailto:" + mailPart(to) + "?subject=" + mailPart("Re: "+about)
 	if body != "" && len(body) <= maxReplyBody {
-		link += "&body=" + url.PathEscape(body)
+		link += "&body=" + mailPart(strings.ReplaceAll(body, "\n", "\r\n"))
 	}
 	return link
 }
+
+// mailPart is one part of a mail link (RFC 6068). Every mark that could
+// begin another part is escaped: the body was drafted by a model reading a
+// stranger's message, and an "&bcc=" in it would copy the answer to them.
+func mailPart(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
 
 // formFieldFromRequest reads one field out of the panel.
 //

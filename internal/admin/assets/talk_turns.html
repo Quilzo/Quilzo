@@ -89,7 +89,7 @@
         {{if .Reader}}{{if $.MayGrant}}<p class="check"><input id="let-{{$t.N}}" type="checkbox" name="let_read" value="1" required>
           <label for="let-{{$t.N}}">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
           <input type="hidden" name="reader" value="{{.Reader}}"></p>
-        <p class="hint">The job cannot work without it. Email addresses and phone numbers are taken out first, and people are told on the form.</p>
+        <p class="hint">The job cannot work without it. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
         {{else}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
         <button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>
         {{if .Two}}<span class="hint">A second administrator approves it.</span>{{end}}

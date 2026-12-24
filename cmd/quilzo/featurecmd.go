@@ -2077,7 +2077,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
 		Around:    func() feature.Around { return jobsAround(root) },
-		Reader:    func() string { return readerOfPeople(root) },
+		Reader:    func() (string, bool) { return readerOfPeople(root) },
 		LetRead:   func(shown string, by admin.Actor) error { return letReadPeople(root, shown, signedIn(by)) },
 		Remove:    func(name string, by admin.Actor) error { return removeFeature(root, name, signedIn(by)) },
 		Rollback: func(name string, by admin.Actor) (string, error) {

@@ -1002,7 +1002,7 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		return o
 	}
 	o.Title, o.Purpose, o.Risk, o.Conflict = card.Title, card.Purpose, card.Risk, plan.Conflicts
-	o.Reader = s.readerFor(pkg)
+	o.Reader, o.Whole = s.readerFor(pkg)
 	for _, m := range pkg.Agents {
 		if m.Instructions != "" {
 			o.Told = append(o.Told, buildchat.Told{Name: m.Name, Text: m.Instructions})

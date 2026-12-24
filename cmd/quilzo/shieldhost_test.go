@@ -26,6 +26,8 @@ import (
 func shieldRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
+	// Its contact is told in the background, which writes to the store.
+	t.Cleanup(func() { finishBackground(10 * time.Second) })
 	key, err := audit.NewKey()
 	if err != nil {
 		t.Fatal(err)

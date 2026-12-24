@@ -102,9 +102,10 @@ type FeatureHooks struct {
 	// Around is the site a draft is for: what a job in one may name.
 	Around func() feature.Around
 	// Reader is the model an administrator would have to let read what
-	// people send before a job could, and "" when one already may; LetRead
-	// lets it, given the name they were shown.
-	Reader  func() string
+	// people send before a job could, and "" when one already may; whole says
+	// it would be sent it with email addresses and telephone numbers in it.
+	// LetRead lets it, given the name they were shown.
+	Reader  func() (name string, whole bool)
 	LetRead func(shown string, by Actor) error
 	// Proposals are packages agents drafted for a person to read, newest
 	// first; Proposal is one, as its package and what was said about it;
@@ -584,7 +585,8 @@ func (s *Server) renderCheck(w http.ResponseWriter, r *http.Request, p principal
 			data["Title"] = "Check " + pkg.Title
 			data["TakeSite"] = takeSite
 			data["Fill"] = pkg.BlankWhats()
-			data["Reader"], data["MayGrant"] = s.readerFor(pkg), s.allows(p, auth.ActGrant, "/")
+			data["Reader"], data["Whole"] = s.readerFor(pkg)
+			data["MayGrant"] = s.allows(p, auth.ActGrant, "/")
 			data["Alone"] = card.Approvers >= 2 && s.Features.OnlyAdmin != nil && s.Features.OnlyAdmin(p.Name)
 			// The one conflict a person can resolve here: a site package
 			// over a site they set up by hand, taken over when they say so.
