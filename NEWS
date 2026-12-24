@@ -77,6 +77,12 @@ Unreleased
     when the audit log could not take the entry, on a full disk say.  It
     is refused with nothing written, as approvals were.
 
+** Fixed: a name that would have run in a command you copy
+
+*** A finding's fix named a token or a far side's tool as it was written,
+    so one called `$(…)` would have run when the command was pasted.  A
+    name a shell reads as more than one plain word is left for you to type.
+
 ** Fixed: agents made before there was an administrator stopped running
 
 *** An agent made on a new store was answered for by the account of the

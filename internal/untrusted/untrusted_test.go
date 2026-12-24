@@ -95,3 +95,14 @@ func TestAFencedTextCannotCloseItsBlock(t *testing.T) {
 		t.Errorf("two marks: %q %q", a, b)
 	}
 }
+
+// A command to copy is filled in only with what a shell reads as one plain
+// word: a stored name is somebody's own words, and pasted it must not run.
+func TestANameInACommandIsOnePlainWord(t *testing.T) {
+	for name, want := range map[string]string{"R-1": "R-1", "mfa.2026_q4": "mfa.2026_q4", "crm/lookup": "crm/lookup", "$(id)": "REF", "`id`": "REF",
+		"R-1; id": "REF", "R 1": "REF", "--all": "REF", "": "REF", "R-1\nid": "REF", "R-1\n": "REF", "~": "REF", "a'b": "REF", "Ω": "REF"} {
+		if got := Word(name, "REF"); got != want {
+			t.Errorf("the name %q stands in a command as %q, not %q", name, got, want)
+		}
+	}
+}

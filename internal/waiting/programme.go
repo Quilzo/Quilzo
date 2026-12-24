@@ -7,6 +7,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/programme"
 	"github.com/quilzo/quilzo/internal/register"
+	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
 // RecordScreen is the admin page a record of the security programme is read
@@ -53,11 +54,11 @@ func OfProgramme(p *programme.Programme) ([]Due, error) {
 			Href: DueScreen(d), Since: d.Since.At()}
 		switch d.Need {
 		case programme.NeedLapsed:
-			item.What, item.Decide = "Decide what follows the exception "+d.Label, "quilzo exception show "+d.Ref
+			item.What, item.Decide = "Decide what follows the exception "+d.Label, "quilzo exception show "+untrusted.Word(d.Ref, "REF")
 		case programme.NeedWorse:
-			item.What, item.Decide = "Decide the risk "+d.Label+" again", "quilzo risk show "+d.Ref
+			item.What, item.Decide = "Decide the risk "+d.Label+" again", "quilzo risk show "+untrusted.Word(d.Ref, "REF")
 		case programme.NeedBreach:
-			item.What, item.Decide = "Decide about the metric "+d.Label, "quilzo metric show "+d.Ref
+			item.What, item.Decide = "Decide about the metric "+d.Label, "quilzo metric show "+untrusted.Word(d.Ref, "NAME")
 		case programme.NeedAgain:
 			item.What, item.Decide = "Ask for "+d.Label+" to be approved again", "quilzo approval show "+string(d.Record)
 		case programme.NeedReview:

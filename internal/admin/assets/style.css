@@ -638,6 +638,7 @@ form.inline {
   gap: 0.5rem 0.75rem; margin: 0 0 1rem;
 }
 form.inline label { margin-bottom: 0.2rem; }
+form.start-here { margin-top: 1rem; }
 form.inline > * { margin: 0; }
 /* Inside a table cell an inline form is a single button and should not stretch
    the column. */

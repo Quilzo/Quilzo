@@ -19,7 +19,8 @@ import (
 // What a programme's record says is due is on the one list: an exception
 // past its day for whoever may ask for another, and a decision one person
 // approved alone for whoever may review it and never for that person. What
-// waits for its approval is left to the register's own list.
+// waits for its approval is left to the register's own list. The command
+// beside each is one to copy, so a reference a shell would run is left out.
 func TestWhatTheProgrammeSaysIsDueWaits(t *testing.T) {
 	s, err := store.Open(t.TempDir())
 	if err != nil {
@@ -49,13 +50,13 @@ func TestWhatTheProgrammeSaysIsDueWaits(t *testing.T) {
 		}
 		return d
 	}
-	d := ask("EX-1", "", "")
+	d := ask("EX-1 $(id)", "", "")
 	if _, err := p.Approve(approval.Person{Name: "olu", Kind: audit.KindHuman, Verified: true, Console: true, May: allow}, d.ID,
 		approval.Proof{Console: &approval.ConsoleProof{Typed: d.Surface, Verified: true}}); err != nil {
 		t.Fatal(err)
 	}
 	clock = now
-	waits := ask("EX-2", "EX-1", "Half of them came.")
+	waits := ask("EX-2", "EX-1 $(id)", "Half of them came.")
 
 	list := func(name string, may func(auth.Action, string) bool) []Item {
 		t.Helper()
@@ -79,7 +80,7 @@ func TestWhatTheProgrammeSaysIsDueWaits(t *testing.T) {
 			lapsed = &items[i]
 		}
 	}
-	if lapsed == nil || lapsed.Source != "programme" || lapsed.Decide != "quilzo exception show EX-1" || lapsed.Since.IsZero() ||
+	if lapsed == nil || lapsed.Source != "programme" || lapsed.Decide != "quilzo exception show REF" || lapsed.Since.IsZero() ||
 		lapsed.Href != "/programme/exceptions/item/"+string(d.ID) {
 		t.Errorf("the lapsed exception is listed as %+v", lapsed)
 	}

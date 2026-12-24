@@ -434,17 +434,6 @@ func TestEachListLinksItsForm(t *testing.T) {
 	}
 }
 
-// A command is filled in only with what a shell reads as one plain word: a
-// reference is somebody's own words, and pasted it must not run.
-func TestACommandToCopyHoldsNothingThatRuns(t *testing.T) {
-	for ref, want := range map[string]string{"R-1": "quilzo risk show R-1", "mfa.2026_q4": "quilzo risk show mfa.2026_q4", "$(id)": "quilzo risk show REF",
-		"R-1; id": "quilzo risk show REF", "R 1": "quilzo risk show REF", "--all": "quilzo risk show REF", "": "quilzo risk show REF", "R-1\nid": "quilzo risk show REF"} {
-		if got := commandAbout("quilzo risk show", ref); got != want {
-			t.Errorf("a command about %q reads %q, not %q", ref, got, want)
-		}
-	}
-}
-
 // Everything a screen of the programme offers to do is drawn as a button,
 // and what only leads elsewhere is not.
 func TestWhatAScreenDoesIsAButton(t *testing.T) {
