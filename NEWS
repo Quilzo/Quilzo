@@ -25,6 +25,14 @@ Unreleased
 *** A colour or a style saved in the admin is in its preview at once.  It
     could be a second behind.
 
+** Fixed: saving stays quick however many records a site holds
+
+*** Saving, reading or deleting one record opened every record and every
+    page there was, to find the one.  It reads the few entries on the way.
+*** Saving a page read every record and wrote it again.  The records are
+    now carried whole, so a page saves as fast beside thousands of them,
+    and one that is damaged no longer stops pages from being saved.
+
 ** Fixed: a change to a designed page is shown by the part that changed
 
 *** Review, `quilzo diff` and the agent interface showed the whole list of

@@ -556,8 +556,11 @@ func TestAPublishIsTakenWhenItHappensNotWhenSomebodyNextVisits(t *testing.T) {
 	rl := servedSite(t, root, tpl)
 	rl.every = 5 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go rl.Watch(ctx)
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); rl.Watch(ctx) }()
+	// Waited for, not only told: a look under way writes into the store's
+	// folder, whose removal it otherwise races.
+	defer func() { cancel(); <-stopped }()
 	first := rl.Site()
 
 	if err := cmdTheme(root, []string{"set", "radius", "3px", "--dir", tpl}); err != nil {

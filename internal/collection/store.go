@@ -192,11 +192,10 @@ func Get(s *store.Store, tree, collection, id string) (*Record, error) {
 	if tree == "" {
 		return nil, fmt.Errorf("no such record")
 	}
-	entries, err := s.GetNested(tree)
+	oid, ok, err := s.Find(tree, Path(collection, id))
 	if err != nil {
 		return nil, err
 	}
-	oid, ok := entries[Path(collection, id)]
 	if !ok {
 		return nil, fmt.Errorf("no such record")
 	}
@@ -239,16 +238,16 @@ func List(s *store.Store, tree, collection string, q Query) ([]Record, int, erro
 	if tree == "" {
 		return nil, 0, nil
 	}
-	entries, err := s.GetNested(tree)
+	sub, ok, err := s.Find(tree, branch(collection))
+	if err != nil || !ok {
+		return nil, 0, err
+	}
+	entries, err := s.GetNested(sub)
 	if err != nil {
 		return nil, 0, err
 	}
-	prefix := Prefix(collection)
 	var all []Record
-	for path, oid := range entries {
-		if !strings.HasPrefix(path, prefix) {
-			continue
-		}
+	for _, oid := range entries {
 		r, err := read(s, oid)
 		if err != nil {
 			// One unreadable record must not make the collection
@@ -272,19 +271,19 @@ func Names(s *store.Store, tree string) ([]string, error) {
 	if tree == "" {
 		return nil, nil
 	}
-	entries, err := s.GetNested(tree)
+	data, ok, err := s.Find(tree, store.RecordsRoot)
+	if err != nil || !ok {
+		return nil, err
+	}
+	entries, err := s.GetTree(data)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	for path := range entries {
-		if name, _, ok := IsCollectionPath(path); ok {
-			seen[name] = true
+	out := make([]string, 0, len(entries))
+	for name := range entries {
+		if ValidName(name) == nil {
+			out = append(out, name)
 		}
-	}
-	out := make([]string, 0, len(seen))
-	for name := range seen {
-		out = append(out, name)
 	}
 	sort.Strings(out)
 	return out, nil
@@ -295,53 +294,71 @@ func Count(s *store.Store, tree, collection string) (int, error) {
 	if tree == "" {
 		return 0, nil
 	}
-	entries, err := s.GetNested(tree)
-	if err != nil {
+	sub, ok, err := s.Find(tree, branch(collection))
+	if err != nil || !ok {
 		return 0, err
 	}
-	prefix := Prefix(collection)
-	n := 0
-	for path := range entries {
-		if strings.HasPrefix(path, prefix) {
-			n++
+	// Down to the trees that hold records, whose length is the answer.
+	level := []string{sub}
+	for range shardDepth {
+		var next []string
+		for _, oid := range level {
+			t, err := s.GetTree(oid)
+			if err != nil {
+				return 0, err
+			}
+			for _, child := range t {
+				next = append(next, child)
+			}
 		}
+		level = next
+	}
+	n := 0
+	for _, oid := range level {
+		t, err := s.GetTree(oid)
+		if err != nil {
+			return 0, err
+		}
+		n += len(t)
 	}
 	return n, nil
 }
 
-// Preserve carries a tree's records across a write that only knows about
-// pages.
+// branch is where a collection's records are, as a path to one tree.
+func branch(collection string) string { return strings.TrimSuffix(Prefix(collection), "/") }
+
+// Preserve is pagesTree with the records of another tree in it.
 //
 // The page writer builds its tree from the page set alone, so without this
 // every record in the store disappears the next time anybody edits a page —
 // silently, with no error and no conflict, because the tree simply stops
 // containing them.
 //
-// It returns the record entries as changes to re-apply, which is cheap: the
-// objects already exist under their hashes, so re-applying them writes
-// nothing and only rebuilds the trees along their paths.
-func Preserve(s *store.Store, fromTree string) ([]store.Change, error) {
-	if fromTree == "" {
-		return nil, nil
+// The branch the records are on is carried whole, by its id, which is the
+// hash of everything on it: nothing on it is read, and nothing can be left
+// out or altered. It was read and written again record by record, so that
+// saving a page of a site with five thousand records took as long as reading
+// five thousand records, and one that could not be read stopped every page
+// from being saved.
+func Preserve(s *store.Store, pagesTree, recordsFrom string) (string, error) {
+	if recordsFrom == "" {
+		return pagesTree, nil
 	}
-	entries, err := s.GetNested(fromTree)
+	data, ok, err := s.Find(recordsFrom, store.RecordsRoot)
+	if err != nil || !ok {
+		return pagesTree, err
+	}
+	// That it is there and is a tree: an id that names nothing would be a
+	// site whose records are gone, found out later.
+	if _, err := s.GetTree(data); err != nil {
+		return "", fmt.Errorf("cannot carry the records across the write: %w", err)
+	}
+	root, err := s.GetTree(pagesTree)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	var out []store.Change
-	for path, oid := range entries {
-		if _, _, ok := IsCollectionPath(path); !ok {
-			continue
-		}
-		r, err := read(s, oid)
-		if err != nil {
-			return nil, fmt.Errorf("cannot carry %s across the write: %w",
-				path, err)
-		}
-		out = append(out, store.Change{Path: path, Value: *r})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, nil
+	root[store.RecordsRoot] = data
+	return s.PutTree(root)
 }
 
 // read loads one record blob.

@@ -621,14 +621,7 @@ func buildTreeKeepingRecords(s *store.Store, pages map[string]any,
 		}
 		fromTree = c.Tree
 	}
-	carried, err := collection.Preserve(s, fromTree)
-	if err != nil {
-		return "", err
-	}
-	if len(carried) == 0 {
-		return flat, nil
-	}
-	return s.PutNested(flat, carried)
+	return collection.Preserve(s, flat, fromTree)
 }
 
 // PagesOf is PagesAt without the error, for callers that already treat an
