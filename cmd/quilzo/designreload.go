@@ -23,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -267,10 +268,11 @@ func designDigest(d *Design) string {
 
 // siteSettingsFiles are the files the public site's settings are read from
 // when it is built: the configuration, the declared listings (which name the
-// events, the blog and the catalogue) and the languages. Everything else it
+// events, the blog and the catalogue), the languages and what its apps keep
+// for the people who use them. Everything else it
 // serves from the store is read per request already.
 func siteSettingsFiles(root string) []string {
-	return []string{configPath(root), listingPath(root), localesPath(root)}
+	return []string{configPath(root), listingPath(root), localesPath(root), filepath.Join(root, collection.MembersFile)}
 }
 
 // settingsDigest is those files' contents, as one hash.
@@ -804,6 +806,10 @@ func carrySiteState(prev, next *public.Site) {
 			next.Members.Limit = prev.Members.Limit
 			next.Members.Lockout = prev.Members.Lockout
 		}
+	}
+	if next.MemberData != nil && prev.MemberData != nil {
+		// The records as this process last read them, and who sent how many.
+		next.MemberData.Store, next.MemberData.Limit = prev.MemberData.Store, prev.MemberData.Limit
 	}
 	if next.Listings != nil && prev.Listings != nil {
 		// A cache of indexes by tree, which is right for any set of listings.

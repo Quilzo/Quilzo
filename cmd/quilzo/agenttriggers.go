@@ -140,8 +140,8 @@ const maxInLine = 500
 // find no room. One that says no more than another waiting already, as a
 // hundred changes to the same records do, is that one.
 func (f *triggerFired) wait(e event.Event) (full bool) {
-	if e.Ref == "" && slices.ContainsFunc(f.Waiting, func(w event.Event) bool {
-		return w.Type == e.Type && w.Subject == e.Subject && w.Ref == "" && w.Commit == e.Commit &&
+	if (e.Ref == "" || e.Type == event.MemberRecordChanged) && slices.ContainsFunc(f.Waiting, func(w event.Event) bool {
+		return w.Type == e.Type && w.Subject == e.Subject && w.Ref == e.Ref && w.Commit == e.Commit &&
 			slices.Equal(w.Pages, e.Pages) && w.Agent == e.Agent && slices.Equal(w.Chain, e.Chain)
 	}) {
 		return false
@@ -609,8 +609,13 @@ func triggeredCaller(root string, s triggerStart) (*Caller, error) {
 		runner = s.Runner.Name
 	}
 	about := ""
-	if e := s.Event; e != nil && e.Type == event.FormSubmitted && e.Ref != "" {
-		about = e.Subject + "/" + e.Ref
+	if e := s.Event; e != nil && e.Ref != "" {
+		switch s.Trigger.AboutOne() {
+		case opFormAnswers:
+			about = e.Subject + "/" + e.Ref
+		case opMemberRecords:
+			about = recordsOf(e.Subject) + "/" + e.Ref
+		}
 	}
 	return &Caller{Name: id.Sponsor, Kind: audit.KindHuman, Verified: true, Role: auth.RoleAuthor,
 		Via: viaTrigger, FiredBy: runner, Chain: chain, About: about}, nil

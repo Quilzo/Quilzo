@@ -1,0 +1,625 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package feature
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/memberdata"
+	"github.com/quilzo/quilzo/internal/plaintext"
+)
+
+// What an app's own people keep in it, as part of a package.
+//
+// A package declares a collection kept for members (internal/memberdata)
+// whole, or adds fields and rules to one the site already has: an app is
+// changed a little at a time, and "give the tasks a priority" is not a
+// reason to write them all again. An addition belongs to the package that
+// made it and goes with it; what people wrote in it does not go with it.
+//
+// A model writes neither. It says who sees one and who may change what, in
+// a few words (AppDraft), and the rules are written from that here, so the
+// one mistake it can make is one its reader sees on the card.
+
+// AppPart adds to a collection of app data the site already has.
+type AppPart struct {
+	Of     string            `json:"of"`
+	Fields []form.Field      `json:"fields,omitempty"`
+	Rules  []memberdata.Rule `json:"rules,omitempty"`
+}
+
+// The accounts an app needs: whoever likes makes one, or those invited.
+const (
+	AccountsOpen   = "open"
+	AccountsInvite = "invite"
+)
+
+// partRef names a package's addition to a collection: one for each.
+func (p *Package) partRef(of string) Ref { return Ref{Kind: "app-part", Name: p.Name + "/" + of} }
+
+// validateAppData holds a package's app data to what it is held to when a
+// person declares it, and its agents' rules to agents that come with it.
+func validateAppData(p *Package, bad func(string, ...any), unique func(kind, name string)) {
+	agents := map[string]bool{}
+	for _, m := range p.Agents {
+		agents[m.Name] = true
+	}
+	named := func(what string, rules []memberdata.Rule) {
+		for _, r := range rules {
+			if kind, name, ok := strings.Cut(r.Who, ":"); ok && (kind != memberdata.Agent || !agents[name]) {
+				bad("%s: a rule names %s, and a package gives its data to no agent but its own", what, r.Who)
+			}
+		}
+	}
+	for i := range p.AppData {
+		c := &p.AppData[i]
+		unique("app data", c.Name)
+		if err := c.Validate(); err != nil {
+			bad("app data %q: %v", c.Name, err)
+		}
+		if slices.ContainsFunc(p.Collections, func(x Collection) bool { return x.Name == c.Name }) {
+			bad("%q is declared both as records and as app data; one name is one or the other", c.Name)
+		}
+		named(fmt.Sprintf("app data %q", c.Name), c.Rules)
+	}
+	for _, a := range p.AppParts {
+		unique("addition to app data", a.Of)
+		if slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Name == a.Of }) {
+			bad("app data %q is declared here, so what is added to it is written there", a.Of)
+		}
+		if len(a.Fields) == 0 && len(a.Rules) == 0 {
+			bad("the addition to app data %q adds nothing", a.Of)
+		}
+		named(fmt.Sprintf("the addition to app data %q", a.Of), a.Rules)
+	}
+	switch p.Accounts {
+	case "", AccountsOpen, AccountsInvite:
+	default:
+		bad("accounts is %q or %q", AccountsOpen, AccountsInvite)
+	}
+}
+
+// With is a collection with a package's addition to it, and why it cannot
+// have it.
+func (a AppPart) With(c memberdata.Collection) (memberdata.Collection, error) {
+	c.Fields, c.Rules = slices.Clone(c.Fields), slices.Clone(c.Rules)
+	for _, f := range a.Fields {
+		if _, there := c.Field(f.Name); there {
+			return c, fmt.Errorf("%s already has %s", c.Name, f.Name)
+		}
+		if f.Required {
+			return c, fmt.Errorf("%s holds records without %s already, so it cannot be required of them", c.Name, f.Name)
+		}
+		c.Fields = append(c.Fields, f)
+	}
+	for _, r := range a.Rules {
+		if !hasRule(c.Rules, r) {
+			c.Rules = append(c.Rules, r)
+		}
+	}
+	return c, c.Validate()
+}
+
+// Without takes an addition out of a collection again. A field somebody
+// wrote something in (kept) stays, and who reads it stays with it: what a
+// person put there is still theirs, and theirs to see.
+func (a AppPart) Without(c memberdata.Collection, kept func(field string) bool) memberdata.Collection {
+	gone := map[string]bool{}
+	for _, f := range a.Fields {
+		gone[f.Name] = kept == nil || !kept(f.Name)
+	}
+	var fields []form.Field
+	for _, f := range c.Fields {
+		if !gone[f.Name] {
+			fields = append(fields, f)
+		}
+	}
+	c.Fields = fields
+	var rules []memberdata.Rule
+	for _, r := range c.Rules {
+		added := hasRule(a.Rules, r)
+		if added && strings.HasPrefix(r.Who, memberdata.Agent+":") {
+			continue
+		}
+		if added || len(r.Fields) > 0 {
+			var left []string
+			for _, f := range r.Fields {
+				if drop, ours := gone[f]; !ours || !drop {
+					left = append(left, f)
+				}
+			}
+			if r.Fields = left; len(left) == 0 {
+				continue
+			}
+		}
+		rules = append(rules, r)
+	}
+	c.Rules = rules
+	return c
+}
+
+func hasRule(rules []memberdata.Rule, r memberdata.Rule) bool {
+	return slices.ContainsFunc(rules, func(x memberdata.Rule) bool { return reflect.DeepEqual(x, r) })
+}
+
+// -- on the card ----------------------------------------------------------------
+
+// labelled is some of a collection's fields by what people see them called.
+func labelled(c *memberdata.Collection, names []string) string {
+	var fields []form.Field
+	for _, f := range c.Fields {
+		if slices.Contains(names, f.Name) {
+			fields = append(fields, f)
+		}
+	}
+	return quoted(fields)
+}
+
+func quoted(fields []form.Field) string {
+	out := plain(fields)
+	for i := range out {
+		out[i] = "“" + out[i] + "”"
+	}
+	return joinAnd(out)
+}
+
+// appLines are what people keep in the app, for its card, and why somebody
+// has to look twice.
+func (p *Package) appLines() (lines []Line, because []string) {
+	who := func(kind string) memberdata.Who { return memberdata.Who{Kind: kind} }
+	for i := range p.AppData {
+		c := &p.AppData[i]
+		text := fmt.Sprintf("%s (%s): people with an account keep %s", c.Title, c.Name,
+			labelled(c, c.FieldsFor(who(memberdata.Owner), memberdata.Create)))
+		if c.UntilErased {
+			text += ", until they delete it"
+		} else {
+			text += fmt.Sprintf(", for %d days after the last change", int(c.Retention().Hours()/24))
+		}
+		text += ", for: " + c.Purpose + "."
+		flag := "personal"
+		because = append(because, "people keep their own data in it")
+		if seen := c.SeenBy(); seen != "" {
+			text += " " + seen
+		} else {
+			text += " Nobody sees it but the one who wrote it and your staff."
+		}
+		if may := c.FieldsFor(who(memberdata.Member), memberdata.Change); len(may) > 0 {
+			text += " Other people with an account can change " + labelled(c, may) + "."
+		}
+		if may := c.FieldsFor(who(memberdata.Staff), memberdata.Change); len(may) > 0 {
+			text += " Your staff set " + labelled(c, may) + "."
+		}
+		text += p.jobsAt(c.Rules)
+		if len(c.Shared(false)) > 0 {
+			flag = "public"
+			because = append(because, "anybody who visits can read what people put in it")
+		}
+		for _, f := range c.Fields {
+			for _, w := range words(f.Name + " " + f.Label) {
+				if specialWords[w] {
+					flag = "special"
+					because = append(because, "it stores what looks like special-category personal data")
+				}
+			}
+		}
+		lines = append(lines, Line{Text: text, Flag: flag})
+	}
+	for _, a := range p.AppParts {
+		var says []string
+		if len(a.Fields) > 0 {
+			says = append(says, "adds "+quoted(a.Fields)+" to it")
+			because = append(because, "people keep their own data in it")
+		}
+		for _, r := range a.Rules {
+			whom, does := "", map[string]string{memberdata.Read: "read", memberdata.Change: "change", memberdata.Create: "add"}[r.May]
+			switch r.Who {
+			case memberdata.Owner:
+				whom = "whoever wrote one"
+			case memberdata.Member:
+				whom = "anybody with an account"
+			case memberdata.Anyone:
+				whom = "anybody who visits"
+				because = append(because, "anybody who visits can read what people put in it")
+			case memberdata.Staff:
+				whom = "your staff"
+			default:
+				whom = "the job " + strings.TrimPrefix(r.Who, memberdata.Agent+":")
+			}
+			says = append(says, fmt.Sprintf("%s may %s %s", whom, does, strings.Join(r.Fields, ", ")))
+		}
+		lines = append(lines, Line{Text: fmt.Sprintf("What people keep in %s: %s", a.Of, strings.Join(says, "; ")), Flag: "personal"})
+	}
+	if p.Accounts != "" {
+		how := "anybody may make one"
+		if p.Accounts == AccountsInvite {
+			how = "for people you invite"
+		}
+		lines = append(lines, Line{Text: "It needs accounts, which people sign in to with a passkey. A site with none gets them, " +
+			how + "; a site that has them keeps them as they are", Flag: "personal"})
+	}
+	return lines, because
+}
+
+// jobsAt says what rules let the package's jobs do, one sentence each.
+func (p *Package) jobsAt(rules []memberdata.Rule) string {
+	out := ""
+	for _, m := range p.Agents {
+		var reads, sets []string
+		for _, r := range rules {
+			if r.Who == memberdata.Agent+":"+m.Name {
+				if r.May == memberdata.Change {
+					sets = append(sets, r.Fields...)
+				} else {
+					reads = append(reads, r.Fields...)
+				}
+			}
+		}
+		if len(reads) > 0 {
+			out += fmt.Sprintf(" The job %s reads %s", m.Name, strings.Join(reads, ", "))
+			if len(sets) > 0 {
+				out += " and fills in " + strings.Join(sets, ", ")
+			}
+			out += "."
+		}
+	}
+	return out
+}
+
+// -- as a model writes it -------------------------------------------------------
+
+// AppDraft is app data as a model says it.
+type AppDraft struct {
+	Name    string       `json:"name"`
+	Title   string       `json:"title"`
+	Intro   string       `json:"intro"`
+	Fields  []form.Field `json:"fields"`
+	Notice  string       `json:"notice"`
+	Purpose string       `json:"purpose"`
+	Basis   string       `json:"basis"`
+	// SeenBy is who sees one beside its writer and the staff: nobody,
+	// members or everybody. Private are the fields they do not see.
+	SeenBy  string   `json:"seen_by"`
+	Private []string `json:"private"`
+	// MembersChange are the fields anybody with an account may change, and
+	// StaffChange those only the staff do.
+	MembersChange []string `json:"members_change"`
+	StaffChange   []string `json:"staff_change"`
+	// KeepDays is how long one is kept after it last changed; zero is until
+	// its writer deletes it.
+	KeepDays int  `json:"keep_days"`
+	Named    bool `json:"named"`
+	Review   bool `json:"review"`
+}
+
+// AppDataPrompt is how a model is told to write app data.
+const AppDataPrompt = `- app_data: what the people who use the app keep in it, signed in to an account: their tasks, orders, requests, listings, bookmarks, answers. [{name, title, fields: [{name, label, kind, required, choices}], seen_by, private: [FIELD], members_change: [FIELD], staff_change: [FIELD], keep_days, named, review, notice, purpose, basis}].
+  kind is line, para, email, number, date, choice (with choices) or agree. The writer sees, changes and deletes their own. seen_by is who else sees one: "nobody" (only them and the staff), "members" (anybody with an account) or "everybody" (anybody who visits); private are the fields those others do not see. members_change are fields anybody with an account may change on anybody's, such as a task's status. staff_change are fields only the staff set, such as a decision. named shows the writer's name to the others. review makes one wait for a person before others see it: say true when seen_by is "everybody". keep_days is left out to keep one until its writer deletes it.
+  notice tells the writer what happens to it, purpose is what it is for, basis is contract, legitimate-interests or consent (which needs a required agree field).
+  Use app_data for what the app's users write, and collections for what the staff write. A page shows it, and lets people add to it and change it, with a section {"app_data": {"name": NAME, "title": "...", "view": "list", "cards", "table" or "board", "group": the choice field a board's columns are, "whose": "everybody" or "mine"}}. That section has the form, the search and the buttons: write no form for it.
+  To add to app data the site already has, name it and give only its new fields and what is new about who may change them.
+- accounts: who may make an account when the app needs them: "open" (anybody) or "invite" (those the owner invites). Say "invite" for a team, a class or a club.
+`
+
+// aroundAppData finds app data of the site by name.
+func (a Around) appData(name string) *memberdata.Collection {
+	for i := range a.AppData {
+		if a.AppData[i].Name == name {
+			return &a.AppData[i]
+		}
+	}
+	return nil
+}
+
+// compileAppData turns what a model said of the app's data into
+// declarations, or additions to what the site has.
+func compileAppData(p *Package, drafts []AppDraft, accounts string, around Around) []error {
+	var problems []error
+	for _, d := range drafts {
+		d.Name = strings.TrimSpace(d.Name)
+		if have := around.appData(d.Name); have != nil {
+			part, err := d.addition(have)
+			if err == nil {
+				_, err = part.With(*have)
+			}
+			if err != nil {
+				problems = append(problems, fmt.Errorf("the app data %q, which the site has: %w", clip(d.Name, 48), err))
+				continue
+			}
+			p.AppParts = append(p.AppParts, part)
+			continue
+		}
+		c, err := d.collection()
+		if err == nil {
+			err = c.Validate()
+		}
+		if err != nil {
+			problems = append(problems, fmt.Errorf("the app data %q: %w", clip(d.Name, 48), err))
+			continue
+		}
+		p.AppData = append(p.AppData, c)
+	}
+	p.Accounts = p.accountsFor(accounts)
+	return problems
+}
+
+// checkAppPages holds every page's app_data sections to app data there is.
+func (p *Package) checkAppPages(around Around) []error {
+	var problems []error
+	for _, pg := range p.Pages {
+		for _, s := range sectionsOf(pg.Body, "app_data") {
+			if err := p.checkAppSection(s, around); err != nil {
+				problems = append(problems, fmt.Errorf("page %s: %w", pg.Name, err))
+			}
+		}
+	}
+	return problems
+}
+
+// dropAppSections takes the app_data sections that cannot work off a built
+// site's pages, and says so.
+func (p *Package) dropAppSections(around Around) (notes []string) {
+	for _, pg := range p.Pages {
+		secs, _ := pg.Body["sections"].([]any)
+		var kept []any
+		for _, s := range secs {
+			m, _ := s.(map[string]any)
+			if f, ok := m["app_data"].(map[string]any); ok {
+				if err := p.checkAppSection(f, around); err != nil {
+					notes = append(notes, fmt.Sprintf("page %s: left out a part of it, because %v", pg.Name, err))
+					continue
+				}
+			}
+			kept = append(kept, s)
+		}
+		if len(kept) < len(secs) {
+			pg.Body["sections"] = kept
+		}
+	}
+	return notes
+}
+
+// accountsFor is the accounts a package's app data needs: what was said,
+// and otherwise the safe one. People who see each other's work are a
+// group somebody is let in to; people who see only their own are not.
+func (p *Package) accountsFor(said string) string {
+	if len(p.AppData) == 0 {
+		return ""
+	}
+	switch said = strings.ToLower(strings.TrimSpace(said)); said {
+	case AccountsOpen, AccountsInvite:
+		return said
+	}
+	for i := range p.AppData {
+		c := &p.AppData[i]
+		if len(c.Shared(true)) > len(c.Shared(false)) || c.Allows(memberdata.Who{Kind: memberdata.Member}, memberdata.Change) {
+			return AccountsInvite
+		}
+	}
+	return AccountsOpen
+}
+
+// namesOf holds the names in a list to the fields there are.
+func namesOf(what string, names []string, fields []form.Field) error {
+	for _, n := range names {
+		if !slices.ContainsFunc(fields, func(f form.Field) bool { return f.Name == n }) {
+			return fmt.Errorf("%s names %q, which is not one of its fields", what, clip(n, 48))
+		}
+	}
+	return nil
+}
+
+// rules are what the draft's words come to, for some of its fields.
+func (d AppDraft) rules(fields []form.Field, member, anyone bool) ([]memberdata.Rule, error) {
+	if err := errors.Join(namesOf("private", d.Private, fields), namesOf("members_change", d.MembersChange, fields),
+		namesOf("staff_change", d.StaffChange, fields)); err != nil {
+		return nil, err
+	}
+	var all, writes, open []string
+	for _, f := range fields {
+		all = append(all, f.Name)
+		if !slices.Contains(d.StaffChange, f.Name) {
+			writes = append(writes, f.Name)
+		}
+		if !slices.Contains(d.Private, f.Name) && !f.Sensitive {
+			open = append(open, f.Name)
+		}
+	}
+	for _, f := range d.MembersChange {
+		if !slices.Contains(open, f) {
+			return nil, fmt.Errorf("members_change names %q, which other people do not see", f)
+		}
+	}
+	var out []memberdata.Rule
+	add := func(who, may string, fields []string) {
+		if len(fields) > 0 {
+			out = append(out, memberdata.Rule{Who: who, May: may, Fields: fields})
+		}
+	}
+	add(memberdata.Owner, memberdata.Read, all)
+	add(memberdata.Owner, memberdata.Create, writes)
+	add(memberdata.Owner, memberdata.Change, writes)
+	if member {
+		add(memberdata.Member, memberdata.Read, open)
+		add(memberdata.Member, memberdata.Change, d.MembersChange)
+	}
+	if anyone {
+		add(memberdata.Anyone, memberdata.Read, open)
+	}
+	add(memberdata.Staff, memberdata.Read, all)
+	add(memberdata.Staff, memberdata.Change, d.StaffChange)
+	return out, nil
+}
+
+func (d AppDraft) seenBy() (member, anyone bool, err error) {
+	switch strings.ToLower(strings.TrimSpace(d.SeenBy)) {
+	case "", "nobody":
+		return false, false, nil
+	case "members":
+		return true, false, nil
+	case "everybody":
+		return true, true, nil
+	}
+	return false, false, fmt.Errorf(`seen_by is "nobody", "members" or "everybody", and not %q`, clip(d.SeenBy, 40))
+}
+
+func (d AppDraft) collection() (memberdata.Collection, error) {
+	member, anyone, err := d.seenBy()
+	if err != nil {
+		return memberdata.Collection{}, err
+	}
+	if !member && len(d.MembersChange) > 0 {
+		return memberdata.Collection{}, errors.New(`members_change needs seen_by "members" or "everybody": nobody changes what they do not see`)
+	}
+	c := memberdata.Collection{Name: d.Name, Title: strings.TrimSpace(plaintext.Clean(d.Title)), Intro: d.Intro,
+		Notice: strings.TrimSpace(d.Notice), Purpose: strings.TrimSpace(d.Purpose), Basis: d.Basis,
+		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && member, Review: d.Review && member}
+	for _, f := range d.Fields {
+		f.When = nil
+		c.Fields = append(c.Fields, f)
+	}
+	if c.Title == "" {
+		c.Title = strings.ReplaceAll(strings.ToUpper(c.Name[:min(1, len(c.Name))])+c.Name[min(1, len(c.Name)):], "-", " ")
+	}
+	if c.Notice == "" {
+		c.Notice = "What you add here is kept in your account."
+	}
+	if c.Purpose == "" {
+		c.Purpose = "to run the app you signed up for"
+	}
+	if c.Basis == "" {
+		c.Basis = "contract"
+	}
+	c.Rules, err = d.rules(c.Fields, member, anyone)
+	c.Rules = append(c.Rules, memberdata.Rule{Who: memberdata.Owner, May: memberdata.Delete})
+	return c, err
+}
+
+// addition is what a draft adds to a collection there is: its new fields,
+// shown to whoever the collection is shown to unless it says otherwise.
+func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
+	part := AppPart{Of: have.Name}
+	for _, f := range d.Fields {
+		if old, there := have.Field(f.Name); there {
+			if old.Kind != f.Kind {
+				return part, fmt.Errorf("%s is %s there, and what people wrote in it is not made %s", f.Name, old.Kind, f.Kind)
+			}
+			continue // said again, and not new
+		}
+		f.Required, f.When = false, nil
+		part.Fields = append(part.Fields, f)
+	}
+	fresh := func(names []string) []string {
+		var out []string
+		for _, n := range names {
+			if _, there := have.Field(n); !there {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	d.Private, d.MembersChange, d.StaffChange = fresh(d.Private), fresh(d.MembersChange), fresh(d.StaffChange)
+	member, anyone := len(have.Shared(true)) > 0, len(have.Shared(false)) > 0
+	rules, err := d.rules(part.Fields, member, anyone)
+	part.Rules = rules
+	if err == nil && len(part.Fields) == 0 {
+		err = errors.New("nothing in it is new")
+	}
+	return part, err
+}
+
+// checkAppSection holds one app_data section to app data there is.
+func (p *Package) checkAppSection(s map[string]any, around Around) error {
+	name, _ := s["name"].(string)
+	have, ok := p.appFields(name, around)
+	if !ok {
+		return fmt.Errorf("it shows the app data %q, and there is none", clip(name, 48))
+	}
+	if view, _ := s["view"].(string); view == "board" {
+		group, _ := s["group"].(string)
+		if f, ok := have.Field(group); !ok || f.Kind != form.Choice {
+			return fmt.Errorf("a board of %s needs group, one of its fields of the kind choice", name)
+		}
+	}
+	return nil
+}
+
+// sectionsOf is a page's sections of one kind.
+func sectionsOf(body map[string]any, kind string) []map[string]any {
+	secs, _ := body["sections"].([]any)
+	var out []map[string]any
+	for _, s := range secs {
+		if m, ok := s.(map[string]any); ok {
+			if f, ok := m[kind].(map[string]any); ok {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// jobRules lets a job at app data: the rules it needs, in the package's own
+// declaration or as an addition to the site's. Nothing changes when they
+// cannot be had.
+func (p *Package) jobRules(job, of string, read, change []string, around Around) error {
+	who := memberdata.Agent + ":" + job
+	rules := []memberdata.Rule{{Who: who, May: memberdata.Read, Fields: read}}
+	if len(change) > 0 {
+		rules = append(rules, memberdata.Rule{Who: who, May: memberdata.Change, Fields: change})
+	}
+	for i := range p.AppData {
+		if c := p.AppData[i]; c.Name == of {
+			c.Rules = append(slices.Clone(c.Rules), rules...)
+			if err := c.Validate(); err != nil {
+				return err
+			}
+			p.AppData[i] = c
+			return nil
+		}
+	}
+	have := around.appData(of)
+	if have == nil {
+		return fmt.Errorf("there is no app data called %q", clip(of, 48))
+	}
+	part, i := AppPart{Of: of}, slices.IndexFunc(p.AppParts, func(a AppPart) bool { return a.Of == of })
+	if i >= 0 {
+		part = p.AppParts[i]
+	}
+	part.Rules = append(slices.Clone(part.Rules), rules...)
+	if _, err := part.With(*have); err != nil {
+		return err
+	}
+	if i < 0 {
+		p.AppParts = append(p.AppParts, part)
+	} else {
+		p.AppParts[i] = part
+	}
+	return nil
+}
+
+// appFields is app data a job may name, with what this package adds to it.
+func (p *Package) appFields(of string, around Around) (*memberdata.Collection, bool) {
+	for i := range p.AppData {
+		if p.AppData[i].Name == of {
+			return &p.AppData[i], true
+		}
+	}
+	have := around.appData(of)
+	if have == nil {
+		return nil, false
+	}
+	for _, a := range p.AppParts {
+		if a.Of == of {
+			if c, err := a.With(*have); err == nil {
+				return &c, true
+			}
+		}
+	}
+	return have, true
+}

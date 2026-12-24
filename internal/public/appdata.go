@@ -83,6 +83,29 @@ func appSections(body any) []map[string]any {
 	return out
 }
 
+// AppOn is a part of a page that shows what an app's people keep: the
+// collection, and the word its part of the address starts with, which
+// KEY=ID opens a record by and KEY-q searches it by.
+type AppOn struct{ Collection, Key string }
+
+// AppsOn is each such part of a page.
+func AppsOn(body any) []AppOn {
+	var out []AppOn
+	for i, d := range appSections(body) {
+		if name := textOf(d, "name"); name != "" {
+			out = append(out, AppOn{name, appKey(name, i+1)})
+		}
+	}
+	return out
+}
+
+func appKey(name string, index int) string {
+	if index > 1 {
+		return name + strconv.Itoa(index)
+	}
+	return name
+}
+
 // pageShowsData reports whether a published page carries an app_data
 // section for a collection. Members' pages count for a member.
 func (st *Site) pageShowsData(page, name string, member bool) bool {
@@ -134,12 +157,9 @@ func namesOf(c *memberdata.Collection, v any) []string {
 }
 
 func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
-	l := appLook{key: c.Name, view: textOf(d, "view"), sort: textOf(d, "sort"), button: textOf(d, "button"),
+	l := appLook{key: appKey(c.Name, index), view: textOf(d, "view"), sort: textOf(d, "sort"), button: textOf(d, "button"),
 		empty: textOf(d, "empty"), mine: textOf(d, "whose") == "mine", add: d["add"] != false,
 		fields: namesOf(c, d["fields"]), filter: namesOf(c, d["filters"]), rows: appRows, where: map[string]string{}}
-	if index > 1 {
-		l.key += strconv.Itoa(index)
-	}
 	if fl, ok := c.Field(textOf(d, "group")); ok && fl.Kind == form.Choice {
 		l.group = fl
 	}

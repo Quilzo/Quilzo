@@ -57,6 +57,20 @@ type Around struct {
 	// that says it by the record it reads, and not ok for one that says
 	// nothing (agentexec.Platform.Class).
 	Class func(op string) (dataclass.Class, bool)
+	// Together says whether other members may write in the records of a
+	// collection, so that one of them is not one person's words
+	// (memberdata.Collection.Together). Nil says they may.
+	Together func(collection string) bool
+}
+
+// severalIn reports whether the one record that starts a run of m may hold
+// what several people wrote.
+func (in Around) severalIn(m Manifest) bool {
+	if !m.ReadsOne("member_records") {
+		return false
+	}
+	names, limited := m.Only("member_records", "collection")
+	return !limited || in.Together == nil || slices.ContainsFunc(names, in.Together)
 }
 
 // maxHands bounds how many agents an answer is about.
@@ -392,23 +406,39 @@ var privates = []private{
 		return isUnpublished(m.Retrieval.Ref) && s.RetrieveSet(m.Retrieval.Ref) == nil
 	}},
 	{"reads what one person sent, in the run their sending it started", func(m Manifest, in Around, s *Session) bool {
-		if !m.Holds("form_answers") || !slices.ContainsFunc(m.Triggers, Trigger.ByMessage) {
-			return false
+		one := false
+		for _, op := range TheirWords {
+			if m.ReadsOne(op) {
+				s.ReadStore(op)
+				one = true
+			}
 		}
-		s.ReadStore("form_answers")
-		s.ReadTheirs(dataclass.Restricted)
-		return true
+		if one {
+			s.ReadTheirs(dataclass.Restricted)
+		}
+		return one
 	}},
 	{"reads what people sent through a form", func(m Manifest, in Around, s *Session) bool {
-		if !m.ReadsMany() {
+		if !m.ReadsMany("form_answers") {
 			return false
 		}
 		s.ReadStore("form_answers")
 		s.ReadClass(dataclass.Restricted, "what people sent through a form")
 		return true
 	}},
+	{"reads what several people keep in the app", func(m Manifest, in Around, s *Session) bool {
+		if !m.ReadsMany("member_records") && !in.severalIn(m) {
+			return false
+		}
+		s.ReadStore("member_records")
+		s.ReadClass(dataclass.Restricted, "what people keep in the app")
+		return true
+	}},
 	{"reads a record that is not for everybody", func(m Manifest, in Around, s *Session) bool {
 		if in.Class == nil || !slices.ContainsFunc(m.Capabilities, func(op string) bool {
+			if slices.Contains(TheirWords, op) {
+				return false // above
+			}
 			c, says := in.Class(op)
 			return says && (c == "" || c.Above(dataclass.Internal))
 		}) {

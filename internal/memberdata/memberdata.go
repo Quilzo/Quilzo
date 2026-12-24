@@ -339,8 +339,8 @@ func (c *Collection) Accept(fields []string, values map[string]string, source st
 	return sub.Values, nil
 }
 
-// Decide checks what staff set, field by field, against each field's
-// kind, and answers the fields set and their values. Only the fields
+// Decide checks what staff or a job set, field by field, against each
+// field's kind, and answers the fields set and their values. Only the fields
 // allowed may be set, and only those named change. There is no stamp to
 // check: it is not sent from a page of the site.
 func (c *Collection) Decide(allowed []string, values map[string]string) ([]string, map[string]string, error) {
@@ -350,7 +350,7 @@ func (c *Collection) Decide(allowed []string, values map[string]string) ([]strin
 	var named []string
 	for name := range values {
 		if !slices.Contains(allowed, name) {
-			return nil, nil, fmt.Errorf("%s is not a field of %s that staff may change", name, c.Name)
+			return nil, nil, fmt.Errorf("%s is not a field of %s that may be changed here", name, c.Name)
 		}
 		named = append(named, name)
 	}
@@ -567,8 +567,12 @@ type Store struct {
 	Dir string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Erased is told that something kept here has gone, after the store is
+	// let go of: once for each change that took any. Nil tells nobody.
+	Erased func()
 
-	mu sync.Mutex
+	mu   sync.Mutex
+	gone bool // under hold: a record went
 	// seen is what the site last read of each collection (shared.go).
 	seen looks
 }
@@ -598,7 +602,16 @@ func (s *Store) hold() (func(), error) {
 		s.mu.Unlock()
 		return nil, err
 	}
-	return func() { s.seen.stale(); unlock(); s.mu.Unlock() }, nil
+	return func() {
+		s.seen.stale()
+		tell := s.gone && s.Erased != nil
+		s.gone = false
+		unlock()
+		s.mu.Unlock()
+		if tell {
+			s.Erased()
+		}
+	}, nil
 }
 
 func (s *Store) path(coll, owner, id string) (string, error) {
@@ -968,6 +981,7 @@ func (s *Store) remove(coll, owner, id string) (bool, error) {
 		}
 		return false, err
 	}
+	s.gone = true
 	// Empty now, or not removed: what it still holds is somebody's.
 	_ = os.Remove(filepath.Dir(p))
 	return true, nil
@@ -1033,6 +1047,7 @@ func (s *Store) removeDir(coll, owner string) (int, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return 0, err
 	}
+	s.gone = true
 	n := 0
 	for _, e := range entries {
 		if id, ok := strings.CutSuffix(e.Name(), ".json"); ok && reID.MatchString(id) {

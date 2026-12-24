@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evals"
+	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
 // Questions about what a declaration lets an agent do, answered from the
@@ -49,8 +50,12 @@ func (a *proveAsk) question() (*callrule.Question, error) {
 }
 
 // aroundAgents is what a declaration here is answered with.
-func aroundAgents(set *agentSet) agent.Around {
-	return agent.Around{Class: runReadClass, Declared: func(name string) (agent.Manifest, bool) {
+func aroundAgents(root string, set *agentSet) agent.Around {
+	kept, _ := memberdata.Load(root) // one that cannot be read: any of them
+	return agent.Around{Class: runReadClass, Together: func(name string) bool {
+		c, ok := kept.Get(name)
+		return !ok || c.Together()
+	}, Declared: func(name string) (agent.Manifest, bool) {
 		m, ok := set.Agents[name]
 		m.Name = name
 		return m, ok
@@ -93,7 +98,7 @@ func agentProve(root string, args []string) error {
 	} else if !ok {
 		return errNotFound{fmt.Errorf("no agent is declared as %q; quilzo agent list names them", name)}
 	}
-	in := aroundAgents(set)
+	in := aroundAgents(root, set)
 	q, err := ask.question()
 	if err != nil {
 		return errMisused{err}

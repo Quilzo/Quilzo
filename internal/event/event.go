@@ -70,6 +70,11 @@ const (
 	BookingCancelled  Type = "booking.cancelled"
 	SubscriberJoined  Type = "subscriber.joined"
 	SubscriberLeft    Type = "subscriber.left"
+	// MemberRecordAdded and MemberRecordChanged are somebody with an account
+	// adding to what an app keeps (internal/memberdata), or somebody
+	// changing it: which collection, and which record by its random id.
+	MemberRecordAdded   Type = "member-record.added"
+	MemberRecordChanged Type = "member-record.changed"
 	// ApprovalWaiting is an agent's run waiting for a person to approve
 	// what it would do, or to answer it. Staff may be told of it
 	// (notify.events); no agent starts from it (Triggerable), since an
@@ -102,25 +107,28 @@ const (
 // chatbot's request it holds for a person and puts in the Inbox); the site
 // may write only what visitors do.
 var producers = map[Type][]Source{
-	PagePublished:     {Admin},
-	PageRolledBack:    {Admin},
-	DraftProposed:     {Admin},
-	RecordChanged:     {Admin},
-	FormSubmitted:     {Site, Admin},
-	HandoffRequested:  {Site, Admin},
-	ChatbotUnanswered: {Site},
-	BookingMade:       {Site, Admin},
-	BookingCancelled:  {Site, Admin},
-	SubscriberJoined:  {Site, Admin},
-	SubscriberLeft:    {Site, Admin},
-	ApprovalWaiting:   {Admin},
-	PublishScheduled:  {Admin},
+	PagePublished:       {Admin},
+	PageRolledBack:      {Admin},
+	DraftProposed:       {Admin},
+	RecordChanged:       {Admin},
+	FormSubmitted:       {Site, Admin},
+	HandoffRequested:    {Site, Admin},
+	ChatbotUnanswered:   {Site},
+	BookingMade:         {Site, Admin},
+	BookingCancelled:    {Site, Admin},
+	SubscriberJoined:    {Site, Admin},
+	SubscriberLeft:      {Site, Admin},
+	MemberRecordAdded:   {Site, Admin},
+	MemberRecordChanged: {Site, Admin},
+	ApprovalWaiting:     {Admin},
+	PublishScheduled:    {Admin},
 }
 
 // Types lists every event, for a person choosing one.
 func Types() []Type {
 	return []Type{PagePublished, PageRolledBack, DraftProposed, RecordChanged, FormSubmitted,
-		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft}
+		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft,
+		MemberRecordAdded, MemberRecordChanged}
 }
 
 // Known reports whether t is an event.
@@ -151,6 +159,10 @@ func Describe(t Type) string {
 		return "somebody joins the newsletter"
 	case SubscriberLeft:
 		return "somebody leaves the newsletter"
+	case MemberRecordAdded:
+		return "somebody adds to an app's data"
+	case MemberRecordChanged:
+		return "something in an app's data changes"
 	case ApprovalWaiting:
 		return "an agent waits for a person"
 	case PublishScheduled:
@@ -164,7 +176,7 @@ func Describe(t Type) string {
 func VisitorCaused(t Type) bool {
 	switch t {
 	case FormSubmitted, HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled,
-		SubscriberJoined, SubscriberLeft:
+		SubscriberJoined, SubscriberLeft, MemberRecordAdded, MemberRecordChanged:
 		return true
 	}
 	return false

@@ -79,6 +79,18 @@ func (p *Package) Block(r Ref) any {
 				return f
 			}
 		}
+	case "app-data":
+		for _, c := range p.AppData {
+			if c.Name == r.Name {
+				return c
+			}
+		}
+	case "app-part":
+		for _, a := range p.AppParts {
+			if p.partRef(a.Of) == r {
+				return a
+			}
+		}
 	case "page":
 		for _, pg := range p.Pages {
 			if pg.Name == r.Name {

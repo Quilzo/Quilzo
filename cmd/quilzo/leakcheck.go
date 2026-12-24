@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -44,13 +46,22 @@ import (
 // records", a search that indexes one more directory. So the claim is
 // tested on the site itself, every time.
 //
+// An app shows some of what its people keep to each other, by a rule that
+// says which fields and to whom. So each field is planted with a word for
+// who may see it: what is for its writer and the staff is looked for in
+// every answer, what is for people with an account is looked for in what
+// nobody is answered, and what anybody may see is not looked for. A record
+// waiting for a person to look at it, and one written before anything was
+// shown to others, are planted beside it, and nothing of either is for
+// anybody else, whatever the rules say today.
+//
 // The site is built from the commit being published, with every writer
 // swapped for a throwaway directory as `site try` swaps them (tryable).
-// Into that copy go two members nobody has: one who owns a record in every
-// collection kept for members, each field of it a canary, words made at
+// Into that copy go two members nobody has: one who owns records in every
+// collection kept for members, each field of them a canary, words made at
 // random for this run, and another, signed in. Then every address the site
 // serves is asked twice, by nobody and by the other member, and any answer
-// that carries the canary, in its body or its headers, refuses the publish
+// that carries a canary it should not, in its body or its headers, refuses the publish
 // and names the address. What each chatbot answers from is read as well.
 //
 // The addresses come from the site's own route table (public.Site.Patterns),
@@ -87,6 +98,21 @@ type leakFound struct {
 	// As is who asked: nobody, or another member.
 	As     string `json:"as"`
 	Status int    `json:"status"`
+	// Shows is what of the record it answered with.
+	Shows string `json:"shows"`
+}
+
+// What a leak shows.
+const (
+	leakPrivate = "a record kept for somebody else"
+	leakMembers = "what only people with an account may see"
+)
+
+// leakShared is the word planted in what people with an account see of each
+// other's, made from the secret so a test that fixes one fixes both.
+func leakShared(secret string) string {
+	sum := sha256.Sum256([]byte("shared " + secret))
+	return "qzmember" + hex.EncodeToString(sum[:12])
 }
 
 // leakReport is what the check found.
@@ -145,8 +171,37 @@ type leakEnv struct {
 	forms     []string
 	chatbots  []string
 	boards    []string
-	// owned is each collection kept for members and the canary record's id.
-	owned map[string]string
+	// owned is each collection kept for members and the canary records' ids.
+	owned map[string][]string
+	// apps is where pages show what an app's people keep.
+	apps []leakApp
+}
+
+// leakApp is a part of a page that shows a collection.
+type leakApp struct {
+	page string
+	public.AppOn
+}
+
+// each asks for every canary record, and with none planted for one that is
+// not there.
+func (e *leakEnv) each(ask func(coll, id string) []leakAsk) []leakAsk {
+	var out []leakAsk
+	for c, ids := range e.owned {
+		for _, id := range ids {
+			out = append(out, ask(c, id)...)
+		}
+	}
+	return out
+}
+
+// sent is what a page's form for a collection sends, from this page.
+func (a leakApp) sent(more ...string) string {
+	v := url.Values{"page": {a.page}, "key": {a.Key}}
+	for i := 0; i+1 < len(more); i += 2 {
+		v.Set(more[i], more[i+1])
+	}
+	return v.Encode()
 }
 
 // leakAsks is how to ask each pattern the site serves, keyed as the mux
@@ -164,6 +219,14 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		// draw something of a member's.
 		for _, p := range e.pages {
 			out = append(out, leakGet("/"+p, "/"+p+".md")...)
+		}
+		// And what an app shows on it, searched, and opened at each record.
+		for _, a := range e.apps {
+			at := public.PagePath(a.page) + "?"
+			out = append(out, leakGet(at+url.Values{a.Key + "-q": {e.canary}}.Encode())...)
+			for _, id := range e.owned[a.Collection] {
+				out = append(out, leakGet(at+url.Values{a.Key: {id}}.Encode())...)
+			}
 		}
 		out = append(out, leakGet("/"+e.canary, "/my/", "/my/nosuch")...)
 		return out
@@ -278,16 +341,40 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return out
 	},
 	"GET /my/{collection}/{id}": func(e *leakEnv) []leakAsk {
-		var out []leakAsk
-		for c, id := range e.owned {
-			out = append(out, leakGet("/my/"+c+"/"+id)...)
+		return e.each(func(c, id string) []leakAsk { return leakGet("/my/" + c + "/" + id) })
+	},
+	"POST /my/{collection}/{id}": func(e *leakEnv) []leakAsk {
+		return e.each(func(c, id string) []leakAsk {
+			return []leakAsk{leakPost("/my/"+c+"/"+id, formType, url.Values{"details": {e.canary}}.Encode())}
+		})
+	},
+	// What an app's people keep, written to from the page that shows it:
+	// nothing added, which draws the page again with what is wrong, and a
+	// change made from what the record no longer says, which draws it with
+	// the record. Neither changes what the other asks look for.
+	"POST /app/{collection}": func(e *leakEnv) []leakAsk {
+		out := []leakAsk{leakPost("/app/"+e.canary, formType, "")}
+		for _, a := range e.apps {
+			out = append(out, leakPost("/app/"+a.Collection, formType, a.sent()))
 		}
 		return out
 	},
-	"POST /my/{collection}/{id}": func(e *leakEnv) []leakAsk {
-		var out []leakAsk
-		for c, id := range e.owned {
-			out = append(out, leakPost("/my/"+c+"/"+id, formType, url.Values{"details": {e.canary}}.Encode()))
+	"POST /app/{collection}/{id}": func(e *leakEnv) []leakAsk {
+		out := []leakAsk{leakPost("/app/"+e.canary+"/"+strings.Repeat("0", 32), formType, "")}
+		for _, a := range e.apps {
+			for _, id := range e.owned[a.Collection] {
+				out = append(out, leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("was", "0")),
+					leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("do", "delete")))
+			}
+		}
+		return out
+	},
+	"GET /app.css": oneAddress,
+	// Its live updates, read for a moment.
+	"/live/app/": func(e *leakEnv) []leakAsk {
+		out := leakGet("/live/app/" + e.canary + "/index")
+		for _, a := range e.apps {
+			out = append(out, leakAsk{Method: http.MethodGet, Path: "/live/app/" + a.Collection + "/" + a.page, Stream: true})
 		}
 		return out
 	},
@@ -398,8 +485,18 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	// site with no accounts, one of the check's own, which the site does
 	// not read, so the other member asks as nobody does.
 	canary, secret := leakWords()
-	leaks := func(answer []byte) bool {
-		return bytes.Contains(bytes.ToLower(answer), []byte(secret[:min(leakSeen, len(secret))]))
+	shared := leakShared(secret)
+	// leaks is what an answer shows that it should not, and nothing.
+	leaks := func(answer []byte, as string) string {
+		answer = bytes.ToLower(answer)
+		has := func(word string) bool { return bytes.Contains(answer, []byte(word[:min(leakSeen, len(word))])) }
+		switch {
+		case has(secret):
+			return leakPrivate
+		case as != leakOther && has(shared):
+			return leakMembers
+		}
+		return ""
 	}
 	accounts := (*member.Store)(nil)
 	if st.Members != nil {
@@ -423,28 +520,28 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := &leakEnv{canary: canary, owned: map[string]string{}}
+	env := &leakEnv{canary: canary, owned: map[string][]string{}}
 	for i := range set.Collections {
 		c := &set.Collections[i]
-		values := map[string]string{}
-		for _, f := range c.Fields {
-			// What is looked for first, so an answer that shows only the
-			// start of a value shows it.
-			values[f.Name] = secret + " " + canary + " " + f.Name
-		}
-		r, err := st.MemberData.Store.Create(c, owner.ID, values)
+		ids, err := plantRecords(st.MemberData.Store, c, owner.ID, canary, secret, shared)
 		if err != nil {
 			return nil, err
 		}
-		env.owned[c.Name] = r.ID
+		env.owned[c.Name] = ids
 	}
 	if env.addresses, err = st.Addresses(); err != nil {
 		return nil, err
 	}
-	for name := range pages {
+	for name, body := range pages {
 		env.pages = append(env.pages, name)
+		for _, a := range public.AppsOn(body) {
+			if len(env.owned[a.Collection]) > 0 {
+				env.apps = append(env.apps, leakApp{name, a})
+			}
+		}
 	}
 	sort.Strings(env.pages)
+	sort.SliceStable(env.apps, func(i, j int) bool { return env.apps[i].page < env.apps[j].page })
 	if forms, err := loadForms(root); err == nil {
 		env.forms = forms.Names()
 	}
@@ -454,8 +551,8 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	}
 	for name, body := range knowledge {
 		env.chatbots = append(env.chatbots, name)
-		if leaks(body) {
-			rep.Leaks = append(rep.Leaks, leakFound{Address: "what the chatbot " + name + " answers from", As: "anybody"})
+		if shows := leaks(body, leakAnybody); shows != "" {
+			rep.Leaks = append(rep.Leaks, leakFound{Address: "what the chatbot " + name + " answers from", As: leakAnybody, Shows: shows})
 		}
 	}
 	sort.Strings(env.chatbots)
@@ -474,9 +571,8 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	}
 	type asking struct {
 		leakAsk
-		as     string
-		status int
-		leaked bool
+		as, leaked string
+		status     int
 	}
 	var all []asking
 	seen := map[string]bool{}
@@ -487,8 +583,8 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			continue
 		}
 		for _, a := range asks {
-			for _, as := range []string{"nobody", "another member"} {
-				key := a.Method + " " + a.Path + " " + as
+			for _, as := range []string{"nobody", leakOther} {
+				key := a.Method + " " + a.Path + " " + as + " " + a.Body
 				if seen[key] {
 					continue
 				}
@@ -509,22 +605,84 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 					return
 				}
 				a, cookie := &all[i], ""
-				if a.as == "another member" {
+				if a.as == leakOther {
 					cookie = session
 				}
 				status, answer := leakFetch(h, host, i, a.leakAsk, cookie)
-				a.status, a.leaked = status, leaks(answer)
+				a.status, a.leaked = status, leaks(answer, a.as)
 			}
 		})
 	}
 	asked.Wait()
 	rep.Asked = len(all)
 	for _, a := range all {
-		if a.leaked {
-			rep.Leaks = append(rep.Leaks, leakFound{Address: a.Method + " " + a.Path, As: a.as, Status: a.status})
+		if a.leaked != "" {
+			rep.Leaks = append(rep.Leaks, leakFound{Address: a.Method + " " + a.Path, As: a.as, Status: a.status, Shows: a.leaked})
 		}
 	}
 	return rep, nil
+}
+
+// Who asks, beside nobody.
+const (
+	leakOther   = "another member"
+	leakAnybody = "anybody"
+)
+
+// plantRecords puts the canary's records in a collection: one as its rules
+// show it now, one that waits for a person where the collection asks for
+// that, and one written before anything of it was shown to others. Its
+// owner is told who sees a record when they write it, so of the last two
+// nobody else is shown anything.
+func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary, secret, shared string) ([]string, error) {
+	members, anyone := c.Shared(true), c.Shared(false)
+	// However few a person may keep, these are kept.
+	many := *c
+	many.PerMember = memberdata.MaxPerMember
+	c = &many
+	words := func(private bool) map[string]string {
+		values := map[string]string{}
+		for _, f := range c.Fields {
+			word := secret
+			switch {
+			case private:
+			case slices.Contains(anyone, f.Name):
+				word = "qzopen"
+			case slices.Contains(members, f.Name):
+				word = shared
+			}
+			// What is looked for first, so an answer that shows only the
+			// start of a value shows it.
+			values[f.Name] = word + " " + canary + " " + f.Name
+		}
+		return values
+	}
+	r, err := st.Create(c, owner, words(false))
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{r.ID}
+	if r.Held {
+		if _, err := st.Let(c.Name, r.ID); err != nil {
+			return nil, err
+		}
+		if r, err = st.Create(c, owner, words(true)); err != nil {
+			return nil, err
+		}
+		ids = append(ids, r.ID)
+	}
+	if len(members) > 0 {
+		before := *c
+		before.Review = false
+		before.Rules = slices.DeleteFunc(slices.Clone(c.Rules), func(r memberdata.Rule) bool {
+			return r.Who == memberdata.Member || r.Who == memberdata.Anyone
+		})
+		if r, err = st.Create(&before, owner, words(true)); err != nil {
+			return nil, err
+		}
+		ids = append(ids, r.ID)
+	}
+	return ids, nil
 }
 
 // leakFetch asks the site once, as a browser on the site would, and
@@ -579,8 +737,7 @@ func leakGate(root, tplDir string, at func() string) gate.Check {
 				return nil, nil, err
 			}
 			for _, l := range rep.Leaks {
-				blocking = append(blocking, gate.Finding{Page: l.Address,
-					Detail: "answered " + l.As + " with a record kept for somebody else"})
+				blocking = append(blocking, gate.Finding{Page: l.Address, Detail: "answered " + l.As + " with " + l.Shows})
 			}
 			for _, p := range rep.Unasked {
 				blocking = append(blocking, gate.Finding{Page: p,

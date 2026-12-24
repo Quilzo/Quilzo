@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/form"
 )
 
 // What people keep in an app and show each other: a team's tasks, the
@@ -238,6 +239,41 @@ func (s *Store) Rewrite(c *Collection, r Record, member string, fields []string,
 			r.written(c)
 		} else if c.Review {
 			r.Held = true
+		}
+	})
+}
+
+// inWords reports whether a field holds whatever somebody types in it,
+// where a choice, a number or a day says one of a few things.
+func inWords(k form.Kind) bool {
+	switch k {
+	case form.Choice, form.Number, form.Date, form.Agree:
+		return false
+	}
+	return true
+}
+
+// Together reports whether a record may hold the words of somebody beside
+// its owner: any member may write in one. What a run started by one record
+// reads is then several people's, and not the owner's alone.
+func (c *Collection) Together() bool {
+	return slices.ContainsFunc(c.FieldsFor(Who{Kind: Member}, Change), func(f string) bool {
+		fl, _ := c.Field(f)
+		return inWords(fl.Kind)
+	})
+}
+
+// Fill is a job's change to a record: the fields a rule lets it change
+// (Decide has checked them), and no other. Words it writes where anybody
+// who visits can read them wait for a person first, with the record they
+// are in: nothing a job wrote is made public by itself.
+func (s *Store) Fill(c *Collection, id string, fields []string, values map[string]string) (Record, error) {
+	open := c.Shared(false)
+	return s.change(c.Name, "", id, fields, values, "", func(r *Record) {
+		for _, f := range fields {
+			if fl, _ := c.Field(f); inWords(fl.Kind) && slices.Contains(open, f) && r.Values[f] != "" {
+				r.Held = true
+			}
 		}
 	})
 }

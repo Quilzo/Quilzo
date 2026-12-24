@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -53,6 +54,10 @@ type Job struct {
 	// ReadsRecords and WritesRecords are collections.
 	ReadsRecords  []string `json:"reads_records"`
 	WritesRecords []string `json:"writes_records"`
+	// ReadsApp is app data it reads (appdata.go), and SetsApp the fields of
+	// it that it fills in, by the app data's name.
+	ReadsApp []string            `json:"reads_app_data"`
+	SetsApp  map[string][]string `json:"sets_app_data"`
 	// Can is what else it does, by the words in jobCan.
 	Can []string `json:"can"`
 	// Tools are tools of connected services.
@@ -73,6 +78,8 @@ type JobWhen struct {
 // with it.
 type Around struct {
 	Forms, Collections []string
+	// AppData is what the site's people keep in its apps.
+	AppData []memberdata.Collection
 	// Tool is a tool of a connected service by the name agents know it by.
 	// let says a person has let it change things there without asking.
 	Tool func(name string) (t agent.Tool, let, ok bool)
@@ -85,6 +92,7 @@ var jobOn = map[string]event.Type{
 	"form": event.FormSubmitted, "booking": event.BookingMade, "cancelled booking": event.BookingCancelled,
 	"record": event.RecordChanged, "page": event.PagePublished, "unanswered question": event.ChatbotUnanswered,
 	"person wanted": event.HandoffRequested, "subscriber": event.SubscriberJoined,
+	"app data": event.MemberRecordAdded, "app data changed": event.MemberRecordChanged,
 }
 
 // jobCan is what a job may do beside its forms and records.
@@ -123,10 +131,11 @@ const jobManner = `How to work:
 - When what started this is gone, or needs nothing done, finish and say that.`
 
 // JobsPrompt is how a model is told to write jobs.
-const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], can: [...], tools: [...]}].
+const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], reads_app_data: [NAME], sets_app_data: {NAME: [FIELD]}, can: [...], tools: [...]}].
   does is one sentence for the person deciding on it. goal is what each run is to do, step by step, for the one doing it.
-  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, or a number of them such as "2 weeks". Leave when out for a job a person starts.
+  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, or a number of them such as "2 weeks". Leave when out for a job a person starts.
   Name only the forms and records it needs. A job that reads a form may also write notes beside each message, such as what it is about, or a drafted reply that somebody then sends with one press. A drafted reply goes there, never in a record.
+  A job that starts from one of the app's data reads and fills in that one and no other. It fills in only the fields named in sets_app_data; whoever the app shows them to sees what it wrote.
   can is any of "read pages", "draft pages", "translate pages", "check the site", "read figures", "propose newsletter" and "propose app message". A person publishes and sends what it drafts or proposes.
   tools are names from the connected services in the request, and no others. One that changes something there waits for a person each time.
 `
@@ -147,7 +156,10 @@ func compileJobs(p *Package, jobs []Job, around Around) []error {
 		records = append(records, c.Name)
 	}
 	for _, j := range jobs {
-		m, err := j.agent(forms, records, around)
+		m, err := j.agent(p, forms, records, around)
+		if err == nil {
+			err = j.atAppData(p, around)
+		}
 		if err != nil {
 			problems = append(problems, fmt.Errorf("the job %q: %w", clip(j.Name, 40), err))
 			continue
@@ -157,8 +169,48 @@ func compileJobs(p *Package, jobs []Job, around Around) []error {
 	return problems
 }
 
+// appData is the app data a job works with, in the order it names it: what
+// it reads, what starts it and what it fills in.
+func (j Job) appData() []string {
+	names := slices.Clone(j.ReadsApp)
+	if t := jobOn[strings.ToLower(strings.TrimSpace(j.When.On))]; t == event.MemberRecordAdded || t == event.MemberRecordChanged {
+		names = append(names, strings.TrimSpace(j.When.Of))
+	}
+	names = append(names, sortedKeys(j.SetsApp)...)
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// atAppData gives a job its rules at the app data it names: it reads the
+// fields not marked as sensitive, and fills in those it named.
+func (j Job) atAppData(p *Package, around Around) error {
+	for _, of := range j.appData() {
+		c, _ := p.appFields(of, around)
+		var read []string
+		for _, f := range c.Fields {
+			if !f.Sensitive {
+				read = append(read, f.Name)
+			}
+		}
+		for _, f := range j.SetsApp[of] {
+			if !slices.Contains(read, f) {
+				return fmt.Errorf("it fills in %q in %s, which is not a field it may read there", clip(f, 48), of)
+			}
+		}
+		if err := p.jobRules(j.Name, of, read, j.SetsApp[of], around); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // agent is the declaration a job comes to.
-func (j Job) agent(forms, records []string, around Around) (agent.Manifest, error) {
+func (j Job) agent(p *Package, forms, records []string, around Around) (agent.Manifest, error) {
 	var none agent.Manifest
 	if !reJobName.MatchString(j.Name) {
 		return none, errors.New("its name is lower-case words joined by hyphens, at most 40 characters")
@@ -200,6 +252,20 @@ func (j Job) agent(forms, records []string, around Around) (agent.Manifest, erro
 				m.Capabilities = append(m.Capabilities, op)
 			}
 		}
+	}
+
+	if app := j.appData(); len(app) > 0 {
+		for _, n := range app {
+			if _, ok := p.appFields(n, around); !ok {
+				return none, fmt.Errorf("there is no app data called %q", clip(n, 48))
+			}
+		}
+		holds("member_records")
+		m.Rules = append(m.Rules, agent.OnlyOf("app-data-read", "member_records", "collection", app))
+	}
+	if fills := sortedKeys(j.SetsApp); len(fills) > 0 {
+		holds("member_record_set")
+		m.Rules = append(m.Rules, agent.OnlyOf("app-data-filled", "member_record_set", "collection", fills))
 	}
 
 	when, reads, err := j.When.trigger(forms, records, around.Zone)
@@ -271,7 +337,7 @@ func (j Job) agent(forms, records []string, around Around) (agent.Manifest, erro
 		}
 	}
 	if len(m.Capabilities) == 0 && len(m.Tools) == 0 {
-		return none, errors.New("it names no form, records, pages or service to work with")
+		return none, errors.New("it names no form, records, app data, pages or service to work with")
 	}
 	return m, nil
 }
@@ -379,7 +445,9 @@ func jobWords(m agent.Manifest) (string, bool) {
 	read, ok2 := about("form_answers", "form")
 	lists, ok3 := about("list_records", "collection")
 	writes, ok4 := about("write_record", "collection")
-	if !ok1 || !ok2 || !ok3 || !ok4 || covered != len(m.Rules) {
+	app, ok5 := about("member_records", "collection")
+	fills, ok6 := about("member_record_set", "collection")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || covered != len(m.Rules) {
 		return "", false
 	}
 	if read != "" {
@@ -394,9 +462,15 @@ func jobWords(m agent.Manifest) (string, bool) {
 	if writes != "" {
 		say("writes the records " + writes)
 	}
+	if app != "" {
+		say("reads what people keep in " + app)
+	}
+	if fills != "" {
+		say("fills in some of it in " + fills)
+	}
 	for _, op := range m.Capabilities {
 		switch op {
-		case "form_note", "form_answers", "list_records", "write_record":
+		case "form_note", "form_answers", "list_records", "write_record", "member_records", "member_record_set":
 			continue
 		}
 		words, ok := jobDoes[op]

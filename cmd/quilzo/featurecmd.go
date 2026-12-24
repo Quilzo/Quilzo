@@ -32,6 +32,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/register"
@@ -275,6 +276,13 @@ func featureStateWith(root string, takeSite bool) (feature.State, map[string]*fe
 	for _, f := range forms.Forms {
 		put("form", f.Name, f)
 	}
+	installed, err := loadInstalledFeatures(root)
+	if err != nil {
+		return st, nil, err
+	}
+	if err := appDataState(root, installed, put); err != nil {
+		return st, nil, err
+	}
 	pages, err := draftPages(root)
 	if err != nil {
 		return st, nil, err
@@ -309,10 +317,6 @@ func featureStateWith(root string, takeSite bool) (feature.State, map[string]*fe
 	}
 	for _, e := range hooks.Endpoints {
 		put("webhook", e.URL, feature.Webhook{URL: e.URL, Types: e.Types, Note: e.Note})
-	}
-	installed, err := loadInstalledFeatures(root)
-	if err != nil {
-		return st, nil, err
 	}
 	for name, in := range installed {
 		for _, r := range in.Owns {
@@ -1021,6 +1025,11 @@ func featureNeeds(root string, caller *Caller, p *feature.Package) error {
 			return fmt.Errorf("%s declares the agent %s, and that takes managing it: %w", p.Name, m.Name, err)
 		}
 	}
+	if len(p.AppData) > 0 || len(p.AppParts) > 0 {
+		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
+			return fmt.Errorf("%s says who reads what people keep in an app, which is granting access: %w", p.Name, err)
+		}
+	}
 	if len(p.Webhooks) > 0 || slices.ContainsFunc(p.Agents, func(m agent.Manifest) bool { return len(feature.SendsByItself(m)) > 0 }) {
 		if err := authorise(root, caller, auth.ActGrant, "/"); err != nil {
 			return fmt.Errorf("%s sends to other systems, which is an administrator's decision: %w", p.Name, err)
@@ -1146,6 +1155,12 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 			}
 		}
 		forms.Forms = kept
+	}
+
+	// What its people keep in it, checked here and written with the rest.
+	writeAppData, err := appDataChange(root, p, plan, prev, installed, caller)
+	if err != nil {
+		return nil, err
 	}
 
 	// Pages, staged into the draft together, against the commit they are
@@ -1291,6 +1306,14 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 		return nil, err
 	}
 	if err := saveMenus(root, menus); err != nil {
+		return nil, err
+	}
+	if writeAppData != nil {
+		if err := writeAppData(); err != nil {
+			return nil, err
+		}
+	}
+	if err := turnOnAccounts(root, p, caller); err != nil {
 		return nil, err
 	}
 	if len(addHooks) > 0 || len(changeHooks) > 0 || len(goneHooks) > 0 {
@@ -1775,11 +1798,12 @@ func featureCapture(root string, args []string) error {
 	version := fs.String("version", "1.0.0", "its version")
 	outPath := fs.String("o", "", "write to this file instead of standard output")
 	sign := fs.Bool("sign", false, "sign it with this installation's log keys")
-	var types, cols, lists, forms, pages, menus, bots, agents, hooks multiFlag
+	var types, cols, lists, forms, apps, pages, menus, bots, agents, hooks multiFlag
 	fs.Var(&types, "type", "a content type; repeat for more")
 	fs.Var(&cols, "collection", "a bound collection")
 	fs.Var(&lists, "listing", "a listing")
 	fs.Var(&forms, "form", "a form")
+	fs.Var(&apps, "app-data", "what people keep in an app: how it is kept and who sees it, never what they wrote")
 	fs.Var(&pages, "page", "a page from the draft")
 	fs.Var(&menus, "menu", "a menu")
 	fs.Var(&bots, "chatbot", "a chatbot")
@@ -1790,7 +1814,7 @@ func featureCapture(root string, args []string) error {
 	}
 	if len(pos) != 1 {
 		return errMisused{errors.New("usage: quilzo feature capture NAME --title T --purpose P [--type A] [--collection C] " +
-			"[--listing L] [--form F] [--page P] [--menu M] [--chatbot B] [--agent A] [--webhook URL] [-o FILE] [--sign]")}
+			"[--listing L] [--form F] [--app-data D] [--page P] [--menu M] [--chatbot B] [--agent A] [--webhook URL] [-o FILE] [--sign]")}
 	}
 	st, _, err := featureState(root)
 	if err != nil {
@@ -1833,6 +1857,13 @@ func featureCapture(root string, args []string) error {
 		}
 		p.Forms = append(p.Forms, f)
 	}
+	for _, n := range apps {
+		var c memberdata.Collection
+		if err := get(kindAppData, n, &c); err != nil {
+			return err
+		}
+		p.AppData = append(p.AppData, c)
+	}
 	for _, n := range pages {
 		var body map[string]any
 		if err := get("page", n, &body); err != nil {
@@ -1867,6 +1898,15 @@ func featureCapture(root string, args []string) error {
 			return err
 		}
 		p.Webhooks = append(p.Webhooks, h)
+	}
+	// Its rules for the agents that go with it, and for no other: an agent
+	// or a token of this installation is nobody where the package lands.
+	for i := range p.AppData {
+		c := &p.AppData[i]
+		c.Rules = slices.DeleteFunc(c.Rules, func(r memberdata.Rule) bool {
+			kind, name, named := strings.Cut(r.Who, ":")
+			return named && (kind != memberdata.Agent || !slices.Contains(agents, name))
+		})
 	}
 	if err := p.Validate(featureChecks(root)); err != nil {
 		return err
