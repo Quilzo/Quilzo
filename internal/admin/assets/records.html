@@ -22,7 +22,7 @@ which is what an application holds rather than what a page does.</p>
   <input type="hidden" name="c" value="{{.Selected}}">
   <label>Find <input name="find" value="{{.Find}}" spellcheck="false"
     placeholder="any field"></label>
-  <label class="check"><button type="submit">Search</button></label>
+  <span class="row-send"><button type="submit">Search</button></span>
 </form>
 
 <p class="hint">{{plural .Total "record" "records"}} in {{.Selected}}{{if .CanSheet}} · <a href="/records/export?c={{.Selected}}" download>Download as a spreadsheet</a>{{end}}</p>

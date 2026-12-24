@@ -7,6 +7,16 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: a change to a designed page is shown by the part that changed
+
+*** Review, `quilzo diff` and the agent interface showed the whole list of
+    sections before and after, as JSON.  They say each part that differs, by
+    where it stands, and an item that only moved is said to have moved.
+*** A theme's style layer may write "transition: background", which was
+    refused as a system colour, and other names that are colours elsewhere.
+*** The audit log's Filter button and the records' Search have a name for
+    somebody who hears the screen.
+
 ** Fixed: a site made from one colour is no longer faded
 
 *** Its text was the greyest that passes the contrast rule.  Body text is

@@ -114,6 +114,19 @@ var keywordColours = map[string]bool{
 	"unset": true, "revert": true, "revert-layer": true,
 }
 
+// namesNotColours are the properties whose words are names: another
+// property's, an animation's, a grid area's. "transition: background .3s"
+// names the background, and was refused as the system colour of that name;
+// "grid-area: menu" would have been too. No colour can be written in any of
+// them, so nothing is let past the contrast check by not looking for one.
+var namesNotColours = wordSet(`transition transition-property will-change animation
+animation-name grid grid-area grid-template grid-template-areas grid-template-rows
+grid-template-columns grid-row grid-row-start grid-row-end grid-column
+grid-column-start grid-column-end container container-name view-transition-name
+view-transition-class anchor-name position-anchor counter-reset counter-increment
+counter-set animation-timeline scroll-timeline scroll-timeline-name view-timeline
+view-timeline-name timeline-scope`)
+
 // systemColours are the reader's own palette, allowed inside forced-colors.
 var systemColours = wordSet(`accentcolor accentcolortext activetext buttonborder buttonface
 buttontext canvas canvastext field fieldtext graytext highlight highlighttext linktext
@@ -1036,6 +1049,7 @@ func isName(s string) bool {
 
 // value walks one value: its functions, its words and its addresses.
 func (c *layerCheck) value(v, prop string, forced bool) {
+	names := namesNotColours[strings.TrimPrefix(strings.ToLower(prop), "-webkit-")]
 	for i := 0; i < len(v); {
 		ch := v[i]
 		switch {
@@ -1071,7 +1085,7 @@ func (c *layerCheck) value(v, prop string, forced bool) {
 				i = j
 				continue
 			}
-			if !strings.HasPrefix(word, "--") && !keywordColours[lw] {
+			if !strings.HasPrefix(word, "--") && !keywordColours[lw] && !names {
 				if namedColours[lw] {
 					c.refuse("%s: %q is a named colour, which the contrast check never "+
 						"sees. Use a token, as var(--on-surface), or a mix of them", prop, word)

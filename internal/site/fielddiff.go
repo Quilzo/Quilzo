@@ -30,7 +30,9 @@ type FieldChange struct {
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
 	// Lines is a line by line comparison, for text of more than one line,
-	// where the words that changed are a few lines among many.
+	// where the words that changed are a few lines among many, and for a
+	// value made of parts, a designed page's sections: each part that
+	// changed, by where it stands ("2 › hero › title: Good morning").
 	Lines []LineChange `json:"lines,omitempty"`
 }
 
@@ -110,7 +112,10 @@ func FieldChanges(s *store.Store, c Change) ([]FieldChange, error) {
 		if had && has && fc.Before == fc.After {
 			fc.Before, fc.After = asJSON(was), asJSON(now)
 		}
-		if strings.Contains(fc.Before, "\n") || strings.Contains(fc.After, "\n") {
+		switch {
+		case hasParts(was) || hasParts(now):
+			fc.Lines = partDiff(was, had, now, has)
+		case strings.Contains(fc.Before, "\n") || strings.Contains(fc.After, "\n"):
 			fc.Lines = lineDiff(fc.Before, fc.After)
 		}
 		out = append(out, fc)
