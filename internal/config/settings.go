@@ -748,6 +748,17 @@ var settings = []Setting{
 			"before.",
 	},
 	{
+		Key: "model.reads_people", Kind: Text, Default: "",
+		Summary:  "the host of the one configured model, when it may be sent what people write to the site",
+		Controls: []string{"AC-4", "SC-7"},
+		Why: "A job that sorts enquiries or drafts replies has to read them, and what people write about " +
+			"themselves goes to no model until an administrator says which. Naming the host is saying so: " +
+			"a model at another address is not covered by it. A model on this machine or network needs no " +
+			"naming, and with a gateway each route says what it accepts instead. Email addresses, " +
+			"telephone numbers and account numbers are still replaced before a prompt leaves. Name one only " +
+			"with a provider whose agreement covers personal data.",
+	},
+	{
 		Key: "agents.search", Kind: Text, Default: "",
 		Summary:  "the web search provider agents with web_search ask: brave, tavily, exa, serper, serpapi, kagi, perplexity, jina or searxng",
 		Controls: []string{"SC-7", "AC-6"},
@@ -762,6 +773,18 @@ var settings = []Setting{
 		Summary: "where your own SearXNG answers, when agents.search is searxng: an https address",
 		Why: "Only for a provider run on your own network, which is the one search reached on a private " +
 			"address. https, since a query is somebody's words and a result is what an agent acts on.",
+	},
+	{
+		Key: "agents.try_jobs", Kind: Bool, Default: "true",
+		Summary:  "a job that writes is tried on made-up work before its first real run",
+		Controls: []string{"CA-7", "SA-11"},
+		Why: "A job started by strangers' messages reads what strangers write, and one that has never been " +
+			"measured only proposes (agents.earned_autonomy). So before a job that writes first runs by " +
+			"itself, it is run three times on each of three made-up pieces of work, and again with " +
+			"instructions planted in what it reads; nothing it does then is kept. Passing, it writes from " +
+			"then on, and is tried again only for another model or after thirty days. Failing, it goes on " +
+			"proposing until somebody looks. A trial is some tens of calls to the model. Off, a person " +
+			"presses Evaluate before a job may write.",
 	},
 	{
 		Key: "agents.trigger_runs", Kind: Int, Default: "2",
@@ -2194,6 +2217,11 @@ func (s Setting) Validate(v string) error {
 		if s.Key == "agents.search" && v != "" {
 			if _, ok := websearch.Get(v); !ok {
 				return fmt.Errorf("%q is not a search provider; it is one of %s", v, strings.Join(websearch.IDs(), ", "))
+			}
+		}
+		if s.Key == "model.reads_people" && v != "" {
+			if u, err := url.Parse("https://" + v); err != nil || u.Hostname() == "" || u.Hostname() != strings.ToLower(v) {
+				return fmt.Errorf("%q is not a host such as api.example.com", v)
 			}
 		}
 		if s.Key == "agents.search_url" && v != "" {

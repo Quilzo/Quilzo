@@ -9,15 +9,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/webhook"
 )
 
 // triggeredStore is the identity store (dana and sam administer; dana
@@ -37,7 +40,14 @@ func triggeredStore(t *testing.T, ts ...agent.Trigger) string {
 	return root
 }
 
-func never(string) bool { return false }
+// idle is a dispatcher with nothing going and room for ten runs.
+var idle = goingNow{Free: 10}
+
+// dueStarts is dueWork with nobody to tell.
+func dueStarts(root string, now time.Time, going goingNow, runner *Caller) ([]triggerStart, error) {
+	w, err := dueWork(root, now, going, runner, nil)
+	return w.starts, err
+}
 
 var onBlog = agent.Trigger{On: "page.published", Where: "/blog", Goal: "Write a summary of the new post"}
 
@@ -47,14 +57,14 @@ func TestAPublishedPageStartsTheAgentWatchingForIt(t *testing.T) {
 	root := triggeredStore(t, onBlog)
 	fireWebhooks(root, "published", strings.Repeat("a", 64), []string{"about"})
 	fireWebhooks(root, "published", strings.Repeat("b", 64), []string{"blog/hello"})
-	starts, err := dueStarts(root, time.Now(), never, asAdmin("dana"))
+	starts, err := dueStarts(root, time.Now(), idle, asAdmin("dana"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(starts) != 1 || starts[0].Agent != "tidy" || starts[0].Event.Pages[0] != "blog/hello" {
 		t.Fatalf("%+v", starts)
 	}
-	if again, _ := dueStarts(root, time.Now(), never, asAdmin("dana")); len(again) != 0 {
+	if again, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(again) != 0 {
 		t.Fatalf("the same event started it again: %+v", again)
 	}
 	goal := triggerGoal(starts[0])
@@ -64,32 +74,152 @@ func TestAPublishedPageStartsTheAgentWatchingForIt(t *testing.T) {
 	}
 }
 
-// A trigger starts at most its day's runs, and never a second while its
-// first is going.
+// enquiry is somebody sending the enquiries form, as the site says it.
+func enquiry(root, id string) {
+	noteWebhookEvent(root, webhook.Event{Type: "submitted", Form: "enquiries", Ref: id})
+}
+
+// waits is how many events wait for tidy's one trigger.
+func waits(t *testing.T, root string) int {
+	t.Helper()
+	set, err := loadAgents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return triggerViews(root, "tidy", set.Agents["tidy"], time.Now())[0].Waiting
+}
+
+// A trigger starts at most its day's runs, and what came past them is
+// started for the next day, in the order it came.
 func TestATriggerStartsNoMoreThanItsDay(t *testing.T) {
 	two := agent.Trigger{On: "form.submitted", Goal: "Sort the enquiry", PerDay: 2}
 	root := triggeredStore(t, two)
-	for i := 0; i < 5; i++ {
-		fireWebhooks(root, "submitted", "", nil, "enquiries")
+	for _, id := range []string{"a1", "a2", "a3", "a4", "a5"} {
+		enquiry(root, id)
 	}
-	starts, err := dueStarts(root, time.Now(), never, asAdmin("dana"))
-	if err != nil || len(starts) != 2 {
-		t.Fatalf("%d starts: %v", len(starts), err)
+	starts, err := dueStarts(root, time.Now(), idle, asAdmin("dana"))
+	if err != nil || len(starts) != 2 || starts[0].Event.Ref != "a1" || starts[1].Event.Ref != "a2" {
+		t.Fatalf("%+v: %v", starts, err)
 	}
-	fireWebhooks(root, "submitted", "", nil, "enquiries")
-	if more, _ := dueStarts(root, time.Now(), never, asAdmin("dana")); len(more) != 0 {
+	if goal := triggerGoal(starts[0]); !strings.Contains(goal, `about "enquiries"; its id is "a1"`) {
+		t.Fatalf("it is not told which: %q", goal)
+	}
+	if more, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(more) != 0 {
 		t.Fatalf("a third today: %+v", more)
 	}
-	// Tomorrow it may again.
-	fireWebhooks(root, "submitted", "", nil, "enquiries")
-	if next, _ := dueStarts(root, time.Now().Add(24*time.Hour), never, asAdmin("dana")); len(next) != 1 {
+	if n := waits(t, root); n != 3 {
+		t.Fatalf("%d wait for tomorrow", n)
+	}
+	if next, _ := dueStarts(root, time.Now().Add(24*time.Hour), idle, asAdmin("dana")); len(next) != 2 || next[0].Event.Ref != "a3" {
 		t.Fatalf("tomorrow: %+v", next)
 	}
-	// Still running: not started again.
-	fireWebhooks(root, "submitted", "", nil, "enquiries")
-	busy := func(string) bool { return true }
-	if busy, _ := dueStarts(root, time.Now().Add(24*time.Hour), busy, asAdmin("dana")); len(busy) != 0 {
-		t.Fatalf("started while still running: %+v", busy)
+}
+
+// Somebody who writes while the job is busy with another is not forgotten:
+// their enquiry waits for a worker and is started for once one is free.
+func TestAnEventThatComesWhileItIsBusyWaitsItsTurn(t *testing.T) {
+	root := triggeredStore(t, agent.Trigger{On: "form.submitted", Goal: "Sort the enquiry"})
+	set, _ := loadAgents(root)
+	key := firedKey("tidy", set.Agents["tidy"].Triggers[0])
+	enquiry(root, "a1")
+	enquiry(root, "a2")
+	enquiry(root, "a3")
+	full := goingNow{Runs: map[string]int{key: 2}}
+	if starts, _ := dueStarts(root, time.Now(), full, asAdmin("dana")); len(starts) != 0 {
+		t.Fatalf("started with no worker free: %+v", starts)
+	}
+	if n := waits(t, root); n != 3 {
+		t.Fatalf("%d wait", n)
+	}
+	// Each is about a thing of its own, so two go side by side when two can.
+	starts, _ := dueStarts(root, time.Now(), goingNow{Free: 2}, asAdmin("dana"))
+	if len(starts) != 2 || starts[0].Event.Ref != "a1" || starts[1].Event.Ref != "a2" {
+		t.Fatalf("%+v", starts)
+	}
+	starts, _ = dueStarts(root, time.Now(), goingNow{Free: 1, Runs: map[string]int{key: 1}}, asAdmin("dana"))
+	if len(starts) != 1 || starts[0].Event.Ref != "a3" || waits(t, root) != 0 {
+		t.Fatalf("%+v", starts)
+	}
+}
+
+// Changes to the same records are one thing to look at, and one at a time.
+func TestAHundredChangesToTheSameRecordsAreOneRun(t *testing.T) {
+	root := triggeredStore(t, agent.Trigger{On: "record.changed", Where: "stock", Goal: "Look for what runs out"})
+	set, _ := loadAgents(root)
+	key := firedKey("tidy", set.Agents["tidy"].Triggers[0])
+	change := func(n int) {
+		for range n {
+			emitEvent(root, event.Event{Type: event.RecordChanged, Subject: "stock"}, nil)
+		}
+	}
+	change(100)
+	if starts, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(starts) != 1 {
+		t.Fatalf("%d runs", len(starts))
+	}
+	change(5)
+	busy := goingNow{Free: 5, Runs: map[string]int{key: 1}}
+	if starts, _ := dueStarts(root, time.Now(), busy, asAdmin("dana")); len(starts) != 0 {
+		t.Fatalf("a second while its first is going: %+v", starts)
+	}
+	// What changed meanwhile is looked at afterwards.
+	if starts, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(starts) != 1 || waits(t, root) != 0 {
+		t.Fatalf("%+v", starts)
+	}
+}
+
+// A flood is counted and said once, and what waits stays bounded.
+func TestAFloodIsBoundedAndSaid(t *testing.T) {
+	root := triggeredStore(t, agent.Trigger{On: "form.submitted", Goal: "Sort the enquiry"})
+	f := &triggerFired{}
+	for i := range maxInLine {
+		if f.wait(event.Event{Type: event.FormSubmitted, Ref: strconv.Itoa(i)}) {
+			t.Fatal("full too soon")
+		}
+	}
+	set, _ := loadAgents(root)
+	key := firedKey("tidy", set.Agents["tidy"].Triggers[0])
+	if err := atomicfile.Update(triggerStatePath(root), func(st *triggerState) error {
+		st.Fired = map[string]*triggerFired{key: f}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enquiry(root, "one-more")
+	enquiry(root, "and-another")
+	if _, err := dueStarts(root, time.Now(), goingNow{}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	v := triggerViews(root, "tidy", set.Agents["tidy"], time.Now())[0]
+	if v.Waiting != maxInLine || v.Missed != 2 {
+		t.Fatalf("%+v", v)
+	}
+	evs, _ := audit.Read(auditPath(root))
+	said := 0
+	for _, e := range evs {
+		if e.Action == "agent.trigger.full" && e.Detail["agent"] == "tidy" {
+			said++
+		}
+	}
+	if said != 1 {
+		t.Fatalf("said %d times", said)
+	}
+}
+
+// Turned off, what happens is passed over, and turning them on again starts
+// nothing for what came before.
+func TestTurnedOffNothingWaits(t *testing.T) {
+	root := triggeredStore(t, agent.Trigger{On: "form.submitted", Goal: "Sort the enquiry"})
+	enquiry(root, "a1")
+	if _, err := dueStarts(root, time.Now(), goingNow{}, asAdmin("dana")); err != nil || waits(t, root) != 1 {
+		t.Fatal("it did not wait")
+	}
+	enquiry(root, "a2")
+	off := goingNow{Off: true, Free: 2}
+	if starts, _ := dueStarts(root, time.Now(), off, asAdmin("dana")); len(starts) != 0 || waits(t, root) != 0 {
+		t.Fatalf("%+v", starts)
+	}
+	if starts, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(starts) != 0 {
+		t.Fatalf("%+v", starts)
 	}
 }
 
@@ -122,7 +252,7 @@ func TestAgentsDoNotSetEachOtherOffForEver(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	emitEvent(root, event.Event{Type: event.DraftProposed, Agent: "tidy"}, c)
-	if starts, _ := dueStarts(root, time.Now(), never, asAdmin("dana")); len(starts) != 0 {
+	if starts, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(starts) != 0 {
 		t.Fatalf("its own proposal started it: %+v", starts)
 	}
 }
@@ -141,7 +271,7 @@ func TestTheSiteCannotStartAnAgentForAPublish(t *testing.T) {
 	}
 	f.WriteString(`{"seq":2,"id":"ev_x","type":"page.published","pages":["blog/forged"],"at":"2026-11-02T10:00:00Z"}` + "\n")
 	f.Close()
-	if starts, _ := dueStarts(root, time.Now(), never, asAdmin("dana")); len(starts) != 0 {
+	if starts, _ := dueStarts(root, time.Now(), idle, asAdmin("dana")); len(starts) != 0 {
 		t.Fatalf("a forged publish started an agent: %+v", starts)
 	}
 	evs, _ := audit.Read(auditPath(root))
@@ -162,17 +292,17 @@ func TestAScheduleFiresAtItsTime(t *testing.T) {
 	quarter := agent.Trigger{On: agent.OnSchedule, Every: agent.Duration(15 * time.Minute), Goal: "Look for broken links"}
 	root := triggeredStore(t, quarter)
 	now := time.Now()
-	if starts, _ := dueStarts(root, now, never, asAdmin("dana")); len(starts) != 0 {
+	if starts, _ := dueStarts(root, now, idle, asAdmin("dana")); len(starts) != 0 {
 		t.Fatalf("fired as soon as it was seen: %+v", starts)
 	}
-	if starts, _ := dueStarts(root, now.Add(10*time.Minute), never, asAdmin("dana")); len(starts) != 0 {
+	if starts, _ := dueStarts(root, now.Add(10*time.Minute), idle, asAdmin("dana")); len(starts) != 0 {
 		t.Fatal("fired early")
 	}
-	if starts, _ := dueStarts(root, now.Add(16*time.Minute), never, asAdmin("dana")); len(starts) != 1 || starts[0].Event != nil {
+	if starts, _ := dueStarts(root, now.Add(16*time.Minute), idle, asAdmin("dana")); len(starts) != 1 || starts[0].Event != nil {
 		t.Fatalf("%+v", starts)
 	}
 	// Three hours with nothing running: once, not twelve times.
-	if starts, _ := dueStarts(root, now.Add(3*time.Hour+16*time.Minute), never, asAdmin("dana")); len(starts) != 1 {
+	if starts, _ := dueStarts(root, now.Add(3*time.Hour+16*time.Minute), idle, asAdmin("dana")); len(starts) != 1 {
 		t.Fatalf("%d starts after a gap", len(starts))
 	}
 }

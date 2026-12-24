@@ -74,6 +74,8 @@ the page, with its spam checks.</p>
 
 {{if .Submissions}}
 <h2>{{.Selected}}</h2>
+{{if .ReadBy}}<p class="hint">Read by {{range $i, $j := .ReadBy}}{{if $i}}, {{end}}<a href="/agents/edit/{{$j}}">{{$j}}</a>{{end}},
+  which writes what it makes of each message under it. It sends nothing.</p>{{end}}
 <div class="table-wrap">
 <table>
   <thead><tr>
@@ -93,6 +95,7 @@ the page, with its spam checks.</p>
         <a href="/forms/file?form={{$sub.Form}}&amp;id={{$sub.ID}}&amp;field={{.Field}}" download>Download<span class="visually-hidden"> {{$f.Label}}</span></a>{{end}}{{end}}{{end}}</td>
     {{end}}
     <td>
+      {{with $sub.Reply}}<a class="btn tonal" href="{{.}}">Reply<span class="visually-hidden"> by email</span></a>{{end}}
       <form method="post" action="/forms/submission/delete" class="inline">
         <input type="hidden" name="form" value="{{$sub.Form}}">
         <input type="hidden" name="id" value="{{$sub.ID}}">
@@ -100,6 +103,9 @@ the page, with its spam checks.</p>
       </form>
     </td>
   </tr>
+  {{if $sub.Notes}}<tr><td colspan="{{$.Columns}}" class="job-notes">
+    {{range $sub.Notes}}<div><p class="hint"><strong>{{.Label}}</strong> by {{.By}}, {{ago .At}}{{if .Reply}}. Reply opens it in your mail, for you to look over{{end}}</p>
+    <p class="told">{{.Text}}</p></div>{{end}}</td></tr>{{end}}
   {{end}}
   </tbody>
 </table>

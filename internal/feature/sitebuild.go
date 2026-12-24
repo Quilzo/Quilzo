@@ -772,7 +772,7 @@ func SitePrompt(kinds []section.Kind) string {
 	b.WriteString(`You write websites for Quilzo, a content platform. You are given a brief and a starting site, as one JSON package. Answer with the whole package rewritten for the brief, as one JSON object and nothing else.
 
 Rules:
-- Keep these keys and add no others: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
+- Keep these keys and add no others but jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
 - site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + ` (dark draws the site dark for every reader); corner is one of ` + strings.Join(theme.Corners, ", ") + `. Write no layer: the site's CSS is not yours to write.
@@ -781,6 +781,7 @@ Rules:
 - forms: you may reword the contact form and add fields or forms the brief needs, at most ` + fmt.Sprint(maxSiteForms) + `. Field kinds: line, para, email, number, choice (with choices), agree. Each form has a notice, a purpose and a basis (consent, contract, legitimate-interests); consent needs a required agree field. Ask only for what the form is for.
 - menus: main lists the pages a visitor needs, in order; foot is written for you. Every entry is {id, label, kind: "page", target: PAGE, order}.
 - chatbots: keep the one chatbot, called help; you may reword its title, greeting and suggestions.
+` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
 - Never add agents, webhooks, URLs to other sites, scripts, HTML, styles or secrets.
 
 Section kinds, each with an example of its shape:
@@ -814,16 +815,22 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 
 // ReadSiteDraft reads a model's site into a package and puts right what it
 // can against the start it was given, saying what it changed.
-func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string, now time.Time) (*Package, []string, error) {
+func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string, now time.Time, around Around) (*Package, []string, error) {
 	kinds := map[string]bool{}
 	for _, k := range section.Kinds() {
 		kinds[k.Name] = true
 	}
-	p, notes, err := readDraft(answer, kinds, by, b.Description, model, now, true)
+	p, jobs, notes, err := readDraft(answer, kinds, by, b.Description, model, now, true)
 	if err != nil {
 		return nil, notes, err
 	}
-	return p, append(notes, RepairSite(p, b, start)...), nil
+	notes = append(notes, RepairSite(p, b, start)...)
+	// Once the site's forms are settled, since a job names them. A job that
+	// does not fit is left out and said: the site is whole without it.
+	for _, err := range compileJobs(p, jobs, around) {
+		notes = append(notes, "left out: "+err.Error())
+	}
+	return p, notes, nil
 }
 
 // RepairSite puts a drafted site right where it can, against the start it

@@ -179,7 +179,9 @@ var notAScreen = map[string]string{
 		"no identity provider is configured",
 	"/auth/callback": "receives one, and is never opened directly",
 	"/connections/callback": "is where a provider sends a person back after connecting an account, and " +
-		"redirects to Your accounts; connections_test.go follows it",
+		"redirects to Connections; connections_test.go follows it",
+	"/connections/service": "is one connected service, reached from its card on Connections with the service named; with " +
+		"none named it goes back there and says so. connections_test.go opens it",
 	"/signout": "clears the cookie and redirects; a request the person did not make is asked " +
 		"to confirm with a form, which credentials_test.go covers",
 	"/session/alive":              "is posted to by admin.js and answers 204",

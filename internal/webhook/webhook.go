@@ -97,6 +97,9 @@ type Event struct {
 	// this says that something arrived and where to read it, exactly as the
 	// audit record for the same event does.
 	Form string `json:"form,omitempty"`
+	// Ref is which answers, or which booking, for the jobs of this site
+	// that start from it (event.Event.Ref). Never sent.
+	Ref string `json:"-"`
 	// Service is which service was booked, or had a booking cancelled, for
 	// a "booked" or "booking-cancelled" event. The service, never when or
 	// by whom: who booked is in the admin, behind a sign-in.

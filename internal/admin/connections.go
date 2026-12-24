@@ -215,6 +215,11 @@ func (a ConnectedAccount) Lapsing(now time.Time) bool {
 	return a.Trouble != "" || a.Expires.LapsesSoon(now)
 }
 
+// Over reports whether it does not work any more.
+func (a ConnectedAccount) Over(now time.Time) bool {
+	return a.Trouble != "" || a.Expires.LapsesSoon(now) && !a.Expires.Lapses().After(now)
+}
+
 func (s *Server) connectionsReady(w http.ResponseWriter, r *http.Request) (principal, bool) {
 	p, ok := s.requireAuth(w, r)
 	if !ok {
@@ -225,14 +230,6 @@ func (s *Server) connectionsReady(w http.ResponseWriter, r *http.Request) (princ
 	}
 	return p, true
 }
-
-// connectionsPath is the screen, and connectionsDocuments where each
-// service's own copy of this installation's document is served.
-const (
-	connectionsPath      = "/connections"
-	connectionsDocuments = "/connections/client/"
-	connectionsAnswers   = "/connections/callback/"
-)
 
 // mayAddServices reports whether somebody may add a service to the site,
 // and say what it may do without asking.
@@ -277,7 +274,7 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 	// only when it is an address or a name a press would take.
 	if at := q.Get("key"); at != "" {
 		if svc, err := connect.ServiceAt(at); err == nil {
-			data["KeyFor"] = svc
+			data["KeyFor"], data["Back"] = svc, signInNext(q.Get("back"))
 		}
 	}
 	s.render(w, r, "connections.html", data)
@@ -448,6 +445,9 @@ func (s *Server) connecting(w http.ResponseWriter, r *http.Request, got Connecti
 			"Why": got.Title + " asks you there whether this may have access, and brings you back."})
 	case got.Key:
 		q := url.Values{"key": {got.Name}}
+		if back := signInNext(got.Back); back != "" {
+			q.Set("back", back)
+		}
 		if got.Trouble != "" {
 			q.Set("e", got.Trouble)
 		}

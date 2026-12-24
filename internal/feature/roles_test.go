@@ -84,7 +84,7 @@ func TestADraftHoldsNoRoles(t *testing.T) {
 		t.Error("the drafting prompt shows the model how to write roles")
 	}
 	answer := `{"name":"lab","title":"Lab","purpose":"Samples.","roles":[{"name":"boss","title":"Boss","grants":[{"page":"x","may":"publish"}]}]}`
-	p, notes, err := ReadDraft(answer, nil, "dana", "a lab", "m", time.Now())
+	p, notes, err := ReadDraft(answer, nil, "dana", "a lab", "m", time.Now(), Around{})
 	if err != nil {
 		t.Fatal(err)
 	}

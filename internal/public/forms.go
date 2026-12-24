@@ -91,7 +91,7 @@ type Forms struct {
 	//
 	// Nil means nothing is configured, which is the ordinary case and is not
 	// an error.
-	Notify func(formName string)
+	Notify func(formName, id string)
 	// Now is the clock; nil is time.Now, as for bookings and the newsletter.
 	//
 	// A test holds it so a page stamped a second ago is judged a second
@@ -372,7 +372,7 @@ func (st *Site) keep(r *http.Request, name, source string, sub form.Submission) 
 	// host's implementation is what bounds the wait; this end knows only that
 	// something arrived.
 	if st.Forms.Notify != nil {
-		st.Forms.Notify(name)
+		st.Forms.Notify(name, sub.ID)
 	}
 	return nil
 }

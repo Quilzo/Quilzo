@@ -353,20 +353,42 @@ func fireWebhooks(root, eventType, commit string, pages []string,
 	sendWebhookEvent(root, ev)
 }
 
-// fireBookingWebhooks tells endpoints a service was booked, or had a
-// booking cancelled: the service, never when or who.
-func fireBookingWebhooks(root, eventType, service string) {
-	sendWebhookEvent(root, webhook.Event{Type: eventType, Service: service})
+// tellOfBooking tells endpoints a service was booked, or had a booking
+// cancelled: the service, never when or who. The booking's id stays here,
+// for a job that starts from it.
+func tellOfBooking(root, eventType, service, id string) {
+	tellOfVisitor(root, webhook.Event{Type: eventType, Service: service, Ref: id})
 }
 
 // sendWebhookEvent stamps an event and posts it to every endpoint that
 // wants it.
 func sendWebhookEvent(root string, ev webhook.Event) {
-	// Every act that tells webhooks is also an event agents can start
-	// from (agenttriggers.go), whether or not any webhook is configured.
+	noteWebhookEvent(root, ev)
+	postWebhookEvent(root, ev)
+}
+
+// noteWebhookEvent keeps what a webhook is told of as an event: every act
+// that tells webhooks is also one agents can start from (agenttriggers.go),
+// whether or not any webhook is configured.
+func noteWebhookEvent(root string, ev webhook.Event) {
 	if e, ok := eventOfWebhook(ev); ok {
 		emitEvent(root, e, nil)
 	}
+}
+
+// tellOfVisitor is sendWebhookEvent for what a visitor did. The event is
+// on disk when this returns, which is before the visitor is answered: it
+// used to be written in the background with the posting, so a server that
+// stopped in that moment had thanked somebody whose enquiry no job was ever
+// started for. The posting takes as long as the receivers do, and is not
+// waited for.
+func tellOfVisitor(root string, ev webhook.Event) {
+	noteWebhookEvent(root, ev)
+	go postWebhookEvent(root, ev)
+}
+
+// postWebhookEvent posts an event to every endpoint that wants it.
+func postWebhookEvent(root string, ev webhook.Event) {
 	eventType := ev.Type
 	// One at a time: the admin tells from a goroutine per change, and two
 	// publishes reading and rewriting the deliveries at once would lose one.

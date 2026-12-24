@@ -418,6 +418,8 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		return fmt.Sprintf("wrote %s in %s", out.ID, name), nil
 	})
 
+	registerFormOps(srv, root, caller)
+
 	// -- what content has to look like --------------------------------------
 
 	srv.Register(mcp.Operation{

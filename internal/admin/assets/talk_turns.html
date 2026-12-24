@@ -24,6 +24,23 @@
       <button type="submit" class="btn-text" name="do" value="no">Not this</button>
     </form>{{end}}
 
+    {{range .Wanted}}
+    <div class="card conn">
+      <div class="conn-head"><span class="conn-mark" aria-hidden="true">{{initial .Title}}</span>
+        <div><h4>{{.Title}}</h4>{{if .What}}<p class="hint">{{.What}}</p>{{end}}{{if .Address}}<p class="hint"><code>{{.Address}}</code></p>{{end}}</div>
+        {{if .Done}}<span class="pill ok">Connected</span>
+        {{else if .Press}}<form method="post" action="/connections/change" data-leaves>
+          <input type="hidden" name="op" value="connect"><input type="hidden" name="service" value="{{.Name}}"><input type="hidden" name="address" value="{{.Address}}">
+          <input type="hidden" name="back" value="/assist/{{$t.ID}}">
+          <button type="submit">Connect<span class="visually-hidden"> {{.Title}}</span></button></form>{{end}}</div>
+      {{if not (or .Done .Press)}}<p class="hint">An administrator connects it to the site first.</p>{{end}}
+    </div>
+    {{end}}
+    {{if .Carry}}<form method="post" action="/assist/{{.ID}}" class="actions"{{if $.JustConnected}} data-carry{{end}}>
+      <input type="hidden" name="n" value="{{.N}}">
+      <button type="submit" name="do" value="carry">Carry on</button>
+    </form>{{end}}
+
     {{if or .Changes .Look .Menus}}
     <details class="did"{{if .Yes}} open{{end}}>
       <summary>{{if .Yes}}Waiting for you: {{else if eq .State "undone"}}Taken back: {{else if eq .State "dropped"}}Not made: {{end}}{{if .Changes}}{{plural (len .Changes) "page" "pages"}}{{if .Look}} and the look{{end}}{{else if .Look}}The look changed{{else}}The menus changed{{end}}{{if and .Checked (eq .State "done")}}, tried and in the draft{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
@@ -60,6 +77,8 @@
       <h4 id="offer-{{$.Talk.ID}}-{{.Digest}}">{{.Title}}</h4>
       {{if .Purpose}}<p>{{.Purpose}}</p>{{end}}
       {{if .Lines}}<ul>{{range .Lines}}<li>{{sentence .}}</li>{{end}}</ul>{{end}}
+      {{if .Told}}<details><summary>What {{if eq (len .Told) 1}}it is{{else}}they are{{end}} told to do<span class="chev">{{icon "expand_more"}}</span></summary>
+        {{range .Told}}<h5>{{.Name}}</h5><p class="told">{{.Text}}</p>{{end}}</details>{{end}}
       {{range .Conflict}}<p class="notice warn">{{sentence .}}</p>{{end}}
       {{range .Notes}}<p class="hint">{{sentence .}}</p>{{end}}
       {{if .Invalid}}<p class="notice warn">It cannot be added as it is: {{.Invalid}}</p>
@@ -67,6 +86,11 @@
       {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
       {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">
         <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="digest" value="{{.Digest}}">
+        {{if .Reader}}{{if $.MayGrant}}<p class="check"><input id="let-{{$t.N}}" type="checkbox" name="let_read" value="1" required>
+          <label for="let-{{$t.N}}">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
+          <input type="hidden" name="reader" value="{{.Reader}}"></p>
+        <p class="hint">The job cannot work without it. Email addresses and phone numbers are taken out first, and people are told on the form.</p>
+        {{else}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
         <button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>
         {{if .Two}}<span class="hint">A second administrator approves it.</span>{{end}}
       </form>

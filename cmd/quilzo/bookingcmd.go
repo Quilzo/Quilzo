@@ -94,12 +94,12 @@ func publicBookings(root string) *public.Bookings {
 			record(root, audit.Record{Action: action, Resource: "/book/" + service, Outcome: outcome,
 				Principal: source, Kind: audit.KindUnknown})
 		},
-		Notify: func(action, service string) {
+		Notify: func(action, service, id string) {
 			if action == "booking.cancelled" {
-				go fireBookingWebhooks(root, "booking-cancelled", service)
+				tellOfBooking(root, "booking-cancelled", service, id)
 				return
 			}
-			go fireBookingWebhooks(root, "booked", service)
+			tellOfBooking(root, "booked", service, id)
 		},
 	}
 }
@@ -334,7 +334,7 @@ func cancelBooking(root, id string, erase bool, caller *Caller) error {
 		map[string]string{"booking": id})); err != nil {
 		return err
 	}
-	go fireBookingWebhooks(root, "booking-cancelled", x.Service)
+	tellOfBooking(root, "booking-cancelled", x.Service, id)
 	return nil
 }
 

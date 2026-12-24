@@ -11,6 +11,7 @@
 <form method="post" action="/connections/change" class="card conn-any" id="key">
   <h2>{{.Title}} takes a key</h2>
   <input type="hidden" name="op" value="connect"><input type="hidden" name="address" value="{{.Address}}">
+  {{with $.Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
   <div class="field"><label for="conn-key">Its key {{template "req"}}</label>
     <input id="conn-key" name="key" type="password" autocomplete="off" required maxlength="4096" aria-describedby="conn-key-help">
     <p class="hint" id="conn-key-help">It signs nobody in: make a key in its settings and paste it here. It is tried once

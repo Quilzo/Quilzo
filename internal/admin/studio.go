@@ -582,6 +582,9 @@ type triggerRow struct {
 	Means, Goal string
 	Today, Max  int
 	Last, Next  string
+	// Waiting is how many events wait their turn, and Missed how many came
+	// with no room left for them.
+	Waiting, Missed int
 }
 
 func (s *Server) triggerRows(name string, m agent.Manifest) []triggerRow {
@@ -593,7 +596,7 @@ func (s *Server) triggerRows(name string, m agent.Manifest) []triggerRow {
 	for i, t := range m.Triggers {
 		row := triggerRow{N: i + 1, Means: t.Describe(), Goal: t.Goal, Max: t.PerDayOrDefault()}
 		if st, ok := status[t.Key()]; ok {
-			row.Today = st.Today
+			row.Today, row.Waiting, row.Missed = st.Today, st.Waiting, st.Missed
 			if !st.Last.IsZero() {
 				row.Last = st.Last.UTC().Format("15:04 on 2 Jan") + " UTC"
 			}

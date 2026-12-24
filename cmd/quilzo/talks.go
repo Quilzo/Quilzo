@@ -329,6 +329,8 @@ func talkFacts(root string) buildchat.Facts {
 			f.Chatbots = append(f.Chatbots, x.Name+": "+nonBlank(x.Title, "a chatbot"))
 		}
 	}
+	f.Jobs = jobsForChat(root)
+	f.Connected, f.Services = connectedForChat(root)
 	if lib, err := openMedia(root); err == nil {
 		if files, err := lib.List(); err == nil {
 			for _, x := range files {

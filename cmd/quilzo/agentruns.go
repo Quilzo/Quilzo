@@ -194,6 +194,7 @@ func (k *keptRun) finish(out agentOutcome) error {
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	rec.Pages = k.rec.Pages
+	rec = withoutAnswers(rec)
 	k.rec = rec
 	if err := writeAgentRun(k.root, rec); err != nil {
 		return err

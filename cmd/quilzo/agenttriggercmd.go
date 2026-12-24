@@ -151,6 +151,10 @@ type triggerView struct {
 	Today   int           `json:"today"`
 	Last    time.Time     `json:"last,omitzero"`
 	Next    time.Time     `json:"next,omitzero"`
+	// Waiting is how many events it has yet to start for, and Missed how
+	// many came with no room left in the line.
+	Waiting int `json:"waiting,omitempty"`
+	Missed  int `json:"missed,omitempty"`
 }
 
 func triggerViews(root, name string, m agent.Manifest, now time.Time) []triggerView {
@@ -165,7 +169,7 @@ func triggerViews(root, name string, m agent.Manifest, now time.Time) []triggerV
 			if f.Day == now.UTC().Format("2006-01-02") {
 				v.Today = f.Count
 			}
-			v.Last, v.Next = f.Last, f.Next
+			v.Last, v.Next, v.Waiting, v.Missed = f.Last, f.Next, len(f.Waiting), f.Missed
 		}
 		views = append(views, v)
 	}

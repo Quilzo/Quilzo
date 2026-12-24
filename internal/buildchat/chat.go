@@ -171,6 +171,11 @@ type Turn struct {
 	Pages map[string]any `json:"pages,omitempty"`
 	Base  string         `json:"base,omitempty"`
 
+	// Connect is the services what was asked for needs, and Went says the
+	// conversation has gone on from here since they were connected.
+	Connect []Wanted `json:"connect,omitempty"`
+	Went    bool     `json:"went,omitempty"`
+
 	Look  *LookChange  `json:"look,omitempty"`
 	Menus *MenusChange `json:"menus,omitempty"`
 	Offer *Offer       `json:"offer,omitempty"`
@@ -190,6 +195,18 @@ type Turn struct {
 
 	Problem string `json:"problem,omitempty"`
 }
+
+// Wanted is a service to connect: one with a button here, by its name, or
+// one at an address the person gave.
+type Wanted struct {
+	Name    string `json:"name,omitempty"`
+	Title   string `json:"title"`
+	What    string `json:"what,omitempty"`
+	Address string `json:"address,omitempty"`
+}
+
+// MaxConnect is how many services one turn asks for.
+const MaxConnect = 3
 
 // Finding is one thing a check said.
 type Finding struct {
@@ -237,6 +254,17 @@ type Offer struct {
 	Taken    bool     `json:"taken,omitempty"`
 	Waiting  string   `json:"waiting,omitempty"`
 	Conflict []string `json:"conflict,omitempty"`
+	// Reader is the model an administrator has to let read what people send
+	// before a job in it can, when there is one. Told is what each job is
+	// told to do.
+	Reader string `json:"reader,omitempty"`
+	Told   []Told `json:"told,omitempty"`
+}
+
+// Told is what one job is told to do, in full.
+type Told struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 
 // Last is the newest turn, nil when there is none.

@@ -162,6 +162,9 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	if m, err := s.assistModelFor(p); err == nil && m != nil {
 		data["Model"] = m.Name()
 	}
+	// Signed by this server (flash.go), so it is a press made here a moment
+	// ago that somebody comes back from, and not a link they were sent.
+	data["JustConnected"] = r.URL.Query().Get("m") != ""
 	_, _, mine, err := s.draftFor(p)
 	if err != nil {
 		data["Error"] = err.Error()
@@ -257,12 +260,20 @@ type turnView struct {
 	// nothing does. The page beside the conversation is drawn again when it
 	// changes: a look and a menu touch no page, and show on every one.
 	Made string
+	// Wanted are the services it asked for as they stand now, and Carry
+	// says all are connected and the conversation may go on from it.
+	Wanted []wantedView
+	Carry  bool
 	// Took is how long the answer was in coming.
 	Took string
 }
 
 func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 	views := make([]turnView, 0, len(talk.Turns))
+	var services []Service
+	if slices.ContainsFunc(talk.Turns, func(t buildchat.Turn) bool { return len(t.Connect) > 0 }) {
+		services = s.servicesOf(p.Name)
+	}
 	busy := talk.Busy()
 	for i, t := range talk.Turns {
 		v := turnView{Turn: t, ID: talk.ID}
@@ -285,6 +296,11 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 		if t.Offer != nil && t.Offer.Taken {
 			v.Made += " added"
 		}
+		if len(t.Connect) > 0 {
+			var ready bool
+			v.Wanted, ready = s.wantedOf(p, &t, services, time.Now().UTC())
+			v.Carry = ready && !busy && !t.Went && i == len(talk.Turns)-1
+		}
 		if !t.Ended.IsZero() && t.Asks > 0 {
 			v.Took = t.Ended.Sub(t.At).Round(time.Second).String()
 		}
@@ -293,6 +309,7 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 	return map[string]any{
 		"Nav": "assist", "Title": talk.Title, "Principal": p, "Talk": talk, "Turns": views,
 		"Busy": busy, "Version": talkVersion(talk), "MayInstall": s.allows(p, auth.ActInstall, "/"),
+		"MayGrant": s.allows(p, auth.ActGrant, "/"),
 	}
 }
 
@@ -374,7 +391,11 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 			return s.writeMenus(p, id, t)
 		})
 	case "add":
-		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error { return s.takeOffer(p, id, t, r.PostFormValue("digest")) })
+		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error {
+			return s.takeOffer(p, id, t, r.PostFormValue("digest"), r.PostFormValue("let_read") == "1", r.PostFormValue("reader"))
+		})
+	case "carry":
+		err = s.carryOn(p, talk, n)
 	case "settings":
 		_, err = s.Assist.Talks.Update(p.Name, id, func(k *buildchat.Talk) error {
 			k.ShowFirst = r.PostFormValue("show_first") == "1"
@@ -494,7 +515,7 @@ func (s *Server) newTurn(p principal, id string, add func(*buildchat.Talk) (*bui
 // takeOffer installs what a turn offered, as the Make screen installs a
 // package: under the same permission, and waiting for a second person when
 // it needs one.
-func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest string) error {
+func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest string, ticked bool, reader string) error {
 	o := t.Offer
 	switch {
 	case o == nil || o.Taken || o.Waiting != "" || o.Invalid != "" || s.Features == nil || s.Features.Install == nil:
@@ -511,12 +532,20 @@ func (s *Server) takeOffer(p principal, id string, t *buildchat.Turn, digest str
 	if d, err := pkg.Digest(); err != nil || d != o.Digest {
 		return errors.New("it changed after it was checked, so it was not added")
 	}
+	let, err := s.letRead(p, pkg, ticked, reader)
+	if err != nil {
+		return err
+	}
 	waiting, _, err := s.Features.Install([]byte(o.Body), "", false, p.actor())
 	if err != nil {
 		return err
 	}
 	next := *o
-	next.Taken, next.Waiting = waiting == "", waiting
+	next.Taken, next.Waiting, next.Reader = waiting == "", waiting, ""
+	if err := let(); err != nil {
+		// It is in, and its job cannot read yet: said, and not undone.
+		next.Notes = append(slices.Clone(o.Notes), "the job that reads what people send cannot yet: "+err.Error())
+	}
 	t.Offer = &next
 	s.auditPub(p, "assist.add", "/", map[string]string{"conversation": id, "turn": fmt.Sprint(t.N), "package": pkg.Name, "model": t.Model})
 	return nil

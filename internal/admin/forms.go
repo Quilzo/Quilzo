@@ -84,8 +84,9 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 
-	var subs []form.Submission
+	var subs []submissionRow
 	var fields []form.Field
+	var readBy []string
 	// The markup to paste into a template.
 	//
 	// A form needs two fields nobody declares — the honeypot and the timestamp
@@ -96,13 +97,14 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	// read. Printing the markup is the fix, because the rule is about markup.
 	embed := ""
 	if selected != "" {
-		subs, _ = s.Forms.Store.List(selected)
-		if f, ok := set.Get(selected); ok {
-			fields = f.Fields
+		f, ok := set.Get(selected)
+		if ok {
+			fields, readBy = f.Fields, f.ReadBy
 			embed = form.Embed(f)
 		}
-		if len(subs) > 50 {
-			subs = subs[:50]
+		all, _ := s.Forms.Store.List(selected)
+		for _, one := range all[:min(len(all), 50)] {
+			subs = append(subs, submissionRow{Submission: one, Reply: replyTo(f, one)})
 		}
 	}
 
@@ -116,7 +118,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "forms.html", map[string]any{
 		"Nav": "forms", "Title": "Forms", "Principal": p,
 		"Forms": rows, "Selected": selected, "Submissions": subs,
-		"Fields": fields, "Found": found, "Query": r.URL.Query().Get("q"),
+		"Fields": fields, "Columns": len(fields) + 2, "ReadBy": readBy, "Found": found, "Query": r.URL.Query().Get("q"),
 		"Embed": embed,
 		"Kinds": []form.Kind{form.Line, form.Para, form.Email, form.Number,
 			form.Choice, form.Agree, form.File},
@@ -124,6 +126,51 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanErase": s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 	})
+}
+
+// submissionRow is one message with a way to answer it.
+type submissionRow struct {
+	form.Submission
+	// Reply opens an answer in the reader's own mail program, with what a
+	// job drafted in it when one did. Nothing is sent from here.
+	Reply string
+}
+
+// maxReplyBody bounds a draft in a mail link: past about this, a browser
+// or a mail program cuts the address off without saying so.
+const maxReplyBody = 1500
+
+// replyTo is a mail link to whoever sent a message, and "" when they gave
+// no address, or one the form holds back from this screen.
+func replyTo(f *form.Form, s form.Submission) string {
+	if f == nil {
+		return ""
+	}
+	to := ""
+	for _, fl := range f.Fields {
+		if fl.Kind == form.Email && !fl.Sensitive && s.Values[fl.Name] != "" {
+			to = s.Values[fl.Name]
+			break
+		}
+	}
+	if to == "" {
+		return ""
+	}
+	body := ""
+	for _, n := range s.Notes {
+		if n.Reply {
+			body = n.Text
+		}
+	}
+	about := f.Label
+	if about == "" {
+		about = f.Name
+	}
+	link := "mailto:" + url.PathEscape(to) + "?subject=" + url.PathEscape("Re: "+about)
+	if body != "" && len(body) <= maxReplyBody {
+		link += "&body=" + url.PathEscape(body)
+	}
+	return link
 }
 
 // formFieldFromRequest reads one field out of the panel.

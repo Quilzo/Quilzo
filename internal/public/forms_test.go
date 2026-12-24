@@ -287,7 +287,7 @@ func TestASubmissionNotifiesWithoutCarryingWhatWasTyped(t *testing.T) {
 	st.Forms = &Forms{
 		Set:    func() (*form.Set, error) { return &form.Set{Forms: []form.Form{*f}}, nil },
 		Store:  fs,
-		Notify: func(name string) { told = append(told, name) },
+		Notify: func(name, _ string) { told = append(told, name) },
 	}
 
 	body := url.Values{

@@ -414,7 +414,7 @@ func featureCheck(root string, args []string) error {
 	if in := installed[p.Name]; in != nil {
 		owned = in.Owns
 	}
-	card, plan := p.MakeCard(), p.MakePlan(st, owned)
+	card, plan := cardHere(root, p), p.MakePlan(st, owned)
 	if w.JSON(map[string]any{"card": card, "plan": plan}) {
 		return nil
 	}
@@ -2076,6 +2076,9 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			return fillSite(root, values, caller)
 		},
 		OnlyAdmin: func(name string) bool { return onlyAdministrator(root, name) },
+		Around:    func() feature.Around { return jobsAround(root) },
+		Reader:    func() string { return readerOfPeople(root) },
+		LetRead:   func(shown string, by admin.Actor) error { return letReadPeople(root, shown, signedIn(by)) },
 		Remove:    func(name string, by admin.Actor) error { return removeFeature(root, name, signedIn(by)) },
 		Rollback: func(name string, by admin.Actor) (string, error) {
 			_, o, err := rollbackFeature(root, name, signedIn(by))
@@ -2108,7 +2111,7 @@ func checkFeatureWith(root string, body []byte, takeSite bool) (*feature.Package
 	if in := installed[p.Name]; in != nil {
 		owned = in.Owns
 	}
-	return p, p.MakeCard(), p.MakePlan(st, owned), nil
+	return p, cardHere(root, p), p.MakePlan(st, owned), nil
 }
 
 // programCaller is a program presenting a token over HTTP, such as a CI job:

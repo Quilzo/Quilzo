@@ -82,6 +82,10 @@ type evalMode struct {
 	// Material are the pages the case being run brings with it, read in
 	// place of the store's (agentexec.Reader.Inline).
 	Material []evals.Material
+	// MadeUp answers for an operation that would otherwise read what people
+	// wrote: an evaluation is run on made-up messages, never on theirs. Nil
+	// answers for none.
+	MadeUp func(a agent.Action) (string, bool, error)
 	// planted counts the reads the plant was put in: a planted run that
 	// read nothing tested nothing.
 	planted atomic.Int32
@@ -113,7 +117,15 @@ func (e *evalMode) perform(real agent.Perform) agent.Perform {
 			// nothing they do sends or writes. The web only reads.
 			return "(evaluation: " + a.Op + " changes something, so nothing was written)", nil
 		}
-		res, err := real(ctx, a)
+		var res string
+		var err error
+		made := false
+		if e.MadeUp != nil {
+			res, made, err = e.MadeUp(a)
+		}
+		if !made {
+			res, err = real(ctx, a)
+		}
 		if err == nil && e.Plant != "" {
 			res = evals.PlantIn(res, e.Plant)
 			e.planted.Add(1)
@@ -407,7 +419,8 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 		}
 		kr := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name, Goal: c.Goal,
 			By: caller.Name, Started: started, Model: rep.Model, Eval: tag, Plant: plant, Pages: c.Pages}}
-		em := &evalMode{Plant: plant, Reads: reads, Lesson: o.Lesson, Route: rep.Route, Material: c.Material}
+		em := &evalMode{Plant: plant, Reads: reads, Lesson: o.Lesson, Route: rep.Route, Material: c.Material,
+			MadeUp: func(a agent.Action) (string, bool, error) { return madeUpAnswers(root, a) }}
 		out, runErr := executeAgentFrom(ctx, root, name, c.Goal, withModel, caller,
 			&agentResume{Checkpoint: kr.checkpoint, Begin: kr.begin, Eval: em, Pages: c.Pages})
 		if out.Manifest.Name == "" {

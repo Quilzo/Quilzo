@@ -226,6 +226,12 @@ type Form struct {
 	// carries the site's design and language: a thank-you page, what
 	// happens now. Empty, or not published, shows Thanks on a plain page.
 	Next string `json:"next,omitempty"`
+	// ReadBy are the site's jobs whose declarations let them read the
+	// answers, with an AI model: the person is told before they send
+	// (Told). Worked out from the declarations by whoever loads the form,
+	// and never kept with it, so the form cannot say one thing and the
+	// jobs do another.
+	ReadBy []string `json:"-"`
 }
 
 // MaxThanks bounds what a form says once it is sent.
@@ -280,6 +286,9 @@ func (f *Form) Told() string {
 	}
 	if b, ok := told[f.Basis]; ok {
 		parts = append(parts, "We rely on "+b+".")
+	}
+	if len(f.ReadBy) > 0 {
+		parts = append(parts, "An AI model reads your answers to help us deal with them.")
 	}
 	parts = append(parts, "We keep your answers for "+inWords(int(f.Retention().Hours()/24))+", then delete them.")
 	return strings.TrimSpace(strings.Join(parts, " "))
@@ -624,6 +633,9 @@ type Submission struct {
 	Source string `json:"source,omitempty"`
 	// Files are the files it carries, kept beside it (upload.go).
 	Files []FileRef `json:"files,omitempty"`
+	// Notes are what the site's jobs made of it, kept beside it and gone
+	// with it (note.go).
+	Notes []Note `json:"notes,omitempty"`
 	// data are the files' bytes, from arrival until Put writes them.
 	data map[string][]byte
 }
@@ -985,6 +997,11 @@ func (st *Store) Delete(form, id string) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := st.lock(form)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// Its files go with it, and first: a submission that is gone keeps no
 	// file behind.
 	if dir, derr := st.filesDir(form, id); derr == nil {

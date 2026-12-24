@@ -357,6 +357,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	}
 	r.t.Say, r.t.Plan = ans.Say, ans.Plan
 	r.refused = append(r.refused, ans.Left...)
+	r.wants(ans.Connect)
 
 	switch {
 	case r.t.Mode == buildchat.Discuss, r.t.Mode == buildchat.Plan:
@@ -374,6 +375,9 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 			r.t.State = buildchat.Planned
 		}
 		r.t.LeftOut = r.refused
+		if r.t.Say == "" && len(r.t.Connect) > 0 {
+			r.t.Say = "This works with a service that is not connected yet. Connect it, and I carry on from there."
+		}
 		if r.t.Say == "" && len(ans.Plan) == 0 {
 			r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
 		}
@@ -971,7 +975,7 @@ func (r *turnRun) offer(raw json.RawMessage) *buildchat.Offer {
 	for _, k := range section.Kinds() {
 		kinds[k.Name] = true
 	}
-	pkg, notes, err := feature.ReadDraft(string(raw), kinds, r.p.Name, r.t.Asked, r.m.Name(), time.Now())
+	pkg, notes, err := feature.ReadDraft(string(raw), kinds, r.p.Name, r.t.Asked, r.m.Name(), time.Now(), r.s.draftAround())
 	if err != nil {
 		return &buildchat.Offer{Title: "New building blocks", Notes: notes, Invalid: plaintext.Clip(err.Error(), 1000, "…")}
 	}
@@ -998,6 +1002,12 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		return o
 	}
 	o.Title, o.Purpose, o.Risk, o.Conflict = card.Title, card.Purpose, card.Risk, plan.Conflicts
+	o.Reader = s.readerFor(pkg)
+	for _, m := range pkg.Agents {
+		if m.Instructions != "" {
+			o.Told = append(o.Told, buildchat.Told{Name: m.Name, Text: m.Instructions})
+		}
+	}
 	o.Two = card.Approvers >= 2 && (s.Features.OnlyAdmin == nil || !s.Features.OnlyAdmin(p.Name))
 	// Every heading of the card the Make screen shows, in its order, with
 	// what works by itself and who could be given what among them.

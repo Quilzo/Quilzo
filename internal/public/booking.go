@@ -40,8 +40,9 @@ type Bookings struct {
 	Limit *throttle.Limiter
 	// Audit records that a booking was made or cancelled, never by whom.
 	Audit func(action, service, source string, ok bool)
-	// Notify tells another system a booking was made or cancelled.
-	Notify func(action, service string)
+	// Notify tells another system a booking was made or cancelled; id is
+	// the booking's, and stays on this site.
+	Notify func(action, service, id string)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -322,7 +323,7 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	}
 	st.convert(r, "booking:"+svc.Name)
 	if st.Bookings.Notify != nil {
-		st.Bookings.Notify("booking.made", svc.Name)
+		st.Bookings.Notify("booking.made", svc.Name, x.ID)
 	}
 	back(w, r, path, url.Values{"booking": {x.ID + "." + token}})
 }
@@ -353,7 +354,7 @@ func (st *Site) bookingCancel(w http.ResponseWriter, r *http.Request) {
 		st.Bookings.Audit("booking.cancelled", x.Service, sourceOf(r), true)
 	}
 	if st.Bookings.Notify != nil {
-		st.Bookings.Notify("booking.cancelled", x.Service)
+		st.Bookings.Notify("booking.cancelled", x.Service, x.ID)
 	}
 	back(w, r, path, url.Values{"booking": {id + "." + token}})
 }

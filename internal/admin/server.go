@@ -1536,6 +1536,16 @@ const exportUploadPath = "/make/import-file"
 // collection.
 const recordUploadPath = "/records/import"
 
+// connectionsPath is the screen.
+const connectionsPath = "/connections"
+
+// connectionsDocuments is where each service's own copy of this
+// installation's document is served.
+const connectionsDocuments = "/connections/client/"
+
+// connectionsAnswers is where each service sends a person back to.
+const connectionsAnswers = "/connections/callback/"
+
 // ConnectionsDocumentPath is where this installation's Client ID Metadata
 // Document is served (connections.go), and so its client id at a server
 // that takes those: another Quilzo's authorization server registers apps

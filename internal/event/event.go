@@ -186,6 +186,11 @@ type Event struct {
 	// Subject is what it is about: a page path, a collection, a form, a
 	// chatbot or a service. Never a person.
 	Subject string `json:"subject,omitempty"`
+	// Ref is which one, when it is one of many: the random id a form's
+	// answers or a booking is kept under, for a run that may read it. It
+	// says nothing about anybody, and what it names is read under the
+	// permission that takes, or not at all.
+	Ref string `json:"ref,omitempty"`
 	// Commit is the content it concerns, and Pages the pages it changed,
 	// at most MaxPages of them.
 	Commit string   `json:"commit,omitempty"`
@@ -205,7 +210,10 @@ type Event struct {
 // MaxPages bounds an event's list of pages.
 const MaxPages = 50
 
-var reSubject = regexp.MustCompile(`^[\p{L}\p{N}/_.:@ -]{0,200}$`)
+var (
+	reSubject = regexp.MustCompile(`^[\p{L}\p{N}/_.:@ -]{0,200}$`)
+	reRef     = regexp.MustCompile(`^[A-Za-z0-9_-]{0,80}$`)
+)
 
 // check refuses an event that is malformed or could carry more than it
 // should: a subject that is not a name, a page list that is a dump.
@@ -215,6 +223,9 @@ func (e Event) check() error {
 	}
 	if !utf8.ValidString(e.Subject) || !reSubject.MatchString(e.Subject) {
 		return fmt.Errorf("an event's subject is a name, and %q is not one", e.Subject)
+	}
+	if !reRef.MatchString(e.Ref) {
+		return fmt.Errorf("an event's ref is an id, and %q is not one", e.Ref)
 	}
 	if len(e.Pages) > MaxPages {
 		return fmt.Errorf("an event names at most %d pages", MaxPages)

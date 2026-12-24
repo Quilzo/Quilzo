@@ -233,7 +233,7 @@
   <tbody>{{range .Triggers}}<tr>
     <th scope="row">{{.Means}}{{if .Next}}<div class="hint">next at {{.Next}}</div>{{end}}</th>
     <td data-label="Does">{{.Goal}}</td>
-    <td data-label="Today">{{.Today}} of {{.Max}} runs{{if .Last}}<div class="hint">last at {{.Last}}</div>{{end}}</td>
+    <td data-label="Today">{{.Today}} of {{.Max}} runs{{if .Last}}<div class="hint">last at {{.Last}}</div>{{end}}{{if .Waiting}}<div class="hint">{{.Waiting}} waiting</div>{{end}}{{if .Missed}}<div class="hint">{{.Missed}} more came than can wait</div>{{end}}</td>
     <td class="actions"><form method="post" action="/agents/act">
       <input type="hidden" name="do" value="trigger-remove"><input type="hidden" name="name" value="{{$.M.Name}}"><input type="hidden" name="n" value="{{.N}}">
       <button type="submit" class="danger">Remove<span class="visually-hidden"> the trigger {{.Means}}</span></button></form></td>

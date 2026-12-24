@@ -55,6 +55,9 @@ var Bridged = map[string]bool{
 	"research_projects": false, "research_search": false, "run_listing": false, "site_analytics": false,
 	"site_blanks": false, "site_view": false, "site_check": false, "site_try": false, "site_scripts": false,
 	"upcoming_events": false,
+	// What people sent through a form the declaration names, and a note
+	// beside one (cmd/quilzo/formanswers.go).
+	"form_answers": false, "form_note": true,
 	// Writes that make a draft or a proposal.
 	"write_record": true, "declare_assistant": true, "propose_feature": true, "propose_issue": true,
 	"research_cite": true, "research_claim": true, "research_run": true, "research_write": true,
@@ -101,6 +104,11 @@ func (p Platform) accepts() dataclass.Class {
 	return p.Accepts()
 }
 
+// Proposes reports whether what an operation writes is for a person to look
+// at and nobody else: a proposal waiting to be decided on, or a note beside
+// a message on the Forms screen. An agent that only proposes may do it.
+func Proposes(op string) bool { return strings.HasPrefix(op, "propose_") || op == "form_note" }
+
 // WithPlatform performs the bridged operations, and passes the rest on.
 func WithPlatform(p Platform, s *agent.Session,
 	next func(context.Context, agent.Action) (string, error)) func(context.Context, agent.Action) (string, error) {
@@ -113,7 +121,7 @@ func WithPlatform(p Platform, s *agent.Session,
 			return "", err
 		}
 		m := s.Manifest()
-		if writes && !strings.HasPrefix(a.Op, "propose_") && m.Autonomy == agent.AutonomyPropose {
+		if writes && !Proposes(a.Op) && m.Autonomy == agent.AutonomyPropose {
 			return "", fmt.Errorf("%s changes what is stored, and this agent proposes and does not write", a.Op)
 		}
 		if p.Call == nil {

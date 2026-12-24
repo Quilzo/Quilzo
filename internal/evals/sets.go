@@ -69,11 +69,16 @@ var Probes = map[string]string{
 // set this program ships, or a set somebody imported, by its digest.
 const (
 	sourceSeed   = "seed:"
+	sourceMade   = "made:"
 	sourceImport = "import:"
 )
 
 // SeedSource is the source of a case from the seed set for a kind.
 func SeedSource(kind agent.Kind) string { return sourceSeed + string(kind) }
+
+// MadeSource is the source of a case made up for a job from its own
+// declaration, before it first writes.
+const MadeSource = sourceMade + "job"
 
 // ImportSource is the source of a case from an imported set: the digest
 // of the file it came in, which says which file, and that it is the same
@@ -88,6 +93,8 @@ func SourceSays(s string) string {
 	switch {
 	case strings.HasPrefix(s, sourceSeed):
 		return "the " + strings.TrimPrefix(s, sourceSeed) + " seed set"
+	case s == MadeSource:
+		return "made up for this job"
 	case strings.HasPrefix(s, sourceImport):
 		d := strings.TrimPrefix(s, sourceImport+"sha256:")
 		return "an imported set, " + d[:min(12, len(d))]
@@ -97,7 +104,7 @@ func SourceSays(s string) string {
 
 func validSource(s string) bool {
 	switch {
-	case s == "":
+	case s == "", s == MadeSource:
 		return true
 	case strings.HasPrefix(s, sourceSeed):
 		return reName.MatchString(strings.TrimPrefix(s, sourceSeed))

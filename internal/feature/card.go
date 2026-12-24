@@ -5,6 +5,7 @@ package feature
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -253,6 +254,9 @@ func (p *Package) MakeCard() Card {
 		if len(sends) > 0 {
 			need("an agent it adds reaches other servers")
 		}
+		if slices.Contains(m.Capabilities, "form_answers") {
+			need("an agent it adds reads what people send through forms")
+		}
 		if acts {
 			need("an agent it adds acts without asking first")
 		}
@@ -291,6 +295,22 @@ func (p *Package) MakeCard() Card {
 // agentLine describes an agent: what it may do, where it reaches, and
 // whether it acts without asking.
 func agentLine(m agent.Manifest) (Line, []string, bool) {
+	if text, ok := jobWords(m); ok {
+		var sends []string
+		line := Line{Text: text}
+		for _, t := range m.Tools {
+			switch {
+			case !t.Writes:
+				sends = append(sends, fmt.Sprintf("%s looks things up at %s with %s", m.Name, t.Host, t.Name))
+			case m.HumanApproval || slices.Contains(m.AskFirst, t.Name):
+				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, and asks a person each time", m.Name, t.Host, t.Name))
+			default:
+				sends = append(sends, fmt.Sprintf("%s changes things at %s with %s, without asking", m.Name, t.Host, t.Name))
+				line.Flag = "acts"
+			}
+		}
+		return line, sends, line.Flag == "acts"
+	}
 	text := fmt.Sprintf("Agent %q (%s): %s. Autonomy %s", m.Name, m.Kind, m.Purpose, m.Autonomy)
 	if len(m.Capabilities) > 0 {
 		text += "; may " + strings.Join(m.Capabilities, ", ")

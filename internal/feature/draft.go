@@ -6,6 +6,7 @@ package feature
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -24,11 +25,12 @@ import (
 // A model may draft a package; it cannot install one, and the reader below
 // decides what of its answer is kept. A model drafts only what describes
 // content: types, collections, listings, forms, pages, menus and chatbots.
-// It never drafts an agent, a webhook or anything else that reaches another
-// server, because a host is something a person vouches for and not
-// something a model makes up; those are added by a person, and the card
-// shows them either way. Page sections are kept only when they are of a
-// kind this program renders.
+// What the app does by itself it writes as jobs, in words, which become
+// agents held to what the words named (jobs.go). It never drafts an agent's
+// declaration, a webhook or anything else that names another server, because
+// a host is something a person vouches for and not something a model makes
+// up. Page sections are kept only when they are of a kind this program
+// renders.
 
 // draftedJSON is everything the reader accepts from a model.
 type draftedJSON struct {
@@ -43,6 +45,7 @@ type draftedJSON struct {
 	Menus       []menu.Menu           `json:"menus"`
 	Chatbots    []assistant.Assistant `json:"chatbots"`
 	Site        *Site                 `json:"site"`
+	Jobs        []Job                 `json:"jobs"`
 }
 
 // DraftPrompt is the system prompt for drafting a package: the format, its
@@ -61,8 +64,8 @@ Keys you may use, all optional except name, title and purpose:
 - pages: [{name, body: {title, members_only, sections: [...]}}]. Page names are lower-case words joined by hyphens. A section is an object with one key, its kind. To show a listing: {"listing": {"name": "LISTING"}}. To write prose: {"prose": {"title": "...", "paragraphs": ["...", "..."]}}.
 - menus: [{name, label, items: [{id, label, kind: "page", target: PAGE, order}]}]: entries pointing at pages of this site.
 - chatbots: [{name, title}].
-
-Never add agents, webhooks, tools, hosts, URLs to other servers, secrets or access rules. Prefer members_only true for pages that list records about people. Keep it small: only what the request needs.
+` + JobsPrompt + `
+Never add agents, webhooks, hosts, URLs to other servers, secrets or access rules. Prefer members_only true for pages that list records about people. Keep it small: only what the request needs.
 `)
 	if len(sectionKinds) > 0 {
 		b.WriteString("\nSection kinds this site renders: " + strings.Join(sectionKinds, ", ") + ".\n")
@@ -90,14 +93,22 @@ func draftExample() []byte {
 
 // ReadDraft reads a model's answer into a package, keeping only what a
 // draft may hold, and says what it left out. by and from are its
-// provenance: who asked, and what they asked for.
-func ReadDraft(answer string, sectionKinds map[string]bool, by, from, model string, now time.Time) (*Package, []string, error) {
-	return readDraft(answer, sectionKinds, by, from, model, now, false)
+// provenance: who asked, and what they asked for. around is the site it is for, which its jobs may name things of.
+func ReadDraft(answer string, sectionKinds map[string]bool, by, from, model string, now time.Time, around Around) (*Package, []string, error) {
+	p, jobs, notes, err := readDraft(answer, sectionKinds, by, from, model, now, false)
+	if err != nil {
+		return nil, notes, err
+	}
+	if err := errors.Join(compileJobs(p, jobs, around)...); err != nil {
+		return nil, notes, err
+	}
+	return p, notes, nil
 }
 
-// readDraft reads a draft; withSite keeps a site block, which only the site
-// builder asks a model for.
-func readDraft(answer string, sectionKinds map[string]bool, by, from, model string, now time.Time, withSite bool) (*Package, []string, error) {
+// readDraft reads a draft and the jobs in it, which are declarations once
+// the package they come with is settled (compileJobs). withSite keeps a site
+// block, which only the site builder asks a model for.
+func readDraft(answer string, sectionKinds map[string]bool, by, from, model string, now time.Time, withSite bool) (*Package, []Job, []string, error) {
 	answer = strings.TrimSpace(answer)
 	// A model that wraps its JSON in a code fence is common enough to undo.
 	if strings.HasPrefix(answer, "```") {
@@ -108,21 +119,21 @@ func readDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 	}
 	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
 	if start < 0 || end <= start {
-		return nil, nil, fmt.Errorf("the model's answer holds no JSON object")
+		return nil, nil, nil, fmt.Errorf("the model's answer holds no JSON object")
 	}
 	raw := []byte(answer[start : end+1])
 	if len(raw) > MaxBytes {
-		return nil, nil, fmt.Errorf("the model's draft is larger than a package may be")
+		return nil, nil, nil, fmt.Errorf("the model's draft is larger than a package may be")
 	}
 	var notes []string
 	// Keys the reader does not keep are named, not silently lost.
 	var keys map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &keys); err != nil {
-		return nil, nil, fmt.Errorf("the model's answer is not a JSON object: %w", err)
+		return nil, nil, nil, fmt.Errorf("the model's answer is not a JSON object: %w", err)
 	}
 	allowed := map[string]bool{"name": true, "title": true, "purpose": true, "types": true, "collections": true,
 		"listings": true, "forms": true, "pages": true, "menus": true, "chatbots": true, "format": true, "version": true,
-		"site": withSite}
+		"jobs": true, "site": withSite}
 	var dropped []string
 	for k := range keys {
 		if !allowed[k] {
@@ -131,11 +142,11 @@ func readDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 	}
 	sort.Strings(dropped)
 	for _, k := range dropped {
-		notes = append(notes, fmt.Sprintf("left out %q: a draft holds content blocks only; a person adds agents, webhooks and roles", k))
+		notes = append(notes, fmt.Sprintf("left out %q: a draft holds content blocks and jobs; a person adds agents, webhooks and roles", k))
 	}
 	var d draftedJSON
 	if err := json.Unmarshal(raw, &d); err != nil {
-		return nil, notes, fmt.Errorf("the model's draft does not have a package's shape: %w", err)
+		return nil, nil, notes, fmt.Errorf("the model's draft does not have a package's shape: %w", err)
 	}
 	for i := range d.Menus {
 		kept := d.Menus[i].Items[:0]
@@ -181,7 +192,7 @@ func readDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 		}
 		p.Pages = append(p.Pages, pg)
 	}
-	return p, notes, nil
+	return p, d.Jobs, notes, nil
 }
 
 func clip(s string, n int) string { return plaintext.Clip(s, n, "") }

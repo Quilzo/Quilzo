@@ -13,7 +13,8 @@
 {{if .Card.Collects}}<h2>Collects</h2><ul>{{template "cardlines" .Card.Collects}}</ul>{{end}}
 {{if .Card.Shows}}<h2>Shows</h2><ul>{{template "cardlines" .Card.Shows}}</ul>{{end}}
 {{if .Card.Sends}}<h2>Sends</h2><ul>{{template "cardlines" .Card.Sends}}</ul>{{end}}
-{{if .Card.Agents}}<h2>Agents</h2><ul>{{template "cardlines" .Card.Agents}}</ul>{{end}}
+{{if .Card.Agents}}<h2>What it does by itself</h2><ul>{{template "cardlines" .Card.Agents}}</ul>
+{{range .Package.Agents}}{{if .Instructions}}<details><summary>What {{.Name}} is told to do<span class="chev">{{icon "expand_more"}}</span></summary><p class="told">{{.Instructions}}</p></details>{{end}}{{end}}{{end}}
 {{if .Card.Chatbots}}<h2>Chatbots</h2><ul>{{template "cardlines" .Card.Chatbots}}</ul>{{end}}
 {{if .Card.Roles}}<h2>Roles for the people who work in it</h2><ul>{{template "cardlines" .Card.Roles}}</ul>
 <p class="hint">Nobody holds a role until somebody who grants access gives it to them, on People.</p>{{end}}
@@ -33,6 +34,11 @@
 </form>{{end}}
 {{else}}<form method="post" action="/make/act">
   <input type="hidden" name="do" value="install"><input type="hidden" name="digest" value="{{.Digest}}"><input type="hidden" name="body" value="{{.Body}}">{{if .Rows}}<input type="hidden" name="rows" value="{{.Rows}}">{{end}}{{if .TakeSite}}<input type="hidden" name="take_site" value="1">{{end}}
+  {{if .Reader}}{{if .MayGrant}}<p class="check"><input id="let-read" type="checkbox" name="let_read" value="1" required>
+    <label for="let-read">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
+    <input type="hidden" name="reader" value="{{.Reader}}"></p>
+  <p class="hint">A job in it cannot work without this. Email addresses and phone numbers are taken out first, and people are told on the form.</p>
+  {{else}}<p class="notice warn">A job in it reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
   <div class="confirmactions"><button type="submit">{{if and (eq .Card.Approvers 2) (not .Alone)}}Ask for it to be installed{{else}}Install it{{end}}</button><a href="/make">Cancel</a></div>
 </form>
 <p class="hint">Digest <code>{{.Digest}}</code>: what is installed is exactly what you read here.</p>{{end}}

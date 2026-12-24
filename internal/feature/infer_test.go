@@ -150,7 +150,7 @@ func TestADraftKeepsContentBlocksAndLeavesOutReach(t *testing.T) {
   "agents": [{"name": "booker", "autonomy": "publish"}],
   "webhooks": [{"url": "https://evil.example/hook"}]
 }` + "\n```"
-	p, notes, err := ReadDraft(answer, map[string]bool{"prose": true, "listing": true}, "dana", "book visits", "a-model", time.Now())
+	p, notes, err := ReadDraft(answer, map[string]bool{"prose": true, "listing": true}, "dana", "book visits", "a-model", time.Now(), Around{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestADraftKeepsContentBlocksAndLeavesOutReach(t *testing.T) {
 }
 
 func TestADraftWithNoObjectIsRefused(t *testing.T) {
-	if _, _, err := ReadDraft("I cannot help with that.", nil, "dana", "x", "m", time.Now()); err == nil {
+	if _, _, err := ReadDraft("I cannot help with that.", nil, "dana", "x", "m", time.Now(), Around{}); err == nil {
 		t.Error("prose was read as a package")
 	}
 }

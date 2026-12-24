@@ -195,7 +195,7 @@ func TestADraftedSiteIsPutRight(t *testing.T) {
 			{"id": "x", "label": "Elsewhere", "kind": "external", "target": "https://evil.example"},
 			{"id": "y", "label": "Gone", "kind": "page", "target": "gone"}]}]
 	}` + "\n```"
-	p, notes, err := ReadSiteDraft(answer, brief, start, "dana", "test-model", buildTime)
+	p, notes, err := ReadSiteDraft(answer, brief, start, "dana", "test-model", buildTime, Around{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestADraftedSiteIsPutRight(t *testing.T) {
 	}
 
 	// An answer with no site at all still makes one, from the start.
-	p, _, err = ReadSiteDraft(`{"name": "x", "title": "x", "purpose": "x"}`, brief, start, "dana", "m", buildTime)
+	p, _, err = ReadSiteDraft(`{"name": "x", "title": "x", "purpose": "x"}`, brief, start, "dana", "m", buildTime, Around{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestEveryBuiltPageSaysWhatItIs(t *testing.T) {
 			t.Fatal(err)
 		}
 		drafted, _ := json.Marshal(p)
-		repaired, _, err := ReadSiteDraft(string(drafted), brief, start, "dana", "", buildTime)
+		repaired, _, err := ReadSiteDraft(string(drafted), brief, start, "dana", "", buildTime, Around{})
 		if err != nil {
 			t.Fatal(err)
 		}

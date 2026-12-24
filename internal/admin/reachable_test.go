@@ -87,6 +87,7 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 		"/programme/decisions/record": "Decisions links it",
 		"/programme/metrics/propose":  "Metrics links it",
 		"/programme/metrics/appetite": "Metrics links it, once there is a metric",
+		"/connections/service":        "Connections links it from each service's card; TestConnectingIsOnePress follows it",
 		"/security/profile/solution": "What runs here and Get started link it with each solution's name; " +
 			"TestTheSolutionsAreOnEverySurface follows it",
 	}

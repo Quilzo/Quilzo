@@ -142,7 +142,7 @@ func TestAShareIsAuditedAndNotifiedAsASubmissionIs(t *testing.T) {
 	st.Forms.Audit = func(name, source string, ok bool) {
 		audited = append(audited, said{name, source, ok})
 	}
-	st.Forms.Notify = func(name string) { notified = append(notified, name) }
+	st.Forms.Notify = func(name, _ string) { notified = append(notified, name) }
 	counter, err := analytics.Open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

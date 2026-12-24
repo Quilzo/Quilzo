@@ -63,7 +63,13 @@ func formStampKey(root string) []byte {
 	return key
 }
 
-func loadForms(root string) (*form.Set, error) { return heldForms.load(formsPath(root)) }
+func loadForms(root string) (*form.Set, error) {
+	set, err := heldForms.load(formsPath(root))
+	if err != nil {
+		return set, err
+	}
+	return set, jobsReading(root, set)
+}
 
 func openSubmissions(root string) (*form.Store, error) {
 	return form.Open(submissionDir(root))

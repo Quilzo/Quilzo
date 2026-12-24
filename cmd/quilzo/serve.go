@@ -307,7 +307,8 @@ func cmdServe(root string, args []string) error {
 			}
 			out := map[string]admin.TriggerStatus{}
 			for _, v := range triggerViews(root, name, set.Agents[name], time.Now()) {
-				out[v.Trigger.Key()] = admin.TriggerStatus{Today: v.Today, Last: v.Last, Next: v.Next}
+				out[v.Trigger.Key()] = admin.TriggerStatus{Today: v.Today, Last: v.Last, Next: v.Next,
+					Waiting: v.Waiting, Missed: v.Missed}
 			}
 			return out
 		},

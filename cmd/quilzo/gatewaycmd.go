@@ -744,9 +744,9 @@ func paintPicture(ctx context.Context, root, person, prompt, size string) (assis
 	if u, err := url.Parse(m.BaseURL); err == nil {
 		host = u.Hostname()
 	}
-	if floor := dataclass.Floor(ctx); !dataclass.Accepts(directAccepts(host), floor) {
+	if floor := dataclass.Floor(ctx); !dataclass.Accepts(directAccepts(root, host), floor) {
 		return assist.Picture{}, fmt.Errorf("%w: the configured model accepts data up to %s, and this picture's "+
-			"prompt carries %s data", gateway.ErrNoRoute, directAccepts(host), floor)
+			"prompt carries %s data", gateway.ErrNoRoute, directAccepts(root, host), floor)
 	}
 	mask := &pii.Masker{Allowed: ownDomains(root), Secrets: codescan.SecretSpans}
 	prompt = mask.Mask(prompt, hostIsLocal(host))
@@ -768,16 +768,20 @@ func directModel(root string) (assist.Model, error) {
 	if u, err := url.Parse(m.BaseURL); err == nil {
 		host = u.Hostname()
 	}
-	return gateway.Guarded{Model: m, Personal: hostIsLocal(host), Accepts: directAccepts(host), OwnDomains: ownDomains(root),
+	return gateway.Guarded{Model: m, Personal: hostIsLocal(host), Accepts: directAccepts(root, host), OwnDomains: ownDomains(root),
 		OnMasked: func(counts map[string]int) { noteMasked(root, "direct", host, counts) }}, nil
 }
 
 // directAccepts is the highest class of data the one configured model may
 // be sent. On this network it is the organisation's own, and may be sent
-// what the register holds; anywhere else it is a provider nobody declared
-// anything for, and is sent the working record and no more.
-func directAccepts(host string) dataclass.Class {
+// what the register holds; so may a provider an administrator named for it
+// (model.reads_people). Any other is one nobody declared anything for, and
+// is sent the working record and no more.
+func directAccepts(root, host string) dataclass.Class {
 	if hostIsLocal(host) {
+		return dataclass.Restricted
+	}
+	if cfg, err := loadConfig(root); err == nil && host != "" && cfg.Raw("model.reads_people") == strings.ToLower(host) {
 		return dataclass.Restricted
 	}
 	return dataclass.Internal
@@ -804,7 +808,7 @@ func runAccepts(root string) dataclass.Class {
 	if u, err := url.Parse(m.BaseURL); err == nil {
 		host = u.Hostname()
 	}
-	return directAccepts(host)
+	return directAccepts(root, host)
 }
 
 // noteMasked records what was taken out of a prompt before it left, as
