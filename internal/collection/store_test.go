@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,11 +134,7 @@ func TestRecordsSurviveATreeRebuiltFromPages(t *testing.T) {
 	}
 
 	// What it must do instead.
-	carried, err := Preserve(s, tree)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept, err := s.PutNested(flat, carried)
+	kept, err := Preserve(s, flat, tree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,5 +489,82 @@ func TestTheContentStoreRefusesACollectionKeptForMembers(t *testing.T) {
 	}
 	if _, _, err := Put(s, "", "devices", Record{Fields: map[string]any{"hostname": "x"}}, when, nil); err == nil {
 		t.Error("a declaration that does not read let a write through")
+	}
+}
+
+// Finding or saving one record reads the few trees its address goes through
+// and not the rest of the store: with another collection's records unreadable
+// both still work, where each used to open every record there was.
+func TestOneRecordIsFoundWithoutReadingTheOthers(t *testing.T) {
+	s := newStore(t)
+	tree, others, err := PutMany(s, "", "people", []Record{{Fields: map[string]any{"n": "a"}}, {Fields: map[string]any{"n": "b"}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, mine, err := Put(s, tree, "devices", Record{Fields: map[string]any{"hostname": "laptop"}}, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost, ok, err := s.Find(tree, Path("people", others[0].ID))
+	if err != nil || !ok {
+		t.Fatalf("the fixture's record is not where its address says: %v %v", ok, err)
+	}
+	if err := os.Remove(filepath.Join(s.Root(), "objects", lost[:2], lost[2:])); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Get(s, tree, "devices", mine.ID); err != nil {
+		t.Errorf("reading one record failed for another collection's damage: %v", err)
+	}
+	next, _, err := Put(s, tree, "devices", Record{Fields: map[string]any{"hostname": "phone"}}, time.Now(), nil)
+	if err != nil {
+		t.Fatalf("saving one record failed for another collection's damage: %v", err)
+	}
+	if n, err := Count(s, next, "devices"); err != nil || n != 2 {
+		t.Errorf("devices has %d records (%v), want 2", n, err)
+	}
+	if names, err := Names(s, next); err != nil || strings.Join(names, " ") != "devices people" {
+		t.Errorf("collections are %v (%v)", names, err)
+	}
+	// And the collection that is damaged says so rather than looking short.
+	if _, _, err := List(s, next, "people", Query{}); err == nil {
+		t.Error("a collection with a missing record listed as though it were whole")
+	}
+	if _, err := Get(s, tree, "devices", strings.Repeat("0", len(mine.ID))); err == nil {
+		t.Error("a record that is not there was found")
+	}
+}
+
+// A page save carries the records' branch as it is, by its id, so it costs
+// the same however many there are, and none is altered on the way.
+func TestAPageSaveCarriesTheRecordsBranchAsItIs(t *testing.T) {
+	s := newStore(t)
+	tree, _, err := PutMany(s, "", "devices", []Record{{Fields: map[string]any{"n": "a"}}, {Fields: map[string]any{"n": "b"}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat, err := store.BuildTree(s, map[string]any{"index": map[string]any{"title": "Home"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := Preserve(s, flat, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, _, _ := s.Find(tree, store.RecordsRoot)
+	is, ok, err := s.Find(kept, store.RecordsRoot)
+	if err != nil || !ok || is != was {
+		t.Errorf("the records' branch is %q, was %q (%v)", is, was, err)
+	}
+	// Nothing to carry leaves the pages' own tree.
+	if got, err := Preserve(s, flat, ""); err != nil || got != flat {
+		t.Errorf("with nothing to carry the tree is %q, want %q (%v)", got, flat, err)
+	}
+	// A branch that is gone is an error, never a site without its records.
+	if err := os.Remove(filepath.Join(s.Root(), "objects", was[:2], was[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Preserve(s, flat, tree); err == nil {
+		t.Error("records that are gone were carried without a word")
 	}
 }

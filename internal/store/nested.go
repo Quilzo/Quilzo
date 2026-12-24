@@ -185,3 +185,35 @@ func short(s string) string {
 	}
 	return s
 }
+
+// Descend follows a path down from a root tree, one small tree a level, and
+// returns the object at its end. read gives a tree by its id, so that a
+// caller asking many paths of one root may keep the trees it has read.
+//
+// It reads as many trees as the path has parts, however much else the root
+// holds. GetNested opens every object under the root to say what it is,
+// which is what listing takes and finding does not: saving one record among
+// five thousand opened all five thousand to learn whether it was there.
+func Descend(read func(oid string) (map[string]string, error), root, path string) (oid string, ok bool, err error) {
+	oid = root
+	for path != "" {
+		if oid == "" {
+			return "", false, nil
+		}
+		t, err := read(oid)
+		if err != nil {
+			return "", false, err
+		}
+		var seg string
+		seg, path, _ = strings.Cut(path, "/")
+		if oid, ok = t[seg]; !ok {
+			return "", false, nil
+		}
+	}
+	return oid, oid != "", nil
+}
+
+// Find is the object at a path of a nested tree.
+func (s *Store) Find(root, path string) (oid string, ok bool, err error) {
+	return Descend(s.GetTree, root, path)
+}

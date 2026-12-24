@@ -129,16 +129,9 @@ func ReplaceAsset(s *store.Store, oldID, newID, author string) (
 	if err != nil {
 		return 0, nil, err
 	}
-	carried, err := collection.Preserve(s, tree)
+	final, err := collection.Preserve(s, flat, tree)
 	if err != nil {
 		return 0, nil, err
-	}
-	final := flat
-	if len(carried) > 0 {
-		final, err = s.PutNested(flat, carried)
-		if err != nil {
-			return 0, nil, err
-		}
 	}
 
 	message := fmt.Sprintf("media: %s replaces %s in %d place(s)",
