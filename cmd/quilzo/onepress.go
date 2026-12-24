@@ -221,6 +221,13 @@ func (e errNeedsKey) Error() string {
 	return e.svc.Title + " takes a key rather than a sign-in. Make one in its settings and paste it here"
 }
 
+// errKeyRefused is a key the service did not take.
+type errKeyRefused struct{ svc connect.Service }
+
+func (e errKeyRefused) Error() string {
+	return e.svc.Title + " did not take that key. Check it was copied whole, and that it may use this"
+}
+
 // adminBase is the admin's address people are sent back to: admin.base_url,
 // or, where nobody set that, the address the person's browser is using.
 // Theirs and not any request's: they are signed in there, with a cookie
@@ -402,14 +409,22 @@ func (a agreedTo) Said() string {
 	s := a.Title + " is connected and answered. "
 	switch {
 	case a.Changes == 0:
-		s += fmt.Sprintf("It offers %s, all of which only read.", things(a.Reads))
+		s += fmt.Sprintf("It offers %s, and %s.", things(a.Reads), one(a.Reads, "it only reads", "all of them only read"))
 	case a.Reads == 0:
-		s += fmt.Sprintf("It offers %s that may change something there, and each asks you first.", things(a.Changes))
+		s += fmt.Sprintf("It offers %s that may change something there, and %s.", things(a.Changes),
+			one(a.Changes, "it asks you first", "each asks you first"))
 	default:
-		s += fmt.Sprintf("It offers %s that only read, and %d that may change something there: those ask you first.",
-			things(a.Reads), a.Changes)
+		s += fmt.Sprintf("It offers %s that only %s, and %d that may change something there: %s first.",
+			things(a.Reads), one(a.Reads, "reads", "read"), a.Changes, one(a.Changes, "that asks you", "those ask you"))
 	}
 	return s
+}
+
+func one(n int, single, many string) string {
+	if n == 1 {
+		return single
+	}
+	return many
 }
 
 func things(n int) string {
@@ -446,6 +461,9 @@ func agreeToService(ctx context.Context, root string, svc connect.Service, provi
 		client.Secrets = func(string) (string, error) { return key, nil }
 	}
 	tools, err := offered(ctx, client, in)
+	if err != nil && in.Secret != "" && strings.Contains(err.Error(), "answered 40") {
+		return nil, errKeyRefused{svc}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s would not say what it offers: %w", svc.Title, err)
 	}

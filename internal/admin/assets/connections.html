@@ -42,10 +42,10 @@
       <form method="post" action="/connections/change"><input type="hidden" name="op" value="revoke"><input type="hidden" name="service" value="{{.Name}}"><button class="btn-text" type="submit">Disconnect<span class="visually-hidden"> {{.Title}}</span></button></form>
       {{end}}
     </div>
-    {{with .Mine}}<p class="hint">Yours since {{.Connected.Format "2 Jan 2006"}}. {{.EndsSaid}}</p>{{end}}
-    {{if or .Scopes .Hosts}}<details class="conn-fine"><summary>What was asked for<span class="chev">{{icon "expand_more"}}</span></summary>
-      <p class="hint">{{if .Scopes}}Access: {{range .Scopes}}<code>{{.}}</code> {{end}}{{else}}The access it gives by default.{{end}}
-        {{if .Hosts}}Its tokens are only ever sent to {{range .Hosts}}<code>{{.}}</code> {{end}}{{end}}</p></details>{{end}}
+    <details class="conn-fine"><summary>Details<span class="chev">{{icon "expand_more"}}</span></summary>
+      {{with .Mine}}<p class="hint">Yours since {{.Connected.Format "2 Jan 2006"}}: {{.EndsSaid}}.</p>{{end}}
+      <p class="hint">{{if .Own}}{{if .Scopes}}Access asked for: {{range .Scopes}}<code>{{.}}</code> {{end}}{{else}}The access it gives by default.{{end}}
+        {{else}}Reached the same way for everybody here. {{end}}{{if .Hosts}}What it is reached with is only ever sent to {{range .Hosts}}<code>{{.}}</code> {{end}}{{end}}</p></details>
   </li>
 {{end}}
 </ul>

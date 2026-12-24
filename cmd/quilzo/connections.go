@@ -36,6 +36,10 @@ func connectionsCapability(root string) *admin.Connections {
 			if errors.As(err, &key) {
 				return admin.Connecting{Name: key.svc.Address, Title: key.svc.Title, Key: true}, nil
 			}
+			var not errKeyRefused
+			if errors.As(err, &not) {
+				return admin.Connecting{Name: not.svc.Address, Title: not.svc.Title, Key: true, Trouble: not.Error()}, nil
+			}
 			if err != nil {
 				return admin.Connecting{}, err
 			}

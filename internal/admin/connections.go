@@ -448,6 +448,9 @@ func (s *Server) connecting(w http.ResponseWriter, r *http.Request, got Connecti
 			"Why": got.Title + " asks you there whether this may have access, and brings you back."})
 	case got.Key:
 		q := url.Values{"key": {got.Name}}
+		if got.Trouble != "" {
+			q.Set("e", got.Trouble)
+		}
 		http.Redirect(w, r, connectionsPath+"?"+q.Encode()+"#key", http.StatusSeeOther)
 	case got.Trouble != "":
 		s.connectionsBack(w, r, got.Back, "e", got.Trouble)

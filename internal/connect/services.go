@@ -94,7 +94,16 @@ func ServiceAt(address string) (Service, error) {
 		}
 	}
 	host := strings.ToLower(u.Hostname())
-	return Service{Name: nameFor(host), Title: host, Address: address, Group: "Everything else"}, nil
+	title := host
+	for _, front := range []string{"mcp.", "www.", "api."} {
+		if t := strings.TrimPrefix(host, front); strings.Contains(t, ".") {
+			title = t
+		}
+		if title != host {
+			break
+		}
+	}
+	return Service{Name: nameFor(host), Title: title, Address: address, Group: "Everything else"}, nil
 }
 
 type errAddress string

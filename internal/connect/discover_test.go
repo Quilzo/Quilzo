@@ -290,6 +290,12 @@ func TestTheServicesWithAButton(t *testing.T) {
 			t.Errorf("%s is %+v %v", address, s, err)
 		}
 	}
+	for address, want := range map[string]string{"https://mcp.shop.example/mcp": "shop.example", "https://shop.example": "shop.example",
+		"https://mcp.example": "mcp.example"} {
+		if s, err := ServiceAt(address); err != nil || s.Title != want {
+			t.Errorf("%s is called %q %v", address, s.Title, err)
+		}
+	}
 	for _, address := range []string{"", "http://mcp.shop.example/mcp", "javascript:alert(1)", "https://user:pw@mcp.shop.example/", "not an address"} {
 		if s, err := ServiceAt(address); err == nil {
 			t.Errorf("%q was taken as %+v", address, s)
