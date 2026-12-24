@@ -1572,47 +1572,81 @@ type inputField struct{ Name, Value string }
 //
 // As JSON, a page body is one string with its line breaks written as \n,
 // and the person asked to approve it is reading escapes rather than the
-// text. So a plain input is shown field by field — a write's page fields
-// under the page they belong to — and the JSON stays beside it, exact.
-// Anything nested deeper than that, or not text, a number or a yes or no,
-// returns nil and the JSON is all there is: a view that left something out
-// would be worse than one that is hard to read.
+// text. So the input is shown value by value, each under where it stands:
+// a write's fields under the page they belong to, and a designed page's
+// sections by their number and part ("fields › sections › 2 › hero ›
+// title"). The JSON stays beside it, exact.
+//
+// Every value is there, an empty list and a null among them: a view that
+// left something out would be worse than one that is hard to read. A page
+// with a list or an object in it was shown as its JSON alone, which was
+// every page the site builder makes. An input too large to read a value at
+// a time still is.
 func readableInput(in map[string]any) []inputField {
 	var out []inputField
-	plain := func(prefix string, m map[string]any) bool {
-		names := make([]string, 0, len(m))
-		for k := range m {
-			names = append(names, k)
+	fits := true
+	var walk func(at string, v any)
+	walk = func(at string, v any) {
+		if !fits || len(out) >= maxInputFields {
+			fits = false
+			return
 		}
-		sort.Strings(names)
-		for _, k := range names {
-			var v string
-			switch t := m[k].(type) {
-			case string:
-				v = t
-			case bool, float64, int:
-				v = fmt.Sprint(t)
-			default:
-				return false
+		under := at + " › "
+		if at == "" {
+			under = ""
+		}
+		switch t := v.(type) {
+		case map[string]any:
+			if len(t) == 0 && at != "" {
+				out = append(out, inputField{Name: at, Value: "nothing in it"})
 			}
-			out = append(out, inputField{Name: prefix + k, Value: v})
+			names := make([]string, 0, len(t))
+			for k := range t {
+				names = append(names, k)
+			}
+			// What the action is about before what it carries: the page's
+			// name, then its fields.
+			sort.Slice(names, func(i, j int) bool {
+				a, b := nested(t[names[i]]), nested(t[names[j]])
+				if a != b {
+					return b
+				}
+				return names[i] < names[j]
+			})
+			for _, k := range names {
+				walk(under+k, t[k])
+			}
+		case []any:
+			if len(t) == 0 {
+				out = append(out, inputField{Name: at, Value: "an empty list"})
+			}
+			for i, x := range t {
+				walk(under+strconv.Itoa(i+1), x)
+			}
+		case nil:
+			out = append(out, inputField{Name: at, Value: "null"})
+		case string:
+			out = append(out, inputField{Name: at, Value: t})
+		default:
+			out = append(out, inputField{Name: at, Value: fmt.Sprint(t)})
 		}
-		return true
 	}
-	top := map[string]any{}
-	var fields map[string]any
-	for k, v := range in {
-		if f, ok := v.(map[string]any); ok && k == "fields" {
-			fields = f
-			continue
-		}
-		top[k] = v
-	}
-	if !plain("", top) {
-		return nil
-	}
-	if fields != nil && !plain("fields › ", fields) {
+	walk("", in)
+	if !fits {
 		return nil
 	}
 	return out
+}
+
+// maxInputFields is how many values are shown one by one. Past it the JSON
+// is the view: a list nobody reaches the end of is not one they have read.
+const maxInputFields = 200
+
+// nested reports whether a value holds others.
+func nested(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
 }

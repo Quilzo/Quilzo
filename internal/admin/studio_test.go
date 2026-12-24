@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -688,15 +689,33 @@ func TestAWaitingWriteIsShownFieldByField(t *testing.T) {
 			t.Errorf("field %d is %v, want %v", i, got[i], want[i])
 		}
 	}
-	// Anything it cannot show whole, it does not show at all: the JSON is
-	// then the only view, rather than a tidy one with a part missing.
-	for _, in := range []map[string]any{
-		{"page": "x", "fields": map[string]any{"list": []any{"a"}}},
-		{"page": map[string]any{"nested": "x"}},
-	} {
-		if f := readableInput(in); f != nil {
-			t.Errorf("%v was laid out as %v", in, f)
-		}
+	// A designed page, every value of it by where it stands, and what is
+	// empty said to be: none of it is left for the JSON to say.
+	got = readableInput(map[string]any{"page": "tonight", "fields": map[string]any{
+		"sections": []any{
+			map[string]any{"hero": map[string]any{"title": "Tonight", "actions": []any{map[string]any{"href": "/book"}}}},
+			map[string]any{"steps": map[string]any{"items": []any{}, "note": nil, "more": map[string]any{}}}},
+		"title": "Tonight"}})
+	want = []inputField{{"page", "tonight"}, {"fields › title", "Tonight"},
+		{"fields › sections › 1 › hero › title", "Tonight"},
+		{"fields › sections › 1 › hero › actions › 1 › href", "/book"},
+		{"fields › sections › 2 › steps › note", "null"},
+		{"fields › sections › 2 › steps › items", "an empty list"},
+		{"fields › sections › 2 › steps › more", "nothing in it"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a designed page was laid out as\n%v\nwant\n%v", got, want)
+	}
+	// Too many to read one by one is shown as its JSON alone, rather than a
+	// tidy view with a part missing.
+	many := make([]any, maxInputFields+1)
+	for i := range many {
+		many[i] = "x"
+	}
+	if f := readableInput(map[string]any{"fields": map[string]any{"list": many}}); f != nil {
+		t.Errorf("%d values were laid out", len(f))
+	}
+	if f := readableInput(map[string]any{"list": many[:maxInputFields]}); len(f) != maxInputFields {
+		t.Errorf("%d values were laid out of %d", len(f), maxInputFields)
 	}
 }
 

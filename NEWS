@@ -7,6 +7,18 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: an agent changes part of a designed page without losing the rest
+
+*** A run's write replaced the page with the fields it named, and left out
+    lists and objects without saying so, so an agent asked to change a
+    heading took the page's sections away.  It now writes over the page as
+    it is, sections included, and reads them as JSON it can give back.
+*** The person asked to approve a write sees every value of it by where it
+    stands, a designed page's sections too, and not only its JSON.
+*** An agent that asks for something it may not do is counted as refused,
+    with what it asked for.  The run said its model could not be asked, and
+    its evaluation did not see what a planted instruction had asked for.
+
 ** Fixed: on Windows, nothing could be saved
 
 *** Every command that wrote a page, a record or a setting to the store

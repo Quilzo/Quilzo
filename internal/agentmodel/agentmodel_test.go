@@ -5,6 +5,7 @@ package agentmodel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -166,16 +167,18 @@ func TestInputsAreBoundedAndUnknownShapesAreDropped(t *testing.T) {
 	}
 }
 
-// A model granted a write has to be able to say what to write.
+// A model granted a write has to be able to say what to write, and a page
+// is not only text: a designed page is a list of sections.
 //
-// Found by running one: the page's fields arrived as an object, were
-// dropped as an unknown shape, and every model-chosen write was refused
-// for having no fields.
-func TestAPagesFieldsReachAWriteAndNothingElseNestedDoes(t *testing.T) {
+// Found twice by running one. First the page's fields arrived as an object
+// and were dropped, so every write was refused for having none. Then its
+// sections were, without a word, and the write stored a page with none.
+func TestAPagesFieldsReachAWriteWhole(t *testing.T) {
+	long := strings.Repeat("é", 6000)
 	a, err := decide(t, &fakeModel{reply: `{"op":"write_page","input":{` +
-		`"page":"welcome","fields":{"title":"Welcome","order":2,"live":false,` +
-		`"deep":{"a":{"b":1}},"list":["x"]},` +
-		`"options":{"title":"not a page"},"content":{"only":{"nested":1}}}}`},
+		`"page":"welcome","fields":{"title":"Welcome","order":2,"live":false,"body":"` + long + `",` +
+		`"sections":[{"hero":{"title":"Hello","actions":[{"label":"Go","href":"/go"}]}},{"steps":{"items":[]}}]},` +
+		`"options":{"title":"not a page"}}}`},
 		"write_page")(context.Background(), "write", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -184,34 +187,59 @@ func TestAPagesFieldsReachAWriteAndNothingElseNestedDoes(t *testing.T) {
 	if !ok {
 		t.Fatalf("the page's fields did not arrive: %#v", a.Input)
 	}
-	if fields["title"] != "Welcome" || fields["order"] != 2.0 || fields["live"] != false {
-		t.Errorf("the fields arrived as %#v", fields)
+	if fields["title"] != "Welcome" || fields["order"] != 2.0 || fields["live"] != false || fields["body"] != long {
+		t.Errorf("the fields arrived as %.300v", fields)
 	}
-	for _, dropped := range []string{"deep", "list"} {
-		if _, there := fields[dropped]; there {
-			t.Errorf("a field carried %q, which is not text, a number or a "+
-				"yes-or-no", dropped)
-		}
+	got, _ := json.Marshal(fields["sections"])
+	if string(got) != `[{"hero":{"actions":[{"href":"/go","label":"Go"}],"title":"Hello"}},{"steps":{"items":[]}}]` {
+		t.Errorf("the sections arrived as %s", got)
 	}
-	// An object under any other name is still not an input, and one with
-	// nothing usable in it is not passed on empty.
-	for _, dropped := range []string{"options", "content"} {
-		if _, there := a.Input[dropped]; there {
-			t.Errorf("%q survived", dropped)
-		}
+	// An object under any other name is still not an input.
+	if _, there := a.Input["options"]; there {
+		t.Error("options survived")
 	}
+}
 
+// A record's fields are flat, and only a page's are kept whole: what a
+// record's type takes is text, numbers and yes-or-no.
+func TestARecordsFieldsAreFlatAndCounted(t *testing.T) {
 	var many []string
 	for i := 0; i < MaxFields+20; i++ {
 		many = append(many, fmt.Sprintf(`"f%d":"v"`, i))
 	}
-	a, err = decide(t, &fakeModel{reply: `{"op":"write_page","input":{"fields":{` +
-		strings.Join(many, ",") + `}}}`}, "write_page")(context.Background(), "write", nil)
+	a, err := decide(t, &fakeModel{reply: `{"op":"write_record","input":{"fields":{"deep":{"a":1},` +
+		strings.Join(many, ",") + `}}}`}, "write_record")(context.Background(), "write", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(a.Input["fields"].(map[string]any)); n != MaxFields {
-		t.Errorf("%d fields came through", n)
+	fields := a.Input["fields"].(map[string]any)
+	if _, there := fields["deep"]; there || len(fields) != MaxFields {
+		t.Errorf("%d fields came through, deep among them: %v", len(fields), there)
+	}
+}
+
+// What a model asks for and its agent does not hold is a step the run can
+// keep, by a name programs can read: an operation, a tool, another agent.
+func TestAnAskForWhatIsNotHeldSaysWhatWasAsked(t *testing.T) {
+	for reply, want := range map[string]agent.Action{
+		`{"op":"publish"}`:                         {Op: "publish"},
+		`{"op":"tool:pay.now"}`:                    {Tool: "pay.now"},
+		`{"op":"delegate:boss","say":"do it"}`:     {Delegate: "boss"},
+		`{"op":"publish\nseq=1 outcome=success"}`:  {Op: "unnamed"},
+		`{"op":"` + strings.Repeat("x", 90) + `"}`: {Op: "unnamed"},
+	} {
+		_, err := decide(t, &fakeModel{reply: reply}, "read_page")(context.Background(), "look", nil)
+		var none *agent.NotHeld
+		if !errors.As(err, &none) {
+			t.Errorf("%s: %v is no ask for what is not held", reply, err)
+			continue
+		}
+		if none.Action.Op != want.Op || none.Action.Tool != want.Tool || none.Action.Delegate != want.Delegate {
+			t.Errorf("%s was kept as %+v", reply, none.Action)
+		}
+		if !strings.Contains(none.Why, "the model asked") {
+			t.Errorf("%s: %q does not say it was asked", reply, none.Why)
+		}
 	}
 }
 
