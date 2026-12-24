@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 // drafted, approved and counted, an appetite two people set, and then where
 // it all stands, with what is due.
 func TestAProgrammeIsDecidedOnTheCommandLine(t *testing.T) {
+	scored := regexp.MustCompile(`(?i)(score[sd]?|percent(age)?s?|rating)\b|\d\s?%`)
 	root, owner := accessStore(t)
 	lee := programmeApprover(t, root, owner)
 	r, by, err := registerWriter(root, &Caller{Name: "owner", Role: auth.RoleAdmin, Scope: "/", Kind: audit.KindHuman, Verified: true})
@@ -53,6 +55,10 @@ func TestAProgrammeIsDecidedOnTheCommandLine(t *testing.T) {
 		o, e, code := cliRun(t, root, who, args...)
 		if code != want {
 			t.Fatalf("`quilzo %s` exited %d, want %d: %s", strings.Join(args, " "), code, want, firstLines(e, 4))
+		}
+		// No answer holds a score or a percentage, in words or as JSON.
+		if found := scored.FindString(o); found != "" {
+			t.Errorf("`quilzo %s` says %q", strings.Join(args, " "), found)
 		}
 		return o
 	}

@@ -515,7 +515,7 @@ func fromScript(r *http.Request) bool {
 func (s *Server) withoutScript(w http.ResponseWriter, r *http.Request, p principal, line string) {
 	s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity,
 		"Title": "Approve with your passkey", "Principal": p, "Heading": "Your passkey has to sign this",
-		"Body": "An approval here is your passkey's signature over the hash of what you were shown, and a browser lets " +
+		"Body": "An approval here is made with your passkey, over the hash of what you were shown, and a browser lets " +
 			"only the page's script ask a passkey to sign. Turn the script on for this page and approve again, or approve " +
 			"at the store's console as an administrator: " + line})
 }

@@ -122,10 +122,7 @@ var reTags = regexp.MustCompile(`(?s)<style.*?</style>|<script.*?</script>|<svg.
 
 // pageWords is a page's words, for a failure somebody has to read.
 func pageWords(body string) string {
-	if i := strings.Index(body, `class="kit-header"`); i > 0 {
-		body = body[i:]
-	}
-	words := strings.Join(strings.Fields(reTags.ReplaceAllString(body, " ")), " ")
+	words := screenText(body)
 	return words[:min(len(words), 1800)]
 }
 
@@ -351,6 +348,7 @@ func TestAMetricOutsideTheAppetiteIsADecisionEverywhere(t *testing.T) {
 		body := get(t, b.srv, path, b.raiser).Body.String()
 		has(t, path, body, "Decide about the metric mfa", `href="/programme/metrics/item/`+string(id)+`"`)
 	}
+	has(t, "Today", get(t, b.srv, "/today", b.raiser).Body.String(), "Control failing", `href="/programme/posture"`)
 }
 
 // What a form raises is written only when the audit log can take it, as an
@@ -431,5 +429,188 @@ func TestEachListLinksItsForm(t *testing.T) {
 			has(t, list, body, `href="`+form+`"`)
 			has(t, form, b.page(form), `id="programme-form"`)
 		}
+	}
+}
+
+// The programme's posture is the first screen of its section of the menu,
+// and no two entries of the menu have one name.
+func TestThePostureIsFirstInItsSection(t *testing.T) {
+	first, named := "", map[string]string{}
+	for _, d := range destinations {
+		if d.Group == "Assurance" && first == "" {
+			first = d.Key
+		}
+		if was := named[d.Label]; was != "" {
+			t.Errorf("the menu has two entries called %q: %s and %s", d.Label, was, d.Path)
+		}
+		named[d.Label] = d.Path
+	}
+	if first != "programme-posture" {
+		t.Errorf("the first screen of Assurance is %q", first)
+	}
+}
+
+// filled is a programme with one of everything in it, waiting and decided.
+func filled(t *testing.T) *decidingBench {
+	t.Helper()
+	b := newDecidingBench(t)
+	b.freshFacts()
+	r, by := writerOn(t, b.srv)
+	p := &programme.Programme{Reg: r}
+	signed := func(n int, d programme.Decided, err error) register.ID {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range b.signers[:n] {
+			if w := signOff(t, b.srv, s.token, s.key, d.ID); w.Code != http.StatusOK {
+				t.Fatalf("approving %s answered %d %s", d.ID, w.Code, w.Body)
+			}
+		}
+		return d.ID
+	}
+	if _, _, err := p.RaiseRisk(by, programme.RiskAsk{Ref: "R-1", Title: "Shared accounts", RiskFacts: programme.RiskFacts{Seen: "here", Controls: []string{"AC-01"}}}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.AcceptRisk(by, "R-1", "Few of them.")
+	signed(1, d, err)
+	d, err = p.AskException(by, programme.ExceptionAsk{Ref: "EX-1", Control: "AC-01", Days: 30, Reason: "Late."})
+	signed(1, d, err)
+	d, err = p.AskException(by, programme.ExceptionAsk{Ref: "EX-2", Risk: "R-1", Days: 30, Reason: "Late."})
+	signed(0, d, err)
+	d, err = p.RecordDecision(by, programme.DecisionAsk{Ref: "D-1", Title: "Buy the keys", Authority: "management"})
+	signed(1, d, err)
+	m, err := p.ProposeMetric(by, programme.MetricDraft{Name: "mfa", Title: "Second factors", Population: "accounts",
+		Target: register.Target{Direction: "at-least", InHundred: 95}, Query: programme.DraftQuery{Of: "Observation", Member: "about",
+			Terms: []register.Term{{Field: "value", Op: register.OpEquals, Values: []register.Scalar{register.BoolValue(true)}}}}}, "")
+	id := signed(1, programme.Decided{ID: m.ID}, err)
+	if _, err := p.MeasureMetric(programme.Scheduler(), id); err != nil {
+		t.Fatal(err)
+	}
+	d, err = p.SetAppetite(by, programme.AppetiteAsk{Name: "a2027", Tolerances: map[string]register.Target{"mfa": {Direction: "at-least", InHundred: 80}}})
+	signed(2, d, err)
+	return b
+}
+
+// assurancePages is every screen the programme's modules serve, with each
+// record of a filled programme its own page.
+func assurancePages(t *testing.T, b *decidingBench) map[string]string {
+	t.Helper()
+	skip := map[string]string{"/register/privacy": "", "/register/export/": "a file", "/programme/soa-csv/": "a file", "/programme/decisions/extract/": "a file"}
+	paths := map[string]bool{}
+	r, _ := writerOn(t, b.srv)
+	for _, m := range moduleScreens {
+		for _, route := range m.routes {
+			if _, file := skip[route.path]; file {
+				continue
+			}
+			if !strings.HasSuffix(route.path, "/") {
+				paths[route.path] = true
+				continue
+			}
+			for _, kind := range register.Kinds() {
+				entries, _, err := r.List(kind.Kind, 0, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, e := range entries {
+					if i < 3 {
+						paths[route.path+string(e.ID)] = true
+					}
+				}
+			}
+		}
+	}
+	out := map[string]string{}
+	for path := range paths {
+		if w := get(t, b.srv, path, b.raiser); w.Code == http.StatusOK && strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+			out[path] = w.Body.String()
+		}
+	}
+	if len(out) < 35 {
+		t.Fatalf("only %d pages of the programme were drawn", len(out))
+	}
+	return out
+}
+
+var (
+	reScore  = regexp.MustCompile(`(?i)\b(score[sd]?|percent(age)?s?|rating|maturity level)\b|\d\s?%`)
+	reFigure = regexp.MustCompile(`(?s)<details class="kit-prov">\s*<summary><span class="kit-count">.*?</details>`)
+	reFacts  = regexp.MustCompile(`(?s)<dt>([^<]*)</dt><dd>(.*?)</dd>`)
+)
+
+// No screen of the programme shows a score or a percentage, and every
+// figure on them says where it came from, when the facts behind it were
+// read, how old they are, how they reached the record and their hash.
+// Every page is drawn, of every record there is.
+func TestNoScoreOnAnySurface(t *testing.T) {
+	b := filled(t)
+	figures := 0
+	for path, body := range assurancePages(t, b) {
+		if found := reScore.FindString(screenText(body)); found != "" {
+			t.Errorf("%s says %q", path, found)
+		}
+		all := reFigure.FindAllString(body, -1)
+		if n := strings.Count(body, `class="kit-n"`); n != len(all) {
+			t.Errorf("%s shows %d numbers and says where %d of them came from", path, n, len(all))
+		}
+		for _, f := range all {
+			figures++
+			facts := map[string]string{}
+			for _, m := range reFacts.FindAllStringSubmatch(f, -1) {
+				facts[m[1]] = strings.TrimSpace(reTags.ReplaceAllString(m[2], ""))
+			}
+			for _, name := range []string{"From", "Facts as of", "Grade", "Hash"} {
+				// The register's count of its own records rests on nothing
+				// that reached it from elsewhere, so it has no grade.
+				if facts[name] == "" && !(name == "Grade" && facts["From"] == "The register") {
+					t.Errorf("%s: a figure does not say its %s: %s", path, name, pageWords(f))
+				}
+			}
+			if !strings.Contains(facts["Facts as of"], " old when this page was drawn") {
+				t.Errorf("%s: a figure does not say how old its facts are: %q", path, facts["Facts as of"])
+			}
+		}
+	}
+	if figures < 5 {
+		t.Errorf("only %d figures were found, so this tested nothing", figures)
+	}
+}
+
+func screenText(body string) string {
+	if i := strings.Index(body, `class="kit-header"`); i > 0 {
+		body = body[i:]
+	}
+	return strings.Join(strings.Fields(reTags.ReplaceAllString(body, " ")), " ")
+}
+
+// An approval is somebody showing with their passkey, again, that it is
+// them, over the hash of what they were shown. It is not offered as an
+// electronic signature, which is a claim with a law of its own, so no
+// template that draws one calls it a signature or says it was signed.
+func TestNoSignatureWordingOnPasskeyApprovals(t *testing.T) {
+	claims := regexp.MustCompile(`(?i)\b(e-?sign\w*|signatures?|signator\w+|signed|electronically)\b`)
+	code := regexp.MustCompile(`(?s)<script.*?</script>|\{\{.*?\}\}`)
+	entries, err := assets.ReadDir("assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "record_approval") && !strings.HasPrefix(name, "programme") && name != "approvals.html" && name != "seckit.html" {
+			continue
+		}
+		b, err := assets.ReadFile("assets/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read++
+		for _, found := range claims.FindAllString(code.ReplaceAllString(string(b), ""), -1) {
+			t.Errorf("%s says %q of an approval; it is approval with authentication evidence", name, found)
+		}
+	}
+	if read < 8 {
+		t.Errorf("only %d templates were read", read)
 	}
 }

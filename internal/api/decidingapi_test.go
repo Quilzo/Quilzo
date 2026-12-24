@@ -6,6 +6,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,7 @@ func init() {
 // themselves; a reference with a stroke in it is one reference; and what
 // is not there is 404.
 func TestTheDecidingRoutesReadWhatWasDecided(t *testing.T) {
+	scored := regexp.MustCompile(`(?i)(score[sd]?|percent(age)?s?|rating)\b|\d\s?%`)
 	s, _, _ := setup(t)
 	tok := officer(t, s)
 	get := func(path string) string {
@@ -127,8 +129,8 @@ func TestTheDecidingRoutesReadWhatWasDecided(t *testing.T) {
 				t.Errorf("GET %s does not hold %s: %s", path, part, got)
 			}
 		}
-		if strings.Contains(got, "%PDF") || strings.Contains(strings.ToLower(got), "score") {
-			t.Errorf("GET %s hands out the extract, or a score", path)
+		if strings.Contains(got, "%PDF") || scored.MatchString(got) {
+			t.Errorf("GET %s hands out the extract, or a score: %q", path, scored.FindString(got))
 		}
 	}
 	for _, path := range []string{"/api/v1/risks/", "/api/v1/risks/nothing", "/api/v1/exceptions/nothing", "/api/v1/decisions/nothing",

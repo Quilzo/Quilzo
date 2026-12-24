@@ -144,6 +144,9 @@ func TestEveryRegisteredCommandKeepsItsContract(t *testing.T) {
 				t.Errorf("`quilzo %s zzw1` exited %d, not 2: %s", name, code, firstLines(e, 3))
 			}
 		}
+		if len(m.absent) == 0 && isRealReason(m.noNames) {
+			continue
+		}
 		if len(m.absent) == 0 {
 			t.Errorf("quilzo %s names no line about something that is not there, so nothing checks it exits 4", m.command)
 			continue

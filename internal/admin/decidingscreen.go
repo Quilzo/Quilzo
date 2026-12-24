@@ -37,10 +37,11 @@ func init() {
 		return []navEntry{{destination: destination{Key: key, Label: label, Path: path, Group: "Assurance",
 			Doc: "compliance", Needs: auth.ActView}, icon: icon, area: register.Area, also: also}}
 	}
-	registerScreens(screens{module: "programme",
-		routes: []screenRoute{{path: "/programme/posture", handle: (*Server).handleProgrammePosture}},
-		nav: nav("programme-posture", "Programme", "/programme/posture", "space_dashboard",
-			"posture", "where we stand", "status", "due", "overdue", "coverage", "security programme")})
+	posture := nav("programme-posture", "Programme", "/programme/posture", "space_dashboard",
+		"posture", "where we stand", "status", "due", "overdue", "coverage", "security programme")
+	posture[0].first = true
+	registerScreens(screens{module: "programme", nav: posture,
+		routes: []screenRoute{{path: "/programme/posture", handle: (*Server).handleProgrammePosture}}})
 	registerScreens(screens{module: "risk",
 		routes: []screenRoute{{path: "/programme/risks", handle: (*Server).handleRisks},
 			{path: "/programme/risks/item/", handle: (*Server).handleRisk},
@@ -61,7 +62,7 @@ func init() {
 			{path: "/programme/decisions/item/", handle: (*Server).handleDecision},
 			{path: "/programme/decisions/extract/", handle: (*Server).handleDecisionExtract},
 			{path: "/programme/decisions/record", handle: (*Server).handleDecisionRecord}},
-		nav: nav("programme-decisions", "Decisions", "/programme/decisions", "gavel",
+		nav: nav("programme-decisions", "Decision record", "/programme/decisions", "gavel",
 			"minutes", "board", "committee", "authority", "delegated")})
 	registerScreens(screens{module: "metric",
 		routes: []screenRoute{{path: "/programme/metrics", handle: (*Server).handleMetrics},
@@ -508,7 +509,7 @@ func (s *Server) handleDecisions(w http.ResponseWriter, r *http.Request) {
 	if s.mayRaise(p, register.KindDecision) {
 		links["/programme/decisions/record"] = "Record a decision"
 	}
-	s.renderProgramme(w, r, p, "programme-decisions", seckit.Header{Title: "Decisions", Lead: "What was decided about the programme, and what each decision rests on."},
+	s.renderProgramme(w, r, p, "programme-decisions", seckit.Header{Title: "Decision record", Lead: "What was decided about the programme, and what each decision rests on."},
 		nil, append([]programmeSection{sec}, s.waitingSection(p, "decision", register.KindDecision)...), links)
 }
 

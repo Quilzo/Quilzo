@@ -13,7 +13,7 @@
 <h2>Second approvers named in the policy</h2>
 {{if .Policy.Seconds}}<ul>{{range .Policy.Seconds}}<li>{{.Principal}}, as the organisation's {{.As}}</li>{{end}}</ul>{{else}}<p>The policy names nobody: a second approver is anybody else who holds the rule's permission.</p>{{end}}
 <h2>Signing in</h2>
-<p>{{if .Policy.PhishingResistant}}Whoever may approve, accept a risk, publish outside the organisation or administer signs in with a passkey, or a single sign-on whose provider said it used a method that cannot be phished; anybody else is asked for their passkey before they go on.{{else}}The policy does not ask for a sign-in that cannot be phished; every approval is still a fresh passkey signature.{{end}}</p>
+<p>{{if .Policy.PhishingResistant}}Whoever may approve, accept a risk, publish outside the organisation or administer signs in with a passkey, or a single sign-on whose provider said it used a method that cannot be phished; anybody else is asked for their passkey before they go on.{{else}}The policy does not ask for a sign-in that cannot be phished; every approval still asks for the passkey again.{{end}}</p>
 <p>A request that has gathered some of its approvals waits {{.Policy.WaitDays}} days for the rest, and then lapses with them.</p>
 {{with .Form}}<h2 id="declare">Declare the policy</h2>
 <form method="post" action="{{.Action}}">

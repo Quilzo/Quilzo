@@ -67,8 +67,10 @@ type cliModule struct {
 	// each to see it does.
 	reads [][]string
 	// absent is a line that names something that is not there, which a
-	// test runs to see it exit 4.
-	absent []string
+	// test runs to see it exit 4. A module none of whose lines names
+	// anything says so in noNames instead.
+	absent  []string
+	noNames string
 	// ops registers the module's operations on the agent interface. It
 	// calls srv.Register and nothing else when it is called; the work is in
 	// the handlers.
