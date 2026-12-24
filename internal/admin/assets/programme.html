@@ -1,5 +1,6 @@
 {{template "head" .}}
 {{template "kit-header" .Header}}
+{{with .Said}}{{template "kit-live" .}}{{end}}
 {{with .Tiles}}{{template "kit-tiles" .}}{{end}}
 {{range .Sections}}<section>
 <h2>{{.Heading}}</h2>

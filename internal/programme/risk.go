@@ -269,6 +269,9 @@ type RiskLine struct {
 	// Problem says why it needs somebody, in words, or is empty: accepted
 	// at better numbers than it has now, or on an approval that lapsed.
 	Problem string `json:"problem,omitempty"`
+	// Since is when it came to need somebody: when its acceptance lapsed,
+	// or the newest evidence that moved its numbers.
+	Since register.Time `json:"since,omitempty"`
 	// Domains are the parts of the organisation its controls are about.
 	Domains []register.Domain `json:"domains,omitempty"`
 	// Refs are its controls by the organisation's own references.
@@ -326,10 +329,15 @@ func risksAt(v *register.View, list []register.Stand, excepted []ExceptionLine, 
 		if r.Status == "accepted" {
 			switch {
 			case r.Approval.Lapsed(now):
-				l.Problem = "its acceptance lapsed on " + r.Approval.Expires.At().Format("2 January 2006")
+				l.Problem, l.Since = "its acceptance lapsed on "+r.Approval.Expires.At().Format("2 January 2006"), r.Approval.Expires
 			case worse(r, stands):
 				l.Problem = fmt.Sprintf("it was accepted at likelihood %d and impact %d, and is at %d and %d now that %s",
 					r.Likelihood, r.Impact, n.Likelihood, n.Impact, changedControls(r, n))
+				for _, c := range r.Controls {
+					if s := stands[c]; s.Outcome != register.Pass {
+						l.Since = max(l.Since, s.At)
+					}
+				}
 			}
 		}
 		out = append(out, l)

@@ -326,8 +326,8 @@ func TestARenewalSaysWhatChanged(t *testing.T) {
 		t.Error("what has changed was taken with nothing it goes on after")
 	}
 	b.clock.forward(90 * daysLong)
-	if _, err := b.ask(t, "EX-2", 60, "", ""); err == nil {
-		t.Error("a month after the first ended, a second was given that does not name it")
+	if _, err := b.ask(t, "EX-2", 60, "", ""); err == nil || !strings.Contains(err.Error(), "EX-1 covered it until") {
+		t.Errorf("a month after the first ended, a second that does not name it was answered %v", err)
 	}
 	b.agreed(t, must(b.ask(t, "EX-2", 60, "EX-1", "The new server is bought, and arrives in March.")))
 	l := exceptionLine(t, b, "EX-2")

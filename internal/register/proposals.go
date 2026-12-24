@@ -353,3 +353,31 @@ func Label(rec Record) string {
 	}
 	return strings.Join(parts, " · ")
 }
+
+// LabelIn is Label for a list that has to name every record in it: one with
+// no reference, name or title of its own is named by what it is about, read
+// from the register, and failing that by its kind.
+func LabelIn(v *View, rec Record) string {
+	if l := Label(rec); l != "" || rec == nil {
+		return l
+	}
+	switch r := rec.(type) {
+	case Starter:
+		return r.Framework + " starter"
+	case Applicability:
+		var parts []string
+		for _, id := range []ID{r.Requirement, r.Scope} {
+			if e, err := v.Get(id); err == nil {
+				if q, ok := e.Record.(Requirement); ok {
+					parts = append(parts, q.Framework+" "+q.Ref)
+				} else {
+					parts = append(parts, "in "+Label(e.Record))
+				}
+			}
+		}
+		if len(parts) == 2 {
+			return strings.Join(parts, " ")
+		}
+	}
+	return string(rec.Kind())
+}

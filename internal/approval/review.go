@@ -48,6 +48,10 @@ type Held struct {
 // now.
 func (m *Approvals) Held() ([]Held, error) {
 	now := register.TimeOf(m.now())
+	v, err := m.Register.At("")
+	if err != nil {
+		return nil, err
+	}
 	var out []Held
 	for _, spec := range register.Kinds() {
 		if !carriesApproval(spec) {
@@ -62,7 +66,7 @@ func (m *Approvals) Held() ([]Held, error) {
 			if a == nil {
 				continue
 			}
-			h := Held{Record: e.ID, Kind: e.Kind, Label: register.Label(e.Record), Approval: a, Lapsed: a.Lapsed(now)}
+			h := Held{Record: e.ID, Kind: e.Kind, Label: register.LabelIn(v, e.Record), Approval: a, Lapsed: a.Lapsed(now)}
 			if a.Alone {
 				rv, err := m.reviewOf(e.ID, a)
 				if err != nil {

@@ -158,8 +158,12 @@ func (p *Programme) mayRun(x register.Exception) error {
 	}
 	switch {
 	case x.Renews == "" && ok && x.Starts < register.TimeOf(last.Expires.At().Add(RenewWithin)):
-		return fmt.Errorf("%w: %s already covers it, until %s; one that goes on after it names it and says what has changed since",
-			register.ErrInvalid, clip(last.Ref), last.Expires.At().Format("2 January 2006"))
+		covers := "already covers it, until"
+		if last.Expires <= now {
+			covers = "covered it until"
+		}
+		return fmt.Errorf("%w: %s %s %s; one that goes on after it names it and says what has changed since",
+			register.ErrInvalid, clip(last.Ref), covers, last.Expires.At().Format("2 January 2006"))
 	case x.Renews != "" && !ok:
 		return fmt.Errorf("%w: the exception it goes on after is to something else", register.ErrInvalid)
 	case x.Renews != "":
@@ -359,4 +363,19 @@ func (p *Programme) ExceptionNamed(ref string) (ExceptionLine, *register.View, e
 		}
 	}
 	return ExceptionLine{}, nil, fmt.Errorf("%w: the register holds no exception %q", register.ErrNotFound, clip(ref))
+}
+
+// ToRef is the reference of the control or the risk an exception is to.
+func (l ExceptionLine) ToRef(p *Programme) string {
+	e, err := p.Reg.Get(l.Exception.About)
+	if err != nil {
+		return ""
+	}
+	switch r := e.Record.(type) {
+	case register.Control:
+		return r.Ref
+	case register.Risk:
+		return r.Ref
+	}
+	return ""
 }

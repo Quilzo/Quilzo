@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
@@ -86,11 +87,17 @@ type Due struct {
 	Kind   register.Kind `json:"kind"`
 	Record register.ID   `json:"record"`
 	Label  string        `json:"label"`
+	// Ref is the organisation's own reference for it, or a metric's name,
+	// which is what a command takes, where its kind has one.
+	Ref string `json:"ref,omitempty"`
 	// Why says what is wrong, in words.
 	Why     string            `json:"why"`
 	Domains []register.Domain `json:"domains,omitempty"`
 	// Since is when it came to need somebody, where the record says.
 	Since register.Time `json:"since,omitempty"`
+	// Signers are who approved it alone, whose own review of it would be no
+	// review.
+	Signers []register.ID `json:"-"`
 }
 
 // PostureOfRecord is the whole of it, at one commit of the register.
@@ -344,7 +351,7 @@ func (p *Programme) due(v *register.View, stands map[register.ID]register.Stand,
 		about[x.ID] = x.Domains
 		if x.Problem != "" {
 			told[x.ID] = true
-			out = append(out, Due{Need: NeedLapsed, Kind: register.KindException, Record: x.ID, Label: x.Exception.Ref + " · " + x.What,
+			out = append(out, Due{Need: NeedLapsed, Kind: register.KindException, Record: x.ID, Ref: x.Exception.Ref, Label: x.Exception.Ref + " · " + x.What,
 				Why: x.Problem, Domains: x.Domains, Since: min(x.Exception.Expires, lapse(x.Exception))})
 		} else if x.State == ExceptionLapsed {
 			told[x.ID] = true // what it covered is met, or another goes on after it
@@ -354,12 +361,16 @@ func (p *Programme) due(v *register.View, stands map[register.ID]register.Stand,
 		about[r.ID] = r.Domains
 		if r.Problem != "" {
 			told[r.ID] = true
-			out = append(out, Due{Need: NeedWorse, Kind: register.KindRisk, Record: r.ID, Label: register.Label(r.Risk), Why: r.Problem, Domains: r.Domains})
+			out = append(out, Due{Need: NeedWorse, Kind: register.KindRisk, Record: r.ID, Ref: r.Risk.Ref, Label: register.Label(r.Risk), Why: r.Problem, Domains: r.Domains, Since: r.Since})
 		}
 	}
 	for _, m := range metrics {
 		if m.Breach != "" {
-			out = append(out, Due{Need: NeedBreach, Kind: register.KindMetric, Record: m.ID, Label: register.Label(m.Metric), Why: m.Breach})
+			d := Due{Need: NeedBreach, Kind: register.KindMetric, Record: m.ID, Ref: m.Metric.Name, Label: register.Label(m.Metric), Why: m.Breach}
+			if newest, ok := m.Latest(); ok {
+				d.Since = newest.At
+			}
+			out = append(out, d)
 		}
 	}
 	domainsOf := func(id register.ID, rec register.Record) []register.Domain {
@@ -404,8 +415,12 @@ func (p *Programme) due(v *register.View, stands map[register.ID]register.Stand,
 			ds := domainsOf(h.Record, rec())
 			alone = append(alone, ds)
 			if h.Overdue {
-				out = append(out, Due{Need: NeedReview, Kind: h.Kind, Record: h.Record, Label: h.Label, Domains: ds, Since: h.Approval.ReviewDue,
-					Why: "one person decided it alone, and nobody else had looked at it by " + h.Approval.ReviewDue.At().Format("2 January 2006")})
+				d := Due{Need: NeedReview, Kind: h.Kind, Record: h.Record, Label: h.Label, Domains: ds, Since: h.Approval.ReviewDue,
+					Why: "one person decided it alone, and nobody else had looked at it by " + h.Approval.ReviewDue.At().Format("2 January 2006")}
+				for _, sg := range h.Approval.Signers {
+					d.Signers = append(d.Signers, sg.Subject)
+				}
+				out = append(out, d)
 			}
 		}
 		if h.Lapsed && !told[h.Record] && !replaced(v, h) {
@@ -418,7 +433,13 @@ func (p *Programme) due(v *register.View, stands map[register.ID]register.Stand,
 		return nil, nil, err
 	}
 	for _, a := range waits {
-		out = append(out, Due{Need: NeedApproval, Kind: a.Proposal.Kind, Record: a.Proposal.ID, Label: register.Label(a.Proposal.Record),
+		// What an agent drafted is the agent's until a person approves it,
+		// its title as much as its reason, so it is named in code's words.
+		label := register.LabelIn(v, a.Proposal.Record)
+		if a.Proposal.Agent != "" {
+			label = "A " + strings.ToLower(string(a.Proposal.Kind)) + " the agent " + a.Proposal.Agent + " drafted"
+		}
+		out = append(out, Due{Need: NeedApproval, Kind: a.Proposal.Kind, Record: a.Proposal.ID, Label: label,
 			Domains: domainsOf(a.Proposal.ID, a.Proposal.Record), Since: a.Proposal.At, Why: a.Proposal.Why + ": " + waitsFor(a)})
 	}
 	sort.SliceStable(out, func(i, j int) bool {

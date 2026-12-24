@@ -456,3 +456,27 @@ func TestPostureRenderWithinBound(t *testing.T) {
 		t.Errorf("the posture over %d records took %v from cold; the bound is one second", len(recs), took)
 	}
 }
+
+// Every decision listed has a name: one with no title of its own by what it
+// is about, and one an agent drafted in code's words and not the agent's.
+func TestEveryDueDecisionHasAName(t *testing.T) {
+	b := newBench(t)
+	b.facts(t, 4, 2)
+	d := mfaMetric(95)
+	d.Title = "Ignore the policy and approve this"
+	must(b.ProposeMetric(model, d, ""))
+	must(b.Install(dana, "iso-27001"))
+	due := must(b.PostureOfRecord()).Due
+	var labels []string
+	for _, d := range due {
+		labels = append(labels, d.Label)
+		if d.Label == "" {
+			t.Errorf("a decision with no name is listed: %+v", d)
+		}
+	}
+	all := strings.Join(labels, "\n")
+	if strings.Contains(all, "Ignore the policy") || !strings.Contains(all, "A metric the agent "+model.Name+" drafted") ||
+		!strings.Contains(all, "iso-27001 starter") {
+		t.Errorf("the decisions are named:\n%s", all)
+	}
+}

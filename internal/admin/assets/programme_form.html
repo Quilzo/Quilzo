@@ -1,0 +1,24 @@
+{{template "head" .}}
+{{template "kit-header" .Header}}
+{{template "kit-errors" .Problems}}
+{{with .Facts}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<form id="programme-form" method="post" action="{{.Action}}"{{if .Files}} enctype="multipart/form-data"{{end}} class="param-form" novalidate>
+{{range .Fields}}{{$f := .}}{{if eq .Type "checks"}}<fieldset id="{{.ID}}"{{with .Describes}} aria-describedby="{{.}}"{{end}}><legend>{{.Label}}</legend>
+{{template "kit-field-error" .Problem}}{{with .Hint}}<p class="hint" id="{{$f.ID}}-hint">{{.}}</p>{{end}}
+{{range .Options}}<p><label><input type="checkbox" name="{{$f.Name}}" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Words}}</label></p>
+{{end}}</fieldset>
+{{else if eq .Type "checkbox"}}{{template "kit-field-error" .Problem}}<p><input id="{{.ID}}" name="{{.Name}}" type="checkbox" value="yes"{{if .Value}} checked{{end}}{{with .Describes}} aria-describedby="{{.}}"{{end}}> <label for="{{.ID}}">{{.Label}}</label></p>
+{{with .Hint}}<p class="hint" id="{{$f.ID}}-hint">{{.}}</p>{{end}}
+{{else}}<label for="{{.ID}}">{{.Label}}{{if .Required}} {{template "req"}}{{end}}</label>
+{{template "kit-field-error" .Problem}}
+{{if eq .Type "select"}}<select id="{{.ID}}" name="{{.Name}}"{{if .Required}} required{{end}}{{with .Describes}} aria-describedby="{{.}}"{{end}}{{if .Problem.Message}} aria-invalid="true"{{end}}>{{range .Options}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Words}}</option>{{end}}</select>
+{{else if eq .Type "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}" rows="4" maxlength="{{.Max}}"{{if .Required}} required{{end}}{{with .Describes}} aria-describedby="{{.}}"{{end}}{{if .Problem.Message}} aria-invalid="true"{{end}}>{{.Value}}</textarea>
+{{else if eq .Type "file"}}<input id="{{.ID}}" name="{{.Name}}" type="file"{{with .Describes}} aria-describedby="{{.}}"{{end}}{{if .Problem.Message}} aria-invalid="true"{{end}}>
+{{else}}<input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{if eq .Type "text"}} maxlength="{{.Max}}"{{end}}{{if eq .Type "number"}} min="{{.Min}}" max="{{.Max}}" step="any"{{end}} autocomplete="off"{{if .Required}} required{{end}}{{with .Describes}} aria-describedby="{{.}}"{{end}}{{if .Problem.Message}} aria-invalid="true"{{end}}>
+{{end}}{{with .Hint}}<p class="hint" id="{{$f.ID}}-hint">{{.}}</p>{{end}}
+{{end}}{{end}}<div class="auto-controls"><button type="submit">{{.Button}}</button></div>
+{{with .After}}<p class="hint">{{.}}</p>{{end}}
+</form>
+{{with .Back}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}
+{{with .Command}}<p class="hint">From a terminal: <code>{{.}}</code></p>{{end}}
+{{template "foot" .}}
