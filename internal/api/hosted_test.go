@@ -28,6 +28,7 @@ func answeredBy(key, path string) func(t *testing.T, s *Server) (string, string)
 func init() {
 	for tmpl, ex := range map[string][2]string{
 		"/api/v1/profile":                 {"GET /api/v1/profile", "/api/v1/profile"},
+		"/api/v1/profile/solutions":       {"POST /api/v1/profile/solutions", "/api/v1/profile/solutions"},
 		"/api/v1/profile/apply":           {"POST /api/v1/profile/apply", "/api/v1/profile/apply"},
 		"/api/v1/profile/features/{name}": {"POST /api/v1/profile/features/", "/api/v1/profile/features/boards"},
 		"/api/v1/attestations":            {"GET /api/v1/attestations", "/api/v1/attestations"},

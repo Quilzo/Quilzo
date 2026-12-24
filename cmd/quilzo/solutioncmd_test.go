@@ -91,6 +91,17 @@ func TestInitIsToldWhatItIsFor(t *testing.T) {
 	if got := runs(t, root); got != "the websites and agents solutions" {
 		t.Errorf("it runs %s", got)
 	}
+	// What a solution comes with is installed then as it is later, and an
+	// administrator named afterwards answers for it.
+	if !strings.Contains(o, "installed first-agents 1.0") {
+		t.Errorf("init does not say what it installed: %s", o)
+	}
+	if ev := lastEvent(t, root, "profile.applied"); ev == nil || ev.Detail["packages"] != "first-agents 1.0" || ev.Detail["solutions"] != "websites agents" {
+		t.Errorf("recorded as %+v", ev)
+	}
+	if _, m, err := storedManifest(root); err != nil || len(m.Solutions) != 2 || len(m.Solutions[1].Packages) != 1 {
+		t.Errorf("the manifest names %+v (%v)", m.Solutions, err)
+	}
 	if o, _, code = cliRun(t, root, "", "init", "--solution", "agents,websites"); code != 0 || !strings.Contains(o, "in force already") {
 		t.Errorf("the same again answered %d: %s", code, o)
 	}
@@ -112,8 +123,8 @@ func TestInitIsToldWhatItIsFor(t *testing.T) {
 		t.Errorf("before anybody has used it, init --profile standard answered %d and it runs %s", code, runs(t, sec))
 	}
 	// Once somebody has, what it is for is theirs to change.
-	if _, e, code := cliRun(t, root, "", "init", "--admin", "dana"); code != 0 {
-		t.Fatal(e)
+	if o, e, code := cliRun(t, root, "", "init", "--admin", "dana"); code != 0 || !strings.Contains(o, "answered for by dana from now on: checked-drafts, site-answers") {
+		t.Fatalf("init --admin answered %d: %s%s", code, o, e)
 	}
 	if _, e, code := cliRun(t, root, "", "init", "--solution", "security"); code != 3 || !strings.Contains(e, "quilzo solution on") {
 		t.Errorf("init changed what a store in use is for: %d %s", code, e)

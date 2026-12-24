@@ -31,7 +31,7 @@ func init() {
 		module:  "profile",
 		command: "solution",
 		heading: whatRunsHeading,
-		help: "  quilzo solution [list]                   what this installation is for: websites, agents, a security programme\n" +
+		help: "  quilzo solution list                     what this installation is for: websites, agents, a security programme\n" +
 			"  quilzo solution show NAME                what switching it on or off would change, and the packages that suit it\n" +
 			"  quilzo solution on NAME... [--packages LIST|none] [--reason WHY]   run what it uses too, and ask for\n" +
 			"                                           its ready-made packages\n" +
@@ -208,11 +208,7 @@ func switchSolutions(root string, c *Caller, in solutionSwitch) (solutionSwitche
 		detail["surface"] = in.Surface
 	}
 	if len(asked) > 0 {
-		var names []string
-		for _, a := range asked {
-			names = append(names, a.p.Name+" "+a.p.Version)
-		}
-		detail["packages"] = strings.Join(names, ", ")
+		detail["packages"] = namesAsked(asked)
 	}
 	action := "profile.solution.off"
 	if in.On {
@@ -251,6 +247,14 @@ func switchSolutions(root string, c *Caller, in solutionSwitch) (solutionSwitche
 		}
 		out.Stay = slices.DeleteFunc(out.Stay, func(name string) bool { return installed[name] == nil })
 	}
+	out.Packages = installAsked(root, c, asked)
+	return out, nil
+}
+
+// installAsked installs the packages a decision asked for as any package
+// is, and says what became of each.
+func installAsked(root string, c *Caller, asked []askedPackage) []packageAsked {
+	var out []packageAsked
 	for _, a := range asked {
 		one := packageAsked{PackageRef: a.ref, Title: a.p.Title, State: "installed"}
 		switch o, err := requestFeature(root, a.p, a.body, c, false, false, nil); {
@@ -261,9 +265,32 @@ func switchSolutions(root string, c *Caller, in solutionSwitch) (solutionSwitche
 		default:
 			one.Alone = o.Alone
 		}
-		out.Packages = append(out.Packages, one)
+		out = append(out, one)
 	}
-	return out, nil
+	return out
+}
+
+// namesAsked is the packages asked for, as the record of a decision has them.
+func namesAsked(asked []askedPackage) string {
+	var names []string
+	for _, a := range asked {
+		names = append(names, a.p.Name+" "+a.p.Version)
+	}
+	return strings.Join(names, ", ")
+}
+
+// printAsked is what became of each package asked for, at the terminal.
+func printAsked(asked []packageAsked) {
+	for _, p := range asked {
+		switch p.State {
+		case "waiting":
+			w.Human("  %s needs a second person: quilzo feature approve %s\n", p.Name, p.Request)
+		case "installed":
+			w.Human("  installed %s %s%s\n", p.Name, p.Version, map[bool]string{true: ", approved alone, and the record says so"}[p.Alone])
+		default:
+			w.Human("  %s%s was not installed: %s%s\n", yellow, p.Name, p.Why, reset)
+		}
+	}
 }
 
 // packagesInWords is what became of the packages asked for, and of those a
@@ -366,8 +393,8 @@ func askFor(root string, c *Caller, ready *feature.Package) (askedPackage, error
 		return askedPackage{}, err
 	}
 	if plan := p.MakePlan(st, nil); len(plan.Conflicts) > 0 {
-		return askedPackage{}, errBlocked{fmt.Errorf("%s cannot be installed here: %s. Leave it out with --packages none, "+
-			"or name the others", p.Name, strings.Join(plan.Conflicts, "; "))}
+		return askedPackage{}, errBlocked{fmt.Errorf("%s cannot be installed here: %s. Leave it out with "+
+			"quilzo solution on NAME --packages none, or name the others", p.Name, strings.Join(plan.Conflicts, "; "))}
 	}
 	digest, err := p.Digest()
 	if err != nil {
@@ -521,16 +548,7 @@ func solutionChange(root string, on bool, args []string) error {
 	}
 	w.Human("%sthis installation runs %s now%s\n", bold, did.Runs, reset)
 	printDifference(did.Difference)
-	for _, p := range did.Packages {
-		switch p.State {
-		case "waiting":
-			w.Human("  %s needs a second person: quilzo feature approve %s\n", p.Name, p.Request)
-		case "installed":
-			w.Human("  installed %s %s%s\n", p.Name, p.Version, map[bool]string{true: ", approved alone, and the record says so"}[p.Alone])
-		default:
-			w.Human("  %s%s was not installed: %s%s\n", yellow, p.Name, p.Why, reset)
-		}
-	}
+	printAsked(did.Packages)
 	if len(did.Stay) > 0 {
 		w.Human("  what it brought stays, with everything in it: %s. quilzo feature remove NAME takes one out\n", strings.Join(did.Stay, ", "))
 	}
@@ -577,10 +595,22 @@ func applySolutionsAtInit(root string, names []string, created bool) error {
 	if st.Profile != "" {
 		reason = "quilzo init"
 	}
+	// The packages they come with are installed too, by the person at the
+	// keyboard: an agent is answered for by somebody, and that is them
+	// until there is an administrator (firstAnswersForAgents).
+	person := resolveCaller(root, "")
+	asked, refs, err := solutionPackages(root, person, solutionSwitch{On: true,
+		Names: slices.DeleteFunc(slices.Clone(names), st.Runs)})
+	if err != nil {
+		return err
+	}
 	detail := map[string]string{"by": "init"}
+	if len(asked) > 0 {
+		detail["packages"] = namesAsked(asked)
+	}
 	if _, err := writeProfile(root, byInit, "profile.applied", detail,
 		func(now *profile.State, at time.Time) error {
-			if err := now.StartWith(names, reason, byInit.Name, at); err != nil {
+			if err := now.StartWith(names, refs, reason, byInit.Name, at); err != nil {
 				return err
 			}
 			st = now
@@ -591,8 +621,12 @@ func applySolutionsAtInit(root string, names []string, created bool) error {
 	if len(names) == 0 {
 		return nil
 	}
-	w.Human("  %s%s: %s, and the signed manifest is CM-7 evidence (quilzo profile)%s\n", dim, st.InForce(),
-		count(len(st.Off()), "feature")+" it has no use for "+map[bool]string{true: "is", false: "are"}[len(st.Off()) == 1]+" switched off", reset)
+	off := "every feature runs"
+	if n := len(st.Off()); n > 0 {
+		off = count(n, "feature") + " it has no use for " + map[bool]string{true: "is", false: "are"}[n == 1] + " switched off"
+	}
+	w.Human("  %s%s: %s, and the signed manifest is CM-7 evidence (quilzo profile)%s\n", dim, st.InForce(), off, reset)
+	printAsked(installAsked(root, person, asked))
 	return nil
 }
 

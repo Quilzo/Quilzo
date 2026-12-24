@@ -356,6 +356,9 @@ func initAdmin(root string, args []string, created bool) error {
 		}); err != nil {
 			return err
 		}
+		if err := firstAnswersForAgents(root, *admin, resolveCaller(root, "")); err != nil {
+			return err
+		}
 	}
 	w.Human("The first administrator is %s. Start the admin (quilzo serve) and open this, once, to add their passkey:\n", *admin)
 	return issueEnrolment(root, *admin, "quilzo init", enrol.MaxLife, resolveCaller(root, ""))

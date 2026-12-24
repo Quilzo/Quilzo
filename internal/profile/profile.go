@@ -216,14 +216,14 @@ func (s *State) Off() []Feature {
 func (s *State) Apply(profile, reason, by string, now time.Time) error {
 	switch profile {
 	case Standard:
-		return s.StartWith(nil, reason, by, now)
+		return s.StartWith(nil, nil, reason, by, now)
 	case Security:
-		return s.StartWith([]string{Security}, reason, by, now)
+		return s.StartWith([]string{Security}, nil, reason, by, now)
 	case BySolution:
 		if len(s.Chosen()) == 0 {
 			return errors.New("no solution has been chosen to start again from; quilzo solution on chooses one")
 		}
-		return s.StartWith(s.names(), reason, by, now)
+		return s.StartWith(s.names(), nil, reason, by, now)
 	case Public:
 		return errors.New("the public profile is a public instance's, made with " +
 			"quilzo init --profile public on its own host, and not a store's")
@@ -234,8 +234,9 @@ func (s *State) Apply(profile, reason, by string, now time.Time) error {
 // StartWith makes the solutions named the ones the installation runs, and
 // starts from them again: the changes made to single features since the
 // last decision about them all are the audit log's from now on. None named
-// is everything running. A solution that ran before keeps who chose it.
-func (s *State) StartWith(which []string, reason, by string, now time.Time) error {
+// is everything running. A solution that ran before keeps who chose it, and
+// packages are those asked for with each of the others.
+func (s *State) StartWith(which []string, packages map[string][]PackageRef, reason, by string, now time.Time) error {
 	for i, name := range which {
 		if _, ok := SolutionNamed(name); !ok {
 			return fmt.Errorf("%w: %q is not a solution; there are %s", ErrUnknown, name, strings.Join(SolutionNames(), ", "))
@@ -256,7 +257,7 @@ func (s *State) StartWith(which []string, reason, by string, now time.Time) erro
 			"installation runs, and the record has to say why")
 	}
 	s.Changes = nil
-	s.run(which, nil, reason, by, now)
+	s.run(which, packages, reason, by, now)
 	return nil
 }
 

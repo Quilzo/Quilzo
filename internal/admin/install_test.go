@@ -202,8 +202,15 @@ func TestThePageLinksTheManifestAndThePolicyPermitsIt(t *testing.T) {
 	srv, token := setup(t)
 	w := get(t, srv, "/", token)
 
-	if !strings.Contains(w.Body.String(), `rel="manifest" href="/manifest.webmanifest"`) {
-		t.Error("no page links the manifest, so nothing is installable")
+	// With the cookies: a browser fetches a manifest without them unless the
+	// link says otherwise, and this one answers nobody signed out. Every page
+	// linked it without, so the browser was refused it and the admin could
+	// not be installed, while this test, asking with a token, passed.
+	if !strings.Contains(w.Body.String(), `rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"`) {
+		t.Error("no page links the manifest as somebody signed in, so nothing is installable")
+	}
+	if body := get(t, srv, "/signin", "").Body.String(); strings.Contains(body, `rel="manifest"`) || strings.Contains(body, `href="/icon.svg"`) {
+		t.Error("the sign-in page links what it would be refused")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "manifest-src 'self'") {

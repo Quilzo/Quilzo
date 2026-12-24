@@ -10,8 +10,13 @@
 <title>{{.Title}} — {{.Brand}}</title>
 <link rel="stylesheet" href="/style.css">
 {{if .BrandStyle}}<link rel="stylesheet" href="/brand.css">{{end}}
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
+{{/*
+  Both answer only somebody signed in, and a browser fetches a manifest
+  without its cookies unless the link says to send them: without that the
+  admin could not be installed as an application at all.
+*/}}
+{{if .Principal}}<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">{{end}}
 <meta name="theme-color" content="#f8fafd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)">
 {{if .Nonce}}<script src="/admin.js" nonce="{{.Nonce}}" defer></script>{{end}}

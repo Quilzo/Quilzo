@@ -74,7 +74,7 @@ curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 sudo install -m 0755 quilzo-linux-amd64 /usr/local/bin/quilzo
 
-quilzo init --profile security     # a store in the current directory, as a security install
+quilzo init                        # a store in the current directory; it asks what it is for
 quilzo demo                        # something for agents to work on
 quilzo agent new helper --kind retrieval
 quilzo agent run helper            # walks its declaration; needs no model
@@ -124,14 +124,26 @@ and Claude Code read by themselves. Its key reaches the model gateway and nothin
 made with it is that agent's, whatever model it names: under its
 declaration and budget, recorded, and charged to you as its sponsor.
 
-## The security install
+## What an installation is for
 
-A security install starts from the security profile, which switches off at
-runtime what a security programme's record has no use for (payments,
-social posting, the desktop portal, browser hands, experiments,
-personalisation, member boards and the site's own scripts), and signs a
-feature manifest of it as CM-7 evidence. Nothing is removed: `quilzo profile enable FEATURE --reason
-WHY` switches one back on, on the record.
+Three solutions are built with Quilzo: **websites and apps** made by people
+and agents, **agents** under one gate, and a **security programme** (a
+preview). `quilzo init` asks which, one or several, and so does the first
+screen of the admin. The installation then runs what they use and leaves the
+rest off, and a signed feature manifest records it as CM-7 evidence. An
+installation nobody has said it of runs everything.
+
+```bash
+quilzo solution                      # what this installation is for
+quilzo solution show agents          # exactly what switching it on would change
+quilzo solution on agents            # one decision, on the record; its first agents come with it
+```
+
+A security install is the security programme alone, `quilzo init --profile
+security`: payments, social posting, the desktop portal, browser hands,
+experiments, personalisation, member boards and the site's own scripts are
+all off. Nothing is removed: any one feature is switched back on with a
+reason.
 
 ```bash
 quilzo profile                       # which features run, and the signed manifest
@@ -386,7 +398,7 @@ access to every other system belongs with the tool that reviews those.
 | **Supply chain** | A CycloneDX SBOM from the build, every cryptographic algorithm with its post-quantum status, and a provenance attestation for each binary a release publishes. | `quilzo compliance sbom\|crypto` |
 | **The published site** | What the law asks of it: accessibility (and a draft statement and conformance report), forms' lawful basis, personal data held back from publishing, AI disclosure, browser protections. | `quilzo compliance site`, `compliance acr` |
 | **Assurance, auditors, groups** | Evidence over a period, from the control tests' runs and from people, and the days nobody can speak to; scoped auditor engagements as one verifiable file; controls across a group of companies. | Control tests → over a period; `quilzo assurance`, `engagement`, `entity`, `quilzo register migrate` |
-| **Security profile** | The security install switches off, at runtime, the features with no security use, and records them in a feature manifest signed with the log's head keys, attached to CM-7 in Quilzo's own OSCAL component. Any feature is switched back on with a reason, kept in the log and the manifest. | Security → Security profile; `quilzo init --profile security`, `quilzo profile` |
+| **What runs here** | What the installation is for (websites, agents, a security programme, or several) decides which features run; the rest are switched off while the program runs. Each change is one recorded decision that first says what it would change, and a feature manifest signed with the log's head keys is attached to CM-7 in Quilzo's own OSCAL component. Any one feature is switched with a reason of its own. | Get started; Security → What runs here; `quilzo solution`, `quilzo profile`; `/api/v1/profile` |
 | **Public attestation page** | The reports and certificates held, their periods and issuers, and the policies in force, with the signed heads of the record, served by a public instance of its own. No operational figures; "compliant" and "certified" are refused where no attestation backs them; publishing takes two administrators. | Security → Public instance; `quilzo attest`, `quilzo public` |
 
 ### Identity and access

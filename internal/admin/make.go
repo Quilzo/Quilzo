@@ -641,8 +641,11 @@ func (s *Server) handleMakeAct(w http.ResponseWriter, r *http.Request) {
 				"Message": pkg.Title + " is installed. Copy each webhook's secret now: it is not shown again.",
 				"Secrets": secrets, "Done": true})
 		default:
-			makeBack(w, r, fmt.Sprintf("%s is installed. Its pages are in the draft; publishing them is the usual review.",
-				pkg.Title), nil)
+			msg := pkg.Title + " is installed."
+			if len(pkg.Pages) > 0 {
+				msg += " Its pages are in the draft; publishing them is the usual review."
+			}
+			makeBack(w, r, msg, nil)
 		}
 	case "approve", "decline":
 		id := r.FormValue("id")

@@ -676,7 +676,8 @@ func printOutcome(p *feature.Package, o featureOutcome, err error, caller *Calle
 		w.Human("%syou are the only administrator, so this is approved as you make it; the record says so%s\n",
 			yellow, reset)
 	}
-	w.Human("installed %s %s; its pages are in the draft, and publishing them is the usual review\n", p.Name, p.Version)
+	w.Human("installed %s %s%s\n", p.Name, p.Version, map[bool]string{
+		true: "; its pages are in the draft, and publishing them is the usual review"}[len(p.Pages) > 0])
 	if o.Imported > 0 {
 		w.Human("imported %d record(s)\n", o.Imported)
 	}

@@ -2132,31 +2132,55 @@ quilzo auditlog witness list
   plain HTTP on its address and is served over TLS from a proxy in front.
 - The integrity screen lists each witness's cosignature of each head.
 
-## The security install, and the public instance
+## What an installation is for, and the public instance
 
-A security install is made with `quilzo init --profile security`, or an
-existing store is given the profile with `quilzo profile apply security
---reason WHY`. The profile switches off, while the program runs, the
-features a security programme's record has no use for: payments and
-commerce, social posting to the fediverse, the desktop portal, browser
-hands, experiments, personalisation, member boards and the scripts the
-site's people write. Each is refused
-where it is reached: its commands before they run, its admin screens and
-site addresses with 404 in front of the routers, its operations at the
-agent interface, and an agent run asking for a browser. The menu leaves its
-screens out. Nothing is removed: `quilzo profile enable FEATURE --reason
-WHY` switches one back on, `disable` off again, each recorded in the audit
-log with who and why. A store with no profile runs every feature, as before.
+An installation says what it is for, and runs what that uses:
+
+| Solution | What it uses of the features that can be switched off | Ready-made packages |
+|---|---|---|
+| `websites` | payments and commerce, social posting to the fediverse, experiments, personalisation, member boards, the scripts the site's people write | a blog, events |
+| `agents` | browser hands, the desktop portal | a first pair of agents, which comes with it |
+| `security` (a preview) | none of them | |
+
+`quilzo init` asks at a terminal, and takes `--solution websites,agents`
+from a script; the starting screen asks an administrator until somebody has
+answered. `quilzo solution on NAME` and `off NAME --reason WHY` change it
+afterwards, as the What runs here screen and `POST /api/v1/profile/solutions`
+do. `quilzo solution show NAME` and the screen say exactly which features a
+switch would start and stop before anything changes. A store nobody has said
+it of runs every feature, as before.
+
+A switch is one decision: one entry in the audit log naming what it changed
+and asked for, and one signed manifest. The ready-made packages asked for
+with it (`--packages blog,events`, or `none`) are then installed as any
+package is, each with its own approval; what would stop one is found before
+anything is written. Switching a solution off removes nothing, and what it
+brought stays until `quilzo feature remove` takes it out. The last solution
+is not switched off, because an installation with none runs everything:
+`quilzo profile apply standard --reason WHY` asks for that by name.
+
+A security install is the security solution alone: `quilzo init --profile
+security`, or `quilzo profile apply security --reason WHY` for a store
+already in use.
+
+A feature that is off is refused where it is reached: its commands before
+they run, its admin screens and site addresses with 404 in front of the
+routers, its operations at the agent interface, and an agent run asking for
+a browser. The menu leaves its screens out. `quilzo profile enable FEATURE
+--reason WHY` switches one on whatever the solutions use, and `disable` off,
+each recorded with who and why. Such a decision stands when the solutions
+change, and the switch says which ones it left alone; `quilzo profile apply`
+starts again without them.
 
 The state is written as a feature manifest, signed with the log's head keys
 under its own context, and `quilzo compliance component` (and the Controls
 screen's download) attaches it to CM-7, least functionality, in Quilzo's own
-OSCAL component: the manifest's digest, the key, and each feature that is
-off. `quilzo profile manifest` hands the manifest out and `quilzo profile
+OSCAL component: the manifest's digest, the key, the solutions, and each
+feature that is off. `quilzo profile manifest` hands the manifest out and `quilzo profile
 verify FILE --keys head.pub.json` checks it anywhere. A manifest edited by
 hand does not verify and is not attached, and nor is one that no longer says
 what runs: the gates read `profile.json`, and when that file is changed or
-removed outside `quilzo profile` the manifest is left off CM-7 and every
+removed outside these commands the manifest is left off CM-7 and every
 surface that shows it says so.
 
 The internal instance never faces the internet: the admin says at start when
@@ -2201,11 +2225,15 @@ wherever no certificate in force does (internal/brand's attestation rules).
 or with `quilzo pending approve ID` before anything is sent. An approval
 sends only the draft that was proposed; a store with one administrator
 publishes alone, and the record says so. `quilzo public send` sends what was
-published again with a fresh head. The Security profile and Public instance
+published again with a fresh head. The What runs here and Public instance
 screens, the agent interface's `profile_status` and `public_status`, and
-`/api/v1/profile` (with `/apply` and `/features/NAME`), `/api/v1/attestations`
-(with `/publish`), `/api/v1/public/target` and `/api/v1/public/send` do the
-same as the command line; the agent interface reads, and changes nothing.
+`/api/v1/profile` (with `/solutions`, `/apply` and `/features/NAME`),
+`/api/v1/attestations` (with `/publish`), `/api/v1/public/target` and
+`/api/v1/public/send` do the same as the command line; the agent interface
+reads, and changes nothing. Reading any of it takes the viewer's role in the
+compliance area, and changing it an administrator of the store. A `PUT` of
+the draft or of the target names the version it replaces with `If-Match`, as
+every write of the API does.
 
 What is verified, and what is not. The tests run an internal instance and a
 public instance as two servers on one machine, posting and carrying

@@ -921,7 +921,7 @@ table caption { text-align: left; font-size: .8125rem; font-weight: 600;
 
 .card { border: 1px solid var(--outline-variant); border-radius: var(--shape-md);
   padding: 1rem 1.15rem; margin: 0 0 1.25rem; background: var(--surface-container-low); }
-.card.ok { border-left: 4px solid var(--primary); }
+.card.ok { border-left: 4px solid var(--primary); color: inherit; font-weight: inherit; }
 .card.bad { border-left: 4px solid var(--error); background: var(--error-container); }
 .card p { margin: .2rem 0; }
 .card ul { margin: .4rem 0 0; padding-left: 1.1rem; }
