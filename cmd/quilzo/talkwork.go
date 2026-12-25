@@ -105,7 +105,7 @@ func talkManifest(root string, c *Caller) agent.Manifest {
 	}
 	for _, t := range talkTools(root, c) {
 		if !t.writes || !c.Limits.ReadOnly {
-			m.Tools = append(m.Tools, agent.Tool{Name: t.name, Host: t.host, Writes: t.writes, Purpose: t.name + " at " + t.service})
+			m.Tools = append(m.Tools, agent.Tool{Name: t.name, Host: t.host, Writes: t.writes, Purpose: t.words()})
 		}
 	}
 	return m
@@ -134,7 +134,7 @@ func talkOffers(root string, c *Caller) []buildchat.Ability {
 	}
 	for _, t := range talkTools(root, c) {
 		if toolHost(m, t.name) != "" {
-			out = append(out, buildchat.Ability{Do: toolPrefix + t.name, What: t.name + " at " + t.service, Takes: t.takes, Asks: t.writes})
+			out = append(out, buildchat.Ability{Do: toolPrefix + t.name, What: t.words(), Takes: t.takes, Asks: t.writes})
 		}
 	}
 	return out
@@ -313,7 +313,11 @@ func (t *talkRun) hold(ctx context.Context, w agent.Pending, beat func()) (agent
 	defer talkHolds.Delete(t.id)
 	doing, _ := t.words(w.Action)
 	why := w.Why
-	if why == "" {
+	switch {
+	case why != "":
+	case w.Action.Tool != "":
+		why = "it changes something at " + t.service(w.Action.Tool)
+	default:
 		why = "it changes what is kept here"
 	}
 	asks := &buildchat.Waits{Run: t.id, Step: w.N, What: doing, Why: why, Shows: h.shows, Since: w.Asked, Press: h.press}
@@ -354,16 +358,45 @@ func (t *talkRun) hold(ctx context.Context, w agent.Pending, beat func()) (agent
 	}
 }
 
+// service is what a person knows a tool's far side as.
+func (t *talkRun) service(tool string) string {
+	return serviceTitle(toolHost(t.manifest, tool), "")
+}
+
+// serviceTitle is a connected service by its name, where it is one known
+// here, and by its address otherwise.
+func serviceTitle(address, name string) string {
+	if svc, err := connect.ServiceAt(address); err == nil && svc.Title != "" {
+		return svc.Title
+	}
+	if name != "" {
+		return name
+	}
+	return hostOf(address)
+}
+
+// toolWords is a tool's name as words, without its service's in front.
+func toolWords(tool, service string) string {
+	w := strings.Join(strings.FieldsFunc(tool, func(r rune) bool { return strings.ContainsRune("_-. ", r) }), " ")
+	if rest, ok := strings.CutPrefix(w, service+" "); ok && service != "" {
+		w = rest
+	}
+	return clip(onOneLine(w), 60)
+}
+
+// words is a tool for a person: "“create issue” at Linear".
+func (t talkTool) words() string {
+	return "“" + toolWords(t.name, t.from) + "” at " + t.service
+}
+
 // words is an action for the person: what it is doing, and what it did.
 func (t *talkRun) words(a agent.Action) (doing, done string) {
 	if a.Tool != "" {
-		service := toolHost(t.manifest, a.Tool)
-		if svc, err := connect.ServiceAt("https://" + service); err == nil && svc.Title != "" {
-			service = svc.Title
-		}
-		what := a.Tool
-		if service != "" {
-			what += " at " + service
+		what := "“" + toolWords(a.Tool, "") + "”"
+		for _, x := range t.manifest.Tools {
+			if strings.EqualFold(x.Name, a.Tool) {
+				what = x.Purpose
+			}
 		}
 		return "Using " + what, "Used " + what
 	}

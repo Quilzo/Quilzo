@@ -1,7 +1,7 @@
 {{template "head" .}}
-<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents/runs?agent={{.R.Agent}}">Runs of {{.R.Agent}}</a></li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol>{{if .Talk}}<li><a href="/assist/{{.Talk}}">The conversation</a></li>{{else if .R.Talk}}<li><a href="/agents/runs">Runs</a></li>{{else}}<li><a href="/agents/runs?agent={{.R.Agent}}">Runs of {{.R.Agent}}</a></li>{{end}}</ol></nav>
 <h1>{{if .Asked}}{{.Asked}}{{else}}A run of {{.R.Agent}}{{end}}</h1>
-<p><a href="/agents/edit/{{.R.Agent}}"><code>{{.R.Agent}}</code></a> <span class="wf-word {{.Row.Tone}}">{{.Row.Outcome}}</span>
+<p>{{if not .R.Talk}}<a href="/agents/edit/{{.R.Agent}}"><code>{{.R.Agent}}</code></a> {{end}}<span class="wf-word {{.Row.Tone}}">{{.Row.Outcome}}</span>
   <span class="hint">{{if .R.Trigger}}started on its own ({{.R.Trigger}}) as {{.R.By}}, its sponsor{{else}}started by {{.R.By}}{{end}}, {{.Started}}; {{if .R.Model}}a model ({{.R.Model}}) chose each action{{else}}the declaration was walked, with no model{{end}}</span></p>
 {{if .MessageForm}}<p>It is about <a href="/forms?form={{.MessageForm}}#s-{{.MessageID}}">one message sent through {{.MessageForm}}</a>, and reads no other.</p>
 {{else if .RecordOf}}<p>It is about <a href="/member-records/in/{{.RecordOf}}/{{.RecordID}}">one record somebody keeps in {{.RecordOf}}</a>, and reads no other.</p>

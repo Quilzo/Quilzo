@@ -208,6 +208,8 @@ func (r *turnRun) waits(w *buildchat.Waits, what agent.Action) {
 		// Whole, as on the run's own page: it is what a yes is to.
 		in := what.Shown()
 		for _, f := range readableInput(in) {
+			// A record's fields by their own names.
+			f.Name = strings.ReplaceAll(strings.TrimPrefix(f.Name, "fields › "), "_", " ")
 			w.Fields = append(w.Fields, buildchat.Field(f))
 		}
 		if b, err := json.MarshalIndent(in, "", "  "); err == nil && len(in) > 0 {

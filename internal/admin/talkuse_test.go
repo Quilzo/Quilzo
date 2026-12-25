@@ -25,6 +25,7 @@ type lookUps struct {
 	class   dataclass.Class
 	private []string
 	limit   int
+	passkey bool
 	ran     []string
 	works   []Work
 	answers chan bool
@@ -67,7 +68,7 @@ func (l *lookUps) into(b *talkBench) *lookUps {
 			if strings.HasPrefix(use.Do, "ask_") {
 				a := agent.Action{Op: use.Do, Input: use.Input}
 				w.Waits(&buildchat.Waits{Run: out.Run, Step: 1, What: "Saving a record", Why: "it changes what is kept here",
-					Shows: "sha256:abc", Press: true}, a)
+					Shows: "sha256:abc", Press: !l.passkey}, a)
 				select {
 				case yes := <-l.answers:
 					if !yes {
@@ -213,6 +214,34 @@ func TestStoppingAConversationThatWaits(t *testing.T) {
 	}
 }
 
+// What takes a passkey is not let go ahead by a press, and somebody else
+// who has to agree is named in place of the button.
+func TestAConversationsPasskeyIsNotAPress(t *testing.T) {
+	srv, toks := admins(t, "dana")
+	b := bench(t, srv, `{"say":"Sending it.","use":[{"do":"ask_send","input":{"text":"hello"}}]}`, `{"say":"Finished."}`)
+	l := (&lookUps{passkey: true}).into(b)
+	w := postForm(t, srv, "/assist", toks["dana"], "asked=Send+it")
+	id := strings.TrimPrefix(w.Header().Get("Location"), "/assist/")
+	var talk *buildchat.Talk
+	for {
+		if talk, _ = b.Assist.Talks.Get("dana", id); talk != nil && talk.Last().Waits != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	page := getPage(t, srv, "/assist/"+id, toks["dana"])
+	if strings.Contains(page, `value="allow"`) || !strings.Contains(page, `value="deny"`) || !strings.Contains(page, "hello") {
+		t.Error("the page offers a press, or no way to say no")
+	}
+	if why := b.refused(t, talk, toks["dana"], "do=allow&n=1&shows=sha256:abc"); !strings.Contains(why, "passkey") {
+		t.Errorf("refused with %q", why)
+	}
+	b.act(t, talk, toks["dana"], "do=deny&n=1&shows=sha256:abc")
+	if len(l.ran) != 0 {
+		t.Error("it was done")
+	}
+}
+
 // A model that keeps asking is made to answer, after as many times as one
 // turn may, and a run that ends early is answered from what it read.
 func TestLookingThingsUpEnds(t *testing.T) {
@@ -249,9 +278,16 @@ func TestPlanningLooksUpAndWritesNothing(t *testing.T) {
 // after reading it says to look before publishing.
 func TestWhatAConversationReadInPrivateFollowsIt(t *testing.T) {
 	srv, toks := admins(t, "dana")
-	b := bench(t, srv, useRecords, setTitle("about", "Thanks to Ada"), `{"say":"Yes."}`)
+	b := bench(t, srv, useRecords, setTitle("about", "Thanks to Ada"), setTitle("about", "Thanks to Ada"), `{"say":"Yes."}`)
 	(&lookUps{results: map[string]string{"list_records": "Ada, ada@example.org"}, class: dataclass.Restricted,
 		private: []string{"what people sent"}}).into(b)
+	// Trying it finds a mistake, so the model is asked again in this turn.
+	b.found = func(map[string]any) []Trouble {
+		if len(b.tried) > 1 {
+			return nil
+		}
+		return []Trouble{{Finding: buildchat.Finding{Page: "about", Detail: "a heading is missing"}, Fix: true}}
+	}
 	talk := b.start(t, "dana", toks["dana"], "asked=Thank+the+last+person")
 	last := talk.Last()
 	if last.Class != dataclass.Restricted {
@@ -265,7 +301,35 @@ func TestWhatAConversationReadInPrivateFollowsIt(t *testing.T) {
 		t.Errorf("nothing says to check the page: %+v", last)
 	}
 	b.act(t, talk, toks["dana"], "do=say&asked=Good")
-	if got := b.m.floors; len(got) != 3 || got[0] != "" || got[1] != dataclass.Restricted && got[1] != "" || got[2] != dataclass.Restricted {
+	if got := b.m.floors; len(got) != 4 || got[0] != "" || got[2] != dataclass.Restricted || got[3] != dataclass.Restricted {
 		t.Errorf("the questions went under %q", got)
+	}
+}
+
+// A conversation's run is on the record like any other, and offers nothing
+// that only a declared agent has: no page of its own, nothing to run again
+// and no test case to keep. Whose conversation it was is linked back to it,
+// and nobody else is told which one it is.
+func TestAConversationsRunHasItsOwnPage(t *testing.T) {
+	srv, toks := admins(t, "dana", "sam")
+	rec := agent.Record{ID: "run-20261225-00000001", Agent: "quilzo", Kind: agent.KindCopilot, By: "dana", Talk: "0123456789abcdef/2",
+		Goal: "Asked for in a conversation", Started: time.Now().Add(-time.Minute),
+		Trace: agent.Trace{Agent: "quilzo", Steps: []agent.Step{{N: 1, Action: agent.Action{Op: "list_records"}, Allowed: true, Result: "tea"}}}}
+	srv.Agents = &Agents{RunGet: func(string) (agent.Record, error) { return rec, nil },
+		Runs:   func(string) ([]agent.Record, error) { return []agent.Record{rec}, nil },
+		Replay: func(string, int, Actor) (string, error) { return "", errors.New("not that") }}
+	for who, link := range map[string]bool{"dana": true, "sam": false} {
+		page := getPage(t, srv, "/agents/run/"+rec.ID, toks[who])
+		for _, no := range []string{"/agents/edit/quilzo", "Run again", "Keep as a test case"} {
+			if strings.Contains(page, no) {
+				t.Errorf("%s is offered %q", who, no)
+			}
+		}
+		if strings.Contains(page, "/assist/0123456789abcdef") != link {
+			t.Errorf("%s is linked to the conversation: %v", who, !link)
+		}
+		if list := getPage(t, srv, "/agents/runs", toks[who]); strings.Contains(list, "/agents/edit/quilzo") || !strings.Contains(list, "a conversation") {
+			t.Errorf("%s's list of runs links to an agent there is none of", who)
+		}
 	}
 }

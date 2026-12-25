@@ -757,8 +757,32 @@ you are back in the conversation, which goes on with what you asked for. The
 model can ask only for a service with a button here, or one at an address you
 wrote yourself, and only you press it.
 
-What is sent to the model is what you write and the pages you may read, and the
-screen names the model. It writes only what you may edit, asked when the change
+**It looks things up, and does them.** Ask what sold best, what people wrote
+this week, what is still free on Friday, or what a page on the web says, and it
+reads the site's own records, figures, messages and connected services before it
+answers. Ask it to add a record, note something beside a message or file an
+issue, and it does that too. You choose nothing first: what it may use is what
+the site has and what you may do yourself.
+- Reading happens at once. A record, or a field in an app's data, waits for one
+  press, with everything that would be written shown.
+- Anything sent to a connected service takes your passkey, over exactly what
+  would be sent. Where somebody else has to agree to a step like that, it says
+  who.
+- An address you did not give is shown to you before it is opened, since an
+  address can carry words out with it.
+- After reading what strangers wrote together with something private, whatever
+  would leave the site is stopped and asked about, however it was worded.
+- "Only talk" and "Plan it first" look things up and change nothing.
+- What people sent you is read only by a model an administrator said yes to,
+  and from then on the whole conversation goes to no other. A page written after
+  reading it says to check it before you publish.
+
+The answer lists what was looked up or done, with every step as it was recorded
+one press away. A turn that needs none of it costs what it did before. An
+answer about what people sent stays in the conversation until you delete it.
+
+What is sent to the model is what you write, the pages you may read and what it
+looks up for you, and the screen names the model. It writes only what you may edit, asked when the change
 is written and not when you began. Pages it wrote are recorded as a model's,
 and taking the change back puts the earlier record back too. Each answer says
 how long it took, how many calls it made and what they cost in tokens.

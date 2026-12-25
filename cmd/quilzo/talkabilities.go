@@ -15,7 +15,6 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
-	"github.com/quilzo/quilzo/internal/connect"
 	decidepkg "github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/memberdata"
@@ -219,8 +218,11 @@ func hasWebSearch(root string) bool {
 
 // talkTool is a connected service's tool, as a conversation may use it.
 type talkTool struct {
-	name, host, service, takes string
-	writes                     bool
+	name, host, takes string
+	// from is the connection's name here, which its tools' names begin
+	// with, and service what a person knows it as.
+	from, service string
+	writes        bool
 }
 
 // talkToolsFor is how long what a service says its tools take is kept, and
@@ -265,13 +267,10 @@ func talkTools(root string, c *Caller) []talkTool {
 	var out []talkTool
 	for i, in := range services {
 		host := strings.ToLower(hostOf(in.URL()))
-		title := in.Name
-		if svc, err := connect.ServiceAt(in.URL()); err == nil && svc.Title != "" {
-			title = svc.Title
-		}
+		title := serviceTitle(in.URL(), "")
 		for _, t := range in.Uses {
 			if usableByJob(in, t) {
-				out = append(out, talkTool{name: t, host: host, service: title, takes: said[i][t], writes: in.Changes(t)})
+				out = append(out, talkTool{name: t, host: host, from: in.Name, service: title, takes: said[i][t], writes: in.Changes(t)})
 			}
 		}
 	}

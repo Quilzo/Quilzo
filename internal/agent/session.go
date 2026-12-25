@@ -735,6 +735,11 @@ func (s *Session) MayCallTool(tool, asked string) error {
 				"instead; a host is declared in the manifest and never "+
 				"taken from a request", tool, declared, asked))
 	}
+	if declared == "" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.refuse("fetch", fmt.Sprintf("%q is not one of this agent's declared tools", tool))
+	}
 	if err := s.MayReach(declared); err != nil {
 		return err
 	}

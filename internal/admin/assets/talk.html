@@ -41,7 +41,7 @@
       </select>
       <button type="submit" data-send{{if .Busy}} hidden{{end}}>Send</button>
     </div>
-    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read.</p>{{end}}
+    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.</p>{{end}}
   </form>
   <form method="post" action="/assist/{{.Talk.ID}}" data-stop{{if not .Busy}} hidden{{end}}>
     <button type="submit" class="btn tonal" name="do" value="stop">Stop</button>

@@ -454,6 +454,10 @@ a:not([class]):focus-visible { border-radius: var(--shape-xs); }
 }
 .navgroup .nav a { padding: 0 0.85rem; }
 
+/* Hidden is hidden, whatever else lays an element out: a button that was
+   given a display of its own stayed on the page with it set. */
+[hidden] { display: none !important; }
+
 /* -- buttons --------------------------------------------------------------- */
 
 /* 48px, not 44. M3 asks for a 48dp target and WCAG 2.5.8 asks for 24; taking
@@ -3764,6 +3768,11 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .turn .marks { margin: 0 0 6px; padding: 0; list-style: none; font: var(--body-sm); }
 .turn details > summary { cursor: pointer; }
 .turn .did ul { margin: 4px 0; padding-inline-start: 20px; }
+.turn .ask-fields { gap: 0; }
+.turn .ask-fields > div { background: none; border: 0; border-top: 1px solid var(--outline-variant); border-radius: 0; padding: 8px 0; }
+.turn .ask-fields dt { font: var(--body-sm); }
+.turn .ask-fields dt::first-letter { text-transform: uppercase; }
+.turn .ask-fields dd { margin: 0; }
 .turn .looked { font: var(--body-sm); color: var(--on-surface-variant); }
 .turn .words { display: block; font: var(--body-sm); overflow-wrap: anywhere; }
 .turn .cost { font: var(--body-sm); }
@@ -3781,7 +3790,6 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .talk select { min-height: 40px; height: 40px; padding-block: 0; width: auto; max-width: 16rem; }
 .talk-send { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 8px; }
 .pointed { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.pointed[hidden], .widths[hidden], .talk .check[hidden] { display: none; }
 .talk-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .talk-bar .inline { display: flex; gap: 8px; align-items: center; }
 .widths [aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
