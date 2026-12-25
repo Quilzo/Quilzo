@@ -13,7 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 )
 
-// The People screen showed when each token expires as a day alone, so a
+// The Team screen showed when each token expires as a day alone, so a
 // token issued for an hour read "until 12 Nov 2026", the same as one that
 // lasts the month, and nobody could tell it would end before lunch. A token
 // shorter than a day is shown with the hour and the zone; a longer one
@@ -34,7 +34,7 @@ func TestAShortTokenOnThePeopleScreenEndsAtAnHour(t *testing.T) {
 	row := func(name string) string {
 		i := strings.Index(body, name)
 		if i < 0 {
-			t.Fatalf("the People screen does not list %s", name)
+			t.Fatalf("the Team screen does not list %s", name)
 		}
 		end := strings.Index(body[i:], "</tr>")
 		// Read as a browser shows it: the template writes the plus of a

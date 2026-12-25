@@ -7,6 +7,18 @@ has the rest.
 Unreleased
 ==========
 
+** New: five places in the menu, in place of some fifty-five entries
+
+*** Build, Data, People, Activity and Settings.  Each opens on its first
+    screen with one press, and what belongs beside a screen is a tab across
+    its top: Pages has Sections, Structure, Listings and Languages.
+*** Every screen is still there, at the address it had.  Ctrl+K, or Search,
+    goes to any of them by name.
+*** People, Data and Settings are now called Team, Records and All settings,
+    so no screen has the name of the place it is in.
+*** The draft beside a conversation has Publish above it.  After publishing an
+    app people sign in to, the first invitation is one press away.
+
 ** New: one assistant, with no kinds of agent to choose between
 
 *** A job is what it is for, when it starts, the skills it works by and what

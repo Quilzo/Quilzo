@@ -738,7 +738,8 @@ tried is not made.
 **Undo is one press**, for any change in the conversation and not only the
 last. It keeps what other people have written since, and refuses rather than
 guess when the same words were changed again. Changes go into the draft;
-nothing is public until somebody publishes it.
+nothing is public until somebody presses Publish, which is above it. Where
+somebody else has to agree first, it says Review and publish instead.
 
 Some things wait for a yes: a page being taken away, a members' page opened to
 everybody, a change to many pages at once, and a menu that visitors would see
@@ -1953,7 +1954,7 @@ address the site serves it at, so another site can bring it in too. A cell
 beginning `=`, `+`, `-` or `@` that is not a number is written after an
 apostrophe, so a spreadsheet opening it does not run it as a formula.
 `--format json` writes JSON instead, which import reads the same way. The
-Data screen does both: Download as a spreadsheet, and Bring rows in, with
+Records screen does both: Download as a spreadsheet, and Bring rows in, with
 the same choices.
 
 ## Bringing a template you already have
@@ -2614,7 +2615,7 @@ refuses a percentage or a count of controls written into a description.
 "Compliant" is refused wherever no attestation backs it, and "certified"
 wherever no certificate in force does (internal/brand's attestation rules).
 `quilzo attest set FILE` keeps the file as the draft; `quilzo attest publish
---reason WHY` proposes it, and a second administrator approves it on People
+--reason WHY` proposes it, and a second administrator approves it on Team
 or with `quilzo pending approve ID` before anything is sent. An approval
 sends only the draft that was proposed; a store with one administrator
 publishes alone, and the record says so. `quilzo public send` sends what was
@@ -2799,7 +2800,7 @@ is turned on by setting `"enabled": true` on its entry in `integrations.json`
 beside the store. That is the only way, on purpose. Turning one on lets this process send
 somebody's data to a third party, which is decided in a file somebody reviews
 and deploys rather than by a button next to a list, so no command does it and
-Administration › Integrations shows what is on without changing it. The file
+Settings › Integrations shows what is on without changing it. The file
 is read each time it is used, so nothing needs restarting.
 
 **Federation.** The site is followable from the fediverse — WebFinger, an actor
@@ -2977,9 +2978,12 @@ identity to a client that would have taken gzip is harmless and the reverse is
 not. `io.ReaderFrom` is implemented on the compressing writer so `sendfile`
 still carries video.
 
-**Interfaces.** A browser interface covering every capability, grouped into five
-sections and reorderable per person, with light/dark and hide-the-navigation
-controls and a Help link on every screen into the manual. A command line
+**Interfaces.** A browser interface covering every capability, in five places:
+Build, Data, People, Activity and Settings. A place opens on its first screen,
+a screen's neighbours are tabs across its top, Ctrl+K goes to any of them by
+name, and what is in each place is in the order you choose. It shows a person
+only what they may use, in light or dark, with a Help link on every screen into
+the manual. A command line
 covering the same ground. An agent interface over MCP covering everything that
 reads or authors content — and deliberately not covering anything that changes
 who may do what, what code runs, or what the keys are.
@@ -3245,7 +3249,7 @@ the console by typing that hash back (`quilzo requirement approve ID
 show ID` shows the decision and its hash).
 
 **What is decided about it, and where it stands.** `quilzo programme
-posture`, which is the first screen under Assurance, has a row for each part
+posture`, which the menu calls Programme, has a row for each part
 of the organisation: how many of its controls pass, fail and have no
 evidence, with the source the facts came from, how old the oldest is and how
 weak the weakest. Beside them are the controls that have never failed, whose
@@ -3284,7 +3288,7 @@ Approving any of these is recorded as approval with authentication evidence:
 who it was, the passkey they showed again to give it, and the hash of
 exactly what they were shown. It is not offered as an electronic signature.
 
-The admin's programme screens (under Assurance) and the content API under
+The admin's programme screens (Activity › Programme) and the content API under
 `/api/v1/requirements`, `/api/v1/soa`, `/api/v1/controls`,
 `/api/v1/populations`, `/api/v1/programme/posture`, `/api/v1/risks`,
 `/api/v1/exceptions`, `/api/v1/decisions` and `/api/v1/metrics`
@@ -4679,7 +4683,7 @@ publish, administer, approve or write in an area, and their access ends by
 itself within 90 days, to be renewed by somebody who looks again. They hold
 nothing else here: granting a guest a staff role is refused until their guest
 access is revoked, and somebody who works here is not made a guest. A guest
-does not answer for an agent. The People screen grants them with *As a guest*
+does not answer for an agent. The Team screen grants them with *As a guest*
 and says until when; `quilzo auth list` and the access review mark them.
 
 **Raised access** is more than you hold, for the hours a change takes,
@@ -4698,7 +4702,7 @@ told when it is approved (`security.contact`, with mail set up), and the log
 says whether they were. A session keeps the access it began with, so sign in
 again to use it: Today says so, and counts what is raised for whoever
 administers people. `quilzo pending withdraw` takes back a
-request still waiting; `quilzo auth list`, the People screen and the access
+request still waiting; `quilzo auth list`, the Team screen and the access
 review mark what was raised, by which request.
 
 **Cover** is a deputy taking somebody's decisions while they are away:
@@ -4746,7 +4750,7 @@ quilzo access review decide 4 keep --why "edits the handbook"
 quilzo access review close
 ```
 
-Or Review who has access on People, one card and two buttons per item; a
+Or Review who has access on Team, one card and two buttons per item; a
 button returns to its card, with what it did or why it was refused. Each
 item that is your own says so in both, and waits for another administrator.
 With no review open, both say when the last one closed and when the next is
@@ -4770,7 +4774,7 @@ grace before two factors are compulsory, since a token pasted into the
 sign-in form is how a program would get in; a session with one factor is
 told so in place of the buttons. Nobody decides their own access, however
 their name is spelled, or a group they are in. Keeping privileged access
-needs a reason (Why on People, `--why` on the command line), which is kept
+needs a reason (Why on Team, `--why` on the command line), which is kept
 in the review's file (`access/reviews/ID.json`) and never in the audit log,
 where the record says only that one was given; a reason of more than one
 word goes in quotes, and words left over after a decision are refused rather
@@ -5130,7 +5134,7 @@ Callers from outside are kept to the same rule:
   and body, it is answered as the first time, with `Idempotent-Replayed: true`.
   The same key with another request is answered 422. PUT and DELETE say what is
   to be there, so they need no key.
-- **The Data screen:** a new record's form names itself, so a second click or a
+- **The Records screen:** a new record's form names itself, so a second click or a
   reload that sends it again saves one record, and says so. The page also stops
   a second click while the first is on its way.
 

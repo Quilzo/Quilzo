@@ -68,6 +68,10 @@
       <button type="button" class="btn-text" data-width="full" aria-pressed="true">Full</button>
     </div>
     <button type="button" class="btn tonal" data-point aria-pressed="false" hidden>Point at it</button>
+    {{if .PublishNow}}<form method="post" action="/publish" class="inline">
+      <input type="hidden" name="back" value="{{.Here}}">
+      <button type="submit">Publish</button>
+    </form>{{else if .MayPublish}}<a class="btn" href="/review">Review and publish</a>{{end}}
   </div>
   <div class="talk-frame" data-frame>
     {{if .Page}}<iframe name="talk-site" src="/preview/{{.Page}}?plain=1&amp;points=1" title="The draft of {{.Page}}"></iframe>

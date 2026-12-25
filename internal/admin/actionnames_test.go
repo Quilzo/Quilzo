@@ -17,7 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/starter"
 )
 
-// A grant, a deny and a revocation from the People screen are recorded
+// A grant, a deny and a revocation from the Team screen are recorded
 // under the names the command line and the access review write for the same
 // acts: auth.granted, auth.denied and auth.revoke.
 //

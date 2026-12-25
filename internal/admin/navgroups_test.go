@@ -79,7 +79,7 @@ func openGroupWithCurrent(body string) bool {
 		if !openGroup.MatchString(`<details class="navgroup"` + seg[:strings.Index(seg, ">")+1]) {
 			continue
 		}
-		if strings.Contains(seg[:end], `aria-current="page"`) {
+		if strings.Contains(seg[:end], `aria-current="`) {
 			return true
 		}
 	}

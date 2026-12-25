@@ -40,7 +40,7 @@ var iconSymbol = map[string]string{
 	"people": "person", "members": "group", "boards": "forum", "provisioning": "sync", "sso": "badge", "access": "key", "passkeys": "passkey", "apps": "apps", "memory": "psychology", "fleet": "lan",
 	"integrations": "extension", "models": "memory", "settings": "settings",
 	"find": "search", "start": "rocket_launch", "playground": "api",
-	"profile": "account_circle", "accounts": "account_circle",
+	"profile": "account_circle", "accounts": "cloud",
 }
 
 var iconPath = func() map[string]string {
@@ -132,14 +132,11 @@ func toneIcon(tone string) string {
 	}
 }
 
-// sectionSymbol is the Material Symbol for each section of the navigation,
-// drawn on the rail the menu collapses to. None is a screen's own symbol,
-// so a section never looks like one of its screens. The file is
-// section-<slug>.svg.
+// sectionSymbol is the Material Symbol for each of the five places, drawn in
+// the menu and on the rail it collapses to. The file is section-<slug>.svg.
 var sectionSymbol = map[string]string{
-	"Content": "article", "Release": "send", "Assurance": "verified_user",
-	"Protection": "policy", "Administration": "admin_panel_settings",
-	"Reference": "menu_book",
+	"Build": "build", "Data": "database", "People": "groups",
+	"Activity": "insights", "Settings": "settings",
 }
 
 var sectionPath = func() map[string]string {
@@ -169,8 +166,3 @@ var sectionFilled = func() map[string]string {
 func sectionSlug(name string) string {
 	return strings.ReplaceAll(strings.ToLower(name), " ", "-")
 }
-
-// sectionShort is a section's name where the rail has room for one word.
-// Each is the start of the full name, which a screen reader hears instead,
-// so what is seen is always part of what is heard.
-var sectionShort = map[string]string{"Administration": "Admin"}

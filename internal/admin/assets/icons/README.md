@@ -8,7 +8,6 @@ Each file is named after the screen it stands for, as keyed in
 `internal/admin/nav.go`; the symbol's own name is in `icons.go`. They are
 used unmodified, and only their single `path` is read.
 
-The `section-*.svg` files stand for the navigation's sections on the rail
-the menu collapses to (article, send, verified_user, policy,
-admin_panel_settings and menu_book), named after each section as
-`sectionSymbol` in `icons.go` keys it.
+The `section-*.svg` files stand for the five places of the menu, in the menu
+and on the rail it collapses to (build, database, groups, insights and
+settings), named after each place as `sectionSymbol` in `icons.go` keys it.

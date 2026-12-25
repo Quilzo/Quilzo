@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
@@ -377,6 +378,51 @@ func TestAConversationIsItsOwnersAlone(t *testing.T) {
 	}
 	if strings.Contains(get(t, srv, "/assist", tok["bob"]).Body.String(), "private") {
 		t.Error("the list shows somebody else's conversation")
+	}
+}
+
+// Publishing is beside the draft, in one press where it is one person's to
+// do, on Review where somebody else has to agree, and nowhere for somebody
+// who may not.
+func TestTheDraftIsPublishedFromBesideIt(t *testing.T) {
+	srv, tok := admins(t, "ann")
+	if err := srv.Policy.Grant(auth.Binding{Principal: "wil", Role: auth.RoleAuthor, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	wil, _, err := srv.Tokens.Issue("test", "wil", auth.RoleAuthor, "/", time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := bench(t, srv, setTitle("about", "Our story"))
+	talk := b.start(t, "ann", tok["ann"], "asked=a+better+title")
+	at := "/assist/" + talk.ID
+	const now, later = `<form method="post" action="/publish"`, `<a class="btn" href="/review">Review and publish</a>`
+	body := get(t, srv, at, tok["ann"]).Body.String()
+	if !strings.Contains(body, now) || strings.Contains(body, later) || !strings.Contains(body, `name="back" value="`+at+`"`) {
+		t.Error("the draft has no Publish beside it")
+	}
+	w := postForm(t, srv, "/publish", tok["ann"], "reason=go&back="+url.QueryEscape(at))
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, "now live") || !strings.Contains(body, `<a href="`+at+`">Back to where you were</a>`) {
+		t.Errorf("publishing answered %d\n%s", w.Code, body)
+	}
+	if body := postForm(t, srv, "/publish", tok["ann"], "reason=go").Body.String(); !strings.Contains(body, "Everything was live already") {
+		t.Error("publishing nothing says something is live")
+	}
+
+	// Somebody who may not publish has neither, and is refused.
+	theirs := b.start(t, "wil", wil, "asked=a+better+title")
+	body = get(t, srv, "/assist/"+theirs.ID, wil).Body.String()
+	if strings.Contains(body, now) || strings.Contains(body, later) {
+		t.Error("an author is offered Publish")
+	}
+
+	srv.Approvals = &Approvals{
+		Policy:  func() (collab.Policy, error) { return collab.Policy{Required: 1}, nil },
+		Current: func() (*collab.Proposal, error) { return nil, nil },
+	}
+	body = get(t, srv, at, tok["ann"]).Body.String()
+	if strings.Contains(body, now) || !strings.Contains(body, later) {
+		t.Error("two people have to agree, and one is offered Publish")
 	}
 }
 

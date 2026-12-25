@@ -109,6 +109,18 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p princip
 	s.render(w, r, "members.html", data)
 }
 
+// nobodyIn is whether people sign in to what was just published and none can
+// yet: no account and no invitation, for somebody who may make one.
+func (s *Server) nobodyIn(p principal) bool {
+	if s.Members == nil || s.Members.List == nil || s.Members.Mode() == "off" ||
+		p.Limits.ReadOnly || !s.allows(p, auth.ActGrant, "/") ||
+		s.Members.Problem != nil && s.Members.Problem() != "" {
+		return false
+	}
+	all, err := s.Members.List()
+	return err == nil && len(all) == 0 && len(s.Members.Invites()) == 0
+}
+
 func (s *Server) handleMembersAct(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)

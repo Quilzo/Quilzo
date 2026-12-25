@@ -120,12 +120,12 @@ type keptRecord struct {
 	Invalid map[string]bool
 }
 
-// recordsScreen is the Data screen, for the collection and record the
+// recordsScreen is the Records screen, for the collection and record the
 // address names, with a record that could not be saved when there is one.
 func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p principal, kept *keptRecord) {
 	if s.Data == nil {
 		s.render(w, r, "records.html", map[string]any{
-			"Title": "Data", "Principal": p, "Nav": "records",
+			"Title": "Records", "Principal": p, "Nav": "records",
 			"Unavailable": "this server was started without access to the data",
 		})
 		return
@@ -133,7 +133,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 	tree, err := s.Data.Tree()
 	if err != nil {
 		s.render(w, r, "records.html", map[string]any{
-			"Title": "Data", "Principal": p, "Nav": "records",
+			"Title": "Records", "Principal": p, "Nav": "records",
 			"Unavailable": err.Error(),
 		})
 		return
@@ -198,7 +198,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 	}
 
 	data := map[string]any{
-		"Title": "Data", "Principal": p, "Nav": "records",
+		"Title": "Records", "Principal": p, "Nav": "records",
 		"Collections": colls, "Selected": selected,
 		"Message":  r.URL.Query().Get("m"),
 		"Problem":  r.URL.Query().Get("e"),
@@ -345,7 +345,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 	s.render(w, r, "records.html", data)
 }
 
-// recordsPageSize is how many records the Data screen lists at once: the
+// recordsPageSize is how many records the Records screen lists at once: the
 // hundred it always showed, now with a way to the next hundred.
 const recordsPageSize = 100
 
@@ -719,7 +719,7 @@ func (s *Server) handleRecordExport(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// recordRefused answers a save that was refused with the Data screen
+// recordRefused answers a save that was refused with the Records screen
 // itself, on the collection and record it was for, holding what was typed.
 // Answered rather than redirected because what was typed has nowhere to go
 // in an address, and it is what somebody most needs back.

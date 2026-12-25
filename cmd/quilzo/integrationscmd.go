@@ -44,7 +44,7 @@ func integrationsPath(root string) string {
 //
 // There is no switch to point at. The Integrations screen shows what is on
 // and changes nothing, on purpose (admin.Integrations.Declared says why), and
-// no command turns one on. The hints said "turn it on in Administration ›
+// no command turns one on. The hints said "turn it on in Settings ›
 // Integrations", and whoever did found a list. The path is this install's,
 // because the file is under the store, not in the directory the command was
 // typed in.

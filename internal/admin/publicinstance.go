@@ -147,7 +147,7 @@ func (s *Server) handlePublicInstanceAct(w http.ResponseWriter, r *http.Request)
 			back("m", "Published. You are the only administrator, so it was approved alone, and the record says so.", "")
 			return
 		}
-		back("m", "Proposed. It waits for a second administrator, who approves it on People.", "")
+		back("m", "Proposed. It waits for a second administrator, who approves it on Team.", "")
 	case "resend":
 		if err := pi.Resend(strings.TrimSpace(r.FormValue("why")), p.actor()); err != nil {
 			back("e", err.Error(), "why")

@@ -430,29 +430,13 @@ a:not([class]):focus-visible { border-radius: var(--shape-xs); }
               color var(--dur-short) var(--spring-effects);
 }
 .nav a:hover { background: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent); }
-.nav a[aria-current="page"] {
+.nav a[aria-current] {
   background: var(--secondary-container); color: var(--on-secondary-container);
   font-weight: 700;
 }
 
-/* Eighteen destinations do not fit one row of pills, and a row that wraps
-   three deep is a header taller than the page under it. So they are grouped,
-   and the group name is drawn only where there is room for it — the side nav.
-   The name is on the wrapper as an aria-label either way, so the structure
-   reaches a screen reader in both orientations rather than only in the one
-   with space for a heading. */
 .navgroups { display: flex; flex-wrap: wrap; align-items: center;
              gap: 0; max-width: 68rem; margin: 0 auto; }
-.navgroup > h2 { display: none; }
-/* A hairline between groups, so four sections read as four rather than as
-   eighteen destinations in an order somebody chose at random. A separator
-   rather than a heading because the heading is the thing there is no room
-   for; the group is still named on the wrapper for a screen reader. */
-.navgroup + .navgroup {
-  border-left: 1px solid var(--outline-variant);
-  margin-left: 0.75rem; padding-left: 0.75rem;
-}
-.navgroup .nav a { padding: 0 0.85rem; }
 
 /* Hidden is hidden, whatever else lays an element out: a button that was
    given a display of its own stayed on the page with it set. */
@@ -1153,44 +1137,14 @@ tr.detail td { padding-top: 0; border-top: 0; }
      scrollHeight equalled its clientHeight with 1800px of content in it. */
   body:has(> .sidenav) > .sidenav > .navgroups > * { flex-shrink: 0; }
   body:has(> .sidenav) > main { grid-area: main; min-width: 0; }
-  .sidenav .navgroups { flex-direction: column; gap: 1rem; align-items: stretch; }
-  .sidenav .navgroup + .navgroup { border-left: 0; margin-left: 0; padding-left: 0; }
+  .sidenav .navgroups { flex-direction: column; gap: 0; align-items: stretch; }
   .sidenav .nav { flex-direction: column; gap: .15rem; align-items: stretch;
     margin-top: 0; }
   /* A pill, as the navigation rail is in Gmail and Drive. */
   .sidenav .nav a { display: block; padding: .5rem .75rem;
     border-radius: var(--shape-full); min-height: 40px; line-height: 1.6; }
-  .sidenav .nav a[aria-current="page"] { background: var(--secondary-container); }
+  .sidenav .nav a[aria-current] { background: var(--secondary-container); }
 }
-
-/* The group name is drawn in both shapes now.
-   It was hidden in the top arrangement because a row of pills had no room for
-   five headings, and the structure reached a screen reader only through the
-   wrapper's aria-label. With one arrangement the heading is always there, so
-   the visible grouping and the announced grouping are the same thing.
-
-   Distinguishable from the destinations under it by four things at once,
-   because any one of them alone is a difference somebody has to look for:
-   smaller, heavier, tracked out, and sitting on a rule that runs the width of
-   the column. It reads as a label on a section rather than as a link that
-   happens to be in capitals — which is what it looked like when the only
-   differences were case and a slightly lighter grey. */
-.navgroup > summary > h2 { display: block; margin: 0; padding: 0;
-  font: var(--label-sm); font-weight: 800; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--on-surface-variant); }
-
-/* The summary is the row you press, so it gets the padding and the rule that
-   used to be on the heading, and a hit area rather than a line of text.
-   40px to match the destinations under it and to clear WCAG 2.2 Target Size
-   (2.5.8), which asks for 24 by 24 and is the reason the links are that tall
-   already. */
-.navgroup > summary { display: flex; align-items: center; gap: .4rem;
-  min-height: 40px; padding: 0 .75rem .3rem; margin: 0 0 .4rem 0;
-  border-bottom: 1px solid var(--outline-variant);
-  cursor: pointer; list-style: none; }
-.navgroup > summary::-webkit-details-marker { display: none; }
-.navgroup > summary:hover > h2 { color: var(--on-surface); }
-.navgroup > summary:focus-visible { border-radius: var(--shape-sm); }
 
 /* A marker drawn rather than borrowed, so it points the same way in every
    browser and follows the text colour in a forced-colours theme. */
@@ -1200,14 +1154,6 @@ tr.detail td { padding-top: 0; border-top: 0; }
 .chev .icon { width: 24px; height: 24px; transition: rotate var(--motion-default-effects-duration, .2s) var(--motion-default-effects, ease); }
 details[open] > summary > .chev .icon { rotate: 180deg; }
 
-/* The group holding the current screen is named twice over: it is the open one,
-   and it carries the accent the current link carries. Without this the only
-   difference between "open because I am here" and "open because I pressed it"
-   is which one has a highlighted link in it. */
-.navgroup:has([aria-current="page"]) > summary {
-  border-bottom-color: var(--primary); }
-.navgroup:has([aria-current="page"]) > summary > h2 { color: var(--on-surface); }
-
 @media (max-width: 59.99rem) {
   /* No column to put it in, so the same markup becomes grouped rows above the
      content. Rendered once either way — the arrangement changes, the document
@@ -1215,9 +1161,7 @@ details[open] > summary > .chev .icon { rotate: 180deg; }
   .sidenav { border-bottom: 1px solid var(--outline-variant);
     background: var(--surface-container-low); padding: .75rem 1.25rem;
     margin-bottom: 1rem; }
-  .sidenav .navgroups { flex-direction: column; gap: .5rem; align-items: stretch; }
-  .sidenav .navgroup + .navgroup { border-left: 0; margin-left: 0; padding-left: 0;
-    border-top: 1px solid var(--outline-variant); padding-top: .5rem; }
+  .sidenav .navgroups { flex-direction: column; gap: 0; align-items: stretch; }
   .sidenav .nav { margin-top: 0; }
 }
 
@@ -1519,9 +1463,8 @@ body.nav-hidden > .sidenav { display: none; }
      as a heading over its screens, covering no more of the page than it
      needs to. The script sets this; without it the whole menu opens, so
      every section stays within reach. */
-  .sidenav.one-section .navgroup:not([open]) { display: none; }
-  .sidenav.one-section .navgroup > summary { pointer-events: none; border: 0; }
-  .sidenav.one-section .navgroup > summary > .chev { display: none; }
+  .sidenav.one-section .place:has(> .navgroup:not([open])),
+  .sidenav.one-section .navgroup > summary { display: none; }
 }
 @media (forced-colors: active) {
   .railitem.here .railpill { outline: 2px solid CanvasText; }
@@ -1900,7 +1843,7 @@ td.actions > form.resend label { display: flex; gap: 0.4rem; align-items: flex-s
 @media print {
   body { display: block; height: auto; }
   body > main { overflow: visible; min-height: 0; }
-  .sidenav, .prefs, .findbar, .skip, .menubutton, .navtoggle, .rail { display: none !important; }
+  .sidenav, .prefs, .findbar, .skip, .menubutton, .navtoggle, .rail, .tabs { display: none !important; }
   .bar { position: static; }
 }
 
@@ -2261,7 +2204,7 @@ strong, b { font-weight: 600; }
 
 /* Sentence case. Capitals tracked out read as shouting and are slower to
    read; Chrome dropped them from its pages, and so does this. */
-thead th, .navgroup > summary > h2, .wf-word, .chip, .sev, .badge,
+thead th, .wf-word, .chip, .sev, .badge,
 .fix > :first-child, .stats-row dt, table caption {
   text-transform: none; letter-spacing: 0;
 }
@@ -2319,14 +2262,9 @@ thead th, .navgroup > summary > h2, .wf-word, .chip, .sev, .badge,
 .menu-who { display: flex; gap: .75rem; align-items: center; margin: .25rem .5rem .5rem;
   padding-bottom: .75rem; border-bottom: 1px solid var(--outline-variant); }
 
-/* The navigation: group names in sentence case and medium weight, no rule
-   under each; the current screen a tinted pill, as in Chrome's settings. */
-.navgroup > summary { border-bottom: 0; padding: 0 .75rem; margin: .25rem 0 0; }
-.navgroup > summary > h2 { font: var(--title-sm); font-weight: 500;
-  color: var(--on-surface-variant); }
-.navgroup:has([aria-current="page"]) > summary { border-bottom: 0; }
+/* The current screen a tinted pill, as in Chrome's settings. */
 .sidenav .nav a, .navgroups .nav a { font-weight: 400; min-height: 40px; }
-.nav a[aria-current="page"] { font-weight: 500; background: var(--secondary-container);
+.nav a[aria-current] { font-weight: 500; background: var(--secondary-container);
   color: var(--on-secondary-container); }
 
 /* Tables as a block: white on the tinted page, no outer rule, rows
@@ -2589,17 +2527,46 @@ button:disabled, .btn[aria-disabled="true"] {
 .railitem.here { color: var(--secondary); font-weight: var(--weight-medium); }
 .railpill .navicon { width: 24px; height: 24px; }
 
-/* The navigation, expanded: items 56 high with a 24 icon, 8 to the label in
- * LabelLarge, 16 in from either side. The current one sits in a full-width
- * secondary-container indicator, its icon filled. */
-.sidenav .nav a, .navgroups .nav a, .railfly .nav a {
-  min-height: 56px; padding: 0 16px; gap: 12px;
+/* The menu: five places, each 56 high with a 24 icon and its name in
+ * LabelLarge, with the arrow beside it; under the one somebody is in, its
+ * screens, in line with its name. The current one sits in a full-width
+ * secondary-container indicator. */
+.place { position: relative; min-width: 0; }
+.place > h2 { margin: 0; font: inherit; }
+.place > h2 > a { display: flex; align-items: center; gap: 12px; min-height: 56px;
+  padding: 0 56px 0 16px; border-radius: var(--shape-full); text-decoration: none;
   font: var(--label-lg); font-weight: var(--weight-medium); letter-spacing: .00625rem;
   color: var(--on-surface-variant); }
-.sidenav .nav a[aria-current="page"], .navgroups .nav a[aria-current="page"] {
-  color: var(--on-secondary-container); }
+.place > h2 > a:hover { background: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent); }
+.place.here > h2 > a { color: var(--on-surface); }
+.navgroup > summary { position: absolute; inset-block-start: 8px; inset-inline-end: 8px;
+  display: grid; place-items: center; width: 40px; height: 40px; min-height: 0;
+  margin: 0; padding: 0; border-radius: var(--shape-full); }
+.navgroup > summary:hover { background: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent); }
+.navgroup > summary > .chev { display: grid; margin: 0; }
+.navgroup > summary > .chev .icon { width: 24px; height: 24px; }
+.navgroup > .nav { margin: 0 0 8px; }
+.sidenav .nav a, .navgroups .nav a, .railfly .nav a {
+  min-height: 44px; padding: 0 16px 0 52px; gap: 12px;
+  font: var(--label-lg); font-weight: 400; letter-spacing: .00625rem;
+  color: var(--on-surface-variant); }
+.sidenav .nav a[aria-current], .navgroups .nav a[aria-current] {
+  color: var(--on-secondary-container); font-weight: var(--weight-medium); }
 .navicon { width: 24px; height: 24px; }
-.navgroup > summary > h2 { font: var(--title-sm); font-weight: var(--weight-medium); }
+
+/* The screens of one subject: Material's secondary tabs, 48 high, the
+ * current one underlined. More than fit scroll sideways, on a phone mostly. */
+.tabs { position: relative; overflow-x: auto; scrollbar-width: none; margin: 0 0 1.25rem;
+  border-bottom: 1px solid var(--outline-variant); }
+.tabs ul { display: flex; list-style: none; margin: 0; padding: 0; }
+.tabs li { flex: none; margin: 0; }
+.tabs a { display: flex; align-items: center; height: 48px; padding: 0 16px;
+  font: var(--title-sm); text-decoration: none; color: var(--on-surface-variant);
+  border-bottom: 2px solid transparent; }
+.tabs a:hover { color: var(--on-surface);
+  background: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent); }
+.tabs a:focus-visible { outline-offset: -3px; }
+.tabs a[aria-current="page"] { color: var(--on-surface); border-bottom-color: var(--primary); }
 
 /* Opened from the rail it is the modal expanded rail: surface-container,
  * CornerLarge, elevation 2. */
@@ -2672,8 +2639,8 @@ summary { list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary > .chev { vertical-align: middle; margin-inline-start: 4px; }
 summary > .chev .icon { width: 20px; height: 20px; }
-.navgroup > summary > .chev .icon, .settinggroup > summary > .chev .icon { width: 24px; height: 24px; }
-.navgroup > summary > .chev, .settinggroup > summary > .chev { margin-inline-start: auto; }
+.settinggroup > summary > .chev .icon { width: 24px; height: 24px; }
+.settinggroup > summary > .chev { margin-inline-start: auto; }
 
 /* == Devices and compliance ================================================ */
 
@@ -3801,7 +3768,9 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .talk-send { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 8px; }
 .pointed { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .talk-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.talk-bar .inline { display: flex; gap: 8px; align-items: center; }
+.talk-bar .inline { display: flex; gap: 8px; align-items: center; margin: 0; }
+/* A phone is one width already. */
+@media (max-width: 40rem) { .talk-bar .widths { display: none; } }
 .widths [aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
 .talk [data-point][aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
 .talk-frame { position: relative; flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto;

@@ -253,7 +253,7 @@ type Server struct {
 	MemberRecords *MemberRecordsAdmin
 	// SCIM is provisioning from an identity provider. See scimadmin.go.
 	SCIM *SCIMAdmin
-	// AccessReview is the review of who has access, on People. See
+	// AccessReview is the review of who has access, on Team. See
 	// accessreview.go; nil leaves the section out.
 	AccessReview *AccessReview
 	// Signals is security events from the identity provider, which end the
@@ -1373,7 +1373,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	// into the order they chose.
 	if p, ok := data["Principal"].(principal); ok {
 		data["Nav"] = navKey
-		data["NavGroups"] = s.navigation(r, p, navKey)
+		menu := s.navigation(r, p, navKey)
+		data["NavGroups"], data["Tabs"] = menu, tabsOf(menu, r.URL.Path)
 		// The way up, from any screen below a destination; see layout.html.
 		if _, set := data["Crumb"]; !set && !s.trails[name] {
 			if c, found := s.crumbFor(r, p, navKey); found {
@@ -4536,6 +4537,8 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		"still stored, so rolling back moves a pointer.",
 		len(pub.Changes), plural(len(pub.Changes)), verb)
 	switch {
+	case !designChanged && len(pub.Changes) == 0 && pub.Previous == pub.Published:
+		body = "Everything was live already, so nothing has changed."
 	case designChanged && len(pub.Changes) == 0 && pub.Previous == pub.Published:
 		body = "The design is live now. The pages were live already, so nothing a " +
 			"rollback goes back to has moved."
@@ -4555,6 +4558,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		"Override": reason,
 		"Waived":   waived,
 		"Site":     s.siteAddress(),
+		"NobodyIn": s.nobodyIn(p),
 	})
 }
 
@@ -5804,11 +5808,11 @@ func ranAgo(at string) string {
 }
 
 // landing is where somebody with no pages to read starts: their first
-// screen, passing over the audit log, which is evidence to consult rather
-// than where a day's work begins.
+// screen, passing over the audit log and the security report, which are
+// evidence to consult rather than where a day's work begins.
 func landing(ds []destination) string {
 	for _, d := range ds {
-		if d.Key != "logs" && d.Key != "today" && d.Path != "/" {
+		if d.Key != "logs" && d.Key != "security" && d.Key != "today" && d.Path != "/" {
 			return d.Path
 		}
 	}

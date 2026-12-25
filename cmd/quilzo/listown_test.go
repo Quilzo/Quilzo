@@ -124,7 +124,7 @@ func TestSomebodyUnverifiedIsListedNobodysRows(t *testing.T) {
 // request in the queue: who is about to be made an administrator, which
 // enrolment links are being asked for and which settings weakened, with
 // each request's payload under --json, to a reader refused `pending show`
-// and the People screen for the same requests.
+// and the Team screen for the same requests.
 func TestAReaderListsOnlyTheirOwnPendingRequests(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root, dana, _ := twoAdmins(t)

@@ -57,7 +57,7 @@ func init() {
 			{path: "/evidence/file/", handle: (*Server).handleEvidenceFile},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "evidence", Label: "Evidence", Path: "/evidence", Group: "Assurance",
+			destination: destination{Key: "evidence", Label: "Evidence", Path: "/evidence", Group: "Activity", Beside: "register",
 				Doc: "compliance", Needs: auth.ActView},
 			icon: "inventory_2", area: register.Area,
 			also: []string{"import", "ingest", "upload evidence", "raw evidence", "ocsf", "prowler", "sbom", "cyclonedx",

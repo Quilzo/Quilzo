@@ -378,7 +378,7 @@ func screensTwoDeep(t *testing.T, srv *Server, token string) []string {
 }
 
 // Above a screen's heading there is one way up: the breadcrumb, drawn the
-// one way. A screen that kept a trail of its own in an older form showed
+// one way; the tabs of a subject are what is beside it. A screen that kept a trail of its own in an older form showed
 // it beside the breadcrumb the layout adds, so "Security" twice before the
 // heading, or "Security" and then "Security › Frameworks".
 func TestOneWayUpAboveEveryHeading(t *testing.T) {
@@ -386,7 +386,7 @@ func TestOneWayUpAboveEveryHeading(t *testing.T) {
 	wirePosture(srv, true)
 	link := regexp.MustCompile(`<a [^>]*href="([^"]*)"`)
 	notice := regexp.MustCompile(`(?s)<p class="notice[^"]*"[^>]*>.*?</p>`)
-	crumbs := regexp.MustCompile(`(?s)<nav class="crumbs" aria-label="Breadcrumb">.*?</nav>`)
+	crumbs := regexp.MustCompile(`(?s)<nav class="(?:crumbs" aria-label="Breadcrumb"|tabs" aria-label="[^"]*")>.*?</nav>`)
 	checked := 0
 	for _, p := range screensTwoDeep(t, srv, token) {
 		w := get(t, srv, p, token)

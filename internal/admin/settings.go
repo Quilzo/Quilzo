@@ -56,7 +56,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Settings == nil || s.Settings.Load == nil {
 		s.render(w, r, "settings.html", map[string]any{
-			"Title": "Settings", "Principal": p, "Nav": "settings",
+			"Title": "All settings", "Principal": p, "Nav": "settings",
 			"Unavailable": "this server was started without the configuration",
 		})
 		return
@@ -64,7 +64,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.Settings.Load()
 	if err != nil {
 		s.render(w, r, "settings.html", map[string]any{
-			"Title": "Settings", "Principal": p, "Nav": "settings",
+			"Title": "All settings", "Principal": p, "Nav": "settings",
 			"Unavailable": err.Error(),
 		})
 		return
@@ -132,7 +132,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "settings.html", map[string]any{
-		"Title": "Settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
+		"Title": "All settings", "Principal": p, "Nav": "settings", "ReadsAssurance": s.readsAssurance(p),
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
 		"Message":  msg,
 		"Error":    problem,
@@ -212,7 +212,7 @@ func (s *Server) handleSettingSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !apply {
-			s.settingsBack(w, r, msg+" Requests are on the People screen.")
+			s.settingsBack(w, r, msg+" Requests are on the Team screen.")
 			return
 		}
 	}

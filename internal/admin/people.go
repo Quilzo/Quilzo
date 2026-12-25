@@ -272,7 +272,7 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 
 	pending := s.pendingRows(p, now)
 	data := map[string]any{
-		"Nav": "people", "Title": "People", "Principal": p, "People": people, "Enrol": s.Enrol != nil,
+		"Nav": "people", "Title": "Team", "Principal": p, "People": people, "Enrol": s.Enrol != nil,
 		"Waiting": s.enrolWaiting(now), "Pending": pending, "Review": s.reviewSection(r, p, now),
 		"Roles": auth.Roles, "Jobs": auth.Jobs, "Permissions": auth.Permissions, "AppRoles": s.appRoles(),
 		"ActiveWithin": activeWithin.String(),

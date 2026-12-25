@@ -148,7 +148,7 @@ func TestWhatAnMCPServerOffersIsListedAsText(t *testing.T) {
 }
 
 // What to do next, after declaring one, ended "then turn it on in
-// Administration › Integrations". That screen lists what is declared and
+// Settings › Integrations". That screen lists what is declared and
 // whether it is on, and changes nothing, deliberately; no command turns one
 // on either. Whoever did as they were told found a list and nothing to
 // press. The one way is "enabled": true in integrations.json, so that is what
@@ -182,7 +182,7 @@ func TestTheHintAfterDeclaringSaysHowItIsTurnedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for cmd, s := range said {
-		if strings.Contains(s, "Administration › Integrations") {
+		if strings.Contains(s, "Settings › Integrations") {
 			t.Errorf("integrations %s sends people to a screen with no switch:\n%s", cmd, s)
 		}
 		if !strings.Contains(s, `"enabled": true`) || !strings.Contains(s, integrationsPath(root)) {
@@ -196,7 +196,7 @@ func TestTheHintAfterDeclaringSaysHowItIsTurnedOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sendsThere := regexp.MustCompile(`\b(turn|switch)\w*\b[^"\n]{0,40}\bon\b[^\n]{0,60}Administration › Integrations`)
+	sendsThere := regexp.MustCompile(`\b(turn|switch)\w*\b[^"\n]{0,40}\bon\b[^\n]{0,60}Settings › Integrations`)
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue

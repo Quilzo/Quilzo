@@ -118,22 +118,22 @@
 <p class="hint">Currently {{.ThemeNow}}. The button in the header cycles
   through the same three.</p>
 
-<h3>The order of your tabs</h3>
+<h3>The order of your menu</h3>
 <p class="hint">
-  Open a group and move its tabs up or down. A tab stays in its own group:
-  the groups are the structure, and the order within them is yours.
+  Open a place and move what is in it up or down. The five places stay; the
+  order inside each is yours.
 </p>
 {{range .TabGroups}}
 <details class="settinggroup"{{if .Open}} open{{end}}>
 <summary>
   <h4>{{.Name}}</h4>
-  <span class="hint">{{len .Rows}} tab{{if ne (len .Rows) 1}}s{{end}}</span>
+  <span class="hint">{{len .Rows}} in it</span>
   <span class="chev">{{icon "expand_more"}}</span>
 </summary>
 <div class="table-wrap">
 <table>
   <thead><tr>
-    <th scope="col">Tab</th><th scope="col"><span class="visually-hidden">Move</span></th>
+    <th scope="col">Entry</th><th scope="col"><span class="visually-hidden">Move</span></th>
   </tr></thead>
   <tbody>
   {{range .Rows}}

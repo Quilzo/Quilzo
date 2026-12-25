@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -324,6 +325,11 @@ func TestAWaitingHandOffShowsWhoAndWhatIsHandedOn(t *testing.T) {
 // menu holding only Today, while the screen their work is on answered 200
 // at an address nothing in front of them led to.
 func TestApprovingAloneOffersApprovals(t *testing.T) {
+	// Beside Today, which is where an approver is.
+	offers := func(srv *Server, tok string) bool {
+		tabs, _ := tabsIn(get(t, srv, "/today", tok).Body.String())
+		return slices.Contains(tabs, "/approvals")
+	}
 	for _, on := range []string{"/", auth.AreaAgents, auth.AgentResource("newsletter")} {
 		t.Run(on, func(t *testing.T) {
 			srv, _ := setup(t)
@@ -336,8 +342,8 @@ func TestApprovingAloneOffersApprovals(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(menuOf(t, get(t, srv, "/today", tok).Body.String()), `href="/approvals"`) {
-				t.Error("an approver's menu does not offer Approvals")
+			if !offers(srv, tok) {
+				t.Error("an approver is not offered Approvals")
 			}
 			if w := get(t, srv, "/", tok); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/approvals" {
 				t.Errorf("the front door sent an approver to %d %q, not to Approvals", w.Code, w.Header().Get("Location"))
@@ -359,7 +365,7 @@ func TestApprovingAloneOffersApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(menuOf(t, get(t, srv, "/today", tok).Body.String()), `href="/approvals"`) {
+	if offers(srv, tok) {
 		t.Error("somebody who may only start runs is offered Approvals")
 	}
 }

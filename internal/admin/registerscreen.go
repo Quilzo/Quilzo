@@ -42,7 +42,7 @@ func init() {
 			{path: "/register/erase", handle: (*Server).handleRegisterErase},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "register", Label: "Register", Path: "/register", Group: "Assurance",
+			destination: destination{Key: "register", Label: "Register", Path: "/register", Group: "Activity",
 				Doc: "compliance", Needs: auth.ActView},
 			icon: "verified", area: register.Area,
 			also: []string{"controls", "evidence", "risks", "exceptions", "decisions", "vendors", "ai systems",

@@ -119,7 +119,7 @@ func TestTheIdentityProviderReachesTheEndpointThroughTheAdmin(t *testing.T) {
 }
 
 // On the Provisioning screen too, a group mapped to an administrator's role
-// waits for a second administrator, who sees it on People and approves it.
+// waits for a second administrator, who sees it on Team and approves it.
 func TestMappingAGroupToAdminOnTheScreenTakesTwo(t *testing.T) {
 	srv, editor := setup(t)
 	calls, _ := wireSCIM(t, srv)
@@ -192,7 +192,7 @@ func TestAProvisioningTokenThatMakesAdministratorsTakesTwoOnTheScreen(t *testing
 		t.Fatal("the approver received the token somebody else asked for")
 	}
 	if !strings.Contains(get(t, srv, "/people", editor).Body.String(), `value="receive"`) {
-		t.Error("the People screen does not offer the approved token to the one who asked")
+		t.Error("the Team screen does not offer the approved token to the one who asked")
 	}
 	if w := postForm(t, srv, "/people/pending", editor, "do=receive&id="+id); !strings.Contains(w.Body.String(), "qzscim_shown-once") || calls.tokens != 1 {
 		t.Fatalf("the one who asked did not receive it: %d, %d made", w.Code, calls.tokens)
@@ -202,7 +202,7 @@ func TestAProvisioningTokenThatMakesAdministratorsTakesTwoOnTheScreen(t *testing
 	}
 }
 
-// The People screen says what an approved request gives the one who asked.
+// The Team screen says what an approved request gives the one who asked.
 // A provisioning token waiting to be received was offered with the
 // enrolment link's words, "Receive the link", on a request that gives no
 // link, and the hint over the list did not name it among the changes that
@@ -230,7 +230,7 @@ func TestAnApprovedProvisioningTokenIsOfferedAsAToken(t *testing.T) {
 	}
 }
 
-// Approving on People a group mapping that makes administrators shows the
+// Approving on Team a group mapping that makes administrators shows the
 // provisioning token it would let make them: who made it, when, and how it
 // was approved.
 //
@@ -258,7 +258,7 @@ func TestAMappingThatMakesAdministratorsShowsTheLiveProvisioningTokensOnPeople(t
 	page := get(t, srv, "/people", lee).Body.String()
 	for _, want := range []string{"made by editor", "nobody else was asked", "2 Nov 2026"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the mapping waiting on People does not say %q", want)
+			t.Errorf("the mapping waiting on Team does not say %q", want)
 		}
 	}
 
@@ -270,7 +270,7 @@ func TestAMappingThatMakesAdministratorsShowsTheLiveProvisioningTokensOnPeople(t
 
 // The only administrator mapping a group to make administrators approves
 // it alone as they make it, and is told which provisioning tokens it now
-// lets make them, as a second administrator is told on People.
+// lets make them, as a second administrator is told on Team.
 //
 // Nothing waited, so the screen said only that the group's members were
 // administrators now, while a token made before any group made
@@ -309,7 +309,7 @@ func TestAMappingApprovedAloneOnTheScreenShowsTheLiveProvisioningTokens(t *testi
 
 // A provisioning token made on the Provisioning screen while a mapping
 // that makes administrators waits takes two, as one made once it is
-// approved does. Its approver reads the live tokens on People and then
+// approved does. Its approver reads the live tokens on Team and then
 // approves, and a token made in between, on one administrator's word, was
 // not among them.
 func TestAProvisioningTokenMadeWhileAMappingWaitsTakesTwoOnTheScreen(t *testing.T) {

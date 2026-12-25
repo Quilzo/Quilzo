@@ -114,7 +114,7 @@ func TestAnAreaAdministratorCannotGrant(t *testing.T) {
 	}
 }
 
-// The People screen grants a job, with an end, and shows it.
+// The Team screen grants a job, with an end, and shows it.
 func TestThePeopleScreenGrantsAJobUntilADay(t *testing.T) {
 	srv, token := setup(t)
 	day := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
@@ -129,7 +129,7 @@ func TestThePeopleScreenGrantsAJobUntilADay(t *testing.T) {
 		}
 	}
 	if body := get(t, srv, "/people", token).Body.String(); !strings.Contains(body, "until ") {
-		t.Error("the People screen does not say when the grant ends")
+		t.Error("the Team screen does not say when the grant ends")
 	}
 	// A day already gone is refused, not granted forever.
 	postForm(t, srv, "/people/grant", token, "new_principal=old&role=reader&until=2020-01-01")
@@ -161,7 +161,7 @@ func TestAReaderOverTheSiteDoesNotReadTheLogOrThePosture(t *testing.T) {
 	}
 }
 
-// An auditor's access has to end: the People screen will not grant it for ever.
+// An auditor's access has to end: the Team screen will not grant it for ever.
 func TestTheAuditorJobIsOnlyGrantedUntilADay(t *testing.T) {
 	srv, token := setup(t)
 	postForm(t, srv, "/people/grant", token, "new_principal=assessor&role=job%3Aauditor")
@@ -175,7 +175,7 @@ func TestTheAuditorJobIsOnlyGrantedUntilADay(t *testing.T) {
 	}
 }
 
-// A permission is granted from the People screen like a role, shown as a
+// A permission is granted from the Team screen like a role, shown as a
 // permission, and removed the same way.
 func TestAPermissionIsGrantedAndRemovedOnThePeopleScreen(t *testing.T) {
 	srv, token := setup(t)
@@ -228,7 +228,7 @@ func TestAPermissionWorksThroughThePersonsOwnSession(t *testing.T) {
 	}
 }
 
-// The Data screen shows somebody granted one collection that collection,
+// The Records screen shows somebody granted one collection that collection,
 // and refuses their writes to another; it is in their menu.
 func TestTheDataScreenShowsOnlyTheCollectionsGranted(t *testing.T) {
 	srv, _ := setup(t)
@@ -251,7 +251,7 @@ func TestTheDataScreenShowsOnlyTheCollectionsGranted(t *testing.T) {
 	}
 	body := get(t, srv, "/records", tok).Body.String()
 	if !strings.Contains(body, "samples") || strings.Contains(body, "payroll") || !strings.Contains(body, `href="/records"`) {
-		t.Errorf("the Data screen shows the wrong collections")
+		t.Errorf("the Records screen shows the wrong collections")
 	}
 	if get(t, srv, "/records?c=payroll", tok).Body.String() == "" {
 		t.Fatal("no answer")
@@ -265,7 +265,7 @@ func TestTheDataScreenShowsOnlyTheCollectionsGranted(t *testing.T) {
 }
 
 // A role an installed feature declares is offered, granted and removed on
-// the People screen as one thing, and shown as the role it is.
+// the Team screen as one thing, and shown as the role it is.
 func TestARoleInAnAppIsGrantedAndRemovedAsOne(t *testing.T) {
 	srv, token := setup(t)
 	srv.AppRoles = func() ([]auth.AppRole, error) {
@@ -313,7 +313,7 @@ func TestInternalAuditChangesNothing(t *testing.T) {
 	}
 }
 
-// The People screen grants a guest for a time, says so, and refuses a
+// The Team screen grants a guest for a time, says so, and refuses a
 // guest made more than a guest.
 func TestThePeopleScreenGrantsAGuest(t *testing.T) {
 	srv, token := setup(t)
@@ -328,11 +328,11 @@ func TestThePeopleScreenGrantsAGuest(t *testing.T) {
 		t.Fatal("the auditor was not granted as a guest")
 	}
 	if body := get(t, srv, "/people", token).Body.String(); !strings.Contains(body, "guest until ") || !strings.Contains(body, "as a guest") {
-		t.Error("the People screen does not say who is a guest")
+		t.Error("the Team screen does not say who is a guest")
 	}
 	w := postForm(t, srv, "/people/grant", token, "new_principal=ivy&role=reader&resource=/docs&guest=on&until="+day)
 	if body := get(t, srv, w.Header().Get("Location"), token).Body.String(); !strings.Contains(body, "as a guest until") {
-		t.Error("the People screen does not say who is a guest")
+		t.Error("the Team screen does not say who is a guest")
 	}
 	for _, c := range []struct{ form, want string }{
 		{"new_principal=fay&role=author&resource=/blog&guest=on", "choose the day in Until"},

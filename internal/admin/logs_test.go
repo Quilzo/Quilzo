@@ -223,7 +223,7 @@ func TestTheNavigationIsRenderedOnce(t *testing.T) {
 	s, tok := logServer(t, realLog(t, 2), true)
 	body, _ := getLogs(t, s, tok, "")
 
-	if n := strings.Count(body, `aria-label="Sections"`); n != 1 {
+	if n := strings.Count(body, `aria-label="Places"`); n != 1 {
 		t.Errorf("the navigation landmark appears %d times, want 1. Two "+
 			"copies is what the top/side arrangement needed and it is what "+
 			"a screen reader reads twice.", n)

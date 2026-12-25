@@ -89,7 +89,7 @@ func TestARecordIsWrittenWithItsTypesForm(t *testing.T) {
 	}
 }
 
-// The Data screen takes a spreadsheet or a calendar into a collection, as
+// The Records screen takes a spreadsheet or a calendar into a collection, as
 // `quilzo records import` does, and gives the collection back as a
 // spreadsheet; each asks of the collection what writing and reading it ask.
 func TestTheDataScreenBringsASpreadsheetInAndGivesOneBack(t *testing.T) {
@@ -126,7 +126,7 @@ func TestTheDataScreenBringsASpreadsheetInAndGivesOneBack(t *testing.T) {
 		`<option value="slug" selected>Page link</option>`, `href="/records/export?c=events"`,
 		`<option value="dmy">Day first: 3 April</option>`} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the Data screen lacks %s", want)
+			t.Errorf("the Records screen lacks %s", want)
 		}
 	}
 	whole(t, page)

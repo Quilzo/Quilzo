@@ -72,7 +72,7 @@ func approveOnPeople(t *testing.T, srv *Server, token, id string) *httptest.Resp
 	return postJSON(t, srv, "/people/pending/approve?id="+url.QueryEscape(id), token, key.assert(t, challenge))
 }
 
-// On the People screen, making somebody an administrator waits for a
+// On the Team screen, making somebody an administrator waits for a
 // second administrator, who sees it there and approves it; whoever asked
 // may only withdraw it.
 func TestMakingAnAdministratorOnTheScreenTakesTwo(t *testing.T) {
@@ -302,7 +302,7 @@ func TestPeopleSaysWhoseApprovalARequestWouldCount(t *testing.T) {
 	}
 }
 
-// A request waiting for a second administrator is approved on People with
+// A request waiting for a second administrator is approved on Team with
 // the approver's passkey over the hash of exactly that change, shown beside
 // the button; with the page's script off the console's way is given, with
 // the hash; a request edited after the challenge is refused, and nothing

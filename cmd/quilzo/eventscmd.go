@@ -185,7 +185,7 @@ func eventsSetup(root string, caller *Caller) error {
 			"quilzo template use sections --force, for the events section and each event's page%s\n", yellow, reset)
 	}
 	if o.Waiting == nil {
-		w.Human("add events on the Data screen (collection events) or with quilzo records add events " +
+		w.Human("add events on the Records screen (collection events) or with quilzo records add events " +
 			"title=… slug=… date=2026-11-14 time=19:30; publish the draft for the What's on page, and the " +
 			"calendar is at /events.ics\n")
 	}

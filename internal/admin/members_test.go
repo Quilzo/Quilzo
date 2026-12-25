@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/member"
@@ -67,6 +68,50 @@ func TestTheMembersScreenManagesAccounts(t *testing.T) {
 	}
 	if strings.Contains(get(t, srv, "/members", token).Body.String(), code[1]) {
 		t.Error("the invitation code is shown again")
+	}
+}
+
+// Publishing an app nobody can sign in to yet offers the first invitation,
+// to somebody who may make one, until there is an account or an invitation.
+func TestPublishingOffersTheFirstInvitation(t *testing.T) {
+	srv, token := setup(t)
+	const offer = "nobody has an account yet"
+	published := func() string { return postForm(t, srv, "/publish", token, "reason=go").Body.String() }
+	if strings.Contains(published(), offer) {
+		t.Error("offered with nowhere to keep an account")
+	}
+	wireMembers(t, srv)
+	srv.Members.Mode = func() string { return "off" }
+	if strings.Contains(published(), offer) {
+		t.Error("offered while accounts are off")
+	}
+	srv.Members.Mode = func() string { return "invite" }
+	srv.Members.Problem = func() string { return "the site has no address" }
+	if strings.Contains(published(), offer) {
+		t.Error("offered while nobody could use it")
+	}
+	srv.Members.Problem = func() string { return "" }
+	if !strings.Contains(published(), offer) {
+		t.Fatal("not offered")
+	}
+	// Not to somebody who publishes and may not let people in.
+	if err := srv.Policy.Grant(auth.Binding{Principal: "pat", Role: auth.RolePublisher, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	ptok, _, err := srv.Tokens.IssueSession("p", "pat", auth.RolePublisher, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := postForm(t, srv, "/publish", ptok, "reason=go"); !strings.Contains(w.Body.String(), "live already") {
+		t.Fatalf("a publisher cannot publish here, so this tests nothing: %d %s", w.Code, w.Body.String())
+	} else if strings.Contains(w.Body.String(), offer) {
+		t.Error("offered to somebody who may not let people in")
+	}
+	if w := postForm(t, srv, "/members/act", token, "do=invite&people=1&note=The+first+account"); !strings.Contains(w.Body.String(), "The invitation") {
+		t.Fatalf("the offer's own form makes no invitation: %d", w.Code)
+	}
+	if strings.Contains(published(), offer) {
+		t.Error("offered again with an invitation waiting")
 	}
 }
 

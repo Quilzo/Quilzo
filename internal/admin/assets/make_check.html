@@ -17,7 +17,7 @@
 {{range .Package.Agents}}{{if .Instructions}}<details><summary>What {{.Name}} is told to do<span class="chev">{{icon "expand_more"}}</span></summary><p class="told">{{.Instructions}}</p></details>{{end}}{{end}}{{end}}
 {{if .Card.Chatbots}}<h2>Chatbots</h2><ul>{{template "cardlines" .Card.Chatbots}}</ul>{{end}}
 {{if .Card.Roles}}<h2>Roles for the people who work in it</h2><ul>{{template "cardlines" .Card.Roles}}</ul>
-<p class="hint">Nobody holds a role until somebody who grants access gives it to them, on People.</p>{{end}}
+<p class="hint">Nobody holds a role until somebody who grants access gives it to them, on Team.</p>{{end}}
 {{if .Fill}}<h2>To fill in</h2>
 <p>Facts the description did not give, left blank rather than made up. After installing, <a href="/make/fill">Fill in</a> writes them into the pages; a page with a blank left is not published.</p>
 <ul class="import-notes">{{range .Fill}}<li>{{.}}</li>{{end}}</ul>{{end}}

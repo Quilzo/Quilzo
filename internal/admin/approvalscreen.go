@@ -52,7 +52,7 @@ func init() {
 			{path: "/register/approvals/policy", handle: (*Server).handleApprovalPolicy},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "signoff", Label: "Sign-off", Path: "/register/approvals", Group: "Assurance",
+			destination: destination{Key: "signoff", Label: "Sign-off", Path: "/register/approvals", Group: "Activity", Beside: "register",
 				Doc: "compliance", Needs: auth.ActView},
 			icon: "fingerprint", area: register.Area,
 			also: []string{"approvals", "approve", "sign-off", "separation of duties", "four eyes", "approved alone",

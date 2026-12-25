@@ -262,22 +262,23 @@ func tabGroups(rows []navRow, moved string) []tabGroup {
 }
 
 func (s *Server) arrangement(r *http.Request, p principal) []navRow {
-	ordered := applyOrder(visibleTo(s, p), storedOrder(r))
+	ordered := applyOrder(subjectsOf(visibleTo(s, p)), storedOrder(r))
 
-	// First and last within a group, because that is the boundary a move
+	// First and last within a place, because that is the boundary a move
 	// respects. Without it the buttons at the edges do nothing and look
 	// broken rather than disabled.
 	count := map[string]int{}
 	seen := map[string]int{}
-	for _, d := range ordered {
-		count[d.Group]++
+	for _, sub := range ordered {
+		count[sub.Screens[0].Group]++
 	}
 	out := make([]navRow, 0, len(ordered))
-	for _, d := range ordered {
-		seen[d.Group]++
+	for _, sub := range ordered {
+		place := sub.Screens[0].Group
+		seen[place]++
 		out = append(out, navRow{
-			Key: d.Key, Label: d.Label, Group: d.Group,
-			First: seen[d.Group] == 1, Last: seen[d.Group] == count[d.Group],
+			Key: sub.Key, Label: sub.Screens[0].Label, Group: place,
+			First: seen[place] == 1, Last: seen[place] == count[place],
 		})
 	}
 	return out

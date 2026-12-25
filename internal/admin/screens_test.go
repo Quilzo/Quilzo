@@ -188,7 +188,7 @@ var notAScreen = map[string]string{
 	"/security/parameters/export": "is a download of OSCAL JSON",
 	"/bookings/calendar.ics":      "is a download of a calendar file; Bookings explains a site that takes none",
 	"/newsletter/export.csv":      "is a download of the list as CSV; Newsletter explains a site with none",
-	"/records/export": "is a download of a collection as CSV, linked from the Data screen beside each " +
+	"/records/export": "is a download of a collection as CSV, linked from the Records screen beside each " +
 		"collection; records_typed_test.go downloads one",
 	"/pages/new": "is where the New page form on Pages goes: it turns an address into a page name " +
 		"and redirects to the editor, so there is nothing to render",

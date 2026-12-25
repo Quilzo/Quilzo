@@ -26,7 +26,7 @@ import (
 
 // Spreadsheets and calendars in and out of a collection (internal/sheet):
 // `quilzo records import` and `export`, `quilzo events import`, and the
-// Data screen's upload and download, which call the same functions, so
+// Records screen's upload and download, which call the same functions, so
 // what one brings in the others would too.
 
 // bringOptions says how a file is brought into a collection.
@@ -340,7 +340,7 @@ func bringFile(ctx context.Context, root, coll, name string, body []byte, opts b
 // pictures were fetched, after the rows had been weighed: every record with
 // a picture was "changed" by a sheet that changed none of them, written
 // again and its updated time moved. Brought in without fetching pictures,
-// as the Data screen does unless asked, the address was "left out, as
+// as the Records screen does unless asked, the address was "left out, as
 // asked", and the record lost the picture it had.
 func ownPictures(root string, t *schema.Type, rows []sheet.Row) {
 	pictures := sheet.Pictures(t)
@@ -474,7 +474,7 @@ func sheetOf(root, coll, format string, bom bool) ([]byte, int, error) {
 	return sheet.Write(t, idx.Records, opts), len(idx.Records), nil
 }
 
-// broughtForAdmin is what bringing a file in did, as the Data screen
+// broughtForAdmin is what bringing a file in did, as the Records screen
 // says it.
 func broughtForAdmin(b *broughtRows) *admin.BringResult {
 	if b == nil {
@@ -537,7 +537,7 @@ func sayBrought(b *broughtRows, name string) {
 	case b.DryRun:
 		w.Human("%snothing was written: run it again without --dry-run to bring them in%s\n", dim, reset)
 	case b.New+b.Updated > 0:
-		w.Human("%sthey are in the draft: look them over on the Data screen, and publish to put them on the site%s\n",
+		w.Human("%sthey are in the draft: look them over on the Records screen, and publish to put them on the site%s\n",
 			dim, reset)
 	}
 }

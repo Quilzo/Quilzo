@@ -154,11 +154,11 @@ func TestApprovingAMoveOfTheAuditLogSaysWhichKeysCheckWhatWasSignedBefore(t *tes
 	}
 }
 
-// Approved on People, a move of the audit log says the same: the screen's
+// Approved on Team, a move of the audit log says the same: the screen's
 // approval moves the log as surely as the command line's does.
 //
 // The command line said which head.pub.json checks what was signed before
-// the move, and the People screen, where an administrator approves it as
+// the move, and the Team screen, where an administrator approves it as
 // often, said only "move the audit log to DIR: approved by lee."
 func TestApprovingAMoveOfTheAuditLogOnPeopleSaysWhichKeysCheckWhatWasSignedBefore(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -177,20 +177,20 @@ func TestApprovingAMoveOfTheAuditLogOnPeopleSaysWhichKeysCheckWhatWasSignedBefor
 	}
 	id := waiting(t, root).ID
 
-	// lee approves it on People with a passkey, through the wiring the
+	// lee approves it on Team with a passkey, through the wiring the
 	// server uses.
 	lee := signoffFor(t, root, "lee")
 	lee.srv.Dual = dualHooks(root)
 	rec := lee.ceremony("/people/pending/challenge?id="+id, "/people/pending/approve?id="+id)
 	var done struct{ Said string }
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &done) != nil {
-		t.Fatalf("approving on People: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("approving on Team: %d %s", rec.Code, rec.Body.String())
 	}
 	if auditDir(root) != logs {
-		t.Fatalf("approved on People, and the log did not move: %s (%s)", auditDir(root), done.Said)
+		t.Fatalf("approved on Team, and the log did not move: %s (%s)", auditDir(root), done.Said)
 	}
 	if !strings.Contains(done.Said, old) {
-		t.Errorf("approving the move on People does not say what was signed before it checks against %s: %q",
+		t.Errorf("approving the move on Team does not say what was signed before it checks against %s: %q",
 			old, done.Said)
 	}
 }

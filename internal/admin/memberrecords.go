@@ -39,7 +39,7 @@ func init() {
 			{path: "/member-records/erase", handle: (*Server).handleMemberErase},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "memberrecords", Label: "App data", Path: "/member-records", Group: "Content",
+			destination: destination{Key: "memberrecords", Label: "App data", Path: "/member-records", Group: "Data", Beside: "records",
 				Doc: "members", Needs: auth.ActEditDraft},
 			icon: "folder", area: auth.AreaData,
 			also: []string{"member records", "tasks", "claims", "applications", "requests", "cases", "portal", "customer records", "personal data"},
