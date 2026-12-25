@@ -131,3 +131,12 @@ func TestAPlaceOpensOnItsFirstScreen(t *testing.T) {
 		t.Errorf("Build opens on %q for somebody who put Media first", got)
 	}
 }
+
+// A subject opens on the screen it is named after, wherever a module put it
+// among its tabs.
+func TestASubjectOpensOnTheScreenItIsNamedAfter(t *testing.T) {
+	got := subjectsOf([]destination{{Key: "register-evidence", Beside: "register"}, {Key: "pages"}, {Key: "register"}, {Key: "register-sources", Beside: "register"}})
+	if len(got) != 2 || got[0].Key != "register" || len(got[0].Screens) != 3 || got[0].Screens[0].Key != "register" {
+		t.Errorf("%+v", got)
+	}
+}
