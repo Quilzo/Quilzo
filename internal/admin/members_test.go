@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/member"
@@ -92,6 +93,19 @@ func TestPublishingOffersTheFirstInvitation(t *testing.T) {
 	srv.Members.Problem = func() string { return "" }
 	if !strings.Contains(published(), offer) {
 		t.Fatal("not offered")
+	}
+	// Not to somebody who publishes and may not let people in.
+	if err := srv.Policy.Grant(auth.Binding{Principal: "pat", Role: auth.RolePublisher, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	ptok, _, err := srv.Tokens.IssueSession("p", "pat", auth.RolePublisher, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := postForm(t, srv, "/publish", ptok, "reason=go"); !strings.Contains(w.Body.String(), "live already") {
+		t.Fatalf("a publisher cannot publish here, so this tests nothing: %d %s", w.Code, w.Body.String())
+	} else if strings.Contains(w.Body.String(), offer) {
+		t.Error("offered to somebody who may not let people in")
 	}
 	if w := postForm(t, srv, "/members/act", token, "do=invite&people=1&note=The+first+account"); !strings.Contains(w.Body.String(), "The invitation") {
 		t.Fatalf("the offer's own form makes no invitation: %d", w.Code)
