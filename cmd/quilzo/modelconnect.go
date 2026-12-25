@@ -384,7 +384,7 @@ func addModel(ctx context.Context, root string, in admin.ModelAdd) (admin.ModelA
 	out.Name, out.Model, out.Route, out.Took = p.Name, r.Model, r.Name, time.Since(start)
 	// Saving refuses a declaration somebody else changed meanwhile, and
 	// this change is made again on what is there now.
-	for range 3 {
+	for range 10 {
 		if out.After, err = placeRoute(root, r); !errors.Is(err, gateway.ErrChanged) {
 			break
 		}

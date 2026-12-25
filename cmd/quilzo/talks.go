@@ -178,7 +178,7 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		}
 	}
 	for _, c := range contentGates(root, s, cid, tplDir) {
-		if c.Name == blanksCheck {
+		if c.Name == gate.Blanks {
 			continue // Said above, for the blanks nothing knows of yet too.
 		}
 		refused, advice, err := gate.Set{c}.Run()

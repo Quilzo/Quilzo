@@ -318,9 +318,15 @@ func TestConnectingAModelIsForWhoeverMayGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	form := func(key string) string { return url.Values{"service": {"example"}, "key": {key}}.Encode() }
+	reads, _, err := srv.Tokens.IssueScoped("reads", "editor", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin, auth.Scope{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"/models/add", "/models/offers"} {
-		if w := postForm(t, srv, path, author, form("good-key")); w.Code != http.StatusForbidden || len(*got) != 0 {
-			t.Errorf("%s: an author got %d", path, w.Code)
+		for who, token := range map[string]string{"an author": author, "a session for reading": reads} {
+			if w := postForm(t, srv, path, token, form("good-key")); w.Code != http.StatusForbidden || len(*got) != 0 {
+				t.Errorf("%s: %s got %d", path, who, w.Code)
+			}
 		}
 		if w := get(t, srv, path, admin); w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s: opened, it answers %d", path, w.Code)

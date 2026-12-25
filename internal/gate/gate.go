@@ -65,6 +65,10 @@ func (f Finding) String() string {
 	return f.Page + ": " + f.Detail
 }
 
+// Blanks names the check for what a person still has to write in, which a
+// surface that can ask them for it does.
+const Blanks = "blanks"
+
 // A Check is one gate.
 type Check struct {
 	// Name is what it is called in an audit record and in a log line. Stable,

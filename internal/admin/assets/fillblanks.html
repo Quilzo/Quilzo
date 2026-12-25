@@ -1,0 +1,10 @@
+{{/* What only the person knows, to write in: the fields, for a form that
+brings its own button. */}}
+{{define "fillblanks"}}{{range $i, $b := .}}<fieldset class="fill-blank">
+  <legend>{{$b.Label}}</legend>
+  <input type="hidden" name="what" value="{{$b.What}}">
+  <label for="fill-{{$i}}" class="visually-hidden">{{$b.Label}}</label>
+  <textarea id="fill-{{$i}}" name="value{{$i}}" rows="1" maxlength="2000"{{if $b.On}} aria-describedby="fill-{{$i}}-on"{{end}}></textarea>
+  {{if $b.On}}<span class="hint" id="fill-{{$i}}-on">On {{range $j, $p := $b.On}}{{if $j}}, {{end}}<code>{{$p}}</code>{{end}}</span>{{end}}
+  <p><label class="fill-leave"><input type="checkbox" name="leave{{$i}}" value="1"> Leave it out<span class="visually-hidden">: {{$b.Label}}</span></label></p>
+</fieldset>{{end}}{{end}}

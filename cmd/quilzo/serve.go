@@ -1290,6 +1290,13 @@ func serveAdmin(root string, run adminRun) error {
 	// the package that can reach the media library, the type registry, the
 	// claim rules and the menus. See internal/gate for what the browser used
 	// to publish that the command line refuses.
+	srv.SiteAddress = func() string {
+		c, err := loadConfig(root)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(c.Raw("site.base_url"))
+	}
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
 		return contentGates(root, s, ref, run.templates).Run()
 	}

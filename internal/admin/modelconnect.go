@@ -64,7 +64,7 @@ type connectForm struct {
 // anybody else. look has it look for one on this computer.
 func (s *Server) modelForm(r *http.Request, p principal, look bool) *connectForm {
 	m := s.Models
-	if m == nil || m.Add == nil || m.Services == nil || p.Limits.ReadOnly || !s.allows(p, auth.ActGrant, "/") {
+	if m == nil || m.Add == nil || m.Services == nil || !s.allows(p, auth.ActGrant, "/") {
 		return nil
 	}
 	f := &connectForm{Choices: grouped(m.Services())}
@@ -113,15 +113,11 @@ func (s *Server) addModelFrom(r *http.Request, p principal) (ModelAdded, error) 
 		Key: r.PostFormValue("key"), Model: r.PostFormValue("model"), By: p.Name})
 }
 
-// mayAddModel lets somebody who may grant past, and nobody whose session
-// is for reading: a key is kept.
+// mayAddModel lets somebody who may grant past: a key is kept.
 func (s *Server) mayAddModel(w http.ResponseWriter, r *http.Request) (principal, bool) {
 	p, ok := s.postFrom(w, r, auth.ActGrant)
 	switch {
 	case !ok:
-		return p, false
-	case p.Limits.ReadOnly:
-		http.Error(w, "this session was issued read-only, and connecting a model keeps a key", http.StatusForbidden)
 		return p, false
 	case s.Models == nil || s.Models.Add == nil || s.Models.Offers == nil:
 		http.Error(w, "this server was started without the model gateway", http.StatusServiceUnavailable)

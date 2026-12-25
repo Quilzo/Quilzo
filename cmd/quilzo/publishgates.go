@@ -63,9 +63,6 @@ func ownAddresses(root string) func(page string) string {
 	return func(page string) string { return public.OwnAddress(page, accounts, push, share) }
 }
 
-// blanksCheck names the check for what a person still has to fill in.
-const blanksCheck = "blanks"
-
 // contentGates is every check about the bytes being published.
 //
 // ref names what would go live. Empty means the draft, which is what every
@@ -324,7 +321,7 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 		// package was built with count: a page about shell scripts says
 		// [[ -f file ]], and is not missing anything.
 		{
-			Name: blanksCheck,
+			Name: gate.Blanks,
 			Refusal: func(n int) string {
 				return fmt.Sprintf("%d blank(s) are still to be filled in.\n  "+
 					"Write in what goes there (`quilzo site fill`, or Fill in on "+

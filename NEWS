@@ -19,6 +19,9 @@ Unreleased
     its key and nothing else.  The key is tried first, kept sealed when it
     works, and never shown again.
 *** The Models screen connects one the same way.
+*** Publish asks, beside its own button, for the facts only you know, such as
+    an address the pages leave blank, and puts them live with the rest.  It
+    refused with a list of fields and sent you to another screen.
 *** The passkey button is on the sign-in page itself.
 *** A page that is not there, and a site with nothing published yet, say so
     in the site's own look.

@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
@@ -379,9 +377,6 @@ func (s *Server) handleMakeProposal(w http.ResponseWriter, r *http.Request) {
 	s.renderCheck(w, r, p, body, notes, "", "", 0, "", from)
 }
 
-// maxFill bounds one Fill in form: far past any site the builder makes.
-const maxFill = 500
-
 // handleMakeFill lists what the draft's pages still need filled in, and
 // writes in what somebody gives.
 func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
@@ -408,50 +403,28 @@ func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape("that form could not be read"), http.StatusSeeOther)
 			return
 		}
-		whats := r.PostForm["what"]
-		if len(whats) > maxFill {
-			whats = whats[:maxFill]
-		}
-		values := map[string]string{}
-		for i, what := range whats {
-			idx := strconv.Itoa(i)
-			switch v := strings.TrimSpace(r.PostForm.Get("value" + idx)); {
-			case r.PostForm.Get("leave"+idx) == "1":
-				values[what] = ""
-			case v != "":
-				values[what] = v
-			}
+		values, back := writtenIn(r), "/make/fill"
+		if r.PostForm.Get("from") == "review" {
+			back = "/review"
 		}
 		if len(values) == 0 {
-			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape("write in at least one, or tick Leave it out"), http.StatusSeeOther)
+			http.Redirect(w, r, back+"?e="+url.QueryEscape("write in at least one, or tick Leave it out"), http.StatusSeeOther)
 			return
 		}
 		n, pages, err := s.Features.Fill(values, p.actor())
 		if err != nil {
-			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			http.Redirect(w, r, back+"?e="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 		msg := fmt.Sprintf("Filled in %d %s on %s. The draft has them; publishing is the usual review.", n,
 			map[bool]string{true: "blank", false: "blanks"}[n == 1], strings.Join(pages, ", "))
-		http.Redirect(w, r, "/make/fill?m="+url.QueryEscape(msg), http.StatusSeeOther)
+		http.Redirect(w, r, back+"?m="+url.QueryEscape(msg), http.StatusSeeOther)
 		return
 	}
-	whats, on, err := s.Features.Blanks()
+	list, err := s.blanksFor(p)
 	if err != nil {
 		s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "Error": err.Error()})
 		return
-	}
-	type blank struct {
-		What, Label string
-		On          []string
-	}
-	var list []blank
-	for _, what := range whats {
-		label := what
-		if r, size := utf8.DecodeRuneInString(label); size > 0 {
-			label = string(unicode.ToUpper(r)) + label[size:]
-		}
-		list = append(list, blank{What: what, Label: label, On: on[what]})
 	}
 	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p,
 		"Blanks": list, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")})

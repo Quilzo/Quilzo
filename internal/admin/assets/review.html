@@ -1,5 +1,5 @@
 {{template "head" .}}
-{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
+{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{with .Approval}}{{if .Unreadable}}
 <section class="card bad">
   <h2>Approval</h2>
@@ -238,6 +238,15 @@ content to carry a machine-readable mark, and unrecorded is not the same as
 human-written.</p>
 {{end}}
 
+{{if and .Blanks .Approval.Configured}}
+<h2>Only you know</h2>
+<p>The pages say <code>[[…]]</code> where a fact is missing. Write each one in before this is approved: an approval is of exactly what is there.</p>
+<form method="post" action="/make/fill" class="param-form"><input type="hidden" name="from" value="review">
+{{template "fillblanks" .Blanks}}
+  <button type="submit" class="tonal">Write them in</button>
+</form>
+{{end}}
+
 {{if .CanPublish}}
 <h2>Publish</h2>
 {{with .Staged}}<p class="notice">{{.}}</p>{{end}}
@@ -251,6 +260,10 @@ human-written.</p>
     <p id="reason-help" class="help">Recorded. An override with no stated justification is
       indistinguishable from not checking.</p>
   </div>
+  {{end}}
+  {{if and .Blanks (not .Approval.Configured)}}
+  <p>Only you know {{if eq (len .Blanks) 1}}this. Write it in, or leave it out, and it goes{{else}}these. Write them in, or leave them out, and they go{{end}} live with the rest.</p>
+  <div class="param-form">{{template "fillblanks" .Blanks}}</div>
   {{end}}
   <button type="submit">{{with .Promote}}Promote {{.From}} to {{.To}}{{else}}Publish to live{{end}}</button>
 </form>

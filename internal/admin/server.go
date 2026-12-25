@@ -593,6 +593,9 @@ type Server struct {
 	// it, or something injected.
 	Reports http.Handler
 
+	// SiteAddress is where visitors find the site, "" when nobody has said.
+	SiteAddress func() string
+
 	// ContentGates is every check about the content being published, run
 	// before the ones that can be waived.
 	//
@@ -4072,6 +4075,11 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.showReview(w, r, p, 0, r.URL.Query().Get("e"))
+}
+
+// showReview draws Review, with what stopped a publish when something did.
+func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
 	draft := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
 	changes, hidden := s.changesTo(p, draft)
@@ -4136,7 +4144,16 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		s.passkeyPolicy(w, n)
 	}
 	outside, outsideHidden, outsideErr := s.outsideReviewFor(p)
-	s.render(w, r, "review.html", map[string]any{
+	// What the draft leaves for a person to write in, asked for here. Not of
+	// a release on its way through staging, whose pages are not the draft's.
+	var blanks []fillBlank
+	if promote == nil {
+		var err error
+		if blanks, err = s.blanksFor(p); err != nil && problem == "" {
+			problem = err.Error()
+		}
+	}
+	data := map[string]any{
 		"Outside":                  outside,
 		"OutsideHidden":            outsideHidden,
 		"OutsideUnavailable":       outsideErr,
@@ -4160,7 +4177,15 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		"Nothing":     draft == "" || draft == live,
 		"Staged":      staged,
 		"Promote":     promote,
-	})
+		"Blanks":      blanks,
+	}
+	if problem != "" {
+		data["Error"] = problem
+	}
+	if status != 0 {
+		data["Status"] = status
+	}
+	s.render(w, r, "review.html", data)
 }
 
 // readablePages is pages as Review may tell p of them: the ones p may
@@ -4428,6 +4453,23 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// What only they know, written in beside the button, goes in first and
+	// is checked and published with the rest.
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if values := writtenIn(r); len(values) > 0 {
+		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
+			return
+		}
+		if _, _, err := s.Features.Fill(values, p.actor()); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
+
 	draft := s.Store.GetRef(site.RefDraft)
 	if staged, promote := s.stagedFirst(draft); staged != "" {
 		s.audit("publish", "/", map[string]string{"outcome": "refused", "by": p.Name, "reason": "unstaged"})
@@ -4443,6 +4485,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	checked := s.designDigest()
 	waived, refusal := s.publishChecks(p, draft, reason)
 	if refusal != nil {
+		if left, err := s.blanksFor(p); refusal.gate == publishgate.Blanks && err == nil && len(left) > 0 {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, stillBlank(len(left)))
+			return
+		}
 		s.showRefusal(w, r, refusal, nil)
 		return
 	}
@@ -4491,12 +4537,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		// decision, on the screen where the decision is confirmed.
 		"Override": reason,
 		"Waived":   waived,
+		"Site":     s.siteAddress(),
 	})
 }
 
 // publishRefusal is why a commit does not go live, as the screen shows it:
 // a page and what it shows, or a plain error.
 type publishRefusal struct {
+	// gate is the content check that refused, when one did.
+	gate   string
 	status int
 	page   string
 	data   map[string]any
@@ -4600,7 +4649,7 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 			"by": p.Name, "gate": refused.Check.Name,
 			"how": strconv.Itoa(len(refused.Findings)),
 		})
-		return waived, &publishRefusal{page: "message.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
+		return waived, &publishRefusal{gate: refused.Check.Name, page: "message.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Title": "Not published", "Principal": p,
 			"Heading": refused.Check.Refusal(len(refused.Findings)),
 			"Details": details,

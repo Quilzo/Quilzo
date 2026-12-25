@@ -181,6 +181,7 @@ func TestAKeyThatDoesNotWorkIsNotKept(t *testing.T) {
 		"none given":         {says: "paste a key from your account at Far AI"},
 		"nothing to pay":     {key: goodKey, model: "steady", refuses: "402 Your credit balance is too low", says: "nothing to pay a call with: Your credit balance is too low", kept: true},
 		"over its limit":     {key: goodKey, model: "steady", refuses: "429 Rate limit reached", says: "over its limit: Rate limit reached", kept: true},
+		"the key said back":  {key: goodKey, model: "steady", refuses: "402 No credit for " + goodKey, says: "No credit for …", kept: true},
 		"not that model":     {key: goodKey, model: "steady", refuses: "404 No such model", says: "would not answer with steady: No such model. Choose another model", kept: true},
 		"trouble over there": {key: goodKey, model: "steady", refuses: "500 oops", says: "is having trouble (500)"},
 	} {
@@ -223,6 +224,15 @@ func TestAKeyGoesToTheProviderAndNowhereElse(t *testing.T) {
 		if _, err := modelOffers(t.Context(), root, id, goodKey); err == nil {
 			t.Errorf("%q was asked for its models", id)
 		}
+	}
+	// Refused before anybody is looked up, and not for want of an answer.
+	for _, id := range []string{"near@evil.example", "near@169.254.169.254", "far@host.docker.internal"} {
+		if _, r, err := chosen(root, id); err == nil {
+			t.Errorf("%q would be reached at %s", id, r.URL)
+		}
+	}
+	if _, r, err := chosen(root, "near@host.docker.internal"); err != nil || !strings.HasPrefix(r.URL, "http://host.docker.internal:") {
+		t.Errorf("the computer a container is on: %q %v", r.URL, err)
 	}
 	if len(far.asked)+len(near.asked) != 0 {
 		t.Errorf("somebody was asked: %v %v", far.asked, near.asked)
@@ -298,11 +308,19 @@ func TestConnectingAgainKeepsWhatWasSaid(t *testing.T) {
 	}
 }
 
-// Two people connecting at once both are.
-func TestTwoConnectingAtOnceBothAre(t *testing.T) {
-	root, _, _ := connectable(t)
+// People connecting at once all are: a save that lost to another is made
+// again on what the other left.
+func TestEverybodyConnectingAtOnceIs(t *testing.T) {
+	root, _, near := connectable(t)
+	ids := []string{"one", "two", "three", "four", "five", "six"}
+	var list []string
+	for _, id := range ids {
+		list = append(list, `{"id":"`+id+`","name":"`+id+`","group":"local","where":"this machine","wire":"openai-chat","base":"`+near.srv.URL+`/v1",
+		  "auth":"none","local":true,"verified":"unverified","data":{"trains":"no","retention":"none","residency":"here"}}`)
+	}
+	writeProviders(t, root, `{"providers":[`+strings.Join(list, ",")+`]}`)
 	var wg sync.WaitGroup
-	for _, id := range []string{"near", "far"} {
+	for _, id := range ids {
 		wg.Go(func() {
 			if _, err := addModel(context.Background(), root, admin.ModelAdd{Service: id, Key: goodKey, By: "dana"}); err != nil {
 				t.Errorf("%s: %v", id, err)
@@ -310,8 +328,8 @@ func TestTwoConnectingAtOnceBothAre(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if rs := routesAt(t, root); len(rs) != 2 {
-		t.Errorf("%d of two routes are there: %+v", len(rs), rs)
+	if rs := routesAt(t, root); len(rs) != len(ids) {
+		t.Errorf("%d of %d routes are there: %+v", len(rs), len(ids), rs)
 	}
 }
 
