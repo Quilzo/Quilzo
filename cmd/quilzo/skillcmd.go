@@ -50,7 +50,7 @@ func withSkills(root string, m agent.Manifest) (agent.Manifest, error) {
 			err = fmt.Errorf("there is no skill called %s here", name)
 		}
 		if err != nil {
-			return m, fmt.Errorf("%s works by the skill %s, and %w (quilzo skill list)", m.Name, name, err)
+			return m, fmt.Errorf("%s works by a skill it cannot use: %w (quilzo skill list)", m.Name, err)
 		}
 		m.Instructions = strings.TrimSpace(m.Instructions + "\n\n" + skill.Told(name, says))
 	}

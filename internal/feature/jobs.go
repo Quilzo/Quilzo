@@ -516,7 +516,11 @@ func jobWords(m agent.Manifest) (string, bool) {
 		text += " It " + joinAnd(parts) + "."
 	}
 	if len(m.Skills) > 0 {
-		text += " How is written in your skills: " + joinAnd(m.Skills) + "."
+		skill := "skill"
+		if len(m.Skills) > 1 {
+			skill = "skills"
+		}
+		text += " It works by your " + skill + " " + joinAnd(m.Skills) + "."
 	}
 	return text + " It publishes nothing.", true
 }

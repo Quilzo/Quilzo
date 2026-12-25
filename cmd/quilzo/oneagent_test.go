@@ -69,7 +69,7 @@ func TestAnAgentIsDeclaredWithNoKind(t *testing.T) {
 	if o, _, code := cliRun(t, root, owner, "skill", "off", "price-list"); code != 0 || !strings.Contains(o, "prices works by it") {
 		t.Errorf("who stops is not said: %d %s", code, o)
 	}
-	if o, _, code := cliRun(t, root, owner, "agent", "check"); code == 0 || !strings.Contains(o, "works by the skill price-list") {
+	if o, _, code := cliRun(t, root, owner, "agent", "check"); code == 0 || !strings.Contains(o, "the skill price-list is off") {
 		t.Errorf("an agent that cannot run is passed: %d %s", code, o)
 	}
 	if err := skillStore(root).Set("price-list", skill.On, h.Digest, "dana", time.Now()); err != nil {

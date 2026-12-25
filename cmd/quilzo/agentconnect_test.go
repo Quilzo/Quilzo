@@ -184,7 +184,7 @@ func TestTheModelsScreenConnectsAnAgentAsTheCommandDoes(t *testing.T) {
 		t.Errorf("Anthropic's SDK takes the address above /v1: %q", lines[2])
 	}
 	said := strings.Join(got.Done, " ")
-	for _, w := range []string{"Declared as task", "Answered for by dana", "the People screen ends it"} {
+	for _, w := range []string{"It is new here. Reads pages", "Answered for by dana", "the People screen ends it"} {
 		if !strings.Contains(said, w) {
 			t.Errorf("the page does not say %q:\n%s", w, said)
 		}

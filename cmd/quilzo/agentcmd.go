@@ -491,6 +491,9 @@ func newDeclaration(root, name, kind, does string, skills, can []string) (agent.
 				does = h.Description
 			}
 		}
+		if strings.TrimSpace(does) == "" {
+			return m, errMisused{fmt.Errorf("say what it is for: quilzo agent new %s --does \"WHAT IT IS FOR\"", name)}
+		}
 		m, err = agent.Plain(name, does, nil, known)
 	}
 	if err != nil {

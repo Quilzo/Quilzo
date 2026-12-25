@@ -218,6 +218,12 @@ func TestAJobIsWrittenWithNoKindAndWorksBySkills(t *testing.T) {
 	if body = page("/agents/edit/letters"); !strings.Contains(body, `value="weekly" checked`) || !strings.Contains(body, "not in use here, so the job does not run") {
 		t.Error("a skill that is off is not shown as what stops it")
 	}
+	// One started from an archetype hands work on when it is told to whom.
+	g := declareForm("lead")
+	g["delegate"] = []string{"letters"}
+	if code, loc := studioAct(t, srv, toks["dana"], g); code != http.StatusSeeOther || !strings.Contains(loc, "m=Saved") || !st.declared["lead"].HandsOn() {
+		t.Errorf("%d %s", code, loc)
+	}
 	f.Del("new")
 	f.Del("skill")
 	if code, loc := studioAct(t, srv, toks["dana"], f); code != http.StatusSeeOther || !strings.Contains(loc, "m=Saved") || len(st.declared["letters"].Skills) != 0 {

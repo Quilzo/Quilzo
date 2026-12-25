@@ -435,7 +435,7 @@ func New(k Kind, name string, known map[string]bool) (Manifest, error) {
 // and what else it may do is added by whoever makes it.
 func PlainTemplate() Template {
 	t := templates[KindTask]
-	t.Manifest.Kind = ""
+	t.Manifest.Kind, t.Manifest.Purpose = "", ""
 	t.Summary, t.When, t.Research = "", "", ""
 	return t
 }
@@ -444,9 +444,7 @@ func PlainTemplate() Template {
 func Plain(name, purpose string, skills []string, known map[string]bool) (Manifest, error) {
 	t := PlainTemplate()
 	t.Manifest.Skills = slices.Clone(skills)
-	if purpose = strings.TrimSpace(purpose); purpose != "" {
-		t.Manifest.Purpose = purpose
-	}
+	t.Manifest.Purpose = strings.TrimSpace(purpose)
 	return From(t, name, known)
 }
 

@@ -47,7 +47,10 @@ func TestAnAgentNeedsNoKind(t *testing.T) {
 	if err != nil || plain.Kind != "" || plain.Purpose != "Write the weekly letter." || plain.Fixed() || plain.HandsOn() || plain.Called() != "agent" {
 		t.Fatalf("%+v %v", plain, err)
 	}
-	if again, _ := Plain("b", "", nil, nil); again.Purpose == "" || len(again.Skills) != 0 {
+	if again, err := Plain("b", " ", nil, nil); err == nil {
+		t.Errorf("one that says nothing of what it is for: %+v", again)
+	}
+	if again, _ := Plain("b", "x", nil, nil); len(again.Skills) != 0 {
 		t.Errorf("%+v", again)
 	}
 	steps, _ := New(KindPipeline, "checked", nil)

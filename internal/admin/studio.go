@@ -183,7 +183,7 @@ func drawAgent(m agent.Manifest) agentMap {
 	for _, h := range []struct {
 		x     int
 		label string
-	}{{leftX, "Reads"}, {midX, "The agent"}, {rightX, "May do"}} {
+	}{{leftX, "Reads"}, {midX, "The job"}, {rightX, "May do"}} {
 		out.Heads = append(out.Heads, mapBox{TX: h.x, TY: 22, Label: h.label})
 	}
 	coreH := 96
@@ -468,6 +468,14 @@ func (s *Server) handleAgentEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Title"] = name
 	s.editData(data, m, false, declared)
+	// Started with one press as it starts by itself, when there is a model
+	// to do it.
+	if model, merr := s.assistModelFor(p); merr == nil && model != nil {
+		data["HasModel"] = true
+	}
+	if len(m.Triggers) > 0 {
+		data["StartWith"] = m.Triggers[0].Goal
+	}
 	if s.Agents.Earned != nil && m.EarnAfter > 0 {
 		if ev, eerr := s.Agents.Earned(name); eerr == nil {
 			type row struct {
@@ -744,6 +752,11 @@ func manifestFromForm(r *http.Request, base agent.Manifest) (agent.Manifest, err
 	m.Budget.Steps, m.Budget.Tools, m.Budget.Duration = steps, tools, agent.Duration(d)
 	m.Delegates = append([]string(nil), r.Form["delegate"]...)
 	sort.Strings(m.Delegates)
+	// The archetype it was started from does not decide whether it hands
+	// work on; the boxes ticked do.
+	if len(m.Delegates) > 0 && !m.HandsOn() && !m.Fixed() {
+		m.Kind = ""
+	}
 	m.HumanApproval = r.FormValue("human_approval") != ""
 	if r.FormValue("skills") != "" {
 		m.Skills = append([]string(nil), r.Form["skill"]...)

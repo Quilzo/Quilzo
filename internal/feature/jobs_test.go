@@ -178,7 +178,7 @@ func TestAJobWorksBySkills(t *testing.T) {
 	if m.Kind != "" || !slices.Equal(m.Skills, []string{"kind-reply", "sorting"}) {
 		t.Errorf("%q %v", m.Kind, m.Skills)
 	}
-	if line := with.MakeCard().Agents[0].Text; !strings.Contains(line, "in your skills: kind-reply and sorting") {
+	if line := with.MakeCard().Agents[0].Text; !strings.Contains(line, "works by your skills kind-reply and sorting.") {
 		t.Error(line)
 	}
 	m.Skills = nil

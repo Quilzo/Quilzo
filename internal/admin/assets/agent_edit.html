@@ -7,7 +7,7 @@
   it goes about it, and add only what it needs.{{end}}</p>
 <p class="hint">Easier: <a href="/assist">ask for it</a> in your own words. Made it on another platform? <a href="/agents/import">Bring it here</a>.</p>
 {{else}}<p class="lead">{{.M.Purpose}}</p>
-<p><strong>{{.Badge}}</strong></p>{{end}}
+<p>{{.Badge}}{{with .M.Skills}} Works by {{range $i, $k := .}}{{if $i}}, {{end}}<a href="/skills/one?name={{$k}}">{{$k}}</a>{{end}}.{{end}}</p>{{end}}
 {{if and .Invalid (or (not .New) .M.Name)}}<p class="notice warn"><strong>As it stands this would be refused:</strong> {{.Invalid}}</p>{{end}}
 
 {{if and .New .CanDraft}}
@@ -38,18 +38,61 @@
 </details>
 {{end}}
 
-<figure class="wf-fig">
-  <figcaption><h2>What it reads, and what it may do</h2></figcaption>
-  <svg class="agmap" viewBox="0 0 {{.Map.W}} {{.Map.H}}" role="img" aria-label="{{.Map.Says}}">
-    {{range .Map.Heads}}<text class="head" x="{{.TX}}" y="{{.TY}}">{{.Label}}</text>{{end}}
-    {{range .Map.Lines}}<line class="{{.Class}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
-    {{range .Map.Boxes}}<rect class="box {{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect>
-    {{if eq .Class "gate"}}<text class="gatelabel" x="{{.TX}}" y="{{.TY}}" transform="rotate(-90 {{.TX}} {{.TY}})" text-anchor="middle">{{.Label}}</text>
-    {{else}}<text class="label {{.Class}}" x="{{.TX}}" y="{{.TY}}">{{.Label}}</text>{{if .Sub}}<text class="sub" x="{{.TX}}" y="{{.TY}}" dy="14">{{.Sub}}</text>{{end}}{{end}}{{end}}
-  </svg>
-  <p class="hint mapsays">{{.Map.Says}} <span class="drawnnote">Drawn from the declaration below; the two cannot disagree.</span></p>
-</figure>
+{{if not .New}}
+<h2 id="triggers">When it runs</h2>
+{{if .Triggers}}<div class="table-wrap"><table>
+  <thead><tr><th scope="col">When</th><th scope="col">What it does</th><th scope="col">Today</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>{{range .Triggers}}<tr>
+    <th scope="row">{{.Means}}{{if .Next}}<div class="hint">next at {{.Next}}</div>{{end}}</th>
+    <td data-label="Does">{{.Goal}}</td>
+    <td data-label="Today">{{.Today}} of {{.Max}} runs{{if .Last}}<div class="hint">last at {{.Last}}</div>{{end}}{{if .Waiting}}<div class="hint">{{.Waiting}} waiting</div>{{end}}{{if .Missed}}<div class="hint">{{.Missed}} more came than can wait</div>{{end}}</td>
+    <td class="actions"><form method="post" action="/agents/act">
+      <input type="hidden" name="do" value="trigger-remove"><input type="hidden" name="name" value="{{$.M.Name}}"><input type="hidden" name="n" value="{{.N}}">
+      <button type="submit" class="danger">Remove<span class="visually-hidden"> the trigger {{.Means}}</span></button></form></td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{else}}<p>When somebody starts it.</p>{{end}}
+<details class="card trigger-add">
+  <summary><h3>Start it on its own</h3><span class="chev">{{icon "expand_more"}}</span></summary>
+  <form method="post" action="/agents/act">
+    <input type="hidden" name="do" value="trigger-add"><input type="hidden" name="name" value="{{.M.Name}}">
+    <p><label for="t-on">It starts</label>
+      <select id="t-on" name="on">{{range .Events}}<option value="{{.Value}}">{{.Label}}</option>{{end}}<option value="schedule">On a schedule</option></select></p>
+    <p><label for="t-where">About</label>
+      <input id="t-where" name="where" maxlength="200" spellcheck="false" placeholder="/blog, a collection, a form or a chatbot">
+      <span class="hint">For an event: anything when empty.</span></p>
+    <p class="trigger-when"><label for="t-every">How often</label>
+      <select id="t-every" name="every">{{range .Everies}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+      <label for="t-at">at</label> <input id="t-at" name="at" type="time">
+      <label for="t-zone">in</label> <input id="t-zone" name="zone" spellcheck="false" placeholder="Europe/London">
+      <span class="hint">For a schedule. A time of day goes with every day or every week; UTC when no zone is given.</span></p>
+    <p><label for="t-goal">What each run does {{template "req"}}</label>
+      <textarea id="t-goal" name="goal" rows="3" maxlength="1000" required placeholder="Summarise the new post in two sentences and propose it for the newsletter"></textarea></p>
+    <p><label for="t-per">At most this many runs a day</label>
+      <input id="t-per" name="per_day" type="number" min="1" max="500" inputmode="numeric" placeholder="24"></p>
+    <p class="hint">Each run is its sponsor's, checked when it starts, and drafts and proposes at most: publishing, and anything that goes out, is still a person's decision. It never starts from something it did itself, and a chain of agents starting one another stops at three.</p>
+    <p><button type="submit">Add the trigger</button></p>
+  </form>
+</details>
 
+<h2>Start it now</h2>
+<form method="post" action="/agents/act">
+  <input type="hidden" name="do" value="run"><input type="hidden" name="name" value="{{.M.Name}}">
+  <p><label>What it should do <textarea name="goal" rows="2" maxlength="2000" placeholder="Find the page that explains refunds and say what it says">{{.StartWith}}</textarea></label></p>
+  <p><label><input type="checkbox" name="model" value="1"{{if .HasModel}} checked{{end}}> Let a model do it</label>
+    <span class="hint">Unticked, each thing it may do is tried once with no model: that shows what is here to work with, and costs nothing.</span></p>
+  <p><button type="submit">Run it once</button></p>
+  <p class="hint">It runs with your own authority as its ceiling, inside its declaration. The run is kept, step by step.</p>
+</form>
+{{if .Runs}}<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Run</th><th scope="col">Outcome</th><th scope="col">Did</th><th scope="col">Refused</th><th scope="col">Failed</th><th scope="col">When</th></tr></thead>
+  <tbody>{{range .Runs}}<tr><th scope="row"><a href="/agents/run/{{.ID}}">{{if .Goal}}{{.Goal}}{{else}}{{.ID}}{{end}}</a></th>
+    <td><span class="wf-word {{.Tone}}">{{.Outcome}}</span></td><td>{{.Did}}</td><td>{{.Refused}}</td><td>{{.Failed}}</td><td class="when">{{.When}}</td></tr>{{end}}</tbody>
+</table></div>
+<p class="hint"><a href="/agents/runs?agent={{.M.Name}}">Every run of {{.M.Name}}</a></p>{{end}}
+
+<h2>Change it</h2>
+{{end}}
 <form method="post" action="/agents/act">
   <input type="hidden" name="do" value="save">
   {{if .New}}<input type="hidden" name="new" value="1">{{with .M.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}
@@ -58,8 +101,8 @@
   {{else}}<input type="hidden" name="name" value="{{.M.Name}}">{{end}}
   <p><label>What it is for <textarea name="purpose" rows="2" required maxlength="600">{{.M.Purpose}}</textarea></label>
     <span class="hint">A capability list nobody can check against an intention is one nobody reviews.</span></p>
-  {{if .Skills}}<fieldset class="caps-set"><legend>The skills it works by</legend><input type="hidden" name="skills" value="1">
-    <details class="capgroup"{{if .M.Skills}} open{{end}}>
+  {{if .Skills}}{{$gone := false}}{{range .Skills}}{{if .Gone}}{{$gone = true}}{{end}}{{end}}<fieldset class="caps-set"><legend>The skills it works by</legend><input type="hidden" name="skills" value="1">
+    <details class="capgroup"{{if $gone}} open{{end}}>
       <summary>Your skills <span class="hint">{{if .M.Skills}}{{len .M.Skills}} chosen{{else}}none chosen{{end}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
       {{range .Skills}}<p><label><input type="checkbox" name="skill" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Name}}</strong>
         {{if .Gone}}<span class="wf-word critical">not in use here, so the job does not run</span>{{else}}<span class="hint">{{.What}}</span>{{end}}</label></p>{{end}}
@@ -69,9 +112,19 @@
   <p><label>How it should work <textarea name="instructions" rows="5" maxlength="32768" spellcheck="true">{{.M.Instructions}}</textarea></label>
     <span class="hint">Optional. Given to the model with every decision, as its system prompt was elsewhere. It says how
     to work and what to aim for; what it may do is still only what is ticked below.</span></p>
-  <p><label>Model <input type="text" name="model" maxlength="200" value="{{.M.Model}}" placeholder="the gateway decides"></label>
-    <span class="hint">Optional. A run tries the gateway route serving this model first, and the others after it.</span></p>
-
+  <details class="card more-set"{{if and .Invalid (or (not .New) .M.Name)}} open{{end}}>
+  <summary><h2>What it may do</h2> <span class="hint">{{or .Badge "nothing yet"}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+<figure class="wf-fig">
+  <figcaption class="visually-hidden">What it reads, and what it may do</figcaption>
+  <svg class="agmap" viewBox="0 0 {{.Map.W}} {{.Map.H}}" role="img" aria-label="{{.Map.Says}}">
+    {{range .Map.Heads}}<text class="head" x="{{.TX}}" y="{{.TY}}">{{.Label}}</text>{{end}}
+    {{range .Map.Lines}}<line class="{{.Class}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
+    {{range .Map.Boxes}}<rect class="box {{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect>
+    {{if eq .Class "gate"}}<text class="gatelabel" x="{{.TX}}" y="{{.TY}}" transform="rotate(-90 {{.TX}} {{.TY}})" text-anchor="middle">{{.Label}}</text>
+    {{else}}<text class="label {{.Class}}" x="{{.TX}}" y="{{.TY}}">{{.Label}}</text>{{if .Sub}}<text class="sub" x="{{.TX}}" y="{{.TY}}" dy="14">{{.Sub}}</text>{{end}}{{end}}{{end}}
+  </svg>
+  <p class="hint mapsays">{{.Map.Says}} <span class="drawnnote">Drawn from the declaration below; the two cannot disagree.</span></p>
+</figure>
   <fieldset><legend>How far it may go on its own</legend>
     <p><label><input type="radio" name="autonomy" value="propose"{{if eq (print .M.Autonomy) "propose"}} checked{{end}}> <strong>Propose</strong> <span class="hint">it suggests; a person does</span></label></p>
     <p><label><input type="radio" name="autonomy" value="draft"{{if eq (print .M.Autonomy) "draft"}} checked{{end}}> <strong>Draft</strong> <span class="hint">it writes drafts nobody is served until a person publishes</span></label></p>
@@ -97,6 +150,12 @@
     {{if .Caps}}<p class="hint">Once a capability is chosen, “Ask first” appears beside it: the agent then stops and waits for a person to agree to each call.</p>{{end}}
     {{if not .Caps}}<p class="hint">The list of capabilities could not be read, so what is held is kept as it is.</p>{{end}}
   </fieldset>
+  </details>
+
+  <details class="card more-set">
+  <summary><h2>Limits</h2> <span class="hint">what it reads and remembers, its model, and how much a run may spend</span><span class="chev">{{icon "expand_more"}}</span></summary>
+  <p><label>Model <input type="text" name="model" maxlength="200" value="{{.M.Model}}" placeholder="the gateway decides"></label>
+    <span class="hint">Optional. A run tries the gateway route serving this model first, and the others after it.</span></p>
 
   <fieldset><legend>What it may read</legend>
     <div class="grid2">
@@ -127,28 +186,13 @@
     {{range .Others}}<p><label><input type="checkbox" name="delegate" value="{{.Name}}"{{if .On}} checked{{end}}> {{.Name}}</label></p>{{end}}
     <p class="hint">Each keeps its own limits when it is handed work.</p>
   </fieldset>{{end}}
+  </details>
 
   {{if .M.Tools}}<p class="hint">It may also reach {{range $i, $t := .M.Tools}}{{if $i}}, {{end}}<code>{{$t.Name}}</code> on {{$t.Host}}{{end}}. Tools are changed in the text below.</p>{{end}}
-  <p><button type="submit">{{if .New}}Declare it{{else}}Save{{end}}</button></p>
+  <p><button type="submit">Save</button></p>
 </form>
 
 {{if not .New}}
-<h2>Try it</h2>
-<form method="post" action="/agents/act">
-  <input type="hidden" name="do" value="run"><input type="hidden" name="name" value="{{.M.Name}}">
-  <p><label>What it should do <textarea name="goal" rows="2" maxlength="2000" placeholder="Find the page that explains refunds and say what it says"></textarea></label></p>
-  <p><label><input type="checkbox" name="model" value="1"> Let a model choose the actions</label>
-    <span class="hint">Unticked, every capability is tried once with no model: that shows what this store answers, and costs nothing.</span></p>
-  <p><button type="submit">Run it once</button></p>
-  <p class="hint">It runs with your own authority as its ceiling, inside its declaration. The run is kept, step by step.</p>
-</form>
-{{if .Runs}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Run</th><th scope="col">Outcome</th><th scope="col">Did</th><th scope="col">Refused</th><th scope="col">Failed</th><th scope="col">When</th></tr></thead>
-  <tbody>{{range .Runs}}<tr><th scope="row"><a href="/agents/run/{{.ID}}">{{if .Goal}}{{.Goal}}{{else}}{{.ID}}{{end}}</a></th>
-    <td><span class="wf-word {{.Tone}}">{{.Outcome}}</span></td><td>{{.Did}}</td><td>{{.Refused}}</td><td>{{.Failed}}</td><td class="when">{{.When}}</td></tr>{{end}}</tbody>
-</table></div>
-<p class="hint"><a href="/agents/runs?agent={{.M.Name}}">Every run of {{.M.Name}}</a></p>{{end}}
-
 <h2 id="rules">Rules on its calls</h2>
 {{if .Rules}}<div class="table-wrap"><table>
   <thead><tr><th scope="col">Rule</th><th scope="col">What it says</th><th scope="col">Now</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
@@ -237,42 +281,6 @@
   </form>
 </details>{{end}}
 
-<h2 id="triggers">When it runs on its own</h2>
-{{if .Triggers}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">When</th><th scope="col">What it does</th><th scope="col">Today</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
-  <tbody>{{range .Triggers}}<tr>
-    <th scope="row">{{.Means}}{{if .Next}}<div class="hint">next at {{.Next}}</div>{{end}}</th>
-    <td data-label="Does">{{.Goal}}</td>
-    <td data-label="Today">{{.Today}} of {{.Max}} runs{{if .Last}}<div class="hint">last at {{.Last}}</div>{{end}}{{if .Waiting}}<div class="hint">{{.Waiting}} waiting</div>{{end}}{{if .Missed}}<div class="hint">{{.Missed}} more came than can wait</div>{{end}}</td>
-    <td class="actions"><form method="post" action="/agents/act">
-      <input type="hidden" name="do" value="trigger-remove"><input type="hidden" name="name" value="{{$.M.Name}}"><input type="hidden" name="n" value="{{.N}}">
-      <button type="submit" class="danger">Remove<span class="visually-hidden"> the trigger {{.Means}}</span></button></form></td>
-  </tr>{{end}}</tbody>
-</table></div>
-{{else}}<p>It runs only when somebody runs it.</p>{{end}}
-<details class="card trigger-add"{{if not .Triggers}} open{{end}}>
-  <summary><h3>Start it on its own</h3><span class="chev">{{icon "expand_more"}}</span></summary>
-  <form method="post" action="/agents/act">
-    <input type="hidden" name="do" value="trigger-add"><input type="hidden" name="name" value="{{.M.Name}}">
-    <p><label for="t-on">It starts</label>
-      <select id="t-on" name="on">{{range .Events}}<option value="{{.Value}}">{{.Label}}</option>{{end}}<option value="schedule">On a schedule</option></select></p>
-    <p><label for="t-where">About</label>
-      <input id="t-where" name="where" maxlength="200" spellcheck="false" placeholder="/blog, a collection, a form or a chatbot">
-      <span class="hint">For an event: anything when empty.</span></p>
-    <p class="trigger-when"><label for="t-every">How often</label>
-      <select id="t-every" name="every">{{range .Everies}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-      <label for="t-at">at</label> <input id="t-at" name="at" type="time">
-      <label for="t-zone">in</label> <input id="t-zone" name="zone" spellcheck="false" placeholder="Europe/London">
-      <span class="hint">For a schedule. A time of day goes with every day or every week; UTC when no zone is given.</span></p>
-    <p><label for="t-goal">What each run does {{template "req"}}</label>
-      <textarea id="t-goal" name="goal" rows="3" maxlength="1000" required placeholder="Summarise the new post in two sentences and propose it for the newsletter"></textarea></p>
-    <p><label for="t-per">At most this many runs a day</label>
-      <input id="t-per" name="per_day" type="number" min="1" max="500" inputmode="numeric" placeholder="24"></p>
-    <p class="hint">Each run is its sponsor's, checked when it starts, and drafts and proposes at most: publishing, and anything that goes out, is still a person's decision. It never starts from something it did itself, and a chain of agents starting one another stops at three.</p>
-    <p><button type="submit">Add the trigger</button></p>
-  </form>
-</details>
-
 {{with .Earned}}<h2>What it has earned</h2>
 <p>It stops asking about a kind of action after {{.After}} approvals of it in a row, while its evaluations still earn it its autonomy. A decline sends that kind back to asking; the reviewer refusing, or the exfiltration breaker stopping, anything it does sends every kind back. Sending, paying, deleting and publishing always ask.</p>
 {{if not .Counts}}<p class="notice warn" role="note">Nothing it earned counts now: {{.WhyNot}}.</p>{{end}}
@@ -288,21 +296,22 @@
 {{else}}<p class="hint">Nothing approved yet.</p>{{end}}
 {{end}}
 
-<h2>The declaration</h2>
+<details class="card more-set">
+<summary><h2>All of it, as text</h2> <span class="hint">the declaration, for whoever would rather read and paste it</span><span class="chev">{{icon "expand_more"}}</span></summary>
 <p class="actions"><a class="btn btn-tonal" href="/agents/export/{{.M.Name}}">Take it to another platform</a></p>
-<p class="hint">This is the agent: one document, reviewable as text. The form
-  above edits it and the map is drawn from it.</p>
+<p class="hint">The form above edits this, and the map is drawn from it.</p>
 <form method="post" action="/agents/act">
   <input type="hidden" name="do" value="define"><input type="hidden" name="name" value="{{.M.Name}}">
   <p><label><span class="visually-hidden">The declaration, as JSON</span><textarea class="code" name="definition" rows="18" spellcheck="false">{{.Definition}}</textarea></label></p>
   <p><button type="submit">Save from the text</button></p>
 </form>
+</details>
 
-<h2>Withdraw it</h2>
+<h2>Take it away</h2>
 <form method="post" action="/agents/act">
   <input type="hidden" name="do" value="remove"><input type="hidden" name="name" value="{{.M.Name}}">
-  <p class="hint">It can no longer be run. What it did stays in the runs and in the audit log.</p>
-  <p><button type="submit" class="danger">Withdraw {{.M.Name}}</button></p>
+  <p class="hint">It no longer runs. What it did stays in the runs and in the audit log.</p>
+  <p><button type="submit" class="danger">Take {{.M.Name}} away</button></p>
 </form>
 {{end}}
 {{template "foot" .}}

@@ -3177,7 +3177,6 @@ section.danger-zone button.danger:hover { background: var(--error); color: var(-
 .settinggroup > summary > h4 { margin: 0; font: var(--title-sm); }
 
 /* Agents: the templates as cards, the research behind each one closed. */
-.agent-templates .auto-head a { text-transform: capitalize; }
 .agent-templates .auto-card > p:first-of-type::first-letter { text-transform: uppercase; }
 .agent-templates details { margin-top: 8px; }
 .agent-templates summary { cursor: pointer; color: var(--primary); font: var(--label-lg); }
@@ -3186,6 +3185,9 @@ section.danger-zone button.danger:hover { background: var(--error); color: var(-
 /* The agent form: capabilities by area, each area closed until it holds
    one. "Ask first" sits right after the name, and only for a capability
    that is chosen: beside an unchosen one it is a choice that means nothing. */
+.more-set { margin-block: 16px; }
+.more-set > summary .hint { margin-inline-start: 8px; }
+.more-set > summary h2 { display: inline; margin: 0; font: var(--title-md); }
 .capgroup { border-top: 1px solid var(--outline-variant); padding: .25rem 0; }
 .capgroup:first-of-type { border-top: 0; }
 .capgroup > summary { cursor: pointer; padding: .5rem 0; font: var(--title-sm); }
@@ -3828,13 +3830,14 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 /* Connections: a service to a card, one press each. */
 .conn-grid { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 12px;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
+.help + .conn-grid, .help + .auto-list { margin-block-start: 16px; }
 .conn-grid.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 8px; }
 .conn { min-width: 0; padding: 16px 20px; border-radius: var(--shape-lg); background: var(--surface-container-lowest); }
 .conn p { margin: 8px 0; }
 .conn .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
 .conn-head { display: flex; align-items: center; gap: 12px; }
 .conn-head > div { flex: 1; min-width: 0; }
-.conn-head h3, .conn-head h4 { font: var(--title-md); margin: 0; overflow-wrap: anywhere; }
+.conn-head h2, .conn-head h3, .conn-head h4 { font: var(--title-md); margin: 0; overflow-wrap: anywhere; }
 .conn-head .hint { margin: 0; }
 .conn-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-md);
   background: var(--primary-container); color: var(--on-primary-container); font: var(--title-md); }
