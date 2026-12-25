@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: a new layout or menu did not reach people who had visited before
+*** A page's tag was made from its words alone, so after a new layout, menu
+    or banner a returning browser was told that its old copy was still good.
+    A page is now named by the page as it is drawn.
+*** The page of one record, a product or a post, had no tag and was sent
+    whole at every visit. It has one.
+
+** New: a page is drawn and compressed once for everybody who asks together
+*** Visitors who arrive in the same second share one drawing, and what a page
+    compresses to is kept. A publish is still on the next page served.
+*** What is drawn for one visitor, a member's page, a booking, a variant or
+    a page that asks for consent, is never kept or shared.
+
 ** New: five places in the menu, in place of some fifty-five entries
 
 *** Build, Data, People, Activity and Settings.  Each opens on its first

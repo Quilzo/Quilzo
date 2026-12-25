@@ -117,9 +117,8 @@ func (st *Site) guarded(body any) bool {
 	return st.Buy != nil && st.BuyTag != nil && len(listing.On(body)) > 0 && st.BuyTag() != ""
 }
 
-// scriptsTag is what a page's ETag adds for the scripts on it, so a page
-// whose scripts changed, or were approved or taken back, is not the one a
-// cache holds. A script on the page by its digest, because its code is in
+// scriptsTag is what the scripts on a page add to what it is drawn from, so
+// one approved or taken back is on, or off, the next page served. A script on the page by its digest, because its code is in
 // the page; a boxed one by its name, because the page holds only where its
 // frame is, and the frame is asked for afresh each time.
 func scriptsTag(onPage, boxed []namedScript) string {

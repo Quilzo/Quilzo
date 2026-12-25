@@ -129,9 +129,10 @@ path. There is no statement for an attacker to influence, which removes the
 first half of the kill chain that both WordPress's 2026 pre-auth RCE and
 Drupal's CVE-2026-9082 depended on.
 
-**Cache invalidation is free.** A page's ETag *is* its content hash — not
-derived from it, not a proxy for it. Different content is a different hash, so a
-conditional request answers itself and nothing has to be purged on publish.
+**Nothing has to be purged on publish.** A page's ETag is the hash of the page
+as it is drawn, so a change of any kind, to its words, the menu or the layout,
+is a different tag, and a page that did not change is not sent again. Everybody
+who asks for a page in the same second is given the same drawing of it.
 
 **Integrity is checkable.** `quilzo verify` recomputes every hash. A store that
 has been tampered with does not verify, and the check does not depend on a log

@@ -6,6 +6,7 @@ package public
 import (
 	"bytes"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/marking"
@@ -123,9 +124,8 @@ func (b *bannerWriter) flush() {
 				"accordingly.\n"))
 		return
 	}
-	// Content-Length was computed for the unmarked body if the handler set
-	// it, so it is dropped rather than corrected: Go writes the right one.
-	b.ResponseWriter.Header().Del("Content-Length")
+	// The handler's was of the body before the banner went round it.
+	b.ResponseWriter.Header().Set("Content-Length", strconv.Itoa(len(marked)))
 	b.ResponseWriter.WriteHeader(b.code)
 	_, _ = b.ResponseWriter.Write(marked)
 }

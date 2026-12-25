@@ -37,11 +37,13 @@ func TestASitesIconIsLinkedDeclaredAndServed(t *testing.T) {
 	}
 	// Configured with an id the library does not hold: the same.
 	st.Icon = strings.Repeat("e", 64)
+	forget(st)
 	if strings.Contains(get(st, "/", nil).Body.String(), `rel="icon"`) {
 		t.Error("a page links an icon that is not in the library")
 	}
 
 	st.Icon = f.ID
+	forget(st)
 	if !strings.Contains(get(st, "/", nil).Body.String(),
 		`<link rel="icon" href="/media/`+f.ID+`">`) {
 		t.Error("the page does not link the icon")
@@ -87,6 +89,7 @@ func TestALayoutCanShowTheIcon(t *testing.T) {
 		t.Error("a site with no icon showed one")
 	}
 	st.Icon = f.ID
+	forget(st)
 	if !strings.Contains(get(st, "/", nil).Body.String(), `<img src="/media/`+f.ID+`"`) {
 		t.Error("the layout did not get the icon")
 	}

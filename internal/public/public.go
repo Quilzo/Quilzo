@@ -9,13 +9,11 @@
 //
 // # Caching falls out of the architecture
 //
-// Content is immutable and addressed by the hash of its bytes, so a page's ETag
-// is its content hash — not derived from it, not a proxy for it, it simply is
-// it. Two consequences that a conventional CMS has to work for:
-//
-// Cache invalidation stops being a problem. The usual difficulty is knowing
-// when a URL's content changed; here a change *is* a different hash, so a
-// conditional request answers itself.
+// Content is immutable and addressed by the hash of its bytes, so what is read
+// from it is read once for each version published, and a page drawn from it is
+// drawn once for everybody who asks in the same second. A page's ETag is the
+// hash of the page as drawn (drawn.go), so a change of any kind, to its words,
+// the menu or the layout, is a different tag.
 //
 // Nothing has to be purged on publish. Publishing moves a pointer, the next
 // request computes a different ETag, and every cache in the path notices on its
@@ -43,6 +41,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -272,8 +271,8 @@ type Site struct {
 	Blog string
 	// Buy answers where a row's Buy button goes and what it charges
 	// (internal/pay); nil is a site that sells nothing. BuyTag names the
-	// payment links as they stand, for the ETag of a page with listings: a
-	// page whose Buy buttons changed is not the page a cache holds.
+	// payment links as they stand, so a page whose Buy buttons changed is
+	// drawn again at once.
 	Buy    func(row map[string]any) (href, price string)
 	BuyTag func() string
 
@@ -353,6 +352,8 @@ type Site struct {
 	liveMu sync.Mutex
 	liveBy map[string]int
 	liveN  int
+	// drawings is the pages drawn in the last second. See drawn.go.
+	drawings drawings
 	// Icon is the media library id of the site's icon. Empty means none.
 	// See icon.go.
 	Icon string
@@ -690,6 +691,7 @@ func (st *Site) stylesheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(st.Stylesheet)))
 	_, _ = io.WriteString(w, st.Stylesheet)
 }
 
@@ -1359,35 +1361,26 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		personal = ruled
 	}
 
-	// The ETag is the content hash. Not derived from it — it is it.
-	// The page's own content hash is its identity — until the page embeds a
-	// listing, and then it is not.
-	//
-	// A listing reads records, so the rendered output depends on content this
-	// page's hash says nothing about. Serving the page's hash as the ETag
-	// would mean a listing that never updates: the records change, the page
-	// body does not, the conditional request answers 304, and every reader
-	// sees yesterday's rows for as long as the page is untouched.
-	//
-	// So a page with listings mixes in the tree the listings read and the
-	// arguments they were given. Both are part of what was rendered, so both
-	// belong in the name of it.
-	tag := `"` + tree[served] + `"`
+	// What the page is drawn from, as far as it can be told without drawing
+	// it: whoever has the same is given the same drawing (drawn.go). Its own
+	// content first. A page with listings reads records that hash says nothing
+	// about, so the tree they read and the arguments they were given are in it
+	// too, and so is each thing below that changes with nothing published.
+	from := tree[served]
 	args := firstOf(r.URL.Query())
 	if names := st.readsListings(body); len(names) > 0 {
-		tag = st.timedTag(`"`+renderTag(tree[served], st.dataTree(), names, args)+`"`, names)
+		from = st.timedTag(renderTag(from, st.dataTree(), names, args), names)
 	}
 	if st.BuyTag != nil && len(listing.On(body)) > 0 {
 		if bt := st.BuyTag(); bt != "" {
-			tag = strings.TrimSuffix(tag, `"`) + "-" + bt + `"`
+			from += "-" + bt
 		}
 	}
-	tag = st.threadsTag(tag, name, commentsOn(body))
-	// The site's assistant, when it has a button on this page. In the tag
-	// too: a page whose button changed is not the one a cache holds.
+	from = st.threadsTag(from, name, commentsOn(body))
+	// The site's assistant, when it has a button on this page.
 	launcher, launch := st.launcherFor(r, r.URL.Path)
 	if launch {
-		tag = strings.TrimSuffix(tag, `"`) + "-" + launcherTag(launcher, r.URL.Path) + `"`
+		from += "-" + launcherTag(launcher, r.URL.Path)
 	}
 	// The scripts that run on it, which an approval given or taken back
 	// changes with nothing published (userscripts.go); for this visitor,
@@ -1397,37 +1390,36 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	visitor := visitorConsent(r, asked)
 	onPage, boxed := pageScriptsFor(name, body, run, visitor, st.guarded(body))
 	if t := scriptsTag(onPage, boxed); t != "" {
-		tag = strings.TrimSuffix(tag, `"`) + "-" + t + `"`
+		from += "-" + t
 	}
 	asks := len(st.asksOn(name, body, run)) > 0
 	if asks {
-		tag = strings.TrimSuffix(tag, `"`) + "-" + visitor.tag() + `"`
+		from += "-" + visitor.tag()
 	}
 	// A sign-up's words are the page's, and whether it takes one is not: it
 	// opens when mail is set up, with no publish to change the tag.
 	_, signup := newsletterSection(body)
 	if signup {
-		tag = strings.TrimSuffix(tag, `"`) + map[bool]string{true: "-nl1", false: "-nl0"}[st.newsletterReady()] + `"`
+		from += map[bool]string{true: "-nl1", false: "-nl0"}[st.newsletterReady()]
 	}
 	// A variant's canonical link names the page it is served at, which a
 	// test starting or stopping changes with nothing published.
 	if of, ok := st.variants(pages)[name]; ok {
-		tag = strings.TrimSuffix(tag, `"`) + "-v" + variantsTag(map[string]string{name: of}) + `"`
+		from += "-v" + variantsTag(map[string]string{name: of})
 	}
 	// The language it is served in and the languages it links, which a
 	// translation published or taken down changes with this page untouched.
 	lang := st.languageOf(name, served, pages)
 	if lt := lang.tag(); lt != "" {
-		tag = strings.TrimSuffix(tag, `"`) + "-l" + lt + `"`
+		from += "-l" + lt
 	}
 	lang.announce(w.Header())
-	w.Header().Set("ETag", tag)
 	// Left out of search results when it asks to be, on the response a
 	// crawler reads as well as in the page.
 	if seo.NoIndex(body) {
 		w.Header().Set("X-Robots-Tag", "noindex")
 	}
-	// Before the conditional answer, not after: a 304 replaces the policy a
+	// Set on every answer, conditional ones too: a 304 replaces the policy a
 	// cache stored with the page, and one without this hash would stop the
 	// script the cached page carries.
 	live := st.liveOn(r, body)
@@ -1447,6 +1439,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	keeps := len(appOn(body)) > 0 && st.memberDataOn()
 	// What a page says after a sign-up is said to the one who signed up.
 	signedUp := signup && (r.URL.Query().Get("newsletter") != "" || r.URL.Query().Get("newsletter_error") != "")
+	shared := false
 	if signedUp {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Robots-Tag", "noindex")
@@ -1490,10 +1483,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
-	}
-	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
+		// The same for everybody: with a query, or in a static copy, it is
+		// the one asker's.
+		shared = r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == "" && !sentBack(r)
 	}
 
 	if names := listing.On(body); len(names) > 0 && st.Listings == nil {
@@ -1505,77 +1497,108 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		unassembled(w, nil, "this page could not be assembled")
 		return
 	}
+	draw := func() (string, string, error) {
+		html, stamps, err := st.draw(r, name, body, tree[served], args)
+		if err != nil {
+			return "", "", err
+		}
+		html = lang.in(html)
+		if live {
+			html = insertBeforeHead(html, liveScript())
+		}
+		html = WithApp(html, body)
+		if launch {
+			html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
+			html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
+		}
+		// The question, to a visitor who has one to answer, and the way back to
+		// it, to one who answered. Neither in a static copy, which asks nobody.
+		if asks && !visitor.static {
+			switch {
+			case asked.stillAsks(visitor):
+				html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+				html = insertBeforeBodyEnd(html, consentBanner(asked, visitor, r.URL.Path))
+			case visitor.chosen:
+				html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
+				html = insertBeforeBodyEnd(html, consentAgain(r.URL.Path))
+			}
+		}
+		if m := pageScriptsMarkup(onPage, boxed); m != "" {
+			html = insertBeforeBodyEnd(html, m)
+		}
+		html = st.annotateTools(html)
+		return html, st.drawnTag(html, stamps), nil
+	}
+	var html, tag string
+	if shared {
+		html, tag, err = st.drawings.get(r.URL.Path+"\x00"+from, draw)
+	} else {
+		html, tag, err = draw()
+	}
+	if err != nil {
+		problem := "this page could not be assembled"
+		if errors.Is(err, errTemplate) {
+			problem = "template error"
+		}
+		unassembled(w, err, problem)
+		return
+	}
+	w.Header().Set("ETag", tag)
+	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	st.originTrial(w.Header())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(html)))
+	if sentBack(r) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
+	_, _ = io.WriteString(w, html)
+}
+
+// errTemplate is a layout that failed while it was being drawn through.
+var errTemplate = errors.New("template error")
+
+// draw is a page drawn through its layout, its head filled in, and the form
+// stamps in it.
+func (st *Site) draw(r *http.Request, name string, body any, hash string, args map[string]string) (string, []string, error) {
 	// One context builder, shared with the accessibility gate, the preview and
 	// every export. They used to build their own and disagree: the gate that
 	// refuses a publish was judging a page with no navigation and no listings
 	// in it, which is not the page anybody is served.
-	ctx, cerr := st.sourcesFor(r).For(name, body, args)
-	if cerr != nil {
+	src, stamps := stampsIn(st.sourcesFor(r))
+	ctx, err := src.For(name, body, args)
+	if err != nil {
 		// A page whose listings cannot be resolved is a broken page, not a
 		// page with an empty section. Rendering it without them would ship a
 		// listing-shaped hole that nobody notices until somebody asks why the
 		// table is empty. A value in the address a listing refuses is not
 		// that: see unassembled.
-		unassembled(w, cerr, "this page could not be assembled")
-		return
+		return "", nil, err
 	}
-
-	_, layout, lerr := st.Layouts.For(body)
-	if lerr != nil {
+	_, layout, err := st.Layouts.For(body)
+	if err != nil {
 		// A page asking for a layout this site does not have is a broken page,
 		// not a page to render through something else. Rendering it through the
 		// default would serve a document nobody designed with no message
 		// anywhere saying so.
-		unassembled(w, lerr, "this page could not be assembled")
-		return
+		return "", nil, err
 	}
 	// What readers are told about how the page came to say what it says,
 	// for a layout that prints it (render.ShowsDisclosure): EU AI Act
 	// Article 50(4). Looked up only then, so a site whose layouts never
 	// show it reads no provenance for it here.
 	if render.ShowsDisclosure(layout) {
-		if d := st.disclosureOf(name, tree[served]); d != "" {
+		if d := st.disclosureOf(name, hash); d != "" {
 			ctx["provenance"] = map[string]any{"disclosure": d}
 		}
 	}
 	html, err := tmpl.Render(layout, ctx)
 	if err != nil {
-		unassembled(w, err, "template error")
-		return
+		return "", nil, fmt.Errorf("%w: %w", errTemplate, err)
 	}
-
-	html = st.injectHead(html, name, tree[served], body)
-	html = lang.in(html)
-	if live {
-		html = insertBeforeHead(html, liveScript())
-	}
-	html = WithApp(html, body)
-	if launch {
-		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
-		html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
-	}
-	// The question, to a visitor who has one to answer, and the way back to
-	// it, to one who answered. Neither in a static copy, which asks nobody.
-	if asks && !visitor.static {
-		switch {
-		case asked.stillAsks(visitor):
-			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
-			html = insertBeforeBodyEnd(html, consentBanner(asked, visitor, r.URL.Path))
-		case visitor.chosen:
-			html = insertBeforeHead(html, `<link rel="stylesheet" href="/consent.css">`)
-			html = insertBeforeBodyEnd(html, consentAgain(r.URL.Path))
-		}
-	}
-	if m := pageScriptsMarkup(onPage, boxed); m != "" {
-		html = insertBeforeBodyEnd(html, m)
-	}
-	html = st.annotateTools(html)
-	st.originTrial(w.Header())
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if sentBack(r) {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-	}
-	_, _ = w.Write([]byte(html))
+	return st.injectHead(html, name, hash, body), *stamps, nil
 }
 
 // unassembled answers a page that could not be built for this request.

@@ -5,13 +5,17 @@ package public
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/etag"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/seo"
@@ -119,48 +123,105 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 
-	row, err := st.findRecord(d, key, firstOf(r.URL.Query()))
+	args := firstOf(r.URL.Query())
+	draw := func() (string, string, error) {
+		row, err := st.findRecord(d, key, args)
+		if err != nil {
+			return "", "", err
+		}
+		html, stamps, err := st.drawDetail(r, base, body, row, args)
+		if err != nil {
+			return "", "", err
+		}
+		return html, st.drawnTag(html, stamps), nil
+	}
+	h := w.Header()
+	// Whoever asks in the same second is given the same drawing, unless
+	// something on it is drawn for one visitor, as page decides it.
+	shared := r.URL.RawQuery == "" && r.Header.Get(CopyHeader) == ""
+	control := "no-cache"
+	switch {
+	case len(appOn(body)) > 0 && st.memberDataOn(), len(bookingsOnPage(body)) > 0 && st.bookingsOn():
+		shared, control = false, "no-store"
+	case len(st.asksOn(base, body, st.runnableScripts())) > 0:
+		shared, control = false, "private, no-cache"
+		h.Add("Vary", "Cookie")
+		h.Add("Vary", "Sec-GPC")
+	}
+	var html, tag string
+	var err error
+	if shared {
+		from := st.timedTag(renderTag(st.hashOf(base), st.dataTree(), []string{d.Listing}, nil),
+			append(st.readsListings(body), d.Listing))
+		if st.BuyTag != nil {
+			from += "-" + st.BuyTag()
+		}
+		html, tag, err = st.drawings.get(r.URL.Path+"\x00"+from, draw)
+	} else {
+		html, tag, err = draw()
+	}
 	if err == errNoRecord {
 		// The record's Markdown copy, when KEY.md is not a record's own key:
 		// a page of its own has one, as every page does. Answered 404, an
 		// agent that followed a listing's link to the copy found nothing.
 		if slug, isCopy := strings.CutSuffix(key, ".md"); isCopy && slug != "" {
-			if row, err := st.findRecord(d, slug, firstOf(r.URL.Query())); err == nil {
+			if row, err := st.findRecord(d, slug, args); err == nil {
 				st.recordMarkdown(w, base, slug, d, row)
 				return true
 			}
 		}
+		st.notFound(w, r)
+		return true
 	}
 	if err != nil {
-		if err == errNoRecord {
-			st.notFound(w, r)
-			return true
-		}
 		// A declaration that cannot work is the operator's problem and is
 		// said out loud, because a misconfigured detail route that 404s looks
 		// exactly like a record that is not there. A value in the address
 		// the listing refuses is the visitor's: see unassembled.
-		unassembled(w, err, err.Error())
+		problem := err.Error()
+		if errors.Is(err, errTemplate) {
+			problem = "template error"
+		}
+		unassembled(w, err, problem)
 		return true
 	}
-	st.renderDetail(w, r, base, body, row)
+	st.languageOf(base, base, nil).announce(h)
+	h.Set("Cache-Control", control)
+	h.Set("ETag", tag)
+	if control != "no-store" && etag.Matches(r.Header.Get("If-None-Match"), tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Length", strconv.Itoa(len(html)))
+	_, _ = io.WriteString(w, html)
 	return true
 }
 
-// renderDetail draws a detail page with the record in scope.
+// hashOf is the hash of a page's content as published, or nothing.
+func (st *Site) hashOf(name string) string {
+	_, tree, err := st.pages()
+	if err != nil {
+		return ""
+	}
+	return tree[name]
+}
+
+// drawDetail is a detail page drawn with the record in scope, and the form
+// stamps in it.
 //
 // The record lands under "record", beside "page". Merging it into the page's
 // own fields was the alternative and is worse: a record with a "title" would
 // silently replace the page's, and which one a template got would depend on
 // what somebody named a product field. Two names, no collision, and a template
 // says which it means.
-func (st *Site) renderDetail(w http.ResponseWriter, r *http.Request,
-	name string, body any, row listing.Row) {
+func (st *Site) drawDetail(r *http.Request, name string, body any, row listing.Row,
+	args map[string]string) (string, []string, error) {
 
-	ctx, err := st.sourcesFor(r).For(name, body, firstOf(r.URL.Query()))
+	src, stamps := stampsIn(st.sourcesFor(r))
+	ctx, err := src.For(name, body, args)
 	if err != nil {
-		unassembled(w, err, err.Error())
-		return
+		return "", nil, err
 	}
 	st.sources().WithRecord(ctx, map[string]any(row))
 	d, _ := detailOf(body)
@@ -188,16 +249,13 @@ func (st *Site) renderDetail(w http.ResponseWriter, r *http.Request,
 		}
 	}
 
-	_, layout, lerr := st.Layouts.For(body)
-	if lerr != nil {
-		http.Error(w, "this page could not be assembled",
-			http.StatusInternalServerError)
-		return
+	_, layout, err := st.Layouts.For(body)
+	if err != nil {
+		return "", nil, err
 	}
 	out, err := tmpl.Render(layout, ctx)
 	if err != nil {
-		http.Error(w, "template error", http.StatusInternalServerError)
-		return
+		return "", nil, fmt.Errorf("%w: %w", errTemplate, err)
 	}
 	// The same head injection every page gets, so a detail page carries the
 	// manifest link, the catalogue pointer and the provenance marking. A
@@ -211,9 +269,7 @@ func (st *Site) renderDetail(w http.ResponseWriter, r *http.Request,
 	out = st.injectHeadAt(out, name, key, "", body)
 	// In the language of the page it is drawn with. Without links to other
 	// languages: those name the page, not this record.
-	lang := st.languageOf(name, name, nil)
-	lang.announce(w.Header())
-	out = lang.in(out)
+	out = st.languageOf(name, name, nil).in(out)
 	// The structured data, injected like the rest of the head so it cannot be
 	// missing from the one template nobody checked.
 	ld := productLD(row, st.Name)
@@ -227,14 +283,7 @@ func (st *Site) renderDetail(w http.ResponseWriter, r *http.Request,
 	if ld != "" {
 		out = insertBeforeHead(out, ld)
 	}
-	// No ETag. The page's own hash does not describe this response — the
-	// record does — and a hash of both is a cache key nothing invalidates
-	// when the record changes. Serving it uncached is slower and correct;
-	// serving the page's hash would mean an edited product never updates.
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	_, _ = w.Write([]byte(out))
+	return out, *stamps, nil
 }
 
 // productLD renders a record as schema.org structured data.

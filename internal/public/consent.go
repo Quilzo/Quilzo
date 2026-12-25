@@ -96,7 +96,7 @@ func (c consent) allows(kind string) bool {
 	return c.granted[kind]
 }
 
-// tag is what a page's ETag adds for this answer, beside the scripts tag
+// tag is what this answer adds to what a page is drawn from, beside the scripts tag
 // that already names what runs: whether the question is still asked, and
 // whether the browser refused marketing, which the question shows.
 func (c consent) tag() string {

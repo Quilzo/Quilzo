@@ -111,12 +111,13 @@ var pool = sync.Pool{New: func() any {
 // body are all inside it. A wrapper that sat further in would compress a body
 // something else then modified.
 func Responses(next http.Handler) http.Handler {
+	copies := &kept{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !acceptsGzip(r.Header.Get("Accept-Encoding")) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		cw := &writer{ResponseWriter: w, code: http.StatusOK}
+		cw := &writer{ResponseWriter: w, code: http.StatusOK, kept: copies}
 		defer cw.close()
 		next.ServeHTTP(cw, r)
 	})
@@ -150,6 +151,8 @@ type writer struct {
 	decided bool
 	// gz is nil when this response is passing through uncompressed.
 	gz *gzip.Writer
+	// kept is the compressed copies of what everybody is sent (whole.go).
+	kept *kept
 }
 
 // WriteHeader records the status. Informational responses pass straight
@@ -258,6 +261,7 @@ func (c *writer) start() error {
 	}
 
 	h := c.Header()
+	whole := c.whole(body)
 	c.announceVary()
 	h.Set("Content-Encoding", "gzip")
 	// The handler computed this for the uncompressed body. Correcting it would
@@ -268,6 +272,16 @@ func (c *writer) start() error {
 		h.Set("ETag", "W/"+tag)
 	}
 
+	if whole {
+		out, err := c.kept.of(body)
+		if err != nil {
+			return err
+		}
+		h.Set("Content-Length", strconv.Itoa(len(out)))
+		c.ResponseWriter.WriteHeader(c.code)
+		_, err = c.ResponseWriter.Write(out)
+		return err
+	}
 	c.gz = pool.Get().(*gzip.Writer)
 	c.gz.Reset(c.ResponseWriter)
 	c.ResponseWriter.WriteHeader(c.code)
