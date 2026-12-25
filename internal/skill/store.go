@@ -4,6 +4,7 @@
 package skill
 
 import (
+	"crypto/rand"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -297,28 +298,35 @@ func (s Store) Put(f Folder, by, from string, now time.Time) (Held, error) {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return Held{}, err
 	}
-	// Written whole beside its place and then put there, so a folder that
-	// was only half written is never one that is read.
-	tmp, err := os.MkdirTemp(s.Dir, ".new-")
+	// Every name in it is somebody else's. Each was checked, and the folder
+	// is written through a Root as well, which the system holds to it: a
+	// name the check should have refused still leads nowhere else.
+	dir, err := os.OpenRoot(s.Dir)
 	if err != nil {
 		return Held{}, err
 	}
-	defer os.RemoveAll(tmp)
+	defer dir.Close()
+	// Written whole beside its place and then put there, so a folder that
+	// was only half written is never one that is read.
+	tmp := ".new-" + rand.Text()
+	if err := dir.Mkdir(tmp, 0o700); err != nil {
+		return Held{}, err
+	}
+	defer dir.RemoveAll(tmp)
 	for name, b := range f {
-		at := filepath.Join(tmp, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		at := path.Join(tmp, name)
+		if err := dir.MkdirAll(path.Dir(at), 0o700); err != nil {
 			return Held{}, err
 		}
-		if err := os.WriteFile(at, b, 0o600); err != nil {
+		if err := dir.WriteFile(at, b, 0o600); err != nil {
 			return Held{}, err
 		}
 	}
 	err = s.decide(func(st *state) error {
-		at := filepath.Join(s.Dir, sk.Name)
-		if err := os.RemoveAll(at); err != nil {
+		if err := dir.RemoveAll(sk.Name); err != nil {
 			return err
 		}
-		if err := atomicfile.Replace(tmp, at); err != nil {
+		if err := atomicfile.ReplaceIn(dir, tmp, sk.Name); err != nil {
 			return err
 		}
 		st.Skills[sk.Name] = decided{When: Off, By: by, At: now, From: plaintext.Clip(from, 300, "…")}
@@ -415,8 +423,13 @@ func (s Store) Remove(name string) error {
 		}
 		return ErrNone
 	}
+	dir, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
 	return s.decide(func(st *state) error {
-		if err := os.RemoveAll(filepath.Join(s.Dir, name)); err != nil {
+		if err := dir.RemoveAll(name); err != nil {
 			return err
 		}
 		delete(st.Skills, name)

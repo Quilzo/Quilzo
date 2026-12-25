@@ -67,6 +67,40 @@ func TestAReadOnlyFileIsReplaced(t *testing.T) {
 }
 
 // What is not there is said to be, by the name asked for.
+// Inside a folder, a folder takes the name another had, and neither name
+// leads out of it.
+func TestAReplacementInsideAFolderStaysThere(t *testing.T) {
+	top := t.TempDir()
+	in := filepath.Join(top, "in")
+	for _, d := range []string{filepath.Join(in, "new"), filepath.Join(top, "out")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(in, "new", "a"), []byte("whole"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.OpenRoot(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	for _, to := range []string{"../out/x", "../x"} {
+		if ReplaceIn(dir, "new", to) == nil {
+			t.Errorf("%s was written, outside the folder", to)
+		}
+	}
+	if ReplaceIn(dir, "../out", "taken") == nil {
+		t.Error("a folder outside was taken in")
+	}
+	if err := ReplaceIn(dir, "new", "here"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(in, "here", "a")); err != nil || string(b) != "whole" {
+		t.Errorf("it holds %q, %v", b, err)
+	}
+}
+
 func TestWhatIsNotThereIsNotReplacedOrRead(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	if err := Replace(missing, missing+"-to"); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), missing) {
