@@ -297,7 +297,7 @@ func changeGateway(root, change, name string, edit func(*gateway.Config) error, 
 		return err
 	}
 	if cfg == nil {
-		cfg = &gateway.Config{}
+		cfg = gateway.First()
 	}
 	if err := edit(cfg); err != nil {
 		return err

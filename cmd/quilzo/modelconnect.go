@@ -406,7 +406,7 @@ func placeRoute(root string, r gateway.Route) (after string, err error) {
 		return "", err
 	}
 	if cfg == nil {
-		cfg = &gateway.Config{}
+		cfg = gateway.First()
 	}
 	at := slices.IndexFunc(cfg.Routes, func(had gateway.Route) bool { return had.Name == r.Name })
 	if at < 0 {

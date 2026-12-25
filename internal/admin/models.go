@@ -282,7 +282,7 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 	// change this refused below stayed on the screen, and in every save
 	// after it, until the server restarted.
 	if cfg == nil {
-		cfg = &gateway.Config{}
+		cfg = gateway.First()
 	} else {
 		c := *cfg
 		cfg = &c
