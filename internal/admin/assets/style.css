@@ -3787,6 +3787,11 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .talk-say { border-top: 1px solid var(--outline-variant); padding-top: 12px; }
 .talk-say textarea { width: 100%; max-width: none; min-height: 0; resize: vertical; }
 .talk-say .hint { margin: 6px 0 0; }
+.rule-kinds { border: 0; padding: 0; margin: 12px 0 24px; max-width: 44rem; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.rule-most { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
+.rule-kinds label { display: block; margin: 0 0 6px; }
+.rule-kinds select, .rule-kinds input { width: 100%; }
 .picks { display: grid; max-height: 14rem; overflow-y: auto; margin-bottom: 8px; border-radius: var(--shape-md); background: var(--surface-container); }
 .picks button { display: block; width: 100%; height: auto; padding: 8px 12px; text-align: start; white-space: normal; border-radius: 0; }
 .picks span { color: var(--on-surface-variant); font: var(--body-sm); display: block; }

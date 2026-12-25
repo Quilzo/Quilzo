@@ -1,13 +1,28 @@
 {{template "head" .}}
-<h1>Skills</h1>
+<h1>Skills and rules</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{sentence .Error}}</p>{{end}}
-<p class="lead">How the assistant goes about a kind of work. It picks the one that fits, or you name one:
-  <code>/write-a-page about our new opening hours</code>.</p>
+<p class="lead">You work with one assistant. Rules are what it always or never does, and skills are how it goes about a kind of work.</p>
+
+<h2 id="rules">Rules</h2>
+{{if .RulesError}}<p class="notice bad" role="alert">{{sentence .RulesError}}</p>{{end}}
+{{if .Rules}}<ul class="conn-grid">
+{{range .Rules}}
+  <li class="conn" id="{{.ID}}">
+    <div class="conn-head"><div><h3>{{if $.MayRule}}<a href="/skills/rule?id={{.ID}}">{{.Words}}</a>{{else}}{{.Words}}{{end}}</h3></div>
+      {{if .Enforced}}<span class="pill ok">Enforced</span>{{else}}<span class="pill">Advice</span>{{end}}</div>
+    {{if .Enforced}}{{range .Holds}}<p>{{.}}</p>{{end}}{{else}}<p class="hint">It is told this every time, and nothing else holds it to it.</p>{{end}}
+  </li>
+{{end}}
+</ul>{{else if not .RulesError}}<p class="help">There are none yet. Tell the assistant what must always or never happen, such as “ask me before anything goes to a customer”{{if .MayRule}}, or write it here{{end}}.</p>{{end}}
+{{if .MayRule}}<p class="actions"><a class="btn" href="/skills/rule">Write a rule</a></p>{{end}}
+
+<h2 id="skills">Skills</h2>
+<p class="help">It picks the one that fits, or you name one: <code>/write-a-page about our new opening hours</code>.</p>
 
 {{if .Unavailable}}<p class="notice bad">{{sentence .Unavailable}}</p>{{else}}
 {{if .Manage}}
-<p class="actions"><a class="btn" href="/skills/one">Write one</a></p>
+<p class="actions"><a class="btn tonal" href="/skills/one">Write a skill</a></p>
 <details><summary>Bring one you use elsewhere<span class="chev">{{icon "expand_more"}}</span></summary>
 <form method="post" action="/skills/change" enctype="multipart/form-data" class="conn-any">
   <input type="hidden" name="op" value="bring">
@@ -23,12 +38,12 @@
 {{end}}
 
 {{range .Groups}}{{if .Skills}}
-<h2>{{.Name}}</h2>
+<h3>{{.Name}}</h3>
 {{with .Says}}<p class="help">{{.}}</p>{{end}}
 <ul class="conn-grid">
 {{range .Skills}}
   <li class="conn" id="{{.Name}}">
-    <div class="conn-head"><div><h3><a href="/skills/one?name={{.Name}}">{{.Name}}</a></h3></div>
+    <div class="conn-head"><div><h4><a href="/skills/one?name={{.Name}}">{{.Name}}</a></h4></div>
       {{if .Changed}}<span class="pill high">Changed</span>{{else if .Broken}}<span class="pill high">Cannot be read</span>
       {{else if .BuiltIn}}<span class="pill">Built in</span>{{end}}</div>
     {{if .Broken}}<p class="notice bad">{{sentence .Broken}}</p>{{else}}<p>{{.Description}}</p>{{end}}

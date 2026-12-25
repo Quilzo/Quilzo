@@ -407,6 +407,10 @@ func manifestLoader(root string) func(string) (agent.Manifest, error) {
 		}
 		// As a run started by a person has it: a tool that changes
 		// something is said to, and a service that asks first asks.
-		return underServices(root, m), nil
+		m, lost, err := boundByHouse(root, underServices(root, m))
+		if err == nil && len(m.Capabilities) == 0 {
+			err = houseNothing(name, lost)
+		}
+		return m, err
 	}
 }

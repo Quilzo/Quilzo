@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -373,8 +374,8 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	// agent's write from a run here does. The rules read only runs, so a
 	// claim the site refuses to publish went out through the gateway from
 	// another vendor's agent unread. Read before the lock: it reads a file.
-	claims := ""
-	if (agent.Integrations{Declared: []agent.Integration{in}}).ToolWrites(agent.Manifest{}, tool) {
+	claims, writes := "", (agent.Integrations{Declared: []agent.Integration{in}}).ToolWrites(agent.Manifest{}, tool)
+	if writes {
 		claims = outwardClaims(root, tool, args)
 	}
 	// The decision about the AI system the app is, when it is one of the
@@ -392,6 +393,16 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 		return refuse(callrule.Whys(broken))
 	}
 	who := gatewayCallerKey(tok)
+	// The rules of the site, which hold every agent here and those that
+	// reach its services from outside.
+	ruled, err := houseCallOf(root, who, tool, writes, args)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	house := ruled.check(now)
+	if callrule.Refused(house) {
+		return refuse(callrule.Whys(house))
+	}
 	unlock, err := lockGateway(root)
 	if err != nil {
 		return "", err
@@ -410,9 +421,13 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 		unlock()
 		return refuse(fmt.Sprintf("this caller has made %d calls to %s today, which is as many as a caller may", st.Days[day][key], in.Name))
 	}
-	if g.Asks(tool) || claims != "" || len(broken) > 0 {
+	if g.Asks(tool) || claims != "" || ruled.Asks != "" || len(broken)+len(house) > 0 {
+		why := claims
+		if ruled.Asks != "" {
+			why = strings.TrimPrefix(why+"; and "+ruled.Asks, "; and ")
+		}
 		want := heldCall{Integration: in.Name, System: system, Tool: tool, Principal: tok.Principal, Client: tok.Client,
-			Digest: digest, Why: claims, Rules: broken}
+			Digest: digest, Why: why, Rules: slices.Concat(broken, house)}
 		h, ok, why, err := decideHeld(root, st, want, args, now)
 		if err != nil {
 			unlock()
@@ -439,6 +454,12 @@ func gatewayCall(ctx context.Context, root string, in agent.Integration, mc *mcp
 	// Counted as it goes, with what the rules say then: another call may
 	// have taken the last there was since.
 	id, bs, gone := of.take(broken, now)
+	if gone {
+		if bs, gone = ruled.take(house, now); !gone && id != "" {
+			// Not made after all, so it is not one of the system's.
+			_, _ = callCounts(root).Release(id)
+		}
+	}
 	if gone {
 		counted = id
 		st.Days[day][key]++

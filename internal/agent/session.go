@@ -146,7 +146,7 @@ func NewSession(m Manifest, now Clock) *Session {
 	copied := m
 	copied.Capabilities = append([]string(nil), m.Capabilities...)
 	copied.Tools = append([]Tool(nil), m.Tools...)
-	copied.Withheld = maps.Clone(m.Withheld)
+	copied.Withheld, copied.Always = maps.Clone(m.Withheld), maps.Clone(m.Always)
 
 	return &Session{
 		manifest: copied, capabilities: caps, hosts: hosts,
@@ -267,6 +267,9 @@ func (s *Session) Check(op string) error {
 
 // check is the policy half of Authorize. Caller holds the lock.
 func (s *Session) check(op string) error {
+	if why, ok := s.manifest.Withheld[op]; ok {
+		return s.refuse(op, "because "+why)
+	}
 	if !s.capabilities[op] {
 		// Named in the refusal, because the useful debugging answer is which
 		// capability was missing rather than that one was.

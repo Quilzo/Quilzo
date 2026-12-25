@@ -53,6 +53,7 @@ package agent
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -319,9 +320,10 @@ type Manifest struct {
 	Memory    Memory    `json:"memory,omitempty"`
 	Tools     []Tool    `json:"tools,omitempty"`
 	Budget    Budget    `json:"budget"`
-	// Withheld are tools the declaration names that this run may not call,
-	// by lower-cased name, each with why: a tool that writes to another
-	// system, for a caller who may only read. Taken out of Tools, so no
+	// Withheld are tools and operations the declaration names that this run
+	// may not call, by lower-cased name, each with why: a tool that writes
+	// to another system, for a caller who may only read, or what a rule of
+	// the site forbids (internal/house). Taken out of Tools, so no
 	// model is offered one; one asked for anyway is refused with its reason
 	// rather than as a tool nobody declared, so whoever reads the refusal
 	// learns it was the caller and not the declaration. Never declared.
@@ -339,6 +341,12 @@ type Manifest struct {
 	// use once a person has seen the exact call and agreed to it. The run
 	// stops there and is continued afterwards; see durable.go.
 	AskFirst []string `json:"ask_first,omitempty"`
+	// Always are the capabilities and tools a rule of the site has a person
+	// agree to each time (internal/house), by name, each with the rule.
+	// Beside AskFirst, because no number of approvals earns an agent its way
+	// out of one, and whoever is asked is told which rule asks. Never
+	// declared.
+	Always map[string]string `json:"-"`
 
 	// EarnAfter lets a kind of action stop asking a person after this many
 	// approvals of it in a row, while the agent's evaluations still earn it
@@ -750,6 +758,15 @@ func (m Manifest) Narrow(by Manifest) Manifest {
 	}
 	sort.Strings(ask)
 	out.AskFirst = ask
+	out.Always = maps.Clone(by.Always)
+	for a, why := range m.Always {
+		if out.Holds(a) {
+			if out.Always == nil {
+				out.Always = map[string]string{}
+			}
+			out.Always[a] = why
+		}
+	}
 	// So are the rules on what the delegate may call.
 	out.Rules = m.narrowRules(by, out.Holds)
 	// Earning is the declaration's (by) to give, and the bounding side

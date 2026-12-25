@@ -37,8 +37,13 @@ func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	data := map[string]any{"Nav": "skills", "Title": "Skills", "Principal": p, "Message": q.Get("m"), "Error": q.Get("e"),
-		"Manage": s.allows(p, auth.ActManageAgents, "/")}
+	data := map[string]any{"Nav": "skills", "Title": "Skills and rules", "Principal": p, "Message": q.Get("m"), "Error": q.Get("e"),
+		"Manage": s.allows(p, auth.ActManageAgents, "/"), "MayRule": s.House != nil && s.allows(p, auth.ActManageAgents, "/")}
+	if rules, err := s.houseRules(); err != nil {
+		data["RulesError"] = err.Error()
+	} else {
+		data["Rules"] = rules
+	}
 	if s.Skills == nil {
 		data["Unavailable"] = "This build was started without skills."
 		s.render(w, r, "skills.html", data)

@@ -126,15 +126,23 @@ func talkHooks(root string, a *admin.Assist) {
 // talkOffers is what a model is told a conversation may ask for.
 func talkOffers(root string, c *Caller) []buildchat.Ability {
 	m := talkManifest(root, c)
+	// What a rule of the site takes away is not offered. The run is held to
+	// the rules whatever was (boundManifest).
+	rules, err := houseStore(root).Load()
+	if err != nil {
+		return nil
+	}
 	var out []buildchat.Ability
 	for _, a := range talkAbilities {
-		if slices.Contains(m.Capabilities, a.op) {
-			out = append(out, buildchat.Ability{Do: a.op, What: a.what, Takes: a.takesWhat(root), Asks: a.asks})
+		if slices.Contains(m.Capabilities, a.op) && rules.Forbids(a.op, false, false) == "" {
+			out = append(out, buildchat.Ability{Do: a.op, What: a.what, Takes: a.takesWhat(root),
+				Asks: a.asks || rules.AsksFirst(a.op, false, false) != ""})
 		}
 	}
 	for _, t := range talkTools(root, c) {
-		if toolHost(m, t.name) != "" {
-			out = append(out, buildchat.Ability{Do: toolPrefix + t.name, What: t.words(), Takes: t.takes, Asks: t.writes})
+		if toolHost(m, t.name) != "" && rules.Forbids(t.name, true, t.writes) == "" {
+			out = append(out, buildchat.Ability{Do: toolPrefix + t.name, What: t.words(), Takes: t.takes,
+				Asks: t.writes || rules.AsksFirst(t.name, true, t.writes) != ""})
 		}
 	}
 	return out
@@ -172,6 +180,11 @@ func talkWork(ctx context.Context, root string, w admin.Work) (admin.Worked, err
 		not := st.Why
 		if st.Allowed {
 			not = st.Err
+		} else if why, ours := strings.CutPrefix(not, theAgent+": "); ours {
+			// Which agent and which operation is for the run's record.
+			if _, reason, ok := strings.Cut(why, " refused "); ok {
+				not = strings.TrimPrefix(reason, "because ")
+			}
 		}
 		_, done := t.words(st.Action)
 		did.Did = append(did.Did, buildchat.NewDid(done, not))
@@ -260,7 +273,10 @@ func (t *talkRun) pressed(w agent.Pending) bool {
 	if _, breaks := t.sess.Breaks(a); breaks {
 		return false
 	}
-	return a.Op == "web_fetch" || slices.ContainsFunc(talkAbilities, func(x talkAbility) bool { return x.op == a.Op && x.asks })
+	// What only waits because a rule of the site has it wait is no more than
+	// it would be without one.
+	ruled := t.sess.Manifest().Always[a.Op] != ""
+	return a.Op == "web_fetch" || slices.ContainsFunc(talkAbilities, func(x talkAbility) bool { return x.op == a.Op && (x.asks || ruled) })
 }
 
 // talkHold is a run of a conversation waiting for its person.

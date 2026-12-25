@@ -234,6 +234,10 @@ func translatePage(ctx context.Context, root string, s *store.Store, caller *Cal
 		return translated{}, err
 	}
 
+	if why := refusedToModel(root, stored, nil, nil); why != "" {
+		return translated{}, errBlocked{errors.New(why)}
+	}
+
 	// The pages and the commit they were read from, before a model is
 	// asked: what is written is merged with whatever landed while it
 	// thought (site.SaveDraftOver).

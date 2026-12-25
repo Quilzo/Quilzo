@@ -475,6 +475,9 @@ var coverage = map[string]surfaces{
 	"skill": {GUI: "/skills", MCP: []string{"list_skills", "read_skill"},
 		Why: "read by other assistants, so they work the way this site does; " +
 			"brought and turned on by a person"},
+	"rule": {GUI: "/skills", MCP: []string{"list_rules"},
+		Why: "read by other assistants, which are held to them as every agent " +
+			"here is; made and taken away by a person"},
 	"note": {GUI: "/notes", MCP: []string{"list_notes"},
 		Why: "the remarks people leave on a draft"},
 	"notes": {GUI: "/notes", MCP: []string{"list_notes"},

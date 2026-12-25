@@ -7,6 +7,22 @@ has the rest.
 Unreleased
 ==========
 
+** New: rules, which say what always and never happens here
+
+*** Tell the conversation "never touch the prices page" and keep the rule it
+    writes down, or write one under Skills and rules.  They hold for the
+    conversation, for jobs and for assistants connected from outside.
+*** Each says whether it is enforced or is advice, and what enforces it: a
+    kind of work no agent does, or that a person agrees to each time, pages
+    left alone, words never published, or so many times a day.
+*** `quilzo rule` does the same, and `list_rules` tells other assistants.
+
+** Fixed: a claim with an accent, a sign or another alphabet was never found
+
+*** The rules on what may be claimed (brand.json) looked for whole words as
+    English has them, so one on a French phrase with an accent, on "100%" or on
+    anything in Russian or Chinese never stopped a page.
+
 ** New: skills, which say how a kind of work is done here
 
 *** The conversation picks the one that fits what is asked for, or you name

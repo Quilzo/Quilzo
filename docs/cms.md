@@ -799,7 +799,8 @@ published. The conversation picks the one that fits what you ask for, or you
 name it: `/write-a-page about our new opening hours`. Typing `/` offers them. The
 answer says which it was done by.
 
-Quilzo comes with some, all of them changeable, under **Skills** in the menu.
+Quilzo comes with some, all of them changeable, under **Skills and rules** in
+the menu.
 
 **Yours are written three ways.** Write one on the screen. Tell the
 conversation "remember how we did that", read what it wrote and press **Do it
@@ -831,6 +832,47 @@ thing. Any number can be kept for when they are named.
 
 Assistants connected from outside read the same skills with `list_skills` and
 `read_skill`, so work done through them is done your way too.
+
+### Rules: what always and never happens here
+
+A skill is used when it fits. A rule holds always, for the conversation, for
+jobs and for assistants connected from outside. Say it in the conversation,
+"never touch the prices page", read what it wrote down and press **Keep this
+rule**. Or write one under **Skills and rules**.
+
+**Every rule says whether it is enforced.** A model mostly does as it is told,
+and "write warmly" can only be told. "Never touch the prices page" can be
+enforced, by the program and not by the model. What enforces a rule is shown
+beside your words, worked out from what it holds and not from what it says:
+
+| What holds it | What happens |
+|---|---|
+| A kind of work, never | No agent does it, whatever its job or its token allows. |
+| A kind of work, asked first | A person agrees each time. An agent never earns its way out of the question. |
+| Pages left alone | No agent changes them, in any language. You still do. |
+| Words never published | Nothing that says them goes live, whoever wrote it, and an agent's message with them waits for somebody to read it. |
+| At most so often | Counted over every agent together, so ten agents are not ten allowances. |
+
+A rule with none of these is **advice**: the conversation and jobs are told it
+every time, and nothing else holds them to it.
+
+```
+quilzo rule add "Never touch the prices page" --leave prices
+quilzo rule add "Ask me before anything goes to a customer" --ask service-changes
+quilzo rule list
+quilzo rule remove ID
+```
+
+A rule only takes away: there is none that lets an agent do more. An agent
+makes no rule and removes none. A rule made or removed holds from the next
+thing an agent does, and rules that cannot be read stop every agent until they
+can be.
+
+An assistant connected from outside reads them with `list_rules`. What waits
+for a person is refused to it, since nobody is there to ask: ask for it in the
+conversation instead. A tool called through the gateway waits on the Approvals
+screen. The site's chatbots answer visitors from what is published, and are not
+told the rules, because a visitor could have them repeated.
 
 ## Work an app does by itself
 
