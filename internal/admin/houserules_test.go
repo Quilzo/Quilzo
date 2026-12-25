@@ -106,6 +106,28 @@ func TestARuleHoldsAChangeForItsPerson(t *testing.T) {
 	}
 }
 
+// A look that waited with a page is not changed by a yes to both when a rule
+// has been made since, and the page is.
+func TestALookThatWaitedIsHeldToANewRule(t *testing.T) {
+	srv, toks := admins(t, "dana")
+	b := bench(t, srv, `{"say":"Done.","edits":[{"do":"set","page":"about","field":"title","value":"Our story"}],"look":{"colour":"#112233"}}`)
+	look := map[string]string{}
+	srv.DesignSet = &Design{Tokens: func() (map[string]string, error) { return look, nil },
+		Save: func(next map[string]string) error { look = next; return nil }}
+	st := withRules(t, srv, house.Rule{Words: "Show me every change", Ask: []string{"pages"}})
+	talk := b.start(t, "dana", toks["dana"], "asked=Change+both")
+	if got := talk.Last(); got.State != buildchat.Held || got.Look == nil {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := st.Add(house.Rule{Words: "The look is finished", Never: []string{"look"}}, "sam", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got := b.act(t, talk, toks["dana"], "do=yes&n=1").Turn(1)
+	if b.title(t, "about") != "Our story" || got.Look != nil || len(look) > 0 || !strings.Contains(strings.Join(got.LeftOut, " "), "The look is finished") {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestAPageIsLeftAloneInEveryLanguage(t *testing.T) {
 	srv, _ := admins(t, "dana")
 	srv.Languages = &Languages{Load: func() (*i18n.Config, error) {

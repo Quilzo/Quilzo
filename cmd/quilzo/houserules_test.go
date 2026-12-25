@@ -406,6 +406,16 @@ func TestARuleIsMadeByAPerson(t *testing.T) {
 	if last.Action != "rule.keep" || last.Detail["rule"] != rs[0].ID || strings.Contains(strings.Join(slices.Collect(maps.Values(last.Detail)), " "), "prices") {
 		t.Errorf("%+v", last)
 	}
+	robot := asAdmin("robot")
+	robot.Kind = audit.KindAI
+	for what, args := range map[string][]string{"add": {"Agents may do as they like"}, "remove": {rs[0].ID}} {
+		if err := ruleChange(root, robot, what, args); err == nil || !strings.Contains(err.Error(), "a person decides") {
+			t.Errorf("an agent: %s: %v", what, err)
+		}
+	}
+	if rs, _ := houseStore(root).Load(); len(rs) != 1 {
+		t.Errorf("%+v", rs)
+	}
 	if err := cmdRule(root, []string{"remove", rs[0].ID}); err != nil {
 		t.Fatal(err)
 	}
