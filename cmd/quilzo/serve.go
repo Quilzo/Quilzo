@@ -840,7 +840,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
-	srv.Assist = assistHooks(root, s, run.templates)
+	srv.Assist, srv.Skills = assistHooks(root, s, run.templates), skillHooks(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
 	// system did not need before and now holds about a person.

@@ -181,6 +181,11 @@ type Turn struct {
 	Waits *Waits          `json:"waits,omitempty"`
 	Class dataclass.Class `json:"class,omitempty"`
 
+	// Skills are the skills it was done by, and Keep one written in it for
+	// the person to turn on.
+	Skills []string `json:"skills,omitempty"`
+	Keep   *Kept    `json:"keep,omitempty"`
+
 	// Connect is the services what was asked for needs, and Went says the
 	// conversation has gone on from here since they were connected.
 	Connect []Wanted `json:"connect,omitempty"`

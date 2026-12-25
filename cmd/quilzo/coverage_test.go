@@ -472,6 +472,9 @@ var coverage = map[string]surfaces{
 		Why: "shown as a column on the pages list, where somebody is already " +
 			"looking, rather than as another entry in a navigation this " +
 			"release has been trying to shorten"},
+	"skill": {GUI: "/skills", MCP: []string{"list_skills", "read_skill"},
+		Why: "read by other assistants, so they work the way this site does; " +
+			"brought and turned on by a person"},
 	"note": {GUI: "/notes", MCP: []string{"list_notes"},
 		Why: "the remarks people leave on a draft"},
 	"notes": {GUI: "/notes", MCP: []string{"list_notes"},

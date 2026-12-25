@@ -60,6 +60,19 @@
       <button type="submit" name="do" value="carry">Carry on</button>
     </form>{{end}}
 
+    {{with .Keep}}
+    <section class="card" aria-labelledby="keep-{{$t.N}}">
+      <h4 id="keep-{{$t.N}}">{{.Name}}</h4>
+      <p>{{.Description}}</p>
+      <details><summary>How it is done<span class="chev">{{icon "expand_more"}}</span></summary><p class="told">{{.How}}</p></details>
+      {{if .Done}}<p class="notice" role="status">In use. It is under <a href="/skills/one?name={{.Name}}">Skills</a>.</p>
+      {{else if $.MayTeach}}<form method="post" action="/assist/{{$t.ID}}" class="actions"><input type="hidden" name="n" value="{{$t.N}}">
+        <button type="submit" name="do" value="keep">Do it this way from now on</button></form>
+      {{else}}<p class="hint">Somebody who manages what the assistant does can turn this on.</p>{{end}}
+    </section>
+    {{end}}
+
+    {{if .Skills}}<p class="hint">Done the way {{range $i, $n := .Skills}}{{if $i}} and {{end}}<a href="/skills/one?name={{$n}}">{{$n}}</a>{{end}} says.</p>{{end}}
     {{if .Did}}
     <details class="did looked">
       <summary>{{plural (len .Did) "thing" "things"}} looked up or done<span class="chev">{{icon "expand_more"}}</span></summary>

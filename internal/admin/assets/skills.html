@@ -1,0 +1,42 @@
+{{template "head" .}}
+<h1>Skills</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{sentence .Error}}</p>{{end}}
+<p class="lead">How the assistant goes about a kind of work. It picks the one that fits, or you name one:
+  <code>/write-a-page about our new opening hours</code>.</p>
+
+{{if .Unavailable}}<p class="notice bad">{{sentence .Unavailable}}</p>{{else}}
+{{if .Manage}}
+<p class="actions"><a class="btn" href="/skills/one">Write one</a></p>
+<details><summary>Bring one you use elsewhere<span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/skills/change" enctype="multipart/form-data" class="conn-any">
+  <input type="hidden" name="op" value="bring">
+  <label for="sk-address">Its address</label>
+  <div class="conn-paste"><input id="sk-address" name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+      maxlength="2048" placeholder="https://github.com/owner/repository/tree/main/skills/a-skill" aria-describedby="sk-help">
+    <button type="submit">Bring it</button></div>
+  <div class="field"><label for="sk-file">Or a file: a zip, or its SKILL.md</label>
+    <input id="sk-file" name="file" type="file" accept=".zip,.md"></div>
+  <p class="hint" id="sk-help">Skills made for other assistants work here. One that is brought stays off until you have read it.
+    It says how work is done and never what may be done: that is decided elsewhere, whatever a skill says.</p>
+</form></details>
+{{end}}
+
+{{range .Groups}}{{if .Skills}}
+<h2>{{.Name}}</h2>
+{{with .Says}}<p class="help">{{.}}</p>{{end}}
+<ul class="conn-grid">
+{{range .Skills}}
+  <li class="conn" id="{{.Name}}">
+    <div class="conn-head"><div><h3><a href="/skills/one?name={{.Name}}">{{.Name}}</a></h3></div>
+      {{if .Changed}}<span class="pill high">Changed</span>{{else if .Broken}}<span class="pill high">Cannot be read</span>
+      {{else if .BuiltIn}}<span class="pill">Built in</span>{{end}}</div>
+    {{if .Broken}}<p class="notice bad">{{sentence .Broken}}</p>{{else}}<p>{{.Description}}</p>{{end}}
+    {{if .Changed}}<p class="notice warn">It is not what it was when it was turned on, so it is off until somebody reads it again.</p>{{end}}
+  </li>
+{{end}}
+</ul>
+{{end}}{{end}}
+<p class="help">It chooses between {{.Most}} at most: with more it picks the wrong one more often. Any number can be used by name.</p>
+{{end}}
+{{template "foot" .}}

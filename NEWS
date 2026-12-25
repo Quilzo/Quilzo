@@ -7,6 +7,16 @@ has the rest.
 Unreleased
 ==========
 
+** New: skills, which say how a kind of work is done here
+
+*** The conversation picks the one that fits what is asked for, or you name
+    it with a stroke: /write-a-page.  Eleven come with Quilzo.
+*** Write one, have the conversation write down how something was just done,
+    or bring one made for another assistant: a folder, a zip or its address.
+    `quilzo skill` does the same.
+*** One that is brought is off until somebody has read it, and off again when
+    a file of it changes.  A skill never widens what may be done.
+
 ** New: the conversation looks things up and does them
 
 *** Ask what sold best, what people wrote this week or what a page on the

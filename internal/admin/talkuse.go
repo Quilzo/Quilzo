@@ -17,7 +17,9 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/seckit"
+	"github.com/quilzo/quilzo/internal/skill"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -68,21 +70,85 @@ type Worked struct {
 	Stopped string
 }
 
-// shown shows the model the pages it asks for, until it asks for none.
+// shown shows the model the pages and the skill it asks for, until it asks
+// for none.
 func (r *turnRun) shown(ctx context.Context, a *buildchat.Ask, ans *buildchat.Answer) (*buildchat.Answer, error) {
-	for range maxRounds {
-		want := a.PagesAsked(ans.Read)
-		if len(want) == 0 || ans.Changes() || len(ans.Use) > 0 {
+	reads := 0
+	for range maxRounds + buildchat.MaxOpened {
+		opened := r.open(a, ans.Skill)
+		var want []string
+		if reads < maxRounds {
+			want = a.PagesAsked(ans.Read)
+		}
+		if (len(want) == 0 && !opened) || ans.Changes() || len(ans.Use) > 0 {
 			break
 		}
-		r.step("Showing the model " + strings.Join(want, ", "))
-		a.Read = append(a.Read, want...)
+		if len(want) > 0 {
+			r.step("Showing the model " + strings.Join(want, ", "))
+			a.Read = append(a.Read, want...)
+			reads++
+		}
 		var err error
 		if ans, err = r.ask(ctx, *a); err != nil {
 			return nil, err
 		}
 	}
 	return ans, nil
+}
+
+// open shows the model a skill, or a file beside one, that it asks for and
+// has not been shown.
+func (r *turnRun) open(a *buildchat.Ask, at string) bool {
+	if at = strings.Trim(at, "/ "); at == "" || len(a.Opened) >= buildchat.MaxOpened {
+		return false
+	}
+	if slices.ContainsFunc(a.Opened, func(o buildchat.Opened) bool { return o.At == at }) {
+		a.Opened = append(a.Opened, buildchat.Opened{At: at, Not: "it is above already"})
+		return true
+	}
+	r.step("Reading the skill " + plaintext.Clip(at, 80, "…"))
+	a.Opened = append(a.Opened, r.skill(at))
+	return true
+}
+
+func (r *turnRun) skill(at string) buildchat.Opened {
+	o := buildchat.Opened{At: at, Not: "there are none here"}
+	if r.s.Assist.Skills == nil {
+		return o
+	}
+	how, err := r.s.Assist.Skills.Open(at)
+	if err != nil {
+		o.Not = strings.TrimSuffix(err.Error(), ".")
+		return o
+	}
+	if name, _, _ := strings.Cut(at, "/"); !slices.Contains(r.t.Skills, name) {
+		r.t.Skills = append(r.t.Skills, name)
+	}
+	return buildchat.Opened{At: at, How: how}
+}
+
+// named is the skills this turn starts with: the one the person named, and
+// those the plan was made by when it carries one out.
+func (r *turnRun) named() []buildchat.Opened {
+	if r.s.Assist.Skills == nil {
+		return nil
+	}
+	var out []buildchat.Opened
+	if name := skill.Named(r.t.Asked); name != "" {
+		// "/about" may be a page: only what is a skill here is one.
+		if _, err := r.s.Assist.Skills.Get(name); err == nil {
+			o := r.skill(name)
+			if out = append(out, o); o.Not != "" {
+				r.refused = append(r.refused, "working by the skill you named, because "+o.Not)
+			}
+		}
+	}
+	if plan := r.talk.Turn(r.t.Agreed); r.t.Agreed > 0 && plan != nil {
+		for _, name := range plan.Skills {
+			out = append(out, r.skill(name))
+		}
+	}
+	return out
 }
 
 // use has done what an answer asks for, shows the model what came back and

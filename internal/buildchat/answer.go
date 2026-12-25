@@ -40,6 +40,10 @@ type Answer struct {
 	Edits []Edit
 	// Use is what it asks to have looked up or done before it answers.
 	Use []Use
+	// Skill is a skill it asks to be shown before it answers, or a file
+	// beside one, and Keep one it wrote for the person to turn on.
+	Skill string
+	Keep  *Kept
 	// Connect is services it needs connected: names, or an address.
 	Connect []string
 	Look    Look
@@ -145,6 +149,22 @@ func ReadAnswer(raw string) (*Answer, error) {
 					a.Use = append(a.Use, one)
 				}
 			}
+		case "skill":
+			if err := json.Unmarshal(v, &a.Skill); err != nil {
+				bad("the skill it asked for", err)
+			}
+			a.Skill = plaintext.Clip(strings.TrimSpace(a.Skill), 200, "")
+		case "keep_skill":
+			var k Kept
+			err := strict(v, &k)
+			if k.Done = false; err == nil {
+				_, err = k.Folder()
+			}
+			if err != nil {
+				bad("the skill it wrote", err)
+				break
+			}
+			a.Keep = &k
 		case "connect":
 			if err := json.Unmarshal(v, &a.Connect); err != nil {
 				bad("the services it asked for", err)

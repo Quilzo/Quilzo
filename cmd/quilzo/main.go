@@ -445,6 +445,10 @@ working together
   quilzo checked own PAGE WHO | disown    whose job a page is
   quilzo note add PAGE "..."               say what is wrong with a page
   quilzo note list | resolve | remove      the remarks, and finishing with one
+  quilzo skill list | show NAME            how the assistant goes about kinds of work
+  quilzo skill add FOLDER|ZIP|https://...  bring one, in the open SKILL.md format; it is off until read
+  quilzo skill on | asked NAME --read HASH let it pick this one, or use it only when it is named
+  quilzo skill off | remove NAME           stop using one, or take it away
   quilzo review status                     who has agreed to the current draft
   quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
@@ -1135,6 +1139,8 @@ func main() {
 		err = cmdChecked(root, cmdArgs)
 	case "note", "notes":
 		err = cmdNote(root, cmdArgs)
+	case "skill":
+		err = cmdSkill(root, cmdArgs)
 	case "find":
 		err = cmdFind(root, cmdArgs)
 	case "links":

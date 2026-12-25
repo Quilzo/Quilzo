@@ -28,7 +28,7 @@ var iconSymbol = map[string]string{
 	"structure": "account_tree", "listings": "view_list", "forms": "assignment", "bookings": "calendar_month",
 	"newsletter": "mail",
 	"media":      "photo_library", "design": "palette", "sections": "dashboard_customize", "scripts": "code",
-	"languages": "translate", "assist": "edit_note", "assistants": "smart_toy",
+	"languages": "translate", "assist": "edit_note", "skills": "school", "assistants": "smart_toy",
 	"inbox": "inbox", "approvals": "pending_actions", "make": "extension", "research": "biotech", "decisions": "rule", "notes": "sticky_note_2",
 	"review": "rate_review", "publishing": "publish", "history": "history",
 	"analytics": "analytics", "experiments": "science", "personalise": "tune", "pay": "payments",

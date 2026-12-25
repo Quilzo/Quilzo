@@ -25,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/skill"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -74,6 +75,9 @@ type Assist struct {
 	Abilities func(by Actor, reads bool) []buildchat.Ability
 	Work      func(ctx context.Context, w Work) (Worked, error)
 	Answer    func(run string, step int, shows string, yes bool, by Actor) error
+	// Skills is how kinds of work are done here. Nil when the site keeps
+	// none.
+	Skills *skill.Store
 	// Timeout bounds one call to a model. Zero means AssistTimeout.
 	Timeout time.Duration
 
@@ -347,6 +351,15 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	if s.Assist.Work != nil && s.Assist.Abilities != nil {
 		r.facts.Abilities = s.Assist.Abilities(r.p.actor(), r.t.Mode != buildchat.Change)
 	}
+	if s.Assist.Skills != nil {
+		on, _, err := s.Assist.Skills.Ready()
+		if err != nil {
+			r.refused = append(r.refused, "choosing a skill, because "+err.Error())
+		}
+		for _, k := range on {
+			r.facts.Skills = append(r.facts.Skills, buildchat.SkillLine{Name: k.Name, For: k.Description})
+		}
+	}
 
 	// A site with nothing in it is built whole, by what builds whole sites:
 	// its pages, menu, contact form and look are one package, read and
@@ -356,6 +369,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	}
 
 	ask := buildchat.Ask{Facts: r.facts, Pages: r.mine, Talk: r.talk, Turn: &r.t}
+	ask.Opened = r.named()
 	r.step("Asking the model")
 	ans, err := r.ask(ctx, ask)
 	if err != nil {
@@ -370,6 +384,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	r.t.Say, r.t.Plan = ans.Say, ans.Plan
 	r.refused = append(r.refused, ans.Left...)
 	r.wants(ans.Connect)
+	r.t.Keep = ans.Keep
 
 	switch {
 	case r.t.Mode == buildchat.Discuss, r.t.Mode == buildchat.Plan:
@@ -389,6 +404,9 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		r.t.LeftOut = r.refused
 		if r.t.Say == "" && len(r.t.Connect) > 0 {
 			r.t.Say = "This works with a service that is not connected yet. Connect it, and I carry on from there."
+		}
+		if r.t.Say == "" && r.t.Keep != nil {
+			r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
 		}
 		if r.t.Say == "" && len(ans.Plan) == 0 {
 			r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
@@ -966,7 +984,11 @@ func (r *turnRun) newSite(ctx context.Context) error {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	built, err := r.s.Features.Site(ctx, feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}, true, r.p.actor())
+	brief := feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}
+	for _, o := range r.named() {
+		brief.How = append(brief.How, o.How)
+	}
+	built, err := r.s.Features.Site(ctx, brief, true, r.p.actor())
 	if err != nil {
 		return err
 	}
@@ -985,7 +1007,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 	default:
 		r.t.Say = "Here is a first version. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
 	}
-	r.t.State = buildchat.Said
+	r.t.State, r.t.LeftOut = buildchat.Said, r.refused
 	return nil
 }
 
