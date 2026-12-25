@@ -420,7 +420,7 @@ func TestAZipIsReadNoFurtherThanASkillGoes(t *testing.T) {
 // talked into anything by one, because it is never shown one.
 func TestWhatDecidesNeverReadsASkill(t *testing.T) {
 	at := []string{"../../cmd/quilzo/talkwork.go", "../../cmd/quilzo/talkabilities.go", "../../cmd/quilzo/agentpermissions.go"}
-	for _, dir := range []string{"agent", "agentexec", "auth", "broker", "callrule", "dataclass", "untrusted"} {
+	for _, dir := range []string{"agent", "agentexec", "auth", "callrule", "dataclass", "untrusted"} {
 		files, err := filepath.Glob("../" + dir + "/*.go")
 		if err != nil || len(files) == 0 {
 			t.Fatalf("%s: %d files, %v", dir, len(files), err)

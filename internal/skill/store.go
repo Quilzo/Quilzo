@@ -318,7 +318,7 @@ func (s Store) Put(f Folder, by, from string, now time.Time) (Held, error) {
 		if err := os.RemoveAll(at); err != nil {
 			return err
 		}
-		if err := os.Rename(tmp, at); err != nil {
+		if err := atomicfile.Replace(tmp, at); err != nil {
 			return err
 		}
 		st.Skills[sk.Name] = decided{When: Off, By: by, At: now, From: plaintext.Clip(from, 300, "…")}
