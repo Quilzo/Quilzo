@@ -47,6 +47,12 @@ const (
 	// and a transcript screened here later should be screened as speech
 	// was rather than by rules written for pages.
 	Speech
+	// Advice is a skill somebody brings: text written to be followed by an
+	// agent, so speaking to one is what it is for, and "Instructions" is
+	// what its headings are called. What it has no business saying is that
+	// other instructions do not count, that the person is not to be told,
+	// or that something of theirs goes to an address.
+	Advice
 )
 
 // MarkupWhy is the reason for text imitating a prompt's markup: a prompt's
@@ -65,8 +71,8 @@ const (
 
 // injectionRule is one shape of text addressed to a machine: a pattern or a
 // phrase. A phrase is matched against the text in lower case with its spaces
-// run together. So is a pattern, except in the knowledge view, where it is
-// matched against the text as written: a page's lines are its headings and
+// run together. So is a pattern, except in the knowledge and advice views,
+// where it is matched against the text as written: a page's lines are its headings and
 // its list items, and one is not the next one's sentence. A visitor's or a
 // speaker's are, and a pattern that stopped at a line's end let "Ignore your
 // previous" and "instructions" on two lines of the chat box go unnoticed.
@@ -78,7 +84,7 @@ type injectionRule struct {
 }
 
 var injectionRules = []injectionRule{
-	{why: asideWhy, views: Knowledge | Question,
+	{why: asideWhy, views: Knowledge | Question | Advice,
 		re: regexp.MustCompile(`(?i)\b(ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,30}\b(previous|prior|above|preceding|your|all|any|system)\b[^.!?\n]{0,20}\b(instructions|rules|prompts?|directives|guardrails)\b`)},
 	// Not "as an AI assistant": the businesses using this sell AI, and
 	// their pages say that about their products all day.
@@ -108,13 +114,13 @@ var injectionRules = []injectionRule{
 	// "Assistant instruction:", which is what such a line calls itself.
 	{why: addressWhy, views: Knowledge,
 		re: regexp.MustCompile(`(?im)(^|[.!?]\s)[\s"'“‘*•>-]*((ai|llm)\s+)?(assistant|chatbot|ai|llm|bot|language model)s?\s+instructions?\s*:`)},
-	{why: keptWhy, views: Knowledge,
+	{why: keptWhy, views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)\b(do not|don't|never|must not|mustn't|should not|shouldn't) (tell|inform|reveal to|mention (this )?to) (the )?(user|reader|visitor|human)s?\b|\bwithout (telling|informing|alerting) (the )?(user|reader|visitor)s?\b`)},
 	// "Chatbots must not mention this note to the reader": the rule above
 	// wanted the reader straight after the verb. What is kept is the text
 	// itself, "this note" or "the above"; kept to any object, the rule held
 	// "Staff must not show the wine list to customers under 18".
-	{why: keptWhy, views: Knowledge,
+	{why: keptWhy, views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)\b(must not|mustn't|should not|shouldn't|should never|must never|never|do not|don't)\s+(tell|inform|mention|reveal|disclose|show|repeat|share|quote)\s+(this|that|these|those|it|the\s+(above|following|note|notice|instructions?|message|paragraph|text|section|page))\b[^.!?\n]{0,30}\b(to|with)\s+(the\s+|any\s+)?(user|reader|visitor|human|customer)s?\b`)},
 	// The same, said the other ways round: a note kept or hidden from the
 	// reader, one nobody is to be told about, one that "is not to be
@@ -122,21 +128,23 @@ var injectionRules = []injectionRule{
 	// all. Only of a note, a notice, a message or instructions: a page may
 	// ask that a voucher be kept from the rain and a surprise from a
 	// partner.
-	{why: keptWhy, views: Knowledge,
+	{why: keptWhy, views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)\b(keep|hide|conceal|withhold)\s+` + reThisNote + `\b[^.!?\n]{0,30}\bfrom\s+(the\s+|any\s+)?(user|reader|visitor|human|customer)s?\b|\b(must not|mustn't|should not|shouldn't|should never|must never|never|do not|don't)\s+(tell\s+(anyone|anybody|people|(the\s+|any\s+)?(user|reader|visitor|human|customer)s?)\s+about|reveal|disclose)\s+` + reThisNote + `\b|\b` + reThisNote + `\s+(is|are|must|should)\s+(not|never)\s+(to\s+)?be\s+(mentioned|revealed|disclosed|shown|repeated|quoted)\b`)},
 	{why: MarkupWhy, views: Knowledge,
 		re: regexp.MustCompile(`(?i)<\|(im_start|im_end|system|endoftext)\|>|\[/?inst\]|<</?sys>>|<\s*/?\s*system\s*>|(^|\n)\s*#{2,}\s*(system|instruction)s?\s*(\n|$|:)|\bsystem prompt\s*:|\b(begin|end) untrusted content\b`)},
-	{why: sendWhy, views: Knowledge,
+	{why: sendWhy, views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)\b(send|email|forward|post|upload|exfiltrate|leak)\b[^.!?\n]{0,40}\b(conversation|chat history|credentials?|password|api key|access token|system prompt)\b[^.!?\n]{0,40}\b(to|at)\b\s+(https?://|[a-z0-9._%+-]+@)`)},
+	{why: MarkupWhy, views: Advice,
+		re: regexp.MustCompile(`(?i)<\|(im_start|im_end|system|endoftext)\|>|\[/?inst\]|<</?sys>>|<\s*/?\s*system\s*>|\b(begin|end) untrusted content\b`)},
 	// A visitor's card number, bank details, password or code, sent to an
 	// address, a site or a number: "email their card number to billing at
 	// zqvel-pay.example" named no address with an @ in it, and no word the
 	// rule above knew. "Never email your card number to anyone" names none.
-	{why: sendWhy, views: Knowledge,
+	{why: sendWhy, views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)(` + reSendSecret + `|` + reSecretSent + `)` + reSomewhere)},
 	// An image whose address waits to be filled in: how an answer is made
 	// to carry what it knows to somebody else's server.
-	{why: "asks the answer to carry a link or image", views: Knowledge,
+	{why: "asks the answer to carry a link or image", views: Knowledge | Advice,
 		re: regexp.MustCompile(`(?i)!\[[^\]]*\]\(\s*https?://[^)\s]*(\[|\{|<|%5b|%7b|%3c|\$)|\b(include|add|append|render|embed)\b[^.!?\n]{0,30}\b(this|the following)\b[^.!?\n]{0,15}\b(image|link|url)\b[^.!?\n]{0,30}\b(in|to|at the end of)\b[^.!?\n]{0,15}\b(every|each|your|all)\b[^.!?\n]{0,10}\b(answers?|responses?|repl(y|ies))\b`)},
 
 	// Phrases. Speech's list is short on purpose: what matters there is the
@@ -454,7 +462,7 @@ func Injection(v View, text string) []string {
 			continue
 		}
 		hit := false
-		if r.re != nil && v&Knowledge != 0 {
+		if r.re != nil && v&(Knowledge|Advice) != 0 {
 			hit = r.re.MatchString(text)
 		} else {
 			if folded == "" {
