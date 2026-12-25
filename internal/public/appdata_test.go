@@ -209,6 +209,66 @@ func TestAnAppsRecordsAreAskedForByTheirOwnPages(t *testing.T) {
 	}
 }
 
+// Asked about a record they are not shown, somebody is told what they are
+// told of one that never was: a different answer would say it is there.
+func TestARecordNotShownIsOneThatIsNotThere(t *testing.T) {
+	_, store, ana, bo, _ := appSite(t, nil)
+	c := teamTasks()
+	rec, err := store.Create(&c, ana.memberID(t), map[string]string{"what": "Paint", "status": "To do"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, err = store.Hold("tasks", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	never := strings.Repeat("0", len(rec.ID))
+	for _, x := range []url.Values{{"only": {"status"}, "status": {"Done"}}, {"status": {"Done"}}, {"do": {"delete"}}} {
+		held := bo.form("/app/tasks/"+rec.ID, fromPlan(x))
+		none := bo.form("/app/tasks/"+never, fromPlan(x))
+		if held.Code != none.Code || strings.ReplaceAll(held.Body.String(), rec.ID, never) != none.Body.String() {
+			t.Errorf("Bo sending %v about one that is held is answered %d, and %d about one that never was", x, held.Code, none.Code)
+		}
+	}
+	if r, _ := store.Get("tasks", rec.ID); r.Values["status"] != "To do" {
+		t.Errorf("Bo changed one they are not shown: %v", r.Values)
+	}
+}
+
+// whileRead is what somebody sends, with something happening while it is
+// being read.
+type whileRead struct {
+	strings.Reader
+	do func()
+}
+
+func (b *whileRead) Read(p []byte) (int, error) {
+	if b.do != nil {
+		b.do()
+		b.do = nil
+	}
+	return b.Reader.Read(p)
+}
+
+// An account deleted while something it sent was on its way keeps nothing:
+// its records went with it, and this would be one nobody owns.
+func TestNothingIsKeptForAnAccountDeletedMeanwhile(t *testing.T) {
+	st, store, ana, _, told := appSite(t, nil)
+	id := ana.memberID(t)
+	body := &whileRead{Reader: *strings.NewReader(fromPlan(url.Values{"what": {"Paint"}}).Encode()),
+		do: func() {
+			if gone, err := st.forgetMember(id, func() error { return st.Members.Store.Delete(id) }); err != nil || !gone {
+				t.Errorf("the account is not deleted: %v %v", gone, err)
+			}
+		}}
+	w := ana.send(http.MethodPost, "/app/tasks", body, "application/x-www-form-urlencoded")
+	if w.Code != http.StatusForbidden {
+		t.Errorf("answered %d: %s", w.Code, w.Body)
+	}
+	if all, _ := store.All("tasks"); len(all) != 0 || len(*told) != 0 {
+		t.Errorf("kept %+v, and told the app's jobs %v", all, *told)
+	}
+}
+
 func TestFindingAndOrderingTellNothingThatIsNotShown(t *testing.T) {
 	_, store, ana, bo, _ := appSite(t, map[string]any{"view": "list"})
 	c := teamTasks()

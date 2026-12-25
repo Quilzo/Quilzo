@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -109,7 +110,11 @@ type visitor struct {
 }
 
 func (v *visitor) do(method, path string, body []byte, ctype string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	return v.send(method, path, bytes.NewReader(body), ctype)
+}
+
+func (v *visitor) send(method, path string, body io.Reader, ctype string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, body)
 	req.RemoteAddr = "203.0.113.9:4000"
 	if v.from != "" {
 		req.RemoteAddr = v.from
