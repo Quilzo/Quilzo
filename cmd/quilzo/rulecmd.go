@@ -44,17 +44,21 @@ func cmdRule(root string, args []string) error {
 		}
 		return ruleList(root)
 	case "add", "remove", "rm":
-		// A person's: an agent that could would be deciding what holds it.
-		caller := resolveCaller(root, flagToken)
-		if caller.Kind == audit.KindAI {
-			return errors.New("a person decides what an agent is held to: it makes no rule and takes none away")
-		}
-		if args[0] == "add" {
-			return ruleAdd(root, caller, rest)
-		}
-		return ruleRemove(root, caller, rest)
+		return ruleChange(root, resolveCaller(root, flagToken), args[0], rest)
 	}
 	return errMisused{fmt.Errorf("unknown rule command %q; try list, add or remove", args[0])}
+}
+
+// ruleChange makes a rule or takes one away. A person's: an agent that could
+// would be deciding what holds it.
+func ruleChange(root string, caller *Caller, what string, args []string) error {
+	if caller.Kind == audit.KindAI {
+		return errors.New("a person decides what an agent is held to: it makes no rule and takes none away")
+	}
+	if what == "add" {
+		return ruleAdd(root, caller, args)
+	}
+	return ruleRemove(root, caller, args)
 }
 
 func sayRule(r house.Rule) {
