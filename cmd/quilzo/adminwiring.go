@@ -76,7 +76,7 @@ func openSubmissions(root string) (*form.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	st.Erased = func() { letGoOfAnswers(root, st, time.Now()) }
+	st.Erased = func() { letGoOfAnswers(root, time.Now()) }
 	return st, nil
 }
 

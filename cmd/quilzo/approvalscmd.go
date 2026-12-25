@@ -129,6 +129,7 @@ func waitingSources(root string, s *store.Store, c *Caller, now time.Time) waitl
 		// Commitments from meetings' minutes (meetingcmd.go).
 		Commitments: meetingWaiting(root),
 		Minutes:     meetingDrafts(root),
+		Kept:        recordsWaiting(root),
 	}
 }
 

@@ -22,7 +22,7 @@ import (
 
 func memberUsage() error {
 	return errMisused{fmt.Errorf("usage: quilzo member list | show ID | disable ID | enable ID | " +
-		"remove ID | invite [--note TEXT] | invites | revoke-invite HASH")}
+		"remove ID | invite [--note TEXT] [--people N] | invites | revoke-invite HASH")}
 }
 
 func cmdMember(root string, args []string) error {
@@ -128,19 +128,24 @@ func cmdMember(root string, args []string) error {
 	case "invite":
 		fs := flag.NewFlagSet("member invite", flag.ContinueOnError)
 		note := fs.String("note", "", "who it is for, to recognise it in the list")
+		people := fs.Int("people", 1, "how many people it is for: each makes one account with it")
 		if err := parseFlags(fs, args[1:], nil, 0); err != nil {
 			return err
 		}
-		code, inv, err := store.NewInvite(caller.Name, *note)
+		code, inv, err := store.NewInviteFor(caller.Name, *note, *people)
 		if err != nil {
 			return err
 		}
-		if !w.JSON(map[string]any{"code": code, "hash": inv.Hash, "expires": inv.Expires}) {
+		link := inviteLink(root, code)
+		if !w.JSON(map[string]any{"code": code, "link": link, "people": *people, "hash": inv.Hash, "expires": inv.Expires}) {
 			// The code alone on stdout, shown once, and its note on stderr.
 			w.Human("%s\n", code)
 			n := w.Notes()
-			n.Human("  %sone account, until %s; shown once, kept only as a hash%s\n",
-				n.Dim(), inv.Expires.Format("2 Jan 2006"), n.Reset())
+			n.Human("  %s%s, until %s; shown once, kept only as a hash%s\n",
+				n.Dim(), count(*people, "account"), inv.Expires.Format("2 Jan 2006"), n.Reset())
+			if link != "" {
+				n.Human("  as a link: %s\n", link)
+			}
 		}
 		return done("member.invited", inv.Hash[:12])
 	case "invites":

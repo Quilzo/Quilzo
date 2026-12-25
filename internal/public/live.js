@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 //
-// New posts under a page, as they arrive. Each list marked data-live opens
-// one event stream; when the stream says the thread changed, the page is
-// fetched again and only that list is swapped for the fresh one, so a
-// comment somebody is halfway through writing is never touched. Without
-// this script a reload shows the same thing.
+// What changes on a page, as it changes. Each list marked data-live opens
+// one event stream; when the stream says it changed, the page is fetched
+// again and only that list is swapped for the fresh one, so something
+// somebody is halfway through writing is never touched.
+//
+// And what an app's people keep (data-app): adding one, moving one on and
+// looking for one are done where they are, by the same forms and links the
+// page has. Without this script they load the page again and do the same.
 (function () {
   "use strict";
-  if (!window.EventSource || !window.DOMParser) {
+  if (!window.DOMParser || !window.fetch) {
     return;
   }
   // Placed in the head, so it waits for the lists it looks for.
@@ -17,34 +20,90 @@
   } else {
     start();
   }
+
+  function parse(html) {
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+
   function start() {
-  document.querySelectorAll("[data-live]").forEach(function (list) {
+    document.querySelectorAll("[data-live]").forEach(listen);
+    if (document.querySelector("[data-app]")) {
+      document.documentElement.classList.add("qz-app-js");
+      apps();
+      document.querySelectorAll("[data-app]").forEach(cards);
+    }
+  }
+
+  // -- a list that others change ------------------------------------------
+
+  var streams = {};
+  function listen(list) {
     var id = list.id;
+    var at = list.getAttribute("data-live");
+    if (!window.EventSource || streams[id + at]) {
+      return;
+    }
     var status = document.createElement("p");
     status.className = "visually-hidden";
     status.setAttribute("role", "status");
     list.parentNode.insertBefore(status, list.nextSibling);
-    var stream = new EventSource(list.getAttribute("data-live"));
-    stream.addEventListener("changed", function () {
+    var stream = new EventSource(at);
+    streams[id + at] = stream;
+    var waiting = false;
+    stream.addEventListener("changed", fresh);
+    function fresh() {
+      var now = document.getElementById(id);
+      if (!now || now.getAttribute("data-live") !== at) {
+        stream.close();
+        delete streams[id + at];
+        return;
+      }
+      // Not under somebody's hand: once they have let go of it.
+      if (now.contains(document.activeElement) && /^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || now.querySelector(".qz-app-held")) {
+        if (!waiting) {
+          waiting = true;
+          setTimeout(function () { waiting = false; fresh(); }, 1500);
+        }
+        return;
+      }
       fetch(location.pathname + location.search, { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.text() : null; })
         .then(function (html) {
-          if (!html) {
-            return;
-          }
-          var fresh = new DOMParser().parseFromString(html, "text/html").getElementById(id);
+          var page = html && parse(html);
+          var next = page && page.getElementById(id);
           var current = document.getElementById(id);
-          if (!fresh || !current) {
+          var app = current && current.closest("[data-app]");
+          if (app && !next && page && page.getElementById(app.id)) {
+            // What was open here is gone, or is not shown to them any more.
+            app.replaceWith(document.importNode(page.getElementById(app.id), true));
+            app = document.getElementById(app.id);
+            app.querySelectorAll("[data-live]").forEach(listen);
+            cards(app);
+            say(app);
+            history.replaceState(null, "", location.pathname);
             return;
           }
+          if (!next || !current || next.innerHTML === current.innerHTML) {
+            return;
+          }
+          var were = shown(app);
           var before = current.children.length;
-          fresh.setAttribute("data-live", current.getAttribute("data-live"));
-          current.replaceWith(document.importNode(fresh, true));
-          var added = fresh.children.length - before;
-          status.textContent = added > 0 ? (added === 1 ? "A new post." : added + " new posts.") : "";
+          var says = current.getAttribute("data-live-says");
+          var held = focused(current);
+          current.replaceWith(document.importNode(next, true));
+          refocus(held);
+          var added = next.children.length - before;
+          status.textContent = "";
+          setTimeout(function () {
+            status.textContent = says || (added > 0 ? (added === 1 ? "A new post." : added + " new posts.") : "");
+          }, 50);
+          if (app) {
+            cards(app);
+            point(app, were);
+          }
         })
         .catch(function () {});
-    });
+    }
     // A stream the server refuses or a page from a static host closes for
     // good rather than retrying forever.
     stream.addEventListener("error", function () {
@@ -52,6 +111,216 @@
         stream.close();
       }
     });
-  });
+  }
+
+  // Where somebody was, by its id or its address, to put them back there.
+  function focused(area) {
+    var el = document.activeElement;
+    return el && area.contains(el) ? el.id || el.getAttribute("href") : "";
+  }
+  function refocus(held) {
+    if (!held) {
+      return;
+    }
+    var el = document.getElementById(held);
+    if (!el) {
+      document.querySelectorAll("[data-app] a").forEach(function (a) {
+        if (!el && a.getAttribute("href") === held) {
+          el = a;
+        }
+      });
+    }
+    if (el) {
+      el.focus({ preventScroll: true });
+    }
+  }
+
+  // -- what an app's people keep ------------------------------------------
+
+  function apps() {
+    document.addEventListener("submit", function (e) {
+      var form = e.target;
+      var app = form.closest && form.closest("[data-app]");
+      if (!app || !form.matches("[data-app-send],[data-app-find]")) {
+        return;
+      }
+      e.preventDefault();
+      if (app.getAttribute("aria-busy") === "true") {
+        return;
+      }
+      var said = new URLSearchParams(new FormData(form));
+      if (form.matches("[data-app-find]")) {
+        Array.from(said.keys()).forEach(function (k) { if (!said.get(k)) { said.delete(k); } });
+        load(app, form.getAttribute("action") + "?" + said, null, true);
+      } else {
+        load(app, form.action, said, false, form.matches("[data-app-more]"));
+      }
+    });
+    document.addEventListener("change", function (e) {
+      if (e.target.matches("[data-app] [data-app-now]")) {
+        var form = e.target.form;
+        form.requestSubmit(form.querySelector("button"));
+      }
+    });
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("[data-app] a[data-app-go]");
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+          a.pathname !== location.pathname || a.origin !== location.origin) {
+        return;
+      }
+      e.preventDefault();
+      load(a.closest("[data-app]"), a.href, null, true);
+    });
+    addEventListener("popstate", function () {
+      document.querySelectorAll("[data-app]").forEach(function (app) {
+        load(app, location.pathname + location.search, null, false);
+      });
+    });
+  }
+
+  // load asks for the page and puts this one part of it in place. body is
+  // what is sent, move whether the address becomes this one, and more
+  // whether somebody is adding several.
+  function load(app, url, body, move, more) {
+    var id = app.id;
+    var held = focused(app);
+    app.setAttribute("aria-busy", "true");
+    fetch(url, body ? { method: "POST", body: body, credentials: "same-origin" } : { credentials: "same-origin" })
+      .then(function (r) {
+        return r.text().then(function (html) {
+          var to = new URL(r.url);
+          var next = parse(html).getElementById(id);
+          if (!next) {
+            // Signed out, say, or the page is gone: go where it led.
+            if (r.redirected || !body) {
+              location.assign(r.url);
+              return;
+            }
+            throw new Error("no answer to show");
+          }
+          var now = document.getElementById(id);
+          if (!now) {
+            return;
+          }
+          var were = shown(now);
+          now.replaceWith(document.importNode(next, true));
+          var here = document.getElementById(id);
+          if (move) {
+            history.pushState(null, "", to.pathname + to.search);
+          } else if (body && r.ok) {
+            // The message is said once: not again when the page is.
+            Array.from(to.searchParams.keys()).forEach(function (k) { if (/-done$/.test(k)) { to.searchParams.delete(k); } });
+            history.replaceState(null, "", to.pathname + to.search);
+          }
+          here.querySelectorAll("[data-live]").forEach(listen);
+          cards(here);
+          say(here);
+          var add = here.querySelector(".qz-app-add");
+          if (more && r.ok && add) {
+            add.open = true;
+            held = (add.querySelector("input:not([type=hidden]):not([tabindex]),textarea,select") || {}).id;
+          } else if (body && r.ok && add && !held) {
+            // Back where the next one is added from, with what was added in
+            // sight.
+            add.querySelector("summary").focus({ preventScroll: true });
+          }
+          if (body && r.ok) {
+            point(here, were, true);
+          }
+          var bad = !r.ok && here.querySelector("details[open] input:not([type=hidden]):not([tabindex]),details[open] textarea");
+          refocus(bad ? bad.id : held);
+        });
+      })
+      .catch(function () {
+        app.removeAttribute("aria-busy");
+        var said = app.querySelector("[data-app-said]");
+        if (said) {
+          said.textContent = body ? "That was not sent. Check your connection and try again." : "That could not be loaded. Check your connection and try again.";
+        }
+      });
+  }
+
+  // What is on the page now that was not a moment ago is pointed out: what
+  // somebody just added, brought into sight, and what others add.
+  function shown(app) {
+    var there = {};
+    if (app) {
+      app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) { there[c.querySelector("a").pathname + c.querySelector("a").search] = true; });
+    }
+    return there;
+  }
+  function point(app, were, mine) {
+    var first = null, n = 0;
+    app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) {
+      if (!were[c.querySelector("a").pathname + c.querySelector("a").search]) {
+        c.classList.add("qz-app-new");
+        first = first || c;
+        n++;
+      }
+    });
+    if (mine && n === 1) {
+      first.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  // A message that arrives with the page is not read out: said again, it is.
+  function say(app) {
+    var said = app.querySelector("[data-app-said]");
+    var text = said && said.textContent;
+    if (text) {
+      said.textContent = "";
+      setTimeout(function () { said.textContent = text; }, 50);
+    }
+  }
+
+  // Cards are dragged from one column to another; each has the form that
+  // does the same, which is what is sent.
+  function cards(app) {
+    app.querySelectorAll("[data-app-card]").forEach(function (card) {
+      var form = card.querySelector(".qz-app-quick");
+      if (!form || !card.closest("[data-app-col]")) {
+        return;
+      }
+      card.draggable = true;
+      card.addEventListener("dragstart", function (e) {
+        card.classList.add("qz-app-held");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", "");
+      });
+      card.addEventListener("dragend", function () {
+        card.classList.remove("qz-app-held");
+        over(app, null);
+      });
+    });
+    app.querySelectorAll("[data-app-col]").forEach(function (col) {
+      col.addEventListener("dragover", function (e) {
+        if (col.getAttribute("data-app-col") && app.querySelector(".qz-app-held")) {
+          e.preventDefault();
+          over(app, col);
+        }
+      });
+      col.addEventListener("drop", function (e) {
+        var card = app.querySelector(".qz-app-held");
+        over(app, null);
+        if (!card) {
+          return;
+        }
+        e.preventDefault();
+        var form = card.querySelector(".qz-app-quick");
+        var select = form.querySelector("select");
+        card.classList.remove("qz-app-held");
+        if (select.value !== col.getAttribute("data-app-col")) {
+          select.value = col.getAttribute("data-app-col");
+          col.querySelector(".qz-app-cards").prepend(card);
+          form.requestSubmit(form.querySelector("button"));
+        }
+      });
+    });
+  }
+  function over(app, col) {
+    app.querySelectorAll(".qz-app-over").forEach(function (c) { c.classList.remove("qz-app-over"); });
+    if (col) {
+      col.classList.add("qz-app-over");
+    }
   }
 })();

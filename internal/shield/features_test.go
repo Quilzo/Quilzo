@@ -216,9 +216,9 @@ func TestAFloodOfSpamTurnsOffWhatWasFlooded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A form, the newsletter and a booking, or the walk is reading nothing
+	// A form, the newsletter, a booking and an app's page, or the walk is reading nothing
 	// and a test that sees nothing passes.
-	for _, want := range []string{"name", "newsletter", "booking"} {
+	for _, want := range []string{"name", "newsletter", "booking", "app:"} {
 		seen := false
 		for _, r := range found {
 			seen = seen || strings.HasPrefix(r.subject, want)

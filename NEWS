@@ -7,6 +7,28 @@ has the rest.
 Unreleased
 ==========
 
+** New: apps people sign in to and keep things in, asked for in words
+
+*** Ask for "a board where our team keeps its tasks" and the answer is a
+    card with what is kept, who sees it, the page and the job that goes
+    with it.  One press adds it.
+*** Each record is its writer's.  Rules say who else reads it, who may
+    change which field, and what only the writer and your staff see.
+*** Lists, cards, tables and boards with a form, a search, filters and
+    dragging.  What one person changes appears on everybody's page by
+    itself.  All of it works without JavaScript too.
+*** The form says who will see what is written, and that is held to: a rule
+    widened later opens what is written from then on.
+*** A job can start when somebody adds something, read that alone and fill
+    in part of it.
+*** A record can wait for somebody to look at it before others see it, and
+    can be kept from them again: Approvals, the App data screen, and
+    `quilzo memberdata let` and `hide`.
+*** Invite people with a link, for one person or a whole team.  There is no
+    code to type.
+*** Before every publish the site is asked, as nobody and as another member,
+    for what each of them may not see.
+
 ** New: an app does work by itself, asked for in the conversation
 
 *** Ask for it as you would ask for a page: "when somebody writes to us,
@@ -40,6 +62,13 @@ Unreleased
 *** Connected accounts and keys are sealed in a store without a keyring too,
     which had to have one first.  The key they are sealed under is in no
     backup.
+
+** Fixed: a page may be called "media", "form", "ask" or "board"
+
+*** The site sent a reader of one on to an address of its own and answered
+    "use POST" or nothing.  What you publish is what is there now, and a
+    publish is refused for the few names the site needs itself, such as
+    "account" where people sign in.
 
 ** Fixed: no event an agent waits for is lost while it is busy
 
@@ -337,14 +366,13 @@ Unreleased
 *** Fixed: a call approved at the console while the server was holding
     another could be lost, and had to be approved again.
 
-** New: a publish is refused when the site would show a member's record to anybody else
+** New: a publish that shows somebody's record to others is refused
 
-*** Before anything is published, on a site that keeps a collection for
-    members, the site that would be served is built in a throwaway
-    copy, a made-up member's record is planted in every such
-    collection, and every address the site serves is asked twice, by
-    nobody and by another made-up member.  An answer carrying the
-    record refuses the publish and names the address.
+*** Before anything is published, on a site where members keep records,
+    the site that would be served is built in a throwaway copy with made-up
+    records in it, and every address it serves is asked twice, by nobody and
+    by another made-up member.  An answer that carries what the rules do not
+    show them refuses the publish and names the address.
 *** The addresses come from the site's own route table, so an address
     added to the site is asked or nothing is published; a test fails
     when one is added without saying how to ask it.
@@ -353,33 +381,24 @@ Unreleased
     promote, and an assistant's proposal.  quilzo site check runs it on
     the draft, under "members' records".
 
-** New: records kept for members, each opened by its owner alone
+** New: records members keep, under rules that deny unless one allows
 
-*** A site with accounts can keep records for its members, a client's
-    claims or an applicant's applications: quilzo memberdata declare
-    FILE names the collection, its fields, what the member is told,
-    its purpose, basis and retention, and rules saying who reads,
-    sends and changes which fields.  The rules deny unless one allows:
-    the owner, staff, an agent (agent:NAME) or a program's token
-    (token:NAME), and nobody else; an agent or a token only ever reads.
-*** On the site a member finds them from their account page: /my/NAME
-    lists theirs and sends a new one, /my/NAME/ID shows one and changes
-    what the rules let them.  Drawn by the server, with no script and
-    nothing that answers data; another member's record is answered as
-    an address that names nothing, and every answer is no-store.
-    Deleting the account deletes its records.
+*** quilzo memberdata declare FILE names a collection, its fields, what
+    the member is told, its purpose, basis and retention, and who reads,
+    sends and changes which fields: a client's claims, an applicant's
+    applications.  An app made here brings its own.
+*** A member finds theirs from their account page: /my/NAME lists them and
+    /my/NAME/ID shows one.  A record somebody may not see is answered as an
+    address that names nothing, and every answer is no-store.
 *** The records are each a file under the account, not in the content
     store, which refuses a record under such a collection's name, from
     quilzo records, the content API (403 for every method) and an
     agent alike.  So no listing, record page, feed, sitemap, search,
     chatbot, Markdown copy or export can show one.
-*** Staff read and decide on the admin's new Member records screen, a
-    list filtered by any choice the rules show them and a page for each
-    record, or at the console (quilzo memberdata records, show, decide,
-    erase, expire), with the edit permission on the collection's data;
-    an agent reads through member_records only where a rule names it.
-    Every read is on the record as memberdata.read, with how many and
-    whose, never what they say.
+*** Staff read and decide on the admin's App data screen, or at the console
+    (quilzo memberdata records, show, decide, erase, expire), with the edit
+    permission on the collection's data.  Every read is on the record as
+    memberdata.read, with how many and whose, never what they say.
 *** quilzo person find, export and erase cover them, through the same
     erasure quilzo memberdata erase uses; retention runs with the
     admin's upkeep.

@@ -223,6 +223,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 			return err
 		}
 		st.MemberData.Store, st.MemberData.Limit = md, limit()
+		st.MemberData.Notify = func(what, coll, _ string) { log.send("the app's jobs, that a record was %s in %s", what, coll) }
 		st.MemberData.Audit = func(action, _, coll string, ok bool) {
 			log.keep("%s in %s: %s", action, coll, outcome(ok))
 		}

@@ -6,10 +6,12 @@ package feature
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -723,6 +725,13 @@ func privacyPage(p *Package) obj {
 			". To ask about your data, use the contact form.",
 	}
 	for _, f := range p.Forms {
+		// The jobs that read it, and where they go on to, as they come with
+		// the site.
+		for _, m := range p.Agents {
+			if m.MayCall("form_answers", "form", f.Name) {
+				f.ReadBy, f.SentOn = append(f.ReadBy, m.Name), append(f.SentOn, hostsOf(m)...)
+			}
+		}
 		var asks []string
 		for _, fl := range f.Fields {
 			asks = append(asks, strings.ToLower(strings.TrimSuffix(strings.TrimSpace(fl.Label), "?")))
@@ -736,6 +745,21 @@ func privacyPage(p *Package) obj {
 			on = " on the " + page + " page"
 		}
 		paras = append(paras, fmt.Sprintf("The %s form%s asks for %s. %s", label, on, joinAnd(asks), f.Told()))
+	}
+	for i := range p.AppData {
+		c := &p.AppData[i]
+		var hosts []string
+		for _, m := range p.Agents {
+			if m.MayCall("member_records", "collection", c.Name) {
+				hosts = append(hosts, hostsOf(m)...)
+			}
+		}
+		paras = append(paras, fmt.Sprintf("%s: when you are signed in you can add %s. %s", c.Title,
+			strings.ToLower(joinAnd(plain(c.Fields))), c.TellingOf(slices.Compact(hosts))))
+	}
+	if len(p.AppData) > 0 {
+		paras = append(paras, "An account is a name and a passkey, kept until you delete it, which you can do yourself on "+
+			"your account page. Being signed in uses one cookie, which is only for that.")
 	}
 	for _, a := range p.Chatbots {
 		if a.Public {
@@ -755,6 +779,30 @@ func privacyPage(p *Package) obj {
 	}
 }
 
+// hostsOf is where an agent's tools are.
+func hostsOf(m agent.Manifest) []string {
+	var out []string
+	for _, t := range m.Tools {
+		if !slices.Contains(out, t.Host) {
+			out = append(out, t.Host)
+		}
+	}
+	return out
+}
+
+// plain is fields by their labels, as a sentence lists them.
+func plain(fields []form.Field) []string {
+	var out []string
+	for _, f := range fields {
+		l := strings.TrimRight(strings.TrimSpace(f.Label), "?:.")
+		if l == "" {
+			l = f.Name
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 func joinAnd(xs []string) string {
 	switch len(xs) {
 	case 0:
@@ -772,15 +820,16 @@ func SitePrompt(kinds []section.Kind) string {
 	b.WriteString(`You write websites for Quilzo, a content platform. You are given a brief and a starting site, as one JSON package. Answer with the whole package rewritten for the brief, as one JSON object and nothing else.
 
 Rules:
-- Keep these keys and add no others but jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
+- Keep these keys and add no others but app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
 - site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + ` (dark draws the site dark for every reader); corner is one of ` + strings.Join(theme.Corners, ", ") + `. Write no layer: the site's CSS is not yours to write.
 - pages: [{name, body}]. Keep the pages index, contact and privacy. You may add, remove and rename the others; at most ` + fmt.Sprint(maxSitePages) + ` pages. A page name is lower-case words joined by hyphens. A body has a title, a hero {eyebrow, lead, cta_label, cta_href, secondary_label, secondary_href} and sections. A section is an object with one key, its kind. A link to a page of the site is "/" and the page name, or "/" for index; link to nothing else.
 - A page shows one of the site's forms with "form": "FORM". The privacy page is written for you from the forms; leave it as it is.
-- forms: you may reword the contact form and add fields or forms the brief needs, at most ` + fmt.Sprint(maxSiteForms) + `. Field kinds: line, para, email, number, choice (with choices), agree. Each form has a notice, a purpose and a basis (consent, contract, legitimate-interests); consent needs a required agree field. Ask only for what the form is for.
+- forms: you may reword the contact form and add fields or forms the brief needs, at most ` + fmt.Sprint(maxSiteForms) + `. Field kinds: line, para, email, number, date, choice (with choices), agree. Each form has a notice, a purpose and a basis (consent, contract, legitimate-interests); consent needs a required agree field. Ask only for what the form is for.
 - menus: main lists the pages a visitor needs, in order; foot is written for you. Every entry is {id, label, kind: "page", target: PAGE, order}.
 - chatbots: keep the one chatbot, called help; you may reword its title, greeting and suggestions.
+` + AppDataPrompt + `  Give a site app_data when the brief is for something people use: sign in, add to, keep track of, share. Then the page that shows it is what the site is for: put it in the menu, and link to it from the home page.
 ` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
 - Never add agents, webhooks, URLs to other sites, scripts, HTML, styles or secrets.
 
@@ -820,16 +869,23 @@ func ReadSiteDraft(answer string, b SiteBrief, start *Package, by, model string,
 	for _, k := range section.Kinds() {
 		kinds[k.Name] = true
 	}
-	p, jobs, notes, err := readDraft(answer, kinds, by, b.Description, model, now, true)
+	p, d, notes, err := readDraft(answer, kinds, by, b.Description, model, now, true)
 	if err != nil {
 		return nil, notes, err
 	}
-	notes = append(notes, RepairSite(p, b, start)...)
-	// Once the site's forms are settled, since a job names them. A job that
-	// does not fit is left out and said: the site is whole without it.
-	for _, err := range compileJobs(p, jobs, around) {
+	// What people keep in it before the pages that show it, and the jobs
+	// once its forms are settled, since they name them. What does not fit is
+	// left out and said: the site is whole without it.
+	for _, err := range compileAppData(p, d.AppData, d.Accounts, around) {
 		notes = append(notes, "left out: "+err.Error())
 	}
+	notes = append(notes, p.dropAppSections(around)...)
+	notes = append(notes, RepairSite(p, b, start)...)
+	for _, err := range compileJobs(p, d.Jobs, around) {
+		notes = append(notes, "left out: "+err.Error())
+	}
+	// Written again, now that what its jobs read is known.
+	finishSite(p)
 	return p, notes, nil
 }
 

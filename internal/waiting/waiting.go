@@ -60,7 +60,7 @@ import (
 // the same thing.
 type Item struct {
 	// Source is where it waits: run, gateway, feature, review, newsletter,
-	// memory, register, programme or meeting.
+	// memory, register, programme, meeting or records.
 	Source string `json:"source"`
 	// Kind is what sort of wait a run's item is (agent.WaitAsk and the
 	// rest), and review for what one person approved alone; empty for the
@@ -199,11 +199,23 @@ type Sources struct {
 	// Minutes are the meetings with lines a note-taker proposed, waiting for
 	// a keeper of the minutes to accept or strike them.
 	Minutes func() ([]Drafted, error)
+	// Kept are the collections an app's people keep records in, with some
+	// that wait for a person before anybody else sees them.
+	Kept func() ([]Kept, error)
 	// Dual are the privileged changes waiting for a second administrator
 	// (internal/dual), and Alone says the person looking is the only
 	// administrator, who approves their own (dual.MayApprove).
 	Dual  func() ([]dual.Request, error)
 	Alone bool
+}
+
+// Kept is a collection with records nobody but their writer and the staff
+// sees until a person has looked at them (internal/memberdata), and since
+// when the first of them waits.
+type Kept struct {
+	Collection, Title string
+	Count             int
+	Since             time.Time
 }
 
 // Drafted is a meeting whose minutes a note-taker proposed, by its title,
@@ -492,6 +504,27 @@ func List(src Sources, now time.Time) ([]Item, error) {
 					false: fmt.Sprintf("%d lines proposed by a note-taker; none is in the minutes, and no action in them waits for anybody, until a person accepts it", d.Lines)}[d.Lines == 1],
 				Commits: "writes", Since: d.Since, Href: "/meetings/item/" + d.Meeting + "#meeting-minutes",
 				Decide: "quilzo meeting accept " + d.Meeting})
+		}
+	}
+	// What an app's people wrote, or a job wrote for them, that others see
+	// once a person has looked: one item for each collection, for whoever
+	// works on what is kept in it.
+	if src.Kept != nil {
+		kept, err := src.Kept()
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, k := range kept {
+			if k.Count == 0 || !src.may(auth.ActEditDraft, auth.DataResource(k.Collection)) {
+				continue
+			}
+			what, why := fmt.Sprintf("Look at %d records in “%s”", k.Count, clip(k.Title, 80)), "nobody but their writers and your staff sees them until a person lets them be seen"
+			if k.Count == 1 {
+				what, why = fmt.Sprintf("Look at a record in “%s”", clip(k.Title, 80)), "nobody but its writer and your staff sees it until a person lets it be seen"
+			}
+			out = append(out, Item{Source: "records", ID: k.Collection, Agent: "app data", What: what, Why: why,
+				Commits: "publishes", Since: k.Since, Href: "/member-records/in/" + k.Collection + "?waiting=yes",
+				Decide: "quilzo memberdata records " + k.Collection + " --waiting"})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Since.Before(out[j].Since) })

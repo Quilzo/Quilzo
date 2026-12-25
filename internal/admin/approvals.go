@@ -203,6 +203,16 @@ func (s *Server) waitingSources(p principal) waiting.Sources {
 			return &waiting.Review{Policy: pol, Proposal: *prop, KindOf: kindOf}, nil
 		}
 	}
+	if s.MemberRecords != nil && s.MemberRecords.Collections != nil {
+		src.Kept = func() ([]waiting.Kept, error) {
+			colls, err := s.MemberRecords.Collections(p.actor())
+			var out []waiting.Kept
+			for _, c := range colls {
+				out = append(out, waiting.Kept{Collection: c.Name, Title: c.Title, Count: c.Waiting, Since: time.Now()})
+			}
+			return out, err
+		}
+	}
 	if s.Newsletter != nil {
 		src.Issues = s.Newsletter.Issues
 	}

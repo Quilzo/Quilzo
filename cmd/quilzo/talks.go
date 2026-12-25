@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/media"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/section"
@@ -291,6 +292,26 @@ func keepTalkBlanks(root string, was, is map[string]any) error {
 	})
 }
 
+// appDataForChat is what people keep in an app, by its shape: its fields,
+// and who sees and changes them.
+func appDataForChat(c *memberdata.Collection) string {
+	var fields []string
+	for _, f := range c.Fields {
+		s := f.Name + " (" + string(f.Kind)
+		if len(f.Choices) > 0 {
+			s += ": " + strings.Join(f.Choices, ", ")
+		}
+		fields = append(fields, s+")")
+	}
+	seen := "seen by its writer and the staff"
+	if open := c.Shared(false); len(open) > 0 {
+		seen = "everybody sees " + strings.Join(open, ", ")
+	} else if members := c.Shared(true); len(members) > 0 {
+		seen = "people with an account see " + strings.Join(members, ", ")
+	}
+	return fmt.Sprintf("%s: %s, with %s; %s", c.Name, c.Title, strings.Join(fields, ", "), seen)
+}
+
 // talkFacts is what a model is told about the site beside its pages: names
 // and shapes, never an answer somebody sent or a record somebody keeps.
 // What cannot be read is left out, since it is for the model's help and
@@ -323,6 +344,11 @@ func talkFacts(root string) buildchat.Facts {
 			f.Records = append(f.Records, line)
 		}
 		sort.Strings(f.Records)
+	}
+	if apps, err := memberdata.Load(root); err == nil {
+		for i := range apps.Collections {
+			f.AppData = append(f.AppData, appDataForChat(&apps.Collections[i]))
+		}
 	}
 	if bots, err := assistant.Load(assistantsPath(root)); err == nil && bots != nil {
 		for _, x := range bots.Assistants {

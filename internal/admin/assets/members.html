@@ -7,13 +7,19 @@
   with passkeys, and an account holds a name and those passkeys, nothing else.</p>
 {{if eq .Mode "off"}}<p class="notice warn"><strong>Accounts are off.</strong> Nobody can sign up or sign in.
   Turn them on with <code>site.members</code> under <a href="/settings">Settings</a>:
-  <em>open</em> for anybody, or <em>invite</em> for people given a code here.</p>
-{{else}}<p>Sign-up is <strong>{{if eq .Mode "open"}}open to anybody{{else}}by invitation{{end}}</strong>.</p>{{end}}
+  <em>open</em> for anybody, or <em>invite</em> for people sent an invitation here.</p>
+{{else}}<p>Sign-up is <strong>{{if eq .Mode "open"}}open to anybody{{else}}by invitation{{end}}</strong>.</p>
+{{if .Problem}}<p class="notice warn"><strong>Nobody can sign in yet.</strong> {{sentence .Problem}}.
+  The address is <code>site.base_url</code> under <a href="/settings">Settings</a>.</p>{{end}}{{end}}
 
 {{if .Code}}<section class="notice ok" aria-labelledby="code-h">
-  <h2 id="code-h">The invitation code</h2>
-  <p>Give this to the person you are inviting. It makes one account, works for fourteen days, and is not shown again.</p>
-  <p class="code-big"><code>{{.Code}}</code></p>
+  <h2 id="code-h">The invitation</h2>
+  <p>{{if eq .For 1}}Send it to the person you are inviting. It makes one account{{else}}Send it to the people you are inviting. It makes {{.For}} accounts{{end}}, works for fourteen days, and is not shown again.</p>
+  {{if .Link}}<div class="field"><label for="invite-link">The link</label><input id="invite-link" value="{{.Link}}" readonly></div>
+  <p class="actions"><button type="button" data-copy="invite-link" data-copied="invite-said" hidden>Copy the link</button> <a class="btn tonal" href="{{.Mail}}">Send it by email</a> <span id="invite-said" role="status"></span></p>
+  <p class="hint">Whoever opens it types a name and makes a passkey. The code in it, to type instead: <code>{{.Code}}</code></p>
+  {{else}}<p class="code-big"><code>{{.Code}}</code></p>
+  <p class="hint">They type it on your site's account page. Once people can sign in at the site's address, an invitation is a link instead.</p>{{end}}
 </section>{{end}}
 
 {{if .Rows}}<div class="table-wrap"><table>
@@ -43,12 +49,15 @@
   <div class="field"><label for="note">Who it is for</label>
     <input id="note" name="note" maxlength="80" aria-describedby="note-help">
     <p id="note-help" class="help">So you can tell this invitation apart in the list. Optional.</p></div>
-  <button type="submit">Make an invitation code</button>
+  <div class="field"><label for="people">How many people it is for</label>
+    <input id="people" name="people" type="number" min="1" max="200" value="1" aria-describedby="people-help">
+    <p id="people-help" class="help">One link for a whole team, or one for each person.</p></div>
+  <button type="submit">Make an invitation</button>
 </form>
 {{if .Invites}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th><th scope="col">Made by</th><th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th><th scope="col">Accounts left</th><th scope="col">Made by</th><th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{{range .Invites}}<tr>
-    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td><td>{{.By}}</td><td>{{.Until}}</td>
+    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td><td>{{.People}}</td><td>{{.By}}</td><td>{{.Until}}</td>
     <td><form method="post" action="/members/act"><input type="hidden" name="do" value="revoke"><input type="hidden" name="hash" value="{{.Hash}}">
       <button type="submit" class="quiet">Withdraw<span class="visually-hidden"> {{.Short}}</span></button></form></td>
   </tr>{{end}}</tbody></table></div>{{else}}<p>No unused invitations.</p>{{end}}

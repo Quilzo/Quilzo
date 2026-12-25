@@ -301,7 +301,7 @@ func renderDraftPage(root string, design *Design, s *store.Store, commit, page s
 	if locales, lerr := loadLocales(root); lerr == nil {
 		out = public.InLanguage(out, locales, page)
 	}
-	return out, true
+	return public.WithApp(out, body), true
 }
 
 // sharesCapability lets the editor make, list and revoke links; the

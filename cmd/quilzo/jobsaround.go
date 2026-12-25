@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/gateway"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/schema"
 )
 
@@ -38,6 +39,9 @@ func jobsAround(root string) feature.Around {
 			a.Collections = append(a.Collections, c)
 		}
 		sort.Strings(a.Collections)
+	}
+	if set, err := memberdata.Load(root); err == nil {
+		a.AppData = set.Collections
 	}
 	if cfg, err := loadConfig(root); err == nil {
 		a.Zone = cfg.Raw("site.timezone")

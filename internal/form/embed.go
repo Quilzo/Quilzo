@@ -79,6 +79,10 @@ func Embed(f *Form) string {
 				"    <input id=\"%s\" name=\"%s\" type=\"file\" accept=\"%s\"%s>\n",
 				esc(id(fl.Name)), esc(fl.Name), esc(fl.AcceptTypes()), req)
 		default:
+			// A browser takes whole numbers only, unless it is told.
+			if fl.Kind == Number {
+				req = " step=\"any\"" + req
+			}
 			fmt.Fprintf(&b,
 				"    <input id=\"%s\" name=\"%s\" type=\"%s\"%s>\n",
 				esc(id(fl.Name)), esc(fl.Name), inputType(fl.Kind), req)
@@ -131,6 +135,8 @@ func inputType(k Kind) string {
 		return "email"
 	case Number:
 		return "number"
+	case Date:
+		return "date"
 	}
 	return "text"
 }

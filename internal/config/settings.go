@@ -567,7 +567,8 @@ var settings = []Setting{
 		Why: "A site could publish to everybody and be edited by its staff, " +
 			"and nobody in between could have an account — the first thing a " +
 			"community, a course or an app needs. open lets anybody make one; " +
-			"invite needs a code from `quilzo member invite`. Accounts sign in " +
+			"invite needs an invitation, made on the Members screen or with " +
+			"`quilzo member invite`. Accounts sign in " +
 			"with passkeys, need site.base_url on HTTPS (or localhost), and keep " +
 			"a name and the passkeys, nothing else. Anything but open or invite " +
 			"is off, so a typo does not open sign-up to the world.",

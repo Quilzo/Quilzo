@@ -50,6 +50,19 @@ type MemberData struct {
 	// Audit records that a member created or changed one of their records,
 	// by the account's random id and the collection, never what it says.
 	Audit func(action, member, collection string, ok bool)
+	// Notify says that a member added one or changed one, for the app's jobs
+	// and whoever else is told: which, and never what it says.
+	Notify func(what, collection, id string)
+	// SentOn is the hosts of the services that the jobs reading a
+	// collection work with, where what is in it may go on to.
+	SentOn func(collection string) []string
+}
+
+func (d *MemberData) sentOn(c *memberdata.Collection) []string {
+	if d == nil || d.SentOn == nil {
+		return nil
+	}
+	return d.SentOn(c.Name)
 }
 
 func (st *Site) memberDataOn() bool {
@@ -205,6 +218,7 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		st.renderMine(w, r, c, m, err.Error()+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
+	st.appTell("added", c.Name, rec.ID)
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=sent", http.StatusSeeOther)
 }
 
@@ -227,7 +241,10 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 	}
 	values, err := c.Accept(fields, sent(r), sourceOf(r), st.formsNow(), st.stampKey())
 	if err == nil {
-		rec, err = st.MemberData.Store.Change(c.Name, m.ID, id, fields, values)
+		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, "")
+	}
+	if err == nil {
+		st.appTell("changed", c.Name, rec.ID)
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if err != nil {
@@ -328,7 +345,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 		v.Full = held >= c.Limit()
 	}
 	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && !v.Full {
-		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed), MyPath(c.Name), c.Told()
+		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
 	st.writeOwned(w, v, status)
@@ -346,7 +363,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		if typed != nil {
 			values = typed
 		}
-		v.Ask, v.Action, v.Told = ownedFields(c, change, values), MyPath(c.Name)+"/"+rec.ID, c.Told()
+		v.Ask, v.Action, v.Told = ownedFields(c, change, values), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
 	st.writeOwned(w, v, status)
@@ -430,7 +447,7 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`<!doctype html>
     <input type="hidden" name="form_started" value="{{.V.Stamp}}">
     <p class="qz-sr" aria-hidden="true"><label>Leave this empty <input name="{{.V.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
     {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}</label><br>
-    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
+    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
     {{with .Help}}<br><span class="qz-small">{{.}}</span>{{end}}</p>{{end}}
     <p class="qz-small">{{.V.Told}}</p>
     <p><button type="submit" class="qz-button">{{if .V.Created}}Save the change{{else}}Send{{end}}</button></p>

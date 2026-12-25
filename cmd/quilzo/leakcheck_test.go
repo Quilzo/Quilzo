@@ -31,7 +31,8 @@ func TestEveryPatternTheSiteServesIsAskedByTheLeakCheck(t *testing.T) {
 	// Every optional route on: the agentic commerce routes are the only
 	// ones a site serves only when it has them.
 	st := &public.Site{UCP: &ucp.Catalog{}}
-	env := &leakEnv{canary: "c", owned: map[string]string{"claims": strings.Repeat("a", 32)},
+	env := &leakEnv{canary: "c", owned: map[string][]string{"claims": {strings.Repeat("a", 32)}},
+		apps:  []leakApp{{"board", public.AppOn{Collection: "claims", Key: "claims"}}},
 		forms: []string{"contact"}, chatbots: []string{"help"}, boards: []string{"talk"}, pages: []string{"index"}}
 	served := map[string]bool{}
 	for _, p := range st.Patterns() {
@@ -122,6 +123,64 @@ func TestTheLeakCheckOfASiteWithoutMembersRecordsSaysSo(t *testing.T) {
 	}
 	if rep.Refused() || !strings.Contains(rep.Skipped, "no collection is kept for members") || rep.Asked != 0 {
 		t.Errorf("a site with no collection kept for members: %+v", rep)
+	}
+}
+
+// An app shows its people each other's work, by its rules, and publishes:
+// what is shown to them and to nobody else is looked for in what nobody is
+// answered, and what is its writer's alone in what everybody is.
+func TestTheLeakCheckKnowsWhoAnAppShowsWhat(t *testing.T) {
+	root, design := tryingSite(t)
+	was := leakWords
+	leakWords = func() (string, string) { return "qzcanaryask", "qzsecretfixed0000000000whole" }
+	t.Cleanup(func() { leakWords = was })
+	app := appPackage(t, root, teamApp).AppData[0]
+	app.Review, app.PerMember = true, 1
+	open := app
+	open.Name, open.Title = "ideas", "Ideas"
+	open.Rules = append(slices.Clone(app.Rules), memberdata.Rule{Who: memberdata.Anyone, May: memberdata.Read, Fields: []string{"what"}})
+	if err := memberdata.Update(root, func(s *memberdata.Set) error {
+		s.Collections = append(s.Collections, app, open)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := draftPages(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shows := func(name, view string) map[string]any {
+		return map[string]any{"app_data": map[string]any{"name": name, "view": view, "group": "status"}}
+	}
+	pages["work"] = map[string]any{"title": "Work", public.MembersOnlyField: true, "sections": []any{shows("tasks", "board"), shows("tasks", "table")}}
+	pages["ideas"] = map[string]any{"title": "Ideas", "sections": []any{shows("ideas", "cards"), shows("tasks", "list")}}
+	s, _ := store.Open(root)
+	save := func() {
+		t.Helper()
+		if _, err := site.SaveDraft(s, pages, "an app", "dana"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	rep, err := checkLeaks(root, "", design)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Refused() || len(rep.Collections) != 3 {
+		t.Fatalf("an app that shows what its rules say: %+v", rep)
+	}
+	// A page that says to everybody what is for people with an account.
+	pages["leaky"] = map[string]any{"title": "Lately", "body": leakShared("qzsecretfixed0000000000whole")}
+	save()
+	if rep, err = checkLeaks(root, "", design); err != nil {
+		t.Fatal(err)
+	}
+	as := map[string]string{}
+	for _, l := range rep.Leaks {
+		as[l.Address+" as "+l.As] = l.Shows
+	}
+	if as["GET /leaky as nobody"] != leakMembers || as["GET /leaky as another member"] != "" {
+		t.Errorf("what is for people with an account, shown to everybody: %v", rep.Leaks)
 	}
 }
 

@@ -286,7 +286,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
-		"MemberData": {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
+		"MemberData": {"Set": reads, "SentOn": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped},
 	}
 	check := func(what string, typ reflect.Type, known map[string]string) {
 		for i := range typ.NumField() {

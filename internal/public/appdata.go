@@ -1,0 +1,1080 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package public
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/member"
+	"github.com/quilzo/quilzo/internal/memberdata"
+	"github.com/quilzo/quilzo/internal/tmpl"
+)
+
+// An app_data section: what the people who use the app keep in it, on the
+// app's own pages.
+//
+// /my/ shows a member their own records on a plain page of the program's.
+// Here they are part of the page somebody designed, for everybody a rule
+// shows them to: a team's board, the offers members made, a list of
+// requests with who is on each. It is drawn by the server for whoever is
+// asking, field by field as the rules say (memberdata.Reads, Changes), and
+// it works with no script. With the site's small one (live.js), adding and
+// changing do not leave the page, and what others do appears by itself.
+//
+// Every address that shows one is no-store: it is drawn for one person.
+
+//go:embed appdata.css
+var appCSS string
+
+//go:embed appdata.html
+var appHTML string
+
+var appTemplate = template.Must(template.New("app").Parse(appHTML))
+
+// appRows is how many are drawn at once, unless a section says, and the
+// most it may say.
+const (
+	appRows    = 60
+	appRowsMax = 200
+	// appNamesUpto is how many records are searched by whose they are: a
+	// name is on its account, and each is a file to read.
+	appNamesUpto = 1000
+)
+
+// appOn names the collections a page's app_data sections show.
+func appOn(body any) []string {
+	var out []string
+	for _, d := range appSections(body) {
+		if name, _ := d["name"].(string); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func appSections(body any) []map[string]any {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return nil
+	}
+	sections, _ := m["sections"].([]any)
+	var out []map[string]any
+	for _, s := range sections {
+		sec, _ := s.(map[string]any)
+		if d, ok := sec["app_data"].(map[string]any); ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// AppOn is a part of a page that shows what an app's people keep: the
+// collection, and the word its part of the address starts with, which
+// KEY=ID opens a record by and KEY-q searches it by.
+type AppOn struct{ Collection, Key string }
+
+// AppsOn is each such part of a page.
+func AppsOn(body any) []AppOn {
+	var out []AppOn
+	for i, d := range appSections(body) {
+		if name := textOf(d, "name"); name != "" {
+			out = append(out, AppOn{name, appKey(name, i+1)})
+		}
+	}
+	return out
+}
+
+func appKey(name string, index int) string {
+	if index > 1 {
+		return name + strconv.Itoa(index)
+	}
+	return name
+}
+
+// pageShowsData reports whether a published page carries an app_data
+// section for a collection. Members' pages count for a member.
+func (st *Site) pageShowsData(page, name string, member bool) bool {
+	pages, _, err := st.pages()
+	if err != nil {
+		return false
+	}
+	body, ok := pages[page]
+	if !ok && member {
+		body, _, ok = st.memberPage(page)
+	}
+	return ok && slices.Contains(appOn(body), name)
+}
+
+// -- what a section asks for ----------------------------------------------
+
+// appLook is one section's settings, read from the page.
+type appLook struct {
+	key    string // its address on the page: the collection, and a number past the first
+	view   string
+	group  form.Field
+	fields []string
+	where  map[string]string
+	filter []string
+	sort   string
+	rows   int
+	mine   bool
+	add    bool
+	button string
+	empty  string
+}
+
+func textOf(d map[string]any, key string) string {
+	s, _ := d[key].(string)
+	return strings.TrimSpace(s)
+}
+
+func namesOf(c *memberdata.Collection, v any) []string {
+	list, _ := v.([]any)
+	var out []string
+	for _, x := range list {
+		if name, _ := x.(string); name != "" && !slices.Contains(out, name) {
+			if _, ok := c.Field(name); ok {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
+	l := appLook{key: appKey(c.Name, index), view: textOf(d, "view"), sort: textOf(d, "sort"), button: textOf(d, "button"),
+		empty: textOf(d, "empty"), mine: textOf(d, "whose") == "mine", add: d["add"] != false,
+		fields: namesOf(c, d["fields"]), filter: namesOf(c, d["filters"]), rows: appRows, where: map[string]string{}}
+	if fl, ok := c.Field(textOf(d, "group")); ok && fl.Kind == form.Choice {
+		l.group = fl
+	}
+	if l.view == "board" && l.group.Name == "" {
+		// A board needs something to be in columns by; the first choice is it.
+		for _, fl := range c.Fields {
+			if fl.Kind == form.Choice {
+				l.group = fl
+				break
+			}
+		}
+	}
+	switch {
+	case l.view == "board" && l.group.Name == "", !slices.Contains([]string{"board", "table", "cards", "list"}, l.view):
+		l.view = "list"
+	}
+	if n, ok := d["rows"].(float64); ok && n >= 1 {
+		l.rows = min(int(n), appRowsMax)
+	}
+	where, _ := d["where"].(map[string]any)
+	for k, v := range where {
+		if _, ok := c.Field(k); ok {
+			l.where[k], _ = v.(string)
+		}
+	}
+	if l.button == "" {
+		l.button = "Add"
+	}
+	return l
+}
+
+// -- what is drawn ----------------------------------------------------------
+
+type appField struct {
+	ID, Name, Label, Kind, Help, Value string
+	Required                           bool
+	Choices                            []string
+}
+
+type appItem struct {
+	ID, Title, By, When, Href string
+	Own, Held                 bool
+	Fields                    []appField
+	// Quick is the one field moved on from the list itself, with the mark
+	// of what it was.
+	Quick *appField
+	Was   string
+}
+
+type appColumn struct {
+	Name, Label string
+	Items       []appItem
+}
+
+type appOption struct {
+	Value, Label string
+	On           bool
+}
+
+type appFilter struct {
+	Param, Label string
+	Options      []appOption
+}
+
+type appForm struct {
+	Fields            []appField
+	Button, Was, Told string
+	SeenBy            string
+	Open              bool
+}
+
+type appView struct {
+	Key, Action, Page, With, Live, Clear, SignIn string
+	Title                                        string
+	Board, Table, Cards                          bool
+	Columns                                      []appColumn
+	Items                                        []appItem
+	Heads                                        []string
+	Total, Shown                                 int
+	More, Problem, Done, Empty, Note             string
+	Add                                          *appForm
+	One                                          *appItem
+	Edit                                         *appForm
+	Deletes                                      bool
+	Query                                        string
+	Filters                                      []appFilter
+	Sorts                                        []appOption
+	Tools, Sample                                bool
+	Honeypot                                     string
+	// At is the page's address, and Last what the table's last column says
+	// it is, when it has one.
+	At, Last string
+}
+
+// appPair is one record with the section it is in, for a template.
+type appPair struct {
+	V *appView
+	I appItem
+}
+
+// Of is it, in this section.
+func (v *appView) Of(it appItem) appPair { return appPair{v, it} }
+
+// appTyped is what somebody had written when it was not taken, for the page
+// that is drawn again with their words still in it.
+type appTyped struct {
+	coll, key, id, problem string
+	values                 map[string]string
+}
+
+type appTypedKey struct{}
+
+// sentBack reports whether this request draws a page again for somebody
+// whose writing was not taken, which is answered as that and not as a page.
+func sentBack(r *http.Request) bool {
+	t, _ := r.Context().Value(appTypedKey{}).(*appTyped)
+	return t != nil
+}
+
+var appDone = map[string]string{"added": "Added.", "changed": "Saved.", "deleted": "Deleted.",
+	"held": "Added. A person looks at it before others see it."}
+
+// appDataFor draws an app_data section for one request.
+func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, map[string]string) tmpl.Markup {
+	return func(d map[string]any, index int, page string, args map[string]string) tmpl.Markup {
+		if r.Header.Get(CopyHeader) != "" {
+			return appSays("This part works on the site itself, and not in a copy of it.")
+		}
+		c, ok := st.ownedCollection(textOf(d, "name"))
+		if !ok {
+			return appSays("Nothing is kept here yet.")
+		}
+		m, in := st.signedIn(r)
+		if !in {
+			m = member.Member{}
+		}
+		typed, _ := r.Context().Value(appTypedKey{}).(*appTyped)
+		return st.drawApp(c, lookOf(c, d, index), m, page, args, typed)
+	}
+}
+
+func appSays(text string) tmpl.Markup {
+	out, _ := tmpl.Drawn(appTemplate, &appView{Note: text})
+	return out
+}
+
+// drawApp draws one section for m, who is nobody when they have no id.
+func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, page string, args map[string]string, typed *appTyped) tmpl.Markup {
+	v := &appView{Key: l.key, Action: "/app/" + c.Name, Page: page, At: PagePath(page), Title: c.Title, With: appWith(l.key, args),
+		Empty: l.empty, Honeypot: form.Honeypot, Done: appDone[args[l.key+"-done"]]}
+	if typed != nil && typed.coll == c.Name && typed.key == l.key {
+		v.Problem, v.Done = typed.problem, ""
+	} else {
+		typed = nil
+	}
+	here := PagePath(page)
+	if m.ID == "" && (len(c.Shared(false)) == 0 || l.mine || st.mayAdd(c)) {
+		v.SignIn = "/account?next=" + url.QueryEscape(here+"#app-"+l.key)
+	}
+	recs, version, unread, err := st.MemberData.Store.Look(c.Name)
+	if err != nil {
+		v.Problem = "This could not be read just now. Please try again soon."
+	}
+	if unread > 0 && m.ID != "" && v.Problem == "" {
+		v.Problem = fmt.Sprintf("%d could not be read, so what is shown here is not everything.", unread)
+	}
+	names := map[string]string{}
+	by := func(owner string) string {
+		if !c.Signed || owner == m.ID {
+			return ""
+		}
+		if n, ok := names[owner]; ok {
+			return n
+		}
+		if who, err := st.Members.Store.Get(owner); err == nil {
+			names[owner] = who.Name
+		} else {
+			names[owner] = ""
+		}
+		return names[owner]
+	}
+	if id := args[l.key]; id != "" {
+		for _, r := range recs {
+			if r.ID == id && len(c.Reads(r, m.ID)) > 0 {
+				st.drawOne(v, c, l, r, m, here, by, typed)
+				v.Live = st.appLive(c, page, m, version)
+				return drawnApp(v)
+			}
+		}
+		if v.Problem == "" {
+			v.Problem = "That is not here any more, or is not shown to you."
+		}
+	}
+	st.drawList(v, c, l, recs, m, here, args, by)
+	if m.ID != "" && l.add {
+		if fields := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(fields) > 0 {
+			f := &appForm{Button: l.button, Told: c.TellingOf(st.MemberData.sentOn(c)), SeenBy: c.SeenBy()}
+			var values map[string]string
+			if typed != nil && typed.id == "" {
+				values, f.Open = typed.values, true
+			}
+			f.Fields = appAsked(l.key+"-add", appFields(c, fields, values))
+			v.Add = f
+		}
+	}
+	v.Live = st.appLive(c, page, m, version)
+	return drawnApp(v)
+}
+
+func drawnApp(v *appView) tmpl.Markup {
+	out, err := tmpl.Drawn(appTemplate, v)
+	if err != nil {
+		return appSays("This could not be drawn just now.")
+	}
+	return out
+}
+
+// PagePath is where a page is served.
+func PagePath(name string) string {
+	if name == "index" {
+		return "/"
+	}
+	return "/" + name
+}
+
+func (st *Site) mayAdd(c *memberdata.Collection) bool {
+	return c.Allows(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create)
+}
+
+func (st *Site) appLive(c *memberdata.Collection, page string, m member.Member, version string) string {
+	if version == "" || m.ID == "" && len(c.Shared(false)) == 0 {
+		return ""
+	}
+	return "/live/app/" + c.Name + "/" + page
+}
+
+// appWith is this section's part of the address, without what is only true
+// once: what a form sends along so whoever pressed it comes back to the
+// same search, order and place.
+func appWith(key string, args map[string]string) string {
+	q := url.Values{}
+	for k, val := range args {
+		if (k == key || strings.HasPrefix(k, key+"-")) && k != key+"-done" && len(val) <= 200 {
+			q.Set(k, val)
+		}
+	}
+	return q.Encode()
+}
+
+func appHref(here, key string, args map[string]string, set ...string) string {
+	q, _ := url.ParseQuery(appWith(key, args))
+	for i := 0; i+1 < len(set); i += 2 {
+		if set[i+1] == "" {
+			q.Del(set[i])
+		} else {
+			q.Set(set[i], set[i+1])
+		}
+	}
+	if len(q) == 0 {
+		return here + "#app-" + key
+	}
+	return here + "?" + q.Encode() + "#app-" + key
+}
+
+// appAsked gives each field of a form its own id on the page.
+func appAsked(form string, fields []appField) []appField {
+	for i := range fields {
+		fields[i].ID = form + "-" + fields[i].Name
+	}
+	return fields
+}
+
+func appFields(c *memberdata.Collection, names []string, values map[string]string) []appField {
+	var out []appField
+	for _, n := range names {
+		fl, ok := c.Field(n)
+		if !ok {
+			continue
+		}
+		label := fl.Label
+		if label == "" {
+			label = fl.Name
+		}
+		out = append(out, appField{Name: fl.Name, Label: label, Kind: string(fl.Kind), Help: fl.Help, Value: values[fl.Name],
+			Required: fl.Required, Choices: fl.Choices})
+	}
+	return out
+}
+
+// Shown is a value as somebody reads it.
+func (f appField) Shown() string {
+	switch f.Kind {
+	case string(form.Agree):
+		if f.Value != "" {
+			return "Yes"
+		}
+		return "No"
+	case string(form.Date):
+		if t, err := time.Parse(time.DateOnly, f.Value); err == nil {
+			return t.Format("2 January 2006")
+		}
+	}
+	return f.Value
+}
+
+// Lines is a longer answer's paragraphs.
+func (f appField) Lines() []string {
+	var out []string
+	for _, p := range strings.Split(strings.ReplaceAll(f.Value, "\r\n", "\n"), "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (st *Site) drawItem(c *memberdata.Collection, l appLook, r memberdata.Record, m member.Member, by func(string) string) appItem {
+	reads := c.Reads(r, m.ID)
+	it := appItem{ID: r.ID, Own: r.Owner == m.ID && m.ID != "", Held: r.Held, When: r.Created.Format("2 January 2006"), By: by(r.Owner)}
+	fields := appFields(c, reads, r.Values)
+	if len(fields) > 0 {
+		it.Title = strings.TrimSpace(fields[0].Shown())
+		fields = fields[1:]
+	}
+	if it.Title == "" {
+		it.Title = it.When
+	}
+	if l.group.Name != "" && slices.Contains(c.Changes(r, m.ID), l.group.Name) {
+		q := appFields(c, []string{l.group.Name}, r.Values)[0]
+		it.Quick, it.Was = &q, r.Mark([]string{l.group.Name})
+	}
+	it.Fields = fields
+	return it
+}
+
+func (st *Site) drawOne(v *appView, c *memberdata.Collection, l appLook, r memberdata.Record, m member.Member, here string,
+	by func(string) string, typed *appTyped) {
+	q, _ := url.ParseQuery(v.With)
+	q.Del(l.key)
+	v.Clear = here + "#app-" + l.key
+	if len(q) > 0 {
+		v.Clear = here + "?" + q.Encode() + "#app-" + l.key
+	}
+	it := st.drawItem(c, l, r, m, by)
+	it.Quick = nil
+	v.One = &it
+	v.Deletes = it.Own && c.OwnerDeletes()
+	if may := c.Changes(r, m.ID); len(may) > 0 {
+		values, open := r.Values, false
+		if typed != nil && typed.id == r.ID {
+			values, open = typed.values, true
+		}
+		v.Edit = &appForm{Fields: appAsked(l.key+"-edit", appFields(c, may, values)), Button: "Save", Was: r.Mark(may), Open: open}
+		if it.Own {
+			v.Edit.Told, v.Edit.SeenBy = c.TellingOf(st.MemberData.sentOn(c)), c.SeenBy()
+		}
+	}
+}
+
+func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs []memberdata.Record, m member.Member, here string,
+	args map[string]string, by func(string) string) {
+	type row struct {
+		r     memberdata.Record
+		reads []string
+	}
+	query := strings.ToLower(strings.TrimSpace(args[l.key+"-q"]))
+	v.Query = strings.TrimSpace(args[l.key+"-q"])
+	picked := map[string]string{}
+	filters := l.filter
+	if len(filters) == 0 {
+		for _, fl := range c.Fields {
+			if fl.Kind == form.Choice && (l.view != "board" || fl.Name != l.group.Name) && l.where[fl.Name] == "" {
+				filters = append(filters, fl.Name)
+			}
+		}
+	}
+	for _, f := range filters {
+		if want := args[l.key+"-is-"+f]; want != "" {
+			picked[f] = want
+		}
+	}
+	var rows []row
+	seen := map[string]bool{}
+	total := 0
+	for _, r := range recs {
+		if l.mine && (m.ID == "" || r.Owner != m.ID) {
+			continue
+		}
+		reads := c.Reads(r, m.ID)
+		if len(reads) == 0 {
+			continue
+		}
+		has := func(f, want string) bool { return slices.Contains(reads, f) && r.Values[f] == want }
+		fits := true
+		for f, want := range l.where {
+			fits = fits && has(f, want)
+		}
+		if !fits {
+			continue
+		}
+		total++
+		for _, f := range reads {
+			seen[f] = true
+		}
+		for f, want := range picked {
+			fits = fits && has(f, want)
+		}
+		if fits && query != "" {
+			fits = slices.ContainsFunc(reads, func(f string) bool { return strings.Contains(strings.ToLower(r.Values[f]), query) }) ||
+				c.Signed && len(recs) <= appNamesUpto && strings.Contains(strings.ToLower(by(r.Owner)), query)
+		}
+		if fits {
+			rows = append(rows, row{r, reads})
+		}
+	}
+	order := args[l.key+"-by"]
+	if order == "" {
+		order = l.sort
+	}
+	field, back := strings.CutPrefix(order, "-")
+	if fl, ok := c.Field(field); ok && seen[field] {
+		// By what each is shown to say: the place of one whose answer is
+		// not shown would tell it.
+		says := func(x row) string {
+			if slices.Contains(x.reads, field) {
+				return x.r.Values[field]
+			}
+			return ""
+		}
+		slices.SortStableFunc(rows, func(a, b row) int { return byField(fl, says(a), says(b), back) })
+	} else if order == "oldest" {
+		slices.Reverse(rows)
+	} else {
+		order = "newest"
+	}
+
+	v.Total, v.Tools = total, total > 3 || v.Query != "" || len(picked) > 0
+	at, _ := strconv.Atoi(args[l.key+"-from"])
+	if at < 0 || at >= len(rows) {
+		at = 0
+	}
+	upto := min(at+l.rows, len(rows))
+	if upto < len(rows) {
+		v.More = appHref(here, l.key, args, l.key, "", l.key+"-from", strconv.Itoa(upto))
+	}
+	v.Shown = len(rows)
+	only := l.fields
+	for _, x := range rows[at:upto] {
+		it := st.drawItem(c, l, x.r, m, by)
+		it.Href = appHref(here, l.key, args, l.key, x.r.ID)
+		kept := it.Fields[:0:0]
+		for _, f := range it.Fields {
+			switch {
+			case len(only) > 0 && !slices.Contains(only, f.Name), f.Name == l.group.Name && l.view == "board":
+			case f.Value == "" && l.view != "table" && f.Kind != string(form.Agree):
+			case l.where[f.Name] != "":
+			default:
+				kept = append(kept, f)
+			}
+		}
+		it.Fields = kept
+		v.Items = append(v.Items, it)
+	}
+	switch l.view {
+	case "board":
+		v.Board = true
+		columns := map[string]int{}
+		for _, name := range l.group.Choices {
+			columns[name] = len(v.Columns)
+			v.Columns = append(v.Columns, appColumn{Name: name, Label: name})
+		}
+		var unset []appItem
+		for i, it := range v.Items {
+			x := rows[at+i]
+			if col, ok := columns[x.r.Values[l.group.Name]]; ok && slices.Contains(x.reads, l.group.Name) {
+				v.Columns[col].Items = append(v.Columns[col].Items, it)
+			} else {
+				unset = append(unset, it)
+			}
+		}
+		if len(unset) > 0 {
+			v.Columns = append([]appColumn{{Label: "Not set", Items: unset}}, v.Columns...)
+		}
+	case "table":
+		v.Table = true
+		v.tabled(c, l, seen)
+		if !l.mine {
+			v.Last = "Whose"
+		} else if slices.ContainsFunc(v.Items, func(it appItem) bool { return it.Quick != nil }) {
+			v.Last = "Change"
+		}
+	case "cards":
+		v.Cards = true
+	}
+	v.tools(c, l, filters, picked, seen, order, args)
+}
+
+// tabled gives a table its columns: every field somebody is shown of any
+// row, so each row has a cell for each.
+func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bool) {
+	first := ""
+	var names []string
+	for _, fl := range c.Fields {
+		switch {
+		case !seen[fl.Name], l.where[fl.Name] != "":
+		case first == "":
+			first = fl.Name
+			v.Heads = append(v.Heads, appFields(c, []string{fl.Name}, nil)[0].Label)
+		case len(l.fields) > 0 && !slices.Contains(l.fields, fl.Name):
+		default:
+			names = append(names, fl.Name)
+			v.Heads = append(v.Heads, appFields(c, []string{fl.Name}, nil)[0].Label)
+		}
+	}
+	for i := range v.Items {
+		have := map[string]string{}
+		for _, f := range v.Items[i].Fields {
+			have[f.Name] = f.Value
+		}
+		v.Items[i].Fields = appFields(c, names, have)
+	}
+}
+
+func (v *appView) tools(c *memberdata.Collection, l appLook, filters []string, picked map[string]string, seen map[string]bool,
+	order string, args map[string]string) {
+	for _, f := range filters {
+		fl, _ := c.Field(f)
+		if !seen[f] || len(fl.Choices) == 0 {
+			continue
+		}
+		x := appFilter{Param: l.key + "-is-" + f, Label: appFields(c, []string{f}, nil)[0].Label}
+		for _, choice := range fl.Choices {
+			x.Options = append(x.Options, appOption{Value: choice, Label: choice, On: picked[f] == choice})
+		}
+		v.Filters = append(v.Filters, x)
+	}
+	v.Sorts = []appOption{{"newest", "Newest first", order == "newest"}, {"oldest", "Oldest first", order == "oldest"}}
+	for _, fl := range c.Fields {
+		if !seen[fl.Name] || fl.Kind == form.Para || fl.Kind == form.Agree {
+			continue
+		}
+		label := appFields(c, []string{fl.Name}, nil)[0].Label
+		v.Sorts = append(v.Sorts, appOption{fl.Name, label, order == fl.Name})
+		if order == "-"+fl.Name {
+			v.Sorts = append(v.Sorts, appOption{order, label + ", the other way", true})
+		}
+	}
+	if len(picked) > 0 || v.Query != "" {
+		v.Clear = appHref(PagePath(v.Page), l.key, map[string]string{})
+	}
+}
+
+// byField orders two answers of one kind. One not given is last, whichever
+// way.
+func byField(fl form.Field, a, b string, back bool) int {
+	if a == "" || b == "" {
+		return cmp.Compare(b2i(a == ""), b2i(b == ""))
+	}
+	n := 0
+	switch fl.Kind {
+	case form.Number:
+		x, _ := strconv.ParseFloat(a, 64)
+		y, _ := strconv.ParseFloat(b, 64)
+		n = cmp.Compare(x, y)
+	case form.Choice:
+		n = cmp.Compare(slices.Index(fl.Choices, a), slices.Index(fl.Choices, b))
+	default:
+		n = cmp.Compare(strings.ToLower(a), strings.ToLower(b))
+	}
+	if back {
+		return -n
+	}
+	return n
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// -- what is sent -----------------------------------------------------------
+
+// appCreate answers POST /app/COLLECTION: a new record, from a page that
+// shows them.
+func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
+	c, m, back, ok := st.appWrite(w, r)
+	if !ok {
+		return
+	}
+	who := memberdata.Who{Kind: memberdata.Owner}
+	fields := c.FieldsFor(who, memberdata.Create)
+	if len(fields) == 0 {
+		privately(w)
+		http.Error(w, "this site does not take these from its members", http.StatusForbidden)
+		return
+	}
+	values, err := appValues(c, fields, r.PostForm)
+	var rec memberdata.Record
+	if err == nil {
+		rec, err = st.MemberData.Store.Create(c, m.ID, values)
+	}
+	if err == nil && !st.stillMember(m.ID) {
+		_, _ = st.MemberData.Store.Erase([]memberdata.Record{rec})
+		st.ownedAudit("memberdata.create", m.ID, c.Name, false)
+		privately(w)
+		http.Error(w, "this account was deleted, so nothing was kept", http.StatusForbidden)
+		return
+	}
+	st.ownedAudit("memberdata.create", m.ID, c.Name, err == nil)
+	if err != nil {
+		back.again(st, w, r, c, "", err)
+		return
+	}
+	st.appTell("added", c.Name, rec.ID)
+	done := "added"
+	if rec.Held {
+		done = "held"
+	}
+	back.to(w, r, "", done)
+}
+
+// appChange answers POST /app/COLLECTION/ID: a change to one somebody may
+// change, or its owner deleting it.
+func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
+	c, m, back, ok := st.appWrite(w, r)
+	if !ok {
+		return
+	}
+	rec, err := st.MemberData.Store.Get(c.Name, r.PathValue("id"))
+	if err != nil || len(c.Reads(rec, m.ID)) == 0 {
+		// Nobody's, or one they are not shown: the same answer.
+		back.again(st, w, r, c, "", errors.New("that is not here any more"))
+		return
+	}
+	if r.PostForm.Get("do") == "delete" {
+		if rec.Owner != m.ID || !c.OwnerDeletes() {
+			privately(w)
+			http.Error(w, "this is not yours to delete", http.StatusForbidden)
+			return
+		}
+		_, err := st.MemberData.Store.Erase([]memberdata.Record{rec})
+		st.ownedAudit("memberdata.erase", m.ID, c.Name, err == nil)
+		if err != nil {
+			back.again(st, w, r, c, rec.ID, errors.New("that could not be deleted just now"))
+			return
+		}
+		back.to(w, r, "", "deleted")
+		return
+	}
+	fields := c.Changes(rec, m.ID)
+	if only := r.PostForm.Get("only"); only != "" {
+		if !slices.Contains(fields, only) {
+			fields = nil
+		} else {
+			fields = []string{only}
+		}
+	}
+	if len(fields) == 0 {
+		privately(w)
+		http.Error(w, "this is not yours to change", http.StatusForbidden)
+		return
+	}
+	values, err := appValues(c, fields, r.PostForm)
+	if err == nil {
+		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, r.PostForm.Get("was"))
+	}
+	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
+	if errors.Is(err, memberdata.ErrChanged) {
+		err = errors.New("somebody changed this while you were writing. What you wrote is still in the form, and saving again keeps it")
+	}
+	if err != nil {
+		back.again(st, w, r, c, rec.ID, err)
+		return
+	}
+	st.appTell("changed", c.Name, rec.ID)
+	back.to(w, r, r.PostForm.Get("stay"), "changed")
+}
+
+// appWrite is what every write passes first: this site's own page, somebody
+// signed in and within their limit, and a page that shows the collection.
+func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Collection, member.Member, appBack, bool) {
+	var none member.Member
+	c, ok := st.ownedCollection(r.PathValue("collection"))
+	if !ok {
+		http.NotFound(w, r)
+		return nil, none, appBack{}, false
+	}
+	if _, until, off := st.shielded("member-records"); off {
+		st.resting(w, r, "Changing this", until)
+		return nil, none, appBack{}, false
+	}
+	m, in := st.signedIn(r)
+	if !in && st.sameSite(r) {
+		// Read for where to come back to, once they have signed in.
+		r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
+		_ = r.ParseForm()
+		next := "/"
+		if page := r.PostForm.Get("page"); st.pageShowsData(page, c.Name, true) {
+			next = PagePath(page)
+		}
+		http.Redirect(w, r, "/account?next="+url.QueryEscape(next), http.StatusSeeOther)
+		return nil, none, appBack{}, false
+	}
+	if !st.ownedWrite(w, r, c, m, in) {
+		return nil, none, appBack{}, false
+	}
+	if r.PostForm.Get(form.Honeypot) != "" {
+		st.signal(FormSpam, "app:"+c.Name, r)
+		privately(w)
+		http.Error(w, "that could not be taken", http.StatusBadRequest)
+		return nil, none, appBack{}, false
+	}
+	back := appBack{page: r.PostForm.Get("page"), key: r.PostForm.Get("key"), with: r.PostForm.Get("with")}
+	if !st.pageShowsData(back.page, c.Name, true) || !strings.HasPrefix(back.key, c.Name) || len(back.key) > len(c.Name)+3 {
+		http.NotFound(w, r)
+		return nil, none, appBack{}, false
+	}
+	return c, m, back, true
+}
+
+// appValues checks what was sent for the fields named, each as its kind.
+// One left empty is left out, which clears it; one that is asked for and
+// empty is refused.
+func appValues(c *memberdata.Collection, fields []string, sent url.Values) (map[string]string, error) {
+	values := map[string]string{}
+	for _, f := range fields {
+		values[f] = sent.Get(f)
+	}
+	_, out, err := c.Decide(fields, values)
+	return out, err
+}
+
+// appBack is where somebody goes once what they sent is done with.
+type appBack struct{ page, key, with string }
+
+func (b appBack) args() map[string]string {
+	q, _ := url.ParseQuery(b.with)
+	args := map[string]string{}
+	for k := range q {
+		args[k] = q.Get(k)
+	}
+	return args
+}
+
+func (b appBack) to(w http.ResponseWriter, r *http.Request, open, done string) {
+	privately(w)
+	http.Redirect(w, r, appHref(PagePath(b.page), b.key, b.args(), b.key, open, b.key+"-done", done), http.StatusSeeOther)
+}
+
+// again draws the page somebody sent this from, with what they wrote still
+// in the form and what was wrong with it.
+func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memberdata.Collection, id string, why error) {
+	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(why.Error(), ".") + ".", values: sent(r)}
+	if first := typed.problem[:1]; first != strings.ToUpper(first) {
+		typed.problem = strings.ToUpper(first) + typed.problem[1:]
+	}
+	at, err := url.Parse(appHref(PagePath(b.page), b.key, b.args(), b.key, id))
+	if err != nil {
+		http.Error(w, typed.problem, http.StatusUnprocessableEntity)
+		return
+	}
+	next := r.Clone(context.WithValue(r.Context(), appTypedKey{}, typed))
+	next.Method, next.URL, next.Body = http.MethodGet, at, http.NoBody
+	next.Header.Del("If-None-Match")
+	privately(w)
+	st.page(w, next)
+}
+
+func (st *Site) appTell(what, coll, id string) {
+	if st.MemberData.Notify != nil {
+		st.MemberData.Notify(what, coll, id)
+	}
+}
+
+func (st *Site) appStylesheet(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte(appCSS))
+}
+
+// WithApp links that stylesheet from a drawn page that shows an app's data,
+// wherever the page is drawn: the site, a preview of the draft, and a link
+// that shares one.
+func WithApp(html string, body any) string {
+	if len(appOn(body)) == 0 {
+		return html
+	}
+	return insertBeforeHead(html, `<link rel="stylesheet" href="/app.css">`)
+}
+
+// AppStylesheet is what draws an app's data on a page, for the admin's
+// preview of one.
+func AppStylesheet() string { return appCSS }
+
+// appVersion is a word for what one person is shown of a collection now, so
+// a page of theirs is told of what they can see and of nothing else.
+func (st *Site) appVersion(c *memberdata.Collection, member string) string {
+	recs, _, _, err := st.MemberData.Store.Look(c.Name)
+	if err != nil {
+		return ""
+	}
+	h := sha256.New()
+	for _, r := range recs {
+		if fields := c.Reads(r, member); len(fields) > 0 {
+			h.Write([]byte(r.ID + r.Mark(fields)))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:24]
+}
+
+// appLives streams what changes of a collection for one person:
+// GET /live/app/COLLECTION/PAGE.
+func (st *Site) appLives(w http.ResponseWriter, r *http.Request) {
+	name, page, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/live/app/"), "/")
+	c, ok := st.ownedCollection(name)
+	m, in := st.signedIn(r)
+	if !ok || r.Method != http.MethodGet || !st.pageShowsData(page, name, in) || !in && len(c.Shared(false)) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	id := ""
+	if in {
+		id = m.ID
+	}
+	last, was := "", ""
+	st.stream(w, r, func() string {
+		// Whose records these are is asked again as it goes: an account
+		// that has signed out, and a rule that has changed.
+		if now, ok := st.ownedCollection(name); ok {
+			c = now
+		} else {
+			return was
+		}
+		if id != "" && !st.stillMember(id) {
+			return was
+		}
+		_, version, _, err := st.MemberData.Store.Look(name)
+		if err != nil || version == last {
+			return was
+		}
+		last, was = version, st.appVersion(c, id)
+		return was
+	})
+}
+
+// appDataSample draws an app_data section where nobody is asking: a
+// preview, and the checks a page passes before it is published. The rows
+// are made up from what a record holds.
+func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[string]string) tmpl.Markup {
+	var c *memberdata.Collection
+	if st.MemberData != nil && st.MemberData.Set != nil {
+		if set, err := st.MemberData.Set(); err == nil {
+			c, _ = set.Get(textOf(d, "name"))
+		}
+	}
+	if c == nil {
+		return appSays("What people keep here is shown once it is published.")
+	}
+	l := lookOf(c, d, index)
+	const me = "sample"
+	shown := *c
+	shown.Signed = false
+	var recs []memberdata.Record
+	fields := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
+	for i := range 4 {
+		rec := memberdata.Record{ID: fmt.Sprintf("%032x", i+1), Collection: c.Name, Owner: me, Values: map[string]string{},
+			Created: time.Date(2026, 5, 20-i, 9, 0, 0, 0, time.UTC)}
+		for _, f := range fields {
+			fl, _ := c.Field(f)
+			rec.Values[f] = sampleOf(fl, i)
+		}
+		for f, want := range l.where {
+			rec.Values[f] = want
+		}
+		recs = append(recs, rec)
+	}
+	v := &appView{Key: l.key, Page: page, At: PagePath(page), Title: c.Title, Sample: true, Action: "/app/" + c.Name}
+	st.drawList(v, &shown, l, recs, member.Member{ID: me}, PagePath(page), map[string]string{}, func(string) string { return "" })
+	for i := range v.Items {
+		v.Items[i].Href = "#app-" + l.key
+	}
+	for i := range v.Columns {
+		for j := range v.Columns[i].Items {
+			v.Columns[i].Items[j].Href = "#app-" + l.key
+		}
+	}
+	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && l.add {
+		v.Add = &appForm{Fields: appAsked(l.key+"-add", appFields(c, ask, nil)), Button: l.button, Told: c.Told(), SeenBy: c.SeenBy()}
+	}
+	return drawnApp(v)
+}
+
+func sampleOf(fl form.Field, i int) string {
+	switch fl.Kind {
+	case form.Choice:
+		return fl.Choices[i%len(fl.Choices)]
+	case form.Number:
+		return strconv.Itoa((i + 1) * 10)
+	case form.Date:
+		return time.Date(2026, 6, 1+i*3, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	case form.Agree:
+		if i%2 == 0 {
+			return ""
+		}
+		return "yes"
+	case form.Email:
+		return "somebody@example.com"
+	case form.Para:
+		return "A few words about it, as somebody might write them."
+	}
+	label := strings.TrimRight(fl.Label, " ?:.")
+	if label == "" {
+		label = fl.Name
+	}
+	return fmt.Sprintf("%s %d", label, i+1)
+}

@@ -42,7 +42,7 @@ var capAreaOf = map[string]string{
 	"list_records": "Pages and content", "list_terms": "Pages and content",
 	"list_types": "Pages and content", "list_collections": "Pages and content",
 	"run_listing": "Pages and content", "export_site": "Pages and content",
-	"form_answers": "Pages and content",
+	"form_answers": "Pages and content", "member_records": "Pages and content",
 
 	"check_accessibility": "Checks and reports", "check_translations": "Checks and reports",
 	"check_provenance": "Checks and reports", "list_checked": "Checks and reports",

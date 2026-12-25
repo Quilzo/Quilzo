@@ -11,6 +11,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/medialib"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/render"
@@ -86,6 +87,9 @@ func renderSiteFor(root string, s *store.Store, commit, siteName string) *public
 	// validates against, so what is drawn is what is accepted.
 	st.Forms = &public.Forms{Set: func() (*form.Set, error) { return loadForms(root) }}
 	st.Boards = siteBoards(root)
+	// What people keep in the site's apps, by its declaration alone: a page
+	// drawn here is drawn for nobody, with made-up rows.
+	st.MemberData = &public.MemberData{Set: func() (*memberdata.Set, error) { return memberdata.Load(root) }}
 	st.Bookings = publicBookings(root)
 	st.Newsletter = publicNewsletter(root)
 	// Buy buttons as the site shows them, so a preview and the gate see the

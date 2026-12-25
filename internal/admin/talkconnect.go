@@ -178,10 +178,10 @@ func (s *Server) draftAround() feature.Around {
 }
 
 // readsPeople reports whether a package adds a job that reads what people
-// send, which needs a model that may be sent it.
+// send or keep in an app, which needs a model that may be sent it.
 func readsPeople(pkg *feature.Package) bool {
 	return slices.ContainsFunc(pkg.Agents, func(m agent.Manifest) bool {
-		return slices.Contains(m.Capabilities, "form_answers")
+		return slices.ContainsFunc(agent.TheirWords, func(op string) bool { return slices.Contains(m.Capabilities, op) })
 	})
 }
 

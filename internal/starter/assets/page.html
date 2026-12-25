@@ -677,6 +677,16 @@
     {% end %}
   </div>
 </section>
+{% end %}{% if s.app_data %}
+<section class="section {{ s.app_data.tone }}{% if s.app_data.backdrop_on %} surface-media{% end %}" id="{{ s.app_data.name }}">{% if s.app_data.backdrop_on %}{% if s.app_data.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.app_data.backdrop_image %}<img src="{{ s.app_data.backdrop_url }}"{% if s.app_data.backdrop_url_srcset %} srcset="{{ s.app_data.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_poster %}<img src="{{ s.app_data.backdrop_poster }}"{% if s.app_data.backdrop_poster_srcset %} srcset="{{ s.app_data.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.app_data.backdrop_poster %} poster="{{ s.app_data.backdrop_poster }}"{% end %}><source src="{{ s.app_data.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{ s.app_data.title | default:Records }}</h2>
+      {% if s.app_data.intro %}<p class="lead">{{ s.app_data.intro }}</p>{% end %}
+    </div>
+    {{ s.app_data.body }}
+  </div>
+</section>
 {% end %}
 
 {% if s.booking %}
@@ -860,7 +870,7 @@
         {% if f.textarea %}<textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="5"{% if f.required %} required{% end %}></textarea>{% end %}
         {% if f.choices %}<select id="f-{{ f.name }}" name="{{ f.name }}"{% if f.required %} required{% end %}>{% for c in f.choices %}<option value="{{ c }}">{{ c }}</option>{% end %}</select>{% end %}
         {% if f.checkbox %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="checkbox" value="true"{% if f.required %} required{% end %}>{% end %}
-        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.required %} required{% end %}>{% end %}
+        {% if f.type %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="{{ f.type }}"{% if f.step %} step="{{ f.step }}"{% end %}{% if f.required %} required{% end %}>{% end %}
         {% if f.file %}<input id="f-{{ f.name }}" name="{{ f.name }}" type="file" accept="{{ f.accept }}"{% if f.required %} required{% end %}>{% end %}
         {% if f.help %}<span class="hint">{{ f.help }}</span>{% end %}
         {% if f.when %}<span class="hint">{{ f.when }}</span>{% end %}

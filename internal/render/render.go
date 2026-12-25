@@ -33,6 +33,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/tmpl"
 	"strconv"
 	"strings"
 	"time"
@@ -144,6 +145,9 @@ type Sources struct {
 	// Nil means none runs, and every component section says its fallback.
 	// See component.go.
 	Component func(page string, index int, script string) Frame
+	// AppData draws an app_data section: what the app's people keep, for
+	// whoever is asking (internal/public/appdata.go).
+	AppData func(section map[string]any, index int, page string, args map[string]string) tmpl.Markup
 	// Buy answers where a Buy button for a catalogue row goes and the price
 	// it charges, or nothing when nothing sells exactly what the row says
 	// (internal/pay). Nil means nothing is for sale here, which is every
@@ -223,6 +227,7 @@ func (s Sources) For(name string, body any, args map[string]string) (map[string]
 	}
 	placeComments(ctx["page"], name, s.Thread)
 	placeBookings(ctx["page"], name, args, s.Booking)
+	placeAppData(ctx["page"], name, args, s.AppData)
 	placeNewsletters(ctx["page"], name, args, s.Newsletter)
 	placeEvents(ctx["page"], s.Events)
 	placePosts(ctx["page"], name, args, s.Posts, s.asks())

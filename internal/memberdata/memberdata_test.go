@@ -95,7 +95,7 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 	}{
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: "agent:triage", May: Change, Fields: []string{"status"}})
-		}, "change nothing"},
+		}, "change status and not read it"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: "token:ci", May: Change, Fields: []string{"status"}})
 		}, "change nothing"},
@@ -107,8 +107,26 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 		}, "not one of its fields"},
 		{func(c *Collection) { c.Rules = append(c.Rules, Rule{Who: Owner, May: Read}) }, "names no fields"},
 		{func(c *Collection) {
-			c.Rules = append(c.Rules, Rule{Who: "anyone", May: Read, Fields: []string{"subject"}})
-		}, "nobody a rule may name"},
+			c.Rules = append(c.Rules, Rule{Who: Anyone, May: Change, Fields: []string{"subject"}})
+		}, "change nothing"},
+		{func(c *Collection) {
+			c.Rules = append(c.Rules, Rule{Who: Anyone, May: Read, Fields: []string{"notes"}})
+		}, "not to the one who wrote it"},
+		{func(c *Collection) {
+			c.Rules = append(c.Rules, Rule{Who: Member, May: Change, Fields: []string{"status"}})
+		}, "change status and not read it"},
+		{func(c *Collection) {
+			c.Rules = append(c.Rules, Rule{Who: Member, May: Create, Fields: []string{"subject"}})
+		}, "only the owner creates"},
+		{func(c *Collection) {
+			c.Rules = append(c.Rules, Rule{Who: Member, May: Delete})
+		}, "deleted by its owner"},
+		{func(c *Collection) { c.UntilErased, c.RetentionDays = true, 0 }, "no rule lets them"},
+		{func(c *Collection) {
+			c.UntilErased = true
+			c.Rules = append(c.Rules, Rule{Who: Owner, May: Delete})
+		}, "one or the other"},
+		{func(c *Collection) { c.Signed = true }, "no name to show"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: "members", May: Read, Fields: []string{"subject"}})
 		}, "nobody a rule may name"},
@@ -116,7 +134,10 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 			c.Rules = append(c.Rules, Rule{Who: "agent:", May: Read, Fields: []string{"subject"}})
 		}, "nobody a rule may name"},
 		{func(c *Collection) {
-			c.Rules = append(c.Rules, Rule{Who: Owner, May: "delete", Fields: []string{"subject"}})
+			c.Rules = append(c.Rules, Rule{Who: Owner, May: Delete, Fields: []string{"subject"}})
+		}, "names no fields"},
+		{func(c *Collection) {
+			c.Rules = append(c.Rules, Rule{Who: Owner, May: "publish", Fields: []string{"subject"}})
 		}, "not something a rule allows"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Owner, May: Change, Fields: []string{"notes"}})

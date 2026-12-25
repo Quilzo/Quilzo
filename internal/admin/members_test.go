@@ -25,7 +25,7 @@ func wireMembers(t *testing.T, srv *Server) *member.Store {
 		Mode: func() string { return "invite" }, List: store.List, Sessions: store.Sessions,
 		SetDisabled: func(id string, d bool, _ string) error { return store.SetDisabled(id, d) },
 		Remove:      func(id, _ string) error { return store.Delete(id) },
-		Invite:      store.NewInvite, Invites: store.Invites,
+		Invite:      store.NewInviteFor, Invites: store.Invites,
 		Revoke: func(h, _ string) error { return store.RevokeInvite(h) },
 	}
 	return store
@@ -67,6 +67,37 @@ func TestTheMembersScreenManagesAccounts(t *testing.T) {
 	}
 	if strings.Contains(get(t, srv, "/members", token).Body.String(), code[1]) {
 		t.Error("the invitation code is shown again")
+	}
+}
+
+// An invitation is a link to send, for one person or a team, with the code
+// after the # where no server is sent it.
+func TestAnInvitationIsALinkToSend(t *testing.T) {
+	srv, token := setup(t)
+	store := wireMembers(t, srv)
+	srv.Members.Link = func(code string) string { return "https://vale.example/account?next=%2Fboard#invite=" + code }
+	srv.Members.Problem = func() string { return "browsers offer passkeys only over HTTPS" }
+	w := postForm(t, srv, "/members/act", token, "do=invite&note=the+team&people=12")
+	if !strings.Contains(w.Body.String(), "Nobody can sign in yet.</strong> Browsers offer passkeys only over HTTPS.") {
+		t.Error("the screen does not say that nobody can sign in at the site's address")
+	}
+	link := regexp.MustCompile(`value="https://vale\.example/account\?next=%2Fboard#invite=([0-9A-Z-]+)"`).FindStringSubmatch(w.Body.String())
+	if link == nil || !strings.Contains(w.Body.String(), "It makes 12 accounts") {
+		t.Fatalf("no link to send: %d %s", w.Code, w.Body.String())
+	}
+	if mail := "mailto:?body=Here%20is%20your%20invitation."; !strings.Contains(w.Body.String(), mail) || !strings.Contains(w.Body.String(), "%23invite%3D"+link[1]) {
+		t.Error("the link cannot be sent by email")
+	}
+	if all := store.Invites(); len(all) != 1 || all[0].Left != 12 {
+		t.Errorf("kept as %+v", all)
+	}
+	for _, people := range []string{"0", "201", "many"} {
+		if w := postForm(t, srv, "/members/act", token, "do=invite&people="+people); w.Code != http.StatusSeeOther {
+			t.Errorf("an invitation for %s people was made: %d", people, w.Code)
+		}
+	}
+	if len(store.Invites()) != 1 {
+		t.Error("a refused invitation is kept")
 	}
 }
 

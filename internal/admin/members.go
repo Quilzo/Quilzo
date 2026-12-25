@@ -4,8 +4,12 @@
 package admin
 
 import (
+	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
@@ -20,15 +24,20 @@ import (
 // MembersAdmin is the site's accounts, as the admin reaches them.
 type MembersAdmin struct {
 	// Mode is site.members: off, open or invite.
-	Mode     func() string
+	Mode func() string
+	// Problem is why nobody can sign in at the site's address, or empty.
+	Problem  func() string
 	List     func() ([]member.Member, error)
 	Sessions func(id string) int
 	// The changes, each recorded under who made it.
 	SetDisabled func(id string, disabled bool, by string) error
 	Remove      func(id, by string) error
-	Invite      func(by, note string) (string, member.Invite, error)
-	Invites     func() []member.Invite
-	Revoke      func(hash, by string) error
+	Invite      func(by, note string, people int) (string, member.Invite, error)
+	// Link is the address that opens the site's sign-up with a code filled
+	// in, and empty where the site has no address yet.
+	Link    func(code string) string
+	Invites func() []member.Invite
+	Revoke  func(hash, by string) error
 }
 
 type memberRow struct {
@@ -37,7 +46,10 @@ type memberRow struct {
 	Disabled               bool
 }
 
-type inviteRow struct{ Hash, Short, By, Note, Until string }
+type inviteRow struct {
+	Hash, Short, By, Note, Until string
+	People                       int
+}
 
 func (s *Server) handleMembers(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireAuth(w, r)
@@ -47,10 +59,12 @@ func (s *Server) handleMembers(w http.ResponseWriter, r *http.Request) {
 	if !s.can(w, r, p, auth.ActGrant, "/") {
 		return
 	}
-	s.renderMembers(w, r, p, "")
+	s.renderMembers(w, r, p, "", 0)
 }
 
-func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p principal, code string) {
+// renderMembers draws the screen; code is an invitation just made, for so
+// many people.
+func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p principal, code string, people int) {
 	data := map[string]any{"Title": "Members", "Nav": "members", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Code": code}
 	if s.Members == nil || s.Members.List == nil {
@@ -59,6 +73,19 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p princip
 		return
 	}
 	data["Mode"] = s.Members.Mode()
+	if s.Members.Problem != nil {
+		data["Problem"] = s.Members.Problem()
+	}
+	if code != "" {
+		data["For"] = people
+		if s.Members.Link != nil {
+			if link := s.Members.Link(code); link != "" {
+				data["Link"] = link
+				data["Mail"] = template.URL("mailto:?" + strings.ReplaceAll(url.Values{"subject": {"Your invitation"},
+					"body": {"Here is your invitation. Open this link and make a passkey:\n\n" + link + "\n"}}.Encode(), "+", "%20"))
+			}
+		}
+	}
 	all, err := s.Members.List()
 	if err != nil {
 		data["Unavailable"] = "The accounts could not be read: " + err.Error()
@@ -76,7 +103,7 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p princip
 	var invites []inviteRow
 	for _, inv := range s.Members.Invites() {
 		invites = append(invites, inviteRow{Hash: inv.Hash, Short: inv.Hash[:12], By: inv.By,
-			Note: inv.Note, Until: inv.Expires.Format("2 Jan 2006")})
+			Note: inv.Note, Until: inv.Expires.Format("2 Jan 2006"), People: max(inv.Left, 1)})
 	}
 	data["Invites"] = invites
 	s.render(w, r, "members.html", data)
@@ -132,10 +159,15 @@ func (s *Server) handleMembersAct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "invite":
-		code, _, ierr := s.Members.Invite(p.Name, r.FormValue("note"))
+		people, perr := strconv.Atoi(firstNonEmpty(strings.TrimSpace(r.FormValue("people")), "1"))
+		if perr != nil {
+			err = errors.New("say how many people it is for, as a number")
+			break
+		}
+		code, _, ierr := s.Members.Invite(p.Name, r.FormValue("note"), people)
 		if ierr == nil {
 			// Shown in this response and never again, so not a redirect.
-			s.renderMembers(w, r, p, code)
+			s.renderMembers(w, r, p, code, people)
 			return
 		}
 		err = ierr

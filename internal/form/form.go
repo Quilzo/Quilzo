@@ -129,7 +129,8 @@ const (
 	Line   Kind = "line"   // one line of text
 	Para   Kind = "para"   // several lines
 	Email  Kind = "email"  // an address, shape-checked and never sent to
-	Number Kind = "number" //
+	Number Kind = "number" // with or without decimals
+	Date   Kind = "date"   // a day, kept as YYYY-MM-DD
 	Choice Kind = "choice" // one of a declared list
 	Agree  Kind = "agree"  // a box that must be ticked
 )
@@ -143,7 +144,7 @@ const (
 // that the guess was wrong.
 func KindList() string {
 	return string(Line) + ", " + string(Para) + ", " + string(Email) + ", " +
-		string(Number) + ", " + string(Choice) + ", " + string(Agree) + " or " + string(File)
+		string(Number) + ", " + string(Date) + ", " + string(Choice) + ", " + string(Agree) + " or " + string(File)
 }
 
 // Field is one thing a form asks for.
@@ -235,6 +236,10 @@ type Form struct {
 	// SentOn are the hosts of the services those jobs work with, where what
 	// somebody sent may go on to.
 	SentOn []string `json:"-"`
+	// SeenBy says who else is shown an answer, and Ends when it goes in
+	// place of a number of days, for what an app keeps for its own people
+	// (internal/memberdata). A form's answers are its staff's alone.
+	SeenBy, Ends string `json:"-"`
 }
 
 // MaxThanks bounds what a form says once it is sent.
@@ -290,6 +295,9 @@ func (f *Form) Told() string {
 	if b, ok := told[f.Basis]; ok {
 		parts = append(parts, "We rely on "+b+".")
 	}
+	if f.SeenBy != "" {
+		parts = append(parts, f.SeenBy)
+	}
 	if len(f.ReadBy) > 0 {
 		says := "An AI model reads your answers to help us deal with them"
 		if len(f.SentOn) > 0 {
@@ -297,7 +305,11 @@ func (f *Form) Told() string {
 		}
 		parts = append(parts, says+".")
 	}
-	parts = append(parts, "We keep your answers for "+inWords(int(f.Retention().Hours()/24))+", then delete them.")
+	ends := f.Ends
+	if ends == "" {
+		ends = "We keep your answers for " + inWords(int(f.Retention().Hours()/24)) + ", then delete them."
+	}
+	parts = append(parts, ends)
 	return strings.TrimSpace(strings.Join(parts, " "))
 }
 
@@ -416,7 +428,7 @@ func (f *Form) Validate() error {
 					"reader can tell what it wants", fl.Name)
 		}
 		switch fl.Kind {
-		case Line, Para, Email, Number, Agree:
+		case Line, Para, Email, Number, Date, Agree:
 		case File:
 			for _, k := range fl.Accept {
 				if !slices.Contains(UploadKinds, k) {
@@ -866,6 +878,10 @@ func check(fl Field, raw string) (string, error) {
 	case Number:
 		if _, err := strconv.ParseFloat(raw, 64); err != nil {
 			return "", fmt.Errorf("must be a number")
+		}
+	case Date:
+		if _, err := time.Parse(time.DateOnly, raw); err != nil {
+			return "", fmt.Errorf("must be a day, such as 2026-05-31")
 		}
 	case Choice:
 		for _, c := range fl.Choices {

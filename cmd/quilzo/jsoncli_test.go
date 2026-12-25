@@ -17,8 +17,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,11 +87,11 @@ func TestEveryListingAnswersInJSON(t *testing.T) {
 		t.Fatalf("only %d reads in the help; it was not read", len(reads))
 	}
 	for _, store := range []struct{ name, root string }{{"a fresh store", fresh}, {"the demo", root}} {
-		for _, c := range reads {
+		atOnce(reads, func(c []string) {
 			t.Run(store.name+"/"+strings.Join(c, " "), func(t *testing.T) {
 				answersInJSON(t, home, store.root, c, false)
 			})
-		}
+		})
 	}
 	for _, c := range [][]string{
 		{"agent", "templates"}, {"audit", tpl}, {"auth", "roles"},
@@ -188,6 +190,22 @@ func TestAnAnswerThatCannotBeWrittenFails(t *testing.T) {
 				strings.Join(c, " "), err, out.ExitFailure, firstLines(stderr.String(), 2))
 		}
 	}
+}
+
+// atOnce does each of these, as many at a time as there are processors:
+// starting the program some hundreds of times, one after another, was a
+// third of the time every pull request waited for the race detector.
+func atOnce[T any](all []T, do func(T)) {
+	room := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var wg sync.WaitGroup
+	for _, one := range all {
+		room <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-room }()
+			do(one)
+		})
+	}
+	wg.Wait()
 }
 
 // answersInJSON runs `quilzo ARGS --json` on a store and holds its stdout to

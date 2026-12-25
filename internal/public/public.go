@@ -414,6 +414,13 @@ type Pattern struct {
 func (st *Site) Patterns() []Pattern {
 	var out []Pattern
 	add := func(pattern string, h http.HandlerFunc) { out = append(out, Pattern{Pattern: pattern, Handler: h}) }
+	// A subtree, where the site may have a page of the same name, "media" or
+	// "board/rules": the page is what is there. The mux sends /board on to
+	// /board/ unless something is served at /board itself.
+	under := func(subtree string, h http.HandlerFunc) {
+		add(subtree, st.orPage(h))
+		add(strings.TrimSuffix(subtree, "/"), st.page)
+	}
 	add("/manifest.webmanifest", st.manifest)
 	add("/sw.js", st.serviceWorker)
 	add("/offline", st.offline)
@@ -444,24 +451,24 @@ func (st *Site) Patterns() []Pattern {
 	add(atomPath, st.feed)
 	add(jsonPath, st.feed)
 	add("/site.css", st.stylesheet)
-	add("/fonts/", st.font)
+	under("/fonts/", st.font)
 	add("/robots.txt", st.robots)
 	// The speculation rules, as a document rather than an element: this site
 	// sends script-src 'none', so the usual script tag would never run.
 	add(SpeculationPath, st.speculationRules)
 	add("/llms.txt", st.llms)
-	add("/media/", st.mediaFile)
-	add("/shared/", st.shared)
+	under("/media/", st.mediaFile)
+	under("/shared/", st.shared)
 	add(ReportsPath, st.reportsHandler)
 	add("/favicon.ico", st.favicon)
 	for _, size := range IconSizes {
 		add(iconPath(size), st.iconAtSize(size))
 	}
-	add("/form/", st.submit)
-	add("/ask/", st.ask)
+	under("/form/", st.submit)
+	add("/ask/", st.orPage(st.ask))
 	// NLWeb: the site asked in natural language by any agent, as data. See
 	// nlweb.go. Exact patterns, so they sit beside the chatbots at /ask/.
-	add("GET /ask", st.nlwebAsk)
+	add("GET /ask", st.orPage(st.nlwebAsk))
 	add("POST /ask", st.nlwebAsk)
 	add("OPTIONS /ask", st.nlwebPreflight)
 	// Every method, so a GET looking for a stream is told there is none
@@ -478,7 +485,7 @@ func (st *Site) Patterns() []Pattern {
 	add("/account", st.account)
 	add("/account/", st.account)
 	add("/account.js", st.accountScript)
-	add("/board/", st.post)
+	under("/board/", st.post)
 	// A member's own records (memberdata.go): patterns, so an address
 	// under /my/ that names no collection kept for members is a page's.
 	add("GET /my/{collection}", st.mine)
@@ -489,15 +496,20 @@ func (st *Site) Patterns() []Pattern {
 	// called "book", the name a booking page is most likely to have, to
 	// /book/ and away from itself.
 	add("POST /book/{service}", st.book)
-	add("GET /book/{file}", st.book)
-	add("GET /book/feed/{file}", st.book)
+	add("GET /book/{file}", st.orPage(st.book))
+	add("GET /book/feed/{file}", st.orPage(st.book))
 	add("GET /events.ics", st.eventsCalendar)
 	add("POST /newsletter/subscribe", st.newsletterSubscribe)
 	add("GET /newsletter/confirm", st.newsletterConfirm)
 	add("POST /newsletter/confirm", st.newsletterConfirm)
 	add("GET /newsletter/leave", st.newsletterLeave)
 	add("POST /newsletter/leave", st.newsletterLeave)
-	add("/live/board/", st.live)
+	// What an app's people keep, on its own pages (appdata.go).
+	add("POST /app/{collection}", st.appCreate)
+	add("POST /app/{collection}/{id}", st.appChange)
+	add("GET /app.css", st.appStylesheet)
+	under("/live/app/", st.appLives)
+	under("/live/board/", st.live)
 	add("/", st.page)
 	return out
 }
@@ -518,6 +530,53 @@ func (st *Site) Handler() http.Handler {
 	// why gzip only, why the ETag comes back weak, and why this is applied
 	// here and not to the admin.
 	return compress.Responses(st.securityHeaders(st.crawlGate(st.marked(st.counted(mux)))))
+}
+
+// orPage is a handler of the site's own that gives way to a page: what
+// somebody made and published is what a reader finds at its address.
+func (st *Site) orPage(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if st.Store != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			if live := st.served(); live != "" {
+				if set, err := st.decoded(live); err == nil && set.bodies[strings.Trim(r.URL.Path, "/")] != nil {
+					st.page(w, r)
+					return
+				}
+			}
+		}
+		h(w, r)
+	}
+}
+
+// OwnAddress says what the site itself answers with at the address a page
+// called name would have, and nothing where the page is what is there. With
+// no accounts a page may be called "account", and so for notifications and
+// the share menu.
+func OwnAddress(name string, accounts, push, share bool) string {
+	first, _, _ := strings.Cut(name, "/")
+	switch {
+	case first == "account" && accounts:
+		return "where people sign in"
+	case name == "notifications" && push:
+		return "where people turn notifications on"
+	case name == "share" && share:
+		return "where a phone's share menu sends things"
+	case name == "offline":
+		return "what a reader sees with no connection"
+	case !strings.Contains(name, "."), name == "llms.txt":
+		// A site may write its own llms.txt, as a page.
+		return ""
+	}
+	for _, p := range (&Site{}).Patterns() {
+		path := p.Pattern
+		if _, after, ok := strings.Cut(path, " "); ok {
+			path = after
+		}
+		if path == "/"+name {
+			return "a file the site writes itself"
+		}
+	}
+	return ""
 }
 
 // CrawlGate enforces the published licence against identified crawlers.
@@ -1384,6 +1443,8 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	// and a page showing one visitor's booking is theirs alone: neither is
 	// stored by anybody, and neither is answered "not modified".
 	booking := len(bookingsOnPage(body)) > 0 && st.bookingsOn()
+	// What an app's people keep is drawn for whoever is asking.
+	keeps := len(appOn(body)) > 0 && st.memberDataOn()
 	// What a page says after a sign-up is said to the one who signed up.
 	signedUp := signup && (r.URL.Query().Get("newsletter") != "" || r.URL.Query().Get("newsletter_error") != "")
 	if signedUp {
@@ -1393,6 +1454,13 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.URL.Query().Get("booking") != "" {
+			w.Header().Set("X-Robots-Tag", "noindex")
+		}
+	} else if keeps {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Vary", "Cookie")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if forMembers {
 			w.Header().Set("X-Robots-Tag", "noindex")
 		}
 	} else if forMembers {
@@ -1423,7 +1491,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 	}
-	if !booking && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
+	if !booking && !keeps && !signedUp && etag.Matches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -1481,6 +1549,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if live {
 		html = insertBeforeHead(html, liveScript())
 	}
+	html = WithApp(html, body)
 	if launch {
 		html = insertBeforeHead(html, `<link rel="stylesheet" href="/agent.css">`)
 		html = insertBeforeBodyEnd(html, launcherMarkup(launcher, r.URL.Path))
@@ -1503,6 +1572,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	html = st.annotateTools(html)
 	st.originTrial(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if sentBack(r) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
 	_, _ = w.Write([]byte(html))
 }
 
@@ -2138,7 +2210,9 @@ func (st *Site) formData(name string) map[string]any {
 		case form.Email:
 			out.Type = "email"
 		case form.Number:
-			out.Type = "number"
+			out.Type, out.Step = "number", "any"
+		case form.Date:
+			out.Type = "date"
 		case form.File:
 			out.File, out.Accept = true, fl.AcceptTypes()
 		default:
@@ -2192,6 +2266,7 @@ func (st *Site) sourcesFor(r *http.Request) render.Sources {
 	// consent allows, a question for one it does not yet (consent.go).
 	asked, _ := st.consentAsking()
 	src.Component = st.componentFor(visitorConsent(r, asked))
+	src.AppData = st.appDataFor(r)
 	return src
 }
 
@@ -2213,7 +2288,7 @@ func (st *Site) Sources(pages map[string]any) render.Sources {
 		SrcSet: st.srcSet, Tracks: st.tracks, Poster: st.poster, Media: st.mediaInfo,
 		Form: st.formData, Thread: st.threadData, Buy: st.Buy, Booking: st.bookingData,
 		Newsletter: st.newsletterData, Events: st.eventsData, Posts: st.postsData, Stamp: st.stamp,
-		Component: st.componentFor(consent{})}
+		Component: st.componentFor(consent{}), AppData: st.appDataSample}
 	if _, ok := st.iconFile(); ok {
 		src.Icon = "/media/" + st.Icon
 		src.IconInitial = st.IconInitial

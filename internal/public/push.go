@@ -123,7 +123,7 @@ func (st *Site) pushNow() time.Time {
 // notifications is the page with the button.
 func (st *Site) notifications(w http.ResponseWriter, r *http.Request) {
 	if st.Push == nil || st.Push.Subs == nil {
-		st.notFound(w, r)
+		st.page(w, r)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

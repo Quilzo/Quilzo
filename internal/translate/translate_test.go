@@ -385,3 +385,31 @@ func TestTheGlossaryCatchesKeptAndRequiredTerms(t *testing.T) {
 		t.Errorf("instructions:\n%s", in)
 	}
 }
+
+// A part of an app names its fields and what is chosen in them: a status is
+// matched as it was written, whatever language the page is in, while what a
+// person reads there is translated.
+func TestAnAppsPartKeepsTheNamesItShowsBy(t *testing.T) {
+	in := map[string]any{"title": "Work", "sections": []any{map[string]any{"app_data": map[string]any{
+		"title": "Tasks", "button": "Add a task", "empty": "Nothing yet", "name": "Team tasks", "view": "board", "group": "status",
+		"sort": "-due", "whose": "Mine", "fields": []any{"Due day"}, "filters": []any{"Status"}, "where": map[string]any{"status": "In progress"}}}}}
+	m := &stand{name: "stand-in"}
+	res, err := Draft(context.Background(), Request{Body: in, From: "en", To: "fr", Ask: m.ask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Body.(map[string]any)["sections"].([]any)[0].(map[string]any)["app_data"].(map[string]any)
+	was := in["sections"].([]any)[0].(map[string]any)["app_data"].(map[string]any)
+	for k, v := range was {
+		switch k {
+		case "title", "button", "empty":
+			if got[k] != "fr:"+v.(string) {
+				t.Errorf("%s is %v", k, got[k])
+			}
+		default:
+			if !reflect.DeepEqual(got[k], v) {
+				t.Errorf("%s was %v and is %v", k, v, got[k])
+			}
+		}
+	}
+}

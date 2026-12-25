@@ -13,11 +13,11 @@ import (
 // that can only produce safe HTML.
 //
 // It is not a way to mark a string as trusted. Nothing accepts one from
-// content, from a template, or from any caller outside this file — Prose is
-// the only function that returns one, and Prose builds its output from a fixed
-// set of tags after escaping everything it was given. So the type does not
-// assert that a value is safe; it records that the only thing that could have
-// made it is a function which cannot make anything else.
+// content or from a template: Prose returns one, built from a fixed set of
+// tags after escaping everything it was given, and Drawn returns one, built
+// by html/template from a template in this program's source. So the type does
+// not assert that a value is safe; it records that the only things that could
+// have made it are functions which cannot make anything else.
 //
 // That distinction is the whole reason this exists rather than {% raw %}. Raw
 // takes whatever it is handed and prints it, which is why `quilzo scan` reports

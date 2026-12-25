@@ -1,30 +1,32 @@
 {{template "head" .}}
-<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">Member records</a></li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">App data</a></li></ol></nav>
 {{template "kit-header" .Header}}
 {{template "kit-live" .Said}}
 {{range .Unreadable}}<div class="notice warn"><p>The record <span class="mono">{{.ID}}</span> of the account <span class="mono">{{.Owner}}</span> could not be read: its file is damaged.</p>
 {{if $.CanErase}}<form method="post" action="/member-records/erase"><input type="hidden" name="collection" value="{{$.Coll.Name}}"><input type="hidden" name="id" value="{{.ID}}">
   <p><label>Type <strong>erase</strong> to erase it <input name="confirm" autocomplete="off" required></label> <button type="submit" class="danger">Erase<span class="visually-hidden"> the record {{.ID}}</span></button></p></form>{{end}}</div>{{end}}
 {{if .Total}}
-{{if .Owner}}<p>Only the records of one member. <a href="{{.PagePath}}">Show everybody's</a></p>{{end}}
+{{if .Owner}}<p>Only one person's records. <a href="{{.PagePath}}">Show everybody's</a></p>{{end}}
+{{if .Coll.SeenBy}}<p>{{if .OnlyWaiting}}Only those others do not see until you let them. <a href="{{.PagePath}}">Show them all</a>{{else}}<a href="{{.PagePath}}?waiting=yes">Those waiting for you to look at</a>{{end}}</p>{{end}}
 {{if .Filters}}<form method="get" action="{{.PagePath}}" class="auto-controls">
-  {{if .Owner}}<input type="hidden" name="member" value="{{.Owner}}">{{end}}
+  {{if .Owner}}<input type="hidden" name="member" value="{{.Owner}}">{{end}}{{if .OnlyWaiting}}<input type="hidden" name="waiting" value="yes">{{end}}
   {{range .Filters}}<label for="f-{{.Name}}">{{.Label}}</label>
   <select id="f-{{.Name}}" name="f.{{.Name}}"><option value="">Any</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{end}}
   <button type="submit" class="quiet">Show</button>
 </form>{{end}}
 {{if .Rows}}<div class="table-wrap"><table>
   <caption class="visually-hidden">{{.Coll.Title}}, newest first</caption>
-  <thead><tr><th scope="col">Record</th><th scope="col">Member</th>{{range .Filters}}<th scope="col">{{.Label}}</th>{{end}}<th scope="col">Sent</th><th scope="col">Last changed</th></tr></thead>
+  <thead><tr><th scope="col">Record</th><th scope="col">Whose</th>{{range .Filters}}<th scope="col">{{.Label}}</th>{{end}}<th scope="col">Sent</th><th scope="col">Last changed</th></tr></thead>
   <tbody>{{range .Rows}}<tr>
-    <th scope="row"><a href="{{.Href}}">Open <span class="mono">{{.ID}}</span></a></th>
-    <td data-label="Member"><a href="{{$.PagePath}}?member={{.Member}}">{{if .MemberName}}{{.MemberName}}{{else}}An account that is gone{{end}}</a></td>
+    <th scope="row"><a href="{{.Href}}">Open <span class="mono">{{.ID}}</span></a>{{if .Waiting}} <span class="chip">Waits for you</span>{{end}}</th>
+    <td data-label="Whose"><a href="{{$.PagePath}}?member={{.Member}}">{{if .MemberName}}{{.MemberName}}{{else}}An account that is gone{{end}}</a></td>
     {{range .Cells}}<td>{{if .}}{{.}}{{else}}<span class="hint">not set</span>{{end}}</td>{{end}}
     <td data-label="Sent"><time datetime="{{.Sent.Format "2006-01-02T15:04:05Z07:00"}}">{{.Sent.Format "2 Jan 2006"}}</time></td>
     <td data-label="Last changed"><time datetime="{{.Changed.Format "2006-01-02T15:04:05Z07:00"}}">{{.Changed.Format "2 Jan 2006"}}</time></td>
   </tr>{{end}}</tbody></table></div>
 {{template "paging" .}}
+{{else if .OnlyWaiting}}<p>None waits for you to look at.</p>
 {{else}}<p>None of the {{.Total}} is like that. <a href="{{.PagePath}}">Show them all</a></p>{{end}}
-{{else if not .Unreadable}}<p>{{if .Owner}}This member has none. <a href="{{.PagePath}}">Show everybody's</a>{{else}}Nobody has sent one yet. A member finds theirs on the site, from their account page.{{end}}</p>{{end}}
+{{else if not .Unreadable}}<p>{{if .Owner}}They have none here. <a href="{{.PagePath}}">Show everybody's</a>{{else}}Nobody has added one yet. People find theirs on the site, from their account page and on the pages that show them.{{end}}</p>{{end}}
 <p class="hint">Opening this list, and each record in it, is written to the audit log: who read which, and never what it says.</p>
 {{template "foot" .}}

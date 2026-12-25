@@ -40,11 +40,12 @@ func TestBothSpellingsOfAnEventAreTheSameEvent(t *testing.T) {
 	}
 }
 
-// What an agent can start from is what it could, the same eleven, and a
-// scheduled publish, an event now, is not among them.
+// What an agent can start from is what it could, with an app's data added to
+// and changed after them, and a scheduled publish, an event now, is not among them.
 func TestTheEventsAnAgentCanStartFromAreUnchanged(t *testing.T) {
 	want := []Type{PagePublished, PageRolledBack, DraftProposed, RecordChanged, FormSubmitted,
-		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft}
+		HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled, SubscriberJoined, SubscriberLeft,
+		MemberRecordAdded, MemberRecordChanged}
 	if !slices.Equal(Types(), want) {
 		t.Errorf("Types() = %v", Types())
 	}

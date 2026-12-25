@@ -476,7 +476,7 @@ the assistant
   quilzo inbox reply ASSISTANT/ID "text"    answer one, as yourself; inbox close ends it
   quilzo member list | show ID              the site's accounts (site.members turns them on)
   quilzo member disable | enable | remove ID [--yes]   stop one signing in, or erase it
-  quilzo member invite [--note T] | invites | revoke-invite HASH   sign-up by invitation
+  quilzo member invite [--people N] [--note T] | invites | revoke-invite HASH   sign-up by invitation
   quilzo board list | add NAME --title T --moderation pre|post | remove NAME   where members may write
   quilzo board held | recent | approve ID | delete ID    moderate what they wrote
   quilzo analytics [--days N]              views, visitors, referrers, conversions; no cookie

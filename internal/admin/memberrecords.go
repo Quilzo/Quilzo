@@ -17,14 +17,16 @@ import (
 	"github.com/quilzo/quilzo/internal/seckit"
 )
 
-// The Member records screens: the collections kept for the site's members,
-// the records of one, and one record, with what staff may decide on it. The
+// The App data screens: what the people who use the site and its apps keep
+// in them, a collection at a time, the records of one, and one record, with
+// who sees it and what staff may set on it. The
 // same as `quilzo memberdata`, over the same code: the edit permission on
 // the collection's data, then the collection's own rules, which deny unless
 // one allows, and every read on the record.
 //
-// Declaring a collection is not here. Its rules say who reads members'
-// records, which is written down in a file somebody reviews.
+// Declaring a collection is not here: an app that is built or installed
+// brings its own, with the card that says who sees what, and one written by
+// hand is declared from a file somebody reviews.
 
 func init() {
 	registerScreens(screens{
@@ -33,13 +35,14 @@ func init() {
 			{path: "/member-records", handle: (*Server).handleMemberCollections},
 			{path: "/member-records/in/", handle: (*Server).handleMemberRecords},
 			{path: "/member-records/decide", handle: (*Server).handleMemberDecide},
+			{path: "/member-records/let", handle: (*Server).handleMemberLet},
 			{path: "/member-records/erase", handle: (*Server).handleMemberErase},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "memberrecords", Label: "Member records", Path: "/member-records", Group: "Content",
+			destination: destination{Key: "memberrecords", Label: "App data", Path: "/member-records", Group: "Content",
 				Doc: "members", Needs: auth.ActEditDraft},
 			icon: "folder", area: auth.AreaData,
-			also: []string{"claims", "applications", "requests", "cases", "portal", "customer records", "personal data"},
+			also: []string{"member records", "tasks", "claims", "applications", "requests", "cases", "portal", "customer records", "personal data"},
 		}},
 	})
 }
@@ -55,14 +58,22 @@ type MemberRecordsAdmin struct {
 	Record  func(name, id string, by Actor) (MemberCollection, MemberRecord, error)
 	// Decide sets the fields given and answers which were changed.
 	Decide func(name, id string, values map[string]string, by Actor) ([]string, error)
-	Erase  func(name, id string, by Actor) error
+	// Let lets the people a collection's rules name see a record, or, with
+	// false, keeps it from them until it is let again.
+	Let   func(name, id string, let bool, by Actor) error
+	Erase func(name, id string, by Actor) error
 }
 
 // MemberCollection is one collection kept for members.
 type MemberCollection struct {
 	Name, Title, Purpose, Basis string
-	KeptDays, Held, Unreadable  int
-	Rules                       []memberdata.Rule
+	// Kept is how long, in words, and SeenBy who sees a record beside its
+	// writer and the staff, empty when nobody does.
+	Kept, SeenBy string
+	// Held is how many there are, Unreadable how many of them could not be
+	// read, and Waiting how many others see once a person has looked.
+	Held, Unreadable, Waiting int
+	Rules                     []memberdata.Rule
 	// Reads is whether its rules let staff read it: the edit permission on
 	// it is not enough by itself.
 	Reads bool
@@ -72,6 +83,8 @@ type MemberCollection struct {
 type MemberRecord struct {
 	ID, Owner, OwnerName string
 	Created, Updated     time.Time
+	// Waiting is one others do not see until it is let, and Seen one they do.
+	Waiting, Seen bool
 	// Shown are the fields the rules let staff read, Ask those they may
 	// change.
 	Shown, Ask []MemberField
@@ -106,7 +119,7 @@ func (s *Server) memberRecordsReady(w http.ResponseWriter, r *http.Request, name
 		return p, false
 	}
 	if s.MemberRecords == nil {
-		s.unwired(w, r, p, "Member records", "the records kept for members")
+		s.unwired(w, r, p, "App data", "what people keep in the site's apps")
 		return p, false
 	}
 	// Personal data: nothing keeps a copy of the page.
@@ -120,7 +133,7 @@ func (s *Server) memberProblem(w http.ResponseWriter, r *http.Request, p princip
 	if errors.Is(err, memberdata.ErrNotFound) {
 		status, heading = http.StatusNotFound, "There is no such record"
 	}
-	s.render(w, r, "message.html", map[string]any{"Status": status, "Title": "Member records", "Nav": "memberrecords",
+	s.render(w, r, "message.html", map[string]any{"Status": status, "Title": "App data", "Nav": "memberrecords",
 		"Principal": p, "Heading": heading, "Body": err.Error()})
 }
 
@@ -134,23 +147,24 @@ func (s *Server) handleMemberCollections(w http.ResponseWriter, r *http.Request)
 		s.memberProblem(w, r, p, err)
 		return
 	}
-	s.render(w, r, "memberrecords.html", map[string]any{"Title": "Member records", "Nav": "memberrecords", "Principal": p,
-		"Header": seckit.Header{Title: "Member records", Lead: "What the site keeps for its members: a client's claims, an " +
-			"applicant's applications. Each record belongs to one member, and a collection's rules say who else reads " +
-			"and changes which fields."},
+	s.render(w, r, "memberrecords.html", map[string]any{"Title": "App data", "Nav": "memberrecords", "Principal": p,
+		"Header": seckit.Header{Title: "App data", Lead: "What the people who use your apps keep in them: a team's tasks, " +
+			"a client's claims. Each record belongs to whoever wrote it, and its rules say who else sees and changes what."},
 		"Said": memberSaid(r.URL.Query().Get("said")), "Collections": colls,
-		"Empty": seckit.Empty{Title: "No collection is kept for members",
-			Body: "One is declared at the console, in a file that says what a record holds, what the member is told, how " +
-				"long it is kept, and who may read it: quilzo memberdata declare FILE."}})
+		"Empty": seckit.Empty{Title: "Nobody keeps anything here yet",
+			Body: "Say what your app is for, such as a board where a team keeps its tasks, and it is built with what people " +
+				"keep in it.", Action: "Build an app", Href: "/assist"}})
 }
 
 // memberSaid is what a redirect back says, from a fixed list: the query is
 // anybody's to write.
 func memberSaid(said string) string {
 	return map[string]string{
-		"decided": "Your decision is kept. The member's page shows as much of it as the rules let them read.",
+		"decided": "Saved. Whoever wrote it sees as much of it as the rules let them read.",
 		"same":    "Nothing was different, so nothing was changed.",
 		"erased":  "The record is erased.",
+		"let":     "Others see it now.",
+		"hidden":  "Nobody sees it but the person who wrote it and your staff.",
 	}[said]
 }
 
@@ -194,7 +208,10 @@ func (s *Server) handleMemberRecords(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	all := len(recs)
-	narrowed := false
+	narrowed := q.Get("waiting") == "yes"
+	if narrowed {
+		recs = slices.DeleteFunc(recs, func(m MemberRecord) bool { return !m.Waiting })
+	}
 	for _, f := range filters {
 		if f.Value == "" {
 			continue
@@ -207,22 +224,23 @@ func (s *Server) handleMemberRecords(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		Href, ID, Member, MemberName string
 		Sent, Changed                time.Time
+		Waiting                      bool
 		Cells                        []string
 	}
 	var rows []row
 	for _, m := range recs {
 		x := row{Href: "/member-records/in/" + coll.Name + "/" + m.ID, ID: m.ID[:min(8, len(m.ID))], Member: m.Owner,
-			MemberName: m.OwnerName, Sent: m.Created, Changed: m.Updated}
+			MemberName: m.OwnerName, Sent: m.Created, Changed: m.Updated, Waiting: m.Waiting}
 		for _, f := range filters {
 			x.Cells = append(x.Cells, memberValue(m, f.Name))
 		}
 		rows = append(rows, x)
 	}
 	s.render(w, r, "memberrecord_list.html", map[string]any{"Title": coll.Title, "Nav": "memberrecords", "Principal": p,
-		"Header": seckit.Header{Title: coll.Title, Lead: fmt.Sprintf("%s. Kept %s after it last changed, on the basis of %s.",
-			strings.TrimRight(sentenceCase(strings.TrimSpace(coll.Purpose)), "."), countOf(coll.KeptDays, "day", "days"), strings.ReplaceAll(coll.Basis, "-", " "))},
+		"Header": seckit.Header{Title: coll.Title, Lead: strings.TrimSpace(fmt.Sprintf("%s. Kept %s, on the basis of %s. %s",
+			strings.TrimRight(sentenceCase(strings.TrimSpace(coll.Purpose)), "."), coll.Kept, strings.ReplaceAll(coll.Basis, "-", " "), coll.SeenBy))},
 		"Said": memberSaid(q.Get("said")), "Coll": coll, "Rows": rows, "Filters": filters, "Narrowed": narrowed || owner != "",
-		"Owner": owner, "Total": all, "Unreadable": bad, "Paging": pg, "PagePath": "/member-records/in/" + coll.Name,
+		"Owner": owner, "OnlyWaiting": q.Get("waiting") == "yes", "Total": all, "Unreadable": bad, "Paging": pg, "PagePath": "/member-records/in/" + coll.Name,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly})
 }
 
@@ -250,15 +268,26 @@ func (s *Server) memberRecord(w http.ResponseWriter, r *http.Request, p principa
 		}
 	}
 	data := map[string]any{"Title": coll.Title, "Nav": "memberrecords", "Principal": p,
-		"Header": seckit.Header{Title: coll.Title, Lead: "Sent by " + memberCalled(m) + " on " +
+		"Header": seckit.Header{Title: coll.Title, Lead: "Written by " + memberCalled(m) + " on " +
 			m.Created.Format("2 January 2006") + "."},
 		"Said": memberSaid(r.URL.Query().Get("said")), "Coll": coll, "M": m, "Problem": problem,
 		"Changed": !m.Updated.Equal(m.Created), "ReadOnly": p.Limits.ReadOnly,
+		"CanLet":   coll.SeenBy != "" && s.MemberRecords.Let != nil && !p.Limits.ReadOnly,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly}
 	if problem != "" {
 		data["Status"] = http.StatusUnprocessableEntity
 	}
 	s.render(w, r, "memberrecord.html", data)
+}
+
+// Says is a value as somebody reads it, a date with its month named.
+func (f MemberField) Says() string {
+	if f.Kind == "date" {
+		if t, err := time.Parse(time.DateOnly, f.Value); err == nil {
+			return t.Format("2 January 2006")
+		}
+	}
+	return f.Value
 }
 
 // memberCalled is who a record belongs to, by the name on their account.
@@ -317,6 +346,28 @@ func (s *Server) handleMemberDecide(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/member-records/in/"+url.PathEscape(name)+"/"+url.PathEscape(id)+"?said="+said, http.StatusSeeOther)
 }
 
+// handleMemberLet lets others see a record that waits, or keeps one from
+// them.
+func (s *Server) handleMemberLet(w http.ResponseWriter, r *http.Request) {
+	p, name, id, ok := s.memberPost(w, r)
+	if !ok {
+		return
+	}
+	if s.MemberRecords.Let == nil {
+		http.NotFound(w, r)
+		return
+	}
+	let, said := r.PostForm.Get("let") == "yes", "hidden"
+	if let {
+		said = "let"
+	}
+	if err := s.MemberRecords.Let(name, id, let, p.actor()); err != nil {
+		s.memberProblem(w, r, p, err)
+		return
+	}
+	http.Redirect(w, r, "/member-records/in/"+url.PathEscape(name)+"/"+url.PathEscape(id)+"?said="+said, http.StatusSeeOther)
+}
+
 func (s *Server) handleMemberErase(w http.ResponseWriter, r *http.Request) {
 	p, name, id, ok := s.memberPost(w, r)
 	if !ok {
@@ -326,7 +377,7 @@ func (s *Server) handleMemberErase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostForm.Get("confirm") != "erase" {
-		s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity, "Title": "Member records",
+		s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity, "Title": "App data",
 			"Nav": "memberrecords", "Principal": p, "Heading": "Nothing was erased",
 			"Body": "Type erase to confirm. It cannot be undone."})
 		return

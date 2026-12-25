@@ -221,11 +221,11 @@ func TestWhatAJobMaySendOutIsAnswered(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hands, err := agent.Hands(m, aroundAgents(set))
+		hands, err := agent.Hands(m, aroundAgents(root, set))
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := agent.SendsOut(hands, aroundAgents(set))
+		p := agent.SendsOut(hands, aroundAgents(root, set))
 		if string(p.Answer) != c.want {
 			t.Errorf("let %v: %+v", c.let, p)
 		}

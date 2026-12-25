@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mcp"
+	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
 // What people send a form, for the jobs that deal with it.
@@ -46,10 +47,34 @@ import (
 // What the job makes of it is written beside the answer (form.Note), so it
 // goes when the answer does.
 
+//
+// What people keep in an app (memberdatacmd.go) is read on the same terms.
+
 const (
 	opFormAnswers = "form_answers"
 	opFormNote    = "form_note"
 )
+
+// recordsOf is a collection kept for members in Caller.About, told apart
+// from a form of the same name.
+func recordsOf(coll string) string { return "records:" + coll }
+
+// onlyTheOne holds a run that one thing somebody wrote started to that one:
+// where it is kept (a form's name, or recordsOf a collection) and its id,
+// which the call is given when it names none.
+func (c *Caller) onlyTheOne(where string, a map[string]any) error {
+	if c == nil || c.About == "" {
+		return nil
+	}
+	about, id, _ := strings.Cut(c.About, "/")
+	asked, _ := a["id"].(string)
+	if asked = strings.TrimSpace(asked); where != about || asked != "" && asked != id {
+		return &mcp.Refusal{Reason: fmt.Sprintf("this run was started by one thing somebody sent, %s in %s, and is about that one alone",
+			id, strings.TrimPrefix(about, recordsOf("")))}
+	}
+	a["id"] = id
+	return nil
+}
 
 // jobsReading says, on each form, which jobs' declarations let them read
 // its answers.
@@ -98,13 +123,8 @@ func formForRun(root string, caller *Caller, op string, a map[string]any) (*form
 	if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 		return nil, nil, &mcp.Refusal{Reason: err.Error()}
 	}
-	if caller.About != "" {
-		about, id, _ := strings.Cut(caller.About, "/")
-		asked, _ := a["id"].(string)
-		if asked = strings.TrimSpace(asked); name != about || asked != "" && asked != id {
-			return nil, nil, &mcp.Refusal{Reason: fmt.Sprintf("this run was started by one message, %s in %s, and is about that one alone", id, about)}
-		}
-		a["id"] = id
+	if err := caller.onlyTheOne(name, a); err != nil {
+		return nil, nil, err
 	}
 	set, err := loadForms(root)
 	if err != nil {
@@ -138,7 +158,7 @@ func registerFormOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		if err := caller.readSent(root, f.Name); err != nil {
+		if err := caller.readSent(root, "what people sent through "+f.Name, true); err != nil {
 			return nil, err
 		}
 		raw, give := a["id"]
@@ -211,12 +231,12 @@ func registerFormOps(srv *mcp.Server, root string, caller *Caller) {
 	})
 }
 
-// readSent labels the run with what people sent before it is read, and
+// readSent labels the run with what people wrote before it is read, and
 // refuses when no model it uses may be sent that. Several people's is
-// private as well; the one message a run is about is not (Session.ReadTheirs).
-func (c *Caller) readSent(root, name string) error {
-	what := "what people sent through " + name
-	if c.About == "" {
+// private as well; the one thing a run is about is not (Session.ReadTheirs),
+// unless somebody beside its writer may have written in it (alone).
+func (c *Caller) readSent(root, what string, alone bool) error {
+	if c.About == "" || !alone {
 		return c.readClass(root, dataclass.Restricted, what)
 	}
 	if top := runAccepts(root); dataclass.Restricted.Above(top) {
@@ -296,7 +316,7 @@ func withoutAnswers(rec agent.Record) agent.Record {
 	for i := range steps {
 		st := &steps[i]
 		switch st.Action.Op {
-		case opFormAnswers, "member_records":
+		case opFormAnswers, opMemberRecords:
 			if st.Result != "" {
 				st.Result = "(read; what it said is kept where it came from, and not with the run)"
 			}
@@ -308,39 +328,57 @@ func withoutAnswers(rec agent.Record) agent.Record {
 				in["text"] = "(kept beside the message)"
 				st.Action.Input = in
 			}
+		case opMemberRecordSet:
+			if set, ok := st.Action.Input["fields"].(map[string]any); ok && st.Approved == "" {
+				in, named := maps.Clone(st.Action.Input), map[string]any{}
+				for f := range set {
+					named[f] = "(kept in the record)"
+				}
+				in["fields"] = named
+				st.Action.Input = in
+			}
 		}
 	}
 	rec.Trace.Steps = steps
 	return rec
 }
 
-// errMessageGone is a run about a message that is no longer here.
-var errMessageGone = errors.New("the message this run is about has been erased, so there is nothing left to do about it")
+// errMessageGone is a run about something somebody wrote that is no longer
+// here: a message, or a record in an app.
+var errMessageGone = errors.New("what this run is about has been erased, so there is nothing left to do about it")
 
-// messageStands refuses taking a run further once the message it is about
-// is gone. Declining what it waits for is always allowed.
+// messageStands refuses taking a run further once what it is about is gone.
+// Declining what it waits for is always allowed.
 func messageStands(root, about string) error {
-	st, err := openSubmissions(root)
-	if err != nil {
-		return err
-	}
 	name, id, _ := strings.Cut(about, "/")
-	if _, err := st.Get(name, id); errors.Is(err, form.ErrNoSubmission) {
-		return errBlocked{errMessageGone}
-	} else if err != nil {
-		return err
+	var err error
+	if coll, kept := strings.CutPrefix(name, recordsOf("")); kept {
+		var st *memberdata.Store
+		if st, err = heldMemberData(root); err == nil && st == nil {
+			err = memberdata.ErrNotFound
+		} else if err == nil {
+			_, err = st.Get(coll, id)
+		}
+	} else {
+		var st *form.Store
+		if st, err = openSubmissions(root); err == nil {
+			_, err = st.Get(name, id)
+		}
 	}
-	return nil
+	if errors.Is(err, form.ErrNoSubmission) || errors.Is(err, memberdata.ErrNotFound) {
+		return errBlocked{errMessageGone}
+	}
+	return err
 }
 
 // letGoOfAnswers ends the runs that wait, or were interrupted, about a
-// message that is gone. Such a run keeps what it read, to go on from
+// message or a record that is gone. Such a run keeps what it read, to go on from
 // (withoutAnswers), and a message somebody asked to have erased was kept
 // in it until a person happened to decide.
 //
 // Nothing to answer with when one cannot be: the next sweep finds it, and
 // it is refused if somebody lets it go on before (messageStands).
-func letGoOfAnswers(root string, st *form.Store, now time.Time) {
+func letGoOfAnswers(root string, now time.Time) {
 	recs, err := listAgentRuns(root, "", 0)
 	if err != nil {
 		return
@@ -349,8 +387,7 @@ func letGoOfAnswers(root string, st *form.Store, now time.Time) {
 		if rec.About == "" || !heldOpen(rec, now) {
 			continue
 		}
-		name, id, _ := strings.Cut(rec.About, "/")
-		if _, err := st.Get(name, id); !errors.Is(err, form.ErrNoSubmission) {
+		if !errors.Is(messageStands(root, rec.About), errMessageGone) {
 			continue
 		}
 		release, err := holdAgentRun(root, rec.ID)
@@ -363,7 +400,7 @@ func letGoOfAnswers(root string, st *form.Store, now time.Time) {
 			if writeAgentRun(root, withoutAnswers(rec)) == nil {
 				record(root, audit.Record{Action: "agent.stop", Resource: "/agents/" + rec.Agent, Outcome: audit.Success,
 					Principal: "quilzo", Kind: audit.KindService, Verified: true,
-					Detail: map[string]string{"agent": rec.Agent, "run": rec.ID, "why": "its message was erased"}})
+					Detail: map[string]string{"agent": rec.Agent, "run": rec.ID, "why": "what it was about was erased"}})
 			}
 		}
 		release()

@@ -46,15 +46,35 @@ func OnlyOf(name, call, field string, values []string) callrule.Rule {
 	return callrule.Rule{Name: name, On: call, Else: callrule.Refuse, Limit: &callrule.Limit{Field: field, In: in}}
 }
 
-// ByMessage reports whether a trigger is somebody sending a form, whose run
-// is about that one message.
-func (t Trigger) ByMessage() bool { return t.On == string(event.FormSubmitted) }
+// TheirWords are the reads of what people wrote to the site or keep in an
+// app of it: what they sent through a form, and members' records.
+var TheirWords = []string{"form_answers", "member_records"}
 
-// ReadsMany reports whether a run of it may read what several people sent:
-// it reads forms, and something other than one message arriving starts it.
-func (m Manifest) ReadsMany() bool {
-	return slices.Contains(m.Capabilities, "form_answers") && (len(m.Triggers) == 0 ||
-		slices.ContainsFunc(m.Triggers, func(t Trigger) bool { return !t.ByMessage() }))
+// AboutOne is the read of TheirWords whose one answer a trigger's runs are
+// about: the message whose sending starts it, or the record somebody added
+// or changed. Empty for one that is about nothing one person wrote.
+func (t Trigger) AboutOne() string {
+	switch event.Type(t.On) {
+	case event.FormSubmitted:
+		return "form_answers"
+	case event.MemberRecordAdded, event.MemberRecordChanged:
+		return "member_records"
+	}
+	return ""
+}
+
+// ReadsOne reports whether it holds a read of TheirWords and starts by
+// itself for one answer of it.
+func (m Manifest) ReadsOne(op string) bool {
+	return slices.Contains(m.Capabilities, op) &&
+		slices.ContainsFunc(m.Triggers, func(t Trigger) bool { return t.AboutOne() == op })
+}
+
+// ReadsMany reports whether a run of it may read what several people wrote
+// by op: it holds op, and something other than one person writing starts it.
+func (m Manifest) ReadsMany(op string) bool {
+	return slices.Contains(m.Capabilities, op) && (len(m.Triggers) == 0 ||
+		slices.ContainsFunc(m.Triggers, func(t Trigger) bool { return t.AboutOne() == "" }))
 }
 
 // GoesAhead are the tools it changes something elsewhere with and asks

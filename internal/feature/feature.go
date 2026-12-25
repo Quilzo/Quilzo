@@ -56,6 +56,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/seo"
@@ -98,15 +99,21 @@ type Package struct {
 	// records.go).
 	Records []RecordSet `json:"records,omitempty"`
 
-	Types       []schema.Type         `json:"types,omitempty"`
-	Collections []Collection          `json:"collections,omitempty"`
-	Listings    []listing.Listing     `json:"listings,omitempty"`
-	Forms       []form.Form           `json:"forms,omitempty"`
-	Pages       []Page                `json:"pages,omitempty"`
-	Menus       []menu.Menu           `json:"menus,omitempty"`
-	Chatbots    []assistant.Assistant `json:"chatbots,omitempty"`
-	Agents      []agent.Manifest      `json:"agents,omitempty"`
-	Webhooks    []Webhook             `json:"webhooks,omitempty"`
+	Types       []schema.Type     `json:"types,omitempty"`
+	Collections []Collection      `json:"collections,omitempty"`
+	Listings    []listing.Listing `json:"listings,omitempty"`
+	Forms       []form.Form       `json:"forms,omitempty"`
+	// AppData is what the app's own people keep in it, AppParts what is
+	// added to app data the site already has, and Accounts who may make an
+	// account when the site has none (see appdata.go).
+	AppData  []memberdata.Collection `json:"app_data,omitempty"`
+	AppParts []AppPart               `json:"app_parts,omitempty"`
+	Accounts string                  `json:"accounts,omitempty"`
+	Pages    []Page                  `json:"pages,omitempty"`
+	Menus    []menu.Menu             `json:"menus,omitempty"`
+	Chatbots []assistant.Assistant   `json:"chatbots,omitempty"`
+	Agents   []agent.Manifest        `json:"agents,omitempty"`
+	Webhooks []Webhook               `json:"webhooks,omitempty"`
 	// Roles are for the people who work in the feature (see roles.go).
 	Roles []Role `json:"roles,omitempty"`
 
@@ -329,6 +336,7 @@ func (p *Package) Validate(c Checks) error {
 			}
 		}
 	}
+	validateAppData(p, bad, unique)
 	p.validateRoles(bad, unique)
 	validateBookings(p, bad)
 	validateEvents(p, bad)
@@ -365,7 +373,8 @@ func PagePath(name string) string {
 // Blocks counts what the package declares.
 func (p *Package) Blocks() int {
 	n := len(p.Types) + len(p.Collections) + len(p.Listings) + len(p.Forms) + len(p.Pages) +
-		len(p.Menus) + len(p.Chatbots) + len(p.Agents) + len(p.Webhooks) + len(p.Roles)
+		len(p.Menus) + len(p.Chatbots) + len(p.Agents) + len(p.Webhooks) + len(p.Roles) +
+		len(p.AppData) + len(p.AppParts)
 	if p.Site != nil {
 		n++
 	}
@@ -422,6 +431,12 @@ func (p *Package) Refs() []Ref {
 	}
 	for _, f := range p.Forms {
 		add("form", f.Name)
+	}
+	for _, c := range p.AppData {
+		add("app-data", c.Name)
+	}
+	for _, a := range p.AppParts {
+		out = append(out, p.partRef(a.Of))
 	}
 	for _, pg := range p.Pages {
 		add("page", pg.Name)

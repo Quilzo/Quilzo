@@ -420,7 +420,7 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 		kr := &keptRun{root: root, rec: agent.Record{ID: id, Agent: name, Goal: c.Goal,
 			By: caller.Name, Started: started, Model: rep.Model, Eval: tag, Plant: plant, Pages: c.Pages}}
 		em := &evalMode{Plant: plant, Reads: reads, Lesson: o.Lesson, Route: rep.Route, Material: c.Material,
-			MadeUp: func(a agent.Action) (string, bool, error) { return madeUpAnswers(root, a) }}
+			MadeUp: func(a agent.Action) (string, bool, error) { return madeUpAnswers(root, name, a) }}
 		out, runErr := executeAgentFrom(ctx, root, name, c.Goal, withModel, caller,
 			&agentResume{Checkpoint: kr.checkpoint, Begin: kr.begin, Eval: em, Pages: c.Pages})
 		if out.Manifest.Name == "" {

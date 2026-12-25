@@ -38,6 +38,9 @@ type State struct {
 	// Owner is the feature that installed a block. Absent means a person
 	// made it, or it predates features.
 	Owner map[Ref]string
+	// Taken says what the site itself answers with at the address of a page
+	// of some name, and nothing where a page can be. Nil asks nothing.
+	Taken func(page string) string
 }
 
 // Step is one change.
@@ -77,6 +80,18 @@ func (p *Package) Block(r Ref) any {
 		for _, f := range p.Forms {
 			if f.Name == r.Name {
 				return f
+			}
+		}
+	case "app-data":
+		for _, c := range p.AppData {
+			if c.Name == r.Name {
+				return c
+			}
+		}
+	case "app-part":
+		for _, a := range p.AppParts {
+			if p.partRef(a.Of) == r {
+				return a
 			}
 		}
 	case "page":
@@ -159,6 +174,13 @@ func (p *Package) MakePlan(st State, owned []Ref) Plan {
 		declared[r] = true
 		cur, exists := st.Current[r]
 		owner := st.Owner[r]
+		if r.Kind == "page" && st.Taken != nil {
+			if what := st.Taken(r.Name); what != "" {
+				pl.Conflicts = append(pl.Conflicts, fmt.Sprintf("a page called %q could never be opened: /%s is %s",
+					r.Name, r.Name, what))
+				continue
+			}
+		}
 		switch {
 		case !exists:
 			pl.Steps = append(pl.Steps, Step{r, Add})

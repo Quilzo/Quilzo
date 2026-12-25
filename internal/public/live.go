@@ -24,8 +24,9 @@ import (
 // sees every writer, wherever it runs, with nothing to keep in step.
 //
 // The page's script (live.js) then fetches the page again and swaps only
-// the list of posts, leaving the form and whatever somebody is typing in it
-// alone. It runs by its hash, like the static chatbot's: the same bytes on
+// the list, leaving the form and whatever somebody is typing in it alone.
+// What an app's people keep is brought up to date the same way, at
+// /live/app/COLLECTION/PAGE (appdata.go), for what each may see. It runs by its hash, like the static chatbot's: the same bytes on
 // every response, so a page answered "not modified" from a cache still has
 // a policy that permits it.
 //
@@ -64,7 +65,8 @@ func liveScript() string {
 
 // liveOn reports whether a page's posts should update by themselves.
 func (st *Site) liveOn(r *http.Request, body any) bool {
-	return st.boardsOn() && r.Header.Get(CopyHeader) == "" && len(commentsOn(body)) > 0
+	return r.Header.Get(CopyHeader) == "" && (st.boardsOn() && len(commentsOn(body)) > 0 ||
+		st.memberDataOn() && len(appOn(body)) > 0)
 }
 
 func (st *Site) liveAcquire(source string) bool {
@@ -116,6 +118,13 @@ func (st *Site) live(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	st.stream(w, r, func() string { return st.Boards.Store.Version(name, page) })
+}
+
+// stream says "changed" to one page whenever version answers something else
+// than it did, until the page goes or the stream's time is up. It answers
+// for a page past its limit too.
+func (st *Site) stream(w http.ResponseWriter, r *http.Request, now func() string) {
 	source := sourceOf(r)
 	if !st.liveAcquire(source) {
 		w.Header().Set("Retry-After", "60")
@@ -144,7 +153,7 @@ func (st *Site) live(w http.ResponseWriter, r *http.Request) {
 	if !send("retry: 5000\n\n") {
 		return
 	}
-	version := st.Boards.Store.Version(name, page)
+	version := now()
 	tick := time.NewTicker(liveEvery)
 	defer tick.Stop()
 	ping := time.NewTicker(livePing)
@@ -162,7 +171,7 @@ func (st *Site) live(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-tick.C:
-			if v := st.Boards.Store.Version(name, page); v != version {
+			if v := now(); v != version {
 				version = v
 				if !send("event: changed\ndata: " + v + "\n\n") {
 					return

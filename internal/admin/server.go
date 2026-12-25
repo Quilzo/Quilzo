@@ -1956,6 +1956,7 @@ func (s *Server) Handler() http.Handler {
 	// The site's stylesheet, for the framed preview and nothing else. Not the
 	// interface's own — that is /style.css, and the two must not be confused.
 	mux.HandleFunc("/site.css", s.siteCSS)
+	mux.HandleFunc("/app.css", s.appCSS)
 	mux.HandleFunc("/signin", s.handleSignIn)
 	// Passkeys. The two GET routes here are the only pages in this program
 	// whose policy permits a script, and they permit exactly one, by nonce.
@@ -5391,6 +5392,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			out = public.InLanguage(out, locales, name)
 		}
 	}
+	out = public.WithApp(out, body)
 
 	// The ways back into what you are looking at. See previewbar.go: the page
 	// itself is untouched and the panel is injected after rendering, so this
@@ -5646,6 +5648,16 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, css)
+}
+
+// appCSS is the stylesheet a page with an app's data links, for its preview.
+func (s *Server) appCSS(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAuth(w, r); !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, public.AppStylesheet())
 }
 
 // firstOf flattens a query string to one value per name.

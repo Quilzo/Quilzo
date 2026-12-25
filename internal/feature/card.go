@@ -171,6 +171,11 @@ func (p *Package) MakeCard() Card {
 		c.Collects = append(c.Collects, Line{Text: text, Flag: "personal"})
 		need("it collects what visitors type into a form")
 	}
+	app, why := p.appLines()
+	c.Collects = append(c.Collects, app...)
+	for _, w := range why {
+		need(w)
+	}
 	if p.Bookings != nil {
 		c.Collects = append(c.Collects, bookingsLine(p.Bookings))
 		need("it takes bookings, keeping who booked")
@@ -257,6 +262,9 @@ func (p *Package) MakeCard() Card {
 		if slices.Contains(m.Capabilities, "form_answers") {
 			need("an agent it adds reads what people send through forms")
 		}
+		if slices.Contains(m.Capabilities, "member_records") {
+			need("an agent it adds reads what people keep in the app")
+		}
 		if acts {
 			need("an agent it adds acts without asking first")
 		}
@@ -301,7 +309,7 @@ func agentLine(m agent.Manifest) (Line, []string, bool) {
 		// Once it holds what several people sent, whatever would carry that
 		// out waits for a person (the breaker), a look-up included.
 		until := ""
-		if m.ReadsMany() {
+		if slices.ContainsFunc(agent.TheirWords, m.ReadsMany) {
 			until = " until it has read what people sent; after that a person is asked each time"
 		}
 		ahead := m.GoesAhead()

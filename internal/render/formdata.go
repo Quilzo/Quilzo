@@ -70,6 +70,9 @@ type FormField struct {
 	Choices  []string
 	// Type is the input type for the ordinary case: text, email, number.
 	Type string
+	// Step is how finely a number is taken: "any" for decimals too, which a
+	// browser refuses when nothing says so.
+	Step string
 	// File is a file field, and Accept the picker's hint of what it takes.
 	File   bool
 	Accept string
@@ -112,6 +115,9 @@ func FormOf(name, label, intro, notice, submit string, fields []FormField) formD
 				t = "text"
 			}
 			item["type"] = t
+			if f.Step != "" {
+				item["step"] = f.Step
+			}
 		}
 		items = append(items, item)
 	}

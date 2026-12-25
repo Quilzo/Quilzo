@@ -1431,8 +1431,12 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	if _, rest, ok := strings.Cut(rec.Goal, "\n\n"); ok {
 		data["Given"] = rest
 	}
-	if form, id, ok := strings.Cut(rec.About, "/"); ok {
-		data["MessageForm"], data["MessageID"] = form, id
+	if what, id, ok := strings.Cut(rec.About, "/"); ok {
+		if coll, kept := strings.CutPrefix(what, "records:"); kept {
+			data["RecordOf"], data["RecordID"] = coll, id
+		} else {
+			data["MessageForm"], data["MessageID"] = what, id
+		}
 	}
 	data["CanStop"] = s.Agents.Stop != nil && rec.Eval == "" && (row.Outcome == "running" ||
 		(rec.Trace.Waiting != nil && rec.Trace.Waiting.Live && row.Outcome == "waiting"))

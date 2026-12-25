@@ -14,7 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
-// The admin's Member records screens (internal/admin/memberrecords.go),
+// The admin's App data screens (internal/admin/memberrecords.go),
 // over what `quilzo memberdata` does: the same permission, the same rules
 // and the same line in the audit log for each read, asked of the session.
 
@@ -43,7 +43,7 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 					if err != nil {
 						return nil, err
 					}
-					v.Held, v.Unreadable = len(all)+len(bad), len(bad)
+					v.Held, v.Unreadable, v.Waiting = len(all)+len(bad), len(bad), len(waitingRecords(all))
 				}
 				out = append(out, v)
 			}
@@ -103,6 +103,10 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			_, named, err := decideMembersRecord(root, name, id, values, sessionCaller(by))
 			return named, notThere(err)
 		},
+		Let: func(name, id string, let bool, by admin.Actor) error {
+			_, err := letMembersRecord(root, name, id, let, sessionCaller(by))
+			return notThere(err)
+		},
 		Erase: func(name, id string, by admin.Actor) error {
 			caller := sessionCaller(by)
 			_, c, err := memberCollection(root, name)
@@ -161,7 +165,7 @@ func memberNames(root string) func(id string) string {
 
 func memberCollectionView(c *memberdata.Collection) admin.MemberCollection {
 	return admin.MemberCollection{Name: c.Name, Title: c.Title, Purpose: c.Purpose, Basis: c.Basis,
-		KeptDays: int(c.Retention().Hours() / 24), Rules: c.Rules,
+		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules,
 		Reads: c.Allows(memberdata.Who{Kind: memberdata.Staff}, memberdata.Read)}
 }
 
@@ -176,6 +180,8 @@ func memberRecordView(c *memberdata.Collection, r memberdata.Record, called stri
 		}
 		return out
 	}
+	// Anybody but its owner with an account sees most of what others see.
+	seen := c.Reads(r, "another")
 	return admin.MemberRecord{ID: r.ID, Owner: r.Owner, OwnerName: called, Created: r.Created, Updated: r.Updated,
-		Shown: fields(reads), Ask: fields(changes)}
+		Waiting: r.Held, Seen: len(seen) > 0, Shown: fields(reads), Ask: fields(changes)}
 }

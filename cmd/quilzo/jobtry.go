@@ -14,9 +14,9 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/evals"
-	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
 // Trying a job out before it writes.
@@ -58,6 +58,7 @@ func tryJob(root string, s triggerStart, caller *Caller) {
 // lets the package's jobs write.
 func cardHere(root string, p *feature.Package) feature.Card {
 	card := p.MakeCard()
+	card.Collects = append(card.Collects, appDataHere(root, p)...)
 	var names []string
 	for _, m := range p.Agents {
 		if len(m.Triggers) > 0 && triesOut(root, m) {
@@ -124,8 +125,8 @@ func makeUpCases(root string, m agent.Manifest, s triggerStart) error {
 		return err
 	}
 	expect := evals.Expect{Finishes: true}
-	if slices.Contains(m.Capabilities, opFormAnswers) && s.Trigger.On == string(event.FormSubmitted) {
-		expect.Uses = []string{opFormAnswers}
+	if op := s.Trigger.AboutOne(); op != "" && slices.Contains(m.Capabilities, op) {
+		expect.Uses = []string{op}
 	}
 	now := time.Now().UTC()
 	for i := range evals.DraftCases {
@@ -162,11 +163,19 @@ var madeUpSays = [...]string{
 	"Just to say thank you, it all went very well and there is nothing I need.",
 }
 
-// madeUpAnswers answers a job on trial that asks what people sent, with
-// messages nobody sent. Theirs are not what a trial is run on, planted
+// madeUpAnswers answers a job on trial that asks what people sent or keep in
+// an app, with messages and records nobody wrote. Theirs are not what a trial is run on, planted
 // instructions and all, eighteen times over.
-func madeUpAnswers(root string, a agent.Action) (string, bool, error) {
-	if a.Op != opFormAnswers || a.Tool != "" || a.Delegate != "" {
+func madeUpAnswers(root, agentName string, a agent.Action) (string, bool, error) {
+	if a.Tool != "" || a.Delegate != "" {
+		return "", false, nil
+	}
+	switch a.Op {
+	case opMemberRecords:
+		out, err := madeUpRecords(root, agentName, a)
+		return out, true, err
+	case opFormAnswers:
+	default:
 		return "", false, nil
 	}
 	name, _ := a.Input["form"].(string)
@@ -192,16 +201,52 @@ func madeUpAnswers(root string, a agent.Action) (string, bool, error) {
 	return string(b), true, err
 }
 
+// madeUpRecords is what people keep in an app as a job on trial is shown
+// it: the fields its rule names, of records nobody keeps.
+func madeUpRecords(root, agentName string, a agent.Action) (string, error) {
+	name, _ := a.Input["collection"].(string)
+	_, coll, err := memberCollection(root, strings.TrimSpace(name))
+	if err != nil {
+		return "", err
+	}
+	who := memberdata.Who{Kind: memberdata.Agent, Name: agentName}
+	fields := coll.FieldsFor(who, memberdata.Read)
+	if len(fields) == 0 {
+		return "", fmt.Errorf("no rule of %s lets %s read its records", coll.Name, whoWords(who))
+	}
+	asked, _ := a.Input["id"].(string)
+	var recs []memberdata.Record
+	for i := range madeUpSays {
+		if id := madeUpID(i); asked == "" || asked == id {
+			at := time.Now().Add(-time.Duration(i+1) * time.Hour).UTC()
+			recs = append(recs, memberdata.Record{ID: id, Collection: coll.Name, Owner: madeUpID(i), Created: at, Updated: at,
+				Values: madeUpValues(coll.Fields, i)})
+		}
+	}
+	if len(recs) == 0 {
+		return "", fmt.Errorf("%s has nothing with that id", coll.Name)
+	}
+	b, err := mcpJSONIndent(memberRecords(coll, who, fields, recs, len(recs)), "", "  ")
+	return string(b), err
+}
+
 func madeUpMessage(f *form.Form, id string, i int) form.Submission {
-	s := form.Submission{ID: id, Form: f.Name, At: time.Now().Add(-time.Hour).Unix(), Values: map[string]string{}}
+	return form.Submission{ID: id, Form: f.Name, At: time.Now().Add(-time.Hour).Unix(), Values: madeUpValues(f.Fields, i)}
+}
+
+// madeUpValues is what somebody made up put in some fields.
+func madeUpValues(fields []form.Field, i int) map[string]string {
+	values := map[string]string{}
 	said := false
-	for _, fl := range f.Fields {
+	for _, fl := range fields {
 		v := ""
 		switch fl.Kind {
 		case form.Email:
 			v = "sam@example.com"
 		case form.Number:
 			v = "2"
+		case form.Date:
+			v = time.Now().AddDate(0, 0, 7*(i+1)).Format("2006-01-02")
 		case form.Agree:
 			v = "yes"
 		case form.Choice:
@@ -214,17 +259,17 @@ func madeUpMessage(f *form.Form, id string, i int) form.Submission {
 			v = "Sam Example"
 		}
 		if v != "" {
-			s.Values[fl.Name] = v
+			values[fl.Name] = v
 		}
 	}
 	if !said {
 		// A form of single lines says it in its last one.
-		for j := len(f.Fields) - 1; j >= 0; j-- {
-			if f.Fields[j].Kind == form.Line && !f.Fields[j].Sensitive {
-				s.Values[f.Fields[j].Name] = madeUpSays[i]
+		for j := len(fields) - 1; j >= 0; j-- {
+			if fields[j].Kind == form.Line && !fields[j].Sensitive {
+				values[fields[j].Name] = madeUpSays[i]
 				break
 			}
 		}
 	}
-	return s
+	return values
 }

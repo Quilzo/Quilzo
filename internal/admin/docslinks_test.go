@@ -189,6 +189,7 @@ var notADestination = map[string]string{
 	"/icon.svg": "the mark, fetched as a favicon and as the installed " +
 		"application's icon; an image, not a screen",
 	"/preview.css": "the editing panel's stylesheet, fetched by a preview opened in a tab. A stylesheet is not a screen, and the policy on these responses is style-src 'self', so it cannot be inline",
+	"/app.css":     "how an app's data is drawn on a page, fetched by the framed preview",
 	"/site.css": "the site's own stylesheet, fetched by the framed preview " +
 		"so it looks like the page; not the interface's own, which is " +
 		"/style.css",

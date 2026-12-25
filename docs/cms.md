@@ -598,12 +598,14 @@ quilzo publish
 
 The kind of site (business, product, restaurant, portfolio, community, event)
 picks the pages and sections; a model, when one is allowed, rewrites the words
-for the description. Its answer is held to the start it was given: links only
-to the site's own pages, sections of kinds that render, forms that pass their
+for the description. Its answer is held to the start it was given: links only to
+the site's own pages, sections of kinds that render, forms that pass their
 checks, a question box that sends nothing anywhere,
-[jobs](#work-an-app-does-by-itself) that use what the site has, and no webhooks
-or hosts. The privacy page is not the model's: it is written from what the forms
-collect, why, on what basis and for how long.
+[jobs](#work-an-app-does-by-itself) that use what the site has, [what people
+keep in it](#app-data-what-people-keep-in-your-apps) where the description asks
+for an app they sign in to, and no webhooks or hosts. The privacy page is not
+the model's: it is written from what the forms collect, why, on what basis and
+for how long.
 
 The builder never makes up a fact. A price, an address, opening hours or
 somebody's words that the description does not give are left as
@@ -784,6 +786,16 @@ and goes when the message does. So does a run that was waiting for somebody
 about it. A drafted answer is a note with a Reply button
 that opens it in your own mail program, addressed and written, for you to read
 over and send. Nothing is sent from here.
+
+**What people keep in the app.** A job can start when somebody adds or changes
+[app data](#app-data-what-people-keep-in-your-apps), read that one record and
+fill in fields of it: sum up a task, sort a claim, suggest who should take it.
+It sees the fields its rule names and never a sensitive one, it writes in the
+fields it is let and no others, and whoever has the page open sees the answer
+arrive. One job's change can start another, and never itself. The same rules
+hold as for a form: the model an administrator said yes to, the person told, the
+run's record without their words, and nothing left of it when they delete the
+record.
 
 **Services.** A job uses the tools of a [connected service](#connections).
 Looking something up there it does by itself. Changing something there waits
@@ -1341,10 +1353,10 @@ never over a file that is there. Each answers for every store:
   person by on the account, so the address stays in the map alone, and the
   account is found and erased with the rest. Kept until it is deleted, with
   its posts.
-- **Records kept for members**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
+- **App data**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
   every record her accounts keep, and any record whose answers hold her
   address. Kept for the collection's retention period after it last
-  changed (see "Records kept for members" below).
+  changed (see [App data](#app-data-what-people-keep-in-your-apps) below).
 - **Meetings**, in `meetings/ID.json`: found where somebody was said to be
   the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
 - **The subject map and the side store**, beside the register: who a
@@ -1390,28 +1402,72 @@ whole site, which removing an account already needs, and a person: a
 reader, an agent and a program's token are refused. None of them is
 offered over MCP or to an agent's run.
 
-## Records kept for members
+## App data: what people keep in your apps
 
-A site with accounts can keep records for its members: a client's claims,
-an applicant's applications, a partner's requests. Each record belongs to
-one member, its owner, and the collection's rules say who reads, sends and
-changes records, and which fields each of them sees. The rules deny unless
-one allows.
+An app is used by people who sign in and keep something in it: a team its
+tasks, a client their claims, a club the lifts its members offer. Say so in
+the [conversation](#changing-the-site-in-a-conversation), "a board where our
+team keeps its tasks", and the answer is a card with what is kept, who sees
+it, the page that shows it and how people get an account. A site built from a
+sentence brings the same when that is what was asked for.
 
-Such a record is the member's personal data, so it is not kept in the
-content store, which keeps everything for ever and shows whatever a listing
-names. Each record is a file of its own, `memberdata/COLLECTION/ACCOUNT/ID.json`,
-under the account it belongs to, readable by the store's owner alone, and
-erased as the account's posts are. The content store refuses a record under
-the name of a collection kept for members, from `quilzo records`, the
-content API, an import and an agent alike (exit 3), and a collection is not
-declared under a name the draft or the live site already holds records
-under, or that a listing reads, or where a page already answers: a page at
+Each record belongs to whoever wrote it, and the collection's rules say who
+else reads and changes it, and which fields each of them sees. The rules deny
+unless one allows. A rule may name:
+
+- `owner`, whoever wrote the record: read, create, change and delete;
+- `member`, anybody signed in: read it, and change the fields the rule names;
+- `anyone`, whoever opens the page: read;
+- `staff`: read and change, in the admin and at the console;
+- `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
+  change, for what started its run;
+- `token:NAME`, a program: read.
+
+The form says who will see what is written, beside the button that sends it,
+and that is held to. A record is shown to nobody its writer was not told of
+when they last wrote it, so a rule widened later opens what is written from
+then on and not what is there already, and one narrowed closes everything at
+once.
+
+**On a page.** A section called `app_data` shows a collection as a list,
+cards, a table or a board with a column for each choice, with a form to add
+to it, a search, filters and an order. Everything on it works without
+JavaScript. With it, a card is dragged from one column to the next, and what
+somebody else adds or moves appears on the page by itself, for those who may
+see it. When two people change the same record at once, the second is told and
+keeps what they typed, and nothing is written over. Drawn in the admin, before
+it is published, the section has made-up rows.
+
+**Looked at first.** With `"review": true` a person sees a record before other
+people do. So does one in which a job wrote words that every visitor would
+read, and one that staff hide. What waits is in Approvals and on the App data
+screen, and stays hidden, whoever writes in it, until a person lets it be seen.
+
+**Accounts.** An app that needs them turns them on where the site has none:
+for people you invite, when they will see or change each other's records, and
+open to anybody otherwise. The card says which. `site.members` changes it.
+An invitation is a link, made on the Members screen or with `quilzo member
+invite`, for one person or a whole team (`--people 12`). Whoever opens it types
+a name, makes a passkey and is in the app. The code in it comes after the `#`,
+which a browser sends to no server, so it is in nobody's log; it works for
+fourteen days and can be withdrawn.
+
+A record is its writer's personal data, so it is not kept in the content
+store, which keeps everything for ever and shows whatever a listing
+names. Each record is a file of its own,
+`memberdata/COLLECTION/ACCOUNT/ID.json`, under the account it belongs
+to, readable by the store's owner alone, and erased as the account's
+posts are. The content store refuses a record under the name of a
+collection kept for members, from `quilzo records`, the content API, an
+import and an agent alike (exit 3), and a collection is not declared
+under a name the draft or the live site already holds records under, or
+that a listing reads, or where a page already answers: a page at
 `/my/NAME`, or one level under it, would be hidden behind the members'
-own pages, so the declaration is refused instead. Two declarations made at
-once both land, each made under the file's lock.
+own pages, so the declaration is refused instead. Two declarations made
+at once both land, each made under the file's lock.
 
-A collection is declared in a JSON file:
+An app that is built or installed brings its collections. One can be written
+by hand too, in a JSON file, and declared:
 
 ```json
 {"collections": [{
@@ -1441,56 +1497,67 @@ quilzo memberdata declare claims.json   # needs grant; replaces one of the same 
 quilzo memberdata                       # the collections, their rules, how many records
 ```
 
-The fields are the kinds a form asks for, but a file. A rule names
-somebody and what it lets them do with which fields: the owner reads,
-creates and changes; staff read and change; an agent (`agent:NAME`) or a
-program's token (`token:NAME`, by the name it was issued with) only ever
-reads. Nobody else can be named: there is no rule that shows one member's
-record to another member, or to a visitor. A field changed is one read,
-and a collection with no rules is one nobody can use. The notice, the
-purpose and the basis are what the member is told before they send one,
-as a form tells them.
+The fields are the kinds a form asks for, but a file. A field changed is
+one read, a field other people read is one its writer reads too, and a
+collection with no rules is one nobody can use. The notice, the purpose
+and the basis are what the member is told before they send one, as a
+form tells them. Four more settings: `"until_erased": true` keeps a
+record until its writer deletes it, in place of `retention_days`, and
+needs the rule `{"who": "owner", "may": "delete"}`; `"signed": true`
+shows the writer's name to those who see the record; `"review": true` is
+above; and `per_member` is how many one person may keep.
+
+A feature package carries collections too (`app_data`), adds fields and rules
+to one that is there (`app_parts`), and asks for accounts (`accounts`).
+Taking such an addition out keeps a field somebody has written in. Taking an
+app out is refused while people keep records in it.
 
 On the site, with `site.members` on, a member finds their records from
-their account page. `/my/claims` lists theirs and draws the form that sends
-a new one; `/my/claims/ID` shows one, and the form that changes what the
-rules let them change. Everything is drawn by the server, with no script
-and no address that answers data: the list is read from the member's own
-directory, and a record's page reads the file under their own account, so
-another member's id is answered as an address that names nothing (404).
-A visitor who is not signed in is shown the way to sign in. Every answer is
-`no-store` and `noindex`, so no cache, no search engine and no service
-worker keeps one, and a form sent offline is never kept on the device for
-later, since the worker keeps only what is posted to `/form/NAME`. Sending
-and changing are posts from the site's own pages, with the timing stamp
-and the hidden field every form carries, limited per member as posts to a
-board are. A flood of spam sent this way rests sending and changing for a
-while, by the playbook that closes a flooded form, and `quilzo shield
-feature member-records --for 1h --reason "..."` does the same by hand;
-members still read what they sent. Deleting an account deletes its records, its directories
-whole, and again once the account has gone, so a record sent by a
-request that was signed in as the deletion began does not outlive it; a
-record written after the account went is erased by the site at once, and
-the member told nothing was kept.
+their account page. `/my/claims` lists theirs and draws the form that
+sends a new one; `/my/claims/ID` shows one, and the form that changes
+what the rules let them change. Those pages are drawn by the server,
+with no script and no address that answers data: the list is read from
+the member's own directory, and a record's page reads the file under
+their own account, so another member's id is answered as an address that
+names nothing (404), as the id of a record somebody may not see is on a
+page with an app's section. A visitor who is not signed in is shown the
+way to sign in. Every answer is `no-store` and `noindex`, so no cache,
+no search engine and no service worker keeps one, and a form sent
+offline is never kept on the device for later, since the worker keeps
+only what is posted to `/form/NAME`. Sending and changing are posts from
+the site's own pages, with the timing stamp and the hidden field every
+form carries, limited per member as posts to a board are. A flood of
+spam sent this way rests sending and changing for a while, by the
+playbook that closes a flooded form, and `quilzo shield feature
+member-records --for 1h --reason "..."` does the same by hand; members
+still read what they sent. Deleting an account deletes its records, its
+directories whole, and again once the account has gone, so a record sent
+by a request that was signed in as the deletion began does not outlive
+it; a record written after the account went is erased by the site at
+once, and the member told nothing was kept.
 
-Staff read and decide on the admin's Member records screen, or at the
-console, with the edit permission on the collection's data
-(`/@data/claims`) and a rule that names staff. Somebody granted one
-collection finds that one there and no other. A reader of the whole site is
-not staff for this: an auditor who may read the pages does not read
+Staff read, and set what the rules let them, on the admin's App data
+screen, or at the console, with the edit permission on the collection's
+data (`/@data/claims`) and a rule that names staff. Somebody granted one
+collection finds that one there and no other. A reader of the whole site
+is not staff for this: an auditor who may read the pages does not read
 members' claims. The screen lists a collection's records by member, with
-each choice the rules show staff as a column and a filter (the claims still
-open, say), and none of what the member wrote until one is opened; a
-record's page shows the fields staff may read and a form for those they may
-change. Both ways ask the same permission, apply the same rules and write
-the same lines in the log; a decision names in the log the fields that
-changed, never what they say. Erasing one there needs the grant permission
-and the word typed, as erasing at the console needs it.
+each choice the rules show staff as a column and a filter (the claims
+still open, say), and none of what the member wrote until one is opened;
+a record's page shows the fields staff may read and a form for those
+they may change. Both ways ask the same permission, apply the same rules
+and write the same lines in the log, which names the fields that changed
+and never what they say. The screen says who sees each record, lets one
+that waits be seen, and stops one from being shown. Erasing one there
+needs the grant permission and the word typed, as erasing at the console
+needs it.
 
 ```bash
 quilzo memberdata records claims             # ids, accounts and dates; no field of any record
 quilzo memberdata show claims ID             # one record: the fields the staff rule names
 quilzo memberdata decide claims ID status=paid notes="Paid on the 3rd"
+quilzo memberdata records claims --waiting   # those others see once a person lets them
+quilzo memberdata let claims ID              # and hide, which keeps one from them again
 quilzo memberdata erase claims ID --yes      # or --owner ACCOUNT; needs grant
 quilzo memberdata expire                     # retention, which the admin's upkeep also runs
 quilzo memberdata remove claims              # refused while it holds records
@@ -1512,7 +1579,9 @@ accounts' ids for a read of up to 20 (`owners_cut` says when there were
 more), never what they say. An agent or a program's token reads a member's
 records only where a rule names it, at the console or through the agent
 interface's `member_records`, and only the fields named; an agent's run
-reads them as restricted data. Nothing else reads them: listings, record
+reads them as restricted data. A change is made by an agent only in a run of
+its own, with `member_record_set`, in the fields a rule lets it change. But
+for the page of an app that shows them, nothing else reads them: listings, record
 pages, feeds, the catalogue, the sitemap, search, the chatbot, the Markdown
 copies, the exports, the content API (which refuses the collection for
 every method), `list_records` and `write_record` all read the content
@@ -1527,23 +1596,32 @@ erases with.
 That nothing else reads them is the design, and a design is what a later
 change breaks without anybody noticing. So before anything is published,
 on a site that keeps a collection for members, the site that would be
-served is asked whether it shows a member's record to anybody else.
+served is asked whether it shows anybody a record, or a part of one, that the
+rules do not show them.
 
-The site is built from the commit about to be published, with every writer
-swapped for a throwaway directory as `quilzo site try` swaps them. Into that
-copy go two members nobody has: one who owns a record in every collection
-kept for members, each field of it words made at random for this check, and
-another, signed in. Then every address the site serves is asked twice, by
-nobody and by the other member: every page, those for members only too, and
-its Markdown copy, every record page, component frame and generated document, the feeds, the
-sitemap, the catalogue, the agentic commerce routes, the search page and
-its JSON asked for the words, the chatbots' pages and what each answers
-from, the agent interface, every form, board, booking and newsletter
-address, the account pages, and the made-up member's own records, by their
-ids. Any answer that carries the words, or only the start of them, in its
-body or its headers, refuses the publish and names the address and who
-asked. The site's calendar and boards are copied in too, unless they are
-larger than a try copies, when they start empty.
+The site is built from the commit about to be published, with every
+writer swapped for a throwaway directory as `quilzo site try` swaps
+them. Into that copy go two members nobody has: one who owns records in
+every collection kept for members, each field of them words made at
+random for this check, and another, signed in. The words differ by who
+may see the field: what is for the writer and the staff alone may come
+back to nobody, what people with an account share may not come back to a
+visitor, and what everybody may read is let through. Beside a record
+written under the rules as they are now goes one waiting for a person
+and one written before anything was shared, and nothing of those two may
+come back to anybody. Then every address the site serves is asked twice,
+by nobody and by the other member: every page, those for members only
+too, and its Markdown copy, every record page, component frame and
+generated document, the feeds, the sitemap, the catalogue, the agentic
+commerce routes, the search page and its JSON asked for the words, the
+chatbots' pages and what each answers from, the agent interface, every
+form, board, booking and newsletter address, the account pages, every
+page an app shows its records on, searched and opened at each record,
+its forms and its live updates, and the made-up member's own records, by
+their ids. Any answer that carries the words, or only the start of them,
+in its body or its headers, refuses the publish and names the address
+and who asked. The site's calendar and boards are copied in too, unless
+they are larger than a try copies, when they start empty.
 
 The addresses come from the site's own route table, the one its server is
 built from, so the list is complete by construction: a pattern the check
@@ -1558,7 +1636,7 @@ the admin's publish and promote, and the assistant trying a change, and
 quilzo site check
 #   members' records
 #     ! publishing is refused: these show a member's record to somebody who is not that member
-#       GET /claims-this-week, asked by nobody (200)
+#       GET /claims-this-week, asked by nobody (200): a record kept for somebody else
 ```
 
 A refused publish says so: "N addresses would show a member's record to
@@ -3708,6 +3786,8 @@ An agent can be given **triggers**: a time (`every day at 07:30
 Europe/London`), or something happening on the site. The events are:
 - pages going live, the live site rolled back, a draft proposed for review;
 - records in a collection changing;
+- somebody adding or changing a record of [app
+  data](#app-data-what-people-keep-in-your-apps);
 - a form sent, a booking made or cancelled, somebody joining or leaving the
   newsletter;
 - a visitor asking a chatbot for a person, and a chatbot that could not
@@ -3784,8 +3864,8 @@ started the next day, and a line too long to keep says how many it let go.
 
 **Safeguards against runaway runs.** Each trigger:
 - starts at most its runs for the day (24 unless it says otherwise);
-- never starts a second run while its first is going, except for messages and
-  bookings, where each run is about its own;
+- never starts a second run while its first is going, except for messages,
+  bookings and app data, where each run is about its own;
 - never starts from something its own agent caused.
 
 An event that agents' runs led to carries their names, and once three agents
@@ -3795,9 +3875,9 @@ missed.
 
 **No people in it.** An event says what kind of thing happened and to what (a
 page, a collection, a form, a chatbot), never who, nor what a visitor wrote. For
-a message or a booking it carries the identifier, which means nothing to anybody
-without access to it. The run is given that as data, after its goal, and reads
-anything more through the operations it holds.
+a message, a booking or a record of app data it carries the identifier, which
+means nothing to anybody without access to it. The run is given that as data,
+after its goal, and reads anything more through the operations it holds.
 
 **Where an event came from is where it is kept.**
 - The confined public site writes the events visitors cause in a log of its own,

@@ -220,7 +220,7 @@ func printLeakReport(r *leakReport) {
 		w.Human("  %s!%s publishing is refused: these show a member's record to somebody who is not that member\n",
 			yellow, reset)
 		for _, l := range r.Leaks {
-			w.Human("    %s, asked by %s (%d)\n", l.Address, l.As, l.Status)
+			w.Human("    %s, asked by %s (%d): %s\n", l.Address, l.As, l.Status, l.Shows)
 		}
 		for _, p := range r.Unasked {
 			w.Human("    %s, which the site serves and the leak check does not know how to ask\n", p)
