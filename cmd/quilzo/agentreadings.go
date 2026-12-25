@@ -45,8 +45,8 @@ func pipelineMaterial(root string, caller *Caller, name string, pages, files []s
 		// read.
 		return pages, nil
 	}
-	if m.Kind != agent.KindPipeline {
-		return nil, errMisused{fmt.Errorf("%s is a %s, and only a pipeline reads the pages and files it is pointed at", name, m.Kind)}
+	if !m.Fixed() {
+		return nil, errMisused{fmt.Errorf("%s is a %s, and only a pipeline reads the pages and files it is pointed at", name, m.Called())}
 	}
 	out := slices.Clone(pages)
 	if len(files) == 0 {

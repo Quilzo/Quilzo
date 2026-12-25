@@ -105,7 +105,7 @@ func (d delegation) Run(ctx context.Context, name string, child *agent.Session, 
 	// A pipeline handed a stage runs its steps first, as it does whoever
 	// starts it: its reader and checker on the pages it was handed, then
 	// its writer. Run as an ordinary delegate, its writer acted unchecked.
-	if m.Kind == agent.KindPipeline {
+	if m.Fixed() {
 		decide = agent.PipelineDecide(m, pipelineStages(d.root, m.Name, child, d.model, "", h.Pages, 0,
 			personConsumer(caller)), decide)
 	}
@@ -407,7 +407,10 @@ func manifestLoader(root string) func(string) (agent.Manifest, error) {
 		}
 		// As a run started by a person has it: a tool that changes
 		// something is said to, and a service that asks first asks.
-		m, lost, err := boundByHouse(root, underServices(root, m))
+		if m, err = withSkills(root, underServices(root, m)); err != nil {
+			return m, err
+		}
+		m, lost, err := boundByHouse(root, m)
 		if err == nil && len(m.Capabilities) == 0 {
 			err = houseNothing(name, lost)
 		}

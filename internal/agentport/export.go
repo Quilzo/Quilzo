@@ -282,7 +282,7 @@ func writeAgentSpec(e *Exported, m agent.Manifest, instructions string, note fun
 		kv("id", m.Name),
 		kv("name", m.Name),
 		kv("description", m.Purpose),
-		kv("metadata", yamlite.Map{kv("quilzo_kind", string(m.Kind))}),
+		kv("metadata", yamlite.Map{kv("quilzo_kind", string(m.Shape()))}),
 		kv("llm_config", llm),
 		kv("system_prompt", instructions),
 		kv("tools", []any{}),

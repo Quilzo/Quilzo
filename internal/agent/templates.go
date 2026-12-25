@@ -4,7 +4,9 @@
 package agent
 
 import (
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -425,6 +427,24 @@ func New(k Kind, name string, known map[string]bool) (Manifest, error) {
 	if !ok {
 		return Manifest{}, errUnknownKind(k)
 	}
+	return From(t, name, known)
+}
+
+// PlainTemplate is what a declaration starts from when it is started from no
+// archetype: it reads and writes pages in the draft, within a small budget,
+// and what else it may do is added by whoever makes it.
+func PlainTemplate() Template {
+	t := templates[KindTask]
+	t.Manifest.Kind, t.Manifest.Purpose = "", ""
+	t.Summary, t.When, t.Research = "", "", ""
+	return t
+}
+
+// Plain is a new declaration from it, for what purpose says.
+func Plain(name, purpose string, skills []string, known map[string]bool) (Manifest, error) {
+	t := PlainTemplate()
+	t.Manifest.Skills = slices.Clone(skills)
+	t.Manifest.Purpose = strings.TrimSpace(purpose)
 	return From(t, name, known)
 }
 

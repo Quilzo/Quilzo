@@ -7,6 +7,17 @@ has the rest.
 Unreleased
 ==========
 
+** New: one assistant, with no kinds of agent to choose between
+
+*** A job is what it is for, when it starts, the skills it works by and what
+    it may do.  Agents is now called Jobs, and says what each may do in words:
+    "Reads pages.  Changes records in orders.  Publishes nothing."
+*** `quilzo agent new NAME --does "WHAT IT IS FOR"` needs no --kind.  The
+    kinds are still there to start from, and agents declared with one work
+    as they did.
+*** A job names the skills it works by, and does not run while one of them is
+    off, changed or gone.  The record of each run says which it worked by.
+
 ** New: rules, which say what always and never happens here
 
 *** Tell the conversation "never touch the prices page" and keep the rule it

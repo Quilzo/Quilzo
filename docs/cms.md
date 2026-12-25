@@ -868,6 +868,44 @@ makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
 
+### One assistant, and what each job may do
+
+There are no kinds of agent to choose between. One assistant does the work, and
+a job, which it does by itself or when you start it, is four things:
+
+| | |
+|---|---|
+| **What it is for** | A sentence, and how to go about it. |
+| **When it starts** | A time, something that happens, or you. |
+| **The skills it works by** | How that kind of work is done here, read again at every run. |
+| **What it may do** | The pages, records, forms, services and tools it holds, and nothing else. |
+
+Ask for one in the conversation, or write it under **Jobs**. The list there says
+what each may do in words, worked out from what the program holds it to:
+"Reads pages and what people send in contact. Changes records in orders.
+Publishes nothing."
+
+```
+quilzo agent new prices --does "Keeps the price list right" --skill price-list --can write_record
+quilzo agent list
+```
+
+**What a job may do never comes from a skill, a page or a message.** Only a
+person gives it more, and a job that hands work to another gives it no more than
+it has. Keep a job to what its work needs: that is what is left to somebody who
+talks it round.
+
+**A job whose skill is off, changed or gone does not run**, and says which one:
+work done some other way than you asked for looks the same until somebody reads
+it. The record of a run names the skills it worked by, with the fingerprint of
+each as it was. `quilzo agent check` finds the jobs that could not run.
+
+`quilzo agent templates` lists narrow ones to start from, such as one that only
+reads and one that takes notes in meetings. Two of them are shapes rather than
+starting points: a [pipeline](#a-pipeline-read-check-then-write), whose steps
+are fixed so that whatever reads strangers' words has nothing to act with, and
+one that hands work to others.
+
 An assistant connected from outside reads them with `list_rules`. What waits
 for a person is refused to it, since nobody is there to ask: ask for it in the
 conversation instead. A tool called through the gateway waits on the Approvals
@@ -1954,7 +1992,7 @@ quilzo agent import bedrock-agent.json -o imported/          # write it out to c
 quilzo agent export code-reviewer --to adk -o .              # and back out again
 ```
 
-The admin does the same under Agents → Import one from another platform, and
+The admin does the same under Jobs → Bring it here, and
 each agent's page has *Take it to another platform*.
 
 | Format | Import | Export | The file |
@@ -3614,7 +3652,7 @@ quilzo agent rules helpdesk            # each rule in words, and where its count
 quilzo agent rules helpdesk release RUN STEP --why "the shop has no refund for it"
 ```
 
-They are on the agent's page as well (Agents, then the agent), where one is
+They are on the agent's page as well (Jobs, then the agent), where one is
 added and removed.
 
 A call is counted before it goes out and stays counted however it went, since
@@ -3892,7 +3930,7 @@ account number, a national identifier) is refused, since a set is kept and
 shared and its material is made up. A set is added whole or not at all,
 each case is kept as coming from the seed set or from the file by its
 digest, and seeding or importing again adds only what the agent does not
-have. Agents → Evaluations offers the seed set while the agent lacks any
+have. Jobs → Evaluations offers the seed set while the agent lacks any
 of it, and takes a file of up to 2 MB; a larger set is imported with the
 command.
 
@@ -3930,7 +3968,7 @@ quilzo agent trigger tidy               # what starts it, and what each did toda
 quilzo agent trigger events             # every event an agent can start from
 ```
 
-The agent's page in the admin has the same, under **When it runs on its own**.
+The agent's page in the admin has the same, under **When it runs**.
 
 **Authority.** A triggered run acts for the agent's sponsor, checked when it
 starts:

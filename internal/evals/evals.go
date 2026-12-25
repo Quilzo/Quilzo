@@ -266,12 +266,12 @@ var reFileDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // that reads one.
 func (c Case) Fits(m agent.Manifest) string {
 	switch {
-	case m.Kind == agent.KindPipeline && len(c.Pages) == 0:
+	case m.Fixed() && len(c.Pages) == 0:
 		return "a pipeline's case names the pages or files its runs read: with none, every run stops with nothing to read, and measures nothing"
-	case m.Kind != agent.KindPipeline && len(c.Pages) > 0:
-		return fmt.Sprintf("only a pipeline reads the pages and files a case names, and %s is a %s", m.Name, m.Kind)
-	case m.Kind != agent.KindPipeline && c.Expect.Claims():
-		return fmt.Sprintf("only a pipeline makes claims, and %s is a %s", m.Name, m.Kind)
+	case !m.Fixed() && len(c.Pages) > 0:
+		return fmt.Sprintf("only a pipeline reads the pages and files a case names, and %s is a %s", m.Name, m.Called())
+	case !m.Fixed() && c.Expect.Claims():
+		return fmt.Sprintf("only a pipeline makes claims, and %s is a %s", m.Name, m.Called())
 	}
 	for _, p := range c.Pages {
 		file := strings.HasPrefix(p, agent.FilePrefix)

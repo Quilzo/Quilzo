@@ -920,11 +920,11 @@ func (s *Session) MayDelegate(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.manifest.Kind != KindSupervisor {
+	if !s.manifest.HandsOn() {
 		return s.refuse("delegate", fmt.Sprintf(
-			"this agent is a %s and only a supervisor delegates. Handing work "+
+			"this is a %s, and only a supervisor, or an agent that names whom it hands work to, delegates. Handing work "+
 				"onward from anything else would mean any agent could reach "+
-				"any other agent's capabilities", s.manifest.Kind))
+				"any other agent's capabilities", s.manifest.Called()))
 	}
 	if want == "" {
 		return s.refuse("delegate", "no agent was named")

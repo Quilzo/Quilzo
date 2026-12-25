@@ -467,18 +467,22 @@ func (b *builder) finish() Agent {
 		m.Name = "imported-agent"
 		b.changed("named imported-agent: the original names none")
 	}
-	if m.Kind == "" {
-		switch {
-		case len(m.Delegates) > 0:
-			m.Kind = agent.KindSupervisor
-		case len(m.Tools) > 0 || m.Shell != nil || m.Browser != nil:
-			m.Kind = agent.KindTask
-		default:
-			m.Kind = agent.KindRetrieval
-		}
-		b.changed("declared as a %s agent, from what it holds", m.Kind)
+	// What it does not say is filled in from the template nearest to what it
+	// holds, and the declaration says no kind: it is what it holds.
+	like := m.Kind
+	switch {
+	case like != "":
+	case len(m.Delegates) > 0:
+		like = agent.KindSupervisor
+	case len(m.Tools) > 0 || m.Shell != nil || m.Browser != nil:
+		like = agent.KindTask
+	default:
+		like = agent.KindRetrieval
 	}
-	t, _ := agent.For(m.Kind)
+	t, _ := agent.For(like)
+	if len(m.Delegates) > 0 && like == agent.KindSupervisor {
+		m.Kind = ""
+	}
 	if m.Purpose == "" {
 		if s := firstSentence(m.Instructions); s != "" {
 			m.Purpose = s
@@ -497,7 +501,7 @@ func (b *builder) finish() Agent {
 				"site's, declare it as a chatbot instead (the Chatbots screen, or quilzo assistant)")
 		}
 	}
-	if m.Kind == agent.KindSupervisor {
+	if like == agent.KindSupervisor {
 		for _, c := range t.Manifest.Capabilities {
 			if !agent.IsWrite(c) {
 				b.addCaps(c)
@@ -533,7 +537,7 @@ func (b *builder) finish() Agent {
 		defaulted = append(defaulted, "a run of "+fmtDuration(m.Budget.Duration))
 	}
 	if len(defaulted) > 0 {
-		b.changed("a budget of %s, a %s agent's, where the original sets none", strings.Join(defaulted, ", "), m.Kind)
+		b.changed("a budget of %s, where the original sets none", strings.Join(defaulted, ", "))
 	}
 	if len(m.AskFirst) > 0 {
 		sort.Strings(m.AskFirst)

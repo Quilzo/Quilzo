@@ -24,7 +24,7 @@ func TestAnAgentIsStartedOnItsOwnFromItsPage(t *testing.T) {
 	}
 	body := get(t, srv, "/agents/edit/answers", token).Body.String()
 	whole(t, body)
-	for _, want := range []string{`id="triggers"`, "It runs only when somebody runs it.",
+	for _, want := range []string{`id="triggers"`, "When somebody starts it.",
 		`<option value="page.published">When pages go live</option>`, `<option value="schedule">On a schedule</option>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the agent's page is missing %q", want)

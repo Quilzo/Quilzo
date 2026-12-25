@@ -147,7 +147,7 @@ func TestOpenAIAssistants(t *testing.T) {
 	mustNote(t, tutor, Left, "metadata")
 	// No name: called by its id, and it only converses.
 	plain := byName(t, out, "asst-def456")
-	if plain.Manifest.Kind != agent.KindRetrieval || plain.Manifest.Autonomy != agent.AutonomyPropose {
+	if plain.Manifest.Kind != "" || plain.Manifest.Autonomy != agent.AutonomyPropose {
 		t.Errorf("%+v", plain.Manifest)
 	}
 	mustNote(t, plain, Decide, "chatbot")
@@ -189,7 +189,7 @@ func TestClaudeAgentSDK(t *testing.T) {
 func TestGoogleADK(t *testing.T) {
 	a := read(t, "root_agent.yaml").Agents[0]
 	m := a.Manifest
-	if m.Name != "travel-planner" || m.Model != "gemini-2.5-flash" || m.Kind != agent.KindSupervisor ||
+	if m.Name != "travel-planner" || m.Model != "gemini-2.5-flash" || m.Kind != "" || !m.HandsOn() ||
 		!reflect.DeepEqual(m.Delegates, []string{"hotel-agent", "weather-agent"}) ||
 		!strings.Contains(m.Instructions, "plan the trip day by day") {
 		t.Errorf("%+v", m)
@@ -294,7 +294,7 @@ func TestCrewAI(t *testing.T) {
 	mustNote(t, r, Decide, "{topic}")
 	mustNote(t, r, Decide, "SerperDevTool")
 	lead := byName(t, out, "lead")
-	if lead.Manifest.Kind != agent.KindSupervisor || !reflect.DeepEqual(lead.Manifest.Delegates, []string{"researcher"}) {
+	if lead.Manifest.Kind != "" || !reflect.DeepEqual(lead.Manifest.Delegates, []string{"researcher"}) {
 		t.Errorf("allow_delegation: %+v", lead.Manifest)
 	}
 	mustNote(t, lead, Kept, "researcher, which this file declares too")

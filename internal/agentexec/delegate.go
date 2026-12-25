@@ -125,8 +125,8 @@ func (d Delegates) Perform(s *agent.Session) func(context.Context, agent.Action)
 		if err != nil {
 			return "", err
 		}
-		if len(pages) > 0 && declared.Kind != agent.KindPipeline {
-			return "", fmt.Errorf("%s is a %s, which reads no pages it is handed; only a pipeline does", name, declared.Kind)
+		if len(pages) > 0 && !declared.Fixed() {
+			return "", fmt.Errorf("%s is a %s, which reads no pages it is handed; only a pipeline does", name, declared.Called())
 		}
 		out, err := d.Run.Run(ctx, name, child, Handoff{Instruction: instruction(a), Pages: pages})
 		if err != nil {

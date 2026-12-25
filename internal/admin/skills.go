@@ -106,6 +106,9 @@ func (s *Server) handleSkill(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data["Beside"] = beside
+		if data["Manage"] == true {
+			data["Jobs"] = s.jobsBy(name)
+		}
 	} else if !s.can(w, r, p, auth.ActManageAgents, "/") {
 		return
 	}
@@ -245,6 +248,26 @@ func (s *Server) bringSkills(w http.ResponseWriter, r *http.Request, p principal
 		skillsBack(w, r, "", fmt.Sprintf("%d skills are here, and off: %s. Open each one to read it and turn it on.",
 			len(kept), strings.Join(kept, ", ")), problem)
 	}
+}
+
+// jobsBy names the jobs that work by a skill, which do not run while it is
+// off.
+func (s *Server) jobsBy(name string) []string {
+	if s.Agents == nil || s.Agents.Load == nil {
+		return nil
+	}
+	declared, err := s.Agents.Load()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for n, m := range declared {
+		if slices.Contains(m.Skills, name) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // skillsBack returns to a skill, or to all of them, with what happened.

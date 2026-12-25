@@ -163,7 +163,13 @@ func featureReady(args []string) error {
 func featureChecks(root string) feature.Checks {
 	caps, kinds := knownCapabilities(root), customKinds(root)
 	return feature.Checks{
-		Agent: func(m agent.Manifest) error { return m.ValidateWith(caps, kinds) },
+		Agent: func(m agent.Manifest) error {
+			if err := m.ValidateWith(caps, kinds); err != nil {
+				return err
+			}
+			_, err := withSkills(root, m)
+			return err
+		},
 		// A package's URLs are its webhooks' (feature.Package.Webhooks),
 		// held to the rule every endpoint is registered by.
 		URL:       webhook.CheckURL,

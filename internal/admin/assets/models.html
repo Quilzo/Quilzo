@@ -75,12 +75,12 @@
     <input id="cname" name="name" required list="cdeclared" maxlength="41" pattern="[a-z0-9][a-z0-9\-]*"
       aria-describedby="connect-help" autocomplete="off">
     <datalist id="cdeclared">{{range .Declared}}<option value="{{.}}">{{end}}</datalist></div>
-  <div class="field"><label for="ckind">Kind, for an agent not declared yet</label>
+  <div class="field"><label for="ckind">Where it starts, when it is new here</label>
     <select id="ckind" name="kind" aria-describedby="ckind-help">
-      <option value="">Already declared here</option>
+      <option value="">It is already here</option>
       {{range .Kinds}}<option value="{{.Manifest.Kind}}">{{.Manifest.Kind}} — {{.Summary}}</option>{{end}}
     </select>
-    <p class="hint" id="ckind-help">What it may do comes from its kind, and can be narrowed on the Agents screen.</p></div>
+    <p class="hint" id="ckind-help">That decides what it may do at first. Change it under Jobs.</p></div>
   <button type="submit">Connect and show its key</button>
 </form>
 {{end}}

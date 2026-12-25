@@ -77,7 +77,7 @@ func modelDoor(root string, cc *configCache) *admin.ModelDoor {
 			}
 			var done []string
 			if c.declared {
-				done = append(done, fmt.Sprintf("Declared as %s: the Agents screen says what it may do, and narrows it.", c.manifest.Kind))
+				done = append(done, "It is new here. "+c.manifest.Badge()+" Change that under Jobs.")
 			}
 			done = append(done, fmt.Sprintf("Answered for by %s, who is charged for what it spends.", c.sponsor))
 			if c.granted != "" {

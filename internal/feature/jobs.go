@@ -62,6 +62,8 @@ type Job struct {
 	Can []string `json:"can"`
 	// Tools are tools of connected services.
 	Tools []string `json:"tools"`
+	// Skills are the site's skills it works by.
+	Skills []string `json:"skills"`
 }
 
 // JobWhen is what starts a job: something that happens, or a time. Neither
@@ -83,6 +85,8 @@ type Around struct {
 	// Tool is a tool of a connected service by the name agents know it by.
 	// let says a person has let it change things there without asking.
 	Tool func(name string) (t agent.Tool, let, ok bool)
+	// Skill reports whether there is a skill in use here by that name.
+	Skill func(name string) bool
 	// Zone is the site's time zone, which a job's time of day is in.
 	Zone string
 }
@@ -131,13 +135,14 @@ const jobManner = `How to work:
 - When what started this is gone, or needs nothing done, finish and say that.`
 
 // JobsPrompt is how a model is told to write jobs.
-const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], reads_app_data: [NAME], sets_app_data: {NAME: [FIELD]}, can: [...], tools: [...]}].
+const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], reads_app_data: [NAME], sets_app_data: {NAME: [FIELD]}, can: [...], tools: [...], skills: [...]}].
   does is one sentence for the person deciding on it. goal is what each run is to do, step by step, for the one doing it.
   when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, or a number of them such as "2 weeks". Leave when out for a job a person starts.
   Name only the forms and records it needs. A job that reads a form may also write notes beside each message, such as what it is about, or a drafted reply that somebody then sends with one press. A drafted reply goes there, never in a record.
   A job that starts from one of the app's data reads and fills in that one and no other. It fills in only the fields named in sets_app_data; whoever the app shows them to sees what it wrote.
   can is any of "read pages", "draft pages", "translate pages", "check the site", "read figures", "propose newsletter" and "propose app message". A person publishes and sends what it drafts or proposes.
   tools are names from the connected services in the request, and no others. One that changes something there waits for a person each time.
+  skills are at most two names from the list of skills in the request, when the job is that kind of work: it is told how that is done here each time. Leave it out when none fits or none are listed.
 `
 
 // compileJobs turns the jobs a model wrote into the package's agents, and
@@ -163,6 +168,16 @@ func compileJobs(p *Package, jobs []Job, around Around) []error {
 		if err != nil {
 			problems = append(problems, fmt.Errorf("the job %q: %w", clip(j.Name, 40), err))
 			continue
+		}
+		for _, s := range j.Skills {
+			s = strings.ToLower(strings.TrimSpace(s))
+			switch {
+			case slices.Contains(m.Skills, s):
+			case around.Skill == nil || !around.Skill(s):
+				problems = append(problems, fmt.Errorf("the job %q names the skill %q, which is not in use here", j.Name, clip(s, 64)))
+			case len(m.Skills) < agent.MaxSkills:
+				m.Skills = append(m.Skills, s)
+			}
 		}
 		p.Agents = append(p.Agents, m)
 	}
@@ -229,7 +244,7 @@ func (j Job) agent(p *Package, forms, records []string, around Around) (agent.Ma
 		return none, fmt.Errorf("its goal is at most %d characters", maxJobGoal)
 	}
 	does = plaintext.Clip(does, 300, "…")
-	m := agent.Manifest{Name: j.Name, Kind: agent.KindTask, Purpose: does, Autonomy: agent.AutonomyDraft,
+	m := agent.Manifest{Name: j.Name, Purpose: does, Autonomy: agent.AutonomyDraft,
 		Retrieval:    agent.Retrieval{Ref: "live"},
 		Budget:       agent.Budget{Steps: jobSteps, Tools: jobCalls, Duration: agent.Duration(jobTime), Tokens: jobTokens},
 		Instructions: "Your job: " + goal + "\n\n" + jobManner}
@@ -421,7 +436,7 @@ var jobDoes = map[string]string{
 // one that holds anything a job does not: that is shown whole, as an agent.
 // Read from the declaration and not from what a model said of it.
 func jobWords(m agent.Manifest) (string, bool) {
-	if m.Kind != agent.KindTask || m.Autonomy != agent.AutonomyDraft || m.Browser != nil || m.Shell != nil ||
+	if m.Kind != "" && m.Kind != agent.KindTask || m.Autonomy != agent.AutonomyDraft || m.Browser != nil || m.Shell != nil ||
 		m.Program != nil || m.Web != nil || m.Cell != nil || len(m.Delegates) > 0 || len(m.Steps) > 0 ||
 		m.Memory != (agent.Memory{}) || m.Budget.Money != "" {
 		return "", false
@@ -499,6 +514,13 @@ func jobWords(m agent.Manifest) (string, bool) {
 	text := when + ": " + strings.TrimRight(m.Purpose, ". ") + "."
 	if len(parts) > 0 {
 		text += " It " + joinAnd(parts) + "."
+	}
+	if len(m.Skills) > 0 {
+		skill := "skill"
+		if len(m.Skills) > 1 {
+			skill = "skills"
+		}
+		text += " It works by your " + skill + " " + joinAnd(m.Skills) + "."
 	}
 	return text + " It publishes nothing.", true
 }

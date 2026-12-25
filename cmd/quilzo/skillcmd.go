@@ -11,10 +11,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/fetch"
@@ -35,6 +37,72 @@ import (
 // skillStore is where the site's skills are kept.
 func skillStore(root string) *skill.Store {
 	return &skill.Store{Dir: filepath.Join(root, "skills"), State: filepath.Join(root, "skills.json")}
+}
+
+// withSkills is a declaration told how its work is done, from the skills it
+// names as they are now. One that is off, has changed since it was turned on
+// or is gone stops it, and says which: work done some other way than somebody
+// asked for looks the same until it is read.
+func withSkills(root string, m agent.Manifest) (agent.Manifest, error) {
+	for _, name := range m.Skills {
+		says, err := skillStore(root).Open(name)
+		if errors.Is(err, skill.ErrNone) {
+			err = fmt.Errorf("there is no skill called %s here", name)
+		}
+		if err != nil {
+			return m, fmt.Errorf("%s works by a skill it cannot use: %w (quilzo skill list)", m.Name, err)
+		}
+		m.Instructions = strings.TrimSpace(m.Instructions + "\n\n" + skill.Told(name, says))
+	}
+	if len(m.Skills) > 0 && len(m.Instructions) > maxTold {
+		return m, fmt.Errorf("%s is told %d KB of how to work with every decision it makes, and the most is %d KB: name fewer skills, or shorter ones",
+			m.Name, len(m.Instructions)>>10, maxTold>>10)
+	}
+	return m, nil
+}
+
+// skillsAsTheyWere is the skills a declaration works by, each with the short
+// fingerprint of what it says now, for the record of a run.
+func skillsAsTheyWere(root string, m agent.Manifest) string {
+	var out []string
+	for _, name := range m.Skills {
+		if h, err := skillStore(root).Get(name); err == nil {
+			out = append(out, name+" "+seckit.Short(h.Digest))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// maxTold bounds what a declaration and its skills say together: it is sent,
+// and paid for, with every decision of a run.
+const maxTold = 2 * skill.MaxBody
+
+// workingBy names the agents that work by a skill, which do not run while it
+// is off.
+func workingBy(root, name string) []string {
+	set, err := loadAgents(root)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for n, m := range set.Agents {
+		if slices.Contains(m.Skills, name) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sayWorkingBy says which agents stop, when a skill they work by is no
+// longer in use.
+func sayWorkingBy(root, name string) {
+	if _, err := skillStore(root).Open(name); err == nil {
+		return
+	}
+	if who := workingBy(root, name); len(who) > 0 {
+		w.Human("%s%s works by it, and does not run until it is in use again%s\n", yellow, strings.Join(who, ", "), reset)
+	}
 }
 
 // skillHooks is the skills as the admin shows them.
@@ -296,6 +364,7 @@ func skillUse(root string, st *skill.Store, caller *Caller, when string, args []
 		return nil
 	}
 	w.Human("%s%s%s  %s\n", bold, h.Name, reset, skillWhen(h))
+	sayWorkingBy(root, h.Name)
 	return nil
 }
 
@@ -315,5 +384,6 @@ func skillRemove(root string, st *skill.Store, caller *Caller, args []string) er
 		return nil
 	}
 	w.Human("removed %s\n", name)
+	sayWorkingBy(root, name)
 	return nil
 }

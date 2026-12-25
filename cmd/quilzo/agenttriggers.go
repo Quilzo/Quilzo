@@ -692,7 +692,7 @@ func startTriggered(ctx context.Context, root string, s triggerStart) (string, e
 		if d := time.Duration(set.Agents[s.Agent].Budget.Duration) + time.Minute; d > limit {
 			limit = d
 		}
-		if set.Agents[s.Agent].Kind == agent.KindPipeline && s.Event != nil {
+		if set.Agents[s.Agent].Fixed() && s.Event != nil {
 			// Pages, and never a sealed file: a file is read only when a
 			// person points a run at it.
 			for _, p := range s.Event.Pages {

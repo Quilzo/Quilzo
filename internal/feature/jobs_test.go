@@ -4,6 +4,7 @@
 package feature
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 // aroundShop is a site with a form, some records and one connected service.
 func aroundShop() Around {
 	return Around{Forms: []string{"contact", "refunds"}, Collections: []string{"enquiries", "staff"}, Zone: "Europe/London",
+		Skill: func(name string) bool { return name == "kind-reply" || name == "sorting" },
 		Tool: func(name string) (agent.Tool, bool, bool) {
 			t := agent.Tool{Name: name, Host: "mcp.example.com", Purpose: "to work with Example"}
 			switch name {
@@ -138,6 +140,7 @@ func TestAJobThatNamesWhatIsNotThereIsRefusedWithWhy(t *testing.T) {
 	for name, c := range map[string]struct{ job, says string }{
 		"a form":       {`{"name": "job-a", "does": "x", "goal": "x", "reads_forms": ["payroll"]}`, `no form called "payroll"`},
 		"records":      {`{"name": "job-a", "does": "x", "goal": "x", "writes_records": ["payroll"]}`, `no records called "payroll"`},
+		"a skill":      {`{"name": "job-a", "does": "x", "goal": "x", "can": ["read pages"], "skills": ["nowhere"]}`, `the skill "nowhere", which is not in use here`},
 		"a tool":       {`{"name": "job-a", "does": "x", "goal": "x", "tools": ["evil_send"]}`, `"evil_send" is not a tool`},
 		"an ability":   {`{"name": "job-a", "does": "x", "goal": "x", "can": ["publish pages"]}`, `"publish pages" is not something`},
 		"a start":      {`{"name": "job-a", "does": "x", "goal": "x", "when": {"on": "payday"}}`, `nothing starts from "payday"`},
@@ -156,6 +159,31 @@ func TestAJobThatNamesWhatIsNotThereIsRefusedWithWhy(t *testing.T) {
 		if !slices.ContainsFunc(strings.Split(c.says, "|"), func(s string) bool { return strings.Contains(err.Error(), s) }) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A job works by the site's skills, which are said to whoever agrees to it,
+// and naming one lets it do no more.
+func TestAJobWorksBySkills(t *testing.T) {
+	const job = `{"name": "sorter", "does": "Sorts enquiries.", "goal": "x", "when": {"on": "form", "of": "contact"}%s}`
+	with, _, err := draftOf(t, fmt.Sprintf(job, `, "skills": ["Kind-Reply", "sorting", "sorting"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	without, _, err := draftOf(t, fmt.Sprintf(job, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := with.Agents[0]
+	if m.Kind != "" || !slices.Equal(m.Skills, []string{"kind-reply", "sorting"}) {
+		t.Errorf("%q %v", m.Kind, m.Skills)
+	}
+	if line := with.MakeCard().Agents[0].Text; !strings.Contains(line, "works by your skills kind-reply and sorting.") {
+		t.Error(line)
+	}
+	m.Skills = nil
+	if m.Badge() != without.Agents[0].Badge() || !slices.Equal(m.Capabilities, without.Agents[0].Capabilities) {
+		t.Error("a skill changed what the job may do")
 	}
 }
 

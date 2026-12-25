@@ -339,7 +339,7 @@ func modelChoices(ctx context.Context, root, person string, m agent.Manifest, se
 	var delegates []agentmodel.DelegateChoice
 	for _, name := range m.Delegates {
 		if d, ok := set.Agents[name]; ok {
-			delegates = append(delegates, agentmodel.DelegateChoice{Name: name, Purpose: d.Purpose, Pages: d.Kind == agent.KindPipeline})
+			delegates = append(delegates, agentmodel.DelegateChoice{Name: name, Purpose: d.Purpose, Pages: d.Fixed()})
 		}
 	}
 	return tools, delegates

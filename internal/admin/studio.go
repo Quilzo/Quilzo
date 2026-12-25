@@ -183,7 +183,7 @@ func drawAgent(m agent.Manifest) agentMap {
 	for _, h := range []struct {
 		x     int
 		label string
-	}{{leftX, "Reads"}, {midX, "The agent"}, {rightX, "May do"}} {
+	}{{leftX, "Reads"}, {midX, "The job"}, {rightX, "May do"}} {
 		out.Heads = append(out.Heads, mapBox{TX: h.x, TY: 22, Label: h.label})
 	}
 	coreH := 96
@@ -193,7 +193,7 @@ func drawAgent(m agent.Manifest) agentMap {
 	}
 	core := mapBox{X: midX, Y: coreY, W: colW, H: coreH, TX: midX + 12,
 		TY: coreY + 26, Label: clipText(m.Name, 24),
-		Sub: string(m.Kind) + " · " + string(m.Autonomy), Class: "core"}
+		Sub: m.Called() + " · " + string(m.Autonomy), Class: "core"}
 	for n, it := range reads {
 		y := top + n*(boxH+gap)
 		out.Boxes = append(out.Boxes, mapBox{X: leftX, Y: y, W: colW, H: boxH,
@@ -304,6 +304,32 @@ func (s *Server) runAllowed(w http.ResponseWriter, r *http.Request, id string) (
 	return p, s.can(w, r, p, auth.ActManageAgents, auth.AreaAgents)
 }
 
+// jobSkill is a skill a job can work by, or one it names that is not in use.
+type jobSkill struct {
+	Name, What string
+	On, Gone   bool
+}
+
+// jobSkills are the skills in use here, with those the job works by chosen,
+// and after them any it names that is off or gone, so that it is seen and
+// not dropped by the next save.
+func (s *Server) jobSkills(m agent.Manifest) []jobSkill {
+	var out []jobSkill
+	if s.Skills != nil && s.Skills.Store != nil {
+		if on, asked, err := s.Skills.Store.Ready(); err == nil {
+			for _, k := range slices.Concat(on, asked) {
+				out = append(out, jobSkill{Name: k.Name, What: k.Description, On: slices.Contains(m.Skills, k.Name)})
+			}
+		}
+	}
+	for _, name := range m.Skills {
+		if !slices.ContainsFunc(out, func(k jobSkill) bool { return k.Name == name }) {
+			out = append(out, jobSkill{Name: name, On: true, Gone: true})
+		}
+	}
+	return out
+}
+
 // editData fills the builder page for one manifest, saved or not.
 func (s *Server) editData(data map[string]any, m agent.Manifest, isNew bool,
 	declared map[string]agent.Manifest) {
@@ -362,7 +388,7 @@ func (s *Server) editData(data map[string]any, m agent.Manifest, isNew bool,
 	}
 	sort.Slice(others, func(i, j int) bool { return others[i].Name < others[j].Name })
 	data["Others"] = others
-	data["Kinds"] = agent.Catalogue()
+	data["Badge"], data["Skills"] = m.Badge(), s.jobSkills(m)
 	if b, err := json.MarshalIndent(m, "", "  "); err == nil {
 		data["Definition"] = string(b)
 	}
@@ -400,7 +426,7 @@ func (s *Server) handleAgentEdit(w http.ResponseWriter, r *http.Request) {
 		kind := agent.Kind(r.URL.Query().Get("kind"))
 		t, known := agent.For(kind)
 		if !known {
-			t, _ = agent.For(agent.KindRetrieval)
+			t = agent.PlainTemplate()
 		}
 		m := t.Manifest
 		m.Name = ""
@@ -442,6 +468,14 @@ func (s *Server) handleAgentEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Title"] = name
 	s.editData(data, m, false, declared)
+	// Started with one press as it starts by itself, when there is a model
+	// to do it.
+	if model, merr := s.assistModelFor(p); merr == nil && model != nil {
+		data["HasModel"] = true
+	}
+	if len(m.Triggers) > 0 {
+		data["StartWith"] = m.Triggers[0].Goal
+	}
 	if s.Agents.Earned != nil && m.EarnAfter > 0 {
 		if ev, eerr := s.Agents.Earned(name); eerr == nil {
 			type row struct {
@@ -718,7 +752,15 @@ func manifestFromForm(r *http.Request, base agent.Manifest) (agent.Manifest, err
 	m.Budget.Steps, m.Budget.Tools, m.Budget.Duration = steps, tools, agent.Duration(d)
 	m.Delegates = append([]string(nil), r.Form["delegate"]...)
 	sort.Strings(m.Delegates)
+	// The archetype it was started from does not decide whether it hands
+	// work on; the boxes ticked do.
+	if len(m.Delegates) > 0 && !m.HandsOn() && !m.Fixed() {
+		m.Kind = ""
+	}
 	m.HumanApproval = r.FormValue("human_approval") != ""
+	if r.FormValue("skills") != "" {
+		m.Skills = append([]string(nil), r.Form["skill"]...)
+	}
 	// Kept as they were when the form has no field for them, so a form
 	// from before they were shown cannot clear them.
 	if _, ok := r.Form["instructions"]; ok {
@@ -806,7 +848,10 @@ func (s *Server) handleAgentsAct(w http.ResponseWriter, r *http.Request) {
 	existing, exists := declared[name]
 	page := "/agents/edit/" + url.PathEscape(name)
 	isNew := r.FormValue("new") != ""
-	fresh := "/agents/new?kind=" + url.QueryEscape(r.FormValue("kind"))
+	fresh := "/agents/new"
+	if kind := r.FormValue("kind"); kind != "" {
+		fresh += "?kind=" + url.QueryEscape(kind)
+	}
 	switch do {
 	case "save":
 		base := existing
@@ -816,10 +861,13 @@ func (s *Server) handleAgentsAct(w http.ResponseWriter, r *http.Request) {
 					"declared", name))
 				return
 			}
-			t, known := agent.For(agent.Kind(r.FormValue("kind")))
-			if !known {
-				back("/agents", "", fmt.Errorf("that is not a kind of agent"))
-				return
+			t := agent.PlainTemplate()
+			if kind := r.FormValue("kind"); kind != "" {
+				var known bool
+				if t, known = agent.For(agent.Kind(kind)); !known {
+					back("/agents", "", fmt.Errorf("there is no ready-made job like that to start from"))
+					return
+				}
 			}
 			base = t.Manifest
 			base.Name = name

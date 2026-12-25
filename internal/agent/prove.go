@@ -87,7 +87,7 @@ func Hands(m Manifest, in Around) ([]Manifest, error) {
 	out := []Manifest{m}
 	seen := map[string]bool{}
 	for i := 0; i < len(out); i++ {
-		if out[i].Kind != KindSupervisor || in.Declared == nil {
+		if !out[i].HandsOn() || in.Declared == nil {
 			continue
 		}
 		for _, name := range out[i].Delegates {
