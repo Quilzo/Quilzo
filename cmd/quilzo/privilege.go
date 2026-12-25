@@ -605,6 +605,8 @@ var commandNeeds = map[string]need{
 	"skill":      {action: auth.ActManageAgents},
 	"skill list": {action: auth.ActView},
 	"skill show": {action: auth.ActView},
+	"rule":       {action: auth.ActManageAgents},
+	"rule list":  {action: auth.ActView},
 
 	// -- content types gate every write, so changing one is a change to what
 	// every author may store. Publisher, not author.
@@ -1859,7 +1861,7 @@ func commandArea(cmd string, args []string) (string, bool) {
 // them once the reads were asked in the compliance area.
 var bareRuns = map[string]string{"anchor": "status", "timestamp": "list", "stamp": "list",
 	"provenance": "check", "prov": "check", "integrations": "list", "integration": "list",
-	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list",
+	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",
 	"framework": "list", "assurance": "report", "engagement": "list", "entity": "tree"}
 

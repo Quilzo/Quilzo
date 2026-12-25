@@ -45,11 +45,15 @@ func loadBrand(root string) (*brand.Rules, error) {
 			"brand.json could not be read, so no claim in this publication "+
 				"was checked: %w", err)
 	}
-	if len(r.Terms) == 0 {
-		return r, nil
-	}
+	// Read by itself first, so that what is wrong with it is said of it.
 	if err := r.Compile(); err != nil {
 		return nil, fmt.Errorf("brand.json: %w", err)
+	}
+	if err := withHouseWords(root, r); err != nil {
+		return nil, fmt.Errorf("no claim in this publication was checked: %w", err)
+	}
+	if err := r.Compile(); err != nil {
+		return nil, err
 	}
 	return r, nil
 }

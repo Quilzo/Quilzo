@@ -44,6 +44,8 @@ type Answer struct {
 	// beside one, and Keep one it wrote for the person to turn on.
 	Skill string
 	Keep  *Kept
+	// Rule is a rule it wrote down for the person to keep.
+	Rule *KeptRule
 	// Connect is services it needs connected: names, or an address.
 	Connect []string
 	Look    Look
@@ -165,6 +167,13 @@ func ReadAnswer(raw string) (*Answer, error) {
 				break
 			}
 			a.Keep = &k
+		case "rule":
+			k, err := readRule(v)
+			if err != nil {
+				bad("the rule it wrote", err)
+				break
+			}
+			a.Rule = k
 		case "connect":
 			if err := json.Unmarshal(v, &a.Connect); err != nil {
 				bad("the services it asked for", err)

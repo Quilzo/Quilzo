@@ -439,6 +439,9 @@ func serveAdmin(root string, run adminRun) error {
 			return narrowed(root, name, days, keep, func(rule string) bool { return slices.Contains(lower, rule) }, time.Now())
 		},
 		Class: runReadClass,
+		Held: func(declared map[string]agent.Manifest) (map[string]agent.Manifest, error) {
+			return asHeld(root, declared)
+		},
 		Release: func(run string, step int, why string, by admin.Actor) error {
 			rec, err := loadAgentRun(root, run)
 			if err != nil {
@@ -840,7 +843,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
-	srv.Assist, srv.Skills = assistHooks(root, s, run.templates), skillHooks(root)
+	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
 	// system did not need before and now holds about a person.

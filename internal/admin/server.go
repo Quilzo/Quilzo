@@ -65,6 +65,7 @@ import (
 	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/fedramp"
+	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/lockout"
@@ -405,6 +406,9 @@ type Server struct {
 	Assist *Assist
 	// Skills is how the assistant goes about kinds of work. Nil keeps none.
 	Skills *Skills
+	// House is the rules of the site: what every agent here always or
+	// never does (internal/house).
+	House *house.Store
 	// Profile holds what people say about themselves — a display name and a
 	// way to reach them, and nothing else. Nil means the screen shows their
 	// permissions and sessions and offers no details to edit.
@@ -1547,6 +1551,9 @@ const connectionsPath = "/connections"
 // skillsPath is how the assistant goes about kinds of work.
 const skillsPath = "/skills"
 
+// rulePath is one rule of the site, to write or change.
+const rulePath = "/skills/rule"
+
 // connectionsDocuments is where each service's own copy of this
 // installation's document is served.
 const connectionsDocuments = "/connections/client/"
@@ -1779,6 +1786,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(skillsPath, s.handleSkills)
 	mux.HandleFunc("/skills/one", s.handleSkill)
 	mux.HandleFunc("/skills/change", s.handleSkillsChange)
+	mux.HandleFunc(rulePath, s.handleHouseRule)
+	mux.HandleFunc("/skills/rule/change", s.handleHouseRuleChange)
 	mux.HandleFunc("/analytics", s.handleAnalytics)
 	mux.HandleFunc("/analytics/redirect", s.handleAnalyticsRedirect)
 	mux.HandleFunc("/experiments", s.handleExperiments)

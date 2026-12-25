@@ -13,9 +13,32 @@ import (
 	"github.com/quilzo/quilzo/internal/skill"
 )
 
-// registerSkills offers the skills in use to other assistants, so work done
-// through them is done the way it is done here.
+// registerSkills offers the skills in use, and the rules, to other
+// assistants, so work done through them is done the way it is done here.
 func registerSkills(srv *mcp.Server, root string) {
+	srv.Register(mcp.Operation{
+		Name: "list_rules", NeedsRole: string(auth.RoleReader),
+		Summary: "what every agent here always or never does, in the owner's words",
+		Detail: "Read this before you plan a change to this site. Those marked enforced refuse whatever is against " +
+			"them, whoever asks; the rest are what the owner asks of you.",
+		Args: map[string]string{}, Area: "/",
+		Keywords: []string{"rule", "always", "never", "allowed", "forbidden", "policy", "limits", "instructions"},
+	}, func(context.Context, map[string]any) (any, error) {
+		rs, err := houseStore(root).Load()
+		if err != nil {
+			return nil, err
+		}
+		type line struct {
+			Rule     string   `json:"rule"`
+			Enforced bool     `json:"enforced"`
+			Holds    []string `json:"holds,omitempty"`
+		}
+		out := []line{}
+		for _, r := range rs {
+			out = append(out, line{Rule: r.Words, Enforced: r.Enforced(), Holds: r.Holds()})
+		}
+		return map[string]any{"rules": out}, nil
+	})
 	srv.Register(mcp.Operation{
 		Name: "list_skills", NeedsRole: string(auth.RoleReader),
 		Summary: "how kinds of work are done here: the skills there are and when each is for",

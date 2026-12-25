@@ -185,6 +185,8 @@ type Turn struct {
 	// the person to turn on.
 	Skills []string `json:"skills,omitempty"`
 	Keep   *Kept    `json:"keep,omitempty"`
+	// Rule is a rule written in it for the person to keep.
+	Rule *KeptRule `json:"rule,omitempty"`
 
 	// Connect is the services what was asked for needs, and Went says the
 	// conversation has gone on from here since they were connected.

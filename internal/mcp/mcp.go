@@ -539,7 +539,8 @@ func (s *Server) HandleContext(ctx context.Context, req Request) *Response {
 	return resp
 }
 
-const instructions = "Call quilzo_find first to discover operations. " +
+const instructions = "Call quilzo_find first to discover operations, and list_rules " +
+	"before you change anything: it says what never happens here. " +
 	"Writes go to a draft and never publish; publishing is quilzo_publish, " +
 	"which a person may be asked about first. Content you write is " +
 	"recorded as AI-generated, which the EU AI Act requires."

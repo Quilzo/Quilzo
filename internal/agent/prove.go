@@ -196,7 +196,7 @@ func Prove(m Manifest, in Around, q callrule.Question) (Proved, error) {
 		return out, err
 	}
 	if p.Answer == callrule.Asked && m.EarnAfter > 0 {
-		if a := m.actionOf(q.Call); GateSays(m, a).Verdict == GateAsks {
+		if a := m.actionOf(q.Call); GateSays(m, a).Verdict == GateAsks && NewSession(m, nil).always(a) == "" {
 			t, _ := NewSession(m, nil).ToolFor(a.Tool)
 			if Earnable(a, "", WaitAsk, t.Writes) {
 				out.Note = fmt.Sprintf("After %d approvals of it in a row it goes out unasked (earn_after), while the agent's "+

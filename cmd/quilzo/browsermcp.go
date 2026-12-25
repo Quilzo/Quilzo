@@ -503,6 +503,9 @@ func browserGrantCall(ctx context.Context, root string, g browserGrant, m agent.
 		// that counts refusals is an alarm that cries wolf.
 		return "", &mcp.Refusal{Reason: err.Error()}
 	}
+	if why := houseRefuses(root, caller, op); why != "" {
+		return "", &mcp.Refusal{Reason: why}
+	}
 	for _, o := range grantOperations(g) {
 		if o.Name == op && o.Writes {
 			if err := authorise(root, caller, auth.ActEditDraft, "/mcp/browser/"+grant); err != nil {

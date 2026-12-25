@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/section"
 )
@@ -778,5 +779,40 @@ func TestAWrittenSkillIsReadOrLeftOut(t *testing.T) {
 	}
 	if a, err = ReadAnswer(`{"skill":"weekly"}`); err != nil || a.Skill != "weekly" {
 		t.Errorf("%+v %v", a, err)
+	}
+}
+
+// A rule the model writes is read as one a person may keep, or left out with
+// why, and it is told the ones there are before anything on the site.
+func TestAWrittenRuleIsReadOrLeftOut(t *testing.T) {
+	written, err := ReadAnswer(`{"rule":{"words":"Ask me before a refund","ask":["refund"],"leave":["prices"],"most":[{"on":"refund","times":2,"every":"day"}]}}`)
+	if r := written.Rule; err != nil || r == nil || r.Done || len(r.Calls) != 1 || !r.Enforced() || r.ID != "" || r.By != "" {
+		t.Fatalf("%+v %v", written, err)
+	}
+	for name, raw := range map[string]string{
+		"no words":         `{"say":"x","rule":{"never":["pages"]}}`,
+		"hidden words":     "{\"say\":\"x\",\"rule\":{\"words\":\"Write\u200b\u200b warmly\"}}",
+		"who keeps it":     `{"say":"x","rule":{"words":"y","by":"dana"}}`,
+		"already kept":     `{"say":"x","rule":{"words":"y","done":true}}`,
+		"a time there not": `{"say":"x","rule":{"words":"y","most":[{"on":"refund","times":2,"every":"fortnight"}]}}`,
+		"words for one":    `{"say":"x","rule":"never"}`,
+	} {
+		if a, err := ReadAnswer(raw); err != nil || a.Rule != nil || len(a.Left) != 1 {
+			t.Errorf("%s: %+v %v", name, a, err)
+		}
+	}
+	k := &Talk{Turns: []Turn{{N: 1, Asked: "Never touch prices", State: Said, Say: "Written down.", Rule: written.Rule}, {N: 2, Asked: "Go on"}}}
+	ask := Ask{Pages: shop(t), Talk: k, Turn: k.Turn(2)}
+	ask.Facts.Rules = house.Rules{{Words: "Leave the prices alone", Leave: []string{"prices"}}}.Told()
+	req := ask.Request()
+	at := strings.Index(req, "Leave the prices alone")
+	if at < 0 || at > strings.Index(req, " SITE ===") {
+		t.Errorf("the rules are not told before the site:\n%s", req[:min(len(req), 900)])
+	}
+	if !strings.Contains(req, "You wrote down the rule") {
+		t.Error("what it wrote before is forgotten")
+	}
+	if !strings.Contains(ruleRule(), "pages (") || !strings.Contains(ruleRule(), "service-changes (") {
+		t.Error("the model is not told the kinds of work there are")
 	}
 }

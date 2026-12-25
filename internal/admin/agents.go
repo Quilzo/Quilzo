@@ -39,6 +39,9 @@ type Agents struct {
 	// Class is the class of data a capability answers with, for one that
 	// says (agent.Around).
 	Class func(op string) (dataclass.Class, bool)
+	// Held is every declaration as this place holds it, its connected
+	// services' and the site's rules put to it; nil is as declared.
+	Held func(map[string]agent.Manifest) (map[string]agent.Manifest, error)
 	// Known is every capability the machine interface offers, which is
 	// what a declaration is validated against.
 	Known func() []string

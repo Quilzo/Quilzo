@@ -58,6 +58,7 @@ var capAreaOf = map[string]string{
 	"decide": "Agents, decisions and memory", "list_deciders": "Agents, decisions and memory",
 	"eval_results": "Agents, decisions and memory", "recall": "Agents, decisions and memory",
 	"remember":    "Agents, decisions and memory",
+	"list_rules":  "Agents, decisions and memory",
 	"list_skills": "Agents, decisions and memory", "read_skill": "Agents, decisions and memory",
 }
 

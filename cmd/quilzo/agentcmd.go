@@ -827,9 +827,9 @@ func pageGate(root string) func(string, map[string]any) error {
 				"the type store could not be read, so this write cannot be "+
 					"checked against the type bound to %s: %w", page, err)
 		}
-		// A model drafts a script only while the site's scripts are on, as
-		// at every other door a model writes through.
-		if why := scriptWrittenByModel(root, page, nil, body); why != "" {
+		// A page a rule leaves alone, and a script while the site's scripts
+		// are off, as at every other door a model writes through.
+		if why := refusedToModel(root, page, nil, body); why != "" {
 			return errors.New(why)
 		}
 		problems := st.Check(page, body)
@@ -1281,6 +1281,20 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	// And a service that asks before anything is changed there asks of
 	// every agent (agent.Integrations.Under).
 	m = underServices(root, m)
+	// And the rules of the site, which no declaration is above, last: a
+	// rule on what changes something in a service has to know which tools
+	// do.
+	before = m
+	m, lost, err := boundByHouse(root, m)
+	if err != nil {
+		return m, withLive(), err
+	}
+	if len(lost) > 0 {
+		note("rules", "the rules of this site take away "+strings.Join(lost, ", "), before)
+	}
+	if len(m.Capabilities) == 0 {
+		return m, withLive(), houseNothing(name, lost)
+	}
 	return m, withLive(), nil
 }
 

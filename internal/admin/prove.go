@@ -94,6 +94,12 @@ func (s *Server) handleAgentProve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if s.Agents.Held != nil {
+		if declared, err = s.Agents.Held(declared); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
 	name := strings.TrimPrefix(r.URL.Path, "/agents/prove/")
 	m, ok := declared[name]
 	if !ok {

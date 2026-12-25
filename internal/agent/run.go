@@ -433,7 +433,7 @@ func (r Runner) begin(t Trace, s *Session) error {
 // earnedFor is the line a step records when its kind of action has earned
 // running without asking, or empty.
 func (r Runner) earnedFor(s *Session, a Action, why string) string {
-	if r.Earned == nil || s.Manifest().EarnAfter == 0 {
+	if r.Earned == nil || s.Manifest().EarnAfter == 0 || s.always(a) != "" {
 		return ""
 	}
 	writes := false
@@ -757,6 +757,9 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 			kind := ""
 			if asks != "" {
 				why = append(why, asks)
+			}
+			if rule := s.always(action); rule != "" {
+				why = append(why, rule)
 			}
 			if since != "" && reviewed != "" {
 				why, kind = append(why, reviewed), WaitReview

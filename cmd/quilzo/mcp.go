@@ -326,6 +326,9 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		if err := profileRefusesOperation(root, op.Name); err != nil {
 			return err
 		}
+		if why := houseRefuses(root, caller, op.Name); why != "" {
+			return errors.New(why)
+		}
 		// A change made through this interface is an agent's, and is
 		// refused while its record could not be written (auditReady).
 		// Reads go on, and their records are what tell this process the
@@ -631,7 +634,7 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// Whoever's token it is, over this interface a model is writing
 		// (markAssisted below says so), and a model drafts a script only
 		// while the site's scripts are on: a person approves what runs.
-		if why := scriptWrittenByModel(root, name, pages[name], body); why != "" {
+		if why := refusedToModel(root, name, pages[name], body); why != "" {
 			return nil, &mcp.Refusal{Reason: why}
 		}
 		pages[name] = body

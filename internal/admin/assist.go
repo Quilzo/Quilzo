@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/skill"
 )
@@ -330,6 +331,7 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 		"Nav": "assist", "Title": talk.Title, "Principal": p, "Talk": talk, "Turns": views,
 		"Busy": busy, "Version": talkVersion(talk), "MayInstall": s.allows(p, auth.ActInstall, "/"),
 		"MayGrant": s.allows(p, auth.ActGrant, "/"), "MayTeach": s.Skills != nil && s.allows(p, auth.ActManageAgents, "/"),
+		"MayRule": s.House != nil && s.allows(p, auth.ActManageAgents, "/"),
 	}
 }
 
@@ -425,6 +427,17 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 				return err
 			}
 			t.Keep.Done = true
+			return nil
+		})
+	case "rule":
+		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error {
+			if t.Rule == nil || t.Rule.Done {
+				return errors.New("there is no rule waiting for you")
+			}
+			if err := s.keepRule(p, t.Rule.Rule, house.Rule{}); err != nil {
+				return err
+			}
+			t.Rule.Done = true
 			return nil
 		})
 	case "carry":

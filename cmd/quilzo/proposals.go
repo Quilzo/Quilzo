@@ -87,6 +87,11 @@ func proposeFeature(root string, body []byte, what string, notes []string, calle
 	if err != nil {
 		return out, nil, err
 	}
+	for _, page := range pkg.Pages {
+		if why := refusedToModel(root, page.Name, nil, nil); why != "" {
+			return out, nil, errors.New(why)
+		}
+	}
 	digest, err := pkg.Digest()
 	if err != nil {
 		return out, nil, err

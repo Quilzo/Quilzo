@@ -295,3 +295,23 @@ func TestAClaimInsideASectionIsFound(t *testing.T) {
 		t.Errorf("a claim repeated three times produced %d findings", n)
 	}
 }
+
+// A phrase matches itself whatever it is made of: letters with accents,
+// other scripts, and one that begins or ends with something no word does. A
+// rule that can never fire reads as one that holds.
+func TestAPhraseMatchesItself(t *testing.T) {
+	for _, phrase := range []string{"garantie à vie", "élu produit de l'année", "à vie", "免费", "бесплатно", "C++", "#1", "100%", "Größe", "ﬁnest"} {
+		r := &Rules{Terms: []Term{{Match: phrase, Why: "it cannot be shown"}}}
+		if err := r.Compile(); err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range []string{phrase, "It is " + phrase + ", they say.", "(" + phrase + ")"} {
+			if len(r.Check("page", map[string]any{"body": text})) != 1 {
+				t.Errorf("%q is not found in %q", phrase, text)
+			}
+		}
+		if phrase != "免费" && len(r.Check("page", map[string]any{"body": "x" + phrase + "x"})) != 0 {
+			t.Errorf("%q is found inside a word", phrase)
+		}
+	}
+}

@@ -98,7 +98,16 @@ func agentProve(root string, args []string) error {
 	} else if !ok {
 		return errNotFound{fmt.Errorf("no agent is declared as %q; quilzo agent list names them", name)}
 	}
-	in := aroundAgents(root, set)
+	// What it can do is what is left of its declaration here.
+	held, err := asHeld(root, map[string]agent.Manifest{name: m})
+	if err != nil {
+		return err
+	}
+	m = held[name]
+	if held, err = asHeld(root, set.Agents); err != nil {
+		return err
+	}
+	in := aroundAgents(root, &agentSet{Agents: held})
 	q, err := ask.question()
 	if err != nil {
 		return errMisused{err}

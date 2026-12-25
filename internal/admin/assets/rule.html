@@ -1,0 +1,50 @@
+{{template "head" .}}
+<h1>{{.Title}}</h1>
+{{if .Error}}<p class="notice bad" role="alert">{{sentence .Error}}</p>{{end}}
+{{with .Rule}}
+<p class="lead">What every agent here always or never does: the assistant you talk to, jobs, and assistants connected from
+  outside. You can also just tell the assistant: “never touch the prices page”.</p>
+<form method="post" action="/skills/rule/change">
+  <input type="hidden" name="id" value="{{.ID}}">
+  <div class="field"><label for="ru-words">The rule, in your own words{{template "req"}}</label>
+    <textarea id="ru-words" name="words" rows="2" maxlength="400" required aria-describedby="ru-words-help">{{.Words}}</textarea>
+    <p class="hint" id="ru-words-help">The assistant and jobs are told it every time. A model mostly does as it is told, so choose below what holds it to that.</p></div>
+
+  <h2>What holds it</h2>
+  <div class="field"><label for="ru-leave">Pages no agent changes</label>
+    <input id="ru-leave" name="leave" type="text" value="{{.Pages}}" autocomplete="off" spellcheck="false" placeholder="prices, legal*" aria-describedby="ru-leave-help">
+    <p class="hint" id="ru-leave-help">Their names, with commas between. A star at the end means every page that starts so. You still change them yourself.</p></div>
+  <div class="field"><label for="ru-say">Words that are never published</label>
+    <input id="ru-say" name="say" type="text" value="{{.Said}}" autocomplete="off" placeholder="guaranteed, world’s best" aria-describedby="ru-say-help">
+    <p class="hint" id="ru-say-help">With commas between. This one holds for people too, and an agent’s message with them in it waits for somebody to read it.</p></div>
+  <details{{if or .Never .Ask}} open{{end}}><summary>Kinds of work it never does, or asks about first<span class="chev">{{icon "expand_more"}}</span></summary>
+  <fieldset class="rule-kinds"><legend class="sr">Kinds of work</legend>
+  {{range .Kinds}}<div><label for="ru-{{.Key}}">{{.Name}}</label>
+    <select id="ru-{{.Key}}" name="kind-{{.Key}}">
+      <option value="">As usual</option>
+      <option value="ask"{{if eq .When "ask"}} selected{{end}}>A person agrees each time</option>
+      <option value="never"{{if eq .When "never"}} selected{{end}}>Never</option>
+    </select></div>
+  {{end}}</fieldset>
+  </details>
+  {{if or .Holding .On}}<details{{if .Limits}} open{{end}}><summary>At most so often<span class="chev">{{icon "expand_more"}}</span></summary>
+  {{range $i, $c := .Holding}}<label class="check"><input type="checkbox" name="hold" value="{{$i}}"{{if $c.Stays}} checked{{end}}> {{$c.Words}}</label>
+  {{end}}
+  {{if .On}}<fieldset class="rule-kinds rule-most"><legend class="sr">At most so often</legend>
+    <div><label for="ru-on">What</label><select id="ru-on" name="on"><option value="">No limit</option>
+      {{range .On}}<option value="{{.Name}}"{{if eq .Name $.Rule.About}} selected{{end}}>{{.What}}</option>{{end}}</select></div>
+    <div><label for="ru-times">Times</label><input id="ru-times" name="times" type="number" min="1" max="1000000" inputmode="numeric" value="{{.Times}}"></div>
+    <div><label for="ru-every">Every</label><select id="ru-every" name="every">{{range .Everies}}<option value="{{.}}"{{if eq . $.Rule.Per}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+  </fieldset>{{end}}
+  </details>{{end}}
+  <p class="actions"><button type="submit">Keep the rule</button> <a class="btn-text" href="/skills">Cancel</a></p>
+</form>
+{{if .ID}}
+<form method="post" action="/skills/rule/change" class="actions">
+  <input type="hidden" name="op" value="remove"><input type="hidden" name="id" value="{{.ID}}">
+  <button type="submit" class="btn-text danger">Take this rule away</button>
+</form>
+<p class="hint">{{if .By}}Kept by {{.By}}, {{.At.Format "2 January 2006"}}.{{end}}</p>
+{{end}}
+{{end}}
+{{template "foot" .}}

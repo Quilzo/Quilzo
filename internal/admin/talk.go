@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -274,6 +275,8 @@ type turnRun struct {
 	all, mine map[string]any
 	live      map[string]any
 	facts     buildchat.Facts
+	// rules is what always and never happens here.
+	rules house.Rules
 
 	// next is mine with the answer's edits made. menus is the changes to the
 	// menus, look the look asked for, and pkg the package.
@@ -348,6 +351,10 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		return errors.New("what you pointed at is not there any more: " + strings.Join(gone, "; "))
 	}
 	r.facts = s.factsFor(r.p, r.live)
+	if r.rules, err = s.houseRules(); err != nil {
+		return err
+	}
+	r.facts.Rules = r.rules.Told()
 	if s.Assist.Work != nil && s.Assist.Abilities != nil {
 		r.facts.Abilities = s.Assist.Abilities(r.p.actor(), r.t.Mode != buildchat.Change)
 	}
@@ -364,7 +371,8 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	// A site with nothing in it is built whole, by what builds whole sites:
 	// its pages, menu, contact form and look are one package, read and
 	// agreed to as one.
-	if len(r.all) == 0 && r.t.Mode == buildchat.Change && s.Features != nil && s.Features.Site != nil && r.facts.MayInstall {
+	if len(r.all) == 0 && r.t.Mode == buildchat.Change && s.Features != nil && s.Features.Site != nil && r.facts.MayInstall &&
+		r.rules.ForbidsKind("features") == "" {
 		return r.newSite(ctx)
 	}
 
@@ -384,7 +392,13 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	r.t.Say, r.t.Plan = ans.Say, ans.Plan
 	r.refused = append(r.refused, ans.Left...)
 	r.wants(ans.Connect)
-	r.t.Keep = ans.Keep
+	r.t.Keep, r.t.Rule = ans.Keep, ans.Rule
+	if ans.Rule != nil {
+		if err := r.s.ruleKnown(r.p, ans.Rule.Rule, house.Rule{}); err != nil {
+			r.t.Rule = nil
+			r.refused = append(r.refused, "the rule it wrote: "+err.Error())
+		}
+	}
 
 	switch {
 	case r.t.Mode == buildchat.Discuss, r.t.Mode == buildchat.Plan:
@@ -407,6 +421,9 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 		if r.t.Say == "" && r.t.Keep != nil {
 			r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
+		}
+		if r.t.Say == "" && r.t.Rule != nil {
+			r.t.Say = "I wrote that down as a rule. Read what holds it, and keep it if it is right."
 		}
 		if r.t.Say == "" && len(ans.Plan) == 0 {
 			r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
@@ -494,7 +511,12 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 	for _, k := range section.Kinds() {
 		kinds[k.Name] = true
 	}
-	lim := buildchat.Limits{Kinds: kinds, May: func(page string) string { return r.s.mayEdit(r.p, page, nil) }}
+	lim := buildchat.Limits{Kinds: kinds, May: func(page string) string {
+		if why := r.s.leftAlone(r.rules, page); why != "" {
+			return why
+		}
+		return r.s.mayEdit(r.p, page, nil)
+	}}
 	if !r.t.Anywhere {
 		for _, m := range r.t.Marks {
 			lim.Only = append(lim.Only, buildchat.Spot{Page: m.Page, Section: m.Section})
@@ -519,21 +541,28 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 
 	pointed := len(lim.Only) > 0
 	if !ans.Look.Empty() {
-		if pointed {
+		if why := r.rules.ForbidsKind("look"); why != "" {
+			r.refused = append(r.refused, "a change to the look: "+why)
+		} else if pointed {
 			r.refused = append(r.refused, "a change to the look of the whole site: you pointed at one part of it")
 		} else {
 			r.look = mergeLook(r.look, ans.Look)
 		}
 	}
 	if len(ans.Menus) > 0 {
-		if pointed {
+		if why := r.rules.ForbidsKind("look"); why != "" {
+			r.refused = append(r.refused, "a change to the menus: "+why)
+		} else if pointed {
 			r.refused = append(r.refused, "a change to the menus: you pointed at one part of a page")
 		} else {
 			r.menus = append(r.menus, ans.Menus...)
 		}
 	}
 	if len(ans.Package) > 0 {
+		why := r.rules.ForbidsKind("features")
 		switch {
+		case why != "":
+			r.refused = append(r.refused, "new building blocks for the site: "+why)
 		case !r.facts.MayInstall:
 			r.refused = append(r.refused, "new building blocks for the site, which only somebody who may install features can add")
 		case pointed:
@@ -700,6 +729,14 @@ func (r *turnRun) finish(ctx context.Context) error {
 	if r.talk.ShowFirst {
 		r.t.Why = append([]string{"you asked to see each change first"}, r.t.Why...)
 	}
+	for _, held := range []struct {
+		kind string
+		any  bool
+	}{{"pages", len(changed) > 0}, {"look", r.t.Look != nil || r.t.Menus != nil}} {
+		if why := r.rules.AsksKind(held.kind); why != "" && held.any && !slices.Contains(r.t.Why, why) {
+			r.t.Why = append(r.t.Why, why)
+		}
+	}
 	if len(r.t.Why) > 0 {
 		r.t.State = buildchat.Held
 		return nil
@@ -711,6 +748,21 @@ func (r *turnRun) finish(ctx context.Context) error {
 // writeTurn writes a turn's change into the draft: at once, or when the
 // person has looked at it.
 func (s *Server) writeTurn(p principal, id string, t *buildchat.Turn) error {
+	// Asked again, as their access is below: it may have waited a week, and
+	// a rule been made since.
+	rules, err := s.houseRules()
+	if err != nil {
+		return err
+	}
+	for name := range t.Pages {
+		if why := s.leftAlone(rules, name); why != "" {
+			return fmt.Errorf("%s: %s, so nothing was changed", name, why)
+		}
+	}
+	if why := rules.ForbidsKind("look"); why != "" && (t.Look != nil || t.Menus != nil) {
+		t.LeftOut = append(t.LeftOut, "the look and the menus: "+why)
+		t.Look, t.Menus = nil, nil
+	}
 	if len(t.Pages) > 0 {
 		pages := map[string]any{}
 		if t.Base != "" {
@@ -948,6 +1000,13 @@ func (s *Server) writeMenus(p principal, id string, t *buildchat.Turn) error {
 	if !s.allows(p, auth.ActEditDraft, "/") {
 		return errors.New("the menus are the whole site's, and you may edit a part of it")
 	}
+	rules, err := s.houseRules()
+	if err != nil {
+		return err
+	}
+	if why := rules.ForbidsKind("look"); why != "" {
+		return errors.New("the menus were left as they are: " + why)
+	}
 	if err := s.swapMenus(t.Menus.Before, t.Menus.After); err != nil {
 		return err
 	}
@@ -1038,6 +1097,17 @@ func (s *Server) describeOffer(p principal, body []byte) *buildchat.Offer {
 		o.Invalid = plaintext.Clip(err.Error(), 1000, "…")
 		return o
 	}
+	rules, err := s.houseRules()
+	if err != nil {
+		o.Invalid = err.Error()
+		return o
+	}
+	for _, page := range pkg.Pages {
+		if why := s.leftAlone(rules, page.Name); why != "" {
+			o.Invalid = "it writes the page " + page.Name + ", and " + why
+			return o
+		}
+	}
 	o.Digest, err = pkg.Digest()
 	if err != nil {
 		o.Invalid = err.Error()
@@ -1110,6 +1180,20 @@ func (s *Server) undoTurn(p principal, id string, t *buildchat.Turn) error {
 func (s *Server) redoTurn(p principal, id string, t *buildchat.Turn) error {
 	if t.State != buildchat.Undone {
 		return errors.New("that change was not taken back")
+	}
+	// Taking a change back is the person's own doing. Putting it in again is
+	// the agent's change once more.
+	rules, err := s.houseRules()
+	if err != nil {
+		return err
+	}
+	for _, c := range t.Changes {
+		if why := s.leftAlone(rules, c.Page); why != "" {
+			return fmt.Errorf("%s: %s", c.Page, why)
+		}
+	}
+	if why := rules.ForbidsKind("look"); why != "" && (t.Look != nil || t.Menus != nil) {
+		return errors.New("the look and the menus: " + why)
 	}
 	if t.After != "" {
 		commit, err := s.revert(p, t, t.Back, t.After, "put back a change made with the assistant")

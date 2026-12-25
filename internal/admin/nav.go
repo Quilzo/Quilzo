@@ -106,7 +106,7 @@ var destinations = []destination{
 	{"languages", "Languages", "/languages", "Content", "languages", auth.ActView},
 	{"assist", "Assistant", "/assist", "Content", "assistant", auth.ActUseModels},
 	// How it goes about its work, beside it.
-	{"skills", "Skills", "/skills", "Content", "assistant", auth.ActView},
+	{"skills", "Skills and rules", "/skills", "Content", "assistant", auth.ActView},
 	// Beside Assistant, which drafts pages for the people editing them. This
 	// is the other side: chatbots the site offers its visitors, answering
 	// from what is published.

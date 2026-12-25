@@ -55,6 +55,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -143,16 +144,32 @@ func (r *Rules) Compile() error {
 		}
 		seen[key] = true
 
-		// Word boundaries, so a rule about "free" does not fire on "freedom",
+		// Whole words, so a rule about "free" does not fire on "freedom",
 		// and internal whitespace matches any run of it, so a phrase split
-		// across a line break is still the phrase.
-		parts := strings.Fields(strings.ToLower(phrase))
+		// across a line break is still the phrase. As a reader sees it, as
+		// the text it is looked for in is (Check).
+		seen := []rune(plaintext.Skeleton(strings.ToLower(phrase)))
+		parts := strings.Fields(string(seen))
 		for i, p := range parts {
 			parts[i] = regexp.QuoteMeta(p)
 		}
-		t.re = regexp.MustCompile(`(?i)\b` + strings.Join(parts, `\s+`) + `\b`)
+		t.re = regexp.MustCompile(`(?i)` + edge(seen[0], `(?:^|`) + `(` + strings.Join(parts, `\s+`) + `)` + edge(seen[len(seen)-1], `(?:$|`))
 	}
 	return nil
+}
+
+// edge is where a word that begins or ends with this letter begins or ends.
+//
+// Not \b, which knows the letters of English: "à vie" begins with nothing it
+// calls a word, so a rule on it, or on anything in Russian, never fired. A
+// phrase that ends in a sign ("100%") ends there, and scripts written with
+// no spaces between words have no edge to look for.
+func edge(r rune, at string) string {
+	if !unicode.IsLetter(r) && !unicode.IsDigit(r) ||
+		unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+		return ""
+	}
+	return at + `[^\pL\pN_])`
 }
 
 // Check reports every claim in one piece of content that lacks its
@@ -205,9 +222,9 @@ func (r *Rules) Check(where string, fields map[string]any) []Finding {
 				// As a reader sees it: a claim spelled in look-alikes, a
 				// fullwidth or Cyrillic letter for a Latin one, is the
 				// claim, and passed the rule spelled so.
-				if m := t.re.FindString(plaintext.Skeleton(text)); m != "" {
+				if m := t.re.FindStringSubmatch(plaintext.Skeleton(text)); m != nil {
 					out = append(out, Finding{
-						Where: where, Field: name, Term: m,
+						Where: where, Field: name, Term: m[1],
 						Why: t.Why, Needs: t.Needs})
 					// One finding per rule per field. A claim repeated in six
 					// paragraphs is one thing to fix, and six copies of the

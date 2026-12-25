@@ -137,10 +137,8 @@ func (s *Session) AsksFirst(a Action) bool {
 	if name == "" {
 		return false
 	}
-	for _, x := range s.manifest.AskFirst {
-		if x == name {
-			return true
-		}
+	if s.always(a) != "" || slices.Contains(s.manifest.AskFirst, name) {
+		return true
 	}
 	if a.Tool != "" && (s.manifest.Autonomy == AutonomyPropose || s.manifest.Autonomy == AutonomyPublish ||
 		s.manifest.HumanApproval) {
@@ -149,6 +147,15 @@ func (s *Session) AsksFirst(a Action) bool {
 		}
 	}
 	return false
+}
+
+// always is the rule of the site that has a person agree to an action each
+// time (Manifest.Always), or "".
+func (s *Session) always(a Action) string {
+	if a.Tool != "" {
+		return s.manifest.Always[a.Tool]
+	}
+	return s.manifest.Always[a.Op]
 }
 
 // wouldAllow reports whether the gate would let an action through, without

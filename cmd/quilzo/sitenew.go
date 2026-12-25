@@ -172,6 +172,13 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 		return out, fmt.Errorf("a site's name is at most %d characters, on one line", feature.MaxSiteName)
 	}
 	b.Colour = strings.TrimSpace(b.Colour)
+	rules, err := houseStore(root).Load()
+	if err != nil {
+		return out, err
+	}
+	if told := rules.Told(); told != "" {
+		b.How = append([]string{told}, b.How...)
+	}
 	var model assist.Model
 	why := "drafting was not asked for"
 	if useModel && authorise(root, caller, auth.ActUseModels, "/") != nil {
@@ -466,6 +473,11 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 					"an administrator can say which")
 			}
 			return 0, nil, fmt.Errorf("the page %s has this blank, and is not yours to change: %w", name, err)
+		}
+		if caller.Kind == audit.KindAI {
+			if why := refusedToModel(root, name, nil, nil); why != "" {
+				return 0, nil, errors.New(why)
+			}
 		}
 	}
 	msg := fmt.Sprintf("fill in %d %s", total, map[bool]string{true: "blank", false: "blanks"}[total == 1])
