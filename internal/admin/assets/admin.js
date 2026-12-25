@@ -868,7 +868,7 @@
 
     talk.addEventListener("submit", function (e) {
       var form = e.target, button = e.submitter;
-      if (form !== say && form !== stop && !log.contains(form) || form.hasAttribute("data-leaves")) return;
+      if (form !== say && form !== stop && !log.contains(form) || form.hasAttribute("data-leaves") || form.hasAttribute("data-ceremony")) return;
       e.preventDefault();
       if (form === say) {
         if (busy()) return;

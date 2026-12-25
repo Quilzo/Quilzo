@@ -260,9 +260,17 @@ func cmdMemberData(root string, args []string) error {
 // at the console. At the agent interface (interface) nobody is staff: the
 // client there is a model's, and a person's own token in it is still that
 // client acting, which no rule can name, so it is nobody.
+//
+// A person in a conversation at the console is staff as they are on its
+// screens: what is read is what they asked for, reaches only a model that
+// may be sent data of its class, and is changed when they have said yes to
+// exactly that change.
 func memberDataWho(c *Caller, atInterface bool) memberdata.Who {
 	if c == nil {
 		return memberdata.Who{}
+	}
+	if c.run != nil && c.talk && c.Kind == audit.KindHuman {
+		return memberdata.Who{Kind: memberdata.Staff}
 	}
 	if c.run != nil {
 		return memberdata.Who{Kind: memberdata.Agent, Name: c.run.Manifest().Name}

@@ -21,7 +21,7 @@
   <tbody>{{range .Runs}}<tr>
     <th scope="row"><a href="/agents/run/{{.ID}}">{{if .Goal}}{{.Goal}}{{else}}{{.ID}}{{end}}</a>
       <div class="hint">{{if .Trigger}}on its own ({{.Trigger}}), as {{.By}}{{else}}by {{.By}}{{end}}{{if .Tainted}} · read stored content{{end}}</div></th>
-    <td><a href="/agents/edit/{{.Agent}}">{{.Agent}}</a></td>
+    <td>{{if .Talk}}<span class="hint">a conversation</span>{{else}}<a href="/agents/edit/{{.Agent}}">{{.Agent}}</a>{{end}}</td>
     <td><span class="wf-word {{.Tone}}">{{.Outcome}}</span></td>
     <td>{{.Did}}</td><td>{{.Refused}}</td><td>{{.Failed}}</td>
     <td>{{if .Model}}<span title="{{.Model}}">{{.ModelLabel}}</span>{{else}}<span class="hint">the declaration, walked</span>{{end}}</td>

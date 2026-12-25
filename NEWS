@@ -7,6 +7,20 @@ has the rest.
 Unreleased
 ==========
 
+** New: the conversation looks things up and does them
+
+*** Ask what sold best, what people wrote this week or what a page on the
+    web says, and it reads the site's records, figures, messages and
+    connected services before it answers.  Nothing is chosen first: it may
+    use what the site has and what you may do yourself.
+*** Ask it to add a record or file an issue and it does.  A record waits
+    for one press with all of it shown, and anything sent to a connected
+    service for your passkey over exactly what is sent.
+*** Each answer lists what was looked up or done, with every step on the
+    record.  It is a run like any job's, under the same limits.
+
+** Fixed: Send stayed on the page beside Stop while an answer was coming
+
 ** New: one command starts Quilzo, and one press is in
 
 *** `quilzo start` makes the store, serves the admin and the site, and opens

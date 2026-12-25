@@ -26,8 +26,8 @@
   </p>
   <p class="check"><input id="a-first" type="checkbox" name="show_first" value="1"{{if .ShowFirst}} checked{{end}}>
     <label for="a-first">Show me each change before it goes into the draft</label></p>
-  {{if .Model}}<p class="hint">What you write, and the pages you may read, are sent to <code>{{.Model}}</code>.</p>
-  {{else}}<p class="hint">What you write, and the pages you may read, are sent to whoever you choose here.</p>{{end}}
+  {{if .Model}}<p class="hint">What you write, the pages you may read and what it looks up for you are sent to <code>{{.Model}}</code>.</p>
+  {{else}}<p class="hint">What you write, the pages you may read and what it looks up for you are sent to whoever you choose here.</p>{{end}}
 </form>
 {{if .Empty}}<p class="help">Or <a href="/make">start from something ready-made</a>, with no model at all.</p>{{end}}
 

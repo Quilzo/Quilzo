@@ -44,6 +44,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 )
@@ -170,6 +171,15 @@ type Turn struct {
 	// one it would take out. Base is the commit they were worked out from.
 	Pages map[string]any `json:"pages,omitempty"`
 	Base  string         `json:"base,omitempty"`
+
+	// Did is what was looked up or done for it, Run the run that did, and
+	// Waits what the person is being asked before it goes on. Class is the
+	// class of the data it read (internal/dataclass): what was said of it is
+	// sent to no model that does not accept that.
+	Did   []Did           `json:"did,omitempty"`
+	Run   string          `json:"run,omitempty"`
+	Waits *Waits          `json:"waits,omitempty"`
+	Class dataclass.Class `json:"class,omitempty"`
 
 	// Connect is the services what was asked for needs, and Went says the
 	// conversation has gone on from here since they were connected.

@@ -51,6 +51,11 @@ func mayApprove(root string, caller *Caller, rec agent.Record) error {
 			return nil
 		}
 	}
+	// What their own conversation asks them, the person it is with answers:
+	// it can do nothing they may not.
+	if rec.Talk != "" && caller.Verified && caller.Role.Valid() && auth.SamePerson(rec.By, caller.Name) {
+		return nil
+	}
 	err := authorise(root, caller, auth.ActApprove, auth.AgentResource(rec.Agent))
 	if err == nil {
 		return nil

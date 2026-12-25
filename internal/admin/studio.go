@@ -992,6 +992,9 @@ type runRow struct {
 	// whether they were done is not known.
 	InDoubt int
 	Tainted bool
+	// Talk says it was done for a conversation, whose agent is declared
+	// nowhere.
+	Talk bool
 }
 
 // agentCurrency is the gateway's currency, or empty.
@@ -1009,7 +1012,7 @@ func runRows(in []agent.Record, now time.Time) []runRow {
 			By: r.By, Model: r.Model, When: agoText(now.Sub(r.Started)),
 			Outcome: r.OutcomeAt(now), Did: r.Receipt.Did,
 			Refused: r.Receipt.Refused, Failed: r.Receipt.Failed, InDoubt: r.Receipt.InDoubt,
-			Steps: len(r.Trace.Steps), Tainted: r.Trace.Tainted, Trigger: r.Trigger,
+			Steps: len(r.Trace.Steps), Tainted: r.Trace.Tainted, Trigger: r.Trigger, Talk: r.Talk != "",
 			Took: r.Trace.Spent.Elapsed.Round(time.Millisecond).String()}
 		if r.Trace.Spent.Cost > 0 {
 			row.Cost = agent.MoneyText(r.Trace.Spent.Cost, "")
@@ -1341,7 +1344,7 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		data["Spent"] = fmt.Sprintf("%d tokens · %s", sp.Tokens, agent.MoneyText(sp.Cost, s.agentCurrency()))
 	}
 	data["State"] = rec.OutcomeAt(now)
-	if s.Evals != nil && rec.Eval == "" && rec.Trace.Waiting == nil && rec.OutcomeAt(now) != agent.Running {
+	if s.Evals != nil && rec.Eval == "" && rec.Talk == "" && rec.Trace.Waiting == nil && rec.OutcomeAt(now) != agent.Running {
 		data["Keep"] = keepData(rec)
 	}
 	row.Outcome = rec.OutcomeAt(now)
@@ -1441,9 +1444,13 @@ func (s *Server) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	data["CanStop"] = s.Agents.Stop != nil && rec.Eval == "" && (row.Outcome == "running" ||
 		(rec.Trace.Waiting != nil && rec.Trace.Waiting.Live && row.Outcome == "waiting"))
 	data["Answers"] = rec.Answers
+	if id, _, _ := strings.Cut(rec.Talk, "/"); id != "" && auth.SamePerson(rec.By, p.Name) {
+		data["Talk"] = id
+	}
 	// Not an evaluation's run, which is not run again (it wrote nothing,
-	// and its reads were the case's): the button could only fail.
-	data["CanReplay"] = s.Agents.Replay != nil && rec.Eval == "" && rec.Trace.Waiting == nil &&
+	// and its reads were the case's), and not a conversation's, which its
+	// person has there: the button could only fail.
+	data["CanReplay"] = s.Agents.Replay != nil && rec.Eval == "" && rec.Talk == "" && rec.Trace.Waiting == nil &&
 		rec.State != agent.Running
 	data["Provenance"] = agent.Provenance(rec.Receipt.Sources, rec.Receipt.Omitted)
 	data["Error"] = r.URL.Query().Get("e")

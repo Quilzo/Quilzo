@@ -74,6 +74,9 @@ type Record struct {
 	// read of what people sent is that one (cmd/quilzo formanswers.go). Kept
 	// so a run that waited, or is run again, reads no further.
 	About string `json:"about,omitempty"`
+	// Talk is the conversation and turn a run was done for, "id/turn": the
+	// person it is with is there, and lets go ahead what it asks them.
+	Talk string `json:"talk,omitempty"`
 	// ReadOnly is a run whoever started it could only read for: a
 	// read-only credential, or a chatbot's request that only looks things
 	// up. Kept because a run that waited goes on as whoever answered it,

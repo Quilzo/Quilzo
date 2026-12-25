@@ -151,7 +151,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if talk.Busy() {
-			s.notStarted(p, id, len(talk.Turns), errors.New("Quilzo was restarted before this was answered, and nothing was changed; ask again"))
+			s.notStarted(p, id, len(talk.Turns), errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again"))
 			if talk, err = s.Assist.Talks.Get(p.Name, id); err != nil {
 				http.NotFound(w, r)
 				return
@@ -176,6 +176,14 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Pages"] = slices.Sorted(maps.Keys(mine))
 	data["Page"] = pageToShow(r.URL.Query().Get("page"), talk, mine)
+	// What its work asks the person may take their passkey, and comes while
+	// the page is open: each question names its own ceremony.
+	if s.Agents != nil && s.Agents.Approve != nil {
+		n, _ := nonce()
+		data["Nonce"], data["Ceremony"] = n, map[string]any{"Nonce": n, "Challenge": "", "Approve": ""}
+		// The admin's own policy, which frames the draft beside it.
+		w.Header().Set("Content-Security-Policy", adminPolicy("'none'")+"; script-src 'nonce-"+n+"'")
+	}
 	s.render(w, r, "talk.html", data)
 }
 
@@ -269,6 +277,8 @@ type turnView struct {
 	// says all are connected and the conversation may go on from it.
 	Wanted []wantedView
 	Carry  bool
+	// Ask is what its work waits for them to allow.
+	Ask *waitView
 	// Took is how long the answer was in coming.
 	Took string
 }
@@ -281,7 +291,7 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 	}
 	busy := talk.Busy()
 	for i, t := range talk.Turns {
-		v := turnView{Turn: t, ID: talk.ID}
+		v := turnView{Turn: t, ID: talk.ID, Ask: s.waitOf(p, t)}
 		changed := t.After != "" || t.Look != nil || (t.Menus != nil && t.Menus.Done)
 		v.Undo = !busy && t.State == buildchat.Done && changed
 		v.Redo = !busy && t.State == buildchat.Undone
@@ -384,6 +394,8 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 			t.State, t.Pages, t.Why = buildchat.Dropped, nil, nil
 			return nil
 		})
+	case "allow", "deny":
+		err = s.answerWait(p, talk, n, r.PostFormValue("shows"), do == "allow")
 	case "undo":
 		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error { return s.undoTurn(p, id, t) })
 	case "redo":

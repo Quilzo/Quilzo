@@ -1143,35 +1143,45 @@ func userPrompt(goal string, seen []agent.Observation) string {
 		b.WriteString("Nothing has been done yet.")
 		return b.String()
 	}
-	from := seen
-	if len(from) > MaxObservations {
-		from = from[len(from)-MaxObservations:]
+	if len(seen) > MaxObservations {
+		seen = seen[len(seen)-MaxObservations:]
 	}
 	b.WriteString("What has happened so far, oldest first:\n")
-	for i, o := range from {
-		limit := MaxObservation
-		latest := i == len(from)-1
+	b.WriteString(Observed(seen, mark, shownOf(seen)))
+	b.WriteString("\nChoose the next action.")
+	return b.String()
+}
+
+// shownOf is how much of one thing seen reaches the model that chooses the
+// next action: the page, the file or the search it is choosing on whole,
+// and a reminder of the ones before it.
+func shownOf(seen []agent.Observation) func(int) int {
+	return func(i int) int {
+		o, latest := seen[i], i == len(seen)-1
 		switch {
-		case agent.IsBrowser(o.From):
-			// The page as it is now is what the next action is chosen
-			// on, so it is shown whole; a page left behind is a reminder.
-			limit = MaxEarlierPage
+		case agent.IsBrowser(o.From), agent.IsWeb(o.From):
+			// A page left behind is a reminder.
 			if latest {
-				limit = MaxPage
+				return MaxPage
 			}
+			return MaxEarlierPage
 		case agent.IsShell(o.From):
-			// So is the file just read, or what a command just printed.
-			limit = MaxEarlierPage
+			// So is a file read earlier, or what a command printed.
 			if latest {
-				limit = MaxWorkspaceShown[o.From]
+				return MaxWorkspaceShown[o.From]
 			}
-		case agent.IsWeb(o.From):
-			// And the page just read, or what a search just found.
-			limit = MaxEarlierPage
-			if latest {
-				limit = MaxPage
-			}
+			return MaxEarlierPage
 		}
+		return MaxObservation
+	}
+}
+
+// Observed is what a run's actions returned, as a model is shown it: the
+// i-th to limit(i) bytes, and what is not this program's own words between
+// fences marked with mark, which nothing it read could have known.
+func Observed(seen []agent.Observation, mark string, limit func(i int) int) string {
+	var b strings.Builder
+	for i, o := range seen {
 		if o.Err != nil && o.Trusted {
 			fmt.Fprintf(&b, "\n[%s failed: %s]\n", o.From, clamp(plaintext.Clean(o.Err.Error()), 300))
 			continue
@@ -1185,14 +1195,13 @@ func userPrompt(goal string, seen []agent.Observation) string {
 		}
 		body := plaintext.Clean(o.Body)
 		if o.Trusted {
-			fmt.Fprintf(&b, "\n[%s]\n%s\n", o.From, clamp(body, limit))
+			fmt.Fprintf(&b, "\n[%s]\n%s\n", o.From, clamp(body, limit(i)))
 			continue
 		}
 		// The fence. Advice to a model, and documented as advice — the control
 		// is the closed vocabulary and the session gate, not this envelope.
-		b.WriteString("\n" + untrusted.Fence(o.From, clamp(body, limit), mark))
+		b.WriteString("\n" + untrusted.Fence(o.From, clamp(body, limit(i)), mark))
 	}
-	b.WriteString("\nChoose the next action.")
 	return b.String()
 }
 

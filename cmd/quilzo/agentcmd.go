@@ -63,7 +63,17 @@ type agentSet struct {
 	// Watching is the declaration being watched for an agent, by its name
 	// (agentwatch.go).
 	Watching map[string]watchedDeclaration `json:"watching,omitempty"`
+
+	// talk says the set holds the agent a conversation is with, worked out
+	// for the person in it and stored nowhere (withTalk).
+	talk bool
 }
+
+// inTalk reports whether name is the agent a conversation is with. Nobody
+// goes live with it, answers for it as its sponsor or evaluates it before
+// it may write: a person is there, it is held to what they may do, and
+// what it changes is asked of them (talkManifest).
+func (set *agentSet) inTalk(name string) bool { return set.talk && name == theAgent }
 
 func loadAgents(root string) (*agentSet, error) {
 	set := &agentSet{Agents: map[string]agent.Manifest{}}
@@ -1065,6 +1075,8 @@ type agentResume struct {
 	// Pages are a pipeline's material, for a run starting now; one taken
 	// on reads its record's.
 	Pages []string
+	// Talk is the conversation that decides the run: see talkwork.go.
+	Talk *talkRun
 }
 
 // startedBy is who started the run this stretch carries on, as its record
@@ -1142,18 +1154,20 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 		// Somebody answers for it, and that person can still act here.
 		// Evaluations run regardless: they change nothing, and are how a
 		// new sponsor finds out what they are taking on.
-		if id := set.identityOf(name); id != nil {
+		if id := set.identityOf(name); id != nil && !set.inTalk(name) {
 			if err := id.MayRun(canSponsor(root, id.Sponsor), time.Now()); err != nil {
 				return m, nil, mayNotRun{fmt.Errorf("%s does not run: %w", name, err)}
 			}
 		}
 		// And a person decided it may go live, for what it may reach now
 		// (golive.go).
-		n, err := goLiveGate(root, name, m, time.Now())
-		if err != nil {
-			return m, nil, err
+		if !set.inTalk(name) {
+			n, err := goLiveGate(root, name, m, time.Now())
+			if err != nil {
+				return m, nil, err
+			}
+			live = n
 		}
-		live = n
 	}
 	// Re-validated against this build before it runs. A manifest that was
 	// written when an operation existed and no longer does describes a
@@ -1216,7 +1230,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	// autonomy, because that is what it measures, and changes nothing
 	// either way.
 	earnedWhy := ""
-	if withModel && !eval && mustConfig(root).Bool("agents.earned_autonomy") {
+	if withModel && !eval && !set.inTalk(name) && mustConfig(root).Bool("agents.earned_autonomy") {
 		earned, why := evalsEarn(root, name, time.Now())
 		if !m.Autonomy.AtMost(earned) {
 			earnedWhy = fmt.Sprintf("a model drives %s at %s rather than %s: %s", name, earned, m.Autonomy, why)
@@ -1330,6 +1344,9 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	set, err := loadAgents(root)
 	if err != nil {
 		return out, err
+	}
+	if from.Talk != nil {
+		set = set.withTalk(from.Talk.manifest)
 	}
 	m, trail, err := boundManifest(root, set, name, withModel, from.Eval != nil, caller)
 	if err == nil {
@@ -1453,7 +1470,12 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		}
 	}
 	payers := personConsumer(caller)
-	if withModel {
+	switch {
+	case from.Talk != nil:
+		// The conversation decides, with the model it is held with.
+		from.Talk.sess = sess
+		decide, delegateModel, out.Model = from.Talk.decide, from.Talk.work.Model, from.Talk.work.Model.Name()
+	case withModel:
 		model, why := agentRunModel(root, name, payers...)
 		if model == nil {
 			return out, fmt.Errorf(
@@ -1846,6 +1868,11 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		runner.Hold = programHold(root, from.RunID, nil, func(line string) {
 			fmt.Fprintf(os.Stderr, "  %s%s%s\n", noteYellow, onOneLine(line), noteReset)
 		}, from.Answered, hands)
+	}
+	// A conversation's person is there: what it asks them waits here, and
+	// it goes on the moment they answer (talkwork.go).
+	if from.Talk != nil {
+		runner.Pause, runner.Hold, runner.Asks = false, from.Talk.hold, from.Talk.asks(runner.Asks)
 	}
 	// What it remembers between runs, when it keeps any. Not for an
 	// evaluation, which measures and leaves nothing behind.
