@@ -57,7 +57,8 @@ var capAreaOf = map[string]string{
 	"declare_assistant": "Agents, decisions and memory", "list_assistants": "Agents, decisions and memory",
 	"decide": "Agents, decisions and memory", "list_deciders": "Agents, decisions and memory",
 	"eval_results": "Agents, decisions and memory", "recall": "Agents, decisions and memory",
-	"remember": "Agents, decisions and memory",
+	"remember":    "Agents, decisions and memory",
+	"list_skills": "Agents, decisions and memory", "read_skill": "Agents, decisions and memory",
 }
 
 // groupCaps gathers the rows by area, in capAreaOrder, leaving out empty

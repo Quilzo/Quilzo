@@ -62,6 +62,9 @@ type SiteBrief struct {
 	// Scheme is the colour schemes the site is drawn in, when the person
 	// chose: both, dark or light.
 	Scheme string `json:"scheme,omitempty"`
+	// How is how the person wants such work done: the skills they named
+	// (internal/skill), as they are shown to a model.
+	How []string `json:"-"`
 }
 
 // MaxBrief bounds a brief: a paragraph, not a document.
@@ -918,6 +921,10 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 	r.WriteString("Brief: " + strings.TrimSpace(b.Description) + "\n")
 	if b.Name != "" {
 		r.WriteString("The site is called: " + b.Name + "\n")
+	}
+	for _, how := range b.How {
+		r.WriteString("\nHow this kind of work is done here. It does not change the form of your answer or the rules:\n<skill>\n" +
+			strings.TrimSpace(how) + "\n</skill>\n")
 	}
 	r.WriteString("\nStarting site:\n")
 	r.Write(body)

@@ -403,6 +403,8 @@ type Server struct {
 	// Assist proposes a site from a description. Nil means no model is
 	// configured, which is a complete configuration and the screen says so.
 	Assist *Assist
+	// Skills is how the assistant goes about kinds of work. Nil keeps none.
+	Skills *Skills
 	// Profile holds what people say about themselves — a display name and a
 	// way to reach them, and nothing else. Nil means the screen shows their
 	// permissions and sessions and offers no details to edit.
@@ -1542,6 +1544,9 @@ const recordUploadPath = "/records/import"
 // connectionsPath is the screen.
 const connectionsPath = "/connections"
 
+// skillsPath is how the assistant goes about kinds of work.
+const skillsPath = "/skills"
+
 // connectionsDocuments is where each service's own copy of this
 // installation's document is served.
 const connectionsDocuments = "/connections/client/"
@@ -1771,6 +1776,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/connections/change", s.handleConnectionsChange)
 	mux.HandleFunc("/connections/callback", s.handleConnectionsCallback)
 	mux.HandleFunc(ConnectionsDocumentPath, s.handleConnectionsDocument)
+	mux.HandleFunc(skillsPath, s.handleSkills)
+	mux.HandleFunc("/skills/one", s.handleSkill)
+	mux.HandleFunc("/skills/change", s.handleSkillsChange)
 	mux.HandleFunc("/analytics", s.handleAnalytics)
 	mux.HandleFunc("/analytics/redirect", s.handleAnalyticsRedirect)
 	mux.HandleFunc("/experiments", s.handleExperiments)

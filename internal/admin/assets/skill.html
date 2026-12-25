@@ -1,0 +1,57 @@
+{{template "head" .}}
+<h1>{{.Title}}</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{sentence .Error}}</p>{{end}}
+{{with .Skill}}
+<p class="lead">{{.Description}}</p>
+{{if .Broken}}<p class="notice bad">{{sentence .Broken}}</p>{{end}}
+{{if .Changed}}<p class="notice warn">It is not what it was when {{or .By "somebody"}} turned it on, so it is off until it is read again.</p>{{end}}
+
+{{if .Found}}
+<h2>Before you use it</h2>
+<ul class="findings">{{range .Found}}<li>{{if .Stop}}<strong>It cannot be used as it is.</strong> {{end}}{{if .Line}}Line {{.Line}} of {{.File}}: {{end}}{{if .Line}}{{.Says}}{{else}}{{sentence .Says}}{{end}}{{with .Words}}<br><q>{{.}}</q>{{end}}</li>{{end}}</ul>
+{{end}}
+
+{{if not .Broken}}
+<h2>What it says</h2>
+<pre class="code whole"><code>{{.Body}}</code></pre>
+{{range $.Beside}}<details><summary>{{.Name}}<span class="chev">{{icon "expand_more"}}</span></summary>
+  {{if .Text}}<pre class="code whole"><code>{{.Text}}</code></pre>{{else}}<p class="hint">It is empty or not text, so there is nothing to show.</p>{{end}}</details>{{end}}
+
+{{if $.Manage}}{{if not $.Stops}}
+<form method="post" action="/skills/change" class="actions">
+  <input type="hidden" name="op" value="when"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="digest" value="{{.Digest}}">
+  {{if ne .When "on"}}<button type="submit" name="when" value="on">{{if eq .When "off"}}Turn it on{{else}}Let it pick this{{end}}</button>{{end}}
+  {{if ne .When "asked"}}<button type="submit" class="btn tonal" name="when" value="asked">Only when named</button>{{end}}
+  {{if ne .When "off"}}<button type="submit" class="btn-text" name="when" value="off">Turn off</button>{{end}}
+</form>
+{{end}}{{end}}
+<p class="hint">{{if .BuiltIn}}It came with Quilzo.{{else}}{{if .From}}From {{.From}}. {{end}}{{if .By}}{{if eq .When "off"}}Kept{{else}}Turned on{{end}} by {{.By}}, {{.At.Format "2 January 2006"}}. {{end}}{{end}}
+  Its fingerprint is <code class="kit-hash" title="{{.Digest}}">{{$.Short}}</code>.{{if .License}} Its licence: {{.License}}.{{end}}</p>
+{{end}}
+{{end}}
+
+{{if .Manage}}
+{{$k := .Skill}}{{if .Skill}}<details><summary>Change it<span class="chev">{{icon "expand_more"}}</span></summary>{{else}}{{$k = .Tried}}
+<p class="lead">Write down how you want a kind of work done, once, and it is done that way from then on.
+  You can also tell the assistant: “remember how we did that”.</p>{{end}}
+<form method="post" action="/skills/change">
+  <input type="hidden" name="op" value="write">
+  {{if .Skill}}<input type="hidden" name="name" value="{{$k.Name}}">
+  {{if $k.BuiltIn}}<p class="hint">Yours takes the place of the one that came with Quilzo. Remove yours and that one is back.</p>{{end}}
+  {{else}}<div class="field"><label for="sk-name">A name {{template "req"}}</label>
+    <input id="sk-name" name="name" required maxlength="64" autocomplete="off" spellcheck="false" placeholder="friday-newsletter" value="{{with $k}}{{.Name}}{{end}}" aria-describedby="sk-name-help">
+    <p class="hint" id="sk-name-help">Small letters and hyphens. It is what somebody types to name it.</p></div>{{end}}
+  <div class="field"><label for="sk-what">What it is for, and when {{template "req"}}</label>
+    <textarea id="sk-what" name="description" rows="2" required maxlength="1024" aria-describedby="sk-what-help">{{with $k}}{{.Description}}{{end}}</textarea>
+    <p class="hint" id="sk-what-help">The assistant decides by this whether it fits, so say it the way people ask for it.</p></div>
+  <div class="field"><label for="sk-how">How it is done {{template "req"}}</label>
+    <textarea id="sk-how" name="how" rows="14" required>{{with $k}}{{.Body}}{{end}}</textarea></div>
+  <p class="actions"><button type="submit">Save and use it</button></p>
+</form>
+{{if .Skill}}</details>
+{{if not .Skill.BuiltIn}}<form method="post" action="/skills/change" class="actions">
+  <input type="hidden" name="op" value="remove"><input type="hidden" name="name" value="{{.Skill.Name}}">
+  <button type="submit" class="btn-text danger">Remove it</button></form>{{end}}{{end}}
+{{end}}
+{{template "foot" .}}

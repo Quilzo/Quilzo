@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -218,7 +219,7 @@ func (s Store) List() ([]Held, error) {
 	}
 	out := make([]Held, 0, len(names))
 	for _, name := range names {
-		out = append(out, s.held(name, st))
+		out = append(out, s.look(name, st))
 	}
 	return out, nil
 }
@@ -232,7 +233,16 @@ func (s Store) Get(name string) (Held, error) {
 	if _, _, err := s.Folder(name); errors.Is(err, ErrNone) {
 		return Held{}, err
 	}
-	return s.held(name, st), nil
+	return s.look(name, st), nil
+}
+
+// look is held with what a careful reader would see in it.
+func (s Store) look(name string, st state) Held {
+	h := s.held(name, st)
+	if f, _, err := s.Folder(name); err == nil && h.Broken == "" && f.Digest() == h.Digest {
+		h.Found = Look(f)
+	}
+	return h
 }
 
 func (s Store) held(name string, st state) Held {
@@ -255,7 +265,7 @@ func (s Store) held(name string, st state) Held {
 		h.Broken = fmt.Sprintf("it is in a folder called %s and calls itself %s", name, read.Name)
 		return h
 	}
-	h.Skill, h.Found = *read, Look(f)
+	h.Skill = *read
 	switch {
 	case !own && !known:
 		// Written with this program and read with it.
@@ -320,6 +330,25 @@ func (s Store) Put(f Folder, by, from string, now time.Time) (Held, error) {
 	return s.Get(sk.Name)
 }
 
+// Written is a skill somebody wrote, as a folder: with the files that are
+// beside the one of its name, when there is one.
+func (s Store) Written(k Skill) (Folder, error) {
+	f, _, err := s.Folder(k.Name)
+	if err != nil {
+		f = Folder{}
+	} else if was, err := Read(f); err == nil {
+		k.License, k.Compatibility, k.Meta = was.License, was.Compatibility, was.Meta
+	}
+	k.Body = strings.ReplaceAll(k.Body, "\r\n", "\n")
+	k.Description = strings.Join(strings.Fields(k.Description), " ")
+	b, err := k.Write()
+	if err != nil {
+		return nil, err
+	}
+	f[File] = b
+	return f, nil
+}
+
 // Set says when a skill is used. digest is the skill as whoever decides it
 // read it: when it is not that any more, nothing is turned on.
 func (s Store) Set(name, when, digest, by string, now time.Time) error {
@@ -327,7 +356,7 @@ func (s Store) Set(name, when, digest, by string, now time.Time) error {
 		return fmt.Errorf("a skill is %s, %s or %s, not %q", On, Asked, Off, plaintext.Clip(when, 40, "…"))
 	}
 	return s.decide(func(st *state) error {
-		h := s.held(name, *st)
+		h := s.look(name, *st)
 		if _, _, err := s.Folder(name); errors.Is(err, ErrNone) {
 			return err
 		}
@@ -398,12 +427,16 @@ func (s Store) Remove(name string) error {
 // Ready is the skills in use: those the agent may choose, and those used
 // when they are named.
 func (s Store) Ready() (on, asked []Skill, err error) {
-	all, err := s.List()
+	names, err := s.names()
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, h := range all {
-		switch h.When {
+	st, err := s.decisions()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, name := range names {
+		switch h := s.held(name, st); h.When {
 		case On:
 			on = append(on, h.Skill)
 		case Asked:
@@ -413,24 +446,57 @@ func (s Store) Ready() (on, asked []Skill, err error) {
 	return on, asked, nil
 }
 
-// Named splits a skill a person named off the start of what they said:
-// "/minutes from this morning" is the skill minutes, and "from this
-// morning". Only a skill there is; "/about" may be a page.
-func Named(said string, among ...[]Skill) (*Skill, string) {
+// Open is what an agent is shown of a skill in use, by its name, or of a
+// file beside it, by "NAME/the/file". Read and compared with what was
+// turned on in one go, so what is shown is what somebody read.
+func (s Store) Open(at string) (string, error) {
+	name, file, beside := strings.Cut(strings.Trim(at, "/ "), "/")
+	st, err := s.decisions()
+	if err != nil {
+		return "", err
+	}
+	f, own, err := s.Folder(name)
+	if err != nil {
+		return "", err
+	}
+	d, known := st.Skills[name]
+	switch {
+	case !known && !own:
+	case d.When != Asked && d.When != On:
+		return "", fmt.Errorf("the skill %s is off here", name)
+	case own && d.Digest != f.Digest():
+		return "", fmt.Errorf("the skill %s has changed since it was turned on, so it is off until somebody has read it again", name)
+	}
+	if !beside {
+		sk, err := Read(f)
+		if err != nil {
+			return "", err
+		}
+		return sk.Body, nil
+	}
+	b, ok := f[file]
+	if !ok {
+		return "", fmt.Errorf("the skill %s has no file %s", name, plaintext.Clip(file, 80, "…"))
+	}
+	if !utf8.Valid(b) {
+		return "", fmt.Errorf("%s is not text", file)
+	}
+	return plaintext.Clip(string(b), MaxBody, "\n[the rest is not shown]"), nil
+}
+
+// Named is the skill a person named at the start of what they said, as in
+// "/meeting-minutes from this morning". It need not be one there is:
+// "/about" may be a page.
+func Named(said string) string {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(said), "/")
 	if !ok {
-		return nil, said
+		return ""
 	}
-	word := rest
 	if i := strings.IndexAny(rest, " \t\n"); i >= 0 {
-		word = rest[:i]
+		rest = rest[:i]
 	}
-	for _, list := range among {
-		for _, s := range list {
-			if s.Name == strings.ToLower(word) {
-				return &s, strings.TrimSpace(rest[len(word):])
-			}
-		}
+	if name := strings.ToLower(strings.TrimRight(rest, ":,.")); ValidName(name) {
+		return name
 	}
-	return nil, said
+	return ""
 }

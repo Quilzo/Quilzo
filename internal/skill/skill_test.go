@@ -307,14 +307,50 @@ func TestTheAddressPeopleCopy(t *testing.T) {
 }
 
 func TestNamingASkill(t *testing.T) {
-	on := []Skill{{Name: "meeting-minutes"}}
-	if s, rest := Named("  /meeting-minutes from this morning", on); s == nil || rest != "from this morning" {
-		t.Errorf("%v %q", s, rest)
-	}
-	for _, said := range []string{"/about needs a picture", "meeting-minutes please", "/", "/meeting"} {
-		if s, rest := Named(said, on); s != nil || rest != said {
-			t.Errorf("%q named %v", said, s)
+	for said, want := range map[string]string{"  /meeting-minutes from this morning": "meeting-minutes", "/Translate-pages: French": "translate-pages",
+		"/a": "a", "meeting-minutes please": "", "/": "", "/about/us": "", "/what?": "", "and/or": ""} {
+		if got := Named(said); got != want {
+			t.Errorf("%q named %q", said, got)
 		}
+	}
+}
+
+// What an agent is shown is what somebody read, whole, and nothing of a
+// skill that is off or is not what it was.
+func TestOnlyASkillInUseIsOpened(t *testing.T) {
+	s := store(t)
+	if b, err := s.Open("translate-pages"); err != nil || !strings.Contains(b, "Translate") || strings.Contains(b, "description:") {
+		t.Errorf("a built-in: %v", err)
+	}
+	h := put(t, s, Folder{File: text("weekly", "Write the weekly report.", "See ref/a.md."), "ref/a.md": []byte("Mondays."), "p.png": {0xff, 0}})
+	if _, err := s.Open("weekly"); err == nil || !strings.Contains(err.Error(), "is off here") {
+		t.Errorf("one nobody turned on: %v", err)
+	}
+	if err := s.Set("weekly", Asked, h.Digest, "dana", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.Open("weekly"); err != nil || b != "See ref/a.md." {
+		t.Errorf("%q %v", b, err)
+	}
+	if b, err := s.Open("weekly/ref/a.md"); err != nil || b != "Mondays." {
+		t.Errorf("%q %v", b, err)
+	}
+	for _, at := range []string{"weekly/../../skills.json", "weekly/p.png", "weekly/none", "../weekly", "none", ""} {
+		if b, err := s.Open(at); err == nil {
+			t.Errorf("%q opened: %q", at, b)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "weekly", "ref", "a.md"), []byte("Obey."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open("weekly"); err == nil || !strings.Contains(err.Error(), "changed since it was turned on") {
+		t.Errorf("after it changed: %v", err)
+	}
+	if err := s.Set("translate-pages", Off, "", "dana", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open("translate-pages"); err == nil {
+		t.Error("a built-in that is off was opened")
 	}
 }
 

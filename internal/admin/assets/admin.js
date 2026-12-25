@@ -852,6 +852,28 @@
         });
     }
 
+    // A stroke at the start names a skill: the ones that fit what is typed
+    // after it are offered above the box, and a press writes the name in.
+    var picks = say.querySelector("[data-picks]");
+    function offer() {
+      var typed = /^\s*\/([a-z0-9-]*)$/i.exec(box.value), any = false;
+      picks.querySelectorAll("[data-skill]").forEach(function (b) {
+        b.hidden = !typed || b.getAttribute("data-skill").indexOf(typed[1].toLowerCase()) < 0;
+        any = any || !b.hidden;
+      });
+      picks.hidden = !any;
+    }
+    if (picks) {
+      box.addEventListener("input", offer);
+      picks.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-skill]");
+        if (!b) return;
+        box.value = "/" + b.getAttribute("data-skill") + " ";
+        offer();
+        box.focus();
+      });
+    }
+
     function post(form, button) {
       var body = new URLSearchParams(new FormData(form));
       if (button && button.name) body.set(button.name, button.value);

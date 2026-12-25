@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/provenance"
+	"github.com/quilzo/quilzo/internal/skill"
 )
 
 // The assistant's screens: a person's conversations, and one of them
@@ -166,6 +167,10 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	data["Message"], data["Error"], data["Asked"] = r.URL.Query().Get("m"), r.URL.Query().Get("e"), r.URL.Query().Get("asked")
 	if m, err := s.assistModelFor(p); err == nil && m != nil {
 		data["Model"] = assist.ServedBy(m)
+	}
+	if s.Assist.Skills != nil {
+		on, asked, _ := s.Assist.Skills.Ready()
+		data["Skills"] = slices.SortedFunc(slices.Values(append(on, asked...)), func(a, b skill.Skill) int { return strings.Compare(a.Name, b.Name) })
 	}
 	// Signed by this server (flash.go), so it is a press made here a moment
 	// ago that somebody comes back from, and not a link they were sent.
@@ -324,7 +329,7 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 	return map[string]any{
 		"Nav": "assist", "Title": talk.Title, "Principal": p, "Talk": talk, "Turns": views,
 		"Busy": busy, "Version": talkVersion(talk), "MayInstall": s.allows(p, auth.ActInstall, "/"),
-		"MayGrant": s.allows(p, auth.ActGrant, "/"),
+		"MayGrant": s.allows(p, auth.ActGrant, "/"), "MayTeach": s.Skills != nil && s.allows(p, auth.ActManageAgents, "/"),
 	}
 }
 
@@ -410,6 +415,17 @@ func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, ta
 	case "add":
 		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error {
 			return s.takeOffer(p, id, t, r.PostFormValue("digest"), r.PostFormValue("let_read") == "1", r.PostFormValue("reader"))
+		})
+	case "keep":
+		err = s.onTurn(p, id, n, func(t *buildchat.Turn) error {
+			if t.Keep == nil || t.Keep.Done {
+				return errors.New("there is no skill waiting for you")
+			}
+			if err := s.keepSkill(p, skill.Skill{Name: t.Keep.Name, Description: t.Keep.Description, Body: t.Keep.How}); err != nil {
+				return err
+			}
+			t.Keep.Done = true
+			return nil
 		})
 	case "carry":
 		err = s.carryOn(p, talk, n)

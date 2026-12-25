@@ -791,6 +791,47 @@ A conversation is its owner's alone: nobody else can open it from the admin,
 an administrator included. It is kept in the store, sealed when the store has a
 keyring, and deleting it leaves the draft as it is.
 
+### Skills: how a kind of work is done here
+
+A skill is how a kind of work is done, written down once: how your minutes are
+laid out, what your product pages always say, what to check before anything is
+published. The conversation picks the one that fits what you ask for, or you
+name it: `/write-a-page about our new opening hours`. Typing `/` offers them. The
+answer says which it was done by.
+
+Quilzo comes with some, all of them changeable, under **Skills** in the menu.
+
+**Yours are written three ways.** Write one on the screen. Tell the
+conversation "remember how we did that", read what it wrote and press **Do it
+this way from now on**. Or bring one: skills are in the open `SKILL.md` format
+other assistants use, so a folder, a zip or the address of one in a public
+repository works as it is.
+
+```
+quilzo skill add https://github.com/OWNER/REPOSITORY/tree/main/skills/NAME
+quilzo skill show NAME
+quilzo skill on NAME --read FINGERPRINT
+```
+
+**One that was brought is off until somebody has read it.** Its page shows the
+whole of it and what to know first: words that would steer a model somewhere
+else, addresses in it, programs it carries. One with text nobody can see, or
+with a key or password in it, is not turned on at all. What is turned on is
+what was read, by its fingerprint: a skill whose files change is off until it
+is read again.
+
+**A skill says how, and never what may be done.** Whatever one says, the
+conversation reads and changes what you may, asks you first where it asked
+before, and stops what it stopped before. Tools a skill asks for are shown to
+you and not granted, and programs in one are not run.
+
+The assistant chooses between at most 20, because models choose wrongly more
+often the more there are, and never between two that say they are for the same
+thing. Any number can be kept for when they are named.
+
+Assistants connected from outside read the same skills with `list_skills` and
+`read_skill`, so work done through them is done your way too.
+
 ## Work an app does by itself
 
 An app can do work nobody starts: draft an answer to each enquiry, file a

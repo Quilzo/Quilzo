@@ -31,6 +31,8 @@
     <p class="check" data-only hidden><input id="t-any" type="checkbox" name="anywhere" value="1">
       <label for="t-any">Other parts may change too</label></p>
     <label for="t-asked" class="visually-hidden">What next?{{template "req"}}</label>
+    {{if .Skills}}<div class="picks" data-picks role="group" aria-label="Skills" hidden>{{range .Skills}}
+      <button type="button" class="btn-text" data-skill="{{.Name}}"><strong>/{{.Name}}</strong> <span>{{.Description}}</span></button>{{end}}</div>{{end}}
     <textarea id="t-asked" name="asked" rows="2" maxlength="6000" required placeholder="What next?">{{.Asked}}</textarea>
     <div class="talk-send">
       <label for="t-mode" class="visually-hidden">What to do with it</label>
@@ -41,7 +43,8 @@
       </select>
       <button type="submit" data-send{{if .Busy}} hidden{{end}}>Send</button>
     </div>
-    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.</p>{{end}}
+    {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
+      Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>
   <form method="post" action="/assist/{{.Talk.ID}}" data-stop{{if not .Busy}} hidden{{end}}>
     <button type="submit" class="btn tonal" name="do" value="stop">Stop</button>

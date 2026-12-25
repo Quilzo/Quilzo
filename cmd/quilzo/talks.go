@@ -80,8 +80,9 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 			}
 			return m, nil
 		},
-		Talks: talkStore(root),
-		Facts: func() buildchat.Facts { return talkFacts(root) },
+		Talks:  talkStore(root),
+		Skills: skillStore(root),
+		Facts:  func() buildchat.Facts { return talkFacts(root) },
 		Save: func(pages map[string]any, message, author, read string) (string, error) {
 			was, err := pagesOrNone(s, read)
 			if err != nil {
