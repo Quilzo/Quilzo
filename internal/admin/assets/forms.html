@@ -72,6 +72,7 @@ the page, with its spam checks.</p>
 </details>
 {{end}}
 
+<div data-fresh id="sent">
 {{if .Submissions}}
 <h2>{{.Selected}}</h2>
 {{if .ReadBy}}<p class="hint">Read by {{range $i, $j := .ReadBy}}{{if $i}}, {{end}}<a href="/agents/edit/{{$j}}">{{$j}}</a>{{end}},
@@ -112,6 +113,7 @@ the page, with its spam checks.</p>
 </table>
 </div>
 {{end}}
+</div>
 
 <h2 id="erasure">Find and erase</h2>
 <p class="hint">

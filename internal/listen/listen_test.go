@@ -281,6 +281,54 @@ func TestAnInFlightRequestFinishesDuringTheDrain(t *testing.T) {
 	}
 }
 
+// A stream ends when the server is asked to stop, so a page left open does
+// not hold a restart for the whole of the drain.
+func TestAStreamEndsWhenTheServerStops(t *testing.T) {
+	stop, open := make(chan struct{}), make(chan struct{})
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := probe.Addr().String()
+	probe.Close()
+	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).Flush()
+		close(open)
+		select {
+		case <-Stopping(r):
+		case <-r.Context().Done():
+		}
+	})}
+	l := Default()
+	l.Stop, l.Drain = stop, 10*time.Second
+	done := make(chan error, 1)
+	go func() { done <- l.Serve(srv) }()
+	var res *http.Response
+	for range 100 {
+		if res, err = http.Get("http://" + addr + "/"); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	<-open
+	at := time.Now()
+	close(stop)
+	if err := <-done; err != nil {
+		t.Errorf("Serve: %v", err)
+	}
+	if took := time.Since(at); took > 5*time.Second {
+		t.Errorf("stopping waited %v for a page left open", took)
+	}
+	// One Serve did not start has nothing to say, and blocks nobody.
+	if Stopping(&http.Request{}) != nil {
+		t.Error("a request no Serve answers is told its server stops")
+	}
+}
+
 // And a drain that runs out does not return with connections still open, so
 // the caller can exit without leaving a socket behind.
 func TestADrainThatRunsOutStopsAnyway(t *testing.T) {

@@ -352,6 +352,9 @@ type Site struct {
 	liveMu sync.Mutex
 	liveBy map[string]int
 	liveN  int
+
+	threadMu sync.Mutex
+	threads  map[string]*threadSeen
 	// drawings is the pages drawn in the last second. See drawn.go.
 	drawings drawings
 	// Icon is the media library id of the site's icon. Empty means none.

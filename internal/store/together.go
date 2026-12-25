@@ -76,9 +76,6 @@ func (q *turns) take(n int, stop bool) []*turn {
 // the Store it is given and no other: one moved there is moved for everybody
 // when Together returns.
 func (s *Store) Together(fn func(tx *Store) error) (err error) {
-	if s.moved != nil {
-		return errNested
-	}
 	t := &turn{start: make(chan *Store, 1), ran: make(chan struct{}), done: make(chan error, 1)}
 	s.turns.mu.Lock()
 	s.turns.waiting = append(s.turns.waiting, t)

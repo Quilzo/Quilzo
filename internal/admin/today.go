@@ -262,7 +262,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		"CanAsk":  s.askAllowed(p), "Answer": answer, "Views": views, "CanKeep": canKeep,
 		"Title": "Today", "Nav": "today", "Principal": p,
 		"Waiting": waiting, "WaitingTotal": total, "MoreWaiting": total - len(waiting),
-		"Brief": s.briefFor(p, briefFacts(all, lines, now), now),
+		"Brief": s.briefFor(p, briefFacts(all, lines, now), now, r.Header.Get(liveHeader) == ""),
 		"Lines": lines, "StartsHere": startPath(r) == "/today",
 		// Starting on Pages is offered only to somebody who may open it. It
 		// was offered to everybody, so an approver could choose to start on

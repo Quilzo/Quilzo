@@ -14,6 +14,21 @@ Unreleased
 *** The page of one record, a product or a post, had no tag and was sent
     whole at every visit. It has one.
 
+** New: screens that change by themselves while they are open
+
+*** Today, Approvals, Runs, a run's own page, Evaluations, the Inbox and its
+    conversations, Records, Forms, Bookings and App data show what is new
+    within a second or two, whoever changed it: the site, a job, a command or
+    a colleague.  Nobody has to press reload.
+*** Nothing moves under a hand.  A list with something to press waits while
+    the pointer is on it, and what somebody typed, ticked, opened or selected
+    is left alone.  A small notice says there is something newer.
+*** A screen keeping itself up to date is not somebody using it, so it does
+    not hold off signing out, and it never asks a model for anything.
+*** A tab nobody is looking at lets go of its connection, here and on the
+    site.  A few of them left open kept the next page waiting.
+*** Stopping or restarting no longer waits for the pages people have open.
+
 ** New: people who save at the same moment no longer wait for each other
 *** Saves made together share one wait for the disk, and so do their audit
     records.  With twenty people saving at once, a site takes about three

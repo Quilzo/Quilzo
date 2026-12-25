@@ -30,6 +30,9 @@
 //   * in the assistant, a message is sent without leaving the page, the
 //     answer is shown as it comes, the draft beside it shows the change, and
 //     somebody can point at a place on it instead of describing it;
+//   * a screen about something that changes (what waits, what runs, what
+//     came in) is brought up to date while it is open, without moving
+//     anything somebody is about to press or losing what they typed;
 //   * a form that saves is sent once: a second click while the first is on
 //     its way does nothing. Without the script the second is sent, and a
 //     new record's form is saved once all the same, by the server.
@@ -42,6 +45,11 @@
   "use strict";
 
   var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+  // The parts of the screen that are brought up to date, as the server drew
+  // them: before anything below adds to them. See "What a screen is about".
+  var drawn = {};
+  document.querySelectorAll("[data-fresh][id]").forEach(function (part) { drawn[part.id] = part.innerHTML; });
 
   function destinations() {
     var out = [];
@@ -483,37 +491,67 @@
   // whole of it is shown on pointing, and on focus, so it can be read
   // without being selected.
   var clipped = "td code, th code, .tag, .pill, .chip, .chip-small, .wf-band, .wf-word, .wf-tag, .wf-task";
-  document.querySelectorAll(clipped).forEach(function (c) {
-    if (c.scrollWidth > c.clientWidth + 1 && !c.title) {
-      c.title = c.textContent;
-      c.tabIndex = 0;
-    }
-  });
+  function dress(part) {
+    part.querySelectorAll(clipped).forEach(function (c) {
+      if (c.scrollWidth > c.clientWidth + 1 && !c.title) {
+        c.title = c.textContent;
+        c.tabIndex = 0;
+      }
+    });
 
-  document.querySelectorAll("header.bar [title], .iconbutton[title], .rowmenu-open[title], svg [data-tip], [tabindex][title]").forEach(function (el) {
-    if (el.hasAttribute("title")) {
-      el.dataset.tip = el.getAttribute("title");
-      el.removeAttribute("title");
-    }
-    el.addEventListener("pointerenter", function (e) {
-      if (e.pointerType !== "mouse") return;
-      clearTimeout(tipping);
-      tipping = setTimeout(function () { tipShow(el); }, 500);
+    part.querySelectorAll("header.bar [title], .iconbutton[title], .rowmenu-open[title], svg [data-tip], [tabindex][title]").forEach(function (el) {
+      if (el.hasAttribute("title")) {
+        el.dataset.tip = el.getAttribute("title");
+        el.removeAttribute("title");
+      }
+      el.addEventListener("pointerenter", function (e) {
+        if (e.pointerType !== "mouse") return;
+        clearTimeout(tipping);
+        tipping = setTimeout(function () { tipShow(el); }, 500);
+      });
+      el.addEventListener("pointerleave", tipHide);
+      // Once the focus has settled, not while it moves. Escape on a menu
+      // gives focus back to its button while the browser is still closing
+      // the menu, and showing the tooltip then threw ("Invalid to show a
+      // popover during another show operation") and showed nothing.
+      el.addEventListener("focus", function () {
+        clearTimeout(tipping);
+        tipping = setTimeout(function () {
+          if (document.activeElement === el && el.matches(":focus-visible")) tipShow(el);
+        }, 0);
+      });
+      el.addEventListener("blur", tipHide);
+      el.addEventListener("click", tipHide);
     });
-    el.addEventListener("pointerleave", tipHide);
-    // Once the focus has settled, not while it moves. Escape on a menu
-    // gives focus back to its button while the browser is still closing
-    // the menu, and showing the tooltip then threw ("Invalid to show a
-    // popover during another show operation") and showed nothing.
-    el.addEventListener("focus", function () {
-      clearTimeout(tipping);
-      tipping = setTimeout(function () {
-        if (document.activeElement === el && el.matches(":focus-visible")) tipShow(el);
-      }, 0);
+
+    // Tables that become cards on a phone (style.css, table.stacks): each
+    // cell is labelled with its column's heading, spans included, so a
+    // value never appears without the name of what it is. A cell across
+    // several columns has no one heading and is given none. A table can opt
+    // out with data-nostack; one with fewer than four columns needs no help.
+    part.querySelectorAll(".table-wrap table").forEach(function (t) {
+      if (t.hasAttribute("data-nostack") || !t.tHead) return;
+      var row = t.tHead.rows[t.tHead.rows.length - 1];
+      if (!row || row.cells.length < 4) return;
+      var names = [];
+      Array.prototype.forEach.call(row.cells, function (c) {
+        var name = c.textContent.trim();
+        for (var i = 0; i < (c.colSpan || 1); i++) names.push(name);
+      });
+      Array.prototype.forEach.call(t.tBodies, function (body) {
+        Array.prototype.forEach.call(body.rows, function (tr) {
+          var at = 0;
+          Array.prototype.forEach.call(tr.cells, function (cell) {
+            var name = names[at] || "";
+            if (name && cell.tagName === "TD" && cell.colSpan === 1 && !cell.hasAttribute("data-label")) cell.setAttribute("data-label", name);
+            at += cell.colSpan || 1;
+          });
+        });
+      });
+      t.classList.add("stacks");
     });
-    el.addEventListener("blur", tipHide);
-    el.addEventListener("click", tipHide);
-  });
+  }
+  dress(document);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") tipHide(); });
 
   // The current screen's item, in view. A menu longer than the window
@@ -537,33 +575,6 @@
       strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
     }
   }
-
-  // Tables that become cards on a phone (style.css, table.stacks): each
-  // cell is labelled with its column's heading, spans included, so a
-  // value never appears without the name of what it is. A cell across
-  // several columns has no one heading and is given none. A table can opt
-  // out with data-nostack; one with fewer than four columns needs no help.
-  document.querySelectorAll(".table-wrap table").forEach(function (t) {
-    if (t.hasAttribute("data-nostack") || !t.tHead) return;
-    var row = t.tHead.rows[t.tHead.rows.length - 1];
-    if (!row || row.cells.length < 4) return;
-    var names = [];
-    Array.prototype.forEach.call(row.cells, function (c) {
-      var name = c.textContent.trim();
-      for (var i = 0; i < (c.colSpan || 1); i++) names.push(name);
-    });
-    Array.prototype.forEach.call(t.tBodies, function (body) {
-      Array.prototype.forEach.call(body.rows, function (tr) {
-        var at = 0;
-        Array.prototype.forEach.call(tr.cells, function (cell) {
-          var name = names[at] || "";
-          if (name && cell.tagName === "TD" && cell.colSpan === 1 && !cell.hasAttribute("data-label")) cell.setAttribute("data-label", name);
-          at += cell.colSpan || 1;
-        });
-      });
-    });
-    t.classList.add("stacks");
-  });
 
   // A run's page taken over (agent_run.html): a click on the live picture
   // presses there, in the picture's own pixels, which are the page's; text
@@ -1162,6 +1173,209 @@
     sel.addEventListener("change", show);
     show();
   });
+
+  // What a screen is about, as it changes (live.go). The page carries the
+  // address of a stream that says "changed"; it then asks for itself again
+  // and puts in the parts marked data-fresh that differ. Everything shown is
+  // what the screen's own address answers, through every check it makes.
+  //
+  // Two things it never does. What somebody typed, ticked, opened or
+  // selected is not taken from them: that part waits until they have let go
+  // of it, and says that there is something newer. And nothing moves under
+  // a hand: a part with something to press waits while the pointer is on it,
+  // a press just after a part has moved does nothing, and a part where
+  // something is agreed to with a passkey changes only when asked.
+  (function () {
+    var meta = document.querySelector('meta[name="quilzo-live"]');
+    if (!meta || !window.EventSource || !Object.keys(drawn).length) return;
+    var address = meta.content, stream = null, over = false;
+    var asked = 0, timer = 0, asking = false, again = false;
+    var newer = {}, settling = 0, moved = 0, bar = null;
+    var said = document.createElement("p");
+    said.className = "visually-hidden";
+    said.setAttribute("role", "status");
+    document.getElementById("main").append(said);
+
+    // Only while the page can be seen: a browser allows a site six
+    // connections at once, and one held by every tab left the seventh
+    // waiting for ever.
+    function listen() {
+      if (stream || over || document.hidden) return;
+      stream = new EventSource(address);
+      stream.addEventListener("changed", soon);
+      stream.addEventListener("error", function () {
+        if (!stream || stream.readyState !== EventSource.CLOSED) return;
+        // Refused: the page asks for itself now and then instead.
+        stream = null;
+        setTimeout(function () { soon(); listen(); }, 30000);
+      });
+    }
+    function deaf() {
+      if (stream) stream.close();
+      stream = null;
+    }
+    document.addEventListener("visibilitychange", function () { if (document.hidden) deaf(); else listen(); });
+    window.addEventListener("pagehide", deaf);
+    window.addEventListener("pageshow", listen);
+
+    // The address of this screen, without the message it was opened with.
+    function plain() {
+      var at = new URL(location.href);
+      ["m", "e", "fs"].forEach(function (p) { at.searchParams.delete(p); });
+      at.hash = "";
+      return at.href;
+    }
+    function soon() {
+      if (timer || over || document.hidden) return;
+      timer = setTimeout(ask, Math.max(0, asked + 2000 - Date.now()));
+    }
+    function ask() {
+      timer = 0;
+      if (asking) { again = true; return; }
+      asking = true;
+      asked = Date.now();
+      fetch(plain(), { headers: { "X-Quilzo-Live": "1" }, credentials: "same-origin", cache: "no-store", redirect: "manual" })
+        .then(function (r) {
+          // Signed out, or not theirs to see any more: left as it is, for
+          // the next thing they press to say so.
+          if (r.type === "opaqueredirect" || (r.status >= 400 && r.status < 500 && r.status !== 429)) { over = true; deaf(); return ""; }
+          if (!r.ok) throw new Error(String(r.status));
+          return r.text();
+        })
+        .then(function (html) {
+          asking = false;
+          if (html) put(new DOMParser().parseFromString(html, "text/html"));
+          if (again) { again = false; soon(); }
+        })
+        .catch(function () { asking = false; setTimeout(soon, 10000); });
+    }
+
+    // How long ago something was is not a change.
+    function still(html) { return html.replace(/\b(just now|(an?|\d+) \w+ ago)\b/g, ""); }
+
+    function put(page) {
+      var next = page.querySelector('meta[name="quilzo-live"]');
+      if (next) address = next.content;
+      document.title = page.title;
+      // What agrees with a passkey, and what takes a browser over, only a
+      // page that is loaded can bring.
+      var load = page.getElementById("approval-ceremony") && !document.getElementById("approval-ceremony");
+      Object.keys(drawn).forEach(function (id) {
+        var part = page.getElementById(id);
+        if (!part || !document.getElementById(id)) return;
+        if (still(part.innerHTML) === still(drawn[id])) { delete newer[id]; return; }
+        newer[id] = { part: part, load: load || part.querySelector("script,.takeover"), since: newer[id] ? newer[id].since : Date.now() };
+      });
+      settle();
+    }
+
+    function inUse(part) {
+      var at = document.activeElement, chosen = window.getSelection();
+      return !!(at && part.contains(at) && at.matches("input,select,textarea,button") ||
+        part.querySelector(":popover-open,[aria-busy=true]") ||
+        part.matches(":hover") && part.querySelector("form,button") ||
+        chosen && !chosen.isCollapsed && part.contains(chosen.anchorNode) || typed(part));
+    }
+    function typed(part) {
+      return Array.prototype.some.call(part.querySelectorAll("input,textarea"), function (f) {
+        return f.checked !== f.defaultChecked || f.type !== "file" && f.value !== f.defaultValue || f.type === "file" && f.files.length;
+      });
+    }
+    function settle() {
+      clearTimeout(settling);
+      var left = false, wanted = false;
+      Object.keys(newer).forEach(function (id) {
+        var now = document.getElementById(id), n = newer[id];
+        var agrees = now.querySelector("form[data-ceremony]");
+        if (!agrees && !inUse(now)) {
+          if (!n.load) { swap(now, n.part); return; }
+          if (!typed(document)) { location.replace(plain()); return; }
+        }
+        left = true;
+        if (agrees || n.load || Date.now() - n.since > 3000) wanted = true;
+      });
+      offer(wanted);
+      if (left) settling = setTimeout(settle, 1000);
+    }
+
+    // What says there is something newer than the part that waits.
+    function offer(wanted) {
+      if (!wanted) { if (bar) bar.remove(); bar = null; return; }
+      if (bar) return;
+      bar = document.createElement("div");
+      bar.className = "notice fresh-bar";
+      bar.setAttribute("role", "status");
+      var text = document.createElement("span"), show = document.createElement("button");
+      text.textContent = "This has changed since you opened it.";
+      show.type = "button";
+      show.className = "btn-tonal";
+      show.textContent = "Show what is new";
+      show.addEventListener("click", function () {
+        if (Object.keys(newer).some(function (id) { return newer[id].load || document.getElementById(id).querySelector("form[data-ceremony]"); })) {
+          location.replace(plain());
+          return;
+        }
+        Object.keys(newer).forEach(function (id) { swap(document.getElementById(id), newer[id].part); });
+        offer(false);
+      });
+      bar.append(text, show);
+      document.getElementById("main").append(bar);
+    }
+
+    // A row is known by its own name or where it leads, and something that
+    // opens by the row it is in and what it is called.
+    function row(r) { var a = r.querySelector("a[href]"); return r.id || (a ? a.getAttribute("href") : ""); }
+    function name(d) { var r = d.closest("tr,li"), s = d.querySelector("summary"); return (r ? row(r) : "") + "|" + (s ? s.textContent.trim() : ""); }
+
+    function swap(now, next) {
+      var opened = {}, there = {}, fresh = 0;
+      now.querySelectorAll("details[open]").forEach(function (d) { opened[name(d)] = true; });
+      now.querySelectorAll("tr,li").forEach(function (r) { there[row(r)] = true; });
+      var at = document.activeElement;
+      var on = at && now.contains(at) ? at.id || at.getAttribute("href") : "";
+      drawn[now.id] = next.innerHTML;
+      delete newer[now.id];
+      now.replaceChildren.apply(now, Array.prototype.slice.call(document.importNode(next, true).childNodes));
+      moved = Date.now();
+      now.querySelectorAll("details").forEach(function (d) { if (opened[name(d)]) d.open = true; });
+      now.querySelectorAll("tr,li").forEach(function (r) {
+        if (!row(r) || there[row(r)]) return;
+        r.classList.add("is-new");
+        fresh++;
+      });
+      if (on) {
+        now.querySelectorAll("[id],a[href]").forEach(function (el) {
+          if (on && (el.id === on || el.getAttribute("href") === on)) { el.focus({ preventScroll: true }); on = ""; }
+        });
+      }
+      dress(now);
+      var says = next.getAttribute("data-fresh-says") || "";
+      if (says && says !== now.getAttribute("data-fresh-says")) {
+        now.setAttribute("data-fresh-says", says);
+        said.textContent = says;
+      } else if (fresh) {
+        said.textContent = fresh + " new.";
+      }
+    }
+    document.addEventListener("click", function (e) {
+      if (e.detail > 0 && Date.now() - moved < 400 && e.target.closest && e.target.closest("[data-fresh]")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    // What a run's browser shows now, looked at again while it works.
+    setInterval(function () {
+      if (document.hidden) return;
+      document.querySelectorAll("img[data-live-picture]").forEach(function (img) {
+        var next = new Image();
+        next.onload = function () { if (img.isConnected) img.src = next.src; };
+        next.src = img.src.split("?")[0] + "?t=" + Date.now();
+      });
+    }, 2000);
+
+    listen();
+  })();
 
   // A form that saves, sent once. Asked last, so a form whose own handler
   // sends it some other way (and prevents this) is left to that handler; a

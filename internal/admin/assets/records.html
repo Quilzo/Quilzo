@@ -6,7 +6,7 @@
 {{if .Problem}}<p class="notice bad" role="alert">{{.Problem}}</p>{{end}}
 
 {{if .Collections}}
-<nav class="chips" aria-label="Collections">
+<nav class="chips" aria-label="Collections" data-fresh id="kinds">
   {{range .Collections}}
   <a href="/records?c={{.Name}}"{{if eq .Name $.Selected}} class="on"{{end}}>
     {{.Name}} <span class="count">{{.Count}}</span></a>
@@ -25,6 +25,7 @@ which is what an application holds rather than what a page does.</p>
   <span class="row-send"><button type="submit">Search</button></span>
 </form>
 
+<div data-fresh id="now">
 <p class="hint">{{plural .Total "record" "records"}} in {{.Selected}}{{if .CanSheet}} · <a href="/records/export?c={{.Selected}}" download>Download as a spreadsheet</a>{{end}}</p>
 
 {{if .Records}}
@@ -67,6 +68,7 @@ which is what an application holds rather than what a page does.</p>
 </div>
 {{template "paging" .}}
 {{end}}
+</div>
 {{end}}
 
 {{if .CanBring}}

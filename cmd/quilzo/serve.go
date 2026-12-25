@@ -271,6 +271,7 @@ func serveAdmin(root string, run adminRun) error {
 	// session: Approvals, Today and the assistant's waiting card read this
 	// list rather than building one of their own, which drifted from it.
 	srv.Waiting = waitingHook(root, s)
+	srv.Look = looks(root)
 	srv.FeatureProgram = featureProgram(root)
 	srv.AppRoles = func() ([]auth.AppRole, error) { return appRoles(root) }
 	// Sign-ins are judged as they are made, and the sign-in policy acts on

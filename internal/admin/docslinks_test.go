@@ -183,6 +183,7 @@ var notADestination = map[string]string{
 	"/style.css":             "a stylesheet",
 	"/brand.css":             "the operator's accent colour, as a stylesheet",
 	"/admin.js":              "the interface's script, fetched by every page's head",
+	"/live":                  "the stream an open screen hears changes on, at the address its head carries",
 	"/fonts/quilzo-ui.woff2": "the interface's typeface, fetched by the stylesheet",
 	"/manifest.webmanifest": "the install manifest, linked from every page's " +
 		"head and opened by the browser rather than by a person",

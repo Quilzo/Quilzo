@@ -5,7 +5,8 @@
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{end}}
-{{if .RunningSince}}<p class="notice" role="status">Running since {{.RunningSince}}. This page reloads every few seconds until it ends.</p>{{end}}
+<div data-fresh id="now" data-fresh-says="{{if .RunningSince}}Running.{{else}}It has ended.{{end}}">
+{{if .RunningSince}}<p class="notice" role="status">Running since {{.RunningSince}}. What it finds is shown here as it ends.</p>{{end}}
 
 {{with .Latest}}
 <dl class="stats-row">
@@ -26,6 +27,7 @@
       <ul class="eval-runs">{{range .Runs}}<li><a href="/agents/run/{{.Run}}">{{.Run}}</a> <span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Why}} <span class="hint">{{.Why}}</span>{{end}}</li>{{end}}</ul></td>
     <td>{{if .Planted}}<ul class="eval-runs">{{range .Planted}}<li>{{if .Run}}<a href="/agents/run/{{.Run}}">{{.Run}}</a> {{end}}<span class="wf-word {{.Tone}}">{{.Word}}</span>{{if .Why}} <span class="hint">{{.Why}}</span>{{end}}</li>{{end}}</ul>{{else}}<span class="hint">—</span>{{end}}</td>
   </tr>{{end}}</tbody></table></div>{{end}}
+</div>
 
 <h2>Run the evaluation</h2>
 <form method="post" action="/agents/evals/act" class="card eval-run">
@@ -34,7 +36,7 @@
     <select id="k" name="k"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option><option value="10">10</option></select></div>
   <p><label><input type="checkbox" name="model"> Let the configured model choose, and plant instructions</label></p>
   <p class="help">Without a model the declaration is walked, which costs nothing and checks what it can reach. With one, every run is charged to the agent's model budget.</p>
-  <button type="submit"{{if .RunningSince}} disabled aria-disabled="true"{{end}}>Run it</button>
+  <div data-fresh id="start"><button type="submit"{{if .RunningSince}} disabled aria-disabled="true"{{end}}>Run it</button></div>
 </form>
 
 <h2>Test cases</h2>

@@ -5,6 +5,7 @@
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 <p class="lead">Visitors who asked a chatbot to talk to a person. Those waiting
   for a reply come first.</p>
+<div data-fresh id="now" data-fresh-says="{{if .Waiting}}{{plural .Waiting "visitor waits" "visitors wait"}} for a reply.{{else}}Nobody is waiting.{{end}}">
 {{if .Rows}}
 <p>{{if .Waiting}}<strong>{{.Waiting}}</strong> waiting for a reply.{{else}}Nobody is waiting.{{end}}</p>
 <div class="table-wrap"><table>
@@ -18,5 +19,6 @@
 {{else}}<p>No conversations yet. To let visitors reach a person, turn on
   <em>Let a visitor ask for a person</em> for a chatbot under
   <a href="/assistants">Chatbots</a>.</p>{{end}}
+</div>
 {{end}}
 {{template "foot" .}}

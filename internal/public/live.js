@@ -47,14 +47,39 @@
     status.className = "visually-hidden";
     status.setAttribute("role", "status");
     list.parentNode.insertBefore(status, list.nextSibling);
-    var stream = new EventSource(at);
-    streams[id + at] = stream;
-    var waiting = false;
-    stream.addEventListener("changed", fresh);
+    var stream = null, waiting = false;
+    streams[id + at] = true;
+    // Held only while the page can be seen: a browser allows a site six
+    // connections at once, so a few tabs left open kept the next page
+    // waiting. Back in sight, the list is asked for again.
+    function open() {
+      if (stream || document.hidden) {
+        return;
+      }
+      stream = new EventSource(at);
+      stream.addEventListener("changed", fresh);
+    }
+    function close() {
+      if (stream) {
+        stream.close();
+      }
+      stream = null;
+    }
+    function seen() {
+      if (document.hidden) {
+        close();
+      } else if (!stream) {
+        open();
+        fresh();
+      }
+    }
+    document.addEventListener("visibilitychange", seen);
+    open();
     function fresh() {
       var now = document.getElementById(id);
       if (!now || now.getAttribute("data-live") !== at) {
-        stream.close();
+        close();
+        document.removeEventListener("visibilitychange", seen);
         delete streams[id + at];
         return;
       }
@@ -104,13 +129,9 @@
         })
         .catch(function () {});
     }
-    // A stream the server refuses or a page from a static host closes for
-    // good rather than retrying forever.
-    stream.addEventListener("error", function () {
-      if (stream.readyState === EventSource.CLOSED) {
-        stream.close();
-      }
-    });
+    // A stream the server refuses, or that a page from a static host asks
+    // for, is closed by the browser and not asked for again until the page
+    // is looked at again.
   }
 
   // Where somebody was, by its id or its address, to put them back there.

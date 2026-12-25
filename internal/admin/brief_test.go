@@ -134,17 +134,17 @@ func TestABriefIsWrittenAgainOnlyWhenTheFiguresChangeAndNotTooOften(t *testing.T
 	at := time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)
 	one := []briefFact{{ID: "f1", N: 1, Text: "things waiting"}}
 	two := []briefFact{{ID: "f1", N: 2, Text: "things waiting"}}
-	if v := srv.briefFor(p, one, at); v == nil || len(v.Parts) == 0 {
+	if v := srv.briefFor(p, one, at, true); v == nil || len(v.Parts) == 0 {
 		t.Fatalf("no brief: %+v", v)
 	}
-	if v := srv.briefFor(p, two, at.Add(10*time.Minute)); m.calls() != 1 || !v.Stale {
+	if v := srv.briefFor(p, two, at.Add(10*time.Minute), true); m.calls() != 1 || !v.Stale {
 		t.Errorf("asked %d times within the half hour; stale %v", m.calls(), v.Stale)
 	}
-	srv.briefFor(p, two, at.Add(31*time.Minute))
+	srv.briefFor(p, two, at.Add(31*time.Minute), true)
 	if m.calls() != 2 {
 		t.Errorf("the changed figures were not written up after the half hour: %d", m.calls())
 	}
-	srv.briefFor(p, two, at.Add(24*time.Hour))
+	srv.briefFor(p, two, at.Add(24*time.Hour), true)
 	if m.calls() != 3 {
 		t.Errorf("a new day did not bring a new brief: %d", m.calls())
 	}

@@ -4,9 +4,11 @@
 package public
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -151,6 +153,13 @@ func TestWhatIsDrawnForOneVisitorIsNotKept(t *testing.T) {
 	if n := kept(plain); n != 0 {
 		t.Errorf("a page asked for with a query, or for a copy, is kept (%d)", n)
 	}
+	// Drawn again for somebody whose writing was not taken, with what they
+	// wrote in it.
+	back := httptest.NewRequest(http.MethodGet, "/", nil)
+	plain.Handler().ServeHTTP(httptest.NewRecorder(), back.WithContext(context.WithValue(back.Context(), appTypedKey{}, &appTyped{})))
+	if n := kept(plain); n != 0 {
+		t.Errorf("a page holding what somebody typed is kept (%d)", n)
+	}
 	get(plain, "/", nil)
 	if n := kept(plain); n != 1 {
 		t.Errorf("a page everybody sees is kept %d times, not once", n)
@@ -206,6 +215,17 @@ func TestDrawingsThatFailAndTooMany(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("somebody is still waiting for a drawing that panicked")
+	}
+
+	// One is good for a second, and then the page is drawn again.
+	draws := 0
+	again := func() (string, string, error) { draws++; return "x", "", nil }
+	_, _, _ = d.get("c", again)
+	_, _, _ = d.get("c", again)
+	d.by["c"].at = time.Now().Add(-drawnFor)
+	_, _, _ = d.get("c", again)
+	if draws != 2 {
+		t.Errorf("drawn %d times for two moments a second apart", draws)
 	}
 
 	for i := range 4 * drawnMost {

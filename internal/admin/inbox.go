@@ -166,6 +166,11 @@ func (s *Server) showConversation(w http.ResponseWriter, r *http.Request,
 			At: m.At.Format("2 Jan 15:04"), Visitor: m.From == handoff.Visitor})
 	}
 	data["Lines"] = lines
+	// Read out as it comes, to somebody who has the conversation open.
+	data["LastSaid"] = ""
+	if n := len(lines); n > 0 {
+		data["LastSaid"] = lines[n-1].Who + ": " + lines[n-1].Text
+	}
 	s.render(w, r, "conversation.html", data)
 }
 

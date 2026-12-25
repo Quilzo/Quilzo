@@ -309,6 +309,21 @@ func Receive(r *http.Request) {
 	}
 }
 
+// stoppingKey is where a request finds that its server is stopping.
+type stoppingKey struct{}
+
+// Stopping is closed when the server answering the request is asked to stop.
+//
+// A stream is in flight for as long as somebody has the page open, so
+// letting what is in flight finish waited the whole of Drain for it, on
+// every restart. One ends when this closes, and the browser opens another at
+// whatever answers next. Nil, which nothing is ever received from, on a
+// server Serve did not start.
+func Stopping(r *http.Request) <-chan struct{} {
+	ch, _ := r.Context().Value(stoppingKey{}).(<-chan struct{})
+	return ch
+}
+
 // Serve runs a server under these limits until the process is asked to stop,
 // then lets what is in flight finish.
 //
@@ -317,6 +332,11 @@ func Receive(r *http.Request) {
 // long enough can still stop waiting.
 func (l Limits) Serve(srv *http.Server) error {
 	l.Apply(srv)
+	stopping := make(chan struct{})
+	srv.BaseContext = func(net.Listener) context.Context {
+		return context.WithValue(context.Background(), stoppingKey{}, (<-chan struct{})(stopping))
+	}
+	srv.RegisterOnShutdown(sync.OnceFunc(func() { close(stopping) }))
 
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {

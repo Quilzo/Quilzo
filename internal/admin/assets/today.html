@@ -3,6 +3,7 @@
 {{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 <p class="lead">{{.Date}}. What is waiting for you, then what is happening in the parts of the store you work in.</p>
 
+<div data-fresh id="now" data-fresh-says="{{if .WaitingTotal}}{{plural .WaitingTotal "thing waits" "things wait"}} for you.{{else}}Nothing is waiting for you.{{end}}">
 {{with .Glance}}{{if or .Items .Starts .Published .NeverPublished}}
 <section class="glance" aria-labelledby="glance">
 <h2 id="glance" class="visually-hidden">Your site at a glance</h2>
@@ -38,6 +39,8 @@
 <p class="hint">Counted now, from the records each figure links to.</p>
 {{else}}<p>Nothing unusual today.</p>{{end}}
 </section>
+
+</div>
 
 {{if .CanAsk}}<section aria-labelledby="ask">
 <h2 id="ask">Ask</h2>

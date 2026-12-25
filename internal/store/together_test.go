@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -242,6 +243,57 @@ func TestAFailedFlushIsToldToEverybody(t *testing.T) {
 
 // A ref moved past the Store a turn is given is not lost under what the turn
 // does: the turn is refused.
+// Only what a save wrote could not be flushed, and the ref itself could: it
+// does not move, or it would lead to what may not be there after a power cut.
+func TestARefDoesNotMoveToWhatCouldNotBeFlushed(t *testing.T) {
+	s := newStore(t)
+	if err := s.Together(func(tx *Store) error { return addOne(tx, "first") }); err != nil {
+		t.Fatal(err)
+	}
+	before, full := s.GetRef("draft"), errors.New("the disk is full")
+	onSync(t, func(f *os.File) error {
+		if strings.HasPrefix(f.Name(), s.objects) {
+			return full
+		}
+		return f.Sync()
+	})
+	if err := s.Together(func(tx *Store) error { return addOne(tx, "lost") }); !errors.Is(err, full) {
+		t.Errorf("the save was told %v", err)
+	}
+	if s.GetRef("draft") != before {
+		t.Error("the ref moved to what is not on the disk")
+	}
+}
+
+// A flush that finds nothing left to do waits for the one that took it: what
+// it is asked to have on the disk is still on its way there.
+func TestAFlushWaitsForTheOneThatTookItsFiles(t *testing.T) {
+	s := newStore(t)
+	if _, err := s.PutBlob(map[string]any{"a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	began, goOn := make(chan struct{}), make(chan struct{})
+	onSync(t, func(f *os.File) error {
+		once.Do(func() { close(began) })
+		<-goOn
+		return f.Sync()
+	})
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- s.Flush() }()
+	<-began
+	go func() { second <- s.Flush() }()
+	select {
+	case <-second:
+		t.Error("a second flush answered while the first was still flushing its files")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(goOn)
+	if err := <-first; err != nil {
+		t.Error(err)
+	}
+}
+
 func TestARefMovedPastATurnIsNotOverwritten(t *testing.T) {
 	s := newStore(t)
 	if err := s.Together(func(tx *Store) error { return addOne(tx, "first") }); err != nil {
@@ -298,8 +350,8 @@ func TestAPanicInOneSaveLeavesTheOthers(t *testing.T) {
 		t.Fatal("nobody can save after one save panicked")
 	}
 	err := s.Together(func(tx *Store) error {
-		if err := tx.Together(func(*Store) error { return nil }); err == nil {
-			t.Error("a save inside a save was allowed")
+		if err := tx.Together(func(*Store) error { return nil }); !errors.Is(err, errNested) {
+			t.Errorf("a save inside a save: %v", err)
 		}
 		return tx.WithRefLock(func() error { return nil })
 	})
