@@ -218,7 +218,7 @@ func applySite(root string, pkg *feature.Package, action string, caller *Caller)
 			return err
 		}
 	}
-	if !fileExists(filepath.Join(featureDesignDir, render.DefaultLayout+".html")) {
+	if !fileExists(filepath.Join(featureDesignDir, render.DefaultLayout+".html")) || standardDesignAlone(featureDesignDir) {
 		name := s.Starter
 		if name == "" {
 			name = "sections"

@@ -5,14 +5,7 @@
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>
 {{else if .Blanks}}<form method="post" action="/make/fill" class="param-form">
-{{range $i, $b := .Blanks}}<fieldset class="fill-blank">
-  <legend>{{$b.Label}}</legend>
-  <input type="hidden" name="what" value="{{$b.What}}">
-  <label for="fill-{{$i}}" class="visually-hidden">{{$b.Label}}</label>
-  <textarea id="fill-{{$i}}" name="value{{$i}}" rows="1" maxlength="2000" aria-describedby="fill-{{$i}}-on"></textarea>
-  <span class="hint" id="fill-{{$i}}-on">On {{range $j, $p := $b.On}}{{if $j}}, {{end}}<code>{{$p}}</code>{{end}}</span>
-  <p><label class="fill-leave"><input type="checkbox" name="leave{{$i}}" value="1"> Leave it out<span class="visually-hidden">: {{$b.Label}}</span></label></p>
-</fieldset>{{end}}
+{{template "fillblanks" .Blanks}}
   <div class="auto-controls"><button type="submit">Write them in</button></div>
 </form>
 <p class="hint">Only what you write in changes; anything left empty stays a blank for later. On the machine: <code>quilzo site fill</code> lists them, <code>quilzo site fill "WHAT=VALUE"</code> fills one.</p>

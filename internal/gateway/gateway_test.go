@@ -406,3 +406,23 @@ func TestTheModelThatAnsweredIsTheOneNamed(t *testing.T) {
 		t.Errorf("nothing answered and %q is named: %v", model, err)
 	}
 }
+
+// Of two people adding the first model at once, the later is told, as
+// either would be of any later change.
+func TestAFirstDeclarationIsNotWrittenOverAnother(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gateway.json")
+	add := func(c *Config, name string) error {
+		c.Routes = append(c.Routes, Route{Name: name, URL: "https://models.example.org/v1", Model: "m"})
+		return Save(path, c)
+	}
+	one, two := First(), First()
+	if err := add(one, "one"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(two, "two"); !errors.Is(err, ErrChanged) {
+		t.Fatalf("a first declaration was written over another: %v", err)
+	}
+	if now, err := Load(path); err != nil || len(now.Routes) != 1 || now.Routes[0].Name != "one" {
+		t.Fatalf("%v %+v", err, now)
+	}
+}

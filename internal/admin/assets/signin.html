@@ -6,11 +6,9 @@
   somebody with no session. It carries the theme attribute anyway, so a person
   who chose dark does not get a white page thrown at them on the way back in.
 
-  What it says is deliberate. Every other sign-in screen apologises for asking;
-  this one explains what it is not doing and why, because "there is no
-  password" reads as a missing feature until somebody says out loud that
-  password storage, reset flows and credential stuffing are what is missing
-  with it.
+  One button first, the way everybody but a program signs in: their
+  organisation's, or their passkey. A token is under "Another way", for the
+  few who have one and nothing else.
 */}}
 <!doctype html>
 <html lang="en"{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
@@ -49,7 +47,7 @@
       </form>
       <p class="actions sso-buttons">{{range .SSO}}<a class="btn tonal" href="{{.Href}}{{with $.Next}}?next={{.}}{{end}}">Sign in with {{.Label}}</a> {{end}}</p>
     </div>
-    {{if not .OIDC}}<p class="or-divider"><span>or</span></p>{{end}}
+    {{if and .Passkey (not .OIDC)}}<p class="or-divider"><span>or</span></p>{{end}}
     {{end}}
     {{if .OIDC}}
     <div class="card">
@@ -61,81 +59,50 @@
       is decided by this site’s access policy, which an administrator
       maintains — so an account with the provider is not by itself access to
       this site.</p>
-    <p class="or-divider"><span>or</span></p>
+    {{if .Passkey}}<p class="or-divider"><span>or</span></p>{{end}}
     {{end}}
 
-    <form method="post" action="/signin">
-      {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
-      <div class="field">
-        <label for="tok">API token {{template "req"}}</label>
-        <input id="tok" name="token" type="password"
-               autocomplete="current-password"{{if not .SSO}} autofocus{{end}}
-               aria-describedby="tok-help" required
-               placeholder="qz_…">
-        <p id="tok-help" class="help">A token is for the command line and
-          for programs. Create one with
-          <code>quilzo auth grant you admin</code>, then
-          <code>quilzo token issue you --principal you --role admin</code>.
-          Both: the grant is what gives you a role, the token is how you prove
-          you are you, and a token without the grant signs in and is then
-          refused by every screen. Here a token is one factor, so signing in
-          with one asks for your passkey next.</p>
-      </div>
-      <button type="submit">Sign in</button>
-    </form>
+    {{if .Passkey}}
+    <p class="actions"><button id="go" class="btn" type="button" data-next="{{.Next}}">Sign in with a passkey</button></p>
+    <p id="msg" class="help" role="status" aria-live="polite">Your fingerprint, face, or device PIN.</p>
+    <noscript><p class="notice bad">A page reaches passkeys with JavaScript, so signing in with one needs it switched on.</p></noscript>
+    {{else if .NoPasskey}}
+    <p class="notice" role="status">{{.NoPasskey}}</p>
+    {{end}}
 
-    <p class="or-divider"><span>or</span></p>
-    <p class="help"><a href="/signin/passkey{{with .Next}}?next={{.}}{{end}}">Sign in with a passkey</a> if you
-      have registered one. It cannot be read off a screen or sent to somebody
-      by mistake, and your browser will not offer it to any site but this
-      one.</p>
-    <p class="help">New here? A passkey is added from a link, once: an
-      administrator gives you one with <code>quilzo auth enrol NAME</code>,
-      and on a new store <code>quilzo init --admin NAME</code> makes NAME its
-      first administrator and prints theirs. Open it here, add a passkey, and
-      sign in with it.</p>
-
-    <p class="help">
-      Submitted as a POST, so the token never reaches the address bar, the
-      browser’s history, or a server log.
-    </p>
+    <details class="signin-other"{{if .ShowToken}} open{{end}}>
+      <summary>Another way<span class="chev">{{icon "expand_more"}}</span></summary>
+      <form method="post" action="/signin">
+        {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+        <div class="field">
+          <label for="tok">API token {{template "req"}}</label>
+          <input id="tok" name="token" type="password"
+                 autocomplete="current-password"
+                 aria-describedby="tok-help" required
+                 placeholder="qz_…">
+          <p id="tok-help" class="help">A token is for the command line and for
+            programs (<code>quilzo token issue</code>), and its holder needs
+            a role as well (<code>quilzo auth grant</code>). Here it is one
+            factor, so signing in with one asks for your passkey next.</p>
+        </div>
+        <button type="submit" class="btn tonal">Sign in with a token</button>
+      </form>
+      <p class="help"><strong>No passkey yet?</strong> A link adds one, once. An
+        administrator gives you yours from People, or with
+        <code>quilzo auth enrol NAME</code>. On a new store,
+        <code>quilzo start</code> opens the first administrator's, and
+        <code>quilzo init --admin NAME</code> prints it.</p>
+    </details>
   </section>
 
   <aside class="signin-aside">
-    <h2>Why there is no password</h2>
-    <p>
-      Because then there is no password store to leak, no reset flow to
-      subvert, and nothing for credential stuffing to stuff. A token is
-      generated, shown once, and stored only as a hash.
-    </p>
-    <p>
-      There is also no puzzle. WCAG 2.2 treats image recognition and
-      transcription as cognitive function tests and prohibits relying on them,
-      and pasting a string is something every person and every password
-      manager can already do.
-    </p>
-
-    <h2>What this is</h2>
-    <ul>
-      <li>The self-hosted AI agent platform: a control plane, an agent
-        studio, a CMS and chatbots in one Go binary. Every agent has an
-        identity, a policy, a budget and a signed record, and a person
-        approves the actions that matter.</li>
-      <li>Content addressed by the hash of its own bytes, so history is free
-        and rollback is a pointer move. What people write does not execute:
-        no plugin runtime, no scripting in templates, no expressions in
-        queries.</li>
-      <li>No third-party dependencies, and a distroless image with no shell,
-        no package manager and no libc in it. The scripts this interface
-        runs are its own, served from here; passkeys need them.</li>
-    </ul>
-    <p class="help">
-      Repeated failures here are slowed rather than locked out — a hard lockout
-      is a denial of service somebody aims at you by failing your logins for
-      you.
-    </p>
+    <h2>Web apps that do work by themselves</h2>
+    <p>Say what you want, and Quilzo builds it with you. People decide what
+      goes out, and every action can be proved.</p>
+    <p class="help">There is no password here to leak, reset or guess.</p>
   </aside>
 
 </main>
+{{if .Passkey}}{{template "passkeyscript" .}}{{end}}
 </body>
 </html>

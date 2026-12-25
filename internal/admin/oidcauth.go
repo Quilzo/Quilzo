@@ -585,7 +585,7 @@ func (s *Server) auditProof(principal, session string, p ssoProof) {
 // On means the screen the sign-in was asked for from, when there was one
 // (asked, from signInNext), and the person's start otherwise.
 func (s *Server) ssoNext(r *http.Request, principal string, p ssoProof, asked string) string {
-	home := startPath(r)
+	home := s.landsOn(r, principal)
 	if asked = signInNext(asked); asked != "" {
 		home = asked
 	}
@@ -620,10 +620,7 @@ func (o *OIDC) ttl() time.Duration {
 // refuseSignIn renders a failure without leaking whether the principal exists
 // beyond what the person already knows about themselves.
 func (s *Server) refuseSignIn(w http.ResponseWriter, r *http.Request, reason, hint string) {
-	s.render(w, r, "signin.html", map[string]any{"Status": http.StatusForbidden,
-		"Title": "Sign in", "Error": reason, "Hint": hint,
-		"OIDC": s.OIDC != nil, "OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices(),
-	})
+	s.showSignIn(w, r, map[string]any{"Status": http.StatusForbidden, "Error": reason, "Hint": hint})
 }
 
 // knownPrincipal reports whether the access policy mentions somebody.

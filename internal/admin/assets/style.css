@@ -1567,6 +1567,13 @@ body.nav-hidden > .sidenav { display: none; }
 .signin-aside li { margin: 0 0 .45rem; }
 .signin-aside > h2 + * + h2, .signin-aside > h2 ~ h2 { margin-top: 1.75rem; }
 
+.signin-panel #go, .signin-panel #add { width: 100%; }
+.signin-other { margin-top: 1.5rem; border-top: 1px solid var(--outline-variant); padding-top: 1rem; }
+.signin-other > summary { cursor: pointer; color: var(--on-surface-variant); font: var(--label-lg);
+  display: flex; align-items: center; gap: .4rem; list-style: none; }
+.signin-other > summary::-webkit-details-marker { display: none; }
+.signin-other[open] > summary { margin-bottom: .75rem; }
+
 /* A rule with a word in it, for "or". Drawn with borders rather than a
    pseudo-element image so it inherits the theme and needs no asset. Its own
    class: it was .rule, which is also a detection rule's card, so on the
@@ -3733,6 +3740,12 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
   main.shell > .talk { flex: 1; min-height: 0; }
   body:has(.talk) > footer { margin-top: 0; padding-block: 6px 8px; font: var(--body-sm); }
 }
+.model-step { margin-block: 16px; padding: 4px 16px 12px; border: 1px solid var(--outline-variant); border-radius: var(--shape-lg); }
+.model-connect { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0 16px; align-items: start; }
+.model-connect > [data-said] { grid-column: 1 / -1; min-height: 1.4em; margin-top: 0; }
+.model-connect > .hint.bad { color: var(--error); }
+.model-connect select, .model-connect input { width: 100%; }
+
 .talk { display: grid; grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); gap: 16px;
   grid-template-rows: minmax(0, 1fr); }
 .talk-chat, .talk-site { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

@@ -567,6 +567,12 @@ func Load(path string) (*Config, error) {
 	return &c, nil
 }
 
+// First is the declaration to start from where Load found none. It is
+// written only while there still is none: of two people adding the first
+// model at once, each on an empty one of their own, the later wrote over the
+// earlier and nobody was told.
+func First() *Config { return &Config{seen: atomicfile.Saw(nil)} }
+
 // ErrChanged is a declaration saved over a file that changed since it was
 // read: by the admin and the command line at once, or two administrators.
 var ErrChanged = errors.New("the gateway declaration was changed by somebody else while this change was " +

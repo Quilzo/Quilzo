@@ -512,6 +512,10 @@ var enrolLink = regexp.MustCompile(`https?://\S+/enrol/qzenrol_[A-Za-z0-9_-]+`)
 func (f *walk) quilzo(line, dir string, args []string, to string) {
 	f.t.Helper()
 	sub, at := subcommand(args)
+	if sub == "start" {
+		f.start(line, dir, args, at)
+		return
+	}
 	serves := sub == "serve" || (sub == "site" && (at+1 == len(args) || strings.HasPrefix(args[at+1], "-")))
 	if serves {
 		f.serve(line, dir, args, sub, at)
@@ -608,6 +612,56 @@ func (f *walk) serve(line, dir string, args []string, sub string, at int) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	f.t.Fatalf("`%s` said it was listening on %s and is not", line, addr)
+}
+
+// start runs `quilzo start`, which serves both and prints the link that
+// begins it, each address moved to a free port.
+func (f *walk) start(line, dir string, args []string, at int) {
+	f.t.Helper()
+	addrs := map[string]string{"--addr": "127.0.0.1:8080", "--site-addr": "127.0.0.1:8081"}
+	var rest []string
+	for i := at + 1; i < len(args); i++ {
+		if _, ok := addrs[args[i]]; ok && i+1 < len(args) {
+			addrs[args[i]] = args[i+1]
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	args = append(append([]string{}, args[:at+1]...), rest...)
+	f.serving["admin"], f.serving["site"] = f.served(addrs["--addr"]), f.served(addrs["--site-addr"])
+	args = append(args, "--addr", f.serving["admin"], "--site-addr", f.serving["site"])
+	cmd := exec.Command(os.Args[0], append([]string{"quilzo-main"}, args...)...)
+	cmd.Dir, cmd.Env = dir, f.environ()
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var stderr lockedBuffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	lines := bufio.NewScanner(out)
+	up := false
+	for !up && lines.Scan() {
+		fmt.Fprintf(&f.log, "%s\n", lines.Text())
+		f.links = append(f.links, enrolLink.FindAllString(lines.Text(), -1)...)
+		up = strings.Contains(lines.Text(), "Ctrl-C stops it")
+	}
+	if !up {
+		f.t.Fatalf("`%s` did not start:\n%s%s", line, f.log.String(), stderr.String())
+	}
+	go func() {
+		for lines.Scan() {
+		}
+	}()
+	for _, surface := range []string{"admin", "site"} {
+		if !answers(f.serving[surface], true) {
+			f.t.Fatalf("`%s` says it runs, and nothing answers for the %s\n%s", line, surface, stderr.String())
+		}
+	}
 }
 
 // moved is a documented address at the port this walk serves it on.
@@ -735,6 +789,12 @@ func (f *walk) enrolAndSignIn(link string) string {
 		"authenticatorData": b64(k.authData(u.Hostname())),
 		"publicKey":         b64(der), "algorithm": -7,
 	})
+	// The link has signed them in.
+	if code, at, body := b.get("/start"); code != http.StatusOK || at != "/start" {
+		f.t.Fatalf("the link added a passkey, and Get started answered %d at %s: %.300s", code, at, body)
+	}
+	// And on another day, in a browser that has forgotten, the passkey does.
+	b = newTab(f.t, b.origin)
 	k.count++
 	challenge, _ = b.post("/signin/passkey/challenge", map[string]any{})["challenge"].(string)
 	cd, ad := clientData("webauthn.get", challenge), k.authData(u.Hostname())
@@ -843,9 +903,17 @@ func TestHelpSaysWhatQuilzoIs(t *testing.T) {
 // They were the Quickstart's: a store with nobody in it and `serve --open`,
 // which opened an admin with nobody to sign in to it.
 func TestTheReferencesFirstLinesReachASignedInAdmin(t *testing.T) {
+	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "The content platform")
+	one := newWalk(t)
+	one.runAll(blocks[:1])
+	if len(one.links) == 0 {
+		t.Fatalf("the one command gives its reader no link\n%s", one.log.String())
+	}
+	one.enrolAndSignIn(one.links[0])
+
+	// And a step at a time.
 	f := newWalk(t)
-	doc := readDoc(t, "docs/cms.md")
-	f.runAll(mdBlocks(t, doc, "The content platform")[:1])
+	f.runAll(blocks[1:2])
 	if _, ok := f.serving["admin"]; !ok {
 		t.Fatalf("the reference's first lines never start the admin\n%s", f.log.String())
 	}
@@ -1016,10 +1084,10 @@ func TestTheContainerRecipesServeASite(t *testing.T) {
 		blocks func(t *testing.T) [][]string
 	}{
 		{"INSTALL", func(t *testing.T) [][]string {
-			return textBlocks(t, readDoc(t, "INSTALL"), "A container from source")
+			return textBlocks(t, readDoc(t, "INSTALL"), "A container from source")[1:]
 		}},
 		{"docs/cms.md With Docker", func(t *testing.T) [][]string {
-			return mdBlocks(t, readDoc(t, "docs/cms.md"), "With Docker")
+			return mdBlocks(t, readDoc(t, "docs/cms.md"), "With Docker")[1:]
 		}},
 		{"docs/cms.md Deployment", func(t *testing.T) [][]string {
 			return mdBlocks(t, readDoc(t, "docs/cms.md"), "Deployment")[:1]
@@ -1030,6 +1098,25 @@ func TestTheContainerRecipesServeASite(t *testing.T) {
 			f.image()
 			f.runAll(c.blocks(t))
 			f.siteHome()
+		})
+	}
+}
+
+// A container of the image with a volume and nothing said is `quilzo
+// start`: it gives its reader the link that signs them in.
+func TestTheContainerStartsWithOneCommand(t *testing.T) {
+	for name, block := range map[string][]string{
+		"INSTALL":     textBlocks(t, readDoc(t, "INSTALL"), "A container from source")[0],
+		"docs/cms.md": mdBlocks(t, readDoc(t, "docs/cms.md"), "With Docker")[0],
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWalk(t)
+			f.image()
+			f.runAll([][]string{block})
+			if len(f.links) == 0 {
+				t.Fatalf("it gives no link\n%s", f.log.String())
+			}
+			f.enrolAndSignIn(f.links[0])
 		})
 	}
 }
@@ -1098,8 +1185,11 @@ func (f *walk) docker(line string, words []string) {
 			mounts = append(mounts, [2]string{at, f.volume(name)})
 		case "-p", "--publish":
 			i++
-			host, port, _ := strings.Cut(words[i], ":")
-			publish[port] = host
+			// PORT:PORT, or ADDRESS:PORT:PORT for this machine alone.
+			said := strings.Split(words[i], ":")
+			if n := len(said); n >= 2 {
+				publish[said[n-1]] = said[n-2]
+			}
 		default:
 			f.t.Fatalf("this test does not know docker run's %s, in `%s`", words[i], line)
 		}
@@ -1147,7 +1237,7 @@ func (f *walk) docker(line string, words []string) {
 		switch {
 		case strings.HasPrefix(full[j], "/"):
 			full[j] = inside(full[j])
-		case j > 0 && full[j-1] == "--addr":
+		case j > 0 && (full[j-1] == "--addr" || full[j-1] == "--site-addr"):
 			// The port is moved to a free one by its number inside the
 			// container, and a reader is sent to the number -p publishes it
 			// on, so the two have to be the same for the move to follow.

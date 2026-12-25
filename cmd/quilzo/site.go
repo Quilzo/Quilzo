@@ -235,7 +235,7 @@ func cmdSite(root string, args []string) error {
 	var vecMu sync.Mutex
 
 	live := s.GetRef(serving.Ref)
-	if live == "" {
+	if live == "" && !besideAdmin() {
 		fmt.Fprintf(os.Stderr, "  %s%snothing is published, so every page will "+
 			"404%s\n", noteYellow, "", noteReset)
 		fmt.Fprintf(os.Stderr, "  %squilzo publish%s\n", noteDim, noteReset)
@@ -479,6 +479,7 @@ func cmdSite(root string, args []string) error {
 	// so the share of connections one source may hold is not theirs.
 	lim := listen.Media()
 	lim.Shared = sharedPeers(root, "site.trusted_proxy")
+	lim.Stop = stopsWithInput()
 	return lim.Serve(srv)
 }
 

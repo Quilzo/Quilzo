@@ -454,33 +454,15 @@ func (st *Site) formResult(w http.ResponseWriter, r *http.Request,
 		http.Redirect(w, r, "/"+f.Next, http.StatusSeeOther)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if problem != "" {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-	}
-
-	lang, dir, en := "en", "ltr", ""
-	if st.Locales != nil && st.Locales.Default != "" {
-		lang, dir = string(st.Locales.Default), st.Locales.Default.Dir()
-	}
-	if lang != "en" && !strings.HasPrefix(lang, "en-") {
-		en = ` lang="en" dir="ltr"`
-	}
-	title, body, bodyLang := "Thank you", "Your message has been received.", en
+	code, said := http.StatusOK, plainPage{title: "Thank you", text: "Your message has been received.",
+		link: "/", linkText: "Back to the site"}
 	if t := strings.TrimSpace(f.Thanks); t != "" {
-		body, bodyLang = t, ""
+		said.text, said.own = t, true
 	}
 	if problem != "" {
-		title, body, bodyLang = "Not sent", problem, en
+		code, said.title, said.text, said.own = http.StatusUnprocessableEntity, "Not sent", problem, false
 	}
-	fmt.Fprintf(w, `<!doctype html>
-<html lang="%s" dir="%s"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title%s>%s</title><link rel="stylesheet" href="/site.css"></head>
-<body><main><h1%s>%s</h1><p%s>%s</p><p><a href="/"%s>Back to the site</a></p>
-</main></body></html>`,
-		escape(lang), escape(dir), en, escape(title), en, escape(title), bodyLang, escape(body), en)
+	st.plain(w, r, code, said)
 }
 
 // servesPage reports whether the site serves a page of that name now.

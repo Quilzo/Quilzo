@@ -43,7 +43,12 @@ func TestEveryKindOfSiteBuildsIntoAPackageThatInstalls(t *testing.T) {
 				t.Fatalf("the package is %s, the site %+v", p.Name, p.Site)
 			}
 			pages := pageBodies(p)
-			for _, must := range []string{"index", "about", "contact", "privacy"} {
+			// An app has what it is for, and what every site owes a reader.
+			musts, boxes := []string{"index", "about", "contact", "privacy"}, 1
+			if k.data != nil {
+				musts, boxes = []string{"index", "privacy"}, 0
+			}
+			for _, must := range musts {
 				if pages[must] == nil {
 					t.Errorf("no %s page", must)
 				}
@@ -101,7 +106,7 @@ func TestEveryKindOfSiteBuildsIntoAPackageThatInstalls(t *testing.T) {
 					t.Errorf("the privacy page does not mention the %s form: %s", f.Name, privacy)
 				}
 			}
-			if len(p.Chatbots) != 1 || p.Chatbots[0].UseModel || !p.Chatbots[0].Public || p.Chatbots[0].Handoff {
+			if len(p.Chatbots) != boxes || boxes == 1 && (p.Chatbots[0].UseModel || !p.Chatbots[0].Public || p.Chatbots[0].Handoff) {
 				t.Errorf("the question box is %+v", p.Chatbots)
 			}
 			// One blank is one fact: the same words in two entries of one
@@ -136,13 +141,16 @@ func TestEveryKindOfSiteBuildsIntoAPackageThatInstalls(t *testing.T) {
 
 func TestTheKindOfSiteIsReadFromTheDescription(t *testing.T) {
 	for desc, want := range map[string]string{
-		"A website for our bakery and café in Leeds":            "restaurant",
-		"A portfolio for my wedding photography":                "portfolio",
-		"The village choir: who we are and how to join":         "community",
-		"Our two-day conference on soil science, with tickets":  "event",
-		"An app that reminds people to water their plants":      "product",
-		"Something nobody has a word for":                       "business",
-		"Plumbers covering North Yorkshire, emergency call-out": "business",
+		"A website for our bakery and café in Leeds":                           "restaurant",
+		"A portfolio for my wedding photography":                               "portfolio",
+		"The village choir: who we are and how to join":                        "community",
+		"Our two-day conference on soil science, with tickets":                 "event",
+		"An app that reminds people to water their plants":                     "product",
+		"Something nobody has a word for":                                      "business",
+		"A sign-in app for my team: they add jobs, take one, and mark it done": "app",
+		"A board where our team keeps its tasks":                               "app",
+		"A site for our football team":                                         "community",
+		"Plumbers covering North Yorkshire, emergency call-out":                "business",
 	} {
 		if got := GuessSiteKind(desc).Name; got != want {
 			t.Errorf("%q is a %s site, not %s", desc, got, want)

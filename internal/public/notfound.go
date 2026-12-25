@@ -3,12 +3,7 @@
 
 package public
 
-import (
-	"fmt"
-	"html"
-	"net/http"
-	"strings"
-)
+import "net/http"
 
 // notFound serves a 404 that belongs to the site.
 //
@@ -36,42 +31,7 @@ func (st *Site) notFound(w http.ResponseWriter, r *http.Request) {
 // page among them (page), where the same answer is no sign of anybody
 // hunting for the admin.
 func (st *Site) notFoundPage(w http.ResponseWriter, r *http.Request) {
-	name := st.Name
-	if strings.TrimSpace(name) == "" {
-		name = "This site"
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusNotFound)
-	if r.Method == http.MethodHead {
-		return
-	}
-	css := ""
-	if st.Stylesheet != "" {
-		css = `<link rel="stylesheet" href="/site.css">`
-	}
-	fmt.Fprintf(w, `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Page not found — %s</title>
-%s
-<style>
-  .quilzo-404 { max-width: 40rem; margin: 12vh auto; padding: 0 1.5rem;
-    font-family: system-ui, sans-serif; line-height: 1.6; }
-  .quilzo-404 h1 { font-size: 2rem; margin: 0 0 .5rem; }
-  .quilzo-404 p { margin: 0 0 1rem; }
-</style>
-</head>
-<body>
-<main class="quilzo-404">
-  <h1>Page not found</h1>
-  <p>There is nothing at this address on %s. It may have been moved or
-     removed.</p>
-  <p><a href="/">Go to the home page</a></p>
-</main>
-</body>
-</html>
-`, html.EscapeString(name), css, html.EscapeString(name))
+	st.plain(w, r, http.StatusNotFound, plainPage{title: "Page not found",
+		text: "There is nothing at this address. It may have been moved or removed.",
+		link: "/", linkText: "Go to the home page"})
 }

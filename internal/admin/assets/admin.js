@@ -676,6 +676,69 @@
     });
   });
 
+  // Connecting a model: once there is a key, the provider's own list of
+  // what it may use fills the choice. With this off the server takes the
+  // first of that list.
+  document.querySelectorAll("[data-model-connect]").forEach(function (box) {
+    var who = box.querySelector("[name=service]"), key = box.querySelector("[name=key]"), model = box.querySelector("[name=model]");
+    var keyField = box.querySelector("[data-key]"), modelField = box.querySelector("[data-model]"), said = box.querySelector("[data-said]");
+    var asking = 0, asked = "";
+
+    function chosen() { return who.options[who.selectedIndex]; }
+    function here() { return chosen().hasAttribute("data-here"); }
+
+    // Where what is written goes, as the provider itself says.
+    function goes() {
+      if (here()) return "Nothing you write leaves this computer.";
+      var where = chosen().getAttribute("data-where"), trains = chosen().getAttribute("data-trains");
+      return where ? "Processed in: " + where + ". Used to train models: " + trains + "." : "";
+    }
+
+    function clear() {
+      asking++;
+      asked = "";
+      model.replaceChildren();
+      modelField.hidden = true;
+      keyField.hidden = here();
+      said.textContent = goes();
+      said.classList.remove("bad");
+    }
+
+    function ask() {
+      if (!who.value || !here() && !key.value.trim() || asked === who.value + " " + key.value) return;
+      var mine = ++asking;
+      asked = who.value + " " + key.value;
+      said.textContent = "Asking " + chosen().text + " what it has…";
+      said.classList.remove("bad");
+      fetch("/models/offers", { method: "POST", credentials: "same-origin", cache: "no-store",
+        body: new URLSearchParams({ service: who.value, key: key.value }) })
+        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+        .then(function (got) {
+          if (mine !== asking) return;
+          if (got.problem) {
+            asked = "";
+            said.textContent = got.problem;
+            said.classList.add("bad");
+            return;
+          }
+          model.replaceChildren.apply(model, got.models.map(function (m) {
+            return new Option(m.name ? m.name + " (" + m.id + ")" : m.id, m.id);
+          }));
+          modelField.hidden = false;
+          said.textContent = goes();
+        }).catch(function () {
+          if (mine !== asking) return;
+          asked = "";
+          said.textContent = goes();
+        });
+    }
+
+    who.addEventListener("change", function () { clear(); if (here() || key.value) ask(); else key.focus(); });
+    key.addEventListener("change", ask);
+    key.addEventListener("paste", function () { setTimeout(ask, 0); });
+    if (!model.options.length) clear();
+  });
+
   // The assistant: a conversation beside the draft it changes. The server
   // answers every request with the turns as HTML, the same as the page has
   // without the script; nothing is put together here.

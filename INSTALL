@@ -49,9 +49,17 @@ A container from source
 -----------------------
 
      docker build -t quilzo .
-     docker run --rm -v quilzo:/srv quilzo --root /srv/store init
-     docker run --rm -v quilzo:/srv quilzo --root /srv/store demo
-     docker run -p 8081:8081 -v quilzo:/srv \
+     docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv quilzo
+
+That is `quilzo start` in a container: it makes a store, serves the admin and
+the site, and prints the link that adds your passkey and signs you in.
+
+Or a site to look at and nothing to sign in to:
+
+     docker build -t quilzo .
+     docker run --rm -v shop:/srv quilzo --root /srv/store init
+     docker run --rm -v shop:/srv quilzo --root /srv/store demo
+     docker run -p 8081:8081 -v shop:/srv \
        quilzo --root /srv/store site --addr 0.0.0.0:8081
 
 Then http://127.0.0.1:8081.  `demo` publishes, so there is nothing else to run.
@@ -113,6 +121,10 @@ not the others.
 
 A first site
 ============
+
+`quilzo start` makes the store, serves the admin and the site, and opens the
+link that signs you in: say there what you want to make.  Everything can be
+done without it, from the command line:
 
      quilzo init
      quilzo template use sections

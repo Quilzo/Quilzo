@@ -214,31 +214,13 @@ func checkRoute(ctx context.Context, root string, r gateway.Route) routeCheck {
 	if r.Draws || r.Speaks || r.Transcribes || r.Films {
 		return out
 	}
-	var wait time.Duration
-	m.Params, wait = r.Params.Model()
-	if m.Params.MaxTokensField == "" {
-		m.Params.MaxTokensField = providerMaxTokens(root, r)
-	}
-	if wait < assist.RequestTimeout {
-		wait = assist.RequestTimeout
-	}
-	m.Client.Timeout = wait
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
 	start := time.Now()
 	out.Asked = true
-	if r.Embeds {
-		if _, _, err := m.Embed(ctx, []string{"ready"}); err != nil {
-			return fail(err, cloud)
-		}
-	} else {
-		reply, err := m.Chat(ctx, assist.ChatRequest{MaxTokens: 256, Messages: []assist.ChatMessage{{Role: "user",
-			Content: []assist.Part{{Type: "text", Text: "Reply with the one word: ready"}}}}})
-		if err != nil {
-			return fail(err, cloud)
-		}
-		out.Answer = plaintext.Clip(onOneLine(reply.Message.Text()), 80, "…")
+	answer, err := askReady(ctx, root, r, m)
+	if err != nil {
+		return fail(err, cloud)
 	}
+	out.Answer = answer
 	out.Seconds = fmt.Sprintf("%.1f", time.Since(start).Seconds())
 	return out
 }
@@ -362,6 +344,32 @@ func gatewayRouteCheck(root string, args []string) error {
 		return fmt.Errorf("%d of %d route(s) failed their check", failed, len(results))
 	}
 	return nil
+}
+
+// askReady asks a route's model one short question, as every call through
+// it would be asked, and gives its answer.
+func askReady(ctx context.Context, root string, r gateway.Route, m *assist.HTTPModel) (string, error) {
+	var wait time.Duration
+	m.Params, wait = r.Params.Model()
+	if m.Params.MaxTokensField == "" {
+		m.Params.MaxTokensField = providerMaxTokens(root, r)
+	}
+	if wait < assist.RequestTimeout {
+		wait = assist.RequestTimeout
+	}
+	m.Client.Timeout = wait
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	if r.Embeds {
+		_, _, err := m.Embed(ctx, []string{"ready"})
+		return "", err
+	}
+	reply, err := m.Chat(ctx, assist.ChatRequest{MaxTokens: 256, Messages: []assist.ChatMessage{{Role: "user",
+		Content: []assist.Part{{Type: "text", Text: "Reply with the one word: ready"}}}}})
+	if err != nil {
+		return "", err
+	}
+	return plaintext.Clip(onOneLine(reply.Message.Text()), 80, "…"), nil
 }
 
 // recordCheck puts a route's check in the audit log, as the person or

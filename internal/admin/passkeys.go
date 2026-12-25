@@ -799,6 +799,31 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	in, no := s.passkeySession(r, cred, used, body.Expect, body.Next, "passkey")
+	if no != nil {
+		writeJSONError(w, no.code, no.err)
+		return
+	}
+	s.setSession(w, r, in.secret)
+	writeJSON(w, map[string]any{"ok": true, "next": in.next, "notice": in.notice})
+}
+
+// passkeyIn is a sign-in a passkey made: the session's secret, where to go,
+// and what to be told there.
+type passkeyIn struct{ secret, next, notice string }
+
+// notIn is why a passkey that proved its person did not sign them in.
+type notIn struct {
+	code int
+	err  error
+}
+
+// passkeySession signs in the person cred belongs to, once it has proved
+// them. asked is the screen they were on their way to, and how is what the
+// log calls it.
+func (s *Server) passkeySession(r *http.Request, cred StoredCredential, used webauthn.Credential, expect, asked, how string) (passkeyIn, *notIn) {
+	var none passkeyIn
+	refused := func(code int, err error) (passkeyIn, *notIn) { return none, &notIn{code, err} }
 	// Suspended by provisioning, or denied the whole site by hand: refused
 	// here as single sign-on refuses it, before a session exists. Asked first
 	// because a suspension is a deny binding, which also makes the person
@@ -808,20 +833,17 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	if s.suspended(cred.Principal) {
 		s.audit("session.refused", "/", map[string]string{"by": cred.Principal,
 			"how": "passkey", "why": "suspended"})
-		writeJSONError(w, http.StatusForbidden, fmt.Errorf(
+		return refused(http.StatusForbidden, fmt.Errorf(
 			"%s is suspended here, so no passkey signs them in", cred.Principal))
-		return
 	}
 	if !s.knownPrincipal(cred.Principal) {
-		writeJSONError(w, http.StatusForbidden, fmt.Errorf(
+		return refused(http.StatusForbidden, fmt.Errorf(
 			"%s holds a passkey and no role. An administrator can grant one: "+
 				"quilzo auth grant %s author", cred.Principal, cred.Principal))
-		return
 	}
-	if body.Expect != "" && !strings.EqualFold(body.Expect, cred.Principal) {
-		writeJSONError(w, http.StatusConflict, fmt.Errorf(
-			"that passkey is somebody else's, and this page is %s's. Sign in from the sign-in page", body.Expect))
-		return
+	if expect != "" && !strings.EqualFold(expect, cred.Principal) {
+		return refused(http.StatusConflict, fmt.Errorf(
+			"that passkey is somebody else's, and this page is %s's. Sign in from the sign-in page", expect))
 	}
 
 	// Proving a stepped-up session's person: the same person, by passkey,
@@ -834,9 +856,8 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	// Single sign-on required is the front door only: a passkey that proves
 	// the person behind a held session is still how step-up is passed.
 	if stepped == nil && s.ssoRequired(cred.Principal) != "" {
-		writeJSONError(w, http.StatusForbidden, fmt.Errorf(
+		return refused(http.StatusForbidden, fmt.Errorf(
 			"your organisation requires signing in through %s", s.ssoRequired(cred.Principal)))
-		return
 	}
 
 	// A session token, exactly as the OIDC path mints one: the passkey
@@ -852,26 +873,24 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	secret, tok, err := s.Tokens.IssueSession("passkey:"+cred.Principal, cred.Principal,
 		s.roleFor(cred.Principal), "/", s.sessionMax(), auth.RoleAdmin, methods...)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err)
-		return
+		return refused(http.StatusInternalServerError, err)
 	}
 	if s.SaveTokens != nil {
 		if err := s.SaveTokens(s.Tokens); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err)
-			return
+			return refused(http.StatusInternalServerError, err)
 		}
 	}
 	// With what the authenticator said, so the log answers which sign-ins
 	// came from a synced passkey and which from a key that exists once.
 	s.audit("session.start", "/", map[string]string{"by": cred.Principal, "session": tok.ID,
-		"how": "passkey", "aal": strconv.Itoa(tok.Level()), "label": cred.Label, "user_verified": strconv.FormatBool(used.UserVerified),
+		"how": how, "aal": strconv.Itoa(tok.Level()), "label": cred.Label, "user_verified": strconv.FormatBool(used.UserVerified),
 		"backup_eligible": strconv.FormatBool(used.BackupEligible),
 		"backed_up":       strconv.FormatBool(used.BackupState)})
 	if s.OnSignIn != nil {
 		s.OnSignIn(cred.Principal, tok.ID)
 	}
-	next := startPath(r)
-	asked := signInNext(body.Next)
+	next := s.landsOn(r, cred.Principal)
+	asked = signInNext(asked)
 	if asked != "" {
 		next = asked
 	}
@@ -886,8 +905,7 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	} else {
 		up, serr := s.signInCheck(r, cred.Principal, tok.ID, "passkey", false)
 		if serr != nil {
-			writeJSONError(w, http.StatusServiceUnavailable, serr)
-			return
+			return refused(http.StatusServiceUnavailable, serr)
 		}
 		if up {
 			next = "/signin/verify"
@@ -900,14 +918,16 @@ func (s *Server) handlePasskeyVerify(w http.ResponseWriter, r *http.Request) {
 	// told what came before, if anything did: on the page they land on, or
 	// in place by a page that signed in without leaving.
 	notice := s.lockoutNotice(r, cred.Principal)
-	next = s.withNotice(next, notice)
+	return passkeyIn{secret: secret, next: s.withNotice(next, notice), notice: notice}, nil
+}
 
+// setSession gives the browser the session it has just been signed in to.
+func (s *Server) setSession(w http.ResponseWriter, r *http.Request, secret string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: "quilzo_token", Value: secret, Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		Secure: r.TLS != nil || s.behindTLSProxy(), MaxAge: int(s.sessionMax().Seconds()),
 	})
-	writeJSON(w, map[string]any{"ok": true, "next": next, "notice": notice})
 }
 
 // handlePasskeyRemove deletes one of the caller's own keys.

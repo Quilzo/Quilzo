@@ -99,4 +99,8 @@ EXPOSE 8080 8081
 # volume is mounted on; a --root given after it still wins, because the last
 # one does, so `IMAGE --root /srv/store init` means what it always meant.
 ENTRYPOINT ["/usr/local/bin/quilzo", "--root", "/srv/store"]
-CMD ["serve", "--addr", "0.0.0.0:8080"]
+#
+# And the command is all of it: the store made if the volume has none, the
+# admin and the site served, and the link that signs its owner in printed.
+# It was the admin alone, which exits on a volume with no store in it.
+CMD ["start", "--addr", "0.0.0.0:8080", "--site-addr", "0.0.0.0:8081"]

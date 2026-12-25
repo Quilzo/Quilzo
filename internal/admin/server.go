@@ -593,6 +593,9 @@ type Server struct {
 	// it, or something injected.
 	Reports http.Handler
 
+	// SiteAddress is where visitors find the site, "" when nobody has said.
+	SiteAddress func() string
+
 	// ContentGates is every check about the content being published, run
 	// before the ones that can be waived.
 	//
@@ -1808,6 +1811,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/decisions/remove", s.handleDeciderRemove)
 	mux.HandleFunc("/models/change", s.handleModelsChange)
 	mux.HandleFunc("/models/check", s.handleModelsCheck)
+	mux.HandleFunc("/models/add", s.handleModelsAdd)
+	mux.HandleFunc("/models/offers", s.handleModelsOffers)
 	mux.HandleFunc("/models/connect", s.handleModelsConnect)
 	mux.HandleFunc("/inbox", s.handleInbox)
 	mux.HandleFunc("/members", s.handleMembers)
@@ -2418,8 +2423,7 @@ func signInNext(raw string) string {
 // lockout that was somebody else's, which on the reference stack was
 // everybody.
 func (s *Server) signInForm(w http.ResponseWriter, r *http.Request) {
-	data := map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-		"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices()}
+	data := map[string]any{}
 	if msg, ok := signInReasons[r.URL.Query().Get("e")]; ok {
 		data["Error"] = msg
 	}
@@ -2447,6 +2451,35 @@ func (s *Server) signInForm(w http.ResponseWriter, r *http.Request) {
 			data["Title"] = "Too many attempts"
 			data["Error"] = "Too many attempts from this address. " + d.Why
 			data["Status"] = http.StatusTooManyRequests
+		}
+	}
+	s.showSignIn(w, r, data)
+}
+
+// showSignIn draws the sign-in page: the organisation's own sign-in when
+// there is one, a passkey, and a token. Every way to it comes through
+// here, so a page asked for signed out, a refusal and /signin itself offer
+// the same.
+func (s *Server) showSignIn(w http.ResponseWriter, r *http.Request, data map[string]any) {
+	if data["Title"] == nil {
+		data["Title"] = "Sign in"
+	}
+	data["OIDC"], data["OIDCLabel"], data["SSO"] = s.OIDC != nil, s.oidcLabel(), s.ssoChoices()
+	// A refused token leaves the token's form open, where it was typed.
+	data["ShowToken"] = data["Error"] != nil
+	// The passkey button, with the policy its script needs, where a browser
+	// would let a passkey be used; the reason, where it would not.
+	switch _, err := s.partyFor(r); {
+	case data["Through"] == true:
+		// Their organisation has them sign in through it and no other way.
+	case s.Passkeys == nil:
+		data["ShowToken"] = true
+	case err != nil:
+		data["NoPasskey"], data["ShowToken"] = asNotice(err.Error()), true
+	default:
+		if n, err := nonce(); err == nil {
+			s.passkeyPolicy(w, n)
+			data["Passkey"], data["Nonce"] = true, n
 		}
 	}
 	s.render(w, r, "signin.html", data)
@@ -2698,9 +2731,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 				return principal{}, false
 			}
 		}
-		w.WriteHeader(http.StatusUnauthorized)
-		data := map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-			"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices()}
+		data := map[string]any{"Status": http.StatusUnauthorized}
 		if !errors.Is(err, errNoCredential) {
 			data["Error"] = err.Error()
 		}
@@ -2712,7 +2743,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 				data["Next"] = next
 			}
 		}
-		s.render(w, r, "signin.html", data)
+		s.showSignIn(w, r, data)
 		return principal{}, false
 	}
 	if s.Throttle != nil {
@@ -2747,9 +2778,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 		s.audit("session.refused", "/", map[string]string{"by": p.Name, "session": p.TokenID,
 			"why": "single sign-on is required"})
 		s.clearCookie(w, r, "quilzo_token")
-		w.WriteHeader(http.StatusUnauthorized)
-		s.render(w, r, "signin.html", map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-			"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices(),
+		s.showSignIn(w, r, map[string]any{"Status": http.StatusUnauthorized, "Through": true,
 			"Error": "Your organisation requires signing in through " + why + "."})
 		return principal{}, false
 	}
@@ -2794,7 +2823,7 @@ func (s *Server) tooManyAttempts(w http.ResponseWriter, r *http.Request, d throt
 		secs = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	s.render(w, r, "signin.html", map[string]any{"Status": http.StatusTooManyRequests,
+	s.showSignIn(w, r, map[string]any{"Status": http.StatusTooManyRequests,
 		"Title": "Too many attempts", "Error": d.Why,
 	})
 }
@@ -4046,6 +4075,11 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.showReview(w, r, p, 0, r.URL.Query().Get("e"))
+}
+
+// showReview draws Review, with what stopped a publish when something did.
+func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal, status int, problem string) {
 	draft := s.Store.GetRef(site.RefDraft)
 	live := s.Store.GetRef(site.RefLive)
 	changes, hidden := s.changesTo(p, draft)
@@ -4110,7 +4144,16 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		s.passkeyPolicy(w, n)
 	}
 	outside, outsideHidden, outsideErr := s.outsideReviewFor(p)
-	s.render(w, r, "review.html", map[string]any{
+	// What the draft leaves for a person to write in, asked for here. Not of
+	// a release on its way through staging, whose pages are not the draft's.
+	var blanks []fillBlank
+	if promote == nil {
+		var err error
+		if blanks, err = s.blanksFor(p); err != nil && problem == "" {
+			problem = err.Error()
+		}
+	}
+	data := map[string]any{
 		"Outside":                  outside,
 		"OutsideHidden":            outsideHidden,
 		"OutsideUnavailable":       outsideErr,
@@ -4134,7 +4177,15 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		"Nothing":     draft == "" || draft == live,
 		"Staged":      staged,
 		"Promote":     promote,
-	})
+		"Blanks":      blanks,
+	}
+	if problem != "" {
+		data["Error"] = problem
+	}
+	if status != 0 {
+		data["Status"] = status
+	}
+	s.render(w, r, "review.html", data)
 }
 
 // readablePages is pages as Review may tell p of them: the ones p may
@@ -4402,6 +4453,23 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// What only they know, written in beside the button, goes in first and
+	// is checked and published with the rest.
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if values := writtenIn(r); len(values) > 0 {
+		if s.Features == nil || s.Features.Fill == nil || !s.can(w, r, p, auth.ActEditDraft, "/") {
+			return
+		}
+		if _, _, err := s.Features.Fill(values, p.actor()); err != nil {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
+
 	draft := s.Store.GetRef(site.RefDraft)
 	if staged, promote := s.stagedFirst(draft); staged != "" {
 		s.audit("publish", "/", map[string]string{"outcome": "refused", "by": p.Name, "reason": "unstaged"})
@@ -4417,6 +4485,10 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	checked := s.designDigest()
 	waived, refusal := s.publishChecks(p, draft, reason)
 	if refusal != nil {
+		if left, err := s.blanksFor(p); refusal.gate == publishgate.Blanks && err == nil && len(left) > 0 {
+			s.showReview(w, r, p, http.StatusUnprocessableEntity, stillBlank(len(left)))
+			return
+		}
 		s.showRefusal(w, r, refusal, nil)
 		return
 	}
@@ -4465,12 +4537,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		// decision, on the screen where the decision is confirmed.
 		"Override": reason,
 		"Waived":   waived,
+		"Site":     s.siteAddress(),
 	})
 }
 
 // publishRefusal is why a commit does not go live, as the screen shows it:
 // a page and what it shows, or a plain error.
 type publishRefusal struct {
+	// gate is the content check that refused, when one did.
+	gate   string
 	status int
 	page   string
 	data   map[string]any
@@ -4574,7 +4649,7 @@ func (s *Server) publishChecks(p principal, draft, reason string) (waived []stri
 			"by": p.Name, "gate": refused.Check.Name,
 			"how": strconv.Itoa(len(refused.Findings)),
 		})
-		return waived, &publishRefusal{page: "message.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
+		return waived, &publishRefusal{gate: refused.Check.Name, page: "message.html", data: map[string]any{"Status": http.StatusUnprocessableEntity,
 			"Title": "Not published", "Principal": p,
 			"Heading": refused.Check.Refusal(len(refused.Findings)),
 			"Details": details,

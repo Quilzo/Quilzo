@@ -1261,7 +1261,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 
 	pages, tree, err := st.pages()
 	if err != nil {
-		http.Error(w, "nothing is published", http.StatusServiceUnavailable)
+		st.notOpenYet(w, r)
 		return
 	}
 	body, ok := pages[name]

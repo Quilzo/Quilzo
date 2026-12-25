@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -110,8 +111,14 @@ func TestSigningInReturnsToWhatWasAskedFor(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `name="next" value="/history?from=50"`) {
 		t.Error("the sign-in form does not carry the address that was asked for")
 	}
-	if !strings.Contains(w.Body.String(), `/signin/passkey?next=%2fhistory%3ffrom%3d50`) {
-		t.Error("the passkey link does not carry the address that was asked for")
+	// The passkey button is there over a connection a passkey works on.
+	srv.Passkeys = &Passkeys{Save: func(*Passkeys) error { return nil }}
+	secure := httptest.NewRequest(http.MethodGet, "https://"+testHost+"/history?from=50", nil)
+	secure.Host, secure.TLS = testHost, &tls.ConnectionState{}
+	sw := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(sw, secure)
+	if sw.Code != http.StatusUnauthorized || !strings.Contains(sw.Body.String(), `data-next="/history?from=50"`) {
+		t.Errorf("the passkey button does not carry the address that was asked for (%d)", sw.Code)
 	}
 
 	signIn := func(next string) string {

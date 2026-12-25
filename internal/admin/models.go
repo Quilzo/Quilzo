@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/gateway"
@@ -45,6 +46,13 @@ type Models struct {
 	// say (an AWS region, a Google Cloud project), saying where each came
 	// from; nil fills nothing.
 	Fill func(p provider.Provider, values map[string]string, keySecret string) (map[string]string, []string)
+	// Services are the providers a key alone connects, and Here the model
+	// servers found answering on this computer. Offers is what one of
+	// either serves, and Add connects it (modelconnect.go).
+	Services func() []provider.Provider
+	Here     func(ctx context.Context) []ModelService
+	Offers   func(ctx context.Context, service, key string) ([]assist.Served, error)
+	Add      func(ctx context.Context, in ModelAdd) (ModelAdded, error)
 	// Check tries a route for a person: who it signs in as, and whether
 	// its model answers. Nil offers no check.
 	Check func(ctx context.Context, route, by string) RouteCheck
@@ -156,15 +164,7 @@ func (m *Models) choices() []providerChoice {
 	if m == nil || m.Providers == nil {
 		return nil
 	}
-	var out []providerChoice
-	for _, p := range m.Providers() {
-		name := provider.GroupName(p.Group)
-		if len(out) == 0 || out[len(out)-1].Group != name {
-			out = append(out, providerChoice{Group: name})
-		}
-		out[len(out)-1].Providers = append(out[len(out)-1].Providers, p)
-	}
-	return out
+	return grouped(m.Providers())
 }
 
 // providerOf is a provider by id, from the list the form offered.
@@ -204,6 +204,14 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Cfg"], data["Health"], data["Spend"] = cfg, health, spend
+	// Looked for on this computer while there is no model yet, which is
+	// when finding one saves somebody the rest of the screen.
+	if form := s.modelForm(r, p, len(health) == 0); form != nil {
+		data["Connect"] = form
+		if id := r.URL.Query().Get("service"); id != "" {
+			form.Service, form.KeyKept, form.Offers = id, r.URL.Query().Get("kept") == "1", nil
+		}
+	}
 	data["Choices"] = s.Models.choices()
 	// What each route's provider says it does with what it is sent, by id.
 	known := map[string]provider.Provider{}
@@ -274,7 +282,7 @@ func (s *Server) handleModelsChange(w http.ResponseWriter, r *http.Request) {
 	// change this refused below stayed on the screen, and in every save
 	// after it, until the server restarted.
 	if cfg == nil {
-		cfg = &gateway.Config{}
+		cfg = gateway.First()
 	} else {
 		c := *cfg
 		cfg = &c

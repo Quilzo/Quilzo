@@ -7,6 +7,29 @@ has the rest.
 Unreleased
 ==========
 
+** New: one command starts Quilzo, and one press is in
+
+*** `quilzo start` makes the store, serves the admin and the site, and opens
+    the link that adds your passkey.  Adding it signs you in.  Run it again
+    and it makes nothing twice.  The container image does the same when it is
+    given no other command.
+*** Until something is made, signing in lands on the question "what do you
+    want to make?".  A model is connected in the same question: one running
+    on this computer is found and offered, and any provider in the list takes
+    its key and nothing else.  The key is tried first, kept sealed when it
+    works, and never shown again.
+*** The Models screen connects one the same way.
+*** Publish asks, beside its own button, for the facts only you know, such as
+    an address the pages leave blank, and puts them live with the rest.  It
+    refused with a list of fields and sent you to another screen.
+*** The passkey button is on the sign-in page itself.
+*** A page that is not there, and a site with nothing published yet, say so
+    in the site's own look.
+*** An app that is an app starts as one: no marketing pages around it, and
+    people join by invitation.
+*** Letting a model read what people send you is agreed to in the button that
+    adds it, and not in a box beside it.
+
 ** New: apps people sign in to and keep things in, asked for in words
 
 *** Ask for "a board where our team keeps its tasks" and the answer is a

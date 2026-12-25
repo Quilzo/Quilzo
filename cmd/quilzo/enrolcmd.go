@@ -275,13 +275,8 @@ func holdsAny(pol *auth.Policy, name string) bool {
 // issueEnrolment makes the link, records it (never the secret), and
 // prints it once.
 func issueEnrolment(root, name, by string, life time.Duration, caller *Caller) error {
-	secret, l, err := enrolStore(root).Issue(name, by, life, time.Now())
+	secret, l, err := newEnrolment(root, name, by, life, caller)
 	if err != nil {
-		return err
-	}
-	if err := recordE(root, caller.auditRecord("enrol.issued", "/", audit.Success, map[string]string{
-		"for": name, "expires": l.Expires.Format(time.RFC3339)})); err != nil {
-		_, _ = enrolStore(root).Revoke(name, time.Now())
 		return err
 	}
 	if w.JSON(map[string]any{"for": name, "link": enrolURL(root, secret), "expires": l.Expires}) {
@@ -291,7 +286,7 @@ func issueEnrolment(root, name, by string, life time.Duration, caller *Caller) e
 	// of it on stderr.
 	w.Human("%s\n", enrolURL(root, secret))
 	n := w.Notes()
-	n.Human("  %sopened once, by %s, before %s: it adds their passkey and does nothing else.\n"+
+	n.Human("  %sopened once, by %s, before %s: it adds their passkey, signs them in and does nothing else.\n"+
 		"  Give it to them the way you would give a key; anybody who opens it first adds theirs instead%s\n",
 		n.Dim(), name, l.Expires.UTC().Format("15:04 UTC on 2 January"), n.Reset())
 	if c, err := loadConfig(root); err != nil || c.Raw("admin.base_url") == "" {
@@ -349,17 +344,39 @@ func initAdmin(root string, args []string, created bool) error {
 		return fmt.Errorf("somebody has already signed in to this store, so a link for %s is given "+
 			"by an administrator: quilzo auth enrol %s", *admin, *admin)
 	}
-	if !holdsAny(pol, *admin) {
-		if _, err := updatePolicy(root, func(p *auth.Policy) error {
-			return p.Grant(auth.Binding{Principal: *admin, Role: auth.RoleAdmin, Resource: "/",
-				GrantedBy: "quilzo init", Note: "the first administrator"})
-		}); err != nil {
-			return err
-		}
-		if err := firstAnswersForAgents(root, *admin, resolveCaller(root, "")); err != nil {
-			return err
-		}
+	if err := firstAdministrator(root, pol, *admin, "quilzo init"); err != nil {
+		return err
 	}
 	w.Human("The first administrator is %s. Start the admin (quilzo serve) and open this, once, to add their passkey:\n", *admin)
 	return issueEnrolment(root, *admin, "quilzo init", enrol.MaxLife, resolveCaller(root, ""))
+}
+
+// firstAdministrator makes name an administrator of a store that has none,
+// and does nothing for somebody who holds something already.
+func firstAdministrator(root string, pol *auth.Policy, name, by string) error {
+	if holdsAny(pol, name) {
+		return nil
+	}
+	if _, err := updatePolicy(root, func(p *auth.Policy) error {
+		return p.Grant(auth.Binding{Principal: name, Role: auth.RoleAdmin, Resource: "/",
+			GrantedBy: by, Note: "the first administrator"})
+	}); err != nil {
+		return err
+	}
+	return firstAnswersForAgents(root, name, resolveCaller(root, ""))
+}
+
+// newEnrolment makes a link's secret, which is nothing until it is on the
+// record.
+func newEnrolment(root, name, by string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
+	secret, l, err := enrolStore(root).Issue(name, by, life, time.Now())
+	if err != nil {
+		return "", l, err
+	}
+	if err := recordE(root, caller.auditRecord("enrol.issued", "/", audit.Success, map[string]string{
+		"for": name, "expires": l.Expires.Format(time.RFC3339)})); err != nil {
+		_, _ = enrolStore(root).Revoke(name, time.Now())
+		return "", l, err
+	}
+	return secret, l, nil
 }

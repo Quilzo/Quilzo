@@ -335,7 +335,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	// its pages, menu, contact form and look are one package, read and
 	// agreed to as one.
 	if len(r.all) == 0 && r.t.Mode == buildchat.Change && s.Features != nil && s.Features.Site != nil && r.facts.MayInstall {
-		return r.newSite()
+		return r.newSite(ctx)
 	}
 
 	ask := buildchat.Ask{Facts: r.facts, Pages: r.mine, Talk: r.talk, Turn: &r.t}
@@ -430,24 +430,21 @@ func (r *turnRun) ask(ctx context.Context, a buildchat.Ask) (*buildchat.Answer, 
 		limit = AssistTimeout
 	}
 	system, user := buildchat.SystemPrompt(section.Kinds()), a.Request()
-	r.t.Model = r.m.Name()
+	r.t.Model = assist.ServedBy(r.m)
 	var bad error
 	for range 2 {
 		if bad != nil {
 			user += "\nYour last answer could not be used (" + bad.Error() + "). Answer with one complete JSON object. If it was too long, make fewer changes and say what is left to do.\n"
 		}
-		raw, used, err := func() (string, assist.Usage, error) {
+		raw, by, used, err := func() (string, string, assist.Usage, error) {
 			ctx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
-			if mm, ok := r.m.(assist.Metered); ok {
-				return mm.CompleteMetered(ctx, system, user)
-			}
-			out, err := r.m.Complete(ctx, system, user)
-			return out, assist.Estimate(system+user, out), err
+			return assist.Answered(ctx, r.m, system, user)
 		}()
 		if err != nil {
 			return nil, err
 		}
+		r.t.Model = by
 		r.t.Asks++
 		r.t.TokensIn += used.In
 		r.t.TokensOut += used.Out
@@ -945,25 +942,32 @@ func (s *Server) swapMenus(from, to string) error {
 
 // newSite has the site builder write a whole site from what was asked, for
 // the person to read and put in.
-func (r *turnRun) newSite() error {
-	r.step("Writing your site")
+func (r *turnRun) newSite(ctx context.Context) error {
+	r.step("Writing the first version")
 	asked := r.t.Asked
 	if r.t.Agreed > 0 {
 		if plan := r.talk.Turn(r.t.Agreed); plan != nil {
 			asked = plan.Asked + "\n" + strings.Join(plan.Plan, "\n")
 		}
 	}
-	body, notes, err := r.s.Features.Site(feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}, true, r.p.actor())
+	built, err := r.s.Features.Site(ctx, feature.SiteBrief{Description: plaintext.Clip(asked, feature.MaxBrief, "")}, true, r.p.actor())
 	if err != nil {
 		return err
 	}
-	o := r.s.describeOffer(r.p, body)
-	o.Notes, o.Site = notes, true
+	o := r.s.describeOffer(r.p, built.Body)
+	o.Notes, o.Site = built.Notes, true
 	r.t.Offer = o
-	r.t.Asks++
-	r.t.Say = "Here is a first version of your site. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
-	if o.Invalid != "" {
-		r.t.Say = "I wrote a first version and it does not pass the checks yet. Say a little more about the site and I will write it again."
+	if built.Asked != "" {
+		r.t.Asks++
+		r.t.Model, r.t.TokensIn, r.t.TokensOut = built.Asked, built.Used.In, built.Used.Out
+	}
+	switch {
+	case o.Invalid != "":
+		r.t.Say = "I wrote a first version and it does not pass the checks yet. Say a little more about what you want and I will write it again."
+	case built.Model == "":
+		r.t.Say = "The model's answer could not be used, so this is a plain start and not yet what you asked for. Put it in and we make it yours from there, or ask again."
+	default:
+		r.t.Say = "Here is a first version. Read what it has, then put it in: it goes into the draft beside this conversation, and we change it from there."
 	}
 	r.t.State = buildchat.Said
 	return nil

@@ -327,6 +327,39 @@ func loadFontSet(dir string) (*webfont.Set, error) {
 	return webfont.Load(filepath.Join(dir, "fonts"))
 }
 
+// putStandardDesign writes the layout every page can be drawn with where dir
+// has none, and says whether it did. Without one a site does not start, a
+// preview is not drawn and nothing can be published, which is a poor answer
+// to somebody who has just begun and been asked nothing about design. No
+// colours come with it: those are a choice, and nobody has made one.
+func putStandardDesign(dir string) (bool, error) {
+	path := filepath.Join(dir, render.DefaultLayout+".html")
+	if fileExists(path) {
+		return false, nil
+	}
+	shipped, err := starter.Layouts()
+	if err != nil {
+		return false, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(path, []byte(shipped[render.DefaultLayout]), 0o600)
+}
+
+// standardDesignAlone reports whether dir holds that layout as it was
+// written and nothing else of a design, so that nobody has designed this
+// site yet and an app put on it brings its own.
+func standardDesignAlone(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != render.DefaultLayout+".html" {
+		return false
+	}
+	have, err := atomicfile.Read(filepath.Join(dir, entries[0].Name()))
+	shipped, serr := starter.Layouts()
+	return err == nil && serr == nil && string(have) == shipped[render.DefaultLayout]
+}
+
 // installStarter writes a shipped design's markup and palette into a directory.
 //
 // Shared by `template use` and the admin's design screen, because they are the

@@ -132,6 +132,8 @@ const usageText = `quilzo — the self-hosted AI agent platform: a control plane
           a CMS and chatbots in one Go binary.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
+  quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it
+  quilzo start [--addr HOST:PORT] [--site-addr HOST:PORT] [--name YOU] [--open=false]
   quilzo init [--admin NAME]               create a content store, and its first administrator
   quilzo init [--solution NAMES]           what it is for: websites, agents, security; asked when it is not said
   quilzo init [--profile security]         the security install: the security solution alone
@@ -300,7 +302,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site new "…" [--name N] [--install]   build it from a sentence; a model writes the words when one is allowed
       --kind K --colour #rrggbb --style S     what kind of site, and how it looks (quilzo site kinds)
       --no-model -o FILE --take-site          the builder's own start; where to write it; over a hand-made site
-  quilzo site kinds                        business, product, restaurant, portfolio, community, event
+  quilzo site kinds                        business, product, restaurant, portfolio, community, event, app
   quilzo site fill ["WHAT=VALUE" …]        list the [[blanks]] only you can fill in, or fill them; none is published
   quilzo site import https://… [--install] bring a live site in: its pages, menus, pictures and look, and redirects
       --pages N --name N --no-pictures -o FILE   how much to read (robots.txt is obeyed); what to call it
@@ -891,7 +893,7 @@ func main() {
 	noteBold, noteDim, noteGreen = n.Bold(), n.Dim(), n.Green()
 	noteYellow, noteRed, noteReset = n.Yellow(), n.Red(), n.Reset()
 
-	root := defaultRoot
+	root, rootSaid := defaultRoot, false
 	// A tiny hand-rolled global flag pass, so `--root` and `--token` work
 	// before the subcommand as well as after it.
 	//
@@ -939,12 +941,12 @@ func main() {
 			}
 		}
 		if args[i] == "--root" && i+1 < len(args) {
-			root = args[i+1]
+			root, rootSaid = args[i+1], true
 			i++
 			continue
 		}
 		if v, ok := strings.CutPrefix(args[i], "--root="); ok {
-			root = v
+			root, rootSaid = v, true
 			continue
 		}
 		if args[i] == "--token" && i+1 < len(args) {
@@ -975,6 +977,13 @@ func main() {
 		cmd = "--help"
 	}
 	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
+	// Before anything asks about the store, since this decides which one.
+	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) {
+		if err := goToStart(rootSaid); err != nil {
+			w.Error(err)
+			os.Exit(exitCode(err))
+		}
+	}
 
 	// A command waiting for a lock another process holds says so, and gives
 	// up after QUILZO_LOCK_WAIT (atomicfile.WaitPolicy). Not a server: its
@@ -1116,6 +1125,8 @@ func main() {
 
 	var err error
 	switch cmd {
+	case "start":
+		err = cmdStart(root, cmdArgs)
 	case "init":
 		err = runInit(root, cmdArgs)
 	case "add":
@@ -1568,14 +1579,14 @@ var storeless = map[string]bool{
 // storelessWhole is the commands that run without a store whatever follows
 // them, having no subcommand that is about one.
 //
-// init, which makes the store, and says of a word after it where a store
-// goes. The demonstrations and the calculators, which the dispatch hands no
+// init and start, which make the store; init says of a word after it where a
+// store goes. The demonstrations and the calculators, which the dispatch hands no
 // root to, and `audit`, which reads a directory of templates. `auditlog`
 // asks for itself, since a log copied out stands without its store
 // (cmdAuditLog); its `dir` does not stand without one, and is not let
 // through (runsWithoutAStore).
 var storelessWhole = map[string]bool{
-	"init":  true,
+	"init": true, "start": true,
 	"audit": true, "auditlog": true,
 	"annotate": true, "flow": true, "screen": true, "standing": true,
 }

@@ -150,6 +150,9 @@ type Limits struct {
 	Shared func(netip.Addr) bool
 	// Drain is how long in-flight requests get after a shutdown signal.
 	Drain time.Duration
+	// Stop, when it is closed, ends the server as a signal does: what runs
+	// it is another program, and there is a system with no signal to send.
+	Stop <-chan struct{}
 }
 
 // Default is for a server answering ordinary requests with ordinary bodies.
@@ -345,15 +348,16 @@ func (l Limits) Serve(srv *http.Server) error {
 	case err := <-errs:
 		return err
 	case <-ctx.Done():
-		// Stop listening for the signal before draining, so a second one
-		// reaches the default handler and kills the process. An operator
-		// pressing Ctrl-C twice means it.
-		stop()
-		if err := drain(srv, l.Drain); err != nil {
-			return err
-		}
-		return <-errs
+	case <-l.Stop:
 	}
+	// Stop listening for the signal before draining, so a second one
+	// reaches the default handler and kills the process. An operator
+	// pressing Ctrl-C twice means it.
+	stop()
+	if err := drain(srv, l.Drain); err != nil {
+		return err
+	}
+	return <-errs
 }
 
 // drain lets what is in flight finish, and stops waiting if it will not.

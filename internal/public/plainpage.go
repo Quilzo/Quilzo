@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package public
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+// plainPage is what the site says where it has no page of its owner's to
+// show: nothing here, not open yet, thank you, not just now. One page for
+// all of them, in the site's colours and type, since each was its own and
+// two were lines of plain text on a site that is otherwise designed.
+//
+// It repeats nothing of what was asked for. Reflecting an address is the
+// standard way such a page becomes a cross-site scripting hole.
+type plainPage struct {
+	title, text string
+	// own is set when the text is the site's words and not this program's,
+	// which are English whatever the site's language.
+	own bool
+	// link is where to go from here and what that is called; no address
+	// leaves it out.
+	link, linkText string
+	// again has the page look again by itself, after that many seconds.
+	again int
+}
+
+func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainPage) {
+	lang, dir, en := "en", "ltr", ""
+	if st.Locales != nil && st.Locales.Default != "" {
+		lang, dir = string(st.Locales.Default), st.Locales.Default.Dir()
+	}
+	if lang != "en" && !strings.HasPrefix(lang, "en-") {
+		en = ` lang="en" dir="ltr"`
+	}
+	theirs := en
+	if p.own {
+		theirs = ""
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(code)
+	if r.Method == http.MethodHead {
+		return
+	}
+	head := st.iconLink()
+	if st.Stylesheet != "" {
+		head = `<link rel="stylesheet" href="/site.css">` + "\n" + head
+	}
+	if p.again > 0 {
+		head += fmt.Sprintf(`<meta http-equiv="refresh" content="%d">`+"\n", p.again)
+	}
+	name, called := st.siteName(), ""
+	if strings.TrimSpace(st.Name) != "" {
+		called = `<p class="qz-plain-site">` + escape(name) + "</p>\n"
+	}
+	link := ""
+	if p.link != "" {
+		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(p.linkText))
+	}
+	fmt.Fprintf(w, `<!doctype html>
+<html lang="%s" dir="%s">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>%s — %s</title>
+%s<style>
+.qz-plain{max-width:34rem;margin:0 auto;padding:18vh 1.5rem 4rem;line-height:1.6}
+body{font-family:system-ui,sans-serif}
+.qz-plain h1{margin:0 0 .75rem;font-size:clamp(1.75rem,5vw,2.5rem);line-height:1.15}
+.qz-plain p{margin:0 0 1.25rem}
+.qz-plain-site{opacity:.75}
+</style>
+</head>
+<body>
+<main class="qz-plain">
+%s<h1%s>%s</h1>
+<p%s>%s</p>
+%s</main>
+</body>
+</html>
+`, escape(lang), escape(dir), escape(p.title), escape(name), head, called, en, escape(p.title), theirs, escape(p.text), link)
+}
+
+// notOpenYet answers a page of a site that has published nothing. It looks
+// again by itself, so somebody who has just pressed Publish finds the site
+// in the tab they opened it in.
+func (st *Site) notOpenYet(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", "60")
+	st.plain(w, r, http.StatusServiceUnavailable, plainPage{title: "Not open yet",
+		text: "Nothing is published here so far. Once it is, this page shows it.", again: 15})
+}

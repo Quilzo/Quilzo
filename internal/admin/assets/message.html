@@ -22,5 +22,6 @@
 {{if .Override}}<p class="notice bad">Published, waiving
   {{range $i, $g := .Waived}}{{if $i}}, {{end}}{{$g}}{{else}}nothing{{end}}:
   {{.Override}}</p>{{end}}
+{{with .Site}}<p class="actions"><a class="btn" href="{{.}}" target="_blank" rel="noopener noreferrer">Open the site{{template "newtab"}}</a></p>{{end}}
 <p><a href="{{.Back.Path}}">Back to {{.Back.Label}}</a></p>
 {{template "foot" .}}

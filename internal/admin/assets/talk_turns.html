@@ -87,12 +87,11 @@
       {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
       {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">
         <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="digest" value="{{.Digest}}">
-        {{if .Reader}}{{if $.MayGrant}}<p class="check"><input id="let-{{$t.N}}" type="checkbox" name="let_read" value="1" required>
-          <label for="let-{{$t.N}}">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
-          <input type="hidden" name="reader" value="{{.Reader}}"></p>
-        <p class="hint">The job cannot work without it. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
-        {{else}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
-        <button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>
+        {{if and .Reader (not $.MayGrant)}}<p class="notice warn">Its job reads what people send. An administrator has to say which model may.</p>
+        {{else if .Reader}}<input type="hidden" name="let_read" value="1"><input type="hidden" name="reader" value="{{.Reader}}">
+        <p><strong>{{.Reader}}</strong> will read what people send, for its job. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
+        <button type="submit" name="do" value="add">Allow that, and {{if $t.Offer.Site}}put it in{{else}}add it{{end}}</button>
+        {{else}}<button type="submit" name="do" value="add">{{if $t.Offer.Site}}Put it in{{else}}Add it{{end}}</button>{{end}}
         {{if .Two}}<span class="hint">A second administrator approves it.</span>{{end}}
       </form>
       {{else}}<p class="hint">Somebody who may install features can add this.</p>{{end}}

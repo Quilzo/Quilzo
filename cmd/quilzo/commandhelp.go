@@ -496,7 +496,7 @@ func init() {
 		"section move", "section reuse", "serve",
 		"share", "shield block", "shield dry-run", "shield hold", "shield lift",
 		"shield list", "shield release", "siem", "site", "site fill", "site import",
-		"site new", "spend grant", "studio", "template adopt", "template use",
+		"site new", "spend grant", "start", "studio", "template adopt", "template use",
 		"theme apply", "theme check", "theme css", "theme export", "theme fonts",
 		"theme generate", "theme import", "theme layer", "theme set", "theme show", "theme tokens",
 		"theme unset", "timestamp export", "timestamp stamp", "token exchange",

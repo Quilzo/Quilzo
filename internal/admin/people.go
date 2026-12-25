@@ -539,7 +539,7 @@ func (s *Server) giveEnrolLink(w http.ResponseWriter, r *http.Request, p princip
 	s.render(w, r, "message.html", map[string]any{"Title": "Enrolment link", "Principal": p, "Nav": "people",
 		"Heading": "A passkey enrolment link for " + who,
 		"Body": "Give " + who + " this, the way you would give a key; it is shown once. Opened before " +
-			l.Expires.UTC().Format("15:04 UTC on 2 January") + ", it adds their passkey and does nothing else: " +
+			l.Expires.UTC().Format("15:04 UTC on 2 January") + ", it adds their passkey, signs them in and does nothing else: " +
 			scheme + r.Host + enrolStart + secret})
 }
 

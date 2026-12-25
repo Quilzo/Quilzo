@@ -58,12 +58,12 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Detail: "Pages, menus, a contact form, a question box, a privacy page written from what the forms " +
 			"collect, and a look. A fact the description does not give (a price, an address, opening hours) is " +
 			"left as a [[blank]] rather than made up. Kinds: business, product, restaurant, portfolio, community, " +
-			"event; read from the description when not given. Nothing is installed: a person reads the " +
+			"event, or app for something people sign in to; read from the description when not given. Nothing is installed: a person reads the " +
 			"proposal and decides.",
 		Args: map[string]string{
 			"description": "what the site is for, in a sentence or two",
 			"name":        "what the site is called",
-			"kind":        "optional: business, product, restaurant, portfolio, community or event",
+			"kind":        "optional: business, product, restaurant, portfolio, community, event or app (something people sign in to)",
 			"style":       "optional: " + strings.Join(theme.Styles, ", "),
 			"colour":      "optional main colour, as #rrggbb",
 			"scheme":      "optional: both (the default), dark or light; dark draws the site dark for every reader",

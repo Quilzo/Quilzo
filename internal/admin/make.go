@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,10 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/listen"
@@ -79,7 +79,7 @@ type FeatureHooks struct {
 	Rollback func(name string, by Actor) (string, error)
 	// Site builds a whole site package from a brief; useModel asks a model
 	// to write its words. Nothing is installed.
-	Site func(b feature.SiteBrief, useModel bool, by Actor) (body []byte, notes []string, err error)
+	Site func(ctx context.Context, b feature.SiteBrief, useModel bool, by Actor) (BuiltSite, error)
 	// Import reads a live site by its address and makes it a site package,
 	// keeping the pictures it describes when pictures is set. Nothing is
 	// installed.
@@ -225,12 +225,24 @@ func (s *Server) handleMakeSite(w http.ResponseWriter, r *http.Request) {
 	b := feature.SiteBrief{Description: r.FormValue("description"), Name: r.FormValue("name"),
 		Kind: r.FormValue("kind"), Colour: r.FormValue("colour"), Style: r.FormValue("style"),
 		Scheme: r.FormValue("scheme")}
-	body, notes, err := s.Features.Site(b, r.FormValue("use_model") == "1", p.actor())
+	built, err := s.Features.Site(r.Context(), b, r.FormValue("use_model") == "1", p.actor())
 	if err != nil {
 		makeBack(w, r, "", err)
 		return
 	}
-	s.renderCheck(w, r, p, body, notes, "", "", 0, "")
+	s.renderCheck(w, r, p, built.Body, built.Notes, "", "", 0, "")
+}
+
+// BuiltSite is a site package built from a brief, and how it came about.
+type BuiltSite struct {
+	Body  []byte
+	Notes []string
+	// Model is the model whose words it holds, empty when the builder's own
+	// were used: none was asked, or what it answered could not be.
+	Model string
+	// Asked is the model that was asked, and Used what that took.
+	Asked string
+	Used  assist.Usage
 }
 
 // handleMakeImport brings a live site in by its address and shows it as
@@ -365,9 +377,6 @@ func (s *Server) handleMakeProposal(w http.ResponseWriter, r *http.Request) {
 	s.renderCheck(w, r, p, body, notes, "", "", 0, "", from)
 }
 
-// maxFill bounds one Fill in form: far past any site the builder makes.
-const maxFill = 500
-
 // handleMakeFill lists what the draft's pages still need filled in, and
 // writes in what somebody gives.
 func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
@@ -394,50 +403,28 @@ func (s *Server) handleMakeFill(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape("that form could not be read"), http.StatusSeeOther)
 			return
 		}
-		whats := r.PostForm["what"]
-		if len(whats) > maxFill {
-			whats = whats[:maxFill]
-		}
-		values := map[string]string{}
-		for i, what := range whats {
-			idx := strconv.Itoa(i)
-			switch v := strings.TrimSpace(r.PostForm.Get("value" + idx)); {
-			case r.PostForm.Get("leave"+idx) == "1":
-				values[what] = ""
-			case v != "":
-				values[what] = v
-			}
+		values, back := writtenIn(r), "/make/fill"
+		if r.PostForm.Get("from") == "review" {
+			back = "/review"
 		}
 		if len(values) == 0 {
-			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape("write in at least one, or tick Leave it out"), http.StatusSeeOther)
+			http.Redirect(w, r, back+"?e="+url.QueryEscape("write in at least one, or tick Leave it out"), http.StatusSeeOther)
 			return
 		}
 		n, pages, err := s.Features.Fill(values, p.actor())
 		if err != nil {
-			http.Redirect(w, r, "/make/fill?e="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			http.Redirect(w, r, back+"?e="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 		msg := fmt.Sprintf("Filled in %d %s on %s. The draft has them; publishing is the usual review.", n,
 			map[bool]string{true: "blank", false: "blanks"}[n == 1], strings.Join(pages, ", "))
-		http.Redirect(w, r, "/make/fill?m="+url.QueryEscape(msg), http.StatusSeeOther)
+		http.Redirect(w, r, back+"?m="+url.QueryEscape(msg), http.StatusSeeOther)
 		return
 	}
-	whats, on, err := s.Features.Blanks()
+	list, err := s.blanksFor(p)
 	if err != nil {
 		s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p, "Error": err.Error()})
 		return
-	}
-	type blank struct {
-		What, Label string
-		On          []string
-	}
-	var list []blank
-	for _, what := range whats {
-		label := what
-		if r, size := utf8.DecodeRuneInString(label); size > 0 {
-			label = string(unicode.ToUpper(r)) + label[size:]
-		}
-		list = append(list, blank{What: what, Label: label, On: on[what]})
 	}
 	s.render(w, r, "make_fill.html", map[string]any{"Title": "Fill in", "Nav": "make", "Principal": p,
 		"Blanks": list, "Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e")})
