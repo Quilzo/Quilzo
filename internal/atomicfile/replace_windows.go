@@ -87,12 +87,21 @@ func Replace(from, to string) error {
 		// A disk that has no such rename: a memory stick, a share. What
 		// refuses a file somebody reads says access is denied there.
 		_ = os.Chmod(to, 0o600)
-		return waiting(func(err error) bool {
-			e, ok := err.(*os.LinkError)
-			return ok && (inUse(e.Err) || e.Err == syscall.ERROR_ACCESS_DENIED)
-		}, func() error { return os.Rename(from, to) })
+		return waiting(heldOpen, func() error { return os.Rename(from, to) })
 	}
 	return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
+}
+
+// heldOpen says a rename was refused for a file somebody has open.
+func heldOpen(err error) bool {
+	e, ok := err.(*os.LinkError)
+	return ok && (inUse(e.Err) || e.Err == syscall.ERROR_ACCESS_DENIED)
+}
+
+// ReplaceIn is Replace for two names inside a folder, neither of which can
+// lead out of it. A Root renames as POSIX does where the disk can.
+func ReplaceIn(dir *os.Root, from, to string) error {
+	return waiting(heldOpen, func() error { return dir.Rename(from, to) })
 }
 
 // renameInfo is FILE_RENAME_INFO, whose name goes on past its end.
