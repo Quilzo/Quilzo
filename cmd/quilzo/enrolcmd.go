@@ -286,7 +286,7 @@ func issueEnrolment(root, name, by string, life time.Duration, caller *Caller) e
 	// of it on stderr.
 	w.Human("%s\n", enrolURL(root, secret))
 	n := w.Notes()
-	n.Human("  %sopened once, by %s, before %s: it adds their passkey and does nothing else.\n"+
+	n.Human("  %sopened once, by %s, before %s: it adds their passkey, signs them in and does nothing else.\n"+
 		"  Give it to them the way you would give a key; anybody who opens it first adds theirs instead%s\n",
 		n.Dim(), name, l.Expires.UTC().Format("15:04 UTC on 2 January"), n.Reset())
 	if c, err := loadConfig(root); err != nil || c.Raw("admin.base_url") == "" {

@@ -455,8 +455,9 @@ var siteKinds = []SiteKind{
 			"team teammate colleague staff shared together assign add keep done internal intranet",
 		pages: func(name string) []sitePage {
 			return []sitePage{{name: "index", body: obj{
-				"title": name,
-				"hero":  plainHero("What needs doing, who has it, and what is done."),
+				"title":        name,
+				"members_only": true,
+				"hero":         plainHero("What needs doing, who has it, and what is done."),
 				"sections": []any{sec("app_data", obj{"title": "Tasks", "name": "tasks", "view": "board", "group": "status",
 					"button": "Add a task", "empty": "Nothing to do yet."})},
 			}}}
@@ -967,6 +968,8 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	s := p.Site
 	if n := strings.TrimSpace(b.Name); n != "" {
 		s.Name = n
+	} else if n := strings.TrimSpace(p.Title); s.Name == start.Site.Name && len([]rune(n)) <= MaxSiteName && printable(n) {
+		s.Name = n // nobody named it, and the start's name is a stand-in
 	}
 	if strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > MaxSiteName || !printable(s.Name) {
 		s.Name = start.Site.Name
@@ -1117,7 +1120,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	}
 	exists := func(name string) bool { _, ok := byName[name]; return ok || name == "privacy" }
 	for i := range pages {
-		pages[i].Body = repairPage(pages[i], exists, seenForm, note)
+		pages[i].Body = repairPage(pages[i], app, exists, seenForm, note)
 	}
 	p.Pages = pages
 
@@ -1200,10 +1203,14 @@ func repairBot(help, def assistant.Assistant, note func(string, ...any)) assista
 // repairPage keeps what a built page can render: sections of kinds this
 // program has, forms and chatbots the site declares, and links that go to
 // its own pages.
-func repairPage(pg Page, exists func(string) bool, forms map[string]bool, note func(string, ...any)) map[string]any {
+func repairPage(pg Page, app bool, exists func(string) bool, forms map[string]bool, note func(string, ...any)) map[string]any {
 	body := pg.Body
-	for _, k := range []string{"layout", "members_only", "expires", "publish_at"} {
-		if _, ok := body[k]; ok {
+	// How a page is laid out follows from what is on it.
+	delete(body, "layout")
+	for _, k := range []string{"members_only", "expires", "publish_at"} {
+		// An app's pages are for the people who are let in to it, when what
+		// was drafted says so.
+		if _, ok := body[k]; ok && !(app && k == "members_only") {
 			delete(body, k)
 			note("page %s: left out %q, which a built site does not set", pg.Name, k)
 		}

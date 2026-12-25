@@ -72,6 +72,8 @@ func TestMain(m *testing.M) {
 			// The command line itself, for a test that needs what a
 			// caller gets on stdout and nothing a function returns.
 			os.Args = append([]string{"quilzo"}, os.Args[2:]...)
+			// The site `quilzo start` runs is this same command line.
+			siteArgs = func() []string { return []string{"quilzo-main"} }
 			main()
 			os.Exit(0)
 		}

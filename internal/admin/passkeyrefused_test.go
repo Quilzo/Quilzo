@@ -118,7 +118,7 @@ func TestAPasskeySignInThatProvesNobodyIsCountedAgainstItsSource(t *testing.T) {
 // were counted and the address blocked, the person there was told "that
 // did not work" and not when they could try again.
 func TestTheCeremonyPagesSayTheShieldsRefusal(t *testing.T) {
-	for _, page := range []string{"passkeysignin.html", "admin.js", "enrol.html", "passkeys.html"} {
+	for _, page := range []string{"passkeyscript.html", "admin.js", "enrol.html", "passkeys.html"} {
 		b, err := assets.ReadFile("assets/" + page)
 		if err != nil {
 			t.Fatal(err)

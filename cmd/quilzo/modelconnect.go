@@ -103,11 +103,18 @@ func chosen(root, id string) (provider.Provider, gateway.Route, error) {
 	return p, none, errors.New("choose who answers from the list")
 }
 
+// tryRoute is the model a connection being tried reaches. A test's answers
+// for a hosted provider on this machine, where none is ever reached.
+var tryRoute = func(root string, r gateway.Route, key string) (*assist.HTTPModel, error) {
+	m, _, err := routeModelKeyed(root, r, key)
+	return m, err
+}
+
 // modelsAt lists what a route's endpoint serves, with a key.
 func modelsAt(ctx context.Context, root string, p provider.Provider, r gateway.Route, key string) ([]assist.Served, error) {
 	// Any name a route may have, since none is asked for.
 	r.Model = "any"
-	m, _, err := routeModelKeyed(root, r, key)
+	m, err := tryRoute(root, r, key)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +360,7 @@ func addModel(ctx context.Context, root string, in admin.ModelAdd) (admin.ModelA
 	for _, name := range try {
 		r.Model = name
 		var m *assist.HTTPModel
-		if m, _, err = routeModelKeyed(root, r, key); err != nil {
+		if m, err = tryRoute(root, r, key); err != nil {
 			return out, err
 		}
 		start = time.Now()

@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/listen"
@@ -79,7 +81,7 @@ type FeatureHooks struct {
 	Rollback func(name string, by Actor) (string, error)
 	// Site builds a whole site package from a brief; useModel asks a model
 	// to write its words. Nothing is installed.
-	Site func(b feature.SiteBrief, useModel bool, by Actor) (body []byte, notes []string, err error)
+	Site func(ctx context.Context, b feature.SiteBrief, useModel bool, by Actor) (BuiltSite, error)
 	// Import reads a live site by its address and makes it a site package,
 	// keeping the pictures it describes when pictures is set. Nothing is
 	// installed.
@@ -225,12 +227,24 @@ func (s *Server) handleMakeSite(w http.ResponseWriter, r *http.Request) {
 	b := feature.SiteBrief{Description: r.FormValue("description"), Name: r.FormValue("name"),
 		Kind: r.FormValue("kind"), Colour: r.FormValue("colour"), Style: r.FormValue("style"),
 		Scheme: r.FormValue("scheme")}
-	body, notes, err := s.Features.Site(b, r.FormValue("use_model") == "1", p.actor())
+	built, err := s.Features.Site(r.Context(), b, r.FormValue("use_model") == "1", p.actor())
 	if err != nil {
 		makeBack(w, r, "", err)
 		return
 	}
-	s.renderCheck(w, r, p, body, notes, "", "", 0, "")
+	s.renderCheck(w, r, p, built.Body, built.Notes, "", "", 0, "")
+}
+
+// BuiltSite is a site package built from a brief, and how it came about.
+type BuiltSite struct {
+	Body  []byte
+	Notes []string
+	// Model is the model whose words it holds, empty when the builder's own
+	// were used: none was asked, or what it answered could not be.
+	Model string
+	// Asked is the model that was asked, and Used what that took.
+	Asked string
+	Used  assist.Usage
 }
 
 // handleMakeImport brings a live site in by its address and shows it as

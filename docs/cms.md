@@ -7,6 +7,20 @@ described in the [README](../README.md) work on exactly this: an immutable
 store, a publish that moves a pointer, and gates that refuse.
 
 ```bash
+quilzo start              # everything: a store, the admin, the site, and the link that signs you in
+```
+
+It keeps the store in `Quilzo` in your home folder, unless there is one where
+you run it or `--root` says where. Open the link it prints: it adds your
+passkey, once, and signs you in. Run it again whenever you want Quilzo
+running; it makes nothing twice. The admin is at `http://localhost:8080` and
+the site at `http://localhost:8081`, which says it is not open yet until you
+publish something. `--addr` and `--site-addr` move them, and `--name` says
+who the first administrator is.
+
+The same, a step at a time, with a complete shop to look at:
+
+```bash
 quilzo init               # a store in the current directory
 quilzo demo               # install Marginalia, a complete shop
 quilzo init --admin you   # you, its administrator: prints a link that adds your passkey
@@ -5826,9 +5840,23 @@ no libc. It runs as nonroot.
 
 ```bash
 docker build -t quilzo .
-docker run --rm -v quilzo:/srv quilzo --root /srv/store init
-docker run --rm -v quilzo:/srv quilzo --root /srv/store demo
-docker run -p 8081:8081 -v quilzo:/srv \
+docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv quilzo
+```
+
+That is `quilzo start` in a container: open the link it prints. The ports are
+published on this machine alone, which is where a passkey works without HTTPS;
+[deploy/README.md](../deploy/README.md) is for a server. A model running on
+this machine is found from inside the container where Docker gives the
+machine a name (`host.docker.internal`, which Docker Desktop does, and
+`--add-host host.docker.internal:host-gateway` does on Linux).
+
+Or a site to look at and nothing to sign in to:
+
+```bash
+docker build -t quilzo .
+docker run --rm -v shop:/srv quilzo --root /srv/store init
+docker run --rm -v shop:/srv quilzo --root /srv/store demo
+docker run -p 8081:8081 -v shop:/srv \
   quilzo --root /srv/store site --addr 0.0.0.0:8081
 ```
 
@@ -5884,7 +5912,7 @@ quilzo serve --addr 127.0.0.1:8080                                    # admin
 quilzo site  --addr 127.0.0.1:8081 --base-url http://127.0.0.1:8081   # site
 ```
 
-Open the link `auth enrol` printed, add your passkey, and sign in with it. The
+Open the link `auth enrol` printed and add your passkey, which signs you in. The
 admin is at `http://localhost:8080`, by name, because a browser will not use a
 passkey at an address. The token is for the command line: at the admin it is
 one factor, and signs in to "Confirm it's you" and no further.

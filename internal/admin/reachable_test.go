@@ -56,8 +56,8 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 
 	// The WebAuthn ceremony endpoints, which a script callsrather than a link
 	// or a form reaching. They are the only such endpoints in the program:
-	// passkeys.html and passkeysignin.html are the pages whose policy
-	// permits a script, by nonce, and these are what that script talks to.
+	// passkeys.html and the pages with passkeyscript.html are the ones whose
+	// policy permits a script, by nonce, and these are what it talks to.
 	// enrol.html is the third, under /enrol/, a subtree needing a secret.
 	//
 	// Written down rather than matched by prefix, so a sixth passkey route
@@ -65,8 +65,9 @@ func TestEveryScreenIsReachableFromSomewhere(t *testing.T) {
 	byScript := map[string]string{
 		"/passkeys/challenge":       "passkeys.html asks for a registration challenge",
 		"/passkeys/register":        "passkeys.html posts what the authenticator made",
-		"/signin/passkey/challenge": "passkeysignin.html asks for a sign-in challenge",
-		"/signin/passkey/verify":    "passkeysignin.html posts the assertion",
+		"/signin/passkey/challenge": "passkeyscript.html asks for a sign-in challenge",
+		"/signin/passkey/verify":    "passkeyscript.html posts the assertion",
+		"/models/offers":            "admin.js asks which models a pasted key may use",
 		"/session/alive":            "admin.js says somebody is using the page",
 	}
 	for path := range byScript {

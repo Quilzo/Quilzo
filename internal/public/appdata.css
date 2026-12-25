@@ -1,7 +1,9 @@
 /* What an app's people keep, on the site's own pages. The colours, corners
    and spacing are the site's; what follows a comma is for one that names
    none of them. */
-.qz-app{display:grid;gap:var(--space-5,1.5rem);min-width:0}
+/* A column no wider than the page: left to itself it grows to the board, and
+   the page scrolls sideways where the board should. */
+.qz-app{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5,1.5rem);min-width:0}
 .qz-app[aria-busy="true"]{opacity:.7;transition:opacity .15s .1s}
 .qz-app-said:empty{display:none}
 .qz-app-said{margin:0;padding:.6rem 1rem;border-radius:var(--radius-md,12px);background:var(--secondary-container,#e8eef9);color:var(--on-secondary-container,#1b2b4b);width:fit-content}

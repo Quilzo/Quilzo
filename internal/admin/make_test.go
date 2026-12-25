@@ -5,6 +5,7 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"mime/multipart"
@@ -342,14 +343,14 @@ func TestMakeBuildsAWholeSiteAndListsWhatToFillIn(t *testing.T) {
 	wireFeatures(srv)
 	var asked feature.SiteBrief
 	var model bool
-	srv.Features.Site = func(b feature.SiteBrief, useModel bool, _ Actor) ([]byte, []string, error) {
+	srv.Features.Site = func(_ context.Context, b feature.SiteBrief, useModel bool, _ Actor) (BuiltSite, error) {
 		asked, model = b, useModel
 		p, err := feature.BuildSite(b, "dana", time.Now())
 		if err != nil {
-			return nil, nil, err
+			return BuiltSite{}, err
 		}
 		body, err := json.Marshal(p)
-		return body, nil, err
+		return BuiltSite{Body: body}, err
 	}
 	srv.Features.OnlyAdmin = func(string) bool { return true }
 

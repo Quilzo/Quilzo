@@ -189,7 +189,7 @@ func TestATryUsesTheFormsAndKeepsNothing(t *testing.T) {
 	// The contact form.
 	res := try("/contact", "fill Your name=Ada Test", "fill Your email address=ada@example.org",
 		"fill Your message=The kitchen tap drips.", "press Send")
-	if len(res.Steps) != 4 || res.Steps[3].Page == nil || res.Steps[3].Page.Title != "Thank you" ||
+	if len(res.Steps) != 4 || res.Steps[3].Page == nil || !strings.HasPrefix(res.Steps[3].Page.Title, "Thank you — ") ||
 		!strings.Contains(res.Steps[3].Page.Outline, "Your message has been received") {
 		t.Fatalf("%+v", res.Steps)
 	}

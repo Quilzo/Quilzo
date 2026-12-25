@@ -8,6 +8,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -352,6 +353,12 @@ func decoratePage(body any, ask asks) any {
 	if hero, isMap := m["hero"].(map[string]any); isMap && title != "" {
 		setIfAbsent(hero, "title", title)
 	}
+	// A page of an app opens with what it is called. It has no hero as a
+	// rule, being somewhere people work, and without this it began at its
+	// first section and had no main heading for anybody to land on.
+	if m["hero"] == nil && m["head_title"] == nil && title != "" && shows(m["sections"], "app_data") {
+		m["head_title"] = title
+	}
 	// The hero is drawn over its backdrop without being asked twice: a hero
 	// is one surface, and backdrop_url is the whole of saying so. A section
 	// says "surface": "media" as well, because a section has other surfaces.
@@ -359,6 +366,15 @@ func decoratePage(body any, ask asks) any {
 		setIfAbsent(hero, "backdrop_on", true)
 	}
 	return out
+}
+
+// shows reports whether any of a page's sections is of a kind.
+func shows(sections any, kind string) bool {
+	list, _ := sections.([]any)
+	return slices.ContainsFunc(list, func(s any) bool {
+		m, _ := s.(map[string]any)
+		return m[kind] != nil
+	})
 }
 
 // feeds arranges a page's listings as an ordered list.

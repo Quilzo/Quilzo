@@ -20,7 +20,14 @@ import (
 // enrol runs the ceremony an enrolment page runs, with the link's secret.
 func (f *fakeAuthenticator) enrol(t *testing.T, srv *Server, secret string) *httptest.ResponseRecorder {
 	t.Helper()
-	w := postJSON(t, srv, "/enrol/challenge", "", map[string]any{"secret": secret})
+	return f.enrolFrom(t, srv, secret, "", "my laptop")
+}
+
+// enrolFrom is enrol in a browser already signed in, or not, naming the
+// passkey, or not.
+func (f *fakeAuthenticator) enrolFrom(t *testing.T, srv *Server, secret, held, label string) *httptest.ResponseRecorder {
+	t.Helper()
+	w := postJSON(t, srv, "/enrol/challenge", held, map[string]any{"secret": secret})
 	if w.Code != http.StatusOK {
 		return w
 	}
@@ -29,8 +36,8 @@ func (f *fakeAuthenticator) enrol(t *testing.T, srv *Server, secret string) *htt
 	if err != nil {
 		t.Fatal(err)
 	}
-	return postJSON(t, srv, "/enrol/register", "", map[string]any{
-		"secret": secret, "id": enc(f.id), "challenge": challenge, "label": "my laptop",
+	return postJSON(t, srv, "/enrol/register", held, map[string]any{
+		"secret": secret, "id": enc(f.id), "challenge": challenge, "label": label,
 		"clientDataJSON":    enc(f.clientData(t, "webauthn.create", challenge)),
 		"authenticatorData": enc(f.authData()),
 		"publicKey":         enc(der),
@@ -256,19 +263,26 @@ func TestOneAdministratorCannotEnrolAPasskeyForAnother(t *testing.T) {
 // sign-in page at once, which said nothing of it: whoever had just added a
 // passkey saw the message flash and a page that could have been the one
 // they had before.
+//
+// A link signs its person in now, so this is where it cannot: here, a
+// browser an administrator is signed in on.
 func TestTheSignInPageAfterEnrollingSaysThePasskeyWasAdded(t *testing.T) {
-	srv := enrolling(t)
+	srv, admin := fullyWired(t)
+	srv.Enrol = &enrol.Store{Path: filepath.Join(t.TempDir(), "enrolments.json")}
+	if err := srv.Policy.Grant(auth.Binding{Principal: "dana", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
 	secret, _, err := srv.Enrol.Issue("dana", "editor", time.Hour, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := newFake(t, "dana-key").enrol(t, srv, secret)
+	w := newFake(t, "dana-key").enrolFrom(t, srv, secret, admin, "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("enrolling: %d %s", w.Code, w.Body)
 	}
 	next, _ := decodeBody(t, w)["next"].(string)
-	if !strings.HasPrefix(next, "/signin/passkey") {
-		t.Fatalf("control: an enrolment goes on to %q", next)
+	if !strings.HasPrefix(next, "/signin/passkey") || cookieFrom(w) != "" {
+		t.Fatalf("control: an enrolment nobody can be signed in from goes on to %q", next)
 	}
 	if page := get(t, srv, next, "").Body.String(); !strings.Contains(page, "Your passkey was added") {
 		t.Errorf("the sign-in page an enrolment goes on to does not say the passkey was added:\n%s", page)
@@ -326,6 +340,14 @@ func TestPeopleListsPasskeysAndTheirUse(t *testing.T) {
 		t.Errorf("before her first sign-in, People does not list dana's passkey, or says she holds none:\n%s", dana)
 	}
 
+	// The link signed her in; she signs out, and in again with her key.
+	for _, tok := range srv.Tokens.Snapshot() {
+		if tok.Principal == "dana" && tok.IsSession() {
+			if _, err := srv.Tokens.Revoke(tok.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	f.count++
 	w := f.signIn(t, srv)
 	session := cookieFrom(w)
@@ -339,7 +361,7 @@ func TestPeopleListsPasskeysAndTheirUse(t *testing.T) {
 	}
 	id := ""
 	for _, tok := range srv.Tokens.Snapshot() {
-		if tok.Principal == "dana" && tok.IsSession() {
+		if tok.Principal == "dana" && !tok.Revoked && tok.IsSession() {
 			id = tok.ID
 		}
 	}

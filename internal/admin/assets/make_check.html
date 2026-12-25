@@ -34,12 +34,11 @@
 </form>{{end}}
 {{else}}<form method="post" action="/make/act">
   <input type="hidden" name="do" value="install"><input type="hidden" name="digest" value="{{.Digest}}"><input type="hidden" name="body" value="{{.Body}}">{{if .Rows}}<input type="hidden" name="rows" value="{{.Rows}}">{{end}}{{if .TakeSite}}<input type="hidden" name="take_site" value="1">{{end}}
-  {{if .Reader}}{{if .MayGrant}}<p class="check"><input id="let-read" type="checkbox" name="let_read" value="1" required>
-    <label for="let-read">Let <strong>{{.Reader}}</strong> read what people send {{template "req"}}</label>
-    <input type="hidden" name="reader" value="{{.Reader}}"></p>
-  <p class="hint">A job in it cannot work without this. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>
-  {{else}}<p class="notice warn">A job in it reads what people send. An administrator has to say which model may.</p>{{end}}{{end}}
-  <div class="confirmactions"><button type="submit">{{if and (eq .Card.Approvers 2) (not .Alone)}}Ask for it to be installed{{else}}Install it{{end}}</button><a href="/make">Cancel</a></div>
+  {{if and .Reader (not .MayGrant)}}<p class="notice warn">A job in it reads what people send. An administrator has to say which model may.</p>
+  <div class="confirmactions"><a href="/make">Back</a></div>
+  {{else}}{{if .Reader}}<input type="hidden" name="let_read" value="1"><input type="hidden" name="reader" value="{{.Reader}}">
+  <p><strong>{{.Reader}}</strong> will read what people send, for a job in it. {{if .Whole}}It is sent all of it, email addresses and phone numbers included{{else}}Email addresses and phone numbers are taken out first{{end}}, and people are told on the form.</p>{{end}}
+  <div class="confirmactions"><button type="submit">{{if .Reader}}Allow that, and {{if and (eq .Card.Approvers 2) (not .Alone)}}ask for it to be installed{{else}}install it{{end}}{{else if and (eq .Card.Approvers 2) (not .Alone)}}Ask for it to be installed{{else}}Install it{{end}}</button><a href="/make">Cancel</a></div>{{end}}
 </form>
 <p class="hint">Digest <code>{{.Digest}}</code>: what is installed is exactly what you read here.</p>{{end}}
 {{else}}

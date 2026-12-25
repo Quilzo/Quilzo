@@ -225,6 +225,9 @@ func (p *Package) MakeCard() Card {
 		if len(m.Items) == 1 {
 			entries = "entry"
 		}
+		if len(m.Items) == 0 {
+			continue // an app of one page: nothing to tell
+		}
 		c.Shows = append(c.Shows, Line{Text: fmt.Sprintf("A menu %q with %d %s", m.Name, len(m.Items), entries)})
 	}
 	if p.Events != "" {

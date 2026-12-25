@@ -62,7 +62,7 @@ Then start both processes:
 ../quilzo site  --addr 127.0.0.1:8081 --base-url http://127.0.0.1:8081   # site
 ```
 
-Open the link `auth enrol` printed, add your passkey, and sign in with it. The
+Open the link `auth enrol` printed and add your passkey, which signs you in. The
 admin is at `http://localhost:8080`, by name, because a browser will not use a
 passkey at an address, and the site at `http://127.0.0.1:8081`. The manual is
 at [quilzo.github.io](https://quilzo.github.io), and every screen's Help link

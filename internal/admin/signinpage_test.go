@@ -32,7 +32,7 @@ func TestTheSignInPageSaysWhatQuilzoIsAndOnlyWhatIsTrue(t *testing.T) {
 	srv, token := setup(t)
 	text := pageText(get(t, srv, "/signin", "").Body.String())
 
-	if !strings.Contains(text, "The self-hosted AI agent platform") {
+	if !strings.Contains(text, "Web apps that do work by themselves") {
 		t.Errorf("the sign-in page does not say what Quilzo is: %.400q", text)
 	}
 	if w := get(t, srv, "/admin.js", token); w.Code == http.StatusOK &&
@@ -73,8 +73,7 @@ func TestTheSignInPageSaysWhereAPasskeyComesFrom(t *testing.T) {
 			t.Errorf("the sign-in page does not name %s", want)
 		}
 	}
-	// The token is still how somebody signs in from here, and the page
-	// still says how to make one.
+	// A token is still a way in, and the page still says how to make one.
 	if !strings.Contains(page, `name="token"`) || !strings.Contains(page, "quilzo token issue") {
 		t.Error("the sign-in page no longer takes a token, or no longer says how to make one")
 	}

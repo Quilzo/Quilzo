@@ -149,6 +149,10 @@ type siteBuilt struct {
 	Model string `json:"model,omitempty"`
 	// Fill is what its pages still need from the person, in their words.
 	Fill []string `json:"fill,omitempty"`
+	// asked is the model that was asked, whether or not its answer was
+	// used, and used what that took.
+	asked string
+	used  assist.Usage
 }
 
 // buildSite builds a site package from a brief: drafted by a model when
@@ -203,11 +207,12 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 			return out, err
 		}
 		system := feature.SitePrompt(section.Kinds())
-		answer, err := model.Complete(ctx, system, request)
+		var answer string
+		answer, out.asked, out.used, err = assist.Answered(ctx, model, system, request)
 		if err != nil {
 			return out, fmt.Errorf("the model did not answer: %w", err)
 		}
-		drafted, notes, err := feature.ReadSiteDraft(answer, b, start, caller.Name, model.Name(), time.Now(), jobsAround(root))
+		drafted, notes, err := feature.ReadSiteDraft(answer, b, start, caller.Name, out.asked, time.Now(), jobsAround(root))
 		if err != nil {
 			out.Notes = append(out.Notes, "the model's site could not be read, so this is the builder's own: "+err.Error())
 		} else if verr := drafted.Validate(featureChecks(root)); verr != nil {
@@ -216,7 +221,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 			if b.Name == "" && drafted.Name == start.Name {
 				drafted.Name = feature.PackageName(drafted.Site.Name)
 			}
-			pkg, out.Notes, out.Model = drafted, notes, model.Name()
+			pkg, out.Notes, out.Model = drafted, notes, out.asked
 		}
 	}
 	out.Package = pkg

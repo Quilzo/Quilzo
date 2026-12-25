@@ -72,7 +72,7 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data["Model"] = m.Name()
+	data["Model"] = assist.ServedBy(m)
 
 	if r.Method != http.MethodPost {
 		talks, err := s.Assist.Talks.List(p.Name)
@@ -165,7 +165,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	data := s.talkData(p, talk)
 	data["Message"], data["Error"], data["Asked"] = r.URL.Query().Get("m"), r.URL.Query().Get("e"), r.URL.Query().Get("asked")
 	if m, err := s.assistModelFor(p); err == nil && m != nil {
-		data["Model"] = m.Name()
+		data["Model"] = assist.ServedBy(m)
 	}
 	// Signed by this server (flash.go), so it is a press made here a moment
 	// ago that somebody comes back from, and not a link they were sent.
