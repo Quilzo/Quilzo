@@ -272,6 +272,13 @@ type appTyped struct {
 
 type appTypedKey struct{}
 
+// sentBack reports whether this request draws a page again for somebody
+// whose writing was not taken, which is answered as that and not as a page.
+func sentBack(r *http.Request) bool {
+	t, _ := r.Context().Value(appTypedKey{}).(*appTyped)
+	return t != nil
+}
+
 var appDone = map[string]string{"added": "Added.", "changed": "Saved.", "deleted": "Deleted.",
 	"held": "Added. A person looks at it before others see it."}
 
@@ -920,32 +927,8 @@ func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memb
 	next.Method, next.URL, next.Body = http.MethodGet, at, http.NoBody
 	next.Header.Del("If-None-Match")
 	privately(w)
-	st.page(&saidStatus{ResponseWriter: w, status: http.StatusUnprocessableEntity}, next)
+	st.page(w, next)
 }
-
-// saidStatus answers a page with a status that is not the page's own.
-type saidStatus struct {
-	http.ResponseWriter
-	status int
-	said   bool
-}
-
-func (s *saidStatus) WriteHeader(code int) {
-	if !s.said {
-		s.said = true
-		if code == http.StatusOK {
-			code = s.status
-		}
-		s.ResponseWriter.WriteHeader(code)
-	}
-}
-
-func (s *saidStatus) Write(b []byte) (int, error) {
-	s.WriteHeader(http.StatusOK)
-	return s.ResponseWriter.Write(b)
-}
-
-func (s *saidStatus) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 func (st *Site) appTell(what, coll, id string) {
 	if st.MemberData.Notify != nil {

@@ -1572,6 +1572,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	html = st.annotateTools(html)
 	st.originTrial(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if sentBack(r) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
 	_, _ = w.Write([]byte(html))
 }
 
