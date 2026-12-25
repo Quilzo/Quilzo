@@ -237,7 +237,7 @@ func seedEvalCases(root, name string, caller *Caller) ([]evals.Case, int, error)
 	if err != nil {
 		return nil, 0, err
 	}
-	set, err := evals.Seeds(m.Kind)
+	set, err := evals.Seeds(m.Shape())
 	if err != nil {
 		return nil, 0, err
 	}

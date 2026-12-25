@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/skill"
 )
 
 // What a drafted job may name of the site it is for (internal/feature,
@@ -45,6 +46,10 @@ func jobsAround(root string) feature.Around {
 	}
 	if cfg, err := loadConfig(root); err == nil {
 		a.Zone = cfg.Raw("site.timezone")
+	}
+	a.Skill = func(name string) bool {
+		_, err := skillStore(root).Open(name)
+		return err == nil && skill.ValidName(name)
 	}
 	set, err := loadIntegrations(root)
 	if err != nil {

@@ -77,7 +77,7 @@ func cardHere(root string, p *feature.Package) feature.Card {
 // triesOut reports whether a job of this kind is tried out here.
 func triesOut(root string, m agent.Manifest) bool {
 	cfg := mustConfig(root)
-	return cfg.Bool("agents.try_jobs") && cfg.Bool("agents.earned_autonomy") && m.Kind != agent.KindPipeline &&
+	return cfg.Bool("agents.try_jobs") && cfg.Bool("agents.earned_autonomy") && !m.Fixed() &&
 		m.Autonomy != agent.AutonomyPropose && (slices.ContainsFunc(m.Capabilities, writesForReal) || len(m.GoesAhead()) > 0)
 }
 

@@ -18,6 +18,7 @@
 {{range $.Beside}}<details><summary>{{.Name}}<span class="chev">{{icon "expand_more"}}</span></summary>
   {{if .Text}}<pre class="code whole"><code>{{.Text}}</code></pre>{{else}}<p class="hint">It is empty or not text, so there is nothing to show.</p>{{end}}</details>{{end}}
 
+{{with $.Jobs}}<p class="notice">{{range $i, $j := .}}{{if $i}}, {{end}}<strong>{{$j}}</strong>{{end}} {{if eq (len .) 1}}works{{else}}work{{end}} by it, and {{if eq (len .) 1}}does{{else}}do{{end}} not run while it is off.</p>{{end}}
 {{if $.Manage}}{{if not $.Stops}}
 <form method="post" action="/skills/change" class="actions">
   <input type="hidden" name="op" value="when"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="digest" value="{{.Digest}}">

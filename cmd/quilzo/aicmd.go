@@ -535,8 +535,8 @@ type aiProposal struct {
 }
 
 // inferredUses is what an agent's declaration already answers: an agent
-// that writes pages or records generates content, and one whose kind
-// answers people talks with them. A person adds the rest; nothing
+// that writes pages or records generates content, and one that answers and
+// writes nothing, or works beside a person, talks with them. A person adds the rest; nothing
 // inferred is taken away, because a duty inferred is safer than one missed.
 func inferredUses(m agent.Manifest) []aigov.Use {
 	var out []aigov.Use
@@ -546,7 +546,7 @@ func inferredUses(m agent.Manifest) []aigov.Use {
 			break
 		}
 	}
-	if m.Kind == agent.KindRetrieval || m.Kind == agent.KindCopilot {
+	if m.Kind == agent.KindRetrieval || m.Kind == agent.KindCopilot || m.Kind == "" && len(out) == 0 && len(m.Triggers) == 0 {
 		out = append(out, aigov.TalksToPeople)
 	}
 	return out

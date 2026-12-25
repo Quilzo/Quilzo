@@ -824,6 +824,9 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 	if err := m.ValidateWith(knownCapabilities(root), customKinds(root)); err != nil {
 		return err
 	}
+	if _, err := withSkills(root, m); err != nil {
+		return err
+	}
 	for _, d := range m.Delegates {
 		if _, ok := set.Agents[d]; !ok {
 			return fmt.Errorf("%s would hand work to %s, which is not "+

@@ -1,11 +1,13 @@
 {{template "head" .}}
-<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Agents</a></li></ol></nav>
-<h1>{{if .New}}Declare an agent{{else}}{{.M.Name}}{{end}}</h1>
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Jobs</a></li></ol></nav>
+<h1>{{if .New}}A new job{{else}}{{.M.Name}}{{end}}</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-{{if .New}}<p class="lead">Starting from <strong>{{.M.Kind}}</strong>: {{.Summary}}. {{.When}}</p>
-<p class="hint">Built it on another platform? <a href="/agents/import">Import it</a>, and its instructions, model and tools come with it.</p>
-{{else}}<p class="lead">{{.M.Purpose}}</p>{{end}}
+{{if .New}}<p class="lead">{{if .Summary}}This one {{.Summary}}. {{.When}}{{else}}It starts with little. Say what it is for and how
+  it goes about it, and add only what it needs.{{end}}</p>
+<p class="hint">Easier: <a href="/assist">ask for it</a> in your own words. Made it on another platform? <a href="/agents/import">Bring it here</a>.</p>
+{{else}}<p class="lead">{{.M.Purpose}}</p>
+<p><strong>{{.Badge}}</strong></p>{{end}}
 {{if and .Invalid (or (not .New) .M.Name)}}<p class="notice warn"><strong>As it stands this would be refused:</strong> {{.Invalid}}</p>{{end}}
 
 {{if and .New .CanDraft}}
@@ -50,12 +52,20 @@
 
 <form method="post" action="/agents/act">
   <input type="hidden" name="do" value="save">
-  {{if .New}}<input type="hidden" name="new" value="1"><input type="hidden" name="kind" value="{{.M.Kind}}">
+  {{if .New}}<input type="hidden" name="new" value="1">{{with .M.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}
   <p><label>Name <input type="text" name="name" required maxlength="41" pattern="[a-z0-9][a-z0-9\-]*" placeholder="support-answers" value="{{.NewName}}"></label>
-    <span class="hint">Lower-case letters, digits and hyphens. It is how every log entry says which agent acted.</span></p>
+    <span class="hint">Lower-case letters, digits and hyphens. It is how every log entry says which job acted.</span></p>
   {{else}}<input type="hidden" name="name" value="{{.M.Name}}">{{end}}
   <p><label>What it is for <textarea name="purpose" rows="2" required maxlength="600">{{.M.Purpose}}</textarea></label>
     <span class="hint">A capability list nobody can check against an intention is one nobody reviews.</span></p>
+  {{if .Skills}}<fieldset class="caps-set"><legend>The skills it works by</legend><input type="hidden" name="skills" value="1">
+    <details class="capgroup"{{if .M.Skills}} open{{end}}>
+      <summary>Your skills <span class="hint">{{if .M.Skills}}{{len .M.Skills}} chosen{{else}}none chosen{{end}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+      {{range .Skills}}<p><label><input type="checkbox" name="skill" value="{{.Name}}"{{if .On}} checked{{end}}> <strong>{{.Name}}</strong>
+        {{if .Gone}}<span class="wf-word critical">not in use here, so the job does not run</span>{{else}}<span class="hint">{{.What}}</span>{{end}}</label></p>{{end}}
+    </details>
+    <p class="hint">Each says how a kind of work is done here, and adds nothing it may do. <a href="/skills">Read or change them</a>.</p>
+  </fieldset>{{end}}
   <p><label>How it should work <textarea name="instructions" rows="5" maxlength="32768" spellcheck="true">{{.M.Instructions}}</textarea></label>
     <span class="hint">Optional. Given to the model with every decision, as its system prompt was elsewhere. It says how
     to work and what to aim for; what it may do is still only what is ticked below.</span></p>
@@ -113,9 +123,9 @@
     </div>
   </fieldset>
 
-  {{if .Others}}<fieldset><legend>Other agents it may hand work to</legend>
+  {{if .Others}}<fieldset><legend>Other jobs it may hand work to</legend>
     {{range .Others}}<p><label><input type="checkbox" name="delegate" value="{{.Name}}"{{if .On}} checked{{end}}> {{.Name}}</label></p>{{end}}
-    <p class="hint">Only a supervisor delegates. An agent it hands work to keeps its own limits.</p>
+    <p class="hint">Each keeps its own limits when it is handed work.</p>
   </fieldset>{{end}}
 
   {{if .M.Tools}}<p class="hint">It may also reach {{range $i, $t := .M.Tools}}{{if $i}}, {{end}}<code>{{$t.Name}}</code> on {{$t.Host}}{{end}}. Tools are changed in the text below.</p>{{end}}

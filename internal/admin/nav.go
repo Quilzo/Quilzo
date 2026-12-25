@@ -145,7 +145,7 @@ var destinations = []destination{
 	{"shield", "Shield", "/security/shield", "Protection", "shield", auth.ActGrant},
 	{"signins", "Sign-ins", "/security/signins", "Protection", "signins", auth.ActGrant},
 
-	{"agents", "Agents", "/agents", "Administration", "agents", auth.ActManageAgents},
+	{"agents", "Jobs", "/agents", "Administration", "agents", auth.ActManageAgents},
 	// Beside Agents: every agent, Quilzo's and other vendors', the apps and
 	// tool servers and model routes, and who called what.
 	{"fleet", "Fleet", "/fleet", "Administration", "fleet", auth.ActGrant},

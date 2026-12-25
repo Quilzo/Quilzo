@@ -170,7 +170,7 @@ func (s *Session) wouldAllow(a Action) bool {
 	if a.Delegate != "" {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.manifest.Kind == KindSupervisor &&
+		return s.manifest.HandsOn() &&
 			slices.Contains(s.manifest.Delegates, strings.TrimSpace(a.Delegate))
 	}
 	if a.Tool != "" {

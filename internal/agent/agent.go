@@ -64,7 +64,11 @@ import (
 	"github.com/quilzo/quilzo/internal/callrule"
 )
 
-// Kind is an agent archetype.
+// Kind is the archetype a declaration was started from, and is left out of
+// one that was started from none. It names defaults and nothing else: what an
+// agent may do is its capabilities, how it goes about it is its skills, and
+// whether it has fixed steps or hands work on is whether it declares any
+// (Manifest.Fixed, Manifest.HandsOn).
 //
 // A closed set, deliberately. An open one would be a string somebody types, and
 // the archetype decides the defaults for capability, autonomy and memory — the
@@ -306,8 +310,14 @@ func (b Budget) MoneyMicros() (int64, error) {
 // Manifest is the whole declaration.
 type Manifest struct {
 	Name    string `json:"name"`
-	Kind    Kind   `json:"kind"`
+	Kind    Kind   `json:"kind,omitempty"`
 	Purpose string `json:"purpose"`
+
+	// Skills are the site's skills it works by, by name (internal/skill).
+	// They are read when it runs and told to it with its instructions: they
+	// say how the work is done and add nothing it may do. One that is off, or
+	// has gone, stops the run.
+	Skills []string `json:"skills,omitempty"`
 
 	// Capabilities are the operation names this agent may call, from the same
 	// set the machine interface registers. An empty list means it may call
@@ -405,6 +415,65 @@ type Manifest struct {
 	Steps []PipelineStep `json:"steps,omitempty"`
 }
 
+// Fixed reports whether its steps are fixed in its declaration, each with a
+// model and no tools but the last (pipeline.go).
+func (m Manifest) Fixed() bool {
+	return m.Kind == KindPipeline || m.Kind == "" && len(m.Steps) > 0
+}
+
+// HandsOn reports whether it may hand work to other agents: those it names.
+func (m Manifest) HandsOn() bool {
+	return m.Kind == KindSupervisor || m.Kind == "" && len(m.Delegates) > 0
+}
+
+// Shape is the archetype as a record of its run keeps it: the one it was
+// started from, or the one of the two that work differently it is.
+func (m Manifest) Shape() Kind {
+	switch {
+	case m.Fixed():
+		return KindPipeline
+	case m.HandsOn():
+		return KindSupervisor
+	}
+	return m.Kind
+}
+
+// Called is what it is in a word or two, for a list and for a refusal: the
+// archetype it was started from, or what its declaration makes it.
+func (m Manifest) Called() string {
+	switch {
+	case m.Kind != "":
+		return string(m.Kind)
+	case m.Fixed():
+		return "agent with fixed steps"
+	case m.HandsOn():
+		return "agent that hands work on"
+	}
+	return "agent"
+}
+
+// MaxSkills is how many skills one declaration may name. All of them go to
+// the model with every decision.
+const MaxSkills = 5
+
+// reSkillName is a skill's name, as the open format has it.
+var reSkillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+func (m *Manifest) validateSkills() error {
+	if len(m.Skills) > MaxSkills {
+		return fmt.Errorf("%s works by %d skills and at most %d are kept: each goes to the model with every decision", m.Name, len(m.Skills), MaxSkills)
+	}
+	for i, s := range m.Skills {
+		if len(s) > 64 || !reSkillName.MatchString(s) {
+			return fmt.Errorf("%q, which %s works by, is not a skill's name: quilzo skill list", s, m.Name)
+		}
+		if slices.Contains(m.Skills[:i], s) {
+			return fmt.Errorf("%s names the skill %s twice", m.Name, s)
+		}
+	}
+	return nil
+}
+
 // MaxInstructions is how long an agent's instructions may be. They go to
 // the model with every decision, so a longer prompt is paid for on every
 // step of every run.
@@ -439,7 +508,7 @@ func (m *Manifest) ValidateWith(known map[string]bool, customKinds map[Kind]bool
 	if strings.TrimSpace(m.Name) == "" {
 		return fmt.Errorf("an agent needs a name, so a log entry can say which one acted")
 	}
-	if !m.Kind.ValidWith(customKinds) {
+	if m.Kind != "" && !m.Kind.ValidWith(customKinds) {
 		return fmt.Errorf("%q is not an agent kind; use one of %s, or a kind one of this store's templates declares",
 			m.Kind, kindList())
 	}
@@ -586,23 +655,26 @@ func (m *Manifest) ValidateWith(known map[string]bool, customKinds map[Kind]bool
 		return fmt.Errorf("%s's money budget: %w", m.Name, err)
 	}
 
-	if len(m.Delegates) > 0 && m.Kind != KindSupervisor {
+	if len(m.Delegates) > 0 && !m.HandsOn() {
 		return fmt.Errorf(
-			"%s delegates to other agents and is not a supervisor", m.Name)
+			"%s delegates to other agents and says it is a %s: leave its kind out, or say supervisor", m.Name, m.Kind)
 	}
 	for _, d := range m.Delegates {
 		if d == m.Name {
 			return fmt.Errorf("%s delegates to itself", m.Name)
 		}
 	}
-	if m.Program != nil && m.Kind == KindSupervisor {
-		return fmt.Errorf("%s is a supervisor and has a program: a program decides for itself, "+
+	if m.Program != nil && m.HandsOn() {
+		return fmt.Errorf("%s hands work to other agents and has a program: a program decides for itself, "+
 			"and a supervisor's hand-offs are named in its declaration", m.Name)
 	}
 	if err := m.Program.validate(m.Name); err != nil {
 		return err
 	}
 	if err := m.validatePipeline(); err != nil {
+		return err
+	}
+	if err := m.validateSkills(); err != nil {
 		return err
 	}
 	if err := m.validateBrowser(); err != nil {

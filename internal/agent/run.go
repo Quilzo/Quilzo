@@ -668,8 +668,8 @@ func (r Runner) run(ctx context.Context, s *Session, t Trace,
 		// so it is kept as it came, spent as a step, and what it said is
 		// handed on as data. One that stopped ends the run with why.
 		if g := action.Stage; g != nil {
-			if s.Manifest().Kind != KindPipeline {
-				t.Stopped = "a pipeline's step was offered to a " + string(s.Manifest().Kind)
+			if m := s.Manifest(); !m.Fixed() {
+				t.Stopped = "a pipeline's step was offered to a " + m.Called()
 				break
 			}
 			step.Stage, step.Role, step.Served, step.Confidence = g.Name, g.Role, g.Served, g.Confidence

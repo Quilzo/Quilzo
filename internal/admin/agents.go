@@ -162,9 +162,13 @@ type AgentWould struct {
 
 // agentRow is one declared agent as the screen shows it.
 type agentRow struct {
-	Name         string
-	Kind         string
-	Purpose      string
+	Name    string
+	Purpose string
+	// Badge is what it may do in a few sentences, When what starts it, and
+	// Skills the skills it works by.
+	Badge        string
+	When         []string
+	Skills       []string
 	Autonomy     string
 	Capabilities []string
 	Writes       bool
@@ -202,7 +206,7 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := map[string]any{
-		"Title": "Agents", "Principal": p, "Nav": "agents", "ReadsAssurance": s.readsAssurance(p),
+		"Title": "Jobs", "Principal": p, "Nav": "agents", "ReadsAssurance": s.readsAssurance(p),
 		"Templates": agent.Catalogue(),
 		"Message":   r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 	}
@@ -227,9 +231,12 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 	var rows []agentRow
 	for name, m := range declared {
 		row := agentRow{
-			Name: name, Kind: string(m.Kind), Purpose: m.Purpose,
+			Name: name, Purpose: m.Purpose, Badge: m.Badge(), Skills: m.Skills,
 			Autonomy: string(m.Autonomy), Capabilities: m.Capabilities,
 			Tools: m.Tools, Approval: m.HumanApproval, OneModel: m.OneModel(),
+		}
+		for _, t := range m.Triggers {
+			row.When = append(row.When, t.Describe())
 		}
 		for _, st := range m.Steps {
 			step := string(st.Role) + " " + st.Name

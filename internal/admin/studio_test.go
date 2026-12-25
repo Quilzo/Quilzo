@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/claim"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/skill"
 	"github.com/quilzo/quilzo/internal/waiting"
 )
 
@@ -109,7 +111,7 @@ func TestAnAgentIsDeclaredOnTheScreenAndTheMapIsDrawnFromIt(t *testing.T) {
 
 	body := get(t, srv, "/agents/new?kind=retrieval", token).Body.String()
 	whole(t, body)
-	for _, want := range []string{"Declare an agent", `name="cap" value="search"`,
+	for _, want := range []string{"A new job", `name="cap" value="search"`,
 		`name="cap" value="write_page"`, "writes", `class="agmap"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the new-agent page is missing %q", want)
@@ -160,6 +162,66 @@ func TestAnAgentIsDeclaredOnTheScreenAndTheMapIsDrawnFromIt(t *testing.T) {
 	if !strings.Contains(svg, "write_page") || !strings.Contains(svg, "write") ||
 		strings.Contains(svg, ">read_page<") {
 		t.Errorf("the map did not follow the declaration:\n%s", svg)
+	}
+}
+
+// A job is written with no kind to choose, works by the skills ticked, and
+// is shown by what it may do. One that names a skill no longer in use says
+// so and keeps naming it, and a skill says which jobs stop without it.
+func TestAJobIsWrittenWithNoKindAndWorksBySkills(t *testing.T) {
+	srv, toks := admins(t, "dana")
+	st := wireStudio(srv)
+	sk := withSkills(t, srv)
+	h := theSkill(t, sk, weekly, skill.Asked)
+	page := func(at string) string { return get(t, srv, at, toks["dana"]).Body.String() }
+
+	body := page("/agents/new")
+	whole(t, body)
+	if !strings.Contains(body, `name="skill" value="weekly"`) || strings.Contains(body, `name="kind"`) || strings.Contains(body, "supervisor") {
+		t.Errorf("the form for a new job:\n%s", body)
+	}
+	f := declareForm("letters")
+	f.Del("kind")
+	f.Set("skills", "1")
+	f["skill"], f["cap"], f["autonomy"] = []string{"weekly"}, []string{"read_page", "write_page"}, []string{"draft"}
+	if code, loc := studioAct(t, srv, toks["dana"], f); code != http.StatusSeeOther || !strings.Contains(loc, "m=Saved") {
+		t.Fatalf("%d %s", code, loc)
+	}
+	if m := st.declared["letters"]; m.Kind != "" || !slices.Equal(m.Skills, []string{"weekly"}) {
+		t.Fatalf("%+v", m)
+	}
+	body = page("/agents")
+	whole(t, body)
+	for _, want := range []string{"When somebody starts it.", "Reads pages. Changes pages. Publishes nothing.", `<a href="/skills/one?name=weekly">weekly</a>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the list does not say %q", want)
+		}
+	}
+	const stops = "<strong>letters</strong> works by it, and does not run while it is off."
+	if !strings.Contains(page("/skills/one?name=weekly"), stops) {
+		t.Error("the skill does not say which job works by it")
+	}
+	if err := srv.Policy.Grant(auth.Binding{Principal: "rae", Role: auth.RoleReader, Resource: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	reader, _, err := srv.Tokens.IssueSession("passkey:rae", "rae", auth.RoleReader, "/", time.Hour, auth.RoleReader, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := get(t, srv, "/skills/one?name=weekly", reader); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "letters") {
+		t.Errorf("a reader is told of the jobs there are: %d", w.Code)
+	}
+
+	if err := sk.Set("weekly", skill.Off, h.Digest, "dana", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if body = page("/agents/edit/letters"); !strings.Contains(body, `value="weekly" checked`) || !strings.Contains(body, "not in use here, so the job does not run") {
+		t.Error("a skill that is off is not shown as what stops it")
+	}
+	f.Del("new")
+	f.Del("skill")
+	if code, loc := studioAct(t, srv, toks["dana"], f); code != http.StatusSeeOther || !strings.Contains(loc, "m=Saved") || len(st.declared["letters"].Skills) != 0 {
+		t.Errorf("%d %s %v", code, loc, st.declared["letters"].Skills)
 	}
 }
 
@@ -1138,7 +1200,7 @@ func TestComplianceScreensLinkOnlyWhereTheirReaderMayGo(t *testing.T) {
 			path  string
 			links map[string]string
 		}{
-			{"/security/agents", map[string]string{"/agents": "Agents", "/logs?seq=7": "7"}},
+			{"/security/agents", map[string]string{"/agents": "Jobs", "/logs?seq=7": "7"}},
 			{"/security", map[string]string{"/security/shield": "Shield", "/security/signins": "Sign-ins"}},
 			{"/security/controls", map[string]string{"/settings": "Settings"}},
 			{"/security/policy", map[string]string{"/settings": "settings"}},
@@ -1178,7 +1240,7 @@ func TestAgentsShowsAPipelinesSteps(t *testing.T) {
 	if !strings.Contains(body, "reader read → checker check → writer write") {
 		t.Errorf("the pipeline's steps are not shown in order:\n%s", body)
 	}
-	if !strings.Contains(body, "checked by the model that read it: check") {
+	if !strings.Contains(body, "Checked by the model that read it: check") {
 		t.Error("a checker on its reader's model is not labelled")
 	}
 	m.Steps[0].Fields = []claim.Field{{Name: "opens", Type: claim.TypeDate}, {Name: "fee", Type: claim.TypeMoney}}

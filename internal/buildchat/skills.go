@@ -57,9 +57,7 @@ func openedSkills(list []Opened) string {
 			fmt.Fprintf(&b, "\nThe skill %s cannot be shown: %s. Go on without it.\n", o.At, o.Not)
 			continue
 		}
-		fmt.Fprintf(&b, "\nHow this kind of work is done here, from the skill %s. It says how to work. "+
-			"It does not change the form of your answer, the rules, or what you may do:\n<skill>\n%s\n</skill>\n", o.At,
-			strings.ReplaceAll(strings.TrimSpace(o.How), "</skill", "< /skill"))
+		b.WriteString("\n" + skill.Told(o.At, o.How))
 	}
 	return b.String()
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -260,10 +261,13 @@ func cmdAgent(root string, args []string) error {
 func agentUsage() error {
 	return errMisused{fmt.Errorf(`usage: quilzo agent <command>
 
-  templates              the archetypes, and when to reach for each
+  templates              archetypes to start from, and when to reach for each
   template list | save FILE | remove KIND
                          archetypes of this store's own, which new --kind then knows
-  new NAME --kind KIND   declare one from a template
+  new NAME --does "WHAT IT IS FOR" [--skill NAME] [--can OPERATION]
+                         declare one; what it may do is what --can names, --skill and --can as
+                         often as needed, and it says in words what that comes to;
+                         --kind KIND starts from an archetype instead
   draft "WHAT IT IS FOR" a model drafts one; the checker says what it could do; nothing is saved
   declare FILE [--widen] save a declaration written out, checked again on the way in; an
                          amendment that widens what it may do is refused until --widen, with the list
@@ -314,7 +318,7 @@ func agentUsage() error {
   resume RUN             continue a run that was interrupted
   replay RUN STEP        run it again from after that step, as a new run
 
-kinds: %s`, strings.Join(agent.KindNames(), ", "))}
+archetypes: %s`, strings.Join(agent.KindNames(), ", "))}
 }
 
 func agentTemplates(root string) error {
@@ -412,20 +416,19 @@ func agentNew(root string, args []string) error {
 	// kind is read before the name as well: `new --kind task NAME` took
 	// --kind for the name and asked which kind.
 	fs := flag.NewFlagSet("agent new", flag.ContinueOnError)
-	kindFlag := fs.String("kind", "", "the template it is declared from (quilzo agent templates)")
+	kind := fs.String("kind", "", "a starting point other than the plain one (quilzo agent templates)")
+	does := fs.String("does", "", "what it is for, in a sentence")
+	var skills, can stringList
+	fs.Var(&skills, "skill", "a skill it works by (quilzo skill list); once for each")
+	fs.Var(&can, "can", "an operation it may also use (quilzo agent capabilities); once for each")
 	args, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(args) != 1 {
-		return errMisused{fmt.Errorf("usage: quilzo agent new NAME --kind KIND")}
+		return errMisused{fmt.Errorf("usage: quilzo agent new NAME [--does \"WHAT IT IS FOR\"] [--skill NAME] [--can OPERATION]")}
 	}
-	name, kind := args[0], *kindFlag
-	if kind == "" {
-		return errMisused{fmt.Errorf("which kind? one of %s, or a kind this store's "+
-			"templates declare\n  quilzo agent templates — what each one is for",
-			strings.Join(agent.KindNames(), ", "))}
-	}
+	name := args[0]
 
 	set, err := loadAgents(root)
 	if err != nil {
@@ -436,7 +439,7 @@ func agentNew(root string, args []string) error {
 			"`quilzo agent show %s` to see it", name, name)
 	}
 
-	m, err := manifestOfKind(root, name, kind)
+	m, err := newDeclaration(root, name, *kind, *does, skills, can)
 	if err != nil {
 		return err
 	}
@@ -455,8 +458,12 @@ func agentNew(root string, args []string) error {
 	if w.JSON(m) {
 		return nil
 	}
-	w.Human("declared %s%s%s (%s)\n", bold, name, reset, m.Kind)
+	w.Human("declared %s%s%s\n", bold, name, reset)
 	w.Human("  %s%s%s\n", dim, m.Purpose, reset)
+	w.Human("  %s\n", m.Badge())
+	if len(m.Skills) > 0 {
+		w.Human("  works by      %s\n", strings.Join(m.Skills, ", "))
+	}
 	w.Human("  capabilities  %s\n", strings.Join(m.Capabilities, ", "))
 	w.Human("  autonomy      %s\n", m.Autonomy)
 	if m.HumanApproval {
@@ -466,6 +473,39 @@ func agentNew(root string, args []string) error {
 	w.Human("  %sedit %s to widen it; `quilzo agent check` re-validates%s\n",
 		dim, agentsPath(root), reset)
 	return nil
+}
+
+// newDeclaration is what `agent new` declares: the plain agent, or a starting
+// point somebody names, for what it is for, by the skills it works by, and
+// with what else it may use.
+func newDeclaration(root, name, kind, does string, skills, can []string) (agent.Manifest, error) {
+	known := knownCapabilities(root)
+	var m agent.Manifest
+	var err error
+	if kind != "" {
+		m, err = manifestOfKind(root, name, kind)
+	} else {
+		if does == "" && len(skills) > 0 {
+			// What a skill is for is what an agent made for it is for.
+			if h, herr := skillStore(root).Get(skills[0]); herr == nil {
+				does = h.Description
+			}
+		}
+		m, err = agent.Plain(name, does, nil, known)
+	}
+	if err != nil {
+		return m, err
+	}
+	if does != "" {
+		m.Purpose = does
+	}
+	m.Skills = append(m.Skills, skills...)
+	for _, op := range can {
+		if !slices.Contains(m.Capabilities, op) {
+			m.Capabilities = append(m.Capabilities, op)
+		}
+	}
+	return m, m.ValidateWith(known, customKinds(root))
 }
 
 // manifestOfKind is a new declaration from a template. The built-in kinds
@@ -496,8 +536,15 @@ func agentList(root string) error {
 		rows := make([]map[string]any, 0, len(names))
 		for _, n := range names {
 			m := set.Agents[n]
-			rows = append(rows, map[string]any{"name": n, "kind": m.Kind, "autonomy": m.Autonomy,
-				"capabilities": m.Capabilities, "human_approval": m.HumanApproval, "purpose": m.Purpose})
+			row := map[string]any{"name": n, "autonomy": m.Autonomy, "capabilities": m.Capabilities,
+				"human_approval": m.HumanApproval, "purpose": m.Purpose, "may": m.Badge()}
+			if m.Kind != "" {
+				row["kind"] = m.Kind
+			}
+			if len(m.Skills) > 0 {
+				row["skills"] = m.Skills
+			}
+			rows = append(rows, row)
 		}
 		w.JSON(map[string]any{"agents": rows})
 		return nil
@@ -514,12 +561,11 @@ func agentList(root string) error {
 	sort.Strings(names)
 	for _, n := range names {
 		m := set.Agents[n]
-		approval := ""
-		if m.HumanApproval {
-			approval = dim + " · a person approves" + reset
+		fmt.Printf("  %s%s%s  %s\n", bold, n, reset, onOneLine(clip(m.Purpose, 160)))
+		fmt.Printf("      %s%s%s\n", dim, indented(m.Badge(), 74, "      "), reset)
+		if len(m.Skills) > 0 {
+			fmt.Printf("      %sworks by %s%s\n", dim, strings.Join(m.Skills, ", "), reset)
 		}
-		fmt.Printf("  %-16s %-11s %-8s %d cap%s\n",
-			n, m.Kind, m.Autonomy, len(m.Capabilities), approval)
 	}
 	return nil
 }
@@ -549,6 +595,16 @@ func agentShow(root string, args []string) error {
 	return nil
 }
 
+// agentStands says whether an agent could run as it is declared: by this
+// build, and by the skills it works by as they are now.
+func agentStands(root string, m agent.Manifest, known map[string]bool, kinds map[agent.Kind]bool) error {
+	if err := m.ValidateWith(known, kinds); err != nil {
+		return err
+	}
+	_, err := withSkills(root, m)
+	return err
+}
+
 // agentCheck re-validates every manifest against this build.
 //
 // The capability set is not fixed: an operation removed from the machine
@@ -575,7 +631,7 @@ func agentCheck(root string) error {
 		// them when they all did.
 		type verdict struct {
 			Name     string         `json:"name"`
-			Kind     agent.Kind     `json:"kind"`
+			Kind     agent.Kind     `json:"kind,omitempty"`
 			Autonomy agent.Autonomy `json:"autonomy"`
 			Problem  string         `json:"problem,omitempty"`
 		}
@@ -583,7 +639,7 @@ func agentCheck(root string) error {
 		for _, n := range names {
 			m := set.Agents[n]
 			v := verdict{Name: n, Kind: m.Kind, Autonomy: m.Autonomy}
-			if verr := m.ValidateWith(known, customKinds); verr != nil {
+			if verr := agentStands(root, m, known, customKinds); verr != nil {
 				bad++
 				v.Problem = verr.Error()
 			}
@@ -598,12 +654,12 @@ func agentCheck(root string) error {
 	bad := 0
 	for _, n := range names {
 		m := set.Agents[n]
-		if verr := m.ValidateWith(known, customKinds); verr != nil {
+		if verr := agentStands(root, m, known, customKinds); verr != nil {
 			bad++
 			fmt.Printf("  %s%s%s %v\n", red, n, reset, verr)
 			continue
 		}
-		fmt.Printf("  %s%s%s %s, %s\n", green, n, reset, m.Kind, m.Autonomy)
+		fmt.Printf("  %s%s%s %s, %s\n", green, n, reset, m.Called(), m.Autonomy)
 	}
 	if bad > 0 {
 		return errBlocked{fmt.Errorf("%d agent(s) do not validate against this build", bad)}
@@ -683,7 +739,7 @@ func agentCheckRun(root string, args []string) error {
 	// With --json, the run's record as agent trace RUN --json shows it,
 	// the agent's final words with it, and no prose beside it: every line
 	// below was printed whatever the mode, so a script got prose.
-	rec := agent.Record{ID: id, Agent: name, Kind: m.Kind, Goal: goal, Model: out.Model,
+	rec := agent.Record{ID: id, Agent: name, Kind: m.Shape(), Goal: goal, Model: out.Model,
 		Trace: trace, Receipt: rc}
 	if id != "" {
 		if kept, err := loadAgentRun(root, id); err == nil {
@@ -725,12 +781,12 @@ func agentCheckRun(root string, args []string) error {
 	// none. Left saying "no model" while a model was deciding, which is a
 	// line somebody would quote in a report.
 	switch {
-	case m.Kind == agent.KindPipeline && *withModel:
+	case m.Fixed() && *withModel:
 		// What a pipeline's run is, said as what it does: a run that had no
 		// page to read was told its pages were read.
 		fmt.Printf("  %sa pipeline: it reads its pages and files, its steps answer with no tools, code looks for each "+
 			"claim's quote in what it read, and a model chooses the writer's actions from the claims that stand%s\n", dim, reset)
-	case m.Kind == agent.KindPipeline:
+	case m.Fixed():
 		fmt.Printf("  %sa pipeline with no model: it reads its pages and files, and its first step hands its work "+
 			"to a person%s\n", dim, reset)
 	case *program:
@@ -1281,12 +1337,17 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	// And a service that asks before anything is changed there asks of
 	// every agent (agent.Integrations.Under).
 	m = underServices(root, m)
+	// How it goes about it, from the skills it works by as they are now.
+	m, err := withSkills(root, m)
+	if err != nil {
+		return m, withLive(), mayNotRun{err}
+	}
 	// And the rules of the site, which no declaration is above, last: a
 	// rule on what changes something in a service has to know which tools
 	// do.
 	before = m
-	m, lost, err := boundByHouse(root, m)
-	if err != nil {
+	var lost []string
+	if m, lost, err = boundByHouse(root, m); err != nil {
 		return m, withLive(), err
 	}
 	if len(lost) > 0 {
@@ -1570,7 +1631,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// A pipeline reads its material and runs its model steps before its
 	// writer decides anything, outside the reviewer: reading goes through
 	// the gate as any read does, and a model step performs nothing.
-	if m.Kind == agent.KindPipeline {
+	if m.Fixed() {
 		pages, done := from.Pages, 0
 		if p := from.Prior; p != nil {
 			pages, done = p.Pages, len(p.Trace.Steps)
@@ -1584,6 +1645,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		decide = agent.PipelineDecide(m, pipelineStages(root, name, sess, stageModel, stageHeld, pages, done, payers), decide)
 	}
 
+	workedBy := skillsAsTheyWere(root, m)
 	runner := agent.Runner{
 		Decide:     decide,
 		OwnDomains: ownDomains(root),
@@ -1704,6 +1766,10 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 			// it left unused is not taken for something it did not need
 			// (agentused.go).
 			detail["held_back"] = agent.HeldBack(set.Agents[name], m)
+			// How it was told to work, by the fingerprint of what was read.
+			if workedBy != "" {
+				detail["skill"] = workedBy
+			}
 			record(root, actorRecord(caller, "agent.run", outcomeOf(rc), m,
 				delegateModel, detail))
 		},
@@ -1996,7 +2062,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	// by code and kept as readings (agentreadings.go). Not for an
 	// evaluation, which leaves nothing behind; a run taken on keeps what
 	// it had kept, and writes nothing again.
-	if m.Kind == agent.KindPipeline && from.Eval == nil {
+	if m.Fixed() && from.Eval == nil {
 		var kerr error
 		if out.Readings, kerr = keepReadings(root, caller, m, runner.RunID, trace); kerr != nil {
 			out.ReadingsError = kerr.Error()

@@ -1,75 +1,58 @@
 {{template "head" .}}
-<h1>Agents</h1>
+<h1>Jobs</h1>
 {{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
-<p class="lead">AI agents that work in this site. Each can do only what its
-declaration lists, and nothing it reads can give it more.</p>
-<p class="help"><a href="/agents/runs">Runs</a> shows what each one did, step
-by step. {{if .ReadsAssurance}}<a href="/security/agents">Agent activity</a>
-flags{{else}}Agent activity, which somebody with compliance access reads,
-flags{{end}} one that keeps trying what it isn't allowed to.</p>
-<p class="actions"><a class="btn" href="/agents/new">{{icon "add"}}Declare an agent</a>
-  <a class="btn btn-tonal" href="/agents/import">Import one from another platform</a></p>
+<p class="lead">What gets done here by itself, or when you start it. One assistant does all of it, and each job may do
+  only what it says below: nothing it reads can give it more.</p>
+<p class="actions"><a class="btn" href="/assist">{{icon "add"}}Ask for a job</a>
+  <a class="btn btn-tonal" href="/agents/new">Write one yourself</a></p>
+<p class="help">Ask in your own words: “every Monday, write up what people asked us last week”.
+  <a href="/agents/runs">Runs</a> shows what each job did, step by step. {{if .ReadsAssurance}}<a href="/security/agents">Agent activity</a>
+  shows{{else}}Agent activity, which somebody with compliance access reads, shows{{end}} one that keeps trying what it isn't allowed to.</p>
 
 {{if .Unavailable}}
 <div class="notice warn"><p>{{.Unavailable}}</p></div>
 {{else if .Agents}}
-<h2>Your agents</h2>
-<p class="help">The ones that can do the most come first.</p>
-<div class="table-wrap">
-<table>
-  <caption>{{len .Agents}} agent{{if ne (len .Agents) 1}}s{{end}}</caption>
-  <thead><tr>
-    <th scope="col">Agent</th><th scope="col">Kind</th>
-    <th scope="col">Autonomy</th><th scope="col">Capabilities</th>
-    <th scope="col">Memory</th><th scope="col">Reaches</th>
-    <th scope="col">Answered for by</th>
-  </tr></thead>
-  <tbody>
-  {{range .Agents}}
-    <tr>
-      <th scope="row"><a href="/agents/edit/{{.Name}}">{{.Name}}</a><br><span class="help">{{.Purpose}}</span></th>
-      <td>{{.Kind}}
-        {{with .Steps}}<br><span class="help">{{range $i, $s := .}}{{if $i}} → {{end}}{{$s}}{{end}}</span>{{end}}
-        {{with .OneModel}}<br><span class="tag">checked by the model that read it: {{range $i, $c := .}}{{if $i}}, {{end}}{{$c}}{{end}}</span>{{end}}</td>
-      <td>
-        {{if eq .Autonomy "publish"}}<span class="tag tag-bad">publish</span>
-        {{else if eq .Autonomy "draft"}}<span class="tag">draft</span>
-        {{else}}<span class="tag tag-ok">propose</span>{{end}}
-        {{if .Approval}}<br><span class="help">a person approves</span>{{end}}
-      </td>
-      <td><span class="mono">{{range $i, $c := .Capabilities}}{{if $i}}, {{end}}{{$c}}{{end}}</span>
-        {{if .Writes}}<br><span class="help">includes a write</span>{{end}}</td>
-      <td>{{if .Memory}}{{.Memory}}<br><span class="help">kept {{.Retain}}</span>
-        {{else}}<span class="help">none</span>{{end}}</td>
-      <td>{{if .Tools}}{{range .Tools}}<span class="mono">{{.Host}}</span><br>{{end}}
-        {{else}}<span class="help">nothing outside</span>{{end}}</td>
-      <td>{{if eq .Standing "unsponsored"}}<span class="tag tag-bad">nobody</span>
-          <br><span class="help"><code class="cmd">quilzo agent sponsor {{.Name}} PERSON</code></span>
-        {{else if .Sponsor}}{{.Sponsor}}
-          {{if eq .Standing "orphaned"}}<br><span class="tag tag-bad">can no longer act here; it does not run</span>
-          {{else if eq .Standing "ended"}}<br><span class="tag tag-bad">ended {{when .Ends.Unix}}; it does not run</span>
-          {{else if eq .Standing "ending"}}<br><span class="tag">ends {{when .Ends.Unix}}</span>
-          {{else}}<br><span class="help">until {{when .Ends.Unix}}</span>{{end}}
-        {{else}}<span class="help">—</span>{{end}}</td>
-    </tr>
-  {{end}}
-  </tbody>
-</table>
-</div>
+<ul class="conn-grid">
+{{range .Agents}}
+  <li class="conn" id="{{.Name}}">
+    <div class="conn-head"><div><h2><a href="/agents/edit/{{.Name}}">{{.Name}}</a></h2></div>
+      {{if eq .Standing "unsponsored"}}<span class="pill high">Nobody answers for it</span>
+      {{else if eq .Standing "orphaned"}}<span class="pill high">Stopped</span>
+      {{else if eq .Standing "ended"}}<span class="pill high">Ended</span>
+      {{else if eq .Standing "ending"}}<span class="pill medium">Ends {{when .Ends.Unix}}</span>{{end}}</div>
+    <p>{{.Purpose}}</p>
+    <p><strong>{{if .When}}{{range $i, $w := .When}}{{if $i}}, and {{end}}{{if $i}}{{$w}}{{else}}{{sentence $w}}{{end}}{{end}}{{else}}When somebody starts it{{end}}.</strong>
+      {{.Badge}}</p>
+    {{with .Skills}}<p>Works by {{range $i, $k := .}}{{if $i}}, {{end}}<a href="/skills/one?name={{$k}}">{{$k}}</a>{{end}}.</p>{{end}}
+    {{with .OneModel}}<p class="notice warn">Checked by the model that read it: {{range $i, $c := .}}{{if $i}}, {{end}}{{$c}}{{end}}.</p>{{end}}
+    {{if eq .Standing "unsponsored"}}<p class="hint"><code class="cmd">quilzo agent sponsor {{.Name}} PERSON</code></p>
+    {{else if eq .Standing "orphaned"}}<p class="hint">{{.Sponsor}} answers for it and can no longer act here, so it does not run.</p>
+    {{else if eq .Standing "ended"}}<p class="hint">It ended {{when .Ends.Unix}} and does not run. {{.Sponsor}} answered for it.</p>
+    {{else if .Sponsor}}<p class="hint">{{.Sponsor}} answers for it until {{when .Ends.Unix}}.</p>{{end}}
+    <details><summary>Exactly what it holds<span class="chev">{{icon "expand_more"}}</span></summary>
+      <dl class="kv">
+        <dt>How far it goes alone</dt><dd>{{if eq .Autonomy "publish"}}<span class="tag tag-bad">publish</span>{{else if eq .Autonomy "draft"}}<span class="tag">draft</span>{{else}}<span class="tag tag-ok">propose</span>{{end}}{{if .Approval}} a person approves{{end}}</dd>
+        {{with .Steps}}<dt>Steps</dt><dd>{{range $i, $s := .}}{{if $i}} → {{end}}{{$s}}{{end}}</dd>{{end}}
+        <dt>May use</dt><dd class="mono">{{range $i, $c := .Capabilities}}{{if $i}}, {{end}}{{$c}}{{else}}nothing here{{end}}</dd>
+        <dt>Reaches</dt><dd>{{range $i, $t := .Tools}}{{if $i}}, {{end}}<span class="mono">{{$t.Host}}</span>{{else}}nothing outside{{end}}</dd>
+        <dt>Remembers</dt><dd>{{if .Memory}}{{.Memory}}, kept {{.Retain}}{{else}}nothing between runs{{end}}</dd>
+      </dl></details>
+  </li>
+{{end}}
+</ul>
 {{else}}
-<div class="notice"><p>No agents yet. <a href="/agents/new">Create one</a> from a starting point below.</p></div>
+<div class="notice"><p>There are none yet.</p></div>
 {{end}}
 
-<h2>Start from a template</h2>
-<p>Each template starts with as little permission as it needs. Pick the
-closest one and add only what you need.</p>
-
+<details><summary>Start from a ready-made one<span class="chev">{{icon "expand_more"}}</span></summary>
+<p class="help">Each starts with as little permission as it needs. Pick the closest one and add only what you need.</p>
 <ul class="auto-list templates agent-templates">{{range .Templates}}<li class="auto-card">
-  <div class="auto-head"><a href="/agents/new?kind={{.Manifest.Kind}}">{{.Manifest.Kind}}</a></div>
-  <p>{{.Summary}}.</p>
+  <div class="auto-head"><a href="/agents/new?kind={{.Manifest.Kind}}">{{sentence .Summary}}</a></div>
   <p class="hint">{{.When}}</p>
   <details><summary>Why this shape<span class="chev">{{icon "expand_more"}}</span></summary><p class="hint">{{.Research}}</p></details>
 </li>{{end}}</ul>
+</details>
+<p class="help">Made one on another platform? <a href="/agents/import">Bring it here</a>, with its instructions, model and tools.</p>
 
 {{template "foot" .}}

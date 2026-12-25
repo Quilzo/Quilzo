@@ -152,7 +152,7 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 		http.NotFound(w, r)
 		return
 	}
-	pipeline := m.Kind == agent.KindPipeline
+	pipeline := m.Fixed()
 	data := map[string]any{"Title": "Evaluation of " + name, "Principal": p, "Nav": "agents",
 		"Agent": name, "Pipeline": pipeline, "Blank": map[string]any{"Key": "new", "Pipeline": pipeline},
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"), "Summary": s.evalSummary(name)}
@@ -173,7 +173,7 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	data["Cases"] = crows
 	// The seed set for its kind, offered while it lacks any of it.
-	if seeds, err := evals.Seeds(m.Kind); err == nil && len(seeds) > 0 && s.Evals.Seed != nil {
+	if seeds, err := evals.Seeds(m.Shape()); err == nil && len(seeds) > 0 && s.Evals.Seed != nil {
 		missing := 0
 		for _, sc := range seeds {
 			if !slices.ContainsFunc(cases, func(c evals.Case) bool { return evals.SameCase(c, sc) }) {

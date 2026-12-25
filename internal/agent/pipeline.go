@@ -125,9 +125,9 @@ var reStepName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 // validatePipeline holds a pipeline's steps to its roles, and every other
 // kind to having none.
 func (m *Manifest) validatePipeline() error {
-	if m.Kind != KindPipeline {
+	if !m.Fixed() {
 		if len(m.Steps) > 0 {
-			return fmt.Errorf("%s declares steps and is a %s: only a pipeline's steps are fixed in its declaration", m.Name, m.Kind)
+			return fmt.Errorf("%s declares steps and says it is a %s: leave its kind out, or say pipeline", m.Name, m.Kind)
 		}
 		return nil
 	}
@@ -204,7 +204,7 @@ func (m *Manifest) validatePipeline() error {
 
 // Writer is a pipeline's writer step, or nil when it has none.
 func (m Manifest) Writer() *PipelineStep {
-	if m.Kind != KindPipeline || len(m.Steps) == 0 || m.Steps[len(m.Steps)-1].Role != RoleWriter {
+	if !m.Fixed() || len(m.Steps) == 0 || m.Steps[len(m.Steps)-1].Role != RoleWriter {
 		return nil
 	}
 	return &m.Steps[len(m.Steps)-1]

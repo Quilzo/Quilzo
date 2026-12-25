@@ -1,5 +1,5 @@
 {{template "head" .}}
-<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Agents</a></li><li>{{icon "chevron_right"}}<a href="/agents/edit/{{.Name}}">{{.Name}}</a></li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Jobs</a></li><li>{{icon "chevron_right"}}<a href="/agents/edit/{{.Name}}">{{.Name}}</a></li></ol></nav>
 <h1>What {{.Name}} does not use</h1>
 {{with .Error}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
 {{if .Unavailable}}<p class="notice bad" role="alert">{{.Unavailable}}</p>{{else}}
