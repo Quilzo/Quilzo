@@ -109,6 +109,26 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return out, nil
 		},
 	}
+	// A turn is answered after the page that asked for it was, and writes
+	// into the test's folders until it has been.
+	asst := srv.Assist
+	t.Cleanup(func() {
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			asst.mu.Lock()
+			busy := len(asst.running)
+			for _, cancel := range asst.running {
+				cancel()
+			}
+			asst.mu.Unlock()
+			if busy == 0 {
+				return
+			}
+			if time.Now().After(end) {
+				t.Errorf("%d turns were still being answered when the test ended", busy)
+				return
+			}
+		}
+	})
 	return b
 }
 
