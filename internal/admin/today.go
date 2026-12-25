@@ -367,7 +367,7 @@ func (s *Server) glance(p principal, visible map[string]bool, now time.Time) tod
 		}
 	}
 	if visible["records"] && s.Data != nil && s.Data.Tree != nil {
-		if tree, err := s.Data.Tree(); err == nil {
+		if tree, err := s.Data.Tree(s.Store); err == nil {
 			names, _ := collection.Names(s.Store, tree)
 			total, colls := 0, 0
 			for _, n := range names {

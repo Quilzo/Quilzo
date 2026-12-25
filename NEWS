@@ -14,6 +14,14 @@ Unreleased
 *** The page of one record, a product or a post, had no tag and was sent
     whole at every visit. It has one.
 
+** New: people who save at the same moment no longer wait for each other
+*** Saves made together share one wait for the disk, and so do their audit
+    records.  With twenty people saving at once, a site takes about three
+    times as many saves, and each waits about a third as long.  One person's
+    save takes about half as long.
+*** Nobody is told a save is done, and nobody else sees it, before it is on
+    the disk, as before.
+
 ** New: a page is drawn and compressed once for everybody who asks together
 *** Visitors who arrive in the same second share one drawing, and what a page
     compresses to is kept. A publish is still on the next page served.

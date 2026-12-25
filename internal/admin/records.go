@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/search"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // Records in the admin.
@@ -32,8 +33,8 @@ import (
 
 // Data is what the host supplies so the admin can read and write records.
 type Data struct {
-	Tree   func() (string, error)
-	Commit func(tree, message, author string) error
+	Tree   func(s *store.Store) (string, error)
+	Commit func(s *store.Store, tree, message, author string) error
 	// Bring brings a spreadsheet, a JSON list or a calendar into a
 	// collection, as `quilzo records import` does. Nil means the screen
 	// offers no upload.
@@ -130,7 +131,7 @@ func (s *Server) recordsScreen(w http.ResponseWriter, r *http.Request, p princip
 		})
 		return
 	}
-	tree, err := s.Data.Tree()
+	tree, err := s.Data.Tree(s.Store)
 	if err != nil {
 		s.render(w, r, "records.html", map[string]any{
 			"Title": "Records", "Principal": p, "Nav": "records",
@@ -462,7 +463,7 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 		}
 		fields = map[string]any{}
 		if id != "" {
-			if tree, err := s.Data.Tree(); err == nil {
+			if tree, err := s.Data.Tree(s.Store); err == nil {
 				if rec, err := collection.Get(s.Store, tree, coll, id); err == nil && rec != nil {
 					for k, v := range rec.Fields {
 						fields[k] = v
@@ -494,18 +495,18 @@ func (s *Server) handleRecordSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	write := func() error {
-		return s.Store.WithRefLock(func() error {
-			tree, err := s.Data.Tree()
+		return s.Store.Together(func(tx *store.Store) error {
+			tree, err := s.Data.Tree(tx)
 			if err != nil {
 				return err
 			}
-			next, _, err := collection.Put(s.Store, tree, coll,
+			next, _, err := collection.Put(tx, tree, coll,
 				collection.Record{ID: id, Fields: fields}, time.Now(),
 				schema.RecordGate(s.typeLoader()))
 			if err != nil {
 				return err
 			}
-			return s.Data.Commit(next, "admin: write "+coll, p.Name)
+			return s.Data.Commit(tx, next, "admin: write "+coll, p.Name)
 		})
 	}
 	var err error
@@ -556,16 +557,16 @@ func (s *Server) handleRecordDelete(w http.ResponseWriter, r *http.Request) {
 	coll := strings.TrimSpace(r.FormValue("collection"))
 	id := strings.TrimSpace(r.FormValue("id"))
 
-	err := s.Store.WithRefLock(func() error {
-		tree, err := s.Data.Tree()
+	err := s.Store.Together(func(tx *store.Store) error {
+		tree, err := s.Data.Tree(tx)
 		if err != nil {
 			return err
 		}
-		next, err := collection.Delete(s.Store, tree, coll, id)
+		next, err := collection.Delete(tx, tree, coll, id)
 		if err != nil {
 			return err
 		}
-		return s.Data.Commit(next, "admin: delete from "+coll, p.Name)
+		return s.Data.Commit(tx, next, "admin: delete from "+coll, p.Name)
 	})
 	if err != nil {
 		s.recordsProblem(w, r, coll, err.Error())

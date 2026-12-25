@@ -6,6 +6,7 @@ package store
 import (
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 )
 
@@ -51,8 +52,11 @@ func TestTheFsyncFloorIsPerCommitNotPerRecord(t *testing.T) {
 		// invariant worth asserting is that every object written was flushed
 		// through here, and that is a statement about regular files.
 		var nFiles, nDirs int
+		var mu sync.Mutex // flushes are asked for together
 		restore := syncFile
 		syncFile = func(f *os.File) error {
+			mu.Lock()
+			defer mu.Unlock()
 			if st, err := f.Stat(); err == nil && st.IsDir() {
 				nDirs++
 			} else {

@@ -253,7 +253,7 @@ func TestWritesAreOffByDefault(t *testing.T) {
 // flag either: the site builds the index whenever it serves the API.
 func TestARefusalNamesACommandThatWorks(t *testing.T) {
 	s, _, tok := setup(t)
-	s.Records = &Records{Tree: func() (string, error) { return "", nil }}
+	s.Records = &Records{Tree: func(*store.Store) (string, error) { return "", nil }}
 	for _, c := range []struct {
 		method, path string
 		body         any

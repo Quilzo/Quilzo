@@ -12,6 +12,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // stockists is a Records screen over a collection whose type refuses a slug
@@ -29,8 +30,8 @@ func stockists(t *testing.T) (*Server, string, *string) {
 	st := &schema.Store{Registry: reg, Collections: map[string]string{"stockists": "stockist"}}
 	srv.Types = &Types{Load: func() (*schema.Store, error) { return st, nil }}
 	tree := ""
-	srv.Data = &Data{Tree: func() (string, error) { return tree, nil },
-		Commit: func(next, msg, by string) error { tree = next; return nil }}
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return tree, nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { tree = next; return nil }}
 	return srv, token, &tree
 }
 
@@ -125,8 +126,8 @@ func TestARefusedRecordForANewCollectionStaysWithIt(t *testing.T) {
 	// The same with no collection to fall back to.
 	srv, token = setup(t)
 	tree := ""
-	srv.Data = &Data{Tree: func() (string, error) { return tree, nil },
-		Commit: func(next, msg, by string) error { tree = next; return nil }}
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return tree, nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { tree = next; return nil }}
 	w = postForm(t, srv, "/records/save", token, url.Values{"collection": {"laptops"}, "id": {""},
 		"fields": {bad}}.Encode())
 	body = w.Body.String()

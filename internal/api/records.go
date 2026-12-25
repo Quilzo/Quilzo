@@ -30,11 +30,11 @@ import (
 // records without knowing where the draft is or how a commit is made.
 type Records struct {
 	// Tree returns the tree records are read from.
-	Tree func() (string, error)
+	Tree func(s *store.Store) (string, error)
 	// Commit makes a tree the new draft. It returns no commit id, and the
 	// one it made is read from the draft ref under the same lock, for the
 	// audit record (OnWrite, OnDelete), which named none.
-	Commit func(tree, message, author string) error
+	Commit func(s *store.Store, tree, message, author string) error
 	// Writable allows POST, PUT and DELETE. Off by default, like the pages
 	// API: a read API and a write API are different products.
 	Writable bool
@@ -94,7 +94,7 @@ func (s *Server) collections(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, Error{Error: "not permitted", Detail: "not authenticated"})
 		return
 	}
-	tree, err := s.Records.Tree()
+	tree, err := s.Records.Tree(s.Store)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, Error{
 			Error: "the store could not be read", Detail: err.Error()})
@@ -255,7 +255,7 @@ func (s *Server) listRecords(w http.ResponseWriter, r *http.Request, name string
 	}
 	q.Limit, q.Offset = limit, offset
 
-	tree, err := s.Records.Tree()
+	tree, err := s.Records.Tree(s.Store)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, Error{
 			Error: "the store could not be read"})
@@ -298,7 +298,7 @@ func (s *Server) getRecord(w http.ResponseWriter, r *http.Request, name, id stri
 			Detail: err.Error()})
 		return
 	}
-	tree, err := s.Records.Tree()
+	tree, err := s.Records.Tree(s.Store)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, Error{
 			Error: "the store could not be read"})
@@ -377,13 +377,13 @@ func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, name, id st
 		cid      string
 		created  = id == ""
 	)
-	lockErr := s.Store.WithRefLock(func() error {
-		tree, err := s.Records.Tree()
+	lockErr := s.Store.Together(func(tx *store.Store) error {
+		tree, err := s.Records.Tree(tx)
 		if err != nil {
 			return err
 		}
 		if id != "" {
-			existing, gerr := collection.Get(s.Store, tree, name, id)
+			existing, gerr := collection.Get(tx, tree, name, id)
 			ifMatch, ifNone := r.Header.Get("If-Match"), r.Header.Get("If-None-Match")
 			current := ""
 			if gerr == nil {
@@ -409,16 +409,16 @@ func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, name, id st
 			created = gerr != nil
 		}
 
-		next, rec, err := collection.Put(s.Store, tree, name,
+		next, rec, err := collection.Put(tx, tree, name,
 			collection.Record{ID: id, Fields: fields}, time.Now(),
 			schema.RecordGate(s.Types))
 		if err != nil {
 			return err
 		}
-		if err := s.Records.Commit(next, "api: write "+name, who); err != nil {
+		if err := s.Records.Commit(tx, next, "api: write "+name, who); err != nil {
 			return err
 		}
-		cid = s.Store.GetRef(site.RefDraft)
+		cid = tx.GetRef(site.RefDraft)
 		out = rec
 		return nil
 	})
@@ -490,12 +490,12 @@ func (s *Server) deleteRecord(w http.ResponseWriter, r *http.Request, name, id s
 		status   int
 		cid      string
 	)
-	lockErr := s.Store.WithRefLock(func() error {
-		tree, err := s.Records.Tree()
+	lockErr := s.Store.Together(func(tx *store.Store) error {
+		tree, err := s.Records.Tree(tx)
 		if err != nil {
 			return err
 		}
-		existing, err := collection.Get(s.Store, tree, name, id)
+		existing, err := collection.Get(tx, tree, name, id)
 		if err != nil {
 			missing = true
 			return nil
@@ -515,14 +515,14 @@ func (s *Server) deleteRecord(w http.ResponseWriter, r *http.Request, name, id s
 			status, conflict = http.StatusPreconditionFailed, e
 			return nil
 		}
-		next, err := collection.Delete(s.Store, tree, name, id)
+		next, err := collection.Delete(tx, tree, name, id)
 		if err != nil {
 			return err
 		}
-		if err := s.Records.Commit(next, "api: delete from "+name, who); err != nil {
+		if err := s.Records.Commit(tx, next, "api: delete from "+name, who); err != nil {
 			return err
 		}
-		cid = s.Store.GetRef(site.RefDraft)
+		cid = tx.GetRef(site.RefDraft)
 		return nil
 	})
 	if missing {

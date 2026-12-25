@@ -36,6 +36,7 @@ import (
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/sitereport"
+	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/taxonomy"
 	"github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
@@ -533,14 +534,14 @@ func fullyWired(t *testing.T) (*Server, string) {
 		Save: func(*config.Config) error { return nil },
 	}
 	srv.Data = &Data{
-		Tree: func() (string, error) {
+		Tree: func(*store.Store) (string, error) {
 			c, err := srv.Store.GetCommit(srv.Store.GetRef(site.RefDraft))
 			if err != nil {
 				return "", err
 			}
 			return c.Tree, nil
 		},
-		Commit: func(string, string, string) error { return nil },
+		Commit: func(*store.Store, string, string, string) error { return nil },
 	}
 	return srv, token
 }

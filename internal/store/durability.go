@@ -6,6 +6,8 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 )
@@ -68,12 +70,21 @@ func (s *Store) SetDurability(d Durability) { s.durability = d }
 
 // Flush makes every object written since the last flush durable.
 //
-// Files first, then the directories that name them. Both are needed: fsyncing
+// The files, and the directories that name them. Both are needed: fsyncing
 // a file guarantees its contents, and only fsyncing its directory guarantees
 // that the name pointing at those contents survives. A rename that is not
 // durable leaves the object under a temporary name, which is the same as it
 // not being there.
+//
+// All at once rather than one after another. Nothing reaches any of them until
+// this returns, so their order among themselves says nothing, and a disk asked
+// for a dozen flushes together does them in about the time of one or two. What
+// a failure left unflushed waits for the next.
 func (s *Store) Flush() error {
+	// One at a time: a second that found nothing waiting would move its ref
+	// while the first was still flushing what that ref reaches.
+	s.flushing.Lock()
+	defer s.flushing.Unlock()
 	s.mu.Lock()
 	pending := s.pending
 	s.pending = nil
@@ -82,33 +93,59 @@ func (s *Store) Flush() error {
 	if len(pending) == 0 {
 		return nil
 	}
+	// Written and then removed, or never created because the object already
+	// existed, a file is not there to open. That is no failure: the invariant
+	// is about what a ref can reach, and an object that is not there was not
+	// written by this commit.
+	todo := make([]func() (*os.File, error), 0, 2*len(pending))
 	dirs := map[string]bool{}
 	for path := range pending {
-		f, err := atomicfile.Open(path)
-		if err != nil {
-			// Written and then removed, or never created because the object
-			// already existed. Neither is a failure: the invariant is about
-			// what a ref can reach, and an object that is not there was not
-			// written by this commit.
-			continue
+		todo = append(todo, func() (*os.File, error) { return atomicfile.Open(path) })
+		if dir := filepath.Dir(path); !dirs[dir] {
+			dirs[dir] = true
+			todo = append(todo, func() (*os.File, error) { return os.Open(dir) })
 		}
-		err = syncFile(f)
-		f.Close()
-		if err != nil {
-			return err
-		}
-		dirs[filepath.Dir(path)] = true
 	}
-	for dir := range dirs {
-		d, err := os.Open(dir)
-		if err != nil {
-			continue
+	var (
+		next   atomic.Int64
+		failed atomic.Pointer[error]
+		wg     sync.WaitGroup
+	)
+	for range min(flushersMost, len(todo)) {
+		wg.Go(func() {
+			for failed.Load() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= len(todo) {
+					return
+				}
+				f, err := todo[i]()
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err == nil {
+					err = syncFile(f)
+					f.Close()
+				}
+				if err != nil {
+					failed.CompareAndSwap(nil, &err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if err := failed.Load(); err != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.pending == nil {
+			s.pending = map[string]bool{}
 		}
-		err = syncFile(d)
-		d.Close()
-		if err != nil {
-			return err
+		for path := range pending {
+			s.pending[path] = true
 		}
+		return *err
 	}
 	return nil
 }
+
+// flushersMost is how many flushes are asked of the disk at once.
+const flushersMost = 64

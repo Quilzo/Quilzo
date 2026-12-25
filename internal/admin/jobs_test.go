@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // asJob signs in as somebody holding one job and nothing else.
@@ -242,8 +243,8 @@ func TestTheDataScreenShowsOnlyTheCollectionsGranted(t *testing.T) {
 		tree = next
 	}
 	var wrote []string
-	srv.Data = &Data{Tree: func() (string, error) { return tree, nil },
-		Commit: func(next, msg, by string) error { wrote = append(wrote, msg); return nil }}
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return tree, nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { wrote = append(wrote, msg); return nil }}
 	srv.Policy.Grant(auth.Binding{Principal: "tech", Role: auth.RoleAuthor, Resource: auth.DataResource("samples")})
 	tok, _, err := srv.Tokens.IssueSession("tech", "tech", auth.RoleAuthor, "/", time.Hour, auth.RoleAdmin, auth.MethodPasskey)
 	if err != nil {

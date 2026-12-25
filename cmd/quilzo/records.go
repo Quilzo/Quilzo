@@ -89,8 +89,8 @@ func draftTree(s *store.Store) (string, error) {
 func commitTree(s *store.Store, author string,
 	change func(tree string) (next, message string, err error)) error {
 
-	return s.WithRefLock(func() error {
-		tree, err := draftTree(s)
+	return s.Together(func(tx *store.Store) error {
+		tree, err := draftTree(tx)
 		if err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ func commitTree(s *store.Store, author string,
 		if err != nil {
 			return err
 		}
-		return commitTreeNoLock(s, next, message, author)
+		return commitTreeNoLock(tx, next, message, author)
 	})
 }
 
