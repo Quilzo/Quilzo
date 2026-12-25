@@ -8,6 +8,12 @@
 
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
 
+{{with .Connect}}<form method="post" action="/models/add" class="card">
+  <h2>Connect a model</h2>
+  {{template "modelconnect" .}}
+  <p class="actions"><button type="submit">Connect</button></p>
+</form>{{end}}
+
 <h2>Routes</h2>
 {{if not .Health}}
 <p class="notice">No routes yet, so every model call uses the one model set in
@@ -84,9 +90,10 @@
 {{end}}
 {{end}}
 
+<details class="astable"><summary>Add a route by hand<span class="chev">{{icon "expand_more"}}</span></summary>
+<p class="help">For a cloud's own sign-in, an address of your own, prices, or a model that draws, speaks or transcribes.</p>
 <form method="post" action="/models/change" class="card">
   <input type="hidden" name="op" value="route-add">
-  <h3>Add a route</h3>
   <div class="field"><label for="rname">Name {{template "req"}}</label>
     <input id="rname" name="name" required pattern="[a-z0-9][a-z0-9\-]{0,39}" placeholder="local"></div>
   {{if .Choices}}<div class="field"><label for="rprov">Provider</label>
@@ -172,6 +179,7 @@
   </details>
   <button type="submit">Add route</button>
 </form>
+</details>
 
 <h2>Today</h2>
 {{if not .Spend}}<p>Nothing has called a model today.</p>{{else}}

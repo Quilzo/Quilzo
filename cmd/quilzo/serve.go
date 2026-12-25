@@ -88,11 +88,6 @@ func cmdServe(root string, args []string) error {
 	if isPublicInstance(root) {
 		return errPublicInstance(root, "has no admin")
 	}
-	// Idle grant browsers close on a clock, not on traffic; the runs a
-	// restarted process left saying running are ended for what they are.
-	sweepCtx, sweepCancel := context.WithCancel(context.Background())
-	defer sweepCancel()
-	go GrantSweeper(sweepCtx, root)
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	openBrowser := fs.Bool("open", false,
 		"open the interface in a browser once the server is listening")
@@ -109,9 +104,34 @@ func cmdServe(root string, args []string) error {
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
 	}
+	return serveAdmin(root, adminRun{addr: *addr, templates: *tplDir, publicAddr: *publicAddr,
+		behindProxy: *behindProxy, open: *openBrowser})
+}
+
+// adminRun is how the admin is served.
+type adminRun struct {
+	addr, templates string
+	// publicAddr is where the public site is, and behindProxy that a proxy
+	// ends TLS in front, both for the posture scan.
+	publicAddr  string
+	behindProxy bool
+	// open opens the admin in a browser once it listens.
+	open bool
+	// said, when it is set, says where the admin is in place of the lines
+	// `quilzo serve` says, and answers the address to open (startcmd.go).
+	said func(browse string) string
+}
+
+// serveAdmin serves the admin until it is told to stop.
+func serveAdmin(root string, run adminRun) error {
+	// Idle grant browsers close on a clock, not on traffic; the runs a
+	// restarted process left saying running are ended for what they are.
+	sweepCtx, sweepCancel := context.WithCancel(context.Background())
+	defer sweepCancel()
+	go GrantSweeper(sweepCtx, root)
 	// The internal instance never faces the internet: said at start when it
 	// listens where the internet could reach it (outpostcmd.go).
-	if line := publicBindWarning(*addr); line != "" {
+	if line := publicBindWarning(run.addr); line != "" {
 		fmt.Fprintf(os.Stderr, "  %s%s%s\n", noteYellow, line, noteReset)
 	}
 
@@ -139,8 +159,8 @@ func cmdServe(root string, args []string) error {
 	// the failure internal/render exists to prevent.
 	// A site package installed from the admin writes its look and layouts
 	// where this server and the site read them.
-	featureDesignDir = *tplDir
-	design, derr := loadDesign(*tplDir)
+	featureDesignDir = run.templates
+	design, derr := loadDesign(run.templates)
 	if derr != nil {
 		design = &Design{}
 		fmt.Fprintf(os.Stderr, "  %s%s; preview and the accessibility check "+
@@ -611,7 +631,7 @@ func cmdServe(root string, args []string) error {
 		},
 	}
 	srv.Assistants = assistantsCapability(root)
-	srv.Models = gatewayCapability(root)
+	srv.Models = gatewayCapability(root, run.addr)
 	srv.Connections = connectionsCapability(root)
 	srv.Shares = sharesCapability(root)
 	// The review links and what outside reviewers left on them, on the
@@ -629,7 +649,7 @@ func cmdServe(root string, args []string) error {
 	srv.Personalise = personaliseCapability(root)
 	srv.Assurance = &admin.Assurance{
 		Scan: func() (int, []codescan.Finding, error) {
-			inputs, err := collectInputs(root, *tplDir, site.RefDraft)
+			inputs, err := collectInputs(root, run.templates, site.RefDraft)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -680,7 +700,7 @@ func cmdServe(root string, args []string) error {
 			return agentwatch.Look(events, time.Now()), nil
 		},
 		Evidence: func() ([]admin.Evidence, error) { return evidenceRows(root) },
-		Site:     func() (sitereport.Report, error) { return buildSiteReport(root, *tplDir, time.Now()) },
+		Site:     func() (sitereport.Report, error) { return buildSiteReport(root, run.templates, time.Now()) },
 	}
 	// Retention. A form declares how long its submissions are kept and, until
 	// this, nothing removed them: the ceiling was a sentence in a policy and
@@ -692,8 +712,8 @@ func cmdServe(root string, args []string) error {
 	// The posture, rescanned on the same schedule, so a check that starts
 	// failing is on the record (and with the security contact) rather than
 	// waiting for somebody to open the Security screen.
-	jobs := upkeepJobs(root, *tplDir, postureJob(root, *tplDir, posture.ServerFacts{AdminAddr: *addr,
-		PublicAddr: *publicAddr, BehindProxy: *behindProxy}))
+	jobs := upkeepJobs(root, run.templates, postureJob(root, run.templates, posture.ServerFacts{AdminAddr: run.addr,
+		PublicAddr: run.publicAddr, BehindProxy: run.behindProxy}))
 	upkeepCtx, stopUpkeep := context.WithCancel(context.Background())
 	defer stopUpkeep()
 	// The audit log out to a SIEM as it is written, on its own quicker
@@ -716,7 +736,7 @@ func cmdServe(root string, args []string) error {
 	// from a timer of its own. See runScheduler for why it is here and whose
 	// authority each publish goes out on.
 	go runScheduler(upkeepCtx, root, scheduler{
-		templates: *tplDir,
+		templates: run.templates,
 		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") },
 		runner:    func() *Caller { return resolveCaller(root, flagToken) },
 		report: func(f firing, err error) {
@@ -814,13 +834,13 @@ func cmdServe(root string, args []string) error {
 	// Each answer is from the design as it is now: it is read again when
 	// templates/ or templates/fonts/ changes and on SIGHUP (designreload.go),
 	// so a face added from this screen, or by hand, is on it at once.
-	dw := newDesignWatch(*tplDir, design, func(d *Design) { srv.SetDesign(d.Layouts, d.Stylesheet) })
-	srv.DesignSet = adminDesignHooks(*tplDir, dw)
+	dw := newDesignWatch(run.templates, design, func(d *Design) { srv.SetDesign(d.Layouts, d.Stylesheet) })
+	srv.DesignSet = adminDesignHooks(run.templates, dw)
 	srv.SiteInstall = siteInstall(root, dw.Current)
-	designPublishHooks(root, *tplDir, srv.DesignSet)
-	srv.Decentralised = decentralisedFor(root, *tplDir, s, dw.Current)
+	designPublishHooks(root, run.templates, srv.DesignSet)
+	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
-	srv.Assist = assistHooks(root, s, *tplDir)
+	srv.Assist = assistHooks(root, s, run.templates)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
 	// system did not need before and now holds about a person.
@@ -850,7 +870,7 @@ func cmdServe(root string, args []string) error {
 	srv.OnTokenUsed = useRecorder(root)
 	// The agent interface at /mcp, and the OAuth server apps connect
 	// through. Off until mcp.remote is set. See agentinterface.go.
-	wireInterface(root, s, srv, sh, *tplDir)
+	wireInterface(root, s, srv, sh, run.templates)
 	srv.OnBadToken = sh.badToken
 	srv.OnFailedSignIn = sh.failedSignIn
 	srv.OnStrongSignIn = sh.vouch
@@ -869,7 +889,7 @@ func cmdServe(root string, args []string) error {
 		}
 	}
 	srv.KSI = func() (fedramp.Source, []fedramp.Result, error) {
-		return fedramp.Assess(failingByControl(root, *tplDir))
+		return fedramp.Assess(failingByControl(root, run.templates))
 	}
 	srv.DraftSSP = func(impact string) ([]byte, error) {
 		id, err := systemID(root)
@@ -886,7 +906,7 @@ func cmdServe(root string, args []string) error {
 		}
 		plan, err := controls.SystemSecurityPlan(controls.SSPInput{Impact: impact, SystemID: id,
 			SystemName: siteName(root), Organisation: organisationOf(root), Version: version, At: time.Now(),
-			Params: odp.SetParameters(pol, cfg), Failing: failingByControl(root, *tplDir)})
+			Params: odp.SetParameters(pol, cfg), Failing: failingByControl(root, run.templates)})
 		if err != nil {
 			return nil, err
 		}
@@ -1073,7 +1093,7 @@ func cmdServe(root string, args []string) error {
 		if err != nil {
 			return false, nil, err
 		}
-		standings, err := article50At(root, s, commit, *tplDir)
+		standings, err := article50At(root, s, commit, run.templates)
 		return on, standings, err
 	}
 	// Types are re-read per request rather than captured once. A type added
@@ -1116,8 +1136,8 @@ func cmdServe(root string, args []string) error {
 	// dashboard is the thing being looked at: a cached posture is a posture
 	// from before whatever the person just changed.
 	srv.Posture = func() posture.Report {
-		state := Observe(root, *tplDir, posture.ServerFacts{
-			AdminAddr: *addr, PublicAddr: *publicAddr, BehindProxy: *behindProxy,
+		state := Observe(root, run.templates, posture.ServerFacts{
+			AdminAddr: run.addr, PublicAddr: run.publicAddr, BehindProxy: run.behindProxy,
 		})
 		sup, _ := loadSuppressions(root)
 		return posture.Scan(state, sup)
@@ -1271,7 +1291,7 @@ func cmdServe(root string, args []string) error {
 	// claim rules and the menus. See internal/gate for what the browser used
 	// to publish that the command line refuses.
 	srv.ContentGates = func(ref string) (*gate.Report, []gate.Finding, error) {
-		return contentGates(root, s, ref, *tplDir).Run()
+		return contentGates(root, s, ref, run.templates).Run()
 	}
 
 	srv.Locks = func() (*collab.Locks, error) { return loadLocks(root) }
@@ -1304,17 +1324,13 @@ func cmdServe(root string, args []string) error {
 	//
 	// And the security profile's gate, in front of the router: a screen of
 	// a feature it switches off answers that it is off (profilecmd.go).
-	httpSrv := &http.Server{Addr: *addr,
+	httpSrv := &http.Server{Addr: run.addr,
 		Handler: edge(root, "admin.trusted_proxy", sh.guard.Wrap(shield.Admin,
 			dw.Wrap(profileGate(root, profile.AdminSurface, srv.Handler()))))}
 	hupCtx, stopHup := context.WithCancel(context.Background())
 	defer stopHup()
 	onHangup(hupCtx, "admin", dw.Reload)
 
-	fmt.Printf("admin on http://%s\n", *addr)
-	if line := assumedProxy(root, "admin.trusted_proxy"); line != "" {
-		fmt.Printf("  %s%s%s\n", dim, line, reset)
-	}
 	// A passkey belongs to a name, and a browser refuses an address as one,
 	// so the loopback default is opened as localhost (adminAddress).
 	//
@@ -1324,20 +1340,17 @@ func cmdServe(root string, args []string) error {
 	// its proxy at its admin.base_url, https://localhost:8443, and once an
 	// admin on every interface was opened by name its log said to open
 	// http://localhost:8080, which nothing publishes.
-	browse, renamed := adminAddress(*addr)
-	if base := strings.TrimSuffix(cfg.Raw("admin.base_url"), "/"); base != "" {
+	browse, renamed := adminAddress(run.addr)
+	base := strings.TrimSuffix(cfg.Raw("admin.base_url"), "/")
+	if base != "" {
 		browse, renamed = base, false
-		fmt.Printf("  %sopen it as %s, its admin.base_url%s\n", dim, browse, reset)
 	}
-	if renamed {
-		fmt.Printf("  %sopen it as %s: passkeys need a name, not an address%s\n", dim, browse, reset)
+	if run.said != nil {
+		browse = run.said(browse)
+	} else {
+		sayServing(root, run.addr, browse, base != "", renamed)
 	}
-	// People sign in with a passkey, two factors at once; somebody without
-	// one is given a link that adds it. A token alone is one factor and
-	// reaches only "Confirm it's you" (see mfa.go).
-	fmt.Printf("  %ssign in with a passkey; somebody without one gets a link that adds it:%s\n", dim, reset)
-	fmt.Printf("  %s    quilzo auth enrol NAME   (on a new store, quilzo init --admin NAME)%s\n", dim, reset)
-	if *openBrowser {
+	if run.open {
 		// After the address is printed and before the listener blocks. A
 		// browser that arrives a moment early retries; one that never opens
 		// costs nothing, because the address is on the line above.
@@ -1363,6 +1376,25 @@ func cmdServe(root string, args []string) error {
 	lim.Files = admin.FileBody
 	lim.Shared = sharedPeers(root, "admin.trusted_proxy")
 	return lim.Serve(httpSrv)
+}
+
+// sayServing says where `quilzo serve` listens and where to open it.
+func sayServing(root, addr, browse string, said, renamed bool) {
+	fmt.Printf("admin on http://%s\n", addr)
+	if line := assumedProxy(root, "admin.trusted_proxy"); line != "" {
+		fmt.Printf("  %s%s%s\n", dim, line, reset)
+	}
+	if said {
+		fmt.Printf("  %sopen it as %s, its admin.base_url%s\n", dim, browse, reset)
+	}
+	if renamed {
+		fmt.Printf("  %sopen it as %s: passkeys need a name, not an address%s\n", dim, browse, reset)
+	}
+	// People sign in with a passkey, two factors at once; somebody without
+	// one is given a link that adds it. A token alone is one factor and
+	// reaches only "Confirm it's you" (see mfa.go).
+	fmt.Printf("  %ssign in with a passkey; somebody without one gets a link that adds it:%s\n", dim, reset)
+	fmt.Printf("  %s    quilzo auth enrol NAME   (on a new store, quilzo init --admin NAME)%s\n", dim, reset)
 }
 
 // adminAddress is the address to open the admin at when it listens on addr,

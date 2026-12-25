@@ -649,9 +649,16 @@ func budgetWords(b gateway.Budget) string {
 		money(b.MoneyPerDay), money(b.MoneyPerMonth))
 }
 
-// gatewayCapability is the gateway for the admin's Models screen.
-func gatewayCapability(root string) *admin.Models {
+// gatewayCapability is the gateway for the admin's Models screen, of an
+// admin listening on addr.
+func gatewayCapability(root, addr string) *admin.Models {
 	return &admin.Models{
+		Services: func() []provider.Provider { return connectableModels(root) },
+		Here:     func(ctx context.Context) []admin.ModelService { return modelsHere(ctx, root, addr) },
+		Offers: func(ctx context.Context, service, key string) ([]assist.Served, error) {
+			return modelOffers(ctx, root, service, key)
+		},
+		Add: func(ctx context.Context, in admin.ModelAdd) (admin.ModelAdded, error) { return addModel(ctx, root, in) },
 		Providers: func() []provider.Provider {
 			cat, err := loadProviders(root)
 			if err != nil {
@@ -876,13 +883,19 @@ func routeModel(root string, r gateway.Route) (*assist.HTTPModel, error) {
 // routeModelSigner is routeModel, with the cloud identity the route signs
 // with when it signs with one (cloudroute.go).
 func routeModelSigner(root string, r gateway.Route) (*assist.HTTPModel, *cloudSigner, error) {
+	key, err := routeKey(root, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	return routeModelKeyed(root, r, key)
+}
+
+// routeModelKeyed is routeModelSigner for a route whose key is in hand,
+// which one being connected has before it is kept (modelconnect.go).
+func routeModelKeyed(root string, r gateway.Route, key string) (*assist.HTTPModel, *cloudSigner, error) {
 	if r.Provider == "" {
 		if r.Role != "" {
 			return nil, nil, fmt.Errorf("route %s names a role, and no provider that signs with AWS", r.Name)
-		}
-		key, err := routeKey(root, r)
-		if err != nil {
-			return nil, nil, err
 		}
 		if err := r.CheckWire(""); err != nil {
 			return nil, nil, err
@@ -897,10 +910,6 @@ func routeModelSigner(root string, r gateway.Route) (*assist.HTTPModel, *cloudSi
 	p, ok := cat.Get(r.Provider)
 	if !ok {
 		return nil, nil, fmt.Errorf("route %s names %s, which is not a provider here (quilzo gateway providers)", r.Name, r.Provider)
-	}
-	key, err := routeKey(root, r)
-	if err != nil {
-		return nil, nil, err
 	}
 	base, host, err := p.Endpoint(r.ProviderParams)
 	if err != nil {

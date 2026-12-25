@@ -494,6 +494,8 @@ var coverage = map[string]surfaces{
 	"init": {Why: "creates the store, which is what you do before there is an " +
 		"interface to open",
 		NoMCP: "creates the store an agent would already have to be connected to"},
+	"start": {Why: "starts the interface, and makes the store it is about the first time",
+		NoMCP: "starts a server"},
 	"serve": {Why: "starts the interface; a button inside it could not",
 		NoMCP: "starts a server"},
 	// Serving starts a server, which no screen or agent does; building,

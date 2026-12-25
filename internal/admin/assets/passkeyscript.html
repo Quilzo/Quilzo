@@ -1,0 +1,89 @@
+{{/*
+  The script that signs somebody in with a passkey, for the pages that have
+  the button (#go): WebAuthn is reached from a script and nothing else. The
+  page's policy permits it by a nonce that is fresh for each response.
+
+  It is as small as it is because every decision worth making is made on the
+  server. It asks for a challenge, hands it to the browser, and posts back
+  whatever the authenticator produced. It checks nothing itself: a check in
+  here is a check an attacker can skip by not running it.
+*/}}
+{{define "passkeyscript"}}<script nonce="{{.Nonce}}">
+(function () {
+  "use strict";
+  var button = document.getElementById("go");
+  var message = document.getElementById("msg");
+
+  // Base64url in both directions, because WebAuthn speaks ArrayBuffer and JSON
+  // does not. Written out rather than pulled from a library: a dependency here
+  // would need a host in the policy, which is what the nonce just avoided.
+  function toBytes(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) { s += "="; }
+    var raw = atob(s), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) { out[i] = raw.charCodeAt(i); }
+    return out;
+  }
+  function toText(buffer) {
+    var bytes = new Uint8Array(buffer), s = "";
+    for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function post(url, body) {
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body || {})
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok) { throw new Error(data.error || data.detail || "that did not work"); }
+        return data;
+      });
+    });
+  }
+
+  function say(text) { message.textContent = text; }
+
+  button.addEventListener("click", function () {
+    if (!window.PublicKeyCredential) {
+      say("This browser does not support passkeys. Sign in with a token.");
+      return;
+    }
+    button.disabled = true;
+    say("Waiting for your device…");
+
+    var challenge = null;
+    post("/signin/passkey/challenge").then(function (start) {
+      challenge = start.challenge;
+      return navigator.credentials.get({
+        publicKey: {
+          challenge: toBytes(start.challenge),
+          rpId: start.rpId,
+          // The server refuses a key that was only touched, so the browser
+          // is told to ask for the PIN, fingerprint or face every time.
+          userVerification: "required",
+          timeout: 120000
+        }
+      });
+    }).then(function (credential) {
+      if (!credential) { throw new Error("no passkey was offered"); }
+      return post("/signin/passkey/verify", {
+        id: credential.id,
+        challenge: challenge,
+        clientDataJSON: toText(credential.response.clientDataJSON),
+        authenticatorData: toText(credential.response.authenticatorData),
+        signature: toText(credential.response.signature),
+        next: button.getAttribute("data-next") || ""
+      });
+    }).then(function (done) {
+      say("Signed in.");
+      window.location.href = done.next || "/";
+    }).catch(function (err) {
+      button.disabled = false;
+      say(err && err.message ? err.message : "that did not work");
+    });
+  });
+})();
+</script>{{end}}

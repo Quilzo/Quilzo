@@ -1808,6 +1808,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/decisions/remove", s.handleDeciderRemove)
 	mux.HandleFunc("/models/change", s.handleModelsChange)
 	mux.HandleFunc("/models/check", s.handleModelsCheck)
+	mux.HandleFunc("/models/add", s.handleModelsAdd)
+	mux.HandleFunc("/models/offers", s.handleModelsOffers)
 	mux.HandleFunc("/models/connect", s.handleModelsConnect)
 	mux.HandleFunc("/inbox", s.handleInbox)
 	mux.HandleFunc("/members", s.handleMembers)
@@ -2418,8 +2420,7 @@ func signInNext(raw string) string {
 // lockout that was somebody else's, which on the reference stack was
 // everybody.
 func (s *Server) signInForm(w http.ResponseWriter, r *http.Request) {
-	data := map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-		"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices()}
+	data := map[string]any{}
 	if msg, ok := signInReasons[r.URL.Query().Get("e")]; ok {
 		data["Error"] = msg
 	}
@@ -2447,6 +2448,35 @@ func (s *Server) signInForm(w http.ResponseWriter, r *http.Request) {
 			data["Title"] = "Too many attempts"
 			data["Error"] = "Too many attempts from this address. " + d.Why
 			data["Status"] = http.StatusTooManyRequests
+		}
+	}
+	s.showSignIn(w, r, data)
+}
+
+// showSignIn draws the sign-in page: the organisation's own sign-in when
+// there is one, a passkey, and a token. Every way to it comes through
+// here, so a page asked for signed out, a refusal and /signin itself offer
+// the same.
+func (s *Server) showSignIn(w http.ResponseWriter, r *http.Request, data map[string]any) {
+	if data["Title"] == nil {
+		data["Title"] = "Sign in"
+	}
+	data["OIDC"], data["OIDCLabel"], data["SSO"] = s.OIDC != nil, s.oidcLabel(), s.ssoChoices()
+	// A refused token leaves the token's form open, where it was typed.
+	data["ShowToken"] = data["Error"] != nil
+	// The passkey button, with the policy its script needs, where a browser
+	// would let a passkey be used; the reason, where it would not.
+	switch _, err := s.partyFor(r); {
+	case data["Through"] == true:
+		// Their organisation has them sign in through it and no other way.
+	case s.Passkeys == nil:
+		data["ShowToken"] = true
+	case err != nil:
+		data["NoPasskey"], data["ShowToken"] = asNotice(err.Error()), true
+	default:
+		if n, err := nonce(); err == nil {
+			s.passkeyPolicy(w, n)
+			data["Passkey"], data["Nonce"] = true, n
 		}
 	}
 	s.render(w, r, "signin.html", data)
@@ -2698,9 +2728,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 				return principal{}, false
 			}
 		}
-		w.WriteHeader(http.StatusUnauthorized)
-		data := map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-			"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices()}
+		data := map[string]any{"Status": http.StatusUnauthorized}
 		if !errors.Is(err, errNoCredential) {
 			data["Error"] = err.Error()
 		}
@@ -2712,7 +2740,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 				data["Next"] = next
 			}
 		}
-		s.render(w, r, "signin.html", data)
+		s.showSignIn(w, r, data)
 		return principal{}, false
 	}
 	if s.Throttle != nil {
@@ -2747,9 +2775,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 		s.audit("session.refused", "/", map[string]string{"by": p.Name, "session": p.TokenID,
 			"why": "single sign-on is required"})
 		s.clearCookie(w, r, "quilzo_token")
-		w.WriteHeader(http.StatusUnauthorized)
-		s.render(w, r, "signin.html", map[string]any{"Title": "Sign in", "OIDC": s.OIDC != nil,
-			"OIDCLabel": s.oidcLabel(), "SSO": s.ssoChoices(),
+		s.showSignIn(w, r, map[string]any{"Status": http.StatusUnauthorized, "Through": true,
 			"Error": "Your organisation requires signing in through " + why + "."})
 		return principal{}, false
 	}
@@ -2794,7 +2820,7 @@ func (s *Server) tooManyAttempts(w http.ResponseWriter, r *http.Request, d throt
 		secs = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	s.render(w, r, "signin.html", map[string]any{"Status": http.StatusTooManyRequests,
+	s.showSignIn(w, r, map[string]any{"Status": http.StatusTooManyRequests,
 		"Title": "Too many attempts", "Error": d.Why,
 	})
 }

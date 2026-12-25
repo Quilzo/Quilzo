@@ -596,7 +596,8 @@ quilzo site fill "your address=4 Mill Lane, Leeds"
 quilzo publish
 ```
 
-The kind of site (business, product, restaurant, portfolio, community, event)
+The kind of site (business, product, restaurant, portfolio, community, event,
+or app: something people sign in to and work in)
 picks the pages and sections; a model, when one is allowed, rewrites the words
 for the description. Its answer is held to the start it was given: links only to
 the site's own pages, sections of kinds that render, forms that pass their

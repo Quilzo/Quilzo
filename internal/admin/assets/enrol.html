@@ -11,7 +11,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>Add a passkey — Quilzo</title>
+<title>{{if .Gone}}This link does not work{{else}}Welcome{{end}} — Quilzo</title>
 <link rel="icon" href="{{signedOutIcon}}" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -19,15 +19,14 @@
 <main id="main" class="signin">
   <section class="signin-panel">
     <p class="brand">{{template "lockup" .}}</p>
-    <h1>Add a passkey</h1>
+    <h1>{{if .Gone}}This link does not work{{else if .First}}Welcome to Quilzo{{else}}Welcome, {{.Who}}{{end}}</h1>
     {{if .Gone}}<p class="notice bad" role="alert">{{.Gone}}.</p>
     <p>Ask whoever gave it to you for a new one.</p>
     {{else}}
-    <p class="lead">This link adds a passkey for <strong>{{.Who}}</strong>, once, until {{.Ends}}. It does nothing else, and once the passkey is added you sign in with it.</p>
-    <div class="field"><label for="label">Name for this passkey</label>
-      <input id="label" maxlength="40" placeholder="My laptop"></div>
-    <p class="actions"><button type="button" id="add" data-secret="{{.Secret}}">Add a passkey</button></p>
+    <p class="lead">{{if .First}}This is yours to run. A passkey is how you sign in: your fingerprint, face or device PIN, with no password to remember.{{else}}A passkey is how you sign in: your fingerprint, face or device PIN, with no password to remember.{{end}}</p>
+    <p class="actions"><button type="button" id="add" data-secret="{{.Secret}}">Continue</button></p>
     <p id="msg" class="help" role="status"></p>
+    <p class="help">You are <strong>{{.Who}}</strong> here. This link works once, until {{.Ends}}.</p>
     <noscript><p class="notice bad">Passkeys are a feature of your browser that a page reaches with JavaScript, so adding one needs it switched on.</p></noscript>
     {{end}}
   </section>
@@ -36,7 +35,6 @@
 (function () {
   "use strict";
   var button = document.getElementById("add");
-  var label = document.getElementById("label");
   var message = document.getElementById("msg");
   var secret = button.getAttribute("data-secret");
 
@@ -106,14 +104,13 @@
         secret: secret,
         id: credential.id,
         challenge: challenge,
-        label: label.value,
         clientDataJSON: toText(made.clientDataJSON),
         authenticatorData: toText(made.getAuthenticatorData()),
         publicKey: toText(made.getPublicKey()),
         algorithm: made.getPublicKeyAlgorithm()
       });
     }).then(function (done) {
-      say("Added. Sign in with it now.");
+      say("Your passkey is added.");
       window.location.assign(done.next || "/signin/passkey");
     }).catch(function (err) {
       button.disabled = false;

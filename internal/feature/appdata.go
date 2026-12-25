@@ -469,6 +469,30 @@ func (d AppDraft) seenBy() (member, anyone bool, err error) {
 	return false, false, fmt.Errorf(`seen_by is "nobody", "members" or "everybody", and not %q`, clip(d.SeenBy, 40))
 }
 
+// asDrafted is a collection as a model would have written it, for one to be
+// shown what it is given to change.
+func asDrafted(c *memberdata.Collection) AppDraft {
+	d := AppDraft{Name: c.Name, Title: c.Title, Intro: c.Intro, Fields: c.Fields, Notice: c.Notice, Purpose: c.Purpose, Basis: c.Basis,
+		SeenBy: "nobody", KeepDays: c.RetentionDays, Named: c.Signed, Review: c.Review,
+		MembersChange: c.FieldsFor(memberdata.Who{Kind: memberdata.Member}, memberdata.Change),
+		StaffChange:   c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)}
+	open := c.Shared(true)
+	switch {
+	case len(c.Shared(false)) > 0:
+		d.SeenBy = "everybody"
+	case len(open) > 0:
+		d.SeenBy = "members"
+	default:
+		return d
+	}
+	for _, f := range c.Fields {
+		if !slices.Contains(open, f.Name) && !f.Sensitive {
+			d.Private = append(d.Private, f.Name)
+		}
+	}
+	return d
+}
+
 func (d AppDraft) collection() (memberdata.Collection, error) {
 	member, anyone, err := d.seenBy()
 	if err != nil {

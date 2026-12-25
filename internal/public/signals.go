@@ -243,11 +243,18 @@ func (st *Site) resting(w http.ResponseWriter, r *http.Request, what string, unt
 		h.Set("Retry-After", strconv.Itoa(secs))
 	}
 	h.Set("Cache-Control", "no-store")
+	said := what + " is not available for a while. Please try again later."
+	// A browser going there says it takes a page; a script asking does not.
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		st.plain(w, r, http.StatusServiceUnavailable, plainPage{title: "Not just now", text: said,
+			link: "/", linkText: "Back to the site"})
+		return
+	}
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusServiceUnavailable)
 	if r.Method == http.MethodHead {
 		return
 	}
-	fmt.Fprintf(w, "%s is not available for a while. Please try again later.\n", what)
+	fmt.Fprintln(w, said)
 }

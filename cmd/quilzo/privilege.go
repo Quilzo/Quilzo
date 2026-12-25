@@ -927,6 +927,10 @@ var commandNeeds = map[string]need{
 	// file itself, so a token asked of it proved nothing the filesystem had
 	// not already settled. Anybody else still needs publish.
 	"serve": {action: auth.ActPublish, server: true},
+	// The admin and the site together, and the store and its first
+	// administrator where there is neither, as init makes them: a store with
+	// no policy asks nobody for anything.
+	"start": {action: auth.ActPublish, server: true},
 	"site":  {action: auth.ActPublish, server: true},
 	// Building a site is authoring: it writes a package file. Asking a
 	// model to write it is checked when one is asked, so --no-model needs

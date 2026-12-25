@@ -14,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -84,6 +85,10 @@ type SiteKind struct {
 	words string
 	// pages are its pages before the ones every site has.
 	pages func(name string) []sitePage
+	// data is what the people who sign in keep in it, for an app. An app has
+	// its own pages and the privacy page, and nothing a visitor to a website
+	// would look for: no contact page, no question box.
+	data func() []AppDraft
 }
 
 // sitePage is a page and where it sits in the main menu: a label of ""
@@ -441,6 +446,37 @@ var siteKinds = []SiteKind{
 			}
 		},
 	},
+	{
+		// Not a website like the others: something people work in.
+		Name: "app", Title: "An app people sign in to",
+		Summary: "A board they share: they add to it, take things on and mark them done.",
+		Colour:  "#0f766e", Style: "business",
+		words: "sign-in signin login log-in account member task todo to-do chore rota tracker track tracking kanban board " +
+			"team teammate colleague staff shared together assign add keep done internal intranet",
+		pages: func(name string) []sitePage {
+			return []sitePage{{name: "index", body: obj{
+				"title": name,
+				"hero":  plainHero("What needs doing, who has it, and what is done."),
+				"sections": []any{sec("app_data", obj{"title": "Tasks", "name": "tasks", "view": "board", "group": "status",
+					"button": "Add a task", "empty": "Nothing to do yet."})},
+			}}}
+		},
+		data: func() []AppDraft {
+			return []AppDraft{{
+				Name: "tasks", Title: "Tasks", SeenBy: "members", Named: true,
+				MembersChange: []string{"status", "who"},
+				Notice:        "Everybody who is let in to this app sees what you add, with your name.",
+				Purpose:       "to share the work out", Basis: "legitimate-interests",
+				Fields: []form.Field{
+					{Name: "what", Label: "What needs doing", Kind: form.Line, Required: true},
+					{Name: "status", Label: "Status", Kind: form.Choice, Choices: []string{"To do", "Doing", "Done"}},
+					{Name: "who", Label: "Who has it", Kind: form.Line},
+					{Name: "due", Label: "Due", Kind: form.Date},
+					{Name: "details", Label: "Details", Kind: form.Para},
+				},
+			}}
+		},
+	},
 }
 
 // siteForms are the forms a kind of site has besides the contact form.
@@ -566,6 +602,14 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	for _, sp := range kind.pages(b.Name) {
 		add(sp)
 	}
+	if kind.data != nil {
+		for _, err := range compileAppData(p, kind.data(), "", Around{}) {
+			return nil, err
+		}
+		p.Menus = []menu.Menu{main}
+		finishSite(p)
+		return p, nil
+	}
 	if !hasPage(p, "about") {
 		add(sitePage{name: "about", label: "About", body: obj{
 			"title": "About",
@@ -674,10 +718,11 @@ func finishSite(p *Package) {
 	}
 	p.Pages = append(kept, Page{Name: "privacy", Body: body})
 
-	foot := menu.Menu{Name: "foot", Label: "Footer", Items: []menu.Item{
-		{ID: "contact", Label: "Contact", Kind: menu.Page, Target: "contact", Order: 10},
-		{ID: "privacy", Label: "Privacy", Kind: menu.Page, Target: "privacy", Order: 20},
-	}}
+	foot := menu.Menu{Name: "foot", Label: "Footer"}
+	if hasPage(p, "contact") {
+		foot.Items = append(foot.Items, menu.Item{ID: "contact", Label: "Contact", Kind: menu.Page, Target: "contact", Order: 10})
+	}
+	foot.Items = append(foot.Items, menu.Item{ID: "privacy", Label: "Privacy", Kind: menu.Page, Target: "privacy", Order: 20})
 	menus := p.Menus[:0]
 	for _, m := range p.Menus {
 		if m.Name != "foot" {
@@ -720,9 +765,13 @@ func privacyPage(p *Package) obj {
 			where[f] = title
 		}
 	}
+	ask := "use the contact form"
+	if !slices.ContainsFunc(p.Forms, func(f form.Form) bool { return f.Name == "contact" }) {
+		ask = "write to " + mark("an email address people can reach you at")
+	}
 	paras := []any{
 		"The site is run by " + mark("the name of the person or organisation that runs this site") +
-			". To ask about your data, use the contact form.",
+			". To ask about your data, " + ask + ".",
 	}
 	for _, f := range p.Forms {
 		// The jobs that read it, and where they go on to, as they come with
@@ -824,11 +873,12 @@ Rules:
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
 - site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + ` (dark draws the site dark for every reader); corner is one of ` + strings.Join(theme.Corners, ", ") + `. Write no layer: the site's CSS is not yours to write.
-- pages: [{name, body}]. Keep the pages index, contact and privacy. You may add, remove and rename the others; at most ` + fmt.Sprint(maxSitePages) + ` pages. A page name is lower-case words joined by hyphens. A body has a title, a hero {eyebrow, lead, cta_label, cta_href, secondary_label, secondary_href} and sections. A section is an object with one key, its kind. A link to a page of the site is "/" and the page name, or "/" for index; link to nothing else.
+- pages: [{name, body}]. Keep the page index, and contact and privacy when the starting site has them. You may add, remove and rename the others; at most ` + fmt.Sprint(maxSitePages) + ` pages. A page name is lower-case words joined by hyphens. A body has a title, a hero {eyebrow, lead, cta_label, cta_href, secondary_label, secondary_href} and sections. A section is an object with one key, its kind. A link to a page of the site is "/" and the page name, or "/" for index; link to nothing else.
 - A page shows one of the site's forms with "form": "FORM". The privacy page is written for you from the forms; leave it as it is.
 - forms: you may reword the contact form and add fields or forms the brief needs, at most ` + fmt.Sprint(maxSiteForms) + `. Field kinds: line, para, email, number, date, choice (with choices), agree. Each form has a notice, a purpose and a basis (consent, contract, legitimate-interests); consent needs a required agree field. Ask only for what the form is for.
 - menus: main lists the pages a visitor needs, in order; foot is written for you. Every entry is {id, label, kind: "page", target: PAGE, order}.
-- chatbots: keep the one chatbot, called help; you may reword its title, greeting and suggestions.
+- chatbots: when the starting site has one, called help, keep it; you may reword its title, greeting and suggestions.
+- A starting site with app_data and no contact page is an app. Make what the brief describes: its app_data, and index as the app itself, showing it. Add no contact page, form, chatbot or page about it unless the brief asks.
 ` + AppDataPrompt + `  Give a site app_data when the brief is for something people use: sign in, add to, keep track of, share. Then the page that shows it is what the site is for: put it in the menu, and link to it from the home page.
 ` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
 - Never add agents, webhooks, URLs to other sites, scripts, HTML, styles or secrets.
@@ -848,7 +898,18 @@ Section kinds, each with an example of its shape:
 // SiteRequest is the user turn for drafting a site: the brief, what the
 // person chose, and the start to rewrite.
 func SiteRequest(b SiteBrief, start *Package) (string, error) {
-	body, err := json.MarshalIndent(start, "", " ")
+	// What people keep in it is shown as a model writes it, not as it is
+	// declared: the rules are made from that, and not by a model. Who asked
+	// for it, and when, is left out: it is kept here, and is not for it.
+	shown := struct {
+		*Package
+		Made    *Made      `json:"made,omitempty"`
+		AppData []AppDraft `json:"app_data,omitempty"`
+	}{Package: start}
+	for i := range start.AppData {
+		shown.AppData = append(shown.AppData, asDrafted(&start.AppData[i]))
+	}
+	body, err := json.MarshalIndent(shown, "", " ")
 	if err != nil {
 		return "", err
 	}
@@ -964,7 +1025,28 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		p.Purpose = start.Purpose
 	}
 
-	// Forms: the ones that pass, and the contact form whatever happened.
+	// An app has what it is for and nothing else. One is what was started
+	// from one, and what a model wrote for people to keep things in and left
+	// the contact page out of.
+	app := !hasPage(start, "contact") || (len(p.AppData) > 0 && !hasPage(p, "contact"))
+	if app && !hasPage(p, "index") {
+		for i, pg := range p.Pages {
+			if len(sectionsOf(pg.Body, "app_data")) > 0 {
+				p.Pages[i].Name = "index"
+				for m := range p.Menus {
+					for n := range p.Menus[m].Items {
+						if it := &p.Menus[m].Items[n]; it.Kind == menu.Page && it.Target == pg.Name {
+							it.Target = "index"
+						}
+					}
+				}
+				break
+			}
+		}
+	}
+
+	// Forms: the ones that pass, and a website's contact form whatever
+	// happened.
 	var forms []form.Form
 	seenForm := map[string]bool{}
 	for _, f := range p.Forms {
@@ -978,7 +1060,7 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		seenForm[f.Name] = true
 		forms = append(forms, f)
 	}
-	if !seenForm["contact"] {
+	if !seenForm["contact"] && !app {
 		forms = append([]form.Form{contactForm()}, forms...)
 		seenForm["contact"] = true
 	}
@@ -992,26 +1074,17 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 			bot = &p.Chatbots[i]
 		}
 	}
-	if bot == nil {
-		bot = &start.Chatbots[0]
+	def := QuestionBox(s.Name, nil, seenForm["contact"])
+	if bot == nil && !app {
+		bot = &def
+		if len(start.Chatbots) > 0 {
+			bot = &start.Chatbots[0]
+		}
 	}
-	help := *bot
-	def := helpBot(s.Name, nil)
-	help.Public, help.UseModel, help.Handoff, help.Static, help.Embed, help.Documents = true, false, false, false, nil, nil
-	help.Pages, help.Exclude, help.KeepInstructions = nil, nil, false
-	help.Actions = def.Actions
-	if help.Launcher == nil {
-		help.Launcher = def.Launcher
+	p.Chatbots = nil
+	if bot != nil {
+		p.Chatbots = []assistant.Assistant{repairBot(*bot, def, note)}
 	}
-	if strings.TrimSpace(help.Title) == "" {
-		help.Title = def.Title
-	}
-	if err := help.Validate(); err != nil {
-		note("chatbot help: put back as it was, because %v", err)
-		help = start.Chatbots[0]
-		help.Title = def.Title
-	}
-	p.Chatbots = []assistant.Assistant{help}
 
 	// Pages: usable names, the ones every site has, and sections that work.
 	byName := map[string]Page{}
@@ -1031,10 +1104,11 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 		pages = append(pages, pg)
 	}
 	for _, must := range []string{"index", "contact"} {
-		if _, ok := byName[must]; !ok {
+		if _, ok := byName[must]; !ok && (must == "index" || !app) {
 			for _, pg := range start.Pages {
 				if pg.Name == must {
 					note("page %s: put back, because every site has one", must)
+					p.keepDataOf(pg, start)
 					byName[must] = pg
 					pages = append(pages, pg)
 				}
@@ -1090,6 +1164,37 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 
 	finishSite(p)
 	return notes
+}
+
+// keepDataOf gives the package what a page of the start it was drafted from
+// shows, when the page is put back and the draft left that out.
+func (p *Package) keepDataOf(pg Page, start *Package) {
+	for _, sec := range sectionsOf(pg.Body, "app_data") {
+		for _, c := range start.AppData {
+			if c.Name == sec["name"] && !slices.ContainsFunc(p.AppData, func(x memberdata.Collection) bool { return x.Name == c.Name }) {
+				p.AppData, p.Accounts = append(p.AppData, c), start.Accounts
+			}
+		}
+	}
+}
+
+// repairBot holds a drafted question box to what every built site's does:
+// answering from its pages, with nothing sent anywhere.
+func repairBot(help, def assistant.Assistant, note func(string, ...any)) assistant.Assistant {
+	help.Public, help.UseModel, help.Handoff, help.Static, help.Embed, help.Documents = true, false, false, false, nil, nil
+	help.Pages, help.Exclude, help.KeepInstructions = nil, nil, false
+	help.Actions = def.Actions
+	if help.Launcher == nil {
+		help.Launcher = def.Launcher
+	}
+	if strings.TrimSpace(help.Title) == "" {
+		help.Title = def.Title
+	}
+	if err := help.Validate(); err != nil {
+		note("chatbot help: put back as it was, because %v", err)
+		return def
+	}
+	return help
 }
 
 // repairPage keeps what a built page can render: sections of kinds this

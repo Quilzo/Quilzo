@@ -1,0 +1,20 @@
+{{/*
+  Who answers, their key, and which of their models. The parts of a form,
+  for the assistant's first question and the Models screen; each brings its
+  own button. It works with the script off: the server then takes the
+  provider's own first model.
+*/}}
+{{define "modelconnect"}}<div class="model-connect" data-model-connect>
+  <div class="field"><label for="mc-service">Who answers {{template "req"}}</label>
+    <select id="mc-service" name="service" required>
+      {{if not .Here}}<option value=""{{if not .Service}} selected{{end}}>Choose…</option>{{end}}
+      {{if .Here}}<optgroup label="Already running on this computer">{{range .Here}}<option value="{{.ID}}" data-here{{if eq .ID $.Service}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+      {{range .Choices}}<optgroup label="{{.Group}}">{{range .Providers}}<option value="{{.ID}}" data-where="{{.Where}}" data-trains="{{.Data.Trains}}"{{if eq .ID $.Service}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+    </select></div>
+  <div class="field" data-key{{if and .Here (not .KeyKept) .Offers}} hidden{{end}}><label for="mc-key">Your key there</label>
+    <input id="mc-key" name="key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="mc-key-help"{{if .KeyKept}} placeholder="Kept. Leave this empty to use it"{{end}}>
+    <p class="hint" id="mc-key-help">Make one in your account with them and paste it here. It is tried once, then kept sealed, and never shown again.</p></div>
+  <div class="field" data-model{{if not .Offers}} hidden{{end}}><label for="mc-model">Which model</label>
+    <select id="mc-model" name="model">{{range .Offers}}<option value="{{.ID}}">{{with .Name}}{{.}} ({{end}}{{.ID}}{{if .Name}}){{end}}</option>{{end}}</select></div>
+  <p class="hint" data-said role="status" aria-live="polite">{{if .Here}}Nothing you write leaves this computer.{{end}}</p>
+</div>{{end}}

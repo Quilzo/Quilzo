@@ -5,6 +5,7 @@ package feature
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -252,5 +253,110 @@ func TestASensitiveFieldIsNotShared(t *testing.T) {
 	}
 	if got := c.Shared(true); !slices.Equal(got, []string{"what"}) || !c.Review || c.Title != "Keys" {
 		t.Errorf("%v %+v", got, c)
+	}
+}
+
+// An app is what it is for and nothing else: asked for a board, the builder
+// put a contact page and a question box beside it.
+func TestAnAppIsStartedAsAnAppAndNothingElse(t *testing.T) {
+	brief := SiteBrief{Name: "Shed", Description: "A board where our team keeps its tasks"}
+	start, err := BuildSite(brief, "dana", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, start)
+	names := func(p *Package) string {
+		var out []string
+		for _, pg := range p.Pages {
+			out = append(out, pg.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := names(start); got != "index privacy" || len(start.Forms)+len(start.Chatbots) != 0 {
+		t.Fatalf("pages %s, %d forms, %d chatbots", got, len(start.Forms), len(start.Chatbots))
+	}
+	if len(start.AppData) != 1 || start.Accounts != AccountsInvite || len(start.AppData[0].Shared(false)) != 0 {
+		t.Fatalf("a team's board is for those it is shared with: %+v, accounts %q", start.AppData, start.Accounts)
+	}
+	privacy, _ := json.Marshal(start.Pages[1].Body)
+	if s := string(privacy); strings.Contains(s, "contact form") || !strings.Contains(s, "[[an email address people can reach you at]]") {
+		t.Errorf("who to write to is not said: %s", s)
+	}
+	for _, m := range start.Menus {
+		for _, it := range m.Items {
+			if it.Target == "contact" {
+				t.Errorf("the %s menu points at a contact page there is not", m.Name)
+			}
+		}
+	}
+
+	// A model is shown what people keep in it the way it is to write it, and
+	// what it writes back unchanged is the same app.
+	request, err := SiteRequest(brief, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(request, `"seen_by": "members"`) || strings.Contains(request, `"rules"`) {
+		t.Errorf("the start is not shown as a model writes one:\n%s", request)
+	}
+	same, notes, err := ReadSiteDraft(request[strings.Index(request, "{"):], brief, start, "dana", "m", time.Now(), Around{})
+	if err != nil || len(notes) != 0 {
+		t.Fatal(err, notes)
+	}
+	if a, b := start.AppData, same.AppData; !reflect.DeepEqual(a, b) || names(same) != "index privacy" || len(same.Chatbots) != 0 {
+		t.Errorf("written back, it is %s with\n%+v\nand was\n%+v", names(same), b, a)
+	}
+	whatChecks(t, same)
+
+	// What a model names otherwise is the home page all the same.
+	p, notes, err := ReadSiteDraft(teamDraft, brief, start, "dana", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(p); got != "index privacy" || len(sectionsOf(p.Pages[0].Body, "app_data")) != 1 || len(p.Agents) != 1 {
+		t.Errorf("pages %s, %d jobs: %v", got, len(p.Agents), notes)
+	}
+	whatChecks(t, p)
+
+	// One whose pages were left out has the start's, and what they show.
+	p, _, err = ReadSiteDraft(`{"name":"x","title":"X","purpose":"x"}`, brief, start, "dana", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names(p) != "index privacy" || len(p.AppData) != 1 || p.Accounts != AccountsInvite {
+		t.Errorf("pages %s, app data %+v, accounts %q", names(p), p.AppData, p.Accounts)
+	}
+	whatChecks(t, p)
+
+	// And a website that also keeps something is still a website.
+	shop := SiteBrief{Name: "Hart's", Description: "A bakery in Leeds"}
+	site, err := BuildSite(shop, "dana", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(site)
+	p, _, err = ReadSiteDraft(string(raw), shop, site, "dana", "m", time.Now(), Around{})
+	if err != nil || !hasPage(p, "contact") || len(p.Chatbots) != 1 || len(p.Chatbots[0].Actions) != 1 {
+		t.Errorf("%v: %s, %+v", err, names(p), p.Chatbots)
+	}
+}
+
+// What a model is shown of app data comes back as what it was.
+func TestAppDataIsShownAsItWasWritten(t *testing.T) {
+	for _, d := range []AppDraft{
+		{Name: "a", SeenBy: "everybody", Review: true, Named: true, Private: []string{"note"}, KeepDays: 40},
+		{Name: "a", SeenBy: "members", MembersChange: []string{"what"}, StaffChange: []string{"said"}, Named: true},
+		{Name: "a", SeenBy: "nobody", StaffChange: []string{"said"}},
+	} {
+		d.Fields = []form.Field{{Name: "what", Label: "What", Kind: form.Line, Required: true}, {Name: "note", Label: "Note", Kind: form.Para},
+			{Name: "said", Label: "Said", Kind: form.Line}, {Name: "code", Label: "Code", Kind: form.Line, Sensitive: true}}
+		c, err := d.collection()
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := asDrafted(&c).collection()
+		if err != nil || !reflect.DeepEqual(c, again) {
+			t.Errorf("%s: %v\n%+v\nis read back as\n%+v", d.SeenBy, err, c, again)
+		}
 	}
 }

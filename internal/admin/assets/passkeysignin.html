@@ -1,15 +1,7 @@
 {{/*
-  Signing in with a passkey.
-
-  One of two pages in this program whose Content-Security-Policy permits a
-  script, and it permits exactly one: the inline block below, matched by a
-  nonce that is fresh for this response. Everything else on this page, and
-  every other page in the admin, still executes nothing.
-
-  The script is as small as it is because every decision worth making is made
-  on the server. It asks for a challenge, hands it to the browser, and posts
-  back whatever the authenticator produced. It checks nothing itself — a check
-  in here is a check an attacker can skip by not running it.
+  Signing in with a passkey, on a page of its own: where "Confirm it's you"
+  and a link that could not sign its person in send somebody. The sign-in
+  page has the same button and the same script (passkeyscript.html).
 */}}
 <!doctype html>
 <html lang="en"{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
@@ -43,97 +35,16 @@
     {{end}}
 
     <p class="or-divider"><span>or</span></p>
-    <p class="help"><a href="/signin{{with .Next}}?next={{.}}{{end}}">Sign in with a token</a>.</p>
+    <p class="help"><a href="/signin{{with .Next}}?next={{.}}{{end}}">Sign in another way</a>.</p>
 
-    <h2>Why this is safer than the token</h2>
-    <p class="help">A token is a string, so anybody who sees it is signed in —
-      a screen share, a shell history, a pasted support ticket. A passkey never
-      leaves your device, and your browser will not offer it to any site but
-      this one. That last part is what makes it unphishable: a convincing copy
-      of this page at another address cannot ask your device for it.</p>
+    <p class="help">A passkey never leaves your device, and your browser will not
+      offer it to any site but this one: a convincing copy of this page at
+      another address cannot ask for it.</p>
   </section>
 </main>
 
 {{if not .Unavailable}}
-<script nonce="{{.Nonce}}">
-(function () {
-  "use strict";
-  var button = document.getElementById("go");
-  var message = document.getElementById("msg");
-
-  // Base64url in both directions, because WebAuthn speaks ArrayBuffer and JSON
-  // does not. Written out rather than pulled from a library: a dependency here
-  // would need a host in the policy, which is what the nonce just avoided.
-  function toBytes(s) {
-    s = s.replace(/-/g, "+").replace(/_/g, "/");
-    while (s.length % 4) { s += "="; }
-    var raw = atob(s), out = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) { out[i] = raw.charCodeAt(i); }
-    return out;
-  }
-  function toText(buffer) {
-    var bytes = new Uint8Array(buffer), s = "";
-    for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
-    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
-
-  function post(url, body) {
-    return fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(body || {})
-    }).then(function (response) {
-      return response.json().then(function (data) {
-        if (!response.ok) { throw new Error(data.error || data.detail || "that did not work"); }
-        return data;
-      });
-    });
-  }
-
-  function say(text) { message.textContent = text; }
-
-  button.addEventListener("click", function () {
-    if (!window.PublicKeyCredential) {
-      say("This browser does not support passkeys. Sign in with a token.");
-      return;
-    }
-    button.disabled = true;
-    say("Waiting for your device…");
-
-    var challenge = null;
-    post("/signin/passkey/challenge").then(function (start) {
-      challenge = start.challenge;
-      return navigator.credentials.get({
-        publicKey: {
-          challenge: toBytes(start.challenge),
-          rpId: start.rpId,
-          // The server refuses a key that was only touched, so the browser
-          // is told to ask for the PIN, fingerprint or face every time.
-          userVerification: "required",
-          timeout: 120000
-        }
-      });
-    }).then(function (credential) {
-      if (!credential) { throw new Error("no passkey was offered"); }
-      return post("/signin/passkey/verify", {
-        id: credential.id,
-        challenge: challenge,
-        clientDataJSON: toText(credential.response.clientDataJSON),
-        authenticatorData: toText(credential.response.authenticatorData),
-        signature: toText(credential.response.signature),
-        next: button.getAttribute("data-next") || ""
-      });
-    }).then(function (done) {
-      say("Signed in.");
-      window.location.href = done.next || "/";
-    }).catch(function (err) {
-      button.disabled = false;
-      say(err && err.message ? err.message : "that did not work");
-    });
-  });
-})();
-</script>
+{{template "passkeyscript" .}}
 {{end}}
 </body>
 </html>

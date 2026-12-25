@@ -19,7 +19,6 @@ import (
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/provenance"
-	"github.com/quilzo/quilzo/internal/site"
 )
 
 // The assistant's screens: a person's conversations, and one of them
@@ -52,18 +51,28 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Nav": "assist", "Title": "Assistant", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 	}
+	data["Empty"] = s.nothingMade()
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
 	m, err := s.assistModelFor(p)
-	if err != nil || m == nil {
-		data["Unconfigured"] = true
-		data["MayModels"] = s.allows(p, auth.ActGrant, "/")
-		if err != nil {
-			data["Error"] = err.Error()
-		}
+	if err != nil {
+		data["Unconfigured"], data["Error"] = true, err.Error()
 		s.render(w, r, "assist.html", data)
 		return
 	}
+	if m == nil {
+		if s.noModelYet(w, r, p, data) {
+			return
+		}
+		if m, err = s.assistModelFor(p); err != nil || m == nil {
+			data["Unconfigured"], data["Error"] = true, "The model was connected, and the assistant could not read it back."
+			s.render(w, r, "assist.html", data)
+			return
+		}
+	}
 	data["Model"] = m.Name()
-	data["Empty"] = s.Store.GetRef(site.RefDraft) == "" && s.Store.GetRef(site.RefLive) == ""
 
 	if r.Method != http.MethodPost {
 		talks, err := s.Assist.Talks.List(p.Name)
@@ -72,10 +81,6 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Talks"] = talks
 		s.render(w, r, "assist.html", data)
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	talk, err := buildchat.NewTalk(p.Name, time.Now().UTC())

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/enrol"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
@@ -107,6 +108,8 @@ func (s *Server) handleEnrolPage(w http.ResponseWriter, r *http.Request, secret 
 	}
 	s.passkeyPolicy(w, n)
 	s.render(w, r, "enrol.html", map[string]any{"Title": "Add a passkey", "Who": l.Principal,
+		// The first person here, before anybody has ever signed in.
+		"First":  len(s.Passkeys.list()) == 0 && s.nothingMade(),
 		"Secret": secret, "Nonce": n, "Ends": l.Expires.UTC().Format("15:04 UTC on 2 January")})
 }
 
@@ -197,9 +200,8 @@ func (s *Server) handleEnrolRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cred.Principal = l.Principal
-	cred.Label = strings.TrimSpace(body.Label)
-	if cred.Label == "" {
-		cred.Label = "a passkey"
+	if cred.Label = strings.TrimSpace(body.Label); cred.Label == "" {
+		cred.Label = s.deviceOf(r)
 	}
 	cred.CreatedAt = time.Now().Unix()
 	if err := s.Passkeys.add(StoredCredential{Credential: cred, RelyingParty: party.ID}); err != nil {
@@ -214,11 +216,46 @@ func (s *Server) handleEnrolRegister(w http.ResponseWriter, r *http.Request) {
 	// that should not have been given can be found again.
 	s.audit("passkey.enrolled", "/", map[string]string{"by": l.Principal, "via": "enrolment link",
 		"link_by": l.By, "label": cred.Label})
-	// On to sign in with it, and told there it was added: the enrolment
-	// page said so for the moment before it went, and the sign-in page
-	// said nothing, so the message flashed and was gone. A flag and not
-	// the person's name, since anybody can write a link with a name in it,
-	// and a page naming who holds a passkey before anybody has proved
-	// anything tells a stranger who has an account here.
+	// And signed in with it: the browser has just had the person prove
+	// themselves to the passkey, which is all signing in would ask of them
+	// a second time. Whoever holds the link could always have done both.
+	if in, ok := s.linkSignsIn(r, StoredCredential{Credential: cred, RelyingParty: party.ID}); ok {
+		s.setSession(w, r, in.secret)
+		writeJSON(w, map[string]any{"ok": true, "next": in.next})
+		return
+	}
+	// On to sign in with it otherwise, where whatever is in the way is
+	// said, and told there it was added. A flag and not the person's name,
+	// since anybody can write a link with a name in it, and a page naming
+	// who holds a passkey before anybody has proved anything tells a
+	// stranger who has an account here.
 	writeJSON(w, map[string]any{"ok": true, "next": "/signin/passkey?added=1"})
+}
+
+// linkSignsIn signs in the person whose passkey a link has just added,
+// unless something would stop them signing in with it, or this browser is
+// signed in as somebody else: an administrator who opens a colleague's
+// link by mistake is not quietly made that colleague.
+func (s *Server) linkSignsIn(r *http.Request, cred StoredCredential) (passkeyIn, bool) {
+	var none passkeyIn
+	if held, err := s.authenticate(r); err == nil && !strings.EqualFold(held.Name, cred.Principal) {
+		return none, false
+	}
+	if s.Lockout != nil {
+		if d, err := s.Lockout.Check(cred.Principal, sourceOf(r), time.Now()); err != nil || !d.Allowed {
+			return none, false
+		}
+	}
+	in, no := s.passkeySession(r, cred, cred.Credential, "", "", "enrolment link")
+	return in, no == nil
+}
+
+// deviceOf names a passkey nobody named by the browser it was made in.
+func (s *Server) deviceOf(r *http.Request) string {
+	if s.SessionPlace != nil {
+		if d := strings.TrimSpace(s.SessionPlace(s.clientAddr(r), r.UserAgent()).Device); d != "" {
+			return plaintext.Clip(strings.ToUpper(d[:1])+d[1:], 40, "…")
+		}
+	}
+	return "a passkey"
 }
