@@ -75,9 +75,11 @@
   }
   function say(text) { said.textContent = text; }
 
-  var forms = document.querySelectorAll(".kit-approval form, form[data-ceremony]");
-  Array.prototype.forEach.call(forms, function (form) {
-    form.addEventListener("submit", function (e) {
+  // Heard on the page rather than on each form, so a form that came after
+  // the page did (a conversation's next question) is one too.
+  document.addEventListener("submit", function (e) {
+      var form = e.target;
+      if (!form.matches(".kit-approval form, form[data-ceremony]")) { return; }
       e.preventDefault();
       if (!window.PublicKeyCredential) {
         say("This browser cannot use a passkey, so nothing was approved. The console can approve the same hash.");
@@ -117,12 +119,11 @@
           said.appendChild(list);
           return;
         }
-        if (done.next) { window.setTimeout(function () { window.location.href = done.next; }, 1500); }
+        if (done.next && !form.hasAttribute("data-stays")) { window.setTimeout(function () { window.location.href = done.next; }, 1500); }
       }).catch(function (err) {
         if (button) { button.disabled = false; }
         say("Nothing was approved: " + (err && err.message ? err.message : "that did not work"));
       });
-    });
   });
 })();
 </script>{{end}}

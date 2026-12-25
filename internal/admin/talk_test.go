@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -31,6 +32,8 @@ type scriptedModel struct {
 	asked   []string
 	replies []string
 	hold    chan struct{}
+	// floors are the classes of data the questions were asked under.
+	floors []dataclass.Class
 }
 
 func (m *scriptedModel) Name() string { return m.name }
@@ -38,6 +41,7 @@ func (m *scriptedModel) Name() string { return m.name }
 func (m *scriptedModel) Complete(ctx context.Context, _, user string) (string, error) {
 	m.mu.Lock()
 	m.asked = append(m.asked, user)
+	m.floors = append(m.floors, dataclass.Floor(ctx))
 	r := m.replies[min(len(m.asked), len(m.replies))-1]
 	hold := m.hold
 	m.mu.Unlock()

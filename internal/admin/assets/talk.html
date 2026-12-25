@@ -22,6 +22,7 @@
     {{template "turns" .}}
   </div>
 
+  {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
   <form method="post" action="/assist/{{.Talk.ID}}" class="talk-say" data-say>
     <input type="hidden" name="do" value="say">
     <input type="hidden" name="page" value="{{.Page}}" data-page>

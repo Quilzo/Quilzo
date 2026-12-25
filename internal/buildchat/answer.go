@@ -38,6 +38,8 @@ type Answer struct {
 	// Read is the pages it asks to be shown before it answers.
 	Read  []string
 	Edits []Edit
+	// Use is what it asks to have looked up or done before it answers.
+	Use []Use
 	// Connect is services it needs connected: names, or an address.
 	Connect []string
 	Look    Look
@@ -47,6 +49,13 @@ type Answer struct {
 	Package json.RawMessage
 	// Left is what was in the answer and is not something this keeps.
 	Left []string
+}
+
+// Use is one thing a model asks to have done for it, by the name it was
+// given (Ability). Nothing here says it may: whoever does it asks that.
+type Use struct {
+	Do    string         `json:"do"`
+	Input map[string]any `json:"input,omitempty"`
 }
 
 // Changes reports whether the answer asks for anything to be changed.
@@ -119,6 +128,22 @@ func ReadAnswer(raw string) (*Answer, error) {
 			}
 			if len(a.Read) > maxRead {
 				a.Read = a.Read[:maxRead]
+			}
+		case "use":
+			var list []json.RawMessage
+			if err := json.Unmarshal(v, &list); err != nil {
+				bad("what it asked to look up", err)
+				break
+			}
+			for i, e := range list {
+				var one Use
+				if err := strict(e, &one); err != nil {
+					bad(fmt.Sprintf("look-up %d", i+1), err)
+					continue
+				}
+				if one.Do = strings.TrimSpace(one.Do); one.Do != "" && len(a.Use) < MaxUse {
+					a.Use = append(a.Use, one)
+				}
 			}
 		case "connect":
 			if err := json.Unmarshal(v, &a.Connect); err != nil {

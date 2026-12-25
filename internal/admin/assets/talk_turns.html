@@ -13,9 +13,28 @@
     {{if eq .State "working"}}
       <p class="working" role="status"><span class="dots" aria-hidden="true"></span>{{or .Step "Thinking"}}</p>
     {{end}}
+    {{with .Ask}}
+    <section class="card" aria-labelledby="ask-{{$t.N}}">
+      <h4 id="ask-{{$t.N}}">{{.What}}</h4>
+      <p>This waits for you, because {{.Why}}.</p>
+      {{if .Fields}}<dl class="ask-fields">{{range .Fields}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+      {{if and .Exact (not (and .Press .Fields))}}<details class="ask-json"{{if not .Fields}} open{{end}}><summary>Exactly what is sent<span class="chev">{{icon "expand_more"}}</span></summary><pre class="code whole"><code>{{.Exact}}</code></pre></details>{{end}}
+      {{if .Other}}<p class="notice">{{sentence .Other}}</p>
+      {{else if not .Mine}}<p class="notice">Somebody who may approve it lets it go ahead, under <a href="/approvals">Approvals</a>.</p>{{end}}
+      <div class="actions">
+        {{if and .Mine (not .Press)}}<form method="post" action="{{.Approve}}" data-ceremony="step" data-stays data-challenge="{{.Challenge}}" data-approve="{{.Approve}}">
+          <button type="submit">Let it, with my passkey</button> <code class="kit-hash" title="{{.Shows}}">{{.Short}}</code></form>{{end}}
+        <form method="post" action="/assist/{{$t.ID}}">
+          <input type="hidden" name="n" value="{{$t.N}}"><input type="hidden" name="shows" value="{{.Shows}}">
+          {{if .Press}}<button type="submit" name="do" value="allow">Yes, do it</button>{{end}}
+          <button type="submit" class="btn-text" name="do" value="deny">No</button></form>
+      </div>
+      {{if and .Mine (not .Press)}}<noscript><p class="hint"><a href="/agents/run/{{.Run}}">Its own page</a> asks for your passkey.</p></noscript>{{end}}
+    </section>
+    {{end}}
     {{if .Say}}<p class="say">{{.Say}}</p>{{end}}
     {{if .Problem}}<p class="notice bad">{{sentence .Problem}}</p>{{end}}
-    {{if eq .State "stopped"}}<p class="hint">Stopped. Nothing was changed.</p>{{end}}
+    {{if eq .State "stopped"}}<p class="hint">Stopped. {{if .Did}}No page was changed.{{else}}Nothing was changed.{{end}}</p>{{end}}
 
     {{if .Plan}}<ol>{{range .Plan}}<li>{{.}}</li>{{end}}</ol>{{end}}
     {{if .Go}}<form method="post" action="/assist/{{.ID}}" class="actions">
@@ -40,6 +59,14 @@
       <input type="hidden" name="n" value="{{.N}}">
       <button type="submit" name="do" value="carry">Carry on</button>
     </form>{{end}}
+
+    {{if .Did}}
+    <details class="did looked">
+      <summary>{{plural (len .Did) "thing" "things"}} looked up or done<span class="chev">{{icon "expand_more"}}</span></summary>
+      <ul>{{range .Did}}<li>{{.What}}{{if .Not}}. Not done: {{.Not}}{{end}}</li>{{end}}</ul>
+      {{if .Run}}<p class="hint"><a href="/agents/run/{{.Run}}">Every step, as it was recorded</a></p>{{end}}
+    </details>
+    {{end}}
 
     {{if or .Changes .Look .Menus}}
     <details class="did"{{if .Yes}} open{{end}}>

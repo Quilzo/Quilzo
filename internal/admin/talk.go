@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -66,6 +67,13 @@ type Assist struct {
 	// and the named pages opened as a visitor would open them. It writes
 	// nothing anybody can see.
 	Check func(pages map[string]any, open []string) (Tried, error)
+	// Abilities is what can be done for a person beside changing the site,
+	// for the model to ask for, and Work does it: see talkuse.go. Answer
+	// hands a person's yes or no to what a turn's work waits for, taken
+	// for exactly what its hash is of.
+	Abilities func(by Actor, reads bool) []buildchat.Ability
+	Work      func(ctx context.Context, w Work) (Worked, error)
+	Answer    func(run string, step int, shows string, yes bool, by Actor) error
 	// Timeout bounds one call to a model. Zero means AssistTimeout.
 	Timeout time.Duration
 
@@ -94,8 +102,9 @@ const (
 	// AssistTimeout is how long one call to a model may take. A bound rather
 	// than none, because the model is on the other side of a network.
 	AssistTimeout = 3 * time.Minute
-	// turnTimeout bounds a whole turn: the calls, the reading and the trying.
-	turnTimeout = 12 * time.Minute
+	// turnTimeout bounds a whole turn: the calls, the reading, the trying
+	// and any time spent waiting for the person.
+	turnTimeout = 40 * time.Minute
 	// maxTalking bounds the turns one person has under way at once.
 	maxTalking = 2
 	// maxRounds bounds the times a model may ask to be shown more pages.
@@ -274,6 +283,10 @@ type turnRun struct {
 	wrong           []buildchat.Miss
 	made            map[string]bool
 	tried           Tried
+	// private is what was read for the turn that is not published, and
+	// cost what its model calls came to, in millionths of the currency.
+	private []string
+	cost    int64
 }
 
 func (r *turnRun) step(words string) {
@@ -322,6 +335,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		return err
 	}
 	r.next = r.mine
+	ctx = dataclass.WithFloor(ctx, dataclass.Fixed(r.floor()))
 
 	var gone []string
 	pointed := len(r.t.Marks)
@@ -330,6 +344,9 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		return errors.New("what you pointed at is not there any more: " + strings.Join(gone, "; "))
 	}
 	r.facts = s.factsFor(r.p, r.live)
+	if s.Assist.Work != nil && s.Assist.Abilities != nil {
+		r.facts.Abilities = s.Assist.Abilities(r.p.actor(), r.t.Mode != buildchat.Change)
+	}
 
 	// A site with nothing in it is built whole, by what builds whole sites:
 	// its pages, menu, contact form and look are one package, read and
@@ -344,16 +361,11 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	for range maxRounds {
-		want := ask.PagesAsked(ans.Read)
-		if len(want) == 0 || ans.Changes() {
-			break
-		}
-		r.step("Showing the model " + strings.Join(want, ", "))
-		ask.Read = append(ask.Read, want...)
-		if ans, err = r.ask(ctx, ask); err != nil {
-			return err
-		}
+	if ans, err = r.shown(ctx, &ask, ans); err != nil {
+		return err
+	}
+	if ans, ctx, err = r.use(ctx, &ask, ans); err != nil {
+		return err
 	}
 	r.t.Say, r.t.Plan = ans.Say, ans.Plan
 	r.refused = append(r.refused, ans.Left...)
@@ -436,7 +448,7 @@ func (r *turnRun) ask(ctx context.Context, a buildchat.Ask) (*buildchat.Answer, 
 		if bad != nil {
 			user += "\nYour last answer could not be used (" + bad.Error() + "). Answer with one complete JSON object. If it was too long, make fewer changes and say what is left to do.\n"
 		}
-		raw, by, used, err := func() (string, string, assist.Usage, error) {
+		raw, by, used, cost, err := func() (string, string, assist.Usage, int64, error) {
 			ctx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
 			return assist.Answered(ctx, r.m, system, user)
@@ -448,6 +460,7 @@ func (r *turnRun) ask(ctx context.Context, a buildchat.Ask) (*buildchat.Answer, 
 		r.t.Asks++
 		r.t.TokensIn += used.In
 		r.t.TokensOut += used.Out
+		r.cost += cost
 		ans, err := buildchat.ReadAnswer(raw)
 		if err == nil {
 			return ans, nil
@@ -644,6 +657,9 @@ func (r *turnRun) finish(ctx context.Context) error {
 			break
 		}
 		r.t.Found = append(r.t.Found, f.Finding)
+	}
+	if f, ok := r.readFirst(); ok && len(changed) > 0 {
+		r.t.Found = append(r.t.Found, f)
 	}
 	if hosts := buildchat.NewHosts(r.mine, r.next); len(hosts) > 0 {
 		r.t.Found = append(r.t.Found, buildchat.Finding{Detail: "It adds links to " +

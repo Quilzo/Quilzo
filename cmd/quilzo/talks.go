@@ -69,7 +69,7 @@ func talkStore(root string) *buildchat.Store {
 
 // assistHooks is the assistant as the admin runs it.
 func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
-	return &admin.Assist{
+	a := &admin.Assist{
 		Model: func(person string) (assist.Model, error) {
 			m, err := assistModel(root, person)
 			if err != nil {
@@ -136,6 +136,8 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 			return trySite(root, s, tplDir, pages, open)
 		},
 	}
+	talkHooks(root, a)
+	return a
 }
 
 func pagesOrNone(s *store.Store, commit string) (map[string]any, error) {

@@ -208,7 +208,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 		}
 		system := feature.SitePrompt(section.Kinds())
 		var answer string
-		answer, out.asked, out.used, err = assist.Answered(ctx, model, system, request)
+		answer, out.asked, out.used, _, err = assist.Answered(ctx, model, system, request)
 		if err != nil {
 			return out, fmt.Errorf("the model did not answer: %w", err)
 		}

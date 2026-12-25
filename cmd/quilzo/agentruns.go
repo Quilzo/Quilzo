@@ -190,7 +190,7 @@ func (k *keptRun) finish(out agentOutcome) error {
 		rec.Agent = k.rec.Agent
 	}
 	rec.From, rec.Answers, rec.Trigger, rec.ReadOnly = k.rec.From, k.rec.Answers, k.rec.Trigger, k.rec.ReadOnly
-	rec.Errand, rec.About = k.rec.Errand, k.rec.About
+	rec.Errand, rec.About, rec.Talk = k.rec.Errand, k.rec.About, k.rec.Talk
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	rec.Pages = k.rec.Pages
@@ -790,6 +790,8 @@ func declareAgent(root string, m agent.Manifest, isNew bool, widen bool, caller 
 	}
 	_, exists := set.Agents[m.Name]
 	switch {
+	case isNew && m.Name == theAgent:
+		return fmt.Errorf("%s is the agent every conversation here is with; give this one another name", theAgent)
 	case isNew && exists:
 		return fmt.Errorf("an agent called %s is already declared", m.Name)
 	case !isNew && !exists:

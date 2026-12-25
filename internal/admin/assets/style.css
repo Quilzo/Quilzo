@@ -3764,6 +3764,7 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .turn .marks { margin: 0 0 6px; padding: 0; list-style: none; font: var(--body-sm); }
 .turn details > summary { cursor: pointer; }
 .turn .did ul { margin: 4px 0; padding-inline-start: 20px; }
+.turn .looked { font: var(--body-sm); color: var(--on-surface-variant); }
 .turn .words { display: block; font: var(--body-sm); overflow-wrap: anywhere; }
 .turn .cost { font: var(--body-sm); }
 .turn .actions, .talk .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

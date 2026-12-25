@@ -110,6 +110,10 @@ type Caller struct {
 	// About is the one message a triggered run was started by, "form/id",
 	// and the only one it may read (formanswers.go).
 	About string
+	// talk says a run is their conversation's: they are at the console,
+	// asking for it, and what it reads and changes is theirs to
+	// (memberDataWho).
+	talk bool
 	// run is the agent run whose operations this caller performs through
 	// the agent interface, when it is one (agentplatform.go): a model an
 	// operation asks is charged to it.

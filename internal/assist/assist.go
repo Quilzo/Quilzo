@@ -702,13 +702,14 @@ type Metered interface {
 // Answered asks m, and says which model answered and what it used. A
 // gateway's own name is who is charged, and the route it asks first is not
 // always the one that answers: a person told who wrote something is told
-// the model that did.
-func Answered(ctx context.Context, m Model, system, user string) (text, model string, used Usage, err error) {
+// the model that did. cost is what a gateway priced it at, in millionths
+// of its currency.
+func Answered(ctx context.Context, m Model, system, user string) (text, model string, used Usage, cost int64, err error) {
 	switch v := m.(type) {
 	case interface {
 		CompleteAnswered(ctx context.Context, system, user string) (string, string, Usage, int64, error)
 	}:
-		text, model, used, _, err = v.CompleteAnswered(ctx, system, user)
+		text, model, used, cost, err = v.CompleteAnswered(ctx, system, user)
 	case Metered:
 		text, used, err = v.CompleteMetered(ctx, system, user)
 	default:
@@ -718,7 +719,7 @@ func Answered(ctx context.Context, m Model, system, user string) (text, model st
 	if model == "" {
 		model = ServedBy(m)
 	}
-	return text, model, used, err
+	return text, model, used, cost, err
 }
 
 // ServedBy is the model a call to m would ask first, as a person knows it.
