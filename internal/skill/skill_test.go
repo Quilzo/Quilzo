@@ -7,6 +7,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -370,5 +372,70 @@ func TestALinkInASkillIsNotFollowed(t *testing.T) {
 	}
 	if _, err := ReadDir(dir); err == nil || !strings.Contains(err.Error(), "a link") {
 		t.Errorf("%v", err)
+	}
+}
+
+// A link in a zip is not a file to read, and a small zip that opens into a
+// great deal is not opened to the end.
+func TestAZipIsReadNoFurtherThanASkillGoes(t *testing.T) {
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	f, err := w.Create("SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write(text("one", "a", "b"))
+	h := &zip.FileHeader{Name: "secrets.txt"}
+	h.SetMode(os.ModeSymlink | 0o777)
+	if f, err = w.CreateHeader(h); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write([]byte("/etc/passwd"))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Unpack(b.Bytes(), "")
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].Not, "secrets.txt in it is a link") {
+		t.Errorf("%+v %v", got, err)
+	}
+
+	files := map[string]string{}
+	big := strings.Repeat("\x00", MaxFile)
+	for _, name := range []string{"one", "two", "three"} {
+		files[name+"/SKILL.md"] = string(text(name, "a", "b"))
+		for i := range MaxFiles - 1 {
+			files[fmt.Sprintf("%s/%d", name, i)] = big
+		}
+	}
+	z := zipped(t, files)
+	if len(z) > MaxZip/100 {
+		t.Fatalf("the zip is %d bytes, which shows nothing", len(z))
+	}
+	if _, err := Unpack(z, ""); err == nil || !strings.Contains(err.Error(), "too large to open") {
+		t.Errorf("%v", err)
+	}
+}
+
+// Nothing that decides what an agent may do reads a skill: it cannot be
+// talked into anything by one, because it is never shown one.
+func TestWhatDecidesNeverReadsASkill(t *testing.T) {
+	at := []string{"../../cmd/quilzo/talkwork.go", "../../cmd/quilzo/talkabilities.go", "../../cmd/quilzo/agentpermissions.go"}
+	for _, dir := range []string{"agent", "agentexec", "auth", "broker", "callrule", "dataclass", "untrusted"} {
+		files, err := filepath.Glob("../" + dir + "/*.go")
+		if err != nil || len(files) == 0 {
+			t.Fatalf("%s: %d files, %v", dir, len(files), err)
+		}
+		at = append(at, files...)
+	}
+	for _, name := range at {
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range f.Imports {
+			if i.Path.Value == `"github.com/quilzo/quilzo/internal/skill"` {
+				t.Errorf("%s reads skills", name)
+			}
+		}
 	}
 }
