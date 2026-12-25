@@ -512,21 +512,23 @@ func TestWhatAScreenDoesIsAButton(t *testing.T) {
 	}
 }
 
-// The programme's posture is the first screen of its section of the menu,
-// and no two entries of the menu have one name.
-func TestThePostureIsFirstInItsSection(t *testing.T) {
+// The programme's posture is the screen its subject is named after, and no
+// two screens of the menu have one name.
+func TestTheProgrammeOpensOnItsPosture(t *testing.T) {
 	first, named := "", map[string]string{}
-	for _, d := range destinations {
-		if d.Group == "Assurance" && first == "" {
-			first = d.Key
+	for _, sub := range subjectsOf(destinations) {
+		if sub.Key == programmeHead {
+			first = sub.Screens[0].Path
 		}
+	}
+	for _, d := range destinations {
 		if was := named[d.Label]; was != "" {
 			t.Errorf("the menu has two entries called %q: %s and %s", d.Label, was, d.Path)
 		}
 		named[d.Label] = d.Path
 	}
-	if first != "programme-posture" {
-		t.Errorf("the first screen of Assurance is %q", first)
+	if first != "/programme/posture" {
+		t.Errorf("the programme opens on %q", first)
 	}
 }
 

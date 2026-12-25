@@ -83,7 +83,7 @@ func modelDoor(root string, cc *configCache) *admin.ModelDoor {
 			if c.granted != "" {
 				done = append(done, fmt.Sprintf("%s now holds %s on the whole site, which the gateway needs.", c.principal, c.granted))
 			}
-			done = append(done, fmt.Sprintf("Its key is %s, until %s; the People screen ends it.", c.tok.ID,
+			done = append(done, fmt.Sprintf("Its key is %s, until %s; the Team screen ends it.", c.tok.ID,
 				c.expires.Format("2 January 2006")),
 				fmt.Sprintf("Any model name it sends is %s's call; agent/%s says so.", c.name, c.name))
 			return admin.AgentConnection{Settings: settings.String(), Done: done}, nil

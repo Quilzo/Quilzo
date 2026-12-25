@@ -43,7 +43,7 @@ func init() {
 			{path: "/sources/credential", handle: (*Server).handleSourceCredential},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "sources", Label: "Sources", Path: "/sources", Group: "Assurance",
+			destination: destination{Key: "sources", Label: "Sources", Path: "/sources", Group: "Activity", Beside: "register",
 				Doc: "compliance", Needs: auth.ActView},
 			icon: "sync", area: register.Area,
 			also: []string{"connectors", "freshness", "stale", "entra", "microsoft graph", "github", "google workspace",

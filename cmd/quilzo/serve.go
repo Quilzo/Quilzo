@@ -1643,7 +1643,7 @@ func dualHooks(root string) *admin.Dual {
 	return &admin.Dual{Store: dualStore(root),
 		Apply: func(r dual.Request, by string) (string, error) {
 			// Where the head keys were, for a move of the audit log: whoever
-			// approves it on People is told which keys check what was signed
+			// approves it on Team is told which keys check what was signed
 			// before it, as `quilzo pending approve` says (keysLeftBehind).
 			// The screen said only that it was approved.
 			oldKeys := headKeysPath(root)
@@ -1656,7 +1656,7 @@ func dualHooks(root string) *admin.Dual {
 			return "", nil
 		},
 		// Recorded as every approval is, by the command line's approvals,
-		// and checked by them before a credential approved on People is
+		// and checked by them before a credential approved on Team is
 		// given there.
 		Decide: func(d approval.Decision, person approval.Person, proof approval.Proof, by admin.Actor) (*approval.Decided, error) {
 			m, err := approvalsAt(root, sessionCaller(by))
@@ -1666,7 +1666,7 @@ func dualHooks(root string) *admin.Dual {
 			return m.Decide(person, d, proof)
 		},
 		Holds: func(r dual.Request) error { return dualHolds(root, r) },
-		// Raised access approved on People is told as it is at the console.
+		// Raised access approved on Team is told as it is at the console.
 		Raised: func(b auth.Binding, r dual.Request) { tellOfRaise(root, b, r) },
 	}
 }

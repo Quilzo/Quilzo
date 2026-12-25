@@ -33,14 +33,17 @@ import (
 // the appetite and propose a metric are in decidingforms.go. What they
 // raise is decided on Sign-off.
 
+// programmeHead is the screen the programme's others are tabs of.
+const programmeHead = "programme-posture"
+
 func init() {
 	nav := func(key, label, path, icon string, also ...string) []navEntry {
-		return []navEntry{{destination: destination{Key: key, Label: label, Path: path, Group: "Assurance",
+		return []navEntry{{destination: destination{Key: key, Label: label, Path: path, Group: "Activity", Beside: programmeHead,
 			Doc: "compliance", Needs: auth.ActView}, icon: icon, area: register.Area, also: also}}
 	}
-	posture := nav("programme-posture", "Programme", "/programme/posture", "space_dashboard",
+	posture := nav(programmeHead, "Programme", "/programme/posture", "space_dashboard",
 		"posture", "where we stand", "status", "due", "overdue", "coverage", "security programme")
-	posture[0].first = true
+	posture[0].Beside = ""
 	registerScreens(screens{module: "programme", nav: posture,
 		routes: []screenRoute{{path: "/programme/posture", handle: (*Server).handleProgrammePosture}}})
 	registerScreens(screens{module: "risk",

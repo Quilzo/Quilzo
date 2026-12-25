@@ -49,7 +49,7 @@ func init() {
 			{path: "/meetings/remove", handle: (*Server).handleMeetingRemove},
 		},
 		nav: []navEntry{{
-			destination: destination{Key: "meetings", Label: "Meetings", Path: "/meetings", Group: "Content",
+			destination: destination{Key: "meetings", Label: "Meetings", Path: "/meetings", Group: "Build", Beside: "agents",
 				Doc: "agents", Needs: auth.ActView},
 			icon: "groups", area: auth.AreaMeetings,
 			also: []string{"minutes", "transcripts", "note-taker", "scribe", "teams", "zoom", "google meet", "action items",

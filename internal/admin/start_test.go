@@ -182,7 +182,7 @@ func TestGetStartedLinksOnlyWhereItsReaderMayGo(t *testing.T) {
 		if steps == nil {
 			t.Fatal("Get started lists no steps")
 		}
-		if !strings.Contains(steps[1], "People") {
+		if !strings.Contains(steps[1], "Team") {
 			t.Errorf("somebody with the %s role is not told where who may do what is decided", role)
 		}
 		links := regexp.MustCompile(`href="(/[^"]*)"`).FindAllStringSubmatch(steps[1], -1)

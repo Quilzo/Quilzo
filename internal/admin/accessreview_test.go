@@ -350,7 +350,7 @@ func TestAReviewButtonComesBackToWhereItWasPressed(t *testing.T) {
 	}
 }
 
-// cardOf is one item's card on People.
+// cardOf is one item's card on Team.
 func cardOf(t *testing.T, body, id string) string {
 	t.Helper()
 	start := strings.Index(body, `id="item-`+id+`"`)

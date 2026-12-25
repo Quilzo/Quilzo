@@ -86,7 +86,7 @@ func TestPeopleGivesAnAdministratorWhoseTokenCannotApproveTheirFirstLink(t *test
 	}
 }
 
-// A token is shown on People and on a person's profile as it can be used,
+// A token is shown on Team and on a person's profile as it can be used,
 // which is no more than its holder's role, as `quilzo token list` shows it.
 func TestATokenIsShownWithNoMoreThanItsHoldersRole(t *testing.T) {
 	srv, _ := setup(t)

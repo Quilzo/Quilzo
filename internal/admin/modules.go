@@ -66,9 +66,6 @@ type navEntry struct {
 	// also is what else somebody looking for the screen would type into
 	// Find.
 	also []string
-	// first puts the entry before the rest of its section, for the screen
-	// the others are read from.
-	first bool
 }
 
 var (
@@ -99,9 +96,13 @@ func registerScreens(m screens) {
 	}
 	register.Offer(m.module, register.SurfaceAdmin, paths...)
 	for _, n := range m.nav {
+		// A subject goes before every tab a module has brought, so a tab
+		// registered before what it is beside does not decide its place.
 		at := len(destinations)
-		if n.first {
-			at = slices.IndexFunc(destinations, func(d destination) bool { return d.Group == n.Group })
+		if n.Beside == "" {
+			if i := slices.IndexFunc(destinations[builtIn:], func(d destination) bool { return d.Beside != "" }); i >= 0 {
+				at = builtIn + i
+			}
 		}
 		destinations = slices.Insert(destinations, at, n.destination)
 		iconPath[n.Key] = icons.Path(n.icon, "rounded")
@@ -153,13 +154,11 @@ func checkScreens(m screens) error {
 		case !mine[n.Path]:
 			return fmt.Errorf("the menu entry %q goes to %s, which the module does not serve", n.Key, n.Path)
 		case !knownGroup(n.Group):
-			return fmt.Errorf("the menu entry %q is in the section %q, and the sections are %s", n.Key, n.Group, strings.Join(groups, ", "))
+			return fmt.Errorf("the menu entry %q is in the place %q, and the places are %s", n.Key, n.Group, strings.Join(groups, ", "))
 		case !docSections[n.Doc]:
 			return fmt.Errorf("the menu entry %q points at %q, which is not a page the manual carries", n.Key, n.Doc)
 		case icons.Path(n.icon, "rounded") == "":
 			return fmt.Errorf("the menu entry %q has the icon %q, which is not one of internal/icons", n.Key, n.icon)
-		case n.first && !slices.ContainsFunc(destinations, func(d destination) bool { return d.Group == n.Group }):
-			return fmt.Errorf("the menu entry %q goes first in the section %q, which has nothing in it", n.Key, n.Group)
 		case n.area != "" && !auth.IsArea(n.area):
 			return fmt.Errorf("the menu entry %q belongs to %q, which is not an area", n.Key, n.area)
 		}

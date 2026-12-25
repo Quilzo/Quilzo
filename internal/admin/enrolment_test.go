@@ -139,7 +139,7 @@ func TestAChallengeFromOneLinkDoesNotFinishAnother(t *testing.T) {
 	}
 }
 
-// An administrator gives somebody a link from the People screen; it is
+// An administrator gives somebody a link from the Team screen; it is
 // shown once on its own page and works for that person.
 func TestTheLinkIsGivenFromThePeopleScreen(t *testing.T) {
 	srv2, admin := fullyWired(t)
@@ -148,7 +148,7 @@ func TestTheLinkIsGivenFromThePeopleScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(get(t, srv2, "/people", admin).Body.String(), "/people/enrol") {
-		t.Error("the People screen offers no enrolment link")
+		t.Error("the Team screen offers no enrolment link")
 	}
 	w := post(t, srv2, "/people/enrol?principal=dana", admin)
 	body := w.Body.String()
@@ -166,7 +166,7 @@ func TestTheLinkIsGivenFromThePeopleScreen(t *testing.T) {
 	}
 	// A waiting link can be ended from the same screen.
 	if !strings.Contains(get(t, srv2, "/people", admin).Body.String(), "/people/enrol/revoke") {
-		t.Error("the People screen offers no way to end a waiting link")
+		t.Error("the Team screen offers no way to end a waiting link")
 	}
 	post(t, srv2, "/people/enrol/revoke?principal=dana", admin)
 	if _, err := srv2.Enrol.Peek(secret, time.Now()); err == nil {
@@ -245,7 +245,7 @@ func TestOneAdministratorCannotEnrolAPasskeyForAnother(t *testing.T) {
 		t.Fatal("the approver received the link somebody else asked for")
 	}
 	if !strings.Contains(get(t, srv, "/people", editor).Body.String(), `value="receive"`) {
-		t.Error("the People screen does not offer the approved link to the one who asked")
+		t.Error("the Team screen does not offer the approved link to the one who asked")
 	}
 	secret := linkIn(postForm(t, srv, "/people/pending", editor, "do=receive&id="+id).Body.String())
 	if l, err := srv.Enrol.Peek(secret, time.Now()); err != nil || l.Principal != "dana" || l.By != "editor" {
@@ -292,7 +292,7 @@ func TestTheSignInPageAfterEnrollingSaysThePasskeyWasAdded(t *testing.T) {
 	}
 }
 
-// personOn is the People screen's section about who.
+// personOn is the Team screen's section about who.
 func personOn(t *testing.T, page, who string) string {
 	t.Helper()
 	at := strings.Index(page, "<h3>"+who)

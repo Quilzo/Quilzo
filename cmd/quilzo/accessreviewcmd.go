@@ -25,7 +25,7 @@ import (
 
 // Reviewing the access this store grants (internal/accessreview).
 //
-// The command line and the People screen are two ways into the same four
+// The command line and the Team screen are two ways into the same four
 // functions below, so a review started in one is decided in the other and
 // both apply a revoke the same way: through the policy, the token store or
 // provisioning's mapping as they are stored now, never a copy read earlier,
@@ -742,7 +742,7 @@ func itemFacts(it accessreview.Item) string {
 	return strings.Join(parts, "; ")
 }
 
-// accessReviewHooks is the People screen's review, done by the same
+// accessReviewHooks is the Team screen's review, done by the same
 // functions as the command line, as the person signed in.
 func accessReviewHooks(root string) *admin.AccessReview {
 	return &admin.AccessReview{

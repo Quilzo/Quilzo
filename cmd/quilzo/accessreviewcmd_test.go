@@ -700,7 +700,7 @@ func TestRevokingAMappingTakesItsGrantsBackUnlessNobodyWouldBeLeft(t *testing.T)
 	}
 }
 
-// The People screen, through its real routes and the command line's own
+// The Team screen, through its real routes and the command line's own
 // functions: an administrator revokes kit, and kit's session is refused on
 // its next request; a program's credential cannot decide at all.
 func TestTheReviewOnThePeopleScreenAppliesAtOnce(t *testing.T) {
@@ -769,7 +769,7 @@ func TestTheReviewOnThePeopleScreenAppliesAtOnce(t *testing.T) {
 	}
 	page := do("GET", "/people", dana, nil).Body.String()
 	if !strings.Contains(page, "Review who has access") || !strings.Contains(page, `action="/people/review/decide"`) {
-		t.Fatal("the People screen does not show the open review")
+		t.Fatal("the Team screen does not show the open review")
 	}
 	item := itemFor(t, openReview(t, root), bindingOf("kit"))
 	w := do("POST", "/people/review/decide", dana, url.Values{"item": {item.ID}, "verdict": {"revoke"}})

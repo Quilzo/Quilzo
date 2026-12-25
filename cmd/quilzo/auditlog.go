@@ -156,7 +156,7 @@ func sayKeysLeftBehind(oldKeys, dir string) {
 }
 
 // keysLeftBehind is what sayKeysLeftBehind says, as one sentence, or
-// nothing when there is nothing to say: for the People screen, where
+// nothing when there is nothing to say: for the Team screen, where
 // approving a move of the log moves it as `quilzo pending approve` does.
 func keysLeftBehind(oldKeys, dir string) string {
 	old, err := atomicfile.Read(oldKeys)

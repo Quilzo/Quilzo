@@ -46,7 +46,7 @@ func administers(t *testing.T, root, who string) bool {
 }
 
 // The last administrator is never revoked or denied from the command line,
-// as the People screen and the access review already refuse it.
+// as the Team screen and the access review already refuse it.
 //
 // `quilzo auth revoke owner admin`, run by the only administrator, said
 // "removed 1 binding(s)" and left nobody able to grant anything: the grant

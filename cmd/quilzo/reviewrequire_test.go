@@ -311,7 +311,7 @@ func TestTheApproversNamedAreTheOnesWhoseApprovalCounts(t *testing.T) {
 
 // Whoever decides a request to change whose approval counts reads whom it
 // would count from. It said "to somebody the list in force does not name"
-// and no more, in quilzo pending list and show as on People, so the second
+// and no more, in quilzo pending list and show as on Team, so the second
 // administrator let somebody's approval count without being told whose.
 // The names stay out of the record of the request, which copies what it
 // says in clear.

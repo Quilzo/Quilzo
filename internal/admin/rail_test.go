@@ -23,7 +23,7 @@ func TestTheCollapsedMenuIsARailOfItsSections(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, req)
 	body := rec.Body.String()
 
-	item := regexp.MustCompile(`<button type="button" class="railitem( here)?" popovertarget="sitenav" popovertargetaction="show" data-section="([a-z-]+)">\s*<span class="railpill"><svg class="navicon"[^>]*><path d="[^"]+"/></svg></span>\s*<span class="raillabel" aria-hidden="true">([^<]+)</span><span class="visually-hidden">([^<]+)</span>`)
+	item := regexp.MustCompile(`<button type="button" class="railitem( here)?" popovertarget="sitenav" popovertargetaction="show" data-section="([a-z-]+)">\s*<span class="railpill"><svg class="navicon"[^>]*><path d="[^"]+"/></svg></span>\s*<span class="raillabel">([^<]+)</span>`)
 	found := item.FindAllStringSubmatch(body, -1)
 	groups := strings.Count(body, `<details class="navgroup"`)
 	if len(found) == 0 || len(found) != groups {
@@ -33,13 +33,9 @@ func TestTheCollapsedMenuIsARailOfItsSections(t *testing.T) {
 	for _, m := range found {
 		if m[1] != "" {
 			here++
-			if m[4] != "Assurance" {
-				t.Errorf("the rail marks %s, not the section this screen is in", m[4])
+			if m[3] != "Activity" {
+				t.Errorf("the rail marks %s, not the place this screen is in", m[3])
 			}
-		}
-		// What is seen is part of what is heard (WCAG 2.5.3).
-		if !strings.Contains(strings.ToLower(m[4]), strings.ToLower(m[3])) {
-			t.Errorf("the rail shows %q for %q; a speech user saying what they see would not reach it", m[3], m[4])
 		}
 		if !strings.Contains(body, `<details class="navgroup" data-section="`+m[2]+`"`) {
 			t.Errorf("rail button %q names no section of the menu", m[2])
@@ -50,26 +46,21 @@ func TestTheCollapsedMenuIsARailOfItsSections(t *testing.T) {
 	}
 }
 
-// Every section has its own icon, and none is a screen's icon, so a section
-// never looks like one of its screens.
+// Every place has its own icon, drawn filled when somebody is in it.
 func TestEverySectionHasItsOwnIcon(t *testing.T) {
-	screens := map[string]bool{}
-	for _, d := range destinations {
-		screens[iconFor(d.Key)] = true
-	}
+	drawn := map[string]string{}
 	for _, g := range groups {
 		p := sectionPath[g]
-		if p == "" {
-			t.Errorf("section %q has no icon; add section-%s.svg and sectionSymbol", g, sectionSlug(g))
+		if p == "" || sectionFilled[g] == "" {
+			t.Errorf("place %q has no icon; add section-%s.svg", g, sectionSlug(g))
 		}
-		if screens[p] {
-			t.Errorf("section %q is drawn with a screen's icon", g)
+		if was := drawn[p]; was != "" {
+			t.Errorf("%s and %s have one icon", was, g)
 		}
+		drawn[p] = g
 	}
 }
 
-// The rail is only ever the wide screen's collapsed menu; a phone has the
-// drawer, and the expanded menu has no rail beside it.
 func TestTheRailShowsOnlyWhenTheWideMenuIsCollapsed(t *testing.T) {
 	css := stylesheet(t)
 	if !strings.Contains(css, ".rail { display: none; }") ||

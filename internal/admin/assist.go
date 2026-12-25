@@ -20,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/provenance"
+	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/skill"
 )
 
@@ -182,6 +183,13 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Pages"] = slices.Sorted(maps.Keys(mine))
 	data["Page"] = pageToShow(r.URL.Query().Get("page"), talk, mine)
+	// Publishing from beside the draft, by whoever may: at once where nobody
+	// else has to agree, and otherwise on Review, where that is done.
+	if len(mine) > 0 && s.allows(p, auth.ActPublish, "/") {
+		draft := s.Store.GetRef(site.RefDraft)
+		staged, _ := s.stagedFirst(draft)
+		data["MayPublish"], data["PublishNow"] = true, staged == "" && !s.approvalFor(p, draft).Configured
+	}
 	// What its work asks the person may take their passkey, and comes while
 	// the page is open: each question names its own ceremony.
 	if s.Agents != nil && s.Agents.Approve != nil {

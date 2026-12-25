@@ -115,7 +115,7 @@ func TestTheCurrentScreenHasTheFilledIcon(t *testing.T) {
 	if filled == outline {
 		t.Fatal("People has no filled symbol to show")
 	}
-	current := regexp.MustCompile(`<a href="/people" aria-current="page"><svg class="navicon"[^>]*><path d="([^"]+)"`).FindStringSubmatch(body)
+	current := regexp.MustCompile(`<a href="/people" aria-current="page"[^>]*><svg class="navicon"[^>]*><path d="([^"]+)"`).FindStringSubmatch(body)
 	if current == nil || current[1] != filled {
 		t.Error("the current screen is not drawn with its filled symbol")
 	}

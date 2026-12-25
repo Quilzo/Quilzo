@@ -22,7 +22,7 @@ import (
 )
 
 // Privileged changes that wait for a second administrator (internal/dual):
-// proposed on the People and Settings screens, decided on People.
+// proposed on the Team and All settings screens, decided on Team.
 
 // Dual is where the requests are kept, and how the changes this package
 // does not make itself are made.
@@ -287,7 +287,7 @@ type pendingRow struct {
 	Hash, Short, Challenge, Approve, Problem string
 }
 
-// pendingRows are the requests waiting, for the People screen, with what p
+// pendingRows are the requests waiting, for the Team screen, with what p
 // may do about each.
 func (s *Server) pendingRows(p principal, now time.Time) []pendingRow {
 	if s.Dual == nil || s.Dual.Store == nil {
@@ -568,7 +568,7 @@ func dualError(w http.ResponseWriter, err error) {
 	}
 }
 
-// receivedHere reports whether an approved request is received on People:
+// receivedHere reports whether an approved request is received on Team:
 // an enrolment link, and a provisioning token asked for here. A token, and
 // a provisioning token asked for on the command line for a number of days
 // the screen cannot make, are received with quilzo pending redeem.

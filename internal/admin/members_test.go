@@ -70,6 +70,37 @@ func TestTheMembersScreenManagesAccounts(t *testing.T) {
 	}
 }
 
+// Publishing an app nobody can sign in to yet offers the first invitation,
+// to somebody who may make one, until there is an account or an invitation.
+func TestPublishingOffersTheFirstInvitation(t *testing.T) {
+	srv, token := setup(t)
+	const offer = "nobody has an account yet"
+	published := func() string { return postForm(t, srv, "/publish", token, "reason=go").Body.String() }
+	if strings.Contains(published(), offer) {
+		t.Error("offered with nowhere to keep an account")
+	}
+	wireMembers(t, srv)
+	srv.Members.Mode = func() string { return "off" }
+	if strings.Contains(published(), offer) {
+		t.Error("offered while accounts are off")
+	}
+	srv.Members.Mode = func() string { return "invite" }
+	srv.Members.Problem = func() string { return "the site has no address" }
+	if strings.Contains(published(), offer) {
+		t.Error("offered while nobody could use it")
+	}
+	srv.Members.Problem = func() string { return "" }
+	if !strings.Contains(published(), offer) {
+		t.Fatal("not offered")
+	}
+	if w := postForm(t, srv, "/members/act", token, "do=invite&people=1&note=The+first+account"); !strings.Contains(w.Body.String(), "The invitation") {
+		t.Fatalf("the offer's own form makes no invitation: %d", w.Code)
+	}
+	if strings.Contains(published(), offer) {
+		t.Error("offered again with an invitation waiting")
+	}
+}
+
 // An invitation is a link to send, for one person or a team, with the code
 // after the # where no server is sent it.
 func TestAnInvitationIsALinkToSend(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 )
 
-// bulkRecords is a Data screen over a collection of n records named
+// bulkRecords is a Records screen over a collection of n records named
 // "row-000" upwards, and their ids in the order the screen lists them.
 func bulkRecords(t *testing.T, n int) (*Server, string, []string) {
 	t.Helper()
@@ -40,10 +40,10 @@ func bulkRecords(t *testing.T, n int) (*Server, string, []string) {
 	return srv, token, ids
 }
 
-// rowIDs are the record ids a Data screen lists, as their edit links name them.
+// rowIDs are the record ids a Records screen lists, as their edit links name them.
 var rowIDs = regexp.MustCompile(`edit=([0-9a-f]+)#write`)
 
-// Every record of a collection can be reached from the Data screen.
+// Every record of a collection can be reached from the Records screen.
 //
 // It listed the first hundred, in id order, under "3001 records", with no
 // way to the other two thousand nine hundred: no Next, no "1 to 100 of".

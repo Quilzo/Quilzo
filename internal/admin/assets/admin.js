@@ -46,10 +46,15 @@
   function destinations() {
     var out = [];
     document.querySelectorAll(".navgroup").forEach(function (group) {
-      var heading = group.querySelector("summary h2");
+      var heading = group.parentNode.querySelector("h2");
       var section = heading ? heading.textContent.trim() : "";
       group.querySelectorAll(".nav a[href]").forEach(function (a) {
-        out.push({ label: a.textContent.trim(), section: section, href: a.getAttribute("href") });
+        var name = a.textContent.trim();
+        out.push({ label: name, section: section, href: a.getAttribute("href") });
+        // The screens beside it, which the menu does not list.
+        JSON.parse(a.getAttribute("data-others") || "[]").forEach(function (o) {
+          out.push({ label: o[0], section: section + " › " + name, href: o[1] });
+        });
       });
     });
     return out;
@@ -230,7 +235,7 @@
     btn.classList.add("open");
     menu.querySelectorAll(".navgroup").forEach(function (g) {
       g.open = g.getAttribute("data-section") === btn.getAttribute("data-section");
-      // Its heading is a heading here, not a control that would empty the panel.
+      // Nothing here folds the one section away and leaves the panel empty.
       g.querySelector("summary").tabIndex = -1;
     });
     menu.classList.add("one-section");
@@ -516,11 +521,20 @@
   // opened with its own item below the fold. Only the menu moves, never the
   // page, and only when the item is not already showing.
   var navbox = document.querySelector(".sidenav > .navgroups");
-  var here = navbox && navbox.querySelector('a[aria-current="page"]');
+  var here = navbox && navbox.querySelector(".nav a[aria-current]");
   if (here && navbox.scrollHeight > navbox.clientHeight) {
     var nb = navbox.getBoundingClientRect(), hb = here.getBoundingClientRect();
     if (hb.bottom > nb.bottom || hb.top < nb.top) {
       navbox.scrollTop += hb.top - nb.top - (nb.height - hb.height) / 2;
+    }
+  }
+
+  // The current tab, in view, where they are too many for the window.
+  var tab = document.querySelector('.tabs a[aria-current="page"]');
+  if (tab) {
+    var strip = tab.closest(".tabs");
+    if (tab.offsetLeft + tab.offsetWidth > strip.clientWidth) {
+      strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
     }
   }
 

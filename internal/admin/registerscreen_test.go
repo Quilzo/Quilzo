@@ -131,7 +131,7 @@ func TestTheRegisterIsTheComplianceAreas(t *testing.T) {
 func TestRegisteringAScreenIsHeldToTheTables(t *testing.T) {
 	handle := func(*Server, http.ResponseWriter, *http.Request) {}
 	good := screens{module: "example", routes: []screenRoute{{path: "/example", handle: handle}},
-		nav: []navEntry{{destination: destination{Key: "example", Label: "Example", Path: "/example", Group: "Assurance",
+		nav: []navEntry{{destination: destination{Key: "example", Label: "Example", Path: "/example", Group: "Activity",
 			Doc: "compliance", Needs: auth.ActView}, icon: "verified", area: auth.AreaCompliance}}}
 	if err := checkScreens(good); err != nil {
 		t.Fatalf("a module declared rightly is refused: %v", err)

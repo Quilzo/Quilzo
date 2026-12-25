@@ -148,6 +148,7 @@
 {{/* A screen with a longer trail of its own (Agents › Runs) draws it with
      the same markup, and render leaves this one off (Server.trails). */}}
 {{with .Crumb}}<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="{{.Path}}">{{.Label}}</a></li></ol></nav>{{end}}
+{{with .Tabs}}{{template "tabs" .}}{{end}}
 {{with .Principal}}{{if .Grace}}<p class="notice warn" role="status">You signed in with one factor. From {{.Grace}}, signing in here takes two: <a href="/passkeys">add a passkey</a> now.</p>{{end}}{{end}}
 {{end}}
 
@@ -291,45 +292,44 @@
   than hidden at one breakpoint and shown at another.
 */}}
 {{/*
-  Each group is a disclosure, and the one you are in is the one that is open.
+  The menu: five places, each a link to its first screen, and what is in the
+  one somebody is in. The others are one press away on their name, or open
+  where they are on the arrow beside it, without leaving the page.
 
-  Twenty-eight destinations in five groups came to about 1,425 pixels of
-  column. The layout is a grid row, so the page could not be shorter than the
-  navigation: /review has a third of a kilobyte of content -- "nothing to
-  review" and one button -- and still produced a page taller than the screen.
-  Seven screens had less in them than the menu beside them.
+  The link and the arrow are two controls because they do two things. A
+  heading that only unfolded cost everybody a second press to get anywhere,
+  and one that only went somewhere hid the rest until the page had changed,
+  which on a phone means opening the menu twice.
 
-  A <details> per group is the whole of the fix, and it needs no script. The
-  server already knows which group holds the current screen, so the right one
-  is open on the first paint rather than after something runs. Somebody on
-  Design sees eleven links and four headings instead of thirty-three rows.
-
-  Open state is derived, not remembered. A stored preference would be wrong the
-  moment you navigated somewhere else, and "the group I am in is open" is what
-  a person wants every time rather than most of the time.
-
-  The heading stays inside the summary rather than being replaced by it. A
-  summary is announced as a disclosure control, and the h2 keeps the group a
-  labelled section in the outline -- so the visible grouping and the announced
-  grouping are still the same thing, which is what the note below the old
-  markup was about.
+  Open state is derived, not remembered: the server knows which place holds
+  the screen, so the right one is open on the first paint.
 */}}
 {{define "navlist"}}
-<nav class="navgroups" aria-label="Sections">
+<nav class="navgroups" aria-label="Places">
   {{range .NavGroups}}
+  <div class="place{{if .HasCurrent}} here{{end}}">
+  <h2><a href="{{.Path}}">{{if .Icon}}<svg class="navicon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="{{if .HasCurrent}}{{.IconFilled}}{{else}}{{.Icon}}{{end}}"/></svg>{{end}}<span>{{.Name}}</span></a></h2>
   <details class="navgroup" data-section="{{.Slug}}"{{if .HasCurrent}} open{{end}}>
-    <summary><h2>{{.Name}}</h2><span class="chev">{{icon "expand_more"}}</span></summary>
+    <summary><span class="visually-hidden">What is in {{.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
     <ul class="nav">
       {{range .Items}}
       {{template "navitem" .}}
       {{end}}
     </ul>
   </details>
+  </div>
   {{end}}
 </nav>
 {{end}}
 
-{{define "navitem"}}<li><a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{if .Icon}}<svg class="navicon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="{{if .Current}}{{.IconFilled}}{{else}}{{.Icon}}{{end}}"/></svg>{{end}}<span>{{.Label}}</span></a></li>{{end}}
+{{define "navitem"}}<li><a href="{{.Path}}"{{if .Current}} aria-current="page"{{else if .Within}} aria-current="true"{{end}}{{if .Tabs}} data-others="{{.Others}}"{{end}}>{{if .Icon}}<svg class="navicon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="{{if or .Current .Within}}{{.IconFilled}}{{else}}{{.Icon}}{{end}}"/></svg>{{end}}<span>{{.Label}}</span></a></li>{{end}}
+
+{{/*
+  The screens of one subject, across its top. They are pages of their own at
+  addresses of their own, so this is a navigation and not an ARIA tab list,
+  which is for panels swapped in place.
+*/}}
+{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}, and beside it"><ul>{{range .Tabs}}<li><a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul></nav>{{end}}
 
 {{/*
   The rail: what the menu collapses to on a wide screen, as Gmail's does. One
@@ -352,7 +352,7 @@
   {{range .NavGroups}}
   <button type="button" class="railitem{{if .HasCurrent}} here{{end}}" popovertarget="sitenav" popovertargetaction="show" data-section="{{.Slug}}">
     <span class="railpill">{{if .Icon}}<svg class="navicon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="{{if .HasCurrent}}{{.IconFilled}}{{else}}{{.Icon}}{{end}}"/></svg>{{end}}</span>
-    <span class="raillabel" aria-hidden="true">{{.Short}}</span><span class="visually-hidden">{{.Name}}</span>
+    <span class="raillabel">{{.Name}}</span>
   </button>
   {{end}}
 </div>

@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -98,10 +99,12 @@ func TestTheNavigationOffersNothingThatWouldBeRefused(t *testing.T) {
 	} {
 		t.Run(string(role), func(t *testing.T) {
 			srv, token := asRole(t, role)
-			body := get(t, srv, "/profile", token).Body.String()
+			// The menu's entries, and the tabs of each, which it carries for
+			// going to any screen by name.
+			body := html.UnescapeString(get(t, srv, "/profile", token).Body.String())
 
 			for _, d := range destinations {
-				offered := strings.Contains(body, `href="`+d.Path+`"`)
+				offered := strings.Contains(body, `href="`+d.Path+`"`) || strings.Contains(body, `"`+d.Path+`"]`)
 				w := get(t, srv, d.Path, token)
 				reachable := w.Code == http.StatusOK ||
 					w.Code == http.StatusServiceUnavailable

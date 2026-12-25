@@ -241,7 +241,7 @@ func (s *Server) startState(p principal) []step {
 				"token can carry less than the person holding it and never " +
 				"more, so a credential for a script is narrower than the " +
 				"person who issued it.",
-			Where: "/people", What: "People", Who: "an administrator",
+			Where: "/people", What: "Team", Who: "an administrator",
 			Done: others > 0, DoneNote: counted(others, "other person", "other people"),
 		},
 	}

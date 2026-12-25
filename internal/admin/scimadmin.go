@@ -246,7 +246,7 @@ func (s *Server) handleProvisioningAct(w http.ResponseWriter, r *http.Request) {
 		// While a group makes administrators, whoever holds this token
 		// makes anybody one by putting them in it, so making it waits for a
 		// second administrator, as an administrator's token does, and is
-		// received by whoever asked (on People). It did not, and either of
+		// received by whoever asked (on Team). It did not, and either of
 		// two administrators alone made mallory an administrator through
 		// the identity provider's door.
 		made := scim.TokenMade{By: p.Name, Approval: scim.Unasked}

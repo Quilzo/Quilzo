@@ -1,7 +1,7 @@
 {{/*
   The public instance, from the internal side: where it is, the key it
   pins, the attestations it is to show, and their publication. Publishing
-  is two people's: one proposes here, another approves on People. Every
+  is two people's: one proposes here, another approves on Team. Every
   field that can be wrong is named beside itself when it is, and the
   problem is summarised at the top with a link to the field.
 */}}
@@ -89,7 +89,7 @@
 <h2>Publishing</h2>
 {{if .View.Waiting}}
 <p class="notice"><span class="wf-icon">{{icon "info"}}</span> A publication waits for a second administrator:
-  request <code>{{.View.Waiting}}</code>. Another administrator approves it on <a href="/people">People</a>, or with
+  request <code>{{.View.Waiting}}</code>. Another administrator approves it on <a href="/people">Team</a>, or with
   <code>quilzo pending approve {{.View.Waiting}}</code>.</p>
 {{end}}
 {{with .View.Sent}}

@@ -26,7 +26,7 @@ import (
 // An administrator who stops being one is noted, before the policy is
 // written, for the day in which the one left does not approve alone
 // (dual.Settle). Here because every change to who may do what comes this
-// way: revoked or denied on the command line or on People, or
+// way: revoked or denied on the command line or on Team, or
 // deprovisioned by the identity provider.
 func updatePolicy(root string, change func(*auth.Policy) error) (*auth.Policy, error) {
 	return updatePolicyKeeping(root, change, true)

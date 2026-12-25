@@ -169,7 +169,7 @@ func TestEveryPageHasASkipLinkAndLandmarks(t *testing.T) {
 		`class="skip"`,             // 2.4.1 Bypass Blocks
 		`id="main"`,                // the skip target
 		"<nav", "<main", "<header", // landmarks to navigate by
-		`aria-label="Sections"`, // a named nav, since there is more than one region
+		`aria-label="Places"`, // a named nav, since there is more than one region
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page is missing %s", want)

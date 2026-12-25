@@ -14,7 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/schema"
 )
 
-// stockists is a Data screen over a collection whose type refuses a slug
+// stockists is a Records screen over a collection whose type refuses a slug
 // that is not one.
 func stockists(t *testing.T) (*Server, string, *string) {
 	t.Helper()
@@ -36,7 +36,7 @@ func stockists(t *testing.T) (*Server, string, *string) {
 
 // A refused record is said as a refusal, and what was typed stays typed.
 //
-// The type's refusal came back as m=, which the Data screen shows as the
+// The type's refusal came back as m=, which the Records screen shows as the
 // green "saved" notice with role=status, and the form was closed: the
 // redirect carried no edit=, so every other change was gone with it.
 func TestARefusedRecordIsARefusalAndKeepsWhatWasTyped(t *testing.T) {

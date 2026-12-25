@@ -14,7 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 )
 
-// The review of who has access, on the People screen.
+// The review of who has access, on the Team screen.
 //
 // A section of People rather than a screen of its own, because People is
 // where an administrator already looks at who holds what, and a review
