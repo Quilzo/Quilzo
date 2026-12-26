@@ -72,7 +72,7 @@ func TestAFigureThatCannotBeIsSaid(t *testing.T) {
 	for _, x := range [][3]string{
 		{`"formula":"level - usual"`, `"formula":"level - normal"`, "normal"},
 		{`"formula":"level - usual"`, `"formula":"level - place"`, "place"},
-		{`"formula":"level - usual"`, `"formula":"level -"`, "level -"},
+		{`"formula":"level - usual"`, `"formula":"level -"`, "over cannot be worked out: the end is where a number, a field or a bracket should be"},
 		{`"of":"over"`, `"of":"place"`, "place"},
 		{`"group":"state"`, `"group":"level"`, "level"},
 		{`"show":"highest"`, `"show":"median"`, "median"},

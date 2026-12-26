@@ -158,7 +158,7 @@ func (v *appView) figures(c *memberdata.Collection, l appLook, lang string, answ
 			d.draw(v.Fig, l.empty)
 		}
 		if l.asks.Totals && err == nil && len(v.Fig.Notes) == 0 {
-			v.Fig.Notes = append(v.Fig.Notes, fmt.Sprintf("Everybody’s together, on %s. Each number is near what it is and not exactly it, "+
+			v.Fig.Notes = append(v.Fig.Notes, fmt.Sprintf("Everybody’s together, on %s. The numbers are near what they are and not exact, "+
 				"and there is none for fewer than %d people.", a.AsOf.Format("2 January 2006"), c.Least()))
 		}
 	}
@@ -200,7 +200,8 @@ func (d figDrawing) label() string {
 	case memberdata.Highest:
 		return "Highest: " + of
 	}
-	return d.c.Title
+	// "57 Hours" is a length of time where what is kept is called Hours.
+	return "How many: " + d.c.Title
 }
 
 // says is what a chart is of, for the line above it.

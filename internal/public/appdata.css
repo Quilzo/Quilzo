@@ -101,7 +101,7 @@
 .qz-fig-area g rect:last-of-type{clip-path:inset(0 round 4px 4px 0 0)}
 .qz-fig-area g rect+rect:last-of-type{clip-path:inset(0 0 2px round 4px 4px 0 0)}
 .qz-fig-area g rect.down{clip-path:inset(0 round 0 0 4px 4px)}
-.qz-fig-area line{stroke:var(--outline-variant,rgba(127,127,127,.35))}
+.qz-fig-area line{stroke:var(--outline-variant,rgba(127,127,127,.35));shape-rendering:crispEdges}
 .qz-fig .qz-fig-tick,.qz-fig .qz-fig-x{fill:var(--dim)}
 .qz-fig-tick{text-anchor:end}
 .qz-fig-x{text-anchor:middle}
@@ -118,5 +118,7 @@
 @media (hover:hover){.qz-fig-col:hover{background:color-mix(in srgb,currentColor 6%,transparent)}.qz-fig-col:hover .qz-fig-tip,.qz-fig-tracks:hover .qz-fig-tip{display:block}}
 .qz-fig .qz-app-told>summary{width:fit-content}
 .qz-fig table{margin-top:.5rem}
+.qz-fig-note{margin:.75rem 0 0}
+@media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:GrayText}}
 .qz-fig td{font-variant-numeric:tabular-nums}
 @container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}}

@@ -79,6 +79,7 @@ var figureLooks = func() []map[string]any {
 		{"view": "columns", "group": "day", "every": "week", "show": "sum", "of": "hours", "split": "project"},
 		{"view": "line", "group": "day", "every": "month", "show": "highest", "of": "hours"},
 		{"view": "table"},
+		{"view": "bars", "group": "project", "show": "sum", "of": "hours", "where": map[string]any{"project": []any{"Garden"}}},
 	}
 }
 
@@ -98,6 +99,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 		{"Week of 2 March 2026", "Week of 9 March 2026", "3\u00a0h", "4.5\u00a0h", `<th scope="col">Garden</th>`, `class="qz-fig-dot c1"`},
 		{"March 2026", "4.5\u00a0h", "<svg"},
 		{"£45.45", "£60.00"},
+		{`<th scope="row">Garden</th><td>3`, `<th scope="row">Kitchen</th><td>0`},
 	} {
 		got := see(ana, page)
 		holdsAll(t, fmt.Sprintf("Ana's page %d", page), got, want...)
@@ -178,7 +180,7 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 	}
 	logged(t, store, c, ana.memberID(t), "2026-03-02", "Kitchen", "31", "20")
 	first := see(nobody, 0)
-	holdsAll(t, "a total of ten", first, "Each number is near what it is", "none for fewer than 4 people", "\u00a0h</dd>")
+	holdsAll(t, "a total of ten", first, "The numbers are near what they are", "none for fewer than 4 people", "\u00a0h</dd>")
 	holdsNone(t, "a total of ten", first, "Too few to show", "Sign in")
 	if again := see(nobody, 0); again != first {
 		t.Error("looking again says something else")
@@ -216,8 +218,8 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 		return &memberdata.Set{Collections: []memberdata.Collection{none}}, nil
 	}
 	for page := range 3 {
-		holdsNone(t, "totals nobody allowed", see(nobody, page), "\u00a0h</dd>", "near what it is", `scope="row">Garden`)
-		holdsNone(t, "totals nobody allowed", see(ana, page), "\u00a0h</dd>", "near what it is", `scope="row">Garden`)
+		holdsNone(t, "totals nobody allowed", see(nobody, page), "\u00a0h</dd>", "near what they are", `scope="row">Garden`)
+		holdsNone(t, "totals nobody allowed", see(ana, page), "\u00a0h</dd>", "near what they are", `scope="row">Garden`)
 	}
 }
 
