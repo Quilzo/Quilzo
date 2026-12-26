@@ -392,8 +392,12 @@ func personMemberData(q *personQuery) (personKept, error) {
 		h := personHeld{What: "a record kept for a member's account, in " + r.Collection,
 			Ref: r.Collection + "/" + r.ID, At: r.Created.UTC()}
 		if c, declared := set.Get(r.Collection); declared {
-			h.Kept = inDays(c.Retention()) + " after it last changed"
-			h.Until = keptUntil(r.Updated.Add(c.Retention()))
+			// One kept until its owner deletes it has no day it goes on
+			// (memberdata.Collection.UntilErased).
+			h.Kept = c.Kept()
+			if !c.UntilErased {
+				h.Until = keptUntil(r.Updated.Add(c.Retention()))
+			}
 			h.Why = strings.TrimSpace(c.Purpose) + " (lawful basis: " + c.Basis + ")"
 		} else {
 			h.Kept = "until it is erased: the collection is no longer kept for members, and nothing sweeps it"

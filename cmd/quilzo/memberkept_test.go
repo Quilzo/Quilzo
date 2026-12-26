@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
 // Removing an account takes the networks it was signed in to from with it,
@@ -32,6 +34,37 @@ func TestRemovingAnAccountTakesWhereItSignedInFrom(t *testing.T) {
 	}
 	if kept, err := os.ReadFile(lock.Path); err != nil || strings.Contains(string(kept), account) {
 		t.Errorf("the account is removed and where it signed in from is kept (%v): %s", err, kept)
+	}
+}
+
+// A record kept until its owner deletes it is not said to go on a day.
+func TestARecordKeptUntilDeletedIsNotSaidToEnd(t *testing.T) {
+	root, token, account := withAna(t)
+	c := claimsDeclared()
+	c.Name, c.Title, c.UntilErased, c.RetentionDays = "notebook", "Your notebook", true, 0
+	c.Rules = append(c.Rules, memberdata.Rule{Who: memberdata.Owner, May: memberdata.Delete})
+	if err := memberdata.Update(root, func(s *memberdata.Set) error { return s.Put(c) }); err != nil {
+		t.Fatal(err)
+	}
+	md, err := openMemberData(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := md.Create(&c, account, map[string]string{"subject": "Milk"}); err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	for _, h := range findAna(t, root, token).Held {
+		if h.Store != "memberdata" || !strings.HasPrefix(h.Ref, "notebook/") {
+			continue
+		}
+		seen = true
+		if h.Until != nil || strings.Contains(h.Kept, "days") {
+			t.Errorf("said to be kept %q, until %v", h.Kept, h.Until)
+		}
+	}
+	if !seen {
+		t.Fatal("the record was not found")
 	}
 }
 
