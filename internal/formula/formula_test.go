@@ -90,7 +90,7 @@ func TestWhatAFormulaComesTo(t *testing.T) {
 		`if(empty > 1, 1, 0)`:                             "",
 		`if(empty > 1 or price > 1, 1, 0)`:                "1",
 		`if(empty > 1 and price > 100, 1, 0)`:             "0",
-		"1e90 * 1e90":                                   "",
+		"1e90 * 1e90":                                     "",
 		"price ":                                          "12.5",
 	} {
 		f, err := Parse(src)
