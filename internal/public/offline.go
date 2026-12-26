@@ -21,7 +21,9 @@ import (
 // With site.offline on, every page carries one script, offlineJS, which
 // registers /sw.js and does nothing else, and the policy allows exactly
 // those bytes by their hash, and workers from this site. No other script
-// runs, so no other worker can be registered. Inline and by hash for the
+// runs, so no other worker can be registered. A site people sign in to is an
+// app, whose own script registers it (native.go), and reads offline unless
+// its owner said not to. Inline and by hash for the
 // reason the static assistant's script is (askstatic.go): a hash names
 // these bytes and nothing else, where script-src 'self' would let any
 // script file the site came to carry run on every page.
@@ -35,10 +37,13 @@ import (
 const offlineJS = `if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js")`
 
 // OfflineScript is offlineJS's source expression for script-src.
-var OfflineScript = func() string {
-	sum := sha256.Sum256([]byte(offlineJS))
+var OfflineScript = hashSource(offlineJS)
+
+// hashSource names a script by its bytes, for script-src.
+func hashSource(js string) string {
+	sum := sha256.Sum256([]byte(js))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+}
 
 // offlineTag is the element a page carries when it reads offline.
 const offlineTag = "<script>" + offlineJS + "</script>\n"
@@ -46,7 +51,13 @@ const offlineTag = "<script>" + offlineJS + "</script>\n"
 // allowOffline lets a page run offlineJS and register a worker from this
 // site, in whichever policy header the site sends.
 func allowOffline(h http.Header) {
-	allowScript(h, OfflineScript)
+	allowWorker(h, OfflineScript)
+}
+
+// allowWorker lets a page run the script source names, and that script
+// register a worker from this site.
+func allowWorker(h http.Header, source string) {
+	allowScript(h, source)
 	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
 		cur := h.Get(name)
 		if cur == "" || strings.Contains(cur, "worker-src") {

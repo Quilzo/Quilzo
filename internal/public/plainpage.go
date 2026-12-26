@@ -5,6 +5,7 @@ package public
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 )
@@ -21,9 +22,11 @@ type plainPage struct {
 	// own is set when the text is the site's words and not this program's,
 	// which are English whatever the site's language.
 	own bool
-	// link is where to go from here and what that is called; no address
-	// leaves it out.
+	// link is where to go from here and what that is called; no words leave
+	// it out, and no address is the one the page is at.
 	link, linkText string
+	// class says which page it is, to a script that looks for it.
+	class string
 	// again has the page look again by itself, after that many seconds.
 	again int
 }
@@ -58,11 +61,14 @@ func (st *Site) plain(w http.ResponseWriter, r *http.Request, code int, p plainP
 	if strings.TrimSpace(st.Name) != "" {
 		called = `<p class="qz-plain-site">` + escape(name) + "</p>\n"
 	}
-	link := ""
-	if p.link != "" {
+	link, class := "", ""
+	if p.class != "" {
+		class = " " + escape(p.class)
+	}
+	if p.linkText != "" {
 		link = fmt.Sprintf(`<p><a href="%s"%s>%s</a></p>`+"\n", escape(p.link), en, escape(p.linkText))
 	}
-	fmt.Fprintf(w, `<!doctype html>
+	page := fmt.Sprintf(`<!doctype html>
 <html lang="%s" dir="%s">
 <head>
 <meta charset="utf-8">
@@ -78,13 +84,14 @@ body{font-family:system-ui,sans-serif}
 </style>
 </head>
 <body>
-<main class="qz-plain">
+<main class="qz-plain%s">
 %s<h1%s>%s</h1>
 <p%s>%s</p>
 %s</main>
 </body>
 </html>
-`, escape(lang), escape(dir), escape(p.title), escape(name), head, called, en, escape(p.title), theirs, escape(p.text), link)
+`, escape(lang), escape(dir), escape(p.title), escape(name), head, class, called, en, escape(p.title), theirs, escape(p.text), link)
+	_, _ = io.WriteString(w, st.native(r, page, r.URL.Path, false))
 }
 
 // notOpenYet answers a page of a site that has published nothing. It looks

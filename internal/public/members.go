@@ -893,8 +893,7 @@ func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) 
 		v.Nonce = n
 		allowScript(h, "'nonce-"+n+"'")
 	}
-	w.WriteHeader(status)
-	_ = accountTemplate.Execute(w, map[string]any{"V": v,
+	st.writeNative(w, status, "/account", v.SignedIn, accountTemplate, map[string]any{"V": v,
 		"Icon": template.HTML(st.iconLink())})
 }
 
@@ -936,8 +935,7 @@ func (st *Site) membersOnlyGate(w http.ResponseWriter, path string) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Robots-Tag", "noindex")
-	w.WriteHeader(http.StatusForbidden)
-	_ = gateTemplate.Execute(w, map[string]any{"Site": st.siteName(), "Next": path,
+	st.writeNative(w, http.StatusForbidden, path, false, gateTemplate, map[string]any{"Site": st.siteName(), "Next": path,
 		"Icon": template.HTML(st.iconLink())})
 }
 

@@ -348,7 +348,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name), v, status)
 }
 
 func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, rec memberdata.Record,
@@ -366,16 +366,15 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		v.Ask, v.Action, v.Told = ownedFields(c, change, values), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name)+"/"+rec.ID, v, status)
 }
 
-func (st *Site) writeOwned(w http.ResponseWriter, v ownedView, status int) {
+func (st *Site) writeOwned(w http.ResponseWriter, path string, v ownedView, status int) {
 	privately(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = ownedTemplate.Execute(w, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
+	st.writeNative(w, status, path, true, ownedTemplate, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
 }
 
 // ownedCollections are the collections a member keeps records in, for the

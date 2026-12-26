@@ -439,8 +439,7 @@ func (st *Site) newsletterPageOut(w http.ResponseWriter, status int, v newslette
 	h.Set("X-Robots-Tag", "noindex")
 	// The address carries the link's token: it goes nowhere else.
 	h.Set("Referrer-Policy", "no-referrer")
-	w.WriteHeader(status)
-	_ = newsletterTemplate.Execute(w, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
+	st.writeNative(w, status, "/newsletter", false, newsletterTemplate, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
 }
 
 var newsletterTemplate = template.Must(template.New("newsletter").Parse(`<!doctype html>

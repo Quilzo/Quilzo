@@ -97,14 +97,7 @@ const offlineFormsTag = "<script>" + offlineFormsJS + "</script>\n"
 // allowOfflineForms lets a page run offlineFormsJS and register the
 // site's worker.
 func allowOfflineForms(h http.Header) {
-	allowScript(h, OfflineFormsScript)
-	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
-		cur := h.Get(name)
-		if cur == "" || strings.Contains(cur, "worker-src") {
-			continue
-		}
-		h.Set(name, cur+"; worker-src 'self'")
-	}
+	allowWorker(h, OfflineFormsScript)
 }
 
 // formsWorker is the worker's part that keeps a form sent offline and
