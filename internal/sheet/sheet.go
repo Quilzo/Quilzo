@@ -475,6 +475,10 @@ func norm(s string) string {
 // them say nothing.
 func Same(a, b string) bool { return norm(a) != "" && norm(a) == norm(b) }
 
+// Tidy is a heading on one line: a cell may break it over several, and each
+// break comes back from a browser written another way.
+func Tidy(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // asField is a heading as a field's name could be written.
 func asField(s string) string {
 	return joined(s, func(r rune) bool { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' })
@@ -530,11 +534,16 @@ func match(header []string, opts Options) []Column {
 			}
 		}
 	}
-	mapped := map[string]string{}
-	// Of two columns headed alike, the one that fills something says what.
+	// Matched by hand to the letter, or else as headings are compared. Of
+	// two headed alike, the one that fills something says what.
+	exact, mapped := map[string]string{}, map[string]string{}
 	for _, k := range slices.Sorted(maps.Keys(opts.Map)) {
-		if to := strings.TrimSpace(opts.Map[k]); mapped[norm(k)] == "" {
-			mapped[norm(k)] = to
+		to := strings.TrimSpace(opts.Map[k])
+		if exact[Tidy(k)] == "" {
+			exact[Tidy(k)] = to
+		}
+		if n := norm(k); n != "" && mapped[n] == "" {
+			mapped[n] = to
 		}
 	}
 	// A sheet that has a record's own id under OwnID, as Write writes one,
@@ -552,7 +561,11 @@ func match(header []string, opts Options) []Column {
 		c := Column{Header: h}
 		n := norm(h)
 		field, how := "", ""
-		if to, ok := mapped[n]; ok {
+		to, asked := exact[Tidy(h)]
+		if !asked {
+			to, asked = mapped[n]
+		}
+		if asked {
 			field, how = to, "as asked"
 			if field == "" {
 				c.Note = "left out, as asked"

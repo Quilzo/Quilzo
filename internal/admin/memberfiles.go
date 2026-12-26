@@ -63,7 +63,7 @@ func (o *MemberBring) fill(heading, field string) {
 	if o.Map == nil {
 		o.Map = map[string]string{}
 	}
-	if o.Map[heading] == "" {
+	if heading = sheet.Tidy(heading); o.Map[heading] == "" {
 		o.Map[heading] = field
 	}
 }

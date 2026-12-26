@@ -195,6 +195,13 @@ func TestBringingASpreadsheetInAsksFirst(t *testing.T) {
 			t.Errorf("%s changed since the look: %d %+v", what, w.Code, *brought)
 		}
 	}
+	// A browser writes a line break its own way, and it is the same heading.
+	was, now := MemberBring{}, MemberBring{}
+	was.fill("What it\nis about", "subject")
+	now.fill("What it\r\nis about", "subject")
+	if was.saw(nil) != now.saw(nil) {
+		t.Error("a heading on two lines is another one when it comes back")
+	}
 	*brought = nil
 	w = sendSheet(t, srv, path, token, "", "", "", answer(nil))
 	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "/member-records/in/claims?said=brought") || len(*brought) != 1 {

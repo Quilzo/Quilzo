@@ -201,4 +201,14 @@ func TestAnyScriptIsRead(t *testing.T) {
 	if err != nil || sh.Rows[0].Fields["what"] != "x" || sh.Rows[0].Fields["place"] != "y" {
 		t.Errorf("matched by hand: %+v %v", sh, err)
 	}
+	// Headings told apart by a sign alone are matched each by itself, and
+	// one broken over two lines is matched however the break is written.
+	sh, err = Read([]byte(",Price £,Price $,#,\"Where\nit is\"\nz,1,2,3,4\n"), Options{Type: typ,
+		Map: map[string]string{"": "", "Price £": "", "Price $": "what", "#": "state", "Where\r\nit is": "place"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"what": "2", "state": "3", "place": "4"}; !reflect.DeepEqual(sh.Rows[0].Fields, want) {
+		t.Errorf("matched each by itself: %v", sh.Rows[0].Fields)
+	}
 }
