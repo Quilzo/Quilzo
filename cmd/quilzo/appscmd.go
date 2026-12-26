@@ -110,7 +110,10 @@ func cmdApps(root string, args []string) error {
 			fmt.Printf("apps published from %s may now ask people to connect\n", host)
 			return nil
 		}
-		n := oa.EndWhere(oauthas.FromHost(host), by.Name, "apps from "+host+" are no longer allowed")
+		n, err := oa.EndWhere(oauthas.FromHost(host), by.Name, "apps from "+host+" are no longer allowed")
+		if err != nil {
+			return fmt.Errorf("apps from %s can no longer connect, but %w", host, err)
+		}
 		fmt.Printf("apps from %s can no longer connect; %s ended\n", host, count(n, "connection"))
 		return nil
 	case "register":
@@ -163,7 +166,10 @@ func cmdApps(root string, args []string) error {
 			return errNotFound{fmt.Errorf("no app %s is registered", args[1])}
 		}
 		record(root, by.auditRecord("oauth.app-removed", "/mcp", audit.Success, map[string]string{"client": args[1]}))
-		n := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == args[1] }, by.Name, "the app was removed from the register")
+		n, err := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == args[1] }, by.Name, "the app was removed from the register")
+		if err != nil {
+			return fmt.Errorf("the app was removed, but %w", err)
+		}
 		fmt.Printf("removed; %s ended\n", count(n, "connection"))
 		return nil
 	case "disconnect":

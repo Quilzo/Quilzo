@@ -55,6 +55,27 @@ Unreleased
 *** Somebody with a passkey signs in with it to add or remove another. During
     the first two weeks, a copied token could add one.
 *** Passkey sign-ins that are never finished no longer fill the memory.
+*** On your site's account page, adding or removing a passkey, making new
+    recovery codes and deleting the account ask for the passkey again.
+    Anybody with a copy of a browser's session could do all four for as long
+    as it lasted.
+*** Taking a passkey away there signs that person out everywhere else.
+*** An app's sign-in code that comes twice at the same moment connects
+    nothing.
+*** Disconnecting an app says so when it could not be done. With a full disk
+    it said the app was disconnected, and the app went on.
+
+** Fixed: limits that did not count what came at the same moment
+*** Forms, bookings and newsletter sign-ups asked whether somebody had sent
+    too much before reading what they sent, and counted it after. Many sent
+    together were all let in. They are counted one by one.
+
+** Fixed: provisioning that answered for what it had not read
+*** An identity provider that removes somebody while the list of people
+    cannot be read is told to send it again. It was told there was no such
+    person, and the person kept their access.
+*** A deactivation written in a way Quilzo cannot read is refused, not
+    answered as done.
 
 ** Fixed: things kept after they should have gone
 *** Deleting an account also forgets the networks it signed in from, and an
@@ -62,6 +83,15 @@ Unreleased
 *** A file sent with a form that could not be saved is not kept, and an answer
     that cannot be read goes at the form's time like the others.
 *** Members' sessions that ended are cleared away while the site runs.
+*** An account whose posts cannot all be deleted is kept, to try again. It
+    went, and the posts stayed with its name on them.
+*** A booking there was no room on the disk for leaves nothing behind. Half of
+    one stopped `quilzo person` finding anybody's for a day.
+*** An account that cannot be read is named on Members and in `quilzo person`.
+    It was left out, and its member was signed out.
+
+** Fixed: the log writer stopped when it ran out of open files
+*** Any account that may send it a record could stop it that way.
 
 ** Fixed: no daily backups after the clock had run ahead
 *** One backup dated in the future stopped the rest until its day came.

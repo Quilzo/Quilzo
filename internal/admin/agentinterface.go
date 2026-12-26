@@ -939,8 +939,12 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 			back("", "Apps from "+host+" may now ask people to connect.")
 			return
 		}
-		n := oa.EndWhere(oauthas.FromHost(host), p.Name, "apps from "+host+" are no longer allowed")
+		n, err := oa.EndWhere(oauthas.FromHost(host), p.Name, "apps from "+host+" are no longer allowed")
 		s.saveTokens()
+		if err != nil {
+			back("Apps from "+host+" can no longer connect, but "+err.Error(), "")
+			return
+		}
 		back("", "Apps from "+host+" can no longer connect, and "+countOf(n, "connection", "connections")+" from there ended.")
 	case "register":
 		redirects := strings.Fields(r.FormValue("redirects"))
@@ -965,7 +969,7 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 	case "unregister":
 		id := r.FormValue("client")
 		removed := false
-		_ = oa.Store.ChangeClients(func(cs *[]oauthas.Client, _ *[]string) error {
+		err := oa.Store.ChangeClients(func(cs *[]oauthas.Client, _ *[]string) error {
 			var keep []oauthas.Client
 			for _, c := range *cs {
 				if c.ID == id {
@@ -977,13 +981,21 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 			*cs = keep
 			return nil
 		})
+		if err != nil {
+			back("The app could not be removed: "+err.Error(), "")
+			return
+		}
 		if !removed {
 			back("No such app.", "")
 			return
 		}
 		s.audit("oauth.app-removed", "/", map[string]string{"by": p.Name, "client": id})
-		n := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == id }, p.Name, "the app was removed from the register")
+		n, err := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == id }, p.Name, "the app was removed from the register")
 		s.saveTokens()
+		if err != nil {
+			back("The app was removed, but "+err.Error(), "")
+			return
+		}
 		back("", "Removed, and "+countOf(n, "connection", "connections")+" ended.")
 	default:
 		back("That is not something this screen does.", "")

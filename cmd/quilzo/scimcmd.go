@@ -592,8 +592,10 @@ func scimSync(root, name string, grants []string, suspended bool) error {
 	// saved, because ending a connection revokes its tokens in the same
 	// file.
 	by := &Caller{Name: scimBy, Kind: audit.KindService, Verified: true}
-	appsServer(root, by).EndWhere(func(g oauthas.Grant) bool { return strings.EqualFold(g.Principal, name) },
-		scimBy, "the identity provider suspended or removed them")
+	if _, err := appsServer(root, by).EndWhere(func(g oauthas.Grant) bool { return strings.EqualFold(g.Principal, name) },
+		scimBy, "the identity provider suspended or removed them"); err != nil {
+		return err
+	}
 	// Deleted, not suspended: no longer anybody here, so no agent keeps
 	// anything about them.
 	if !exists {

@@ -664,9 +664,9 @@ func suspendOnSignal(root, principal string, now time.Time) (int, bool, error) {
 	// After the tokens are saved, because ending a connection revokes its
 	// tokens in the same file.
 	by := &Caller{Name: signalsBy, Kind: audit.KindService, Verified: true}
-	appsServer(root, by).EndWhere(func(g oauthas.Grant) bool { return strings.EqualFold(g.Principal, principal) },
+	_, err = appsServer(root, by).EndWhere(func(g oauthas.Grant) bool { return strings.EqualFold(g.Principal, principal) },
 		signalsBy, "the identity provider disabled their account")
-	return n, true, nil
+	return n, true, err
 }
 
 // restoreOnSignal lifts the deny this receiver added for somebody, and no

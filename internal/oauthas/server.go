@@ -567,7 +567,7 @@ func (s *Server) redeem(f url.Values) (map[string]any, error) {
 			u.twice = true
 			s.used[key] = u
 			s.mu.Unlock()
-			s.end(u.grant, "", "an authorization code was used twice")
+			_ = s.End(u.grant, "", "an authorization code was used twice")
 			return nil, badRequest("invalid_grant", "that code was already used")
 		}
 		s.mu.Unlock()
@@ -853,7 +853,7 @@ func (s *Server) Revoke(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var grant Grant
-	_ = s.Store.changeGrants(s.now(), func(f *grantsFile) error {
+	err := s.Store.changeGrants(s.now(), func(f *grantsFile) error {
 		for i := range f.Grants {
 			g := &f.Grants[i]
 			if g.Client == client && g.Ended.IsZero() &&
@@ -864,6 +864,12 @@ func (s *Server) Revoke(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	if err != nil {
+		// Not revoked, so not said to be: the app asks again (RFC 7009
+		// section 2.2.1).
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if grant.ID != "" {
 		if s.Tokens != nil {
 			_ = s.Tokens.RevokeGrant(grant.ID)
@@ -880,57 +886,50 @@ var ErrNoConnection = errors.New("no connection")
 
 // End ends a grant: a person disconnecting an app, or an administrator.
 func (s *Server) End(id, by, why string) error {
-	if !s.end(id, by, why) {
+	n, err := s.endWhere(func(g Grant, _ time.Time) bool { return g.ID == id && g.Ended.IsZero() }, by, why)
+	if err == nil && n == 0 {
 		return fmt.Errorf("%w %s is in force", ErrNoConnection, id)
 	}
-	return nil
-}
-
-func (s *Server) end(id, by, why string) bool {
-	now := s.now()
-	var g Grant
-	_ = s.Store.changeGrants(now, func(f *grantsFile) error {
-		for i := range f.Grants {
-			if f.Grants[i].ID == id && f.Grants[i].Ended.IsZero() {
-				f.Grants[i].Ended, f.Grants[i].EndedBy, f.Grants[i].EndedWhy = now, by, why
-				g = f.Grants[i]
-			}
-		}
-		return nil
-	})
-	if g.ID == "" {
-		return false
-	}
-	if s.Tokens != nil {
-		_ = s.Tokens.RevokeGrant(g.ID)
-	}
-	s.record("oauth.disconnected", g.Principal, map[string]string{"client": g.Client, "grant": g.ID, "by": by, "why": why})
-	return true
+	return err
 }
 
 // EndWhere ends every grant in force that match chooses: an app removed
 // from the register, or a host no longer allowed, takes its connections
 // with it.
-func (s *Server) EndWhere(match func(Grant) bool, by, why string) int {
+func (s *Server) EndWhere(match func(Grant) bool, by, why string) (int, error) {
+	return s.endWhere(func(g Grant, now time.Time) bool { return g.Live(now) && match(g) }, by, why)
+}
+
+// endWhere ends the grants match chooses, and says so when it could not. A
+// connection whose end was not written goes on: its app has a refresh token
+// that works for months. The error was dropped, so with a full disk the
+// answer, and the log, said it had ended.
+func (s *Server) endWhere(match func(Grant, time.Time) bool, by, why string) (int, error) {
 	now := s.now()
 	var ended []Grant
-	_ = s.Store.changeGrants(now, func(f *grantsFile) error {
+	err := s.Store.changeGrants(now, func(f *grantsFile) error {
 		for i := range f.Grants {
 			g := &f.Grants[i]
-			if g.Live(now) && match(*g) {
+			if match(*g, now) {
 				g.Ended, g.EndedBy, g.EndedWhy = now, by, why
 				ended = append(ended, *g)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return 0, fmt.Errorf("the connections were not ended, and still work: %w", err)
+	}
+	var kept []error
 	for _, g := range ended {
 		if s.Tokens != nil {
-			_ = s.Tokens.RevokeGrant(g.ID)
+			if err := s.Tokens.RevokeGrant(g.ID); err != nil {
+				kept = append(kept, fmt.Errorf("connection %s has ended, and the token it is using now works until it runs out: %w", g.ID, err))
+			}
 		}
 		s.record("oauth.disconnected", g.Principal, map[string]string{"client": g.Client, "grant": g.ID, "by": by, "why": why})
 	}
-	return len(ended)
+	return len(ended), errors.Join(kept...)
 }
 
 // FromHost chooses, for EndWhere, the grants of apps published from host,

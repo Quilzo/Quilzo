@@ -82,6 +82,7 @@ func (e endingTokens) Issue(g Grant, role auth.Role, ttl time.Duration, now time
 // app's worked for an hour.
 func TestAConnectionEndedAsItIsMadeLeavesNoToken(t *testing.T) {
 	r := newRig(t)
+	r.Record = func(string, string, map[string]string) {}
 	ended := make(chan error, 1)
 	r.Tokens = endingTokens{r.toks, func(g Grant) {
 		go func() {
