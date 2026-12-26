@@ -1,0 +1,126 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package buildchat
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/quilzo/quilzo/internal/assist"
+)
+
+// What can only have been meant one way is read that way, however a small
+// model wrote it.
+func TestACallWrittenBadlyIsReadWhereItsMeaningIsPlain(t *testing.T) {
+	one := `{"do":"set","page":"index","field":"title","value":"New"}`
+	asText, _ := json.Marshal("[" + one + "]")
+	for _, args := range []string{
+		`{"edits":` + one + `}`, one, `{"changes":[` + one + `]}`, `{"edits":` + string(asText) + `}`,
+		`{"edits":[{"do":"set","page":"index","field":"title","value":"New","section":null}]}`,
+	} {
+		if c, err := read(ToolEdits, args); err != nil || len(c.Answer.Edits) != 1 || c.Answer.Edits[0].Value != "New" {
+			t.Errorf("%s: %+v %v", args, c, err)
+		}
+	}
+	for _, args := range []string{`{"read":["about"]}`, `{"read":"about"}`, `{"pages":["about"]}`, `{"page":"about"}`} {
+		if c, err := read(ToolRead, args); err != nil || !slices.Equal(c.Answer.Read, []string{"about"}) {
+			t.Errorf("%s: %+v %v", args, c, err)
+		}
+	}
+	if c, err := read(ToolSee, `{"page":"index","part":"2","width":null}`); err != nil || c.Part != 2 || c.Width != "" {
+		t.Errorf("%+v %v", c, err)
+	}
+	section := `{"edits":[{"do":"add_section","page":"index","after":"end","value":"{\"cta\":{\"title\":\"Come in\"}}"}]}`
+	if c, err := read(ToolEdits, section); err != nil {
+		t.Error(err)
+	} else if _, ok := c.Answer.Edits[0].Value.(map[string]any); !ok {
+		t.Errorf("a section sent as text stayed text: %T", c.Answer.Edits[0].Value)
+	}
+	// A number is kept as it was written, so a price is not rounded.
+	if c, err := read(ToolEdits, `{"edits":[{"do":"set","page":"index","field":"title","value":"12.50"}]}`); err != nil || c.Answer.Edits[0].Value != "12.50" {
+		t.Errorf("%+v %v", c, err)
+	}
+}
+
+// Anything else is answered with exactly what is wrong, and with a call
+// that would be right.
+func TestAWrongCallIsToldWhatIsWrong(t *testing.T) {
+	for _, c := range []struct{ tool, args, says string }{
+		{ToolEdits, `{"edits":[{"do":"set_title","page":"index"}]}`, "edits.0.do is not one of the values it may take"},
+		{ToolEdits, `{"edits":[{"do":"set","field":"title"}]}`, "page"},
+		{ToolEdits, `{"edits":[{"do":"set","pa`, "cut off"},
+		{ToolEdits, `[]`, "not a complete JSON object"},
+		{ToolLook, `{"color":"#123456"}`, "it takes colour, corner"},
+		{ToolTry, `{"page":"index","steps":[{"click":"Send"}]}`, "it takes fill, press, value"},
+		{ToolUse, `{"do":"read_minds"}`, "site_analytics"},
+		{ToolMenus, `{"menus":[{"menu":"main","do":"append"}]}`, "add"},
+		{ToolFind, `{"words":""}`, "say which words"},
+	} {
+		_, err := read(c.tool, c.args)
+		if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "A call that is right: "+examples[c.tool]) {
+			t.Errorf("%s %s was answered with %v", c.tool, c.args, err)
+		}
+	}
+	_, err := read("bash", `{"command":"ls"}`)
+	if !errors.Is(err, errNoTool) || !strings.Contains(err.Error(), "Your tools are read, find, ") {
+		t.Errorf("a tool there is not was answered with %v", err)
+	}
+	// A good change is made though the one beside it cannot be read.
+	c, err := read(ToolEdits, `{"edits":[{"do":"nonsense","page":"index"},{"do":"set","page":"index","field":"title","value":"New"}]}`)
+	if err != nil || len(c.Answer.Edits) != 1 || len(c.Answer.Left) != 1 || !strings.Contains(c.Answer.Left[0], "edits.0.do") {
+		t.Errorf("%+v %v", c, err)
+	}
+}
+
+// A model that writes its call as its words has called it; one that says
+// something has said it.
+func TestACallWrittenAsWords(t *testing.T) {
+	tools := Tools(everyTool)
+	for _, said := range []string{
+		`{"name":"read","arguments":{"read":["index"]}}`,
+		"```json\n{\"name\":\"read\",\"parameters\":{\"read\":[\"index\"]}}\n```",
+		"<tool_call>\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n</tool_call>",
+		`[{"name":"read","arguments":{"read":["index"]}}]`,
+	} {
+		got := SpokenCalls(tools, said)
+		if len(got) != 1 || got[0].Function.Name != "read" {
+			t.Errorf("%s: %+v", said, got)
+			continue
+		}
+		if c, err := ReadCall(tools, got[0].Function.Name, got[0].Function.Arguments); err != nil || !slices.Equal(c.Answer.Read, []string{"index"}) {
+			t.Errorf("%s: %+v %v", said, c, err)
+		}
+	}
+	for _, said := range []string{"", "I read the page.", `{"name":"rm","arguments":{}}`, `{"say":"hello"}`, `I called {"name":"read"}`, `{"name":"read"`} {
+		if got := SpokenCalls(tools, said); got != nil {
+			t.Errorf("%q was taken for a call: %+v", said, got)
+		}
+	}
+	for in, want := range map[string]string{"read": "read", "": "unnamed", "a b/c": "a_b_c", strings.Repeat("x", 200): strings.Repeat("x", 64)} {
+		if got := CallName(in); got != want {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+}
+
+// FuzzReadCall: whatever a model sends, it is read or it is told what is
+// wrong, and nothing stops.
+func FuzzReadCall(f *testing.F) {
+	for name, args := range examples {
+		f.Add(name, args)
+		f.Add(name, `{"`+name+`":null}`)
+	}
+	f.Add("edits", `{"edits":[[[]],null,1,"x",{"do":{}}]}`)
+	f.Add("read", `"index"`)
+	tools := Tools(everyTool)
+	f.Fuzz(func(t *testing.T, name, args string) {
+		if c, err := ReadCall(tools, name, args); (c == nil) == (err == nil) {
+			t.Errorf("%s %q: %+v and %v", name, args, c, err)
+		}
+		_ = SpokenCalls([]assist.ChatTool{}, args)
+	})
+}

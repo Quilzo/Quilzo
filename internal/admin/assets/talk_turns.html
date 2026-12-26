@@ -155,6 +155,8 @@
     {{if .LeftOut}}<details open><summary>{{plural (len .LeftOut) "thing was" "things were"}} not done<span class="chev">{{icon "expand_more"}}</span></summary>
       <ul>{{range .LeftOut}}<li>{{sentence .}}</li>{{end}}</ul></details>{{end}}
     {{if and .Tried (or .Yes (eq .State "done"))}}<p class="hint">Used the way a visitor would: {{range $i, $n := .Tried}}{{if $i}}, {{end}}{{$n}}{{end}}.</p>{{end}}
+    {{if and .Drawn (or .Yes (eq .State "done"))}}<p class="hint">Checked at the width of a computer and of a phone.</p>{{end}}
+    {{with .Helper}}<p class="hint">It did not come right at first, so your other model, {{.}}, was asked once to put it right.</p>{{end}}
     {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
     {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 

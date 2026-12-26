@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -36,6 +37,9 @@ const (
 	// MaxMends is how many times a model that says it has finished is shown
 	// what is still wrong before the turn ends as it is.
 	MaxMends = 2
+	// MaxHelp is how many times the stronger model an owner has connected
+	// is asked, when the first could not put it right.
+	MaxHelp = 12
 	// MaxLater is how many things a person may add to a turn while it is
 	// being answered.
 	MaxLater = 20
@@ -366,8 +370,9 @@ func Shorten(in []assist.ChatMessage, away map[string]string) []assist.ChatMessa
 	if (assist.ChatRequest{Messages: in}).Images() > maxPictures {
 		in = keepPictures(in, keptPictures)
 	}
-	if out, freed := stow(in, away, 0, keptRounds, true); freed >= putAway {
+	if out, gone, freed := stow(in, 0, keptRounds, true); freed >= putAway {
 		in = out
+		maps.Copy(away, gone)
 	}
 	if size := (assist.ChatRequest{Messages: in}).TextLen(); size > maxHeld {
 		return ShortenTo(in, away, keptHeld)
@@ -379,15 +384,17 @@ func Shorten(in []assist.ChatMessage, away map[string]string) []assist.ChatMessa
 // it is, until the conversation is down to a size in bytes of text.
 func ShortenTo(in []assist.ChatMessage, away map[string]string, size int) []assist.ChatMessage {
 	for rounds := keptRounds; rounds >= 0 && (assist.ChatRequest{Messages: in}).TextLen() > size; rounds-- {
-		in, _ = stow(in, away, size, rounds, false)
+		out, gone, _ := stow(in, size, rounds, false)
+		in = out
+		maps.Copy(away, gone)
 	}
 	return in
 }
 
 // stow puts away what tools brought back before the newest rounds, the
-// oldest first, until the conversation is down to size, and says how much
-// it freed. spare leaves the skills.
-func stow(in []assist.ChatMessage, away map[string]string, size, rounds int, spare bool) (out []assist.ChatMessage, freed int) {
+// oldest first, until the conversation is down to size, and gives what went
+// by name and how much that freed. spare leaves the skills.
+func stow(in []assist.ChatMessage, size, rounds int, spare bool) (out []assist.ChatMessage, gone map[string]string, freed int) {
 	end := len(in)
 	for ; end > 0 && rounds > 0; end-- {
 		if len(in[end-1].ToolCalls) > 0 {
@@ -395,7 +402,8 @@ func stow(in []assist.ChatMessage, away map[string]string, size, rounds int, spa
 		}
 	}
 	has := (assist.ChatRequest{Messages: in}).TextLen()
-	out, called := slices.Clone(in), map[string]string{}
+	out, gone = slices.Clone(in), map[string]string{}
+	called := map[string]string{}
 	for i := 0; i < end && has-freed > size; i++ {
 		for _, c := range in[i].ToolCalls {
 			called[c.ID] = c.Function.Name
@@ -413,12 +421,12 @@ func stow(in []assist.ChatMessage, away map[string]string, size, rounds int, spa
 			continue
 		}
 		if name != "" {
-			away[name] = text
+			gone[name] = text
 		}
 		freed += len(text) - len(words)
 		out[i].Content = []assist.Part{{Type: "text", Text: words}}
 	}
-	return out, freed
+	return out, gone, freed
 }
 
 // NoPictures is a conversation with its pictures taken out, for a model

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/assist"
@@ -96,7 +97,8 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		g.mu.Unlock()
 		switch {
 		case down:
-			errs = append(errs, r.Name+": resting after repeated failures")
+			// Its rest ends, so whoever waits a little may ask again.
+			errs, last = append(errs, r.Name+": resting after repeated failures"), &assist.StatusError{Code: http.StatusServiceUnavailable, Body: "resting"}
 			continue
 		case g.Cut != nil && g.Cut(r.Name):
 			errs = append(errs, r.Name+": cut by the shield")

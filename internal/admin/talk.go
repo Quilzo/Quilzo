@@ -43,7 +43,8 @@ import (
 // The change is made to a copy, the copy is checked as a publish would check
 // it and its pages opened as a visitor would open them, and only then is the
 // draft written. When the trying finds something, the model that caused it
-// is shown what was found and answers once more. Once: a model that repairs
+// is shown what was found and answers once more. Once, and then once by the
+// owner's stronger model when there is one (Stronger): a model that repairs
 // its repairs is what people describe paying for.
 
 // Picture is one part of a page as it is drawn.
@@ -60,6 +61,10 @@ type Assist struct {
 	// none is configured, which is a complete configuration, and the screen
 	// says so rather than offering a box that cannot answer.
 	Model func(person string) (assist.Model, error)
+	// Stronger is another model the owner has connected, dearer than the
+	// one given, for when that one is stuck: charged as Model is, so it is
+	// within the same limits. Nil, or an answer of nil, is none.
+	Stronger func(person string, than assist.Model) assist.Model
 	// Talks keeps the conversations.
 	Talks *buildchat.Store
 	// Facts is what a model is told about the site beside its pages. The
@@ -81,6 +86,11 @@ type Assist struct {
 	// takes a picture of one. Nil where there is nothing to do it with.
 	Try func(pages map[string]any, page string, do []buildchat.Doing, by Actor, model string) (string, error)
 	See func(ctx context.Context, pages map[string]any, page string, phone bool, part int) (Picture, error)
+	// Prove uses the pages a change touched as their visitors will, before
+	// it is called done: each opened at a computer's width and a phone's,
+	// what is pressed and what is filled in on them tried, and the ones for
+	// people with an account asked for by somebody without one.
+	Prove func(ctx context.Context, pages map[string]any, open []string, by Actor, model string) (Tried, error)
 	// Sees says whether a picture can be taken here now; nil is whenever
 	// See is there.
 	Sees func() bool
@@ -106,8 +116,10 @@ type Assist struct {
 // Tried is what trying a site found.
 type Tried struct {
 	Found []Trouble
-	// Opened is how many pages were opened.
+	// Opened is how many pages were opened, and Drawn says they were drawn
+	// at the width of a computer and of a phone.
 	Opened int
+	Drawn  bool
 }
 
 // Trouble is one thing found wrong.
@@ -527,14 +539,18 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	}
 
 	r.take(ans)
-	trouble, err := r.try(ctx)
+	trouble, err := r.check(ctx)
 	if err != nil {
 		return err
 	}
-	if len(trouble) > 0 {
+	for n := 0; len(trouble) > 0 && (n == 0 || n == 1 && r.help()); n++ {
 		r.step("Putting right what the check found")
 		ask.Pages, ask.Trouble = r.next, trouble
-		if again, aerr := r.ask(ctx, ask); aerr == nil && again.Changes() {
+		again, aerr := r.ask(ctx, ask)
+		if aerr != nil && n == 1 {
+			r.noHelp(aerr)
+		}
+		if aerr == nil && again.Changes() {
 			keep := *r
 			r.wrong = nil
 			r.take(again)
@@ -547,13 +563,13 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 			}
 			// The second answer is used only when it leaves less wrong than
 			// the first did.
-			left, terr := r.try(ctx)
+			left, terr := r.check(ctx)
 			if terr != nil || len(left) >= len(trouble) {
-				asks, in, out := r.t.Asks, r.t.TokensIn, r.t.TokensOut
+				asks, in, out, cost := r.t.Asks, r.t.TokensIn, r.t.TokensOut, r.cost
 				*r = keep
-				r.t.Asks, r.t.TokensIn, r.t.TokensOut = asks, in, out
+				r.t.Asks, r.t.TokensIn, r.t.TokensOut, r.cost = asks, in, out, cost
 			} else {
-				r.t.Mended = true
+				trouble, r.t.Mended = left, true
 				if again.Say != "" {
 					r.t.Say = again.Say
 				}
@@ -563,6 +579,43 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 	}
 	return r.finish(ctx)
+}
+
+// check tries the change and then uses it as its visitors will, and returns
+// what a model could put right.
+func (r *turnRun) check(ctx context.Context) ([]string, error) {
+	trouble, err := r.try(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := len(r.tried.toFix())
+	all, err := r.prove(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(trouble, all[known:]...), nil
+}
+
+// help puts the owner's stronger model in the place of the one that could
+// not put it right, once in a turn, and reports whether there is one.
+func (r *turnRun) help() bool {
+	if r.s.Assist.Stronger == nil || r.t.Helper != "" {
+		return false
+	}
+	m := r.s.Assist.Stronger(r.p.Name, r.m)
+	if m == nil {
+		return false
+	}
+	r.m, r.t.Helper = m, assist.ServedBy(m)
+	r.step("That did not come right. Asking your other model, " + r.t.Helper)
+	return true
+}
+
+// noHelp says the other model could not be asked: over a budget, or down.
+func (r *turnRun) noHelp(err error) {
+	r.refused = append(r.refused, "putting the rest right with your other model, "+r.t.Helper+": "+
+		plaintext.Clip(strings.TrimSuffix(err.Error(), "."), 400, "…"))
+	r.t.Helper = ""
 }
 
 // answered ends a turn that changed nothing: with what was said, or with a
@@ -755,34 +808,66 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 	if len(changed) == 0 || s.Assist.Check == nil {
 		return trouble, nil
 	}
-	var open []string
-	for name, body := range changed {
-		if body != nil {
-			open = append(open, name)
-		}
-	}
-	sort.Strings(open)
-	after, err := s.Assist.Check(pages, open)
+	after, err := r.fresh("", pages, changed, s.Assist.Check)
 	if err != nil {
 		return nil, fmt.Errorf("the change could not be tried, so it was not made: %w", err)
 	}
-	r.tried.Opened = after.Opened
-	if len(after.Found) == 0 {
-		return trouble, nil
+	r.tried = after
+	return append(trouble, r.tried.toFix()...), nil
+}
+
+// prove uses the changed pages as their visitors will (Assist.Prove), adds
+// what is wrong to what trying found, and returns what a model could put
+// right of all of it.
+func (r *turnRun) prove(ctx context.Context) ([]string, error) {
+	pages, changed := r.whole()
+	if r.s.Assist.Prove == nil || len(changed) == 0 {
+		return r.tried.toFix(), nil
 	}
-	// What was wrong before is not this change's doing. Asked only when
-	// something was found, since it costs as much as the trying did.
-	var were []string
-	for _, name := range open {
+	r.step("Checking it the way a visitor would, on a computer and on a phone")
+	after, err := r.fresh("as visitors", pages, changed, func(pages map[string]any, open []string) (Tried, error) {
+		return r.s.Assist.Prove(ctx, pages, open, r.p.actor(), r.t.Model)
+	})
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
+	if err != nil {
+		// What could not be checked is said, and is nobody's mistake to mend.
+		after.Found = append(after.Found, Trouble{Finding: buildchat.Finding{Detail: "It could not be checked the way a visitor would use it: " +
+			plaintext.Clip(err.Error(), 300, "…")}})
+	}
+	r.t.Drawn = after.Drawn
+	for _, f := range after.Found {
+		if !slices.Contains(r.tried.Found, f) {
+			r.tried.Found = append(r.tried.Found, f)
+		}
+	}
+	return r.tried.toFix(), nil
+}
+
+// fresh is what a check finds wrong with the changed pages that was not as
+// wrong before the change. What was there before is looked for only when
+// something was found, since it costs as much, and once for the same pages.
+func (r *turnRun) fresh(kind string, pages, changed map[string]any, check func(map[string]any, []string) (Tried, error)) (Tried, error) {
+	var open, were []string
+	for _, name := range slices.Sorted(maps.Keys(changed)) {
+		if changed[name] == nil {
+			continue
+		}
+		open = append(open, name)
 		if _, ok := r.all[name]; ok {
 			were = append(were, name)
 		}
 	}
-	key := strings.Join(were, "\n")
+	out, err := check(pages, open)
+	if err != nil || len(out.Found) == 0 {
+		return out, err
+	}
+	key := kind + "\n" + strings.Join(were, "\n")
 	had, asked := r.was[key]
 	if !asked {
 		had = map[buildchat.Finding]bool{}
-		if before, err := s.Assist.Check(r.all, were); err == nil {
+		if before, err := check(r.all, were); err == nil {
 			for _, f := range before.Found {
 				had[f.Finding] = true
 			}
@@ -792,16 +877,19 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 		}
 		r.was[key] = had
 	}
-	for _, f := range after.Found {
-		if had[f.Finding] {
-			continue
-		}
-		r.tried.Found = append(r.tried.Found, f)
+	out.Found = slices.DeleteFunc(out.Found, func(f Trouble) bool { return had[f.Finding] })
+	return out, nil
+}
+
+// toFix is what of it a model can put right, in words.
+func (t Tried) toFix() []string {
+	var out []string
+	for _, f := range t.Found {
 		if f.Fix {
-			trouble = append(trouble, f.words())
+			out = append(out, f.words())
 		}
 	}
-	return trouble, nil
+	return out
 }
 
 // maxFound bounds the findings kept with a turn.
@@ -816,6 +904,10 @@ func (r *turnRun) finish(ctx context.Context) error {
 	r.t.Changes = buildchat.Diff(r.mine, r.next)
 	r.t.LeftOut = append(slices.Clone(r.refused), r.missed...)
 	r.t.Checked = r.tried.Opened
+	if len(r.tried.toFix()) > 0 {
+		// Whatever the model says of its own work.
+		r.t.Say = strings.TrimSpace(r.t.Say + "\n\nPart of this is not right yet. What is still wrong is listed below, so look at it before you publish.")
+	}
 	for i, f := range r.tried.Found {
 		if i == maxFound {
 			break
