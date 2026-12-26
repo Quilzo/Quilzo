@@ -455,18 +455,25 @@ func (s *Store) Edit(b Board, id, author, body string) (Post, error) {
 	return p, s.write(p)
 }
 
-// RemoveAuthor deletes every post by a member, for an account deleted.
-func (s *Store) RemoveAuthor(author string) int {
+// RemoveAuthor deletes every post by a member, for an account deleted. A
+// post that is still there is an error, and the account is kept for another
+// try: its words and its author's name stayed on the page otherwise, with
+// nobody left who could take them down.
+func (s *Store) RemoveAuthor(author string) (int, error) {
 	defer s.holdAnyway()()
 	n := 0
+	var kept []error
 	s.walk(func(path string, p Post) {
-		if p.Author == author {
-			if os.Remove(path) == nil {
-				n++
-			}
+		if p.Author != author {
+			return
 		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			kept = append(kept, err)
+			return
+		}
+		n++
 	})
-	return n
+	return n, errors.Join(kept...)
 }
 
 // -- files ------------------------------------------------------------------

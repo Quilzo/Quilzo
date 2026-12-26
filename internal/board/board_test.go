@@ -193,8 +193,8 @@ func TestAnAuthorsPostsGoWithTheirAccount(t *testing.T) {
 	s.Add(open, "index", "m1", "Ada", "one")
 	s.Add(held, "about", "m1", "Ada", "two")
 	keep, _ := s.Add(open, "index", "m2", "Bo", "three")
-	if n := s.RemoveAuthor("m1"); n != 2 {
-		t.Errorf("removed %d posts, want 2", n)
+	if n, err := s.RemoveAuthor("m1"); n != 2 || err != nil {
+		t.Errorf("removed %d posts, want 2: %v", n, err)
 	}
 	_ = filepath.WalkDir(s.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {

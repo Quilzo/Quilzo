@@ -226,13 +226,17 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	// the records it kept. Those must go, or the account is kept for
 	// another try: a record left behind would belong to nobody who could
 	// ask for it.
-	if posts, perr := openPosts(root); perr == nil {
-		posts.RemoveAuthor(id)
+	posts, err := openPosts(root)
+	if err == nil {
+		_, err = posts.RemoveAuthor(id)
+	}
+	if err != nil {
+		return fmt.Errorf("the account's posts could not be erased, so the account is kept: %w", err)
 	}
 	// Erased before the account goes, and again after: a record the site
 	// wrote as the account went is not left behind (forgetMembersRecords).
 	called, deleted := false, false
-	err := forgetMembersRecords(root, id, func() error {
+	err = forgetMembersRecords(root, id, func() error {
 		called = true
 		if err := store.Delete(id); err != nil {
 			return err

@@ -4,10 +4,13 @@
 package public
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -166,5 +169,42 @@ func TestWithoutAccountsABoardOffersNoForm(t *testing.T) {
 	st.Members.Mode = "off"
 	if body := (&visitor{t: t, st: st}).do(http.MethodGet, "/", nil, "").Body.String(); strings.Contains(body, "<form") {
 		t.Error("a form to post was offered on a site with no accounts")
+	}
+}
+
+// An account whose posts cannot all be erased is kept, for its member to try
+// again: they were told it was deleted, and their name and words stayed.
+func TestAnAccountIsNotDeletedWithoutItsPosts(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder nobody may take from is not one here")
+	}
+	st, store, posts := boardSite(t, "post")
+	ada := &visitor{t: t, st: st, site: "same-origin"}
+	signUp(t, ada, newDevice(t), "Ada", "")
+	say(ada, "index", "goodbye")
+	id := ada.memberID(t)
+	var threads []string
+	_ = filepath.WalkDir(posts.Dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".json") {
+			threads = append(threads, filepath.Dir(path))
+		}
+		return nil
+	})
+	if len(threads) != 1 {
+		t.Fatalf("the post is in %v", threads)
+	}
+	if err := os.Chmod(threads[0], 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(threads[0], 0o700) })
+	if w := ada.form("/account/delete", url.Values{"confirm": {"delete"}}); w.Code != http.StatusInternalServerError {
+		t.Errorf("with a post that cannot be erased: %d", w.Code)
+	}
+	if _, err := store.Get(id); err != nil {
+		t.Fatal("the account went and left its post")
+	}
+	_ = os.Chmod(threads[0], 0o700)
+	if w := ada.form("/account/delete", url.Values{"confirm": {"delete"}}); w.Code != http.StatusSeeOther || len(posts.ByAuthor(id)) != 0 {
+		t.Errorf("tried again: %d", w.Code)
 	}
 }

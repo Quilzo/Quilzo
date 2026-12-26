@@ -468,14 +468,14 @@ func personMembers(q *personQuery) (personKept, error) {
 	if err != nil {
 		return k, err
 	}
-	posts, perr := openPosts(q.root)
+	posts, err := openPosts(q.root)
+	if err != nil {
+		return k, err
+	}
 	var ids []string
 	for _, m := range ms {
 		ids = append(ids, m.ID)
-		written := 0
-		if perr == nil {
-			written = len(posts.ByAuthor(m.ID))
-		}
+		written := len(posts.ByAuthor(m.ID))
 		h := personHeld{What: "an account on the site, with " + count(written, "post"), Ref: m.ID, At: m.Created.UTC(),
 			Kept: "until the account is deleted", Why: "their account on the site, which signing in needs"}
 		if q.values {
@@ -496,15 +496,13 @@ func personMembers(q *personQuery) (personKept, error) {
 			if len(places) > 0 {
 				h.Values["signed_in_from"] = places
 			}
-			if perr == nil {
-				var wrote []map[string]any
-				for _, post := range posts.ByAuthor(m.ID) {
-					wrote = append(wrote, map[string]any{"board": post.Board, "thread": post.Thread, "written": post.Created,
-						"as": post.Name, "words": post.Body, "state": post.State})
-				}
-				if len(wrote) > 0 {
-					h.Values["posts"] = wrote
-				}
+			var wrote []map[string]any
+			for _, post := range posts.ByAuthor(m.ID) {
+				wrote = append(wrote, map[string]any{"board": post.Board, "thread": post.Thread, "written": post.Created,
+					"as": post.Name, "words": post.Body, "state": post.State})
+			}
+			if len(wrote) > 0 {
+				h.Values["posts"] = wrote
 			}
 		}
 		k.held = append(k.held, h)

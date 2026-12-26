@@ -769,10 +769,14 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		// that can try again rather than posts nobody can delete. Their
 		// records too: an account deleted leaves nothing of what they
 		// kept here.
+		var err error
 		if st.boardsOn() {
-			st.Boards.Store.RemoveAuthor(m.ID)
+			_, err = st.Boards.Store.RemoveAuthor(m.ID)
 		}
-		deleted, err := st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
+		deleted := false
+		if err == nil {
+			deleted, err = st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
+		}
 		if !deleted {
 			http.Error(w, "your account could not be deleted with everything it keeps, so it is kept; try again", http.StatusInternalServerError)
 			return
