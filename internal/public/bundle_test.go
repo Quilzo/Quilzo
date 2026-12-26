@@ -186,6 +186,59 @@ func feedSite(t *testing.T) *Site {
 	return st
 }
 
+// What is over leaves the feed when it is over: a reader that asks again with
+// the tag it was given is not told that nothing changed, because nothing was
+// published. And an entry opens the page there is: its address ends in the
+// field the page is found by, which here is the name.
+func TestAFeedFollowsTheClockAndThePagesOwnField(t *testing.T) {
+	st := feedSite(t)
+	oldNow := listing.Now
+	t.Cleanup(func() { listing.Now = oldNow })
+	at := func(now string) { listing.Now = func() string { return now } }
+	journal, _ := st.Listings.Set.Get("journal")
+	journal.Where = []listing.Condition{{Field: "bath", Match: listing.Upcoming}}
+	get := func(path, tag string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		w := httptest.NewRecorder()
+		st.Handler().ServeHTTP(w, r)
+		return w
+	}
+	for _, path := range []string{"/feed.xml", "/feed.json"} {
+		at("2026-07-13T09:00")
+		first := get(path, "")
+		tag := first.Header().Get("ETag")
+		if !strings.Contains(first.Body.String(), "Indigo linen") || !strings.HasPrefix(tag, `"`) || !strings.HasSuffix(tag, `"`) {
+			t.Fatalf("%s: tag %s\n%s", path, tag, first.Body)
+		}
+		if again := get(path, tag); again.Code != http.StatusNotModified {
+			t.Errorf("%s asked for again the same minute answered %d", path, again.Code)
+		}
+		at("2026-07-16T09:00")
+		if later := get(path, tag); later.Code != http.StatusOK || strings.Contains(later.Body.String(), "Indigo linen") {
+			t.Errorf("%s, with what it lists over, answered %d:\n%s", path, later.Code, later.Body)
+		}
+	}
+
+	st = feedSite(t)
+	pages, _, err := st.pages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["cloth"].(map[string]any)["detail_key"] = "name"
+	body := get("/feed.xml", "").Body.String()
+	_, link, _ := strings.Cut(body, `<link rel="alternate" href="https://example.com/cloth/`)
+	link, _, _ = strings.Cut(link, `"`)
+	if link != "Indigo%20linen" {
+		t.Errorf("the entry's link ends in %q:\n%s", link, body)
+	}
+	if w := get("/cloth/"+link, ""); w.Code != http.StatusOK {
+		t.Errorf("the entry's page answered %d", w.Code)
+	}
+}
+
 // searchSite has a page to search and a page named search to show results on.
 func searchSite(t *testing.T) *Site {
 	t.Helper()

@@ -843,7 +843,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 	// And the minute, when what it lists depends on the clock: an event's
 	// page goes when the event is over, with nothing published. And the
 	// variants, which a test starting or stopping changes the same way.
-	if tag := st.timedTag(st.contentTag("sitemap"+variantsTag(variants)), timed); tag != "" {
+	if tag := st.contentTag(st.timedTag("sitemap"+variantsTag(variants), timed)); tag != "" {
 		h.Set("ETag", tag)
 		h.Set("Cache-Control", "public, max-age=0, must-revalidate")
 		if etag.Matches(r.Header.Get("If-None-Match"), tag) {

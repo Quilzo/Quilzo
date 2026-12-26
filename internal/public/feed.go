@@ -111,12 +111,14 @@ func (st *Site) feed(w http.ResponseWriter, r *http.Request) {
 	//
 	// The two formats get different tags from the same commit, because they
 	// are different bytes — a reader holding the Atom feed must not be told
-	// the JSON one has not changed.
+	// the JSON one has not changed. And the minute, when what the listing
+	// holds depends on the clock: what is over leaves the feed, and nothing
+	// is published to say so.
 	format := "atom"
 	if strings.HasSuffix(r.URL.Path, ".json") {
 		format = "json"
 	}
-	if tag := st.contentTag("feed-" + format); tag != "" {
+	if tag := st.contentTag(st.timedTag("feed-"+format, []string{l.Name})); tag != "" {
 		h.Set("ETag", tag)
 		if etag.Matches(r.Header.Get("If-None-Match"), tag) {
 			w.WriteHeader(http.StatusNotModified)
@@ -147,7 +149,7 @@ type feedEntry struct {
 // clicked, and the row is almost certainly not an article.
 func (st *Site) feedEntries(l *listing.Listing, rows []listing.Row) []feedEntry {
 	base := strings.TrimSuffix(st.BaseURL, "/")
-	detail := st.detailBase(l)
+	links := st.recordPage(l)
 
 	out := make([]feedEntry, 0, len(rows))
 	for _, row := range rows {
@@ -160,8 +162,8 @@ func (st *Site) feedEntries(l *listing.Listing, rows []listing.Row) []feedEntry 
 			summary: firstText(row, "summary", "standfirst", "description", "intro"),
 			at:      rowTime(row),
 		}
-		if slug := firstText(row, "slug", "id"); slug != "" && detail != "" {
-			e.link = base + detail + slug
+		if href := links.href(row); href != "" {
+			e.link = base + href
 		}
 		// The id is the entry's own address when it has one, and the listing
 		// and slug when it does not: an id has to be stable and unique, and a
@@ -175,7 +177,8 @@ func (st *Site) feedEntries(l *listing.Listing, rows []listing.Row) []feedEntry 
 	return out
 }
 
-// detailBase is the path a record's page lives under, or "" when none does.
+// recordPage is the page a record has of its own, and the field its address
+// ends in: that page's own field, which need not be called slug.
 //
 // The listing this feed reads first, then any detail page reading the same
 // collection. Several listings select from one collection — everything, the
@@ -183,10 +186,10 @@ func (st *Site) feedEntries(l *listing.Listing, rows []listing.Row) []feedEntry 
 // it. Matching only on the listing's own name meant a feed built from "journal"
 // found no page while every entry in it had one, and every item in the feed was
 // a headline that could not be opened.
-func (st *Site) detailBase(l *listing.Listing) string {
+func (st *Site) recordPage(l *listing.Listing) recordLink {
 	pages, _, err := st.pages()
 	if err != nil {
-		return ""
+		return recordLink{}
 	}
 	names := make([]string, 0, len(pages))
 	for name := range pages {
@@ -194,23 +197,19 @@ func (st *Site) detailBase(l *listing.Listing) string {
 	}
 	sort.Strings(names)
 
-	fallback := ""
+	var fallback recordLink
 	for _, name := range names {
-		body, ok := pages[name].(map[string]any)
-		if !ok {
+		d, ok := detailOf(pages[name])
+		if !ok || !d.Declared() {
 			continue
 		}
-		which, _ := body["detail"].(string)
-		if which == "" {
-			continue
+		if d.Listing == l.Name {
+			return recordLink{name, d.Key}
 		}
-		if which == l.Name {
-			return "/" + name + "/"
-		}
-		if fallback == "" && st.Listings != nil && st.Listings.Set != nil {
-			if other, found := st.Listings.Set.Get(which); found &&
+		if fallback.page == "" && st.Listings != nil && st.Listings.Set != nil {
+			if other, found := st.Listings.Set.Get(d.Listing); found &&
 				other.Collection == l.Collection {
-				fallback = "/" + name + "/"
+				fallback = recordLink{name, d.Key}
 			}
 		}
 	}
