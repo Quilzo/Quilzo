@@ -7,9 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -129,7 +129,7 @@ const Running = "running"
 // have been interrupted.
 const StaleAfter = 5 * time.Minute
 
-var recordID = regexp.MustCompile(`^run-[0-9]{8}-[0-9a-f]{8}$`)
+var recordID = lazyre.New(`^run-[0-9]{8}-[0-9a-f]{8}$`)
 
 // ValidRecordID reports whether s can name a kept run. It becomes a file
 // name, so it is checked wherever one arrives from outside.

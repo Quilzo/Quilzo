@@ -48,7 +48,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -56,6 +55,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -100,8 +100,8 @@ var (
 	// not kept: their erasure is of everything about them, then and after.
 	ErrSubjectErased = errors.New("the person it is about was erased, and nothing more about them is kept")
 
-	reHex       = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	rePseudonym = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	reHex       = lazyre.New(`^[0-9a-f]{64}$`)
+	rePseudonym = lazyre.New(`^[0-9a-f]{32}$`)
 )
 
 // The bases an entry is erased on by the side store itself. A person's

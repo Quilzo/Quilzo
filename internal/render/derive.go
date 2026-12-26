@@ -5,9 +5,9 @@ package render
 
 import (
 	"github.com/quilzo/quilzo/internal/icons"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -191,7 +191,7 @@ func derive(m map[string]any) {
 // happens to contain the word media — is left alone. A bare id is matched too,
 // because a record carries one without the prefix and the catalogue layout puts
 // /media/ in front of it.
-var reAssetPath = regexp.MustCompile(`^(?:/media/)?([0-9a-f]{64})$`)
+var reAssetPath = lazyre.New(`^(?:/media/)?([0-9a-f]{64})$`)
 
 // deriveSrcSets adds a srcset companion for every asset field on an object.
 func deriveSrcSets(m map[string]any, srcset func(string) string) {

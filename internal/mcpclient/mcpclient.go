@@ -48,7 +48,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +58,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/jsonschema"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // MaxResult bounds what one tool call returns.
@@ -265,7 +265,7 @@ func (t Tool) Args() []string {
 	return out
 }
 
-var reArg = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`)
+var reArg = lazyre.New(`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`)
 
 // definitionOf is the SHA-256 of a tool's definition, over its name,
 // description and input schema re-encoded with sorted keys, so the same

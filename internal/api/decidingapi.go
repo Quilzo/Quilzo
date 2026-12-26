@@ -16,7 +16,7 @@ import (
 // programme`, `quilzo risk`, `quilzo exception`, `quilzo decision` and
 // `quilzo metric`. Nothing is decided here (programmeapi.go).
 
-func init() {
+func declareDecidingapi() {
 	object := map[string]any{"type": "object"}
 	list := func(path, id, summary, says string, handle func(*Server, http.ResponseWriter, *http.Request)) apiRoute {
 		return apiRoute{path: path, handle: handle, describe: map[string]map[string]any{path: {"get": op(summary, id, nil, nil,

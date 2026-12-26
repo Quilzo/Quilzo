@@ -6,13 +6,13 @@ package admin
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The audit log, in the admin, read-only and unable to be anything else.
@@ -116,7 +116,7 @@ func control(r rune) bool {
 
 // handleLogs shows the audit log.
 // handles finds a person's handle in the log's text (audit.Pseudonym).
-var handles = regexp.MustCompile(`\bp_[0-9a-f]{32}\b`)
+var handles = lazyre.New(`\bp_[0-9a-f]{32}\b`)
 
 // orHandle is resolve, keeping the handle when nobody known has it.
 func orHandle(resolve func(string) string) func(string) string {

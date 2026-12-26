@@ -11,12 +11,12 @@ import (
 	"io/fs"
 	"net/url"
 	"path"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/yamlite"
 )
 
@@ -61,8 +61,8 @@ var notContent = map[string]bool{"readme": true, "license": true, "licence": tru
 	"contributing": true, "code_of_conduct": true, "security": true, "authors": true, "notice": true}
 
 var (
-	reJekyllDate = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})-(.+)$`)
-	reNotionID   = regexp.MustCompile(`\s+[0-9a-f]{32}$`)
+	reJekyllDate = lazyre.New(`^(\d{4})-(\d{2})-(\d{2})-(.+)$`)
+	reNotionID   = lazyre.New(`\s+[0-9a-f]{32}$`)
 )
 
 // FromFiles reads a folder of Markdown, or of web pages.

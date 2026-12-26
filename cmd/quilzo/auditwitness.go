@@ -30,8 +30,8 @@ import (
 // the same log, so a head several witnesses hold is one this store cannot
 // take back without each of them having seen it try (internal/witness).
 //
-// The witnesses are any that speak c2sp.org/tlog-witness: an auditor's
-// `quilzo witness serve`, or one of the public ones transparency logs use.
+// The witnesses are any that speak c2sp.org/tlog-witness: an auditor's, or
+// one of the public ones transparency logs use.
 
 func witnessesPath(root string) string { return filepath.Join(root, "witnesses.json") }
 func witnessedPath(root string) string { return filepath.Join(root, "log-witnessed.json") }
@@ -40,7 +40,7 @@ func witnessedPath(root string) string { return filepath.Join(root, "log-witness
 type logWitness struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
-	// VKeys are the witness's keys, as `quilzo witness vkey` writes them;
+	// VKeys are the witness's keys, as whoever runs it gives them;
 	// a cosignature counts when one of them verifies it.
 	VKeys []string `json:"vkeys"`
 	// Reach is the private ranges the witness may be on, as an MCP

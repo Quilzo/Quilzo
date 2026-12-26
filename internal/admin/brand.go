@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"html/template"
 	"math"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -49,7 +49,7 @@ import (
 // Three or six hex digits, nothing else. Not `rgb()`, not a named colour, not
 // `var(--x)`: each of those is another grammar to be right about, and the
 // difference they make to somebody's brand is nil.
-var reHexColour = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+var reHexColour = lazyre.New(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // MaxBrandName bounds the name.
 //

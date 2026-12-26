@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/fetch"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -93,12 +93,12 @@ func (k IntegrationKind) Valid() bool {
 }
 
 // reDigest is a sha256 hex digest, the way an object id is checked.
-var rePin = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var rePin = lazyre.New(`^[0-9a-f]{64}$`)
 
-var reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var reDigest = lazyre.New(`^sha256:[0-9a-f]{64}$`)
 
 // reConnection is a connected-account provider's name.
-var reConnection = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+var reConnection = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
 // Integration is one external system this install may reach.
 type Integration struct {
@@ -381,13 +381,13 @@ func (in Integration) Operation(tool string) (Operation, bool) {
 const MaxOperations = 200
 
 var (
-	reOperation = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
-	reParam     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
-	reHeader    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
-	rePlace     = regexp.MustCompile(`\{([^{}/]+)\}`)
+	reOperation = lazyre.New(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	reParam     = lazyre.New(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
+	reHeader    = lazyre.New(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
+	rePlace     = lazyre.New(`\{([^{}/]+)\}`)
 	// reCodeShape is what a fixed currency was checked for before the
 	// ISO 4217 list was: a declaration stored then is read with it.
-	reCodeShape = regexp.MustCompile(`^[A-Z]{3}$`)
+	reCodeShape = lazyre.New(`^[A-Z]{3}$`)
 )
 
 // forbiddenAuthHeaders are headers an API key may not be sent as: they
@@ -713,11 +713,11 @@ func (in *Integration) validate(stored bool) error {
 }
 
 // reToolPrefix is what an MCP server's tool names may be given in front.
-var reToolPrefix = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}_$`)
+var reToolPrefix = lazyre.New(`^[a-z0-9][a-z0-9-]{0,30}_$`)
 
 // rePath is a server's path: letters, digits and . _ ~ - between slashes.
 // Nothing that a URL parser would read as a query, a fragment or an escape.
-var rePath = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)*/?$`)
+var rePath = lazyre.New(`^(/[A-Za-z0-9._~-]+)*/?$`)
 
 // MaxReach bounds the ranges one integration may name. A list longer than
 // this is a network, not a server.

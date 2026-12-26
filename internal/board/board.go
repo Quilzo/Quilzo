@@ -40,7 +40,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -49,6 +48,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Board is one declared place members may write.
@@ -72,7 +72,7 @@ const (
 	MaxPerThread = 500
 )
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 
 // Validate refuses a declaration that could not work.
 func (b Board) Validate() error {
@@ -471,7 +471,7 @@ func (s *Store) RemoveAuthor(author string) int {
 
 // -- files ------------------------------------------------------------------
 
-var reID = regexp.MustCompile(`^[0-9a-f]{24}$`)
+var reID = lazyre.New(`^[0-9a-f]{24}$`)
 
 func randomID() string {
 	b := make([]byte, 12)

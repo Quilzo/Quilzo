@@ -55,12 +55,12 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/sheet"
 )
@@ -1049,10 +1049,10 @@ var (
 	// so not one with a /Next that does something more once it is there.
 	// Every entry has to be one of those few, and the destination has no
 	// string or dictionary in it, so where it ends is not in doubt.
-	rePDFGoesTo = regexp.MustCompile(`^(?:` + rePDFDest + `|<<` + pdfWS + `*(?:(?:/S` + pdfWS +
+	rePDFGoesTo = lazyre.New(`^(?:` + rePDFDest + `|<<` + pdfWS + `*(?:(?:/S` + pdfWS +
 		`*/GoTo|/Type` + pdfWS + `*/Action|/D` + pdfWS + `*` + rePDFDest + `)` + pdfWS + `*)+>>)`)
 	// rePDFRef is a reference to another object, 4 0 R, and its number.
-	rePDFRef = regexp.MustCompile(`^(\d+)` + pdfWS + `+\d+` + pdfWS + `+R(?:[\x00\t\n\f\r ()<>\[\]{}/%]|$)`)
+	rePDFRef = lazyre.New(`^(\d+)` + pdfWS + `+\d+` + pdfWS + `+R(?:[\x00\t\n\f\r ()<>\[\]{}/%]|$)`)
 )
 
 // rePDFDest is a destination as an array: a page and how to show it.
@@ -1109,7 +1109,7 @@ func pdfFirst(dict []byte) int {
 	return n
 }
 
-var rePDFFirst = regexp.MustCompile(`^` + pdfWS + `*(\d+)(` + pdfWS + `+\d+` + pdfWS + `+R\b)?`)
+var rePDFFirst = lazyre.New(`^` + pdfWS + `*(\d+)(` + pdfWS + `+\d+` + pdfWS + `+R\b)?`)
 
 // pdfOpensAtAPage refuses a PDF whose /OpenAction names an object that
 // does more than go to a page. Every object of that number, written out

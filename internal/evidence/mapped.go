@@ -44,7 +44,7 @@ const (
 	maxCell    = 32 << 10
 )
 
-func init() {
+func declareMapped() {
 	readers[FormatCSV] = readMapped
 	readers[FormatXLSX] = readMapped
 	readers[FormatJSON] = readMapped

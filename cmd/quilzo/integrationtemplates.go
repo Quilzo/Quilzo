@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Integrations that act with a person's connected account, ready-made: a
@@ -140,7 +141,7 @@ var integrationTemplates = map[string]integrationTemplate{
 var aggregatorFields = []struct{ part, name string }{{"text", "text"}, {"media", "mediaUrls"}, {"platforms", "platforms"}}
 
 // reBodyField is a field name the aggregator's body may be given.
-var reBodyField = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+var reBodyField = lazyre.New(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
 
 // fillAggregator points the aggregator template at the aggregator the
 // administrator named: its host, the path it takes a post at, its names

@@ -34,7 +34,7 @@ import (
 // applies it).
 const dualPublishExternal = "publish-external"
 
-func init() {
+func declareAttestcmd() {
 	registerCLI(cliModule{
 		module:  "public",
 		command: "attest",

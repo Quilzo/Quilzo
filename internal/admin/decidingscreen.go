@@ -36,7 +36,7 @@ import (
 // programmeHead is the screen the programme's others are tabs of.
 const programmeHead = "programme-posture"
 
-func init() {
+func declareDecidingscreen() {
 	nav := func(key, label, path, icon string, also ...string) []navEntry {
 		return []navEntry{{destination: destination{Key: key, Label: label, Path: path, Group: "Activity", Beside: programmeHead,
 			Doc: "compliance", Needs: auth.ActView}, icon: icon, area: register.Area, also: also}}

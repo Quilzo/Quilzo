@@ -82,7 +82,7 @@ func (p *Programme) Words(t register.Text) (string, bool) {
 	return h.Words, h.State == register.TextHeld
 }
 
-func init() { register.MigrateWith(MigrateKeeper) }
+func declareWords() { register.MigrateWith(MigrateKeeper) }
 
 // keeperDir is where the programme kept who each pseudonym was and the
 // words of justifications, before the side store kept both.

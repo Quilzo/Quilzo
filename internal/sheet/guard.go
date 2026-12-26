@@ -4,8 +4,9 @@
 package sheet
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // One guard for every CSV Quilzo writes.
@@ -31,7 +32,7 @@ const formulaStarts = "=+-@\t\r"
 // rePlainDecimal is a number as a person writes one in a sheet: a sign,
 // digits, and perhaps a decimal point. A spreadsheet reads it as a number
 // and runs nothing.
-var rePlainDecimal = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$`)
+var rePlainDecimal = lazyre.New(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$`)
 
 // IsFormula reports whether a spreadsheet would run a cell as a formula:
 // it begins = + - @ a tab or a carriage return, and is not a plain

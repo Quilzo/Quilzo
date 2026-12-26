@@ -29,7 +29,7 @@ import (
 // tool's own requirement to the clause, waiting for a person to decide
 // whether the check shows the clause is met.
 
-func init() { readers[FormatOCSF] = readOCSF }
+func declareOcsf() { readers[FormatOCSF] = readOCSF }
 
 // The OCSF classes read as findings: Security Finding (2001, kept in 1.x
 // for what still writes it), Compliance Finding (2003) and Detection

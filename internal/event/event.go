@@ -44,13 +44,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Type is what happened.
@@ -223,9 +224,20 @@ type Event struct {
 const MaxPages = 50
 
 var (
-	reSubject = regexp.MustCompile(`^[\p{L}\p{N}/_.:@ -]{0,200}$`)
-	reRef     = regexp.MustCompile(`^[A-Za-z0-9_-]{0,80}$`)
+	reRef = lazyre.New(`^[A-Za-z0-9_-]{0,80}$`)
 )
+
+// aName says whether s could be the name of something: letters and digits of
+// any script, a space and / _ . : @ -, no more than 200 of them.
+func aName(s string) bool {
+	n := 0
+	for _, r := range s {
+		if n++; n > 200 || !(unicode.IsLetter(r) || unicode.IsNumber(r) || strings.ContainsRune("/_.:@ -", r)) {
+			return false
+		}
+	}
+	return true
+}
 
 // check refuses an event that is malformed or could carry more than it
 // should: a subject that is not a name, a page list that is a dump.
@@ -233,7 +245,7 @@ func (e Event) check() error {
 	if !Known(e.Type) {
 		return fmt.Errorf("%q is not an event", e.Type)
 	}
-	if !utf8.ValidString(e.Subject) || !reSubject.MatchString(e.Subject) {
+	if !utf8.ValidString(e.Subject) || !aName(e.Subject) {
 		return fmt.Errorf("an event's subject is a name, and %q is not one", e.Subject)
 	}
 	if !reRef.MatchString(e.Ref) {

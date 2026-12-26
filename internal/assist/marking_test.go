@@ -169,13 +169,9 @@ func TestEmptyProposalIsRefused(t *testing.T) {
 
 // A model cannot put script in a template, and this used to be possible.
 //
-// The gap was between the two ways foreign template text reaches the store.
-// `quilzo template adopt` strips script, inline handlers and executable URL
-// schemes and reports what it took out, because a template from another system
-// is untrusted markup. A proposal from a model is untrusted markup by the same
-// reasoning — the package comment above says every byte it returns is treated
-// like a request body from the internet — but Validate checked it for
-// {% raw %} and nothing else.
+// A proposal from a model is untrusted markup: the package comment above says
+// every byte it returns is treated like a request body from the internet, but
+// Validate checked it for {% raw %} and nothing else.
 //
 // So a prompt-injected model could put a <script> element in a layout, and
 // because a layout renders on every page using it, that reached the whole

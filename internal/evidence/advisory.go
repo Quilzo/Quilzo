@@ -23,7 +23,7 @@ import (
 // vendor's advisory a person downloaded and uploaded is uploaded, and one
 // inside a DSSE envelope signed by a key a person pinned is signed.
 
-func init() {
+func declareAdvisory() {
 	readers[FormatCSAF] = readCSAF
 	readers[FormatOpenVEX] = readOpenVEX
 }

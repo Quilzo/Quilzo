@@ -21,7 +21,7 @@ import (
 // what is allowed, for a term that ends. Nothing extends one: an exception
 // that goes on after another is a new decision, which says what changed.
 
-func init() {
+func declareExceptioncmd() {
 	registerCLI(cliModule{
 		module:  "exception",
 		command: "exception",

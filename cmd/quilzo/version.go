@@ -4,8 +4,9 @@
 package main
 
 import (
-	"regexp"
 	"runtime/debug"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // moduleVersion is the version a binary reports: the one a release build
@@ -36,10 +37,10 @@ func moduleVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string 
 }
 
 var (
-	releaseTag = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+	releaseTag = lazyre.New(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
 	// A pseudo-version's tail: a UTC timestamp and twelve hex digits of
 	// commit, after a hyphen or a dot (golang.org/ref/mod#pseudo-versions).
-	pseudoTail = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}$`)
+	pseudoTail = lazyre.New(`[-.]\d{14}-[0-9a-f]{12}$`)
 )
 
 func isReleaseTag(v string) bool {

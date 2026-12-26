@@ -24,7 +24,7 @@ import (
 // statement itself, with each line's controls as evidence towards the
 // requirement, as text, JSON or CSV.
 
-func init() {
+func declareSoacmd() {
 	registerCLI(cliModule{
 		module:  "soa",
 		command: "soa",

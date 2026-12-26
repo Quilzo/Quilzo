@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"html"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -61,10 +61,10 @@ type Identifier struct {
 func (id Identifier) String() string { return id.Kind + ":" + id.Value }
 
 var (
-	reDOI      = regexp.MustCompile(`^10\.\d{4,9}/\S{1,300}$`)
-	rePMID     = regexp.MustCompile(`^\d{1,9}$`)
-	reArxiv    = regexp.MustCompile(`^(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$`)
-	reOpenAlex = regexp.MustCompile(`^W\d{1,12}$`)
+	reDOI      = lazyre.New(`^10\.\d{4,9}/\S{1,300}$`)
+	rePMID     = lazyre.New(`^\d{1,9}$`)
+	reArxiv    = lazyre.New(`^(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$`)
+	reOpenAlex = lazyre.New(`^W\d{1,12}$`)
 )
 
 // ParseIdentifier reads doi:10…, a doi.org address, pmid:…, arxiv:… or an
@@ -385,7 +385,7 @@ func (ix Index) Search(ctx context.Context, query string, n int) ([]Candidate, e
 	return out, nil
 }
 
-var reTags = regexp.MustCompile(`<[^>]{0,200}>`)
+var reTags = lazyre.New(`<[^>]{0,200}>`)
 
 // cleanText is an index's text as plain words: markup out, entities read,
 // space collapsed.

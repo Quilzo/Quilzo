@@ -7,12 +7,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -136,7 +136,7 @@ func promotedOnly(k register.Kind, terms []register.Term) bool {
 	return only("span", "verified") && only("checker", "verified")
 }
 
-var reSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+var reSlug = lazyre.New(`^[a-z0-9][a-z0-9._-]*$`)
 
 // valueFits says whether a value is of the type a field holds.
 func valueFits(f register.Field, v register.Scalar) error {
@@ -187,7 +187,7 @@ func valueFits(f register.Field, v register.Scalar) error {
 	return nil
 }
 
-var reToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/+=-]{0,199}$`)
+var reToken = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._:@/+=-]{0,199}$`)
 
 // QueryID is the identifier of the query a digest names.
 func QueryID(d register.Digest) (register.ID, error) {

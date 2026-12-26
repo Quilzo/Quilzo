@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/claim"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
@@ -120,7 +120,7 @@ const (
 	MaxPipelinePages = event.MaxPages
 )
 
-var reStepName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+var reStepName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 
 // validatePipeline holds a pipeline's steps to its roles, and every other
 // kind to having none.

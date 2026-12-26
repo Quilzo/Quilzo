@@ -7,11 +7,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/i18n"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/seo"
 )
 
@@ -154,7 +154,7 @@ func InLanguage(html string, locales *i18n.Config, name string) string {
 // reLangAttr is a lang or dir attribute in an html start tag, in any of the
 // three ways an attribute value is written. xml:lang is not one: the colon
 // before it is not the space this needs.
-var reLangAttr = regexp.MustCompile(`(?i)\s(?:lang|dir)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)`)
+var reLangAttr = lazyre.New(`(?i)\s(?:lang|dir)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)`)
 
 // setHTMLLang gives the document's html element this lang and dir, in place
 // of whatever it said, leaving its other attributes as they were. A page

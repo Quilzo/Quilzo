@@ -28,7 +28,7 @@ import (
 // takes pushes from one repository's one workflow; each declares how often
 // it reports, and a stale one is named and its owner told, once.
 
-func init() {
+func declareSourcecmd() {
 	registerCLI(cliModule{
 		module:  "sources",
 		command: "source",

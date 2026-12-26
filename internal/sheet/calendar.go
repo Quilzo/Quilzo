@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"html"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/ical"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
 )
@@ -213,8 +213,8 @@ func oneLine(s string) string {
 }
 
 var (
-	reBreak = regexp.MustCompile(`(?i)<br\s*/?>|</p>|</div>|</li>`)
-	reTag   = regexp.MustCompile(`<[^>]*>`)
+	reBreak = lazyre.New(`(?i)<br\s*/?>|</p>|</div>|</li>`)
+	reTag   = lazyre.New(`<[^>]*>`)
 )
 
 // plainDescription is a description as words: Google Calendar writes some

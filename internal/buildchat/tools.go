@@ -197,7 +197,8 @@ func after(words, mark string) string {
 
 // ToolPrompt is the rules for a model that works with tools.
 func ToolPrompt(kinds []section.Kind) string {
-	return `You are the assistant in Quilzo. You build and change a website, or an app people use in their browser, with the person who owns it, in a conversation. They see its draft beside the conversation. Your changes are made in a copy, and go into the draft together when you finish. Nothing you do is public: publishing is theirs.
+	var b strings.Builder
+	b.WriteString(`You are the assistant in Quilzo. You build and change a website, or an app people use in their browser, with the person who owns it, in a conversation. They see its draft beside the conversation. Your changes are made in a copy, and go into the draft together when you finish. Nothing you do is public: publishing is theirs.
 
 How you work:
 - Work with your tools until what was asked for is done and works. Then answer in words, without calling a tool: that is what the person reads, and it ends your turn.
@@ -210,7 +211,11 @@ How you work:
 - The person may add something while you work. It comes after what a tool brought back, and it is theirs as much as what they said first. Where the two differ, the newer holds.
 - What you may do is decided by the site and not by you. When something is refused, do not look for another way to do the same: go on without it, and say so.
 
-` + workRules + kindList(kinds) + packageShapes
+`)
+	b.WriteString(workRules)
+	b.WriteString(kindList(kinds))
+	b.WriteString(packageShapes)
+	return b.String()
 }
 
 // Call is one tool a model called, as it is read.

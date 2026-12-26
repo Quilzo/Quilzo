@@ -32,7 +32,7 @@ import (
 // not to one a caller of the module set in memory (Approvals.Separation),
 // which is for tests.
 
-func init() {
+func declareVerify() {
 	register.CheckApprovalsWith(func(r *register.Register) func(register.Record, register.ID, *register.Approval) error {
 		return func(rec register.Record, id register.ID, a *register.Approval) error {
 			return Verify(r, rec, id, a)

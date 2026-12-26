@@ -10,12 +10,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seckit"
@@ -74,7 +74,7 @@ func gatewayRows(held []waiting.Held, name string) []gatewayRow {
 	return rows
 }
 
-var reHeldCall = regexp.MustCompile(`^gq_[0-9a-f]{12}$`)
+var reHeldCall = lazyre.New(`^gq_[0-9a-f]{12}$`)
 
 // heldReady is a signed-in person who may decide held calls, and the hooks
 // that hold them.

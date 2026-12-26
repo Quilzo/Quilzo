@@ -8,13 +8,13 @@ import (
 	"html"
 	"maps"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/gate"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/pii"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/schema"
@@ -487,7 +487,7 @@ func linksToNoPage(root string, pages map[string]any) ([]gate.Finding, error) {
 }
 
 // reProseLink is a link as the prose filter draws it.
-var reProseLink = regexp.MustCompile(`<a href="([^"]*)"`)
+var reProseLink = lazyre.New(`<a href="([^"]*)"`)
 
 // linksIn is the links a field of a page holds: the address a field named
 // for one gives, and every link in the words of a field the layouts draw as

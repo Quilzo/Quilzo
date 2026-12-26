@@ -27,7 +27,7 @@ import (
 // have been and for how long in all, and a second exception to the same
 // thing that does not say it goes on after the first is refused.
 
-func init() {
+func declareException() {
 	approval.FollowWith(register.KindException, func(r *register.Register, rec register.Record, _ []register.Proposal) ([]register.Record, error) {
 		x, ok := rec.(register.Exception)
 		if !ok {

@@ -8,13 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The brief: a few sentences on Today saying what matters most.
@@ -181,9 +181,9 @@ func briefDigest(facts []briefFact) string {
 }
 
 var (
-	rePlaceholder = regexp.MustCompile(`\{\{\s*(f[0-9]{1,3})\s*\}\}`)
-	reNumberWord  = regexp.MustCompile(`(?i)\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|couple|twice|double|triple)\b`)
-	reNotProse    = regexp.MustCompile(`[0-9%<>\[\]{}#*_` + "`" + `|]|https?:|www\.|\bmailto:`)
+	rePlaceholder = lazyre.New(`\{\{\s*(f[0-9]{1,3})\s*\}\}`)
+	reNumberWord  = lazyre.New(`(?i)\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|couple|twice|double|triple)\b`)
+	reNotProse    = lazyre.New(`[0-9%<>\[\]{}#*_` + "`" + `|]|https?:|www\.|\bmailto:`)
 )
 
 // readBrief keeps the sentences of a model's answer that keep the rules,

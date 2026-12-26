@@ -79,7 +79,7 @@ func hosted(method, path string) func(*Server, http.ResponseWriter, *http.Reques
 	}
 }
 
-func init() {
+func declareHosted() {
 	object := map[string]any{"type": "object"}
 	basis := []any{
 		param("If-Match", "header", "the ETag the write is based on, to replace what is there. Required unless If-None-Match is *", false, str),

@@ -5,8 +5,9 @@ package section
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A backdrop behind a section or the hero, as an operation of its own.
@@ -28,7 +29,7 @@ const (
 	MediaSurface  = "media"
 )
 
-var reBackdrop = regexp.MustCompile(`^/media/[0-9a-f]{64}$`)
+var reBackdrop = lazyre.New(`^/media/[0-9a-f]{64}$`)
 
 // SetBackdrop puts a backdrop behind a section, or behind the hero at
 // HeroAt. media is a /media/ address from the library, or "" to leave the

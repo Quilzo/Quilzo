@@ -28,7 +28,7 @@ import (
 //
 // SPDX 3.0 is JSON-LD of another shape, and is refused rather than misread.
 
-func init() {
+func declareSbom() {
 	readers[FormatCycloneDX] = readCycloneDX
 	readers[FormatSPDX] = readSPDX
 }

@@ -40,7 +40,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,6 +50,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/pii"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/spend"
@@ -363,23 +363,23 @@ type Config struct {
 }
 
 var (
-	reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reEnv  = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
+	reName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	reEnv  = lazyre.New(`^[A-Z_][A-Z0-9_]{0,63}$`)
 	// A caller is a kind and a name. The name may be what single sign-on
 	// gives a person, an email address, so door:dana@quilzo.io and
 	// today:dana@quilzo.io can carry a budget as person: always could.
-	reWho    = regexp.MustCompile(`^(\*|[a-z][a-z0-9-]*(:[A-Za-z0-9._@+-]{1,254})?)$`)
-	reModelN = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
+	reWho    = lazyre.New(`^(\*|[a-z][a-z0-9-]*(:[A-Za-z0-9._@+-]{1,254})?)$`)
+	reModelN = lazyre.New(`^[A-Za-z0-9._:/@-]{1,200}$`)
 	// reRole is an IAM role's ARN, as internal/cloudauth takes it.
-	reRole = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
+	reRole = lazyre.New(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
 )
 
 // Validate refuses a declaration that could not work.
 // reSecret is a sealed credential's name, and reProvider a provider's id
 // or a parameter's name.
 var (
-	reSecret   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	reProvider = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+	reSecret   = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	reProvider = lazyre.New(`^[a-z0-9][a-z0-9-]{0,40}$`)
 )
 
 func (c Config) Validate() error { return c.validate(validCurrency) }

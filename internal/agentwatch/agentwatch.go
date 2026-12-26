@@ -36,12 +36,12 @@ package agentwatch
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Window is how far back behaviour is considered.
@@ -309,7 +309,7 @@ func requestOf(e audit.Event) string {
 // the word role, so reaching above the one held was read as an ordinary
 // refusal. A refusal that names only the role needed, such as a bearer
 // token too long-lived for a publish, is not about the role held.
-var needsRole = regexp.MustCompile(`\b(?:is|carries|was given) (?:reader|author|publisher|admin)\b.*\bneeds (?:reader|author|publisher|admin)\b`)
+var needsRole = lazyre.New(`\b(?:is|carries|was given) (?:reader|author|publisher|admin)\b.*\bneeds (?:reader|author|publisher|admin)\b`)
 
 // Latest is the newest strike's place in the log: a report whose latest
 // strike is one already acted on has nothing new to say.

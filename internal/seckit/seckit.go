@@ -41,11 +41,11 @@ package seckit
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -74,7 +74,7 @@ func label(what, s string) (string, error) {
 	return s, nil
 }
 
-var reHash = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
+var reHash = lazyre.New(`^(sha256:)?[0-9a-f]{64}$`)
 
 // Source names where a figure came from: a source record, or the register
 // itself.

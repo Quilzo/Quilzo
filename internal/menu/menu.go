@@ -47,9 +47,10 @@ package menu
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Limits. A navigation menu past these is not navigation.
@@ -59,7 +60,7 @@ const (
 	MaxLabel = 80
 )
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9_-]{0,47}$`)
 
 // Kind is what an item points at.
 type Kind string

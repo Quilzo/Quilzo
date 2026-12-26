@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -293,11 +293,11 @@ type Proposal struct {
 }
 
 var (
-	reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	reName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	// reField is what an agent action asks a visitor for: booking_ref.
-	reField = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	reField = lazyre.New(`^[a-z][a-z0-9_]{0,31}$`)
 	// reRoute is a gateway route's name, or a model's as a route names it.
-	reRoute = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,120}$`)
+	reRoute = lazyre.New(`^[A-Za-z0-9._:/@-]{1,120}$`)
 )
 
 // Limits on what an owner can declare, so a declaration cannot be the way a
@@ -310,7 +310,7 @@ const (
 	MaxEmbed        = 10
 )
 
-var reDocID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reDocID = lazyre.New(`^[0-9a-f]{64}$`)
 
 // Origin checks and normalises a site allowed to embed an assistant.
 //

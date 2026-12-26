@@ -34,7 +34,7 @@ import (
 // bare, each only reads, and is asked as the line it runs (bareRuns): the
 // entries are added here, beside the commands, so the modules edit no list
 // another module edits.
-func init() {
+func declareProgrammecmd() {
 	bareRuns["requirement"] = "starters"
 	bareRuns["soa"] = "scopes"
 	bareRuns["control"] = "list"

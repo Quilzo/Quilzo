@@ -28,11 +28,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/schema"
 )
 
@@ -442,7 +442,7 @@ func unformula(s string) string { return UnguardCell(s) }
 
 // -- Which column is which field --------------------------------------------------
 
-var reFieldName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+var reFieldName = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
 
 // norm is a heading as a field name might be written: lower case, words
 // joined by underscores.

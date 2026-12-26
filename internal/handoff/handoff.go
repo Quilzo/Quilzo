@@ -42,13 +42,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Who said something.
@@ -81,8 +81,8 @@ var ErrNotFound = errors.New("there is no such conversation")
 var ErrClosed = errors.New("this conversation has ended")
 
 var (
-	reAssistant = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	reID        = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	reAssistant = lazyre.New(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	reID        = lazyre.New(`^[0-9a-f]{32}$`)
 )
 
 // ValidID reports whether s can name a conversation. It becomes a file name.

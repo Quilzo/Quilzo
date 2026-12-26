@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -28,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/callrule"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/mcpclient"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -600,7 +600,7 @@ func heldArgsPath(root, id string) (string, error) {
 	return filepath.Join(gatewayDir(root), "held", id+".json"), nil
 }
 
-var reHeldID = regexp.MustCompile(`^gq_[0-9a-f]{12}$`)
+var reHeldID = lazyre.New(`^gq_[0-9a-f]{12}$`)
 
 // tellHeld tells the security contact a call is waiting for them, in the
 // background (background.go), and records whether it reached them. The

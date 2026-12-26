@@ -41,10 +41,11 @@
 package translate
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Leaf is one string in a page that a reader reads: where it is, and what
@@ -129,7 +130,7 @@ func skipped(k string) bool {
 
 // reName is a lower-case name with no spaces: an icon, a tone, a
 // chatbot's name, a file.
-var reName = regexp.MustCompile(`^[a-z0-9]+(?:[-_.:/][a-z0-9]+)*$`)
+var reName = lazyre.New(`^[a-z0-9]+(?:[-_.:/][a-z0-9]+)*$`)
 
 // isText reports whether a string is something a reader reads. sure is
 // whether its key says so (a typed text field or a prose key), which

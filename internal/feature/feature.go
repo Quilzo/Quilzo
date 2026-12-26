@@ -45,7 +45,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -55,6 +54,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -163,8 +163,8 @@ type Signature struct {
 }
 
 var (
-	reName    = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}$`)
-	reVersion = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){0,2}$`)
+	reName    = lazyre.New(`^[a-z][a-z0-9-]{1,62}$`)
+	reVersion = lazyre.New(`^[0-9]{1,6}(\.[0-9]{1,6}){0,2}$`)
 )
 
 // validPage is a page's name as the store has it, by the store's own rule.

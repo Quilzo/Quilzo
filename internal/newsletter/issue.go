@@ -12,12 +12,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Issues: a published page sent to the list, or proposed by an agent for a
@@ -75,7 +75,7 @@ type Issue struct {
 // fills a short list and not a disk.
 const MaxProposed = 20
 
-var reIssue = regexp.MustCompile(`^\d{8}-[0-9a-f]{8}$`)
+var reIssue = lazyre.New(`^\d{8}-[0-9a-f]{8}$`)
 
 // ValidIssue says whether a string is an issue's id.
 func ValidIssue(id string) bool { return reIssue.MatchString(id) }

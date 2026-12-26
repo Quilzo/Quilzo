@@ -42,7 +42,7 @@ import (
 // which meeting, what kind of change and how many; the meeting holds the
 // rest until it is deleted.
 
-func init() {
+func declareMeetingcmd() {
 	registerCLI(cliModule{
 		module:  "meetings",
 		command: "meeting",

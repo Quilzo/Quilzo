@@ -32,12 +32,12 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -110,7 +110,7 @@ type Book struct {
 const MaxReceipts = 5000
 
 // Four places is the most ISO 4217 gives a currency (CLF, UYW).
-var reAmount = regexp.MustCompile(`^[0-9]{1,15}(\.[0-9]{1,4})?$`)
+var reAmount = lazyre.New(`^[0-9]{1,15}(\.[0-9]{1,4})?$`)
 
 // iso4217 is the list a currency is checked against: see the file.
 //

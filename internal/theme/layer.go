@@ -5,13 +5,13 @@ package theme
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -171,8 +171,8 @@ space-4 space-5 space-6 space-7 space-8 radius-sm radius-md radius-lg radius-xl 
 spring dur`)
 
 var (
-	reMediaURL = regexp.MustCompile(`^/media/[0-9a-f]{64}$`)
-	reFontURL  = regexp.MustCompile(`^/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2?$`)
+	reMediaURL = lazyre.New(`^/media/[0-9a-f]{64}$`)
+	reFontURL  = lazyre.New(`^/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2?$`)
 )
 
 // layerCheck is one pass over a layer.
@@ -928,7 +928,7 @@ var lengthUnits = func() map[string][2]float64 {
 }()
 
 // reLengthWord is a number, with an exponent if it has one, and its unit.
-var reLengthWord = regexp.MustCompile(`^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z]+)$`)
+var reLengthWord = lazyre.New(`^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z]+)$`)
 
 // outlineWords are the words of a value, its functions opened out, and the
 // words of what each custom property it names may hold.
@@ -1019,7 +1019,7 @@ func removesOutline(prop string, words []string) bool {
 }
 
 // reZeroLength is a length of nothing, in any unit or none.
-var reZeroLength = regexp.MustCompile(`^[+-]?(0+(\.0*)?|\.0+)([a-z]+)?$`)
+var reZeroLength = lazyre.New(`^[+-]?(0+(\.0*)?|\.0+)([a-z]+)?$`)
 
 // isName is a property's name: an identifier, or -- and the name of a
 // custom property.
@@ -1151,7 +1151,7 @@ func (c *layerCheck) function(name, v string, open int, prop string) bool {
 }
 
 // reVarOnly is a value that is one token and nothing else.
-var reVarOnly = regexp.MustCompile(`^var\(\s*--([a-z0-9-]+)\s*\)$`)
+var reVarOnly = lazyre.New(`^var\(\s*--([a-z0-9-]+)\s*\)$`)
 
 // pair holds a rule that sets both a text colour and its background from
 // tokens to the ratio body text needs, in every scheme the site is served in.

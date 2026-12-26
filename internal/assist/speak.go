@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -31,7 +31,7 @@ const MaxSpeech = 4096
 // MaxSpoken is the most audio that is read back.
 const MaxSpoken = 32 << 20
 
-var reVoice = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,47}$`)
+var reVoice = lazyre.New(`^[A-Za-z][A-Za-z0-9_-]{0,47}$`)
 
 // Speak asks for text read aloud, as MP3, in the voice named.
 func (h *HTTPModel) Speak(ctx context.Context, text, voice string) ([]byte, Usage, error) {

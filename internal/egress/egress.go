@@ -408,9 +408,7 @@ func Dial(ctx context.Context, purpose, network, address string) (net.Conn, erro
 		mu.Unlock()
 		return nil, &Blocked{Purpose: p, Address: address}
 	}
-	var d net.Dialer
-	d.Timeout = 15 * time.Second
-	return d.DialContext(ctx, network, address)
+	return dialOut(ctx, network, address)
 }
 
 // Allowed reports whether a connection to this address may be made, without
@@ -446,7 +444,7 @@ func Client(purpose string, timeout time.Duration) *http.Client {
 	}
 	return &http.Client{
 		Timeout: timeout,
-		Transport: &http.Transport{
+		Transport: Out(&http.Transport{
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				return Dial(ctx, purpose, network, addr)
 			},
@@ -456,7 +454,7 @@ func Client(purpose string, timeout time.Duration) *http.Client {
 			MaxIdleConns:        16,
 			IdleConnTimeout:     30 * time.Second,
 			TLSHandshakeTimeout: 10 * time.Second,
-		},
+		}, func(host string) error { return Allowed(purpose, host) }),
 		// No redirects. Go's default follows ten, and strips Authorization
 		// and Cookie when the host changes — but not a key in a header of
 		// the API's own naming. A connector authenticating with X-Api-Key

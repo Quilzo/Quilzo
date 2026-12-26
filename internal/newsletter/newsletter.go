@@ -59,7 +59,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -68,6 +67,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
@@ -119,7 +119,7 @@ var (
 
 // reComment is a comment in an address, (like this), with none inside it:
 // mailbox takes them out innermost first.
-var reComment = regexp.MustCompile(`\([^()]*\)`)
+var reComment = lazyre.New(`\([^()]*\)`)
 
 // Normalize checks an address and puts it in the one form the list keeps:
 // trimmed and in lower case, so one inbox is one entry. The check is the
@@ -215,7 +215,7 @@ func (l *List) mac(parts ...string) []byte {
 // ID is an address's id: the same address, the same id.
 func (l *List) ID(addr string) string { return hex.EncodeToString(l.mac("subscriber", addr)[:12]) }
 
-var reID = regexp.MustCompile(`^[0-9a-f]{24}$`)
+var reID = lazyre.New(`^[0-9a-f]{24}$`)
 
 // ValidID says whether a string is an id.
 func ValidID(id string) bool { return reID.MatchString(id) }

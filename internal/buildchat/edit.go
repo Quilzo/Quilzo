@@ -5,13 +5,13 @@ package buildchat
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/section"
 )
 
@@ -62,7 +62,7 @@ type Limits struct {
 	May func(page string) string
 }
 
-var reSectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reSectionID = lazyre.New(`^[A-Za-z0-9_-]{1,64}$`)
 
 // WithIDs is the pages with an id on every section, so that a section can
 // be named. The pages given are not changed.
@@ -334,7 +334,7 @@ func setOnPage(page map[string]any, path string, v any) error {
 	return setPath(page, path, v)
 }
 
-var reField = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
+var reField = lazyre.New(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
 
 // setPath puts a value at a dotted path, making objects on the way and
 // never a list: items.2.title changes the third item, items.3 on a list of

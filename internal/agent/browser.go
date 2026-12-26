@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // An agent's browser, as its declaration says it may use one.
@@ -62,8 +63,8 @@ type BrowserCredential struct {
 	Host   string `json:"host"`
 }
 
-var reBrowserHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?)+$`)
-var reBrowserSecret = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reBrowserHost = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?)+$`)
+var reBrowserSecret = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // MaxBrowserHosts bounds each list. A list longer than this is the web,
 // and an agent that may reach the web is one nobody declared.

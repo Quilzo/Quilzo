@@ -6,7 +6,6 @@ package claim
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -154,10 +154,10 @@ func monthAlternation() string {
 }
 
 var (
-	reISODate     = regexp.MustCompile(`(\d{4})-(\d{1,2})-(\d{1,2})`)
-	reDayMonth    = regexp.MustCompile(`(?i)\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+(` + monthAlternation() + `)\.?,?\s+(\d{4})\b`)
-	reMonthDay    = regexp.MustCompile(`(?i)\b(` + monthAlternation() + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b`)
-	reNumericDate = regexp.MustCompile(`(\d{1,2})[/.](\d{1,2})[/.](\d{4})`)
+	reISODate     = lazyre.New(`(\d{4})-(\d{1,2})-(\d{1,2})`)
+	reDayMonth    = lazyre.New(`(?i)\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+(` + monthAlternation() + `)\.?,?\s+(\d{4})\b`)
+	reMonthDay    = lazyre.New(`(?i)\b(` + monthAlternation() + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b`)
+	reNumericDate = lazyre.New(`(\d{1,2})[/.](\d{1,2})[/.](\d{4})`)
 )
 
 // dates are the calendar dates words state. A date written 03/04/2026 is
@@ -220,7 +220,7 @@ var countWords = map[string]string{
 	"fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
 }
 
-var reGroupedCount = regexp.MustCompile(`^\d{1,3}(,\d{3})+$`)
+var reGroupedCount = lazyre.New(`^\d{1,3}(,\d{3})+$`)
 
 // counts are the whole numbers words state, in digits or as a word up to
 // twenty and the tens. A number with a decimal point is not a count, and
@@ -299,8 +299,8 @@ var symbols = map[string]string{"€": "EUR", "£": "GBP", "₹": "INR", "$": "$
 var (
 	amountPattern = `(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`
 	currency      = `([$€£¥₹]|\b(?:` + strings.Join(currencyCodes, "|") + `)\b)`
-	reMoneyBefore = regexp.MustCompile(currency + `\s?` + amountPattern)
-	reMoneyAfter  = regexp.MustCompile(amountPattern + `\s?` + currency)
+	reMoneyBefore = lazyre.New(currency + `\s?` + amountPattern)
+	reMoneyAfter  = lazyre.New(amountPattern + `\s?` + currency)
 )
 
 // amounts are the sums of money words state, each as its currency and its

@@ -28,7 +28,7 @@ import (
 // brings its own, with the card that says who sees what, and one written by
 // hand is declared from a file somebody reviews.
 
-func init() {
+func declareMemberrecords() {
 	registerScreens(screens{
 		module: "memberdata",
 		routes: []screenRoute{

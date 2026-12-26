@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/throttle"
 )
 
@@ -167,7 +168,7 @@ func (h *Handler) groupJSON(g Group, st *State) map[string]any {
 // (RFC 7643 section 2.1, and attr for PATCH). Matched exactly, a provider
 // that writes `UserName eq` or `userName EQ` to look somebody up before
 // creating them was told the filter is not supported, and gave up.
-var reFilter = regexp.MustCompile(`^\s*(?i:(userName|externalId|displayName)\s+eq)\s+"([^"]*)"\s*$`)
+var reFilter = lazyre.New(`^\s*(?i:(userName|externalId|displayName)\s+eq)\s+"([^"]*)"\s*$`)
 
 // list answers a GET on a collection: a filter by one attribute, and
 // startIndex and count as RFC 7644 §3.4.2.4 has them.
@@ -833,7 +834,7 @@ func (p patchOp) userChanges() (map[string]any, error) {
 // names and the eq operator are case-insensitive and the schema may be
 // written in front, so Members[Value EQ "..."] is the same filter; the id
 // is taken as sent, being this server's own.
-var reMemberPath = regexp.MustCompile(`(?i)^(?:` + regexp.QuoteMeta(SchemaGroup) + `:)?members\[\s*value\s+eq\s+"([^"]+)"\s*\]$`)
+var reMemberPath = lazyre.New(`(?i)^(?:` + regexp.QuoteMeta(SchemaGroup) + `:)?members\[\s*value\s+eq\s+"([^"]+)"\s*\]$`)
 
 // applyToGroup applies the membership and name operations providers send.
 // A change to members it cannot read is refused rather than passed over: a

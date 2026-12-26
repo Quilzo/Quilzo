@@ -10,10 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Who a visitor is, as the site that embeds a chatbot says, never as they
@@ -39,7 +40,7 @@ const (
 	MaxVisitorLife   = 24 * time.Hour
 )
 
-var reClaim = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var reClaim = lazyre.New(`^[a-z][a-z0-9_]{0,31}$`)
 
 // VerifyVisitor is what a token says about a visitor, when it is signed
 // with key and has not expired.

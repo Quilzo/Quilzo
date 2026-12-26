@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -31,6 +30,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -1009,7 +1009,7 @@ func showInstall(pend feature.Pending, plan feature.Plan, d approval.Decision) {
 		dim, pend.ID, hash, reset)
 }
 
-var reFeatureID = regexp.MustCompile(`^[0-9a-f]{12}$`)
+var reFeatureID = lazyre.New(`^[0-9a-f]{12}$`)
 
 // applyFeature performs a plan. Everything is checked before anything is
 // written; the writes then go in dependency order, removals last.

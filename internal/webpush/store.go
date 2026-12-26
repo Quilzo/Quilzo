@@ -10,11 +10,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Store keeps a site's subscriptions.
@@ -55,7 +55,7 @@ type Dir struct {
 
 var _ Store = Dir{}
 
-var reFile = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
+var reFile = lazyre.New(`^[0-9a-f]{64}\.json$`)
 
 func (d Dir) file(endpoint string) string {
 	sum := sha256.Sum256([]byte(endpoint))

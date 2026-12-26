@@ -37,10 +37,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/replay"
 )
 
@@ -70,8 +70,8 @@ type Credential struct {
 }
 
 var (
-	reName  = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
-	reGrant = regexp.MustCompile(`^browser:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	reName  = lazyre.New(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	reGrant = lazyre.New(`^browser:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
 // vc is the credential's payload: a VC 2.0 document, with the holder's

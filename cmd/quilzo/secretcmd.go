@@ -10,13 +10,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/vault"
 )
 
@@ -57,7 +57,7 @@ type secretKept struct {
 
 // reSecretName is a credential's name: what an integration or a manifest
 // names, and what QUILZO_SECRET_ is followed by.
-var reSecretName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reSecretName = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // MaxSecretBytes bounds one credential. A private key in PEM is a few
 // kilobytes; nothing an agent signs in with is larger.

@@ -5,8 +5,9 @@ package webimport
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Markdown, as Hugo, Jekyll, Eleventy, Astro, Docusaurus, Gatsby, Notion and
@@ -21,24 +22,24 @@ import (
 // template's tags are left behind, their words kept.
 
 var (
-	reMDImage     = regexp.MustCompile(`!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
-	reMDLink      = regexp.MustCompile(`\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
-	reMDRefLink   = regexp.MustCompile(`\[([^\]]+)\]\[([^\]]*)\]`)
-	reMDRefDef    = regexp.MustCompile(`^\s{0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*["')])?\s*$`)
-	reMDAutolink  = regexp.MustCompile(`<(https?://[^\s>]+)>`)
-	reMDBold      = regexp.MustCompile(`(^|[^\w_])__([^_\n]+?)__([^\w_]|$)`)
-	reMDItalic    = regexp.MustCompile(`(^|[^\w_])_([^_\n]+?)_([^\w_]|$)`)
-	reMDStrike    = regexp.MustCompile(`~~([^~\n]+)~~`)
-	reShortcodes  = regexp.MustCompile(`\{\{[<%].*?[%>]\}\}`)
-	reFigure      = regexp.MustCompile(`\{\{[<%]\s*(?:figure|image|img)\s+([^}]*?)[%>]\}\}`)
-	reShortAttr   = regexp.MustCompile(`(\w+)\s*=\s*"([^"]*)"`)
-	reLiquid      = regexp.MustCompile(`\{%.*?%\}|\{\{.*?\}\}`)
-	reHTMLTag     = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
-	reHTMLComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	reHeading     = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
-	reBullet      = regexp.MustCompile(`^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$`)
-	reFence       = regexp.MustCompile("^\\s*(```|~~~)")
-	reTableSep    = regexp.MustCompile(`^\s*\|?\s*:?-{3,}`)
+	reMDImage     = lazyre.New(`!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
+	reMDLink      = lazyre.New(`\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)`)
+	reMDRefLink   = lazyre.New(`\[([^\]]+)\]\[([^\]]*)\]`)
+	reMDRefDef    = lazyre.New(`^\s{0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*["')])?\s*$`)
+	reMDAutolink  = lazyre.New(`<(https?://[^\s>]+)>`)
+	reMDBold      = lazyre.New(`(^|[^\w_])__([^_\n]+?)__([^\w_]|$)`)
+	reMDItalic    = lazyre.New(`(^|[^\w_])_([^_\n]+?)_([^\w_]|$)`)
+	reMDStrike    = lazyre.New(`~~([^~\n]+)~~`)
+	reShortcodes  = lazyre.New(`\{\{[<%].*?[%>]\}\}`)
+	reFigure      = lazyre.New(`\{\{[<%]\s*(?:figure|image|img)\s+([^}]*?)[%>]\}\}`)
+	reShortAttr   = lazyre.New(`(\w+)\s*=\s*"([^"]*)"`)
+	reLiquid      = lazyre.New(`\{%.*?%\}|\{\{.*?\}\}`)
+	reHTMLTag     = lazyre.New(`</?[a-zA-Z][^>]*>`)
+	reHTMLComment = lazyre.New(`(?s)<!--.*?-->`)
+	reHeading     = lazyre.New(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+	reBullet      = lazyre.New(`^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$`)
+	reFence       = lazyre.New("^\\s*(```|~~~)")
+	reTableSep    = lazyre.New(`^\s*\|?\s*:?-{3,}`)
 )
 
 // mdReader reads one file's Markdown; resolve says where a link or a

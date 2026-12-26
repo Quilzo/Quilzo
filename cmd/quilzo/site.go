@@ -5,31 +5,26 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/quilzo/quilzo/internal/analytics"
-	"github.com/quilzo/quilzo/internal/event"
-	"github.com/quilzo/quilzo/internal/experiment"
-	"github.com/quilzo/quilzo/internal/listen"
-	"github.com/quilzo/quilzo/internal/personalise"
-	"github.com/quilzo/quilzo/internal/profile"
-	"github.com/quilzo/quilzo/internal/throttle"
-	"github.com/quilzo/quilzo/internal/vector"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/api"
-	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/crawl"
+	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/experiment"
+	"github.com/quilzo/quilzo/internal/listen"
+	"github.com/quilzo/quilzo/internal/personalise"
+	"github.com/quilzo/quilzo/internal/profile"
 	"github.com/quilzo/quilzo/internal/public"
-	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/seo"
 	"github.com/quilzo/quilzo/internal/shield"
@@ -122,12 +117,27 @@ func cmdSite(root string, args []string) error {
 		}
 		return nil
 	}
+	return serveSite(root, siteFlags{addr: *addr, tplDir: *tplDir, api: *apiEnable, apiWritable: *apiWritable,
+		baseURL: *baseURL, redirectFile: *redirectFile, name: *name, desc: *desc, envName: *envName,
+		index: *index, confine: *confine})
+}
+
+// siteFlags is what `quilzo site` was started with.
+type siteFlags struct {
+	addr, tplDir, baseURL, redirectFile, name, desc, envName, index string
+	api, apiWritable, confine                                       bool
+}
+
+// serveSite serves the public site until it is stopped. It is apart from the
+// command that starts it, which knows every other `quilzo site` command, so
+// that a program holding the public part alone (front_js.go) holds only that.
+func serveSite(root string, f siteFlags) error {
 	// What happens here is the site's to record, in its own log: it may not
 	// write the admin's (agenttriggers.go).
 	eventSource = event.Site
 	// A writable API is refused before anything is confined: the confined
 	// site cannot write the draft it writes (errWritableAPIConfined).
-	if writableAPIConfined(*apiEnable && *apiWritable, *confine) {
+	if writableAPIConfined(f.api && f.apiWritable, f.confine) {
 		return errWritableAPIConfined
 	}
 	// The public site runs confined (siteconfine.go): re-executed under
@@ -139,7 +149,7 @@ func cmdSite(root string, args []string) error {
 		}
 		w.Human("%sconfined: writes only the site's own state, never the store's policy, "+
 			"tokens or configuration%s\n", dim, reset)
-	case *confine:
+	case f.confine:
 		if err := confineSite(root); err != nil {
 			return err
 		}
@@ -155,7 +165,7 @@ func cmdSite(root string, args []string) error {
 	// One loader for the layouts, the theme, the fonts and the stylesheet, so
 	// this server, the preview, the publish gate and every export render the
 	// same page against the same design.
-	design, err := loadDesign(*tplDir)
+	design, err := loadDesign(f.tplDir)
 	if err != nil {
 		return err
 	}
@@ -171,10 +181,10 @@ func cmdSite(root string, args []string) error {
 		return eerr
 	}
 	serving := envSet.Production()
-	if *envName != "" {
-		env, ok := envSet.Lookup(*envName)
+	if f.envName != "" {
+		env, ok := envSet.Lookup(f.envName)
 		if !ok {
-			return errNotFound{fmt.Errorf("there is no environment called %q", *envName)}
+			return errNotFound{fmt.Errorf("there is no environment called %q", f.envName)}
 		}
 		serving = env
 	}
@@ -186,7 +196,7 @@ func cmdSite(root string, args []string) error {
 			"production%s\n", noteYellow, serving.Name, noteReset)
 	}
 
-	redirects, err := servedRedirects(root, *redirectFile)
+	redirects, err := servedRedirects(root, f.redirectFile)
 	if err != nil {
 		return err
 	}
@@ -219,20 +229,14 @@ func cmdSite(root string, args []string) error {
 	sh := newShieldHost(root)
 	sh.where = shield.Site
 
-	run := siteRun{root: root, store: s, index: *index, name: *name, description: *desc,
-		baseURL: *baseURL, redirectFile: *redirectFile, ref: serving.Ref,
+	run := siteRun{root: root, store: s, index: f.index, name: f.name, description: f.desc,
+		baseURL: f.baseURL, redirectFile: f.redirectFile, ref: serving.Ref,
 		redirects: redirects, counter: counter, shield: sh}
 	build := run.build
 	st, serr := build(design, nil)
 	if serr != nil {
 		return serr
 	}
-
-	// The vector index is built from what is live at the same moments as the
-	// search index. Rebuilding per request would embed every page to answer
-	// one query, so it is rebuilt once per publish, when it is next asked for.
-	var vecIndex *vector.Index
-	var vecMu sync.Mutex
 
 	live := s.GetRef(serving.Ref)
 	if live == "" && !besideAdmin() {
@@ -247,11 +251,6 @@ func cmdSite(root string, args []string) error {
 			st.Search = search.Build(live, pages)
 			fmt.Fprintf(os.Stderr, "  %ssearch: %d terms over %d pages%s\n",
 				noteDim, st.Search.Size(), len(pages), noteReset)
-
-			vecIndex = vector.Build(live, pages, search.Tokenise)
-			vp, vt := vecIndex.Size()
-			fmt.Fprintf(os.Stderr, "  %svectors: %d page(s), %d term(s), "+
-				"model %s%s\n", noteDim, vp, vt, vecIndex.Model, noteReset)
 
 			// The home page is the one URL every visitor tries and the one
 			// this server cannot infer. It serves whatever page is named
@@ -290,7 +289,7 @@ func cmdSite(root string, args []string) error {
 	// Served through the reloader, which builds the site again when its
 	// settings change, when a publish moves what it serves, and on SIGHUP
 	// (designreload.go), so neither a font nor a setting waits for a restart.
-	reloader := newSiteReloader(root, *tplDir, s, serving.Ref, design, st, build)
+	reloader := newSiteReloader(root, f.tplDir, s, serving.Ref, design, st, build)
 	var handler http.Handler = reloader
 	hupCtx, stopHup := context.WithCancel(context.Background())
 	defer stopHup()
@@ -300,107 +299,12 @@ func cmdSite(root string, args []string) error {
 	// somebody next calls.
 	go reloader.Watch(hupCtx)
 
-	// The API shares the listener but not the routing. Mounted here rather than
-	// inside the public site because it is a different product with different
-	// authentication, and interleaving them would mean one mistake in the
-	// public handler reaching authenticated endpoints.
-	if *apiEnable {
-		pol, perr := loadPolicy(root)
-		toks, terr := loadTokens(root)
-		if perr != nil || terr != nil {
-			return fmt.Errorf("the API needs an access policy and a token store")
+	if f.api {
+		if contentAPI == nil {
+			return errors.New("this program is the public site alone and holds no content API")
 		}
-		cfg, cerr := loadConfig(root)
-		if cerr != nil {
-			return cerr
-		}
-		apiSrv := &api.Server{
-			Origin: siteOrigin(cfg.Raw("site.base_url")),
-			Store:  s, Policy: pol, Tokens: sh.gate(toks),
-			Once:       keysAt(root),
-			OnBadToken: sh.badToken,
-			Shield:     func() (time.Time, bool) { return sh.off("api") },
-			Writable:   *apiWritable,
-			Limits: api.Limits{
-				PerMinute: cfg.Int("api.rate.per_minute"),
-				Burst:     cfg.Int("api.rate.burst"),
-			},
-			// The two limits the settings table offered and nothing read.
-			// See internal/api/limits.go.
-			MaxPage:      cfg.Int("api.page.max"),
-			MaxBody:      cfg.Int("api.body.max_bytes"),
-			Throttle:     throttle.New(throttlePolicy(cfg)),
-			ReloadTokens: tokenReloader(root, toks),
-			// The access rules too: a grant revoked on the command line
-			// stops working here without waiting for a restart.
-			ReloadPolicy: policyReloader(root, pol),
-			Tokenise:     search.Tokenise,
-			Vectors: func() *vector.Index {
-				live := s.GetRef(serving.Ref)
-				vecMu.Lock()
-				defer vecMu.Unlock()
-				if live == "" || (vecIndex != nil && vecIndex.Commit == live) {
-					return vecIndex
-				}
-				if pages, perr := site.PagesAt(s, live); perr == nil {
-					vecIndex = vector.Build(live, pages, search.Tokenise)
-				}
-				return vecIndex
-			},
-			OnAuthFailure: func(source string, failures int) {
-				// The reaction ASVS 5.0 asks for above five failures an hour.
-				// An audit record rather than an email, because this program
-				// does not send email and a control that claims to notify
-				// somebody and does not is worse than one that does not claim.
-				record(root, audit.Record{
-					Action: "auth.failures", Resource: "/api",
-					Outcome: audit.Denied, Principal: source,
-					// Unknown, not service: nobody proved who they were, which is
-					// what failing to authenticate means. The identifier is the
-					// address the attempts came from.
-					Kind: audit.KindUnknown,
-					Detail: map[string]string{
-						"failures": fmt.Sprintf("%d", failures),
-						"surface":  "api",
-					},
-				})
-			},
-			Types: func() (*schema.Store, error) { return schema.Load(root) },
-			OnWrite: func(principal, page, commit string) {
-				record(root, audit.Record{
-					Action: "api.write", Resource: "/" + page,
-					Outcome: audit.Success, Principal: principal,
-					// Verified: the caller presented a token that
-					// authenticated. This is the one place that word is fully
-					// earned outside a sign-in.
-					Kind: audit.KindService, Verified: true,
-					Detail: map[string]string{"commit": commit},
-				})
-			},
-		}
-		apiHandler := apiSrv.Handler()
-		public := handler
-		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/") {
-				apiHandler.ServeHTTP(w, r)
-				return
-			}
-			public.ServeHTTP(w, r)
-		})
-
-		mode := "read-only"
-		if *apiWritable {
-			mode = "writable"
-		}
-		fmt.Fprintf(os.Stderr, "  %sapi: /api/v1, %s%s\n", noteDim, mode, noteReset)
-		if *apiWritable {
-			// If-None-Match: * named beside If-Match, because If-Match: *
-			// is true only of a page that exists (RFC 9110 §13.1.1) and no
-			// longer creates one: this said every write needs If-Match, and
-			// a page made by it was refused 412.
-			fmt.Fprintf(os.Stderr, "  %severy write needs If-Match, or "+
-				"If-None-Match: * to create a page, and goes through the same "+
-				"content-type gate as the CLI%s\n", noteDim, noteReset)
+		if handler, err = contentAPI(root, f, s, serving, sh, handler); err != nil {
+			return err
 		}
 	}
 
@@ -413,7 +317,7 @@ func cmdSite(root string, args []string) error {
 	handler = edge(root, "site.trusted_proxy", sh.guard.Wrap(shield.Site,
 		profileGate(root, profile.SiteSurface, handler)))
 
-	srv := &http.Server{Addr: *addr, Handler: handler}
+	srv := &http.Server{Addr: f.addr, Handler: handler}
 
 	// Federation runs alongside serving: one loop notices a publish and queues
 	// the pages that changed, the other empties the queue. Both were built and
@@ -450,7 +354,7 @@ func cmdSite(root string, args []string) error {
 		}, job)
 	}
 
-	fmt.Printf("site on http://%s\n", *addr)
+	fmt.Printf("site on http://%s\n", f.addr)
 	if line := assumedProxy(root, "site.trusted_proxy"); line != "" {
 		fmt.Printf("  %s%s%s\n", dim, line, reset)
 	}
