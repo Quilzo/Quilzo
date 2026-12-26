@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-{{with .Refresh}}<meta http-equiv="refresh" content="{{.}}">{{end}}
+{{/* A screen brought up to date where it is (live.go) needs no loading
+     again; without the script it is loaded again as before. */}}
+{{with .Refresh}}{{if $.LiveAt}}<noscript>{{end}}<meta http-equiv="refresh" content="{{.}}">{{if $.LiveAt}}</noscript>{{end}}{{end}}
+{{with .LiveAt}}<meta name="quilzo-live" content="{{.}}">{{end}}
 {{with .IdleSeconds}}<meta name="quilzo-idle" content="{{.}}">{{end}}
 {{if .IdleSeconds}}<meta name="quilzo-who" content="{{.Principal.Name}}">{{end}}
 <title>{{.Title}} — {{.Brand}}</title>

@@ -4,10 +4,13 @@
 package public
 
 import (
+	"bufio"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/marking"
 )
@@ -176,5 +179,67 @@ func TestUndeclaredNonHTMLIsStillNotTouched(t *testing.T) {
 
 	if rec.Body.String() != "plain text, no markup at all" {
 		t.Errorf("plain text was rewritten: %q", rec.Body.String())
+	}
+}
+
+// What is not a page is not held until its handler ends: a stream of changes
+// ends when the reader leaves, and a film would be in memory whole.
+func TestWhatIsNotAPageIsSentAsItIsWritten(t *testing.T) {
+	st := &Site{Marking: scheme()}
+	read := make(chan struct{})
+	srv := httptest.NewServer(st.marked(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write([]byte("data: one\n\n"))
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-read:
+		case <-time.After(5 * time.Second):
+			t.Error("nothing arrived while the stream was open")
+		}
+	})))
+	defer srv.Close()
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	if err != nil || line != "data: one\n" {
+		t.Errorf("read %q, %v", line, err)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "text/event-stream" {
+		t.Errorf("sent as %q", got)
+	}
+	close(read)
+}
+
+// A page is held whatever its handler asks for: flushed halfway, its headers
+// and its beginning would be on their way with no banner.
+func TestAPageFlushedHalfwayIsStillMarked(t *testing.T) {
+	for _, declared := range []string{"text/html; charset=utf-8", ""} {
+		st := &Site{Marking: scheme()}
+		srv := httptest.NewServer(st.marked(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if declared != "" {
+				w.Header().Set("Content-Type", declared)
+			}
+			w.WriteHeader(http.StatusEarlyHints)
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("<!doctype html><html><body><p>half"))
+			_ = http.NewResponseController(w).Flush()
+			_, _ = w.Write([]byte("</p></body></html>"))
+		})))
+		resp, err := http.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		srv.Close()
+		if resp.StatusCode != http.StatusNotFound || strings.Count(string(body), "SECRET//NOFORN") < 2 || !strings.Contains(string(body), "half") {
+			t.Errorf("declared as %q: %d %s", declared, resp.StatusCode, body)
+		}
 	}
 }

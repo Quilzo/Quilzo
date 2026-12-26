@@ -282,8 +282,11 @@ func (s *Server) evidenceOnly(p principal) bool {
 }
 
 // briefFor is a person's brief: the one kept for today, or a new one being
-// written when there is none or the figures have changed since.
-func (s *Server) briefFor(p principal, facts []briefFact, now time.Time) *briefView {
+// written when there is none or the figures have changed since. Write is
+// false when nobody opened the page and it is only being brought up to date:
+// a page left open all day on a busy site asked a model, and paid for it,
+// every half an hour.
+func (s *Server) briefFor(p principal, facts []briefFact, now time.Time, write bool) *briefView {
 	if len(facts) == 0 || !s.briefAllowed(p) {
 		return nil
 	}
@@ -294,7 +297,12 @@ func (s *Server) briefFor(p principal, facts []briefFact, now time.Time) *briefV
 	}
 	e := s.briefs.by[p.Name]
 	fresh := e != nil && e.Day == day && (e.Writing || e.Digest == digest || now.Sub(e.Asked) < briefRewrite)
-	if !fresh {
+	if !fresh && !write {
+		if e == nil || e.Day != day {
+			s.briefs.mu.Unlock()
+			return nil
+		}
+	} else if !fresh {
 		model := s.Brief.Model(p.Name)
 		if model == nil {
 			s.briefs.mu.Unlock()

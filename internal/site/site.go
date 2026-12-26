@@ -130,15 +130,16 @@ func SaveDraftFrom(s *store.Store, pages map[string]any, message, author,
 	// If-Match into advice: sixteen concurrent writes against one base all
 	// passed the check and all committed, and fifteen edits vanished.
 	var cid string
-	err := s.WithRefLock(func() error {
+	err := s.Together(func(tx *store.Store) error {
 		var err error
-		cid, err = SaveDraftLocked(s, pages, message, author, base)
+		cid, err = SaveDraftLocked(tx, pages, message, author, base)
 		return err
 	})
 	return cid, err
 }
 
-// SaveDraftLocked is SaveDraftFrom for a caller already inside WithRefLock.
+// SaveDraftLocked is SaveDraftFrom for a caller already holding the refs, with
+// the Store that Together gave it.
 //
 // Exported because the content API has to hold the lock across its own read,
 // its If-Match comparison and this write — otherwise the comparison happens

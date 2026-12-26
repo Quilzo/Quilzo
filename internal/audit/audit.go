@@ -685,6 +685,21 @@ func (l *Log) Append(r Record) (*Event, error) {
 	// wrote the record (WithoutCredentials).
 	r.Resource, r.Detail = WithoutCredentials(r.Resource), detailWithoutCredentials(r.Detail)
 
+	e, f, err := l.append(r)
+	if err != nil {
+		return nil, err
+	}
+	// Written, and not yet kept: an audit record still in a buffer when the
+	// machine stops is a record of an event that is now invisible.
+	if err := flushed(l.path, f); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// append chains a record to the last and writes it, and gives back the file
+// it is in, still to be flushed.
+func (l *Log) append(r Record) (*Event, *os.File, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -696,23 +711,21 @@ func (l *Log) Append(r Record) (*Event, error) {
 	// own record.
 	unlock, err := atomicfile.Lock(l.path + ".lock")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer unlock()
 	if fi, serr := os.Stat(l.path); serr == nil && fi.Size() != l.size {
 		if err := l.resync(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// A line a writer died part way through is closed off, so this entry
 	// starts on a line of its own. The broken line stays, and Read and Verify
 	// report it: a crash leaves a visible mark rather than none, and the
 	// chain carries on from the last entry that was whole.
+	start := ""
 	if l.torn {
-		if err := l.write([]byte("\n")); err != nil {
-			return nil, err
-		}
-		l.torn = false
+		start = "\n"
 	}
 
 	l.seq++
@@ -726,45 +739,43 @@ func (l *Log) Append(r Record) (*Event, error) {
 	h, err := e.computeHash()
 	if err != nil {
 		l.seq--
-		return nil, err
+		return nil, nil, err
 	}
 	e.Hash = h
 
 	line, err := json.Marshal(e)
 	if err != nil {
 		l.seq--
-		return nil, err
+		return nil, nil, err
 	}
 
-	if err := l.write(append(line, '\n')); err != nil {
+	f, err := l.write([]byte(start + string(line) + "\n"))
+	if err != nil {
 		l.seq--
-		return nil, err
+		return nil, nil, err
 	}
-	l.last = e.Hash
-	return e, nil
+	l.last, l.torn = e.Hash, false
+	return e, f, nil
 }
 
-// write appends bytes to the log file, fsynced: an audit record still in a
-// buffer when the process dies is a record of an event that is now
-// invisible. Called with the file lock held.
-func (l *Log) write(b []byte) error {
+// write appends bytes to the log file and gives it back open. Called with the
+// file lock held.
+func (l *Log) write(b []byte) (*os.File, error) {
 	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, l.mode)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer f.Close()
 	if _, err := f.Write(b); err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		return err
+		f.Close()
+		return nil, err
 	}
 	fi, err := f.Stat()
 	if err != nil {
-		return err
+		f.Close()
+		return nil, err
 	}
 	l.size = fi.Size()
-	return nil
+	return f, nil
 }
 
 // Events reads back every entry of this log's own file, as it stood when

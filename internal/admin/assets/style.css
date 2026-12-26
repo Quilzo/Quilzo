@@ -3826,3 +3826,15 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 td.job-notes { background: var(--surface-container-low); }
 .job-notes > div + div { margin-top: 12px; }
 .job-notes p { margin: 0 0 4px; }
+
+/* A screen brought up to date while it is open: what is new is pointed out
+   once, and what waits for somebody to finish says so. That is over the page
+   and not in it, or it would itself move what it keeps from moving. */
+.fresh-bar { position: fixed; inset: auto 16px 24px; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 10px 10px 20px;
+  background: var(--inverse-surface); color: var(--inverse-on-surface); box-shadow: var(--elevation-3); }
+.fresh-bar button { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  li.is-new, .is-new > td, .is-new > th { animation: is-new 2.4s ease-out; }
+  @keyframes is-new { 0%, 40% { background: var(--primary-container); } }
+}

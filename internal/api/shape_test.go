@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/vector"
 )
 
@@ -41,7 +42,7 @@ func shapeServer(t *testing.T) (*Server, string, string) {
 		}
 		tree = next
 	}
-	s.Records = &Records{Tree: func() (string, error) { return tree, nil }}
+	s.Records = &Records{Tree: func(*store.Store) (string, error) { return tree, nil }}
 	live := s.Store.GetRef(site.RefLive)
 	pages, err := site.PagesAt(s.Store, live)
 	if err != nil {
@@ -387,7 +388,7 @@ func TestATypeRefusalNamesWhereTheTypeIsRead(t *testing.T) {
 	}
 	s.Types = func() (*schema.Store, error) { return st, nil }
 	s.Writable, s.Records.Writable = true, true
-	s.Records.Commit = func(string, string, string) error { return nil }
+	s.Records.Commit = func(*store.Store, string, string, string) error { return nil }
 	writer := writerOf(t, s)
 
 	for _, c := range []struct{ method, path string }{
@@ -502,7 +503,7 @@ func TestTheDescriptionListsTheAnswersOperationsGive(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Types = func() (*schema.Store, error) { return st, nil }
-	s.Records.Commit = func(string, string, string) error { return nil }
+	s.Records.Commit = func(*store.Store, string, string, string) error { return nil }
 	writer := writerOf(t, s)
 	d := describedBy(t, s)
 	listed := func(method, tmpl string, w *httptest.ResponseRecorder) {

@@ -84,8 +84,8 @@ func commentsOn(body any) []string {
 	return out
 }
 
-// threadsTag mixes what a page's threads say into its ETag, so a new post
-// is not answered with "not modified".
+// threadsTag mixes what a page's threads say into what it is drawn from, so
+// a new post is on the next page served.
 func (st *Site) threadsTag(tag, page string, boards []string) string {
 	if !st.boardsOn() || len(boards) == 0 {
 		return tag
@@ -95,7 +95,7 @@ func (st *Site) threadsTag(tag, page string, boards []string) string {
 	for _, b := range boards {
 		h.Write([]byte("\x00" + b + "\x00" + st.Boards.Store.Version(b, page)))
 	}
-	return `"` + hex.EncodeToString(h.Sum(nil))[:32] + `"`
+	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
 // post receives one post: POST /board/NAME with the thread and the body.

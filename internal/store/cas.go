@@ -40,6 +40,9 @@ func lockExclusive(f *os.File) error { return atomicfile.LockFile(f) }
 func unlockFile(f *os.File) { atomicfile.UnlockFile(f) }
 
 func (s *Store) lockFile() (*os.File, error) {
+	if s.moved != nil {
+		return nil, errNested
+	}
 	path := filepath.Join(s.root, "refs.lock")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

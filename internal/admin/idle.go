@@ -195,6 +195,12 @@ func fromBrowser(r *http.Request) bool {
 // A browser that sends no fetch metadata at all is given the benefit of
 // the doubt.
 func personMade(r *http.Request) bool {
+	// A screen keeping itself up to date, said by itself: a browser that
+	// sends no fetch metadata would otherwise keep a session nobody is at
+	// for as long as the page is open.
+	if r.URL.Path == LivePath || r.Header.Get(liveHeader) != "" {
+		return false
+	}
 	if r.Method == http.MethodPost {
 		return true
 	}

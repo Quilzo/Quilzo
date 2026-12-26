@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // Content that fails its type answers 422, not 500.
@@ -56,7 +57,7 @@ func recordsServer(t *testing.T) (*Server, map[string]string) {
 		}
 		tree = next
 	}
-	srv.Records = &Records{Tree: func() (string, error) { return tree, nil }}
+	srv.Records = &Records{Tree: func(*store.Store) (string, error) { return tree, nil }}
 	tokens := map[string]string{"reader": readTok}
 	for who, b := range map[string]auth.Binding{
 		"tech":  {Role: auth.RoleReader, Resource: auth.DataResource("samples")},
@@ -106,7 +107,7 @@ func TestARecordIDThatAddressesNothingIsRefusedAs400(t *testing.T) {
 	srv, _ := recordsServer(t)
 	srv.Types = func() (*schema.Store, error) { return &schema.Store{}, nil }
 	srv.Records.Writable = true
-	srv.Records.Commit = func(string, string, string) error { return nil }
+	srv.Records.Commit = func(*store.Store, string, string, string) error { return nil }
 	if err := srv.Policy.Grant(auth.Binding{Principal: "writer", Role: auth.RoleAuthor,
 		Resource: auth.DataResource("samples")}); err != nil {
 		t.Fatal(err)
@@ -161,7 +162,7 @@ func TestAnEmptyListIsAListInTheContentAPI(t *testing.T) {
 func TestACollectionKeptForMembersIsRefusedToEveryToken(t *testing.T) {
 	srv, tok := recordsServer(t)
 	srv.Records.Writable = true
-	srv.Records.Commit = func(string, string, string) error { return nil }
+	srv.Records.Commit = func(*store.Store, string, string, string) error { return nil }
 	if err := os.WriteFile(filepath.Join(srv.Store.Root(), collection.MembersFile),
 		[]byte(`{"collections":[{"name":"payroll"}]}`), 0o600); err != nil {
 		t.Fatal(err)

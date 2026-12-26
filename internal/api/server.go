@@ -944,7 +944,7 @@ func (s *Server) readRef(w http.ResponseWriter, r *http.Request) (commit string,
 			})
 			return "", false, false
 		}
-		return s.draftHead(), true, true
+		return draftHead(s.Store), true, true
 	}
 	writeError(w, http.StatusBadRequest, Error{
 		Error:  "ref is live or draft",
@@ -955,11 +955,11 @@ func (s *Server) readRef(w http.ResponseWriter, r *http.Request) (commit string,
 
 // draftHead is the commit a write is made on: the draft, or what is live
 // where nothing has been written since.
-func (s *Server) draftHead() string {
-	if draft := s.Store.GetRef(site.RefDraft); draft != "" {
+func draftHead(s *store.Store) string {
+	if draft := s.GetRef(site.RefDraft); draft != "" {
 		return draft
 	}
-	return s.Store.GetRef(site.RefLive)
+	return s.GetRef(site.RefLive)
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request, name string) {
@@ -1119,8 +1119,8 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 		status   int
 		created  bool
 	)
-	lockErr := s.Store.WithRefLock(func() error {
-		draft := s.draftHead()
+	lockErr := s.Store.Together(func(tx *store.Store) error {
+		draft := draftHead(tx)
 		pages := map[string]any{}
 		if draft != "" {
 			if existing, err := site.PagesAt(s.Store, draft); err == nil {
@@ -1212,7 +1212,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, name string) {
 		}
 
 		var err error
-		cid, err = site.SaveDraftLocked(s.Store, pages,
+		cid, err = site.SaveDraftLocked(tx, pages,
 			"api: write "+name, tok.Principal, draft)
 		return err
 	})

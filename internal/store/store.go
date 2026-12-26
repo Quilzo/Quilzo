@@ -115,7 +115,16 @@ type Store struct {
 	// durability chooses fsync-per-object or fsync-per-commit.
 	durability Durability
 	// pending holds object files written but not yet flushed.
-	pending map[string]bool
+	pending  map[string]bool
+	flushing sync.Mutex
+	// turns is who is waiting to save (together.go).
+	turns turns
+	// base, moved and from are of the Store a turn is given: the one it
+	// writes to, where each ref has been moved in this group, oldest first,
+	// and where it was before.
+	base  *Store
+	moved map[string][]string
+	from  map[string]string
 }
 
 // WithKeys turns on encryption at rest.
@@ -227,6 +236,10 @@ func writeAtomic(path string, body []byte, perm os.FileMode, sync bool) error {
 }
 
 func (s *Store) write(kind string, payload []byte) (string, error) {
+	if s.base != nil {
+		// What waits to be flushed is one list, whoever wrote it.
+		return s.base.write(kind, payload)
+	}
 	oid := ObjectID(kind, payload)
 	path, err := s.pathFor(oid)
 	if err != nil {
@@ -561,6 +574,22 @@ func (s *Store) SetRef(name, oid string) error {
 	if !s.Has(oid) {
 		return fmt.Errorf("refusing to point %s at %s, which is not stored", name, oid)
 	}
+	if s.moved != nil {
+		if _, err := s.refPath(name); err != nil {
+			return err
+		}
+		if _, ok := s.from[name]; !ok {
+			s.from[name] = s.base.GetRef(name)
+		}
+		s.moved[name] = append(s.moved[name], oid)
+		return nil
+	}
+	return s.moveRef(name, []string{oid})
+}
+
+// moveRef points a ref at each of oids in turn, and at the last of them when
+// it returns.
+func (s *Store) moveRef(name string, oids []string) error {
 	path, err := s.refPath(name)
 	if err != nil {
 		return err
@@ -582,15 +611,24 @@ func (s *Store) SetRef(name, oid string) error {
 	if b, err := atomicfile.Read(path); err == nil {
 		previous = strings.TrimSpace(string(b))
 	}
-	if err := writeAtomic(path, []byte(oid), 0o600, true); err != nil {
+	last := oids[len(oids)-1]
+	if err := writeAtomic(path, []byte(last), 0o600, true); err != nil {
 		return err
 	}
-	if previous == oid {
+	var moves []string
+	at := previous
+	for _, oid := range oids {
+		if oid != at {
+			moves = append(moves, oid)
+		}
+		at = oid
+	}
+	if len(moves) == 0 {
 		return nil
 	}
-	if err := s.appendRefLog(name, previous, oid); err != nil {
+	if err := s.appendRefLog(name, previous, moves); err != nil {
 		return fmt.Errorf("%s now points at %s and the record of it could not be written: %w",
-			name, oid[:12], err)
+			name, last[:12], err)
 	}
 	return nil
 }
@@ -624,8 +662,8 @@ func (s *Store) refLogPath(name string) (string, error) {
 	return filepath.Join(s.root, "reflogs", name), nil
 }
 
-// appendRefLog records a move. Held lock.
-func (s *Store) appendRefLog(name, previous, oid string) error {
+// appendRefLog records moves, oldest first. Held lock.
+func (s *Store) appendRefLog(name, previous string, moves []string) error {
 	path, err := s.refLogPath(name)
 	if err != nil {
 		return err
@@ -637,7 +675,10 @@ func (s *Store) appendRefLog(name, previous, oid string) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) && previous != "" && reID.MatchString(previous) {
 		lines = previous + " 0\n"
 	}
-	lines += fmt.Sprintf("%s %d\n", oid, time.Now().Unix())
+	now := time.Now().Unix()
+	for _, oid := range moves {
+		lines += fmt.Sprintf("%s %d\n", oid, now)
+	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
@@ -685,6 +726,9 @@ func (s *Store) RefLog(name string) ([]RefEntry, error) {
 
 // GetRef returns what a ref points at, or "" if it does not exist.
 func (s *Store) GetRef(name string) string {
+	if at := s.moved[name]; len(at) > 0 {
+		return at[len(at)-1]
+	}
 	path, err := s.refPath(name)
 	if err != nil {
 		return ""

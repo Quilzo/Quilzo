@@ -7,8 +7,8 @@
   Visitors see replies as coming from the business; your name is kept in the record.</p>
 {{if .C.Question}}<p><span class="hint">They had asked the chatbot:</span> {{.C.Question}}</p>{{end}}
 
-<ol class="thread" aria-label="Conversation">
-{{range .Lines}}<li class="msg{{if .Visitor}} from-visitor{{end}}"><span class="who">{{.Who}} <span class="hint">{{.At}}</span></span><span>{{.Text}}</span></li>
+<ol class="thread" aria-label="Conversation" data-fresh id="now" data-fresh-says="{{.LastSaid}}">
+{{range .Lines}}<li id="m{{.N}}" class="msg{{if .Visitor}} from-visitor{{end}}"><span class="who">{{.Who}} <span class="hint">{{.At}}</span></span><span>{{.Text}}</span></li>
 {{end}}</ol>
 
 {{if .C.Closed}}<p class="notice">This conversation has ended. Nothing more can be sent in it.</p>

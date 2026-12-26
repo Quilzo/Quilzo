@@ -64,7 +64,7 @@ type pageSet struct {
 	// time-dependent, which is the thing it must not be.
 	bodies map[string]any
 	// oids is each page's object id, which is what a caller gets as the
-	// second return and what the ETag is built from.
+	// second return and what a drawing is known by (drawn.go).
 	oids map[string]string
 	// window is each page's parsed publish window. Parsed once because the
 	// dates are content; asked per request because the answer is not.
@@ -153,7 +153,7 @@ func (st *Site) decoded(commit string) (*pageSet, error) {
 	}
 
 	// Reusable blocks: never a page of their own, and every page that
-	// reuses one says what it says. Its hash, which its ETag and every
+	// reuses one says what it says. Its hash, which its drawing and every
 	// index built over it are keyed by, covers the blocks too, so a page
 	// whose block changed is not served from what was cached before.
 	for name, body := range set.bodies {

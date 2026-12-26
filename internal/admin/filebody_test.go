@@ -22,6 +22,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/listen"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // The routes that carry a file are named to the listener, with the limit
@@ -122,8 +123,8 @@ func TestSomebodySignedInIsGivenTheTimeTheirFileTakes(t *testing.T) {
 		imported = len(body)
 		return nil, nil, errors.New("only counting")
 	}}
-	srv.Data = &Data{Tree: func() (string, error) { return "", nil },
-		Commit: func(string, string, string) error { return nil },
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return "", nil },
+		Commit: func(*store.Store, string, string, string) error { return nil },
 		Bring: func(coll, filename string, body []byte, o BringOptions, by Actor) (*BringResult, error) {
 			brought = len(body)
 			return &BringResult{}, nil

@@ -10,7 +10,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/listen"
 )
 
 // Live updates: a thread's readers see a new post without reloading.
@@ -118,7 +121,35 @@ func (st *Site) live(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	st.stream(w, r, func() string { return st.Boards.Store.Version(name, page) })
+	st.stream(w, r, func() string { return st.threadVersion(name, page) })
+}
+
+// threadVersion is a thread's version, read once for everybody reading it:
+// reading it reads the thread, and each stream did.
+func (st *Site) threadVersion(board, page string) string {
+	key := board + "/" + page
+	st.threadMu.Lock()
+	t := st.threads[key]
+	if t == nil {
+		if st.threads == nil || len(st.threads) >= liveTotal {
+			st.threads = map[string]*threadSeen{}
+		}
+		t = &threadSeen{}
+		st.threads[key] = t
+	}
+	st.threadMu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.at.IsZero() || time.Since(t.at) >= liveEvery/2 {
+		t.version, t.at = st.Boards.Store.Version(board, page), time.Now()
+	}
+	return t.version
+}
+
+type threadSeen struct {
+	mu      sync.Mutex
+	at      time.Time
+	version string
 }
 
 // stream says "changed" to one page whenever version answers something else
@@ -163,6 +194,8 @@ func (st *Site) stream(w http.ResponseWriter, r *http.Request, now func() string
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-listen.Stopping(r):
 			return
 		case <-end.C:
 			return

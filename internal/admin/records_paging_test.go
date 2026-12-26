@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // bulkRecords is a Records screen over a collection of n records named
@@ -30,8 +31,8 @@ func bulkRecords(t *testing.T, n int) (*Server, string, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.Data = &Data{Tree: func() (string, error) { return tree, nil },
-		Commit: func(next, msg, by string) error { tree = next; return nil }}
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return tree, nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { tree = next; return nil }}
 	ids := make([]string, 0, n)
 	for _, r := range stored {
 		ids = append(ids, r.ID)
@@ -88,7 +89,7 @@ func TestTheDataScreenPagesThroughEveryRecord(t *testing.T) {
 // "0 records in bulk", and a word every record shares was "100 records".
 func TestFindSearchesTheWholeCollection(t *testing.T) {
 	srv, token, ids := bulkRecords(t, 230)
-	srvTree, _ := srv.Data.Tree()
+	srvTree, _ := srv.Data.Tree(srv.Store)
 	last, err := collection.Get(srv.Store, srvTree, "bulk", ids[len(ids)-1])
 	if err != nil || last == nil {
 		t.Fatal(err)

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"net/url"
 	"sort"
-	"strings"
 
 	"github.com/quilzo/quilzo/internal/listing"
 )
@@ -23,9 +22,8 @@ import (
 // it is why a template cannot be made to run a query somebody smuggled into
 // content.
 //
-// The second is caching, and it is the one that would have shipped broken. A
-// page's ETag here is its content hash, which is exact and free and stops being
-// either the moment the page's output depends on something else. See renderTag.
+// The second is caching, and it is the one that would have shipped broken: a
+// page's own hash says nothing about the records on it. See renderTag.
 
 // dataTree is the tree the published content lives in.
 //
@@ -44,17 +42,16 @@ func (st *Site) dataTree() string {
 	return c.Tree
 }
 
-// timedTag adds the minute to a tag, for a page showing a listing by the
-// clock: what it shows changes as time passes, with nothing published, and a
-// page listing what is still to come must not be "not modified" with an
-// event that has gone.
+// timedTag adds the minute to what a page is drawn from, for one showing a
+// listing by the clock: what it shows changes as time passes, with nothing
+// published.
 func (st *Site) timedTag(tag string, names []string) string {
 	if st.Listings == nil || st.Listings.Set == nil {
 		return tag
 	}
 	for _, n := range names {
 		if l, ok := st.Listings.Set.Get(n); ok && l.Timed() {
-			return strings.TrimSuffix(tag, `"`) + "-" + listing.Now() + `"`
+			return tag + "-" + listing.Now()
 		}
 	}
 	return tag
@@ -82,12 +79,9 @@ func (st *Site) readsListings(body any) []string {
 	return names
 }
 
-// renderTag names everything a rendered page depended on.
-//
-// The page's own hash, the tree its listings read, and the arguments they were
-// given. Any of the three changing produces a different name, which is what an
-// ETag is for — and the reason to compute it rather than fall back to
-// no-caching is that a listing page is exactly the page that gets traffic.
+// renderTag names what a page with listings is drawn from: its own hash, the
+// tree they read, and the arguments they were given. Any of the three
+// changing is another drawing (drawn.go).
 //
 // Only the arguments a listing actually declares are mixed in. Including the
 // whole query string would give every tracking parameter its own cache entry,

@@ -82,6 +82,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -96,6 +97,7 @@ import (
 	"github.com/quilzo/quilzo/internal/collection"
 	publishgate "github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/lookout"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/posture"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -122,6 +124,11 @@ type Server struct {
 	// flashKey signs the messages this server puts in a redirect, so a link
 	// from anywhere else cannot make a screen say something. See flash.go.
 	flashKey []byte
+	// The streams that keep open screens up to date (live.go).
+	lookout lookout.Lookout
+	liveMu  sync.Mutex
+	liveN   int
+	liveBy  map[string]int
 	// trails is which templates draw their own breadcrumb (ownTrails).
 	trails map[string]bool
 
@@ -350,6 +357,10 @@ type Server struct {
 	// drifted, as they had. Nil builds the list by the same rules from
 	// this server's own hooks.
 	Waiting func(by Actor, now time.Time) ([]waiting.Item, error)
+	// Look is where the store keeps what a topic is about (liveAbout), so
+	// a screen about it is brought up to date while it is open (live.go).
+	// Nil leaves screens as they were drawn.
+	Look func(topic string) []lookout.Path
 	// Features reach the feature packages (internal/feature).
 	Features *FeatureHooks
 	// Pay is payments for what the catalogue sells; nil leaves them off.
@@ -1347,6 +1358,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 		if p.Session && fromBrowser(r) {
 			data["IdleSeconds"] = int(s.idleFor(p.Name).Seconds())
 		}
+		// A refusal is about nothing that changes.
+		if _, refused := data["Status"].(int); !refused && name != "message.html" {
+			data["LiveAt"] = s.liveAddress(r, p)
+		}
 	}
 
 	// The documentation link for the screen being rendered, so the footer link
@@ -1545,6 +1560,10 @@ const exportUploadPath = "/make/import-file"
 // recordUploadPath is the third: a spreadsheet or calendar brought into a
 // collection.
 const recordUploadPath = "/records/import"
+
+// LivePath is where an open screen hears that what it is about has changed
+// (live.go).
+const LivePath = "/live"
 
 // connectionsPath is the screen.
 const connectionsPath = "/connections"
@@ -1765,6 +1784,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/security/inventory", s.handleComplianceScreen)
 	mux.HandleFunc("/security/site", s.handleSiteReport)
 	mux.HandleFunc("/session/alive", s.handleAlive)
+	mux.HandleFunc(LivePath, s.handleLive)
 	mux.HandleFunc("/security/parameters", s.handleParameters)
 	mux.HandleFunc("/security/parameters/act", s.handleParametersAct)
 	mux.HandleFunc("/security/parameters/export", s.handleParametersExport)
@@ -2094,7 +2114,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Reports != nil {
 		mux.Handle(public.ReportsPath, s.Reports)
 	}
-	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(mux))))))
+	return securityHeaders(s.reporting(s.signedFlash(s.sameSiteOnly(limitBody(s.readOnlyTokens(s.liveNotes(mux)))))))
 }
 
 // handleSignIn exchanges a pasted token for a session cookie.
@@ -2818,6 +2838,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 			return principal{}, false
 		}
 	}
+	s.noteLive(r)
 	return p, true
 }
 

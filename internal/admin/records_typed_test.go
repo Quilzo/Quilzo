@@ -14,6 +14,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/store"
 )
 
 // A collection whose type is known is written with that type's form: a date
@@ -37,8 +38,8 @@ func TestARecordIsWrittenWithItsTypesForm(t *testing.T) {
 	st := &schema.Store{Registry: reg, Collections: map[string]string{"events": "event"}}
 	srv.Types = &Types{Load: func() (*schema.Store, error) { return st, nil }}
 	tree := ""
-	srv.Data = &Data{Tree: func() (string, error) { return tree, nil },
-		Commit: func(next, msg, by string) error { tree = next; return nil }}
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return tree, nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { tree = next; return nil }}
 
 	id := withLibrary(t, srv)
 	page := get(t, srv, "/records?c=events", token).Body.String()
@@ -110,8 +111,8 @@ func TestTheDataScreenBringsASpreadsheetInAndGivesOneBack(t *testing.T) {
 		opts       BringOptions
 		by         string
 	}
-	srv.Data = &Data{Tree: func() (string, error) { return "", nil },
-		Commit: func(next, msg, by string) error { return nil },
+	srv.Data = &Data{Tree: func(*store.Store) (string, error) { return "", nil },
+		Commit: func(_ *store.Store, next, msg, by string) error { return nil },
 		Bring: func(coll, name string, body []byte, o BringOptions, by Actor) (*BringResult, error) {
 			got.coll, got.name, got.size, got.opts, got.by = coll, name, len(body), o, by.Name
 			return &BringResult{New: 2, Updated: 1, Columns: []string{`"Notes" left out: no field of event is called this`},

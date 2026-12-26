@@ -36,6 +36,7 @@ import (
 	"github.com/quilzo/quilzo/internal/schema"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/sitereport"
+	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/taxonomy"
 	"github.com/quilzo/quilzo/internal/waiting"
 	"github.com/quilzo/quilzo/internal/webhook"
@@ -185,6 +186,7 @@ var notAScreen = map[string]string{
 	"/signout": "clears the cookie and redirects; a request the person did not make is asked " +
 		"to confirm with a form, which credentials_test.go covers",
 	"/session/alive":              "is posted to by admin.js and answers 204",
+	"/live":                       "is the stream an open screen hears changes on; live_test.go listens to it",
 	"/security/parameters/export": "is a download of OSCAL JSON",
 	"/bookings/calendar.ics":      "is a download of a calendar file; Bookings explains a site that takes none",
 	"/newsletter/export.csv":      "is a download of the list as CSV; Newsletter explains a site with none",
@@ -533,14 +535,14 @@ func fullyWired(t *testing.T) (*Server, string) {
 		Save: func(*config.Config) error { return nil },
 	}
 	srv.Data = &Data{
-		Tree: func() (string, error) {
+		Tree: func(*store.Store) (string, error) {
 			c, err := srv.Store.GetCommit(srv.Store.GetRef(site.RefDraft))
 			if err != nil {
 				return "", err
 			}
 			return c.Tree, nil
 		},
-		Commit: func(string, string, string) error { return nil },
+		Commit: func(*store.Store, string, string, string) error { return nil },
 	}
 	return srv, token
 }

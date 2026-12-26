@@ -271,6 +271,7 @@ func serveAdmin(root string, run adminRun) error {
 	// session: Approvals, Today and the assistant's waiting card read this
 	// list rather than building one of their own, which drifted from it.
 	srv.Waiting = waitingHook(root, s)
+	srv.Look = looks(root)
 	srv.FeatureProgram = featureProgram(root)
 	srv.AppRoles = func() ([]auth.AppRole, error) { return appRoles(root) }
 	// Sign-ins are judged as they are made, and the sign-in policy acts on
@@ -490,10 +491,8 @@ func serveAdmin(root string, run adminRun) error {
 	// A new record's form sent twice saves one record.
 	srv.Once = keysAt(root)
 	srv.Data = &admin.Data{
-		Tree: func() (string, error) { return draftTree(s) },
-		Commit: func(tree, message, author string) error {
-			return commitTreeNoLock(s, tree, message, author)
-		},
+		Tree:   draftTree,
+		Commit: commitTreeNoLock,
 		Bring: func(coll, filename string, body []byte, o admin.BringOptions, by admin.Actor) (*admin.BringResult, error) {
 			// Bounded for a browser waiting on the answer; the command
 			// line waits longer.
@@ -1043,10 +1042,8 @@ func serveAdmin(root string, run adminRun) error {
 			// edits things and a console that can only read is a console
 			// people stop opening.
 			Writable: true,
-			Tree:     func() (string, error) { return draftTree(s) },
-			Commit: func(tree, message, author string) error {
-				return commitTreeNoLock(s, tree, message, author)
-			},
+			Tree:     draftTree,
+			Commit:   commitTreeNoLock,
 		},
 	}
 	// And the API reports its failures the same way, rather than reaching the

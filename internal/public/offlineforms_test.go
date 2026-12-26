@@ -76,6 +76,7 @@ func TestOfflineFormsAreOneScriptAllowedByItsHash(t *testing.T) {
 	}
 
 	st.OfflineForms = false
+	forget(st)
 	if strings.Contains(get(st, "/", nil).Body.String(), "<script>") {
 		t.Error("off, a page still carries the script")
 	}

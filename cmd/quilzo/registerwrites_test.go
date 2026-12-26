@@ -64,9 +64,8 @@ func TestGenericWriteSurfacesRefuseSec(t *testing.T) {
 
 	// The content API, as the admin mounts it: writable.
 	srv := &api.Server{Store: s, Policy: &auth.Policy{}, Tokens: &auth.TokenStore{}, Ref: site.RefDraft, Writable: true,
-		Types: func() (*schema.Store, error) { return schema.Load(root) },
-		Records: &api.Records{Writable: true, Tree: func() (string, error) { return draftTree(s) },
-			Commit: func(tree, message, author string) error { return commitTreeNoLock(s, tree, message, author) }}}
+		Types:   func() (*schema.Store, error) { return schema.Load(root) },
+		Records: &api.Records{Writable: true, Tree: draftTree, Commit: commitTreeNoLock}}
 	if err := srv.Policy.Grant(auth.Binding{Principal: "owner", Role: auth.RoleAdmin, Resource: "/"}); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/vector"
 )
 
@@ -20,7 +21,7 @@ import (
 // server with records and a vector index, because a server without them
 // describes only what it serves (TestEachServerDescribesWhatItServes).
 func TestTheAPIDescribesItself(t *testing.T) {
-	s := &Server{Records: &Records{Tree: func() (string, error) { return "", nil }},
+	s := &Server{Records: &Records{Tree: func(*store.Store) (string, error) { return "", nil }},
 		Vectors: func() *vector.Index { return nil }, Tokenise: strings.Fields}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil))

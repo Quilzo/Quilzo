@@ -227,18 +227,18 @@ func recordStore(t *testing.T) (*Server, string) {
 	srv.Types = func() (*schema.Store, error) { return &schema.Store{}, nil }
 	srv.Records = &Records{
 		Writable: true,
-		Tree: func() (string, error) {
-			c, err := srv.Store.GetCommit(srv.Store.GetRef(site.RefDraft))
+		Tree: func(s *store.Store) (string, error) {
+			c, err := s.GetCommit(s.GetRef(site.RefDraft))
 			return c.Tree, err
 		},
-		Commit: func(tree, message, author string) error {
-			cid, err := srv.Store.PutCommit(store.Commit{Tree: tree,
-				Parents: []string{srv.Store.GetRef(site.RefDraft)},
+		Commit: func(s *store.Store, tree, message, author string) error {
+			cid, err := s.PutCommit(store.Commit{Tree: tree,
+				Parents: []string{s.GetRef(site.RefDraft)},
 				Message: message, Author: author, At: time.Now().Unix()})
 			if err != nil {
 				return err
 			}
-			return srv.Store.SetRef(site.RefDraft, cid)
+			return s.SetRef(site.RefDraft, cid)
 		},
 	}
 	if err := srv.Policy.Grant(auth.Binding{Principal: "keeper", Role: auth.RoleAuthor,
@@ -340,7 +340,7 @@ func TestARecordsETagChangesWithEveryWrite(t *testing.T) {
 			t.Errorf("the record is now %s", got.Body)
 		}
 		// The ETag is the object id the store keeps the record under.
-		tree, _ := srv.Records.Tree()
+		tree, _ := srv.Records.Tree(srv.Store)
 		ids, err := srv.Store.GetNested(tree)
 		if err != nil {
 			t.Fatal(err)

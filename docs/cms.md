@@ -129,9 +129,10 @@ path. There is no statement for an attacker to influence, which removes the
 first half of the kill chain that both WordPress's 2026 pre-auth RCE and
 Drupal's CVE-2026-9082 depended on.
 
-**Cache invalidation is free.** A page's ETag *is* its content hash — not
-derived from it, not a proxy for it. Different content is a different hash, so a
-conditional request answers itself and nothing has to be purged on publish.
+**Nothing has to be purged on publish.** A page's ETag is the hash of the page
+as it is drawn, so a change of any kind, to its words, the menu or the layout,
+is a different tag, and a page that did not change is not sent again. Everybody
+who asks for a page in the same second is given the same drawing of it.
 
 **Integrity is checkable.** `quilzo verify` recomputes every hash. A store that
 has been tampered with does not verify, and the check does not depend on a log
@@ -5237,6 +5238,34 @@ before anything is written.
 There is no live cursor in a shared document, and there will not be. That
 feature is JavaScript by construction — an editor, a transport, and a CRDT in
 the browser — and the admin's one script sends only what its own forms would.
+
+### Screens that keep up
+
+What somebody else does shows while a screen is open, within a second or two,
+with nothing to press: a job that finishes, an approval that comes in, a
+visitor's message, a record a colleague adds. These do it: Today, Approvals,
+Runs and a run's own page, Evaluations, the Inbox and its conversations,
+Records, Forms, Bookings and App data.
+
+- **It sees every writer.** The admin looks at what is stored, once a second
+  and only while such a screen is open, however many have it open. The public
+  site, a job and a command are other programs over the same store, and none
+  has to say that it changed something.
+- **It shows nothing by a second way.** The stream says that something changed
+  and never what. The page then asks for itself again, through every check
+  opening it makes. The stream's address is signed for the person the screen
+  was drawn for, and ends when they are signed out.
+- **Nothing moves under a hand.** A list with buttons in it waits while the
+  pointer is on it or a menu in it is open, and a press in the instant after
+  something moved does nothing. Where something is agreed to with a passkey,
+  the page changes only when asked. What was typed, ticked, opened or selected
+  stays.
+- **It is not use.** A session nobody is at still ends when `session.idle`
+  says, with such a screen open or not, and the brief on Today is written
+  only for somebody who opens it.
+
+Without the script a screen shows what was there when it was opened, and a run
+that is still going loads again every two seconds.
 
 ### Seeing it, and showing it, before it is published
 

@@ -80,7 +80,7 @@ func (st *Site) launcherFor(r *http.Request, path string) (assistant.Assistant, 
 	return a, true
 }
 
-// launcherTag is what the launcher adds to a page's ETag: a page whose
+// launcherTag is what the launcher adds to what a page is drawn from: one whose
 // button changed is not the page a cache holds.
 func launcherTag(a assistant.Assistant, path string) string {
 	b, _ := json.Marshal(struct {

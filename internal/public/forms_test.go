@@ -400,6 +400,7 @@ func TestAStaticCopyIsStampedWithItsVersionNotItsRender(t *testing.T) {
 	// a copy carries the time alone, whatever the key, because its bytes
 	// are its identifier and the key is this server's, not the content's.
 	st.StampKey = []byte("this site's own key for its stamps")
+	forget(st)
 	if err := form.CheckHuman("", raw(false), st.StampKey, time.Now().Add(5*time.Second), 0); err != nil {
 		t.Errorf("a page's own stamp was refused: %v", err)
 	}

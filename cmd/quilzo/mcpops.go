@@ -384,12 +384,12 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		id, _ := a["id"].(string)
 
 		var out collection.Record
-		err := s.WithRefLock(func() error {
-			tree, err := draftTree(s)
+		err := s.Together(func(tx *store.Store) error {
+			tree, err := draftTree(tx)
 			if err != nil {
 				return err
 			}
-			next, rec, err := collection.Put(s, tree, name,
+			next, rec, err := collection.Put(tx, tree, name,
 				collection.Record{ID: id, Fields: fields}, time.Now(),
 				recordGate(root))
 			if err != nil {
@@ -398,7 +398,7 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 			out = rec
 			// For whoever the change is written for, which in a run is
 			// the person who started it (writesFor).
-			return commitTreeNoLock(s, next, "mcp: write record in "+name,
+			return commitTreeNoLock(tx, next, "mcp: write record in "+name,
 				caller.writesFor())
 		})
 		if err != nil {

@@ -7,6 +7,46 @@ has the rest.
 Unreleased
 ==========
 
+** Fixed: a new layout or menu did not reach people who had visited before
+*** A page's tag was made from its words alone, so after a new layout, menu
+    or banner a returning browser was told that its old copy was still good.
+    A page is now named by the page as it is drawn.
+*** The page of one record, a product or a post, had no tag and was sent
+    whole at every visit. It has one.
+
+** Fixed: with a classification banner set, live pages and films came late
+*** What is not a page was kept back until all of it had been made. New posts
+    never appeared by themselves, and a film was held in memory whole for each
+    person watching. Only pages are kept back now, for the banner to be put in.
+
+** New: screens that change by themselves while they are open
+
+*** Today, Approvals, Runs, a run's own page, Evaluations, the Inbox and its
+    conversations, Records, Forms, Bookings and App data show what is new
+    within a second or two, whoever changed it: the site, a job, a command or
+    a colleague.  Nobody has to press reload.
+*** Nothing moves under a hand.  A list with something to press waits while
+    the pointer is on it, and what somebody typed, ticked, opened or selected
+    is left alone.  A small notice says there is something newer.
+*** A screen keeping itself up to date is not somebody using it, so it does
+    not hold off signing out, and it never asks a model for anything.
+*** A tab nobody is looking at lets go of its connection, here and on the
+    site.  A few of them left open kept the next page waiting.
+*** Stopping or restarting no longer waits for the pages people have open.
+
+** New: people who save at the same moment no longer wait for each other
+*** Saves made together share one wait for the disk, and so do their audit
+    records.  With twenty people saving at once, a site takes four to nine
+    times as many saves, and the slowest waits a fraction of what it did.
+*** Nobody is told a save is done, and nobody else sees it, before it is on
+    the disk, as before.
+
+** New: a page is drawn and compressed once for everybody who asks together
+*** Visitors who arrive in the same second share one drawing, and what a page
+    compresses to is kept. A publish is still on the next page served.
+*** What is drawn for one visitor, a member's page, a booking, a variant or
+    a page that asks for consent, is never kept or shared.
+
 ** New: five places in the menu, in place of some fifty-five entries
 
 *** Build, Data, People, Activity and Settings.  Each opens on its first
