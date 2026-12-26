@@ -73,8 +73,8 @@
 .qz-fig .c6{--c:#158c2a}
 .qz-fig .c7{--c:#7d66f0}
 .qz-fig .c8{--c:#d8433f}
-.qz-fig .co{--c:#6f757e}
-.qz-fig .cn{--c:#858b94}
+.qz-fig .co{--c:#686e76}
+.qz-fig .cn{--c:#81878f}
 .qz-figs{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:var(--space-3,.75rem)}
 .qz-fig-tile{padding:var(--space-4,1rem);display:flex;flex-direction:column;justify-content:space-between;gap:.35rem;min-width:0}
 .qz-fig-tile dt{font-size:var(--text-sm,.875rem);overflow-wrap:anywhere}

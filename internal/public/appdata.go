@@ -1085,7 +1085,7 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 		return appSays("What people keep here is shown once it is published.")
 	}
 	l := lookOf(c, d, index)
-	if len(l.asks.Figures) > 0 {
+	if len(l.asks.Figures) > 0 || l.asks.Totals {
 		v := &appView{Key: l.key, Title: c.Title, Sample: true}
 		v.sampleFigures(c, l, d)
 		return drawnApp(v)
