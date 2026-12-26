@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
 )
@@ -394,31 +395,22 @@ func NewHosts(before, after map[string]any) []string {
 	return out
 }
 
+// offSite is the start of an address off the site as a browser reads one,
+// up to the end of its host: http or https with any number of slashes after
+// it, or two or more standing on their own, and a backslash is a slash.
+var offSite = lazyre.New(`(?i)(?:\bhttps?:[/\\]*|(?:^|[\s"'(<])[/\\]{2,})(\[[0-9a-f:.]*\]|[^\s"'<>()\[\]{}/\\?#]+)`)
+
 func eachHost(v any, visit func(string)) {
 	eachText(v, "", 0, func(_, text string) {
-		low := strings.ToLower(text)
-		for at := 0; at < len(low); {
-			i := strings.Index(low[at:], "//")
-			if i < 0 {
-				return
+		for _, m := range offSite.FindAllStringSubmatch(text, -1) {
+			u, err := url.Parse("https://" + m[1])
+			if err != nil {
+				continue // the renderer refuses what does not parse
 			}
-			i += at
-			at = i + 2
-			// https://host, or //host standing on its own.
-			if i > 0 && low[i-1] != ':' && !strings.ContainsRune(" \t\n\"'(<", rune(low[i-1])) {
-				continue
-			}
-			end := strings.IndexFunc(text[at:], func(r rune) bool {
-				return strings.ContainsRune(" \t\n\"'<>()[]{}\\", r)
-			})
-			rest := text[at:]
-			if end >= 0 {
-				rest = text[at : at+end]
-			}
-			if u, err := url.Parse("https://" + rest); err == nil {
-				if h := strings.ToLower(u.Hostname()); strings.Contains(h, ".") {
-					visit(h)
-				}
+			h := strings.ToLower(u.Hostname())
+			// Two slashes and one word are more often a comment than a place.
+			if h != "" && (strings.ContainsAny(h, ".:\u3002\uff0e\uff61") || !strings.HasPrefix(strings.TrimLeft(m[0], " \t\r\n\"'(<"), "/")) {
+				visit(h)
 			}
 		}
 	})
