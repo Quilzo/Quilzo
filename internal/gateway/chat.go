@@ -238,6 +238,9 @@ func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatR
 	if err := req.Check(); err != nil {
 		return assist.ChatReply{}, err
 	}
+	if err := g.mayTake(ctx); err != nil {
+		return assist.ChatReply{}, err
+	}
 	if req.Images() > 0 && !g.Personal {
 		return assist.ChatReply{}, ErrPictureNotAllowed
 	}

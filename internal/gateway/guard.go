@@ -35,11 +35,20 @@ func (g Guarded) Complete(ctx context.Context, system, user string) (string, err
 	return out, err
 }
 
-func (g Guarded) CompleteMetered(ctx context.Context, system, user string) (string, assist.Usage, error) {
+// mayTake refuses a call that carries data of a class above what the model
+// was declared to accept.
+func (g Guarded) mayTake(ctx context.Context) error {
 	if floor := dataclass.Floor(ctx); !dataclass.Accepts(g.Accepts, floor) {
-		return "", assist.Usage{}, fmt.Errorf("%w: the configured model accepts data up to %s, and this call "+
+		return fmt.Errorf("%w: the configured model accepts data up to %s, and this call "+
 			"carries %s data, which goes only to a gateway route declared to accept it (quilzo gateway route add "+
 			"NAME ... --accepts %s)", ErrNoRoute, Route{Accepts: g.Accepts}.AcceptsClass(), floor, floor)
+	}
+	return nil
+}
+
+func (g Guarded) CompleteMetered(ctx context.Context, system, user string) (string, assist.Usage, error) {
+	if err := g.mayTake(ctx); err != nil {
+		return "", assist.Usage{}, err
 	}
 	mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 	sys, usr, hidden := visible(system, user)
