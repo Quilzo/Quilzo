@@ -70,6 +70,7 @@ func declareMemberdatacmd() {
 			"  quilzo memberdata import NAME FILE.csv|FILE.xlsx [--owner ID] [--dry-run]  add records from a spreadsheet, each\n" +
 			"                                            for the account its Account column names, or all for --owner; --dry-run\n" +
 			"                                            says what would be added and which rows are wrong, and writes nothing\n" +
+			"  quilzo memberdata import NAME --undo     take away what the last spreadsheet added, but records changed since\n" +
 			"  quilzo memberdata let NAME ID            let the people its rules show it to see a record that waits\n" +
 			"  quilzo memberdata hide NAME ID           show it to nobody but its writer and the staff until it is let again\n" +
 			"  quilzo memberdata erase NAME ID... [--yes]  erase records, as a member's own erasure and a person's do;\n" +
@@ -180,7 +181,7 @@ func siteMemberData(root string) *public.MemberData {
 
 func memberDataUsage() error {
 	return errMisused{errors.New("usage: quilzo memberdata list | declare FILE | remove NAME | records NAME [--owner ID] [--waiting] | " +
-		"show NAME ID | decide NAME ID FIELD=VALUE... | let NAME ID | hide NAME ID | import NAME FILE [--owner ID] [--map 'Heading=field,…'] [--dates dmy|mdy] [--skip-bad] [--dry-run] | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
+		"show NAME ID | decide NAME ID FIELD=VALUE... | let NAME ID | hide NAME ID | import NAME FILE [--owner ID] [--map 'Heading=field,…'] [--dates dmy|mdy] [--skip-bad] [--dry-run] | import NAME --undo | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
 }
 
 func cmdMemberData(root string, args []string) error {

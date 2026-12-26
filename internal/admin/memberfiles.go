@@ -166,7 +166,7 @@ func (s *Server) handleMemberBring(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = r.MultipartForm.RemoveAll() }()
 		name = r.FormValue("collection")
 	}
-	if name == "" || s.MemberRecords != nil && (s.MemberRecords.Bring == nil || s.MemberRecords.People == nil) {
+	if name == "" || s.MemberRecords != nil && (s.MemberRecords.Bring == nil || s.MemberRecords.UndoBring == nil || s.MemberRecords.People == nil) {
 		http.NotFound(w, r)
 		return
 	}
@@ -189,6 +189,14 @@ func (s *Server) handleMemberBring(w http.ResponseWriter, r *http.Request) {
 	said := func(problem string) {
 		data["Problem"], data["Status"] = sentenceCase(strings.TrimRight(problem, "."))+".", http.StatusUnprocessableEntity
 		s.render(w, r, "memberbring.html", data)
+	}
+	if id := r.FormValue("undo"); id != "" {
+		if err := s.MemberRecords.UndoBring(name, id, p.actor()); err != nil {
+			s.memberProblem(w, r, p, err)
+			return
+		}
+		http.Redirect(w, r, "/member-records/in/"+url.PathEscape(name)+"?said=undone", http.StatusSeeOther)
+		return
 	}
 	file, body, problem := sheetSent(r)
 	opts := MemberBring{Owner: strings.TrimSpace(r.FormValue("owner")), Dates: r.FormValue("dates"), Map: map[string]string{}}

@@ -117,7 +117,7 @@ func TestAWorkbooksFormulasAndLinksDoNothing(t *testing.T) {
 	parts := workbookParts([3]string{"Jobs", "visible", `<row r="1">` + words("A1", "What") + words("B1", "Cost") + `</row>` +
 		`<row r="2"><c r="A2" t="str"><f>HYPERLINK("` + elsewhere.URL + `/a","Gutter")</f><v>Gutter</v></c><c r="B2"><f>[1]Prices!A1*2</f><v>12</v></c></row>` +
 		`<row r="3">` + words("A3", "=cmd|' /C calc'!A0") + `<c r="B3"><f>1+1</f></c></row>` +
-		`<row r="4">` + words("A4", "&lt;img src=x onerror=alert(1)&gt;") + `</row>`})
+		`<row r="4">` + words("A4", "&lt;img src=x onerror=alert(1)&gt;") + `<c r="B4" t="e"><f>[1]Gone!A1</f><v>#REF!</v></c></row>`})
 	link := `<Relationship Id="rIdX" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%s" Target="` + elsewhere.URL + `/%s" TargetMode="External"/>`
 	parts["xl/externalLinks/externalLink1.xml"] = `<externalLink xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>`
 	parts["xl/externalLinks/_rels/externalLink1.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -135,6 +135,10 @@ func TestAWorkbooksFormulasAndLinksDoNothing(t *testing.T) {
 	}
 	if want := []map[string]any{{"what": "Gutter", "cost": 12.0}, {"what": "=cmd|' /C calc'!A0"}, {"what": "<img src=x onerror=alert(1)>"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("it is read as %v", got)
+	}
+	if said := strings.Join(sh.Notes, "; "); !strings.Contains(said, "1 of its formulas have no answer") || !strings.Contains(said, "1 of its cells show an error") ||
+		len(sh.Rows[2].Problems) != 1 {
+		t.Errorf("it says %q, and of the last row %q", said, sh.Rows[2].Problems)
 	}
 	select {
 	case at := <-asked:

@@ -1822,6 +1822,7 @@ collection, then Bring records in from a spreadsheet) or at the console:
 quilzo memberdata import jobs old.xlsx --dry-run         # what it would add, and what is wrong
 quilzo memberdata import jobs old.xlsx --owner "Ana Reyes"  # every row is Ana's
 quilzo memberdata import jobs old.csv --map 'Job=what'   # a column matched by hand
+quilzo memberdata import jobs --undo                     # take the last spreadsheet's records away again
 ```
 
 It looks first. The screen shows which column fills which field, the first
@@ -1838,8 +1839,15 @@ The same spreadsheet again adds nothing that is there already, at the same
 moment too. No job starts for a record brought in, and none of them waits to
 be looked at.
 
+A spreadsheet is one step. All of its records are there or none are, also when
+the disk is full or the computer stops in the middle: what was half done is
+taken away before anybody reads the collection again. The last one is undone in
+one step too, from the collection's list or with `--undo`, which is on the
+record as `memberdata.import.undo`. A record somebody has changed since stays.
+
 A workbook's first sheet is read, by what its cells say: a formula is what it
-last came to, and a link to another file is not followed. On the screen a file
+last came to, and a link to another file is not followed. A formula with no
+answer saved is read as empty, and the look says how many there are. On the screen a file
 is up to 4 MB, and a collection takes 10,000 records this way. It needs the
 grant permission on the collection's data, because whoever does it writes in
 other people's names, and it is on the record as `memberdata.import`, with how

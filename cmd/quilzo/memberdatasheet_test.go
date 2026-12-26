@@ -146,6 +146,20 @@ func TestASpreadsheetIsLookedAtBeforeItIsBroughtIn(t *testing.T) {
 		len(repairsKept(t, root)) != 1 {
 		t.Errorf("the same file again: %d %s", code, o)
 	}
+	// Undone in one step, on the record, and once.
+	if o, e, code = cliRun(t, root, token, "memberdata", "import", "repairs", "--undo"); code != 0 || !strings.Contains(o, "1 record taken away from repairs") ||
+		len(repairsKept(t, root)) != 0 {
+		t.Errorf("undoing it: %d %s %s", code, o, e)
+	}
+	if l := logged(t, root, "memberdata.import.undo"); len(l) != 1 || l[0].Detail["records"] != "1" || l[0].Detail["kept"] != "0" {
+		t.Errorf("on the record: %+v", l)
+	}
+	if _, e, code = cliRun(t, root, token, "memberdata", "import", "repairs", "--undo"); code == 0 || !strings.Contains(e, "no record in repairs came from a spreadsheet") {
+		t.Errorf("undoing nothing: %d %s", code, e)
+	}
+	if _, _, code = cliRun(t, root, token, "memberdata", "import", "repairs", file, "--undo"); code == 0 {
+		t.Error("a file was brought in and undone in one breath")
+	}
 }
 
 // Rows that do not say whose they are are one person's, when somebody says

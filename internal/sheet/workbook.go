@@ -49,13 +49,19 @@ func workbook(body []byte) (*grid, error) {
 	if others > 0 {
 		g.notes = append(g.notes, fmt.Sprintf("only its first sheet, %q, is read", sh.Name))
 	}
-	hidden := 0
+	hidden, unsaid, wrong := 0, 0, 0
 	for _, r := range sh.Rows {
 		rec := []string{}
 		for _, c := range r.Cells {
 			text := cellText(c)
 			if strings.TrimSpace(text) == "" {
+				if c.Formula != "" {
+					unsaid++
+				}
 				continue
+			}
+			if c.Kind == xlsx.Error {
+				wrong++
 			}
 			if c.Col > MaxColumns {
 				return nil, fmt.Errorf("row %d has something in column %d, and at most %d are read", r.N, c.Col, MaxColumns)
@@ -83,6 +89,13 @@ func workbook(body []byte) (*grid, error) {
 	}
 	if g.header == nil {
 		return nil, errors.New("it is empty")
+	}
+	if unsaid > 0 {
+		g.notes = append(g.notes, fmt.Sprintf("%d of its formulas have no answer in the file, and are read as empty: "+
+			"open it where it was made, save it, and send it again", unsaid))
+	}
+	if wrong > 0 {
+		g.notes = append(g.notes, fmt.Sprintf("%d of its cells show an error, such as #REF!, and are read as that", wrong))
 	}
 	if hidden > 0 {
 		g.notes = append(g.notes, fmt.Sprintf("%d of its rows are hidden in the workbook, and are read with the rest", hidden))

@@ -196,6 +196,37 @@ func importMembersRecords(root, name, file string, body []byte, opts importOptio
 		map[string]string{"records": strconv.Itoa(out.New), "accounts": strconv.Itoa(out.People), "left_out": strconv.Itoa(len(out.Problems))}))
 }
 
+// undoMembersImport takes away what a spreadsheet brought in, the last one
+// when id is empty, but for the records somebody has changed since.
+func undoMembersImport(root, name, id string, c *Caller) (gone, kept int, err error) {
+	_, coll, err := memberCollection(root, name)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := memberDataStaff(root, c, auth.ActGrant, auth.DataResource(coll.Name)); err != nil {
+		return 0, 0, err
+	}
+	st, err := openMemberData(root)
+	if err != nil {
+		return 0, 0, err
+	}
+	if id == "" {
+		recs, _, err := memberUnread(st.All(coll.Name))
+		if err != nil {
+			return 0, 0, err
+		}
+		if id, _, _ = memberdata.LastBrought(recs); id == "" {
+			return 0, 0, errNotFound{fmt.Errorf("no record in %s came from a spreadsheet and is still as it was then", coll.Name)}
+		}
+	}
+	gone, kept, err = st.Undo(coll.Name, id)
+	if gone == 0 {
+		return gone, kept, err
+	}
+	return gone, kept, errors.Join(err, recordE(root, c.auditRecord("memberdata.import.undo", auth.DataResource(coll.Name), audit.Success,
+		map[string]string{"records": strconv.Itoa(gone), "kept": strconv.Itoa(kept)})))
+}
+
 // accountsBy finds an account by its id, or by the name on it when only one
 // has that name. why says why it cannot.
 func accountsBy(members *member.Store) (func(said string) (id, why string), error) {
@@ -317,13 +348,25 @@ func memberDataImport(root string, args []string, c *Caller) error {
 	dates := fs.String("dates", "", "dmy or mdy: which comes first in a date like 03/04/2026")
 	skipBad := fs.Bool("skip-bad", false, "add the rows that can be, and report the rest")
 	dryRun := fs.Bool("dry-run", false, "say what would be added and which rows are wrong, and write nothing")
+	undo := fs.Bool("undo", false, "take away the records the last spreadsheet brought in, but those changed since")
 	flags, rest := splitFlags(args, map[string]bool{"owner": true, "map": true, "dates": true})
 	if err := parseFlags(fs, flags, nil, 0); err != nil {
 		return err
 	}
-	if len(rest) != 2 {
+	if *undo && len(rest) == 1 && fs.NFlag() == 1 {
+		gone, kept, err := undoMembersImport(root, rest[0], "", c)
+		if w.JSON(map[string]any{"undone": gone, "kept": kept, "error": errString(err)}) || err != nil {
+			return err
+		}
+		w.Human("%s taken away from %s\n", count(gone, "record"), rest[0])
+		if kept > 0 {
+			w.Human("%s changed since, and still there\n", count(kept, "record"))
+		}
+		return nil
+	}
+	if len(rest) != 2 || *undo {
 		return errMisused{errors.New("usage: quilzo memberdata import NAME FILE.csv|FILE.xlsx [--owner ID] [--map 'Heading=field,…'] " +
-			"[--dates dmy|mdy] [--skip-bad] [--dry-run]")}
+			"[--dates dmy|mdy] [--skip-bad] [--dry-run] | import NAME --undo")}
 	}
 	if *dates != "" && *dates != sheet.DayFirst && *dates != sheet.MonthFirst {
 		return errMisused{fmt.Errorf("--dates is dmy (day first) or mdy (month first), not %q", *dates)}

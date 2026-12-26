@@ -324,6 +324,9 @@ func (s *Store) Look(coll string) (recs []Record, version string, unread int, er
 	if err := collection.ValidName(coll); err != nil {
 		return nil, "", 0, err
 	}
+	if err := s.settled(); err != nil {
+		return nil, "", 0, err
+	}
 	return s.seen.look(filepath.Join(s.Dir, coll), coll, s.now)
 }
 

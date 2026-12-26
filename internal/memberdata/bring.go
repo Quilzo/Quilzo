@@ -4,9 +4,12 @@
 package memberdata
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -126,6 +129,13 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	if room := Room(have); len(rows) > room {
 		return nil, ErrTooMany{Rows: len(rows), Room: room, Title: c.Title}
 	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	b := batch{Collection: c.Name}
+	if b.ID, err = collection.NewID(); err != nil {
+		return nil, err
+	}
 	now := s.now().UTC()
 	out := make([]Record, 0, len(rows))
 	for i, row := range rows {
@@ -136,20 +146,152 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 		// Each a moment before the one above it, so newest first is the
 		// order of the spreadsheet.
 		at := now.Add(-time.Duration(i) * time.Millisecond)
-		r := Record{ID: id, Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: at, Updated: at, Brought: true}
+		r := Record{ID: id, Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: at, Updated: at, Brought: b.ID}
 		r.written(c)
 		r.Held = false
 		out = append(out, r)
 	}
-	if err := s.writeAll(out); err != nil {
-		for _, r := range out {
-			if _, gone := s.remove(r.Collection, r.Owner, r.ID); gone != nil {
-				err = errors.Join(err, gone)
-			}
-		}
-		return nil, err
+	if err = s.begin(b); err == nil {
+		err = s.writeAll(out)
+	}
+	if err == nil {
+		err = s.finish()
+	}
+	if err != nil {
+		_, _, back := s.takeBack(b)
+		return nil, errors.Join(err, back)
 	}
 	return out, nil
+}
+
+// A spreadsheet is brought in whole or not at all, whenever the computer
+// stops: bringing says which one is being, from before its first record is
+// written until after its last. Whoever next holds the store and finds it
+// takes that one's records away, and whoever reads waits until it is gone.
+const bringing = ".bringing"
+
+// batch is the records one spreadsheet brought in.
+type batch struct {
+	Collection string `json:"collection"`
+	ID         string `json:"id"`
+}
+
+func (s *Store) begin(b batch) error {
+	body, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(filepath.Join(s.Dir, bringing), body, 0o600)
+}
+
+func (s *Store) finish() error {
+	if err := os.Remove(filepath.Join(s.Dir, bringing)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if d, err := os.Open(s.Dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
+}
+
+// stopped takes back what was being brought in when it was stopped. Under
+// hold, so nothing is being now.
+func (s *Store) stopped() error {
+	body, err := os.ReadFile(filepath.Join(s.Dir, bringing))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var b batch
+	if json.Unmarshal(body, &b) != nil || b.ID == "" {
+		return s.finish() // not one begin wrote, and it stops everybody
+	}
+	_, _, err = s.takeBack(b)
+	return err
+}
+
+// settled is for whoever reads without holding the store: nothing is being
+// brought in, or was and is not whole.
+func (s *Store) settled() error {
+	if _, err := os.Lstat(filepath.Join(s.Dir, bringing)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	done, err := s.hold()
+	if err == nil {
+		done()
+	}
+	return err
+}
+
+// takeBack removes a spreadsheet's records, under hold, but those somebody
+// has changed since: they are no longer only what it said.
+func (s *Store) takeBack(b batch) (gone, kept int, err error) {
+	recs, _, err := s.all(b.Collection)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, r := range recs {
+		switch {
+		case r.Brought != b.ID:
+			continue
+		case r.changedSince():
+			kept++
+			continue
+		}
+		went, err := s.remove(r.Collection, r.Owner, r.ID)
+		if err != nil {
+			return gone, kept, err
+		}
+		if went {
+			gone++
+		}
+	}
+	if err := s.sweepFiles(b.Collection); err != nil {
+		return gone, kept, err
+	}
+	return gone, kept, s.finish()
+}
+
+// changedSince reports whether a record says something else than when it was
+// added.
+func (r Record) changedSince() bool { return !r.Updated.Equal(r.Created) }
+
+// LastBrought is the spreadsheet brought in last, of those with a record
+// here: the word for it, when it was, and how many of its records nobody has
+// changed since, which are those Undo takes away.
+func LastBrought(recs []Record) (id string, when time.Time, left int) {
+	for _, r := range recs {
+		if r.Brought != "" && !r.changedSince() && r.Created.After(when) {
+			id, when = r.Brought, r.Created
+		}
+	}
+	for _, r := range recs {
+		if id != "" && r.Brought == id && !r.changedSince() {
+			left++
+		}
+	}
+	return id, when, left
+}
+
+// Undo takes away what a spreadsheet brought in, as LastBrought names it,
+// and answers how many records went and how many stay because somebody has
+// changed them.
+func (s *Store) Undo(coll, id string) (gone, kept int, err error) {
+	if collection.ValidName(coll) != nil || !reID.MatchString(id) {
+		return 0, 0, ErrNotFound
+	}
+	done, err := s.hold()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer done()
+	return s.takeBack(batch{Collection: coll, ID: id})
 }
 
 // writeAll writes records, under hold, and answers what went wrong first.

@@ -46,6 +46,11 @@ func wireMemberFiles(k *keptForMembers, srv *Server) (brought *[]MemberBring) {
 	srv.MemberRecords.People = func(name string, by Actor) (MemberCollection, []string, error) {
 		return *k.coll, []string{"Ada Lovelace", "Bo <b>"}, k.refuse
 	}
+	k.coll.Last.ID, k.coll.Last.When, k.coll.Last.Left = strings.Repeat("b", 32), r.Created, 40
+	srv.MemberRecords.UndoBring = func(name, id string, by Actor) error {
+		k.asked = append(k.asked, "undo "+name+" "+id)
+		return nil
+	}
 	srv.MemberRecords.Bring = func(name, file string, body []byte, opts MemberBring, by Actor) (*MemberBrought, error) {
 		*brought = append(*brought, opts)
 		if bytes.Contains(body, []byte("nobody")) {
@@ -134,8 +139,9 @@ func TestBringingASpreadsheetInAsksFirst(t *testing.T) {
 	k := wireMemberRecords(srv)
 	brought := wireMemberFiles(k, srv)
 	const path = "/member-records/import"
-	if !strings.Contains(get(t, srv, "/member-records/in/claims", token).Body.String(), path+"?collection=claims") {
-		t.Error("the list does not lead to it")
+	list := get(t, srv, "/member-records/in/claims", token).Body.String()
+	if !strings.Contains(list, path+"?collection=claims") || !strings.Contains(list, "40 records came from a spreadsheet on ") || !strings.Contains(list, "Undo takes all 40 away") {
+		t.Error("the list does not lead to it, or to undoing the last")
 	}
 	check := func(what, page string) {
 		t.Helper()
@@ -180,6 +186,13 @@ func TestBringingASpreadsheetInAsksFirst(t *testing.T) {
 	}
 	if b := (*brought)[1]; b.DryRun || !b.SkipBad || fmt.Sprint(b.Map) != fmt.Sprint(map[string]string{"What it is about": "subject", "Colour <i>": "account"}) {
 		t.Errorf("it was asked for %+v", b)
+	}
+
+	// Undone from the list, in one press, and the file is not asked for.
+	last := k.coll.Last.ID
+	w = sendSheet(t, srv, path, token, "", "", "", url.Values{"collection": {"claims"}, "undo": {last}})
+	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "?said=undone") || !k.did("undo claims "+last) || len(*brought) != 2 {
+		t.Errorf("undoing it: %d %v", w.Code, k.asked)
 	}
 
 	// What is refused says why and adds nothing.
@@ -227,6 +240,10 @@ func TestWhoReadsFilesAndBringsRecordsIn(t *testing.T) {
 		}
 		if got := bring(srv, token) == http.StatusSeeOther; got != x.brings || len(*brought) > 0 != x.brings {
 			t.Errorf("%s brought records in: %v", x.who, got)
+		}
+		sendSheet(t, srv, "/member-records/import", token, "", "", "", url.Values{"collection": {"claims"}, "undo": {k.coll.Last.ID}})
+		if k.did("undo") != x.brings {
+			t.Errorf("%s undid a spreadsheet: %v", x.who, !x.brings)
 		}
 	}
 	srv, token, k := memberWorker(t, auth.Scope{ReadOnly: true}, auth.Binding{Role: auth.RoleAdmin, Resource: "/"})

@@ -253,6 +253,13 @@ func TestFilesNoRecordNamesAreSweptAway(t *testing.T) {
 	if err := os.Remove(filepath.Join(st.Dir, "jobs", bob, lost.ID+".json")); err != nil {
 		t.Fatal(err)
 	}
+	// And one stopped while another picture was being put in this one's place.
+	dir, _ := st.filesDir("jobs", ana, kept.ID)
+	for _, left := range []string{"photo.0123456789abcdef", ".photo.0123456789abcdef.12345"} {
+		if err := os.WriteFile(filepath.Join(dir, left), []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := st.Expire(&Set{Collections: []Collection{c}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +292,7 @@ func TestRowsAreBroughtInAllOrNone(t *testing.T) {
 		t.Fatalf("%d records: %v", len(every), err)
 	}
 	for i, want := range []string{"one", "two", "three"} {
-		if every[i].Values["title"] != want || every[i].Held || !every[i].Brought {
+		if every[i].Values["title"] != want || every[i].Held || every[i].Brought == "" {
 			t.Errorf("record %d is %+v", i, every[i])
 		}
 	}
@@ -438,5 +445,131 @@ func TestAFilesNameIsNoPath(t *testing.T) {
 	}
 	if out, _ := filepath.Glob(filepath.Join(st.Dir, "[a-z]*")); len(out) != 1 {
 		t.Errorf("something is outside the collection: %v", out)
+	}
+}
+
+// stoppedWhile leaves a store as a computer that stopped while a spreadsheet
+// was being brought in does: some of its records in place, one half written.
+func stoppedWhile(t *testing.T, st *Store, c *Collection, rows []Row) {
+	t.Helper()
+	recs, err := st.Bring(c, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs[len(recs)/2:] {
+		p, _ := st.path(r.Collection, r.Owner, r.ID)
+		if err := os.Rename(p, filepath.Join(filepath.Dir(p), "."+r.ID+".json.123")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.begin(batch{Collection: c.Name, ID: recs[0].Brought}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A spreadsheet a stop cut short is not there afterwards, whoever looks
+// first and however, and what was there before it is as it was.
+func TestAnImportThatWasStoppedIsNotHalfThere(t *testing.T) {
+	rows := make([]Row, 30)
+	for i := range rows {
+		rows[i] = Row{Owner: []string{ana, bob}[i%2], Values: map[string]string{"title": "Job " + strconv.Itoa(i)}}
+	}
+	for name, first := range map[string]func(s *Store, c *Collection, mine Record) (int, error){
+		"the site": func(s *Store, _ *Collection, _ Record) (int, error) {
+			r, _, _, err := s.Look("jobs")
+			return len(r), err
+		},
+		"staff": func(s *Store, _ *Collection, _ Record) (int, error) { r, err := s.All("jobs"); return len(r), err },
+		"their own list": func(s *Store, _ *Collection, _ Record) (int, error) {
+			r, err := s.Owned("jobs", ana)
+			return len(r), err
+		},
+		"an export": func(s *Store, _ *Collection, _ Record) (int, error) {
+			r, err := s.OfOwners(ana, bob)
+			return len(r), err
+		},
+		"everything": func(s *Store, _ *Collection, _ Record) (int, error) { r, err := s.Every(); return len(r), err },
+		"one of them": func(s *Store, _ *Collection, m Record) (int, error) {
+			_, err := s.Mine("jobs", ana, m.ID)
+			return 1, err
+		},
+		"one by its id": func(s *Store, _ *Collection, m Record) (int, error) { _, err := s.Get("jobs", m.ID); return 1, err },
+		"another change": func(s *Store, c *Collection, m Record) (int, error) {
+			_, err := s.Change("jobs", "", m.ID, []string{"title"}, map[string]string{"title": "mine still"})
+			return 1, err
+		},
+	} {
+		st, c := jobStore(t)
+		mine, err := st.Create(&c, ana, map[string]string{"title": "mine"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stoppedWhile(t, st, &c, rows)
+		next, err := Open(st.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := first(next, &c, mine); err != nil || n != 1 {
+			t.Errorf("%s: %d are there: %v", name, n, err)
+		}
+		if n := onDisk(t, st); n != 1 {
+			t.Errorf("%s: %d files are on the disk", name, n)
+		}
+		if recs, err := next.Bring(&c, rows); err != nil || len(recs) != len(rows) {
+			t.Errorf("%s: bringing it in again added %d: %v", name, len(recs), err)
+		}
+	}
+}
+
+// The spreadsheet brought in last is taken away in one step, but for what
+// somebody has changed since, and nothing else goes with it.
+func TestAnImportIsUndoneInOneStep(t *testing.T) {
+	st, c := jobStore(t)
+	if id, _, n := LastBrought(nil); id != "" || n != 0 {
+		t.Errorf("nothing was brought in, and it says %q %d", id, n)
+	}
+	if _, err := st.Create(&c, ana, map[string]string{"title": "mine"}); err != nil {
+		t.Fatal(err)
+	}
+	row := func(owner, title string) Row { return Row{Owner: owner, Values: map[string]string{"title": title}} }
+	old, err := st.Bring(&c, []Row{row(bob, "old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Now = func() time.Time { return time.Now().Add(time.Hour) }
+	recs, err := st.Bring(&c, []Row{row(ana, "a"), row(ana, "b"), row(bob, "c"), row(bob, "d")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Change("jobs", "", recs[1].ID, []string{"title"}, map[string]string{"title": "b, and the gate"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Hold("jobs", recs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	every, err := st.All("jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, when, left := LastBrought(every)
+	if id != recs[0].Brought || left != 3 || !when.Equal(recs[0].Created) {
+		t.Fatalf("the last is %q of %s with %d left", id, when, left)
+	}
+	if gone, kept, err := st.Undo("jobs", id); gone != 3 || kept != 1 || err != nil {
+		t.Errorf("%d went and %d stayed: %v", gone, kept, err)
+	}
+	if every, _ = st.All("jobs"); len(every) != 3 {
+		t.Errorf("%d are there", len(every))
+	}
+	if id, _, left = LastBrought(every); id != old[0].Brought || left != 1 {
+		t.Errorf("then the last is %q with %d left", id, left)
+	}
+	for _, wrong := range []string{"", "..", strings.Repeat("0", 32)} {
+		if gone, kept, _ := st.Undo("jobs", wrong); gone+kept != 0 {
+			t.Errorf("undoing %q took %d", wrong, gone)
+		}
+	}
+	if every, _ = st.All("jobs"); len(every) != 3 {
+		t.Errorf("%d are there after undoing what is not", len(every))
 	}
 }

@@ -62,7 +62,11 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			for _, r := range recs {
 				out = append(out, memberRecordView(c, r, called(r.Owner), reads, nil))
 			}
-			return memberCollectionView(c), out, bad, nil
+			v := memberCollectionView(c)
+			if owner == "" {
+				v.Last.ID, v.Last.When, v.Last.Left = memberdata.LastBrought(recs)
+			}
+			return v, out, bad, nil
 		},
 		Record: func(name, id string, by admin.Actor) (admin.MemberCollection, admin.MemberRecord, error) {
 			c, r, reads, err := readMembersRecord(root, name, id, sessionCaller(by))
@@ -80,6 +84,10 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			b, err := importMembersRecords(root, name, file, body, importOptions{owner: opts.Owner, mapping: opts.Map,
 				dates: opts.Dates, skipBad: opts.SkipBad, dryRun: opts.DryRun}, sessionCaller(by))
 			return broughtView(root, b), err
+		},
+		UndoBring: func(name, id string, by admin.Actor) error {
+			_, _, err := undoMembersImport(root, name, id, sessionCaller(by))
+			return err
 		},
 		People: func(name string, by admin.Actor) (admin.MemberCollection, []string, error) {
 			none := admin.MemberCollection{}

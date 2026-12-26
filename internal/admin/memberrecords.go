@@ -67,6 +67,9 @@ type MemberRecordsAdmin struct {
 	File func(name, id, field string, small bool, by Actor) (memberdata.Kept, []byte, error)
 	// Bring adds records from a spreadsheet, or says what it would add.
 	Bring func(name, file string, body []byte, opts MemberBring, by Actor) (*MemberBrought, error)
+	// UndoBring takes away what a spreadsheet brought in, by its Last.ID,
+	// but for the records changed since.
+	UndoBring func(name, id string, by Actor) error
 	// People is a collection and the names of some there are to bring
 	// records in for.
 	People func(name string, by Actor) (MemberCollection, []string, error)
@@ -86,6 +89,13 @@ type MemberCollection struct {
 	// read, and Waiting how many others see once a person has looked.
 	Held, Unreadable, Waiting int
 	Rules                     []memberdata.Rule
+	// Last is the spreadsheet brought in last, and how many of its records
+	// are as they were then: what undoing it takes away.
+	Last struct {
+		ID   string
+		When time.Time
+		Left int
+	}
 	// Reads is whether its rules let staff read it: the edit permission on
 	// it is not enough by itself.
 	Reads bool
@@ -182,6 +192,7 @@ func memberSaid(said string) string {
 		"let":     "Others see it now.",
 		"hidden":  "Nobody sees it but the person who wrote it and your staff.",
 		"brought": "The records are added. Each belongs to the person it is for, who sees it as one of their own.",
+		"undone":  "What the spreadsheet added is taken away. A record somebody has changed since is still here.",
 	}[said]
 }
 

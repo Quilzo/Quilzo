@@ -428,8 +428,9 @@ func (s *Store) File(r Record, field string, small bool) (Kept, []byte, error) {
 	return k, data, nil
 }
 
-// sweepFiles removes files whose record is not there: a write stopped
-// between the two. Under hold, so none is one being written now.
+// sweepFiles removes what a write that was stopped left: a file half
+// written, one whose record is not there, and one its record does not name.
+// Under hold, so none is one being written now.
 func (s *Store) sweepFiles(coll string) error {
 	if err := collection.ValidName(coll); err != nil {
 		return err
@@ -451,14 +452,24 @@ func (s *Store) sweepFiles(coll string) error {
 			return err
 		}
 		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".") {
+				if err := os.Remove(filepath.Join(at, o.Name(), e.Name())); err != nil {
+					return err
+				}
+				continue
+			}
 			id, ok := strings.CutSuffix(e.Name(), ".files")
 			if !ok || !reID.MatchString(id) {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(at, o.Name(), id+".json")); !errors.Is(err, os.ErrNotExist) {
-				continue
+			r, err := readRecord(filepath.Join(at, o.Name(), id+".json"))
+			if errors.Is(err, ErrNotFound) {
+				r, err = Record{ID: id, Collection: coll, Owner: o.Name()}, nil
 			}
-			if err := os.RemoveAll(filepath.Join(at, o.Name(), e.Name())); err != nil {
+			if err != nil || r.ID != id || r.Collection != coll || r.Owner != o.Name() {
+				continue // damaged, and what it holds is not known
+			}
+			if err := s.trimFiles(r); err != nil {
 				return err
 			}
 		}

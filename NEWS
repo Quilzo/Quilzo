@@ -34,6 +34,8 @@ Unreleased
 *** From an Excel workbook or a CSV, on the App data screen or with `quilzo
     memberdata import`. You see what would be added, column by column, and
     which rows are wrong and why, before anything is.
+*** All of a spreadsheet's records are added or none are, and the last one is
+    undone in one step.
 *** `quilzo records import` and the Records screen read Excel workbooks too.
 
 ** The assistant finds parts of a page nobody can see

@@ -492,8 +492,9 @@ type Record struct {
 	// waits for staff before others do (shared.go).
 	Open map[string][]string `json:"open,omitempty"`
 	Held bool                `json:"held,omitempty"`
-	// Brought is one staff brought in from a spreadsheet (Bring).
-	Brought bool `json:"brought,omitempty"`
+	// Brought says which spreadsheet staff brought it in from, a word for
+	// each time they did; empty when somebody wrote it (Bring).
+	Brought string `json:"brought,omitempty"`
 }
 
 // Shown is the record's values cut to the fields named, in that order.
@@ -611,7 +612,7 @@ func (s *Store) hold() (func(), error) {
 		s.mu.Unlock()
 		return nil, err
 	}
-	return func() {
+	done := func() {
 		s.seen.stale()
 		tell := s.gone && s.Erased != nil
 		s.gone = false
@@ -620,7 +621,12 @@ func (s *Store) hold() (func(), error) {
 		if tell {
 			s.Erased()
 		}
-	}, nil
+	}
+	if err := s.stopped(); err != nil {
+		done()
+		return nil, err
+	}
+	return done, nil
 }
 
 func (s *Store) path(coll, owner, id string) (string, error) {
@@ -683,7 +689,7 @@ func (s *Store) Create(c *Collection, owner string, values map[string]string) (R
 func Counted(recs []Record) int {
 	n := 0
 	for _, r := range recs {
-		if !r.Brought {
+		if r.Brought == "" {
 			n++
 		}
 	}
@@ -742,6 +748,13 @@ func (s *Store) dropFiles(r Record) error {
 // Mine is owner's record, read from owner's own directory: there is no
 // way to name another member's through it.
 func (s *Store) Mine(coll, owner, id string) (Record, error) {
+	if err := s.settled(); err != nil {
+		return Record{}, err
+	}
+	return s.mine(coll, owner, id)
+}
+
+func (s *Store) mine(coll, owner, id string) (Record, error) {
 	p, err := s.path(coll, owner, id)
 	if err != nil {
 		return Record{}, ErrNotFound
@@ -759,6 +772,9 @@ func (s *Store) Mine(coll, owner, id string) (Record, error) {
 // Owned is owner's records in a collection, newest first, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) Owned(coll, owner string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	recs, bad, err := s.owned(coll, owner)
@@ -838,7 +854,7 @@ func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*
 	defer done()
 	var r Record
 	if owner != "" {
-		r, err = s.Mine(coll, owner, id)
+		r, err = s.mine(coll, owner, id)
 	} else {
 		r, err = s.get(coll, id)
 	}
@@ -881,6 +897,9 @@ func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*
 // Get is a record by its id, whoever owns it: for staff and for an agent a
 // rule names, never for the site.
 func (s *Store) Get(coll, id string) (Record, error) {
+	if err := s.settled(); err != nil {
+		return Record{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.get(coll, id)
@@ -901,7 +920,7 @@ func (s *Store) get(coll, id string) (Record, error) {
 		if !o.IsDir() || !reOwner.MatchString(o.Name()) {
 			continue
 		}
-		if r, err := s.Mine(coll, o.Name(), id); err == nil {
+		if r, err := s.mine(coll, o.Name(), id); err == nil {
 			return r, nil
 		}
 	}
@@ -911,6 +930,9 @@ func (s *Store) get(coll, id string) (Record, error) {
 // All is every record in a collection, newest first, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) All(coll string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	recs, bad, err := s.all(coll)
@@ -977,6 +999,9 @@ func (s *Store) Collections() ([]string, error) {
 // OfOwners is every record of these accounts, in every collection, and
 // an *UnreadError beside them for any that could not be read.
 func (s *Store) OfOwners(owners ...string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	colls, err := s.Collections()
 	if err != nil {
 		return nil, err
@@ -1001,6 +1026,9 @@ func (s *Store) OfOwners(owners ...string) ([]Record, error) {
 // Every is every record the store holds, in every collection, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) Every() ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	colls, err := s.Collections()
 	if err != nil {
 		return nil, err
