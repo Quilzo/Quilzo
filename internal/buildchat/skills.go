@@ -53,13 +53,17 @@ func skillLines(list []SkillLine) string {
 func openedSkills(list []Opened) string {
 	var b strings.Builder
 	for _, o := range list {
-		if o.Not != "" {
-			fmt.Fprintf(&b, "\nThe skill %s cannot be shown: %s. Go on without it.\n", o.At, o.Not)
-			continue
-		}
-		b.WriteString("\n" + skill.Told(o.At, o.How))
+		b.WriteString("\n" + o.Words())
 	}
 	return b.String()
+}
+
+// Words is a skill as a model is shown it, or why it is not.
+func (o Opened) Words() string {
+	if o.Not != "" {
+		return fmt.Sprintf("The skill %s cannot be shown: %s. Go on without it.\n", o.At, o.Not)
+	}
+	return skill.Told(o.At, o.How)
 }
 
 // skillRule is what a model is told about asking for a skill.

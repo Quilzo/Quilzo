@@ -182,7 +182,7 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		if errors.Is(err, errTemplate) {
 			problem = "template error"
 		}
-		unassembled(w, err, problem)
+		st.unassembled(w, err, problem)
 		return true
 	}
 	st.languageOf(base, base, nil).announce(h)

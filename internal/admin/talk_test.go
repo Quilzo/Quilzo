@@ -634,8 +634,8 @@ func TestAnAnswerIsShownWhenItComes(t *testing.T) {
 	}
 }
 
-// Stopping ends the answer with nothing changed, and one conversation is
-// answered one message at a time.
+// Stopping ends the answer with nothing changed. What is said meanwhile is
+// added to what is being answered, and is no turn of its own.
 func TestAnAnswerCanBeStopped(t *testing.T) {
 	srv, tok := admins(t, "ann")
 	b := bench(t, srv, setTitle("about", "Our story"))
@@ -648,12 +648,17 @@ func TestAnAnswerCanBeStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.refused(t, talk, tok["ann"], "do=say&asked=and+this")
+	if w := postForm(t, srv, "/assist/"+talk.ID, tok["ann"], "do=say&asked=and+this"); w.Code != http.StatusSeeOther {
+		t.Fatalf("adding to it answered %d", w.Code)
+	}
 	if w := postForm(t, srv, "/assist/"+id, tok["ann"], "do=stop"); w.Code != http.StatusSeeOther {
 		t.Fatalf("stop answered %d", w.Code)
 	}
 	if talk = b.wait(t, "ann", id); talk.Last().State != buildchat.Stopped || b.title(t, "about") != "About" || len(talk.Turns) != 1 {
 		t.Errorf("the turn is %s of %d and the page %q", talk.Last().State, len(talk.Turns), b.title(t, "about"))
+	}
+	if l := talk.Last().Later; len(l) != 1 || l[0].Words != "and this" {
+		t.Errorf("what was added while it worked: %+v", l)
 	}
 }
 

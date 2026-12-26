@@ -38,9 +38,9 @@ type Work struct {
 	Talk  string
 	Turn  int
 	Asked string
-	// Given are the person's own words in this conversation, whose addresses
+	// Given is the person's own words in this conversation, whose addresses
 	// may be read without asking them again.
-	Given []string
+	Given func() []string
 	// Reads says nothing may be changed, whoever asks: the person wants to
 	// talk it over, or a plan.
 	Reads bool
@@ -182,7 +182,7 @@ func (r *turnRun) use(ctx context.Context, a *buildchat.Ask, ans *buildchat.Answ
 		return nil
 	}
 	w, err := r.s.Assist.Work(ctx, Work{By: r.p.actor(), Talk: r.talk.ID, Turn: r.t.N, Asked: r.t.Asked,
-		Given: r.given(), Reads: r.t.Mode != buildchat.Change, Model: r.m,
+		Given: r.given, Reads: r.t.Mode != buildchat.Change, Model: r.m,
 		Doing: r.step, Waits: r.waits,
 		Spent: func() (assist.Usage, int64) {
 			u, c := used, cost
@@ -248,10 +248,17 @@ func asShown(seen []agent.Observation) string {
 
 // given is what the person has said in this conversation, newest first.
 func (r *turnRun) given() []string {
-	said := []string{r.t.Asked}
+	var said []string
+	of := func(t *buildchat.Turn) {
+		for i := len(t.Later) - 1; i >= 0; i-- {
+			said = append(said, t.Later[i].Words)
+		}
+		said = append(said, t.Asked)
+	}
+	of(&r.t)
 	for i := len(r.talk.Turns) - 1; i >= 0; i-- {
-		if t := r.talk.Turns[i]; t.N < r.t.N {
-			said = append(said, t.Asked)
+		if t := &r.talk.Turns[i]; t.N < r.t.N {
+			of(t)
 		}
 	}
 	return said

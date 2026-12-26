@@ -96,6 +96,7 @@ type tryPage struct {
 	Status   int           `json:"status"`
 	Location string        `json:"location,omitempty"`
 	Type     string        `json:"type,omitempty"`
+	Why      string        `json:"why,omitempty"`
 	Title    string        `json:"title,omitempty"`
 	Outline  string        `json:"outline,omitempty"`
 	Elements []viewElement `json:"elements,omitempty"`
@@ -264,6 +265,14 @@ func notTried(method string, u *url.URL) string {
 	return "nothing the try copied takes " + method + " " + path
 }
 
+// ownAddress is where a site says it is, or an address that is nowhere.
+func ownAddress(st *public.Site) *url.URL {
+	if b, err := url.Parse(st.BaseURL); err == nil && b.Host != "" && (b.Scheme == "https" || b.Scheme == "http") {
+		return &url.URL{Scheme: b.Scheme, Host: b.Host}
+	}
+	return &url.URL{Scheme: "http", Host: "try.invalid"}
+}
+
 // tryDoor holds the site to what a try may do, for a request a step did
 // not ask for itself: where a redirect leads.
 func tryDoor(h http.Handler) http.Handler {
@@ -329,8 +338,19 @@ type tryBy struct {
 	Detail    map[string]string
 }
 
-// trySiteSteps runs a try, by whoever by names.
+// trySiteSteps runs a try on the site or its draft, by whoever by names.
 func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by tryBy) (*tryResult, error) {
+	opt := siteOpts{}
+	if draft {
+		opt.Ref = site.RefDraft
+	}
+	return trySiteAt(root, tplDir, path, opt, steps, by)
+}
+
+// trySiteAt runs a try on the site as opt has it: published, a draft, or
+// one commit nothing points at.
+func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryBy) (*tryResult, error) {
+	draft := opt.Ref != "" || opt.Commit != ""
 	u, err := viewPath(path)
 	if err != nil {
 		return nil, err
@@ -349,10 +369,6 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 	design, err := loadDesign(tplDir)
 	if err != nil {
 		return nil, fmt.Errorf("nothing to render against: %w", err)
-	}
-	opt := siteOpts{}
-	if draft {
-		opt.Ref = site.RefDraft
 	}
 	st, err := siteFor(root, design, opt)
 	if err != nil {
@@ -380,7 +396,11 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 	if opt.Ref != "" {
 		served = opt.Ref
 	}
-	if ref := st.Store.GetRef(served); ref != "" {
+	ref := opt.Commit
+	if ref == "" {
+		ref = st.Store.GetRef(served)
+	}
+	if ref != "" {
 		if pages, err := site.PagesAt(st.Store, ref); err == nil {
 			st.Search = search.Build(ref, site.WithBlocks(pages))
 		}
@@ -388,14 +408,13 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 	if st.Redirects, err = servedRedirects(root, ""); err != nil {
 		return nil, err
 	}
+	why := ""
+	st.OnTrouble = func(err error) { why = err.Error() }
 	h := tryDoor(st.Handler())
 	// The site at its own address where it has one, so what checks that a
 	// request came from the site's own pages (a member's forms) is told
 	// what a browser on the site would tell it.
-	base, _ := url.Parse("http://try.invalid")
-	if b, err := url.Parse(st.BaseURL); err == nil && b.Host != "" && (b.Scheme == "https" || b.Scheme == "http") {
-		base = &url.URL{Scheme: b.Scheme, Host: b.Host}
-	}
+	base := ownAddress(st)
 	own := base.Host
 
 	// fetch asks the site, as the browser would, following redirects on
@@ -433,6 +452,7 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 		v := &tryPage{Path: at.RequestURI(), Status: rec.Code,
 			Location: rec.Header().Get("Location"), Type: rec.Header().Get("Content-Type")}
 		if !strings.HasPrefix(v.Type, "text/html") {
+			v.Why = whyNot(rec, why)
 			return v, nil
 		}
 		v.Type = ""

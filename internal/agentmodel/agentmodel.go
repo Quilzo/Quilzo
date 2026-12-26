@@ -53,6 +53,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -389,20 +390,12 @@ func (d Decider) chat(ctx context.Context, system, user string, pics [][]byte) (
 		{Role: "system", Content: []assist.Part{{Type: "text", Text: system}}},
 		{Role: "user", Content: parts},
 	}}
-	type costed interface {
-		ChatCosted(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, int64, error)
+	r, cost, err := assist.Conversed(ctx, d.Model, req)
+	d.report(r.Usage, cost)
+	if errors.Is(err, assist.ErrPromptOnly) {
+		return "", fmt.Errorf("%s reads text only, and this decision has a picture with it", d.Model.Name())
 	}
-	switch m := d.Model.(type) {
-	case costed:
-		r, cost, err := m.ChatCosted(ctx, req)
-		d.report(r.Usage, cost)
-		return r.Message.Text(), err
-	case assist.Chatter:
-		r, err := m.Chat(ctx, req)
-		d.report(r.Usage, 0)
-		return r.Message.Text(), err
-	}
-	return "", fmt.Errorf("%s reads text only, and this decision has a picture with it", d.Model.Name())
+	return r.Message.Text(), err
 }
 
 func (d Decider) report(u assist.Usage, cost int64) {

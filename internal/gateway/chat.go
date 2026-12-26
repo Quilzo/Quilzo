@@ -43,7 +43,6 @@ func (b *bound) ChatCosted(ctx context.Context, req assist.ChatRequest) (assist.
 	return r, int64(cost), err
 }
 
-// Chat sends a conversation through the gateway.
 // TakesPictures reports whether a picture could go anywhere from here:
 // some route is marked personal, the only kind a picture is sent to.
 func (b *bound) TakesPictures() bool {
@@ -55,6 +54,7 @@ func (b *bound) TakesPictures() bool {
 	return false
 }
 
+// Chat sends a conversation through the gateway.
 func (b *bound) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, error) {
 	r, _, err := b.g.chat(ctx, b.consumers, b.pick, req)
 	return r, err
@@ -77,6 +77,9 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		return assist.ChatReply{}, 0, ErrNoRoute
 	}
 	var errs []string
+	// last is the newest failure as it was, so that whoever asked can tell
+	// a busy server from a model that takes no tools.
+	var last error
 	for _, r := range g.routesFor(p) {
 		// A route that draws pictures, or makes embeddings, is not asked
 		// for a conversation.
@@ -98,7 +101,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 			errs = append(errs, r.Name+": cut by the shield")
 			continue
 		case req.Images() > 0 && !r.Personal:
-			errs = append(errs, r.Name+": "+ErrPictureNotAllowed.Error())
+			errs, last = append(errs, r.Name+": "+ErrPictureNotAllowed.Error()), ErrPictureNotAllowed
 			continue
 		}
 		m, err := g.model(r)
@@ -108,7 +111,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		}
 		cm, ok := m.(assist.Chatter)
 		if !ok {
-			errs = append(errs, r.Name+": its model takes a prompt, not a conversation")
+			errs, last = append(errs, r.Name+": its model takes a prompt, not a conversation"), assist.ErrPromptOnly
 			continue
 		}
 		start := g.now()
@@ -131,7 +134,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 			if kind != unavailable {
 				return assist.ChatReply{}, 0, err
 			}
-			errs = append(errs, r.Name+": "+err.Error())
+			errs, last = append(errs, r.Name+": "+err.Error()), err
 			continue
 		}
 		g.mu.Lock()
@@ -143,12 +146,31 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 			Model: r.Model, In: in, Out: len(reply.Message.Text()), Millis: took.Milliseconds(),
 			TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported,
 			Cost: cost, Masked: masked, Outcome: "ok"})
+		if reply.Model == "" {
+			reply.Model = r.Model
+		}
 		return reply, cost, nil
 	}
 	if p.only != "" && len(errs) == 0 {
 		return assist.ChatReply{}, 0, fmt.Errorf("%w: the route %s is not declared", ErrNoRoute, p.only)
 	}
-	return assist.ChatReply{}, 0, fmt.Errorf("%w: %s", ErrNoRoute, strings.Join(errs, "; "))
+	return assist.ChatReply{}, 0, &unanswered{said: fmt.Sprintf("%v: %s", ErrNoRoute, strings.Join(errs, "; ")), last: last}
+}
+
+// unanswered is a conversation no route answered: ErrNoRoute, saying what
+// each said, with the newest failure inside it.
+type unanswered struct {
+	said string
+	last error
+}
+
+func (e *unanswered) Error() string { return e.said }
+
+func (e *unanswered) Unwrap() []error {
+	if e.last == nil {
+		return []error{ErrNoRoute}
+	}
+	return []error{ErrNoRoute, e.last}
 }
 
 // maskChat is the conversation as it may leave for a route: invisible
@@ -207,6 +229,9 @@ func restoreChat(r assist.ChatReply, mask *pii.Masker) assist.ChatReply {
 	return r
 }
 
+// TakesPictures reports whether a picture could go to it.
+func (g Guarded) TakesPictures() bool { return g.Personal }
+
 // Chat is a conversation through the guard, for the single model an install
 // configures without the gateway's routes.
 func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, error) {
@@ -218,7 +243,7 @@ func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatR
 	}
 	cm, ok := g.Model.(assist.Chatter)
 	if !ok {
-		return assist.ChatReply{}, fmt.Errorf("%s takes a prompt, not a conversation", g.Model.Name())
+		return assist.ChatReply{}, fmt.Errorf("%s: %w", g.Model.Name(), assist.ErrPromptOnly)
 	}
 	mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 	sent, hidden := maskChat(req, mask, g.Personal)

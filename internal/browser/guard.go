@@ -116,8 +116,12 @@ type Refusal struct {
 // an address it is let read, which the rule already allows; what the agent
 // types is held by the breaker.
 func Guard(ctx context.Context, b *cdp.Browser, p *cdp.Page, rule Rule, proxyUser, proxyPass string, refused func(Refusal)) (func(), error) {
-	g := &guard{b: b, page: p, rule: rule, user: proxyUser, pass: proxyPass, refused: refused,
-		watched: map[string]bool{p.Session: true}}
+	return (&guard{b: b, page: p, rule: rule, user: proxyUser, pass: proxyPass, refused: refused}).start(ctx)
+}
+
+func (g *guard) start(ctx context.Context) (func(), error) {
+	b, p := g.b, g.page
+	g.watched = map[string]bool{p.Session: true}
 	evs, cancel := b.SubscribeN(4096, func(e cdp.Event) bool {
 		switch e.Method {
 		case "Fetch.requestPaused", "Fetch.authRequired", "Network.webSocketCreated":
@@ -182,6 +186,9 @@ type guard struct {
 	rule       Rule
 	user, pass string
 	refused    func(Refusal)
+	// site, when set, answers every request in the network's place, so that
+	// none is let go at all (see Shoot).
+	site *served
 
 	mu      sync.Mutex
 	watched map[string]bool
@@ -274,6 +281,10 @@ func (g *guard) handle(ctx context.Context, e cdp.Event) {
 				Why: "a page opened a WebSocket, which an agent's browser does not allow and cannot pause"})
 		}
 	default:
+		if g.site != nil {
+			g.wg.Go(func() { g.site.answer(ctx, g.b, e) })
+			return
+		}
 		decide(ctx, g.b, e, g.rule, g.user, g.pass, g.refused)
 	}
 }

@@ -41,7 +41,7 @@
         <option value="plan">Plan it first</option>
         <option value="discuss">Only talk</option>
       </select>
-      <button type="submit" data-send{{if .Busy}} hidden{{end}}>Send</button>
+      <button type="submit" data-send>Send</button>
     </div>
     {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}

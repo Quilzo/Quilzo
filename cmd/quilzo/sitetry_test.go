@@ -274,6 +274,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Android": reads, "Analytics": off, "Push": off,
 		"Forms": swapped, "Bookings": swapped, "Newsletter": swapped, "Members": swapped, "Boards": swapped,
 		"MemberData": swapped,
+		"OnTrouble":  swapped,
 		"Signals":    off, "OnSignal": off, "OnViolation": off, "Federation": off, "Review": off,
 		"Assistants":  door,
 		"Personalise": unset, "Experiments": unset, "Shield": unset, "IndexLive": unset,

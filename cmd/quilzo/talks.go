@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/a11y"
@@ -19,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/media"
@@ -138,6 +141,13 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 		Check: func(pages map[string]any, open []string) (admin.Tried, error) {
 			return trySite(root, s, tplDir, pages, open)
 		},
+		Try: func(pages map[string]any, page string, do []buildchat.Doing, by admin.Actor, model string) (string, error) {
+			return usePage(root, s, tplDir, pages, page, do, by, model)
+		},
+		See: func(ctx context.Context, pages map[string]any, page string, phone bool, part int) (admin.Picture, error) {
+			return seePage(ctx, root, s, tplDir, pages, page, phone, part)
+		},
+		Sees: func() bool { return canSee(root) },
 	}
 	talkHooks(root, a)
 	return a
@@ -165,7 +175,7 @@ const maxTried = 8
 // implementation of each, which is the drift internal/gate exists to stop.
 func trySite(root string, s *store.Store, tplDir string, pages map[string]any, open []string) (admin.Tried, error) {
 	var out admin.Tried
-	cid, err := site.CommitOnto(s, pages, "a change being tried, and not published", "assistant", s.GetRef(site.RefDraft))
+	cid, err := asCommit(s, pages)
 	if err != nil {
 		return out, err
 	}
@@ -203,12 +213,11 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 	if len(open) > maxTried {
 		open = open[:maxTried]
 	}
+	for _, t := range unshown(tplDir, pages, open) {
+		add(t)
+	}
 	for _, name := range open {
-		path := "/" + name
-		if name == "index" {
-			path = "/"
-		}
-		v, err := viewSiteAt(root, tplDir, path, siteOpts{Commit: cid})
+		v, err := viewSiteAt(root, tplDir, addressOf(name), siteOpts{Commit: cid})
 		if err != nil {
 			return out, fmt.Errorf("%s could not be opened: %w", name, err)
 		}
@@ -221,7 +230,7 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		}
 		if v.Status/100 != 2 && v.Status/100 != 3 {
 			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true,
-				Detail: fmt.Sprintf("does not open: it answers %d %s", v.Status, strings.ToLower(http.StatusText(v.Status)))}, Fix: true})
+				Detail: strings.TrimSuffix(fmt.Sprintf("does not open: it answers %d %s: %s", v.Status, strings.ToLower(http.StatusText(v.Status)), v.Why), ": ")}, Fix: true})
 			continue
 		}
 		for _, l := range v.Nowhere {
@@ -234,6 +243,114 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		}
 	}
 	return out, nil
+}
+
+// unshown finds the pages with parts on them that their layout does not
+// draw, which no visitor sees and nothing else says.
+func unshown(tplDir string, pages map[string]any, open []string) []admin.Trouble {
+	design, err := loadDesign(tplDir)
+	if err != nil {
+		return nil // Said by the page that cannot be drawn.
+	}
+	var with []string
+	for _, layout := range design.Layouts.Names() {
+		if design.Layouts.ShowsSections(map[string]any{"layout": layout}) {
+			with = append(with, layout)
+		}
+	}
+	var out []admin.Trouble
+	for _, name := range open {
+		page, _ := pages[name].(map[string]any)
+		if parts, _ := page["sections"].([]any); len(parts) == 0 || design.Layouts.ShowsSections(page) {
+			continue
+		}
+		layout, _, _ := design.Layouts.For(page)
+		say := "has sections nobody sees: its layout, " + layout + ", draws none."
+		if len(with) > 0 {
+			say += " These do: " + strings.Join(with, ", ") + "."
+		}
+		out = append(out, admin.Trouble{Finding: buildchat.Finding{Page: name, Detail: say}, Fix: true})
+	}
+	return out
+}
+
+// asCommit is pages as a commit no name points at, for a site to be made of.
+func asCommit(s *store.Store, pages map[string]any) (string, error) {
+	return site.CommitOnto(s, pages, "a change being tried, and not published", "assistant", s.GetRef(site.RefDraft))
+}
+
+// addressOf is where a page is on the site.
+func addressOf(page string) string {
+	if page == "index" {
+		page = ""
+	}
+	return "/" + page
+}
+
+// usePage uses a page as a visitor would, on a site with these pages
+// (trySiteAt), and says what came of it in words.
+func usePage(root string, s *store.Store, tplDir string, pages map[string]any, page string, do []buildchat.Doing,
+	by admin.Actor, model string) (string, error) {
+	cid, err := asCommit(s, pages)
+	if err != nil {
+		return "", err
+	}
+	steps := make([]tryStep, 0, len(do))
+	for _, d := range do {
+		steps = append(steps, tryStep(d))
+	}
+	res, err := trySiteAt(root, tplDir, addressOf(page), siteOpts{Commit: cid}, steps, tryBy{Principal: by.Name, Kind: audit.KindAI, Model: model})
+	if err != nil {
+		return "", err
+	}
+	return res.words(), nil
+}
+
+// words is a try as a model reads it: each step and what it came to, and
+// the page it ended on in full.
+func (r *tryResult) words() string {
+	var b strings.Builder
+	at := func(p *tryPage) string {
+		out := fmt.Sprintf("%s answered %d", p.Path, p.Status)
+		if p.Title != "" {
+			out += ", " + strconv.Quote(p.Title)
+		}
+		if p.Location != "" {
+			out += ", and sends the visitor to " + p.Location
+		}
+		if p.Why != "" {
+			out += ": " + p.Why
+		}
+		return out
+	}
+	last := r.Start
+	b.WriteString("Opened: " + at(r.Start) + "\n")
+	for i, s := range r.Steps {
+		fmt.Fprintf(&b, "%d. %s", i+1, s.Did)
+		switch {
+		case s.Refused != "":
+			b.WriteString(": not done, " + s.Refused)
+		case s.Page != nil:
+			b.WriteString(": " + at(s.Page))
+			last = s.Page
+		}
+		b.WriteString("\n")
+	}
+	for _, l := range []struct {
+		what string
+		list []string
+	}{{"It would have sent", r.WouldHaveSent}, {"It kept", r.Kept}} {
+		if len(l.list) > 0 {
+			b.WriteString(l.what + ": " + strings.Join(l.list, "; ") + "\n")
+		}
+	}
+	for _, sc := range last.Scripts {
+		b.WriteString("Not run, since a try runs no scripts: " + sc.Does + "\n")
+	}
+	if last.Outline != "" {
+		b.WriteString("\nOn the page now:\n" + last.Outline)
+	}
+	return b.String()
 }
 
 // talkBlanksPath keeps the blanks the assistant left for a person, so the

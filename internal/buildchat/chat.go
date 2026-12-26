@@ -143,6 +143,8 @@ type Turn struct {
 	Anywhere bool `json:"anywhere,omitempty"`
 	// Agreed is the turn whose plan this one carries out, 0 for none.
 	Agreed int `json:"agreed,omitempty"`
+	// Later is what the person added while it was being answered.
+	Later []Later `json:"later,omitempty"`
 
 	State State  `json:"state"`
 	Step  string `json:"step,omitempty"`
@@ -151,6 +153,9 @@ type Turn struct {
 	Model string    `json:"model,omitempty"`
 	Say   string    `json:"say,omitempty"`
 	Plan  []string  `json:"plan,omitempty"`
+	// Steps is what it is doing, part by part, while it is being answered
+	// and as it was left.
+	Steps []Step `json:"steps,omitempty"`
 
 	// Changes is the difference this turn made, worked out from the two
 	// versions. LeftOut is what the model asked for and did not get.
@@ -201,14 +206,20 @@ type Turn struct {
 	// and Checked how many pages were opened as a visitor would.
 	Found   []Finding `json:"found,omitempty"`
 	Checked int       `json:"checked,omitempty"`
+	// Tried is the pages that were used as a visitor would use them: fields
+	// filled, buttons pressed.
+	Tried []string `json:"tried,omitempty"`
 	// Mended says the checks found something and the model put it right
 	// before anything was written.
 	Mended bool `json:"mended,omitempty"`
 
-	// Asks is how many times a model was asked, and the tokens it used.
-	Asks      int `json:"asks,omitempty"`
-	TokensIn  int `json:"tokens_in,omitempty"`
-	TokensOut int `json:"tokens_out,omitempty"`
+	// Asks is how many times a model was asked, the tokens it used, and
+	// what they cost, in millionths of the gateway's currency, where their
+	// price is known.
+	Asks      int   `json:"asks,omitempty"`
+	TokensIn  int   `json:"tokens_in,omitempty"`
+	TokensOut int   `json:"tokens_out,omitempty"`
+	Cost      int64 `json:"cost,omitempty"`
 
 	Problem string `json:"problem,omitempty"`
 }

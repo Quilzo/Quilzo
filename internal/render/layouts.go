@@ -153,6 +153,14 @@ func (l Layouts) For(body any) (name, src string, err error) {
 	return declared, src, nil
 }
 
+// ShowsSections says whether the layout a page renders through draws the
+// sections put on it. One without a loop over them draws a page with nothing
+// of theirs on it, and says so nowhere.
+func (l Layouts) ShowsSections(body any) bool {
+	_, src, err := l.For(body)
+	return err != nil || strings.Contains(src, "page.sections")
+}
+
 // Source returns one layout by name.
 func (l Layouts) Source(name string) (string, bool) {
 	src, ok := l.byName[name]

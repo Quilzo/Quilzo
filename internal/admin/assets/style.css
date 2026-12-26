@@ -3722,7 +3722,15 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
   border-radius: var(--shape-lg) var(--shape-lg) var(--shape-sm) var(--shape-lg);
   background: var(--secondary-container); color: var(--on-secondary-container); }
 .turn .asked p { margin: 0; white-space: pre-line; }
+.turn .asked .later { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--outline-variant); }
 .turn .say { white-space: pre-line; }
+.turn .steps { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.turn .steps li { display: flex; align-items: flex-start; gap: 8px; padding-inline-start: 26px; position: relative; color: var(--on-surface-variant); }
+.turn .steps li::before { content: ""; position: absolute; inset-inline-start: 5px; top: .45em; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; }
+.turn .steps .doing { color: var(--on-surface); font-weight: 500; }
+.turn .steps .doing::before { background: var(--primary); border-color: var(--primary); }
+.turn .steps .done::before { content: none; }
+.turn .steps .icon { position: absolute; inset-inline-start: 0; top: .1em; width: 18px; height: 18px; color: var(--primary); }
 .turn .marks { margin: 0 0 6px; padding: 0; list-style: none; font: var(--body-sm); }
 .turn details > summary { cursor: pointer; }
 .turn .did ul { margin: 4px 0; padding-inline-start: 20px; }

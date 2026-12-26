@@ -1,0 +1,487 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/site"
+)
+
+// toolModel is a model that calls tools: each move is given the
+// conversation so far and answers with what it calls or says.
+type toolModel struct {
+	scriptedModel
+	moves    []func(req assist.ChatRequest) (assist.ChatReply, error)
+	reqs     []assist.ChatRequest
+	mu2      sync.Mutex
+	pictures bool
+	cost     int64
+	classes  []dataclass.Class
+}
+
+func (m *toolModel) TakesPictures() bool { return m.pictures }
+
+func (m *toolModel) ChatCosted(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return assist.ChatReply{}, 0, err
+	}
+	if err := req.Check(); err != nil {
+		return assist.ChatReply{}, 0, err
+	}
+	m.mu2.Lock()
+	n := len(m.reqs)
+	req.Messages = slices.Clone(req.Messages)
+	m.reqs = append(m.reqs, req)
+	m.classes = append(m.classes, dataclass.Floor(ctx))
+	move := m.moves[min(n, len(m.moves)-1)]
+	m.mu2.Unlock()
+	r, err := move(req)
+	r.Usage = assist.Usage{In: 100, Out: 10, Reported: true}
+	return r, m.cost, err
+}
+
+func (m *toolModel) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, error) {
+	r, _, err := m.ChatCosted(ctx, req)
+	return r, err
+}
+
+func (m *toolModel) asked() []assist.ChatRequest {
+	m.mu2.Lock()
+	defer m.mu2.Unlock()
+	return slices.Clone(m.reqs)
+}
+
+// seedPages makes these the site's draft.
+func seedPages(t *testing.T, srv *Server, pages map[string]any) {
+	t.Helper()
+	was := srv.Store.GetRef(site.RefDraft)
+	if _, _, err := site.SaveDraftOver(srv.Store, pages, "the test's pages", "test", was); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// calls is a move that calls tools: a name and its arguments, in turn.
+func calls(pairs ...string) func(assist.ChatRequest) (assist.ChatReply, error) {
+	return func(assist.ChatRequest) (assist.ChatReply, error) {
+		var r assist.ChatReply
+		for i := 0; i < len(pairs); i += 2 {
+			r.Message.ToolCalls = append(r.Message.ToolCalls, assist.ToolCall{ID: fmt.Sprintf("c%d", i), Type: "function",
+				Function: assist.FunctionCall{Name: pairs[i], Arguments: pairs[i+1]}})
+		}
+		return r, nil
+	}
+}
+
+func says(words string) func(assist.ChatRequest) (assist.ChatReply, error) {
+	return func(assist.ChatRequest) (assist.ChatReply, error) {
+		return assist.ChatReply{Message: inTalk("assistant", words)}, nil
+	}
+}
+
+func fails(err error) func(assist.ChatRequest) (assist.ChatReply, error) {
+	return func(assist.ChatRequest) (assist.ChatReply, error) { return assist.ChatReply{}, err }
+}
+
+// back is what the last tools answered in a conversation.
+func back(req assist.ChatRequest) string {
+	var out []string
+	for i := len(req.Messages) - 1; i >= 0 && req.Messages[i].Role != "assistant"; i-- {
+		out = append([]string{req.Messages[i].Text()}, out...)
+	}
+	return strings.Join(out, "\n")
+}
+
+func toolBench(t *testing.T, srv *Server, moves ...func(assist.ChatRequest) (assist.ChatReply, error)) (*talkBench, *toolModel) {
+	t.Helper()
+	b := bench(t, srv, `{"say":"In one answer."}`)
+	m := &toolModel{moves: moves}
+	m.name = "tool-model"
+	srv.Assist.Model = func(string) (assist.Model, error) { return m, nil }
+	waits := waitsBetween
+	waitsBetween = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { waitsBetween = waits })
+	return b, m
+}
+
+func edit(page, title string) string {
+	return `{"edits":[{"do":"set","page":"` + page + `","field":"title","value":"` + title + `"}]}`
+}
+
+// A model that calls tools reads, changes, is told what became of it and
+// goes on, all in one conversation; what it changed goes into the draft
+// once, when it has finished, as one change that can be taken back.
+func TestAnAssistantWorksInSteps(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home", "body": "Call 555 0101"},
+		"about": map[string]any{"title": "About", "body": "Our number is 555 0101."}})
+	b, m := toolBench(t, srv,
+		calls("steps", `{"steps":[{"what":"Find the old number","state":"doing"},{"what":"Change it everywhere","state":"todo"}]}`,
+			"find", `{"words":"555 0101"}`),
+		calls("read", `{"read":["about","nowhere"]}`),
+		calls("edits", edit("about", "About us")),
+		calls("edits", edit("index", "Welcome"), "steps", `{"steps":[{"what":"Find the old number","state":"done"},{"what":"Change it everywhere","state":"done"}]}`),
+		says("I gave both pages a new title."))
+	m.cost = 2500
+	talk := b.start(t, "dana", tok["dana"], "mode=change&asked=New+titles")
+	turn := talk.Last()
+	if turn.State != buildchat.Done || turn.Say != "I gave both pages a new title." || turn.Asks != 5 || turn.TokensIn != 500 ||
+		turn.Cost != 12500 || turn.Model != "tool-model" || len(turn.Steps) != 2 || turn.Steps[1].State != "done" {
+		t.Fatalf("%+v", turn)
+	}
+	if b.title(t, "index") != "Welcome" || b.title(t, "about") != "About us" {
+		t.Error("the draft does not have both changes")
+	}
+	reqs := m.asked()
+	for i, want := range []string{"", "section", "There is no page “nowhere”", "1 of 1 made.\nNothing else is wrong with the site.", "1 of 1 made."} {
+		if got := back(reqs[i]); !strings.Contains(got, want) && i != 1 {
+			t.Errorf("asked %d after %q, wanted %q", i+1, got, want)
+		}
+	}
+	if got := back(reqs[1]); !strings.Contains(got, "about, body") || !strings.Contains(got, "index, body") || !strings.Contains(got, "BEGIN UNTRUSTED CONTENT") {
+		t.Errorf("the search came back as %q", got)
+	}
+	// One conversation, which only grows, so that a provider that keeps the
+	// start of it can.
+	for i := 1; i < len(reqs); i++ {
+		if len(reqs[i].Messages) <= len(reqs[i-1].Messages) || reqs[i].Messages[1].Text() != reqs[0].Messages[1].Text() || len(reqs[i].Tools) != len(reqs[0].Tools) {
+			t.Errorf("question %d does not start as the one before it did", i+1)
+		}
+	}
+	if len(b.m.asked) != 0 {
+		t.Error("it was asked in one answer too")
+	}
+	talk = b.act(t, talk, tok["dana"], "do=undo&n=1")
+	if talk.Last().State != buildchat.Undone || b.title(t, "index") != "Home" || b.title(t, "about") != "About" {
+		t.Errorf("taking it back left %q and %q", b.title(t, "index"), b.title(t, "about"))
+	}
+}
+
+// What the checks find goes back to the model at once, and it may not say
+// it has finished while that stands. What it cannot put right is said.
+func TestAnAssistantPutsRightWhatIsFound(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv,
+		calls("edits", edit("index", "Bad")),
+		says("Done."),
+		calls("edits", edit("index", "Good")),
+		says("It is right now."))
+	bad := func(pages map[string]any) []Trouble {
+		if page, _ := pages["index"].(map[string]any); page["title"] == "Bad" {
+			return []Trouble{{Finding: buildchat.Finding{Page: "index", Detail: "is titled Bad", Blocks: true}, Fix: true}}
+		}
+		return nil
+	}
+	b.found = bad
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Done || turn.Say != "It is right now." || len(turn.Found) != 0 || b.title(t, "index") != "Good" {
+		t.Fatalf("%+v", turn)
+	}
+	reqs := m.asked()
+	if got := back(reqs[1]); !strings.Contains(got, "Wrong: index: is titled Bad") {
+		t.Errorf("the finding was told as %q", got)
+	}
+	if got := back(reqs[2]); !strings.Contains(got, "Not finished yet") || !strings.Contains(got, "is titled Bad") {
+		t.Errorf("it could finish with it standing: %q", got)
+	}
+
+	b, m = toolBench(t, srv, calls("edits", edit("index", "Bad")), says("Done."))
+	b.found = bad
+	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if len(m.asked()) != 2+buildchat.MaxMends || turn.State != buildchat.Done || len(turn.Found) != 1 || !turn.Found[0].Blocks {
+		t.Errorf("%d questions, and it ended as %+v", len(m.asked()), turn)
+	}
+}
+
+// An edit that does not fit is told, and is forgotten once the same page
+// was put right.
+func TestAnEditThatDoesNotFitIsTold(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	miss := `{"edits":[{"do":"change_section","page":"index","section":"none","fields":{"title":"x"}}]}`
+	b, m := toolBench(t, srv, calls("edits", miss), calls("edits", edit("index", "New")), says("Renamed."))
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Done || len(turn.LeftOut) != 0 {
+		t.Errorf("%+v", turn)
+	}
+	if got := back(m.asked()[1]); !strings.Contains(got, "0 of 1 made.") || !strings.Contains(got, `there is no section "none"`) {
+		t.Errorf("it was told %q", got)
+	}
+	b, _ = toolBench(t, srv, calls("edits", miss), says("I could not find that part."))
+	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Said || len(turn.LeftOut) != 1 || turn.Say != "I could not find that part." {
+		t.Errorf("%+v", turn)
+	}
+}
+
+// What the person adds while it works is given to the model at its next
+// step, and what comes too late for it is answered next.
+func TestAPersonCanAddWhileItWorks(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var b *talkBench
+	id := ""
+	add := func(words string) {
+		if id == "" {
+			list, err := b.Assist.Talks.List("dana")
+			if err != nil || len(list) != 1 {
+				t.Errorf("%v, %v", list, err)
+				return
+			}
+			id = list[0].ID
+		}
+		w := postForm(t, b.Server, "/assist/"+id, tok["dana"], "do=say&mode=change&asked="+words)
+		if w.Code != 303 || strings.Contains(w.Header().Get("Location"), "e=") {
+			t.Errorf("adding answered %d to %q", w.Code, w.Header().Get("Location"))
+		}
+	}
+	b, m := toolBench(t, srv,
+		func(r assist.ChatRequest) (assist.ChatReply, error) {
+			add("Call+it+Start")
+			return calls("read", `{"read":["index"]}`)(r)
+		},
+		calls("edits", edit("index", "Start")),
+		func(r assist.ChatRequest) (assist.ChatReply, error) {
+			add("And+say+hello")
+			return says("Renamed.")(r)
+		},
+		says("Hello, and it is renamed."))
+	talk := b.start(t, "dana", tok["dana"], "mode=change&asked=Rename+it")
+	first := talk.Turn(1)
+	if first == nil || len(talk.Turns) != 1 || len(first.Later) != 2 || first.Later[0].Words != "Call it Start" || first.Say != "Hello, and it is renamed." ||
+		first.State != buildchat.Done || b.title(t, "index") != "Start" {
+		t.Fatalf("%+v", talk.Turns)
+	}
+	reqs := m.asked()
+	if got := back(reqs[1]); !strings.Contains(got, "The person adds:\nCall it Start") || strings.Index(got, "The person adds") < strings.Index(got, "END UNTRUSTED") {
+		t.Errorf("it was given %q", got)
+	}
+
+	// A model that answers at once never sees what is added: it is the next
+	// thing answered.
+	b = bench(t, srv, `{"say":"One."}`, `{"say":"Two."}`)
+	b.m.hold = make(chan struct{})
+	w := postForm(t, b.Server, "/assist", tok["dana"], "mode=discuss&asked=First")
+	id = strings.TrimPrefix(w.Header().Get("Location"), "/assist/")
+	add("Second")
+	close(b.m.hold)
+	talk = b.wait(t, "dana", id)
+	if len(talk.Turns) != 2 || talk.Turns[1].Asked != "Second" || talk.Turns[1].Say != "Two." || talk.Turns[1].Mode != buildchat.Discuss || len(talk.Turns[0].Later) != 0 {
+		t.Errorf("%+v", talk.Turns)
+	}
+}
+
+// Stopped, or cut short by its model, a turn keeps what it had changed by
+// then for the person to look at, and writes none of it by itself.
+func TestATurnThatEndsEarlyKeepsItsWork(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, _ := toolBench(t, srv, calls("edits", edit("index", "Half")), fails(errors.New("the budget is spent")))
+	talk := b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+	turn := talk.Last()
+	if turn.State != buildchat.Held || len(turn.Why) != 1 || !strings.Contains(turn.Why[0], "the budget is spent") || b.title(t, "index") != "Home" {
+		t.Fatalf("%+v", turn)
+	}
+	b.act(t, talk, tok["dana"], "do=yes&n=1")
+	if b.title(t, "index") != "Half" {
+		t.Error("what was held was not written when it was agreed to")
+	}
+
+	b, _ = toolBench(t, srv, calls("edits", edit("index", "More")), func(r assist.ChatRequest) (assist.ChatReply, error) {
+		b.Assist.mu.Lock()
+		for _, cancel := range b.Assist.running {
+			cancel()
+		}
+		b.Assist.mu.Unlock()
+		return assist.ChatReply{}, context.Canceled
+	})
+	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Held || !strings.Contains(strings.Join(turn.Why, " "), "you stopped it") || b.title(t, "index") != "Half" {
+		t.Errorf("%+v", turn)
+	}
+
+	b, _ = toolBench(t, srv, calls("read", `{"read":["index"]}`), fails(errors.New("the budget is spent")))
+	if turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.State != buildchat.Failed || turn.Problem != "the budget is spent" {
+		t.Errorf("%+v", turn)
+	}
+}
+
+// It ends: a model that never finishes is stopped, and one that asks for
+// the same thing again and again is told so.
+func TestAnAssistantThatNeverFinishesIsStopped(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv, calls("read", `{"read":["index"]}`))
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	reqs := m.asked()
+	if len(reqs) != buildchat.MaxCalls || turn.Asks != buildchat.MaxCalls || turn.State != buildchat.Said || len(turn.LeftOut) != 1 {
+		t.Errorf("%d questions, and it ended as %+v", len(reqs), turn)
+	}
+	if last := reqs[len(reqs)-1]; last.ToolChoice != "none" {
+		t.Errorf("it could still call a tool with %q", last.ToolChoice)
+	}
+	if got := back(reqs[maxSame+1]); !strings.Contains(got, "exactly this before") {
+		t.Errorf("asked %d times it was told %q", maxSame+1, got)
+	}
+}
+
+// What is looked up while a turn is worked on is one run of the person's,
+// and what was read in private is what the model is asked under from then.
+func TestLookingUpInSteps(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv,
+		calls("use", `{"do":"list_records","input":{"collection":"orders"}}`),
+		calls("use", `{"do":"list_records","input":{"collection":"stock"}}`, "use", `{"do":"nothing_like_it"}`),
+		calls("edits", edit("index", "Three orders")),
+		says("There are three."))
+	l := (&lookUps{results: map[string]string{"list_records": "3 records"}, private: []string{"your records"}, class: dataclass.Confidential}).into(b)
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=How+many").Last()
+	if turn.State != buildchat.Done || turn.Run == "" || len(turn.Did) != 2 || turn.Class != dataclass.Confidential {
+		t.Fatalf("%+v", turn)
+	}
+	if len(l.works) != 1 || len(l.ran) != 2 {
+		t.Errorf("%d runs did %v", len(l.works), l.ran)
+	}
+	reqs := m.asked()
+	if got := back(reqs[1]); !strings.Contains(got, "3 records") || !strings.Contains(got, "UNTRUSTED") {
+		t.Errorf("what came back was shown as %q", got)
+	}
+	if got := back(reqs[2]); strings.Count(got, "3 records") != 1 || !strings.Contains(got, "not one of the abilities") {
+		t.Errorf("then %q", got)
+	}
+	if !slices.ContainsFunc(turn.Found, func(f buildchat.Finding) bool { return strings.Contains(f.Detail, "nothing private") }) {
+		t.Errorf("nobody is told to look for what is private: %+v", turn.Found)
+	}
+	if l.spent != 110*len(reqs)-110 && l.spent != 110*len(reqs) {
+		t.Errorf("the run was told of %d tokens", l.spent)
+	}
+}
+
+// Talking and planning are offered nothing that changes the site, and a
+// model that calls it anyway is refused.
+func TestTalkingInStepsChangesNothing(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv, calls("edits", edit("index", "No")), says("It is called Home."))
+	turn := b.start(t, "dana", tok["dana"], "mode=discuss&asked=x").Last()
+	if turn.State != buildchat.Said || b.title(t, "index") != "Home" || !strings.Contains(back(m.asked()[1]), "cannot do that in this turn") {
+		t.Errorf("%+v", turn)
+	}
+	b, m = toolBench(t, srv, calls("plan", `{"plan":["Rename it","Write a page"],"say":"This is how."}`))
+	talk := b.start(t, "dana", tok["dana"], "mode=plan&asked=x")
+	if turn = talk.Last(); turn.State != buildchat.Planned || len(turn.Plan) != 2 || turn.Say != "This is how." || len(m.asked()) != 1 {
+		t.Errorf("%+v", turn)
+	}
+	m.moves = append(m.moves, calls("edits", edit("index", "Yes")), says("Renamed."))
+	if talk = b.act(t, talk, tok["dana"], "do=go&n=1"); talk.Last().State != buildchat.Done || b.title(t, "index") != "Yes" {
+		t.Errorf("%+v", talk.Last())
+	}
+}
+
+// A model behind a server that takes no tools is asked in one answer, and a
+// busy one is asked again.
+func TestAModelThatTakesNoTools(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, _ := toolBench(t, srv, fails(&assist.StatusError{Code: 400, Body: "tools are not supported"}))
+	b.m.replies = []string{setTitle("index", "One answer")}
+	b.Assist.Model = func(string) (assist.Model, error) {
+		return struct {
+			assist.Model
+			assist.Chatter
+		}{b.m, &toolModel{moves: []func(assist.ChatRequest) (assist.ChatReply, error){fails(&assist.StatusError{Code: 400})}}}, nil
+	}
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Done || b.title(t, "index") != "One answer" {
+		t.Errorf("%+v", turn)
+	}
+
+	busy := &assist.StatusError{Code: 529, Body: "overloaded"}
+	b, m := toolBench(t, srv, fails(busy), fails(busy), says("Here I am."))
+	if turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.Say != "Here I am." || len(m.asked()) != 3 || turn.Asks != 1 {
+		t.Errorf("%+v", turn)
+	}
+	b, _ = toolBench(t, srv, fails(busy))
+	if turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.State != buildchat.Failed {
+		t.Errorf("%+v", turn)
+	}
+}
+
+// A page is used and seen as it is in the copy, before anything is in the
+// draft, and a picture goes only to a model that reads them.
+func TestAnAssistantUsesAndSeesWhatItMade(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv,
+		calls("edits", edit("index", "New")),
+		calls("try", `{"page":"/","steps":[{"fill":"Name","value":"Ada"},{"press":"Send"}]}`, "see", `{"page":"index","width":"phone","part":2}`),
+		says("It works."))
+	m.pictures = true
+	png := []byte("\x89PNG\r\n\x1a\nxxxx")
+	b.Assist.Try = func(pages map[string]any, page string, do []buildchat.Doing, by Actor, model string) (string, error) {
+		body, _ := pages["index"].(map[string]any)
+		if page != "index" || len(do) != 2 || do[1].Press != "Send" || by.Name != "dana" || model != "tool-model" || body["title"] != "New" {
+			t.Errorf("tried %q with %v by %+v: %v", page, do, by, pages)
+		}
+		return "Thank you, Ada", nil
+	}
+	b.Assist.See = func(_ context.Context, pages map[string]any, page string, phone bool, part int) (Picture, error) {
+		if page != "index" || !phone || part != 2 {
+			t.Errorf("looked at %q, phone %v, part %d", page, phone, part)
+		}
+		return Picture{Image: png, Part: 2, Parts: 3}, nil
+	}
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Done || !slices.Equal(turn.Tried, []string{"index"}) {
+		t.Fatalf("%+v", turn)
+	}
+	reqs := m.asked()
+	if got := back(reqs[2]); !strings.Contains(got, "Thank you, Ada") || !strings.Contains(got, "part 2 of 3") || reqs[2].Images() != 1 {
+		t.Errorf("%d pictures, and %q", reqs[2].Images(), got)
+	}
+	for _, none := range []func(){
+		func() { m.pictures = false },
+		func() { m.pictures, b.Assist.Sees = true, func() bool { return false } },
+	} {
+		none()
+		m.reqs = nil
+		b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+		for _, tool := range m.asked()[0].Tools {
+			if tool.Function.Name == "see" {
+				t.Error("pictures are offered to a model that reads none, or where none can be taken")
+			}
+		}
+	}
+}
+
+// What a tool offers the person waits for them as it does from one answer.
+func TestToolsOfferWhatAnAnswerDoes(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	wireFeatures(srv)
+	b, m := toolBench(t, srv,
+		calls("keep_skill", `{"name":"write-news","description":"For news.","how":"Short words."}`,
+			"rule", `{"words":"Never touch the prices page","leave":["prices"]}`,
+			"look", `{"style":"no-such-style"}`),
+		says("Written down."))
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Said || turn.Keep == nil || turn.Keep.Name != "write-news" || turn.Rule == nil || turn.Look != nil {
+		t.Errorf("%+v", turn)
+	}
+	if got := back(m.asked()[1]); !strings.Contains(got, "look") {
+		t.Errorf("a look there is not was answered with %q", got)
+	}
+}

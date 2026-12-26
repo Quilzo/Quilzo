@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/a2a"
@@ -70,6 +71,22 @@ type siteOpts struct {
 	Note func(format string, a ...any)
 }
 
+// oncePerMinute says why a page could not be made, and the same thing again
+// no sooner than a minute later: every visit to that page finds it so.
+func oncePerMinute(say func(why string)) func(error) {
+	var mu sync.Mutex
+	said, at := "", time.Time{}
+	return func(err error) {
+		why := clip(onOneLine(err.Error()), 400)
+		mu.Lock()
+		defer mu.Unlock()
+		if now := time.Now(); why != said || now.Sub(at) >= time.Minute {
+			said, at = why, now
+			say(why)
+		}
+	}
+}
+
 func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	s, err := open(root)
 	if err != nil {
@@ -99,6 +116,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	// And a draft for somebody outside to review, with notes and a verdict
 	// confirmed by mail, under the same prefix (reviewlinkcmd.go).
 	st.Review = siteReviewLinks(root, design)
+	st.OnTrouble = oncePerMinute(func(why string) { note("  a page could not be made: %s\n", why) })
 	st.Fonts = design.Fonts
 	st.Stylesheet = design.Stylesheet
 	st.IconStyle = design.Theme.IconStyle()

@@ -853,7 +853,6 @@
       });
       if (low) log.scrollTop = log.scrollHeight;
       if (low && log.lastElementChild.lastElementChild) log.lastElementChild.lastElementChild.scrollIntoView({ block: "nearest" });
-      send.hidden = busy();
       stop.hidden = !busy();
       var fresh = pages(), is = made(), at = "";
       Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
@@ -917,15 +916,15 @@
       var form = e.target, button = e.submitter;
       if (form !== say && form !== stop && !log.contains(form) || form.hasAttribute("data-leaves") || form.hasAttribute("data-ceremony")) return;
       e.preventDefault();
-      if (form === say) {
-        if (busy()) return;
-        marksField.value = marks.length ? JSON.stringify(marks) : "";
-      }
+      // What is sent while an answer is coming is added to it. What was
+      // pointed at stays, for the next thing asked.
+      var added = busy();
+      if (form === say) marksField.value = marks.length && !added ? JSON.stringify(marks) : "";
       if (button) button.disabled = true;
       post(form, button).then(function (ok) {
         if (form === say && ok) {
           box.value = "";
-          clearMarks();
+          if (!added) clearMarks();
           log.scrollTop = log.scrollHeight;
           box.focus();
         }
@@ -943,7 +942,7 @@
     box.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (!busy() && box.value.trim()) say.requestSubmit(send);
+      if (box.value.trim() && !send.disabled) say.requestSubmit(send);
     });
 
     pick.addEventListener("change", function () { show(pick.value); });

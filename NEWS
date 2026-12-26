@@ -7,6 +7,25 @@ has the rest.
 Unreleased
 ==========
 
+** The assistant works in steps until what you asked for works
+*** It reads the pages, makes a change, is told what that broke, puts it
+    right, uses the page as a visitor would and looks at a picture of it, on
+    a phone too, before it answers. You see each step. It all happens in a
+    copy, and your draft changes once, at the end.
+*** Add something while it works: write in the same box and press Send.
+*** When it is cut short, by a limit, by you or by a model that stops
+    answering, what it had made waits for you to keep or drop. It used to be
+    lost.
+*** Each answer says what it cost, where the model has a price.
+*** Needs a model that can call tools. Others work as before.
+
+** The assistant finds parts of a page nobody can see
+*** A part added to a page whose layout draws none was accepted and never
+    shown. The assistant is now told, with the layouts that do draw them.
+*** A page that cannot be made says why to whoever is making it, in
+    `quilzo site view`, `quilzo site try` and to assistants connected from
+    outside. A visitor is still told only that it could not be made.
+
 ** Gone: the fleet, moving agents between platforms, and blockchain stamps
 *** Quilzo makes apps, with one agent, and these were for something else. The
     Fleet screen and `quilzo fleet`, `quilzo agent import`, `export` and
