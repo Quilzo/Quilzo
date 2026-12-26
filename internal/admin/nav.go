@@ -147,7 +147,6 @@ var destinations = []destination{
 	// connect: their own accounts elsewhere, for agents acting for them.
 	{"accounts", "Connections", "/connections", "Settings", "", "integrations", auth.ActEditDraft},
 	{"integrations", "Integrations", "/integrations", "Settings", "accounts", "integrations", auth.ActGrant},
-	{"fleet", "Fleet", "/fleet", "Settings", "accounts", "fleet", auth.ActGrant},
 	{"models", "Models", "/models", "Settings", "", "models", auth.ActGrant},
 	// View, not grant: everybody manages their own passkeys, sees and
 	// disconnects the apps they connected, and sees and removes what agents
@@ -196,7 +195,7 @@ const DocsBase = "https://quilzo.github.io/"
 var docSections = map[string]bool{
 	// One page per screen, named by the destination table above.
 	"agent-interface": true, "agents": true, "api": true, "assistant": true,
-	"chatbots": true, "design": true, "fleet": true, "forms": true,
+	"chatbots": true, "design": true, "forms": true,
 	"growth": true, "integrations": true, "languages": true, "logging": true, "make": true, "media": true, "members": true,
 	"memory": true, "models": true, "pages": true, "passkeys": true, "people": true, "provenance": true,
 	"provisioning": true, "publishing": true, "research": true, "security": true, "settings": true, "shield": true, "signins": true, "sso": true,
@@ -658,7 +657,6 @@ func Screens() []find.Destination {
 		"apps":         {"oauth", "mcp", "connected", "assistant", "claude", "chatgpt", "copilot", "agent interface"},
 		"accounts":     {"google", "microsoft", "github", "calendar", "gmail", "oauth", "connect", "account"},
 		"memory":       {"remember", "forget", "personal data", "privacy", "erase", "recall"},
-		"fleet":        {"agent map", "shadow ai", "a2a", "registry", "inventory", "who called what"},
 		"integrations": {"webhook", "siem", "extension"},
 		"settings":     {"configuration", "config", "option", "preference"},
 		"start":        {"help", "documentation", "docs", "guide", "getting started"},

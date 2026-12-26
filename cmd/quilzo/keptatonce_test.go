@@ -4,67 +4,16 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/feature"
-	"github.com/quilzo/quilzo/internal/fleet"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/seo"
 )
-
-// An agent registered while the cards were being read again is kept, and
-// the agent whose card was read is marked checked. The check reads every
-// card over the network for as long as that takes, and wrote back the
-// registry it began with.
-func TestAnAgentRegisteredDuringACheckIsKept(t *testing.T) {
-	root := t.TempDir()
-	const at = "https://agents.example.com/.well-known/agent-card.json"
-	card := `{"name":"Help Desk","description":"Answers tickets","version":"1","provider":{"organization":"Example"},
-		"supportedInterfaces":[{"url":"https://agents.example.com/a2a","protocolBinding":"JSONRPC","protocolVersion":"1.0"}],"skills":[]}`
-	e, err := fleet.ReadCard([]byte(card), at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := saveJSON(fleetPath(root), fleet.Registry{Agents: []fleet.External{e}}); err != nil {
-		t.Fatal(err)
-	}
-	was := cardFetch
-	defer func() { cardFetch = was }()
-	cardFetch = func(context.Context, string) ([]byte, error) {
-		// Somebody registers another agent while this card is read.
-		if err := changeFleet(root, func(r *fleet.Registry) error {
-			r.Agents = append(r.Agents, fleet.External{Name: "other", CardURL: "https://other.example/card"})
-			return nil
-		}); err != nil {
-			t.Error(err)
-		}
-		return []byte(card), nil
-	}
-	now := time.Now()
-	if changed, err := fleetCheck(root, now); err != nil || len(changed) != 0 {
-		t.Fatalf("%v %v", changed, err)
-	}
-	reg, err := loadFleet(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]fleet.External{}
-	for _, x := range reg.Agents {
-		got[x.Name] = x
-	}
-	if _, ok := got["other"]; !ok {
-		t.Fatal("an agent registered during the check was lost")
-	}
-	if !got[e.Name].Checked.Equal(now.UTC()) {
-		t.Fatalf("the agent whose card was read was not marked checked: %+v", got[e.Name])
-	}
-}
 
 // Packages built at once, from the command line and over MCP, are all
 // remembered, so the pages of each can say they were written by software.

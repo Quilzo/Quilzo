@@ -28,7 +28,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/fleet"
 	"github.com/quilzo/quilzo/internal/frameworks"
 	"github.com/quilzo/quilzo/internal/posture"
 )
@@ -71,7 +70,6 @@ type Inputs struct {
 	Direct    string
 	Chatbots  []Chatbot
 	Tools     []agent.Integration
-	External  []fleet.External
 	// Uses is, for each caller of the models (agent:NAME, chatbot:NAME),
 	// the routes it used in the period.
 	Uses map[string][]string

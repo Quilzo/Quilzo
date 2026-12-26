@@ -1708,8 +1708,8 @@ td.actions > form.resend label { display: flex; gap: 0.4rem; align-items: flex-s
 .findings li { margin: 0 0 0.6rem; padding-left: 0.9rem;
                border-left: 3px solid var(--outline-variant); }
 
-/* What an agent import or export kept, changed, left out or leaves to the
-   reader: read line by line, so each line stands apart. */
+/* What is left to the reader to fill in: read line by line, so each line
+   stands apart. */
 .import-notes { margin: 0.25rem 0 0.9rem; padding-left: 1.2rem; }
 .import-notes li { margin: 0 0 0.35rem; line-height: 1.45; }
 
@@ -2973,16 +2973,6 @@ td code, th code { display: inline-block; max-width: 40ch; overflow: hidden;
    identifiers: they wrap where their words do, and are never cut short. */
 td code.cmd, th code.cmd, .run-steps td:nth-child(2) code { display: inline; max-width: none; white-space: normal; }
 
-/* The fleet's map: who called what. Wider than an agent's, so it scrolls
-   inside its frame on a phone rather than shrinking past reading. */
-.fleetmap { max-width: none; min-width: 760px; }
-.fleetmap .box.person { fill: var(--surface-container-high); }
-.fleetmap .box.agent { fill: var(--primary-container); stroke: var(--primary); }
-.fleetmap .box.external-agent, .fleetmap .box.app { fill: var(--secondary-container); }
-.fleetmap .box.tool-server, .fleetmap .box.model-route, .fleetmap .box.Quilzo { fill: var(--surface-container-low); }
-.fleetmap .box.host { fill: var(--warning-container); stroke: var(--viz-warning); }
-
-
 /* A row of labelled fields that wraps as a whole: each label stays with its
    field, and the button sits on the fields' baseline. */
 form.fieldrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 8px; }
@@ -3131,7 +3121,7 @@ section.danger-zone button.danger { background: transparent; color: var(--error)
 section.danger-zone button.danger:hover { background: var(--error); color: var(--on-error); }
 
 /* -- review 10 October: agents and administration -------------------------- */
-/* (Agents, the agent form, Runs, Fleet, Memory, Models, Apps, Integrations,
+/* (Agents, the agent form, Runs, Memory, Models, Apps, Integrations,
    Decisions, People, You, Settings, the playground, Passkeys.) */
 
 /* A setting's Set and Reset on one line, Reset the quieter of the two. */
@@ -3171,11 +3161,10 @@ details.describe > summary { cursor: pointer; padding: .5rem 0; }
 details.describe > summary > h2 { margin: 0 .5rem 0 0; font: var(--title-md); display: inline; }
 details.describe[open] > summary { margin-bottom: .75rem; }
 
-/* An agent's map and the fleet's, on a phone: scaled to the screen their
-   labels were a few pixels high, and the fleet's ran off its edge. The
-   sentence under each carries the same facts, so on a phone it stands in
-   for the drawing (and the note about where the drawing comes from goes
-   with it). */
+/* An agent's map, on a phone: scaled to the screen its labels were a few
+   pixels high. The sentence under it carries the same facts, so on a phone
+   it stands in for the drawing (and the note about where the drawing comes
+   from goes with it). */
 .mapframe { margin: 0 0 .5rem; }
 @media (max-width: 40rem) {
   .wf-fig svg.agmap, .wf-fig .mapframe { display: none; }

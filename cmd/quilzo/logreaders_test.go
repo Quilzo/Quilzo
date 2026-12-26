@@ -11,11 +11,10 @@ import (
 )
 
 // The people whose job is the audit log may ask from a terminal how it is
-// protected and see its proofs, as the admin shows them on /logs and on
-// Integrity: the analyst, compliance and the auditor run `logd status`,
-// `anchor status` and `anchor export` (and bare `anchor`), and those with
-// the compliance area the timestamps and stamps. Everybody who ran them
-// before still does, and none of them may send a digest out.
+// protected, as the admin shows them on /logs and on Integrity: the
+// analyst, compliance and the auditor run `logd status`, and those with the
+// compliance area the timestamps and stamps. Everybody who ran them before
+// still does, and none of them may send a digest out.
 //
 // The rows asked for view on "/", which these jobs never hold: they are
 // granted areas and nothing else, so the auditor was told "no binding gives
@@ -50,13 +49,13 @@ func TestTheLogsReadersMayAskHowItIsProtected(t *testing.T) {
 		t.Setenv("QUILZO_TOKEN", secret)
 	}
 
-	// The log's protection and its anchors, read where the log is read.
-	logReads := [][]string{{"logd", "status"}, {"anchor", "status"}, {"anchor", "export"}, {"anchor"}}
+	// The log's protection, read where the log is read.
+	logReads := [][]string{{"logd", "status"}}
 	// The publication's timestamps, read where Integrity shows them.
 	stampReads := [][]string{{"timestamp", "list"}, {"timestamp", "export"}, {"timestamp"},
 		{"stamp", "list"}, {"stamp", "export"}, {"stamp"}}
 	// Sending a digest out stays an administrator's of the whole site.
-	sends := [][]string{{"anchor", "submit"}, {"anchor", "upgrade"}, {"timestamp", "stamp"}, {"stamp", "stamp"}}
+	sends := [][]string{{"timestamp", "stamp"}, {"stamp", "stamp"}}
 
 	for who, may := range map[string][][]string{
 		"sam": logReads,

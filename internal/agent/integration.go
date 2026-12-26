@@ -26,8 +26,8 @@ import (
 // compiled into this binary, whose release process becomes part of ours. It has
 // never meant "does not talk to other systems", and it cannot: this program
 // already speaks to any OIDC provider, any RFC 3161 timestamp authority, any
-// webhook receiver, any model endpoint and the Bitcoin network, all written
-// against the protocol using the standard library.
+// webhook receiver and any model endpoint, all written against the protocol
+// using the standard library.
 //
 // So integrations are not an exception to the rule. Vendoring an SDK to get one
 // would be.

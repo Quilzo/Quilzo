@@ -28,6 +28,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evals"
 	"github.com/quilzo/quilzo/internal/frameworks"
+	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/logd"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/oauthas"
@@ -962,19 +963,7 @@ func observeAI(root, tplDir string, events []audit.Event) posture.AIFacts {
 			}
 		}
 		now := time.Now()
-		for _, s := range shadowAI(root, now.Add(-7*24*time.Hour), now) {
-			if facts.ShadowAI == nil {
-				facts.ShadowAI = map[string]int{}
-			}
-			facts.ShadowAI[s.Service]++
-		}
-		if reg, err := loadFleet(root); err == nil {
-			for _, e := range reg.Agents {
-				if e.Changed {
-					facts.CardsChanged = append(facts.CardsChanged, e.Name)
-				}
-			}
-		}
+		facts.ShadowAI = directAI(root, now.Add(-7*24*time.Hour), now)
 		sort.Slice(facts.Identities, func(i, j int) bool { return facts.Identities[i].Name < facts.Identities[j].Name })
 		sort.Slice(facts.Evals, func(i, j int) bool { return facts.Evals[i].Name < facts.Evals[j].Name })
 	}
@@ -1309,4 +1298,26 @@ func assessmentResults(root string, rep posture.Report, at time.Time) (oscal.Res
 		Version:      version,
 		Accepted:     accepted,
 	})
+}
+
+// directAI is the AI services agents' own programs reached directly, from
+// the log's records of where each reached (agent.egress), with the agents
+// that did.
+func directAI(root string, since, now time.Time) map[string][]string {
+	recs, err := auditEntries(root)
+	if err != nil {
+		return nil
+	}
+	var reach []gateway.Reach
+	for _, e := range recs {
+		if e.Action != "agent.egress" {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, e.At)
+		if err != nil || at.Before(since) || at.After(now) {
+			continue
+		}
+		reach = append(reach, gateway.Reach{Agent: e.Detail["agent"], Host: e.Detail["host"]})
+	}
+	return gateway.Direct(reach)
 }

@@ -397,11 +397,9 @@ type Manifest struct {
 	Dialect string `json:"dialect,omitempty"`
 
 	// Instructions are how the agent is to work, in the words of whoever
-	// declared it: the system prompt another platform gave it, carried in
-	// when it was imported (internal/agentport), or written here. They go
-	// to the model with every decision, after the operations it may choose
-	// from: they say how and toward what, never what is possible, which the
-	// capabilities above and the gate decide.
+	// declared it. They go to the model with every decision, after the
+	// operations it may choose from: they say how and toward what, never
+	// what is possible, which the capabilities above and the gate decide.
 	Instructions string `json:"instructions,omitempty"`
 	// Model is the model the agent was written for, by the name its
 	// provider gives it ("gpt-4.1", "claude-sonnet-4-5") or a gateway

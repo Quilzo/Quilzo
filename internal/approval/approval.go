@@ -294,7 +294,7 @@ func (m *Approvals) Known(name string) (register.ID, bool) {
 // agentPrefixes begin the names an agent goes by: agent/NAME in the access
 // policy and the log (internal/agent's PrincipalPrefix, spelt out here so
 // the approvals do not take in the agent runtime to read two characters),
-// and agent:NAME where the gateway and the fleet name one. Only "agent:"
+// and agent:NAME where the gateway names one. Only "agent:"
 // was read, so an agent the access policy granted accept-risk was counted
 // among the people who could approve: a team of one beside its agent was
 // two, and the one person was refused what they raised, told that somebody

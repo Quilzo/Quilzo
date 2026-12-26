@@ -25,8 +25,8 @@ import (
 // Seven capabilities that produce evidence about this system — the static
 // scanner, the generated content policy, the software bill of materials and
 // crypto inventory, the store's own integrity check, encryption at rest, what
-// the agents have been doing, and the anchors that make a publication
-// timestamp checkable by somebody who does not trust us.
+// the agents have been doing, and the timestamps and cosignatures that let
+// somebody who does not trust us check.
 //
 // Every one of them was terminal-only, which is close to the worst place for
 // them to be: the person who has to answer an auditor is not usually the
@@ -63,9 +63,8 @@ type Assurance struct {
 	// Site is what the law asks of the published site and where it stands
 	// (internal/sitereport).
 	Site func() (sitereport.Report, error)
-	// Evidence lists timestamps and blockchain anchors as flat rows, because
-	// the two answer the same question — can somebody else check when this was
-	// published — and a screen with one table is easier to read than two.
+	// Evidence lists timestamps and witnesses' cosignatures as flat rows: a
+	// screen with one table is easier to read than two.
 	Evidence func() ([]Evidence, error)
 }
 
@@ -79,22 +78,18 @@ type SelfCheck struct {
 	Stale bool
 }
 
-// Evidence is one timestamp or anchor, flattened for display.
+// Evidence is one timestamp or cosignature, flattened for display.
 type Evidence struct {
-	// Kind is "timestamp", "anchor", or "log-head anchor" for an anchor of
-	// the audit log's head, which shares a file with publications' anchors
-	// and was listed as one of them.
+	// Kind is "timestamp" or "witness cosignature".
 	Kind string
-	// Subject is what was stamped or anchored: a publication's commit id,
+	// Subject is what was stamped or cosigned: a publication's commit id,
 	// or the audit log's root at a head.
 	Subject string
-	// Authority is the TSA or calendar that produced it.
+	// Authority is the TSA or witness that produced it.
 	Authority string
-	// State says what it is worth right now. An anchor that has been submitted
-	// and not yet committed to a block is evidence of an intention, not of a
-	// time, and saying "pending" rather than showing a tick is the difference.
+	// State says what it is worth right now.
 	State string
-	// Detail carries whatever else matters — a block height, a token time.
+	// Detail carries whatever else matters — the algorithms a witness signed with.
 	Detail string
 	At     string
 }

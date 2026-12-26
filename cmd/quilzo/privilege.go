@@ -75,10 +75,10 @@ type need struct {
 	orAnywhere bool
 	// alsoIn are areas where holding action itself also admits the caller,
 	// for a read of the site's whole store that is also what an area's
-	// screen shows. `logd status` and `anchor status` asked for view on
+	// screen shows. `logd status` and `timestamp list` asked for view on
 	// "/", which the analyst, compliance and auditor jobs never hold, since
 	// they are granted areas and nothing else: they were refused how the
-	// log is protected and its anchors from a terminal while /logs and
+	// log is protected and its stamps from a terminal while /logs and
 	// Integrity showed them the same, and any reader of the content ran
 	// them. Taking the area in addition, and not in place of "/", keeps
 	// every reader who ran them before.
@@ -229,8 +229,6 @@ var commandNeeds = map[string]need{
 	"agent templates": {action: auth.ActView, or: agentWork},
 	"agent list":      {action: auth.ActView, or: agentWork},
 	"agent show":      {action: auth.ActView, or: agentWork},
-	"agent export":    {action: auth.ActView, or: agentWork},
-	"agent formats":   {action: auth.ActView, or: agentWork},
 	"agent check":     {action: auth.ActView, or: agentWork},
 	// What its runs called, and what a declaration would have said of it,
 	// read and set as agent check --against reads them.
@@ -267,10 +265,7 @@ var commandNeeds = map[string]need{
 	"agent draft": {action: auth.ActUseModels},
 	// Each memory is checked against whom it is about; seeing your own needs
 	// only that you are somebody here.
-	"memory": {action: auth.ActView},
-	// A map of every agent and what it reaches is a map of the blast
-	// radius, and registering another vendor's agent is answering for it.
-	"fleet":         {action: auth.ActGrant},
+	"memory":        {action: auth.ActView},
 	"agent program": {action: auth.ActGrant},
 	// Checking a receipt reads only the file and keys it is given.
 	"agent verify-receipt": {why: "checks a file against public keys; it reads nothing in the store"},
@@ -313,20 +308,14 @@ var commandNeeds = map[string]need{
 	// every reader at a different audit log is an operator act, so the parent
 	// takes that answer and the seven reading subcommands step down from it.
 	"auditlog": {action: auth.ActGrant},
-	// Submitting, upgrading and stamping send the publication's digest to
-	// outside services and write what they return, which is what `auditlog
-	// anchor` does with the log's, and that takes grant. These were view as
-	// a whole, so a reader or an auditor could do all three. Strict parents,
-	// so a subcommand added later arrives guarded; reading and exporting
-	// what is kept step down, and a bare command is asked as the read it
-	// runs (bareRuns).
+	// Stamping sends the publication's digest to an outside service and
+	// writes what it returns, so it takes grant. It was view as a whole, so
+	// a reader or an auditor could do it. A strict parent, so a subcommand
+	// added later arrives guarded; reading and exporting what is kept step
+	// down, and a bare command is asked as the read it runs (bareRuns).
 	//
-	// What is kept is read in the areas that show it as well (need.alsoIn):
-	// the anchors, of the log's heads among them, where the log is read and
-	// on Integrity, and the timestamps on Integrity.
-	"anchor":           {action: auth.ActGrant},
-	"anchor status":    {action: auth.ActView, alsoIn: []string{auth.AreaLog, auth.AreaCompliance}},
-	"anchor export":    {action: auth.ActView, alsoIn: []string{auth.AreaLog, auth.AreaCompliance}},
+	// What is kept is read in the area that shows it as well (need.alsoIn):
+	// the timestamps, on Integrity.
 	"timestamp":        {action: auth.ActGrant},
 	"timestamp list":   {action: auth.ActView, alsoIn: []string{auth.AreaCompliance}},
 	"timestamp export": {action: auth.ActView, alsoIn: []string{auth.AreaCompliance}},
@@ -717,10 +706,6 @@ var commandNeeds = map[string]need{
 	"auditlog head":        {action: auth.ActView},
 	"auditlog prove":       {action: auth.ActView},
 	"auditlog consistency": {action: auth.ActView},
-	// Anchoring sends the log's digest to outside timestamp authorities and
-	// writes what they return: an act, not a read, so an auditor who may
-	// read the log may not do it.
-	"auditlog anchor": {action: auth.ActGrant},
 	// Asking a witness sends the log's head out and keeps what comes back;
 	// choosing the witnesses decides where it goes. Both are acts.
 	"auditlog witness":        {action: auth.ActView},
@@ -1517,8 +1502,8 @@ func min3(a, b, c int) int {
 // one more argument and ignore it, a flag parser stops at the first argument
 // that is not a flag, and some commands read no arguments at all, so the
 // command ran: a reader's `quilzo timestamp stamp help` sent the
-// publication's digest to an authority, `quilzo anchor upgrade -h` rewrote
-// the proofs, and `quilzo auth grant NAME admin help` proposed the grant.
+// publication's digest to an authority, and `quilzo auth grant NAME admin
+// help` proposed the grant.
 // Somebody who may run the command still gets its own help.
 var errHelpOnly = errors.New("help was asked for, by somebody who may not run the command")
 
@@ -1833,10 +1818,10 @@ func commandArea(cmd string, args []string) (string, bool) {
 // `lock`, `locks`, `framework`, `assurance`, `engagement` and `entity` name
 // the same subcommand in their own dispatch, and are asked as it is here.
 //
-// `anchor`, `timestamp` and `stamp` took grant as a whole so that sending a
-// digest out stopped being a reader's act, and their bare forms, which show
-// the proofs and the stamps, would have gone with them: a reader running
-// `quilzo anchor` would have been refused what `quilzo anchor status` shows.
+// `timestamp` and `stamp` took grant as a whole so that sending a digest out
+// stopped being a reader's act, and their bare forms, which show the stamps,
+// would have gone with them: a reader running `quilzo timestamp` would have
+// been refused what `quilzo timestamp list` shows.
 //
 // `integration` was view as a whole, and its bare form a reader's; strict
 // now, like `integrations`, it keeps that by listing, as `integrations` now
@@ -1859,7 +1844,7 @@ func commandArea(cmd string, args []string) (string, bool) {
 // draw the tree when run bare, and took the rows for asserting, recording,
 // opening and relying, so a publisher read bare what their list refused
 // them once the reads were asked in the compliance area.
-var bareRuns = map[string]string{"anchor": "status", "timestamp": "list", "stamp": "list",
+var bareRuns = map[string]string{"timestamp": "list", "stamp": "list",
 	"provenance": "check", "prov": "check", "integrations": "list", "integration": "list",
 	"theme": "show", "review": "status", "checked": "list", "note": "list", "notes": "list", "skill": "list", "rule": "list",
 	"template": "list", "templates": "list", "assistant": "list", "lock": "list", "locks": "list",

@@ -515,11 +515,8 @@ type AIFacts struct {
 	// person to confirm them.
 	HeldMemories map[string]int `json:"held_memories,omitempty"`
 	// ShadowAI is each AI service agents' own programs reached directly in
-	// the last week, not through the gateway, with how many agents did;
-	// CardsChanged are other vendors' agents whose cards say something else
-	// than when they were registered.
-	ShadowAI     map[string]int `json:"shadow_ai,omitempty"`
-	CardsChanged []string       `json:"cards_changed,omitempty"`
+	// the last week, not through the gateway, with the agents that did.
+	ShadowAI map[string][]string `json:"shadow_ai,omitempty"`
 	// Reviewer is the route agent.reviewer names; ReviewerFirst says it is
 	// the route every caller tries first, which is usually the agents' own;
 	// ReviewerMissing that no route by that name is declared.

@@ -3,28 +3,15 @@
 
 // Package timestamp proves when something was published.
 //
-// # Why two mechanisms, not one
-//
 // A CMS that can prove what it said on a date is useful to anyone publishing
-// regulated claims, press statements, prices or terms. There are two ways to do
-// it and the research is clear that neither is sufficient alone, because they
-// fail in different directions.
+// regulated claims, press statements, prices or terms.
 //
-// **RFC 3161** asks a Time Stamping Authority to sign a hash with the current
+// RFC 3161 asks a Time Stamping Authority to sign a hash with the current
 // time. Combined with ETSI EN 319 421/422/401 it reaches qualified status under
 // eIDAS, which is what gives a timestamp recognised evidential value in an EU
 // legal context. Its weakness is that the proof rests on the TSA's certificate
 // chain: when that certificate expires the token has to be re-stamped or
-// counter-signed, and if the TSA goes out of business every token it ever issued
-// lands in a legal grey area.
-//
-// **Blockchain anchoring** — OpenTimestamps being the usual form — commits a
-// hash into a public chain. There is no authority to expire or fold, so the
-// proof does not decay. What it lacks is formal legal recognition.
-//
-// So: legal weight that decays, or durability with no standing. The layered
-// approach is the answer the sources converge on, and it is what this is built
-// for — a token for the lawyer and an anchor for the decade.
+// counter-signed.
 //
 // # What is stamped
 //
@@ -105,9 +92,9 @@ type timeStampResp struct {
 
 // Stamp is a stored proof about one publication.
 type Stamp struct {
-	// Root is what was stamped: the live commit id of the publication, the
-	// subject an anchor commits to. A stamp made before that is over the
-	// sixteen-character display fingerprint, and still reads.
+	// Root is what was stamped: the live commit id of the publication. A
+	// stamp made before that is over the sixteen-character display
+	// fingerprint, and still reads.
 	Root string `json:"root"`
 	// Hash is the SHA-256 actually submitted, hex encoded.
 	Hash string `json:"hash"`
@@ -119,25 +106,6 @@ type Stamp struct {
 	// inside the token. Kept because a mismatch between the two is itself worth
 	// noticing.
 	RequestedAt string `json:"requested_at"`
-	// Anchor holds a blockchain commitment of the same subject, when one has
-	// been made. The command layer joins it from the anchors it keeps when a
-	// stamp is read, so it follows the anchor from pending to a block.
-	Anchor *Anchor `json:"anchor,omitempty"`
-}
-
-// Anchor is a commitment in a public chain, as a stamp describes it.
-//
-// A summary rather than the proof. internal/anchor talks to the calendars,
-// keeps the proofs and upgrades them once a block confirms; this says which
-// method, where, and whether it is confirmed, so a stamp can say it is not
-// relying on the authority's certificate alone without claiming durability
-// a pending proof has not got.
-type Anchor struct {
-	Method      string `json:"method"`
-	Reference   string `json:"reference"`
-	SubmittedAt string `json:"submitted_at"`
-	Confirmed   bool   `json:"confirmed"`
-	Note        string `json:"note,omitempty"`
 }
 
 // Store holds stamps, newest last.
@@ -273,16 +241,7 @@ func Describe(s Stamp) string {
 	fmt.Fprintf(&b, "root %s stamped by %s\n", short(s.Root), s.Authority)
 	fmt.Fprintf(&b, "  requested at %s (our clock, not evidence)\n", s.RequestedAt)
 	fmt.Fprintf(&b, "  token %d bytes; the authoritative time is inside it\n", len(s.Token))
-	if s.Anchor != nil {
-		state := "submitted, not yet confirmed"
-		if s.Anchor.Confirmed {
-			state = "confirmed"
-		}
-		fmt.Fprintf(&b, "  anchored via %s: %s\n", s.Anchor.Method, state)
-	} else {
-		fmt.Fprintf(&b, "  no blockchain anchor: this proof depends on the "+
-			"authority's certificate remaining valid\n")
-	}
+	fmt.Fprintf(&b, "  this proof depends on the authority's certificate remaining valid\n")
 	return b.String()
 }
 

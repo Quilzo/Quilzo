@@ -239,15 +239,6 @@ func cmdAgent(root string, args []string) error {
 		return agentDraft(root, args[1:])
 	case "declare":
 		return agentDeclareFile(root, args[1:])
-	case "import":
-		return agentImport(root, args[1:])
-	case "export":
-		return agentExport(root, args[1:])
-	case "formats":
-		if err := noArguments(args[1:]); err != nil {
-			return err
-		}
-		return agentFormats()
 	case "program":
 		return agentProgramCmd(root, args[1:])
 	case "receipt":
@@ -448,8 +439,8 @@ func agentNew(root string, args []string) error {
 	// against what this store offers, refused to a model, recorded, and
 	// answered for by whoever declared it until somebody names another
 	// sponsor. This wrote the manifest itself once, so an agent made here
-	// had nobody answering for it: the fleet said so, its triggers never
-	// started it, and the posture check listed it.
+	// had nobody answering for it: its triggers never started it, and the
+	// posture check listed it.
 	if err := declareAgent(root, m, true, false, resolveCaller(root, "")); err != nil {
 		return err
 	}

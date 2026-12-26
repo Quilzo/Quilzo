@@ -5,7 +5,7 @@
 {{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
 {{if .New}}<p class="lead">{{if .Summary}}This one {{.Summary}}. {{.When}}{{else}}It starts with little. Say what it is for and how
   it goes about it, and add only what it needs.{{end}}</p>
-<p class="hint">Easier: <a href="/assist">ask for it</a> in your own words. Made it on another platform? <a href="/agents/import">Bring it here</a>.</p>
+<p class="hint">Easier: <a href="/assist">ask for it</a> in your own words.</p>
 {{else}}<p class="lead">{{.M.Purpose}}</p>
 <p>{{.Badge}}{{with .M.Skills}} Works by {{range $i, $k := .}}{{if $i}}, {{end}}<a href="/skills/one?name={{$k}}">{{$k}}</a>{{end}}.{{end}}</p>{{end}}
 {{if and .Invalid (or (not .New) .M.Name)}}<p class="notice warn"><strong>As it stands this would be refused:</strong> {{.Invalid}}</p>{{end}}
@@ -298,7 +298,6 @@
 
 <details class="card more-set">
 <summary><h2>All of it, as text</h2> <span class="hint">the declaration, for whoever would rather read and paste it</span><span class="chev">{{icon "expand_more"}}</span></summary>
-<p class="actions"><a class="btn btn-tonal" href="/agents/export/{{.M.Name}}">Take it to another platform</a></p>
 <p class="hint">The form above edits this, and the map is drawn from it.</p>
 <form method="post" action="/agents/act">
   <input type="hidden" name="do" value="define"><input type="hidden" name="name" value="{{.M.Name}}">

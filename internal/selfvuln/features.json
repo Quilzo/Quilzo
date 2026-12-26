@@ -19,7 +19,8 @@
    "scim"
   ],
   "cmp": [
-   "*"
+   "*",
+   "signals"
   ],
   "compress/flate": [
    "*"
@@ -266,7 +267,8 @@
    "*"
   ],
   "maps": [
-   "*"
+   "*",
+   "api"
   ],
   "math": [
    "*",
@@ -377,6 +379,7 @@
   ],
   "slices": [
    "*",
+   "api",
    "chatbots",
    "forms",
    "mcp",

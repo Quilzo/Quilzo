@@ -171,7 +171,7 @@ func TestEveryPurposeSaysWhatBreaks(t *testing.T) {
 //
 // One that does not is counted as an import, so an operator who allows a
 // purpose and not another is deciding about the wrong feature: webhooks,
-// sign-in discovery, anchoring and federation were all, for a while,
+// sign-in discovery and federation were all, for a while,
 // imports to this package. fetch.For names it; fetch.New may only be used
 // where the purpose is set on the next line.
 func TestEveryFetchClientNamesItsPurpose(t *testing.T) {

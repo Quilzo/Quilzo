@@ -51,9 +51,8 @@ import (
 // writes nothing to stdout; one that succeeds writes one document, and a
 // list with nothing in it is [], not null, whether it is the answer or the
 // list inside it: `board list`, `menu list` and a dozen more answered
-// {"boards": null} once the bare lists were []. `agent check` and `fleet
-// check` were the same defect under another verb, the one printing its
-// verdicts and the other nothing. The commands after that are the reads the
+// {"boards": null} once the bare lists were []. `agent check` was the
+// same defect under another verb: it printed its verdicts. The commands after that are the reads the
 // help words otherwise.
 //
 // The real command line, in a process of its own, because most of these

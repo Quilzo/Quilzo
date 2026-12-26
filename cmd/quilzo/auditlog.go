@@ -5,8 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/anchor"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/logd"
 
@@ -451,16 +448,11 @@ func cmdAuditLog(root string, args []string) error {
 		return auditProve(root, args[1:])
 	case "consistency":
 		return auditConsistency(root, args[1:])
-	case "anchor":
-		if err := noArguments(args[1:]); err != nil {
-			return err
-		}
-		return auditAnchor(root)
 	case "witness":
 		return auditWitness(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown auditlog command %q; try show, verify, "+
-			"export, head, verify-head, prove, consistency, anchor or witness", args[0])}
+			"export, head, verify-head, prove, consistency or witness", args[0])}
 	}
 }
 
@@ -903,17 +895,9 @@ func keepHeads(root string, heads ...audit.Head) error {
 	})
 }
 
-// changeAnchors changes the anchor proofs as they are stored now, under the
-// file's lock: a proof is asked for over the network, which takes seconds,
-// and a file read before that and written after it lost what another
-// command added meanwhile.
-func changeAnchors(root string, change func(*anchorFile) error) error {
-	return atomicfile.Update(anchorPath(root), change)
-}
-
-// savedHeads is every head saved beside the log, by `auditlog head --save`
-// or `anchor`: what verify, posture, consistency and the audit log screen
-// check the log against, as well as along its chain (audit.AgainstHeads).
+// savedHeads is every head saved beside the log, by `auditlog head --save`:
+// what verify, posture, consistency and the audit log screen check the log
+// against, as well as along its chain (audit.AgainstHeads).
 //
 // Every one, not the largest alone: a log cut back and grown again extends
 // the next head saved, and only one saved before the cut shows it. A head
@@ -987,9 +971,9 @@ func auditHead(root string, args []string) error {
 			"signature%s\n", dim, reset)
 	}
 	w.Human("\n  %sthis commits to every entry. Get it out of this machine —\n"+
-		"  export it to a SIEM, hand it to an auditor, or anchor it:%s\n",
+		"  export it to a SIEM, hand it to an auditor, or have it witnessed:%s\n",
 		dim, reset)
-	w.Human("    %squilzo auditlog anchor%s\n", dim, reset)
+	w.Human("    %squilzo auditlog witness%s\n", dim, reset)
 	w.Human("\n  %sthe public keys to check it are at %s%s\n",
 		dim, headKeysPath(root), reset)
 	w.Human("\n  %sa head kept only here protects nothing: whoever can rewrite\n"+
@@ -1149,80 +1133,6 @@ func auditConsistency(root string, args []string) error {
 	w.Human("%sconsistent%s  %d → %d entries\n", green, reset, oldSize, now.Size)
 	w.Human("  %severy entry behind the published head is still there, unchanged,\n"+
 		"  in the same order%s\n", dim, reset)
-	return nil
-}
-
-// auditAnchor commits the log head to Bitcoin.
-//
-// This is what turns "detectable" into "provable". Once a head is in a block,
-// rewriting anything behind it produces a log that cannot pass consistency
-// against a value nobody involved can alter.
-func auditAnchor(root string) error {
-	events, err := auditEntries(root)
-	if err != nil {
-		return err
-	}
-	head, err := audit.TreeHead(events, time.Now())
-	if err != nil {
-		return err
-	}
-	if head.Size == 0 {
-		return fmt.Errorf("the log is empty")
-	}
-
-	digest, err := hex.DecodeString(head.Root)
-	if err != nil {
-		return fmt.Errorf("the root is not hex: %w", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	proofs, errs := anchor.Submit(ctx, anchorCalendars(), digest, nil, time.Now())
-	for _, e := range errs {
-		w.Human("  %s%v%s\n", yellow, e, reset)
-	}
-	if len(proofs) == 0 {
-		return errBlocked{fmt.Errorf("no calendar accepted the log head")}
-	}
-	// Kept as a log head: these go into the file publications' proofs are
-	// in, and without the kind the Integrity screen showed them as those.
-	for i := range proofs {
-		proofs[i].Kind = anchor.LogHead
-	}
-
-	// The head is saved alongside, because a proof about a root nobody kept is
-	// a proof about a number nobody can reconstruct.
-	if err := keepHeads(root, head); err != nil {
-		return err
-	}
-	if err := changeAnchors(root, func(af *anchorFile) error {
-		af.Proofs = append(af.Proofs, proofs...)
-		return nil
-	}); err != nil {
-		return err
-	}
-	// Sending the log's head out is an act, as `anchor submit` sending the
-	// publication's is, and that one was on the record while this was not.
-	// The entry goes after the head it names, so the head is unchanged.
-	caller := resolveCaller(root, "")
-	record(root, audit.Record{
-		Action: "auditlog.anchor", Resource: "/", Outcome: audit.Success,
-		Principal: caller.Name, Kind: caller.Kind, Model: caller.Model, Verified: caller.Verified,
-		Detail: map[string]string{
-			"root":      head.Root,
-			"size":      fmt.Sprintf("%d", head.Size),
-			"calendars": fmt.Sprintf("%d", len(proofs)),
-		},
-	})
-
-	w.Human("submitted the log head at %d entries\n", head.Size)
-	for _, p := range proofs {
-		w.Human("  %saccepted%s %s\n", green, reset, p.Calendar)
-	}
-	w.Human("\n  %sonce this is in a block, entries before it cannot be rewritten\n"+
-		"  without producing a log that fails consistency against a value\n"+
-		"  nobody involved can alter — including whoever runs this machine%s\n",
-		dim, reset)
 	return nil
 }
 

@@ -11,7 +11,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/fleet"
 	"github.com/quilzo/quilzo/internal/posture"
 )
 
@@ -44,7 +43,6 @@ func inputs() Inputs {
 		Routes:   []Route{{Name: "hosted", Model: "gpt-x", Host: "api.example.com"}},
 		Chatbots: []Chatbot{{Name: "help", Public: true, Disclosed: true, UseModel: true, Documents: 2}, {Name: "sales", Public: true}},
 		Tools:    []agent.Integration{{Name: "tracker", Endpoint: "tracker.example", Uses: []string{"create_issue"}, Pins: map[string]string{"create_issue": "x"}, Enabled: true}},
-		External: []fleet.External{{Name: "help-desk", CardURL: "https://agents.example.com/card", Sponsor: "dana"}},
 		Uses:     map[string][]string{"agent:tidy": {"hosted"}, "chatbot:help": {"hosted"}},
 		Findings: []posture.Finding{{Rule: "ai.chatbot-undisclosed", Detail: "sales does not say it is automated"}},
 	}
@@ -134,7 +132,7 @@ func TestTheAIBillOfMaterialsSaysWhatUsesWhat(t *testing.T) {
 		strings.Join(deps["chatbot:help"], ",") != "data:knowledge:help,model:hosted" {
 		t.Fatalf("%v", deps)
 	}
-	if len(b.Services) != 2 || !b.Services[0].TrustBoundary {
+	if len(b.Services) != 1 || !b.Services[0].TrustBoundary {
 		t.Fatalf("%+v", b.Services)
 	}
 	if _, err := json.Marshal(b); err != nil {

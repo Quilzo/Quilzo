@@ -195,26 +195,9 @@ var rules = []Rule{
 			sort.Strings(names)
 			var out []Finding
 			for _, n := range names {
-				out = append(out, Finding{Resource: "/fleet",
-					Detail: fmt.Sprintf("%s, by %d agents", n, s.AI.ShadowAI[n]),
-					Fix:    "the Fleet screen says which; give the agent a model route through the gateway, or take the host out of its network grant"})
-			}
-			return out
-		},
-	},
-	{
-		ID:       "fleet.card-changed",
-		Title:    "Another vendor's agent says it is something else now",
-		Severity: Medium,
-		Controls: []string{"CM-8", "SA-9"},
-		Why: "Its A2A card has changed since somebody registered it and answered for it: " +
-			"what it says it does, where it is, or who runs it. Agents are trusted for " +
-			"what they said on the day somebody looked.",
-		Check: func(s State) []Finding {
-			var out []Finding
-			for _, n := range s.AI.CardsChanged {
-				out = append(out, Finding{Resource: "/fleet", Detail: n + "'s card has changed",
-					Fix: "read the card again; register it again if it is still wanted (quilzo fleet remove, then add)"})
+				out = append(out, Finding{Resource: "/agents",
+					Detail: n + ", by " + strings.Join(s.AI.ShadowAI[n], ", "),
+					Fix:    "give the agent a model route through the gateway, or take the host out of its network grant"})
 			}
 			return out
 		},
@@ -2092,7 +2075,7 @@ var rules = []Rule{
 			"whole file, which on this machine is anybody with root — including " +
 			"whoever would most want to. What fixes history is a commitment " +
 			"published somewhere they do not control: a tree head exported to a " +
-			"SIEM, handed to an auditor, or anchored to Bitcoin. Until one " +
+			"SIEM, handed to an auditor, or cosigned by a witness. Until one " +
 			"exists, the log is evidence only to people who already trust the " +
 			"machine it is on.",
 		Check: func(s State) []Finding {
@@ -2113,8 +2096,8 @@ var rules = []Rule{
 			return []Finding{{
 				Detail: fmt.Sprintf("%d entries and no head has ever been "+
 					"published", len(s.Audit)),
-				Fix: "quilzo auditlog anchor  # or `auditlog head --save` and " +
-					"export it",
+				Fix: "quilzo auditlog head --save  # and send it to somebody else, " +
+					"or have it cosigned with `quilzo auditlog witness`",
 			}}
 		},
 	},
@@ -2143,7 +2126,7 @@ var rules = []Rule{
 					"%d entries have been written since the last published head, "+
 						"and none of them is fixed by anything outside this "+
 						"machine", gap),
-				Fix: "quilzo auditlog anchor",
+				Fix: "quilzo auditlog head --save  # and send it to somebody else",
 			}}
 		},
 	},

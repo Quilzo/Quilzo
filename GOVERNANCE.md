@@ -74,7 +74,7 @@ public, in this file, before it changes in the code.
 ## Money
 
 **There is no open-core tier and there will not be one.** Every security
-property — the audit log, the anchoring, the sandbox, the capability model, the
+property — the audit log, the sandbox, the capability model, the
 gates — is in the version you can clone. A system that put its access controls
 behind a licence key would be arguing that its users deserve less protection
 than its customers, and that is not an argument this project is willing to make.

@@ -352,7 +352,7 @@ func cmdLogdStatus(root string) error {
 		w.Human("  %sheads are signed by this account, with the key beside the log%s\n", dim, reset)
 	}
 	w.Human("\n  %sroot can still rewrite the log. What stops that being "+
-		"deniable is a\n  published tree head — `quilzo auditlog anchor`%s\n",
+		"deniable is a\n  tree head somebody else holds — `quilzo auditlog witness`%s\n",
 		dim, reset)
 	return nil
 }

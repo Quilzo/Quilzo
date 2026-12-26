@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
-	"github.com/quilzo/quilzo/internal/anchor"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/config"
@@ -22,7 +21,6 @@ import (
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
-	"github.com/quilzo/quilzo/internal/timestamp"
 )
 
 // What the admin server needs that only this package knows.
@@ -200,48 +198,17 @@ func recordAssisted(root string, s *store.Store, pages []string,
 	})
 }
 
-// evidenceRows flattens timestamps and anchors into one list: a
-// publication's, and the audit log heads' anchors, each named for which.
-//
-// They answer the same question — can somebody who does not trust us check
-// when this was published — and two tables of one row each are harder to read
-// than one table of two.
+// evidenceRows is one list of what lets somebody who does not trust us check
+// when this was published and that the log is whole: the timestamps of
+// publications, and the cosignatures of the audit log's witnesses.
 func evidenceRows(root string) ([]admin.Evidence, error) {
 	var out []admin.Evidence
-
 	if stamps, err := loadStamps(root); err == nil {
-		// With the anchor of each stamp's own publication: the Detail column
-		// was always empty, because nothing set it.
-		for _, st := range joinAnchors(root, stamps.Stamps) {
+		for _, st := range stamps.Stamps {
 			out = append(out, admin.Evidence{
 				Kind: "timestamp", Subject: st.Root, Authority: st.Authority,
 				// The trustworthy time is inside the token; this is our clock.
-				// Both appear because a disagreement between them is itself
-				// worth noticing.
-				State: "issued", Detail: describeStampAnchor(st.Anchor),
-				At: st.RequestedAt,
-			})
-		}
-	}
-
-	if file, err := loadAnchors(root); err == nil {
-		for _, p := range file.Proofs {
-			state := string(p.State)
-			if !p.Anchored() {
-				// Named rather than shown as a tick. A proof that has been
-				// submitted and not yet committed to a block is evidence of an
-				// intention, not of a time.
-				state = "pending"
-			}
-			// An anchor of the audit log's head says so: it shares the file
-			// with publications' anchors, and was listed as one of them.
-			kind := "anchor"
-			if p.Kind == anchor.LogHead {
-				kind = "log-head anchor"
-			}
-			out = append(out, admin.Evidence{
-				Kind: kind, Subject: p.Digest, Authority: p.Calendar,
-				State: state, Detail: anchor.Describe(p), At: p.SubmittedAt,
+				State: "issued", At: st.RequestedAt,
 			})
 		}
 	}
@@ -288,16 +255,6 @@ func witnessRows(root string) []admin.Evidence {
 		}
 	}
 	return out
-}
-
-func describeStampAnchor(a *timestamp.Anchor) string {
-	if a == nil {
-		return ""
-	}
-	if !a.Confirmed {
-		return a.Method + " submitted, not yet confirmed"
-	}
-	return a.Method + " " + a.Reference
 }
 
 // mustConfig reads configuration, falling back to defaults.

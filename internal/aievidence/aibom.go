@@ -135,14 +135,6 @@ func AIBOM(in Inputs) *BOM {
 		}
 		b.Services = append(b.Services, sv)
 	}
-	for _, e := range in.External {
-		sv := Service{BOMRef: "external:" + e.Name, Name: e.Name, Description: e.Description, Authenticated: true, TrustBoundary: true,
-			Properties: []Property{prop("kind", "external agent"), prop("card", e.CardURL), prop("answered-for-by", e.Sponsor)}}
-		if e.Endpoint != "" {
-			sv.Endpoints = []string{e.Endpoint}
-		}
-		b.Services = append(b.Services, sv)
-	}
 	for _, name := range slices.Sorted(maps.Keys(in.Agents)) {
 		m := in.Agents[name]
 		ref := "agent:" + name

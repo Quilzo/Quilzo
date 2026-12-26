@@ -244,9 +244,6 @@ type Server struct {
 	// because an empty list and no access look identical and mean opposite
 	// things.
 	Agents *Agents
-	// Fleet is every agent, Quilzo's and other vendors', and who called
-	// what; nil shows nothing.
-	Fleet *Fleet
 	// AIEvidence is the evidence for AI: deployer duties, ISO/IEC 42001
 	// and the AI bill of materials; nil shows none.
 	AIEvidence *AIEvidence
@@ -805,7 +802,7 @@ type fixWords struct {
 	Note []fixPart
 }
 
-// fixParts splits "quilzo auditlog anchor  # or `auditlog head --save`"
+// fixParts splits "quilzo auditlog head --save  # or `auditlog witness`"
 // into the command and a note of words and commands, the backticks gone.
 func fixParts(fix string) fixWords {
 	cmd, note, ok := strings.Cut(fix, " # ")
@@ -2023,8 +2020,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/agents", s.handleAgents)
 	mux.HandleFunc("/agents/new", s.handleAgentEdit)
 	mux.HandleFunc("/agents/edit/", s.handleAgentEdit)
-	mux.HandleFunc("/agents/import", s.handleAgentImport)
-	mux.HandleFunc("/agents/export/", s.handleAgentExport)
 	mux.HandleFunc("/agents/prove/", s.handleAgentProve)
 	mux.HandleFunc("/agents/unused/", s.handleAgentUnused)
 	mux.HandleFunc("/agents/act", s.handleAgentsAct)
@@ -2069,8 +2064,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/apps/act", s.handleAppsAct)
 	mux.HandleFunc("/apps/receipt", s.handleAppsReceipt)
 	mux.HandleFunc("/memory", s.handleMemory)
-	mux.HandleFunc("/fleet", s.handleFleet)
-	mux.HandleFunc("/fleet/act", s.handleFleetAct)
 	mux.HandleFunc("/memory/act", s.handleMemoryAct)
 	mux.HandleFunc("/memory/receipt", s.handleMemoryReceipt)
 	mux.HandleFunc("/manifest.webmanifest", s.installManifest)

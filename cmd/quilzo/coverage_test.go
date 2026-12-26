@@ -111,9 +111,6 @@ var coverage = map[string]surfaces{
 	// Quilzo's own flaws, and whether the binary is itself.
 	"self": {GUI: "/security/inventory", MCP: []string{"inventory"}},
 	// What Quilzo is doing to protect itself.
-	"fleet": {GUI: "/fleet",
-		NoMCP: "a map of every agent and what it reaches is an administrator's; an agent " +
-			"reading the fleet is the reconnaissance the map is there to show"},
 	"memory": {GUI: "/memory",
 		NoMCP: "what an agent remembers about somebody is theirs to see and remove, " +
 			"and an agent forgetting or confirming its own memory is the thing the " +
@@ -488,13 +485,12 @@ var coverage = map[string]surfaces{
 			"contrast gate is a floor rather than a substitute for somebody " +
 			"looking at it"},
 	"assist":    {GUI: "/assist", NoMCP: "asks a model to write a site, and this surface is already being driven by one"},
-	"anchor":    {GUI: "/security/integrity", NoMCP: "submits to an external calendar and costs real time; verify_store answers the question an agent has"},
-	"timestamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
+	"timestamp": {GUI: "/security/integrity", NoMCP: "sends to an outside authority and costs real time; verify_store answers the question an agent has"},
 	"proof": {Why: "writes a file of the log's records and their proofs for somebody outside the store to " +
 		"check without it; the memory screen hands a person the proof of what was done with theirs",
 		NoMCP: "a bundle is evidence for somebody outside the store, and an agent is inside it; " +
 			"agent_activity gives an agent its own record"},
-	"stamp": {GUI: "/security/integrity", NoMCP: "as anchor"},
+	"stamp": {GUI: "/security/integrity", NoMCP: "as timestamp"},
 
 	// -- deliberately not in the interface either -----------------------------
 	"init": {Why: "creates the store, which is what you do before there is an " +

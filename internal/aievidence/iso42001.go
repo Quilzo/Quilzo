@@ -27,7 +27,7 @@ func Annex(in Inputs) []Item {
 	}
 	shadow := 0
 	for _, n := range in.State.AI.ShadowAI {
-		shadow += n
+		shadow += len(n)
 	}
 	y := func(ref, title, yours string, ev ...string) Item {
 		return Item{Ref: ref, Title: title, Status: Yours, Yours: yours, Evidence: ev}
@@ -69,7 +69,7 @@ func Annex(in Inputs) []Item {
 		s("A.6.2.5", "AI system deployment", "autonomy is earned from evaluations and lost on a hijack; publishing waits for a person"),
 		s("A.6.2.6", "AI system operation and monitoring",
 			fmt.Sprintf("the watchdog and the shield watch every run: %d pauses and %d flags in the period", c.Paused, c.Flagged),
-			"the Fleet screen shows who called what"),
+			"the signed log shows who called what"),
 		s("A.6.2.7", "AI system technical documentation", "declarations, agent card, AI bill of materials and receipts"),
 		s("A.6.2.8", "AI system recording of event logs",
 			fmt.Sprintf("a signed, hash-chained log: %d runs and %d actions in the period, with receipts any run can be proved by", c.Runs, c.Actions)),
@@ -89,7 +89,7 @@ func Annex(in Inputs) []Item {
 			fmt.Sprintf("%d calls through the MCP gateway, %d through the agent interface, %d model calls from agents built elsewhere and %d tasks from other agents, all checked and recorded", c.GatewayCalls, c.AppCalls, c.ModelCalls, c.Tasks)),
 		y("A.9.3", "Objectives for responsible use of AI system", "the objectives"),
 		s("A.9.4", "Intended use of the AI system", "each agent's purpose is declared and its manifest enforced; other uses are refused"),
-		s("A.10.2", "Allocating responsibilities", fmt.Sprintf("a sponsor for every agent, and for each of the %d other vendors' agents registered here", len(in.External))),
+		s("A.10.2", "Allocating responsibilities", "a sponsor for every agent"),
 		s("A.10.3", "Suppliers", fmt.Sprintf("%d model routes and %d tool servers declared; %d sightings of agents' programs reaching AI directly, not through the gateway, in the last week", len(in.Routes), len(in.Tools), shadow)),
 		y("A.10.4", "Customers", "the commitments to customers", "end customers' memory can be seen and erased, and SCIM deletion erases it"),
 	}

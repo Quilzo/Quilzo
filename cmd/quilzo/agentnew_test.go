@@ -10,8 +10,8 @@ import (
 
 // An agent made from a template is answered for by whoever made it, as one
 // declared from a file is: agent new wrote the manifest itself, so the
-// Quickstart's helper had nobody answering for it, which the fleet said,
-// its triggers never started it on, and the posture check listed.
+// Quickstart's helper had nobody answering for it: its triggers never
+// started it, and the posture check listed it.
 func TestAnAgentMadeFromATemplateHasItsMakerAsSponsor(t *testing.T) {
 	root, owner := accessStore(t)
 	if _, e, code := cliRun(t, root, owner, "agent", "new", "helper", "--kind", "task"); code != 0 {
@@ -23,9 +23,6 @@ func TestAnAgentMadeFromATemplateHasItsMakerAsSponsor(t *testing.T) {
 	}
 	if id := set.identityOf("helper"); id == nil || id.Sponsor != "owner" {
 		t.Fatalf("nobody answers for it: %+v", id)
-	}
-	if o, e, code := cliRun(t, root, owner, "fleet"); code != 0 || strings.Contains(o, "nobody answers for it") {
-		t.Errorf("the fleet says nobody answers for it: %d %s %s", code, o, e)
 	}
 	if _, e, code := cliRun(t, root, owner, "agent", "new", "helper", "--kind", "task"); code == 0 ||
 		!strings.Contains(e, "already declared") {

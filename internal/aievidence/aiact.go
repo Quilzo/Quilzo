@@ -95,7 +95,7 @@ func Deployer(in Inputs) []Item {
 	add(it)
 
 	add(Item{Ref: "Art. 26(7)", Title: "Telling workers and their representatives before putting a system to use at work", Status: Yours,
-		Yours: "the consultation and the notice; the Fleet screen lists what is in use and who answers for it"})
+		Yours: "the consultation and the notice; the AI evidence screen lists the systems in use"})
 
 	add(Item{Ref: "Art. 26(9), Art. 27", Title: "Data protection and fundamental-rights impact assessments", Status: Yours,
 		Evidence: []string{fmt.Sprintf("%s: prompts had personal data or credentials taken out before reaching a model %d times", period, c.Masked),

@@ -432,7 +432,7 @@ func TestAHeadKeptElsewhereIsCheckedAgainstTheLog(t *testing.T) {
 
 // Every head saved beside the log is checked, not the largest alone. A log
 // cut back and grown again past its largest head extends the next head
-// saved, `auditlog anchor` or `head --save` as routinely as anything,
+// saved, by `auditlog head --save` as routinely as anything,
 // because that head was taken from the log as it was left: verify, posture
 // and consistency then called the log intact, with the head saved before
 // the cut, which shows it, beside the log.

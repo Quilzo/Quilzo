@@ -156,7 +156,7 @@ func TestWhatAnAgentHoldsUnusedIsAFinding(t *testing.T) {
 	}
 }
 
-func TestShadowAIAndAChangedCardAreFindings(t *testing.T) {
+func TestAnAgentReachingAModelAroundTheGatewayIsAFinding(t *testing.T) {
 	rules := func(s State) map[string][]string {
 		out := map[string][]string{}
 		for _, f := range Scan(s, nil).Findings {
@@ -164,14 +164,12 @@ func TestShadowAIAndAChangedCardAreFindings(t *testing.T) {
 		}
 		return out
 	}
-	s := State{Now: time.Now(), AI: AIFacts{Checked: true, ShadowAI: map[string]int{"OpenAI": 3, "Anthropic": 1},
-		CardsChanged: []string{"help-desk"}}}
-	got := rules(s)
-	if len(got["ai.shadow-use"]) != 2 || got["ai.shadow-use"][1] != "OpenAI, by 3 agents" ||
-		len(got["fleet.card-changed"]) != 1 || !strings.Contains(got["fleet.card-changed"][0], "help-desk") {
+	s := State{Now: time.Now(), AI: AIFacts{Checked: true,
+		ShadowAI: map[string][]string{"OpenAI": {"helper", "tidy"}, "Anthropic": {"tidy"}}}}
+	if got := rules(s)["ai.shadow-use"]; len(got) != 2 || got[0] != "Anthropic, by tidy" || got[1] != "OpenAI, by helper, tidy" {
 		t.Fatalf("%v", got)
 	}
-	if got := rules(State{Now: time.Now(), AI: AIFacts{Checked: true}}); len(got["ai.shadow-use"])+len(got["fleet.card-changed"]) != 0 {
+	if got := rules(State{Now: time.Now(), AI: AIFacts{Checked: true}}); len(got["ai.shadow-use"]) != 0 {
 		t.Fatalf("flagged with nothing seen: %v", got)
 	}
 }

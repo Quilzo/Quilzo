@@ -37,9 +37,9 @@
   directory.</p>
 {{end}}
 
-<h2>Timestamps, anchors and witnesses</h2>
+<h2>Timestamps and witnesses</h2>
 {{if not .Evidence}}
-<p>Nothing has been timestamped, anchored or witnessed.</p>
+<p>Nothing has been timestamped or witnessed.</p>
 {{else}}
 <div class="table-wrap">
 <table>
@@ -62,17 +62,6 @@
 </table>
 </div>
 {{end}}
-<p class="hint">
-  An anchor that has been submitted and not yet committed to a block is evidence
-  of an intention rather than of a time, which is why its state is shown rather
-  than a tick.
-</p>
-<p class="hint">
-  A log-head anchor commits the audit log as it stood, not a publication: once
-  it is in a block, entries before it cannot be rewritten without failing
-  consistency. <code>quilzo anchor export</code> writes any anchor as a file the
-  OpenTimestamps client verifies.
-</p>
 <p class="hint">
   A witness cosignature is another party saying it saw the audit log at that
   head, by its own clock, and that it cosigns no other history of the log:
