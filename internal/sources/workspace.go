@@ -14,7 +14,7 @@ import (
 // an administrator, and whether it is enrolled in and made to use 2-Step
 // Verification.
 
-func init() {
+func declareWorkspace() {
 	define(&Recipe{
 		Name: "google-workspace",
 		Privilege: []string{

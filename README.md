@@ -418,7 +418,7 @@ access to every other system belongs with the tool that reviews those.
 | **A signed log** | Every action, hash-chained, identifiers pseudonymised, a refused secret never written; heads signed with Ed25519 and ML-DSA; inclusion and consistency proofs. | `quilzo auditlog verify\|prove\|consistency\|head` |
 | **Written by its own account** | The log writer can run as a separate user the content platform cannot impersonate, and then holds the key that signs the log's heads and receipts: the platform asks it for a head and cannot choose the root. | `quilzo logd`, `quilzo logd status` |
 | **Timestamped** | RFC 3161 timestamps of what was published and of any proof bundle, from an authority you choose. | `quilzo timestamp`, `quilzo proof stamp` |
-| **Witnessed** | Heads cosigned by witnesses, an auditor's or any that speak the transparency logs' witness protocol, which cosign no other history of the log; proof bundles carry the cosignatures, and Quilzo is a witness for other logs too. | `quilzo auditlog witness add\|run`, `quilzo witness serve` |
+| **Witnessed** | Heads cosigned by witnesses, an auditor's or any that speak the transparency logs' witness protocol, which cosign no other history of the log; proof bundles carry the cosignatures. | `quilzo auditlog witness add\|run` |
 | **Encrypted at rest** | Objects sealed on disk with rotatable keys. | `quilzo vault enable\|rotate` |
 
 ### The content platform underneath
@@ -473,7 +473,6 @@ not yet a product of their own.
 | **One binary** | The admin on loopback, the public site on its own listener, installable as an app that opens the pages already read when the network is gone, with the site's own screenshots in the install dialog, its icon at the sizes installing asks for, and a check of what stops it on each platform; the command line does everything the screens do. | `quilzo serve`, `quilzo site`, `quilzo site check`; `site.offline`, `site.screenshots`, `site.icon_maskable`; Design → Installed as an app |
 | **Every connection named** | Each outbound connection has a declared purpose and is checked against the address actually dialled, after DNS. Offline mode refuses every connection that would leave the host, and names the feature that wanted it. | `quilzo network`; setting `network.mode` |
 | **Settings that explain themselves** | Every setting with what it is for and what it costs; one that weakens security needs a stated reason. | `quilzo config explain KEY`, `config set … --accept-risk "why"` |
-| **What a situation can hand somebody** | What a role can be handed by a situation, and what it cannot. | `quilzo standing list` |
 | **Isolated networks** | A classification marking, and paperwork for carrying an export across, checked on arrival. | `quilzo marking`, `transfer record\|verify` |
 | **Public instance** | A second process on a host of its own for the public faces: it holds no admin, no register and no secret, runs offline, and takes only transfers signed by the internal instance's pinned key, posted to it or carried. The internal instance warns when it listens on a public address. | `quilzo serve --profile public`, `quilzo public import` |
 | **Find anything** | A command palette over every screen, page, setting and type. | Ctrl K in the admin; `quilzo find WORDS` |

@@ -25,9 +25,10 @@
 package pii
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Kind is what was found.
@@ -51,10 +52,10 @@ type Hit struct {
 }
 
 var (
-	reCardish = regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`)
-	reIBANish = regexp.MustCompile(`\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b`)
-	reEmail   = regexp.MustCompile(`\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b`)
-	rePhone   = regexp.MustCompile(`\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b`)
+	reCardish = lazyre.New(`\b\d(?:[ -]?\d){12,18}\b`)
+	reIBANish = lazyre.New(`\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b`)
+	reEmail   = lazyre.New(`\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b`)
+	rePhone   = lazyre.New(`\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b`)
 )
 
 // Scan finds personal data and secrets in text. allowed are email domains

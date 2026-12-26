@@ -5,10 +5,10 @@ package browser
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/cdp"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -163,7 +163,7 @@ func Build(nodes []cdp.AXNode) Outline {
 }
 
 // fakeRef is page text dressed as one of the outline's references.
-var fakeRef = regexp.MustCompile(`\[(e\d+)\]`)
+var fakeRef = lazyre.New(`\[(e\d+)\]`)
 
 // clean is a name as one line, not too long, and never looking like a
 // reference: only a control the outline wrote has one.
@@ -178,7 +178,7 @@ func clean(s string) string {
 // pays, deletes, agrees, signs in, saves. Matched on whole words of the
 // control's name, in English for now; a site in another language is caught
 // by the form rule and by what its write hosts allow.
-var consequentialWords = regexp.MustCompile(`(?i)\b(send|submit|pay|payment|purchase|buy|order|checkout|check out|` +
+var consequentialWords = lazyre.New(`(?i)\b(send|submit|pay|payment|purchase|buy|order|checkout|check out|` +
 	`book|reserve|delete|remove|erase|cancel|subscribe|unsubscribe|confirm|publish|post|agree|accept|sign|sign in|` +
 	`sign up|transfer|withdraw|approve|place|authori[sz]e|allow|donate|upgrade|renew|save|apply|grant|invite|share|` +
 	`deactivate)\b`)

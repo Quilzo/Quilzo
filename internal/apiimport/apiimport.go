@@ -23,12 +23,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -50,7 +50,7 @@ type Offered struct {
 	Writes                      bool
 }
 
-var reWord = regexp.MustCompile(`[^A-Za-z0-9]+`)
+var reWord = lazyre.New(`[^A-Za-z0-9]+`)
 
 // opName is an operation's name: its operationId when it has a usable one,
 // otherwise its method and path. next is, for a name taken, the number to

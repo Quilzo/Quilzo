@@ -30,7 +30,7 @@ import (
 // or a model and approved by somebody else; its values are stored when they
 // are counted, and a trend is those values.
 
-func init() {
+func declareMetriccmd() {
 	registerCLI(cliModule{
 		module:  "metric",
 		command: "metric",

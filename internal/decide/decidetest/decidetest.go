@@ -10,9 +10,10 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/decide"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
-var reMark = regexp.MustCompile(regexp.QuoteMeta(decide.MarkSaid) + `([0-9a-f]+)`)
+var reMark = lazyre.New(regexp.QuoteMeta(decide.MarkSaid) + `([0-9a-f]+)`)
 
 // Marked is a decider's answers, a JSON object, carrying back the mark the
 // ask in prompt gave, as a model is told to: a reply without it is not

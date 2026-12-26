@@ -21,12 +21,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Keep is how long a request and its answer are kept.
@@ -96,7 +96,7 @@ type Result struct {
 // Queue is the folder requests and answers are kept in.
 type Queue struct{ Dir string }
 
-var reID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reID = lazyre.New(`^[0-9a-f]{32}$`)
 
 // NewID is an id nobody can guess.
 func NewID() (string, error) {

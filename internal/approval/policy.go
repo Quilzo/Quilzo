@@ -12,12 +12,12 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
 )
@@ -178,7 +178,7 @@ func Default() *Policy {
 	}
 }
 
-var reRuleName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,47}$`)
+var reRuleName = lazyre.New(`^[a-z][a-z0-9-]{1,47}$`)
 
 // Validate refuses a policy that could not be applied, or that asks for
 // fewer people than the rules written in code allow.
@@ -240,7 +240,7 @@ func (p *Policy) Validate() error {
 	return nil
 }
 
-var reThreshold = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$`)
+var reThreshold = lazyre.New(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$`)
 
 func isFunction(s string) bool {
 	for _, f := range Functions {

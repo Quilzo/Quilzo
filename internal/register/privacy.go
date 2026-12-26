@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register/side"
 )
 
@@ -113,7 +113,7 @@ func (r *Register) PutRaw(by Actor, kind Kind, media string, content []byte, abo
 
 // reMedia is a media type, as a raw file is named by: a type, a slash and
 // a subtype, in lower case.
-var reMedia = regexp.MustCompile(`^[a-z0-9][a-z0-9.+-]{0,62}/[a-z0-9][a-z0-9.+-]{0,62}$`)
+var reMedia = lazyre.New(`^[a-z0-9][a-z0-9.+-]{0,62}/[a-z0-9][a-z0-9.+-]{0,62}$`)
 
 func (r *Register) putSide(by Actor, kind Kind, media string, content []byte, about []ID) (string, error) {
 	switch by.Kind {

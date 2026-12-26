@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/browser"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/member"
@@ -241,7 +241,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 
 // tryWrites are the requests that reach a writer tryable swapped. Any
 // other request that is not a read is not tried.
-var tryWrites = regexp.MustCompile(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/|/my/)`)
+var tryWrites = lazyre.New(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/|/my/)`)
 
 // notTried is why a try does not make a request, or "" when it does.
 //

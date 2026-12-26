@@ -5,10 +5,11 @@ package section
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Editing what is inside a section, without a JSON textarea.
@@ -55,7 +56,7 @@ const (
 
 // A path segment is a field name or a list index. Matched rather than trusted:
 // it arrives from a form, and it is used to walk a structure.
-var reSegment = regexp.MustCompile(`^([a-z][a-z0-9_]*|[0-9]{1,3})$`)
+var reSegment = lazyre.New(`^([a-z][a-z0-9_]*|[0-9]{1,3})$`)
 
 // Editable is one value inside a section that a form can change.
 //

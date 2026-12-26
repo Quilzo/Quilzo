@@ -48,13 +48,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/brand"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -158,10 +158,10 @@ func (f *File) Digest() string {
 }
 
 var (
-	reID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
+	reID = lazyre.New(`^[a-z0-9][a-z0-9-]{0,47}$`)
 	// reFigure is an operational figure written into words: a percentage,
 	// or a count of things against a total.
-	reFigure = regexp.MustCompile(`(?i)\d\s*(%|per\s*cent\b|percent\b)|\b\d+\s+(of|out\s+of)\s+\d+\b`)
+	reFigure = lazyre.New(`(?i)\d\s*(%|per\s*cent\b|percent\b)|\b\d+\s+(of|out\s+of)\s+\d+\b`)
 )
 
 // Validate checks a file at now and says everything that is wrong with it.

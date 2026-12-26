@@ -33,7 +33,7 @@ import (
 // signed in. It is not a signature on the minute, and no surface calls it
 // one: the paper has the signatures.
 
-func init() {
+func declareDecision() {
 	approval.FollowWith(register.KindDecision, func(r *register.Register, rec register.Record, _ []register.Proposal) ([]register.Record, error) {
 		d, ok := rec.(register.Decision)
 		if !ok {

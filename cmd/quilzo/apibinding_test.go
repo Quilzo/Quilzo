@@ -185,7 +185,7 @@ func TestTheHelpSaysHowThePageAPICreatesAPage(t *testing.T) {
 		t.Fatalf("a create carrying If-None-Match: * answered %d", code)
 	}
 
-	site, err := os.ReadFile("site.go")
+	site, err := os.ReadFile("siteapi.go")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -26,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/evals"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/shield"
 )
 
@@ -41,7 +41,7 @@ func evalsDir(root string) string { return filepath.Join(root, "evals") }
 
 // reEvalAgent is what an agent's name must be to become a file name here:
 // it arrives from a command line or a form, and reaches a path.
-var reEvalAgent = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+var reEvalAgent = lazyre.New(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 func evalAgentOK(name string) error {
 	if !reEvalAgent.MatchString(name) {

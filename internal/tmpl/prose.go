@@ -5,8 +5,9 @@ package tmpl
 
 import (
 	"html"
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Markup is text that is already HTML, produced by something in this package
@@ -113,7 +114,7 @@ func blocks(src string) [][]string {
 }
 
 // rePicture is a picture from the library on a line of its own.
-var rePicture = regexp.MustCompile(`^!\[([^\]\n]{0,250}[^\s\]][^\]\n]{0,250})\]\(/media/([0-9a-f]{64})\)$`)
+var rePicture = lazyre.New(`^!\[([^\]\n]{0,250}[^\s\]][^\]\n]{0,250})\]\(/media/([0-9a-f]{64})\)$`)
 
 func writeBlock(b *strings.Builder, lines []string) {
 	first := strings.TrimSpace(lines[0])

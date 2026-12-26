@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/lessons"
 )
 
@@ -22,8 +22,8 @@ import (
 // which a person adopted, for which model.
 
 var (
-	reLessonID  = regexp.MustCompile(`^ls_[0-9a-f]{12}$`)
-	reAgentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	reLessonID  = lazyre.New(`^ls_[0-9a-f]{12}$`)
+	reAgentName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
 
 type learningWeek struct {

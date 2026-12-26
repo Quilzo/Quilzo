@@ -8,6 +8,8 @@ import (
 	"html/template"
 	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The navigation's icons.
@@ -77,7 +79,7 @@ func filledFor(key string) string {
 // and numbers. Checked at load, because an icon is written into the page as
 // markup, and a file that held anything else would be markup we never
 // wrote.
-var pathData = regexp.MustCompile(`^[MmLlHhVvCcSsQqTtAaZz0-9.,\- ]+$`)
+var pathData = lazyre.New(`^[MmLlHhVvCcSsQqTtAaZz0-9.,\- ]+$`)
 
 // readPath is the single path of an embedded icon file, or empty.
 func readPath(name string) string {

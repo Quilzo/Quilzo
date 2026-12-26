@@ -53,12 +53,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -76,7 +76,7 @@ var signature = []byte{0x77, 0x4F, 0x46, 0x32}
 // A family name has to be a name. It lands in a CSS font-family value and in a
 // URL path, so it is matched rather than escaped: letters, digits, and single
 // separators between them.
-var reFamily = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(?:[ _][A-Za-z0-9]+)*$`)
+var reFamily = lazyre.New(`^[A-Za-z][A-Za-z0-9]*(?:[ _][A-Za-z0-9]+)*$`)
 
 // Face is one loaded file.
 type Face struct {

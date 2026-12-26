@@ -45,7 +45,7 @@ import (
 // limitBody for it (FileBody).
 const evidenceImportPath = "/evidence/import"
 
-func init() {
+func declareEvidencescreen() {
 	registerScreens(screens{
 		module: "evidence",
 		routes: []screenRoute{

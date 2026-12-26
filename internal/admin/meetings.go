@@ -31,7 +31,7 @@ import (
 // holds no role on the meetings area for it. They are shown what they
 // agreed to and the words it came from, and nothing else of the meeting.
 
-func init() {
+func declareMeetings() {
 	registerScreens(screens{
 		module: "meetings",
 		routes: []screenRoute{

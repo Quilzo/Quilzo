@@ -21,7 +21,7 @@ import (
 // authority, and the minute that says so. A decision is written once; one
 // that was wrong is reversed by another, and both stay.
 
-func init() {
+func declareDecisioncmd() {
 	registerCLI(cliModule{
 		module:  "decision",
 		command: "decision",

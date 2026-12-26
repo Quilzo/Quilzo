@@ -5,10 +5,11 @@ package agent
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // An agent's workspace and the commands it may run there, as its
@@ -67,7 +68,7 @@ const (
 	MaxShellQuotaMB  = 64 << 10
 )
 
-var reProgram = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+var reProgram = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 
 // Asks reports whether a kind of command waits for a person.
 func (s *Shell) Asks(kind string) bool { return s != nil && slices.Contains(s.Ask, kind) }

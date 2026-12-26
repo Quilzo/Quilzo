@@ -8,11 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The value types a record's fields are made of.
@@ -29,7 +29,7 @@ import (
 // chosen by the writer.
 type ID string
 
-var reID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reID = lazyre.New(`^[0-9a-f]{32}$`)
 
 // Valid reports whether id has the shape of an identifier.
 func (id ID) Valid() bool { return reID.MatchString(string(id)) }
@@ -69,7 +69,7 @@ func NewSubjectID() (ID, error) {
 // "sha256:" and 64 lowercase hexadecimal characters.
 type Digest string
 
-var reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var reDigest = lazyre.New(`^sha256:[0-9a-f]{64}$`)
 
 // Valid reports whether d has the shape of a digest.
 func (d Digest) Valid() bool { return reDigest.MatchString(string(d)) }

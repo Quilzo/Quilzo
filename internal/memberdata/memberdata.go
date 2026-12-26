@@ -59,7 +59,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -69,6 +68,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Who is somebody a rule may name.
@@ -105,7 +105,7 @@ const (
 	MaxPerMember = 1000
 )
 
-var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reName = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // Rule allows somebody one thing, on some fields.
 type Rule struct {
@@ -558,8 +558,8 @@ var (
 )
 
 var (
-	reID    = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	reOwner = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+	reID    = lazyre.New(`^[0-9a-f]{32}$`)
+	reOwner = lazyre.New(`^[0-9a-f]{16,64}$`)
 )
 
 // Store is the records, in a directory.

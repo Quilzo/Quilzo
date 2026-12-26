@@ -34,9 +34,10 @@ package schedule
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // MaxAhead bounds how far into the future something may be scheduled.
@@ -45,7 +46,7 @@ import (
 // is stale, and nobody remembers it is coming.
 const MaxAhead = 365 * 24 * time.Hour
 
-var reCommit = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reCommit = lazyre.New(`^[0-9a-f]{64}$`)
 
 // Entry is one scheduled publication.
 type Entry struct {

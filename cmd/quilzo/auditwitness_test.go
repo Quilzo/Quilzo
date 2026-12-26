@@ -4,70 +4,18 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/checkpoint"
 	"github.com/quilzo/quilzo/internal/proof"
-	"github.com/quilzo/quilzo/internal/witness"
 )
-
-// aWitness is `quilzo witness serve` for one store's log, over TLS as a
-// witness is reached, and the client the store asks it through.
-type aWitness struct {
-	key, state string
-	vkeys      []string
-	srv        *httptest.Server
-	current    atomic.Pointer[witness.Witness]
-}
-
-func startWitness(t *testing.T, root string) *aWitness {
-	t.Helper()
-	dir := t.TempDir()
-	a := &aWitness{key: filepath.Join(dir, "w1.key"), state: filepath.Join(dir, "w1.json")}
-	if err := witnessKeygen([]string{"witness.example/w1", a.key}); err != nil {
-		t.Fatal(err)
-	}
-	signers, err := loadWitnessKey(a.key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.vkeys = vkeys(signers)
-	a.restart(t, root)
-	a.srv = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		a.current.Load().Handler().ServeHTTP(rw, r)
-	}))
-	t.Cleanup(a.srv.Close)
-	saved := witnessClient
-	witnessClient = func([]string) (*http.Client, error) { return a.srv.Client(), nil }
-	t.Cleanup(func() { witnessClient = saved })
-	return a
-}
-
-// restart is the witness started again from its key and state files, at
-// the same address.
-func (a *aWitness) restart(t *testing.T, root string) {
-	t.Helper()
-	logKey, err := logCheckpointVerifier(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wit, err := witnessFrom(a.key, []string{logKey.VKey()}, a.state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.current.Store(wit)
-}
 
 func loadWitnesses(t *testing.T, root string) witnessesFile {
 	t.Helper()
@@ -197,9 +145,7 @@ func TestAStoresLogIsWitnessed(t *testing.T) {
 
 // A witness shown a history that does not hold the one it cosigned refuses;
 // the store says it was not cosigned, keeps nothing as cosigned, and exits
-// as blocked. The witness keeps nothing as a fork: a larger head whose proof
-// fails says nothing about the log, since anybody may send its checkpoints
-// with any proof.
+// as blocked.
 func TestAWitnessCatchesAHistoryRewritten(t *testing.T) {
 	root := demoStore(t)
 	wit := startWitness(t, root)
@@ -213,37 +159,21 @@ func TestAWitnessCatchesAHistoryRewritten(t *testing.T) {
 	// What the witness holds for this log, as though it had been shown
 	// another history of the same size: the log as it stands no longer
 	// holds it.
-	var st witness.State
-	raw, err := os.ReadFile(wit.state)
-	if err != nil {
-		t.Fatal(err)
+	for origin, l := range wit.last {
+		l.root[0] ^= 1
+		wit.last[origin] = l
 	}
-	if err := json.Unmarshal(raw, &st); err != nil {
-		t.Fatal(err)
-	}
-	for origin, l := range st.Logs {
-		l.Root = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-		st.Logs[origin] = l
-	}
-	raw, _ = json.Marshal(st)
-	if err := os.WriteFile(wit.state, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	wit.restart(t, root)
 	if err := recordE(root, audit.Record{Action: "page.edited", Resource: "/", Outcome: audit.Success,
 		Principal: "dana", Kind: audit.KindHuman, Verified: true}); err != nil {
 		t.Fatal(err)
 	}
-	err = cmdAuditLog(root, []string{"witness", "run"})
+	err := cmdAuditLog(root, []string{"witness", "run"})
 	var blocked errBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("a witness's refusal: %v", err)
 	}
 	if n := len(witnessed(t, root).Heads); n != 1 {
 		t.Errorf("%d heads kept as cosigned; the refused one is not", n)
-	}
-	if err := witnessShow([]string{"--state", wit.state}); err != nil {
-		t.Errorf("the witness keeps a refused proof as a fork: %v", err)
 	}
 	events, _ := auditEntries(root)
 	last := events[len(events)-1]

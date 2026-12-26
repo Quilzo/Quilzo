@@ -15,7 +15,7 @@ import (
 // The AI evidence screen is the ai module's (`quilzo ai`): the AI systems
 // and the go-live gate, the EU AI Act's duties and ISO/IEC 42001, read from
 // what the agents did. It is reached from Frameworks rather than the menu.
-func init() {
+func declareAievidence() {
 	registerScreens(screens{
 		module: "ai",
 		routes: []screenRoute{

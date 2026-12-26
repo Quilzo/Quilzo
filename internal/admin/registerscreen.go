@@ -29,7 +29,7 @@ import (
 // registerScreens in an init, templates of its own (assets/register*.html),
 // and no line changed in Handler or the navigation.
 
-func init() {
+func declareRegisterscreen() {
 	registerScreens(screens{
 		module: "register",
 		routes: []screenRoute{

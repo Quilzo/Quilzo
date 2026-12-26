@@ -6,10 +6,10 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -18,7 +18,7 @@ import (
 // A route has been three edits: a line in Handler, a branch of allow, and
 // its paths in the description. The security modules are built side by
 // side, so each brings its routes with it: a file of handlers that ends with
-// one call to registerRoutes, in an init, and no line changed anywhere else.
+// one call to registerRoutes, which declare.go calls.
 //
 // A module's routes are reads, answered to GET and HEAD and refused every
 // other method with the Allow header that says so, behind the same
@@ -70,8 +70,8 @@ var (
 	// apiModules is every module's routes, in the order of their names.
 	apiModules []apiModule
 
-	reAPIModule = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-	reAPIRoute  = regexp.MustCompile(`^/api/v1/[a-z][a-z0-9/._-]*$`)
+	reAPIModule = lazyre.New(`^[a-z][a-z0-9-]{1,31}$`)
+	reAPIRoute  = lazyre.New(`^/api/v1/[a-z][a-z0-9/._-]*$`)
 )
 
 // builtIn are the routes Handler serves of its own, which no module may
@@ -79,8 +79,8 @@ var (
 var builtIn = []string{"/api/v1/pages", "/api/v1/collections", "/api/v1/records", "/api/v1/similar",
 	"/api/v1/replica", "/api/v1/search", "/api/v1/openapi.json"}
 
-// registerRoutes adds a module's routes. It is called from an init in the
-// module's own file, and a module declared wrongly stops the program
+// registerRoutes adds a module's routes. It is called as the program
+// starts (declare.go), and a module declared wrongly stops the program
 // starting, with what is wrong.
 func registerRoutes(m apiModule) {
 	if err := checkRoutes(m); err != nil {

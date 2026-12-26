@@ -12,9 +12,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -35,10 +35,10 @@ const MaxTranscribeBytes = 25 << 20
 // MaxTranscript is the most of a transcript that is read.
 const MaxTranscript = 4 << 20
 
-var reAudioName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,120}\.(mp3|mp4|mpeg|mpga|m4a|ogg|oga|wav|webm|flac)$`)
+var reAudioName = lazyre.New(`^[A-Za-z0-9._-]{1,120}\.(mp3|mp4|mpeg|mpga|m4a|ogg|oga|wav|webm|flac)$`)
 
 // reLanguage is an ISO 639-1 code, which is what these endpoints take.
-var reLanguage = regexp.MustCompile(`^[a-z]{2}$`)
+var reLanguage = lazyre.New(`^[a-z]{2}$`)
 
 // Transcribe asks for a recording's words, timed, as WebVTT. name is the
 // recording's file name, whose extension tells the endpoint its format;

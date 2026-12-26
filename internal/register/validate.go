@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -49,9 +49,9 @@ var (
 	typeEnum   = reflect.TypeOf((*enumeration)(nil)).Elem()
 	typeApprov = reflect.TypeOf(Approval{})
 
-	reSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	reHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
-	reOID  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	reSlug = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	reHost = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	reOID  = lazyre.New(`^[0-9a-f]{64}$`)
 )
 
 // MaxLabel is the longest a label may be, in bytes.
@@ -394,7 +394,7 @@ func validLabel(s, at string) error {
 // as labels like any other. The end of the domain is a character that is
 // not a letter, a mark, a digit or an underscore, or the end of the label,
 // which is what \b says in ASCII alone.
-var reAddress = regexp.MustCompile(`[\p{L}\p{M}\p{N}._%+'-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)*` +
+var reAddress = lazyre.New(`[\p{L}\p{M}\p{N}._%+'-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)*` +
 	`\.\p{L}[\p{L}\p{M}]+(?:[^\p{L}\p{M}\p{N}_]|$)`)
 
 // net4 reports whether a host name is four numbers, which is an address and

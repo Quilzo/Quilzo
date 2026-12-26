@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"syscall"
 )
 
 // Landlock is a Linux facility. Everywhere else this reports that it is not
@@ -30,5 +29,5 @@ func RestrictAndExec(r Rules, argv0 string, argv []string, env []string) error {
 	if _, err := exec.LookPath(argv0); err != nil {
 		return err
 	}
-	return syscall.Exec(argv0, argv, env)
+	return execSelf(argv0, argv, env)
 }

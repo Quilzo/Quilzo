@@ -19,7 +19,7 @@ import (
 // map, so that a login is never taken for an account of the same name in
 // another tool.
 
-func init() {
+func declareGithub() {
 	define(&Recipe{
 		Name: "github",
 		Privilege: []string{

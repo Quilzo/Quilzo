@@ -6,10 +6,10 @@ package main
 import (
 	"flag"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
 )
 
@@ -34,7 +34,7 @@ import (
 // This value becomes an attribute a browser reads to decide what to offer in
 // a language menu, so it is matched rather than trusted — and the subset here
 // covers every tag a caption file realistically carries.
-var reLang = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$`)
+var reLang = lazyre.New(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$`)
 
 func mediaCaptions(root string, args []string) error {
 	fs := flag.NewFlagSet("captions", flag.ContinueOnError)

@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/render"
 )
@@ -41,7 +41,7 @@ var mdSkip = map[string]bool{"id": true, "icon": true, "image": true, "images": 
 	"form": true, "style": true, "variant": true, "slug": true, "block": true,
 	"noindex": true, "canonical": true, "members_only": true, "expires": true, "starts": true}
 
-var reMediaID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reMediaID = lazyre.New(`^[0-9a-f]{64}$`)
 
 const mdMaxDepth = 6
 

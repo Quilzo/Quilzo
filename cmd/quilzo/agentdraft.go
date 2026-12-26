@@ -10,7 +10,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/memory"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -95,7 +95,7 @@ type draftedJSON struct {
 	} `json:"memory"`
 }
 
-var reDraftName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+var reDraftName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 // draftAgent asks a model for a declaration from a description and reads
 // it through the checker. name, when given, is what it is called.

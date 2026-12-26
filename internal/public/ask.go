@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/chatact"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/handoff"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/rate"
 	"github.com/quilzo/quilzo/internal/tmpl"
 )
@@ -1078,7 +1078,7 @@ func allowFraming(h http.Header, origins []string, self bool) {
 	}
 }
 
-var reFrameAncestors = regexp.MustCompile(`frame-ancestors[^;]*`)
+var reFrameAncestors = lazyre.New(`frame-ancestors[^;]*`)
 
 // questionAllowed spends one question from the visitor's allowance: the
 // signed-in member's when there is one, the address's otherwise.

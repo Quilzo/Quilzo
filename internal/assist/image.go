@@ -12,9 +12,9 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -67,7 +67,7 @@ type Picture struct {
 }
 
 // reSize matches the one shape a size may be written in.
-var reSize = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
+var reSize = lazyre.New(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
 
 // ImageModel is which model makes pictures.
 //

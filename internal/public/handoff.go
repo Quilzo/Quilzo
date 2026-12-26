@@ -11,13 +11,13 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/handoff"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Talking to a person.
@@ -402,8 +402,8 @@ func newNonce() (string, error) {
 }
 
 var (
-	reScriptSrc  = regexp.MustCompile(`script-src[^;]*`)
-	reConnectSrc = regexp.MustCompile(`connect-src[^;]*`)
+	reScriptSrc  = lazyre.New(`script-src[^;]*`)
+	reConnectSrc = lazyre.New(`connect-src[^;]*`)
 )
 
 // allowLiveScript lets the conversation page run its one script, and fetch

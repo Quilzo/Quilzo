@@ -26,7 +26,7 @@ import (
 // disagreement as a number of its own. Links join two sources' records on
 // an identifier both report exactly.
 
-func init() {
+func declarePopulationcmd() {
 	registerCLI(cliModule{
 		module:  "population",
 		command: "population",

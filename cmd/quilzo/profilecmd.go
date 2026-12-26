@@ -28,7 +28,7 @@ import (
 // of what is switched off. What it is for, which decides that, is
 // solutioncmd.go.
 
-func init() {
+func declareProfilecmd() {
 	registerCLI(cliModule{
 		module:  "profile",
 		command: "profile",

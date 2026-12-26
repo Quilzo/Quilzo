@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/store"
@@ -74,7 +74,7 @@ type shares struct {
 	Shares []share `json:"shares"`
 }
 
-var reShareID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reShareID = lazyre.New(`^[0-9a-f]{32}$`)
 
 // shareIDFor is the id a link's secret is kept and named by.
 //

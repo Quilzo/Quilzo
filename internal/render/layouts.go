@@ -5,9 +5,10 @@ package render
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Layouts is every template a site can render a page through.
@@ -56,7 +57,7 @@ const DefaultLayout = "page"
 // against a pattern rather than cleaned: lowercase, digits and single hyphens.
 // No dots and no separators, which is what keeps "../../etc/passwd" from being
 // a layout name anybody can write into a page.
-var reLayout = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+var reLayout = lazyre.New(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // ValidLayoutName reports whether a name may be used as a layout.
 //

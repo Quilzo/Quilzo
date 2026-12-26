@@ -45,13 +45,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -189,7 +189,7 @@ func (c *Counter) visitor(r *http.Request) uint64 {
 	return binary.BigEndian.Uint64(h.Sum(nil)[:8])
 }
 
-var reBot = regexp.MustCompile(`(?i)bot|crawl|spider|slurp|scrape|fetch|preview|monitor|` +
+var reBot = lazyre.New(`(?i)bot|crawl|spider|slurp|scrape|fetch|preview|monitor|` +
 	`uptime|headless|curl|wget|python|go-http|java/|okhttp|axios|node-fetch|libwww|httpclient`)
 
 // Human reports whether a request looks like a person's browser.
@@ -399,7 +399,7 @@ func Read(dir string, days int, now time.Time) ([]Day, error) {
 	return out, nil
 }
 
-var reDayFile = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}\.json$`)
+var reDayFile = lazyre.New(`^\d{4}-\d{2}-\d{2}\.json$`)
 
 // Refold counts every day kept in dir again, each page and each address not
 // found under the name fold gives it, adding together what it makes one.

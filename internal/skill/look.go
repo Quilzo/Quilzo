@@ -6,13 +6,13 @@ package skill
 import (
 	"fmt"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/codescan"
 	"github.com/quilzo/quilzo/internal/guardrail"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -34,8 +34,8 @@ type Finding struct {
 const maxFindings = 40
 
 var (
-	reAddress = regexp.MustCompile(`(?i)\bhttps?://([a-z0-9.-]+)`)
-	reComment = regexp.MustCompile(`(?s)<!--(.*?)(-->|$)`)
+	reAddress = lazyre.New(`(?i)\bhttps?://([a-z0-9.-]+)`)
+	reComment = lazyre.New(`(?s)<!--(.*?)(-->|$)`)
 	programs  = []string{".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".ts", ".rb", ".pl", ".php", ".ps1", ".bat", ".cmd", ".go", ".lua", ".r"}
 )
 

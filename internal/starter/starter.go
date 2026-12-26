@@ -14,7 +14,7 @@
 // signature to verify because there is no transport, and `quilzo template use`
 // cannot be pointed at a URL. A template that ships with the tool has the same
 // provenance as the tool. Bringing your own is a separate, explicit act with its
-// own gate — see `quilzo template adopt` and internal/foreign.
+// own gate: a file put in the templates folder.
 //
 // # Why each one is also a test fixture
 //
@@ -666,7 +666,7 @@ var templates = map[string]Template{
 				map[string]any{"q": "Where does the stylesheet come from?",
 					"a": "The site's theme, generated from its tokens, followed by the shared components."},
 				map[string]any{"q": "Can I bring a template from somewhere else?",
-					"a": "Yes — quilzo template adopt converts one and reports everything it had to change."},
+					"a": "Yes. quilzo site import brings a whole site in, with its pages, menus and look."},
 			},
 			"brand":  "Example",
 			"nav":    nav,

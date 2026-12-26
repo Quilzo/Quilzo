@@ -9,11 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/odp"
 	"github.com/quilzo/quilzo/internal/oscal"
 )
@@ -61,7 +61,7 @@ var paramTitles = map[string]string{
 
 // insertParam is OSCAL's placeholder for another parameter's value inside
 // a choice, as in "delay next logon prompt per {{ insert: param, X }}".
-var insertParam = regexp.MustCompile(`\{\{\s*insert:\s*param,\s*([A-Za-z0-9_.()-]+)\s*\}\}`)
+var insertParam = lazyre.New(`\{\{\s*insert:\s*param,\s*([A-Za-z0-9_.()-]+)\s*\}\}`)
 
 // plainParam writes a parameter's value for reading: lines become a list
 // and a placeholder names the parameter it stands for, by its title.

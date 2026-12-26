@@ -48,7 +48,6 @@ package listing
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +55,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -78,8 +78,8 @@ const (
 )
 
 var (
-	reName  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
-	reField = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
+	reName  = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
+	reField = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
 )
 
 // Match is how a condition compares.

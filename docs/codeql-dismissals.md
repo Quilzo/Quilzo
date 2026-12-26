@@ -182,9 +182,8 @@ chose is the feature, not the finding.
 **Model-proposed source cannot carry executable markup.** `assist.Validate`
 refuses `{% raw %}` escaping opt-outs, and since #90 also refuses `<script>`
 elements, script references, inline event handlers and `javascript:`,
-`vbscript:` and `data:` URLs. It uses `foreign.ExecutableMarkup`, which reads
-the same patterns `internal/foreign` strips from an adopted template, with a
-test asserting the detector and the stripper agree in both directions.
+`vbscript:` and `data:` URLs (`internal/assist/executable.go`), with a test of
+each way such markup can be written.
 
 **Public responses carry `script-src 'none'`.** Asserted by tests in
 `internal/csp` and `internal/public`. Listed last deliberately: it is the
@@ -201,9 +200,8 @@ can revisit.
   ever able to edit drafts but not templates, the assist route stops matching
   the template editor and becomes an escalation. Adding an action to
   `internal/auth` is the signal to re-read this.
-- **`assist.Validate` losing the executable-markup refusal**, or
-  `foreign.ExecutableMarkup` drifting from the strippers. The agreement test in
-  `internal/foreign/executable_test.go` is what holds this, and deleting it is
+- **`assist.Validate` losing the executable-markup refusal.** The tests in
+  `internal/assist/executable_test.go` are what hold this, and deleting them is
   the event to watch for rather than the check itself changing.
 - **A route rendering a template from a source that is not gated on
   `edit-draft`** — anything accepting template markup from an unauthenticated

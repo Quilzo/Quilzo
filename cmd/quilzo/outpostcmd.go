@@ -35,7 +35,7 @@ import (
 // serves it; on the internal instance, `quilzo public` says where it is and
 // sends it what was published, one way, signed.
 
-func init() {
+func declareOutpostcmd() {
 	registerCLI(cliModule{
 		module:  "public",
 		command: "public",

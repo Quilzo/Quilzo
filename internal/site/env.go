@@ -6,11 +6,11 @@ package site
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -60,7 +60,7 @@ type Envs struct {
 	Environments []Env `json:"environments"`
 }
 
-var reEnvName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+var reEnvName = lazyre.New(`^[a-z][a-z0-9-]{0,30}$`)
 
 // Default is the environment set a store has before anybody configures one:
 // production alone, under the ref that has always been called live.

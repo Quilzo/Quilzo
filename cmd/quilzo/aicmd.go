@@ -33,7 +33,7 @@ import (
 // record of it. Either way its category and duties are worked out by code
 // from typed answers (internal/aigov), and going live is a decision a
 // person approves, through the one approvals engine, for a term.
-func init() {
+func declareAicmd() {
 	registerCLI(cliModule{
 		module:  "ai",
 		command: "ai",

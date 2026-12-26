@@ -4,9 +4,10 @@
 package pii
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // National identity numbers.
@@ -32,19 +33,19 @@ const NationalID Kind = "national_id"
 
 type nationalShape struct {
 	name string
-	re   *regexp.Regexp
+	re   *lazyre.Regexp
 	ok   func(string) bool
 }
 
 var nationalShapes = []nationalShape{
-	{"a US Social Security number", regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`), validSSN},
-	{"a UK National Insurance number", regexp.MustCompile(`\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b`), validNINO},
-	{"a Spanish identity number", regexp.MustCompile(`\b[XYZ]?\d{7,8}-?[A-Z]\b`), validDNI},
+	{"a US Social Security number", lazyre.New(`\b\d{3}-\d{2}-\d{4}\b`), validSSN},
+	{"a UK National Insurance number", lazyre.New(`\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b`), validNINO},
+	{"a Spanish identity number", lazyre.New(`\b[XYZ]?\d{7,8}-?[A-Z]\b`), validDNI},
 	// In its groups of four, as it is printed: twelve digits run together
 	// are as often a product's barcode.
-	{"an Aadhaar number", regexp.MustCompile(`\b[2-9]\d{3} \d{4} \d{4}\b`), validAadhaar},
-	{"a Brazilian CPF", regexp.MustCompile(`\b\d{3}\.\d{3}\.\d{3}-\d{2}\b`), validCPF},
-	{"a Canadian Social Insurance number", regexp.MustCompile(`\b\d{3}[ -]\d{3}[ -]\d{3}\b`), validSIN},
+	{"an Aadhaar number", lazyre.New(`\b[2-9]\d{3} \d{4} \d{4}\b`), validAadhaar},
+	{"a Brazilian CPF", lazyre.New(`\b\d{3}\.\d{3}\.\d{3}-\d{2}\b`), validCPF},
+	{"a Canadian Social Insurance number", lazyre.New(`\b\d{3}[ -]\d{3}[ -]\d{3}\b`), validSIN},
 }
 
 // nationalIDs is where national identity numbers are in text, and what

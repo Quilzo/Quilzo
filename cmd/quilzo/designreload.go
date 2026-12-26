@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
@@ -827,7 +826,10 @@ func carrySiteState(prev, next *public.Site) {
 // and the other ways in still work.
 func onHangup(ctx context.Context, name string, reload func() error) {
 	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, syscall.SIGHUP)
+	if hangupSignal == nil {
+		return
+	}
+	signal.Notify(ch, hangupSignal)
 	go func() {
 		defer signal.Stop(ch)
 		for {

@@ -92,7 +92,7 @@ func (f ProfileFeature) Where() string {
 	return strings.Join(parts, ", ")
 }
 
-func init() {
+func declareSecprofile() {
 	registerScreens(screens{module: "profile", routes: []screenRoute{
 		{"/security/profile", (*Server).handleSecurityProfile},
 		{"/security/profile/solution", (*Server).handleSolution},

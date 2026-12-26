@@ -32,7 +32,7 @@ import (
 // internal/admin/registerscreen.go and internal/api/registerapi.go) and
 // edits no list.
 
-func init() {
+func declareRegistercmd() {
 	registerCLI(cliModule{
 		module:  "register",
 		command: "register",

@@ -35,7 +35,7 @@ import (
 // that hash, which the approvals module brings; until then the screen says
 // it cannot be decided here and names the command that decides it.
 
-func init() {
+func declareProgrammescreen() {
 	nav := func(key, label, path, icon string, also ...string) []navEntry {
 		return []navEntry{{destination: destination{Key: key, Label: label, Path: path, Group: "Activity", Beside: programmeHead,
 			Doc: "compliance", Needs: auth.ActView}, icon: icon, area: register.Area, also: also}}

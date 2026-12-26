@@ -22,7 +22,7 @@ import (
 // A file is brought in on the command line, on the Import screen or by an
 // agent's evidence_ingest; a module's routes here read.
 
-func init() {
+func declareEvidenceapi() {
 	object := map[string]any{"type": "object"}
 	registerRoutes(apiModule{
 		module: "evidence",

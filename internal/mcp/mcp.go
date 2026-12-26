@@ -64,7 +64,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -73,6 +72,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/jsonschema"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/out"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -1008,7 +1008,7 @@ func findWords(s string) []string {
 }
 
 // findLetterPair is a letter either side of a slash, as in "a/b".
-var findLetterPair = regexp.MustCompile(`\b([a-z])/([a-z])\b`)
+var findLetterPair = lazyre.New(`\b([a-z])/([a-z])\b`)
 
 // findMatch is how well a query word matches a list of words: 2 for the
 // same word, 1 for one that starts with the other, four letters at least.

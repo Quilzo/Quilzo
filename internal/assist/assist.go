@@ -34,9 +34,9 @@
 // template is also literal markup, and literal markup can carry a <script>
 // element that the language never sees — so for a while the answer to "what is
 // the worst a template can do" was "whatever the CSP would have allowed", which
-// is a different sentence. Validate refuses executable markup now, using the
-// same patterns `quilzo template adopt` strips, so the paragraph above describes
-// a check rather than an intention.
+// is a different sentence. Validate refuses executable markup now
+// (executable.go), so the paragraph above describes a check rather than an
+// intention.
 //
 // **The commit records that a machine wrote it.** The instruction, the model and
 // the fact of machine authorship go into the commit metadata. Six months later,
@@ -63,13 +63,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/fetch"
-	"github.com/quilzo/quilzo/internal/foreign"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/tmpl"
@@ -92,7 +91,7 @@ const (
 // in step" took 128 characters to the store's 64.
 //
 // Template names are files, not tree entries, and keep their own pattern.
-var reTemplateName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+var reTemplateName = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // ValidPageName reports whether a model-supplied name may be written.
 //
@@ -197,9 +196,7 @@ func Validate(p *Proposal) error {
 					name, strings.Join(sites, ", "))}
 		}
 		// Markup that can execute is the same decision, and this used to be the
-		// gap between the two ways foreign template text gets into the store.
-		// `quilzo template adopt` strips script, inline handlers and executable
-		// URL schemes and says what it took out; a proposal arriving here was
+		// gap: a proposal arriving here was
 		// checked for {% raw %} and nothing else, so a model could put a
 		// <script> element in a layout that renders on every public page.
 		//
@@ -209,7 +206,7 @@ func Validate(p *Proposal) error {
 		// reject. Refused rather than stripped, for the reason the rest of this
 		// function refuses: a proposal silently edited into something safe is a
 		// proposal the reviewer approved without seeing.
-		if sites := foreign.ExecutableMarkup(src); len(sites) > 0 {
+		if sites := executableMarkup(src); len(sites) > 0 {
 			return &Rejection{
 				Reason: "the model proposed a template that can execute",
 				Detail: fmt.Sprintf("%s contains %s. This site is served with "+

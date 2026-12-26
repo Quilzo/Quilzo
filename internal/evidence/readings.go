@@ -6,12 +6,12 @@ package evidence
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/claim"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -195,7 +195,7 @@ func readValue(t claim.Type, v string) register.Scalar {
 	return register.TextValue(v)
 }
 
-var reNotSlug = regexp.MustCompile(`[^a-z0-9._-]+`)
+var reNotSlug = lazyre.New(`[^a-z0-9._-]+`)
 
 // routeSlug is the route a model's answer came from, as the register names
 // it: the route of "route (model)", in lower case, or "unrouted" for a

@@ -8,13 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/cdp"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Vendor dialects: how another maker's model answers when it has been
@@ -468,7 +468,7 @@ func (p params) targetAt(k string) (string, []any, error) {
 
 // refOf normalizes a reference to the outline's own form, e12. A dialect's
 // models may write e12, ref_12 or 12; all name the twelfth element.
-var reDigits = regexp.MustCompile(`\d+`)
+var reDigits = lazyre.New(`\d+`)
 
 func refOf(s string) (string, error) {
 	d := reDigits.FindString(strings.TrimSpace(s))

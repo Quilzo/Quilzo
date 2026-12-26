@@ -46,10 +46,11 @@ import (
 	"fmt"
 	"html"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 const (
@@ -71,10 +72,10 @@ var (
 	// A path is dotted names and integer indices. No calls, no operators. Names
 	// starting with an underscore are refused so Go-side or JSON-side private
 	// conventions stay unreachable.
-	rePath = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9][A-Za-z0-9_]*)*$`)
-	reTag  = regexp.MustCompile(`(?s)\{\{(.*?)\}\}|\{%(.*?)%\}`)
+	rePath = lazyre.New(`^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9][A-Za-z0-9_]*)*$`)
+	reTag  = lazyre.New(`(?s)\{\{(.*?)\}\}|\{%(.*?)%\}`)
 	// Whether the text so far leaves us inside a URL-bearing attribute.
-	reURLAttr = regexp.MustCompile(`(?i)\b(href|src|action|formaction|xlink:href)\s*=\s*["']?[^"']*$`)
+	reURLAttr = lazyre.New(`(?i)\b(href|src|action|formaction|xlink:href)\s*=\s*["']?[^"']*$`)
 )
 
 // Schemes permitted in a URL context. javascript: and data: are the two that

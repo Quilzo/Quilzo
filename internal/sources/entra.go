@@ -21,7 +21,7 @@ import (
 // map and nowhere else: the register holds its pseudonym. Display names,
 // addresses and sign-in times are not read at all.
 
-func init() {
+func declareEntra() {
 	define(&Recipe{
 		Name: "entra",
 		Privilege: []string{

@@ -29,7 +29,7 @@ import (
 // typed query by a person or a model and approved by somebody else; their
 // runs, each explained by code and replayed from the commit it read.
 
-func init() {
+func declareControlcmd() {
 	registerCLI(cliModule{
 		module:  "control",
 		command: "control",

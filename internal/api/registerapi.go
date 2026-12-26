@@ -18,7 +18,7 @@ import (
 // screens, asked about the register's area, and registered from this file,
 // as a module's routes are (modules.go).
 
-func init() {
+func declareRegisterapi() {
 	kinds := op("The kinds of record the security register holds", "registerKinds", nil, nil,
 		map[string]any{"200": answer("Each kind, its schema and how many records of it there are, with the "+
 			"register's head commit.", map[string]any{"type": "object"})})

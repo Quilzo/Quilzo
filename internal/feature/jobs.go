@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -122,8 +122,8 @@ const (
 )
 
 var (
-	reJobName  = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
-	reJobEvery = regexp.MustCompile(`^(?:([0-9]{1,3}) ?)?(minute|hour|day|week)s?$`)
+	reJobName  = lazyre.New(`^[a-z][a-z0-9-]{1,39}$`)
+	reJobEvery = lazyre.New(`^(?:([0-9]{1,3}) ?)?(minute|hour|day|week)s?$`)
 )
 
 // jobManner is how every job is to work, whatever it does.

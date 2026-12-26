@@ -35,12 +35,12 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/analytics"
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -66,8 +66,8 @@ type Experiment struct {
 }
 
 var (
-	reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reGoal = regexp.MustCompile(`^(form:[a-z0-9_-]+|chatbot:[a-z0-9-]+|page:/[a-z0-9/_-]*)$`)
+	reName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	reGoal = lazyre.New(`^(form:[a-z0-9_-]+|chatbot:[a-z0-9-]+|page:/[a-z0-9/_-]*)$`)
 )
 
 // maxPage bounds the name of a page an experiment runs on, as it always has.

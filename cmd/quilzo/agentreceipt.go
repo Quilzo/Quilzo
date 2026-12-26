@@ -9,11 +9,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"regexp"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/proof"
 )
 
@@ -144,7 +144,7 @@ func buildAppReceipt(root, connection string, now time.Time) (*proof.Bundle, err
 	return b, nil
 }
 
-var reConnection = regexp.MustCompile(`^gr_[0-9a-f]{16}$`)
+var reConnection = lazyre.New(`^gr_[0-9a-f]{16}$`)
 
 // proveRecords is a bundle of the log's records about subject, each with
 // its proof, and a head they are proved against signed with the log's
