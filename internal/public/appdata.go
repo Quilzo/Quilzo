@@ -826,7 +826,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := appValues(c, fields, r.PostForm)
 	if err == nil {
-		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, r.PostForm.Get("was"))
+		_, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, r.PostForm.Get("was"))
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if errors.Is(err, memberdata.ErrChanged) {
@@ -914,7 +914,7 @@ func (b appBack) to(w http.ResponseWriter, r *http.Request, open, done string) {
 // again draws the page somebody sent this from, with what they wrote still
 // in the form and what was wrong with it.
 func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memberdata.Collection, id string, why error) {
-	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(why.Error(), ".") + ".", values: sent(r)}
+	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(forVisitor(why), ".") + ".", values: sent(r)}
 	if first := typed.problem[:1]; first != strings.ToUpper(first) {
 		typed.problem = strings.ToUpper(first) + typed.problem[1:]
 	}

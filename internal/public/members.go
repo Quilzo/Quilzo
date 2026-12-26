@@ -424,7 +424,7 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 	m, codes, err := st.Members.Store.Create(c.name, cred)
 	if err != nil {
 		st.audit("member.signup", "", r, false)
-		jsonError(w, http.StatusUnprocessableEntity, err.Error()+".")
+		jsonError(w, http.StatusUnprocessableEntity, forVisitor(err)+".")
 		return
 	}
 	token, err := st.Members.Store.StartSession(m.ID)
@@ -619,7 +619,7 @@ func (st *Site) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	cred.Label = clipLabel(in.Label)
 	if err := st.Members.Store.AddPasskey(m.ID, cred); err != nil {
-		jsonError(w, http.StatusUnprocessableEntity, err.Error()+".")
+		jsonError(w, http.StatusUnprocessableEntity, forVisitor(err)+".")
 		return
 	}
 	st.audit("member.passkey-added", m.ID, r, true)
@@ -748,7 +748,7 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		if err := store.Rename(m.ID, r.PostFormValue("name")); err != nil {
 			m.Name = r.PostFormValue("name")
 			st.renderAccount(w, accountView{Member: m, SignedIn: true,
-				Problem: err.Error() + "."}, http.StatusUnprocessableEntity)
+				Problem: forVisitor(err) + "."}, http.StatusUnprocessableEntity)
 			return
 		}
 		back("renamed")
@@ -840,7 +840,7 @@ func removeProblem(err error) string {
 	if errors.Is(err, member.ErrNotFound) {
 		return "That passkey is not on this account."
 	}
-	return err.Error() + "."
+	return forVisitor(err) + "."
 }
 
 func (st *Site) siteName() string {

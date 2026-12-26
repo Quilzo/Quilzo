@@ -159,7 +159,7 @@ func (st *Site) post(w http.ResponseWriter, r *http.Request) {
 		st.Boards.Audit("board.post", m.ID, name, page, err == nil)
 	}
 	if err != nil {
-		st.renderAccount(w, accountView{Member: m, SignedIn: true, Problem: err.Error() + "."},
+		st.renderAccount(w, accountView{Member: m, SignedIn: true, Problem: forVisitor(err) + "."},
 			http.StatusUnprocessableEntity)
 		return
 	}

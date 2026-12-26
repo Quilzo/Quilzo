@@ -214,7 +214,7 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderMine(w, r, c, m, err.Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderMine(w, r, c, m, forVisitor(err)+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	st.appTell("added", c.Name, rec.ID)
@@ -240,17 +240,19 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 	}
 	values, err := c.Accept(fields, sent(r), sourceOf(r), st.formsNow(), st.stampKey())
 	if err == nil {
-		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, "")
-	}
-	if err == nil {
-		st.appTell("changed", c.Name, rec.ID)
+		var kept memberdata.Record
+		if kept, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, ""); err == nil {
+			// Shown below as it was when the change was not kept.
+			rec = kept
+			st.appTell("changed", c.Name, rec.ID)
+		}
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if err != nil {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderOne(w, r, c, rec, err.Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderOne(w, r, c, rec, forVisitor(err)+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=changed", http.StatusSeeOther)
