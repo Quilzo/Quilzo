@@ -274,7 +274,7 @@ func TestEverySettingTheDocumentsNameExists(t *testing.T) {
 				check(name, s.line, m[1])
 			}
 			m := inWords.FindStringSubmatch(s.text)
-			if m == nil || !groups[m[1]] || notASetting[s.text] ||
+			if m == nil || !groups[m[1]] || likeASetting[s.text] ||
 				slices.Contains(files, filepath.Ext(s.text)) {
 				continue
 			}
@@ -286,9 +286,9 @@ func TestEverySettingTheDocumentsNameExists(t *testing.T) {
 	}
 }
 
-// notASetting is what is written like a setting and is something else, each
+// likeASetting is what is written like a setting and is something else, each
 // with what it is.
-var notASetting = map[string]bool{}
+var likeASetting = map[string]bool{}
 
 // Every file of this repository the documents name is there.
 func TestEveryFileTheDocumentsNameExists(t *testing.T) {

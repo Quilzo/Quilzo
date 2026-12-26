@@ -44,6 +44,16 @@ Unreleased
     sooner and with thirty megabytes less memory: what a command does not
     use is no longer made ready first.
 
+** The manual is in an order somebody new can follow
+*** docs/cms.md opens with a start of one command, where everything is and
+    what the words mean, then says how to make a website and an app, and ends
+    with a table of every feature, its screen and its command. The README is a
+    page and a half. Both say what Quilzo is in the same sentence as
+    `quilzo help`.
+*** The command, option, setting, file, screen and link a document names is
+    looked for in the program by the tests, so what you are told to type or
+    open is there.
+
 ** Gone: four small parts no app used
 *** `quilzo flow demo`, a demonstration; `quilzo standing list`, a list about
     Quilzo's own design; `quilzo template adopt`, which converted one layout at

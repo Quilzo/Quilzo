@@ -800,8 +800,8 @@ and a search result show; tags, a picture with what it shows, and the day it
 was last changed are there when they help.
 
 `site.blog` names the listing whose records are the site's posts, which
-`blog setup` sets, and `site.feed` too when the site has no feed. From it
-come a `posts` section that any page can carry, showing the newest with when
+`blog setup` sets, and `site.feed` too when the site has no feed (`/feed.xml`, and `/feed.json`).
+From it come a `posts` section that any page can carry, showing the newest with when
 each went out and who wrote it, and Older and Newer posts a page at a time
 (`?page=2`) back to the first; each post's page, with the posts either side
 of it; and schema.org `BlogPosting` data on that page. Every post has its
@@ -866,7 +866,7 @@ show, and `/catalogue.json` for programs, so what is public is decided once.
 
 `site.catalogue` names the listing. With `ucp.catalogue` on, shopping assistants
 can search the catalogue, look a product up and read its price, over the
-Universal Commerce Protocol. They read and do not buy: a sale happens on the
+Universal Commerce Protocol, which `/.well-known/ucp` describes to them. They read and do not buy: a sale happens on the
 product's page.
 
 There is no basket. Each product is sold by a Buy button that leads to the
@@ -3151,9 +3151,9 @@ quilzo gateway providers                 # by group: this machine, model makers,
                                          # open-model hosts, routers, clouds, regional
 quilzo gateway providers azure-openai    # what it keeps, where, and how to add it
 quilzo secret set groq < key.txt
-quilzo gateway route add fast --provider groq --model llama-3.3-70b-versatile
+quilzo gateway route add fast --provider groq --model MODEL
 quilzo gateway route add azure --provider azure-openai --param resource=contoso-ai \
-  --model gpt-prod --key-secret azure-prod
+  --model MODEL --key-secret azure-prod
 ```
 
 #### Which providers there are
@@ -3409,7 +3409,7 @@ added with `--transcribes` (an `/audio/transcriptions` endpoint: OpenAI, Groq,
 or whisper.cpp and Speaches on this machine) drafts them:
 
 ```
-quilzo gateway route add ears --url http://localhost:9000/v1 --model whisper --transcribes --personal
+quilzo gateway route add ears --url http://localhost:9000/v1 --model MODEL --transcribes --personal
 quilzo media transcribe VIDEO --lang en --author dana
 quilzo media captions VIDEO DRAFT --lang en      # once a person has read it
 ```
@@ -3433,7 +3433,7 @@ welcome, a voice-over for a video. A route added with `--speaks` (an
 reads it:
 
 ```
-quilzo gateway route add voice --url http://localhost:8880/v1 --model kokoro --speaks --personal
+quilzo gateway route add voice --url http://localhost:8880/v1 --model MODEL --speaks --personal
 quilzo media speak @welcome.txt --voice af_bella --author dana
 ```
 
@@ -3666,7 +3666,8 @@ A service that changes a tool afterwards has it refused until somebody looks
 again. A key is named in the file and never written there.
 
 **For assistants made by others.** `quilzo integrations gateway NAME --role R`
-offers one of your services to assistants outside Quilzo, through it: only the
+offers one of your services to assistants outside Quilzo, through it, at
+`/mcp/gateway/NAME`: only the
 tools you agreed to, a number of calls a day, with your key kept here, and any
 tool you name waits for a person on *Calls waiting for a person*.
 
@@ -3702,7 +3703,7 @@ Its gateway knows it by its OAuth client ID, so that is said too:
 
 ```bash
 quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
-  --client hd-agent --tool search_tickets --tool reply --model gpt-5
+  --client hd-agent --tool search_tickets --tool reply --model MODEL
 quilzo ai check --agent hd-agent --tool delete_ticket   # refused, exit 3, and why
 ```
 
@@ -4047,8 +4048,9 @@ reviewer, named by the link, never a user of the store: `review.link.note`,
 `review.link.code` and `review.link.verdict`.
 
 An outside reviewer's approval is recorded and does not count toward
-`quilzo review require N`. The approvals a publish needs are from this
-store's own people, signed over the hash of what they approve; a review link
+`quilzo review require N`, which sets `review.required_approvals`, or toward
+`--humans N` with it, which sets `approval.required_humans`. The approvals a
+publish needs are from this store's own people, signed over the hash of what they approve; a review link
 is how somebody else's view reaches them.
 
 ### Translations: drafted, reviewed, and kept current
@@ -4779,8 +4781,9 @@ evidence read from the running installation, for somebody else to judge.
 Inventory, Site report, Organisation policy, Integrity and AI evidence.
 
 **The EU AI Act.** Text a model wrote is marked as such in a way programs can
-read, and publishing refuses a page with no record of who wrote it. A person may
-publish one anyway with a reason; an agent may not. `quilzo compliance ai-act`
+read, and publishing refuses a page with no record of who wrote it
+(`quilzo provenance check` says who or what wrote each). A person may publish
+one anyway with a reason; an agent may not. `quilzo compliance ai-act`
 lists what the Act asks of somebody who uses AI, with what your agents did as
 evidence. `iso42001` and `aibom` do the same for ISO/IEC 42001 and as a list of
 the models in use.
@@ -4814,7 +4817,8 @@ so somebody who finds a flaw in your site knows whom to tell.
 
 - `quilzo siem ocsf` (or `cef`, `jsonl`) exports the audit log, with an envelope
   that shows whether anything was changed. People are written as a code unless
-  you ask for names, and asking is recorded.
+  you ask for names, and asking is recorded. `quilzo auditlog export -o FILE`
+  writes the whole log as it is stored.
 - **As it is written:** set `siem.stream.url`, and the log goes there every
   fifteen seconds while the admin runs, in signed batches that prove nothing is
   missing (OCSF, signed with RFC 9421). `quilzo siem stream status` says how far
@@ -5774,7 +5778,7 @@ libraries speak. Your program uses a Quilzo token as its key. The provider's key
 stays here, personal data is masked, and each call is counted against a budget.
 
 ```bash
-quilzo gateway route add local --url http://127.0.0.1:11434/v1 --model llama3.1
+quilzo gateway route add local --url http://127.0.0.1:11434/v1 --model MODEL
 quilzo config set models.remote true --accept-risk "our own programs use the gateway"
 quilzo agent connect support --kind task > support.env
 ```
