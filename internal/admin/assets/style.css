@@ -2742,6 +2742,7 @@ summary > .chev .icon { width: 20px; height: 20px; }
    room above it, so its top edge and title read as the start of it. */
 .auto-card[id] { scroll-margin-top: 1rem; }
 .auto-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; }
+.auto-controls + details { margin-top: 16px; }
 .auto-controls form { margin: 0; display: inline-flex; gap: 4px; align-items: center; }
 .auto-steps { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font: var(--body-sm); }
 .auto-steps li { display: flex; gap: 6px; align-items: flex-start; }
