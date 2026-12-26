@@ -38,8 +38,9 @@ type Grant struct {
 	// Vouched says the person agreed in a session a passkey or single
 	// sign-on proved, which is what a lockdown lets through.
 	Vouched bool `json:"vouched,omitempty"`
-	// Refresh is the hash of the refresh token in force; Spent are the
-	// hashes of ones already rotated away, kept to recognise a copy.
+	// Refresh is the hash of the refresh token in force; Spent begin the
+	// hashes of ones already rotated away (spentPrint characters of each),
+	// kept to recognise a copy.
 	Refresh string   `json:"refresh"`
 	Spent   []string `json:"spent,omitempty"`
 	// Ended is when it was revoked or ended, why, and by whom.
@@ -69,8 +70,18 @@ type clientsFile struct {
 
 const (
 	maxGrants = 10000
-	maxSpent  = 20
 	keepEnded = 30 * 24 * time.Hour
+	// maxSpent is how many spent refresh tokens a grant remembers, and
+	// spentPrint how much of each hash: a month of a token an hour, five
+	// times over, in under a hundred kilobytes.
+	//
+	// Twenty were kept, whole. Whoever copied an app's refresh token and
+	// used it first had only to refresh twenty times, less than a day at
+	// one an hour, before the app came back with its own: that was then
+	// "unknown" and not a copy, the app asked its person to connect again,
+	// and the copy went on refreshing for the rest of the month.
+	maxSpent   = 4096
+	spentPrint = 16
 )
 
 func (s *Store) read(name string, v any) error {
@@ -685,6 +696,10 @@ func (s *Server) tokenResponse(g Grant, access, refresh string) map[string]any {
 	}
 }
 
+// printOf is what Grant.Spent keeps of a hash; one kept whole, before only
+// its beginning was, is compared by its beginning too.
+func printOf(hash string) string { return hash[:min(len(hash), spentPrint)] }
+
 func (s *Server) refresh(f url.Values) (map[string]any, error) {
 	now := s.now()
 	presented := hashOf(f.Get("refresh_token"))
@@ -701,7 +716,7 @@ func (s *Server) refresh(f url.Values) (map[string]any, error) {
 		for i := range file.Grants {
 			g := &file.Grants[i]
 			for _, spent := range g.Spent {
-				if subtle.ConstantTimeCompare([]byte(spent), []byte(presented)) == 1 && g.Ended.IsZero() {
+				if g.Ended.IsZero() && subtle.ConstantTimeCompare([]byte(printOf(spent)), []byte(printOf(presented))) == 1 {
 					// A rotated refresh token used again: either the app or a
 					// thief has a copy, and nobody can tell which. The grant
 					// ends; the person connects the app again.
@@ -758,7 +773,7 @@ func (s *Server) refresh(f url.Values) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			g.Spent = append(g.Spent, g.Refresh)
+			g.Spent = append(g.Spent, printOf(g.Refresh))
 			if len(g.Spent) > maxSpent {
 				g.Spent = g.Spent[len(g.Spent)-maxSpent:]
 			}
