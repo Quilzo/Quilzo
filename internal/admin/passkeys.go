@@ -479,10 +479,16 @@ func (s *Server) mayEnrol(who principal) error {
 	// A new passkey is bound from a session already at the level it gives
 	// (SP 800-63B-4 4.1): a token alone, which anybody holding a copy has,
 	// would otherwise turn itself into two factors. Before two factors are
-	// compulsory, a token's session may add the first one.
+	// compulsory, a token's session may add the first one, and only that:
+	// somebody who has one signs in with it to add or take away another.
 	if who.Level < 2 && s.mfaEnforced(time.Now()) {
 		return fmt.Errorf("a passkey is added from a session signed in with two factors, and this one " +
 			"was signed in with a token alone. An administrator can give you an enrolment link")
+	}
+	if who.Level < 2 && s.Passkeys != nil && len(credentialIDs(s.Passkeys.list(), who.Name)) > 0 {
+		return fmt.Errorf("you have a passkey already, and this session was signed in with a token alone. " +
+			"Sign in with your passkey to add or remove one; an administrator can give you an " +
+			"enrolment link if you have lost it")
 	}
 	return nil
 }
