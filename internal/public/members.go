@@ -178,12 +178,11 @@ func (st *Site) limited(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	subj := throttle.Subject{Source: sourceOf(r)}
-	if d := l.Check(subj); !d.Allowed {
+	if d := l.Take(subj); !d.Allowed {
 		jsonError(w, http.StatusTooManyRequests,
 			"Too many attempts from here. Wait a minute and try again.")
 		return true
 	}
-	l.Spend(subj)
 	return false
 }
 

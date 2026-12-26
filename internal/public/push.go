@@ -221,11 +221,10 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 	}
 	if p.Limit != nil {
 		subject := throttle.Subject{Source: source}
-		if d := p.Limit.Check(subject); !d.Allowed {
+		if d := p.Limit.Take(subject); !d.Allowed {
 			refuse(http.StatusTooManyRequests, "too many from here; try again shortly")
 			return
 		}
-		p.Limit.Spend(subject)
 	}
 	var in pushRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil || in.Endpoint == "" {

@@ -149,11 +149,10 @@ func (st *Site) post(w http.ResponseWriter, r *http.Request) {
 	}
 	if l := st.Boards.Limit; l != nil {
 		subj := throttle.Subject{Source: "member:" + m.ID}
-		if d := l.Check(subj); !d.Allowed {
+		if d := l.Take(subj); !d.Allowed {
 			http.Error(w, "you have posted a lot in a short time; wait a minute", http.StatusTooManyRequests)
 			return
 		}
-		l.Spend(subj)
 	}
 	p, err := st.Boards.Store.Add(b, page, m.ID, m.Name, r.PostFormValue("body"))
 	if st.Boards.Audit != nil {

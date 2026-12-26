@@ -253,12 +253,16 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 		return
 	}
 	source := sourceOf(r)
-	if st.Bookings.Limit != nil {
-		if d := st.Bookings.Limit.Check(throttle.Subject{Source: source}); !d.Allowed {
-			w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
-			http.Error(w, "too many bookings from here, try again shortly", http.StatusTooManyRequests)
-			return
+	refused := func(d throttle.Decision) bool {
+		if d.Allowed {
+			return false
 		}
+		w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
+		http.Error(w, "too many bookings from here, try again shortly", http.StatusTooManyRequests)
+		return true
+	}
+	if l := st.Bookings.Limit; l != nil && refused(l.Check(throttle.Subject{Source: source})) {
+		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
@@ -272,8 +276,8 @@ func (st *Site) bookingMake(w http.ResponseWriter, r *http.Request, service stri
 	}
 	// Every attempt counts, as a form's does: a script that read the page
 	// once and books in a loop is what this bounds.
-	if st.Bookings.Limit != nil {
-		st.Bookings.Limit.Spend(throttle.Subject{Source: source})
+	if l := st.Bookings.Limit; l != nil && refused(l.Take(throttle.Subject{Source: source})) {
+		return
 	}
 	fail := func(code string) {
 		if st.Bookings.Audit != nil {

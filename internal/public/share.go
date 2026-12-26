@@ -185,10 +185,14 @@ func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 	// because the two a form has both need a page this server rendered and a
 	// share was not one. So it gets a harder limit rather than the same one —
 	// which is now true, and was not: see ShareTarget.Limit.
+	//
+	// Every share counts, accepted or not. A share that stores correctly
+	// is still a write from an address that loaded no page, and counting
+	// only the refused ones was what left this route unbounded.
 	source := sourceOf(r)
 	limit := st.Share.limiter(st.Forms)
 	if limit != nil {
-		if d := limit.Check(throttle.Subject{Source: source}); !d.Allowed {
+		if d := limit.Take(throttle.Subject{Source: source}); !d.Allowed {
 			if secs := int(d.RetryAfter.Seconds()); secs > 0 {
 				w.Header().Set("Retry-After", fmt.Sprint(secs))
 			}
@@ -196,10 +200,6 @@ func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 				http.StatusTooManyRequests)
 			return
 		}
-		// Every share counts, accepted or not. A share that stores correctly
-		// is still a write from an address that loaded no page, and counting
-		// only the refused ones was what left this route unbounded.
-		limit.Spend(throttle.Subject{Source: source})
 	}
 
 	if err := st.storeShare(st.Share.Form, values, r); err != nil {

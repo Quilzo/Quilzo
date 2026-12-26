@@ -206,8 +206,10 @@ type Decision struct {
 func (l *Limiter) Check(s Subject) Decision {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
+	return l.check(s, l.now())
+}
 
+func (l *Limiter) check(s Subject, now time.Time) Decision {
 	worst := Decision{Allowed: true}
 	for _, k := range l.keys(s) {
 		d := l.checkOne(k, now)
@@ -269,7 +271,10 @@ func (l *Limiter) checkOne(key string, now time.Time) Decision {
 func (l *Limiter) Fail(s Subject) (Decision, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
+	return l.fail(s, l.now())
+}
+
+func (l *Limiter) fail(s Subject, now time.Time) (Decision, bool) {
 	l.sweep(now)
 
 	alert := false
@@ -336,6 +341,24 @@ func (l *Limiter) Fail(s Subject) (Decision, bool) {
 // no-op for a Subject with no principal, which every anonymous write has, but
 // that is a coincidence and not a guarantee.
 func (l *Limiter) Spend(s Subject) (Decision, bool) { return l.Fail(s) }
+
+// Take is Check and Spend in one step: it answers whether an attempt may
+// proceed, and counts it when it may.
+//
+// Asked and counted apart, every attempt that arrives between the two is let
+// in. A form asks before it reads what was sent and counts once it has, so
+// that anybody who sent a hundred submissions and held back the last byte of
+// each had all hundred taken when they let go, on a limit of a few.
+func (l *Limiter) Take(s Subject) Decision {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	d := l.check(s, now)
+	if d.Allowed {
+		l.fail(s, now)
+	}
+	return d
+}
 
 // Succeed clears the principal's record. The source's is left to decay.
 //

@@ -152,12 +152,11 @@ func (st *Site) ownedWrite(w http.ResponseWriter, r *http.Request, c *memberdata
 	}
 	if l := st.MemberData.Limit; l != nil {
 		subj := throttle.Subject{Source: "member:" + m.ID}
-		if d := l.Check(subj); !d.Allowed {
+		if d := l.Take(subj); !d.Allowed {
 			privately(w)
 			http.Error(w, "you have sent a lot in a short time; wait a minute", http.StatusTooManyRequests)
 			return false
 		}
-		l.Spend(subj)
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
 	if err := r.ParseForm(); err != nil {
