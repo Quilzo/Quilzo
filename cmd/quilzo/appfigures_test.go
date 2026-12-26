@@ -101,6 +101,33 @@ func TestWhatIsWorkedOutIsReadWithTheRecord(t *testing.T) {
 	}
 }
 
+// A try draws figures and charts too, of made-up numbers, since nobody signs in
+// to one and it has no records.
+func TestATryShowsFigures(t *testing.T) {
+	root, design := tryingSite(t)
+	if err := memberdata.Save(root, &memberdata.Set{Collections: []memberdata.Collection{claimsWorkedOut()}}); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := draftPages(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages["money"] = map[string]any{"title": "Money", "sections": []any{
+		map[string]any{"app_data": map[string]any{"name": "claims", "view": "figures", "show": "sum", "of": "taxed"}},
+		map[string]any{"app_data": map[string]any{"name": "claims", "view": "bars", "group": "status", "show": "sum", "of": "taxed"}}}}
+	s, _ := store.Open(root)
+	if _, err := site.SaveDraft(s, pages, "figures", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := trySiteSteps(root, design, "/money", true, nil, tryBy{Principal: "dana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := got.Start.Outline; !strings.Contains(o, "Made-up numbers") || !strings.Contains(o, "£") || strings.Contains(o, "Nothing here yet") {
+		t.Errorf("a try shows\n%s", o)
+	}
+}
+
 // The leak check plants numbers, and an answer that has one of them, or what
 // they come to, is a leak as a word is. A page's own figures and totals are
 // not: they are of what whoever asks may read, and of enough people.

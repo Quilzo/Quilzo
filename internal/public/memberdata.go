@@ -56,6 +56,9 @@ type MemberData struct {
 	// SentOn is the hosts of the services that the jobs reading a
 	// collection work with, where what is in it may go on to.
 	SentOn func(collection string) []string
+	// Tried is a site that is only being tried, where nobody signs in and
+	// nothing is kept: figures and charts are of made-up numbers, and say so.
+	Tried bool
 }
 
 func (d *MemberData) sentOn(c *memberdata.Collection) []string {

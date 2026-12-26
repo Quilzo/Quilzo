@@ -32,7 +32,8 @@ Unreleased
     does not protect.
 *** A field can be worked out from the others: price * quantity, days(from,
     to), if(score >= 15, "High", "Low"). It has a unit and decimals, and is in
-    lists, filters, charts and exports.
+    lists, filters, charts and exports. Numbers are exact: money adds up to
+    the penny.
 *** The leak check plants numbers too, and refuses a publish that would show
     a figure worked out from a record somebody may not read.
 

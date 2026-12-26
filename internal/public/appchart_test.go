@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/render"
+	"github.com/quilzo/quilzo/internal/theme"
 )
 
 // hoursKept is what people log of their work, each their own, with a pay
@@ -211,7 +212,9 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 	}
 	// Without the rule there are none.
 	none := hoursKept()
-	st.MemberData.Set = func() (*memberdata.Set, error) { return &memberdata.Set{Collections: []memberdata.Collection{none}}, nil }
+	st.MemberData.Set = func() (*memberdata.Set, error) {
+		return &memberdata.Set{Collections: []memberdata.Collection{none}}, nil
+	}
 	for page := range 3 {
 		holdsNone(t, "totals nobody allowed", see(nobody, page), "\u00a0h</dd>", "near what it is", `scope="row">Garden`)
 		holdsNone(t, "totals nobody allowed", see(ana, page), "\u00a0h</dd>", "near what it is", `scope="row">Garden`)
@@ -231,11 +234,11 @@ func TestAChartIsDrawnOfMadeUpNumbersFirst(t *testing.T) {
 		holdsNone(t, fmt.Sprint(i), got, "777,000", "data-live", "cannot be shown", "Nothing")
 	}
 	for why, look := range map[string]map[string]any{
-		"wages, which is not":        {"view": "bars", "group": "wages"},
-		"hours":                      {"view": "bars", "group": "hours"},
-		"which only figures and":     {"view": "table", "whose": "totals"},
+		"wages, which is not":         {"view": "bars", "group": "wages"},
+		"hours":                       {"view": "bars", "group": "hours"},
+		"which only figures and":      {"view": "table", "whose": "totals"},
 		"always one person&#39;s own": {"view": "figures", "whose": "totals", "show": "highest", "of": "hours"},
-		"pay":                        {"view": "figures", "whose": "totals", "show": "sum", "of": "pay"},
+		"pay":                         {"view": "figures", "whose": "totals", "show": "sum", "of": "pay"},
 	} {
 		look["name"] = "hours"
 		got := string(st.appDataSample(look, 1, "p0", nil))
@@ -263,6 +266,26 @@ func TestTheChartsClassesAreStyled(t *testing.T) {
 	for _, m := range regexp.MustCompile(`qz-fig[a-z-]*`).FindAllString(appHTML+string(drawn), -1) {
 		if !strings.Contains(appCSS, "."+m) {
 			t.Errorf("%s is not styled", m)
+		}
+	}
+}
+
+// Each colour stands out from every ground a chart is on, light and dark, by
+// what WCAG 1.4.11 asks of what is not words.
+func TestTheChartsColoursStandOut(t *testing.T) {
+	colours := regexp.MustCompile(`\.(c[0-9on])\{--c:(?:var\(--primary,)?(#[0-9a-f]{6})`).FindAllStringSubmatch(appCSS, -1)
+	if len(colours) != 11 {
+		t.Fatalf("%d colours", len(colours))
+	}
+	site, _ := theme.New(nil, nil)
+	for _, dark := range []bool{false, true} {
+		for _, ground := range []string{"surface", "surface-container-low", "surface-container"} {
+			on, _ := site.Value(ground, dark)
+			for _, c := range colours {
+				if got := theme.Contrast(c[2], on); got < 3 {
+					t.Errorf("%s, %s, is %.2f to 1 on %s %s", c[1], c[2], got, ground, on)
+				}
+			}
 		}
 	}
 }

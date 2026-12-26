@@ -1807,11 +1807,14 @@ section with another `view`:
 | `last_days` | only the last so many days, by `date`, a date field, or by the day each was added |
 | `whose` | `everybody`, `mine`, or `totals`, below |
 
-Each is drawn by the server as part of the page, with no script and nothing
-fetched from anywhere, in the site's colours, light and dark. Every chart has
-its numbers in a table under it, which a screen reader reads and anybody can
-open. When somebody adds or changes a record, the figures on a page that is
-open change by themselves.
+Each is drawn by the server as part of the page, as SVG, with no script and
+nothing fetched from anywhere. The colours are the site's own and eight more
+that people who see few colours tell apart too, and that stand out from the
+light and the dark ground the site ships with. Every chart has its numbers in
+a table under it, which a screen reader reads and anybody can open. When
+somebody adds or changes a record, the figures on a page that is open change by
+themselves. Before it is published, and in `quilzo site try`, where nobody
+signs in and there are no records, a chart is of made-up numbers and says so.
 
 A figure is worked out from what whoever is looking may read, and from
 nothing else. A page that shows one collection to two people shows each of
@@ -1838,7 +1841,10 @@ a number, a date, a choice, a box to tick or another formula, `+ - * / ( )`,
 is checked when the collection is declared, and what is wrong is said in plain
 words. What was not filled in is not zero: a price without a quantity comes to
 nothing, and is shown as empty, and so is anything divided by zero.
-`sum(a, b)` adds up those that are there.
+`sum(a, b)` adds up those that are there. Numbers are exact, so 0.1 and 0.2
+make 0.3 and money adds up to the penny; halves are rounded up, as on paper.
+`today()` is the day it is in UTC. One formula is at most 500 characters and a
+collection has at most 12.
 
 `unit` and `decimals` say how a number is written, on a formula and on a field
 of the kind `number`. A formula is in lists, tables, filters, figures and
@@ -1870,7 +1876,8 @@ A total is **about** right, on purpose, and these hold for each number shown:
   are never shown as totals.
 - It is moved up or down by chance, by no more than the most any one person
   adds to it, and rounded. So two totals that differ by one person, one of the
-  last 7 days beside one of the last 30, do not tell what that person wrote.
+  last 7 days beside one of the last 30, say little of what that person wrote:
+  sometimes that it was a lot and not a little, and never how much.
   The same records are always moved by the same amount, so loading the page
   again and again tells nothing more, and a visitor cannot ask a question the
   page was not made to show.
@@ -1886,6 +1893,8 @@ mind, and show no totals of what would hurt somebody:
   make an account, somebody determined can make up a group by themselves.
   Totals are safer where people are invited.
 - People who put together what each of them wrote know more about the rest.
+- That two totals of the same thing differ at all says that a record is in one
+  and not in the other, though not whose it is or what it says.
 - What is so of everybody in a group is known of each of them: if a total says
   that all the people in a street are late, it says so of your neighbour.
 - That a value much larger than the others is there can be seen from the

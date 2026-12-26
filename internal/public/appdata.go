@@ -306,7 +306,11 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 			m = member.Member{}
 		}
 		typed, _ := r.Context().Value(appTypedKey{}).(*appTyped)
-		return st.drawApp(c, lookOf(c, d, index), m, page, args, typed)
+		look := lookOf(c, d, index)
+		if st.MemberData.Tried && len(look.asks.Figures) > 0 {
+			return st.appDataSample(d, index, page, args)
+		}
+		return st.drawApp(c, look, m, page, args, typed)
 	}
 }
 
