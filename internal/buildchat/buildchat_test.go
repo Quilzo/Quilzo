@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/section"
@@ -874,4 +875,74 @@ func TestAWrittenRuleIsReadOrLeftOut(t *testing.T) {
 	if !strings.Contains(ruleRule(), "pages (") || !strings.Contains(ruleRule(), "service-changes (") {
 		t.Error("the model is not told the kinds of work there are")
 	}
+}
+
+// An edit that cannot be made leaves the page as it was: not half made, and
+// not kept though it was refused for its size.
+func TestAnEditThatIsRefusedChangesNothing(t *testing.T) {
+	deep := any("x")
+	for range assist.MaxFieldDepth + 2 {
+		deep = map[string]any{"a": deep}
+	}
+	long := strings.Repeat("x", assist.MaxPageBytes)
+	for what, e := range map[string]Edit{
+		"half of it is wrong": {Do: ChangeSection, Page: "index", Section: "aa", Fields: map[string]any{
+			"title": "Changed", "zz.0.body": "x", "title.inner": "y"}},
+		"too large":           {Do: SetField, Page: "index", Field: "lead", Value: long},
+		"too deep":            {Do: SetField, Page: "index", Field: "lead", Value: deep},
+		"a section too large": {Do: AddSection, Page: "index", Value: map[string]any{"prose": map[string]any{"title": long}}},
+	} {
+		pages := shop(t)
+		before := text(t, pages)
+		got := Apply(pages, []Edit{e}, Limits{})
+		if len(got.Wrong) != 1 || len(got.On) != 0 {
+			t.Errorf("%s: %+v", what, got.Wrong)
+		}
+		if after := text(t, got.Pages); after != before {
+			t.Errorf("%s: it was refused and the page changed", what)
+		}
+	}
+}
+
+// Whatever a model calls a tool with is read or refused, and what is made of
+// it is a page the store takes.
+func FuzzReadCall(f *testing.F) {
+	tools := []string{ToolFind, ToolTry, ToolSee, ToolSteps, ToolLook, ToolKeep, ToolRule, ToolUse, ToolRead, ToolEdits,
+		ToolMenus, ToolPackage, ToolSkill, ToolPlan, ToolConnect, "nothing"}
+	for i, args := range []string{`{"words":"bread"}`, `{"page":"index","steps":[{"press":"Buy"}],"part":-3}`, `{"page":"/"}`,
+		`{"steps":[{"what":"x","state":"done"}]}`, `{"layer":"body{}"}`, `{"name":"a","description":"b","body":"c"}`, `{"words":"x"}`,
+		`{"do":"search","input":{"q":1}}`, `{"read":["index","index"]}`,
+		`{"edits":[{"do":"change_section","page":"index","section":"aa","fields":{"items.0.body":"x","items.9":null,"items.0":null}},` +
+			`{"do":"move_section","page":"index","section":"aa","after":"aa"},{"do":"write_page","page":"n","body":{"sections":[{}]}}]}`,
+		`{"menus":[{"menu":"main","do":"add","label":"About","page":"about"}]}`, `{"package":{"name":"x"}}`, `{"skill":"x"}`,
+		`{"plan":["", null]}`, `{"connect":["x"]}`, `null`} {
+		f.Add(uint(i), args)
+	}
+	f.Fuzz(func(t *testing.T, i uint, args string) {
+		c, err := ReadCall(tools[i%uint(len(tools))], args)
+		if err != nil {
+			return
+		}
+		if c == nil {
+			t.Fatal("nothing was read and nothing said")
+		}
+		pages := shop(t)
+		Find(pages, c.Words)
+		if c.Answer == nil {
+			return
+		}
+		before := text(t, pages)
+		got := Apply(pages, c.Answer.Edits, Limits{})
+		if text(t, pages) != before {
+			t.Fatal("the pages it was given were changed")
+		}
+		for name, body := range got.Pages {
+			page, _ := body.(map[string]any)
+			if err := assist.Validate(&assist.Proposal{Pages: map[string]any{name: page}}); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		Diff(pages, got.Pages)
+		NewHosts(pages, got.Pages)
+	})
 }
