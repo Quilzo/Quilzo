@@ -797,7 +797,7 @@ func TestMenuRemoveIsDescribedAsItIsTyped(t *testing.T) {
 // Each command in the help is under a heading that describes it.
 //
 // "sharing a screen" was the heading of the calls, and when they left
-// Quilzo what came after them stayed under it: `flow demo`, the connected
+// Quilzo what came after them stayed under it: the connected
 // apps, the shield and the checks of the binary's own flaws, none of which
 // has anything to do with a screen. `annotate follow`, which draws on a
 // shared screen, did not say so, so it read as unrelated as the rest.

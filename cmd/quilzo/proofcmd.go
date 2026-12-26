@@ -135,7 +135,7 @@ func proofVerify(name string, args []string) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	keysPath := fs.String("keys", "", "the public keys you were given (head.pub.json); without it, the file's own")
 	var witnessKeys stringList
-	fs.Var(&witnessKeys, "witness", "a witness's key you rely on (quilzo witness vkey); given once for each")
+	fs.Var(&witnessKeys, "witness", "a witness's key you rely on, as whoever runs it gives it; given once for each")
 	quorum := fs.Int("quorum", 0, "how many of the witnesses given must have cosigned; every one of them when 0")
 	args, err := parseAnywhere(fs, args)
 	if err != nil {
@@ -297,7 +297,7 @@ func witnessesAsked(vkeys []string, quorum int) (proof.Witnesses, error) {
 			return wit, errMisused{err}
 		}
 		if !v.Cosigner() {
-			return wit, errMisused{fmt.Errorf("%s is a log's key; --witness takes a witness's (quilzo witness vkey)", v.Name())}
+			return wit, errMisused{fmt.Errorf("%s is a log's key; --witness takes a witness's", v.Name())}
 		}
 		names[v.Name()] = true
 		wit.Keys = append(wit.Keys, v)

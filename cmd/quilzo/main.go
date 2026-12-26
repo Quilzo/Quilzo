@@ -192,7 +192,6 @@ templates and design
   quilzo template use NAME [--dir DIR]     write it, its theme and sample content
   quilzo template layouts [--dir DIR]      which layouts a page may name: those that ship, and the site's own,
                                             saying which of those do not parse
-  quilzo template adopt FILE               convert a template from another system
   quilzo theme show | tokens               what the design is set to, and the knobs
   quilzo theme unset TOKEN                 put one back to the default
   quilzo theme generate COLOUR             a whole palette from one colour
@@ -545,7 +544,6 @@ access
   quilzo geo status | help | network add PREFIX NAME --kind office|vpn ... | network remove PREFIX   where sign-ins come from
   quilzo auth deny WHO ROLE [--on PATH]    a deny wins wherever it sits
   quilzo auth explain WHO [ACTION] [--on PATH]   why someone can or cannot do a thing
-  quilzo standing list                     what a situation can hand somebody, and what it cannot
   quilzo auth revoke WHO ROLE [--on PATH]  take a grant back
   quilzo auth elevate ROLE --why "..."     your access raised for hours (--for 1h, --on PATH); another administrator decides, and it ends by itself
   quilzo auth cover WHO --by DEPUTY --until DAY  a deputy holds WHO's permissions while they are away, until the day
@@ -718,7 +716,6 @@ agents and integrations
   quilzo webhook add https://...           tell another system when you
                                             publish, or when a form arrives
   quilzo webhook list | remove URL | test  signed, timestamped, replay-proof
-  quilzo flow demo                         automation whose books have to add up
 
 security posture
   quilzo config show | list                everything settable, and its default
@@ -797,12 +794,6 @@ log transparency
   quilzo auditlog witness run              sign a head and have every witness cosign it, each
                                             only if it extends the last that witness cosigned;
                                             the server does it hourly, when the log has grown
-  quilzo witness keygen NAME FILE          be a witness: its Ed25519 and ML-DSA-44 keys
-  quilzo witness vkey FILE                 the witness's keys, as logs and verifiers take them
-  quilzo witness serve --key FILE --log VKEY [--log VKEY ...] --state FILE [--addr A]
-                                            cosign those logs' checkpoints, each only if it holds
-                                            the last cosigned, keeping any it refused
-  quilzo witness show --state FILE         what it has cosigned, and checkpoints it kept and refused
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
 
   quilzo mcp [--list]                      the agent interface, over stdio
@@ -1157,8 +1148,6 @@ func commandLine() {
 		err = cmdAudit(cmdArgs)
 	case "auditlog":
 		err = cmdAuditLog(root, cmdArgs)
-	case "witness":
-		err = cmdWitness(cmdArgs)
 	case "assist":
 		err = cmdAssist(root, cmdArgs)
 	case "fediverse":
@@ -1310,8 +1299,6 @@ func commandLine() {
 		err = cmdScreen(cmdArgs)
 	case "annotate":
 		err = cmdAnnotate(cmdArgs)
-	case "flow":
-		err = cmdFlow(cmdArgs)
 	case "shield":
 		err = cmdShield(root, cmdArgs)
 	case "apps":
@@ -1322,8 +1309,6 @@ func commandLine() {
 		err = cmdPolicy(root, cmdArgs)
 	case "pending":
 		err = cmdPending(root, cmdArgs)
-	case "standing":
-		err = cmdStanding(cmdArgs)
 	case "posture":
 		err = cmdPosture(root, cmdArgs)
 	case "type", "types":
@@ -1545,9 +1530,6 @@ var storeless = map[string]bool{
 	// receipt or a transfer checked by somebody who was sent it.
 	"backup key": true, "backup verify": true, "backup restore": true,
 	"token keygen": true, "token proof": true,
-	// A witness is a server of its own, with a key file and a state file
-	// it is given, and no store.
-	"witness": true, "witness keygen": true, "witness vkey": true, "witness serve": true, "witness show": true,
 	"agent verify-receipt": true, "proof verify": true, "proof stamp": true, "transfer verify": true,
 	// A declaration and its calls on standard input, and nothing of a store.
 	"agent probe": true,
@@ -1583,7 +1565,7 @@ var storeless = map[string]bool{
 var storelessWhole = map[string]bool{
 	"init": true, "start": true,
 	"audit": true, "auditlog": true,
-	"annotate": true, "flow": true, "screen": true, "standing": true,
+	"annotate": true, "screen": true,
 }
 
 // runsWithoutAStore reports whether a command runs where --root holds no

@@ -98,9 +98,6 @@ vulnerability:
   not over that head or not signed under the certificates given; or any way
   the two give different verdicts on one file checked against the same
   published keys and witnesses.
-- **A witness holds a log to one history.** Any way `quilzo witness serve`
-  cosigns two checkpoints of one log that are not one history: two roots of
-  one size, or a tree that does not hold the last one it cosigned.
 - **A program stays in its box.** Any way an agent's program reads the store,
   reaches a host its declaration does not name, or keeps a capability.
 - **A connected app acts as one person, and no more.** Any way an app does what

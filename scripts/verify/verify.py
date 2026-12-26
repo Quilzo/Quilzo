@@ -534,8 +534,7 @@ def parse_signature(line):
 
 
 def parse_witness(s):
-    """A witness's verifier key, name+id+base64(type||key), as `quilzo
-    witness vkey` writes it."""
+    """A witness's verifier key, name+id+base64(type||key)."""
     name, _, rest = s.partition("+")
     id16, _, b64 = rest.partition("+")
     try:
@@ -916,7 +915,7 @@ def main(argv):
     ap.add_argument("--ed25519-only", action="store_true",
                     help="with an openssl that has no ML-DSA, check the rest and say the post-quantum half was not")
     ap.add_argument("--witness", action="append", default=[], metavar="VKEY",
-                    help="a witness's key you rely on (quilzo witness vkey); given once for each")
+                    help="a witness's key you rely on, as whoever runs it gives it; given once for each")
     ap.add_argument("--quorum", type=int, default=0,
                     help="how many of the witnesses given must have cosigned; every one of them when 0")
     ap.add_argument("--tsa-ca", metavar="FILE",

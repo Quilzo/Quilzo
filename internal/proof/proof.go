@@ -364,9 +364,8 @@ func (r Report) OK() bool { return len(r.Problems) == 0 }
 var ErrNoKeys = errors.New("the key file holds no keys")
 
 // Witnesses is what the person checking asks of a bundle's cosignatures:
-// the keys of the witnesses they rely on, as each witness publishes them
-// (`quilzo witness vkey`), and how many of those witnesses must have
-// cosigned the head, where 0 is every one of them.
+// the keys of the witnesses they rely on, as each witness publishes them,
+// and how many of those witnesses must have cosigned the head, where 0 is every one of them.
 type Witnesses struct {
 	Keys   []checkpoint.Verifier
 	Quorum int

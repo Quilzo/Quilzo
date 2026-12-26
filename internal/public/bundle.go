@@ -312,7 +312,7 @@ func carryCSP(body []byte, policy, ctype string) []byte {
 	// template written without a head element exported with no policy and
 	// nothing said so. Every template this program ships has one, which is
 	// exactly why that hole would have stayed open: it takes a hand-written
-	// template to find, and `template adopt` accepts fragments.
+	// template to find, and a layout may be a fragment.
 	i := bytes.Index(body, []byte("<head>"))
 	switch {
 	case i >= 0:

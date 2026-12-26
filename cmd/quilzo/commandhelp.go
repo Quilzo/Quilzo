@@ -472,7 +472,7 @@ func declareCommandhelp() {
 		"experiment report", "export", "feature approve", "feature capture",
 		"feature check", "feature decline", "feature draft", "feature export",
 		"feature from", "feature install", "feature proposals", "feature remove",
-		"feature rollback", "find", "flow demo",
+		"feature rollback", "find",
 		"form erase", "framework adopt", "framework map", "framework status",
 		"gateway budget", "import", "inbox reply", "integrations call",
 		"integrations gateway", "integrations import", "integrations template",
@@ -497,13 +497,13 @@ func declareCommandhelp() {
 		"section move", "section reuse", "serve",
 		"share", "shield block", "shield dry-run", "shield hold", "shield lift",
 		"shield list", "shield release", "siem", "site", "site fill", "site import",
-		"site new", "spend grant", "start", "studio", "template adopt", "template use",
+		"site new", "spend grant", "start", "studio", "template use",
 		"theme apply", "theme check", "theme css", "theme export", "theme fonts",
 		"theme generate", "theme import", "theme layer", "theme set", "theme show", "theme tokens",
 		"theme unset", "timestamp export", "timestamp stamp", "token exchange",
 		"token issue", "token proof", "token stale", "transfer record", "trust add",
 		"type bind", "type bind-collection", "vault enable", "vault rewrap",
-		"vault rotate", "webhook add", "witness serve", "witness show",
+		"vault rotate", "webhook add",
 	} {
 		answersOwnHelp[key] = true
 	}
