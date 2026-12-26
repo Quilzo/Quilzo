@@ -1931,6 +1931,30 @@ func (ts *TokenStore) Revoke(id string) (int, error) {
 	return sessions, nil
 }
 
+// revokeOrphans revokes what was made from a token that is revoked, for
+// when two copies meet (MergeInto): one copy may hold the revocation and
+// the other a session exchanged from the token meanwhile, which Revoke
+// never saw. The session worked for up to twelve hours after its token was
+// revoked. Called with the lock held.
+func (ts *TokenStore) revokeOrphans() {
+	gone := map[string]bool{}
+	for _, t := range ts.Tokens {
+		if t.Revoked {
+			gone[t.ID] = true
+		}
+	}
+	// Twice at most: a session's own token, and then what an agent made
+	// with one of those sessions as the actor.
+	for range 2 {
+		for i := range ts.Tokens {
+			if t := &ts.Tokens[i]; !t.Revoked && (gone[t.Parent] || gone[t.ActorToken]) {
+				t.Revoked = true
+				gone[t.ID] = true
+			}
+		}
+	}
+}
+
 // RequireStepUp marks one session as having to prove its person again.
 func (ts *TokenStore) RequireStepUp(id, reason string) error {
 	ts.mu.Lock()
@@ -2320,6 +2344,9 @@ func (ts *TokenStore) MergeInto(stored *TokenStore, now time.Time) {
 		if m.Bound == "" {
 			m.Bound = s.Bound
 		}
+		if m.Key == "" {
+			m.Key = s.Key
+		}
 		if m.Kind == "" {
 			m.Kind = s.Kind
 		}
@@ -2332,6 +2359,7 @@ func (ts *TokenStore) MergeInto(stored *TokenStore, now time.Time) {
 		mergeStepUp(&m, s)
 		stored.Tokens[i] = m
 	}
+	stored.revokeOrphans()
 	seen := make(map[string]bool, len(stored.Ended))
 	for _, e := range stored.Ended {
 		seen[e.Print] = true
