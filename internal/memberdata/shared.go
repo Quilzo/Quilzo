@@ -72,14 +72,21 @@ func (c *Collection) seenBy(signed string) string {
 	if len(members) > 0 {
 		says = append(says, "Other people with an account here can see "+named(members)+".")
 	}
+	totals := c.totalsSeen(named)
 	if len(says) == 0 {
-		return ""
+		if totals != "" {
+			totals = "Nobody else sees what is written here. " + totals
+		}
+		return totals
 	}
 	if c.Signed {
 		says = append(says, signed)
 	}
 	if c.Review {
 		says = append(says, "A person looks at it before others see it.")
+	}
+	if totals != "" {
+		says = append(says, totals)
 	}
 	return strings.Join(says, " ")
 }
@@ -173,7 +180,9 @@ func (c *Collection) Reads(r Record, member string) []string {
 	}
 	var out []string
 	for _, f := range c.Shared(member != "") {
-		if slices.Contains(told, f) {
+		// What is worked out says no more than what it is worked out from,
+		// so it is shown to whoever its writer was told of for all of that.
+		if !slices.ContainsFunc(c.From(f), func(f string) bool { return !slices.Contains(told, f) }) {
 			out = append(out, f)
 		}
 	}
@@ -213,6 +222,12 @@ func (r *Record) written(c *Collection) {
 			}
 			r.Open[kind] = fields
 		}
+	}
+	if fields := c.Totalled(true); len(fields) > 0 {
+		if r.Open == nil {
+			r.Open = map[string][]string{}
+		}
+		r.Open[Total] = fields
 	}
 	r.Held = r.Held || c.Review && len(c.Shared(true)) > 0
 }

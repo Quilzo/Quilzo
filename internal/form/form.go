@@ -133,6 +133,11 @@ const (
 	Date   Kind = "date"   // a day, kept as YYYY-MM-DD
 	Choice Kind = "choice" // one of a declared list
 	Agree  Kind = "agree"  // a box that must be ticked
+
+	// Formula is not asked of anybody: it is worked out from the record's
+	// other fields (internal/formula). Only what an app's people keep has
+	// one (internal/memberdata), and a form refuses it.
+	Formula Kind = "formula"
 )
 
 // KindList names every kind, for the error somebody gets when they guess.
@@ -167,6 +172,13 @@ type Field struct {
 	// Accept is what a file field takes: image, document, text, audio or
 	// video. Empty takes images and documents (upload.go).
 	Accept []string `json:"accept,omitempty"`
+	// Formula is what a field of the kind formula comes to, Unit what its
+	// number is in, or a number field's (£, kg, hours), and Decimals how
+	// many are shown. They are for what an app's people keep
+	// (internal/memberdata, worked.go); a form refuses them.
+	Formula  string `json:"formula,omitempty"`
+	Unit     string `json:"unit,omitempty"`
+	Decimals *int   `json:"decimals,omitempty"`
 }
 
 // When is the answer that makes a field asked.
@@ -426,6 +438,10 @@ func (f *Form) Validate() error {
 			return fmt.Errorf(
 				"%q has a field with no label, so nobody using a screen "+
 					"reader can tell what it wants", fl.Name)
+		}
+		if fl.Formula != "" || fl.Unit != "" || fl.Decimals != nil {
+			return fmt.Errorf("%q has a formula, a unit or decimals, which are for what people keep in an app; "+
+				"in a form, say what it is in in the label", fl.Name)
 		}
 		switch fl.Kind {
 		case Line, Para, Email, Number, Date, Agree:
