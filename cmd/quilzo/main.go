@@ -420,7 +420,7 @@ content types
   quilzo records collections               what data this application holds
   quilzo records list NAME [--where k=v]   query records
   quilzo records add NAME field=value      write one
-  quilzo records import NAME FILE          write many, in one commit: a spreadsheet saved as CSV, a JSON list or a
+  quilzo records import NAME FILE          write many, in one commit: an Excel workbook, a CSV, a JSON list or a
                                            calendar; rows matched to records by id or page link (--key FIELD|none),
                                            columns to fields by name (--map 'Heading=field'), --dates dmy|mdy,
                                            --skip-bad, --dry-run, --no-pictures

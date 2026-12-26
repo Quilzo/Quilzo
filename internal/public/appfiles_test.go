@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -287,3 +288,106 @@ func TestAMadeUpRowHasAMadeUpPicture(t *testing.T) {
 
 // earlier is a stamp of a page drawn ten seconds ago.
 func earlier(v *visitor) string { return form.Stamp(v.st.stampKey(), time.Now().Add(-10*time.Second)) }
+
+// The rule is asked again each time a file is: hidden, waiting for somebody
+// to look at it, or under other rules, its address answers as its record
+// does.
+func TestAFilesAddressAsksTheRuleEachTime(t *testing.T) {
+	st, store, ana, bo := repairSite(t, "cards")
+	nobody := &visitor{t: t, st: st, site: "same-origin"}
+	if w := sendFiles(ana, "/app/repairs", fromJobs(url.Values{"what": {"Gutter"}}), map[string][]byte{"photo": picture(t, 900, 600)}); w.Code != http.StatusSeeOther {
+		t.Fatalf("sending it: %d %s", w.Code, w.Body)
+	}
+	rec := must(store.All("repairs"))[0]
+	pic := fileAt(t, ana.do(http.MethodGet, "/jobs?repairs="+rec.ID, nil, "").Body.String(), "photo", false)
+	asked := func(when string, anas, bos, nobodys int) {
+		t.Helper()
+		for _, small := range []string{"", "&small=1"} {
+			for _, x := range []struct {
+				who  string
+				v    *visitor
+				want int
+			}{{"Ana", ana, anas}, {"Bo", bo, bos}, {"nobody", nobody, nobodys}} {
+				w := x.v.do(http.MethodGet, pic+small, nil, "")
+				if w.Code != x.want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("ETag")+w.Header().Get("Last-Modified") != "" {
+					t.Errorf("%s: %s%s is told %d, not %d, with %v", when, x.who, small, w.Code, x.want, w.Header())
+				}
+			}
+		}
+	}
+	asked("as sent", 200, 200, 404)
+
+	// Another process hides it, as the admin does, and no look is waited for.
+	desk, err := memberdata.Open(store.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := desk.Hold("repairs", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	asked("hidden", 200, 404, 404)
+	if _, err := desk.Let("repairs", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	asked("shown again", 200, 200, 404)
+
+	set, _ := st.MemberData.Set()
+	c := &set.Collections[0]
+	was := c.Rules
+	c.Rules = append(was[:len(was):len(was)], memberdata.Rule{Who: memberdata.Anyone, May: memberdata.Read, Fields: []string{"what", "photo"}})
+	asked("open to anybody since, and Ana was never told so", 200, 200, 404)
+	c.Rules = was[:len(was)-1]
+	asked("between Ana and the staff", 200, 404, 404)
+	c.Rules = append(c.Rules[:len(c.Rules):len(c.Rules)], memberdata.Rule{Who: memberdata.Member, May: memberdata.Read, Fields: []string{"what"}})
+	asked("the words alone", 200, 404, 404)
+	c.Rules = was
+
+	// Looked at first: what is sent while it waits is between them as well.
+	c.Review = true
+	if w := sendFiles(ana, "/app/repairs/"+rec.ID, fromJobs(url.Values{"what": {"Gutter"}}), map[string][]byte{"photo": picture(t, 800, 600)}); w.Code != http.StatusSeeOther {
+		t.Fatalf("another picture: %d %s", w.Code, w.Body)
+	}
+	asked("waiting to be looked at", 200, 404, 404)
+	if _, err := desk.Let("repairs", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	asked("looked at", 200, 200, 404)
+
+	if _, err := desk.Erase(must(desk.All("repairs"))); err != nil {
+		t.Fatal(err)
+	}
+	asked("erased by the staff", 404, 404, 404)
+}
+
+// Whatever a file was called or has in it, its address says what it is, and
+// the name is a name.
+func TestAFileIsServedAsWhatItIs(t *testing.T) {
+	_, store, ana, _ := repairSite(t, "cards")
+	const page = "<html><script>alert(1)</script>"
+	c := repairs()
+	taken, err := c.Take([]string{"what", "photo", "invoice"}, memberdata.Sent{Values: map[string]string{"what": "<b>x</b>"},
+		Files: map[string]form.Upload{
+			"photo":   {Name: "../..\\up\r\nSet-Cookie: a=b\"; filename=\"<i>é.png", Data: append(picture(t, 9, 9), page...)},
+			"invoice": {Name: "invoice.jpg", Data: invoice}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := store.Add(&c, ana.memberID(t), taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := ana.do(http.MethodGet, "/jobs?repairs="+rec.ID, nil, "").Body.String()
+	holdsNone(t, "the page", one, "<i>", "<b>x", "Set-Cookie: a=b\"")
+	got := ana.do(http.MethodGet, fileAt(t, one, "photo", false), nil, "")
+	if got.Header().Get("Content-Type") != "image/png" || got.Header().Get("Set-Cookie") != "" || strings.Contains(got.Body.String(), "script") {
+		t.Errorf("a picture that is a page is sent with %v", got.Header())
+	}
+	if how, with, err := mime.ParseMediaType(got.Header().Get("Content-Disposition")); err != nil || how != "inline" || len(with) != 1 ||
+		strings.ContainsAny(with["filename"], "/\\\r\n") || !strings.HasSuffix(with["filename"], ".png") {
+		t.Errorf("its name is sent as %q (%v)", got.Header().Get("Content-Disposition"), err)
+	}
+	got = ana.do(http.MethodGet, fileAt(t, one, "invoice", false), nil, "")
+	if got.Header().Get("Content-Type") != "application/pdf" || got.Header().Get("Content-Disposition") != `attachment; filename=invoice.pdf` {
+		t.Errorf("a PDF called a picture is sent with %v", got.Header())
+	}
+}

@@ -4,17 +4,22 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -155,7 +160,7 @@ func TestWhoseABroughtInRecordIsAndWhoBringsIt(t *testing.T) {
 	if _, e, code := cliRun(t, root, token, "memberdata", "import", "repairs", file, "--map", "Job=what"); code == 0 || !strings.Contains(e, "say whose these records are") {
 		t.Errorf("records of nobody: %d %s", code, e)
 	}
-	writer := issueAs(t, root, token, "wren")
+	writer := issueAs(t, root, token, "wren", "--principal", "wren")
 	grantRole(t, root, token, "wren", "author")
 	if _, _, code := cliRun(t, root, writer, "memberdata", "import", "repairs", file, "--owner", bo, "--map", "Job=what"); code != 3 {
 		t.Errorf("somebody who may not grant brought records in: %d", code)
@@ -240,6 +245,21 @@ func TestStaffWorkWithTheFilesARecordHolds(t *testing.T) {
 	if k, data, err := h.File("repairs", rec.ID, "invoice", false, desk); err != nil || !bytes.Equal(data, paper.Data) || k.SaveAs() != "invoice 7.pdf" {
 		t.Errorf("the invoice: %+v %v", k, err)
 	}
+	// The rule is asked each time: once staff may not read the picture, its
+	// address has nothing at it.
+	open := c.Rules
+	c.Rules = slices.Clone(open)
+	c.Rules[3].Fields = []string{"what", "state", "invoice"}
+	if err := memberdata.Save(root, set); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.File("repairs", rec.ID, "photo", false, desk); !errors.Is(err, memberdata.ErrNotFound) {
+		t.Errorf("staff read a picture the rules no longer show them: %v", err)
+	}
+	c.Rules = open
+	if err := memberdata.Save(root, set); err != nil {
+		t.Fatal(err)
+	}
 	if named, err = h.Decide("repairs", rec.ID, memberdata.Sent{Values: map[string]string{"invoice": ""}}, desk); err != nil || strings.Join(named, ",") != "invoice" {
 		t.Errorf("taking it away: %v %v", named, err)
 	}
@@ -267,11 +287,128 @@ func TestAnExportCarriesTheFilesInAPersonsRecords(t *testing.T) {
 	if _, e, code := cliRun(t, root, token, "person", "link", "ana@example.org", "--member", ana); code != 0 {
 		t.Fatalf("person link: %s", e)
 	}
-	o, e, code := cliRun(t, root, token, "--json", "person", "export", "ana@example.org")
-	if code != 0 {
+	file := filepath.Join(t.TempDir(), "ana.json")
+	if _, e, code := cliRun(t, root, token, "person", "export", "ana@example.org", "-o", file); code != 0 {
 		t.Fatalf("person export: %d %s", code, e)
 	}
+	out, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := string(out)
 	if !strings.Contains(o, base64.StdEncoding.EncodeToString(data)) || !strings.Contains(o, k.SHA256) {
 		t.Errorf("the export does not carry the file:\n%s", firstLines(o, 60))
+	}
+}
+
+// xlsxOf is a workbook of one sheet, each cell as its XML after `<c r="A1"`.
+func xlsxOf(t *testing.T, rows [][]string) []byte {
+	t.Helper()
+	const main, rels = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`, `http://schemas.openxmlformats.org/officeDocument/2006/relationships`
+	var data strings.Builder
+	for i, row := range rows {
+		fmt.Fprintf(&data, `<row r="%d">`, i+1)
+		for j, cell := range row {
+			fmt.Fprintf(&data, `<c r="%c%d"%s</c>`, 'A'+j, i+1, cell)
+		}
+		data.WriteString(`</row>`)
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for name, body := range map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"xl/workbook.xml":     `<workbook ` + main + ` xmlns:r="` + rels + `"><sheets><sheet name="Jobs" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="` +
+			rels + `/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+		"xl/worksheets/sheet1.xml": `<worksheet ` + main + `><sheetData>` + data.String() + `</sheetData></worksheet>`,
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func says(words string) string { return ` t="inlineStr"><is><t>` + words + `</t></is>` }
+
+// An Excel workbook comes in as its CSV would, for an app's records and a
+// site's alike: a formula is what it came to, and words that look like one
+// are words. Two at once add its rows once.
+func TestAWorkbookComesInAsRecords(t *testing.T) {
+	root, _, ana, bo := withRepairs(t)
+	const formula = "=cmd|' /C calc'!A0"
+	body := xlsxOf(t, [][]string{{says("What needs doing"), says("Cost"), says("Account")},
+		{` t="str"><f>HYPERLINK("http://x.example/","Gutter")</f><v>Gutter</v>`, `><f>[1]Prices!A1</f><v>12.5</v>`, says("Ana Reyes")},
+		{says(formula), `><f>1+1</f>`, says(bo)}})
+	owner := asAdmin("owner")
+	var wg sync.WaitGroup
+	added := make([]int, 2)
+	for i := range added {
+		wg.Go(func() {
+			b, err := importMembersRecords(root, "repairs", "jobs.xlsx", body, importOptions{}, owner)
+			if err != nil {
+				t.Errorf("bringing it in: %v", err)
+				return
+			}
+			if added[i] = b.New; b.New+b.There != 2 {
+				t.Errorf("it says %+v", b)
+			}
+		})
+	}
+	wg.Wait()
+	recs := repairsKept(t, root)
+	if added[0]+added[1] != 2 || len(recs) != 2 {
+		t.Fatalf("two at once added %v, and %d are kept", added, len(recs))
+	}
+	if recs[0].Owner != ana || recs[0].Values["what"] != "Gutter" || recs[0].Values["cost"] != "12.5" ||
+		recs[1].Owner != bo || recs[1].Values["what"] != formula || recs[1].Values["cost"] != "" {
+		t.Errorf("what was added: %+v", recs)
+	}
+
+	site, _ := siteStore(t)
+	if err := eventsCmd(site, []string{"setup"}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := bringFile(context.Background(), site, "events", "events.xlsx",
+		xlsxOf(t, [][]string{{says("Title"), says("Date")}, {says("Rye night"), says("14/11/2099")}}), bringOptions{}, asAdmin("dana"))
+	if err != nil || b.New != 1 {
+		t.Fatalf("a site's own records from a workbook: %+v %v", b, err)
+	}
+	if r := bySlug(draftRecords(t, site, "events"))["rye-night"]; r.Fields["date"] != "2099-11-14" {
+		t.Errorf("the event is %+v", r.Fields)
+	}
+}
+
+// More rows than there is room for are refused before any is added, and as
+// many as there is room for are looked at in a moment.
+func TestTenThousandRowsAreLookedAt(t *testing.T) {
+	root, _, _, _ := withRepairs(t)
+	var file strings.Builder
+	file.WriteString("What needs doing,Cost\n")
+	for i := range memberdata.MaxBrought {
+		fmt.Fprintf(&file, "Job %d,%d\n", i, i)
+	}
+	opts := importOptions{owner: "Bo Lind", dryRun: true}
+	start := time.Now()
+	b, err := importMembersRecords(root, "repairs", "jobs.csv", []byte(file.String()), opts, asAdmin("owner"))
+	if err != nil || b.New != memberdata.MaxBrought || len(b.Problems) != 0 {
+		t.Fatalf("a look at %d rows: %v", memberdata.MaxBrought, err)
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("it took %s", took)
+	}
+	file.WriteString("One more,1\n")
+	opts.dryRun = false
+	if _, err = importMembersRecords(root, "repairs", "jobs.csv", []byte(file.String()), opts, asAdmin("owner")); err == nil ||
+		!strings.Contains(err.Error(), "this would add 10001 records, and Repairs has room for 10000 more") {
+		t.Errorf("one row too many: %v", err)
+	}
+	if n := len(repairsKept(t, root)); n != 0 {
+		t.Errorf("%d were added all the same", n)
 	}
 }

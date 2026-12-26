@@ -480,13 +480,13 @@ type Record struct {
 	ID         string `json:"id"`
 	Collection string `json:"collection"`
 	// Owner is the member it belongs to, by their account's id.
-	Owner   string            `json:"owner"`
-	Values  map[string]string `json:"values"`
+	Owner  string            `json:"owner"`
+	Values map[string]string `json:"values"`
 	// Files are what it holds beside its words, each in ID.files; the value
 	// of its field is what the file is called.
 	Files   []Kept    `json:"files,omitempty"`
 	Created time.Time `json:"created"`
-	Updated time.Time         `json:"updated"`
+	Updated time.Time `json:"updated"`
 	// Open is who else was told they would see it when its owner last
 	// wrote it, "member" or "anyone", and which fields; Held is one that
 	// waits for staff before others do (shared.go).
@@ -637,18 +637,25 @@ func (s *Store) path(coll, owner, id string) (string, error) {
 }
 
 func (s *Store) write(r Record) error {
+	p, body, err := s.asFile(r)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(p, body, 0o600)
+}
+
+// asFile is where a record is kept, its directory made, and what is written
+// there.
+func (s *Store) asFile(r Record) (string, []byte, error) {
 	p, err := s.path(r.Collection, r.Owner, r.ID)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+		return "", nil, err
 	}
 	body, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(p, append(body, '\n'), 0o600)
+	return p, append(body, '\n'), err
 }
 
 func readRecord(p string) (Record, error) {

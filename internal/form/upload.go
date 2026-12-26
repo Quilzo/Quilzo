@@ -149,6 +149,13 @@ func CheckUpload(fl Field, u Upload, now time.Time) (FileRef, error) {
 	if len(u.Data) > MaxFileBytes {
 		return FileRef{}, fmt.Errorf("is over %d MB", MaxFileBytes>>20)
 	}
+	// Accept refuses by any ending as well, in words for whoever runs the
+	// site: these are for a visitor.
+	for _, ending := range strings.Split(strings.ToLower(u.Name), ".")[1:] {
+		if media.WhyRefused(ending) != "" {
+			return FileRef{}, fmt.Errorf("takes %s, and this is a .%s file", said(fl.accepts()), strings.TrimSpace(ending))
+		}
+	}
 	m, err := media.Accept(u.Name, u.Data, now)
 	if err != nil {
 		return FileRef{}, fmt.Errorf("could not be taken: %w", err)

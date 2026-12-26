@@ -294,7 +294,7 @@ func (s *Server) memberRecord(w http.ResponseWriter, r *http.Request, p principa
 			m.Created.Format("2 January 2006") + "."},
 		"Said": memberSaid(r.URL.Query().Get("said")), "Coll": coll, "M": m, "Problem": problem,
 		"Changed": !m.Updated.Equal(m.Created), "ReadOnly": p.Limits.ReadOnly,
-		"Files": slices.ContainsFunc(m.Ask, func(f MemberField) bool { return f.Accept != "" }),
+		"Files":    slices.ContainsFunc(m.Ask, func(f MemberField) bool { return f.Accept != "" }),
 		"CanLet":   coll.SeenBy != "" && s.MemberRecords.Let != nil && !p.Limits.ReadOnly,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly}
 	if problem != "" {

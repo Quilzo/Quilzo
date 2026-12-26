@@ -121,14 +121,7 @@ func importMembersRecords(root, name, file string, body []byte, opts importOptio
 	if err != nil {
 		return out, err
 	}
-	// How many of each there are already: the same file brought in twice
-	// adds nothing the second time, and two rows alike in one file are two.
-	there := map[string]int{}
-	for _, r := range kept {
-		there[rowKey(r.Owner, may, r.Values)]++
-	}
 	var rows []memberdata.Row
-	people := map[string]bool{}
 	for _, r := range sh.Rows {
 		bad := r.Problems
 		owner := fallback
@@ -152,33 +145,38 @@ func importMembersRecords(root, name, file string, body []byte, opts importOptio
 			out.Problems = append(out.Problems, sheet.Problem{Line: r.Line, Text: strings.Join(bad, "; ")})
 			continue
 		}
-		key := rowKey(owner, may, values)
-		if there[key] > 0 {
-			there[key]--
-			out.There++
-			continue
-		}
-		rows = append(rows, memberdata.Row{Owner: owner, Values: values})
-		people[owner] = true
+		rows = append(rows, memberdata.Row{Owner: owner, Values: values, Line: r.Line})
+	}
+	fresh := coll.Fresh(kept, rows)
+	people := map[string]bool{}
+	for _, row := range fresh {
+		people[row.Owner] = true
 		if len(out.first) < importShown {
-			out.first = append(out.first, importedRow{line: r.Line, who: owner, values: values})
+			out.first = append(out.first, importedRow{line: row.Line, who: row.Owner, values: row.Values})
 		}
 	}
-	out.New, out.People = len(rows), len(people)
+	out.New, out.There, out.People = len(fresh), len(rows)-len(fresh), len(people)
 	if len(out.Problems) > 0 && !opts.skipBad && !opts.dryRun {
 		return out, errBlocked{fmt.Errorf("%s: nothing was added, because %s cannot be: %s", file, count(len(out.Problems), "row"),
 			(&sheet.Plan{Problems: out.Problems}).Summary())}
 	}
-	if left := memberdata.MaxBrought - (len(kept) - memberdata.Counted(kept)); len(rows) > left {
-		return out, errBlocked{fmt.Errorf("%s would add %d, and %s takes %d more of those staff bring in", file, len(rows), coll.Title, max(0, left))}
+	if room := memberdata.Room(kept); len(fresh) > room {
+		return out, errBlocked{memberdata.ErrTooMany{Rows: len(fresh), Room: room, Title: coll.Title}}
 	}
-	if opts.dryRun || len(rows) == 0 {
+	if opts.dryRun || len(fresh) == 0 {
 		return out, nil
 	}
+	// What is there is looked at again as it is written: somebody else may
+	// be bringing the same file in now.
 	recs, err := st.Bring(coll, rows)
 	if err != nil {
+		var many memberdata.ErrTooMany
+		if errors.As(err, &many) {
+			err = errBlocked{err}
+		}
 		return out, err
 	}
+	out.New, out.There = len(recs), len(rows)-len(recs)
 	// An account deleted while this wrote had its records erased before
 	// these were there: they go too.
 	var gone []memberdata.Record
@@ -310,16 +308,6 @@ func wordsOf(fields map[string]any) map[string]string {
 	}
 	delete(out, whoseColumn)
 	return out
-}
-
-// rowKey is what makes two records of one person's say the same.
-func rowKey(owner string, fields []string, values map[string]string) string {
-	var b strings.Builder
-	b.WriteString(owner)
-	for _, f := range fields {
-		fmt.Fprintf(&b, "|%q", values[f])
-	}
-	return b.String()
 }
 
 func memberDataImport(root string, args []string, c *Caller) error {

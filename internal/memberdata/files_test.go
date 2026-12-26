@@ -5,15 +5,24 @@ package memberdata
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
+	"image/png"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/form"
 )
@@ -266,7 +275,8 @@ func TestRowsAreBroughtInAllOrNone(t *testing.T) {
 	if _, err := c.TakeRow(map[string]string{"title": ""}); err == nil {
 		t.Error("a row with nothing in a field that is required was taken")
 	}
-	rows := []Row{{ana, map[string]string{"title": "one"}}, {bob, map[string]string{"title": "two"}}, {ana, map[string]string{"title": "three"}}}
+	rows := []Row{{Owner: ana, Values: map[string]string{"title": "one"}}, {Owner: bob, Values: map[string]string{"title": "two"}},
+		{Owner: ana, Values: map[string]string{"title": "three"}}}
 	if _, err := st.Bring(&c, rows); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +295,148 @@ func TestRowsAreBroughtInAllOrNone(t *testing.T) {
 	if _, err := st.Create(&c, ana, map[string]string{"title": "mine"}); !errors.Is(err, ErrFull) {
 		t.Errorf("want full, got %v", err)
 	}
-	if _, err := st.Bring(&c, make([]Row, MaxBrought)); err == nil || !strings.Contains(err.Error(), "room for 4997 more") {
+	if _, err := st.Bring(&c, make([]Row, MaxBrought)); err == nil || !strings.Contains(err.Error(), "room for 9997 more") {
 		t.Errorf("want too many refused, got %v", err)
+	}
+}
+
+// The same rows brought in by two at once, each its own process, are there
+// once, and no more are than there is room for.
+func TestTwoBringingInTheSameRowsAddThemOnce(t *testing.T) {
+	st, c := jobStore(t)
+	other, err := Open(st.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const many = 2000
+	rows := make([]Row, many)
+	for i := range rows {
+		rows[i] = Row{Owner: []string{ana, bob}[i%2], Values: map[string]string{"title": "Job " + strconv.Itoa(i/4)}}
+	}
+	var wg sync.WaitGroup
+	added := make([]int, 2)
+	for i, s := range []*Store{st, other} {
+		wg.Go(func() {
+			recs, err := s.Bring(&c, rows)
+			if err != nil {
+				t.Errorf("bringing them in: %v", err)
+			}
+			added[i] = len(recs)
+		})
+	}
+	wg.Wait()
+	if added[0]+added[1] != many || added[0]*added[1] != 0 {
+		t.Errorf("one added %d and the other %d", added[0], added[1])
+	}
+	if every, err := st.All("jobs"); err != nil || len(every) != many {
+		t.Errorf("%d are kept: %v", len(every), err)
+	}
+	full := make([]Row, MaxBrought-many+1)
+	for i := range full {
+		full[i] = Row{Owner: ana, Values: map[string]string{"title": "More " + strconv.Itoa(i)}}
+	}
+	if _, err := st.Bring(&c, full); !errors.As(err, &ErrTooMany{}) {
+		t.Errorf("one past the most: %v", err)
+	}
+	if n := onDisk(t, st); n != many {
+		t.Errorf("%d files are on the disk", n)
+	}
+}
+
+// A picture that is a page as well is a picture once it is kept, and what
+// only says it is one is refused.
+func TestAPictureThatIsAlsoAPageIsOnlyAPicture(t *testing.T) {
+	_, c := jobStore(t)
+	const page = "<html><script>alert(1)</script>"
+	jpg := photo(t, 40, 30, 90)
+	comment := append([]byte{0xff, 0xfe, 0, byte(len(page) + 2)}, page...)
+	var p, g bytes.Buffer
+	img := image.NewPaletted(image.Rect(0, 0, 9, 9), color.Palette{color.Black, color.White})
+	if err := errors.Join(png.Encode(&p, img), gif.Encode(&g, img, nil)); err != nil {
+		t.Fatal(err)
+	}
+	text := []byte("\x00\x00\x00\x00tEXt" + page)
+	binary.BigEndian.PutUint32(text, uint32(len(page)))
+	text = binary.BigEndian.AppendUint32(text, crc32.ChecksumIEEE(text[4:]))
+	for name, body := range map[string][]byte{
+		"after its end":        append(bytes.Clone(jpg), page...),
+		"in a comment":         slices.Concat(jpg[:2], comment, jpg[2:]),
+		"in a PNG's words":     slices.Concat(p.Bytes()[:33], text, p.Bytes()[33:]),
+		"after a PNG's end":    append(p.Bytes(), page...),
+		"after a GIF's end":    append(g.Bytes(), page...),
+		"after another ending": append(bytes.Clone(jpg), "\xff\xd9"+page...),
+	} {
+		taken, err := c.Take([]string{"photo"}, Sent{Files: map[string]form.Upload{"photo": {Name: "page.jpg", Data: body}}}, nil)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		f := taken.Files["photo"]
+		if bytes.Contains(f.Data, []byte("script")) || bytes.Contains(f.SmallData, []byte("script")) {
+			t.Errorf("%s: the page is still in it", name)
+		}
+		if !strings.HasPrefix(f.MIME(), "image/") || !strings.HasPrefix(http.DetectContentType(f.Data), "image/") || strings.HasSuffix(f.SaveAs(), ".html") {
+			t.Errorf("%s: it is served as %s and saved as %q", name, f.MIME(), f.SaveAs())
+		}
+	}
+	for _, called := range []string{"page.html", "photo.jpg.exe", "x.PhP", "shell.php.jpg"} {
+		_, err := c.Take([]string{"photo"}, Sent{Files: map[string]form.Upload{"photo": {Name: called, Data: jpg}}}, nil)
+		if err == nil || !strings.HasPrefix(err.Error(), "Picture takes a picture, and this is a .") {
+			t.Errorf("%s: %v", called, err)
+		}
+	}
+	for name, body := range map[string]string{
+		"a page":               page,
+		"a page after a space": "  \n" + page,
+		"a drawing":            `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"a program":            "\x7fELF\x02\x01\x01",
+		"the start of one":     "\xff\xd8\xff\xe0" + page,
+		"nothing much":         "GIF89a" + page,
+	} {
+		for _, field := range []string{"photo", "certificate"} {
+			if _, err := c.Take([]string{field}, Sent{Files: map[string]form.Upload{field: {Name: "photo.jpg", Data: []byte(body)}}}, nil); err == nil {
+				t.Errorf("%s was taken as a %s", name, field)
+			}
+		}
+	}
+}
+
+// What a file was called is shown, and says nothing of where it is kept.
+func TestAFilesNameIsNoPath(t *testing.T) {
+	st, c := jobStore(t)
+	body := photo(t, 40, 30, 90)
+	for _, name := range []string{"../../../members.json", `..\..\members.json`, "/etc/passwd", "C:\\x\\y.jpg", "a\x00b.jpg", "a\r\nSet-Cookie: b.jpg",
+		"\u202egpj.png", ".jpg", "", "..", strings.Repeat("long ", 2000) + ".jpg", "photo\"; filename=\"x.jpg", "CON.jpg", "gutter.jpg/", "\xff\xfe.jpg"} {
+		taken, err := c.Take([]string{"title", "photo"}, Sent{Values: map[string]string{"title": "x"},
+			Files: map[string]form.Upload{"photo": {Name: name, Data: body}}}, nil)
+		if err != nil {
+			t.Errorf("%q: %v", name, err)
+			continue
+		}
+		r, err := st.Add(&c, ana, taken)
+		if err != nil {
+			t.Errorf("%q: %v", name, err)
+			continue
+		}
+		dir, _ := st.filesDir("jobs", ana, r.ID)
+		inside, _ := os.ReadDir(dir)
+		if len(inside) != 1 || !strings.HasPrefix(inside[0].Name(), "photo.") {
+			t.Errorf("%q is kept as %v", name, inside)
+		}
+		k, _, err := st.File(r, "photo", false)
+		if err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+		for _, said := range []string{k.SaveAs(), k.Name, r.Values["photo"]} {
+			if said == "" || !utf8.ValidString(said) || strings.ContainsAny(said, "/\\\x00\r\n\u202e") || len(said) > 200 {
+				t.Errorf("%q is called %q", name, said)
+			}
+		}
+		if !strings.HasSuffix(k.SaveAs(), ".jpg") || strings.HasPrefix(k.SaveAs(), ".") {
+			t.Errorf("%q is saved as %q", name, k.SaveAs())
+		}
+	}
+	if out, _ := filepath.Glob(filepath.Join(st.Dir, "[a-z]*")); len(out) != 1 {
+		t.Errorf("something is outside the collection: %v", out)
 	}
 }

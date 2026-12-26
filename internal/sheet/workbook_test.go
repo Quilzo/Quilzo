@@ -7,9 +7,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/schema"
 )
@@ -19,6 +22,10 @@ import (
 // and 2 a time of day.
 func aWorkbook(t *testing.T, sheets ...[3]string) []byte {
 	t.Helper()
+	return zipped(t, workbookParts(sheets...))
+}
+
+func workbookParts(sheets ...[3]string) map[string]string {
 	const (
 		main = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
 		rels = `http://schemas.openxmlformats.org/officeDocument/2006/relationships`
@@ -37,6 +44,11 @@ func aWorkbook(t *testing.T, sheets ...[3]string) []byte {
 	parts["xl/workbook.xml"] = `<workbook ` + main + ` xmlns:r="` + rels + `"><sheets>` + list.String() + `</sheets></workbook>`
 	parts["xl/_rels/workbook.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + links.String() + `</Relationships>`
 	parts["[Content_Types].xml"] = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`
+	return parts
+}
+
+func zipped(t *testing.T, parts map[string]string) []byte {
+	t.Helper()
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
 	for name, body := range parts {
@@ -91,6 +103,77 @@ func TestAWorkbookIsReadAsItsCells(t *testing.T) {
 	} {
 		if _, err := Read(bad, Options{Type: typ}); err == nil {
 			t.Errorf("%s was read", name)
+		}
+	}
+}
+
+// A cell is what it says and does nothing: a formula is what it last came
+// to, one never worked out is empty, and a link to somewhere else is not
+// followed.
+func TestAWorkbooksFormulasAndLinksDoNothing(t *testing.T) {
+	asked := make(chan string, 10)
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { asked <- r.URL.Path }))
+	defer elsewhere.Close()
+	parts := workbookParts([3]string{"Jobs", "visible", `<row r="1">` + words("A1", "What") + words("B1", "Cost") + `</row>` +
+		`<row r="2"><c r="A2" t="str"><f>HYPERLINK("` + elsewhere.URL + `/a","Gutter")</f><v>Gutter</v></c><c r="B2"><f>[1]Prices!A1*2</f><v>12</v></c></row>` +
+		`<row r="3">` + words("A3", "=cmd|' /C calc'!A0") + `<c r="B3"><f>1+1</f></c></row>` +
+		`<row r="4">` + words("A4", "&lt;img src=x onerror=alert(1)&gt;") + `</row>`})
+	link := `<Relationship Id="rIdX" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%s" Target="` + elsewhere.URL + `/%s" TargetMode="External"/>`
+	parts["xl/externalLinks/externalLink1.xml"] = `<externalLink xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>`
+	parts["xl/externalLinks/_rels/externalLink1.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		fmt.Sprintf(link, "externalLinkPath", "prices.xlsx") + `</Relationships>`
+	parts["xl/worksheets/_rels/sheet1.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		fmt.Sprintf(link, "hyperlink", "b") + `</Relationships>`
+	typ := &schema.Type{Name: "job", Fields: []schema.Field{{Name: "what", Kind: schema.Text}, {Name: "cost", Kind: schema.Number}}}
+	sh, err := Read(zipped(t, parts), Options{Type: typ})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]any
+	for _, r := range sh.Rows {
+		got = append(got, r.Fields)
+	}
+	if want := []map[string]any{{"what": "Gutter", "cost": 12.0}, {"what": "=cmd|' /C calc'!A0"}, {"what": "<img src=x onerror=alert(1)>"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("it is read as %v", got)
+	}
+	select {
+	case at := <-asked:
+		t.Errorf("reading it asked for %s", at)
+	default:
+	}
+}
+
+// A small file that opens out to a great deal is refused before it does,
+// and so is one that is not what it says.
+func TestAWorkbookThatIsATrapIsRefused(t *testing.T) {
+	typ := &schema.Type{Name: "job", Fields: []schema.Field{{Name: "what", Kind: schema.Text}}}
+	row := `<row r="1">` + words("A1", "What") + `</row>`
+	bomb := workbookParts([3]string{"Jobs", "visible", row + strings.Repeat(" ", 100<<20)})
+	many := workbookParts([3]string{"Jobs", "visible", row})
+	for i := range 10_001 {
+		many[fmt.Sprintf("x/%d", i)] = ""
+	}
+	entities := workbookParts([3]string{"Jobs", "visible", row + `<row r="2">` + words("A2", "&b;") + `</row>`})
+	entities["xl/worksheets/sheet1.xml"] = `<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>` + entities["xl/worksheets/sheet1.xml"]
+	outside := workbookParts([3]string{"Jobs", "visible", row})
+	outside["xl/_rels/workbook.xml.rels"] = strings.Replace(outside["xl/_rels/workbook.xml.rels"], "worksheets/sheet1.xml", "../../../../etc/passwd", 1)
+	for name, x := range map[string]struct {
+		body []byte
+		says string
+	}{
+		"a bomb":              {zipped(t, bomb), "zip bomb"},
+		"ten thousand parts":  {zipped(t, many), "entries"},
+		"words made of words": {zipped(t, entities), ""},
+		"a part outside it":   {zipped(t, outside), "outside"},
+		"a zip of a page":     {zipped(t, map[string]string{"index.html": "<html>"}), "no workbook in it"},
+		"four bytes":          {[]byte("PK\x03\x04"), "workbook"},
+	} {
+		start := time.Now()
+		if _, err := Read(x.body, Options{Type: typ}); err == nil || !strings.Contains(err.Error(), x.says) {
+			t.Errorf("%s of %d kB: want a refusal saying %q, got %v", name, len(x.body)>>10, x.says, err)
+		}
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s took %s to refuse", name, took)
 		}
 	}
 }

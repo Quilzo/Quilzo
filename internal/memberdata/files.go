@@ -76,7 +76,7 @@ func (k Kept) Picture() bool { return media.IsPicture(k.Format) }
 // SaveAs is the name to save it under: what it was called, with the ending
 // its bytes ask for.
 func (k Kept) SaveAs() string {
-	name := strings.TrimSpace(strings.TrimSuffix(k.Name, filepath.Ext(k.Name)))
+	name := strings.Trim(strings.TrimSuffix(k.Name, filepath.Ext(k.Name)), ". ")
 	if name == "" {
 		name = k.Field
 	}
