@@ -9,9 +9,10 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // scalar is a value a rule compares: text, a number, or true or false.
@@ -109,7 +110,7 @@ func number(v any) (*big.Rat, bool) {
 	return nil, false
 }
 
-var reTyped = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,9})?$`)
+var reTyped = lazyre.New(`^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,9})?$`)
 
 // ParseValue reads a value as a person writes one in a form: true or false,
 // a number, or text. In double quotes it is text whatever it looks like, so

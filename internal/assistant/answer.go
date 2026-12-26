@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/guardrail"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
@@ -491,12 +491,12 @@ func askModel(ctx context.Context, a Assistant, m Model, question string,
 	return out, nil
 }
 
-var reCite = regexp.MustCompile(`\s*\[(\d{1,2})\]`)
+var reCite = lazyre.New(`\s*\[(\d{1,2})\]`)
 
 // reNumber finds figures a sentence asserts: prices, dates, counts,
 // percentages. Commas and points inside are kept, so "1,200" and "4.5" are
 // one figure each.
-var reNumber = regexp.MustCompile(`\d[\d,.]*\d|\d`)
+var reNumber = lazyre.New(`\d[\d,.]*\d|\d`)
 
 // Figures finds the figures text states, by where each starts and ends.
 // Each ends at a digit, so the full stop after a figure that ends a
@@ -563,7 +563,7 @@ func figureValues(text string) []figure {
 
 // reGrouped is a figure whose commas group its digits, in threes or as the
 // lakh and the crore are written: "1,250.50", "12,000,000" and "1,00,000".
-var reGrouped = regexp.MustCompile(`^\d{1,3}(,\d{2,3})*,\d{3}([.:]\d+)*$`)
+var reGrouped = lazyre.New(`^\d{1,3}(,\d{2,3})*,\d{3}([.:]\d+)*$`)
 
 // figureValue is the value one figure states, as figureValues compares it.
 func figureValue(f string) string {
@@ -821,11 +821,11 @@ type measure struct {
 // reTime finds a time of day or a span of time, written in digits or in
 // words, and rePriceBefore and rePriceAfter a price with its currency.
 var (
-	reTime = regexp.MustCompile(`(?i)(?:\b(\d[\d,]*(?:[.:]\d+)?)[\s-]*|\b(an?|` +
+	reTime = lazyre.New(`(?i)(?:\b(\d[\d,]*(?:[.:]\d+)?)[\s-]*|\b(an?|` +
 		numberWords() + `)[\s-]+)(?:(?:working|business|calendar|clear|full|whole)[\s-]+)?` +
 		`(a\.?\s?m|p\.?\s?m|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)\b`)
-	rePriceBefore = regexp.MustCompile(`(?i)(?:([£$€¥])|\b(gbp|usd|eur|jpy)\s?)(\d[\d,]*(?:\.\d+)?)`)
-	rePriceAfter  = regexp.MustCompile(`(?i)\b(\d[\d,]*(?:\.\d+)?)\s?(gbp|usd|eur|jpy|pounds?|dollars?|euros?|pence|cents?|yen)\b`)
+	rePriceBefore = lazyre.New(`(?i)(?:([£$€¥])|\b(gbp|usd|eur|jpy)\s?)(\d[\d,]*(?:\.\d+)?)`)
+	rePriceAfter  = lazyre.New(`(?i)\b(\d[\d,]*(?:\.\d+)?)\s?(gbp|usd|eur|jpy|pounds?|dollars?|euros?|pence|cents?|yen)\b`)
 )
 
 // numberWords are the figure words that have a numeral, as alternatives
@@ -978,7 +978,7 @@ func unitTurned(sentence, source string) string {
 // reAllWeek finds the two ways of saying every day and all day, whose "a
 // week" and "a day" are no period of their own: "open 7 days a week" says
 // what a passage's "open 7 days" does.
-var reAllWeek = regexp.MustCompile(`(?i)\b((?:7|seven)\s+days|(?:24|twenty[\s-]four)\s+hours)\s+a\s+(?:week|day)\b`)
+var reAllWeek = lazyre.New(`(?i)\b((?:7|seven)\s+days|(?:24|twenty[\s-]four)\s+hours)\s+a\s+(?:week|day)\b`)
 
 // oneOf are the words that name one of a unit of time without a figure:
 // the unit, as "per week" and "next-day" say it, and the word for once in
@@ -1041,7 +1041,7 @@ func countedOtherwise(m measure, have []measure, stated []figure) string {
 // "Unable" is one: it is how a shop says it cannot. "We are unable to
 // deliver to the Zqvel Highlands" was shown as "We deliver to the Zqvel
 // Highlands", nothing the check knew having been left out.
-var reNegation = regexp.MustCompile(`(?i)\b(?:not|no|never|none|nor|neither|nobody|nothing|nowhere|cannot|without|except|unless|unable)\b|n['’]t\b`)
+var reNegation = lazyre.New(`(?i)\b(?:not|no|never|none|nor|neither|nobody|nothing|nowhere|cannot|without|except|unless|unable)\b|n['’]t\b`)
 
 // phrases are what a text says in more than one word, each as the one
 // word readText knows it by, and written is that word back as the text
@@ -1057,16 +1057,16 @@ var reNegation = regexp.MustCompile(`(?i)\b(?:not|no|never|none|nor|neither|nobo
 // "out of stock" of "available" and "in stock", "check-out" of "check-in",
 // and "up to" of "over".
 var phrases = []struct {
-	re *regexp.Regexp
+	re *lazyre.Regexp
 	as string
 }{
-	{regexp.MustCompile(`(?i)(?:\bnot|n['’]t)\s+(only|merely)\b`), " $1"},
-	{regexp.MustCompile(`(?i)\bsold[\s-]+out\b`), "soldout"},
-	{regexp.MustCompile(`(?i)\bout[\s-]+of[\s-]+stock\b`), "outofstock"},
-	{regexp.MustCompile(`(?i)\bin[\s-]+stock\b`), "instock"},
-	{regexp.MustCompile(`(?i)\bcheck[\s-]?in\b`), "checkin"},
-	{regexp.MustCompile(`(?i)\bcheck[\s-]?out\b`), "checkout"},
-	{regexp.MustCompile(`(?i)\bup\s+to\b`), "upto"},
+	{lazyre.New(`(?i)(?:\bnot|n['’]t)\s+(only|merely)\b`), " $1"},
+	{lazyre.New(`(?i)\bsold[\s-]+out\b`), "soldout"},
+	{lazyre.New(`(?i)\bout[\s-]+of[\s-]+stock\b`), "outofstock"},
+	{lazyre.New(`(?i)\bin[\s-]+stock\b`), "instock"},
+	{lazyre.New(`(?i)\bcheck[\s-]?in\b`), "checkin"},
+	{lazyre.New(`(?i)\bcheck[\s-]?out\b`), "checkout"},
+	{lazyre.New(`(?i)\bup\s+to\b`), "upto"},
 }
 
 var written = map[string]string{
@@ -1489,7 +1489,7 @@ var notAPrice = map[string]bool{
 func priceFree(before string) bool { return !notAPrice[fold(before)] }
 
 // reClause splits a text where a "not" stops reaching the words after it.
-var reClause = regexp.MustCompile(`[,.;:!?()]+`)
+var reClause = lazyre.New(`[,.;:!?()]+`)
 
 // readText is a text's informative words, the negations aside, each under
 // the word it says or says the opposite of, and its "not"s.
@@ -1605,4 +1605,4 @@ func readText(s string) reading {
 }
 
 // reContraction finds a "not" made part of the word before it.
-var reContraction = regexp.MustCompile(`(?i)n['’]t\b`)
+var reContraction = lazyre.New(`(?i)n['’]t\b`)

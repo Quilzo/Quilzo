@@ -55,7 +55,7 @@ const DecisionVersion = "quilzo-decision/1"
 // register is never taken for an agent's step, or the other way round.
 const ForDecision Purpose = "decide"
 
-func init() { tags[ForDecision] = "quilzo.decide.v1\x00" }
+func declareDecision() { tags[ForDecision] = "quilzo.decide.v1\x00" }
 
 // batchID is the ID of a surface that decides several at once.
 const batchID = "batch"

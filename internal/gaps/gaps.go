@@ -45,7 +45,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -53,6 +52,7 @@ import (
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/pii"
 )
 
@@ -67,7 +67,7 @@ const (
 	MaxShown = 8
 )
 
-var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+var reName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // Entry is one question that went unanswered, or whose answer a visitor
 // said did not help (Why is WhyUnhelpful).
@@ -96,11 +96,11 @@ func (l Ledger) dir(chatbot string) (string, error) {
 }
 
 var (
-	rePlaceholder = regexp.MustCompile(`<quilzo:([a-z-]+):\d+>`)
+	rePlaceholder = lazyre.New(`<quilzo:([a-z-]+):\d+>`)
 	// reDigits are long runs of digits however they are spaced: a
 	// telephone number written the way a country writes its own, an
 	// account or an order number. None says what a question is about.
-	reDigits = regexp.MustCompile(`\+?\(?\d[\d ().-]{6,}\d`)
+	reDigits = lazyre.New(`\+?\(?\d[\d ().-]{6,}\d`)
 
 	// Who and where a visitor says they are. Visitors type it into a
 	// chatbot as they would into a letter, "I am Janet Zqwood, 14 Rose
@@ -118,10 +118,10 @@ var (
 	// the full stop after a street's word is the address's only when the
 	// word is short for one, "St." or "Rd.": taken after "Lane" as well,
 	// it ran the sentence that gives an address into the one that asks.
-	reIntroduced = regexp.MustCompile(`((?i:\b(?:i am|i'm|i’m|my name is|my name's|my name’s|this is|name is)\s+))(?:(?i:dr|mr|mrs|ms|miss|prof|sir|dame)\b\.?\s+)?\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,3}`)
-	reNamed      = regexp.MustCompile(`((?i:\bmy name(?: is|'s|’s)\s+))\p{L}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*)?`)
-	reStreet     = regexp.MustCompile(`\b\d{1,5}[A-Za-z]?,?\s+(?:\p{Lu}[\p{L}'’-]*\s+){1,3}(?:(?i:street|road|lane|avenue|drive|close|way|place|court|crescent|terrace|gardens|grove|square|boulevard|hill|row|mews|walk|park)\b|(?i:st|rd|ln|ave|dr|pl|ct|blvd)\b\.?)`)
-	rePostcode   = regexp.MustCompile(`(?i)\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b|\b\d{5}-\d{4}\b|\b[A-Z]{2}\s+\d{5}\b`)
+	reIntroduced = lazyre.New(`((?i:\b(?:i am|i'm|i’m|my name is|my name's|my name’s|this is|name is)\s+))(?:(?i:dr|mr|mrs|ms|miss|prof|sir|dame)\b\.?\s+)?\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,3}`)
+	reNamed      = lazyre.New(`((?i:\bmy name(?: is|'s|’s)\s+))\p{L}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*)?`)
+	reStreet     = lazyre.New(`\b\d{1,5}[A-Za-z]?,?\s+(?:\p{Lu}[\p{L}'’-]*\s+){1,3}(?:(?i:street|road|lane|avenue|drive|close|way|place|court|crescent|terrace|gardens|grove|square|boulevard|hill|row|mews|walk|park)\b|(?i:st|rd|ln|ave|dr|pl|ct|blvd)\b\.?)`)
+	rePostcode   = lazyre.New(`(?i)\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b|\b\d{5}-\d{4}\b|\b[A-Z]{2}\s+\d{5}\b`)
 
 	// A name after its title, wherever it stands, and an address typed
 	// without its capitals. "Order for Mr Peter Zqhill has not arrived" says
@@ -135,8 +135,8 @@ var (
 	// that are a street's and nothing else's, with a name between them:
 	// "3 miles down the road" and "a 5 minute walk" are not addresses
 	// (notAStreet).
-	reTitled      = regexp.MustCompile(`\b(?:Mr|Mrs|Ms|Miss|Dr|Prof|Sir|Dame)\b\.?\s+\p{Lu}[\p{L}'’-]*\s+\p{Lu}[\p{L}'’-]*`)
-	reStreetTyped = regexp.MustCompile(`(?i)\b\d{1,5}[a-z]?,?\s+((?:[\p{L}'’-]+\s+){1,3})(?:street|road|lane|avenue|boulevard|mews)\b`)
+	reTitled      = lazyre.New(`\b(?:Mr|Mrs|Ms|Miss|Dr|Prof|Sir|Dame)\b\.?\s+\p{Lu}[\p{L}'’-]*\s+\p{Lu}[\p{L}'’-]*`)
+	reStreetTyped = lazyre.New(`(?i)\b\d{1,5}[a-z]?,?\s+((?:[\p{L}'’-]+\s+){1,3})(?:street|road|lane|avenue|boulevard|mews)\b`)
 )
 
 // notAStreet are the words between a figure and "road" that make it a
@@ -198,14 +198,14 @@ func Clean(q string, allowed []string) string {
 }
 
 // reMasked is what Clean put in place of something personal.
-var reMasked = regexp.MustCompile(`\[[a-z]+\]`)
+var reMasked = lazyre.New(`\[[a-z]+\]`)
 
 // reSentenceEnd ends a sentence of a question, and reIntroduces is where
 // its writer says who they are: the words that say so and the three after
 // them at most, to the end of their clause.
 var (
-	reSentenceEnd = regexp.MustCompile(`[.?!]+(\s+|$)|\n+`)
-	reIntroduces  = regexp.MustCompile(`(?i)\b(?:i am|i'm|i’m|my name is|my name's|my name’s|this is|name is)(?:\s+[^\s,;:]+){0,3}[,;:]?`)
+	reSentenceEnd = lazyre.New(`[.?!]+(\s+|$)|\n+`)
+	reIntroduces  = lazyre.New(`(?i)\b(?:i am|i'm|i’m|my name is|my name's|my name’s|this is|name is)(?:\s+[^\s,;:]+){0,3}[,;:]?`)
 )
 
 // Topic is what a kept question is about, to name the page that answers

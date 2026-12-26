@@ -34,7 +34,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,6 +42,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -239,10 +239,10 @@ const (
 )
 
 var (
-	reName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reValue = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
-	reKey   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
-	reRun   = regexp.MustCompile(`^r-[0-9]{8}-[0-9a-f]{8}$`)
+	reName  = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	reValue = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
+	reKey   = lazyre.New(`^[a-z][a-z0-9_-]{0,39}$`)
+	reRun   = lazyre.New(`^r-[0-9]{8}-[0-9a-f]{8}$`)
 )
 
 // ValidName reports whether a project name is one.

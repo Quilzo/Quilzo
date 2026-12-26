@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -99,7 +100,7 @@ type Field struct {
 	About string `json:"about,omitempty"`
 }
 
-var reFieldName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+var reFieldName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 
 // Validate refuses a field that could not be read.
 func (f Field) Validate() error {

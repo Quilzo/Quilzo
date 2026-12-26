@@ -4,8 +4,9 @@
 package agent
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Batchable says whether actions of a commit class may be approved
@@ -15,9 +16,9 @@ import (
 func Batchable(class string) bool { return class == "reads" || class == "acts" }
 
 var (
-	rePays    = regexp.MustCompile(`(?i)\b(pay|payment|purchase|buy|order|checkout|check out|donate|transfer|withdraw|subscribe|book|reserve|renew|upgrade)\b`)
-	reDeletes = regexp.MustCompile(`(?i)\b(delete|remove|erase|cancel|deactivate|destroys|unsubscribe)\b`)
-	reSends   = regexp.MustCompile(`(?i)\b(send|submit|post|publish|share|invite|sign in|reaches the network|network)\b`)
+	rePays    = lazyre.New(`(?i)\b(pay|payment|purchase|buy|order|checkout|check out|donate|transfer|withdraw|subscribe|book|reserve|renew|upgrade)\b`)
+	reDeletes = lazyre.New(`(?i)\b(delete|remove|erase|cancel|deactivate|destroys|unsubscribe)\b`)
+	reSends   = lazyre.New(`(?i)\b(send|submit|post|publish|share|invite|sign in|reaches the network|network)\b`)
 )
 
 // CommitOf says what letting an action go ahead commits to, from the

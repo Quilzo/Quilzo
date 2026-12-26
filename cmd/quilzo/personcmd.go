@@ -60,7 +60,7 @@ import (
 // The audit log names the person by a keyed digest of the address, the
 // log's own pseudonym of it, and never the address.
 
-func init() {
+func declarePersoncmd() {
 	registerCLI(cliModule{
 		module:  "person",
 		command: "person",

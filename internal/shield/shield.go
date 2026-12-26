@@ -60,7 +60,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,6 +67,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/clientip"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Kinds of protection.
@@ -332,10 +332,10 @@ func newID() string {
 }
 
 var (
-	reHandle  = regexp.MustCompile(`^p_[0-9a-f]{32}$`)
-	reName    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-	reMediaID = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	reTokenID = regexp.MustCompile(`^(gr_)?[0-9a-f]{8,64}$`) // a token, or an app connection (gr_…)
+	reHandle  = lazyre.New(`^p_[0-9a-f]{32}$`)
+	reName    = lazyre.New(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	reMediaID = lazyre.New(`^[0-9a-f]{64}$`)
+	reTokenID = lazyre.New(`^(gr_)?[0-9a-f]{8,64}$`) // a token, or an app connection (gr_…)
 )
 
 // Validate checks a protection before it is applied, whoever asked.

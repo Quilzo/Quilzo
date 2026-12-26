@@ -29,13 +29,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // rule timezones resolve the same on every host
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -71,9 +71,9 @@ type Rule struct {
 }
 
 var (
-	reName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reParam = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
-	reHour  = regexp.MustCompile(`^(\d{1,2})-(\d{1,2})$`)
+	reName  = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	reParam = lazyre.New(`^[a-z0-9_]{1,40}$`)
+	reHour  = lazyre.New(`^(\d{1,2})-(\d{1,2})$`)
 	days    = map[string]time.Weekday{"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 )
 

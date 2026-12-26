@@ -7,12 +7,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/connect"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Connections: the services this site works with, each connected in one
@@ -519,4 +519,4 @@ func (s *Server) handleConnectionsCallback(w http.ResponseWriter, r *http.Reques
 }
 
 // oauthErrorCode is the shape of an OAuth error code.
-var oauthErrorCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
+var oauthErrorCode = lazyre.New(`^[a-z_]{1,40}$`)

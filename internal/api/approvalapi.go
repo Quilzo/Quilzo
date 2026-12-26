@@ -24,7 +24,7 @@ import (
 // POST to any of them is refused with the methods allowed. Each decision
 // says where it is approved instead.
 
-func init() {
+func declareApprovalapi() {
 	list := op("What in the security record waits for its approvers, and the decisions held with theirs",
 		"approvalList", nil, nil,
 		map[string]any{"200": answer("Each waiting decision with its rule, how many approvals it needs of how many "+

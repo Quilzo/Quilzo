@@ -8,10 +8,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/register/side"
 )
@@ -55,7 +55,7 @@ var (
 	// ErrMismatch is a file that does not hold what its name says.
 	ErrMismatch = errors.New("the raw file does not match the digest it is filed under")
 
-	reHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	reHex = lazyre.New(`^[0-9a-f]{64}$`)
 )
 
 // Expired is the error a read of a raw file gets once its time is up.

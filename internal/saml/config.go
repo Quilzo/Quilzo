@@ -10,9 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Config is one identity provider as an operator set it up, stored as
@@ -131,7 +132,7 @@ var Presets = map[string]Preset{
 			"SAML attribute name email_verified"},
 }
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
 
 // ServiceEntityID is this service's entity ID for the provider.
 func (c *Config) ServiceEntityID() string { return strings.TrimRight(c.URL, "/") + "/saml/" + c.Name }
@@ -178,7 +179,7 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-var reDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+var reDomain = lazyre.New(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
 // Certificates are the trusted certificates, parsed.
 func (c *Config) Certificates() ([]*x509.Certificate, error) {

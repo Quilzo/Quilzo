@@ -45,11 +45,12 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Limits on what is declared.
@@ -198,7 +199,7 @@ type Once struct {
 // JSON number or a string of one.
 type Decimal struct{ r *big.Rat }
 
-var reDecimal = regexp.MustCompile(`^-?[0-9]{1,30}(\.[0-9]{1,30})?$`)
+var reDecimal = lazyre.New(`^-?[0-9]{1,30}(\.[0-9]{1,30})?$`)
 
 // ParseDecimal reads a written number: 500, 12.50, -3. Not 5e2, not
 // "500,00", not one with a space beside it: what a far side makes of those
@@ -332,8 +333,8 @@ func (r Rule) shapes() (n int) {
 }
 
 var (
-	reName  = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
-	reField = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
+	reName  = lazyre.New(`^[a-z][a-z0-9_-]{0,47}$`)
+	reField = lazyre.New(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
 )
 
 // ValidField refuses a name that is not a field's: a top-level argument, or

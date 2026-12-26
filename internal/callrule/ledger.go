@@ -15,12 +15,12 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Ledger keeps what went out, for the rules that count.
@@ -270,7 +270,7 @@ func (f *Files) Count(asks []Tally, id string, now time.Time, decide func([]Sum)
 	return nil
 }
 
-var reCounterFile = regexp.MustCompile(`^[0-9a-f]{32}\.json$`)
+var reCounterFile = lazyre.New(`^[0-9a-f]{32}\.json$`)
 
 // each hands every key's file under dir to do. Without the lock: a file is
 // replaced whole, so each reads as it was or as it is, and a run is not

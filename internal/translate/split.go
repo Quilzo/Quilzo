@@ -5,11 +5,12 @@ package translate
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // piece is a part of one string: a sentence to translate, or what is kept
@@ -52,10 +53,10 @@ func (p *pieces) sentence(s string) {
 // reLinePrefix is the mark a Markdown line opens with: an indent of up to
 // three spaces, quote marks, and a heading's hashes, a bullet with or
 // without a box, or a number.
-var reLinePrefix = regexp.MustCompile(`^[ \t]{0,3}(?:>[ \t]?)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d{1,9}[.)][ \t]+)?`)
+var reLinePrefix = lazyre.New(`^[ \t]{0,3}(?:>[ \t]?)*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d{1,9}[.)][ \t]+)?`)
 
 // reTableRule is a table's line under its heading: |---|:---:|.
-var reTableRule = regexp.MustCompile(`^[\s|:\-]+$`)
+var reTableRule = lazyre.New(`^[\s|:\-]+$`)
 
 // split takes a string apart into sentences and what is kept around them.
 func split(text string) []piece {
@@ -177,7 +178,7 @@ func skipClosers(s string, j int) int {
 // reProtect is what a model is never given to translate: inline code, a
 // link's address, a tag or an address in angle brackets, a web address,
 // an email address.
-var reProtect = regexp.MustCompile("`[^`]+`" +
+var reProtect = lazyre.New("`[^`]+`" +
 	`|\]\([^()\s]*(?:\s+"[^"]*")?\)` +
 	`|<[^<>\s][^<>]*>` +
 	`|https?://[^\s<>()\[\]"']+` +

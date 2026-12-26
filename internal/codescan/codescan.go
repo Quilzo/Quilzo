@@ -37,10 +37,10 @@ package codescan
 import (
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -86,7 +86,7 @@ type Finding struct {
 type Rule struct {
 	ID       string
 	Severity Severity
-	Pattern  *regexp.Regexp
+	Pattern  *lazyre.Regexp
 	Detail   string
 	Fix      string
 	Controls []string

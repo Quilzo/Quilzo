@@ -9,12 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -83,7 +83,7 @@ const (
 )
 
 // reIdea is an idea's identifier.
-var reIdea = regexp.MustCompile(`^i-[0-9a-f]{8}$`)
+var reIdea = lazyre.New(`^i-[0-9a-f]{8}$`)
 
 // ValidIdeaID reports whether a string names an idea.
 func ValidIdeaID(s string) bool { return reIdea.MatchString(s) }

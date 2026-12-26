@@ -5,10 +5,11 @@ package mcpclient
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Takes says what a tool's arguments are, for the model that is to fill
@@ -176,7 +177,7 @@ func kind(s map[string]any) string {
 
 // reValue is a value of an enumeration that can be shown: one word. A value
 // with spaces in it could be a sentence.
-var reValue = regexp.MustCompile(`^[A-Za-z0-9_./:+-]{1,40}$`)
+var reValue = lazyre.New(`^[A-Za-z0-9_./:+-]{1,40}$`)
 
 // oneOf is the values an argument is one of, or empty when it says none, or
 // says one that is not a word: a list with one left out would have a model

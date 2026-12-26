@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 //go:embed providers.json
@@ -174,13 +175,13 @@ var Groups = []struct{ ID, Name string }{
 }
 
 var (
-	reID     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
-	reHeader = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
-	reLabel  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	reParam  = regexp.MustCompile(`\{([a-z]+)\}`)
-	reHost   = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
-	reVer    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{3,39}$`)
-	reAWSSvc = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
+	reID     = lazyre.New(`^[a-z0-9][a-z0-9-]{0,40}$`)
+	reHeader = lazyre.New(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
+	reLabel  = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	reParam  = lazyre.New(`\{([a-z]+)\}`)
+	reHost   = lazyre.New(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+	reVer    = lazyre.New(`^[a-z0-9][a-z0-9-]{3,39}$`)
+	reAWSSvc = lazyre.New(`^[a-z0-9][a-z0-9-]{1,40}$`)
 )
 
 // hostParam is the placeholder the parameter with Hosts fills.
@@ -454,7 +455,7 @@ func (p Provider) VersionFor(model string) string {
 // us.anthropic.claude-sonnet-4-5-20250929-v1:0, anthropic.claude-opus-4-7,
 // global.anthropic.claude-fable-5-2. A date after the major number is not
 // a minor one.
-var reClaude = regexp.MustCompile(`claude-(?:[a-z]+-)?([0-9]+)(?:-([0-9])(?:[^0-9]|$))?`)
+var reClaude = lazyre.New(`claude-(?:[a-z]+-)?([0-9]+)(?:-([0-9])(?:[^0-9]|$))?`)
 
 // olderClaude says whether model is a Claude model numbered below 4.7. An
 // id that names no model (an inference profile's ARN) is not.

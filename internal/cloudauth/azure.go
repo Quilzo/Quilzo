@@ -14,13 +14,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Microsoft Entra ID: a token for Microsoft Foundry and Azure OpenAI, from
@@ -50,7 +50,7 @@ var (
 	azureIMDS = "http://169.254.169.254"
 )
 
-var reTenant = regexp.MustCompile(`^[A-Za-z0-9.-]{1,64}$`)
+var reTenant = lazyre.New(`^[A-Za-z0-9.-]{1,64}$`)
 
 // Azure finds and keeps one route's Entra token.
 type Azure struct {

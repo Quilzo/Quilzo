@@ -6,10 +6,10 @@ package gateway
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/spend"
 )
 
@@ -34,7 +34,7 @@ const microsPerUnit = 1_000_000
 // maxMoney bounds what a setting can say: a billion units is not a budget.
 const maxMoney = Money(1_000_000_000) * microsPerUnit
 
-var reMoney = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,6})?$`)
+var reMoney = lazyre.New(`^[0-9]{1,10}(\.[0-9]{1,6})?$`)
 
 // ParseMoney reads "5", "5.00" or "0.000150".
 func ParseMoney(s string) (Money, error) {
@@ -81,7 +81,7 @@ func validCurrency(c string) bool { return spend.ValidCurrency(c) }
 // See Load.
 func storedCurrency(c string) bool { return reCodeShape.MatchString(c) }
 
-var reCodeShape = regexp.MustCompile(`^[A-Z]{3}$`)
+var reCodeShape = lazyre.New(`^[A-Z]{3}$`)
 
 // costOf is what a call cost on a route: tokens times the route's prices
 // per million, rounded up to the next millionth.

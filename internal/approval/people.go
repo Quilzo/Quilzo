@@ -115,7 +115,7 @@ func whoIs(p People, id register.ID) string {
 	return ""
 }
 
-func init() { register.MigrateWith(MigratePeople) }
+func declarePeople() { register.MigrateWith(MigratePeople) }
 
 // peopleFile is the shape of the approvals' own map, as it was kept in
 // approvals/people.json: each name, as auth.PersonKey keys it, and its

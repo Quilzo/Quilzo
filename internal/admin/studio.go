@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/callrule"
 	"github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/waiting"
@@ -43,7 +43,7 @@ import (
 // reviewing an agent is asking and a list of capability names does not
 // answer it at a glance.
 
-var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+var agentName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 // mapBox is one box of the map, in the drawing's own units.
 type mapBox struct {

@@ -59,12 +59,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Setting is where the meeting was held, which decides what is lawful.
@@ -344,7 +344,7 @@ func (m *Meeting) Expired(keep time.Duration, now time.Time) bool {
 	return keep > 0 && now.Sub(m.Imported) >= keep
 }
 
-var reID = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var reID = lazyre.New(`^[0-9a-f]{16}$`)
 
 // ValidID reports whether id could name a meeting.
 func ValidID(id string) bool { return reID.MatchString(id) }

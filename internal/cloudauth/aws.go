@@ -20,13 +20,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // AWS: Signature Version 4, and the credentials the AWS SDKs find by
@@ -181,7 +181,7 @@ type AWS struct {
 // refreshBefore is how long before credentials expire they are replaced.
 const refreshBefore = 5 * time.Minute
 
-var reRoleARN = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
+var reRoleARN = lazyre.New(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$`)
 
 // ValidRole says whether s is an IAM role's ARN.
 func ValidRole(s string) bool { return reRoleARN.MatchString(s) }

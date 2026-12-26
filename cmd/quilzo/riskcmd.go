@@ -21,7 +21,7 @@ import (
 // decided about it. Its numbers are worked out from facts by code, and
 // accepting it, or closing it, waits for somebody who did not raise it.
 
-func init() {
+func declareRiskcmd() {
 	registerCLI(cliModule{
 		module:  "risk",
 		command: "risk",

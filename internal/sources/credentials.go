@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/connector"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -44,7 +44,7 @@ var ErrNoKeyring = errors.New("a source's credentials are kept sealed in the vau
 // account's key file, is a few kilobytes.
 const MaxCredential = 16 << 10
 
-var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reName = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 func (v *Vault) dir(source string) string {
 	return filepath.Join(v.Store.Root(), "sources", "credentials", source)

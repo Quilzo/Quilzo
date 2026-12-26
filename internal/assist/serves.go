@@ -11,11 +11,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -34,11 +34,11 @@ const MaxServed = 2000
 // Every name here is one a route may carry (gateway's reModelN): one that
 // could not be used is not offered.
 var (
-	reServed = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
+	reServed = lazyre.New(`^[A-Za-z0-9._:/@-]{1,200}$`)
 	// Words in the name of a model that does something other than answer in
 	// words, where the list does not say what each is for. In words of the
 	// trade and not the names of anybody's models, which change.
-	notTalk = regexp.MustCompile(`(?i)(embed|rerank|moderation|guard|transcri|speech|audio|realtime|image|video|(^|[-_/.])(tts|asr|stt|ocr)([-_/.:]|$))`)
+	notTalk = lazyre.New(`(?i)(embed|rerank|moderation|guard|transcri|speech|audio|realtime|image|video|(^|[-_/.])(tts|asr|stt|ocr)([-_/.:]|$))`)
 )
 
 // Serves lists the models an endpoint serves that answer in words, the

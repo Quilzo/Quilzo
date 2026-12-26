@@ -5,9 +5,10 @@ package register
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"sync"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // What each security module offers, and where.
@@ -66,7 +67,7 @@ var (
 	ledger   = map[string]*Module{}
 	// reModuleName is a module's name: what its command is called, and
 	// what its screens and routes are filed under.
-	reModuleName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	reModuleName = lazyre.New(`^[a-z][a-z0-9-]{1,31}$`)
 )
 
 func moduleNamed(name string) *Module {

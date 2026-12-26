@@ -16,7 +16,6 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -93,7 +92,7 @@ func (w *Workspace) ReadLines(name string, from, count int) (text string, total 
 	if count < 1 {
 		count = 2000
 	}
-	f, err := w.root.OpenFile(c, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(c, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return "", 0, notThere(name, err)
 	}
@@ -204,7 +203,7 @@ func (w *Workspace) readForEdit(name string) (string, error) {
 	if c == "." {
 		return "", errors.New("name a file to edit")
 	}
-	f, err := w.root.OpenFile(c, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(c, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return "", notThere(name, err)
 	}
@@ -332,7 +331,7 @@ func (w *Workspace) toBin(c string, now time.Time) (string, error) {
 // emptyBin removes what has been in the bin longer than BinKeep. What it
 // cannot read the time of is left alone.
 func (w *Workspace) emptyBin(now time.Time) {
-	f, err := w.root.OpenFile(Bin, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(Bin, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return
 	}
@@ -435,7 +434,7 @@ func (w *Workspace) Search(under, name, text string, regex, ignoreCase bool) ([]
 
 // searchFile adds a file's matching lines to found.
 func (w *Workspace) searchFile(p string, match func(string) bool, found *[]Found, cut *bool) {
-	f, err := w.root.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(p, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return
 	}
@@ -535,7 +534,7 @@ func (w *Workspace) Load(name string) ([]byte, error) {
 	if c == "." || gitOwn(c) {
 		return nil, fmt.Errorf("%s is not a file to read", name)
 	}
-	f, err := w.root.OpenFile(c, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(c, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return nil, notThere(name, err)
 	}

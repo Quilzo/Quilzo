@@ -41,12 +41,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/media"
 )
 
@@ -73,7 +73,7 @@ type Library struct {
 // the filesystem unvalidated is a traversal. The id is server-generated, so
 // this can only fail on input somebody supplied — which is exactly when it
 // matters.
-var reID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reID = lazyre.New(`^[0-9a-f]{64}$`)
 
 // ValidID reports whether a string can address a file.
 func ValidID(id string) error {

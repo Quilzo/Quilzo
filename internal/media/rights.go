@@ -5,10 +5,10 @@ package media
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -51,7 +51,7 @@ import (
 // An identifier rather than prose: SPDX ids, a stock library's name, or an
 // internal term. Prose belongs in Note, and a licence field full of paragraphs
 // is one nothing can group, count or report on.
-var reLicence = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._:+-]{0,63}$`)
+var reLicence = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9 ._:+-]{0,63}$`)
 
 // Rights is the permission this file is published under.
 type Rights struct {
@@ -177,7 +177,7 @@ func ccRest(rest []string) bool {
 var (
 	ccKinds    = map[string]bool{"by": true, "by-sa": true, "by-nd": true, "by-nc": true, "by-nc-sa": true, "by-nc-nd": true}
 	ccVersions = map[string]bool{"1.0": true, "2.0": true, "2.5": true, "3.0": true, "4.0": true}
-	reSPDX     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`)
+	reSPDX     = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`)
 )
 
 // spdxCase is the SPDX ids of the licences pictures, sound and video are

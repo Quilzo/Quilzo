@@ -14,7 +14,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -27,6 +26,7 @@ import (
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/demo"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/media"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -1078,7 +1078,7 @@ func (f demoFolder) openRoot() (*os.Root, error) {
 }
 
 // reMediaID is a media id as it appears in a template or stylesheet.
-var reMediaID = regexp.MustCompile(`[0-9a-f]{64}`)
+var reMediaID = lazyre.New(`[0-9a-f]{64}`)
 
 // idsIn is every media id a file in this folder names.
 func (f demoFolder) idsIn(rel string) []string {

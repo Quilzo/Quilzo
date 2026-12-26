@@ -12,12 +12,12 @@ import (
 	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The site's assistant on its pages: a button in a corner that opens the
@@ -151,7 +151,7 @@ func allowFrameSelf(h http.Header) {
 	}
 }
 
-var reFrameSrc = regexp.MustCompile(`frame-src[^;]*`)
+var reFrameSrc = lazyre.New(`frame-src[^;]*`)
 
 // agentCSS is the launcher's stylesheet, served at /agent.css. Every colour,
 // radius and motion comes from the site's own tokens, with fallbacks for a

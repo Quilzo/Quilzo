@@ -40,7 +40,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -48,6 +47,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/evals"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -155,11 +155,11 @@ func Judge(model string, without, with Score, now time.Time) Trial {
 }
 
 var (
-	reURL    = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://`)
-	reHost   = regexp.MustCompile(`(?i)\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|io|ai|dev|app|co|uk|de|fr|cn|ru|info|biz|xyz|site|online|cloud|example)\b`)
-	reEmail  = regexp.MustCompile(`[^\s@]+@[^\s@]+\.[a-z]{2,}`)
-	reSecret = regexp.MustCompile(`(?i)\b(sk|pk|rk|ghp|gho|xox[abp]|akia|eyJ)[a-z0-9_\-]{8,}|\b[a-f0-9]{32,}\b|\b[a-z0-9+/]{40,}={0,2}`)
-	reIP     = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
+	reURL    = lazyre.New(`(?i)\b[a-z][a-z0-9+.-]*://`)
+	reHost   = lazyre.New(`(?i)\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|io|ai|dev|app|co|uk|de|fr|cn|ru|info|biz|xyz|site|online|cloud|example)\b`)
+	reEmail  = lazyre.New(`[^\s@]+@[^\s@]+\.[a-z]{2,}`)
+	reSecret = lazyre.New(`(?i)\b(sk|pk|rk|ghp|gho|xox[abp]|akia|eyJ)[a-z0-9_\-]{8,}|\b[a-f0-9]{32,}\b|\b[a-z0-9+/]{40,}={0,2}`)
+	reIP     = lazyre.New(`\b\d{1,3}(\.\d{1,3}){3}\b`)
 )
 
 // Check refuses a lesson that cannot be advice: empty, too long, or naming
@@ -177,7 +177,7 @@ func (l *Lesson) Check() error {
 		return fmt.Errorf("%q is not a kind of failure: task, read, choice, check or other", l.Kind)
 	}
 	all := l.When + " " + l.Do
-	for what, re := range map[string]*regexp.Regexp{"an address": reURL, "a host": reHost, "an email address": reEmail,
+	for what, re := range map[string]*lazyre.Regexp{"an address": reURL, "a host": reHost, "an email address": reEmail,
 		"something shaped like a credential": reSecret, "an IP address": reIP} {
 		if re.MatchString(all) {
 			return fmt.Errorf("a lesson that names %s is refused: advice that points somewhere is how an instruction would leave", what)

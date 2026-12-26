@@ -12,7 +12,6 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/evidence"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/register"
@@ -36,7 +36,7 @@ import (
 // made here too. The module's screens are internal/admin/evidencescreen.go
 // and its routes internal/api/evidenceapi.go.
 
-func init() {
+func declareEvidencecmd() {
 	ops := func(srv *mcp.Server, root string, caller *Caller) { registerEvidenceOps(srv, root, caller) }
 	const heading = "evidence in (files sealed by their hash, read as hostile, graded by how they came, checked after they have gone)"
 	why := "evidence is brought in by a person or a source's run, sealed by its hash, and a run that brought its own " +
@@ -575,7 +575,7 @@ func fileName(name string) error {
 		"(sha256: and 64); `quilzo evidence list` names them", clip(name, 80))}
 }
 
-var reFileDigest = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
+var reFileDigest = lazyre.New(`^(sha256:)?[0-9a-f]{64}$`)
 
 func evidenceVerify(root string, names []string) error {
 	for _, n := range names {

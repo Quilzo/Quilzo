@@ -39,12 +39,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 )
@@ -377,7 +377,7 @@ func titleFrom(asked string) string {
 	return strings.TrimRight(cut, " ,.;:") + "…"
 }
 
-var reTalkID = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var reTalkID = lazyre.New(`^[0-9a-f]{16}$`)
 
 // ValidID reports whether id could be a conversation's. A file is named
 // after it, so anything else never reaches the disk.

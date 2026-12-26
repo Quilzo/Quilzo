@@ -12,9 +12,9 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -300,7 +300,7 @@ const (
 	MaxChatTools      = 128
 )
 
-var reImageData = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$`)
+var reImageData = lazyre.New(`^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$`)
 
 // Check refuses a conversation this program will not send anywhere.
 func (r ChatRequest) Check() error {

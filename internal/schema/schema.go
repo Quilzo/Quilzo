@@ -57,11 +57,11 @@ package schema
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
@@ -188,15 +188,15 @@ type Type struct {
 }
 
 var (
-	reName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	reSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	reName = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
+	reSlug = lazyre.New(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	// A page name: slugs joined by /, with no leading or trailing separator
 	// and nothing that could walk out of the tree. Anchored, no alternation
 	// inside a repetition, and linear — the property every pattern here has to
 	// have, for the reason the package comment gives about ReDoS.
-	rePageName = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$`)
-	reDate     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reTime     = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+	rePageName = lazyre.New(`^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$`)
+	reDate     = lazyre.New(`^\d{4}-\d{2}-\d{2}$`)
+	reTime     = lazyre.New(`^([01]\d|2[0-3]):[0-5]\d$`)
 )
 
 // reserved names the fields every page may carry, whatever its type.

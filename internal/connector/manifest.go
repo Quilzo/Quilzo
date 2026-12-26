@@ -99,10 +99,11 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Bounds that apply to every connector, whatever its manifest says.
@@ -642,15 +643,15 @@ func (m Manifest) checkEach(e Endpoint) error {
 // sinceAsShape is what a since_as filter may be made of, around its
 // checkpoint: a field name, a comparison, and nothing that closes a string
 // or starts another clause.
-var sinceAsShape = regexp.MustCompile(`^[A-Za-z0-9_.:<>= ]{1,60}$`)
+var sinceAsShape = lazyre.New(`^[A-Za-z0-9_.:<>= ]{1,60}$`)
 
 // checkpointShape is what a checkpoint must look like before it is put
 // into a filter: a time or a number, as the tool wrote it.
-var checkpointShape = regexp.MustCompile(`^[0-9][0-9TZ:.+-]{3,40}$`)
+var checkpointShape = lazyre.New(`^[0-9][0-9TZ:.+-]{3,40}$`)
 
 // reHostname is one DNS name: labels of letters, digits and hyphens, none
 // beginning or ending with a hyphen, separated by dots.
-var reHostname = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
+var reHostname = lazyre.New(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
 
 // checkHost refuses anything that is not one ordinary hostname.
 func checkHost(host string) error {
@@ -763,7 +764,7 @@ func (a Auth) validate(name string) error {
 	return a.Token.validate(name, a.Kind)
 }
 
-var reScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,31}$`)
+var reScheme = lazyre.New(`^[A-Za-z][A-Za-z0-9._-]{0,31}$`)
 
 func (t *TokenEndpoint) validate(name string, kind AuthKind) error {
 	if t == nil {
@@ -842,7 +843,7 @@ func (t *TokenEndpoint) validate(name string, kind AuthKind) error {
 // reAppPermission is one GitHub App permission at the read level: a name
 // as GitHub writes it (members, administration, organization_administration)
 // and the level, which is always read here.
-var reAppPermission = regexp.MustCompile(`^[a-z][a-z_]{1,63}:read$`)
+var reAppPermission = lazyre.New(`^[a-z][a-z_]{1,63}:read$`)
 
 // appPermission refuses a GitHub App permission that is not a read.
 //
@@ -862,7 +863,7 @@ func appPermission(sc string) error {
 // googleReadOnly is how Google writes a scope of its Admin SDK that reads:
 // the API's name, which begins with admin, then what it reads, then
 // readonly.
-var googleReadOnly = regexp.MustCompile(
+var googleReadOnly = lazyre.New(
 	`^https://www\.googleapis\.com/auth/admin\.(directory|reports)\.[a-z]+(\.[a-z]+)*\.readonly$`)
 
 // readRole refuses an application permission that could do more than read.
@@ -1081,10 +1082,10 @@ func (e Endpoint) validate(tool string) error {
 	return nil
 }
 
-var reHeader = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+var reHeader = lazyre.New(`^[A-Za-z0-9-]{1,64}$`)
 
 // reAccept is one media type, of the kind APIs version by.
-var reAccept = regexp.MustCompile(`^application/[A-Za-z0-9.+-]{1,64}$`)
+var reAccept = lazyre.New(`^application/[A-Za-z0-9.+-]{1,64}$`)
 
 // What no connector reads, in a path or in a field.
 //

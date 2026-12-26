@@ -46,11 +46,11 @@ package a11y
 import (
 	"fmt"
 	stdhtml "html"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Severity decides whether a finding blocks a publish.
@@ -374,7 +374,7 @@ func pageLang(tags []tag) string {
 
 // innerNames is the alt and aria-label text inside a link, which is part
 // of its name.
-var innerNames = regexp.MustCompile(`(?i)\b(?:alt|aria-label)\s*=\s*"([^"]*)"`)
+var innerNames = lazyre.New(`(?i)\b(?:alt|aria-label)\s*=\s*"([^"]*)"`)
 
 // announcedNot reports whether a link that opens a new tab certainly does
 // not say so. Certainly: a name given by another element (aria-labelledby,
@@ -426,14 +426,14 @@ func opensNewWindow(t tag) bool {
 // every page, since a page in another language may still say it in
 // English; a language not listed here is one this cannot read, and is not
 // reported.
-var newWindowWords = map[string]*regexp.Regexp{
-	"en": regexp.MustCompile(`\b(new|another|separate|different)\s+(browser\s+)?(tab|window)\b`),
-	"fr": regexp.MustCompile(`(nouvel|autre)\s+onglet|nouvelle\s+fenêtre`),
-	"de": regexp.MustCompile(`neue[mns]?\s+(browser-?)?(tab|fenster)`),
-	"es": regexp.MustCompile(`(nueva|otra)\s+(pestaña|ventana)`),
-	"it": regexp.MustCompile(`nuov[ao]\s+(scheda|finestra)`),
-	"pt": regexp.MustCompile(`(nova|outra)\s+(aba|guia|janela)`),
-	"nl": regexp.MustCompile(`nieuw(e)?\s+(tabblad|venster)`),
+var newWindowWords = map[string]*lazyre.Regexp{
+	"en": lazyre.New(`\b(new|another|separate|different)\s+(browser\s+)?(tab|window)\b`),
+	"fr": lazyre.New(`(nouvel|autre)\s+onglet|nouvelle\s+fenêtre`),
+	"de": lazyre.New(`neue[mns]?\s+(browser-?)?(tab|fenster)`),
+	"es": lazyre.New(`(nueva|otra)\s+(pestaña|ventana)`),
+	"it": lazyre.New(`nuov[ao]\s+(scheda|finestra)`),
+	"pt": lazyre.New(`(nova|outra)\s+(aba|guia|janela)`),
+	"nl": lazyre.New(`nieuw(e)?\s+(tabblad|venster)`),
 }
 
 // saysNewWindowIn reports whether a lower-cased name says, in the given

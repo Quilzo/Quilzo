@@ -48,7 +48,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -57,6 +56,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/vector"
@@ -167,7 +167,7 @@ type Entry struct {
 // Current reports whether an entry is still true at now.
 func (e Entry) Current(now time.Time) bool { return e.ValidUntil.IsZero() || now.Before(e.ValidUntil) }
 
-var reKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,59}$`)
+var reKey = lazyre.New(`^[a-z][a-z0-9_]{0,59}$`)
 
 // closeFacts closes every current fact with e's key about the same person,
 // other than e, as replaced by e. The caller holds the lock.
@@ -197,7 +197,7 @@ type file struct {
 	Entries []Entry `json:"entries"`
 }
 
-var reAgent = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+var reAgent = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func (s *Store) path(agent string) (string, error) {
 	if !reAgent.MatchString(agent) {

@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/shell"
 	"github.com/quilzo/quilzo/internal/vault"
 )
@@ -59,7 +59,7 @@ func workspacesDir(root string) string { return filepath.Join(root, "workspaces"
 
 // reWorkspaceAgent is what an agent's name must be to name folders here:
 // it becomes a path, so never "..", a dot name or a separator.
-var reWorkspaceAgent = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+var reWorkspaceAgent = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // workspaceDir is where an agent's workspace is: the folder it declares,
 // or its own beside the store's other folders.

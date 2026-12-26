@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/evidence"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/seckit"
 	"github.com/quilzo/quilzo/internal/sources"
@@ -32,7 +32,7 @@ import (
 // Nothing here is a figure a model wrote: every line is code's, from the
 // source's record, its seals and its last run.
 
-func init() {
+func declareSourcesscreen() {
 	registerScreens(screens{
 		module: "sources",
 		routes: []screenRoute{
@@ -53,7 +53,7 @@ func init() {
 }
 
 // reSourceName is a source's machine name, as the register holds it.
-var reSourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reSourceName = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 var (
 	reportingBadge = seckit.MustBadge(seckit.Good, "Reporting")

@@ -42,6 +42,8 @@ import (
 	"time"
 	_ "time/tzdata" // a site's zone resolves the same on every host
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Setup is how a site takes bookings.
@@ -97,9 +99,9 @@ const (
 )
 
 var (
-	reName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
-	reDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	reTime = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+	reName = lazyre.New(`^[a-z][a-z0-9-]{0,39}$`)
+	reDate = lazyre.New(`^\d{4}-\d{2}-\d{2}$`)
+	reTime = lazyre.New(`^([01]\d|2[0-3]):[0-5]\d$`)
 	// Days are the week's keys, Monday first as people write a week.
 	Days = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 )

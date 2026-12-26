@@ -34,7 +34,7 @@ import (
 // the approvals are read and never given: an approval is a person's
 // passkey over the hash of what they saw, and those surfaces show none.
 
-func init() {
+func declareApprovalcmd() {
 	registerCLI(cliModule{
 		module:  "approval",
 		command: "approval",

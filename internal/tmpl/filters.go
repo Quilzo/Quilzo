@@ -5,12 +5,13 @@ package tmpl
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Filters are the answer to the thing competitors solve with a scripting
@@ -437,4 +438,4 @@ var _ = fmt.Sprintf
 // reFilterName is deliberately narrower than a path: lowercase letters only,
 // so a filter name cannot be confused for anything else and a typo fails
 // loudly rather than resolving to something unexpected.
-var reFilterName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,20}$`)
+var reFilterName = lazyre.New(`^[a-z][a-z0-9_]{0,20}$`)

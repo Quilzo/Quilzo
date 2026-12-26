@@ -51,9 +51,10 @@ package taxonomy
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Limits, chosen to be generous for a real vocabulary and small enough that a
@@ -72,8 +73,8 @@ const (
 )
 
 var (
-	reName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
-	reTerm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	reName = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
+	reTerm = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
 
 // Term is one entry in a vocabulary.

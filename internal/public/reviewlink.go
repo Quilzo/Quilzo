@@ -15,7 +15,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -24,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/rate"
 )
@@ -437,8 +437,8 @@ func reviewBanner(link ReviewLink, base, current string) string {
 // so it cannot be sent at all. A button that names an address of its own
 // loses it too.
 var (
-	formAttrs   = regexp.MustCompile(`(?i)\s(action|method|target|enctype)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
-	buttonAttrs = regexp.MustCompile(`(?i)\s(formaction|formmethod|formtarget|formenctype)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	formAttrs   = lazyre.New(`(?i)\s(action|method|target|enctype)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	buttonAttrs = lazyre.New(`(?i)\s(formaction|formmethod|formtarget|formenctype)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
 )
 
 func inertForms(s, inert string) string {

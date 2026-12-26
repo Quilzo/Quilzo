@@ -12,12 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/sandbox"
 )
 
@@ -75,7 +75,7 @@ func (o OpenShell) Check() Availability {
 	return Availability{OK: true, Will: will}
 }
 
-var reSandboxName = regexp.MustCompile(`[^a-z0-9-]+`)
+var reSandboxName = lazyre.New(`[^a-z0-9-]+`)
 
 // SandboxName is the sandbox a run gets: one per run, named for it.
 func SandboxName(run string) string {

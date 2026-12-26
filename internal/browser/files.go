@@ -15,13 +15,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/cdp"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The browser and the workspace, working together: a page saved into the
@@ -54,8 +54,8 @@ const (
 )
 
 var (
-	reSafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-	reRun      = regexp.MustCompile(`[._-]{2,}`)
+	reSafeName = lazyre.New(`[^A-Za-z0-9._-]+`)
+	reRun      = lazyre.New(`[._-]{2,}`)
 )
 
 // safeName is a name a page or an address suggested, made one the

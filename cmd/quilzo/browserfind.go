@@ -10,12 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -74,7 +74,7 @@ type foundBrowser struct {
 	InUse   bool   `json:"in_use,omitempty"`
 }
 
-var reBrowserVersion = regexp.MustCompile(`(?i)(chrom|edge|brave)[^\n]*?\d+\.\d+\.\d+\.\d+`)
+var reBrowserVersion = lazyre.New(`(?i)(chrom|edge|brave)[^\n]*?\d+\.\d+\.\d+\.\d+`)
 
 // browserVersion is what a browser says it is, from --version.
 var browserVersion = func(path string) (string, error) {
