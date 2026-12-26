@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -373,11 +374,16 @@ func TestAPasskeyAnswerCannotBeReplayed(t *testing.T) {
 
 func TestDeletingAnAccountEndsItEverywhere(t *testing.T) {
 	st, store := memberSite(t, "open")
+	st.Members.Lockout = &lockout.Store{Path: filepath.Join(t.TempDir(), "lockout.json")}
 	a := &visitor{t: t, st: st, site: "same-origin"}
 	d := newDevice(t)
 	signUp(t, a, d, "Ada", "")
 	b := &visitor{t: t, st: st, site: "same-origin"}
 	signIn(t, b, d)
+	id := b.memberID(t)
+	if kept, err := os.ReadFile(st.Members.Lockout.Path); err != nil || !strings.Contains(string(kept), id) {
+		t.Fatalf("where she signs in from is not kept, so nothing is tested: %v", err)
+	}
 
 	if w := a.form("/account/delete", url.Values{"confirm": {"nope"}}); w.Code == http.StatusSeeOther {
 		t.Fatal("an account was deleted without the confirmation")
@@ -393,6 +399,11 @@ func TestDeletingAnAccountEndsItEverywhere(t *testing.T) {
 	}
 	if w := signIn(t, a, d); w.Code == 200 {
 		t.Error("the deleted account's passkey still signs in")
+	}
+	// Nothing about it is kept, as the page says: the networks it was signed
+	// in to from were.
+	if kept, _ := os.ReadFile(st.Members.Lockout.Path); strings.Contains(string(kept), id) {
+		t.Errorf("where the deleted account signed in from is still kept: %s", kept)
 	}
 }
 

@@ -473,6 +473,13 @@ func personMembers(q *personQuery) (personKept, error) {
 			}
 			h.Values = map[string]any{"name": m.Name, "joined": m.Created, "last_seen": m.LastSeen, "disabled": m.Disabled,
 				"passkeys": keys, "unused_recovery_codes": m.Recovery, "sessions": store.Sessions(m.ID)}
+			places, err := memberLockout(q.root).Places(m.ID)
+			if err != nil {
+				return k, err
+			}
+			if len(places) > 0 {
+				h.Values["signed_in_from"] = places
+			}
 			if perr == nil {
 				var wrote []map[string]any
 				for _, post := range posts.ByAuthor(m.ID) {

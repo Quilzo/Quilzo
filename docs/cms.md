@@ -1551,8 +1551,8 @@ erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
 who made it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
-deletes it with its passkeys, recovery codes, sessions, posts and records,
-and a meeting as `meeting erase` takes their words out, with the
+deletes it with its passkeys, recovery codes, sessions, posts, records and
+the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
 link to their address. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that

@@ -64,6 +64,12 @@ func memberParty(base string) (webauthn.Party, error) {
 	return webauthn.Party{ID: host, Origin: u.Scheme + "://" + u.Host}, nil
 }
 
+// memberLockout is where members' failing sign-ins are counted, and which
+// networks each signs in from.
+func memberLockout(root string) *lockout.Store {
+	return &lockout.Store{Path: filepath.Join(membersDir(root), "lockout.json")}
+}
+
 // siteMembers is the public site's accounts, or nil when there are none.
 func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 	mode := membersMode(cfg)
@@ -85,7 +91,7 @@ func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 		Store: store, Mode: mode, Party: party,
 		Limit: throttle.New(throttlePolicy(cfg)),
 		// Beside the accounts, as private as they are.
-		Lockout: &lockout.Store{Path: filepath.Join(membersDir(root), "lockout.json")},
+		Lockout: memberLockout(root),
 		Audit: func(action, id, source string, ok bool) {
 			outcome := audit.Success
 			if !ok {
@@ -222,8 +228,13 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	case !deleted:
 		return err
 	}
+	places := memberLockout(root).Forget(id)
 	if derr := done(id); derr != nil {
 		return derr
+	}
+	if places != nil {
+		return fmt.Errorf("the account is removed, and the networks it was signed in to from could not be "+
+			"erased after it: %w", places)
 	}
 	if err != nil {
 		return fmt.Errorf("the account is removed, and a record written as it went could not be erased "+

@@ -777,6 +777,12 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 			// be erased after it: on the record, for the staff to erase.
 			st.ownedAudit("memberdata.erase", m.ID, "", false)
 		}
+		if l := st.Members.Lockout; l != nil {
+			// The networks they signed in from.
+			if err := l.Forget(m.ID); err != nil {
+				st.audit("member.places-kept", m.ID, r, false)
+			}
+		}
 		clearSession(w)
 		st.audit("member.deleted", m.ID, r, true)
 		back("deleted")
