@@ -511,3 +511,19 @@ func TestThePersonIsToldWhyOnWhatBasisAndForHowLong(t *testing.T) {
 		t.Errorf("a form with no purpose or basis: %q", got)
 	}
 }
+
+// What is read as a number and cannot be added to one is refused: a total
+// with one answer of NaN in it is NaN.
+func TestANumberIsOneThatCanBeAdded(t *testing.T) {
+	fl := Field{Name: "n", Label: "N", Kind: Number}
+	for _, bad := range []string{"NaN", "nan", "Inf", "-inf", "+Infinity", "1e999"} {
+		if _, err := check(fl, bad); err == nil {
+			t.Errorf("%q is taken as a number", bad)
+		}
+	}
+	for _, good := range []string{"0", "-3", "12.50", "1e3"} {
+		if v, err := check(fl, good); err != nil || v != good {
+			t.Errorf("%q: %q %v", good, v, err)
+		}
+	}
+}

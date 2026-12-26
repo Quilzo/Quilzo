@@ -82,6 +82,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -876,7 +877,9 @@ func check(fl Field, raw string) (string, error) {
 			return "", fmt.Errorf("does not look like an address")
 		}
 	case Number:
-		if _, err := strconv.ParseFloat(raw, 64); err != nil {
+		// NaN and Inf are read as numbers too, and a total they are added
+		// to is no number from then on.
+		if n, err := strconv.ParseFloat(raw, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 			return "", fmt.Errorf("must be a number")
 		}
 	case Date:
