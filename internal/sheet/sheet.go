@@ -28,7 +28,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -462,13 +465,26 @@ func unformula(s string) string { return UnguardCell(s) }
 
 var reFieldName = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
 
-// norm is a heading as a field name might be written: lower case, words
-// joined by underscores.
+// norm is a heading to compare with another, in any script: lower case,
+// words joined by underscores.
 func norm(s string) string {
+	return joined(s, func(r rune) bool { return unicode.In(r, unicode.L, unicode.M, unicode.N) })
+}
+
+// Same reports whether two headings say the same. Those with no letter in
+// them say nothing.
+func Same(a, b string) bool { return norm(a) != "" && norm(a) == norm(b) }
+
+// asField is a heading as a field's name could be written.
+func asField(s string) string {
+	return joined(s, func(r rune) bool { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' })
+}
+
+func joined(s string, kept func(rune) bool) string {
 	var b strings.Builder
 	under := false
 	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+		if kept(r) {
 			b.WriteRune(r)
 			under = false
 		} else if !under && b.Len() > 0 {
@@ -515,8 +531,11 @@ func match(header []string, opts Options) []Column {
 		}
 	}
 	mapped := map[string]string{}
-	for k, v := range opts.Map {
-		mapped[norm(k)] = strings.TrimSpace(v)
+	// Of two columns headed alike, the one that fills something says what.
+	for _, k := range slices.Sorted(maps.Keys(opts.Map)) {
+		if to := strings.TrimSpace(opts.Map[k]); mapped[norm(k)] == "" {
+			mapped[norm(k)] = to
+		}
 	}
 	// A sheet that has a record's own id under OwnID, as Write writes one,
 	// has the store's id under id whatever the type declares.
@@ -563,8 +582,8 @@ func match(header []string, opts Options) []Column {
 				}
 			}
 		}
-		if field == "" && opts.Type == nil && reFieldName.MatchString(n) {
-			field = n
+		if to := asField(h); field == "" && opts.Type == nil && reFieldName.MatchString(to) {
+			field = to
 		}
 		switch {
 		case field == "":

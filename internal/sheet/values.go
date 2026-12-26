@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,9 +49,9 @@ func value(f schema.Field, cell, order string, decimalComma bool) (any, string) 
 	case schema.List:
 		return list(s), ""
 	case schema.Choice:
-		for _, c := range f.Choices {
-			if strings.EqualFold(c, s) || norm(c) == norm(s) {
-				return c, ""
+		for _, same := range []func(a, b string) bool{strings.EqualFold, Same} {
+			if i := slices.IndexFunc(f.Choices, func(c string) bool { return same(c, s) }); i >= 0 {
+				return f.Choices[i], ""
 			}
 		}
 		return s, ""

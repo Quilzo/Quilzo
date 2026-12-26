@@ -160,6 +160,12 @@ func TestASpreadsheetIsLookedAtBeforeItIsBroughtIn(t *testing.T) {
 	if _, _, code = cliRun(t, root, token, "memberdata", "import", "repairs", file, "--undo"); code == 0 {
 		t.Error("a file was brought in and undone in one breath")
 	}
+	// The column of accounts is one too, and may be left out by hand.
+	b, err := importMembersRecords(root, "repairs", "jobs.csv", []byte("Job,Account\nDoor,Nobody Here\n"),
+		importOptions{owner: "Bo Lind", dryRun: true, mapping: map[string]string{"Job": "what", "Account": ""}}, asAdmin("owner"))
+	if err != nil || b.New != 1 || len(b.Problems) != 0 || b.Columns[1].Field != "" {
+		t.Errorf("with the accounts left out: %+v %v", b, err)
+	}
 }
 
 // Rows that do not say whose they are are one person's, when somebody says

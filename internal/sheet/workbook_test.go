@@ -181,3 +181,24 @@ func TestAWorkbookThatIsATrapIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Headings and choices are told apart in any script, and by nothing when
+// they have no letters.
+func TestAnyScriptIsRead(t *testing.T) {
+	typ := &schema.Type{Name: "job", Fields: []schema.Field{{Name: "what", Label: "काम", Kind: schema.Text}, {Name: "place", Label: "Где", Kind: schema.Text},
+		{Name: "state", Label: "État", Kind: schema.Choice, Choices: []string{"Новая", "Готово", "To-do", "To do", "★", "★★"}}}}
+	sh, err := Read([]byte("काम,ГДЕ,état\nढोका,Мост,готово\nx,y,★★\nx,y,To do\n"), Options{Type: typ})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"what": "ढोका", "place": "Мост", "state": "Готово"}; !reflect.DeepEqual(sh.Rows[0].Fields, want) {
+		t.Errorf("it is read as %v", sh.Rows[0].Fields)
+	}
+	if a, b := sh.Rows[1].Fields["state"], sh.Rows[2].Fields["state"]; a != "★★" || b != "To do" {
+		t.Errorf("choices are read as %v and %v", a, b)
+	}
+	sh, err = Read([]byte("имя,дата\nx,y\n"), Options{Type: typ, Map: map[string]string{"имя": "what", "дата": "place"}})
+	if err != nil || sh.Rows[0].Fields["what"] != "x" || sh.Rows[0].Fields["place"] != "y" {
+		t.Errorf("matched by hand: %+v %v", sh, err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -270,11 +271,12 @@ func sheetTypeOf(c *memberdata.Collection, may []string) *schema.Type {
 }
 
 // whoseMapped is the columns matched by hand, with a column headed as one of
-// accounts is, unless a field is called that.
+// accounts is, unless a field is called that or that column was asked about.
 func whoseMapped(c *memberdata.Collection, asked map[string]string) map[string]string {
 	out := map[string]string{}
 	for _, h := range whoseHeadings {
-		if !slices.ContainsFunc(c.Fields, func(fl form.Field) bool { return sameHeading(h, fl) }) {
+		if !slices.ContainsFunc(c.Fields, func(fl form.Field) bool { return sameHeading(h, fl) }) &&
+			!slices.ContainsFunc(slices.Collect(maps.Keys(asked)), func(k string) bool { return sheet.Same(h, k) }) {
 			out[h] = whoseColumn
 		}
 	}
@@ -289,10 +291,7 @@ func whoseMapped(c *memberdata.Collection, asked map[string]string) map[string]s
 
 // sameHeading reports whether a column is headed as a field is called.
 func sameHeading(heading string, fl form.Field) bool {
-	plain := func(s string) string {
-		return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == ' ' || r == '_' || r == '-' }), " ")
-	}
-	return plain(heading) == plain(fl.Name) || plain(heading) == plain(fl.Label)
+	return sheet.Same(heading, fl.Name) || sheet.Same(heading, fl.Label)
 }
 
 // columnsSaid is how each column is read, in words about an app's records:

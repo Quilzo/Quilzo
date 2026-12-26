@@ -212,6 +212,8 @@ func TestAFileIsChangedWithItsRecord(t *testing.T) {
 		t.Fatalf("a paper for a picture: %d", w.Code)
 	}
 	holdsAll(t, "the answer", w.Body.String(), "takes a picture, and this is a PDF", "Choose the file again", `value="A long story"`)
+	w = sendFiles(ana, "/app/repairs", fromJobs(url.Values{"what": {"x"}}), map[string][]byte{"photo": []byte("<html><script>alert(1)</script>")})
+	holdsAll(t, "a page for a picture", w.Body.String(), "Picture takes a picture, and this file is not one. Choose the file again")
 	w = sendFiles(ana, "/app/repairs", fromJobs(url.Values{"what": {"x"}}), map[string][]byte{"photo": make([]byte, form.MaxFileBytes+1)})
 	holdsAll(t, "a file too big", w.Body.String(), "is over 10 MB")
 	if n := len(must(store.All("repairs"))); n != 0 {
@@ -223,6 +225,10 @@ func TestAFileIsChangedWithItsRecord(t *testing.T) {
 	}
 	rec := must(store.All("repairs"))[0]
 	at := "/app/repairs/" + rec.ID
+	// Each row begins with what the record is called, and so do the headings,
+	// though the picture is asked for first.
+	table := ana.do(http.MethodGet, "/jobs", nil, "").Body.String()
+	holdsAll(t, "the table", table, `<thead><tr><th scope="col">What</th><th scope="col">Picture</th><th scope="col">Invoice</th>`, `data-app-go>Gutter</a></th><td><a `)
 	one := ana.do(http.MethodGet, "/jobs?repairs="+rec.ID, nil, "").Body.String()
 	holdsAll(t, "the record", one, "Take it away", "Choosing one puts it in place of this one", "/photo?")
 	was := regexp.MustCompile(`name="was" value="([0-9a-f]+)"`).FindStringSubmatch(one)[1]

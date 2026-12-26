@@ -4,7 +4,10 @@
 package admin
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -52,6 +55,26 @@ type MemberBring struct {
 	Map             map[string]string
 	Dates           string
 	SkipBad, DryRun bool
+}
+
+// fill matches a column to a field. Of two headed alike, the first that
+// fills something says what.
+func (o *MemberBring) fill(heading, field string) {
+	if o.Map == nil {
+		o.Map = map[string]string{}
+	}
+	if o.Map[heading] == "" {
+		o.Map[heading] = field
+	}
+}
+
+// saw is a word for a spreadsheet read this way, for whether what somebody
+// asks to add is what they were shown.
+func (o MemberBring) saw(body []byte) string {
+	h := sha256.New()
+	_ = json.NewEncoder(h).Encode([]any{o.Owner, o.Dates, o.Map}) // a map's keys are written in order
+	h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // MemberBrought is what that did, or would do.
@@ -199,13 +222,13 @@ func (s *Server) handleMemberBring(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	file, body, problem := sheetSent(r)
-	opts := MemberBring{Owner: strings.TrimSpace(r.FormValue("owner")), Dates: r.FormValue("dates"), Map: map[string]string{}}
+	opts := MemberBring{Owner: strings.TrimSpace(r.FormValue("owner")), Dates: r.FormValue("dates")}
 	if opts.Dates != sheet.DayFirst && opts.Dates != sheet.MonthFirst {
 		opts.Dates = ""
 	}
 	for i := 0; i < sheet.MaxColumns && r.MultipartForm.Value["head."+strconv.Itoa(i)] != nil; i++ {
 		at := strconv.Itoa(i)
-		opts.Map[r.FormValue("head."+at)] = r.FormValue("fills." + at)
+		opts.fill(r.FormValue("head."+at), r.FormValue("fills."+at))
 	}
 	data["Owner"], data["Dates"] = opts.Owner, opts.Dates
 	if problem != "" {
@@ -213,14 +236,25 @@ func (s *Server) handleMemberBring(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["File"], data["Kept"] = file, base64.StdEncoding.EncodeToString(body)
+	// Added is what was looked at and nothing else: another file, column or
+	// person chosen since is looked at first.
 	do := r.FormValue("do")
-	opts.SkipBad, opts.DryRun = do == "rest", do != "add" && do != "rest"
+	add := do == "add" || do == "rest"
+	data["Changed"] = add && r.FormValue("saw") != opts.saw(body)
+	opts.SkipBad, opts.DryRun = do == "rest", !add || data["Changed"] == true
 	res, err := s.MemberRecords.Bring(name, file, body, opts, p.actor())
 	if err == nil && !opts.DryRun {
 		http.Redirect(w, r, "/member-records/in/"+url.PathEscape(name)+"?said=brought", http.StatusSeeOther)
 		return
 	}
 	data["B"] = res
+	if res != nil {
+		opts.Map = nil
+		for _, c := range res.Columns {
+			opts.fill(c.Heading, c.Field)
+		}
+		data["Saw"], data["Ready"] = opts.saw(body), err == nil && res.New > 0
+	}
 	if err != nil {
 		data["Refused"] = true
 		said(err.Error())

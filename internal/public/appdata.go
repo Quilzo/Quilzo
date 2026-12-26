@@ -685,8 +685,9 @@ func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bo
 		switch {
 		case !seen[fl.Name], l.where[fl.Name] != "":
 		case first == "" && fl.Kind != form.File:
+			// Its row begins with it, whatever is declared before it.
 			first = fl.Name
-			v.Heads = append(v.Heads, appFields(c, []string{fl.Name}, nil)[0].Label)
+			v.Heads = slices.Insert(v.Heads, 0, appFields(c, []string{fl.Name}, nil)[0].Label)
 		case len(l.fields) > 0 && !slices.Contains(l.fields, fl.Name):
 		default:
 			names = append(names, fl.Name)

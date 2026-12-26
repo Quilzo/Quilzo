@@ -157,6 +157,9 @@ func CheckUpload(fl Field, u Upload, now time.Time) (FileRef, error) {
 		}
 	}
 	m, err := media.Accept(u.Name, u.Data, now)
+	if errors.Is(err, media.ErrUnknown) {
+		return FileRef{}, fmt.Errorf("takes %s, and this file is not one", said(fl.accepts()))
+	}
 	if err != nil {
 		return FileRef{}, fmt.Errorf("could not be taken: %w", err)
 	}

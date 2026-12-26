@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -166,7 +167,7 @@ func TestBringingASpreadsheetInAsksFirst(t *testing.T) {
 	w := sendSheet(t, srv, path, token, "file", "../jobs<i>.csv", sheet, url.Values{"collection": {"claims"}, "do": {"look"}, "owner": {" Ada "}, "dates": {"nonsense"}})
 	page = w.Body.String()
 	check("the look", page)
-	for _, want := range []string{"Nothing is added yet", "1 record", "1 row says", "line 3: Cost:", "no field is called that", `value="rest"`,
+	for _, want := range []string{"Nothing is added yet", "1 record", "1 row says", "Line 3: Cost:", "No field is called that.", `value="rest"`,
 		"=HYPERLINK(&#34;http://x.example&#34;", `name="kept" value="` + base64.StdEncoding.EncodeToString([]byte(sheet)), "Anybody signed in sees it."} {
 		if !strings.Contains(html.UnescapeString(page), html.UnescapeString(want)) {
 			t.Errorf("the look does not say %q", want)
@@ -176,22 +177,37 @@ func TestBringingASpreadsheetInAsksFirst(t *testing.T) {
 		t.Fatalf("the look: %d %+v", w.Code, *brought)
 	}
 
-	// The answer brings the file back with it, and the columns as they were
-	// matched by hand.
-	again := url.Values{"collection": {"claims"}, "do": {"rest"}, "name": {"jobs.csv"}, "kept": {base64.StdEncoding.EncodeToString([]byte(sheet))},
-		"head.0": {"What it is about"}, "fills.0": {"subject"}, "head.1": {"Colour <i>"}, "fills.1": {"account"}}
-	w = sendSheet(t, srv, path, token, "", "", "", again)
-	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "/member-records/in/claims?said=brought") || len(*brought) != 2 {
+	// The answer brings the file back with it, how it was read and the word
+	// for both. With any of them changed since, it is looked at again.
+	_, saw, _ := strings.Cut(page, `name="saw" value="`)
+	saw, _, _ = strings.Cut(saw, `"`)
+	answer := func(changed url.Values) url.Values {
+		v := url.Values{"collection": {"claims"}, "do": {"rest"}, "name": {"jobs.csv"}, "kept": {base64.StdEncoding.EncodeToString([]byte(sheet))}, "owner": {"Ada"},
+			"saw": {saw}, "head.0": {"What it is about"}, "fills.0": {"subject"}, "head.1": {"Colour <i>"}, "fills.1": {""}}
+		maps.Copy(v, changed)
+		return v
+	}
+	for what, changed := range map[string]url.Values{"a column": {"fills.1": {"account"}}, "whose": {"owner": {"Bo"}}, "the dates": {"dates": {"mdy"}},
+		"the file": {"kept": {base64.StdEncoding.EncodeToString([]byte("What it is about\nDoor\n"))}}, "nothing seen": {"saw": {""}}} {
+		*brought = nil
+		w = sendSheet(t, srv, path, token, "", "", "", answer(changed))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "look again first") || len(*brought) != 1 || !(*brought)[0].DryRun {
+			t.Errorf("%s changed since the look: %d %+v", what, w.Code, *brought)
+		}
+	}
+	*brought = nil
+	w = sendSheet(t, srv, path, token, "", "", "", answer(nil))
+	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "/member-records/in/claims?said=brought") || len(*brought) != 1 {
 		t.Fatalf("adding the rest: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if b := (*brought)[1]; b.DryRun || !b.SkipBad || fmt.Sprint(b.Map) != fmt.Sprint(map[string]string{"What it is about": "subject", "Colour <i>": "account"}) {
+	if b := (*brought)[0]; b.DryRun || !b.SkipBad || fmt.Sprint(b.Map) != fmt.Sprint(map[string]string{"What it is about": "subject", "Colour <i>": ""}) {
 		t.Errorf("it was asked for %+v", b)
 	}
 
 	// Undone from the list, in one press, and the file is not asked for.
 	last := k.coll.Last.ID
 	w = sendSheet(t, srv, path, token, "", "", "", url.Values{"collection": {"claims"}, "undo": {last}})
-	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "?said=undone") || !k.did("undo claims "+last) || len(*brought) != 2 {
+	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "?said=undone") || !k.did("undo claims "+last) || len(*brought) != 1 {
 		t.Errorf("undoing it: %d %v", w.Code, k.asked)
 	}
 
@@ -215,8 +231,10 @@ func TestWhoReadsFilesAndBringsRecordsIn(t *testing.T) {
 	const path = "/member-records/import?collection=claims"
 	id := aClaim(2, "", "").ID
 	photo := memberFileHref("claims", id, "photo")
+	const file = "a,b\n1,2\n"
 	bring := func(srv *Server, token string) int {
-		return sendSheet(t, srv, "/member-records/import", token, "file", "jobs.csv", "a,b\n1,2\n", url.Values{"collection": {"claims"}, "do": {"rest"}}).Code
+		return sendSheet(t, srv, "/member-records/import", token, "file", "jobs.csv", file,
+			url.Values{"collection": {"claims"}, "do": {"rest"}, "saw": {MemberBring{}.saw([]byte(file))}}).Code
 	}
 	claims := auth.DataResource("claims")
 	for _, x := range []struct {
