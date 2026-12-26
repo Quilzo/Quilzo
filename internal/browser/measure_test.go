@@ -84,6 +84,7 @@ func TestAPageIsMeasuredAsItIsDrawn(t *testing.T) {
 func TestFormsAreAnsweredAndIdleButtonsNamed(t *testing.T) {
 	at, _ := url.Parse("http://site.invalid/")
 	d := ParseDocument(`<h1 id=top>Hello</h1><a href="#top">Up</a><a href="#nowhere">Prices</a><a href="">Book</a><a href="/x">Fine</a>
+		<h2 id="कथा">Story</h2><a href="#%E0%A4%95%E0%A4%A5%E0%A4%BE">Our story</a>
 		<button type=button>More</button><button popovertarget=top>Open</button>
 		<form method=post action="/form/enquiry"><label>Email<input type=email name=email required></label><label>Note<input name=note></label>
 			<label>Size<select name=size required><option value="">Choose</option><option>Small</option></select></label>

@@ -4,6 +4,7 @@
 package browser
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -183,6 +184,9 @@ func (d *Document) Idle(scripted bool) []string {
 		case n.tag == "a" || n.tag == "area":
 			at := strings.TrimSpace(n.attr("href"))
 			place, inPage := strings.CutPrefix(at, "#")
+			if was, err := url.PathUnescape(place); err == nil {
+				place = was
+			}
 			idle = at == "" || inPage && place != "top" && d.byID[place] == nil && !d.named(place)
 		case n.tag == "button" || n.tag == "input":
 			works := n.has("popovertarget") || n.has("commandfor") || d.formOf(n) != nil && kind != "button"
