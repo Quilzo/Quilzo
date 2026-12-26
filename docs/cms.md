@@ -1827,8 +1827,10 @@ quilzo memberdata import jobs --undo                     # take the last spreads
 
 It looks first. The screen shows which column fills which field, the first
 few records as they would be, and each row that is wrong with its line and why,
-and adds nothing until you say so. One wrong row stops all of them, unless you
-ask for the rest without it (`--skip-bad`).
+and adds nothing until you say so. What is added is what you were shown: with
+another file, column or person chosen since, the screen shows it again first.
+One wrong row stops all of them, unless you ask for the rest without it
+(`--skip-bad`).
 
 Each record belongs to somebody with an account, who sees it, may change it
 and takes it with them, so a row says whose it is in a column headed Account
@@ -1847,11 +1849,12 @@ record as `memberdata.import.undo`. A record somebody has changed since stays.
 
 A workbook's first sheet is read, by what its cells say: a formula is what it
 last came to, and a link to another file is not followed. A formula with no
-answer saved is read as empty, and the look says how many there are. On the screen a file
-is up to 4 MB, and a collection takes 10,000 records this way. It needs the
-grant permission on the collection's data, because whoever does it writes in
-other people's names, and it is on the record as `memberdata.import`, with how
-many and for how many accounts and never what they say.
+answer saved is read as empty, and the look says how many there are. On the
+screen a file is up to 4 MB, and a collection takes 10,000 records this way.
+It needs the grant permission on the collection's data, because whoever does
+it writes in other people's names, and it is on the record as
+`memberdata.import`, with how many and for how many accounts and never what
+they say.
 
 ### The leak check
 
