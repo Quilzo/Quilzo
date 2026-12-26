@@ -72,6 +72,9 @@ func programMain(args []string) {
 		return
 	}
 	if len(args) > 0 && args[0] == "exit" {
+		if len(args) > 1 && args[1] == "125" {
+			os.Exit(125)
+		}
 		return
 	}
 	if len(args) > 0 && args[0] == "echo-fds" {
@@ -243,6 +246,41 @@ func TestABoxThatCannotCloseDoesNotRunTheProgram(t *testing.T) {
 	}
 	if _, err := n.Run(context.Background(), Spec{Program: os.Args[0]}); err == nil {
 		t.Fatal("a box without a directory was opened")
+	}
+}
+
+// A program that ends with the number the box itself uses to say that it
+// could not close was run, and that is what is said.
+func TestAProgramMayEndWithAnyNumber(t *testing.T) {
+	n := native(t)
+	res, err := n.Run(context.Background(), Spec{Run: "r", Agent: "a", Program: os.Args[0],
+		Args: []string{"agentbox-program", "exit", "125"}, Workdir: t.TempDir(), Read: []string{filepath.Dir(os.Args[0])},
+		Wall: 30 * time.Second})
+	if err != nil || res.Exit != 125 || !res.Confined.Files {
+		t.Errorf("%v %+v", err, res)
+	}
+}
+
+// A box that would not start once is tried again: a busy minute does not
+// take the sealed box away until the server is restarted.
+func TestABoxThatWouldNotStartIsTriedAgain(t *testing.T) {
+	n := native(t)
+	now := time.Now()
+	clock = func() time.Time { return now }
+	defer func() { clock = time.Now }()
+	n.Exe = filepath.Join(t.TempDir(), "quilzo")
+	if a := n.Check(); a.OK {
+		t.Fatal("a program that is not there was started")
+	}
+	if err := os.Symlink(os.Args[0], n.Exe); err != nil {
+		t.Fatal(err)
+	}
+	if a := n.Check(); a.OK {
+		t.Error("it was tried again at once")
+	}
+	now = now.Add(probeAgain)
+	if a := n.Check(); !a.OK {
+		t.Errorf("it is still taken as not there: %s", a.Why)
 	}
 }
 
