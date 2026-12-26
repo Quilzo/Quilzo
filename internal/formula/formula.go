@@ -22,6 +22,14 @@
 // divided by zero: a wrong number in a report is worse than a gap in one. To
 // add up what may be left empty there is sum(a, b, c), which, like average,
 // min and max, goes by those that are there.
+//
+// # Numbers are exact
+//
+// They are kept as fractions of whole numbers and not as a computer's usual
+// ones, in which 0.1 + 0.2 is a little more than 0.3 and what is left of a
+// bill that was paid in full is not quite nothing. A third three times is one.
+// Only a number of more than some hundred and fifty figures is cut to the
+// nearest that a computer's usual ones have, so none grows without end.
 package formula
 
 import (
@@ -77,18 +85,61 @@ type Field struct {
 // Nothing when there is none.
 type Value struct {
 	Kind Kind
-	N    float64
+	N    *big.Rat // never changed once it is here
 	S    string
 	D    time.Time
 	T    bool
 }
 
-// Num is a number, or nothing when it is not one that can be written.
-func Num(x float64) Value {
-	if math.IsNaN(x) || math.IsInf(x, 0) {
+// maxBits is how long either half of a fraction may be. A longer one is cut,
+// and is then nothing past a one with a hundred noughts, and nought as far the
+// other way, so what the next sign costs has an end too.
+const (
+	maxBits = 512
+	huge    = 1e100
+)
+
+// Num is a number, or nothing when it is too large to be one.
+func Num(n *big.Rat) Value {
+	if n.Num().BitLen() > maxBits || n.Denom().BitLen() > maxBits {
+		x, _ := n.Float64()
+		if math.Abs(x) > huge {
+			return Value{}
+		}
+		if math.Abs(x) < 1/huge {
+			x = 0
+		}
+		n = new(big.Rat).SetFloat64(x)
+	}
+	return Value{Kind: Number, N: n}
+}
+
+// Read is a number as somebody typed it, exactly, and nothing when it is not
+// one.
+func Read(s string) Value {
+	s = strings.TrimSpace(s)
+	x, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsInf(x, 0) || math.IsNaN(x) {
 		return Value{}
 	}
-	return Value{Kind: Number, N: x}
+	if x == 0 {
+		return Num(new(big.Rat)) // however many noughts it was written with
+	}
+	n, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return Value{}
+	}
+	return Num(n)
+}
+
+// Near is a number a computer worked out in its usual way, by the fifteen
+// figures it is sure of.
+func Near(x float64) *big.Rat {
+	n, ok := new(big.Rat).SetString(strconv.FormatFloat(x, 'e', 14, 64))
+	if !ok {
+		return new(big.Rat)
+	}
+	return n
 }
 
 // Functions are the functions there are, each with how it is written, for
@@ -126,7 +177,7 @@ func (f *Formula) Fields() []string { return slices.Clone(f.fields) }
 // part is a number, words, a field, a sign or a function.
 type part struct {
 	op   string // "number", "words", "field", a sign, or a function's name
-	n    float64
+	n    *big.Rat
 	s    string
 	args []*part
 }
@@ -136,7 +187,7 @@ type part struct {
 type token struct {
 	kind string // "number", "words", "name", "sign" or "end"
 	s    string
-	n    float64
+	n    *big.Rat
 }
 
 func (t token) words() string {
@@ -199,11 +250,11 @@ func split(src string) ([]token, error) {
 					}
 				}
 			}
-			n, err := strconv.ParseFloat(src[i:j], 64)
-			if err != nil || math.IsInf(n, 0) {
-				return nil, fmt.Errorf("%q is not a number", src[i:j])
+			n := Read(src[i:j])
+			if n.Kind != Number {
+				return nil, fmt.Errorf("%q is not a number a formula can use", src[i:j])
 			}
-			out, i = append(out, token{"number", src[i:j], n}), j
+			out, i = append(out, token{"number", src[i:j], n.N}), j
 		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
 			j := i
 			for j < len(src) && (src[j] >= 'a' && src[j] <= 'z' || src[j] >= 'A' && src[j] <= 'Z' ||
@@ -515,7 +566,7 @@ func (p *part) check(field func(string) (Field, bool)) (Field, error) {
 	case "+", "-", "*", "/", "minus", "sum", "average", "min", "max", "abs":
 		return number, numbers(0)
 	case "round":
-		if len(p.args) == 2 && (p.args[1].op != "number" || p.args[1].n != math.Trunc(p.args[1].n) || p.args[1].n > MaxDecimals) {
+		if len(p.args) == 2 && (p.args[1].op != "number" || !p.args[1].n.IsInt() || p.args[1].n.Cmp(big.NewRat(MaxDecimals, 1)) > 0) {
 			return number, fmt.Errorf("round takes how many decimals to keep, a whole number from 0 to %d", MaxDecimals)
 		}
 		return number, numbers(0)
@@ -612,7 +663,7 @@ func (p *part) day() time.Time {
 func (p *part) name() string {
 	switch p.op {
 	case "number":
-		return strconv.FormatFloat(p.n, 'g', -1, 64)
+		return Text(p.n, -1)
 	case "words":
 		return strconv.Quote(p.s)
 	case "field":
@@ -656,11 +707,11 @@ func (p *part) work(field func(string) Value, today time.Time) Value {
 		}
 		switch {
 		case p.op == "minus":
-			return Num(-x.N)
+			return Num(new(big.Rat).Neg(x.N))
 		case p.op == "abs":
-			return Num(math.Abs(x.N))
+			return Num(new(big.Rat).Abs(x.N))
 		case len(p.args) == 2:
-			return Num(Round(x.N, int(p.args[1].n)))
+			return Num(Round(x.N, int(p.args[1].n.Num().Int64())))
 		}
 		return Num(Round(x.N, 0))
 	case "+", "-", "*", "/":
@@ -668,15 +719,20 @@ func (p *part) work(field func(string) Value, today time.Time) Value {
 		if a.Kind != Number || b.Kind != Number {
 			return Value{}
 		}
-		switch p.op {
-		case "+":
-			return Num(a.N + b.N)
-		case "-":
-			return Num(a.N - b.N)
-		case "*":
-			return Num(a.N * b.N)
+		n := new(big.Rat)
+		switch {
+		case p.op == "+":
+			n.Add(a.N, b.N)
+		case p.op == "-":
+			n.Sub(a.N, b.N)
+		case p.op == "*":
+			n.Mul(a.N, b.N)
+		case b.N.Sign() == 0:
+			return Value{}
+		default:
+			n.Quo(a.N, b.N)
 		}
-		return Num(a.N / b.N) // nothing, when b is zero
+		return Num(n)
 	case "sum", "average", "min", "max":
 		return p.several(get)
 	case "days":
@@ -684,7 +740,7 @@ func (p *part) work(field func(string) Value, today time.Time) Value {
 		if a.IsZero() || b.IsZero() {
 			return Value{}
 		}
-		return Num(math.Round(b.Sub(a).Hours() / 24))
+		return Num(big.NewRat((b.Unix()-a.Unix())/(24*60*60), 1))
 	case "and", "or":
 		a := get(0)
 		if a.Kind == Truth && a.T == (p.op == "or") {
@@ -716,30 +772,30 @@ func (p *part) work(field func(string) Value, today time.Time) Value {
 }
 
 func (p *part) several(get func(int) Value) Value {
-	var out float64
-	n := 0
+	var out *big.Rat
+	n := int64(0)
 	for i := range p.args {
 		x := get(i)
 		if x.Kind != Number {
 			continue
 		}
-		switch {
-		case n == 0:
-			out = x.N
-		case p.op == "min":
-			out = min(out, x.N)
-		case p.op == "max":
-			out = max(out, x.N)
-		default:
-			out += x.N
-		}
 		n++
+		switch {
+		case out == nil:
+			out = x.N
+		case p.op == "min" || p.op == "max":
+			if (x.N.Cmp(out) < 0) == (p.op == "min") {
+				out = x.N
+			}
+		default:
+			out = new(big.Rat).Add(out, x.N)
+		}
 	}
-	if n == 0 {
+	if out == nil {
 		return Value{}
 	}
 	if p.op == "average" {
-		out /= float64(n)
+		out = new(big.Rat).Quo(out, big.NewRat(n, 1))
 	}
 	return Num(out)
 }
@@ -773,7 +829,7 @@ func (p *part) compare(get func(int) Value) Value {
 	case a.Kind != b.Kind:
 		way = 1
 	case a.Kind == Number:
-		way = cmpNear(a.N, b.N)
+		way = a.N.Cmp(b.N)
 	case a.Kind == Words:
 		way = strings.Compare(a.S, b.S)
 	case a.Kind == Day:
@@ -783,17 +839,6 @@ func (p *part) compare(get func(int) Value) Value {
 	return Value{Kind: Truth, T: is}
 }
 
-// cmpNear compares two numbers as they would be written: 0.1 + 0.2 is 0.3.
-func cmpNear(a, b float64) int {
-	if d := math.Abs(a - b); d <= 1e-12*max(math.Abs(a), math.Abs(b)) {
-		return 0
-	}
-	if a < b {
-		return -1
-	}
-	return 1
-}
-
 func dayOf(t time.Time) time.Time {
 	y, m, d := t.UTC().Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -801,38 +846,34 @@ func dayOf(t time.Time) time.Time {
 
 // -- writing a number ------------------------------------------------------
 
+// most is where a number is too big to write out, and least where one is too
+// small to, when nobody said how many decimals.
+var most, least = big.NewRat(1e18, 1), big.NewRat(1, 1e6)
+
 // Round rounds a number to some decimals as a person does it: halves go away
-// from zero, and 1.005 to two decimals is 1.01, though the nearest number a
-// computer keeps is a little less.
-func Round(x float64, decimals int) float64 {
-	n, err := strconv.ParseFloat(Text(x, decimals), 64)
-	if err != nil {
-		return x
+// from zero.
+func Round(n *big.Rat, decimals int) *big.Rat {
+	out, ok := new(big.Rat).SetString(n.FloatString(min(decimals, MaxDecimals)))
+	if !ok {
+		return n
 	}
-	return n
+	return out
 }
 
 // Text is a number as it is kept and compared: plain digits, with this many
-// decimals, or as many as it has when decimals is less than zero. What is too
-// big or too small to write out is written 1.5e+20.
-func Text(x float64, decimals int) string {
-	if math.IsNaN(x) || math.IsInf(x, 0) {
-		return ""
-	}
-	if a := math.Abs(x); a >= 1e15 || a != 0 && a < 1e-6 && decimals < 0 {
+// decimals, or as many as it has, up to fifteen, when decimals is less than
+// zero. What is too big or too small to write out is written 1.5e+20.
+func Text(n *big.Rat, decimals int) string {
+	size := new(big.Rat).Abs(n)
+	if size.Cmp(most) >= 0 || n.Sign() != 0 && size.Cmp(least) < 0 && decimals < 0 {
+		x, _ := n.Float64()
 		return strconv.FormatFloat(x, 'g', 6, 64)
-	}
-	// Fifteen digits are what a number of this kind is sure of.
-	r, ok := new(big.Rat).SetString(strconv.FormatFloat(x, 'e', 14, 64))
-	if !ok {
-		return ""
 	}
 	var s string
 	if decimals >= 0 {
-		s = r.FloatString(min(decimals, MaxDecimals))
-	} else {
-		s = strings.TrimRight(r.FloatString(20), "0")
-		s = strings.TrimSuffix(s, ".")
+		s = n.FloatString(min(decimals, MaxDecimals))
+	} else if s = n.FloatString(15); strings.Contains(s, ".") {
+		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
 	}
 	if strings.Trim(s, "-0.") == "" {
 		s = strings.TrimPrefix(s, "-") // no less than nothing

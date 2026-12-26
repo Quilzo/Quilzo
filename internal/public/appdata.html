@@ -24,11 +24,12 @@
 {{else}}<figure class="qz-fig" style="--room:{{.Room}}">
 <figcaption>{{with .Lead}}<b class="qz-fig-lead">{{.}}</b> {{end}}<span class="muted">{{.Says}}</span></figcaption>
 {{template "keys" .}}
-{{if .Bars}}<div class="qz-fig-bars" role="img" aria-label="{{.Alt}}">{{range .Bars}}<div class="qz-fig-row"><span class="qz-fig-name">{{.Name}}</span><span class="qz-fig-tracks">{{range .Bars}}<span class="qz-fig-track">{{range .Parts}}<span class="qz-fig-part {{.Class}}{{if .Down}} down{{end}}" style="{{.At}}"></span>{{end}}<span class="qz-fig-say" style="{{.At}}">{{.Say}}</span></span>{{end}}{{if gt (len .Tip) 1}}{{template "tip" .}}{{end}}</span></div>{{end}}</div>
-{{else}}<div class="qz-fig-plot" role="img" aria-label="{{.Alt}}"><div class="qz-fig-area">
-{{range .Ticks}}<span class="qz-fig-tick" style="{{.At}}"><span>{{.Say}}</span></span>{{end}}
-{{range .Lines}}<svg class="qz-fig-line {{.Class}}" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">{{with .Area}}<path class="wash" d="{{.}}"/>{{end}}<path d="{{.Path}}"/><path class="ring" d="{{.Dots}}"/><path class="dots" d="{{.Dots}}"/></svg>{{end}}
-<div class="qz-fig-cols">{{range .Cols}}<span class="qz-fig-col{{if .Left}} left{{end}}">{{range .Bars}}{{range .Parts}}<span class="qz-fig-part {{.Class}}{{if .Down}} down{{end}}" style="{{.At}}"></span>{{end}}{{end}}{{with .Label}}<span class="qz-fig-x{{if .Wide}} wide{{end}}">{{.Say}}</span>{{end}}{{template "tip" .}}</span>{{end}}</div></div></div>{{end}}
+{{if .Bars}}<div class="qz-fig-bars" role="img" aria-label="{{.Alt}}">{{range .Bars}}<div class="qz-fig-row"><span class="qz-fig-name">{{.Name}}</span><span class="qz-fig-tracks">{{range .Bars}}<svg class="qz-fig-track">{{range .Parts}}<rect class="{{.Class}}{{if .Down}} down{{end}}" x="{{.From}}%" width="{{.Size}}%" height="100%"/>{{end}}<text x="{{.End}}%" y="50%" dx=".6em" dy=".35em">{{.Say}}</text></svg>{{end}}{{if gt (len .Tip) 1}}{{template "tip" .}}{{end}}</span></div>{{end}}</div>
+{{else}}<div class="qz-fig-plot" role="img" aria-label="{{.Alt}}"><svg class="qz-fig-area">
+{{range .Ticks}}<line x2="100%" y1="{{.At}}%" y2="{{.At}}%"/><text class="qz-fig-tick" y="{{.At}}%" dx="-.7em" dy=".35em">{{.Say}}</text>{{end}}
+{{range $c := .Cols}}<g>{{range .Bars}}{{range .Parts}}<rect class="{{.Class}}{{if .Down}} down{{end}}" x="{{$c.X}}%" y="{{.Top}}%" width="{{$c.W}}%" height="{{.Size}}%"/>{{end}}{{end}}</g>{{with .Label}}<text class="qz-fig-x{{if .Wide}} wide{{end}}" x="{{.At}}%" y="100%" dy="1.7em">{{.Say}}</text>{{end}}{{end}}
+{{if .Lines}}<svg class="qz-fig-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none">{{range .Lines}}<g class="{{.Class}}">{{with .Area}}<path class="wash" d="{{.}}"/>{{end}}<path d="{{.Path}}"/><path class="ring" d="{{.Dots}}"/><path class="dots" d="{{.Dots}}"/></g>{{end}}</svg>{{end}}</svg>
+<div class="qz-fig-cols">{{range .Cols}}<span class="qz-fig-col{{if .Left}} left{{end}}">{{template "tip" .}}</span>{{end}}</div></div>{{end}}
 <details class="qz-app-told" id="app-{{.ID}}-numbers"><summary id="app-{{.ID}}-open">The numbers</summary><div class="qz-app-table" role="region" tabindex="0" aria-label="{{.Says}}"><table><thead><tr>{{range .Heads}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr>{{range $i, $x := .}}{{if $i}}<td>{{$x}}</td>{{else}}<th scope="row">{{$x}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table></div></details>
 </figure>{{end}}{{range .Notes}}<p class="muted qz-app-small">{{.}}</p>{{end}}{{end}}

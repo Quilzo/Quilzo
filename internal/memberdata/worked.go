@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,9 +57,9 @@ func asAsked(fl form.Field) form.Field {
 // worked out to what they are worked out from.
 func (c *Collection) validateWorked(whole *form.Form) error {
 	whole.Fields = nil
-	n := 0
+	n, above := 0, map[string]formula.Field{}
 	for _, fl := range c.Fields {
-		if err := c.checkWorked(fl); err != nil {
+		if err := c.checkWorked(fl, above); err != nil {
 			return fmt.Errorf("%s: %s %w", c.Name, fl.Name, err)
 		}
 		if fl.Kind == form.Formula {
@@ -77,7 +78,9 @@ func (c *Collection) validateWorked(whole *form.Form) error {
 	return whole.Validate()
 }
 
-func (c *Collection) checkWorked(fl form.Field) error {
+// checkWorked says why a field cannot be, and else adds what it gives to
+// those above, which the ones after it may use.
+func (c *Collection) checkWorked(fl form.Field, above map[string]formula.Field) error {
 	if fl.Kind != form.Formula && fl.Formula != "" {
 		return fmt.Errorf("has a formula and is of the kind %s; what is worked out is of the kind formula", fl.Kind)
 	}
@@ -91,6 +94,9 @@ func (c *Collection) checkWorked(fl form.Field) error {
 		return fmt.Errorf("shows %d decimals; it is between 0 and %d", *d, formula.MaxDecimals)
 	}
 	if fl.Kind != form.Formula {
+		if gives, ok := typed(fl); ok {
+			above[fl.Name] = gives
+		}
 		return nil
 	}
 	if fl.Required || len(fl.Choices) > 0 {
@@ -101,28 +107,26 @@ func (c *Collection) checkWorked(fl form.Field) error {
 		return fmt.Errorf("cannot be worked out: %w", err)
 	}
 	for _, name := range f.Fields() {
-		if _, ok := c.formulaField(name, fl.Name); !ok {
-			return fmt.Errorf("cannot be worked out: %s", c.unusable(name, fl.Name))
+		if _, ok := above[name]; !ok {
+			return fmt.Errorf("cannot be worked out: %s", c.unusable(name, fl.Name, above))
 		}
 	}
-	gives, err := f.Check(func(name string) (formula.Field, bool) { return c.formulaField(name, fl.Name) })
+	gives, err := f.Check(func(name string) (formula.Field, bool) { x, ok := above[name]; return x, ok })
 	if err != nil {
 		return fmt.Errorf("cannot be worked out: %w", err)
 	}
 	if gives.Kind != formula.Number && (fl.Unit != "" || fl.Decimals != nil) {
 		return errors.New("comes to words, which have no unit and no decimals")
 	}
+	above[fl.Name] = gives
 	return nil
 }
 
 // unusable says why a formula cannot use a name.
-func (c *Collection) unusable(name, by string) string {
+func (c *Collection) unusable(name, by string, above map[string]formula.Field) string {
 	var can []string
 	for _, fl := range c.Fields {
-		if fl.Name == by {
-			break
-		}
-		if _, ok := c.formulaField(fl.Name, by); ok {
+		if _, ok := above[fl.Name]; ok {
 			can = append(can, fl.Name)
 		}
 	}
@@ -140,45 +144,20 @@ func (c *Collection) unusable(name, by string) string {
 	return fmt.Sprintf("it uses %s, and there is no such field; there are %s", name, strings.Join(can, ", "))
 }
 
-// formulaField is a field as the formula of another, by, may use it: a
-// number, a day, a choice, a box, or one worked out above it.
-func (c *Collection) formulaField(name, by string) (formula.Field, bool) {
-	above := true
-	for _, fl := range c.Fields {
-		if fl.Name == by {
-			above = false
-		}
-		if fl.Name != name {
-			continue
-		}
-		switch fl.Kind {
-		case form.Number:
-			return formula.Field{Kind: formula.Number}, true
-		case form.Date:
-			return formula.Field{Kind: formula.Day}, true
-		case form.Choice:
-			return formula.Field{Kind: formula.Words, Choices: fl.Choices}, true
-		case form.Agree:
-			return formula.Field{Kind: formula.Truth}, true
-		case form.Formula:
-			if above {
-				return c.worksOut(fl)
-			}
-		}
-		return formula.Field{}, false
+// typed is a field somebody fills in, as a formula may use it: a number, a
+// day, a choice or a box, and not what holds whatever somebody types.
+func typed(fl form.Field) (formula.Field, bool) {
+	switch fl.Kind {
+	case form.Number:
+		return formula.Field{Kind: formula.Number}, true
+	case form.Date:
+		return formula.Field{Kind: formula.Day}, true
+	case form.Choice:
+		return formula.Field{Kind: formula.Words, Choices: fl.Choices}, true
+	case form.Agree:
+		return formula.Field{Kind: formula.Truth}, true
 	}
 	return formula.Field{}, false
-}
-
-// worksOut is what a field's formula gives. Each uses only those above it, so
-// this ends.
-func (c *Collection) worksOut(fl form.Field) (formula.Field, bool) {
-	f, err := formula.Parse(fl.Formula)
-	if err != nil {
-		return formula.Field{}, false
-	}
-	gives, err := f.Check(func(name string) (formula.Field, bool) { return c.formulaField(name, fl.Name) })
-	return gives, err == nil
 }
 
 // Gives is what a field says, as somebody drawing it asks: one worked out is
@@ -188,7 +167,15 @@ func (c *Collection) Gives(name string) (form.Kind, []string) {
 	if !ok || fl.Kind != form.Formula {
 		return fl.Kind, fl.Choices
 	}
-	switch gives, _ := c.worksOut(fl); gives.Kind {
+	// Each uses only those above it, so all of them are looked at once, in
+	// order, however often one names another.
+	above := map[string]formula.Field{}
+	for _, x := range c.Fields {
+		if err := c.checkWorked(x, above); err != nil || x.Name == name {
+			break
+		}
+	}
+	switch gives := above[name]; gives.Kind {
 	case formula.Number:
 		return form.Number, nil
 	case formula.Words:
@@ -313,7 +300,7 @@ func (c *Collection) WorkedAll(recs []Record, now time.Time) []Record {
 func worth(fl form.Field, says string) formula.Value {
 	switch fl.Kind {
 	case form.Number:
-		return number(says)
+		return formula.Read(says)
 	case form.Date:
 		if d, err := time.Parse(time.DateOnly, says); err == nil {
 			return formula.Value{Kind: formula.Day, D: d}
@@ -328,14 +315,6 @@ func worth(fl form.Field, says string) formula.Value {
 	return formula.Value{}
 }
 
-func number(says string) formula.Value {
-	x, err := strconv.ParseFloat(strings.TrimSpace(says), 64)
-	if err != nil {
-		return formula.Value{}
-	}
-	return formula.Num(x)
-}
-
 // -- how a number is written -----------------------------------------------
 
 // Written is a field's value as somebody reads it in a language: a number
@@ -347,7 +326,7 @@ func Written(fl form.Field, value, lang string) string {
 		fl.Kind == form.Number && fl.Unit == "" && fl.Decimals == nil {
 		return value
 	}
-	v := number(value)
+	v := formula.Read(value)
 	if v.Kind != formula.Number {
 		return value
 	}
@@ -358,7 +337,7 @@ func Written(fl form.Field, value, lang string) string {
 	case fl.Kind == form.Formula:
 		decimals = Few
 	}
-	return Say(v.N, decimals, fl.Unit, lang)
+	return say(v.N, decimals, fl.Unit, lang)
 }
 
 // marks are how a language parts thousands and decimals; others do as
@@ -379,19 +358,24 @@ var marks = func() map[string][2]string {
 // Say is a number as somebody reads it in a language, with this many
 // decimals, as Few as say something, or as many as it has when decimals is -1.
 func Say(x float64, decimals int, unit, lang string) string {
+	return say(formula.Near(x), decimals, unit, lang)
+}
+
+func say(n *big.Rat, decimals int, unit, lang string) string {
 	lang, _, _ = strings.Cut(strings.ToLower(lang), "-")
 	mark, other := marks[lang]
 	if !other {
 		mark = [2]string{",", "."}
 	}
 	if decimals == Few {
-		n := 2
-		if a := math.Abs(x); a > 0 && a < 1 {
-			n = min(formula.MaxDecimals, 2-int(math.Floor(math.Log10(a))))
+		x, _ := n.Float64()
+		keep := 2
+		if x = math.Abs(x); x > 0 && x < 1 {
+			keep = min(formula.MaxDecimals, 2-int(math.Floor(math.Log10(x))))
 		}
-		x, decimals = formula.Round(x, n), -1
+		n, decimals = formula.Round(n, keep), -1
 	}
-	s, minus := strings.CutPrefix(formula.Text(x, decimals), "-")
+	s, minus := strings.CutPrefix(formula.Text(n, decimals), "-")
 	if m, e, big := strings.Cut(s, "e"); big {
 		n, _ := strconv.Atoi(e)
 		s = strings.Replace(m, ".", mark[1], 1) + " × 10" + raised(n)

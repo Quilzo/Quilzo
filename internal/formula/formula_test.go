@@ -20,7 +20,7 @@ var (
 		"ok": {Kind: Truth}, "no": {Kind: Truth},
 	}
 	says = map[string]Value{
-		"price": Num(12.5), "quantity": Num(4), "zero": Num(0), "tenth": Num(0.1),
+		"price": Read("12.5"), "quantity": Read("4"), "zero": Read("0"), "tenth": Read("0.1"),
 		"due":    {Kind: Day, D: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)},
 		"sent":   {Kind: Day, D: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)},
 		"status": {Kind: Words, S: "Done"}, "ok": {Kind: Truth, T: true}, "no": {Kind: Truth},
@@ -45,7 +45,7 @@ func TestWhatAFormulaComesTo(t *testing.T) {
 		"-price + 2":                     "-10.5",
 		"2 * -3":                         "-6",
 		"tenth * 3":                      "0.3",
-		"price / 3":                      "4.16666666666667",
+		"price / 3":                      "4.166666666666667",
 		"round(price / 3, 2)":            "4.17",
 		"round(1.005, 2)":                "1.01",
 		"round(-2.5)":                    "-3",
@@ -90,7 +90,7 @@ func TestWhatAFormulaComesTo(t *testing.T) {
 		`if(empty > 1, 1, 0)`:                             "",
 		`if(empty > 1 or price > 1, 1, 0)`:                "1",
 		`if(empty > 1 and price > 100, 1, 0)`:             "0",
-		"1e300 * 1e300":                                   "",
+		"1e90 * 1e90":                                   "",
 		"price ":                                          "12.5",
 	} {
 		f, err := Parse(src)
@@ -174,14 +174,69 @@ func TestAFormulaInWordsHasChoices(t *testing.T) {
 
 func TestANumberIsWrittenAsAPersonWouldRoundIt(t *testing.T) {
 	for _, x := range []struct {
-		n    float64
-		dec  int
-		want string
-	}{{1.005, 2, "1.01"}, {2.675, 2, "2.68"}, {-1.005, 2, "-1.01"}, {0.1 + 0.2, -1, "0.3"}, {1234567, -1, "1234567"}, {100, -1, "100"},
-		{100, 2, "100.00"}, {-0.001, 2, "0.00"}, {0, -1, "0"}, {1e15, 2, "1e+15"}, {6.02e23, -1, "6.02e+23"}, {1.5e-9, -1, "1.5e-09"},
-		{0.5, 0, "1"}, {math.NaN(), 2, ""}, {math.Inf(1), -1, ""}} {
-		if got := Text(x.n, x.dec); got != x.want {
+		n, want string
+		dec     int
+	}{{"1.005", "1.01", 2}, {"2.675", "2.68", 2}, {"-1.005", "-1.01", 2}, {"1234567", "1234567", -1}, {"100", "100", -1},
+		{"100", "100.00", 2}, {"-0.001", "0.00", 2}, {"0", "0", -1}, {"6.02e23", "6.02e+23", -1}, {"1.5e-9", "1.5e-09", -1},
+		{"0.5", "1", 0}, {"12345678901234567.89", "12345678901234567.89", 2}, {"12345678901234567.89", "12345678901234567.89", -1}} {
+		if got := Text(Read(x.n).N, x.dec); got != x.want {
 			t.Errorf("%v with %d decimals is %q, not %q", x.n, x.dec, got, x.want)
+		}
+	}
+	if got := Text(Near(0.1+0.2), -1); got != "0.3" {
+		t.Errorf("a computer's 0.1 + 0.2 is %q", got)
+	}
+	for _, s := range []string{"", "nan", "inf", "-Infinity", "1/3", "1e999", "ten"} {
+		if v := Read(s); v.Kind != Nothing {
+			t.Errorf("%q is read as %v", s, v.N)
+		}
+	}
+	// And at once, whatever was typed.
+	for _, s := range []string{"1e-999999999", "0e999999999", "0." + strings.Repeat("1", 5000), "1e-300"} {
+		if v := Read(s); v.Kind != Number || v.N.Denom().BitLen() > maxBits {
+			t.Errorf("%.20q is read as %v", s, v.Kind)
+		}
+	}
+}
+
+// Money and days come to what they do on paper.
+func TestAFormulaIsExact(t *testing.T) {
+	for src, want := range map[string]string{
+		"0.1 + 0.2 - 0.3": "0",
+		`if(1000000.10 - 1000000 = 0.1, "Same", "Not")`: "Same",
+		`if(0.3 - sum(0.1, 0.2) = 0, "Paid", "Due")`:    "Paid",
+		"1 / 3 * 3":                        "1",
+		"1 / 3 + 1 / 3 + 1 / 3":            "1",
+		"round(1.15 * 100) / 100":          "1.15",
+		"round(0.285, 2)":                  "0.29",
+		"9007199254740993 + 0":             "9007199254740993",
+		"4.35 * 100":                       "435",
+		`days("0206-05-01", "2026-05-01")`: "664742",
+		`days("2026-05-01", "0206-05-01")`: "-664742",
+		`days("2024-02-28", "2024-03-01")`: "2",
+		`days("2026-03-28", "2026-03-30")`: "2",
+		"1e90 * 1e50 / 1e90 / 1e50":        "1",
+		"1e-200 * 1e-200":                  "0",
+		"1 / (1e-200 * 1e-200)":            "",
+	} {
+		f, err := Parse(src)
+		if err != nil {
+			t.Fatal(src, err)
+		}
+		if got := said(f.Work(nil, today)); got != want {
+			t.Errorf("%s comes to %q, not %q", src, got, want)
+		}
+	}
+	// The largest there may be ends at once, and grows no further.
+	f, err := Parse("n" + strings.Repeat("*n", 74))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := Read("1.0000000000000001")
+	for range 12 {
+		n = f.Work(func(string) Value { return n }, today)
+		if n.Kind == Number && n.N.Num().BitLen() > maxBits {
+			t.Fatalf("it has %d bits", n.N.Num().BitLen())
 		}
 	}
 }
@@ -213,7 +268,7 @@ func FuzzFormula(f *testing.F) {
 				}
 				switch k := kinds[name]; k.Kind {
 				case Number:
-					return Num(n)
+					return Num(Near(n))
 				case Day:
 					if d, err := time.Parse(time.DateOnly, day); err == nil {
 						return Value{Kind: Day, D: d}

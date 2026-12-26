@@ -329,3 +329,48 @@ func TestAQuestionThatCannotBeAskedSaysWhy(t *testing.T) {
 		}
 	}
 }
+
+// What things cost adds up to the penny, however many there are.
+func TestSumsAreExact(t *testing.T) {
+	c := costs()
+	var recs []Record
+	for i := range 10_000 {
+		recs = append(recs, Record{ID: strconv.Itoa(i), Values: map[string]string{"price": "0.07", "number": "3"}})
+	}
+	recs = c.WorkedAll(recs, time.Now())
+	for q, want := range map[string]float64{"price": 700, "comes_to": 2100} {
+		if got := c.Made(Question{Show: Sum, Of: q}, recs, time.Now()).All.Value; got != want {
+			t.Errorf("%s comes to %v, not %v", q, got, want)
+		}
+	}
+	if got := c.Made(Question{Show: Average, Of: "price"}, recs, time.Now()).All.Value; got != 0.07 {
+		t.Errorf("the average is %v", got)
+	}
+}
+
+// However often one formula names another, it is known at once what each
+// gives: each time over again, these would take longer than anybody lives.
+func TestFormulasOfFormulasEnd(t *testing.T) {
+	c, name := costs(), "comes_to"
+	c.Fields = c.Fields[:6]
+	for i := range MaxWorked - 1 {
+		next := fmt.Sprintf("x%d", i)
+		c.Fields = append(c.Fields, form.Field{Name: next, Label: next, Kind: form.Formula, Formula: name + strings.Repeat("+"+name, 40)})
+		c.Rules[0].Fields = append(c.Rules[0].Fields[:len(c.Rules[0].Fields):len(c.Rules[0].Fields)], next)
+		name = next
+	}
+	c.Rules[0].Fields = slices.DeleteFunc(c.Rules[0].Fields, func(f string) bool { return f == "size" })
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := c.Gives(name); k != form.Number {
+		t.Errorf("the last gives %v", k)
+	}
+	if got := strings.Join(c.From(name), " "); got != "price number" {
+		t.Errorf("it is from %s", got)
+	}
+	w := c.Worked(Record{Values: map[string]string{"price": "0.1", "number": "3"}}, time.Now())
+	if w.Values[name] != "165098709514874532.3" { // 0.3 times 41, eleven times over
+		t.Errorf("it comes to %q", w.Values[name])
+	}
+}

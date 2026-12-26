@@ -273,10 +273,11 @@ func (w working) total(recs []Record) Answer {
 		a := w.answer(in, every)
 		a.Undated, a.AsOf = 0, w.now
 		held, shown := a.trim(w)
-		if shown > most {
+		whole := held == 0 && shown > 0
+		if whole || shown > most {
 			best, most = a, shown
 		}
-		if held == 0 {
+		if whole {
 			break
 		}
 	}
@@ -327,7 +328,8 @@ func (c *Collection) moved(q Question, recs []Record, salt []byte) Cell {
 	h := hmac.New(sha256.New, salt)
 	_, _ = io.WriteString(h, q.Of)
 	for _, r := range recs {
-		if x, has := w.value(r); has {
+		if v, has := w.value(r); has {
+			x, _ := v.Float64()
 			each[r.Owner] += x
 			sum += x
 			n++

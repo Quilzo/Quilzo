@@ -151,10 +151,12 @@ func TestATotalOfTooFewIsHeldBack(t *testing.T) {
 	}
 }
 
-// Two totals that differ by one person say no more of them than chance does:
-// a filter that leaves them out, a day more or less, or the same total before
-// and after they joined. Over many tries, what the difference is when they
-// added nothing, and when they added as much as anybody, is mostly the same.
+// Two totals that differ by one person say little more of them than chance
+// does: a filter that leaves them out, a day more or less, or the same total
+// before and after they joined. Over many tries, what the difference is when
+// they added nothing, and when they added as much as anybody, is much the
+// same; and so is how many there are when one joined and when one who was
+// there changed something.
 func TestTwoTotalsDoNotTellTheOneBetweenThem(t *testing.T) {
 	c := costs(totalled(5, "price"))
 	told := func(theirs string, show string) map[float64]int {
@@ -167,7 +169,9 @@ func TestTwoTotalsDoNotTellTheOneBetweenThem(t *testing.T) {
 			}
 			q := Question{Show: show, Of: "price"}
 			without := c.moved(q, recs, salt)
-			if theirs != "" {
+			if theirs == "" {
+				recs[3].Updated = time.Unix(1, 0)
+			} else {
 				recs = append(recs, Record{ID: "ana", Owner: ana, Values: spent(theirs, "North", "")})
 			}
 			out[math.Round((c.moved(q, recs, salt).Value-without.Value)*10)/10]++

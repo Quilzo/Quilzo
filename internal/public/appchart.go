@@ -5,7 +5,6 @@ package public
 
 import (
 	"fmt"
-	"html/template"
 	"math"
 	"slices"
 	"strconv"
@@ -22,10 +21,12 @@ import (
 // a choice, and columns or a line over time (memberdata/figure.go says what
 // each is worked out from, and for whom).
 //
-// They are drawn here, in HTML with the site's own stylesheet and one shape
-// for a line, so there is no script to load, nothing asks an address for the
-// data, and a page holds no number that whoever asked for it may not see.
-// Every chart has the same numbers in a table under it, for somebody who
+// They are drawn here, as SVG in the page with the site's own stylesheet, so
+// there is no script to load, nothing asks an address for the data, and a page
+// holds no number that whoever asked for it may not see. Places are given in
+// parts of a hundred and words in the page's own size, so a chart is as wide
+// as there is room for and is read on a phone as anywhere else. Every chart
+// has the same numbers in a table under it, for somebody who
 // cannot see it or would rather read them. A colour stands for a choice by
 // its place among the choices, so it is the same on every chart, and the
 // words beside it say which it is.
@@ -58,8 +59,10 @@ type figTile struct{ Label, Say, Note string }
 
 type figKey struct{ Class, Name string }
 
+// figTick is a word beside the chart, at so many parts of a hundred across or
+// down it.
 type figTick struct {
-	At   template.CSS
+	At   float64
 	Say  string
 	Wide bool // left out where there is little room
 }
@@ -68,8 +71,9 @@ type figTick struct {
 type figRow struct {
 	Name string
 	Bars []figBar
-	// Label is under it, when there is room, and Left on which side of it
-	// its words go.
+	// X and W are where a column is, and Label is under it, when there is
+	// room. Left is on which side of it its words go.
+	X, W  float64
 	Label *figTick
 	Left  bool
 	Tip   []figTip
@@ -78,15 +82,20 @@ type figRow struct {
 // figBar is one bar, of one part or of several one after another.
 type figBar struct {
 	Parts []figPart
-	At    template.CSS
+	End   float64
 	Say   string
 }
 
+// figPart is from one side to so far, in parts of a hundred; Down is less than
+// nought.
 type figPart struct {
-	Class string
-	At    template.CSS
-	Down  bool
+	Class      string
+	From, Size float64
+	Down       bool
 }
+
+// Top is where a part of a column begins, from the top.
+func (p figPart) Top() float64 { return hundredths(100 - p.From - p.Size) }
 
 type figTip struct{ Class, Name, Say string }
 
@@ -299,14 +308,16 @@ func (d figDrawing) draw(v *figView, empty string) {
 		ticks = d.ticks()
 		d.lo, d.hi = ticks[0], ticks[len(ticks)-1]
 		for _, t := range ticks {
-			v.Ticks = append(v.Ticks, figTick{At: css("--at", d.at(t)), Say: d.number(t)})
+			v.Ticks = append(v.Ticks, figTick{At: hundredths(100 - d.at(t)), Say: d.number(t)})
 			v.Room = max(v.Room, utf8.RuneCountInString(d.number(t)))
 		}
 	}
 	names, last := make([]string, len(a.Groups)), len(a.Groups)-1
 	for i, g := range a.Groups {
 		names[i] = groupName(g, a.Every)
-		row := figRow{Name: names[i], Left: 2*i > last, Label: d.under(i)}
+		wide := min(70/float64(last+1), 5)
+		row := figRow{Name: names[i], Left: 2*i > last, Label: d.under(i), W: hundredths(wide)}
+		row.X = hundredths(middle(i, last+1) - wide/2)
 		if stack && !d.line {
 			row.Bars = []figBar{d.stacked(a.Cells[i])}
 		} else {
@@ -427,20 +438,21 @@ func (d figDrawing) ticks() []float64 {
 
 func (d figDrawing) at(x float64) float64 { return (x - d.lo) / (d.hi - d.lo) * 100 }
 
-func css(name string, x float64) template.CSS {
-	return template.CSS(name + ":" + strconv.FormatFloat(math.Round(x*100)/100, 'f', -1, 64)) // #nosec G203 -- a fixed name and a number
-}
+func hundredths(x float64) float64 { return math.Round(x*100) / 100 }
+
+// middle is how far across the middle of one of n columns is.
+func middle(i, n int) float64 { return (float64(i) + 0.5) * 100 / float64(n) }
 
 func (d figDrawing) part(from, to float64, class string) figPart {
 	a, b := d.at(min(from, to)), d.at(max(from, to))
-	return figPart{Class: class, At: css("--from", a) + ";" + css("--size", b-a), Down: to < from}
+	return figPart{Class: class, From: hundredths(a), Size: hundredths(b - a), Down: to < from}
 }
 
 func (d figDrawing) bar(x memberdata.Cell, class string) figBar {
-	b := figBar{Say: d.say(x), At: css("--at", d.at(0))}
+	b := figBar{Say: d.say(x), End: hundredths(d.at(0))}
 	if x.Given {
 		b.Parts = []figPart{d.part(0, x.Value, class)}
-		b.At = css("--at", d.at(max(0, x.Value)))
+		b.End = hundredths(d.at(max(0, x.Value)))
 	}
 	return b
 }
@@ -454,7 +466,7 @@ func (d figDrawing) stacked(row []memberdata.Cell) figBar {
 			sum += x.Value
 		}
 	}
-	b.At = css("--at", d.at(sum))
+	b.End = hundredths(d.at(sum))
 	if !held {
 		b.Say = d.number(sum)
 	}
@@ -483,7 +495,7 @@ func (d figDrawing) under(i int) *figTick {
 	if d.a.Every != "year" && years && turned {
 		say += " " + day.Format("2006")
 	}
-	return &figTick{Say: say, Wide: i%narrow != 0}
+	return &figTick{At: hundredths(middle(i, n)), Say: say, Wide: i%narrow != 0}
 }
 
 // lineOf is one series as a line, broken where there is no number, in a
@@ -493,7 +505,7 @@ func (d figDrawing) lineOf(j int) figLine {
 	var path, dots, area strings.Builder
 	n := len(d.a.Groups)
 	from, on := 0, false
-	x := func(i int) string { return strconv.Itoa((2*i + 1) * 1000 / (2 * n)) }
+	x := func(i int) string { return strconv.Itoa(int(10 * middle(i, n))) }
 	base := strconv.Itoa(int(math.Round(1000 - 10*d.at(max(0, d.lo)))))
 	close := func(i int) {
 		if on {

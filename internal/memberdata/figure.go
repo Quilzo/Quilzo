@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -326,13 +327,15 @@ func (w working) day(r Record, f string) time.Time {
 
 // value is the number a record adds, and false when it has none: it is then
 // in no figure, and not counted as nothing.
-func (w working) value(r Record) (float64, bool) {
+func (w working) value(r Record) (*big.Rat, bool) {
 	if w.q.Show == Count {
-		return 1, true
+		return one, true
 	}
-	v := number(r.Values[w.q.Of])
+	v := formula.Read(r.Values[w.q.Of])
 	return v.N, v.Kind == formula.Number
 }
+
+var one = big.NewRat(1, 1)
 
 func (w working) today() time.Time { return w.now.UTC().Truncate(24 * time.Hour) }
 
@@ -449,31 +452,32 @@ func (w working) steps(recs []Record) []string {
 
 // adds is what some records come to, for somebody who may read them.
 func (w working) adds(recs []Record) Cell {
-	x := Cell{}
+	all, n := new(big.Rat), 0
 	for _, r := range recs {
 		v, has := w.value(r)
 		switch {
 		case !has:
 			continue
-		case x.N == 0:
-			x.Value = v
-		case w.q.Show == Lowest:
-			x.Value = min(x.Value, v)
-		case w.q.Show == Highest:
-			x.Value = max(x.Value, v)
+		case n == 0:
+			all.Set(v)
+		case w.q.Show == Lowest || w.q.Show == Highest:
+			if (v.Cmp(all) < 0) == (w.q.Show == Lowest) {
+				all.Set(v)
+			}
 		default:
-			x.Value += v
+			all.Add(all, v)
 		}
-		x.N++
+		n++
 	}
-	x.Given = x.N > 0 || w.q.Show == Count || w.q.Show == Sum
-	if w.q.Show == Average && x.N > 0 {
-		x.Value /= float64(x.N)
+	if w.q.Show == Average && n > 0 {
+		all.Quo(all, big.NewRat(int64(n), 1))
 	}
-	if math.IsInf(x.Value, 0) || math.IsNaN(x.Value) {
-		x.Value, x.Given = 0, false
+	// Exact until it is drawn, and then the nearest there is.
+	x, _ := all.Float64()
+	if math.IsInf(x, 0) {
+		return Cell{N: n}
 	}
-	return x
+	return Cell{N: n, Value: x, Given: n > 0 || w.q.Show == Count || w.q.Show == Sum}
 }
 
 // groups are the choices of a field in the order it offers them, then what
