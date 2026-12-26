@@ -26,9 +26,9 @@ func tabbed(t *testing.T, targets ...string) *Site {
 	pages := map[string]any{"index": map[string]any{"title": "Home"},
 		"lounge": map[string]any{"title": "The lounge", MembersOnlyField: true}}
 	items := []menu.Item{{ID: "home", Label: "Start", Kind: menu.Page, Target: "index"}}
-	for _, name := range targets {
+	for i, name := range targets {
 		pages[name] = map[string]any{"title": name}
-		items = append(items, menu.Item{ID: name, Label: strings.ToUpper(name[:1]) + name[1:], Kind: menu.Page, Target: name})
+		items = append(items, menu.Item{ID: name, Label: strings.ToUpper(name[:1]) + name[1:], Kind: menu.Page, Target: name, Order: i + 1})
 	}
 	st := published(t, pages)
 	set := &menu.Set{}
@@ -349,9 +349,11 @@ func TestAShareFillsAnAppsForm(t *testing.T) {
 	if code, page := share(ana, url.Values{"title": {"A leak"}}); code != http.StatusForbidden || strings.Contains(page, "A leak") {
 		t.Errorf("somebody signed out is answered %d", code)
 	}
+	ana.site = "same-origin"
 	if w, _ := signUp(t, ana, newDevice(t), "Ana", ""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
+	ana.site = "none"
 	target, _ := st.manifestDoc(true)["share_target"].(map[string]any)
 	if target["action"] != "/share" || target["method"] != "POST" {
 		t.Fatalf("the manifest offers %v", target)

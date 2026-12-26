@@ -67,6 +67,12 @@ func manifestIcons(t *testing.T, st *Site) []AppIcon {
 	return m.Icons
 }
 
+// whole is the icons shown as they are, without those made to be shaped or
+// coloured by the phone.
+func whole(icons []AppIcon) []AppIcon {
+	return slices.DeleteFunc(slices.Clone(icons), func(ic AppIcon) bool { return ic.Purpose != "any" })
+}
+
 // One picture is offered at the sizes installing asks for: Chrome's
 // criteria name an icon of 192 pixels and one of 512, and a site has one
 // picture. Each copy is made from it, smaller and never larger, and served.
@@ -82,7 +88,7 @@ func TestTheIconIsOfferedAtTheSizesInstallingAsksFor(t *testing.T) {
 	lib.wire(st)
 
 	st.Icon = big
-	icons := manifestIcons(t, st)
+	icons := whole(manifestIcons(t, st))
 	var srcs []string
 	for _, ic := range icons {
 		srcs = append(srcs, ic.Src+" "+ic.Sizes+" "+ic.Purpose)
@@ -103,7 +109,7 @@ func TestTheIconIsOfferedAtTheSizesInstallingAsksFor(t *testing.T) {
 
 	// A picture of 512 is the 512 itself; only the smaller copy is made.
 	st.Icon = exact
-	if icons := manifestIcons(t, st); len(icons) != 2 || icons[1].Src != "/icon-192.png" {
+	if icons := whole(manifestIcons(t, st)); len(icons) != 2 || icons[1].Src != "/icon-192.png" {
 		t.Errorf("a 512-pixel icon: %+v", icons)
 	}
 	if get(st, "/icon-512.png", nil).Code != 404 {
@@ -112,7 +118,7 @@ func TestTheIconIsOfferedAtTheSizesInstallingAsksFor(t *testing.T) {
 	// Not square, too small or WebP: no copies, and nothing served.
 	for _, id := range []string{wide, small, webp} {
 		st.Icon = id
-		if icons := manifestIcons(t, st); len(icons) != 1 {
+		if icons := whole(manifestIcons(t, st)); len(icons) != 1 {
 			t.Errorf("%.1s: %+v", id, icons)
 		}
 		if get(st, "/icon-192.png", nil).Code != 404 {
@@ -149,13 +155,14 @@ func TestTheIconIsOfferedAtTheSizesInstallingAsksFor(t *testing.T) {
 	if last := icons[len(icons)-1]; last.Src != "/media/"+mask || last.Purpose != "maskable" || last.Sizes != "512x512" {
 		t.Errorf("maskable: %+v", icons)
 	}
-	// Nor one the library does not hold, nor one that is not an id, even
-	// where a library answers for it: the manifest makes its address.
+	// Not one the library does not hold, nor one that is not an id, even
+	// where a library answers for it, since the manifest makes its address:
+	// those made from the icon itself take its place.
 	lib["../"+mask] = lib[mask]
 	for _, id := range []string{strings.Repeat("9", 64), "../" + mask} {
 		st.IconMaskable = id
 		for _, ic := range manifestIcons(t, st) {
-			if ic.Purpose == "maskable" {
+			if ic.Purpose == "maskable" && !strings.HasPrefix(ic.Src, "/icon-maskable-") {
 				t.Errorf("%q was declared as the maskable icon", id)
 			}
 		}
@@ -186,19 +193,20 @@ func TestTheInstallCheckSaysWhatStopsItAndWhatToChange(t *testing.T) {
 	tallShot := lib.add(t, 'f', "png", 720, 1280)
 	lib.wire(st)
 
-	// Nothing set: no name, no icon, an address served over http.
+	// Nothing set: no name, an address served over http, and no icon, for
+	// which the letter stands in and stops nothing.
 	st.Name, st.BaseURL = "", "http://shop.example"
 	in := st.Install()
 	if !in.Stops() || !strings.HasPrefix(in.Summary(), "not installable in Chrome, Edge or Android") {
-		t.Fatalf("a site with no name or icon installs: %q", in.Summary())
+		t.Fatalf("a site with no name installs: %q", in.Summary())
 	}
-	for _, setting := range []string{"site.name", "site.base_url", "site.icon"} {
+	for _, setting := range []string{"site.name", "site.base_url"} {
 		if f, ok := findingFor(in, setting); !ok || !f.Stops {
 			t.Errorf("%s does not stop the install: %+v", setting, in.Findings)
 		}
 	}
-	if n := strings.Count(in.Findings[0].Says+in.Findings[1].Says+in.Findings[2].Says, "no icon"); n != 1 {
-		t.Errorf("a missing icon is said %d times: %+v", n, in.Findings)
+	if f, ok := findingFor(in, "site.icon"); !ok || f.Stops || !strings.Contains(f.Says, "the first letter of its name") {
+		t.Errorf("no icon: %+v", in.Findings)
 	}
 	for i, f := range in.Findings {
 		if i > 0 && f.Stops && !in.Findings[i-1].Stops {
@@ -267,7 +275,6 @@ func TestTheInstallCheckSaysWhatStopsItAndWhatToChange(t *testing.T) {
 		setting    string
 		undo, redo func()
 	}{
-		{"site.icon_maskable", func() { st.IconMaskable = "" }, func() { st.IconMaskable = mask }},
 		{"site.description", func() { st.Description = "" }, func() { st.Description = "A small press." }},
 		{"site.offline", func() { st.Offline = false }, func() { st.Offline = true }},
 		{"site.screenshots", func() { st.Screenshots = []string{wideShot} }, func() { st.Screenshots = []string{wideShot, tallShot} }},
@@ -282,6 +289,18 @@ func TestTheInstallCheckSaysWhatStopsItAndWhatToChange(t *testing.T) {
 		}
 		c.redo()
 	}
+
+	// Android's shapes are cut from the one picture, unless no copy of it
+	// can be made here.
+	st.IconMaskable = ""
+	if in := st.Install(); len(in.Findings) != 0 {
+		t.Errorf("one picture is not enough: %+v", in.Findings)
+	}
+	st.Icon = webp
+	if f, ok := findingFor(st.Install(), "site.icon_maskable"); !ok || f.Stops {
+		t.Errorf("a WebP icon alone: %+v", f)
+	}
+	st.Icon, st.IconMaskable = icon, mask
 
 	// Shortcuts and the share sheet are what the manifest carries.
 	set := &menu.Set{}
