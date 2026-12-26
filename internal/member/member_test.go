@@ -461,3 +461,38 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 		}
 	}
 }
+
+// A session that ended by itself is not counted as one somebody is signed
+// in with, and is swept away, a recovery code's with it.
+func TestASessionThatEndedIsNeitherCountedNorKept(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Now = func() time.Time { return now }
+	m, _, err := s.Create("Ada", webauthn.Credential{ID: []byte("k"), PublicKey: []byte("p")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartRecoverySession(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(RecoveryLife + time.Minute)
+	if _, err := s.StartSession(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Sessions(m.ID); n != 1 {
+		t.Errorf("%d sessions counted, and one is in force", n)
+	}
+	now = now.Add(SessionIdle + time.Minute)
+	if n := s.Sessions(m.ID); n != 0 {
+		t.Errorf("%d sessions counted, and none is in force", n)
+	}
+	if n := s.Sweep(); n != 2 {
+		t.Errorf("%d swept, and two had ended", n)
+	}
+	if left, _ := os.ReadDir(filepath.Join(s.Dir, "sessions")); len(left) != 0 {
+		t.Errorf("%d ended sessions are kept", len(left))
+	}
+}

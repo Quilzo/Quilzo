@@ -109,6 +109,12 @@ type Session struct {
 	Recovery bool `json:"recovery,omitempty"`
 }
 
+// over reports whether a session is past what it is good for.
+func (s Session) over(now time.Time) bool {
+	return now.Sub(s.Seen) > SessionIdle || now.Sub(s.Created) > SessionMax ||
+		(s.Recovery && now.Sub(s.Created) > RecoveryLife)
+}
+
 // Invite is an unused invitation, for a site whose sign-up is by invitation.
 type Invite struct {
 	Hash    string    `json:"hash"`
@@ -676,8 +682,7 @@ func (s *Store) session(token string) (Member, bool, error) {
 		return Member{}, false, ErrNotFound
 	}
 	now := s.now()
-	if now.Sub(sess.Seen) > SessionIdle || now.Sub(sess.Created) > SessionMax ||
-		(sess.Recovery && now.Sub(sess.Created) > RecoveryLife) {
+	if sess.over(now) {
 		_ = os.Remove(path)
 		return Member{}, false, ErrNotFound
 	}
@@ -709,33 +714,36 @@ func (s *Store) EndSessions(id string) {
 	s.dropSessionsFor(id)
 }
 
-// Sessions counts a member's live sessions.
+// Sessions counts a member's live sessions: those still good, and not one
+// that ended by itself and has not been swept away.
 func (s *Store) Sessions(id string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := 0
+	n, now := 0, s.now()
 	s.eachSession(func(_ string, sess Session) {
-		if sess.Member == id {
+		if sess.Member == id && !sess.over(now) {
 			n++
 		}
 	})
 	return n
 }
 
-// Sweep removes sessions past their limits and invitations past theirs.
-func (s *Store) Sweep() {
+// Sweep removes sessions past their limits and invitations past theirs,
+// and answers how many went.
+func (s *Store) Sweep() int {
 	defer s.holdAnyway()()
-	now := s.now()
+	now, n := s.now(), 0
 	s.eachSession(func(path string, sess Session) {
-		if now.Sub(sess.Seen) > SessionIdle || now.Sub(sess.Created) > SessionMax {
-			_ = os.Remove(path)
+		if sess.over(now) && os.Remove(path) == nil {
+			n++
 		}
 	})
 	for _, inv := range s.invites() {
-		if now.After(inv.Expires) {
-			_ = os.Remove(filepath.Join(s.Dir, "invites", inv.Hash))
+		if now.After(inv.Expires) && os.Remove(filepath.Join(s.Dir, "invites", inv.Hash)) == nil {
+			n++
 		}
 	}
+	return n
 }
 
 // -- invitations ------------------------------------------------------------

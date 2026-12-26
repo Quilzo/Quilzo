@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -21,6 +22,7 @@ import (
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/upkeep"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
@@ -108,6 +110,22 @@ func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 				Detail: map[string]string{"source": source}})
 		},
 	}
+}
+
+// membersJob sweeps away members' sessions and invitations past their time,
+// a store without accounts having none. They were swept only when the site
+// started, so one left running kept each session it ever began.
+func membersJob(root string) upkeep.Job {
+	return upkeep.Job{Name: "members", Do: func(time.Time) (int, error) {
+		if _, err := os.Stat(membersDir(root)); err != nil {
+			return 0, nil
+		}
+		store, err := openMembers(root)
+		if err != nil {
+			return 0, err
+		}
+		return store.Sweep(), nil
+	}}
 }
 
 // membersHooks is the admin's Members screen, over the same store and the
