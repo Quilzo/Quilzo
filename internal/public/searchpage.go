@@ -92,7 +92,7 @@ func (st *Site) searchPage(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cerr := st.sourcesFor(r).For(searchPageName, body, firstOf(r.URL.Query()))
 	if cerr != nil {
-		unassembled(w, cerr, "this page could not be assembled")
+		st.unassembled(w, cerr, "this page could not be assembled")
 		return
 	}
 	data := st.searchData(query, pages, hashes)

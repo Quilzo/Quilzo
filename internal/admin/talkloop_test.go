@@ -427,7 +427,7 @@ func TestAnAssistantUsesAndSeesWhatItMade(t *testing.T) {
 	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
 	b, m := toolBench(t, srv,
 		calls("edits", edit("index", "New")),
-		calls("try", `{"page":"/","steps":[{"fill":"Name","value":"Ada"},{"press":"Send"}]}`, "see", `{"page":"index","width":"phone"}`),
+		calls("try", `{"page":"/","steps":[{"fill":"Name","value":"Ada"},{"press":"Send"}]}`, "see", `{"page":"index","width":"phone","part":2}`),
 		says("It works."))
 	m.pictures = true
 	png := []byte("\x89PNG\r\n\x1a\nxxxx")
@@ -438,26 +438,31 @@ func TestAnAssistantUsesAndSeesWhatItMade(t *testing.T) {
 		}
 		return "Thank you, Ada", nil
 	}
-	b.Assist.See = func(_ context.Context, pages map[string]any, page string, phone bool) ([]byte, error) {
-		if page != "index" || !phone {
-			t.Errorf("looked at %q, phone %v", page, phone)
+	b.Assist.See = func(_ context.Context, pages map[string]any, page string, phone bool, part int) (Picture, error) {
+		if page != "index" || !phone || part != 2 {
+			t.Errorf("looked at %q, phone %v, part %d", page, phone, part)
 		}
-		return png, nil
+		return Picture{Image: png, Part: 2, Parts: 3}, nil
 	}
 	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
 	if turn.State != buildchat.Done || !slices.Equal(turn.Tried, []string{"index"}) {
 		t.Fatalf("%+v", turn)
 	}
 	reqs := m.asked()
-	if got := back(reqs[2]); !strings.Contains(got, "Thank you, Ada") || reqs[2].Images() != 1 {
+	if got := back(reqs[2]); !strings.Contains(got, "Thank you, Ada") || !strings.Contains(got, "part 2 of 3") || reqs[2].Images() != 1 {
 		t.Errorf("%d pictures, and %q", reqs[2].Images(), got)
 	}
-	m.pictures = false
-	m.reqs = nil
-	b.start(t, "dana", tok["dana"], "mode=change&asked=x")
-	for _, tool := range m.asked()[0].Tools {
-		if tool.Function.Name == "see" {
-			t.Error("a model that reads no pictures is offered them")
+	for _, none := range []func(){
+		func() { m.pictures = false },
+		func() { m.pictures, b.Assist.Sees = true, func() bool { return false } },
+	} {
+		none()
+		m.reqs = nil
+		b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+		for _, tool := range m.asked()[0].Tools {
+			if tool.Function.Name == "see" {
+				t.Error("pictures are offered to a model that reads none, or where none can be taken")
+			}
 		}
 	}
 }

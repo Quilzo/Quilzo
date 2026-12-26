@@ -105,8 +105,9 @@ func Tools(h Has) []assist.ChatTool {
 					"press": str("a button or a link, by its name or its reference")}))}, "page"))
 	}
 	if h.See {
-		add(ToolSee, "Shows you a picture of a page as it is drawn. Look at one after a change to how something looks, and at a phone's width too when it is laid out anew.",
-			obj(map[string]any{"page": str("a page's name"), "width": oneOf("phone", "desk")}, "page"))
+		add(ToolSee, "Shows you a picture of a page as it is drawn, from the top; a long page comes in parts. Look at one after a change to how something looks, and at a phone's width too when it is laid out anew.",
+			obj(map[string]any{"page": str("a page's name"), "width": oneOf("phone", "desk"),
+				"part": map[string]any{"type": "integer", "description": "which part, 1 unless said"}}, "page"))
 	}
 	if len(h.Abilities) > 0 {
 		names := make([]string, 0, len(h.Abilities))
@@ -220,7 +221,9 @@ type Call struct {
 	// Words is what to look for, Page and Width the page to use or to see,
 	// and Do what to do on it.
 	Words, Page, Width string
-	Do                 []Doing
+	// Part is which part of a long page to see, from 1 at the top.
+	Part int
+	Do   []Doing
 	// Steps is the list the person is shown.
 	Steps []Step
 }
@@ -280,11 +283,12 @@ func ReadCall(name, args string) (*Call, error) {
 			Page  string  `json:"page"`
 			Steps []Doing `json:"steps"`
 			Width string  `json:"width"`
+			Part  int     `json:"part"`
 		}
 		if err := strict(raw, &in); err != nil {
 			return nil, errors.New(jsonProblem(err))
 		}
-		c.Page, c.Width, c.Do = strings.Trim(strings.TrimSpace(in.Page), "/"), in.Width, in.Steps
+		c.Page, c.Width, c.Part, c.Do = strings.Trim(strings.TrimSpace(in.Page), "/"), in.Width, max(in.Part, 1), in.Steps
 		if c.Page == "" {
 			c.Page = "index"
 		}

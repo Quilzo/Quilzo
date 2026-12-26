@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,7 +45,9 @@ type siteView struct {
 	Status   int    `json:"status"`
 	Location string `json:"location,omitempty"`
 	// Type is what came back when it is not a page.
-	Type     string              `json:"type,omitempty"`
+	Type string `json:"type,omitempty"`
+	// Why is what the site said when a page could not be made.
+	Why      string              `json:"why,omitempty"`
 	Title    string              `json:"title,omitempty"`
 	Outline  string              `json:"outline,omitempty"`
 	Elements []viewElement       `json:"elements,omitempty"`
@@ -123,6 +126,8 @@ func viewSiteAt(root, tplDir, path string, opt siteOpts) (*siteView, error) {
 	if err != nil {
 		return nil, err
 	}
+	why := ""
+	st.OnTrouble = func(err error) { why = err.Error() }
 	h := st.Handler()
 	fetch := func(u *url.URL) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -141,7 +146,7 @@ func viewSiteAt(root, tplDir, path string, opt siteOpts) (*siteView, error) {
 		return v, nil
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-		v.Type = ct
+		v.Type, v.Why = ct, whyNot(rec, why)
 		return v, nil
 	}
 	page := rec.Body.String()
@@ -165,6 +170,15 @@ func viewSiteAt(root, tplDir, path string, opt siteOpts) (*siteView, error) {
 		}
 	}
 	return v, nil
+}
+
+// whyNot is why the site could not make a page, for whoever is making it:
+// what it was told, or else what its visitor was.
+func whyNot(rec *httptest.ResponseRecorder, told string) string {
+	if rec.Code/100 != 5 {
+		return ""
+	}
+	return clip(onOneLine(strings.TrimSpace(cmp.Or(told, rec.Body.String()))), 400)
 }
 
 func refNumber(ref string) int {

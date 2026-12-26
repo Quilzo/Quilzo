@@ -46,6 +46,13 @@ import (
 // is shown what was found and answers once more. Once: a model that repairs
 // its repairs is what people describe paying for.
 
+// Picture is one part of a page as it is drawn.
+type Picture struct {
+	Image []byte
+	// Part of Parts, from the top.
+	Part, Parts int
+}
+
 // Assist is the assistant.
 type Assist struct {
 	// Model is the model a person writes with: the gateway's, charged to
@@ -73,7 +80,10 @@ type Assist struct {
 	// copy that is thrown away, and answers with what was on it after. See
 	// takes a picture of one. Nil where there is nothing to do it with.
 	Try func(pages map[string]any, page string, do []buildchat.Doing, by Actor, model string) (string, error)
-	See func(ctx context.Context, pages map[string]any, page string, phone bool) ([]byte, error)
+	See func(ctx context.Context, pages map[string]any, page string, phone bool, part int) (Picture, error)
+	// Sees says whether a picture can be taken here now; nil is whenever
+	// See is there.
+	Sees func() bool
 	// Abilities is what can be done for a person beside changing the site,
 	// for the model to ask for, and Work does it: see talkuse.go. Answer
 	// hands a person's yes or no to what a turn's work waits for, taken

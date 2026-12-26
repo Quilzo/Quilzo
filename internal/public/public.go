@@ -123,6 +123,9 @@ type Site struct {
 	// Signals counts what only somebody going after this Quilzo does: see
 	// signals.go. Nil counts nothing.
 	Signals *SignalWatch
+	// OnTrouble is told why a page could not be made, which its visitor is
+	// not: for whoever is making the page.
+	OnTrouble func(err error)
 	// OnSignal is told every such signal as it is seen, with what it was
 	// about (the chatbot, the form, the address asked for), for the
 	// shield's playbooks to count (internal/shield). Signals above records
@@ -1497,7 +1500,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		// showed its listing in preview rendered without it for readers —
 		// silently, because a missing section looks like a section with
 		// nothing in it. Found by publishing the page and looking at it.
-		unassembled(w, nil, "this page could not be assembled")
+		st.unassembled(w, nil, "this page could not be assembled")
 		return
 	}
 	draw := func() (string, string, error) {
@@ -1543,7 +1546,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errTemplate) {
 			problem = "template error"
 		}
-		unassembled(w, err, problem)
+		st.unassembled(w, err, problem)
 		return
 	}
 	w.Header().Set("ETag", tag)
@@ -1615,7 +1618,10 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 // site's trouble and stays a 500. Neither is kept by any cache or answers
 // to the page's ETag: the headers set for the page it was to be no longer
 // describe what is sent.
-func unassembled(w http.ResponseWriter, err error, problem string) {
+func (st *Site) unassembled(w http.ResponseWriter, err error, problem string) {
+	if err != nil && st.OnTrouble != nil {
+		st.OnTrouble(err)
+	}
 	h := w.Header()
 	h.Del("ETag")
 	h.Del("Content-Language")

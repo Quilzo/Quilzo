@@ -80,7 +80,7 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 	}
 	s := r.s.Assist
 	l := &toolTurn{r: r, turn: ctx, ctx: ctx, same: map[string]int{}}
-	l.has = buildchat.Has{Mode: r.t.Mode, Try: s.Try != nil, See: s.See != nil && takesPictures(r.m),
+	l.has = buildchat.Has{Mode: r.t.Mode, Try: s.Try != nil, See: s.See != nil && takesPictures(r.m) && (s.Sees == nil || s.Sees()),
 		Abilities: r.facts.Abilities, Skills: len(r.facts.Skills) > 0, Install: r.facts.MayInstall, Connect: len(r.facts.Services) > 0}
 	l.req.Tools = buildchat.Tools(l.has)
 	l.req.ToolChoice = "auto"
@@ -561,14 +561,18 @@ func (l *toolTurn) see(c *buildchat.Call) (string, []byte, error) {
 	}
 	r.step("Looking at " + c.Page)
 	pages, _ := r.whole()
-	picture, err := r.s.Assist.See(l.turn, pages, c.Page, c.Width == "phone")
+	picture, err := r.s.Assist.See(l.turn, pages, c.Page, c.Width == "phone", c.Part)
 	if cerr := l.turn.Err(); cerr != nil {
 		return "", nil, cerr
 	}
 	if err != nil {
 		return "No picture could be taken: " + plaintext.Clip(err.Error(), 600, "…"), nil, nil
 	}
-	return "The picture follows.", picture, nil
+	said := "The picture follows."
+	if picture.Parts > 1 {
+		said = fmt.Sprintf("The picture follows: part %d of %d of the page, from the top.", picture.Part, picture.Parts)
+	}
+	return said, picture.Image, nil
 }
 
 // use has something looked up or done.

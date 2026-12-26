@@ -96,6 +96,7 @@ type tryPage struct {
 	Status   int           `json:"status"`
 	Location string        `json:"location,omitempty"`
 	Type     string        `json:"type,omitempty"`
+	Why      string        `json:"why,omitempty"`
 	Title    string        `json:"title,omitempty"`
 	Outline  string        `json:"outline,omitempty"`
 	Elements []viewElement `json:"elements,omitempty"`
@@ -264,6 +265,14 @@ func notTried(method string, u *url.URL) string {
 	return "nothing the try copied takes " + method + " " + path
 }
 
+// ownAddress is where a site says it is, or an address that is nowhere.
+func ownAddress(st *public.Site) *url.URL {
+	if b, err := url.Parse(st.BaseURL); err == nil && b.Host != "" && (b.Scheme == "https" || b.Scheme == "http") {
+		return &url.URL{Scheme: b.Scheme, Host: b.Host}
+	}
+	return &url.URL{Scheme: "http", Host: "try.invalid"}
+}
+
 // tryDoor holds the site to what a try may do, for a request a step did
 // not ask for itself: where a redirect leads.
 func tryDoor(h http.Handler) http.Handler {
@@ -399,14 +408,13 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 	if st.Redirects, err = servedRedirects(root, ""); err != nil {
 		return nil, err
 	}
+	why := ""
+	st.OnTrouble = func(err error) { why = err.Error() }
 	h := tryDoor(st.Handler())
 	// The site at its own address where it has one, so what checks that a
 	// request came from the site's own pages (a member's forms) is told
 	// what a browser on the site would tell it.
-	base, _ := url.Parse("http://try.invalid")
-	if b, err := url.Parse(st.BaseURL); err == nil && b.Host != "" && (b.Scheme == "https" || b.Scheme == "http") {
-		base = &url.URL{Scheme: b.Scheme, Host: b.Host}
-	}
+	base := ownAddress(st)
 	own := base.Host
 
 	// fetch asks the site, as the browser would, following redirects on
@@ -444,6 +452,7 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 		v := &tryPage{Path: at.RequestURI(), Status: rec.Code,
 			Location: rec.Header().Get("Location"), Type: rec.Header().Get("Content-Type")}
 		if !strings.HasPrefix(v.Type, "text/html") {
+			v.Why = whyNot(rec, why)
 			return v, nil
 		}
 		v.Type = ""
