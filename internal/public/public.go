@@ -124,7 +124,7 @@ type Site struct {
 	// signals.go. Nil counts nothing.
 	Signals *SignalWatch
 	// OnTrouble is told why a page could not be made, which its visitor is
-	// not: for whoever is making the page.
+	// not: for whoever runs the site or is making the page.
 	OnTrouble func(err error)
 	// OnSignal is told every such signal as it is seen, with what it was
 	// about (the chatbot, the form, the address asked for), for the
@@ -1619,9 +1619,6 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 // to the page's ETag: the headers set for the page it was to be no longer
 // describe what is sent.
 func (st *Site) unassembled(w http.ResponseWriter, err error, problem string) {
-	if err != nil && st.OnTrouble != nil {
-		st.OnTrouble(err)
-	}
 	h := w.Header()
 	h.Del("ETag")
 	h.Del("Content-Language")
@@ -1631,6 +1628,9 @@ func (st *Site) unassembled(w http.ResponseWriter, err error, problem string) {
 		http.Error(w, "this address gives "+bad.Param+" a value this page cannot use",
 			http.StatusBadRequest)
 		return
+	}
+	if err != nil && st.OnTrouble != nil {
+		st.OnTrouble(err)
 	}
 	http.Error(w, problem, http.StatusInternalServerError)
 }
