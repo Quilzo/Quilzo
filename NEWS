@@ -39,6 +39,19 @@ Unreleased
 *** The warning that an agent's own program calls a model directly, around
     the budget and the log, stays too, and names the agent.
 
+** Faster to start
+*** Every command and both servers begin about sixty thousandths of a second
+    sooner and with thirty megabytes less memory: what a command does not
+    use is no longer made ready first.
+
+** Gone: four small parts no app used
+*** `quilzo flow demo`, a demonstration; `quilzo standing list`, a list about
+    Quilzo's own design; `quilzo template adopt`, which converted one layout at
+    a time; and `quilzo witness`, which vouched for other people's logs.
+*** `quilzo site import` brings a whole site in, as before. Outside witnesses
+    still vouch for your own log: `quilzo auditlog witness add`.
+*** If you run a witness for others, keep the version you have now for it.
+
 ** Fixed: a new layout or menu did not reach people who had visited before
 *** A page's tag was made from its words alone, so after a new layout, menu
     or banner a returning browser was told that its old copy was still good.

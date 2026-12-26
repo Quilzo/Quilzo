@@ -1978,29 +1978,6 @@ apostrophe, so a spreadsheet opening it does not run it as a formula.
 Records screen does both: Download as a spreadsheet, and Bring rows in, with
 the same choices.
 
-## Bringing a template you already have
-
-Nobody's existing template works here, and being told to start again is the
-reason people do not move. So a template written for another system is converted
-once, in front of the renderer, with a report:
-
-```bash
-quilzo template adopt theme.liquid --dry-run
-```
-
-Liquid, Twig, Jinja, Django, Handlebars, Mustache, Go templates and Hugo layouts
-map onto the four constructs where they can. Script, event handlers, executable
-URL schemes and embedded documents are removed unconditionally — they are the
-vulnerability class this program is built without, arriving inside a file
-somebody downloaded. External stylesheets and fonts are removed too, because the
-policy would refuse them and the page would render with its design silently
-missing.
-
-Everything that could not be translated is named, with the shape it should
-become, and the layout is not written at all while any remain. An `{% else %}`
-dropped in silence renders the wrong branch of every conditional, and the person
-who ran the conversion has no reason to look.
-
 ## Holding an agent that runs elsewhere to its decision
 
 An agent that stays where it is (a vendor's assistant, one built on another
@@ -2453,12 +2430,6 @@ cosigned. A head a witness has cosigned cannot be taken back with this
 store's key alone.
 
 ```
-# the witness: anywhere, with no store
-quilzo witness keygen witness.example/w1 w1.key        # prints its keys
-quilzo witness serve --key w1.key --state w1.json --log VKEY
-quilzo witness show --state w1.json
-
-# the store
 quilzo auditlog witness vkey                            # the VKEY the witness is given
 quilzo auditlog witness add witness.example/w1 https://w1.example W1KEY [W1KEY] [--reach RANGE]
 quilzo auditlog witness run
@@ -2467,13 +2438,12 @@ quilzo auditlog witness list
 
 - It is the protocol transparency logs use, c2sp.org/tlog-witness, with
   their checkpoints, signed notes and cosignatures: any witness that speaks
-  it witnesses a Quilzo log, and `quilzo witness serve` witnesses any log
-  that does. The log is named `quilzo/audit/` and its key id, and its key is
+  it witnesses a Quilzo log. The log is named `quilzo/audit/` and its key id, and its key is
   the Ed25519 half of the key that signs its heads; every head it signs
   carries the checkpoint signature a witness reads.
 - A witness cosigns with Ed25519, which every checker of checkpoints reads,
-  and ML-DSA-44, the post-quantum one; `witness keygen` makes both, and a
-  store or a checker relies on either or both.
+  or ML-DSA-44, the post-quantum one, or both; a store or a checker relies on
+  either or both.
 - A round signs a head of the log as it is and sends it to each witness with
   a consistency proof from the size that witness last cosigned. A witness
   that holds another size says which, and the round goes on from there once.
@@ -2486,14 +2456,10 @@ quilzo auditlog witness list
 - A witness refuses a head of the size it cosigned with another root, or a
   larger one without a proof that it holds the one cosigned.
   - Two roots of one size are the log contradicting itself under its own key.
-    The witness keeps both checkpoints as the log signed them, and
-    `witness show` lists them and exits as blocked.
-  - A larger head with a wrong proof is refused and not kept. Anybody may
-    send a log's checkpoints with any proof, so a wrong one says nothing
-    about the log.
+  - A larger head with a wrong proof says nothing about the log: anybody may
+    send a log's checkpoints with any proof.
 - A witness is reached as an MCP server is: over https, and on the internet
-  unless `--reach` names the private range it is on. `witness serve` speaks
-  plain HTTP on its address and is served over TLS from a proxy in front.
+  unless `--reach` names the private range it is on.
 - The integrity screen lists each witness's cosignature of each head.
 
 ## What an installation is for, and the public instance
@@ -3011,86 +2977,6 @@ less, because on their screen it never moved. Marks carry no pixels — a kind,
 a path, an author and a hash — so what a group pointed at survives a retention
 schedule that the frames themselves do not, and taking a mark back leaves the
 retraction rather than a gap.
-
-**Automation whose books have to add up.** Zapier's own troubleshooting advice
-contains this sentence: every time you use a filter or a path, you must ask what
-happens to the data that does not pass, and if you have no else-path or fallback
-notification, that data is gone forever. That is not a warning about an edge
-case — it is a description of the default behaviour of the largest automation
-platform in the world, and it is why an industry of third-party monitors exists
-whose entire product is telling you that your automation stopped. Errors are not
-the dangerous part; an error at least produces something eventually, even if
-Zapier's arrive batched or daily. The dangerous part is the filter that
-discards, because **a run that quietly dropped ninety-seven of a hundred items
-looks exactly like a quiet day.**
-
-So the organising idea is an accounting identity. Every item entering a run
-leaves through exactly one named exit — acted on, rejected by a named filter for
-a stated reason, failed at a named step, or held — and those have to add up to
-what came in. A run that cannot say where everything went does not report
-success with a caveat; it *is* the failure, and the check refuses it as an error
-rather than a log line, because a log line is how it gets found six weeks later
-by somebody looking for something else. Counting something twice is refused too,
-since it makes every other number unreliable. Three things follow. A filter must
-declare where its rejects go before the flow will validate: dropping is allowed
-and has to be chosen and explained, which is the whole difference between a
-decision and an accident. Silence is a failure — a flow states how often it
-should run, because otherwise a flow that has stopped and a flow with nothing to
-do are the same observation and only one of them is an incident. And a run states
-the window of source time it covered, so the gap between one run's window and the
-next is found rather than discovered later by somebody asking where their record
-went, which is how polling silently misses data when a source is busy or
-rate-limited.
-
-The failure that looks most like success gets its own detection: a **streak** of
-consecutive runs that received items and acted on none. A streak rather than a
-total, because a total is wrong in both directions — a flow that worked this
-morning and has discarded everything since is broken, and a flow with one busy
-hour in a quiet week is not. A quiet run in the middle does not break the streak,
-since nothing arriving is not evidence that whatever was discarding things has
-recovered. Everything is reported ranked rather than as one alert per condition,
-because an alert per condition is how a team learns to ignore alerts — and none
-of it has to be switched on.
-
-**Two kinds of authority, and only one of them was written down.** The access
-model above is the standing kind: a binding says this principal has this role on
-this resource, an administrator granted it, it is revocable, and an explicit deny
-wins wherever it sits. The other kind arrived later and by accident. A share
-link lets a client read one draft. A visitor handed to a person holds the secret
-to one conversation. Whoever starts an agent run may stop it. **Nobody granted
-any of those**, they expire when the situation does, and each was invented inside the
-code that needed one.
-
-That is not a mistake in itself — a handoff's visitor is genuinely not a rung on
-a site-wide ladder, and forcing them to be one would produce exactly the
-over-granting the access model exists to avoid. The mistake is leaving the
-relationship unstated, because then two things become possible and neither is
-visible: situational authority quietly exceeding standing authority, or an
-administrator assuming an override that does not exist.
-
-The tempting rule — every situational role needs a standing one above some line
-— is wrong, and applying it would break the thing that works. The point of a
-handoff is that a visitor with no account at all can talk to a person; requiring
-a grant first would mean only those with the most access are helped, which is a
-permission model shaping the organisation. **The rule that holds is about
-reach.** A power that acts inside its own situation needs nothing standing:
-ending a handoff conversation closes that one conversation, and the worst case
-is a visitor who leaves. A power that survives the situation is a standing act
-wearing a situational costume and needs the standing authority for what it
-actually does. One situational role here reaches outside today: an enrolment
-link, whose passkey outlives it and signs in as the person it names. What it
-does is hand somebody access, so it rests on **grant**: the authority of whoever
-made the link, checked when they made it. Others that reached outside (an
-incident's commander, a detection's promoter) left with a security team's tools,
-and the rule is what keeps the next one honest.
-
-So every situational role declares its powers and, for each, whether the effect
-survives — with the reason, because that classification is a judgement and an
-unexplained judgement is one nobody can disagree with. A power that reaches
-outside and names no standing action is refused, and so is one that acts inside
-and demands authority anyway. A guard checks the register covers every package
-that reaches for the obvious vocabulary, because the failure this exists to
-prevent is a ninth model appearing quietly in the tenth package.
 
 **An evidence package the auditor can check without asking us anything.**
 Either the auditor gets a login to the whole platform — every company, every

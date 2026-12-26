@@ -90,7 +90,7 @@ func TestNothingIsInventedWhenThereIsNoPolicy(t *testing.T) {
 // <head>, which meant a template written without one exported with no policy
 // and nothing said so. Every template this program ships has a head, which is
 // exactly why that hole would have stayed open — it took a hand-written
-// template to find it, and `quilzo template adopt` accepts fragments.
+// template to find it, and a layout may be a fragment.
 //
 // A meta element that arrives before any body content lands in the head the
 // parser opens for it, so placing it there is not a guess.

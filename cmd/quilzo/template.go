@@ -14,8 +14,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/auth"
-	"github.com/quilzo/quilzo/internal/foreign"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/tmpl"
@@ -38,8 +36,6 @@ func cmdTemplate(root string, args []string) error {
 		return templateUse(root, args[1:])
 	case "layouts":
 		return templateLayouts(args[1:])
-	case "adopt":
-		return templateAdopt(root, args[1:])
 	default:
 		return errMisused{fmt.Errorf("unknown template command %q; try list, show, use, "+
 			"layouts or adopt", args[0])}
@@ -62,8 +58,6 @@ func templateList() error {
 	w.Human("%squilzo template use NAME   writes the layout, a theme and sample%s\n",
 		dim, reset)
 	w.Human("%s                            content you can edit%s\n", dim, reset)
-	w.Human("%squilzo template adopt FILE  converts a template from somewhere else%s\n",
-		dim, reset)
 	return nil
 }
 
@@ -414,117 +408,6 @@ func withLayout(sample map[string]any, layout string) map[string]any {
 	}
 	out["layout"] = layout
 	return out
-}
-
-// templateAdopt converts a template written for another system.
-func templateAdopt(root string, args []string) error {
-	pos, flags := leadingArgs(args, 1)
-	fs := flag.NewFlagSet("adopt", flag.ContinueOnError)
-	dir := fs.String("dir", "templates", "where to write the converted layout")
-	name := fs.String("as", "",
-		"layout name to write; the file's own name by default")
-	dry := fs.Bool("dry-run", false, "report what would change and write nothing")
-	force := fs.Bool("force", false, "overwrite a layout that already exists")
-	accept := fs.Bool("accept-unsupported", false,
-		"write the layout even where constructs could not be converted")
-	if err := parseFlags(fs, flags, &pos, 1); err != nil {
-		return err
-	}
-	if len(pos) != 1 {
-		return errMisused{fmt.Errorf(
-			"usage: quilzo template adopt <file.html> [--as name] [--dry-run]")}
-	}
-
-	src, err := atomicfile.Read(pos[0])
-	if err != nil {
-		return err
-	}
-	layoutName := strings.TrimSpace(*name)
-	if layoutName == "" {
-		layoutName = foreign.LayoutNameFor(pos[0])
-	}
-	if !render.ValidLayoutName(layoutName) {
-		return fmt.Errorf(
-			"%q is not a usable layout name. Lowercase letters, digits and "+
-				"hyphens — pass --as to choose one", layoutName)
-	}
-
-	result := foreign.Adopt(string(src))
-	if w.JSON(result) {
-		return nil
-	}
-
-	w.Human("%s%s%s → %s%s.html%s  (%s)\n\n",
-		bold, pos[0], reset, bold, layoutName, reset, result.Dialect)
-
-	report(result.Changes, "changed", dim)
-	report(result.Removed, "removed", dim)
-	report(result.Unsupported, "not converted", bold)
-
-	if len(result.Fields) > 0 {
-		w.Human("\n%sfields this layout reads%s\n", bold, reset)
-		w.Human("  %s%s%s\n", dim, wrapIndent(strings.Join(result.Fields, ", "), 70, 2), reset)
-	}
-
-	if len(result.Unsupported) > 0 && !*accept {
-		return fmt.Errorf(
-			"%d construct(s) could not be converted, so this layout would "+
-				"render differently from the one it came from.\n"+
-				"  Fix them in the source and adopt it again, or pass "+
-				"--accept-unsupported to write it as it stands and finish it "+
-				"by hand", len(result.Unsupported))
-	}
-	if *dry {
-		w.Human("\n  %snothing written (--dry-run)%s\n", dim, reset)
-		return nil
-	}
-
-	if err := os.MkdirAll(*dir, 0o700); err != nil {
-		return err
-	}
-	path := filepath.Join(*dir, layoutName+".html")
-	_, serr := os.Stat(path)
-	if serr == nil && !*force {
-		return fmt.Errorf("%s already exists; pass --force to replace it", path)
-	}
-	// Replacing a layout the site has is replacing the markup its pages may
-	// already render through, and page.html is every page that names none:
-	// what `template use` and the Design screen's install ask a publisher
-	// for. Asked here rather than in the privilege table, because a layout
-	// of the site's own that nothing renders through yet is an author's to
-	// write, and only the directory says which this is.
-	if serr == nil {
-		if err := authorise(root, resolveCaller(root, flagToken), auth.ActPublish, "/"); err != nil {
-			return fmt.Errorf("%s is a layout the site already has, and replacing it "+
-				"changes every page that renders through it, which needs whoever may publish: %w", path, err)
-		}
-	}
-	if err := os.WriteFile(path, []byte(result.Template), 0o600); err != nil {
-		return err
-	}
-	record(root, resolveCaller(root, "").auditRecord("template.adopt", "/",
-		audit.Success, map[string]string{
-			"from": pos[0], "layout": layoutName, "dialect": result.Dialect,
-		}))
-	w.Human("\nwrote %s%s%s\n", bold, path, reset)
-	if layoutName != render.DefaultLayout {
-		w.Human("  %sa page renders through it with \"layout\": %q%s\n",
-			dim, layoutName, reset)
-	}
-	w.Human("  %squilzo audit %s  checks it before anything is published%s\n",
-		dim, path, reset)
-	return nil
-}
-
-func report(lines []string, label, emphasis string) {
-	if len(lines) == 0 {
-		return
-	}
-	w.Human("%s%d %s%s\n", emphasis, len(lines), label, reset)
-	for _, l := range lines {
-		w.Human("  %s\n", wrapIndent(l, 70, 4))
-	}
-	w.Human("\n")
 }
 
 // wrapIndent wraps text to a width, indenting continuation lines.
