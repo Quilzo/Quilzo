@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/menu"
 )
@@ -85,9 +86,14 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 	}
 	// A picture for each, of the family in use here.
 	for words, want := range map[string]string{"classes": "calendar_month", "our-shop": "storefront", "xyz": "description",
-		"about us": "groups", "tasks": "done_all"} {
+		"about us": "groups", "tasks": "done_all", "price list": "payments"} {
 		if got := tabIcon(words); got != want {
 			t.Errorf("%q is drawn as %s, not %s", words, got, want)
+		}
+	}
+	for _, x := range tabIcons {
+		if !icons.Has(x.icon) {
+			t.Errorf("there is no icon called %s", x.icon)
 		}
 	}
 }

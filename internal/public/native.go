@@ -194,8 +194,8 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 	return first, rest
 }
 
-// tabIcons is which picture says what a page is, by how a word of its address
-// or its label begins.
+// tabIcons is which picture says what a page is, by how the first word of its
+// address or its label that says so begins.
 var tabIcons = []struct {
 	icon   string
 	starts []string
@@ -225,10 +225,9 @@ var tabIcons = []struct {
 }
 
 func tabIcon(words string) string {
-	each := strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) })
-	for _, t := range tabIcons {
-		for _, start := range t.starts {
-			if slices.ContainsFunc(each, func(w string) bool { return strings.HasPrefix(w, start) }) {
+	for _, w := range strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		for _, t := range tabIcons {
+			if slices.ContainsFunc(t.starts, func(start string) bool { return strings.HasPrefix(w, start) }) {
 				return t.icon
 			}
 		}
@@ -323,7 +322,7 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 
 // above is the page one up from path, for the way back without a script: a
 // record's list, a page's own page, and otherwise the front page. Never an
-// address nothing answers, so a page that is not there names none.
+// address nothing is at, so a page that is not there names none.
 func (st *Site) above(path string, first []tab) string {
 	i := strings.LastIndexByte(path, '/')
 	if i <= 0 {
@@ -338,9 +337,14 @@ func (st *Site) above(path string, first []tab) string {
 			return up
 		}
 	}
-	pages, _, err := st.pages()
-	if err == nil && pages[strings.TrimPrefix(up, "/")] != nil || slices.ContainsFunc(first, func(t tab) bool { return t.Href == up }) {
+	if slices.ContainsFunc(first, func(t tab) bool { return t.Href == up }) {
 		return up
+	}
+	if pages, _, err := st.pages(); err == nil && pages[up[1:]] != nil {
+		// A page that stands for one record at a time shows none by itself.
+		if _, one := render.DetailOf(pages[up[1:]]); !one {
+			return up
+		}
 	}
 	return "/"
 }
