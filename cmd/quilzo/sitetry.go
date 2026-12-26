@@ -241,7 +241,7 @@ func tryable(root string, st *public.Site, dir string, log *tryLog, now func() t
 
 // tryWrites are the requests that reach a writer tryable swapped. Any
 // other request that is not a read is not tried.
-var tryWrites = regexp.MustCompile(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/|/my/)`)
+var tryWrites = regexp.MustCompile(`^POST (/form/|/share$|/book/|/newsletter/|/account|/board/|/my/|/app/)`)
 
 // notTried is why a try does not make a request, or "" when it does.
 //

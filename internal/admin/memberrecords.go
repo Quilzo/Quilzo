@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/seckit"
 )
@@ -34,7 +36,9 @@ func init() {
 		routes: []screenRoute{
 			{path: "/member-records", handle: (*Server).handleMemberCollections},
 			{path: "/member-records/in/", handle: (*Server).handleMemberRecords},
-			{path: "/member-records/decide", handle: (*Server).handleMemberDecide},
+			{path: memberDecidePath, handle: (*Server).handleMemberDecide},
+			{path: "/member-records/file", handle: (*Server).handleMemberFile},
+			{path: memberBringPath, handle: (*Server).handleMemberBring},
 			{path: "/member-records/let", handle: (*Server).handleMemberLet},
 			{path: "/member-records/erase", handle: (*Server).handleMemberErase},
 		},
@@ -56,8 +60,16 @@ type MemberRecordsAdmin struct {
 	// account in it, and those that could not be read.
 	Records func(name, owner string, by Actor) (MemberCollection, []MemberRecord, []memberdata.Unreadable, error)
 	Record  func(name, id string, by Actor) (MemberCollection, MemberRecord, error)
-	// Decide sets the fields given and answers which were changed.
-	Decide func(name, id string, values map[string]string, by Actor) ([]string, error)
+	// Decide sets the fields given, files among them, and answers which
+	// were changed.
+	Decide func(name, id string, sent memberdata.Sent, by Actor) ([]string, error)
+	// File is what is in a file a record holds, or its small copy.
+	File func(name, id, field string, small bool, by Actor) (memberdata.Kept, []byte, error)
+	// Bring adds records from a spreadsheet, or says what it would add.
+	Bring func(name, file string, body []byte, opts MemberBring, by Actor) (*MemberBrought, error)
+	// People is a collection and the names of some there are to bring
+	// records in for.
+	People func(name string, by Actor) (MemberCollection, []string, error)
 	// Let lets the people a collection's rules name see a record, or, with
 	// false, keeps it from them until it is let again.
 	Let   func(name, id string, let bool, by Actor) error
@@ -95,6 +107,10 @@ type MemberField struct {
 	Name, Label, Kind, Value, Help string
 	Required                       bool
 	Choices                        []string
+	// File is the file it holds, read at Href; Accept and Takes are what it
+	// may be sent, for the browser and for a person.
+	File                *memberdata.Kept
+	Href, Accept, Takes string
 }
 
 // memberRecordsPageSize is how many records the list shows at once.
@@ -165,6 +181,7 @@ func memberSaid(said string) string {
 		"erased":  "The record is erased.",
 		"let":     "Others see it now.",
 		"hidden":  "Nobody sees it but the person who wrote it and your staff.",
+		"brought": "The records are added. Each belongs to the person it is for, who sees it as one of their own.",
 	}[said]
 }
 
@@ -241,6 +258,7 @@ func (s *Server) handleMemberRecords(w http.ResponseWriter, r *http.Request) {
 			strings.TrimRight(sentenceCase(strings.TrimSpace(coll.Purpose)), "."), coll.Kept, strings.ReplaceAll(coll.Basis, "-", " "), coll.SeenBy))},
 		"Said": memberSaid(q.Get("said")), "Coll": coll, "Rows": rows, "Filters": filters, "Narrowed": narrowed || owner != "",
 		"Owner": owner, "OnlyWaiting": q.Get("waiting") == "yes", "Total": all, "Unreadable": bad, "Paging": pg, "PagePath": "/member-records/in/" + coll.Name,
+		"CanBring": s.MemberRecords.Bring != nil && s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly})
 }
 
@@ -266,12 +284,17 @@ func (s *Server) memberRecord(w http.ResponseWriter, r *http.Request, p principa
 		if v, ok := typed[f.Name]; ok {
 			m.Ask[i].Value = v
 		}
+		m.Ask[i].Href = memberFileHref(coll.Name, m.ID, f.Name)
+	}
+	for i, f := range m.Shown {
+		m.Shown[i].Href = memberFileHref(coll.Name, m.ID, f.Name)
 	}
 	data := map[string]any{"Title": coll.Title, "Nav": "memberrecords", "Principal": p,
 		"Header": seckit.Header{Title: coll.Title, Lead: "Written by " + memberCalled(m) + " on " +
 			m.Created.Format("2 January 2006") + "."},
 		"Said": memberSaid(r.URL.Query().Get("said")), "Coll": coll, "M": m, "Problem": problem,
 		"Changed": !m.Updated.Equal(m.Created), "ReadOnly": p.Limits.ReadOnly,
+		"Files": slices.ContainsFunc(m.Ask, func(f MemberField) bool { return f.Accept != "" }),
 		"CanLet":   coll.SeenBy != "" && s.MemberRecords.Let != nil && !p.Limits.ReadOnly,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly}
 	if problem != "" {
@@ -305,10 +328,24 @@ func (s *Server) memberPost(w http.ResponseWriter, r *http.Request) (p principal
 		http.Error(w, "a member's record is changed with POST", http.StatusMethodNotAllowed)
 		return p, "", "", false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "that could not be read", http.StatusBadRequest)
-		return p, "", "", false
+	if files := r.URL.Path == memberDecidePath && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data"); files {
+		// With files in it, so read only from somebody signed in, and given
+		// the time their size takes.
+		if _, ok := s.requireAuth(w, r); !ok {
+			return p, "", "", false
+		}
+		listen.Receive(r)
+		r.Body = http.MaxBytesReader(w, r.Body, memberDecideBody)
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			http.Error(w, fmt.Sprintf("that could not be read: the files may be over %d MB together", form.MaxUploadBytes>>20), http.StatusBadRequest)
+			return p, "", "", false
+		}
+	} else {
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "that could not be read", http.StatusBadRequest)
+			return p, "", "", false
+		}
 	}
 	name, id = r.PostForm.Get("collection"), r.PostForm.Get("id")
 	if name == "" || id == "" {
@@ -320,17 +357,33 @@ func (s *Server) memberPost(w http.ResponseWriter, r *http.Request) (p principal
 }
 
 func (s *Server) handleMemberDecide(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
 	p, name, id, ok := s.memberPost(w, r)
 	if !ok {
 		return
 	}
 	// The fields the form asked for, each under f.NAME, a box left
-	// unticked with them: which may be set is the rules' to say, there.
+	// unticked with them: which may be set is the rules' to say, there. A
+	// file is under files, and taken away with a tick of its own.
 	values := map[string]string{}
 	for _, f := range r.PostForm["asked"] {
 		values[f] = r.PostForm.Get("f." + f)
 	}
-	changed, err := s.MemberRecords.Decide(name, id, values, p.actor())
+	files, err := memberFiles(r, r.PostForm["files"])
+	if err != nil {
+		http.Error(w, "that could not be read", http.StatusBadRequest)
+		return
+	}
+	for _, f := range r.PostForm["files"] {
+		if _, sent := files[f]; !sent && r.PostForm.Get("gone."+f) != "" {
+			values[f] = ""
+		}
+	}
+	changed, err := s.MemberRecords.Decide(name, id, memberdata.Sent{Values: values, Files: files}, p.actor())
 	if err != nil {
 		if errors.Is(err, memberdata.ErrNotFound) {
 			s.memberProblem(w, r, p, err)

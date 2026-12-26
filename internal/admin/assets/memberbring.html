@@ -1,0 +1,37 @@
+{{template "head" .}}
+<nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">App data</a></li><li><a href="/member-records/in/{{.Coll.Name}}">{{.Coll.Title}}</a></li></ol></nav>
+{{template "kit-header" .Header}}
+{{with .Problem}}<p class="notice bad" role="alert">{{.}}</p>{{end}}
+{{with .B}}{{if not $.Refused}}<p class="notice" role="status">Nothing is added yet. {{if .New}}{{.New}} {{if eq .New 1}}record{{else}}records{{end}} would be, for {{.People}} {{if eq .People 1}}person{{else}}people{{end}}.{{else}}No row would be.{{end}}{{if .There}} {{.There}} {{if eq .There 1}}row says{{else}}rows say{{end}} what is there already, so {{if eq .There 1}}it is{{else}}they are{{end}} left out.{{end}}{{if .Problems}} {{len .Problems}} {{if eq (len .Problems) 1}}row is{{else}}rows are{{end}} wrong.{{end}}</p>{{end}}{{end}}
+<form method="post" action="{{.Path}}" enctype="multipart/form-data" class="param-form">
+  <input type="hidden" name="collection" value="{{.Coll.Name}}">
+  {{if .Kept}}<input type="hidden" name="kept" value="{{.Kept}}"><input type="hidden" name="name" value="{{.File}}">{{end}}
+  {{with .B}}{{if .Problems}}<section aria-labelledby="wrong-h"><h2 id="wrong-h">Rows that are wrong</h2>
+  <ul>{{range $i, $p := .Problems}}{{if lt $i 50}}<li>{{$p}}</li>{{end}}{{end}}</ul>
+  {{if gt (len .Problems) 50}}<p class="hint">These are the first 50 of {{len .Problems}}.</p>{{end}}
+  <p class="hint">Put them right in the spreadsheet and choose it again below, or add the rest without them.</p></section>{{end}}
+  {{if .First}}<section aria-labelledby="first-h"><h2 id="first-h">The first of them, as they would be</h2>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="first-h"><table>
+    <thead><tr><th scope="col">Line</th><th scope="col">Whose</th>{{range .Fields}}<th scope="col">{{.Label}}</th>{{end}}</tr></thead>
+    <tbody>{{range .First}}<tr><th scope="row">{{.ID}}</th><td data-label="Whose">{{.OwnerName}}</td>{{range .Shown}}<td data-label="{{.Label}}">{{if .Value}}{{.Says}}{{else}}<span class="hint">not given</span>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div></section>{{end}}
+  {{if .Columns}}<section aria-labelledby="columns-h"><h2 id="columns-h">What each column fills</h2>
+  {{$fields := .Fields}}{{range $i, $c := .Columns}}<div class="field"><input type="hidden" name="head.{{$i}}" value="{{$c.Heading}}">
+    <label for="fills-{{$i}}">{{if $c.Heading}}{{$c.Heading}}{{else}}A column with no heading{{end}}</label>
+    <select id="fills-{{$i}}" name="fills.{{$i}}"{{if and (not $c.Field) $c.Note}} aria-describedby="fills-{{$i}}-why"{{end}}><option value="">Nothing: leave it out</option><option value="account"{{if eq $c.Field "account"}} selected{{end}}>Whose each record is</option>
+      {{range $fields}}<option value="{{.Name}}"{{if eq .Name $c.Field}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    {{if and (not $c.Field) $c.Note}}<p class="help" id="fills-{{$i}}-why">{{$c.Note}}</p>{{end}}</div>{{end}}</section>{{end}}
+  {{range .Notes}}<p class="hint">{{.}}</p>{{end}}{{end}}
+  <div class="field"><label for="bring-file">{{if .Kept}}Another file, in place of {{.File}}{{else}}The spreadsheet {{template "req"}}{{end}}</label>
+  <input id="bring-file" name="file" type="file" accept=".xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"{{if not .Kept}} required{{end}} aria-describedby="bring-file-help">
+  <p id="bring-file-help" class="help">Its first row names the columns. Up to {{.Limit}} MB; a larger one is brought in from the console.</p></div>
+  <div class="field"><label for="bring-owner">Whose the records are, when a row does not say</label>
+  <input id="bring-owner" name="owner" value="{{.Owner}}" list="bring-people" autocomplete="off" aria-describedby="bring-owner-help">
+  <datalist id="bring-people">{{range .People}}<option value="{{.}}">{{end}}</datalist>
+  <p id="bring-owner-help" class="help">Each record belongs to somebody with an account: they see it, and it goes when their account does. Name one person here for all of them, or have a column headed Account with a name on each row.</p></div>
+  <div class="field"><label for="bring-dates">Dates written like 03/04/2026 are</label>
+  <select id="bring-dates" name="dates"><option value="">Worked out from the column</option><option value="dmy"{{if eq .Dates "dmy"}} selected{{end}}>Day first: 3 April</option><option value="mdy"{{if eq .Dates "mdy"}} selected{{end}}>Month first: 4 March</option></select></div>
+  {{with .B}}{{if .New}}{{with .SeenBy}}<p>{{.}}</p>{{end}}<p class="hint">Each is that person's own from then on. No job starts for records that are brought in.</p>{{end}}{{end}}
+  <div class="auto-controls"><button type="submit" name="do" value="look"{{if .B}} class="quiet"{{end}}>{{if .Kept}}Look again{{else}}See what would be added{{end}}</button>
+  {{with .B}}{{if and .New (or .Problems (not $.Refused))}}{{if .Problems}}<button type="submit" name="do" value="rest">Add the {{.New}} without them</button>{{else}}<button type="submit" name="do" value="add">Add {{if eq .New 1}}the record{{else}}the {{.New}} records{{end}}</button>{{end}}{{end}}{{end}}</div>
+</form>
+{{template "foot" .}}

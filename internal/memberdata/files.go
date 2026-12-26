@@ -6,6 +6,7 @@ package memberdata
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -197,6 +198,37 @@ func (c *Collection) Take(fields []string, sent Sent, had *Record) (Taken, error
 		}
 	}
 	return t, nil
+}
+
+// DecideWith is Decide with files, for staff: the fields named in either
+// are set, and no other.
+func (c *Collection) DecideWith(allowed []string, sent Sent) (Taken, error) {
+	var t Taken
+	if len(sent.Values) > 0 || len(sent.Files) == 0 {
+		named, values, err := c.Decide(allowed, sent.Values)
+		if err != nil {
+			return t, err
+		}
+		t = takes(named, values)
+	}
+	var files []string
+	for f := range sent.Files {
+		if fl, ok := c.Field(f); !ok || fl.Kind != form.File || !slices.Contains(allowed, f) {
+			return Taken{}, fmt.Errorf("%s is not a file of %s that may be changed here", f, c.Name)
+		}
+		files = append(files, f)
+	}
+	slices.Sort(files)
+	more, err := c.Take(files, Sent{Files: sent.Files}, nil)
+	if err != nil {
+		return Taken{}, err
+	}
+	out := Taken{Values: map[string]string{}, Files: more.Files}
+	maps.Copy(out.Values, t.Values)
+	maps.Copy(out.Values, more.Values)
+	out.Fields = append(slices.Clone(t.Fields), more.Fields...)
+	out.Asked = out.Fields
+	return out, nil
 }
 
 // takeFile is one file checked as its field takes it and, a picture, made

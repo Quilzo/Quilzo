@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Package sheet reads a spreadsheet saved as CSV into a collection's
-// records, and writes records out as one: what moves a catalogue, a list of
+// Package sheet reads a spreadsheet, an Excel workbook or a CSV, into a
+// collection's records, and writes records out as a CSV: what moves a catalogue, a list of
 // events or a directory between Quilzo and anything else that keeps rows
 // (Excel, Google Sheets, Numbers, Airtable, Notion, Shopify, Wix and the
 // rest), and back.
@@ -121,31 +121,15 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 	if len(body) > MaxBytes {
 		return nil, fmt.Errorf("larger than %d MB", MaxBytes>>20)
 	}
-	text, comma, enc := Decode(body)
-	sh := &Sheet{}
-	if enc != "" {
-		sh.Notes = append(sh.Notes, "read as "+enc)
+	lay := separated
+	if IsWorkbook(body) {
+		lay = workbook
 	}
-	if rec, line, cells := TooWide(text, comma, MaxColumns); rec == 0 {
-		return nil, fmt.Errorf("it has %d columns, and at most %d are read", cells, MaxColumns)
-	} else if rec > 0 {
-		return nil, fmt.Errorf("line %d has %d cells, and at most %d are read", line, cells, MaxColumns)
-	}
-	r := csv.NewReader(strings.NewReader(text))
-	r.Comma = comma
-	r.FieldsPerRecord = -1
-	r.LazyQuotes = true
-	header, err := r.Read()
-	if errors.Is(err, io.EOF) {
-		return nil, errors.New("it is empty")
-	}
+	g, err := lay(body)
 	if err != nil {
-		return nil, fmt.Errorf("its first line cannot be read: %w", err)
+		return nil, err
 	}
-	if len(header) > MaxColumns {
-		return nil, fmt.Errorf("it has %d columns, and at most %d are read", len(header), MaxColumns)
-	}
-	sh.Columns = match(header, opts)
+	sh := &Sheet{Notes: g.notes, Columns: match(g.header, opts)}
 	used := false
 	for _, c := range sh.Columns {
 		used = used || c.Field != "" || c.ID
@@ -153,30 +137,10 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 	if !used {
 		return nil, errors.New("none of its columns is a field of this collection: " + leftOut(sh.Columns))
 	}
-
-	var raw [][]string
-	var lines []int
-	for {
-		rec, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("it cannot be read past %w", err)
-		}
-		if blank(rec) {
-			continue
-		}
-		if len(raw) == MaxRows {
-			return nil, fmt.Errorf("it has more than %d rows: bring it in parts", MaxRows)
-		}
-		line, _ := r.FieldPos(0)
-		raw = append(raw, rec)
-		lines = append(lines, line)
-	}
-	if len(raw) == 0 {
+	if len(g.rows) == 0 {
 		return nil, errors.New("it has headings and no rows under them")
 	}
+	raw, lines := g.rows, g.lines
 
 	fields := map[string]schema.Field{}
 	if opts.Type != nil {
@@ -194,7 +158,6 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 			orders[ci] = o
 		}
 	}
-	decimalComma := comma == ';'
 	for i, rec := range raw {
 		row := Row{Line: lines[i], Fields: map[string]any{}}
 		for ci, c := range sh.Columns {
@@ -218,7 +181,7 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 				row.Fields[c.Field] = guess(cell)
 				continue
 			}
-			v, problem := value(f, cell, orders[ci], decimalComma)
+			v, problem := value(f, cell, orders[ci], g.decimalComma)
 			if problem != "" {
 				row.Problems = append(row.Problems, fmt.Sprintf("%s: %s", c.Header, problem))
 				continue
@@ -231,6 +194,61 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 		sh.Rows = append(sh.Rows, row)
 	}
 	return sh, nil
+}
+
+// grid is a sheet as its cells, however it was saved: the headings, and
+// each row that says something, with the line it is on.
+type grid struct {
+	header []string
+	rows   [][]string
+	lines  []int
+	notes  []string
+	// decimalComma is a sheet whose numbers may be written 1.250,00.
+	decimalComma bool
+}
+
+// separated is a CSV's cells.
+func separated(body []byte) (*grid, error) {
+	text, comma, enc := Decode(body)
+	g := &grid{decimalComma: comma == ';'}
+	if enc != "" {
+		g.notes = append(g.notes, "read as "+enc)
+	}
+	if rec, line, cells := TooWide(text, comma, MaxColumns); rec == 0 {
+		return nil, fmt.Errorf("it has %d columns, and at most %d are read", cells, MaxColumns)
+	} else if rec > 0 {
+		return nil, fmt.Errorf("line %d has %d cells, and at most %d are read", line, cells, MaxColumns)
+	}
+	r := csv.NewReader(strings.NewReader(text))
+	r.Comma = comma
+	r.FieldsPerRecord = -1
+	r.LazyQuotes = true
+	header, err := r.Read()
+	if errors.Is(err, io.EOF) {
+		return nil, errors.New("it is empty")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("its first line cannot be read: %w", err)
+	}
+	g.header = header
+	for {
+		rec, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			return g, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("it cannot be read past %w", err)
+		}
+		if blank(rec) {
+			continue
+		}
+		if len(g.rows) == MaxRows {
+			return nil, fmt.Errorf("it has more than %d rows: bring it in parts", MaxRows)
+		}
+		line, _ := r.FieldPos(0)
+		g.rows = append(g.rows, rec)
+		g.lines = append(g.lines, line)
+	}
 }
 
 func blank(rec []string) bool {

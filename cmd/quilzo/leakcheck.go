@@ -27,6 +27,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/member"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/search"
@@ -173,6 +174,8 @@ type leakEnv struct {
 	boards    []string
 	// owned is each collection kept for members and the canary records' ids.
 	owned map[string][]string
+	// files are the fields of each that hold a file.
+	files map[string][]string
 	// apps is where pages show what an app's people keep.
 	apps []leakApp
 }
@@ -372,6 +375,18 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		}
 		return out
 	},
+	// A file in what they keep, at its own address, whole and small.
+	"GET /app/{collection}/{id}/{field}": func(e *leakEnv) []leakAsk {
+		out := leakGet("/app/" + e.canary + "/" + strings.Repeat("0", 32) + "/file")
+		return append(out, e.each(func(c, id string) []leakAsk {
+			var asks []leakAsk
+			for _, f := range e.files[c] {
+				at := "/app/" + c + "/" + id + "/" + f
+				asks = append(asks, leakGet(at, at+"?small=1")...)
+			}
+			return asks
+		})...)
+	},
 	"GET /app.css": oneAddress,
 	// Its live updates, read for a moment.
 	"/live/app/": func(e *leakEnv) []leakAsk {
@@ -523,7 +538,7 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := &leakEnv{canary: canary, owned: map[string][]string{}}
+	env := &leakEnv{canary: canary, owned: map[string][]string{}, files: map[string][]string{}}
 	for i := range set.Collections {
 		c := &set.Collections[i]
 		ids, err := plantRecords(st.MemberData.Store, c, owner.ID, canary, secret, shared)
@@ -531,6 +546,11 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return nil, err
 		}
 		env.owned[c.Name] = ids
+		for _, f := range c.Fields {
+			if f.Kind == form.File {
+				env.files[c.Name] = append(env.files[c.Name], f.Name)
+			}
+		}
 	}
 	if env.addresses, err = st.Addresses(); err != nil {
 		return nil, err
@@ -643,8 +663,8 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 	many := *c
 	many.PerMember = memberdata.MaxPerMember
 	c = &many
-	words := func(private bool) map[string]string {
-		values := map[string]string{}
+	words := func(private bool) memberdata.Taken {
+		t := memberdata.Taken{Values: map[string]string{}, Files: map[string]memberdata.File{}}
 		for _, f := range c.Fields {
 			word := secret
 			switch {
@@ -656,11 +676,17 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 			}
 			// What is looked for first, so an answer that shows only the
 			// start of a value shows it.
-			values[f.Name] = word + " " + canary + " " + f.Name
+			says := word + " " + canary + " " + f.Name
+			if t.Values[f.Name] = says; f.Kind == form.File {
+				// In what is in the file and in its name, and as a picture,
+				// which has a small copy too.
+				k := memberdata.Kept{FileRef: form.FileRef{Field: f.Name, Name: says, Format: "png"}.Of([]byte(says)), Small: true}
+				t.Files[f.Name] = memberdata.File{Kept: k, Data: []byte(says), SmallData: []byte(says)}
+			}
 		}
-		return values
+		return t
 	}
-	r, err := st.Create(c, owner, words(false))
+	r, err := st.Add(c, owner, words(false))
 	if err != nil {
 		return nil, err
 	}
@@ -669,7 +695,7 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 		if _, err := st.Let(c.Name, r.ID); err != nil {
 			return nil, err
 		}
-		if r, err = st.Create(c, owner, words(true)); err != nil {
+		if r, err = st.Add(c, owner, words(true)); err != nil {
 			return nil, err
 		}
 		ids = append(ids, r.ID)
@@ -680,7 +706,7 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 		before.Rules = slices.DeleteFunc(slices.Clone(c.Rules), func(r memberdata.Rule) bool {
 			return r.Who == memberdata.Member || r.Who == memberdata.Anyone
 		})
-		if r, err = st.Create(&before, owner, words(true)); err != nil {
+		if r, err = st.Add(&before, owner, words(true)); err != nil {
 			return nil, err
 		}
 		ids = append(ids, r.ID)

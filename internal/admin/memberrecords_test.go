@@ -56,8 +56,12 @@ func wireMemberRecords(srv *Server) *keptForMembers {
 			}
 			return *k.coll, MemberRecord{}, fmt.Errorf("%w: %s", memberdata.ErrNotFound, id)
 		},
-		Decide: func(name, id string, values map[string]string, by Actor) ([]string, error) {
+		Decide: func(name, id string, sent memberdata.Sent, by Actor) ([]string, error) {
+			values := sent.Values
 			var set []string
+			for f, u := range sent.Files {
+				set = append(set, fmt.Sprintf("%s holds %d bytes", f, len(u.Data)))
+			}
 			for f, v := range values {
 				set = append(set, f+"="+v)
 			}
