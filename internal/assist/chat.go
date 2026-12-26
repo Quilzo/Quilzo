@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -212,11 +214,75 @@ type ChatReply struct {
 	// Finish is why it stopped: "stop", "tool_calls", "length".
 	Finish string
 	Usage  Usage
+	// Model is the model that answered, when whoever sent it on chose one.
+	Model string
 }
 
 // Chatter is a model that takes a whole conversation.
 type Chatter interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatReply, error)
+}
+
+// ErrPromptOnly is a conversation for a model that takes a prompt.
+var ErrPromptOnly = errors.New("this model takes a prompt, not a conversation with pictures or tools")
+
+// Converses reports whether m takes a whole conversation at all. Whether
+// the model behind it calls tools is known when it is asked (Unfit).
+func Converses(m Model) bool {
+	_, ok := m.(Chatter)
+	return ok
+}
+
+// Conversed sends a conversation to m, and says what it cost, in millionths
+// of the gateway's currency, where a gateway priced it.
+func Conversed(ctx context.Context, m Model, req ChatRequest) (reply ChatReply, cost int64, err error) {
+	switch v := m.(type) {
+	case interface {
+		ChatCosted(ctx context.Context, req ChatRequest) (ChatReply, int64, error)
+	}:
+		reply, cost, err = v.ChatCosted(ctx, req)
+	case Chatter:
+		reply, err = v.Chat(ctx, req)
+	default:
+		return ChatReply{}, 0, fmt.Errorf("%s: %w", m.Name(), ErrPromptOnly)
+	}
+	if reply.Model == "" {
+		reply.Model = ServedBy(m)
+	}
+	return reply, cost, err
+}
+
+// Unfit reports whether err is a server saying that it cannot take what it
+// was sent: tools, a picture or this much of it, at a model that has none
+// of the first two or no room for the third.
+func Unfit(err error) bool {
+	if errors.Is(err, ErrPromptOnly) {
+		return true
+	}
+	var se *StatusError
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Code {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge,
+		http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity, http.StatusNotImplemented:
+		return true
+	}
+	return false
+}
+
+// Passing reports whether err is one that asking again shortly may well not
+// meet: a server that is busy, or a connection that broke.
+func Passing(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var se *StatusError
+	if errors.As(err, &se) {
+		return se.Code == http.StatusRequestTimeout || se.Code == http.StatusTooManyRequests || se.Code >= 500 && se.Code != http.StatusNotImplemented
+	}
+	var ne net.Error
+	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // Limits on what one conversation may carry. A picture is at most a few

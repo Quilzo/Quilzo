@@ -238,21 +238,10 @@ func startProgram(ctx context.Context, root string, m agent.Manifest, sess *agen
 		if err := runModelGate(m, sess); err != nil {
 			return assist.ChatReply{}, err
 		}
-		type costed interface {
-			ChatCosted(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, int64, error)
-		}
-		switch mm := model.(type) {
-		case costed:
-			r, cost, err := mm.ChatCosted(ctx, req)
-			sess.Tokens(r.Usage.In + r.Usage.Out)
-			sess.Charge(cost)
-			return r, err
-		case assist.Chatter:
-			r, err := mm.Chat(ctx, req)
-			sess.Tokens(r.Usage.In + r.Usage.Out)
-			return r, err
-		}
-		return assist.ChatReply{}, fmt.Errorf("%s takes a prompt, not a conversation with pictures or tools", model.Name())
+		r, cost, err := assist.Conversed(ctx, model, req)
+		sess.Tokens(r.Usage.In + r.Usage.Out)
+		sess.Charge(cost)
+		return r, err
 	}}
 	if err := p.serveUnix(filepath.Join(sockDir, "model.sock"), models); err != nil {
 		return fail(err)

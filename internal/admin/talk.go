@@ -69,6 +69,11 @@ type Assist struct {
 	// and the named pages opened as a visitor would open them. It writes
 	// nothing anybody can see.
 	Check func(pages map[string]any, open []string) (Tried, error)
+	// Try uses a page as a visitor would, on a site with these pages, in a
+	// copy that is thrown away, and answers with what was on it after. See
+	// takes a picture of one. Nil where there is nothing to do it with.
+	Try func(pages map[string]any, page string, do []buildchat.Doing, by Actor, model string) (string, error)
+	See func(ctx context.Context, pages map[string]any, page string, phone bool) ([]byte, error)
 	// Abilities is what can be done for a person beside changing the site,
 	// for the model to ask for, and Work does it: see talkuse.go. Answer
 	// hands a person's yes or no to what a turn's work waits for, taken
@@ -103,6 +108,13 @@ type Trouble struct {
 	Fix bool
 }
 
+func (t Trouble) words() string {
+	if t.Page != "" {
+		return t.Page + ": " + t.Detail
+	}
+	return t.Detail
+}
+
 const (
 	// AssistTimeout is how long one call to a model may take. A bound rather
 	// than none, because the model is on the other side of a network.
@@ -135,6 +147,13 @@ func (a *Assist) begin(person, id string, cancel context.CancelFunc) error {
 	a.running[id] = cancel
 	a.people[person]++
 	return nil
+}
+
+// again keeps the place of a turn that is followed at once by another.
+func (a *Assist) again(id string, cancel context.CancelFunc) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.running[id] = cancel
 }
 
 func (a *Assist) end(person, id string) {
@@ -238,29 +257,78 @@ func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Mo
 		return err
 	}
 	go func() {
-		defer cancel()
 		// Told last, once the answer is kept and the place is free.
 		defer s.Assist.tell(talk.ID)
 		defer s.Assist.end(p.Name, talk.ID)
-		run := &turnRun{s: s, p: p, talk: talk, t: *talk.Turn(n), m: m}
-		run.answer(ctx)
-		run.t.Step = ""
-		run.t.Ended = time.Now().UTC()
-		_, err := s.Assist.Talks.Update(p.Name, talk.ID, func(k *buildchat.Talk) error {
-			if at := k.Turn(n); at != nil {
-				*at = run.t
-				k.Changed = run.t.Ended
+		for {
+			next := s.answerTurn(ctx, p, talk, n, m)
+			cancel()
+			if next == nil {
+				return
 			}
-			return nil
-		})
-		// A conversation removed while it was being answered has nowhere to
-		// keep the answer. What the answer did to the draft is in the draft's
-		// history, as every change is.
-		if err != nil && !errors.Is(err, buildchat.ErrNotFound) {
-			s.auditPub(p, "assist.unsaved", "/", map[string]string{"conversation": talk.ID})
+			// What the person said too late for one answer is the next thing
+			// to answer, in the same place.
+			talk, n = next, len(next.Turns)
+			ctx, cancel = context.WithTimeout(context.Background(), turnTimeout)
+			s.Assist.again(talk.ID, cancel)
+			s.Assist.tell(talk.ID)
 		}
 	}()
 	return nil
+}
+
+// answerTurn answers turn n and keeps the answer. It returns the
+// conversation with another turn in it when the person has said something
+// the answer did not take in.
+func (s *Server) answerTurn(ctx context.Context, p principal, talk *buildchat.Talk, n int, m assist.Model) *buildchat.Talk {
+	run := &turnRun{s: s, p: p, talk: talk, t: *talk.Turn(n), m: m}
+	run.answer(ctx)
+	run.t.Step, run.t.Cost = "", run.cost
+	run.t.Ended = time.Now().UTC()
+	more := false
+	next, err := s.Assist.Talks.Update(p.Name, talk.ID, func(k *buildchat.Talk) error {
+		at := k.Turn(n)
+		if at == nil {
+			return nil
+		}
+		// What was added is what the store has: some may have come since.
+		later := at.Later
+		*at = run.t
+		at.Later = later
+		k.Changed = run.t.Ended
+		if at.State == buildchat.Stopped || at.State == buildchat.Failed || run.partly != "" {
+			return nil
+		}
+		at.Later = slices.DeleteFunc(slices.Clone(later), func(l buildchat.Later) bool { return !l.Read })
+		var rest []string
+		for _, l := range later {
+			if !l.Read {
+				rest = append(rest, l.Words)
+			}
+		}
+		if len(rest) == 0 {
+			return nil
+		}
+		if _, err := k.Say(at.Mode, plaintext.Clip(strings.Join(rest, "\n\n"), buildchat.MaxAsked, ""), at.Page, nil, 0, run.t.Ended); err != nil {
+			at.Later = later
+			return nil
+		}
+		more = true
+		return nil
+	})
+	// A conversation removed while it was being answered has nowhere to
+	// keep the answer. What the answer did to the draft is in the draft's
+	// history, as every change is.
+	if err != nil {
+		if !errors.Is(err, buildchat.ErrNotFound) {
+			s.auditPub(p, "assist.unsaved", "/", map[string]string{"conversation": talk.ID})
+		}
+		return nil
+	}
+	if !more {
+		return nil
+	}
+	return next
 }
 
 // turnRun is one turn being answered.
@@ -288,18 +356,38 @@ type turnRun struct {
 	// missed all that was asked for and not made, for the person.
 	refused, missed []string
 	wrong           []buildchat.Miss
-	made            map[string]bool
+	made, on        map[string]bool
 	tried           Tried
+	// was is what was found wrong before the turn changed anything, by the
+	// pages opened to find it.
+	was map[string]map[buildchat.Finding]bool
 	// private is what was read for the turn that is not published, and
 	// cost what its model calls came to, in millionths of the currency.
 	private []string
 	cost    int64
+
+	// tools is the turn while it is answered with tools (talkloop.go), doing
+	// what it is at, and unread what the person has added that the model has
+	// not been given. partly is why it ended before it was done.
+	tools  *toolTurn
+	doing  string
+	unread []string
+	partly string
 }
 
+// step says what the turn is doing, to whoever has the page open. A turn
+// worked on with tools is given what the person has added since, here,
+// where the conversation is read and written anyway.
 func (r *turnRun) step(words string) {
+	r.doing = words
 	_, _ = r.s.Assist.Talks.Update(r.p.Name, r.talk.ID, func(k *buildchat.Talk) error {
 		if at := k.Turn(r.t.N); at != nil && at.State == buildchat.Working {
 			at.Step = words
+			if r.tools != nil {
+				at.Say, at.Steps = r.t.Say, r.t.Steps
+				r.unread = append(r.unread, at.Unread()...)
+				r.t.Later = slices.Clone(at.Later)
+			}
 		}
 		return nil
 	})
@@ -320,6 +408,7 @@ func (r *turnRun) answer(ctx context.Context) {
 	err := r.work(ctx)
 	switch {
 	case err == nil:
+	case r.keepPart(ctx, err):
 	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
 		r.t.State = buildchat.Stopped
 	case errors.Is(err, context.DeadlineExceeded):
@@ -376,6 +465,10 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		return r.newSite(ctx)
 	}
 
+	if took, err := r.loop(ctx); took {
+		return err
+	}
+	// A model that takes no tools answers in one JSON object.
 	ask := buildchat.Ask{Facts: r.facts, Pages: r.mine, Talk: r.talk, Turn: &r.t}
 	ask.Opened = r.named()
 	r.step("Asking the model")
@@ -411,23 +504,8 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 		return nil
 	case !ans.Changes():
-		r.t.State = buildchat.Said
-		if len(ans.Plan) > 0 {
-			r.t.State = buildchat.Planned
-		}
 		r.t.LeftOut = r.refused
-		if r.t.Say == "" && len(r.t.Connect) > 0 {
-			r.t.Say = "This works with a service that is not connected yet. Connect it, and I carry on from there."
-		}
-		if r.t.Say == "" && r.t.Keep != nil {
-			r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
-		}
-		if r.t.Say == "" && r.t.Rule != nil {
-			r.t.Say = "I wrote that down as a rule. Read what holds it, and keep it if it is right."
-		}
-		if r.t.Say == "" && len(ans.Plan) == 0 {
-			r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
-		}
+		r.answered()
 		return nil
 	}
 
@@ -468,6 +546,26 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 	}
 	return r.finish(ctx)
+}
+
+// answered ends a turn that changed nothing: with what was said, or with a
+// plan for the person to agree to.
+func (r *turnRun) answered() {
+	r.t.State = buildchat.Said
+	if len(r.t.Plan) > 0 {
+		r.t.State = buildchat.Planned
+	}
+	switch {
+	case r.t.Say != "":
+	case len(r.t.Connect) > 0:
+		r.t.Say = "This works with a service that is not connected yet. Connect it, and I carry on from there."
+	case r.t.Keep != nil:
+		r.t.Say = "I wrote down how that is done. Read it, and turn it on if it is right."
+	case r.t.Rule != nil:
+		r.t.Say = "I wrote that down as a rule. Read what holds it, and keep it if it is right."
+	case len(r.t.Plan) == 0:
+		r.t.Say = "I have nothing to change for that. Tell me a little more about what you want."
+	}
 }
 
 // ask asks the model once, and once more when its answer cannot be read.
@@ -524,7 +622,7 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 	}
 	did := buildchat.Apply(r.next, ans.Edits, lim)
 	next := did.Pages
-	r.refused, r.wrong, r.made = append(r.refused, did.Refused...), append(r.wrong, did.Wrong...), did.Made
+	r.refused, r.wrong, r.made, r.on = append(r.refused, did.Refused...), append(r.wrong, did.Wrong...), did.Made, did.On
 	// As the page would be, since a credential may be limited to a kind of
 	// page or a language, and an edit can change which one a page is.
 	for _, c := range buildchat.Diff(r.next, next) {
@@ -663,13 +761,19 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 			were = append(were, name)
 		}
 	}
-	before, err := s.Assist.Check(r.all, were)
-	if err != nil {
-		before = Tried{}
-	}
-	had := map[buildchat.Finding]bool{}
-	for _, f := range before.Found {
-		had[f.Finding] = true
+	key := strings.Join(were, "\n")
+	had, asked := r.was[key]
+	if !asked {
+		had = map[buildchat.Finding]bool{}
+		if before, err := s.Assist.Check(r.all, were); err == nil {
+			for _, f := range before.Found {
+				had[f.Finding] = true
+			}
+		}
+		if r.was == nil {
+			r.was = map[string]map[buildchat.Finding]bool{}
+		}
+		r.was[key] = had
 	}
 	for _, f := range after.Found {
 		if had[f.Finding] {
@@ -677,11 +781,7 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 		}
 		r.tried.Found = append(r.tried.Found, f)
 		if f.Fix {
-			words := f.Detail
-			if f.Page != "" {
-				words = f.Page + ": " + words
-			}
-			trouble = append(trouble, words)
+			trouble = append(trouble, f.words())
 		}
 	}
 	return trouble, nil
@@ -728,6 +828,9 @@ func (r *turnRun) finish(ctx context.Context) error {
 	r.t.Why = buildchat.Hold(r.mine, r.next, r.t.Agreed > 0)
 	if r.talk.ShowFirst {
 		r.t.Why = append([]string{"you asked to see each change first"}, r.t.Why...)
+	}
+	if r.partly != "" {
+		r.t.Why = append([]string{r.partly}, r.t.Why...)
 	}
 	for _, held := range []struct {
 		kind string

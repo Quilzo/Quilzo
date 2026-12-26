@@ -94,7 +94,7 @@ func ReadAnswer(raw string) (*Answer, error) {
 		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "```") {
 			return nil, fmt.Errorf("%w: it is not complete JSON", ErrUnusable)
 		}
-		return &Answer{Say: say(raw)}, nil
+		return &Answer{Say: Spoken(raw)}, nil
 	}
 	var parts map[string]json.RawMessage
 	if err := json.Unmarshal(body, &parts); err != nil {
@@ -122,7 +122,7 @@ func ReadAnswer(raw string) (*Answer, error) {
 			if err := json.Unmarshal(v, &s); err != nil {
 				bad("what it said", err)
 			}
-			a.Say = say(s)
+			a.Say = Spoken(s)
 		case "plan":
 			if err := json.Unmarshal(v, &a.Plan); err != nil {
 				bad("its plan", err)
@@ -225,7 +225,7 @@ func ReadAnswer(raw string) (*Answer, error) {
 		return nil, fmt.Errorf("%w: it holds none of the parts of an answer", ErrUnusable)
 	}
 	if a.Say == "" {
-		a.Say = say(before)
+		a.Say = Spoken(before)
 	}
 	return a, nil
 }
@@ -276,7 +276,8 @@ func jsonProblem(err error) string {
 	return quote(strings.TrimPrefix(err.Error(), "json: "))
 }
 
-func say(s string) string {
+// Spoken is a model's words as a person is shown them.
+func Spoken(s string) string {
 	return plaintext.Clip(strings.TrimSpace(plaintext.Clean(s)), MaxSay, "…")
 }
 

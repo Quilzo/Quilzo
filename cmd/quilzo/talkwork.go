@@ -233,7 +233,7 @@ func (t *talkRun) asks(then func(agent.Action) string) func(agent.Action) string
 			return why
 		}
 		address, _ := a.Input["url"].(string)
-		if gaveAddress(t.work.Given, address) {
+		if t.work.Given != nil && gaveAddress(t.work.Given(), address) {
 			return ""
 		}
 		return madeAddress

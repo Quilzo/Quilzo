@@ -7,12 +7,14 @@
     <h3 class="visually-hidden">You</h3>
     {{if .Marks}}<ul class="marks">{{range .Marks}}<li>{{.Words}}</li>{{end}}</ul>{{end}}
     <p>{{.Asked}}</p>
+    {{range .Later}}<p class="later">{{.Words}}</p>{{end}}
   </div>
   <div>
     <h3 class="visually-hidden">Assistant</h3>
     {{if eq .State "working"}}
       <p class="working" role="status"><span class="dots" aria-hidden="true"></span>{{or .Step "Thinking"}}</p>
     {{end}}
+    {{if .Steps}}<ol class="steps">{{range .Steps}}<li class="{{.State}}">{{if eq .State "done"}}{{icon "check_circle"}}{{end}}<span>{{.What}}</span>{{if eq .State "done"}}<span class="visually-hidden">, done</span>{{else if eq .State "doing"}}<span class="visually-hidden">, under way</span>{{end}}</li>{{end}}</ol>{{end}}
     {{with .Ask}}
     <section class="card" aria-labelledby="ask-{{$t.N}}">
       <h4 id="ask-{{$t.N}}">{{.What}}</h4>
@@ -152,6 +154,7 @@
 
     {{if .LeftOut}}<details open><summary>{{plural (len .LeftOut) "thing was" "things were"}} not done<span class="chev">{{icon "expand_more"}}</span></summary>
       <ul>{{range .LeftOut}}<li>{{sentence .}}</li>{{end}}</ul></details>{{end}}
+    {{if and .Tried (or .Yes (eq .State "done"))}}<p class="hint">Used the way a visitor would: {{range $i, $n := .Tried}}{{if $i}}, {{end}}{{$n}}{{end}}.</p>{{end}}
     {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
     {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 
@@ -160,7 +163,7 @@
       {{if .Undo}}<button type="submit" class="btn-text" name="do" value="undo">Undo</button>{{end}}
       {{if .Redo}}<button type="submit" class="btn-text" name="do" value="redo">Put it back</button>{{end}}
     </form>{{end}}
-    {{if .Took}}<p class="hint cost">{{.Took}}, {{plural .Asks "call" "calls"}} to {{.Model}}{{if .TokensIn}}, {{.TokensIn}} tokens in and {{.TokensOut}} out{{end}}</p>{{end}}
+    {{if .Took}}<p class="hint cost">{{.Took}}, {{plural .Asks "call" "calls"}} to {{.Model}}{{if .TokensIn}}, {{.TokensIn}} tokens in and {{.TokensOut}} out{{end}}{{if .Paid}}, {{.Paid}}{{end}}</p>{{end}}
   </div>
 </article>
 {{end}}

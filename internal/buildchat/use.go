@@ -28,9 +28,9 @@ const (
 	// MaxDid bounds the lines kept of what was done in a turn.
 	MaxDid = MaxUse * MaxUseRounds
 	// maxSeen bounds what a model is shown of what came back, in bytes, and
-	// maxOneSeen of one thing. The newest is shown first when not all fits.
+	// MaxOneSeen of one thing. The newest is shown first when not all fits.
 	maxSeen    = 60 << 10
-	maxOneSeen = 14 << 10
+	MaxOneSeen = 14 << 10
 	minOneSeen = 600
 )
 
@@ -69,7 +69,7 @@ func SeenShare(sizes []int) []int {
 	out := make([]int, len(sizes))
 	room := maxSeen
 	for i := len(sizes) - 1; i >= 0; i-- {
-		out[i] = max(min(sizes[i], maxOneSeen, room), minOneSeen)
+		out[i] = max(min(sizes[i], MaxOneSeen, room), minOneSeen)
 		room = max(room-out[i], 0)
 	}
 	return out

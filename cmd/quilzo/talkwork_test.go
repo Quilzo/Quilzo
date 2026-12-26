@@ -57,7 +57,7 @@ func (k *talkTurn) run(t *testing.T) admin.Worked {
 	uses := slices.Clone(k.uses)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	w, err := talkWork(ctx, k.root, admin.Work{By: k.who, Talk: "abc", Turn: 2, Given: k.said, Reads: k.reads, Model: talkModel{},
+	w, err := talkWork(ctx, k.root, admin.Work{By: k.who, Talk: "abc", Turn: 2, Given: func() []string { return k.said }, Reads: k.reads, Model: talkModel{},
 		Next: func(_ context.Context, seen []agent.Observation) (buildchat.Use, bool, error) {
 			k.seen = slices.Clone(seen)
 			if len(uses) == 0 {
@@ -334,7 +334,7 @@ func TestAConversationsAddressIsThePersons(t *testing.T) {
 	}
 	root := orderStore(t)
 	c := talkCaller(root, staff("dana", auth.RoleAdmin), false)
-	k := &talkRun{root: root, manifest: talkManifest(root, c), caller: c, work: admin.Work{Given: said}}
+	k := &talkRun{root: root, manifest: talkManifest(root, c), caller: c, work: admin.Work{Given: func() []string { return said }}}
 	k.sess = agent.NewSession(k.manifest, nil)
 	none := func(agent.Action) string { return "" }
 	fetch := func(u string) agent.Action { return agent.Action{Op: "web_fetch", Input: map[string]any{"url": u}} }

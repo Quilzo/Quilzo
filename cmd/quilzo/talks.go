@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/a11y"
@@ -19,6 +20,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/media"
@@ -138,6 +140,9 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 		Check: func(pages map[string]any, open []string) (admin.Tried, error) {
 			return trySite(root, s, tplDir, pages, open)
 		},
+		Try: func(pages map[string]any, page string, do []buildchat.Doing, by admin.Actor, model string) (string, error) {
+			return usePage(root, s, tplDir, pages, page, do, by, model)
+		},
 	}
 	talkHooks(root, a)
 	return a
@@ -234,6 +239,73 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		}
 	}
 	return out, nil
+}
+
+// usePage uses a page as a visitor would, on a site with these pages
+// (trySiteAt), and says what came of it in words.
+func usePage(root string, s *store.Store, tplDir string, pages map[string]any, page string, do []buildchat.Doing,
+	by admin.Actor, model string) (string, error) {
+	cid, err := site.CommitOnto(s, pages, "a change being tried, and not published", "assistant", s.GetRef(site.RefDraft))
+	if err != nil {
+		return "", err
+	}
+	steps := make([]tryStep, 0, len(do))
+	for _, d := range do {
+		steps = append(steps, tryStep(d))
+	}
+	path := "/" + page
+	if page == "index" {
+		path = "/"
+	}
+	res, err := trySiteAt(root, tplDir, path, siteOpts{Commit: cid}, steps, tryBy{Principal: by.Name, Kind: audit.KindAI, Model: model})
+	if err != nil {
+		return "", err
+	}
+	return res.words(), nil
+}
+
+// words is a try as a model reads it: each step and what it came to, and
+// the page it ended on in full.
+func (r *tryResult) words() string {
+	var b strings.Builder
+	at := func(p *tryPage) string {
+		out := fmt.Sprintf("%s answered %d", p.Path, p.Status)
+		if p.Title != "" {
+			out += ", " + strconv.Quote(p.Title)
+		}
+		if p.Location != "" {
+			out += ", and sends the visitor to " + p.Location
+		}
+		return out
+	}
+	last := r.Start
+	b.WriteString("Opened: " + at(r.Start) + "\n")
+	for i, s := range r.Steps {
+		fmt.Fprintf(&b, "%d. %s", i+1, s.Did)
+		switch {
+		case s.Refused != "":
+			b.WriteString(": not done, " + s.Refused)
+		case s.Page != nil:
+			b.WriteString(": " + at(s.Page))
+			last = s.Page
+		}
+		b.WriteString("\n")
+	}
+	for _, l := range []struct {
+		what string
+		list []string
+	}{{"It would have sent", r.WouldHaveSent}, {"It kept", r.Kept}} {
+		if len(l.list) > 0 {
+			b.WriteString(l.what + ": " + strings.Join(l.list, "; ") + "\n")
+		}
+	}
+	for _, sc := range last.Scripts {
+		b.WriteString("Not run, since a try runs no scripts: " + sc.Does + "\n")
+	}
+	if last.Outline != "" {
+		b.WriteString("\nOn the page now:\n" + last.Outline)
+	}
+	return b.String()
 }
 
 // talkBlanksPath keeps the blanks the assistant left for a person, so the

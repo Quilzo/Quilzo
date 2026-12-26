@@ -329,8 +329,19 @@ type tryBy struct {
 	Detail    map[string]string
 }
 
-// trySiteSteps runs a try, by whoever by names.
+// trySiteSteps runs a try on the site or its draft, by whoever by names.
 func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by tryBy) (*tryResult, error) {
+	opt := siteOpts{}
+	if draft {
+		opt.Ref = site.RefDraft
+	}
+	return trySiteAt(root, tplDir, path, opt, steps, by)
+}
+
+// trySiteAt runs a try on the site as opt has it: published, a draft, or
+// one commit nothing points at.
+func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryBy) (*tryResult, error) {
+	draft := opt.Ref != "" || opt.Commit != ""
 	u, err := viewPath(path)
 	if err != nil {
 		return nil, err
@@ -349,10 +360,6 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 	design, err := loadDesign(tplDir)
 	if err != nil {
 		return nil, fmt.Errorf("nothing to render against: %w", err)
-	}
-	opt := siteOpts{}
-	if draft {
-		opt.Ref = site.RefDraft
 	}
 	st, err := siteFor(root, design, opt)
 	if err != nil {
@@ -380,7 +387,11 @@ func trySiteSteps(root, tplDir, path string, draft bool, steps []tryStep, by try
 	if opt.Ref != "" {
 		served = opt.Ref
 	}
-	if ref := st.Store.GetRef(served); ref != "" {
+	ref := opt.Commit
+	if ref == "" {
+		ref = st.Store.GetRef(served)
+	}
+	if ref != "" {
 		if pages, err := site.PagesAt(st.Store, ref); err == nil {
 			st.Search = search.Build(ref, site.WithBlocks(pages))
 		}

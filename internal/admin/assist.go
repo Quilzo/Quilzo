@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
@@ -105,6 +106,9 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/assist/"+talk.ID, http.StatusSeeOther)
 }
 
+// errRestarted is a turn nothing is working on.
+var errRestarted = errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again")
+
 // notStarted says on the turn itself why it was never answered.
 func (s *Server) notStarted(p principal, id string, n int, why error) {
 	_, _ = s.Assist.Talks.Update(p.Name, id, func(k *buildchat.Talk) error {
@@ -154,7 +158,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if talk.Busy() {
-			s.notStarted(p, id, len(talk.Turns), errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again"))
+			s.notStarted(p, id, len(talk.Turns), errRestarted)
 			if talk, err = s.Assist.Talks.Get(p.Name, id); err != nil {
 				http.NotFound(w, r)
 				return
@@ -293,8 +297,8 @@ type turnView struct {
 	Carry  bool
 	// Ask is what its work waits for them to allow.
 	Ask *waitView
-	// Took is how long the answer was in coming.
-	Took string
+	// Took is how long the answer was in coming, and Paid what it cost.
+	Took, Paid string
 }
 
 func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
@@ -332,6 +336,9 @@ func (s *Server) talkData(p principal, talk *buildchat.Talk) map[string]any {
 		}
 		if !t.Ended.IsZero() && t.Asks > 0 {
 			v.Took = t.Ended.Sub(t.At).Round(time.Second).String()
+			if t.Cost > 0 {
+				v.Paid = agent.MoneyText(t.Cost, s.agentCurrency())
+			}
 		}
 		views = append(views, v)
 	}
@@ -511,7 +518,24 @@ func clipTitle(s string) string {
 }
 
 // saySomething adds a turn for what was typed, and starts answering it.
+// Typed while an answer is coming, it is added to what is being answered.
 func (s *Server) saySomething(r *http.Request, p principal, talk *buildchat.Talk) error {
+	if talk.Busy() && !s.Assist.talking(talk.ID) {
+		// Nothing is working on it any more: the program was stopped.
+		s.notStarted(p, talk.ID, len(talk.Turns), errRestarted)
+	} else if talk.Busy() {
+		_, err := s.Assist.Talks.Update(p.Name, talk.ID, func(k *buildchat.Talk) error {
+			err := k.Add(r.PostFormValue("asked"))
+			if err == nil {
+				k.Changed = time.Now().UTC()
+			}
+			return err
+		})
+		if !errors.Is(err, buildchat.ErrNotBusy) {
+			s.Assist.tell(talk.ID)
+			return err
+		}
+	}
 	marks, err := buildchat.ReadMarks(r.PostFormValue("marks"))
 	if err != nil {
 		return err

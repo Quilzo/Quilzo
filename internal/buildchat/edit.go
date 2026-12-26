@@ -86,12 +86,13 @@ type Applied struct {
 	Refused []string
 	// Wrong is what did not fit the page, which a model can put right.
 	Wrong []Miss
-	// Made is what was done, in the words a miss is named by.
-	Made map[string]bool
+	// Made is what was done, in the words a miss is named by, and On the
+	// pages it was done to.
+	Made, On map[string]bool
 }
 
-// Miss is an edit that could not be made, and why.
-type Miss struct{ What, Why string }
+// Miss is an edit that could not be made, to which page, and why.
+type Miss struct{ Page, What, Why string }
 
 func (m Miss) String() string { return m.What + ": " + m.Why }
 
@@ -103,7 +104,7 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 	for k, v := range pages {
 		next[k] = v
 	}
-	out := Applied{Pages: next, Made: map[string]bool{}}
+	out := Applied{Pages: next, Made: map[string]bool{}, On: map[string]bool{}}
 	copied := map[string]bool{}
 	for i, e := range edits {
 		if i >= MaxEdits {
@@ -121,10 +122,10 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 			copied[e.Page] = true
 		}
 		if err := apply(next, e, lim); err != nil {
-			out.Wrong = append(out.Wrong, Miss{e.words(), err.Error()})
+			out.Wrong = append(out.Wrong, Miss{e.Page, e.words(), err.Error()})
 			continue
 		}
-		out.Made[e.words()] = true
+		out.Made[e.words()], out.On[e.Page] = true, true
 	}
 	return out
 }
