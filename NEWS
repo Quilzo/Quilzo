@@ -39,6 +39,33 @@ Unreleased
 *** The warning that an agent's own program calls a model directly, around
     the budget and the log, stays too, and names the agent.
 
+** Fixed: letting go of an old encryption key lost what is not a page
+*** `quilzo vault rewrap` moved pages to the new key and said the old one was
+    needed only for old backups. Credentials, connected accounts,
+    conversations and what the register keeps apart still needed it. They
+    move too now, and it names whatever still needs the old key.
+*** If you have rotated keys, keep the old one and run `quilzo vault rewrap`
+    again before you let go of it.
+
+** Fixed: sign-ins that outlived what should have ended them
+*** Revoking a token ends a session made from it at that very moment.
+*** A copied app sign-in is noticed however often it was used first. It was
+    not after 20 uses.
+*** Signing in again on your site ends the session that browser had.
+*** Somebody with a passkey signs in with it to add or remove another. During
+    the first two weeks, a copied token could add one.
+*** Passkey sign-ins that are never finished no longer fill the memory.
+
+** Fixed: things kept after they should have gone
+*** Deleting an account also forgets the networks it signed in from, and an
+    export of a person says what they are.
+*** A file sent with a form that could not be saved is not kept, and an answer
+    that cannot be read goes at the form's time like the others.
+*** Members' sessions that ended are cleared away while the site runs.
+
+** Fixed: no daily backups after the clock had run ahead
+*** One backup dated in the future stopped the rest until its day came.
+
 ** Fixed: a new layout or menu did not reach people who had visited before
 *** A page's tag was made from its words alone, so after a new layout, menu
     or banner a returning browser was told that its old copy was still good.
