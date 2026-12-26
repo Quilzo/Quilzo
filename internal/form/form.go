@@ -971,19 +971,27 @@ func (st *Store) Put(s Submission) error {
 			return err
 		}
 	}
-	if err := st.putFiles(s); err != nil {
-		return err
+	err = st.putFiles(s)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(p), 0o700)
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+	var body []byte
+	if err == nil {
+		body, err = json.MarshalIndent(s, "", "  ")
 	}
-	body, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
+	if err == nil {
+		// 0600, because this is the one place in the store holding what a
+		// member of the public typed.
+		err = atomicfile.Write(p, append(body, '\n'), 0o600)
 	}
-	// 0600, because this is the one place in the store holding what a member
-	// of the public typed.
-	return atomicfile.Write(p, append(body, '\n'), 0o600)
+	if err != nil && len(s.data) > 0 {
+		// Nothing would lead to the files now: not the list, not a
+		// deletion, not the day they were promised to be gone by.
+		if dir, bad := st.filesDir(s.Form, s.ID); bad == nil {
+			_ = os.RemoveAll(dir)
+		}
+	}
+	return err
 }
 
 // List returns a form's submissions, newest first.
