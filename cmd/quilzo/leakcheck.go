@@ -197,7 +197,7 @@ func (e *leakEnv) each(ask func(coll, id string) []leakAsk) []leakAsk {
 
 // sent is what a page's form for a collection sends, from this page.
 func (a leakApp) sent(more ...string) string {
-	v := url.Values{"page": {a.page}, "key": {a.Key}}
+	v := url.Values{public.AppPage: {a.page}, public.AppKey: {a.Key}}
 	for i := 0; i+1 < len(more); i += 2 {
 		v.Set(more[i], more[i+1])
 	}
@@ -366,8 +366,8 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		out := []leakAsk{leakPost("/app/"+e.canary+"/"+strings.Repeat("0", 32), formType, "")}
 		for _, a := range e.apps {
 			for _, id := range e.owned[a.Collection] {
-				out = append(out, leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("was", "0")),
-					leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("do", "delete")))
+				out = append(out, leakPost("/app/"+a.Collection+"/"+id, formType, a.sent(public.AppWas, "0")),
+					leakPost("/app/"+a.Collection+"/"+id, formType, a.sent(public.AppDo, "delete")))
 			}
 		}
 		return out
