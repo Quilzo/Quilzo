@@ -880,12 +880,9 @@ func TestTheReadmeQuickstartReachesASignedInAdmin(t *testing.T) {
 // `quilzo help` says what Quilzo is, in the README's words.
 //
 // It is the first thing anybody at the command line reads of it, and an
-// agent finding its way around the command line reads it whole, and it
-// introduced a content store: "content is immutable, publishing moves a
-// pointer, and templates cannot execute anything", of what is an agent
-// platform first, as the sign-in page and Get started did.
+// agent finding its way around the command line reads it whole.
 func TestHelpSaysWhatQuilzoIs(t *testing.T) {
-	m := regexp.MustCompile(`<strong>(The self-hosted [^<]+)</strong>`).FindStringSubmatch(readDoc(t, "README.md"))
+	m := regexp.MustCompile(`<strong>([^<]+?)\.?</strong>`).FindStringSubmatch(readDoc(t, "README.md"))
 	if m == nil {
 		t.Fatal("the README no longer says what Quilzo is where this looks for it")
 	}

@@ -253,10 +253,8 @@ func TestBothCopiesOfTheProposalAgreeOnTheBenchmark(t *testing.T) {
 
 // The proposal says what Quilzo is, in the README's words.
 //
-// Its Abstract opened "Quilzo is a content management system", the
-// description from when that was all it was, while the README called it
-// the self-hosted AI agent platform: a proposal that describes a different
-// product from the repository it links to is wrong in its first paragraph.
+// A proposal that describes a different product from the repository it links
+// to is wrong in its first paragraph.
 func TestTheProposalSaysWhatQuilzoIs(t *testing.T) {
 	m := regexp.MustCompile(`<strong>([^<]+)</strong>`).FindStringSubmatch(read(t, "README.md"))
 	if m == nil {

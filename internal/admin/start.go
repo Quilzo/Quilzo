@@ -101,10 +101,8 @@ func (s *Server) startState(p principal) []step {
 		}
 	}
 
-	// The agents this store declares. The screen introduced a content store
-	// and its four steps never named an agent, on the first screen of what is
-	// an agent platform, whose README declares and runs one before anything
-	// else.
+	// The jobs this store declares: work the app does by itself is a step of
+	// starting, and the first four steps never named it.
 	agents := 0
 	if s.Agents != nil && s.Agents.Load != nil {
 		if declared, err := s.Agents.Load(); err == nil {
