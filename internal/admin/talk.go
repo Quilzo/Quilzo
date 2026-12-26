@@ -299,6 +299,41 @@ func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Mo
 	return nil
 }
 
+// Ask puts one thing to the assistant and gives the turn as it ended: the
+// conversation the Assistant screen has, for somebody with no screen to wait
+// at (quilzo eval jobs).
+func (s *Server) Ask(ctx context.Context, by Actor, mode buildchat.Mode, asked string) (buildchat.Turn, error) {
+	p := principal{Name: by.Name, Role: by.Role, Scope: by.Scope, Limits: by.Limits}
+	m, err := s.assistModelFor(p)
+	if err == nil && m == nil {
+		err = errors.New("no model is set up, so there is nothing to ask")
+	}
+	if err != nil {
+		return buildchat.Turn{}, err
+	}
+	talk, err := buildchat.NewTalk(p.Name, time.Now().UTC())
+	if err != nil {
+		return buildchat.Turn{}, err
+	}
+	if _, err := talk.Say(mode, asked, "", nil, 0, talk.Started); err != nil {
+		return buildchat.Turn{}, err
+	}
+	if err := s.Assist.Talks.Create(talk); err != nil {
+		return buildchat.Turn{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, turnTimeout)
+	defer cancel()
+	if err := s.Assist.begin(p.Name, talk.ID, cancel); err != nil {
+		return buildchat.Turn{}, err
+	}
+	defer s.Assist.end(p.Name, talk.ID)
+	s.answerTurn(ctx, p, talk, 1, m)
+	if talk, err = s.Assist.Talks.Get(p.Name, talk.ID); err != nil {
+		return buildchat.Turn{}, err
+	}
+	return *talk.Turn(1), nil
+}
+
 // answerTurn answers turn n and keeps the answer. It returns the
 // conversation with another turn in it when the person has said something
 // the answer did not take in.
@@ -911,14 +946,11 @@ func (r *turnRun) finish(ctx context.Context) error {
 	r.t.Changes = buildchat.Diff(r.mine, r.next)
 	r.t.LeftOut = append(slices.Clone(r.refused), r.missed...)
 	r.t.Checked = r.tried.Opened
-	if len(r.tried.toFix()) > 0 {
-		// Whatever the model says of its own work.
-		r.t.Say = strings.TrimSpace(r.t.Say + "\n\nPart of this is not right yet. What is still wrong is listed below, so look at it before you publish.")
-	}
 	for i, f := range r.tried.Found {
 		if i == maxFound {
 			break
 		}
+		f.Left = f.Fix
 		r.t.Found = append(r.t.Found, f.Finding)
 	}
 	if f, ok := r.readFirst(); ok && len(changed) > 0 {

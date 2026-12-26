@@ -453,7 +453,7 @@ func TestNothingIsDoneUntilItWasUsed(t *testing.T) {
 	b, m = toolBench(t, srv, calls("edits", edit("index", "Bad one")), says("Perfect!"))
 	proving(b)
 	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
-	if len(m.asked()) != 2+buildchat.MaxMends || turn.Mended || len(turn.Found) != 1 || !strings.Contains(turn.Say, "not right yet") {
+	if len(m.asked()) != 2+buildchat.MaxMends || turn.Mended || len(turn.Unfinished()) != 1 || turn.Say != "Perfect!" {
 		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
 	}
 
@@ -560,7 +560,7 @@ func TestTwoAnswersAtOnceLoseNothing(t *testing.T) {
 		w := postForm(t, b.Server, "/assist", tok[who], "mode=change&asked=x")
 		ids[who] = strings.TrimPrefix(w.Header().Get("Location"), "/assist/")
 	}
-	states := map[string]int{}
+	states := map[buildchat.State]int{}
 	for who, id := range ids {
 		turn := b.wait(t, who, id).Last()
 		states[turn.State]++

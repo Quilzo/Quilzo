@@ -72,7 +72,7 @@ func TestAChangeIsProvedAsItsVisitorsWouldUseIt(t *testing.T) {
 	pages["spoiled"] = map[string]any{"title": "Write to us", "layout": "spoiled"}
 	pages["no-form"] = map[string]any{"title": "Ask us", "form": "never-made", "sections": cta(map[string]any{"title": "Ask", "body": "Do.", "cta_label": "Home", "cta_href": "/"})}
 	pages["idle"] = map[string]any{"title": "Idle", "sections": cta(map[string]any{"title": "Come in", "body": "Do.", "cta_label": "Book now", "cta_href": "#nowhere"})}
-	pages["pictures"] = map[string]any{"title": "Pictures", "sections": []any{map[string]any{"split": map[string]any{"title": "See", "body": "It.",
+	pages["pictures"] = map[string]any{"title": "Pictures", "sections": []any{map[string]any{"split": map[string]any{"title": "See", "paragraphs": []any{"It."},
 		"image": "/media/gone", "alt": "Gone"}}}}
 	pages["for-members"] = map[string]any{"title": "Only for members", "members_only": true, "sections": cta(map[string]any{"title": "Come in", "body": "Do.", "cta_label": "Rules", "cta_href": "#none"})}
 	got := prove("spoiled", "no-form", "idle", "pictures", "for-members")

@@ -158,6 +158,7 @@
     {{if and .Drawn (or .Yes (eq .State "done"))}}<p class="hint">Checked at the width of a computer and of a phone.</p>{{end}}
     {{with .Helper}}<p class="hint">It did not come right at first, so your other model, {{.}}, was asked once to put it right.</p>{{end}}
     {{if .Mended}}<p class="hint">Trying it found a mistake, and it was changed before anything was written.</p>{{end}}
+    {{if and .Unfinished (or .Yes (eq .State "done"))}}<p><strong>Part of this is not right yet.</strong> Look at what is listed here before you publish, or ask me to go on with it.</p>{{end}}
     {{if and .Found (or .Yes (eq .State "done"))}}<ul class="findings">{{range .Found}}<li>{{if .Blocks}}<strong>Before you publish:</strong> {{end}}{{if .Page}}{{.Page}}: {{end}}{{.Detail}}</li>{{end}}</ul>{{end}}
 
     {{if or .Undo .Redo}}<form method="post" action="/assist/{{.ID}}" class="actions">

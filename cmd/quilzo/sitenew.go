@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -161,6 +162,19 @@ type siteBuilt struct {
 // one is allowed and wanted, from the kind of site otherwise. It is
 // remembered, so installing it marks its pages for what they are.
 func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel bool, caller *Caller) (siteBuilt, error) {
+	var model assist.Model
+	why := ""
+	if useModel && authorise(root, caller, auth.ActUseModels, "/") != nil {
+		why = "you may not use models here"
+	} else if useModel {
+		model, why = draftModelFor(root, caller, "studio:site")
+	}
+	return buildSiteWith(ctx, root, b, model, why, caller)
+}
+
+// buildSiteWith is buildSite with the model that drafts it, or why there is
+// none.
+func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model assist.Model, why string, caller *Caller) (siteBuilt, error) {
 	var out siteBuilt
 	b.Description = strings.TrimSpace(plaintext.Clean(b.Description))
 	b.Name = strings.TrimSpace(plaintext.Clean(b.Name))
@@ -181,18 +195,6 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	if told := rules.Told(); told != "" {
 		b.How = append([]string{told}, b.How...)
 	}
-	var model assist.Model
-	why := "drafting was not asked for"
-	if useModel && authorise(root, caller, auth.ActUseModels, "/") != nil {
-		why, useModel = "you may not use models here", false
-	}
-	if useModel {
-		if m, w := draftModelFor(root, caller, "studio:site"); m != nil {
-			model = m
-		} else {
-			why = w
-		}
-	}
 	name := b.Name
 	if name == "" && model != nil {
 		// A placeholder for the start; the model names the site.
@@ -201,7 +203,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	start, err := feature.BuildSite(feature.SiteBrief{Description: b.Description, Name: name, Kind: b.Kind,
 		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme}, caller.Name, time.Now())
 	if err != nil {
-		if b.Name == "" && useModel {
+		if b.Name == "" && why != "" {
 			return out, fmt.Errorf("%w; there is no model to suggest one, because %s", err, why)
 		}
 		return out, err
@@ -246,6 +248,14 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	record(root, caller.auditRecord("site.built", "/", audit.Success, map[string]string{
 		"package": pkg.Name, "pages": fmt.Sprint(len(pkg.Pages)), "model": out.Model, "to_fill": fmt.Sprint(len(out.Fill))}))
 	return out, nil
+}
+
+// forAdmin is a site that was built, as the screens take it.
+func forAdmin(b siteBuilt, err error) (admin.BuiltSite, error) {
+	if err != nil {
+		return admin.BuiltSite{}, err
+	}
+	return admin.BuiltSite{Body: b.Body, Notes: b.Notes, Model: b.Model, Asked: b.asked, Used: b.used}, nil
 }
 
 // siteNewCmd is `quilzo site new "what it is for" [--name N] …`.

@@ -246,6 +246,20 @@ type Finding struct {
 	Detail string `json:"detail"`
 	// Blocks says the site cannot be published with it.
 	Blocks bool `json:"blocks,omitempty"`
+	// Left says a model was asked to put it right, and it is as it was.
+	Left bool `json:"left,omitempty"`
+}
+
+// Unfinished is what is still wrong that a model was asked to put right,
+// whatever it says of its own work.
+func (t Turn) Unfinished() []string {
+	var out []string
+	for _, f := range t.Found {
+		if f.Left {
+			out = append(out, strings.TrimPrefix(f.Page+": "+f.Detail, ": "))
+		}
+	}
+	return out
 }
 
 // LookChange is a change to how the site looks. It reaches visitors with
