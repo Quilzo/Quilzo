@@ -357,7 +357,7 @@ func (c *checker) apply(schema any, v any, at string, depth int) (takes, error) 
 			found = found || equal(x, v)
 		}
 		if !found {
-			return nil, fmt.Errorf("%s is not one of the values it may take", at)
+			return nil, fmt.Errorf("%s is not one of the values it may take: %s", at, values(e))
 		}
 	}
 	if cv, ok := s["const"]; ok && !equal(cv, v) {
@@ -676,7 +676,10 @@ func (c *checker) object(s map[string]any, x map[string]any, at string, depth in
 			if isStopped(err) {
 				return nil, err
 			} else if err != nil {
-				return nil, errors.New(where + " is not a property it takes")
+				if len(props) == 0 {
+					return nil, errors.New(where + " is not a property it takes")
+				}
+				return nil, fmt.Errorf("%s is not a property it takes; it takes %s", where, some(slices.Sorted(maps.Keys(props))))
 			}
 			t.add(et)
 		}
@@ -900,10 +903,22 @@ func equal(a, b any) bool {
 	return err1 == nil && err2 == nil && string(x) == string(y)
 }
 
-func names(props map[string]bool) string {
-	out := slices.Sorted(maps.Keys(props))
-	if len(out) > 12 {
-		out = append(out[:12], "…")
+func names(props map[string]bool) string { return some(slices.Sorted(maps.Keys(props))) }
+
+// values is an enumeration's values, as JSON writes them.
+func values(e []any) string {
+	out := make([]string, 0, len(e))
+	for _, v := range e {
+		b, _ := json.Marshal(v)
+		out = append(out, named(string(b)))
 	}
-	return strings.Join(out, ", ")
+	return some(out)
+}
+
+// some is the first of a list, in a row.
+func some(in []string) string {
+	if len(in) > 12 {
+		in = append(in[:12:12], "…")
+	}
+	return strings.Join(in, ", ")
 }
