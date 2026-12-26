@@ -84,7 +84,13 @@ func rewrapBeside(root string, s *store.Store, kr *vault.Keyring) (int, error) {
 
 	// Many in one file, each bound to its name.
 	each := func(raw json.RawMessage, aad []byte, path string) (json.RawMessage, error) {
-		next, err := kr.RewrapBytes(raw, aad)
+		// These files are written with spaces, for a person to read, and
+		// what is sealed is told by how it begins without them.
+		var flat bytes.Buffer
+		if err := json.Compact(&flat, raw); err != nil {
+			return raw, inFile(root, path, err)
+		}
+		next, err := kr.RewrapBytes(flat.Bytes(), aad)
 		if err != nil || next == nil {
 			return raw, inFile(root, path, err)
 		}
