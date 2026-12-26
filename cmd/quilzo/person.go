@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -78,8 +79,19 @@ func personForms(q *personQuery) (personKept, error) {
 			continue
 		}
 		subs, err := st.List(e.Name())
-		if err != nil {
+		if disk := (*fs.PathError)(nil); errors.As(err, &disk) {
+			return k, err
+		} else if err != nil {
 			continue // not a form's directory
+		}
+		// What could not be read is said, not left out: whose it is is not
+		// known, and it goes at the form's time.
+		if ids, err := st.Unread(e.Name()); err != nil {
+			return k, err
+		} else if len(ids) > 0 {
+			k.held = append(k.held, personHeld{What: count(len(ids), "form submission") + " to " + e.Name() +
+				" that could not be read, so nobody can say whose", Ref: strings.Join(ids, ", "),
+				Kept: "until the form's time for them is up", Why: "damaged on the disk; look at them by hand"})
 		}
 		f, declared := set.Get(e.Name())
 		for _, s := range subs {

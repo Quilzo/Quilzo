@@ -34,3 +34,19 @@ func TestRemovingAnAccountTakesWhereItSignedInFrom(t *testing.T) {
 		t.Errorf("the account is removed and where it signed in from is kept (%v): %s", err, kept)
 	}
 }
+
+// A form submission that cannot be read is said to be there, so that
+// nobody is told what is kept about them with it left out.
+func TestAFormSubmissionThatCannotBeReadIsSaid(t *testing.T) {
+	root, token, _ := withAna(t)
+	id := strings.Repeat("d", 32)
+	if err := os.WriteFile(filepath.Join(submissionDir(root), "contact", id+".json"), []byte(`{"id": "`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range findAna(t, root, token).Held {
+		if h.Store == "forms" && h.Ref == id && strings.Contains(h.What, "could not be read") {
+			return
+		}
+	}
+	t.Error("a submission that could not be read is left out, and nothing says so")
+}
