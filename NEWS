@@ -14,6 +14,11 @@ Unreleased
 *** The page of one record, a product or a post, had no tag and was sent
     whole at every visit. It has one.
 
+** Fixed: with a classification banner set, live pages and films came late
+*** What is not a page was kept back until all of it had been made. New posts
+    never appeared by themselves, and a film was held in memory whole for each
+    person watching. Only pages are kept back now, for the banner to be put in.
+
 ** New: screens that change by themselves while they are open
 
 *** Today, Approvals, Runs, a run's own page, Evaluations, the Inbox and its

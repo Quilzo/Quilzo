@@ -35,12 +35,17 @@ import (
 // prevent, and a 500 that says so is recoverable in a way that a quietly
 // unmarked page is not.
 
-// bannerWriter buffers an HTML response so the banner can be added to it.
+// bannerWriter holds an HTML response back so the banner can be put in it.
 //
-// Buffering is a real cost and is accepted here: a marking deployment is not
+// Holding it is a real cost and is accepted here: a marking deployment is not
 // optimising for throughput, and streaming a page whose banner is decided
 // after the body would mean deciding it before the body, which is the
 // arrangement that lets a template omit it.
+//
+// Only what may be a page is held. A response that says it is something else
+// goes straight on: held until its handler ended, a film was in memory whole
+// for each person watching it, and a stream of changes, which ends when the
+// reader leaves, never arrived at all.
 type bannerWriter struct {
 	http.ResponseWriter
 	banner string
@@ -49,32 +54,58 @@ type bannerWriter struct {
 	// wroteHeader records that the handler set a status, so it is preserved
 	// rather than replaced with 200 when the body is flushed.
 	wroteHeader bool
+	// through says the response is no page and is on its way already.
+	through bool
 }
 
+// WriteHeader decides whether the response is held. It is the last moment the
+// headers can change, so a type declared by now is the type it is sent as.
+//
+// One that is not declared is held, and decided at the end from its first
+// bytes. A handler that writes HTML and sets no Content-Type is served as HTML
+// anyway -- Go sniffs the bytes and fills the header in -- so letting it pass
+// here would send the page unmarked, and the browser would still render it as
+// one. That is the exact failure this control exists to prevent, arrived at
+// from the one direction nobody watches: not a template omitting the banner,
+// but a handler omitting a header.
 func (b *bannerWriter) WriteHeader(code int) {
 	if b.wroteHeader {
 		return
 	}
+	if code >= 100 && code < 200 {
+		// On the way to an answer, and not the answer.
+		b.ResponseWriter.WriteHeader(code)
+		return
+	}
 	b.code, b.wroteHeader = code, true
+	if b.Header().Get("Content-Type") != "" && !b.isHTML() {
+		b.through = true
+		b.ResponseWriter.WriteHeader(code)
+	}
 }
 
-// Write buffers everything, whatever the content type appears to be.
-//
-// Deciding here would be deciding too early. A handler that writes HTML and
-// sets no Content-Type is served as HTML anyway -- Go sniffs the first bytes
-// and fills the header in -- so a wrapper that read the header at this point
-// would see nothing, pass the page through unmarked, and the browser would
-// still render it as a page. That is the exact failure this control exists to
-// prevent, arrived at from the one direction nobody watches: not a template
-// omitting the banner, but a handler omitting a header.
-//
-// So the type is decided at flush, from the header if the handler set one and
-// from the bytes if it did not, which is the same question Go asks.
 func (b *bannerWriter) Write(p []byte) (int, error) {
 	if !b.wroteHeader {
 		b.WriteHeader(http.StatusOK)
 	}
+	if b.through {
+		return b.ResponseWriter.Write(p)
+	}
 	return b.buf.Write(p)
+}
+
+// FlushError sends what has been written, unless it may be a page: that is
+// sent whole, with its banner, when the handler is done. It is answered here
+// because http.ResponseController would otherwise unwrap to the connection and
+// send the headers of a page that has not been marked.
+func (b *bannerWriter) FlushError() error {
+	if !b.wroteHeader {
+		b.WriteHeader(http.StatusOK)
+	}
+	if !b.through {
+		return nil
+	}
+	return http.NewResponseController(b.ResponseWriter).Flush()
 }
 
 // Unwrap gives http.ResponseController the writer underneath.
@@ -85,10 +116,6 @@ func (b *bannerWriter) Write(p []byte) (int, error) {
 // about it. The media route sets a write deadline sized to the file it is
 // about to send; a deployment with a classification banner would have had
 // that silently do nothing.
-//
-// Flush is not implemented here on purpose: this wrapper buffers the whole
-// body so the banner can be put in it, and a flush that reached the
-// connection would send the beginning of an unmarked page.
 func (b *bannerWriter) Unwrap() http.ResponseWriter { return b.ResponseWriter }
 
 // isHTML reports whether this response will be rendered as a page.
@@ -103,6 +130,9 @@ func (b *bannerWriter) isHTML() bool {
 
 // flush writes the marked body, or refuses.
 func (b *bannerWriter) flush() {
+	if b.through {
+		return
+	}
 	if !b.isHTML() {
 		// Passed through exactly as the handler wrote it. Nothing is added,
 		// removed or re-encoded: a stylesheet has nowhere to put a banner and

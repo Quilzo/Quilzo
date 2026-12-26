@@ -17,6 +17,11 @@ extensions:
       # reflected cross-site scripting, with the search box, the chatbot and
       # the AI assistant as the sources, at each response writer it passed.
       - ["github.com/quilzo/quilzo/internal/tmpl", "", False, "Render", "", "", "ReturnValue[0]", "html-injection", "manual"]
+      # RenderMarked is what Render calls: the same escaping, with comments
+      # written around the items of a loop. What writes them is code in this
+      # program, never content; the one marker there is (markSections in
+      # internal/admin/talk.go) writes a number.
+      - ["github.com/quilzo/quilzo/internal/tmpl", "", False, "RenderMarked", "", "", "ReturnValue[0]", "html-injection", "manual"]
       # A SCIM reply is JSON under application/scim+json, and the admin sends
       # X-Content-Type-Options: nosniff on every response, so no browser
       # reads it as HTML. CodeQL loses the content type at the wrappers the

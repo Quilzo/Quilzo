@@ -4,6 +4,7 @@
 package tmpl
 
 import (
+	"fmt"
 	"html"
 	"strings"
 	"testing"
@@ -331,5 +332,32 @@ func TestPlainProseIsTheWords(t *testing.T) {
 		if got := PlainProse(src); got != want {
 			t.Errorf("PlainProse(%q) = %q, want %q", src, got, want)
 		}
+	}
+}
+
+// A page with marks round its items escapes what it says as one without them
+// does: the scanner is told so of both (docs/codeql-dismissals.md).
+func TestAMarkedPageEscapesWhatItSays(t *testing.T) {
+	const src = `<h1>{{ title }}</h1>{% for x in items %}<p title="{{ x.word }}">{{ x.word }}</p>{% end %}`
+	hostile := `"><script>alert(1)</script><!--mark 9-->`
+	data := map[string]any{"title": hostile, "items": []any{map[string]any{"word": hostile}, map[string]any{"word": "two"}}}
+	plain, err := Render(src, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked, err := RenderMarked(src, data, func(_ string, i int, _ any) (string, string) {
+		return fmt.Sprintf("<!--mark %d-->", i+1), "<!--/mark-->"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(marked, "<script") || strings.Count(marked, "<!--mark ") != 2 {
+		t.Errorf("what the page says got out of its place: %s", marked)
+	}
+	for _, m := range []string{"<!--mark 1-->", "<!--mark 2-->", "<!--/mark-->"} {
+		marked = strings.ReplaceAll(marked, m, "")
+	}
+	if marked != plain {
+		t.Errorf("beside its marks the page is not the same:\n%s\n%s", marked, plain)
 	}
 }

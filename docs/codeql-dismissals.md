@@ -42,6 +42,13 @@ does not load a model pack from the repository by itself.
   wrote, which is #32's case. With the barrier, every flow through a rendered
   page stops at the render: the search box, the chatbot's question, the page
   name.
+- **`tmpl.RenderMarked`'s result**, added 26 December 2026. It is what `Render`
+  calls, with one thing more: a marker may write comments around the items of
+  a loop, so that a preview knows which section drew what somebody points at.
+  Those comments are not escaped. The one marker there is, `markSections` in
+  `internal/admin/talk.go`, writes the section's place on the page as a number
+  and nothing from the page. Until it was named here, the preview was reported
+  as cross-site scripting at the wrapper that compresses it.
 - **`scim.reply`'s value.** A SCIM reply is JSON under
   `application/scim+json`, and the admin sends `nosniff` on every response.
   The analyser lost the content type at the wrappers the bytes pass through
@@ -73,6 +80,8 @@ does not load a model pack from the repository by itself.
   unescaped anywhere else. That would make `Render`'s output unsafe, and the
   barrier would hide it. `TestWhatAVisitorTypesIsEscapedInTheOwnersOwnPageToo`
   is what catches the first; the barrier makes it the only thing.
+- **A marker given to `tmpl.RenderMarked` that writes anything from a page.**
+  `TestAMarkedPageEscapesWhatItSays` holds the one there is to numbers.
 - **A template rendered from a source that is not gated on `edit-draft`**:
   the condition already written under #32.
 - **`scim.reply` writing anything but JSON**, or `nosniff` leaving the admin's
