@@ -841,6 +841,17 @@ func TestAVisitorWaitingForAPersonSeesTheOutcomeOnTheirOwnPage(t *testing.T) {
 	if b := get(st, theirs, nil).Body.String(); !strings.Contains(b, `href="/ask/help/act/`+them+`?embed=1">Check again</a>`) {
 		t.Errorf("an embedded waiting page does not stay embedded:\n%s", b)
 	}
+	// In the launcher's panel it stays in the panel: framed any other way,
+	// the site's own policy showed an empty frame. And what somebody makes
+	// up for it goes nowhere.
+	panel := ask("HB-3", "panel")
+	results[asked[2].ID] = chatact.Result{ID: asked[2].ID, State: chatact.Done, Answer: "Moved."}
+	if b := get(st, panel, nil).Body.String(); !strings.Contains(b, `href="/ask/help?embed=panel">Ask something else</a>`) {
+		t.Errorf("the panel's next question leaves the panel:\n%s", b)
+	}
+	if where := ask("HB-4", "panel&v=x"); strings.Contains(where, "embed") {
+		t.Errorf("a made-up way of framing was carried on: %s", where)
+	}
 
 	results[me] = chatact.Result{ID: me, State: chatact.Done, Answer: "HB-1 is moved to Friday at 7pm."}
 	if g := get(st, mine, nil); !strings.Contains(g.Body.String(), "HB-1 is moved to Friday at 7pm.") || g.Header().Get("Refresh") != "" {
