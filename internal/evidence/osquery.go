@@ -26,7 +26,7 @@ import (
 // for a host is one fact, osquery.QUERY.rows, how many. A row a differential
 // log says was removed is not a fact that holds now, and is not read.
 
-func init() { readers[FormatOsquery] = readOsquery }
+func declareOsquery() { readers[FormatOsquery] = readOsquery }
 
 // hostRows is the rows one query returned for one host, with where the
 // first was read.

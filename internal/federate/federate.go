@@ -27,13 +27,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/oidc"
 	"github.com/quilzo/quilzo/internal/replay"
 )
@@ -62,7 +62,7 @@ const (
 	GitLab = "https://gitlab.com"
 )
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9-]{1,62}$`)
 
 // identifying are the claims that say which workload a token is for; a
 // trust pins at least one, so it never admits every job an issuer signs.

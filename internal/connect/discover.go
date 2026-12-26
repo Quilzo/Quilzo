@@ -10,9 +10,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Discovery: who authorises a remote MCP server, read from what the server
@@ -67,8 +68,8 @@ var (
 )
 
 var (
-	reResourceMetadata = regexp.MustCompile(`resource_metadata="([^"]+)"`)
-	reChallengeScope   = regexp.MustCompile(`[ ,]scope="([^"]+)"`)
+	reResourceMetadata = lazyre.New(`resource_metadata="([^"]+)"`)
+	reChallengeScope   = lazyre.New(`[ ,]scope="([^"]+)"`)
 )
 
 // server is an authorization server's published metadata.

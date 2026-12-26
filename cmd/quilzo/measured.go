@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/evals"
 	"github.com/quilzo/quilzo/internal/gateway"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The latest measurement of a chatbot or a decider: when, by whom, on
@@ -66,7 +66,7 @@ const keptModels = 8
 
 // reMeasured is what a chatbot's or a decider's name must be to become a
 // file name here: both packages allow no more, and it reaches a path.
-var reMeasured = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+var reMeasured = lazyre.New(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // measurementPath is where the latest measurement of a kind ("chatbot" or
 // "decider") of thing is kept.

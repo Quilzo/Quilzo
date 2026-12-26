@@ -6,10 +6,10 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -70,8 +70,8 @@ var (
 	// apiModules is every module's routes, in the order of their names.
 	apiModules []apiModule
 
-	reAPIModule = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-	reAPIRoute  = regexp.MustCompile(`^/api/v1/[a-z][a-z0-9/._-]*$`)
+	reAPIModule = lazyre.New(`^[a-z][a-z0-9-]{1,31}$`)
+	reAPIRoute  = lazyre.New(`^/api/v1/[a-z][a-z0-9/._-]*$`)
 )
 
 // builtIn are the routes Handler serves of its own, which no module may

@@ -12,12 +12,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/callrule"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Program is an agent's own program: a coding agent's command line, a
@@ -68,9 +68,9 @@ func (p *Program) CPU() int    { return cmp.Or(p.CPUSeconds, 600) }
 // Backends a program may run on.
 var Backends = map[string]bool{"native": true, "openshell": true}
 
-var reEnvName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+var reEnvName = lazyre.New(`^[A-Z][A-Z0-9_]{0,63}$`)
 
-var reImage = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$`)
+var reImage = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$`)
 
 // reservedEnv are names Quilzo sets in the box, which a declaration may
 // not set for it.

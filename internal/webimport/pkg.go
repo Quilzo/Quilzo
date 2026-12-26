@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/url"
 	"path"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/export"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/seo"
@@ -629,7 +629,7 @@ func nameOf(s *Site) string {
 	return strings.TrimPrefix(s.Home.Host, "www.")
 }
 
-var titleSep = regexp.MustCompile(`\s+[|–—·•-]\s+`)
+var titleSep = lazyre.New(`\s+[|–—·•-]\s+`)
 
 func titleParts(t string) []string {
 	parts := titleSep.Split(t, -1)
@@ -755,7 +755,7 @@ func byQuery(s *Site) bool {
 	return false
 }
 
-var hexColour = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+var hexColour = lazyre.New(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // colour reads a theme colour this can build a palette from: #rgb or
 // #rrggbb, as #rrggbb.

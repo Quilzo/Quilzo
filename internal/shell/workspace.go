@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -93,7 +92,7 @@ func (w *Workspace) List(name string) ([]Item, bool, error) {
 	}
 	// Opened without waiting, and only as a folder: a named pipe would hold
 	// the listing, and the run, until something wrote to it.
-	f, err := w.root.OpenFile(c, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(c, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return nil, false, notThere(name, err)
 	}
@@ -137,7 +136,7 @@ func (w *Workspace) Read(name string) (string, error) {
 	}
 	// Opened without waiting: a named pipe a command made would otherwise
 	// hold the read, and the run, until somebody wrote to it.
-	f, err := w.root.OpenFile(c, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := w.root.OpenFile(c, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return "", notThere(name, err)
 	}
@@ -262,7 +261,7 @@ func (w *Workspace) Scan() Index {
 	seen := 0
 	var walk func(dir string)
 	walk = func(dir string) {
-		f, err := w.root.OpenFile(dir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		f, err := w.root.OpenFile(dir, os.O_RDONLY|openNoWait, 0)
 		if err != nil {
 			ix.Cut = true
 			return

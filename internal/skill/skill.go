@@ -27,11 +27,11 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/yamlite"
 )
@@ -51,7 +51,7 @@ const (
 	maxPath        = 200
 )
 
-var reName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var reName = lazyre.New(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // ValidName reports whether a skill can be called that.
 func ValidName(s string) bool { return len(s) <= MaxName && reName.MatchString(s) }

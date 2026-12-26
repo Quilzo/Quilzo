@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/dtcg"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/theme"
 )
 
@@ -558,7 +558,7 @@ func themeExport(args []string) error {
 }
 
 // reCustomProperty is one property a Tailwind export declares.
-var reCustomProperty = regexp.MustCompile(`(?m)^\s*--[a-z0-9-]+:`)
+var reCustomProperty = lazyre.New(`(?m)^\s*--[a-z0-9-]+:`)
 
 // stringList collects a repeatable flag.
 type stringList []string

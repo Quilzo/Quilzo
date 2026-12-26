@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/starter"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -921,7 +921,7 @@ func splitThemeArgs(args []string) (pos, flags []string) {
 	return args, nil
 }
 
-var reFlag = regexp.MustCompile(`^--?[A-Za-z]`)
+var reFlag = lazyre.New(`^--?[A-Za-z]`)
 
 func loadFontsFor(dir string) ([]theme.Family, error) {
 	set, err := loadFontSet(dir)

@@ -11,13 +11,13 @@ import (
 	"fmt"
 	"html"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/export"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A site brought from the file its last home exported.
@@ -507,8 +507,8 @@ func FromWordPress(body []byte, origin string) (*Site, error) {
 }
 
 var (
-	reShortcode = regexp.MustCompile(`\[/?([a-zA-Z][\w-]*)((?:\s[^\[\]]*)?)/?\]`)
-	reBlockOpen = regexp.MustCompile(`(?i)^<(p|div|h[1-6]|ul|ol|li|blockquote|pre|figure|table|img|hr|section|!--)\b`)
+	reShortcode = lazyre.New(`\[/?([a-zA-Z][\w-]*)((?:\s[^\[\]]*)?)/?\]`)
+	reBlockOpen = lazyre.New(`(?i)^<(p|div|h[1-6]|ul|ol|li|blockquote|pre|figure|table|img|hr|section|!--)\b`)
 )
 
 // wpContent is a post's content as HTML: shortcodes taken out, keeping what

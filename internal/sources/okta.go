@@ -22,7 +22,7 @@ import (
 // first, and a run whose token holds any but Read-Only Administrator
 // reads nothing else.
 
-func init() {
+func declareOkta() {
 	define(&Recipe{
 		Name: "okta",
 		Privilege: []string{

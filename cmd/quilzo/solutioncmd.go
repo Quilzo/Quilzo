@@ -26,7 +26,7 @@ import (
 // the question a first setup asks, and the one switch the command, the
 // admin and the API all go through.
 
-func init() {
+func declareSolutioncmd() {
 	registerCLI(cliModule{
 		module:  "profile",
 		command: "solution",

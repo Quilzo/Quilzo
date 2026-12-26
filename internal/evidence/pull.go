@@ -188,7 +188,7 @@ func readPull(rd *reader) error {
 	return read(rd.in.Body, pullTo{rd})
 }
 
-func init() { readers[FormatPull] = readPull }
+func declarePull() { readers[FormatPull] = readPull }
 
 // pullTo is a reader as a puller writes to it.
 type pullTo struct{ rd *reader }

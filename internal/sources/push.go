@@ -5,11 +5,11 @@ package sources
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/evidence"
 	"github.com/quilzo/quilzo/internal/federate"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A pipeline's job, as its platform's signed token names it.
@@ -23,9 +23,9 @@ import (
 var (
 	// reRepository is a repository as GitHub names it, owner/name, or a
 	// project as GitLab does, with its groups.
-	reRepository = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){1,8}$`)
+	reRepository = lazyre.New(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){1,8}$`)
 	// reWorkflow is the path of a workflow's file in its repository.
-	reWorkflow = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){0,8}\.ya?ml$`)
+	reWorkflow = lazyre.New(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){0,8}\.ya?ml$`)
 )
 
 // Workload is the job a token's claims name: for GitHub, the repository

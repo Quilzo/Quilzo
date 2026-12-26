@@ -58,11 +58,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -248,11 +248,11 @@ func (p Provider) renewURL() string {
 }
 
 var (
-	reName   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reHost   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
-	reScope  = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]{1,200}$`)
-	reParam  = regexp.MustCompile(`^[a-z_]{1,32}$`)
-	reSecret = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	reName   = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	reHost   = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	reScope  = lazyre.New(`^[\x21\x23-\x5B\x5D-\x7E]{1,200}$`)
+	reParam  = lazyre.New(`^[a-z_]{1,32}$`)
+	reSecret = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 )
 
 // reserved are the authorization request's own parameters, which a

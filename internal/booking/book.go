@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 )
 
@@ -75,8 +75,8 @@ var (
 )
 
 var (
-	reID    = regexp.MustCompile(`^\d{8}-[0-9a-f]{12}$`)
-	rePhone = regexp.MustCompile(`^[0-9+()\-. ]{5,30}$`)
+	reID    = lazyre.New(`^\d{8}-[0-9a-f]{12}$`)
+	rePhone = lazyre.New(`^[0-9+()\-. ]{5,30}$`)
 )
 
 // ValidID says whether a string is a booking's id.

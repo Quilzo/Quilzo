@@ -25,7 +25,7 @@ import (
 // Every decision is made on the command line or by approving what waits;
 // these routes read, as a module's routes do (modules.go).
 
-func init() {
+func declareProgrammeapi() {
 	object := map[string]any{"type": "object"}
 	registerRoutes(apiModule{
 		module: "requirement",

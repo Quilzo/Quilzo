@@ -5,10 +5,11 @@ package agent
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // What agents cost, from the runs that are kept: by agent, by the person
@@ -43,11 +44,11 @@ type CostReport struct {
 var CostGroups = []string{"agent", "person", "goal", "day"}
 
 var (
-	reGoalURL    = regexp.MustCompile(`https?://\S+`)
-	reGoalEmail  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	reGoalQuoted = regexp.MustCompile(`"[^"]*"|“[^”]*”|'[^']*'`)
-	reGoalNumber = regexp.MustCompile(`\d+([.,:/-]\d+)*`)
-	reGoalSpace  = regexp.MustCompile(`\s+`)
+	reGoalURL    = lazyre.New(`https?://\S+`)
+	reGoalEmail  = lazyre.New(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	reGoalQuoted = lazyre.New(`"[^"]*"|“[^”]*”|'[^']*'`)
+	reGoalNumber = lazyre.New(`\d+([.,:/-]\d+)*`)
+	reGoalSpace  = lazyre.New(`\s+`)
 )
 
 // GoalPattern is a goal with what changes between runs of the same task

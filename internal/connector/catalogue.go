@@ -8,9 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // The connectors that ship with the program: the recipes a source runs.
@@ -55,15 +56,15 @@ type Entry struct {
 }
 
 // paramPatterns are the only parameters there are, and what each must be.
-var paramPatterns = map[string]*regexp.Regexp{
+var paramPatterns = map[string]*lazyre.Regexp{
 	// A GUID. Not "common" or "organizations", which accept any tenant's
 	// accounts, and not a domain name, whose issuer does not match.
-	"tenant": regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
+	"tenant": lazyre.New(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
 	// One DNS label: it becomes the part before .okta.com and nothing more,
 	// or a GitHub organisation's login, which is one path segment.
-	"org": regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`),
+	"org": lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`),
 	// A GitHub App's installation in one organisation: a number.
-	"installation": regexp.MustCompile(`^[0-9]{1,20}$`),
+	"installation": lazyre.New(`^[0-9]{1,20}$`),
 }
 
 // Catalogue returns the shipped connectors by name.

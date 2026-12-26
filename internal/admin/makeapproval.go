@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/seckit"
 )
 
@@ -31,7 +31,7 @@ import (
 // approver read the old plan and approved the new one. Now the page shows
 // the plan the hash is over, and the install is checked against it.
 
-var reInstallID = regexp.MustCompile(`^[0-9a-f]{12}$`)
+var reInstallID = lazyre.New(`^[0-9a-f]{12}$`)
 
 // installRow is an install waiting for a second person, as Make shows it.
 type installRow struct {

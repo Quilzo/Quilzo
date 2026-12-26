@@ -60,7 +60,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -71,6 +70,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/claim"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -126,7 +126,7 @@ type Decider struct {
 	Parts int `json:"parts,omitempty"`
 }
 
-var reName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+var reName = lazyre.New(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // Bounds, so a declaration cannot be the way a prompt becomes expensive.
 const (

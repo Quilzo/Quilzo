@@ -84,7 +84,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -93,6 +92,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -118,7 +118,7 @@ const (
 	MaxRetentionDays = 1825
 )
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9_]{0,47}$`)
 
 // Kind is what a field accepts. A closed set, for the same reason everything
 // else here has one: a value that does not satisfy its kind is refused before
@@ -942,7 +942,7 @@ func Open(dir string) (*Store, error) {
 	return &Store{dir: dir}, nil
 }
 
-var reID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reID = lazyre.New(`^[0-9a-f]{32}$`)
 
 func (st *Store) path(form, id string) (string, error) {
 	if !reName.MatchString(form) {

@@ -32,9 +32,9 @@ package untrusted
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"regexp"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -145,4 +145,4 @@ func Word(name, instead string) string {
 }
 
 // reWord starts with no dash, so a name is never read as a flag.
-var reWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+var reWord = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)

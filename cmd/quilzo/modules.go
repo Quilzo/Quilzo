@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"reflect"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/register"
 	"github.com/quilzo/quilzo/internal/upkeep"
@@ -101,10 +101,10 @@ type cliModule struct {
 // cliModules is every module's commands, in the order of their names.
 var cliModules []cliModule
 
-var reHelpLine = regexp.MustCompile(`^  quilzo ([a-z][a-z0-9-]*)( .*)?$`)
+var reHelpLine = lazyre.New(`^  quilzo ([a-z][a-z0-9-]*)( .*)?$`)
 
-// registerCLI adds a module's command. It is called from an init in the
-// module's own file. A module declared wrongly stops the program starting,
+// registerCLI adds a module's command. It is called by a function in the
+// module's own file, which commandline.go calls before anything runs. A module declared wrongly stops the program starting,
 // with what is wrong: that is a mistake in the program, found the first time
 // anything runs, tests included.
 func registerCLI(m cliModule) {

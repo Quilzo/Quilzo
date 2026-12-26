@@ -44,12 +44,12 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Scope is one thing a person can let an app do.
@@ -161,7 +161,7 @@ func (c Config) MetadataURLAt(path string) string {
 
 // EndpointName is the name a gateway or a browser grant is reached by,
 // at /mcp/gateway/NAME or /mcp/browser/NAME.
-var EndpointName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+var EndpointName = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Endpoint reports whether a path is one of the interface's MCP
 // endpoints: /mcp itself, or a gateway or a browser grant under it.

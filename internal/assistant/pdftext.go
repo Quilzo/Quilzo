@@ -8,10 +8,11 @@ import (
 	"compress/zlib"
 	"errors"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Reading the text out of a PDF, and saying when it cannot.
@@ -60,8 +61,8 @@ const (
 var ErrNoText = errors.New("no readable text")
 
 var (
-	reFlate = regexp.MustCompile(`/Filter\s*(\[\s*)?/FlateDecode`)
-	reOther = regexp.MustCompile(`/Filter\s*(\[\s*)?/(DCTDecode|JPXDecode|CCITTFaxDecode|JBIG2Decode|LZWDecode|RunLengthDecode|ASCII85Decode|ASCIIHexDecode)`)
+	reFlate = lazyre.New(`/Filter\s*(\[\s*)?/FlateDecode`)
+	reOther = lazyre.New(`/Filter\s*(\[\s*)?/(DCTDecode|JPXDecode|CCITTFaxDecode|JBIG2Decode|LZWDecode|RunLengthDecode|ASCII85Decode|ASCIIHexDecode)`)
 )
 
 // PDFText extracts the text of a PDF.

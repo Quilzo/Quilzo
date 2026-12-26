@@ -49,7 +49,7 @@ type PublicSent struct {
 	Head                   int
 }
 
-func init() {
+func declarePublicinstance() {
 	registerScreens(screens{module: "public", routes: []screenRoute{
 		{"/security/public", (*Server).handlePublicInstance},
 		{"/security/public/act", (*Server).handlePublicInstanceAct},

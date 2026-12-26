@@ -5,9 +5,10 @@ package assistant
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Records a chatbot may answer from: the site's structured data (products,
@@ -44,8 +45,8 @@ const (
 )
 
 var (
-	reCollection = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	rePersonal   = regexp.MustCompile(`(?i)(e-?mail|phone|mobile|tel$|address|postcode|zip|password|passcode|secret|token|birth|dob|ssn|national|passport|iban|account|card)`)
+	reCollection = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
+	rePersonal   = lazyre.New(`(?i)(e-?mail|phone|mobile|tel$|address|postcode|zip|password|passcode|secret|token|birth|dob|ssn|national|passport|iban|account|card)`)
 	titleFields  = []string{"title", "name", "label", "heading"}
 )
 

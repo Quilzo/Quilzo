@@ -20,11 +20,12 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Parse reads one YAML document.
@@ -706,10 +707,10 @@ func foldQuoted(s string) string {
 }
 
 var (
-	reInt   = regexp.MustCompile(`^[-+]?[0-9]+$`)
-	reOct   = regexp.MustCompile(`^0o[0-7]+$`)
-	reHex   = regexp.MustCompile(`^0x[0-9a-fA-F]+$`)
-	reFloat = regexp.MustCompile(`^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$`)
+	reInt   = lazyre.New(`^[-+]?[0-9]+$`)
+	reOct   = lazyre.New(`^0o[0-7]+$`)
+	reHex   = lazyre.New(`^0x[0-9a-fA-F]+$`)
+	reFloat = lazyre.New(`^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$`)
 )
 
 // plain is a plain scalar's value under YAML 1.2's core schema.

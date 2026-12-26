@@ -46,11 +46,11 @@ package foreign
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Result is a conversion and everything that happened during it.
@@ -201,29 +201,29 @@ func detect(src string) string {
 }
 
 var (
-	rePHP        = regexp.MustCompile(`(?s)<\?(?:php|=).*?(?:\?>|$)`)
-	reERB        = regexp.MustCompile(`<%[-=#]?[\s\S]*?%>`)
-	reScript     = regexp.MustCompile(`(?is)<script\b[^>]*>[\s\S]*?</script\s*>`)
-	reScriptOpen = regexp.MustCompile(`(?is)<script\b[^>]*/?>`)
-	reGoAction   = regexp.MustCompile(`\{\{-?\s*(?:if|range|end|with|block|template|define|partial)\b`)
+	rePHP        = lazyre.New(`(?s)<\?(?:php|=).*?(?:\?>|$)`)
+	reERB        = lazyre.New(`<%[-=#]?[\s\S]*?%>`)
+	reScript     = lazyre.New(`(?is)<script\b[^>]*>[\s\S]*?</script\s*>`)
+	reScriptOpen = lazyre.New(`(?is)<script\b[^>]*/?>`)
+	reGoAction   = lazyre.New(`\{\{-?\s*(?:if|range|end|with|block|template|define|partial)\b`)
 	// One pattern per tag: RE2 has no backreferences, which is what keeps
 	// matching linear in the input — so the pairing is written out rather than
 	// referred to.
-	reFrames = []*regexp.Regexp{
-		regexp.MustCompile(`(?is)<iframe\b[^>]*>(?:[\s\S]*?</iframe\s*>)?`),
-		regexp.MustCompile(`(?is)<object\b[^>]*>(?:[\s\S]*?</object\s*>)?`),
-		regexp.MustCompile(`(?is)<embed\b[^>]*/?>`),
+	reFrames = []*lazyre.Regexp{
+		lazyre.New(`(?is)<iframe\b[^>]*>(?:[\s\S]*?</iframe\s*>)?`),
+		lazyre.New(`(?is)<object\b[^>]*>(?:[\s\S]*?</object\s*>)?`),
+		lazyre.New(`(?is)<embed\b[^>]*/?>`),
 	}
-	reStyleTag = regexp.MustCompile(`(?is)<style\b[^>]*>[\s\S]*?</style\s*>`)
-	reHandler  = regexp.MustCompile(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
-	reJSURL    = regexp.MustCompile(`(?is)((?:href|src|action|formaction|xlink:href)\s*=\s*["']?)\s*(?:javascript|vbscript|data)\s*:[^"'\s>]*`)
+	reStyleTag = lazyre.New(`(?is)<style\b[^>]*>[\s\S]*?</style\s*>`)
+	reHandler  = lazyre.New(`(?is)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
+	reJSURL    = lazyre.New(`(?is)((?:href|src|action|formaction|xlink:href)\s*=\s*["']?)\s*(?:javascript|vbscript|data)\s*:[^"'\s>]*`)
 	// A subresource from another origin, which the policy will not permit.
-	reExternalStyle = regexp.MustCompile(
+	reExternalStyle = lazyre.New(
 		`(?is)<link\b[^>]*\b(?:rel\s*=\s*["']?(?:stylesheet|preload|prefetch|preconnect)[^>]*href|href)\s*=\s*["']?(?:https?:)?//[^>]*>`)
 	// Media, which is left alone and reported. Only src, never href: an
 	// ordinary outbound link is a link.
-	reExternalSrc = regexp.MustCompile(`(?is)\b(src|poster|srcset)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)`)
-	reInlineCSS   = regexp.MustCompile(`(?is)\sstyle\s*=\s*["'][^"']*["']`)
+	reExternalSrc = lazyre.New(`(?is)\b(src|poster|srcset)\s*=\s*["']?((?:https?:)?//[^"'\s>]+)`)
+	reInlineCSS   = lazyre.New(`(?is)\sstyle\s*=\s*["'][^"']*["']`)
 )
 
 // stripExecutable removes server-side code.

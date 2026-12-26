@@ -6,13 +6,13 @@ package admin
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/icons"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -76,8 +76,8 @@ var (
 	moduleAlso   = map[string][]string{}
 	moduleFilled = map[string]string{}
 
-	reModule = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-	reRoute  = regexp.MustCompile(`^/[a-z0-9][a-z0-9/._-]*$`)
+	reModule = lazyre.New(`^[a-z][a-z0-9-]{1,31}$`)
+	reRoute  = lazyre.New(`^/[a-z0-9][a-z0-9/._-]*$`)
 )
 
 // registerScreens adds a module's screens. It is called from an init in the

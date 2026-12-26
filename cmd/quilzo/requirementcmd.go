@@ -21,7 +21,7 @@ import (
 // as one decision each, and the requirements they brought, each by the
 // framework's own identifier with a line in Quilzo's own words.
 
-func init() {
+func declareRequirementcmd() {
 	registerCLI(cliModule{
 		module:  "requirement",
 		command: "requirement",

@@ -844,7 +844,8 @@ A gate refusing (3) is not the command failing (1). Branch on the code rather
 than on the wording, which is free to improve.
 `
 
-func main() {
+// commandLine is the program as it is run from a terminal or a service.
+func commandLine() {
 	compliance.Version = version
 	if len(os.Args) < 2 {
 		usage()

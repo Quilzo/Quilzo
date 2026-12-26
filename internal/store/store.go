@@ -48,7 +48,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +55,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/vault"
 )
 
@@ -75,7 +75,7 @@ const (
 var (
 	// An object id becomes part of a filesystem path, so it is validated at the
 	// boundary rather than trusted from every caller.
-	reID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	reID = lazyre.New(`^[0-9a-f]{64}$`)
 	// Names in a tree. Deliberately narrow: no traversal, no leading dot, and a
 	// single optional slash.
 	//
@@ -89,7 +89,7 @@ var (
 	// One segment. Paths are split on the separator and each part checked
 	// against this, so the pattern no longer has to describe the separator —
 	// which is what let "a/../b" through a pattern that tried to.
-	reSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	reSegment = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
 // Commit records a tree and how it came to be.

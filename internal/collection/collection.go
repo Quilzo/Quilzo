@@ -40,12 +40,12 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
 )
 
@@ -69,7 +69,7 @@ type Record struct {
 // Name rules for a collection: the same shape as a content type name, because
 // a collection is the plural of one and two different rules would be two
 // different things to get wrong.
-var reName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
 
 // ValidName reports whether a collection may be called this.
 func ValidName(s string) error {
@@ -181,7 +181,7 @@ func ForMembers(s *store.Store, name string) error {
 // without being the whole URL.
 const IDLen = 32
 
-var reID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reID = lazyre.New(`^[0-9a-f]{32}$`)
 
 // NewID mints an identifier.
 func NewID() (string, error) {

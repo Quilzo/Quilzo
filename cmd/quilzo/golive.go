@@ -6,12 +6,12 @@ package main
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/register"
 )
 
@@ -169,4 +169,4 @@ func aiSystemKey(name string) string {
 }
 
 // reRegisterSlug is the register's rule for a slug (register/validate.go).
-var reRegisterSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reRegisterSlug = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)

@@ -24,7 +24,7 @@ import (
 // no score in it: every number is a count of something the reader can open,
 // with where it came from and how old it is.
 
-func init() {
+func declarePosturecmd() {
 	registerCLI(cliModule{
 		module:  "programme",
 		command: "programme",

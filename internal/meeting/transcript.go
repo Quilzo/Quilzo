@@ -9,11 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Reading a transcript as the tools that hold meetings export one.
@@ -81,12 +82,12 @@ func Parse(name string, data []byte) (format string, spans []Span, err error) {
 }
 
 var (
-	reTiming   = regexp.MustCompile(`^((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})`)
-	reSRTStart = regexp.MustCompile(`^\d+\n(?:\d+:)?\d{1,2}:\d{2},\d{1,3}\s+-->`)
-	reVoice    = regexp.MustCompile(`^<v(?:\.[^ >]*)?\s+([^>]+)>`)
-	reTag      = regexp.MustCompile(`<[^>]*>`)
-	reSaid     = regexp.MustCompile(`^([\p{L}][\p{L}\p{M}0-9 .'’()&-]{0,79}):\s+(.+)$`)
-	reStamp    = regexp.MustCompile(`^[\[(]?((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)[\])]?\s*(.*)$`)
+	reTiming   = lazyre.New(`^((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})`)
+	reSRTStart = lazyre.New(`^\d+\n(?:\d+:)?\d{1,2}:\d{2},\d{1,3}\s+-->`)
+	reVoice    = lazyre.New(`^<v(?:\.[^ >]*)?\s+([^>]+)>`)
+	reTag      = lazyre.New(`<[^>]*>`)
+	reSaid     = lazyre.New(`^([\p{L}][\p{L}\p{M}0-9 .'’()&-]{0,79}):\s+(.+)$`)
+	reStamp    = lazyre.New(`^[\[(]?((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)[\])]?\s*(.*)$`)
 )
 
 // clock reads 01:02:03.456, 02:03,4 or 2:03 as a duration.

@@ -4,8 +4,9 @@
 package media
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Recognising a reference to a stored file.
@@ -31,7 +32,7 @@ import (
 // about what a reference looks like are two readers that check different
 // halves of the same site.
 
-var reStoredID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reStoredID = lazyre.New(`^[0-9a-f]{64}$`)
 
 // IDIn reads a stored file's id out of a field value, in any spelling this
 // program writes.

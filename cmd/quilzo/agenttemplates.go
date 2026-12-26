@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/out"
 )
 
@@ -43,7 +43,7 @@ import (
 func templatesDir(root string) string { return filepath.Join(root, "agenttemplates") }
 
 // reCustomKind is what a person's kind may be called.
-var reCustomKind = regexp.MustCompile(agent.CustomKindPattern)
+var reCustomKind = lazyre.New(agent.CustomKindPattern)
 
 // customTemplateFile is one archetype as it sits on disk.
 type customTemplateFile struct {

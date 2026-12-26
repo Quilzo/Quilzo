@@ -56,13 +56,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/shell"
 	"github.com/quilzo/quilzo/internal/untrusted"
@@ -435,7 +435,7 @@ func (d Decider) vocabulary() vocab {
 	return v
 }
 
-var reChoiceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+var reChoiceName = lazyre.New(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
 // cellPrompt says how a model works a desktop cell, when its agent holds
 // one: the same shape as the browser, said in the desktop's words.

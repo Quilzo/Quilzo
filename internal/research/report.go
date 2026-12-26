@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A report is Markdown with three marks:
@@ -45,11 +46,11 @@ type Paragraph struct {
 }
 
 var (
-	reMark    = regexp.MustCompile(`\{\{\s*(=?)\s*([^{}]{1,80}?)\s*\}\}|\[@([^\]]{1,400})\]|` + "`[^`\n]{0,400}`")
-	reListNum = regexp.MustCompile(`^\s*\d{1,3}[.)]\s`)
-	reHeading = regexp.MustCompile(`^(#{1,6})\s+`)
+	reMark    = lazyre.New(`\{\{\s*(=?)\s*([^{}]{1,80}?)\s*\}\}|\[@([^\]]{1,400})\]|` + "`[^`\n]{0,400}`")
+	reListNum = lazyre.New(`^\s*\d{1,3}[.)]\s`)
+	reHeading = lazyre.New(`^(#{1,6})\s+`)
 	// reSpacePunct is a space a citation left before punctuation.
-	reSpacePunct = regexp.MustCompile(`\s+([.,;:!?])`)
+	reSpacePunct = lazyre.New(`\s+([.,;:!?])`)
 )
 
 // partWords are words a following number names a part of the document by.

@@ -49,6 +49,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/egress"
 	"io"
@@ -586,7 +587,17 @@ func (c *Client) httpClient(lim Limits) (*http.Client, error) {
 		MaxIdleConns: 0,
 	}
 
-	return &http.Client{Transport: transport}, nil
+	return &http.Client{Transport: egress.Out(transport, func(host string) error {
+		return errors.Join(egress.Allowed(c.purpose(), host), written(host, c.checkIP))
+	})}, nil
+}
+
+// purpose is the declared reason this client reaches the network.
+func (c *Client) purpose() string {
+	if c.Purpose == "" {
+		return "import"
+	}
+	return c.Purpose
 }
 
 // dialContext wires the resolver override in, when there is one, and puts the
@@ -599,10 +610,7 @@ func (c *Client) httpClient(lim Limits) (*http.Client, error) {
 // deployment needs the second, and the second is not a special case of the
 // first: a perfectly ordinary public address is exactly what it refuses.
 func (c *Client) dialContext(d *net.Dialer) func(context.Context, string, string) (net.Conn, error) {
-	purpose := c.Purpose
-	if purpose == "" {
-		purpose = "import"
-	}
+	purpose := c.purpose()
 	if c.Resolver == nil {
 		return func(ctx context.Context, network, address string) (net.Conn, error) {
 			if err := egress.Allowed(purpose, address); err != nil {

@@ -9,6 +9,8 @@ import (
 	"html/template"
 	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A page, as mail.
@@ -61,8 +63,8 @@ var skipKinds = map[string]bool{
 }
 
 var (
-	reAccent  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	reHeading = regexp.MustCompile(`^#{1,4}\s+(.+)$`)
+	reAccent  = lazyre.New(`^#[0-9a-fA-F]{6}$`)
+	reHeading = lazyre.New(`^#{1,4}\s+(.+)$`)
 )
 
 // Compose makes the letter for a page.

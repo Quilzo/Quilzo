@@ -4,10 +4,11 @@
 package section
 
 import (
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Things to fill in.
@@ -21,11 +22,11 @@ import (
 
 // blank is one thing to fill in: two square brackets either side of a short
 // description with no brackets or line breaks in it.
-var blank = regexp.MustCompile(`\[\[([^\[\]\n]{1,120})\]\]`)
+var blank = lazyre.New(`\[\[([^\[\]\n]{1,120})\]\]`)
 
 // gap is the run of spaces a left-out blank leaves, and what follows it
 // when that is punctuation.
-var gap = regexp.MustCompile(`[ \t]+([ \t,.;:!?)])`)
+var gap = lazyre.New(`[ \t]+([ \t,.;:!?)])`)
 
 // Blank is one place on a page that is still to be filled in.
 type Blank struct {

@@ -6,10 +6,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Asking a command for help, as `quilzo CMD --help` or `quilzo CMD SUB -h`.
@@ -312,7 +313,7 @@ func helpSubcommandsOf(path []string) []string {
 
 // unknownSubcommand is how every command's switch refuses a word it has no
 // case for: "unknown token command "lsit"", in eighty-odd places.
-var unknownSubcommand = regexp.MustCompile(`^unknown [a-z][a-z -]* command "([^"]*)"`)
+var unknownSubcommand = lazyre.New(`^unknown [a-z][a-z -]* command "([^"]*)"`)
 
 // nearestSubcommand adds to a refusal of a subcommand the one most likely
 // meant, from the help, as unknownCommand does for a command. `quilzo token
@@ -410,8 +411,8 @@ func (e withNearest) Unwrap() error { return e.error }
 // helpSubcommand is how a subcommand is written in the help, a lowercase
 // word, and helpName how a name a command takes is: in capitals, or quoted.
 var (
-	helpSubcommand = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	helpName       = regexp.MustCompile(`^["A-Z]`)
+	helpSubcommand = lazyre.New(`^[a-z][a-z0-9-]*$`)
+	helpName       = lazyre.New(`^["A-Z]`)
 )
 
 // helpOrVersion are the spellings that print the help or the version, which
@@ -453,7 +454,7 @@ func helpKey(cmd string, args []string) string {
 // something before it parses is caught by the test that asks them all.
 var answersOwnHelp = map[string]bool{}
 
-func init() {
+func declareCommandhelp() {
 	for _, key := range []string{
 		"a11y", "add", "agent cost", "agent could", "agent declare", "agent draft",
 		"agent narrow", "agent probe", "agent run", "agent workspace",
@@ -559,9 +560,9 @@ func helpFor(cmd string, args []string) string {
 }
 
 var (
-	helpDescription = regexp.MustCompile(`\s{2,}`)
-	helpBracketed   = regexp.MustCompile(`\[[^\]]*\]`)
-	helpQuoted      = regexp.MustCompile(`"[^"]*"`)
+	helpDescription = lazyre.New(`\s{2,}`)
+	helpBracketed   = lazyre.New(`\[[^\]]*\]`)
+	helpQuoted      = lazyre.New(`"[^"]*"`)
 )
 
 // helpNames reports whether an entry's synopsis offers sub where a

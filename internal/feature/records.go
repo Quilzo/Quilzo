@@ -5,9 +5,9 @@ package feature
 
 import (
 	"fmt"
-	"regexp"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Records a package brings: the posts of a blog brought from elsewhere, say.
@@ -37,7 +37,7 @@ type RecordSet struct {
 	SHA256 string `json:"sha256"`
 }
 
-var reSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reSHA256 = lazyre.New(`^[0-9a-f]{64}$`)
 
 func validateRecords(p *Package, bad func(string, ...any)) {
 	declared := map[string]bool{}

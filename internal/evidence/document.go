@@ -30,7 +30,7 @@ const FormatDocument Format = "document"
 // workbook, a PDF of scanned pages.
 var ErrNoText = errors.New("it has no text a reader can quote")
 
-func init() { readers[FormatDocument] = readDocument }
+func declareDocument() { readers[FormatDocument] = readDocument }
 
 // readDocument reads no facts out of a document; it only holds that the
 // document has text, so one a reader could never quote is not sealed for

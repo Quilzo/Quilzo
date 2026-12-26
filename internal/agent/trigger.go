@@ -7,13 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 	_ "time/tzdata" // a trigger's zone resolves the same on every host
 	"unicode"
 
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A Trigger starts an agent without a person asking: at a time, or when
@@ -74,8 +74,8 @@ const (
 )
 
 var (
-	reAt    = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	reWhere = regexp.MustCompile(`^[\p{L}\p{N}/_.:@ -]{0,200}$`)
+	reAt    = lazyre.New(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	reWhere = lazyre.New(`^[\p{L}\p{N}/_.:@ -]{0,200}$`)
 )
 
 // Validate says what is wrong with a trigger, or nil.

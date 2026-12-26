@@ -13,7 +13,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -26,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/mail"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -104,7 +104,7 @@ type reviewLinks struct {
 	Links []reviewLink `json:"links"`
 }
 
-var reReviewSecret = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reReviewSecret = lazyre.New(`^[0-9a-f]{32}$`)
 
 // reviewLinkIDFor is the id a link's secret is kept and named by. Its own
 // prefix, so it never stands for a shared page's secret, nor one for it.
@@ -264,7 +264,7 @@ func reviewLinkURL(root, secret string) string { return shareURL(root, secret) +
 
 // reviewKey matches a section id that can name a note: the ids sections
 // are given (internal/section id.go).
-var reviewKey = regexp.MustCompile(`^[0-9a-f]{8}$`)
+var reviewKey = lazyre.New(`^[0-9a-f]{8}$`)
 
 // reviewSections is each section of a page, as a review link names it
 // for a note: its id, and its place, kind and heading. The page itself is

@@ -10,12 +10,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/checkpoint"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/proof"
 	"github.com/quilzo/quilzo/internal/timestamp"
 )
@@ -63,8 +63,8 @@ func proofUsage() error {
 }
 
 var (
-	reCommit = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
-	reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	reCommit = lazyre.New(`^[0-9a-f]{12,64}$`)
+	reDigest = lazyre.New(`^sha256:[0-9a-f]{64}$`)
 )
 
 // buildPublishProof is every publish of a commit, on any surface.

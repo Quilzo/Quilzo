@@ -54,7 +54,6 @@ package agent
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -62,6 +61,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/callrule"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Kind is the archetype a declaration was started from, and is left out of
@@ -289,7 +289,7 @@ type Budget struct {
 	Money  string `json:"money,omitempty"`
 }
 
-var reAmount = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,6})?$`)
+var reAmount = lazyre.New(`^[0-9]{1,10}(\.[0-9]{1,6})?$`)
 
 // MoneyMicros is the run's money cap in millionths of the currency, zero
 // for none.
@@ -455,7 +455,7 @@ func (m Manifest) Called() string {
 const MaxSkills = 5
 
 // reSkillName is a skill's name, as the open format has it.
-var reSkillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var reSkillName = lazyre.New(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func (m *Manifest) validateSkills() error {
 	if len(m.Skills) > MaxSkills {

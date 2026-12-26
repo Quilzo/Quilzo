@@ -38,7 +38,7 @@ import (
 // Keyless signing, a certificate from a public log, needs that log to
 // check against, and is not read here.
 
-func init() { readers[FormatDSSE] = readDSSE }
+func declareDsse() { readers[FormatDSSE] = readDSSE }
 
 type envelope struct {
 	PayloadType string `json:"payloadType"`

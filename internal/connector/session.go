@@ -13,11 +13,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A session is one sitting with one tool: one access token, one pace, one
@@ -191,7 +192,7 @@ const MaxTokenBody = 64 << 10
 
 // reToken is what an access token may contain. It goes into a header, and a
 // line break in one would end that header and begin another the tool chose.
-var reToken = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]+$`)
+var reToken = lazyre.New(`^[A-Za-z0-9._~+/=-]+$`)
 
 // usableToken is reToken and a length a token can have.
 func usableToken(s string) bool {
@@ -431,7 +432,7 @@ func (x *Session) Run(ctx context.Context, name string, from State) (Result,
 // of a request to that tool. It came from the tool's own response, so it is
 // the tool's to choose — and a key of "../admin" or "1?limit=1000000" would
 // be the tool choosing what this reads next.
-var reKey = regexp.MustCompile(`^[A-Za-z0-9._:~-]{1,128}$`)
+var reKey = lazyre.New(`^[A-Za-z0-9._:~-]{1,128}$`)
 
 // RunEach reads a per-record endpoint once for each of the parent records.
 //

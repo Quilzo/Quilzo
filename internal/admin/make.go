@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/theme"
 )
@@ -126,8 +126,8 @@ type Proposal struct {
 }
 
 var (
-	reFeatureName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}$`)
-	reRowsID      = regexp.MustCompile(`^[0-9a-f]{24}$`)
+	reFeatureName = lazyre.New(`^[a-z][a-z0-9-]{1,62}$`)
+	reRowsID      = lazyre.New(`^[0-9a-f]{24}$`)
 )
 
 func (s *Server) handleMake(w http.ResponseWriter, r *http.Request) {

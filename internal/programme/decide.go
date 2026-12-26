@@ -31,7 +31,7 @@ import (
 // program does not carry, and a control test the query waiting beside it,
 // refused when its population was redefined since it was drafted.
 
-func init() {
+func declareDecide() {
 	approval.FollowWith(register.KindStarter, func(r *register.Register, rec register.Record, _ []register.Proposal) ([]register.Record, error) {
 		return (&Programme{Reg: r}).follows(rec)
 	})

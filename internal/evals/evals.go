@@ -83,13 +83,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/store"
 )
@@ -188,7 +188,7 @@ const (
 	maxWords = 10
 )
 
-var reName = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
+var reName = lazyre.New(`^[a-z][a-z0-9_.-]{0,63}$`)
 
 // Validate checks a case before it is kept.
 func (c Case) Validate() error {
@@ -257,7 +257,7 @@ func ValidMaterial(s string) bool {
 	return store.ValidPath(s)
 }
 
-var reFileDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var reFileDigest = lazyre.New(`^sha256:[0-9a-f]{64}$`)
 
 // Fits says why a case cannot be run by an agent of this declaration, ""
 // when it can: a pipeline's case names what it reads, another kind's
@@ -300,7 +300,7 @@ func NewID() string {
 // ValidID reports whether s can name a case; it reaches a form and a URL.
 func ValidID(s string) bool { return reCaseID.MatchString(s) }
 
-var reCaseID = regexp.MustCompile(`^case-[0-9a-f]{8}$`)
+var reCaseID = lazyre.New(`^case-[0-9a-f]{8}$`)
 
 // FromRun is a case made from a kept run: its goal, and what it did,
 // as the expectation unless the caller says otherwise. Refused attempts

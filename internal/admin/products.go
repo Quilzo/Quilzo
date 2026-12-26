@@ -4,8 +4,9 @@
 package admin
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // productNames is how a source's key reads to a person: the product's own
@@ -28,7 +29,7 @@ var productNames = map[string]string{
 // sentence: "according to entra and knowbe4". A key inside an identifier
 // (knowbe4:k-03, posture/token.admin-role) is left alone, since that is a
 // value somebody may copy, not prose.
-var productWord = regexp.MustCompile(`(^|[\s(,])(entra|okta|knowbe4|vanta|endpointcentral|mdmplus|github|aws|quilzo)($|[\s),.;])`)
+var productWord = lazyre.New(`(^|[\s(,])(entra|okta|knowbe4|vanta|endpointcentral|mdmplus|github|aws|quilzo)($|[\s),.;])`)
 
 // productName is one source key as its product's name, or the key itself
 // when it is not one this knows.

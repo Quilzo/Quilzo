@@ -34,7 +34,7 @@ import (
 // painted red. It is listed among the decisions somebody has to make, with
 // what was wanted and what there is.
 
-func init() {
+func declareMetric() {
 	approval.FollowWith(register.KindMetric, func(r *register.Register, rec register.Record, waiting []register.Proposal) ([]register.Record, error) {
 		p := &Programme{Reg: r}
 		m, ok := rec.(register.Metric)

@@ -43,7 +43,7 @@ import (
 // job (its repository, its workflow) is held to the pipeline's source on
 // the server, and the file is graded "ci".
 
-func init() {
+func declareEvidencepush() {
 	storeless["evidence push"] = true
 }
 

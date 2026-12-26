@@ -39,7 +39,7 @@ import (
 // The module's screens are registered from this file (internal/register's
 // guide), and its templates are assets/record_approval*.html.
 
-func init() {
+func declareApprovalscreen() {
 	registerScreens(screens{
 		module: "approval",
 		routes: []screenRoute{

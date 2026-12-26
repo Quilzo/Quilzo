@@ -61,7 +61,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -70,6 +69,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
@@ -211,7 +211,7 @@ func (s *Store) now() time.Time {
 	return time.Now().UTC()
 }
 
-var reID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reID = lazyre.New(`^[0-9a-f]{32}$`)
 
 // ValidName reports why a display name cannot be used, or nil.
 //
@@ -511,7 +511,7 @@ func (s *Store) SetDisabled(id string, disabled bool) error {
 }
 
 // reSubject is a pseudonym of the subject map: 128 random bits.
-var reSubject = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reSubject = lazyre.New(`^[0-9a-f]{32}$`)
 
 // Link records whose an account is: the pseudonym the subject map knows
 // the person by. An account is one person's, so one linked to somebody
@@ -886,7 +886,7 @@ func (s *Store) write(m Member) error {
 	return atomicfile.Write(filepath.Join(s.Dir, m.ID+".json"), b, 0o600)
 }
 
-var reHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reHash = lazyre.New(`^[0-9a-f]{64}$`)
 
 func (s *Store) indexPath(kind, hash string) string {
 	return filepath.Join(s.Dir, kind, hash)
@@ -936,7 +936,7 @@ func (s *Store) newRecovery(id string, n int) ([]string, error) {
 	return codes, nil
 }
 
-var reToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+var reToken = lazyre.New(`^[A-Za-z0-9_-]{43}$`)
 
 func (s *Store) sessionPath(token string) string {
 	return filepath.Join(s.Dir, "sessions", hashOf([]byte(token)))

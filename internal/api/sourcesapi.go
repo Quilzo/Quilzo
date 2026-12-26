@@ -33,7 +33,7 @@ import (
 // "ci". The same token presented as a bearer is refused, and so is a
 // pipeline's token that is not bound to a key.
 
-func init() {
+func declareSourcesapi() {
 	object := map[string]any{"type": "object"}
 	name := param("name", "path", "the source's machine name", true, str)
 	importGet := op("How a file is brought in as evidence", "evidenceImportHow", nil, nil,

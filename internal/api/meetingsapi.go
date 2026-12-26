@@ -24,7 +24,7 @@ import (
 // a commitment is the person's own, on the command line or the Meetings
 // screen.
 
-func init() {
+func declareMeetingsapi() {
 	object := map[string]any{"type": "object"}
 	id := param("id", "path", "the meeting's id: sixteen hexadecimal digits", true, str)
 	registerRoutes(apiModule{

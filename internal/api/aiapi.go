@@ -20,7 +20,7 @@ import (
 // A system is proposed, suspended and retired on the command line; a
 // person decides on its going live as on any proposal, in Approvals.
 
-func init() {
+func declareAiapi() {
 	registerRoutes(apiModule{
 		module: "ai",
 		routes: []apiRoute{

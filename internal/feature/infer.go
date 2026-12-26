@@ -10,13 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/mailaddr"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -51,7 +51,7 @@ type Inferred struct {
 	Notes []string
 }
 
-var reNonWord = regexp.MustCompile(`[^a-z0-9]+`)
+var reNonWord = lazyre.New(`[^a-z0-9]+`)
 
 // fieldName turns a column heading into a field name the store accepts.
 func fieldName(h string, taken map[string]bool) string {
@@ -318,7 +318,7 @@ func readTable(body []byte) ([]string, []map[string]string, error) {
 	return headers, rows, nil
 }
 
-var reISODate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+var reISODate = lazyre.New(`^\d{4}-\d{2}-\d{2}$`)
 
 // inferKind is the narrowest kind every value fits.
 func inferKind(values []string, rows int) (schema.Kind, []string) {

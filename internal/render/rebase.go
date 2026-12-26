@@ -5,10 +5,10 @@ package render
 
 import (
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/asciifold"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Rebase moves a rendered bundle under a path prefix.
@@ -105,8 +105,8 @@ func runsCode(tag string) bool {
 }
 
 var (
-	reScriptOpen = regexp.MustCompile(`(?i)<script\b[^>]*>`)
-	reScriptType = regexp.MustCompile(`(?i)\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+	reScriptOpen = lazyre.New(`(?i)<script\b[^>]*>`)
+	reScriptType = lazyre.New(`(?i)\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 )
 
 // rewritable reports whether a file in the bundle can carry a reference.
@@ -128,20 +128,20 @@ func rewritable(name string) bool {
 // alone.
 var (
 	// href="/x", src="/x", action="/x", content="/x", poster="/x"
-	reAttr = regexp.MustCompile(`\b(href|src|action|content|poster|data-src)=("|')/(?:([^/"'])|("|'))`)
+	reAttr = lazyre.New(`\b(href|src|action|content|poster|data-src)=("|')/(?:([^/"'])|("|'))`)
 	// url(/x) in a stylesheet, quoted or not
-	reCSSURL = regexp.MustCompile(`url\((\s*)("|'|)/(?:([^/"')])|("|'|\)))`)
+	reCSSURL = lazyre.New(`url\((\s*)("|'|)/(?:([^/"')])|("|'|\)))`)
 	// "start_url": "/", "scope": "/", "url": "/x" in a manifest or JSON-LD
-	reJSON = regexp.MustCompile(`("(?:start_url|scope|url|src|image|@id)"\s*:\s*")/(?:([^/"])|("))`)
+	reJSON = lazyre.New(`("(?:start_url|scope|url|src|image|@id)"\s*:\s*")/(?:([^/"])|("))`)
 	// A service worker naming a page to keep offline.
-	reCacheAdd = regexp.MustCompile(`(caches\.[A-Za-z]+\([^)]*)("|')/(?:([^/"'])|("|'))`)
+	reCacheAdd = lazyre.New(`(caches\.[A-Za-z]+\([^)]*)("|')/(?:([^/"'])|("|'))`)
 	// srcset carries a list of candidates, so it needs its own pass: the
 	// attribute forms above rewrite one URL each and would leave every
 	// candidate but the first alone — which, in a subdirectory, is a browser
 	// choosing a picture that 404s. Found by checking that every candidate in
 	// a rendered bundle names a file the bundle holds.
-	reSrcSet    = regexp.MustCompile(`\b(imagesrcset|srcset)=("|')([^"']*)("|')`)
-	reCandidate = regexp.MustCompile(`(^|,\s*)/(?:([^/,\s])|($))`)
+	reSrcSet    = lazyre.New(`\b(imagesrcset|srcset)=("|')([^"']*)("|')`)
+	reCandidate = lazyre.New(`(^|,\s*)/(?:([^/,\s])|($))`)
 )
 
 func rebaseText(s, at string) string {

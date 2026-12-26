@@ -6,9 +6,10 @@ package register
 import (
 	"fmt"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // Kind names one sort of record: Control, Evidence, Risk.
@@ -86,7 +87,7 @@ type Field struct {
 var (
 	kinds       = map[Kind]*Spec{}
 	collections = map[string]*Spec{}
-	reKindName  = regexp.MustCompile(`^[A-Z][A-Za-z]{1,31}$`)
+	reKindName  = lazyre.New(`^[A-Z][A-Za-z]{1,31}$`)
 )
 
 // Prefix begins the name of every collection the register owns. The

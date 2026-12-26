@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	stdpath "path"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // What every command needs before it is allowed to run.
@@ -1881,7 +1881,7 @@ var recordVerbs = map[string]bool{"list": true, "get": true, "add": true, "delet
 	"export": true}
 
 // reAgentArg is an agent's name as a command takes it.
-var reAgentArg = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+var reAgentArg = lazyre.New(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // tokenFromArgs finds --token before the subcommand's own flag parsing runs,
 // because the authorisation decision happens before that.

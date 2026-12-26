@@ -8,7 +8,6 @@ import (
 	"math"
 	"net"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/clientip"
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/fetch"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/websearch"
 )
@@ -1861,9 +1861,9 @@ func All() []Setting { return append([]Setting(nil), settings...) }
 // accepted and then silently doing nothing is worse than one refused, because
 // the operator believes the first.
 // reSecretName is a sealed credential's name, as quilzo secret set takes it.
-var reSecretName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var reSecretName = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
-var reBrandColour = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+var reBrandColour = lazyre.New(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // hardBounds are the settings held between bounds no reason steps outside:
 // a count, or a duration in nanoseconds. The throttle's are internal/throttle's;
@@ -2333,7 +2333,7 @@ func isLoopbackHost(h string) bool {
 
 // rePackage is one part of an Android package name: a letter, then
 // letters, digits and underscores.
-var rePackage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+var rePackage = lazyre.New(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 // AndroidPackage checks an Android application's package name: two parts
 // or more, separated by dots, each starting with a letter, as Android
@@ -2357,9 +2357,9 @@ func AndroidPackage(v string) error {
 // it: 32 bytes in hexadecimal, separated by colons.
 // reServiceHost is a host name with a dot in it: a name and the names
 // under it, never a whole top-level domain.
-var reServiceHost = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+var reServiceHost = lazyre.New(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
 
-var reFingerprint = regexp.MustCompile(`^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$`)
+var reFingerprint = lazyre.New(`^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$`)
 
 // AndroidFingerprints reads app.android.sha256_fingerprints: each is a
 // SHA-256 fingerprint, in capitals as Digital Asset Links compares them,

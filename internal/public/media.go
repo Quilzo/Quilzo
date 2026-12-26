@@ -8,10 +8,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/media"
 )
@@ -79,7 +79,7 @@ type MediaStream func(id string) (media.File, io.ReadSeekCloser, error)
 //
 // So the check is on both sides of the boundary. This one makes the route safe
 // whatever is wired behind it.
-var reID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var reID = lazyre.New(`^[0-9a-f]{64}$`)
 
 // stat answers what an asset is without reading it.
 //

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -33,17 +34,17 @@ import (
 //	               resolves nothing at render time.
 
 var (
-	reStmt      = regexp.MustCompile(`\{%-?\s*([\s\S]*?)\s*-?%\}`)
-	reHBOpenIf  = regexp.MustCompile(`\{\{#if\s+([^}]+?)\s*\}\}`)
-	reHBEach    = regexp.MustCompile(`\{\{#each\s+([^}]+?)\s*\}\}`)
-	reHBWith    = regexp.MustCompile(`\{\{#with\s+([^}]+?)\s*\}\}`)
-	reHBUnless  = regexp.MustCompile(`\{\{#unless\s+([^}]+?)\s*\}\}`)
-	reHBClose   = regexp.MustCompile(`\{\{/(if|each|with|unless)\s*\}\}`)
-	reHBElse    = regexp.MustCompile(`\{\{\s*else\s*\}\}`)
-	reGoTag     = regexp.MustCompile(`\{\{-?\s*([\s\S]*?)\s*-?\}\}`)
-	reExpr      = regexp.MustCompile(`\{\{\s*([^{}%]*?)\s*\}\}`)
-	rePath      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$`)
-	reTripleRaw = regexp.MustCompile(`\{\{\{\s*([^{}]+?)\s*\}\}\}`)
+	reStmt      = lazyre.New(`\{%-?\s*([\s\S]*?)\s*-?%\}`)
+	reHBOpenIf  = lazyre.New(`\{\{#if\s+([^}]+?)\s*\}\}`)
+	reHBEach    = lazyre.New(`\{\{#each\s+([^}]+?)\s*\}\}`)
+	reHBWith    = lazyre.New(`\{\{#with\s+([^}]+?)\s*\}\}`)
+	reHBUnless  = lazyre.New(`\{\{#unless\s+([^}]+?)\s*\}\}`)
+	reHBClose   = lazyre.New(`\{\{/(if|each|with|unless)\s*\}\}`)
+	reHBElse    = lazyre.New(`\{\{\s*else\s*\}\}`)
+	reGoTag     = lazyre.New(`\{\{-?\s*([\s\S]*?)\s*-?\}\}`)
+	reExpr      = lazyre.New(`\{\{\s*([^{}%]*?)\s*\}\}`)
+	rePath      = lazyre.New(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$`)
+	reTripleRaw = lazyre.New(`\{\{\{\s*([^{}]+?)\s*\}\}\}`)
 )
 
 // convertHandlebars rewrites the block helpers.

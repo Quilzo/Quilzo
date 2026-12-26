@@ -5,6 +5,7 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -163,7 +164,7 @@ func Speaking(purpose string, reach Reach, timeout time.Duration) *http.Client {
 	}
 	return &http.Client{
 		Timeout: timeout,
-		Transport: &http.Transport{
+		Transport: egress.Out(&http.Transport{
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				// The mode first, so an isolated deployment's refusal names
 				// the feature that wanted the connection rather than an
@@ -176,7 +177,7 @@ func Speaking(purpose string, reach Reach, timeout time.Duration) *http.Client {
 			MaxIdleConns:        16,
 			IdleConnTimeout:     30 * time.Second,
 			TLSHandshakeTimeout: 10 * time.Second,
-		},
+		}, func(host string) error { return errors.Join(egress.Allowed(purpose, host), written(host, reach)) }),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf(
 				"%s redirected to %s, and this is not a protocol that "+
@@ -185,4 +186,19 @@ func Speaking(purpose string, reach Reach, timeout time.Duration) *http.Client {
 					"not name", via[len(via)-1].URL.Host, req.URL)
 		},
 	}
+}
+
+// written refuses a host given as an address, in numbers, that reach refuses.
+// It is for a program that cannot see which address a name leads to.
+func written(host string, reach Reach) error {
+	name, _, err := net.SplitHostPort(host)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(name); ip != nil {
+		if why := reach(ip); why != "" {
+			return fmt.Errorf("refusing to connect: %s", why)
+		}
+	}
+	return nil
 }

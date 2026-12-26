@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +25,7 @@ import (
 	"github.com/quilzo/quilzo/internal/egress"
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/i18n"
+	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"github.com/quilzo/quilzo/internal/public"
@@ -49,7 +49,7 @@ var indexNowEndpoint = "https://api.indexnow.org/indexnow"
 // allows.
 const MaxIndexNow = 10_000
 
-var reIndexNowKey = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var reIndexNowKey = lazyre.New(`^[0-9a-f]{32}$`)
 
 func indexNowKeyPath(root string) string   { return filepath.Join(root, "indexnow.key") }
 func indexNowStatePath(root string) string { return filepath.Join(root, "indexnow.json") }

@@ -30,7 +30,7 @@ import (
 // fingerprint, a file location) is said in the batch's notes, so a count
 // made on a level can be recognised as one.
 
-func init() { readers[FormatSARIF] = readSARIF }
+func declareSarifin() { readers[FormatSARIF] = readSARIF }
 
 func readSARIF(rd *reader) error {
 	// The log is decoded into structures, whose fields match keys of any

@@ -52,7 +52,7 @@ import (
 // and dates, so a list of everybody's claims is not a terminal's
 // scrollback.
 
-func init() {
+func declareMemberdatacmd() {
 	registerCLI(cliModule{
 		module:  "memberdata",
 		command: "memberdata",
