@@ -3905,6 +3905,10 @@ longer publish does not. `quilzo schedule add 9h --force-unmarked --reason "..."
 schedules a page with no record of who wrote it. To publish from a timer of your
 own, turn off `schedule.in_server` and run `quilzo schedule run`.
 
+The server has to be started with a token that may publish, in `QUILZO_TOKEN`
+([Getting a token](#getting-a-token)). One without it publishes nothing by itself,
+and the Publishing screen says so beside each date.
+
 A page can also carry its own first and last day. They are checked when somebody
 asks for the page, so a page never appears early because a timer was late.
 
