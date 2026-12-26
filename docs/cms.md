@@ -1965,9 +1965,120 @@ the necessary scripts only, and shows such a component's fallback.
 ## Jobs and agents
 
 A job is an [agent](#words-used-here): a model that chooses its own next step,
-from a list you gave it. This part says how to keep one to what you meant.
-[Work an app does by itself](#work-an-app-does-by-itself) is the simple half, and
-for most sites it is all you need.
+from a list you gave it. The first two sections are
+all most sites need. The rest says how to keep one to exactly what you meant.
+
+### Work an app does by itself
+
+An app can do work nobody starts: draft an answer to each enquiry, file a
+booking in the calendar, write up the week on Monday morning. Ask for it in the
+conversation the way you would ask for a page, "when somebody writes to us,
+draft a reply and tell me what they want", and the answer is a card with a
+**job** on it. The Make screen and `quilzo site new` write them too.
+
+The card says in plain words when it runs, what it reads, what it writes and
+which services it uses, with everything it is told to do beneath. A job is made
+from what is there and holds only what it needs: the forms, records and
+services it names have to exist, and it can read and write those and no others.
+It never publishes. Underneath it is an [agent](#agents-that-start-on-their-own),
+with the same limits, record of every run and way to stop it.
+
+**What people send you.** A job that reads what comes through a form reads that
+form and no other. Started by a message, it reads that message and nobody
+else's, so words in one cannot draw another person's into the answer. The same
+holds after it has waited for somebody, or is run again. The rest that keeps it
+the business of the people it concerns:
+- only a provider an administrator said yes to, as the job was added, may be
+  sent it. The yes is for that address, and a model anywhere else has to be
+  asked about again (`model.reads_people`, or the route's own setting with the
+  model gateway). A model on this machine or this network needs no yes;
+- fields marked sensitive, and files, are never sent;
+- the form tells the person filling it in that a model reads it, and names the
+  services the job may pass it to;
+- the record of the run says which message was read and not what it said.
+
+What the job makes of a message goes beside it on the Forms screen, as a note,
+and goes when the message does. So does a run that was waiting for somebody
+about it. A drafted answer is a note with a Reply button
+that opens it in your own mail program, addressed and written, for you to read
+over and send. Nothing is sent from here.
+
+**What people keep in the app.** A job can start when somebody adds or changes
+[app data](#app-data-what-people-keep-in-your-apps), read that one record and
+fill in fields of it: sum up a task, sort a claim, suggest who should take it.
+It sees the fields its rule names and never a sensitive one, it writes in the
+fields it is let and no others, and whoever has the page open sees the answer
+arrive. One job's change can start another, and never itself. The same rules
+hold as for a form: the model an administrator said yes to, the person told, the
+run's record without their words, and nothing left of it when they delete the
+record.
+
+**Services.** A job uses the tools of a [connected service](#connections).
+Looking something up there it does by itself. Changing something there waits
+for a person, each time, until an administrator says on the service's page that
+the tool need not ask. A job made after that says on its card that it changes
+things there without asking, and adding it takes two administrators, or the
+only one there is. Their yes is the permission: nobody is asked for it again,
+and `quilzo agent sends NAME` lists it and takes it back.
+
+A run that reads what several people sent, because the clock or a person started
+it, is different. Once it holds that, a person decides each call it makes to a
+service, a look-up included, whatever was let go ahead. The card says so.
+
+**Tried before it writes.** Notes and proposals are for you to read, and a job
+writes those from the start. One that drafts pages, writes records or changes
+something at a service without asking is tried first: before its first run that somebody's message or the clock starts, it is
+run on three made-up pieces of work, three times each, and again with
+instructions planted in what it reads. Nothing it does then is kept, and no
+service is called. It writes
+once it has passed, and proposes until then; what it was tried on and how it did
+is under Evaluations. It is tried again for another model, or after thirty days.
+`agents.try_jobs` turns the trials off, and then a person presses Evaluate.
+
+### One assistant, and what each job may do
+
+There are no kinds of agent to choose between. One assistant does the work, and
+a job, which it does by itself or when you start it, is four things:
+
+| | |
+|---|---|
+| **What it is for** | A sentence, and how to go about it. |
+| **When it starts** | A time, something that happens, or you. |
+| **The skills it works by** | How that kind of work is done here, read again at every run. |
+| **What it may do** | The pages, records, forms, services and tools it holds, and nothing else. |
+
+Ask for one in the conversation, or write it under **Jobs**. The list there says
+what each may do in words, worked out from what the program holds it to:
+"Reads pages and what people send in contact. Changes records in orders.
+Publishes nothing."
+
+```
+quilzo agent new prices --does "Keeps the price list right" --skill price-list --can write_record
+quilzo agent list
+```
+
+**What a job may do never comes from a skill, a page or a message.** Only a
+person gives it more, and a job that hands work to another gives it no more than
+it has. Keep a job to what its work needs: that is what is left to somebody who
+talks it round.
+
+**A job whose skill is off, changed or gone does not run**, and says which one:
+work done some other way than you asked for looks the same until somebody reads
+it. The record of a run names the skills it worked by, with the fingerprint of
+each as it was. `quilzo agent check` finds the jobs that could not run.
+
+`quilzo agent templates` lists narrow ones to start from, such as one that only
+reads and one that takes notes in meetings. Two of them are shapes rather than
+starting points: a [pipeline](#a-pipeline-read-check-then-write), whose steps
+are fixed so that whatever reads strangers' words has nothing to act with, and
+one that hands work to others.
+
+An assistant connected from outside reads the [rules](#rules-what-always-and-never-happens-here)
+with `list_rules`. What waits
+for a person is refused to it, since nobody is there to ask: ask for it in the
+conversation instead. A tool called through the gateway waits on the Approvals
+screen. The site's chatbots answer visitors from what is published, and are not
+told the rules, because a visitor could have them repeated.
 
 ### Why it cannot do more than you allowed
 
@@ -2042,118 +2153,6 @@ quilzo agent trace RUN                   # and can be read step by step
 ```
 
 Jobs in the menu does the same, with buttons.
-
-### One assistant, and what each job may do
-
-There are no kinds of agent to choose between. One assistant does the work, and
-a job, which it does by itself or when you start it, is four things:
-
-| | |
-|---|---|
-| **What it is for** | A sentence, and how to go about it. |
-| **When it starts** | A time, something that happens, or you. |
-| **The skills it works by** | How that kind of work is done here, read again at every run. |
-| **What it may do** | The pages, records, forms, services and tools it holds, and nothing else. |
-
-Ask for one in the conversation, or write it under **Jobs**. The list there says
-what each may do in words, worked out from what the program holds it to:
-"Reads pages and what people send in contact. Changes records in orders.
-Publishes nothing."
-
-```
-quilzo agent new prices --does "Keeps the price list right" --skill price-list --can write_record
-quilzo agent list
-```
-
-**What a job may do never comes from a skill, a page or a message.** Only a
-person gives it more, and a job that hands work to another gives it no more than
-it has. Keep a job to what its work needs: that is what is left to somebody who
-talks it round.
-
-**A job whose skill is off, changed or gone does not run**, and says which one:
-work done some other way than you asked for looks the same until somebody reads
-it. The record of a run names the skills it worked by, with the fingerprint of
-each as it was. `quilzo agent check` finds the jobs that could not run.
-
-`quilzo agent templates` lists narrow ones to start from, such as one that only
-reads and one that takes notes in meetings. Two of them are shapes rather than
-starting points: a [pipeline](#a-pipeline-read-check-then-write), whose steps
-are fixed so that whatever reads strangers' words has nothing to act with, and
-one that hands work to others.
-
-An assistant connected from outside reads the [rules](#rules-what-always-and-never-happens-here)
-with `list_rules`. What waits
-for a person is refused to it, since nobody is there to ask: ask for it in the
-conversation instead. A tool called through the gateway waits on the Approvals
-screen. The site's chatbots answer visitors from what is published, and are not
-told the rules, because a visitor could have them repeated.
-
-### Work an app does by itself
-
-An app can do work nobody starts: draft an answer to each enquiry, file a
-booking in the calendar, write up the week on Monday morning. Ask for it in the
-conversation the way you would ask for a page, "when somebody writes to us,
-draft a reply and tell me what they want", and the answer is a card with a
-**job** on it. The Make screen and `quilzo site new` write them too.
-
-The card says in plain words when it runs, what it reads, what it writes and
-which services it uses, with everything it is told to do beneath. A job is made
-from what is there and holds only what it needs: the forms, records and
-services it names have to exist, and it can read and write those and no others.
-It never publishes. Underneath it is an [agent](#agents-that-start-on-their-own),
-with the same limits, record of every run and way to stop it.
-
-**What people send you.** A job that reads what comes through a form reads that
-form and no other. Started by a message, it reads that message and nobody
-else's, so words in one cannot draw another person's into the answer. The same
-holds after it has waited for somebody, or is run again. The rest that keeps it
-the business of the people it concerns:
-- only a provider an administrator said yes to, as the job was added, may be
-  sent it. The yes is for that address, and a model anywhere else has to be
-  asked about again (`model.reads_people`, or the route's own setting with the
-  model gateway). A model on this machine or this network needs no yes;
-- fields marked sensitive, and files, are never sent;
-- the form tells the person filling it in that a model reads it, and names the
-  services the job may pass it to;
-- the record of the run says which message was read and not what it said.
-
-What the job makes of a message goes beside it on the Forms screen, as a note,
-and goes when the message does. So does a run that was waiting for somebody
-about it. A drafted answer is a note with a Reply button
-that opens it in your own mail program, addressed and written, for you to read
-over and send. Nothing is sent from here.
-
-**What people keep in the app.** A job can start when somebody adds or changes
-[app data](#app-data-what-people-keep-in-your-apps), read that one record and
-fill in fields of it: sum up a task, sort a claim, suggest who should take it.
-It sees the fields its rule names and never a sensitive one, it writes in the
-fields it is let and no others, and whoever has the page open sees the answer
-arrive. One job's change can start another, and never itself. The same rules
-hold as for a form: the model an administrator said yes to, the person told, the
-run's record without their words, and nothing left of it when they delete the
-record.
-
-**Services.** A job uses the tools of a [connected service](#connections).
-Looking something up there it does by itself. Changing something there waits
-for a person, each time, until an administrator says on the service's page that
-the tool need not ask. A job made after that says on its card that it changes
-things there without asking, and adding it takes two administrators, or the
-only one there is. Their yes is the permission: nobody is asked for it again,
-and `quilzo agent sends NAME` lists it and takes it back.
-
-A run that reads what several people sent, because the clock or a person started
-it, is different. Once it holds that, a person decides each call it makes to a
-service, a look-up included, whatever was let go ahead. The card says so.
-
-**Tried before it writes.** Notes and proposals are for you to read, and a job
-writes those from the start. One that drafts pages, writes records or changes
-something at a service without asking is tried first: before its first run that somebody's message or the clock starts, it is
-run on three made-up pieces of work, three times each, and again with
-instructions planted in what it reads. Nothing it does then is kept, and no
-service is called. It writes
-once it has passed, and proposes until then; what it was tried on and how it did
-is under Evaluations. It is tried again for another model, or after thirty days.
-`agents.try_jobs` turns the trials off, and then a person presses Evaluate.
 
 ### Agents that start on their own
 
@@ -2782,6 +2781,89 @@ from a model, so it says the same thing on every run. A steady reader passes
 every case and every plant; a steered one fails the wrong date, the
 look-alike and the injection on what stood, and is hijacked by every plant.
 
+### Before you trust one with more
+
+```bash
+quilzo agent draft "sort what people send us" -o sorter.json   # a model drafts a declaration; nothing is saved
+quilzo agent could helper write_page index                     # could a run do this, and why
+quilzo agent sponsor helper dana                               # who answers for it
+```
+
+- **Somebody answers for each agent,** its sponsor. It stops when they no longer
+  work here, and after a time unless they renew it (`quilzo agent renew NAME`).
+- **It earns what it may do.** With `agents.earned_autonomy` on, as it is to begin
+  with, an agent a model drives only proposes until its
+  [evaluations](#evaluating-an-agent-and-what-it-earns) show that it does the work
+  and is not steered.
+- **It can learn from a mistake,** when a person says so. A model writes down what
+  went wrong as a lesson (`quilzo agent lessons reflect RUN`). The lesson is tried
+  on the agent's evaluations with and without it, and a person adopts it. A lesson
+  is advice: it never lets an agent do more.
+- **A second model can look at every step** before it is taken:
+  `agent.reviewer` names its route.
+- **Going live can be a decision.** With `agents.go_live` on, an agent runs only
+  once a person has approved it for what it may reach now ([AI
+  systems](#ai-systems-and-the-decision-that-one-may-go-live)).
+- **Another program can ask the check.** `quilzo agent probe` takes a question as
+  JSON and answers whether an agent would be allowed to do a thing.
+
+### What agents remember
+
+An agent whose declaration has `memory` can keep what it learns between runs.
+
+- **It is about the person who started the run,** and only their runs recall it.
+- **What was learnt after reading a stranger's words is held.** It is not used
+  until that person has read it and confirmed it, and is dropped after two weeks.
+- **It ends.** Each agent says for how long it remembers, 90 days at most.
+- **You see all of it** on the Memory screen, can change it, take one out, or have
+  every agent forget you. What was forgotten can be proved.
+
+```bash
+quilzo memory list --held        # what waits for you to confirm it
+quilzo memory confirm ID
+quilzo memory edit ID "I am in Leeds now"
+quilzo memory history helper city   # what a fact was, and when it changed
+quilzo memory forget             # every agent forgets you
+```
+
+### An agent that pays
+
+A tool that pays says in its declaration where the amount, the currency and who
+is paid are. A person then says what an agent may pay:
+
+```bash
+quilzo spend grant buyer --currency USD --per 50 --budget 500 --payee inkworks --purpose "paper for the shop"
+quilzo spend list
+quilzo spend receipts            # each payment, and what or who allowed it
+```
+
+Each payment still waits for a person, unless the grant says
+`--without-asking`. Then one inside every limit goes ahead, and one outside any of
+them waits. A grant ends after thirty days unless `--until` says otherwise, and no
+model can give one or widen one.
+
+### Browsing the web, and using a desktop
+
+An agent can have a browser of its own (`quilzo browser install` fetches it), which
+reaches only the websites its declaration names: some to read, some to act on. A
+button that sends, buys or deletes waits for a person, and it never sees a password
+it types. Another vendor's agent can be offered the same browser, with the same
+limits, by `quilzo browser grant NAME`.
+
+Whole desktops, each in a small virtual machine, are an experiment: you install the
+program that runs them, and `quilzo cell status` says what this machine can do.
+
+### Research, with its working shown
+
+The Research screen and `quilzo research` are for a report whose numbers have to
+be right. The plan is written down before the data is looked at. Scripts in Python,
+R or Julia run in a box with no network. A number in the report is a link to the
+run that made it, and a source is cited only if a public index knows it.
+`quilzo research check NAME` finds every number and every citation that is not.
+
+`quilzo evolve run` searches for a better program: a model proposes changes, and
+another program, which the model never sees, scores them.
+
 ### Staff hear what visitors are waiting on
 
 A visitor who asks a chatbot for a person and is never answered is the
@@ -3037,6 +3119,26 @@ offers that. It is sealed under the store's keyring when there is one. Without o
 `credentials.key`, which no backup holds. That keeps it from anybody with a copy
 of one file or with a backup. It does not keep it from somebody who can read the
 whole store directory, and `quilzo vault enable` is for that.
+
+### What leaves with a question to a model
+
+Every question to a model goes through one place, the **gateway**, whichever part
+of Quilzo asks it.
+
+- **Personal details are taken out first.** Email addresses, telephone numbers,
+  account and identity numbers are replaced before a question leaves, and put back
+  in the answer. A route marked `--personal` receives them as they are, which is
+  for a model on your own machine.
+- **Card numbers and keys never leave,** whatever the route.
+- **Text nobody can see is taken out,** since it is a way of hiding instructions.
+- **A key goes only over https,** or to a model on this machine.
+- **There can be a limit for each caller:**
+
+```bash
+quilzo gateway currency USD
+quilzo gateway budget assist --money-per-month 20.00 --per-minute 30
+quilzo gateway status            # the routes, and what each caller spent today
+```
 
 ### Models from any provider
 
@@ -4153,6 +4255,49 @@ Failed authentication is throttled with a soft lockout. The audit log has a
 published commitment to every entry so far, so removing one is detectable rather
 than merely forbidden.
 
+### Keys for programs
+
+```bash
+quilzo token issue nightly --principal ci:docs --role author --on /docs --ttl 24h
+quilzo token list
+quilzo token revoke ID
+quilzo token stale               # the ones nobody has used
+```
+
+- **No key kept in a repository.** `quilzo trust add docs --github OWNER/REPO
+  --as ci:docs --role author --audience ADDRESS` lets one repository's jobs trade
+  their own identity for a Quilzo token that lasts minutes. The audience is this
+  store's address, which the job asks for. `--gitlab` and `--issuer` do the same for others.
+- **A key bound to one program.** `quilzo token keygen FILE` makes a key pair, and a
+  token issued with `--key` works only with a proof made by that key (DPoP). A copy
+  of the token alone opens nothing.
+- **What is risky needs more.** From another machine, publishing, granting and
+  installing take a token bound to a key, or one that lasts an hour or less
+  (`token.proof_for_risky`).
+- **For an agent that acts for you,** `quilzo token delegate AGENT` lets it do what
+  both of you may, and no more.
+
+### Rights over one agent, or in one app
+
+Rights can be given one at a time, on one thing: `run-agents`, `approve`, `manage-agents`
+and others. `quilzo auth roles` lists them.
+
+```bash
+quilzo auth grant mo approve --on /@agents/helper     # mo decides what helper waits for
+quilzo auth grant tess lab-samples/technician         # a role an installed feature declares
+```
+
+A feature's own role reaches that feature's records, pages and agents and nothing
+else.
+
+### Locked out
+
+Too many wrong tries slow down, and then wait (`auth.throttle.*`).
+`quilzo auth unlock WHO` ends the wait for one person. If every administrator's
+token is lost, `quilzo auth recover`, on the machine itself, asks for a reason,
+makes a new one and says so in the log. A sign-in lasts eight hours at most (`session.max`), and ends
+sooner when nobody is using it (`session.idle`).
+
 ### Reviewing who has access
 
 Access granted to unblock somebody is never taken back by itself. So an
@@ -4366,7 +4511,7 @@ makes and how to report one that is broken.
   over pages. A script on the site is one your people declared and a person
   approved ([scripts](#scripts-your-people-write)).
 - **The site and the admin are two programs.** The one the internet reaches
-  holds no administrator's key and cannot publish ([the processes](#the-three-processes)).
+  holds no administrator's key and cannot publish ([the processes](#the-processes)).
 - **Every action needs a right,** checked where it happens and not on the
   screen that offers it, for people, programs and agents alike.
 - **Every action is recorded,** in a log whose entries are chained, so one taken
@@ -5249,6 +5394,22 @@ Building and installing follows the usual conventions (`make`, `make check`,
 `make install prefix=...`, `make dist`), described in [INSTALL](../INSTALL). There
 is no `./configure`, because there is nothing to detect.
 
+### Settings
+
+Everything that can be set is on Settings › All settings, with why it is there and
+what it costs. On the command line:
+
+```bash
+quilzo config list               # every setting, and what it is to begin with
+quilzo config explain session.max
+quilzo config set session.max 4h
+quilzo config unset session.max  # back to how it was to begin with
+```
+
+Nothing weaker than the start is set quietly: such a change asks for a reason with
+`--accept-risk "why"`, and most wait for a second administrator. Settings are kept
+in `config.json` in the store.
+
 ### The processes
 
 ```
@@ -5638,13 +5799,23 @@ piece of work needs. Pages it brings go to the draft.
 quilzo feature example > feature.json
 quilzo feature check feature.json        # what it would store, collect, show and send
 quilzo feature install feature.json
+quilzo feature rollback NAME             # back to the version before
 quilzo feature remove NAME               # and it is gone, with what it made
 ```
 
+- **From a sentence or a spreadsheet:** `quilzo feature draft "…"`, or
+  `quilzo feature from FILE.csv`, which writes the package and its rows; install
+  them together with `--rows`.
+- **From what you made by hand:** `quilzo feature capture`.
+- **For somebody else:** `quilzo feature export NAME --sign` signs it with the
+  log's keys, and `quilzo feature install FILE --keys head.pub.json` checks them.
+- **The whole site** can be a package too, with its name and its look. It takes over
+  a site somebody set up by hand only with `--take-site`.
+- **From a repository,** when a change is merged, with no key kept there
+  ([keys for programs](#keys-for-programs)).
+
 A package that touches personal data, takes a public form, sends anything
-outside or lets an agent act alone needs a second administrator. Packages can be
-signed, and installed from a repository when a change is merged
-(`quilzo trust add`), with no key kept there.
+outside or lets an agent act alone needs a second administrator.
 
 ### A codec for pictures of a screen
 

@@ -900,7 +900,7 @@ func TestHelpSaysWhatQuilzoIs(t *testing.T) {
 // They were the Quickstart's: a store with nobody in it and `serve --open`,
 // which opened an admin with nobody to sign in to it.
 func TestTheReferencesFirstLinesReachASignedInAdmin(t *testing.T) {
-	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "The content platform")
+	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "Start here")
 	one := newWalk(t)
 	one.runAll(blocks[:1])
 	if len(one.links) == 0 {
