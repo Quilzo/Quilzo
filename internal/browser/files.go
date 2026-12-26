@@ -64,8 +64,13 @@ func safeName(s, fallback string) string {
 	s = path.Base(strings.ReplaceAll(s, "\\", "/"))
 	s = strings.Trim(reRun.ReplaceAllString(reSafeName.ReplaceAllString(s, "-"), "-"), "._-")
 	if len(s) > 100 {
+		// What follows the last dot is an ending when it is short: in
+		// example.com-and-a-long-title it is most of the name.
 		ext := path.Ext(s)
-		s = s[:100-len(ext)] + ext
+		if len(ext) > 12 {
+			ext = ""
+		}
+		s = strings.TrimRight(s[:100-len(ext)], "._-") + ext
 	}
 	if s == "" || s == "." || s == ".." {
 		return fallback
