@@ -826,10 +826,10 @@ func carrySiteState(prev, next *public.Site) {
 // and the other ways in still work.
 func onHangup(ctx context.Context, name string, reload func() error) {
 	ch := make(chan os.Signal, 1)
-	if hangup == nil {
+	if hangupSignal == nil {
 		return
 	}
-	signal.Notify(ch, hangup)
+	signal.Notify(ch, hangupSignal)
 	go func() {
 		defer signal.Stop(ch)
 		for {
