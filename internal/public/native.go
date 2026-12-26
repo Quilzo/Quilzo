@@ -89,8 +89,9 @@ func (st *Site) nativeStylesheet(w http.ResponseWriter, r *http.Request) {
 // tab is one of the app's own places.
 type tab struct {
 	Label, Href, Icon string
-	// Own says the word is this program's, which is English.
-	Own bool
+	// Own says the word is this program's, which is English, and Listed that
+	// the place is in the site's menu.
+	Own, Listed bool
 }
 
 // tabsMost is how many fit under a thumb: five, as phones' own apps keep to.
@@ -163,10 +164,10 @@ func (st *Site) tabs(member bool) (first, rest []tab) {
 			continue
 		}
 		if it.Kind == menu.Page && it.Target == st.indexName() {
-			first[0].Label, first[0].Own = label, false
+			first[0].Label, first[0].Own, first[0].Listed = label, false, true
 			continue
 		}
-		t := tab{Label: label, Href: href, Icon: tabIcon(it.Target + " " + label)}
+		t := tab{Label: label, Href: href, Icon: tabIcon(it.Target + " " + label), Listed: true}
 		switch {
 		case known(href):
 		case it.Kind == menu.Page && it.Depth == 0:
@@ -244,16 +245,19 @@ const moreIcon = `<svg class="icon" viewBox="0 0 24 24" width="24" height="24" a
 //
 // A tab has a key as well: Alt and its number on Windows and Linux, Control,
 // Option and its number on a Mac. That is accesskey, so it needs no script.
+//
+// What is hidden is a plain div: a layout's own rule for every nav or every
+// link, such as nav{display:flex}, would show it in a browser.
 var nativeTemplate = template.Must(template.New("native").Parse(`{{define "head"}}<link rel="stylesheet" href="/native.css" media="` + nativeWhere + `">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 {{if .Dark}}<meta name="theme-color" content="{{.Light}}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{.Dark}}" media="(prefers-color-scheme: dark)">
 {{else}}<meta name="theme-color" content="{{.Light}}">
 {{end}}{{end}}
-{{- define "back"}}<a class="qz-back" hidden href="{{.Up}}"{{.En}}>{{.Icon}}<span>Back</span></a>{{end}}
+{{- define "back"}}<div class="qz-back" hidden><a href="{{.Up}}"{{.En}}>{{.Icon}}<span>Back</span></a></div>{{end}}
 {{- define "link"}}<a class="{{.Class}}" href="{{.Href}}"{{if .Key}} accesskey="{{.Key}}"{{end}}{{if .On}} aria-current="page"{{end}}{{if .Own}}{{.En}}{{end}}><span class="qz-tab-icon">{{.Icon}}</span><span class="qz-tab-label">{{.Label}}</span></a>{{end}}
-{{- define "bar"}}<p class="qz-net" hidden role="status"{{.En}} data-say="You are offline"></p>{{if .First}}<nav class="qz-tabs" hidden aria-label="App">{{range .First}}{{template "link" .}}{{end -}}
-{{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.En}}><span class="qz-tab-icon">{{.More}}</span><span class="qz-tab-label">More</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</nav>{{end}}{{end}}`))
+{{- define "bar"}}<p class="qz-net" hidden role="status"{{.En}} data-say="You are offline"></p>{{if .First}}<div class="qz-tabs" hidden role="navigation" aria-label="App"{{if .Menu}} data-menu{{end}}>{{range .First}}{{template "link" .}}{{end -}}
+{{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.En}}><span class="qz-tab-icon">{{.More}}</span><span class="qz-tab-label">More</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</div>{{end}}{{end}}`))
 
 // tabLink is a tab as the template draws it.
 type tabLink struct {
@@ -316,7 +320,9 @@ func (st *Site) native(r *http.Request, page, path string, member bool) string {
 		page = insertAfterBodyTag(page, part("back", map[string]any{"Up": st.above(path, first), "En": en,
 			"Icon": template.HTML(icons.SVG("arrow_forward", style))}))
 	}
-	return insertBeforeBodyEnd(page, part("bar", map[string]any{"En": en, "First": draw(first, "qz-tab", true),
+	// The menu in the page's own header goes where it is the tabs.
+	listed := func(t tab) bool { return t.Listed }
+	return insertBeforeBodyEnd(page, part("bar", map[string]any{"En": en, "Menu": slices.ContainsFunc(first, listed) || slices.ContainsFunc(rest, listed), "First": draw(first, "qz-tab", true),
 		"Rest": draw(rest, "qz-more-link", false), "Here": slices.ContainsFunc(rest, at), "More": template.HTML(moreIcon)}))
 }
 

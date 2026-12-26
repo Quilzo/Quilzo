@@ -43,7 +43,7 @@ func tabbed(t *testing.T, targets ...string) *Site {
 
 var (
 	reTab  = regexp.MustCompile(`<a class="(qz-tab|qz-more-link)" href="([^"]*)"( accesskey="\d")?( aria-current="page")?[^>]*>.*?qz-tab-label">([^<]*)<`)
-	reBack = regexp.MustCompile(`<a class="qz-back" hidden href="([^"]*)"`)
+	reBack = regexp.MustCompile(`<div class="qz-back" hidden><a href="([^"]*)"`)
 )
 
 // tabsOn are the tabs a page carries, and those behind More, as
@@ -75,6 +75,15 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 	if strings.Contains(page, "qz-more") {
 		t.Error("there is a More with nothing behind it")
 	}
+	// The header's own menu goes only where it is the tabs: a page whose
+	// links are its own keeps them.
+	if !strings.Contains(page, ` data-menu>`) {
+		t.Error("the menu is there twice")
+	}
+	st.Menus = nil
+	if page := get(st, "/classes", nil).Body.String(); strings.Contains(page, "data-menu") {
+		t.Error("a site with no menu loses the links in its header")
+	}
 	st = tabbed(t, "classes", "shop", "news", "team")
 	first, rest = tabsOn(get(st, "/team", nil).Body.String())
 	if strings.Join(first, "|") != "/ Start|/classes Classes|/shop Shop|/account Account" ||
@@ -103,7 +112,9 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 func TestInABrowserAnAppLooksAsItDid(t *testing.T) {
 	st := tabbed(t, "classes")
 	page := get(st, "/classes", nil).Body.String()
-	for _, want := range []string{`<nav class="qz-tabs" hidden`, `<a class="qz-back" hidden`, `<p class="qz-net" hidden`,
+	// In a div each: a layout's rule for every nav or every link would show
+	// one of those, hidden or not.
+	for _, want := range []string{`<div class="qz-tabs" hidden`, `<div class="qz-back" hidden`, `<p class="qz-net" hidden`,
 		`<link rel="stylesheet" href="/native.css" media="` + nativeWhere + `">`} {
 		if n := strings.Count(page, want); n != 1 && !(n == 0 && strings.Contains(want, "qz-back")) {
 			t.Errorf("%s is there %d times", want, n)
