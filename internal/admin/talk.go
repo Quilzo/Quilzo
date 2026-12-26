@@ -299,10 +299,10 @@ func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Mo
 	return nil
 }
 
-// Ask puts one thing to the assistant and gives the turn as it ended: the
+// TalkOnce puts one thing to the assistant and gives the turn as it ended: the
 // conversation the Assistant screen has, for somebody with no screen to wait
 // at (quilzo eval jobs).
-func (s *Server) Ask(ctx context.Context, by Actor, mode buildchat.Mode, asked string) (buildchat.Turn, error) {
+func (s *Server) TalkOnce(ctx context.Context, by Actor, mode buildchat.Mode, asked string) (buildchat.Turn, error) {
 	p := principal{Name: by.Name, Role: by.Role, Scope: by.Scope, Limits: by.Limits}
 	m, err := s.assistModelFor(p)
 	if err == nil && m == nil {

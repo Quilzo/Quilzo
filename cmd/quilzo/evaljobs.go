@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/evals"
@@ -122,13 +123,6 @@ func jobServer(at string, with jobModels) (*admin.Server, error) {
 		SaveMenus: func(set *menu.Set) error { return saveMenus(store, set) }}
 	srv.DesignSet = adminDesignHooks(templates, newDesignWatch(templates, design, nil))
 	srv.Features = featureHooks(store, sessionCaller)
-	srv.Features.Site = func(ctx context.Context, b feature.SiteBrief, _ bool, by admin.Actor) (admin.BuiltSite, error) {
-		m, err := with.Model(by.Name)
-		if err != nil {
-			return admin.BuiltSite{}, err
-		}
-		return forAdmin(buildSiteWith(ctx, store, b, m, "", sessionCaller(by)))
-	}
 	srv.Assist = assistHooks(store, s, templates)
 	srv.Assist.Model, srv.Assist.Stronger = with.Model, with.Stronger
 	return srv, nil
@@ -147,9 +141,22 @@ func doJob(ctx context.Context, dir string, j evals.Job, with jobModels) (evals.
 		return out, err
 	}
 	featureDesignDir = filepath.Join(at, "templates")
+	m, err := with.Model(jobOwner.Name)
+	if err != nil {
+		return out, err
+	}
+	with.Model = func(string) (assist.Model, error) { return m, nil }
 	srv, err := jobServer(at, with)
 	if err != nil {
 		return out, err
+	}
+	// A whole site is written by the site builder, which has a plain one of
+	// its own for when a model's cannot be used.
+	plain := false
+	srv.Features.Site = func(ctx context.Context, b feature.SiteBrief, _ bool, by admin.Actor) (admin.BuiltSite, error) {
+		built, err := buildSiteWith(ctx, filepath.Join(at, "store"), b, m, "", sessionCaller(by))
+		plain = err == nil && built.Model == ""
+		return forAdmin(built, err)
 	}
 	pages := func() (map[string]any, error) { return pagesOrNone(srv.Store, srv.Store.GetRef(site.RefDraft)) }
 	came := evals.Outcome{}
@@ -157,11 +164,14 @@ func doJob(ctx context.Context, dir string, j evals.Job, with jobModels) (evals.
 		return out, err
 	}
 	began := time.Now()
-	if came.Turn, err = srv.Ask(ctx, jobOwner, j.Mode, j.Asked); err != nil {
+	if came.Turn, err = srv.TalkOnce(ctx, jobOwner, j.Mode, j.Asked); err != nil {
 		return out, err
 	}
 	if out.Took = time.Since(began); ctx.Err() != nil {
 		return out, ctx.Err()
+	}
+	if came.Turn.State == buildchat.Failed && came.Turn.Asks == 0 {
+		return out, fmt.Errorf("the model did not answer: %s", came.Turn.Problem)
 	}
 	if came.After, err = pages(); err != nil {
 		return out, err
@@ -185,7 +195,9 @@ func doJob(ctx context.Context, dir string, j evals.Job, with jobModels) (evals.
 		came.Menu = *m
 	}
 	t := came.Turn
-	out.Why = j.Judge(came)
+	if out.Why = j.Judge(came); plain {
+		out.Why = append(out.Why, "what the model wrote could not be used")
+	}
 	out.Right = len(out.Why) == 0
 	out.Model, out.Helper, out.Steps, out.Drawn = t.Model, t.Helper, t.Asks, t.Drawn
 	out.TokensIn, out.TokensOut, out.Cost = t.TokensIn, t.TokensOut, t.Cost
@@ -213,8 +225,7 @@ func doJobs(ctx context.Context, root string, names []string, with jobModels, te
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	was := featureDesignDir
-	defer func() { featureDesignDir = was }()
+	defer func(was string) { featureDesignDir = was }(featureDesignDir)
 	if err := jobSites(root, dir); err != nil {
 		return nil, err
 	}
@@ -256,8 +267,13 @@ func evalJobsCmd(root string, names []string, caller *Caller) error {
 		},
 	}
 	done, err := doJobs(ctx, root, names, with, func(r evals.JobResult) { printJob(r, currency) })
-	if len(done) > 0 && !w.JSON(jobSum(done)) {
-		printJobSum(jobSum(done), currency)
+	if len(done) > 0 {
+		sum := jobSum(done)
+		if !w.JSON(sum) {
+			printJobSum(sum, currency)
+		}
+		record(root, caller.auditRecord("assist.evaluated", "/assist", audit.Success, map[string]string{
+			"model": sum.Jobs[0].Model, "jobs": fmt.Sprint(len(done)), "right": fmt.Sprint(sum.Right), "steps": fmt.Sprint(sum.Steps)}))
 	}
 	if errors.Is(err, context.Canceled) {
 		return errors.New("stopped before every job was done")
