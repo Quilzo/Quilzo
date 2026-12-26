@@ -524,6 +524,12 @@ func TestTheLimitCountsLettersInAnyScript(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is 4001 characters; the limit is 4000") {
 		t.Errorf("one letter more: %v", err)
 	}
+	// And what a form says of itself, as its messages put it.
+	f := contact()
+	f.Purpose, f.Thanks = strings.Repeat("न", 500), strings.Repeat("न", MaxThanks)
+	if err := f.Validate(); err != nil {
+		t.Errorf("a purpose and a thanks of 500 letters: %v", err)
+	}
 }
 
 // What is read as a number and cannot be added to one is refused: a total

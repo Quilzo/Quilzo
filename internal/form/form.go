@@ -385,10 +385,10 @@ func (f *Form) Validate() error {
 			}
 		}
 	}
-	if len(f.Purpose) > 500 {
+	if utf8.RuneCountInString(f.Purpose) > 500 {
 		return fmt.Errorf("%q's purpose is over 500 characters; say it in a sentence", f.Name)
 	}
-	if len(f.Thanks) > MaxThanks {
+	if utf8.RuneCountInString(f.Thanks) > MaxThanks {
 		return fmt.Errorf("%q's thanks is over %d characters; say it in a sentence or two, or send "+
 			"the person to a page", f.Name, MaxThanks)
 	}

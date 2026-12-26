@@ -439,3 +439,13 @@ func TestWhatDecidesNeverReadsASkill(t *testing.T) {
 		}
 	}
 }
+
+// How long a description may be is counted in letters, in any script.
+func TestADescriptionIsCountedInLetters(t *testing.T) {
+	if _, err := Parse(text("rota", strings.Repeat("क", MaxDescription), "Do it.")); err != nil {
+		t.Error(err)
+	}
+	if _, err := Parse(text("rota", strings.Repeat("क", MaxDescription+1), "Do it.")); err == nil {
+		t.Error("one letter more was taken")
+	}
+}
