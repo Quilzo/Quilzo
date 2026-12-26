@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -261,7 +262,7 @@ func buildFleet(root string, days int, now time.Time) (fleet.View, error) {
 			}
 			n := byClient[g.Client]
 			if n == nil {
-				n = &fleet.Node{ID: "app:" + g.Client, Kind: fleet.KindApp, Name: nonEmpty(g.ClientName, g.Client)}
+				n = &fleet.Node{ID: "app:" + g.Client, Kind: fleet.KindApp, Name: cmp.Or(g.ClientName, g.Client)}
 				byClient[g.Client] = n
 			}
 			n.Detail = strings.TrimPrefix(n.Detail+", "+g.Principal+" ("+strings.Join(g.Scopes, " ")+")", ", ")
@@ -405,8 +406,8 @@ func buildFleet(root string, days int, now time.Time) (fleet.View, error) {
 		default:
 			touch(from, "feature", from, u.At)
 		}
-		to := "route:" + nonEmpty(u.Route, "direct")
-		touch(to, fleet.KindRoute, nonEmpty(u.Route, "the configured model"), u.At)
+		to := "route:" + cmp.Or(u.Route, "direct")
+		touch(to, fleet.KindRoute, cmp.Or(u.Route, "the configured model"), u.At)
 		edges.Add(from, to, u.At)
 	}
 	v.Edges = edges.List()
@@ -486,7 +487,7 @@ func cmdFleet(root string, args []string) error {
 			if err != nil {
 				return err
 			}
-			w.Human("registered %s (%s), %s; you answer for it here\n", e.Name, nonEmpty(e.Provider, "no provider named"), nonEmpty(e.Protocol, "no endpoint"))
+			w.Human("registered %s (%s), %s; you answer for it here\n", e.Name, cmp.Or(e.Provider, "no provider named"), cmp.Or(e.Protocol, "no endpoint"))
 			return nil
 		case "remove":
 			if len(args) != 2 {
@@ -529,7 +530,7 @@ func cmdFleet(root string, args []string) error {
 				w.Human("no agent's program reached an AI service directly in the last %d days\n", *days)
 			}
 			for _, x := range s {
-				w.Human("%s%s%s  %s by %s, %s, last %s\n", bold, x.Service, reset, x.Where, nonEmpty(x.Who, "an agent"),
+				w.Human("%s%s%s  %s by %s, %s, last %s\n", bold, x.Service, reset, x.Where, cmp.Or(x.Who, "an agent"),
 					count(x.Count, "time"), x.Last.UTC().Format("2006-01-02"))
 			}
 			return nil
@@ -578,7 +579,7 @@ func cmdFleet(root string, args []string) error {
 	if len(v.Shadow) > 0 {
 		w.Human("\n%sAI reached by agents' programs directly, not through the gateway%s\n", bold, reset)
 		for _, x := range v.Shadow {
-			w.Human("  %s  %s by %s, %s\n", x.Service, x.Where, nonEmpty(x.Who, "somebody"), count(x.Count, "time"))
+			w.Human("  %s  %s by %s, %s\n", x.Service, x.Where, cmp.Or(x.Who, "somebody"), count(x.Count, "time"))
 		}
 	}
 	return nil

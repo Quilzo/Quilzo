@@ -750,9 +750,9 @@ func (m Manifest) Narrow(by Manifest) Manifest {
 	// Budget: the smaller of each, so a delegate cannot spend more than its
 	// parent was allowed in total.
 	out.Budget = Budget{
-		Steps:    minInt(m.Budget.Steps, by.Budget.Steps),
-		Tools:    minInt(m.Budget.Tools, by.Budget.Tools),
-		Duration: Duration(minInt64(int64(m.Budget.Duration), int64(by.Budget.Duration))),
+		Steps:    min(m.Budget.Steps, by.Budget.Steps),
+		Tools:    min(m.Budget.Tools, by.Budget.Tools),
+		Duration: Duration(min(int64(m.Budget.Duration), int64(by.Budget.Duration))),
 		Tokens:   minSet(m.Budget.Tokens, by.Budget.Tokens),
 		Money:    lessMoney(m.Budget, by.Budget),
 	}
@@ -762,7 +762,7 @@ func (m Manifest) Narrow(by Manifest) Manifest {
 		Episodic:   m.Memory.Episodic && by.Memory.Episodic,
 		Semantic:   m.Memory.Semantic && by.Memory.Semantic,
 		Procedural: m.Memory.Procedural && by.Memory.Procedural,
-		Retain:     Duration(minInt64(int64(m.Memory.Retain), int64(by.Memory.Retain))),
+		Retain:     Duration(min(int64(m.Memory.Retain), int64(by.Memory.Retain))),
 	}
 
 	// Retrieval: the narrower of each dimension.
@@ -966,7 +966,7 @@ func minSet(a, b int) int {
 	case b == 0:
 		return a
 	}
-	return minInt(a, b)
+	return min(a, b)
 }
 
 // lessMoney is the smaller of two money limits, either of which may be
@@ -989,20 +989,6 @@ func lessMoney(a, b Budget) string {
 		return a.Money
 	}
 	return b.Money
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func minInt64(a, b int64) int64 {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func kindList() string {

@@ -19,6 +19,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -305,17 +306,10 @@ func (d *Driver) search(ctx context.Context, query string, count int) (string, e
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s found %d for %q:\n", p.Name, len(results), query)
 	for i, r := range results {
-		fmt.Fprintf(&b, "%d. %s\n   %s\n", i+1, nonEmpty(r.Title, "(untitled)"), r.URL)
+		fmt.Fprintf(&b, "%d. %s\n   %s\n", i+1, cmp.Or(r.Title, "(untitled)"), r.URL)
 		if r.Summary != "" {
 			fmt.Fprintf(&b, "   %s\n", r.Summary)
 		}
 	}
 	return b.String(), nil
-}
-
-func nonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

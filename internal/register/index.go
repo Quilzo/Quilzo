@@ -9,8 +9,10 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -321,7 +323,7 @@ func (r *Register) build(commit string, prev *Index) (*Index, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, name := range sortedKeys(top) {
+		for _, name := range slices.Sorted(maps.Keys(top)) {
 			kr.shards[name] = top[name]
 			if was != nil && was.shards[name] == top[name] {
 				if rows, ok := was.shard(name); ok {
@@ -355,12 +357,12 @@ func (r *Register) readShard(spec *Spec, shard string, rows *[]Row) (int, error)
 		return 0, err
 	}
 	n := 0
-	for _, name := range sortedKeys(second) {
+	for _, name := range slices.Sorted(maps.Keys(second)) {
 		leaf, err := r.Store.GetTree(second[name])
 		if err != nil {
 			return n, err
 		}
-		for _, id := range sortedKeys(leaf) {
+		for _, id := range slices.Sorted(maps.Keys(leaf)) {
 			row, err := r.rowAt(spec, ID(id), leaf[id])
 			if err != nil {
 				return n, err
@@ -438,7 +440,7 @@ func (r *Register) saveIndex(ix *Index) error {
 		b.WriteString(name)
 		b.WriteString(oid64(kr.tree))
 		put32(len(kr.shards))
-		for _, s := range sortedKeys(kr.shards) {
+		for _, s := range slices.Sorted(maps.Keys(kr.shards)) {
 			b.WriteString(pad(s, 2))
 			b.WriteString(oid64(kr.shards[s]))
 		}

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -258,20 +259,11 @@ func checkHint(root string, err error, cloud string, r gateway.Route) string {
 			return "the identity may not call this resource: give it the Cognitive Services User role " +
 				"on the resource, and turn on Entra ID sign-in for it"
 		}
-		return "the key was refused: seal the right one with quilzo secret set " + firstOf(r.KeySecret, "NAME")
+		return "the key was refused: seal the right one with quilzo secret set " + cmp.Or(r.KeySecret, "NAME")
 	case errors.As(err, &se) && se.Code == 404:
 		return "no model of that name is served here: check the model's id and the route's region or location"
 	case errors.As(err, &se) && se.Code == 429:
 		return "the provider is limiting calls: the route works, and is busy or over its quota"
-	}
-	return ""
-}
-
-func firstOf(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
 	}
 	return ""
 }

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -742,7 +743,7 @@ func (s *Server) refresh(f url.Values) (map[string]any, error) {
 						"; leave it out for everything the connection holds")
 				}
 				for _, a := range asked {
-					if !contains(g.Scopes, a) {
+					if !slices.Contains(g.Scopes, a) {
 						return badRequest("invalid_scope", "a refresh cannot add "+a+"; the person has to agree to it")
 					}
 				}
@@ -909,15 +910,6 @@ func (s *Server) EndWhere(match func(Grant) bool, by, why string) int {
 func FromHost(host string) func(Grant) bool {
 	host = strings.ToLower(host)
 	return func(g Grant) bool { return host == "*" || (Client{ID: g.Client}).Host() == host }
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // grantResource is the endpoint a grant was given for: the one it names,

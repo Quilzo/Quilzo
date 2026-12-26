@@ -74,7 +74,7 @@ func (b *Browser) Writes(host string) bool {
 	if b == nil {
 		return false
 	}
-	return contains(b.Write, strings.ToLower(host))
+	return slices.Contains(b.Write, strings.ToLower(host))
 }
 
 // Reads reports whether the browser may read host.
@@ -83,7 +83,7 @@ func (b *Browser) Reads(host string) bool {
 		return false
 	}
 	h := strings.ToLower(host)
-	return contains(b.Read, h) || contains(b.Write, h)
+	return slices.Contains(b.Read, h) || slices.Contains(b.Write, h)
 }
 
 // ReadOnly is the browser reading only: every host it may reach, none it
@@ -158,7 +158,7 @@ func (m *Manifest) validateBrowser() error {
 		switch {
 		case !reBrowserSecret.MatchString(c.Secret):
 			return fmt.Errorf("%s's browser names the credential %q, which is not a credential's name", m.Name, c.Secret)
-		case !contains(b.Write, c.Host):
+		case !slices.Contains(b.Write, c.Host):
 			return fmt.Errorf("%s's browser signs in to %s with %s, which is not a host it may write to: "+
 				"signing in sends a form", m.Name, c.Host, c.Secret)
 		}
@@ -205,12 +205,12 @@ func narrowBrowser(m, by *Browser) *Browser {
 		}
 	}
 	for _, h := range append(append([]string(nil), by.Read...), by.Write...) {
-		if m.Reads(h) && !contains(out.Write, h) && !contains(out.Read, h) {
+		if m.Reads(h) && !slices.Contains(out.Write, h) && !slices.Contains(out.Read, h) {
 			out.Read = append(out.Read, h)
 		}
 	}
 	for _, c := range by.Credentials {
-		if mc, ok := m.CredentialFor(c.Secret); ok && mc.Host == c.Host && contains(out.Write, c.Host) {
+		if mc, ok := m.CredentialFor(c.Secret); ok && mc.Host == c.Host && slices.Contains(out.Write, c.Host) {
 			out.Credentials = append(out.Credentials, c)
 		}
 	}

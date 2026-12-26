@@ -3,7 +3,10 @@
 
 package theme
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // Schemes a site can be drawn in, and the checks that follow from each.
 //
@@ -45,7 +48,7 @@ var CornerWords = map[string]string{
 // Scheme is the colour scheme a site is drawn in: both, dark or light.
 func (t *Theme) Scheme() string {
 	if t != nil {
-		if v, ok := t.light["scheme"]; ok && contains(SchemeChoices, v) {
+		if v, ok := t.light["scheme"]; ok && slices.Contains(SchemeChoices, v) {
 			return v
 		}
 	}
@@ -55,7 +58,7 @@ func (t *Theme) Scheme() string {
 // Corner is how the site's corners are made: round or chamfer.
 func (t *Theme) Corner() string {
 	if t != nil {
-		if v, ok := t.light["corner"]; ok && contains(Corners, v) {
+		if v, ok := t.light["corner"]; ok && slices.Contains(Corners, v) {
 			return v
 		}
 	}
@@ -87,13 +90,4 @@ func (t *Theme) schemeCSS() string {
 		return ""
 	}
 	return fmt.Sprintf("\n/* scheme: %s */\n:root, :root[data-theme=\"light\"], :root[data-theme=\"dark\"] { color-scheme: %s; }\n", s, s)
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }

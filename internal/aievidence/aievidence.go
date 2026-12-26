@@ -19,6 +19,8 @@
 package aievidence
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -173,7 +175,7 @@ func gather(in Inputs) facts {
 	for _, e := range in.State.AI.Evals {
 		evals[e.Name] = e
 	}
-	names := sortedNames(in.Agents)
+	names := slices.Sorted(maps.Keys(in.Agents))
 	f.agents = len(names)
 	for _, n := range names {
 		if in.Sponsors[n] != "" && in.Standing[n] {
@@ -224,15 +226,6 @@ func settle(it Item, in Inputs, framework string) Item {
 		it.Status = Partly
 	}
 	return it
-}
-
-func sortedNames(m map[string]agent.Manifest) []string {
-	out := make([]string, 0, len(m))
-	for n := range m {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func list(names []string) string {

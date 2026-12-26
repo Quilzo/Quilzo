@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -129,7 +130,7 @@ func ConnectorSource(c Connector) (register.Source, error) {
 		title = rc.Tool
 	}
 	var params []string
-	for _, k := range sortedKeys(rc.Entry().Params) {
+	for _, k := range slices.Sorted(maps.Keys(rc.Entry().Params)) {
 		params = append(params, k+"="+strings.ToLower(strings.TrimSpace(c.Params[k])))
 	}
 	src := register.Source{Name: c.Name, Type: "connector", Title: title, Fresh: int64(fresh / time.Second),
@@ -407,15 +408,6 @@ func recipeNames() []string {
 	for _, r := range Recipes() {
 		out = append(out, r.Name)
 	}
-	return out
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 

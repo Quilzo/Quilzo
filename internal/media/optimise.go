@@ -547,13 +547,6 @@ func HaveWebP() (string, bool) {
 	return bin, err == nil
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 var _ = strings.TrimSpace
 
 // RenditionWidths are the narrower copies made for a picture.

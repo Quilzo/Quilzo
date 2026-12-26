@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -198,7 +199,7 @@ func selfKEV(root string, args []string) error {
 	record(root, caller.auditRecord("self.kev-updated", "/security/inventory", audit.Success,
 		map[string]string{"vulnerabilities": fmt.Sprint(len(ids)), "released": cat.DateReleased}))
 	w.Human("%skept%s %d vulnerabilities known to be exploited, the catalogue of %s\n", green, reset,
-		len(ids), nonEmpty(cat.DateReleased, "an unknown date"))
+		len(ids), cmp.Or(cat.DateReleased, "an unknown date"))
 	return selfCheck(root)
 }
 

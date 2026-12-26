@@ -709,7 +709,7 @@ func complete(a *Ask, signers []Signed) bool {
 	if len(a.Rule.SecondFrom) > 0 && a.Needed > 1 {
 		from := false
 		for _, s := range signers {
-			from = from || contains(a.Rule.SecondFrom, s.Function)
+			from = from || slices.Contains(a.Rule.SecondFrom, s.Function)
 		}
 		return from
 	}
@@ -765,9 +765,9 @@ func methodsSaid(methods []string) string {
 	switch {
 	case len(methods) == 0:
 		return "a token alone"
-	case contains(methods, auth.MethodSSO):
+	case slices.Contains(methods, auth.MethodSSO):
 		return "single sign-on that did not say it used a phishing-resistant method"
-	case contains(methods, auth.MethodSSOOneFactor):
+	case slices.Contains(methods, auth.MethodSSOOneFactor):
 		return "single sign-on that did not say it used a second factor"
 	}
 	return "a token"

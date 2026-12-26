@@ -52,7 +52,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -324,17 +323,3 @@ func matches(header, etag string) bool { return tag.Matches(header, etag) }
 
 // quote formats an object id as a strong entity tag.
 func quote(etag string) string { return `"` + etag + `"` }
-
-// sortedNames returns page names in a stable order.
-//
-// Stable, because pagination over an unstable order silently skips and repeats
-// items — a client walking offsets sees page three twice and never sees page
-// four, and nothing anywhere reports an error.
-func sortedNames(pages map[string]any) []string {
-	out := make([]string, 0, len(pages))
-	for n := range pages {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
-}

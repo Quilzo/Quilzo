@@ -9,7 +9,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -384,7 +386,7 @@ func unfilledOn(body any, known map[string]bool) []section.Blank {
 // the pages each appears on: in reading order, the home page first.
 func siteBlanks(pages map[string]any, known map[string]bool) (whats []string, on map[string][]string) {
 	on = map[string][]string{}
-	names := sortedNames(pages)
+	names := slices.Sorted(maps.Keys(pages))
 	sort.SliceStable(names, func(i, j int) bool { return names[i] == "index" && names[j] != "index" })
 	for _, name := range names {
 		seen := map[string]bool{}
@@ -445,7 +447,7 @@ func fillSite(root string, values map[string]string, caller *Caller) (int, []str
 	}
 	total := 0
 	var changed []string
-	for _, name := range sortedNames(pages) {
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		filled, n := section.Fill(pages[name], values)
 		if n == 0 {
 			continue

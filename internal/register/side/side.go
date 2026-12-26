@@ -49,6 +49,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -433,7 +434,7 @@ func (s *Store) Put(kind, media string, content []byte, subjects ...string) (str
 		}
 		e.Kinds[kind] = now
 		for _, p := range subjects {
-			if !contains(e.Subjects, p) {
+			if !slices.Contains(e.Subjects, p) {
 				e.Subjects = append(e.Subjects, p)
 			}
 		}
@@ -594,7 +595,7 @@ func (s *Store) About(pseudonym string) ([]Entry, error) {
 	}
 	var out []Entry
 	for _, e := range all {
-		if contains(e.Subjects, pseudonym) {
+		if slices.Contains(e.Subjects, pseudonym) {
 			out = append(out, e)
 		}
 	}
@@ -939,13 +940,4 @@ func (s *Store) SubjectErased(pseudonym string) *Erased {
 		return nil
 	}
 	return t
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }

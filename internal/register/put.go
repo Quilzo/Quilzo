@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -417,7 +419,7 @@ func kindsOf(written []Written) string {
 	for _, w := range written {
 		seen[kinds[w.Kind].Collection] = true
 	}
-	return strings.Join(sortedKeys(seen), ",")
+	return strings.Join(slices.Sorted(maps.Keys(seen)), ",")
 }
 
 // approvalOf is the approval a record carries, under whichever of its

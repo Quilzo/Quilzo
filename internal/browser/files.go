@@ -4,6 +4,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -87,7 +88,7 @@ func (d *Driver) save(ctx context.Context, a agent.Action) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	as := strings.ToLower(nonEmpty(str(a, "as"), "pdf"))
+	as := strings.ToLower(cmp.Or(str(a, "as"), "pdf"))
 	var data []byte
 	switch as {
 	case "pdf":
@@ -143,7 +144,7 @@ func (d *Driver) save(ctx context.Context, a agent.Action) (string, error) {
 		if u, err := url.Parse(at); err == nil && u.Hostname() != "" {
 			host = u.Hostname()
 		}
-		name = "saved/" + safeName(host+"-"+nonEmpty(title, "page"), "page") + "." + as
+		name = "saved/" + safeName(host+"-"+cmp.Or(title, "page"), "page") + "." + as
 	}
 	used, err := files.SaveFile(name, data)
 	if err != nil {

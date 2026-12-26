@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -142,7 +143,7 @@ func couldIn(root string, set *agentSet, name, what, page string, withModel, pro
 			return a, nil
 		}
 		if unpublished || program {
-			a.Then = append(a.Then, "once it has read the "+nonEmpty(m.Retrieval.Ref, "draft")+
+			a.Then = append(a.Then, "once it has read the "+cmp.Or(m.Retrieval.Ref, "draft")+
 				", a connection is refused: a program cannot wait for a person (the exfiltration breaker)")
 		}
 	default:

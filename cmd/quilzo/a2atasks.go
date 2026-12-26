@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -217,7 +218,7 @@ func taskOf(rec agent.Record, now time.Time) a2a.Task {
 	case rec.Trace.Complete:
 		t.Status.State = a2a.StateCompleted
 	default:
-		t.Status.State, t.Status.Message = a2a.StateFailed, say(nonEmpty(rec.Trace.Stopped, "it stopped before finishing"))
+		t.Status.State, t.Status.Message = a2a.StateFailed, say(cmp.Or(rec.Trace.Stopped, "it stopped before finishing"))
 	}
 	if rec.Trace.Answer != "" {
 		t.Artifacts = []a2a.Artifact{{ArtifactID: "answer", Name: "answer", Parts: []a2a.Part{{Text: rec.Trace.Answer}}}}
@@ -235,7 +236,7 @@ func cancelAgentRun(root, id string, by *Caller, app string) (agent.Record, erro
 		if r.Kind == audit.KindAI {
 			// Whatever asked through the interface is named: the app, or the
 			// protocol when a person's own token was used.
-			r.Model = nonEmpty(app, "a2a client")
+			r.Model = cmp.Or(app, "a2a client")
 		}
 		return recordE(root, r)
 	}

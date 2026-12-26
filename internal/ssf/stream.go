@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -92,19 +93,10 @@ func Discover(ctx context.Context, h HTTP, issuer string) (*Transmitter, error) 
 			return nil, fmt.Errorf("the configuration's %s is not usable: %w", name, err)
 		}
 	}
-	if len(t.DeliveryMethods) > 0 && !contains(t.DeliveryMethods, PushMethod) {
+	if len(t.DeliveryMethods) > 0 && !slices.Contains(t.DeliveryMethods, PushMethod) {
 		return nil, fmt.Errorf("%s does not push events (RFC 8935), which is how this receives them", t.Issuer)
 	}
 	return &t, nil
-}
-
-func contains(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
 }
 
 // TokenEndpoint finds an issuer's OAuth token endpoint: authorization server

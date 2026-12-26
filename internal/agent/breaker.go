@@ -5,6 +5,7 @@ package agent
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/dataclass"
@@ -183,7 +184,7 @@ func (s *Session) UsedMemory(recalled bool, ids ...string) {
 		list = &s.recalled
 	}
 	for _, id := range ids {
-		if len(*list) < MaxMemory && !contains(*list, id) {
+		if len(*list) < MaxMemory && !slices.Contains(*list, id) {
 			*list = append(*list, id)
 		}
 	}
@@ -226,13 +227,4 @@ func (s *Session) OnlyPublished() bool {
 		}
 	}
 	return true
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }

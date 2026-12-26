@@ -45,6 +45,7 @@
 package otlp
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -263,20 +264,13 @@ func Encode(spans []Span, service, version string) payload {
 			// traces filed under "unknown_service", which is where telemetry
 			// goes to be ignored.
 			String("service.name", svc),
-			String("service.version", nonEmpty(version, "dev")),
+			String("service.version", cmp.Or(version, "dev")),
 		})},
 		ScopeSpans: []scopeSpans{{
-			Scope: scope{Name: "quilzo/agent", Version: nonEmpty(version, "dev")},
+			Scope: scope{Name: "quilzo/agent", Version: cmp.Or(version, "dev")},
 			Spans: ws,
 		}},
 	}}}
-}
-
-func nonEmpty(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 // Validate refuses a span that would be misread rather than rejected.

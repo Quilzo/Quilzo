@@ -4,6 +4,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -100,7 +101,7 @@ func (d *Driver) scroll(ctx context.Context, a agent.Action) (string, error) {
 		pause(ctx, 300*time.Millisecond)
 		return d.readPage(ctx, fmt.Sprintf("scrolled %s %q into view; %s; the page is ", ref, e.Name, d.position(ctx)))
 	}
-	dir := strings.ToLower(nonEmpty(str(a, "direction"), "down"))
+	dir := strings.ToLower(cmp.Or(str(a, "direction"), "down"))
 	screens, ok := num(a, "amount")
 	if !ok || screens <= 0 {
 		screens = 1
@@ -138,13 +139,6 @@ func pause(ctx context.Context, d time.Duration) {
 	case <-t.C:
 	case <-ctx.Done():
 	}
-}
-
-func nonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func (d *Driver) key(ctx context.Context, name string) (string, error) {
@@ -230,7 +224,7 @@ func (d *Driver) elementFor(ctx context.Context, backend int64) Element {
 }
 
 func (d *Driver) navigate(ctx context.Context, to string) (string, error) {
-	to = strings.ToLower(nonEmpty(strings.TrimSpace(to), "back"))
+	to = strings.ToLower(cmp.Or(strings.TrimSpace(to), "back"))
 	h, err := d.page.History(ctx)
 	if err != nil {
 		return "", err
@@ -377,7 +371,7 @@ func (d *Driver) emulate(ctx context.Context, a agent.Action) (string, error) {
 	if err := d.page.Call(ctx, "Emulation.setTouchEmulationEnabled", map[string]any{"enabled": mobile}, nil); err != nil {
 		return "", err
 	}
-	scheme := strings.ToLower(nonEmpty(str(a, "color_scheme"), "light"))
+	scheme := strings.ToLower(cmp.Or(str(a, "color_scheme"), "light"))
 	if scheme != "light" && scheme != "dark" {
 		return "", fmt.Errorf("%q is not a colour scheme; it is light or dark", scheme)
 	}
@@ -472,7 +466,7 @@ func (d *Driver) watchConsole(ctx context.Context, b *cdp.Browser, p *cdp.Page) 
 				if json.Unmarshal(e.Params, &x) != nil {
 					continue
 				}
-				line = consoleLine{"uncaught error", nonEmpty(x.Details.Exception.Description, x.Details.Text)}
+				line = consoleLine{"uncaught error", cmp.Or(x.Details.Exception.Description, x.Details.Text)}
 			case "Log.entryAdded":
 				var l struct {
 					Entry struct {
@@ -506,7 +500,7 @@ func (d *Driver) watchConsole(ctx context.Context, b *cdp.Browser, p *cdp.Page) 
 				if json.Unmarshal(e.Params, &r) != nil || r.Response.Status < 400 {
 					continue
 				}
-				line = consoleLine{"request failed", fmt.Sprintf("%s answered %d", nonEmpty(urls[r.ID], r.Response.URL), r.Response.Status)}
+				line = consoleLine{"request failed", fmt.Sprintf("%s answered %d", cmp.Or(urls[r.ID], r.Response.URL), r.Response.Status)}
 			case "Network.loadingFailed":
 				var r struct {
 					ID       string `json:"requestId"`
@@ -517,7 +511,7 @@ func (d *Driver) watchConsole(ctx context.Context, b *cdp.Browser, p *cdp.Page) 
 				if json.Unmarshal(e.Params, &r) != nil || r.Canceled {
 					continue
 				}
-				line = consoleLine{"request failed", strings.TrimSpace(nonEmpty(urls[r.ID], "a request") + ": " + nonEmpty(r.Blocked, r.Error))}
+				line = consoleLine{"request failed", strings.TrimSpace(cmp.Or(urls[r.ID], "a request") + ": " + cmp.Or(r.Blocked, r.Error))}
 			}
 			line.Text = plaintext.Clip(clean(line.Text), 300, "…")
 			d.nmu.Lock()
@@ -556,7 +550,7 @@ func (d *Driver) readConsole(ctx context.Context) (string, error) {
 // check is what Chrome can say about the page: how fast it is, what an
 // accessibility check finds in it, and what a search engine reads of it.
 func (d *Driver) check(ctx context.Context, what string) (string, error) {
-	what = strings.ToLower(nonEmpty(strings.TrimSpace(what), "all"))
+	what = strings.ToLower(cmp.Or(strings.TrimSpace(what), "all"))
 	var parts []string
 	run := func(name string, f func(context.Context) (string, error)) error {
 		if what != "all" && what != name {

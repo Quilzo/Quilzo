@@ -49,6 +49,7 @@
 package ssf
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -392,7 +393,7 @@ func parseSubject(m map[string]any, depth int) (Subject, error) {
 	case "opaque":
 		s.ID = str(m, "id")
 	case "account", "uri", "did":
-		s.URI = firstNonEmpty(str(m, "uri"), str(m, "url"))
+		s.URI = cmp.Or(str(m, "uri"), str(m, "url"))
 		if s.Format == "account" {
 			if addr, ok := strings.CutPrefix(s.URI, "acct:"); ok {
 				s.Email = strings.ToLower(addr)
@@ -427,15 +428,6 @@ func parseSubject(m map[string]any, depth int) (Subject, error) {
 		return s, fmt.Errorf("the subject format %q is not one this receiver reads", s.Format)
 	}
 	return s, nil
-}
-
-func firstNonEmpty(v ...string) string {
-	for _, s := range v {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }
 
 // Person is the subject's email address, when it has one: the name a person

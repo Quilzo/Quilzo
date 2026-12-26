@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/quilzo/quilzo/internal/register"
@@ -99,7 +101,7 @@ func SurfaceOf(reg *register.Register, rec register.Record, id register.ID) (Sur
 		}
 		seen[fmt.Sprintf("%s %s %s", e.Kind, e.ID, e.Object)] = true
 	}
-	s.Evidence = append(s.Evidence, sortedNames(seen)...)
+	s.Evidence = append(s.Evidence, slices.Sorted(maps.Keys(seen))...)
 
 	var before json.RawMessage
 	if e, err := reg.Get(id); err == nil {
@@ -126,7 +128,7 @@ func diff(before, after json.RawMessage) []Change {
 		names[k] = true
 	}
 	out := []Change{}
-	for _, k := range sortedNames(names) {
+	for _, k := range slices.Sorted(maps.Keys(names)) {
 		if bytes.Equal(b[k], a[k]) {
 			continue
 		}
@@ -181,7 +183,7 @@ func cited(rec register.Record) (digests []string, ids []register.ID) {
 		}
 	}
 	walk(reflect.ValueOf(rec))
-	digests = sortedNames(seenD)
+	digests = slices.Sorted(maps.Keys(seenD))
 	for id := range seenI {
 		ids = append(ids, id)
 	}

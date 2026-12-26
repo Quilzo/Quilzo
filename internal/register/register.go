@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"sort"
 	"sync"
 	"time"
 
@@ -377,14 +376,4 @@ func Holds(s *store.Store, refOrCommit string) bool {
 	}
 	c, err := s.GetCommit(commit)
 	return err == nil && c.Meta["register"] != ""
-}
-
-// sortedKeys is a map's keys in order.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

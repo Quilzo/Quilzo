@@ -6,9 +6,9 @@ package feature
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -191,7 +191,7 @@ func (j Job) appData() []string {
 	if t := jobOn[strings.ToLower(strings.TrimSpace(j.When.On))]; t == event.MemberRecordAdded || t == event.MemberRecordChanged {
 		names = append(names, strings.TrimSpace(j.When.Of))
 	}
-	names = append(names, sortedKeys(j.SetsApp)...)
+	names = append(names, slices.Sorted(maps.Keys(j.SetsApp))...)
 	var out []string
 	for _, n := range names {
 		if !slices.Contains(out, n) {
@@ -278,7 +278,7 @@ func (j Job) agent(p *Package, forms, records []string, around Around) (agent.Ma
 		holds("member_records")
 		m.Rules = append(m.Rules, agent.OnlyOf("app-data-read", "member_records", "collection", app))
 	}
-	if fills := sortedKeys(j.SetsApp); len(fills) > 0 {
+	if fills := slices.Sorted(maps.Keys(j.SetsApp)); len(fills) > 0 {
 		holds("member_record_set")
 		m.Rules = append(m.Rules, agent.OnlyOf("app-data-filled", "member_record_set", "collection", fills))
 	}
@@ -324,7 +324,7 @@ func (j Job) agent(p *Package, forms, records []string, around Around) (agent.Ma
 	for _, c := range j.Can {
 		ops, ok := jobCan[strings.ToLower(strings.TrimSpace(c))]
 		if !ok {
-			return none, fmt.Errorf("%q is not something a job can do; that is %s", clip(c, 40), strings.Join(sortedKeys(jobCan), ", "))
+			return none, fmt.Errorf("%q is not something a job can do; that is %s", clip(c, 40), strings.Join(slices.Sorted(maps.Keys(jobCan)), ", "))
 		}
 		holds(ops...)
 	}
@@ -374,7 +374,7 @@ func (w JobWhen) trigger(forms, records []string, zone string) (*agent.Trigger, 
 	case on != "":
 		t, ok := jobOn[on]
 		if !ok {
-			return nil, reads, fmt.Errorf("nothing starts from %q; that is %s", clip(on, 40), strings.Join(sortedKeys(jobOn), ", "))
+			return nil, reads, fmt.Errorf("nothing starts from %q; that is %s", clip(on, 40), strings.Join(slices.Sorted(maps.Keys(jobOn)), ", "))
 		}
 		switch t {
 		case event.FormSubmitted:
@@ -411,15 +411,6 @@ func orNone(names []string) string {
 		return "none"
 	}
 	return strings.Join(names, ", ")
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // jobDoes is what a job may do in words, for each operation a drafted job

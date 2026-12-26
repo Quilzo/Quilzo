@@ -5,9 +5,10 @@ package public
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/listing"
@@ -69,7 +70,7 @@ func markdownOf(body any, feeds []any) string {
 			if !ok {
 				continue
 			}
-			for _, k := range sortedKeys(sec) {
+			for _, k := range slices.Sorted(maps.Keys(sec)) {
 				inner, ok := sec[k].(map[string]any)
 				if !ok || mdSkip[k] {
 					continue
@@ -95,7 +96,7 @@ func mdSection(b *strings.Builder, m map[string]any, depth int) {
 		fmt.Fprintf(b, "%s %s\n\n", strings.Repeat("#", min(2+depth, 6)), oneLine(t))
 	}
 	mdWords(b, m, depth)
-	for _, k := range sortedKeys(m) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
 		// A video's caption tracks are a list the drawing adds, and are
 		// files, not words.
 		items, ok := m[k].([]any)
@@ -212,15 +213,6 @@ func safeHref(h string) bool {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
 
 // pageMarkdown serves /NAME.md, when NAME is a published page anybody may
 // read and NAME.md is not a page itself. False when it is not one.

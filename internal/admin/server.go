@@ -79,6 +79,7 @@ import (
 	"net/url"
 	stdpath "path"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -970,7 +971,7 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 		if s.mfaEnforced(time.Now()) {
 			if p.StepUp == "" {
 				p.StepUp = firstFactorOnly
-				if hasMethod(p.Methods, auth.MethodSSOOneFactor) {
+				if slices.Contains(p.Methods, auth.MethodSSOOneFactor) {
 					p.StepUp = ssoFirstFactorOnly
 				}
 			}
@@ -2811,8 +2812,8 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 	// An organisation that requires single sign-on has it on every request,
 	// not only at the sign-in form: a session that did not come through the
 	// identity provider is refused, whichever way it was made.
-	if why := s.ssoRequired(p.Name); why != "" && !hasMethod(p.Methods, auth.MethodSSO) &&
-		!hasMethod(p.Methods, auth.MethodSSOOneFactor) {
+	if why := s.ssoRequired(p.Name); why != "" && !slices.Contains(p.Methods, auth.MethodSSO) &&
+		!slices.Contains(p.Methods, auth.MethodSSOOneFactor) {
 		s.audit("session.refused", "/", map[string]string{"by": p.Name, "session": p.TokenID,
 			"why": "single sign-on is required"})
 		s.clearCookie(w, r, "quilzo_token")
@@ -2840,15 +2841,6 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 	}
 	s.noteLive(r)
 	return p, true
-}
-
-func hasMethod(methods []string, m string) bool {
-	for _, x := range methods {
-		if x == m {
-			return true
-		}
-	}
-	return false
 }
 
 // tooManyAttempts answers a throttled request.

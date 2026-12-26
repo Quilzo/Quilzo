@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -45,11 +46,11 @@ func EarnClass(a Action, why string) string {
 	}
 	switch a.Op {
 	case "write_page", "read_page":
-		return a.Op + " " + firstOf(str("page"), str("path"))
+		return a.Op + " " + cmp.Or(str("page"), str("path"))
 	case "file_write", "file_read", "file_edit", "file_delete":
 		return a.Op + " " + str("path")
 	case "file_move":
-		return a.Op + " " + firstOf(str("from"), str("path")) + " to " + str("to")
+		return a.Op + " " + cmp.Or(str("from"), str("path")) + " to " + str("to")
 	case "code_run":
 		return a.Op + " " + str("language")
 	case "shell_run":
@@ -57,7 +58,7 @@ func EarnClass(a Action, why string) string {
 		if argv, ok := a.Input["argv"].([]any); ok && len(argv) > 0 {
 			prog, _ = argv[0].(string)
 		}
-		return a.Op + " " + firstOf(prog, str("program"))
+		return a.Op + " " + cmp.Or(prog, str("program"))
 	case "browser_click", "browser_choose", "browser_key", "desktop_press", "desktop_key":
 		// The reason names the element and where it is: "it presses link
 		// \"Next\" on shop.example.com, and ...".
@@ -65,15 +66,6 @@ func EarnClass(a Action, why string) string {
 		return a.Op + " " + strings.TrimSpace(target)
 	}
 	return a.Op
-}
-
-func firstOf(xs ...string) string {
-	for _, x := range xs {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 // Earnable says whether a hold of this action may ever be earned away.

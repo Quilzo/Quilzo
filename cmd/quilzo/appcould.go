@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -50,12 +51,12 @@ func appCould(root, connection, op, page string, now time.Time) (appCouldAnswer,
 	if g == nil {
 		return appCouldAnswer{}, errNotFound{fmt.Errorf("no app connection is %q; quilzo apps list shows them", connection)}
 	}
-	a := appCouldAnswer{Connection: g.ID, App: nonEmpty(g.ClientName, g.Client), For: g.Principal, What: op}
+	a := appCouldAnswer{Connection: g.ID, App: cmp.Or(g.ClientName, g.Client), For: g.Principal, What: op}
 	no := func(why string) (appCouldAnswer, error) { a.Why = why; return a, nil }
 
 	switch {
 	case !g.Ended.IsZero():
-		return no("the connection was ended: " + nonEmpty(g.EndedWhy, "by "+g.EndedBy))
+		return no("the connection was ended: " + cmp.Or(g.EndedWhy, "by "+g.EndedBy))
 	case !now.Before(g.Expires):
 		return no("the connection expired; the person has to connect the app again")
 	}
@@ -69,7 +70,7 @@ func appCould(root, connection, op, page string, now time.Time) (appCouldAnswer,
 	// The token the connection's calls carry, made as the live path makes
 	// it, and the interface it is served.
 	_, tok, err := (&auth.TokenStore{}).IssueForGrant(g.Principal, oauthas.RoleFor(g.Scopes), auth.Scope{},
-		g.Client, g.ID, nonEmpty(g.Resource, "mcp"), time.Hour, now)
+		g.Client, g.ID, cmp.Or(g.Resource, "mcp"), time.Hour, now)
 	if err != nil {
 		return appCouldAnswer{}, err
 	}

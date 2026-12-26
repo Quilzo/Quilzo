@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -141,7 +143,7 @@ func AIBOM(in Inputs) *BOM {
 		}
 		b.Services = append(b.Services, sv)
 	}
-	for _, name := range sortedNames(in.Agents) {
+	for _, name := range slices.Sorted(maps.Keys(in.Agents)) {
 		m := in.Agents[name]
 		ref := "agent:" + name
 		c := Component{BOMRef: ref, Type: "application", Name: name, Description: m.Purpose,

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -81,7 +82,7 @@ func bundleHTML(root, run string, now time.Time) ([]byte, error) {
 	fmt.Fprintf(&b, "code,pre{font:12px/1.5 ui-monospace,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere}\n")
 	fmt.Fprintf(&b, "img{max-width:320px;border:1px solid #ccc}.ask{outline:3px solid #b00}\n")
 	fmt.Fprintf(&b, ".denied{color:#b00}.ok{color:#060}.hint{color:#666}\n</style>\n</head>\n<body>\n")
-	fmt.Fprintf(&b, "<h1>A run of %s</h1>\n<p>%s", esc(rec.Agent), esc(nonEmpty(rec.Goal, "(no goal was given)")))
+	fmt.Fprintf(&b, "<h1>A run of %s</h1>\n<p>%s", esc(rec.Agent), esc(cmp.Or(rec.Goal, "(no goal was given)")))
 	if rec.Model != "" {
 		fmt.Fprintf(&b, " — each action chosen by %s", esc(rec.Model))
 	}
@@ -137,7 +138,7 @@ func bundleHTML(root, run string, now time.Time) ([]byte, error) {
 			if f.Asking != "" {
 				cls = " class=\"ask\""
 			}
-			what := nonEmpty(f.Asking, "after "+f.Op)
+			what := cmp.Or(f.Asking, "after "+f.Op)
 			fmt.Fprintf(&b, "<figure style=\"margin:1rem 0\"><img%s src=\"data:image/jpeg;base64,%s\" alt=\"The page, %s\">"+
 				"<figcaption class=\"hint\">%s — %s</figcaption></figure>\n",
 				cls, base64.StdEncoding.EncodeToString(pic), esc(what), esc(what), esc(f.At))

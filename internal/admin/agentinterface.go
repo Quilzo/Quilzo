@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -654,7 +655,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			}
 			var chosen []string
 			for _, n := range pend.Request.Scopes {
-				if allowed[n] && contains(r.PostForm["scope"], n) {
+				if allowed[n] && slices.Contains(r.PostForm["scope"], n) {
 					chosen = append(chosen, n)
 				}
 			}
@@ -744,15 +745,6 @@ func hostOf(raw string) string {
 		return u.Host
 	}
 	return ""
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 type appRow struct {

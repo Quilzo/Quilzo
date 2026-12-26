@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -84,7 +85,7 @@ func mediaTranscribe(root string, args []string) error {
 	w.Human("\n  A model heard the words, not the door closing nor who is speaking. Read it, mend it,\n")
 	if rec.Kind == media.Video {
 		w.Human("  then attach it:\n")
-		w.Human("    quilzo media captions %s %s --lang %s\n", shortID(rec.ID), shortID(f.ID), orDefault(tag, "LANG"))
+		w.Human("    quilzo media captions %s %s --lang %s\n", shortID(rec.ID), shortID(f.ID), cmp.Or(tag, "LANG"))
 	} else {
 		// A sound has nothing to attach captions to, and no section plays
 		// one yet. This said to put the words "on the page that plays it",
@@ -189,11 +190,4 @@ func transcribeRecording(ctx context.Context, root, person, id, lang, author str
 		return media.File{}, media.File{}, "", err
 	}
 	return rec, stored, model, nil
-}
-
-func orDefault(s, d string) string {
-	if s == "" {
-		return d
-	}
-	return s
 }

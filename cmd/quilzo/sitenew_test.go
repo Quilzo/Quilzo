@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,7 +96,7 @@ func TestASiteIsBuiltInstalledAndFilledIn(t *testing.T) {
 	}
 	for _, p := range []string{"index", "menu", "visit", "about", "contact", "privacy"} {
 		if pages[p] == nil {
-			t.Fatalf("no %s page in the draft: %v", p, sortedNames(pages))
+			t.Fatalf("no %s page in the draft: %v", p, slices.Sorted(maps.Keys(pages)))
 		}
 		if r := provenanceOf(t, root, p); r.SourceType != provenance.AlgorithmicMedia || r.Author != "dana" {
 			t.Fatalf("page %s is marked %+v", p, r)

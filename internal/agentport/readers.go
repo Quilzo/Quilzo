@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -204,7 +205,7 @@ func readClaudeAgents(data []byte) (*Imported, error) {
 	if a := obj(o["agents"]); a != nil {
 		o = a
 	}
-	keys := sortedKeys(o)
+	keys := slices.Sorted(maps.Keys(o))
 	out := &Imported{}
 	for _, name := range keys {
 		d := obj(o[name])
@@ -330,15 +331,6 @@ func stringsOf(v any) []string {
 		}
 	}
 	return out
-}
-
-func sortedKeys(o map[string]any) []string {
-	keys := make([]string, 0, len(o))
-	for k := range o {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // -- Google ADK --------------------------------------------------------------
@@ -765,7 +757,7 @@ func readBedrock(data []byte) (*Imported, error) {
 	o := obj(v)
 	out := &Imported{}
 	if res := obj(o["Resources"]); res != nil {
-		for _, id := range sortedKeys(res) {
+		for _, id := range slices.Sorted(maps.Keys(res)) {
 			r := obj(res[id])
 			if str(r["Type"]) != "AWS::Bedrock::Agent" {
 				continue
@@ -904,7 +896,7 @@ func readCrewAI(data []byte) (*Imported, error) {
 		return nil, err
 	}
 	o := obj(v)
-	ids := sortedKeys(o)
+	ids := slices.Sorted(maps.Keys(o))
 	out := &Imported{}
 	for _, id := range ids {
 		a := obj(o[id])

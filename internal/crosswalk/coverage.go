@@ -5,6 +5,8 @@ package crosswalk
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -69,7 +71,7 @@ func (s Standing) Why() string {
 			strings.Join(s.controls(), ", "))
 	case Unevidenced:
 		var parts []string
-		for _, c := range sortedKeys(s.Gaps) {
+		for _, c := range slices.Sorted(maps.Keys(s.Gaps)) {
 			parts = append(parts, fmt.Sprintf("%s is short %d day(s)", c,
 				s.Gaps[c]))
 		}
@@ -110,15 +112,6 @@ func dedupe(in []string) []string {
 		seen[s] = true
 		out = append(out, s)
 	}
-	return out
-}
-
-func sortedKeys(m map[string]int) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -440,7 +441,7 @@ func cmdConnect(root string, args []string) error {
 		}
 		for _, p := range set.Providers {
 			w.Human("%s%s%s  (%s)\n    scopes %s\n    tokens go to %s\n", bold, p.Title, reset, p.Name,
-				orDefault(strings.Join(p.Scopes, " "), "none asked"), strings.Join(p.Hosts, ", "))
+				cmp.Or(strings.Join(p.Scopes, " "), "none asked"), strings.Join(p.Hosts, ", "))
 		}
 		return nil
 	case "provider":

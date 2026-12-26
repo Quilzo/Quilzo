@@ -272,10 +272,3 @@ func lowerName(s string) string {
 func trimTo(s string, n int) string {
 	return plaintext.Clip(strings.Join(strings.Fields(s), " "), n, "…")
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

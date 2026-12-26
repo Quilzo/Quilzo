@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1274,7 +1275,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	before := m
 	m = narrowedBy(m, caller)
 	withheld := withholdWrites(root, &m, caller)
-	note("caller", fmt.Sprintf("%s holds %s on %s", caller.Name, caller.Role, nonEmpty(caller.Scope, "/")), before)
+	note("caller", fmt.Sprintf("%s holds %s on %s", caller.Name, caller.Role, cmp.Or(caller.Scope, "/")), before)
 	// And by its own standing, when the access policy gives it one: an
 	// agent granted reader on /docs reads /docs, whoever starts it.
 	if own, err := agentGrants(root, name); err != nil {
@@ -1374,13 +1375,6 @@ func underServices(root string, m agent.Manifest) agent.Manifest {
 		return m
 	}
 	return set.Under(m)
-}
-
-func nonEmpty(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 func executeAgentFrom(ctx context.Context, root, name, goal string,
