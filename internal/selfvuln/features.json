@@ -363,13 +363,7 @@
   ],
   "regexp": [
    "*",
-   "api",
-   "boards",
-   "chatbots",
-   "forms",
-   "mcp",
-   "scim",
-   "signup"
+   "scim"
   ],
   "runtime": [
    "*"
@@ -436,6 +430,9 @@
    "*"
   ],
   "syscall": [
+   "*"
+  ],
+  "syscall/js": [
    "*"
   ],
   "time": [
