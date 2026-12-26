@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -213,4 +214,38 @@ func rewrapSays(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	return text
+}
+
+// Turning encryption on, and asking whether it is, both say what it leaves as
+// it is.
+func TestEncryptionSaysWhatItLeavesPlain(t *testing.T) {
+	w = out.New(false)
+	root := storeFolder(t) + "/st"
+	if err := cmdInit(root); err != nil {
+		t.Fatal(err)
+	}
+	said := func(asJSON bool, f func() error) string {
+		t.Helper()
+		var words bytes.Buffer
+		was := w
+		w = out.New(asJSON)
+		w.Out, w.Err = &words, &words
+		defer func() { w = was }()
+		if err := f(); err != nil {
+			t.Fatal(err)
+		}
+		return words.String()
+	}
+	for _, words := range []string{
+		said(false, func() error { return vaultStatus(root) }),
+		said(false, func() error { return vaultEnable(root, nil) }),
+		said(false, func() error { return vaultStatus(root) }),
+		said(true, func() error { return vaultStatus(root) }),
+	} {
+		for _, what := range notSealed {
+			if !strings.Contains(words, what) {
+				t.Errorf("nothing says that %s are not encrypted:\n%s", what, words)
+			}
+		}
+	}
 }

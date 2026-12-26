@@ -1048,6 +1048,12 @@ offers that. It is sealed under the store's keyring when there is one. Without o
 of one file or with a backup. It does not keep it from somebody who can read the
 whole store directory, and `quilzo vault enable` is for that.
 
+**What `quilzo vault enable` covers.** Pages, credentials and
+conversations with the assistant. It does not cover media or what people leave
+on the site: accounts, records, form answers, bookings, posts, messages to a
+person and the newsletter list. Encrypt the whole disk for those. A backup is
+encrypted whole.
+
 ## Scripts your people write
 
 A page here needs no script, and the site's policy runs none but the few its

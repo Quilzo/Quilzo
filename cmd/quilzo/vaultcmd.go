@@ -207,10 +207,23 @@ func cmdVault(root string, args []string) error {
 	}
 }
 
+// notSealed is what the keyring does not cover, said wherever the store is
+// said to be encrypted. Each of these is a file of its own, which erasing
+// somebody deletes, and is written as it is: an owner who turned encryption
+// on was told the files were safe on a lost laptop, and their customers'
+// records on it were not.
+var notSealed = []string{"media", "accounts", "records", "form answers", "bookings", "posts", "messages to a person", "the newsletter list"}
+
+func notSealedWords() string {
+	n := len(notSealed)
+	return "not encrypted by this: " + strings.Join(notSealed[:n-1], ", ") + " and " + notSealed[n-1] +
+		".\n  Encrypt the whole disk for those. A backup from quilzo backup is encrypted whole."
+}
+
 func vaultStatus(root string) error {
 	raw, err := atomicfile.Read(keyringPath(root))
 	if os.IsNotExist(err) {
-		if w.JSON(map[string]any{"encrypted": false}) {
+		if w.JSON(map[string]any{"encrypted": false, "not_encrypted": notSealed}) {
 			return nil
 		}
 		w.Human("objects are stored in the clear\n")
@@ -220,6 +233,7 @@ func vaultStatus(root string) error {
 			"  laptop, a backup on an open bucket, a disposed disk. It cannot\n"+
 			"  protect against somebody who can run this program, because the\n"+
 			"  program has to read the content to render it.%s\n", dim, reset)
+		w.Human("  %s%s%s\n", dim, notSealedWords(), reset)
 		return nil
 	}
 	if err != nil {
@@ -236,7 +250,7 @@ func vaultStatus(root string) error {
 	}
 	if w.JSON(map[string]any{
 		"encrypted": true, "active": kr.Active, "keys": kr.IDs(),
-		"material_loaded": loaded == "yes",
+		"material_loaded": loaded == "yes", "not_encrypted": notSealed,
 	}) {
 		return nil
 	}
@@ -254,6 +268,7 @@ func vaultStatus(root string) error {
 	if loaded == "no" {
 		w.Human("  %sset %s, %s or %s%s\n", yellow, keyEnv, keyFileEnv, keyCmdEnv, reset)
 	}
+	w.Human("  %s%s%s\n", yellow, notSealedWords(), reset)
 	return nil
 }
 
@@ -304,6 +319,7 @@ func vaultEnable(root string, args []string) error {
 	n.Human("\n  %sobjects already written stay in the clear; only new ones are\n"+
 		"  sealed. Nothing is rewritten, so enabling this cannot lose content.%s\n",
 		n.Dim(), n.Reset())
+	n.Human("\n  %s%s%s\n", n.Yellow(), notSealedWords(), n.Reset())
 	return nil
 }
 

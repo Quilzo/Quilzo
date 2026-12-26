@@ -59,6 +59,9 @@ Unreleased
     move too now, and it names whatever still needs the old key.
 *** If you have rotated keys, keep the old one and run `quilzo vault rewrap`
     again before you let go of it.
+*** `quilzo vault` says what it does not encrypt: media, accounts, records,
+    form answers, bookings, posts, messages and the newsletter list. Encrypt
+    the disk for those.
 
 ** Fixed: sign-ins that outlived what should have ended them
 *** Revoking a token ends a session made from it at that very moment.
