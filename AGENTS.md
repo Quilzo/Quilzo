@@ -47,6 +47,10 @@ the whole suite before a pull request.
   outside the tree (a release exists, a standard says something) goes in
   `docs/claims.json` with the date it was checked and the words each
   document uses for it.
+- **What a document names is there.** Tests read every document for commands,
+  options, settings, files and links, and hold the manual's tables of screens
+  to the menu. A new command or screen gets its line in `docs/cms.md` in the
+  same change.
 - **Actions are pinned.** A workflow step uses an action by full commit SHA,
   with the version in a comment.
 
@@ -73,4 +77,4 @@ the whole suite before a pull request.
 | `internal/audit` | The hash-chained, signed audit log and its proofs |
 | `internal/register` | The security record's kinds and the surfaces ledger |
 | `internal/config` | Every setting, with why it exists and what it controls |
-| `docs/cms.md` | The long reference for the content platform |
+| `docs/cms.md` | The manual: what somebody can do and how, first; a reference after it |
