@@ -62,3 +62,42 @@ func TestAConversationGoesOutAndAToolCallComesBack(t *testing.T) {
 		t.Errorf("an assistant turn with only tool calls is %s", b)
 	}
 }
+
+// A server that does not say what a call used is estimated from what came
+// back, and a tool's arguments came back: a page written in one is the
+// larger part of the bill, and a budget has to see it.
+func TestAnEstimateCountsWhatIsWrittenInACall(t *testing.T) {
+	args := `{"page":"` + strings.Repeat("a", 4000) + `"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{
+			"tool_calls": []any{map[string]any{"id": "1", "type": "function",
+				"function": map[string]any{"name": "write", "arguments": args}}}}}}})
+	}))
+	defer srv.Close()
+	req := ChatRequest{Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "a page"}}}}}
+	open, err := (&HTTPModel{BaseURL: srv.URL, Model: "m", Client: srv.Client()}).Chat(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a anthropicReply
+	if err := json.Unmarshal([]byte(`{"content":[{"type":"tool_use","id":"1","name":"write","input":`+args+`}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := a.chatReply(req, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c converseReply
+	if err := json.Unmarshal([]byte(`{"output":{"message":{"content":[{"toolUse":{"toolUseId":"1","name":"write","input":`+args+`}}]}}}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	converse, err := c.chatReply(req, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]ChatReply{"chat completions": open, "messages": messages, "converse": converse} {
+		if r.Usage.Reported || r.Usage.Out < 1000 {
+			t.Errorf("%s: a call of 4000 characters is estimated at %+v", name, r.Usage)
+		}
+	}
+}

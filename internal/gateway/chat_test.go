@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
 )
@@ -114,6 +115,25 @@ func TestWhatIsMaskedInAToolsArgumentsLeavesThemWhole(t *testing.T) {
 	}
 	if got.To != "mira.k@mailhost.net" || len(got.Body) != 1 || got.Body[0] != key || got.N != "12345678901234567890" {
 		t.Errorf("the arguments that came back: %s", back)
+	}
+}
+
+// What a model writes in a tool's arguments is what it wrote: a budget of
+// characters counts it, or an assistant that answers only in calls is free.
+func TestABudgetOfCharactersCountsWhatIsWrittenInACall(t *testing.T) {
+	m := &chatty{name: "hosted", reply: assist.ChatReply{Message: assist.ChatMessage{Role: "assistant",
+		ToolCalls: []assist.ToolCall{{ID: "1", Type: "function", Function: assist.FunctionCall{Name: "click",
+			Arguments: `{"page":"` + strings.Repeat("a", 5000) + `"}`}}}}}}
+	ledger, err := OpenLedger("", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(Config{Routes: []Route{{Name: "hosted", Model: "x"}}}, func(Route) (Model, error) { return m, nil }, ledger)
+	if _, err := g.For("agent:x").(*bound).Chat(context.Background(), talk("a page please", 0)); err != nil {
+		t.Fatal(err)
+	}
+	if wrote := ledger.Today("agent:x", time.Now()); wrote < 5000 {
+		t.Errorf("5000 characters written in a call were counted as %d", wrote)
 	}
 }
 

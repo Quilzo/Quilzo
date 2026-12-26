@@ -379,10 +379,17 @@ func (r ChatRequest) Images() int {
 func (r ChatRequest) TextLen() int {
 	n := 0
 	for _, m := range r.Messages {
-		n += len(m.Text())
-		for _, c := range m.ToolCalls {
-			n += len(c.Function.Arguments)
-		}
+		n += m.TextLen()
+	}
+	return n
+}
+
+// TextLen is the length of everything a message says, the arguments of the
+// tools it calls included: a page written in a call is written.
+func (m ChatMessage) TextLen() int {
+	n := len(m.Text())
+	for _, c := range m.ToolCalls {
+		n += len(c.Function.Arguments)
 	}
 	return n
 }
@@ -456,7 +463,7 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 	c := out.Choices[0]
 	c.Message.Role = "assistant"
 	reply := ChatReply{Message: c.Message, Finish: c.FinishReason}
-	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (len(c.Message.Text()) + 3) / 4}
+	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (c.Message.TextLen() + 3) / 4}
 	if out.Usage != nil && (out.Usage.Prompt > 0 || out.Usage.Completion > 0) {
 		reply.Usage = Usage{In: out.Usage.Prompt, Out: out.Usage.Completion, Reported: true}
 	}

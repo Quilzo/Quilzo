@@ -144,7 +144,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		pin, pout, _ := r.prices()
 		cost := costOf(pin, pout, reply.Usage.In, reply.Usage.Out)
 		g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-			Model: r.Model, In: in, Out: len(reply.Message.Text()), Millis: took.Milliseconds(),
+			Model: r.Model, In: in, Out: reply.Message.TextLen(), Millis: took.Milliseconds(),
 			TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported,
 			Cost: cost, Masked: masked, Outcome: "ok"})
 		if reply.Model == "" {

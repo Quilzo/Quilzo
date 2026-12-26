@@ -434,7 +434,7 @@ func (r anthropicReply) chatReply(req ChatRequest, model string) (ChatReply, err
 		finish = "length"
 	}
 	if !usage.Reported {
-		usage = Usage{In: (req.TextLen() + 3) / 4, Out: (text.Len() + 3) / 4}
+		usage = Usage{In: (req.TextLen() + 3) / 4, Out: (msg.TextLen() + 3) / 4}
 	}
 	return ChatReply{Message: msg, Finish: finish, Usage: usage}, nil
 }
