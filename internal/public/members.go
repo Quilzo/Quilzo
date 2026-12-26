@@ -243,7 +243,13 @@ func ceremonyRefused(w http.ResponseWriter, err error) {
 	jsonError(w, http.StatusInternalServerError, "Something went wrong. Try again.")
 }
 
-func (st *Site) setSession(w http.ResponseWriter, token string) {
+// setSession gives the browser the session it has just been signed in to,
+// and ends the one it had: replaced in the browser and left in force, the
+// old one was good for as long as a session is, out of its person's reach.
+func (st *Site) setSession(w http.ResponseWriter, r *http.Request, token string) {
+	if c, err := r.Cookie(MemberCookie); err == nil {
+		st.Members.Store.EndSession(c.Value)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: MemberCookie, Value: token, Path: "/",
 		MaxAge:   int(member.SessionMax / time.Second),
@@ -416,7 +422,7 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, "Your account was made, but you are not signed in. Sign in with your passkey.")
 		return
 	}
-	st.setSession(w, token)
+	st.setSession(w, r, token)
 	st.audit("member.signup", m.ID, r, true)
 	// Where they signed up from is a place they use.
 	if st.Members.Lockout != nil {
@@ -531,7 +537,7 @@ func (st *Site) signinFinish(w http.ResponseWriter, r *http.Request) {
 		refuse(m.ID)
 		return
 	}
-	st.setSession(w, token)
+	st.setSession(w, r, token)
 	st.audit("member.signin", m.ID, r, true)
 	replyJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -611,7 +617,7 @@ func (st *Site) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusInternalServerError, "The passkey was added. Sign in with it.")
 			return
 		}
-		st.setSession(w, token)
+		st.setSession(w, r, token)
 		st.audit("member.recovered", m.ID, r, true)
 	}
 	replyJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -671,7 +677,7 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 				http.StatusForbidden)
 			return
 		}
-		st.setSession(w, token)
+		st.setSession(w, r, token)
 		st.audit("member.recover", m.ID, r, true)
 		// The member proved themselves another way, so their passkeys work
 		// again from everywhere.

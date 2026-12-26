@@ -407,6 +407,25 @@ func TestDeletingAnAccountEndsItEverywhere(t *testing.T) {
 	}
 }
 
+// Signing in again ends the session the browser had, which nobody could
+// reach any more and a copy of its cookie could.
+func TestSigningInAgainEndsTheSessionBefore(t *testing.T) {
+	st, store := memberSite(t, "open")
+	v := &visitor{t: t, st: st, site: "same-origin"}
+	d := newDevice(t)
+	signUp(t, v, d, "Ada", "")
+	before, id := v.cookie, v.memberID(t)
+	if w := signIn(t, v, d); w.Code != 200 || v.cookie == before {
+		t.Fatalf("signing in again: %d", w.Code)
+	}
+	if _, err := store.SessionMember(before); err == nil {
+		t.Error("the session before still signs in")
+	}
+	if n := store.Sessions(id); n != 1 {
+		t.Errorf("%d sessions in force, and the browser has one", n)
+	}
+}
+
 // With accounts off, nothing about them exists.
 func TestWithAccountsOffThereAreNone(t *testing.T) {
 	st, _ := memberSite(t, "off")
