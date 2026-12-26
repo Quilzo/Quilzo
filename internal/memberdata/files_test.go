@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -571,5 +572,41 @@ func TestAnImportIsUndoneInOneStep(t *testing.T) {
 	}
 	if every, _ = st.All("jobs"); len(every) != 3 {
 		t.Errorf("%d are there after undoing what is not", len(every))
+	}
+}
+
+// One that cannot be written, however far it got, leaves nothing of itself
+// and the store as it was, and comes in once it can be.
+func TestAnImportThatCannotBeWrittenLeavesNothing(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("nothing says no to this account here")
+	}
+	st, c := jobStore(t)
+	if _, err := st.Create(&c, bob, map[string]string{"title": "mine"}); err != nil {
+		t.Fatal(err)
+	}
+	rows := make([]Row, 40)
+	for i := range rows {
+		rows[i] = Row{Owner: []string{ana, bob}[i/20], Values: map[string]string{"title": "Job " + strconv.Itoa(i)}}
+	}
+	dir := filepath.Join(st.Dir, "jobs", bob)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := st.Bring(&c, rows)
+	if cerr := os.Chmod(dir, 0o700); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if err == nil || len(recs) != 0 {
+		t.Fatalf("%d were added: %v", len(recs), err)
+	}
+	if n := onDisk(t, st); n != 1 {
+		t.Errorf("%d files are on the disk", n)
+	}
+	if _, err := os.Stat(filepath.Join(st.Dir, "jobs", ana)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("something is left for somebody who had none: %v", err)
+	}
+	if recs, err = st.Bring(&c, rows); err != nil || len(recs) != 40 {
+		t.Errorf("afterwards %d were added: %v", len(recs), err)
 	}
 }

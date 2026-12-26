@@ -4,9 +4,12 @@
 package atomicfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -30,6 +33,20 @@ func TestManyFilesAreWrittenOrNone(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(files[7].Path); string(got) != "old" {
 		t.Errorf("one of them now says %q", got)
+	}
+	// A disk that fills halfway through.
+	var written atomic.Int64
+	write = func(f *os.File, b []byte) (int, error) {
+		if written.Add(1) > 50 {
+			n, _ := f.Write(b[:len(b)/2])
+			return n, syscall.ENOSPC
+		}
+		return f.Write(b)
+	}
+	err = WriteMany(files, 0o600)
+	write = (*os.File).Write
+	if left, _ := os.ReadDir(dir); !errors.Is(err, syscall.ENOSPC) || len(left) != 1 {
+		t.Fatalf("on a full disk %d files are there: %v", len(left), err)
 	}
 	if err := WriteMany(files, 0o600); err != nil {
 		t.Fatal(err)

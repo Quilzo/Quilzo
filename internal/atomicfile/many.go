@@ -20,6 +20,9 @@ type One struct {
 // atOnce is how many files WriteMany works on at a time.
 const atOnce = 16
 
+// write is what a test makes fail as a full disk does.
+var write = (*os.File).Write
+
 // WriteMany replaces many files, each whole or not at all as Write does.
 // All of them are written beside where they go and flushed before the first
 // is put in its place, so a full disk is met while nothing has changed, and
@@ -41,7 +44,7 @@ func WriteMany(files []One, mode os.FileMode) error {
 			return err
 		}
 		tmp[i] = f.Name()
-		_, err = f.Write(files[i].Data)
+		_, err = write(f, files[i].Data)
 		return errors.Join(f.Chmod(mode), err, f.Close())
 	})
 	if err != nil {
