@@ -569,13 +569,8 @@ func (d figDrawing) sentence(names []string, says string) string {
 // sampleDay is when a preview is drawn, so it is the same each time.
 var sampleDay = time.Date(2026, 5, 20, 9, 0, 0, 0, time.UTC)
 
-// sampleFigures draws a section's figures from rows nobody keeps, or says
-// why they cannot be.
-func (v *appView) sampleFigures(c *memberdata.Collection, l appLook, d map[string]any) {
-	if err := c.CheckAsks(d); err != nil {
-		v.Problem = "This cannot be shown: " + err.Error() + "."
-		return
-	}
+// sampleFigures draws a section's figures from rows nobody keeps.
+func (v *appView) sampleFigures(c *memberdata.Collection, l appLook) {
 	var recs []memberdata.Record
 	for i := range 24 {
 		rec := memberdata.Record{ID: strconv.Itoa(i), Values: map[string]string{}, Created: sampleDay.AddDate(0, 0, -i)}

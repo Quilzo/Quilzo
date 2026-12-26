@@ -1084,10 +1084,13 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 	if c == nil {
 		return appSays("What people keep here is shown once it is published.")
 	}
+	if err := c.CheckAsks(d); err != nil {
+		return appSays("This cannot be shown: " + err.Error() + ".")
+	}
 	l := lookOf(c, d, index)
-	if len(l.asks.Figures) > 0 || l.asks.Totals {
+	if len(l.asks.Figures) > 0 {
 		v := &appView{Key: l.key, Title: c.Title, Sample: true}
-		v.sampleFigures(c, l, d)
+		v.sampleFigures(c, l)
 		return drawnApp(v)
 	}
 	const me = "sample"

@@ -1900,7 +1900,9 @@ mind, and show no totals of what would hurt somebody:
 - That a value much larger than the others is there can be seen from the
   total's size, though not whose it is or exactly how large.
 - A total is not exact, so it is no basis for accounts or a published result.
-  For those, staff have the records.
+  For those, staff have the records. Of a dozen people, one of whom adds a
+  quarter of it, it can be a quarter too high or too low, and the parts of a
+  chart need not add up to its total. The more people, the nearer it is.
 
 ### The leak check
 

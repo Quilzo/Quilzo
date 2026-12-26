@@ -245,7 +245,7 @@ func TestAChartIsDrawnOfMadeUpNumbersFirst(t *testing.T) {
 		holdsNone(t, fmt.Sprint(i), got, "777,000", "data-live", "cannot be shown", "Nothing")
 	}
 	for why, look := range map[string]map[string]any{
-		"wages, which is not":         {"view": "bars", "group": "wages"},
+		"wages, which is neither":     {"view": "bars", "group": "wages"},
 		"hours":                       {"view": "bars", "group": "hours"},
 		"which only figures and":      {"view": "table", "whose": "totals"},
 		"always one person&#39;s own": {"view": "figures", "whose": "totals", "show": "highest", "of": "hours"},
@@ -253,7 +253,8 @@ func TestAChartIsDrawnOfMadeUpNumbersFirst(t *testing.T) {
 	} {
 		look["name"] = "hours"
 		got := string(st.appDataSample(look, 1, "p0", nil))
-		holdsAll(t, why, got, "This cannot be shown", strings.Fields(why)[0])
+		holdsAll(t, why, got, "This cannot be shown", why)
+		holdsNone(t, why, got, "Made-up", "<form")
 	}
 }
 
