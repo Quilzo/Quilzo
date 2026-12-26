@@ -160,7 +160,8 @@ func TestASaveIsSeenOnlyOnceItIsOnTheDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(written) < 4 {
+	// Where each object is flushed as it is written, none is left waiting.
+	if flushesLater && len(written) < 4 {
 		t.Fatalf("the save wrote %d objects, so this tests nothing", len(written))
 	}
 	if len(early) > 0 {
@@ -213,7 +214,7 @@ func TestAFailedFlushIsToldToEverybody(t *testing.T) {
 		left = append(left, p)
 	}
 	s.mu.Unlock()
-	if len(left) == 0 {
+	if flushesLater && len(left) == 0 {
 		t.Fatal("what was not flushed is forgotten, and a later save that finds it there would trust it")
 	}
 	broken.Store(false)
@@ -268,6 +269,9 @@ func TestARefDoesNotMoveToWhatCouldNotBeFlushed(t *testing.T) {
 // A flush that finds nothing left to do waits for the one that took it: what
 // it is asked to have on the disk is still on its way there.
 func TestAFlushWaitsForTheOneThatTookItsFiles(t *testing.T) {
+	if !flushesLater {
+		t.Skip("here every object is flushed as it is written, so no flush takes any")
+	}
 	s := newStore(t)
 	if _, err := s.PutBlob(map[string]any{"a": 1}); err != nil {
 		t.Fatal(err)
