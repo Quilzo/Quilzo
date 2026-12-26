@@ -39,6 +39,11 @@ Unreleased
 *** The warning that an agent's own program calls a model directly, around
     the budget and the log, stays too, and names the agent.
 
+** Faster to start
+*** Every command and both servers begin about sixty thousandths of a second
+    sooner and with thirty megabytes less memory: what a command does not
+    use is no longer made ready first.
+
 ** Gone: four small parts no app used
 *** `quilzo flow demo`, a demonstration; `quilzo standing list`, a list about
     Quilzo's own design; `quilzo template adopt`, which converted one layout at
