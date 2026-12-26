@@ -355,6 +355,9 @@ func readConverseStream(r io.Reader) (converseReply, error) {
 	if err != nil {
 		return converseReply{}, err
 	}
+	if out.StopReason == "" {
+		return converseReply{}, errors.New("the stream ended before the reply did")
+	}
 	for _, b := range blocks {
 		switch {
 		case b.isTool:

@@ -82,6 +82,10 @@ Unreleased
 *** A change that was refused changes nothing. The half of it that came first
     used to stay, and so did a page refused for its size.
 *** An agent can save a page with a long title. The run stopped there.
+*** An answer cut off on its way is asked for again. The part that came was
+    taken for the whole.
+*** A sealed box that would not start in a busy minute is tried again a
+    minute later. It was not used again until the server was restarted.
 *** Nothing goes to a model past the class of data its route accepts, what a
     model writes into a tool counts towards the budget, and an address with a
     private one inside is refused.

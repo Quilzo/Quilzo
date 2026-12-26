@@ -289,3 +289,19 @@ func TestAnAlteredFrameIsRefused(t *testing.T) {
 		t.Fatal("a cut frame was read")
 	}
 }
+
+// A stream that ends before the reply says why it stopped is not a reply:
+// a tool call whose arguments had not come was a call with none.
+func TestAConverseStreamCutShortIsNotAReply(t *testing.T) {
+	cut := bytes.Join([][]byte{
+		event("messageStart", `{"role":"assistant"}`),
+		event("contentBlockStart", `{"contentBlockIndex":0,"start":{"toolUse":{"toolUseId":"t1","name":"delete_record"}}}`),
+	}, nil)
+	if r, err := readConverseStream(bytes.NewReader(cut)); err == nil {
+		t.Errorf("read as %+v", r.Output.Message.Content)
+	}
+	whole := append(cut, event("messageStop", `{"stopReason":"tool_use"}`)...)
+	if r, err := readConverseStream(bytes.NewReader(whole)); err != nil || len(r.Output.Message.Content) != 1 {
+		t.Errorf("%+v %v", r, err)
+	}
+}
