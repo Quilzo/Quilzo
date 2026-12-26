@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/member"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/theme"
@@ -115,7 +116,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 
 	// On the pages of their own records too, with what it is in.
 	mine := ana.do(http.MethodGet, "/my/hours", nil, "").Body.String()
-	holdsAll(t, "Ana's records", mine, `<span class="hint">in h</span>`)
+	holdsAll(t, "Ana's records", mine, `<span class="qz-small">in h</span>`)
 	recs, _ := store.Owned("hours", ana.memberID(t))
 	one := ana.do(http.MethodGet, "/my/hours/"+recs[0].ID, nil, "").Body.String()
 	if !strings.Contains(one, "£60.00") && !strings.Contains(one, "£45.45") {
@@ -151,8 +152,7 @@ func TestAFigureNeedsEveryFieldItIsOf(t *testing.T) {
 	holdsNone(t, "what they come to, for a visitor", see(nobody, 1), "15,", "£")
 	holdsAll(t, "what they come to, for Ana", see(ana, 1), "£60.00")
 	holdsNone(t, "what they come to, for Ana", see(ana, 1), "15,")
-	holdsAll(t, "Ana's own", see(ana, 2), `<th scope="row">Garden</th><td>1</td>`)
-	holdsNone(t, "Ana's own", see(ana, 2), `<th scope="row">Kitchen</th>`)
+	holdsAll(t, "Ana's own", see(ana, 2), `<th scope="row">Garden</th><td>1</td>`, `<th scope="row">Kitchen</th><td>0</td>`)
 }
 
 // Everybody's together is shown where a rule allows it, of enough people,
@@ -209,6 +209,15 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 	if told() == was {
 		t.Error("a total never changes")
 	}
+	for page, may := range map[string]bool{"p0": true, "p1": true, "p2": false, "p3": false} {
+		if got := st.openOn(&c, page); got != may {
+			t.Fatalf("whether a visitor may listen to %s is %v", page, got)
+		}
+		if drawn := strings.Contains(string(st.drawApp(&c, lookOf(&c, looks()[page[1]-'0'], 1), member.Member{}, page, nil, nil)), "data-live="); drawn != may {
+			t.Errorf("whether %s listens for a visitor is %v", page, drawn)
+		}
+	}
+	// Asked once it is known to answer: one that listens does not come back.
 	if w := nobody.do(http.MethodGet, "/live/app/hours/p3", nil, ""); w.Code != http.StatusNotFound {
 		t.Errorf("a visitor may listen to a page that shows them no totals: %d", w.Code)
 	}

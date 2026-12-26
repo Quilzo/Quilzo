@@ -119,6 +119,6 @@
 .qz-fig .qz-app-told>summary{width:fit-content}
 .qz-fig table{margin-top:.5rem}
 .qz-fig-note{margin:.75rem 0 0}
-@media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:GrayText}}
+@media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:color-mix(in srgb,CanvasText 45%,Canvas)}}
 .qz-fig td{font-variant-numeric:tabular-nums}
 @container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}}

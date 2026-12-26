@@ -415,16 +415,16 @@ func (st *Site) mayAdd(c *memberdata.Collection) bool {
 }
 
 func (st *Site) appLive(c *memberdata.Collection, page string, m member.Member, version string) string {
-	if version == "" || m.ID == "" && !openTo(c) {
+	if version == "" || m.ID == "" && !st.openOn(c, page) {
 		return ""
 	}
 	return "/live/app/" + c.Name + "/" + page
 }
 
-// openTo is whether somebody who has not signed in is shown anything of a
-// collection.
-func openTo(c *memberdata.Collection) bool {
-	return len(c.Shared(false)) > 0 || len(c.Totalled(false)) > 0
+// openOn is whether somebody who has not signed in is shown anything of a
+// collection on a page: records, or totals the page has.
+func (st *Site) openOn(c *memberdata.Collection, page string) bool {
+	return len(c.Shared(false)) > 0 || st.appTotals(c, page, false) != ""
 }
 
 // appWith is this section's part of the address, without what is only true
@@ -1042,7 +1042,7 @@ func (st *Site) appLives(w http.ResponseWriter, r *http.Request) {
 	name, page, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/live/app/"), "/")
 	c, ok := st.ownedCollection(name)
 	m, in := st.signedIn(r)
-	if !ok || r.Method != http.MethodGet || !st.pageShowsData(page, name, in) || !in && !openTo(c) {
+	if !ok || r.Method != http.MethodGet || !st.pageShowsData(page, name, in) || !in && !st.openOn(c, page) {
 		http.NotFound(w, r)
 		return
 	}
