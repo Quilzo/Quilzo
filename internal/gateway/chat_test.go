@@ -5,9 +5,11 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
 )
@@ -76,6 +78,62 @@ func TestAConversationIsMaskedOnTheWayOutAndRestoredOnTheWayBack(t *testing.T) {
 	}
 	if !strings.Contains(r.Message.ToolCalls[0].Function.Arguments, "mira.k@mailhost.net") {
 		t.Errorf("the arguments came back as %q", r.Message.ToolCalls[0].Function.Arguments)
+	}
+}
+
+// A tool's arguments are JSON, and stay JSON whatever was masked in them: a
+// key of many lines, a number that is a card, a server that writes < as
+// \u003c. A call that comes back broken is a step the person pays for and
+// never gets.
+func TestWhatIsMaskedInAToolsArgumentsLeavesThemWhole(t *testing.T) {
+	key := "-----BEGIN PRIVATE KEY-----\nMIIEvQ\"x\nabc\n-----END PRIVATE KEY-----"
+	m := &chatty{name: "hosted"}
+	g := chatGateway([]Route{{Name: "hosted", Model: "x"}}, map[string]*chatty{"hosted": m})
+	req := talk("write to mira.k@mailhost.net with "+key, 0)
+	was, _ := json.Marshal(map[string]any{"text": key[:40], "card": 5425233430109903})
+	req.Messages = append(req.Messages, assist.ChatMessage{Role: "assistant",
+		ToolCalls: []assist.ToolCall{{ID: "0", Type: "function", Function: assist.FunctionCall{Name: "click", Arguments: string(was)}}}},
+		assist.ChatMessage{Role: "tool", ToolCallID: "0", Content: []assist.Part{{Type: "text", Text: "done"}}})
+	m.reply = assist.ChatReply{Message: assist.ChatMessage{Role: "assistant", ToolCalls: []assist.ToolCall{{ID: "1", Type: "function",
+		Function: assist.FunctionCall{Name: "click", Arguments: `{"to":"\u003cquilzo:email:1\u003e","body":["<quilzo:secret:1>"],"n":12345678901234567890}`}}}}}
+	r, err := g.For("agent:x").(*bound).Chat(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := m.got[0].Messages[1].ToolCalls[0].Function.Arguments
+	if !json.Valid([]byte(sent)) || strings.Contains(sent, "MIIEvQ") || strings.Contains(sent, "5425233430109903") {
+		t.Errorf("the arguments that left: %s", sent)
+	}
+	var got struct {
+		To   string
+		Body []string
+		N    json.Number
+	}
+	back := r.Message.ToolCalls[0].Function.Arguments
+	if err := json.Unmarshal([]byte(back), &got); err != nil {
+		t.Fatalf("the arguments that came back: %v: %s", err, back)
+	}
+	if got.To != "mira.k@mailhost.net" || len(got.Body) != 1 || got.Body[0] != key || got.N != "12345678901234567890" {
+		t.Errorf("the arguments that came back: %s", back)
+	}
+}
+
+// What a model writes in a tool's arguments is what it wrote: a budget of
+// characters counts it, or an assistant that answers only in calls is free.
+func TestABudgetOfCharactersCountsWhatIsWrittenInACall(t *testing.T) {
+	m := &chatty{name: "hosted", reply: assist.ChatReply{Message: assist.ChatMessage{Role: "assistant",
+		ToolCalls: []assist.ToolCall{{ID: "1", Type: "function", Function: assist.FunctionCall{Name: "click",
+			Arguments: `{"page":"` + strings.Repeat("a", 5000) + `"}`}}}}}}
+	ledger, err := OpenLedger("", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(Config{Routes: []Route{{Name: "hosted", Model: "x"}}}, func(Route) (Model, error) { return m, nil }, ledger)
+	if _, err := g.For("agent:x").(*bound).Chat(context.Background(), talk("a page please", 0)); err != nil {
+		t.Fatal(err)
+	}
+	if wrote := ledger.Today("agent:x", time.Now()); wrote < 5000 {
+		t.Errorf("5000 characters written in a call were counted as %d", wrote)
 	}
 }
 

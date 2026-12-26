@@ -337,6 +337,123 @@ func TestAnAssistantThatNeverFinishesIsStopped(t *testing.T) {
 	}
 }
 
+// A change that comes to nothing changes nothing, and what was looked up is
+// looked up whatever the answer: neither lets the same thing be asked for
+// for ever.
+func TestTheSameThingThatComesToNothingIsNotDoneForEver(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	for _, same := range []string{`{"edits":[{"do":"set","page":"gone","field":"title","value":"x"}]}`, edit("index", "Home")} {
+		b, m := toolBench(t, srv, calls("edits", same))
+		b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+		if reqs := m.asked(); !strings.Contains(back(reqs[1]), "of 1 made") || !strings.Contains(back(reqs[maxSame+1]), "exactly this before") {
+			t.Errorf("%s was tried %d times: %q", same, len(b.tried), back(reqs[maxSame+1]))
+		}
+	}
+
+	b, m := toolBench(t, srv, calls("use", `{"do":"list_records","input":{"collection":"orders"}}`))
+	l := (&lookUps{results: map[string]string{"list_records": "3 records"}}).into(b)
+	b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+	if reqs := m.asked(); len(l.ran) != maxSame || !strings.Contains(back(reqs[maxSame+1]), "exactly this before") {
+		t.Errorf("the same records were read %d times", len(l.ran))
+	}
+
+	// One that changes something each time is work, and goes on.
+	n := 0
+	b, m = toolBench(t, srv, func(r assist.ChatRequest) (assist.ChatReply, error) {
+		if n++; n > 9 {
+			return says("Done.")(r)
+		}
+		return calls("edits", edit("index", fmt.Sprint(n%2)), "read", `{"read":["index"]}`)(r)
+	})
+	b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+	for i, req := range m.asked() {
+		if strings.Contains(back(req), "exactly this before") {
+			t.Errorf("question %d was refused", i+1)
+		}
+	}
+}
+
+// Whatever a model sends back, the turn ends with something the person can
+// read, and nothing of theirs is lost.
+func TestNonsenseFromAModelEndsPlainly(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var many []string
+	for range 5000 {
+		many = append(many, "read", `{"read":["index"]}`)
+	}
+	for name, moves := range map[string][]func(assist.ChatRequest) (assist.ChatReply, error){
+		"nothing at all":       {says("")},
+		"thousands of calls":   {calls(many...), says("Read.")},
+		"half a call":          {calls("edits", `{"edits":[{"do":"set","pa`), says("Read.")},
+		"a call of nothing":    {calls("", ""), says("Read.")},
+		"no such tool":         {calls("rm", `{"path":"/"}`), says("Read.")},
+		"a list for arguments": {calls("read", `[["index"]]`), says("Read.")},
+		"thousands each time":  {calls(many...)},
+	} {
+		b, m := toolBench(t, srv, moves...)
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		if turn.State != buildchat.Said || turn.Say == "" || turn.Problem != "" {
+			t.Errorf("%s: after %d questions, %s, %q, %q", name, len(m.asked()), turn.State, turn.Say, turn.Problem)
+		}
+		if b.title(t, "index") != "Home" {
+			t.Errorf("%s: the page changed", name)
+		}
+	}
+}
+
+// What the person adds while the model is making its last move of the turn
+// is answered next, and not marked read and forgotten.
+func TestWhatIsAddedAtTheLastMomentIsAnswered(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var b *talkBench
+	add := func() {
+		list, err := b.Assist.Talks.List("dana")
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%v, %v", list, err)
+		}
+		if w := postForm(t, b.Server, "/assist/"+list[0].ID, tok["dana"], "do=say&mode=plan&asked=In+French+too"); strings.Contains(w.Header().Get("Location"), "e=") {
+			t.Errorf("adding answered %q", w.Header().Get("Location"))
+		}
+	}
+	b, m := toolBench(t, srv, func(r assist.ChatRequest) (assist.ChatReply, error) {
+		add()
+		return calls("plan", `{"plan":["Add a page about us"]}`)(r)
+	}, says("In French too, then."))
+	talk := b.start(t, "dana", tok["dana"], "mode=plan&asked=An+about+page")
+	if len(talk.Turns) != 2 || talk.Turns[0].State != buildchat.Planned || talk.Turns[1].Asked != "In French too" || talk.Turns[1].Say != "In French too, then." {
+		t.Errorf("%d questions: %+v", len(m.asked()), talk.Turns)
+	}
+
+	// And while a model that turns out to take no tools is being asked.
+	b, _ = toolBench(t, srv)
+	b.m.replies = []string{`{"say":"One."}`, `{"say":"Two."}`}
+	refused := &toolModel{}
+	refused.moves = []func(assist.ChatRequest) (assist.ChatReply, error){fails(&assist.StatusError{Code: 400})}
+	b.Assist.Skills = nil
+	asked := false
+	b.Assist.Abilities = func(Actor, bool) []buildchat.Ability {
+		if !asked {
+			asked = true
+			add()
+		}
+		return nil
+	}
+	b.Assist.Work = func(context.Context, Work) (Worked, error) { return Worked{}, nil }
+	b.Assist.Model = func(string) (assist.Model, error) {
+		return struct {
+			assist.Model
+			assist.Chatter
+		}{b.m, refused}, nil
+	}
+	talk = b.start(t, "dana", tok["dana"], "mode=discuss&asked=First")
+	if len(talk.Turns) != 2 || talk.Turns[0].Say != "One." || talk.Turns[1].Asked != "In French too" || talk.Turns[1].Say != "Two." {
+		t.Errorf("%+v", talk.Turns)
+	}
+}
+
 // What is looked up while a turn is worked on is one run of the person's,
 // and what was read in private is what the model is asked under from then.
 func TestLookingUpInSteps(t *testing.T) {

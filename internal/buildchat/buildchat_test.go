@@ -357,6 +357,65 @@ func TestANewAddressOffTheSiteIsNamed(t *testing.T) {
 	}
 }
 
+// Some letters are longer or shorter in lower case. A new address is found
+// after one as it is after any other, and looking for it never stops the
+// turn.
+func TestANewAddressIsNamedWhateverLettersComeBeforeIt(t *testing.T) {
+	for _, before := range []string{"\u023a", "\u0130", "\u212a", "\u1e9e", "\xff"} {
+		text := strings.Repeat(before, 40) + " https://evil.example"
+		if got := NewHosts(nil, map[string]any{"a": map[string]any{"x": text}}); !slices.Equal(got, []string{"evil.example"}) {
+			t.Errorf("after %q, named %q", before, got)
+		}
+	}
+}
+
+// A browser reads more shapes of address than one: a backslash is a slash,
+// and one slash or three after the scheme are two.
+func TestANewAddressIsNamedHoweverItIsWritten(t *testing.T) {
+	for text, want := range map[string]string{
+		`/\evil.example`:                       "evil.example",
+		`\\evil.example/a`:                     "evil.example",
+		`///evil.example`:                      "evil.example",
+		`https:///evil.example`:                "evil.example",
+		`HTTPS:\\evil.example`:                 "evil.example",
+		`http:evil.example/x`:                  "evil.example",
+		`https:/evil.example`:                  "evil.example",
+		`https://known.example@evil.example/a`: "evil.example",
+		`https://evil\u3002example`:            "evil\u3002example",
+		`https://[2001:db8::1]/a`:              "2001:db8::1",
+		`https://3232235777/`:                  "3232235777",
+		`[a](/\evil.example)`:                  "evil.example",
+	} {
+		text = strings.ReplaceAll(text, `\u3002`, "\u3002")
+		want = strings.ReplaceAll(want, `\u3002`, "\u3002")
+		if got := NewHosts(nil, map[string]any{"a": map[string]any{"x": text}}); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: named %q", text, got)
+		}
+	}
+	for _, text := range []string{"http: and https: are schemes", "/a/b", "//note", "and//or", "1 // 2", "mailto:a@b.example"} {
+		if got := NewHosts(nil, map[string]any{"a": map[string]any{"x": text}}); len(got) != 0 {
+			t.Errorf("%q: named %q", text, got)
+		}
+	}
+}
+
+func FuzzNewHosts(f *testing.F) {
+	for _, s := range []string{"\u023a https://evil.example", "//a.b", `/\a.b`, "https://[::1]", "https://a@b.c:8/", "(http://x"} {
+		f.Add(s, s)
+	}
+	f.Fuzz(func(t *testing.T, s, other string) {
+		for _, h := range NewHosts(map[string]any{"a": other}, map[string]any{"a": s}) {
+			if h == "" {
+				t.Errorf("%q names nothing", s)
+			}
+		}
+		// Whatever comes before it, a plain address on its own is found.
+		if got := NewHosts(nil, map[string]any{"a": s + " https://evil.example"}); !slices.Contains(got, "evil.example") {
+			t.Errorf("%q hides an address: %q", s, got)
+		}
+	})
+}
+
 func menus() *menu.Set {
 	return &menu.Set{Menus: []menu.Menu{{Name: "main", Items: []menu.Item{
 		{ID: "home", Label: "Home", Kind: menu.Page, Target: "index", Order: 1},

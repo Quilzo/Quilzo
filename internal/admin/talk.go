@@ -303,6 +303,13 @@ func (s *Server) answerTurn(ctx context.Context, p principal, talk *buildchat.Ta
 		}
 		// What was added is what the store has: some may have come since.
 		later := at.Later
+		// What was taken for the model and never given to it is not read.
+		for i, left := len(later)-1, len(run.unread); i >= 0 && left > 0; i-- {
+			if later[i].Read {
+				later[i].Read = false
+				left--
+			}
+		}
 		*at = run.t
 		at.Later = later
 		k.Changed = run.t.Ended

@@ -5,6 +5,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -143,7 +144,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		pin, pout, _ := r.prices()
 		cost := costOf(pin, pout, reply.Usage.In, reply.Usage.Out)
 		g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-			Model: r.Model, In: in, Out: len(reply.Message.Text()), Millis: took.Milliseconds(),
+			Model: r.Model, In: in, Out: reply.Message.TextLen(), Millis: took.Milliseconds(),
 			TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported,
 			Cost: cost, Masked: masked, Outcome: "ok"})
 		if reply.Model == "" {
@@ -196,7 +197,7 @@ func maskChat(req assist.ChatRequest, mask *pii.Masker, personal bool) (assist.C
 		}
 		c.ToolCalls = make([]assist.ToolCall, len(m.ToolCalls))
 		for j, tc := range m.ToolCalls {
-			tc.Function.Arguments = clean(tc.Function.Arguments)
+			tc.Function.Arguments = inArguments(tc.Function.Arguments, clean)
 			c.ToolCalls[j] = tc
 		}
 		if len(m.ToolCalls) == 0 {
@@ -221,12 +222,64 @@ func restoreChat(r assist.ChatReply, mask *pii.Masker) assist.ChatReply {
 	if len(r.Message.ToolCalls) > 0 {
 		calls := make([]assist.ToolCall, len(r.Message.ToolCalls))
 		for i, tc := range r.Message.ToolCalls {
-			tc.Function.Arguments = mask.Restore(tc.Function.Arguments)
+			tc.Function.Arguments = inArguments(tc.Function.Arguments, mask.Restore)
 			calls[i] = tc
 		}
 		r.Message.ToolCalls = calls
 	}
 	return r
+}
+
+// inArguments does change to the words in a tool's arguments, which are
+// JSON: to each string and number and not to the text of the whole, or a
+// value of several lines, or one in the place of a number, would leave them
+// not JSON. Arguments that are not JSON are changed as text.
+func inArguments(args string, change func(string) string) string {
+	d := json.NewDecoder(strings.NewReader(args))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil || d.More() {
+		return change(args)
+	}
+	changed := false
+	words := func(s string) string {
+		out := change(s)
+		changed = changed || out != s
+		return out
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch t := v.(type) {
+		case string:
+			return words(t)
+		case json.Number:
+			if out := words(t.String()); out != t.String() {
+				return out
+			}
+		case []any:
+			for i := range t {
+				t[i] = walk(t[i])
+			}
+		case map[string]any:
+			out := make(map[string]any, len(t))
+			for k, val := range t {
+				out[words(k)] = walk(val)
+			}
+			return out
+		}
+		return v
+	}
+	v = walk(v)
+	if !changed {
+		return args
+	}
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if e.Encode(v) != nil {
+		return change(args)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // TakesPictures reports whether a picture could go to it.
@@ -236,6 +289,9 @@ func (g Guarded) TakesPictures() bool { return g.Personal }
 // configures without the gateway's routes.
 func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatReply, error) {
 	if err := req.Check(); err != nil {
+		return assist.ChatReply{}, err
+	}
+	if err := g.mayTake(ctx); err != nil {
 		return assist.ChatReply{}, err
 	}
 	if req.Images() > 0 && !g.Personal {

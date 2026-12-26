@@ -4,13 +4,15 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-
+	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -127,6 +129,12 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			return true, l.finish()
 		}
 
+		// What is past the most is not kept in the conversation either: some
+		// thousands of calls are more messages than a model is sent.
+		more := len(reply.Message.ToolCalls) - maxTogether
+		if more > 0 {
+			reply.Message.ToolCalls = reply.Message.ToolCalls[:maxTogether]
+		}
 		msg := reply.Message
 		msg.Role = "assistant"
 		msg.ToolCalls = tidy(msg.ToolCalls, calls)
@@ -138,12 +146,15 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 		for i, tc := range reply.Message.ToolCalls {
 			was := tc.Function.Arguments
 			tc = msg.ToolCalls[i]
-			answer, picture := "Not done: that is too much at once. Ask for it again.", []byte(nil)
-			if i < maxTogether && !l.ended {
+			answer, picture := "Not done: the turn had ended.", []byte(nil)
+			if !l.ended {
 				tc.Function.Arguments = was
 				if answer, picture, err = l.do(tc.Function); err != nil {
 					return true, err
 				}
+			}
+			if more > 0 && i == maxTogether-1 {
+				answer += fmt.Sprintf("\nNot done: the %d calls after this one. That is too much at once, so ask for them again.", more)
 			}
 			l.req.Messages = append(l.req.Messages, assist.ChatMessage{Role: "tool", ToolCallID: tc.ID, Content: asText(answer)})
 			if picture != nil {
@@ -436,12 +447,14 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 		r.t.Look, r.t.Menus, r.t.Offer = was.Look, was.Menus, was.Offer
 		return "", err
 	}
-	clear(l.same)
 	if name == buildchat.ToolLook && !a.Look.Empty() && r.t.Look == nil {
 		r.look, r.t.Look = look, was.Look
 	}
 	if name == buildchat.ToolPackage && len(r.pkg) > 0 && r.t.Offer != nil && r.t.Offer.Invalid != "" {
 		r.pkg, r.t.Offer = pkg, was.Offer
+	}
+	if len(r.menus) != len(menus) || r.look != look || !bytes.Equal(r.pkg, pkg) || !reflect.DeepEqual(r.next, next) {
+		clear(l.same)
 	}
 
 	l.misses = slices.DeleteFunc(l.misses, func(m buildchat.Miss) bool { return r.on[m.Page] })
@@ -601,8 +614,9 @@ func (l *toolTurn) use(u buildchat.Use) (string, error) {
 	if said = strings.TrimSpace(said); said == "" {
 		said = "Nothing came back."
 	}
-	// It may have changed what an earlier look would show.
-	clear(l.same)
+	// It may have changed what an earlier look would show, but not what was
+	// asked for here before.
+	maps.DeleteFunc(l.same, func(call string, _ int) bool { return !strings.HasPrefix(call, buildchat.ToolUse+"\x00") })
 	return said, nil
 }
 
