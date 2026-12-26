@@ -166,8 +166,11 @@ func optionsOf(t *testing.T) map[string]map[string]bool {
 					}
 				}
 			case *ast.CallExpr:
-				sel, ok := n.Fun.(*ast.SelectorExpr)
-				if !ok || !declares[sel.Sel.Name] {
+				// fs.String("name", ...), or one of the program's own that is
+				// given the flag set: durationFlag(fs, "for", ...).
+				if sel, ok := n.Fun.(*ast.SelectorExpr); ok && !declares[sel.Sel.Name] {
+					break
+				} else if !ok && (len(n.Args) == 0 || !isNamed(n.Args[0], "fs")) {
 					break
 				}
 				for _, a := range n.Args[:min(2, len(n.Args))] {
@@ -247,6 +250,11 @@ func optionsOf(t *testing.T) map[string]map[string]bool {
 		t.Fatalf("read the options of %d commands; the scan is wrong", len(out))
 	}
 	return out
+}
+
+func isNamed(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 // Every setting the documents name is one Quilzo has.

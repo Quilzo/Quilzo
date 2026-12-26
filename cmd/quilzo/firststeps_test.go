@@ -64,10 +64,7 @@ type walk struct {
 	// where cd has left them.
 	fs, dir, home string
 	env           map[string]string
-	// keepToken does what the prose after a `token issue` says, where the
-	// code does not: keeps the token it printed for the commands after it.
-	keepToken bool
-	token     string
+	token         string
 	// links is every enrolment link the commands printed.
 	links []string
 	// ports is each port a document names and the one it is served on here,
@@ -548,9 +545,6 @@ func (f *walk) quilzo(line, dir string, args []string, to string) {
 		if !strings.HasPrefix(f.token, "qz_") {
 			f.t.Fatalf("`%s` printed no token first:\n%s", line, o.String())
 		}
-		if f.keepToken {
-			f.env["QUILZO_TOKEN"] = f.token
-		}
 	}
 }
 
@@ -834,47 +828,24 @@ func (f *walk) siteHome() string {
 
 // The README's Quickstart ends at an admin its reader is signed in to.
 //
-// It made nobody an administrator, so `quilzo auth enrol` refused the
-// person it was run for and nobody could be given a passkey; and `serve
-// --open` opened http://127.0.0.1:8080, which serve itself says to open as
-// localhost, because a browser refuses an address as the name a passkey
-// belongs to.
+// It is one command now, and was eight, which once made nobody an
+// administrator, so nobody could be given a passkey. What `serve --open`
+// opens is held by TestServeOpensTheAdminWhereAPasskeyWorks, and the
+// command line's own token by the manual's Getting a token, below.
 func TestTheReadmeQuickstartReachesASignedInAdmin(t *testing.T) {
 	f := newWalk(t)
-	f.keepToken = true
-	for _, b := range mdBlocks(t, readDoc(t, "README.md"), "Quickstart") {
-		// Pointing it at a model needs a model, which a test does not have.
-		if strings.Contains(strings.Join(b, "\n"), "QUILZO_MODEL_URL") {
-			continue
-		}
-		f.runAll([][]string{b})
-	}
-	admin, ok := f.serving["admin"]
-	if !ok {
-		t.Fatalf("the Quickstart never starts the admin\n%s", f.log.String())
-	}
-	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-		opened := f.browsed()
-		if len(opened) == 0 {
-			t.Fatalf("serve --open opened nothing\n%s", f.log.String())
-		}
-		u := f.moved(opened[0])
-		if net.ParseIP(u.Hostname()) != nil {
-			t.Errorf("serve --open opened %s: an address, where every passkey is refused", opened[0])
-		}
-		if _, port, _ := net.SplitHostPort(admin); u.Port() != port {
-			t.Errorf("serve --open opened %s, and the admin is on %s", opened[0], admin)
+	f.runAll(mdBlocks(t, readDoc(t, "README.md"), "Quickstart"))
+	for _, surface := range []string{"admin", "site"} {
+		if _, ok := f.serving[surface]; !ok {
+			t.Errorf("the Quickstart never starts the %s\n%s", surface, f.log.String())
 		}
 	}
 	if len(f.links) == 0 {
 		t.Fatalf("nothing in the Quickstart gives its reader a passkey\n%s", f.log.String())
 	}
 	if body := f.enrolAndSignIn(f.links[len(f.links)-1]); !strings.Contains(body, "Get started") {
-		t.Errorf("signed in, the first screen is not Get started: %.300s", body)
+		t.Errorf("signed in, Get started is not what it says: %.300s", body)
 	}
-	// And the command line still answers to its reader, with the token the
-	// Quickstart had them keep.
-	f.run("./quilzo agent runs")
 }
 
 // `quilzo help` says what Quilzo is, in the README's words.
