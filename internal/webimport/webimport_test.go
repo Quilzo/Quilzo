@@ -103,6 +103,12 @@ func TestAPageIsReadAsAPersonReadsIt(t *testing.T) {
 	if p.Left["script"] != 1 || p.Left["form"] != 1 {
 		t.Fatalf("left behind %v", p.Left)
 	}
+	// What a page says of itself is written as HTML writes it.
+	p2 := Read([]byte(`<title>Fish &amp; chips</title><meta property="og:site_name" content="Hart&#39;s &amp; Co">`+
+		`<meta name="description" content="Fish &amp; chips,&#10; since 1952"><p>Hello</p>`), base)
+	if p2.Title != "Fish & chips" || p2.SiteName != "Hart's & Co" || p2.Description != "Fish & chips, since 1952" {
+		t.Errorf("%q, %q, %q", p2.Title, p2.SiteName, p2.Description)
+	}
 	if len(p.Navs) != 2 || p.Navs[0].Foot || !p.Navs[1].Foot || len(p.Navs[0].Links) != 4 || p.Navs[0].Links[1].Label != "Menu" {
 		t.Fatalf("the navigation is %+v", p.Navs)
 	}

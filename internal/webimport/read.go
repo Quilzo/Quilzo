@@ -414,7 +414,7 @@ func (r *reader) tag(raw string) {
 	case "title":
 		r.inTitle = true
 	case "meta":
-		content := strings.TrimSpace(attrs["content"])
+		content := clean(attrs["content"])
 		switch strings.ToLower(attrs["name"] + attrs["property"]) {
 		case "description", "og:description":
 			if r.page.Description == "" {
