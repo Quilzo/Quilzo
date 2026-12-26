@@ -8,6 +8,7 @@ import (
 	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
+	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -42,12 +43,16 @@ type cosigned struct {
 
 func startWitness(t *testing.T, root string) *aWitness {
 	t.Helper()
-	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), bytes.Repeat([]byte{7}, mldsa.PrivateKeySize))
+	seed := make([]byte, 32)
+	if _, err := rand.Read(seed); err != nil {
+		t.Fatal(err)
+	}
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA44(), seed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := &aWitness{last: map[string]cosigned{}}
-	for _, k := range []crypto.Signer{ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize)), ml} {
+	for _, k := range []crypto.Signer{ed25519.NewKeyFromSeed(seed), ml} {
 		s, err := checkpoint.Cosigner("witness.example/w1", k, nil)
 		if err != nil {
 			t.Fatal(err)

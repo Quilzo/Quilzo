@@ -822,7 +822,7 @@ func TestTheHelpsHeadingsDescribeWhatIsUnderThem(t *testing.T) {
 	}
 	shield := "the shield (Quilzo defends itself)"
 	for cmd, under := range map[string]string{
-		"flow": "agents and integrations", "apps": "connected apps", "shield": shield, "self": shield,
+		"webhook": "agents and integrations", "apps": "connected apps", "shield": shield, "self": shield,
 	} {
 		seen := false
 		for h, lines := range sections {
