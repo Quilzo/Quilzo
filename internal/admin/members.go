@@ -87,10 +87,13 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p princip
 		}
 	}
 	all, err := s.Members.List()
-	if err != nil {
+	if err != nil && len(all) == 0 {
 		data["Unavailable"] = "The accounts could not be read: " + err.Error()
 		s.render(w, r, "members.html", data)
 		return
+	}
+	if err != nil {
+		data["Unread"] = "Some accounts could not be read and are not shown here: " + err.Error()
 	}
 	now := time.Now()
 	var rows []memberRow

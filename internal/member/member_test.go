@@ -496,3 +496,59 @@ func TestASessionThatEndedIsNeitherCountedNorKept(t *testing.T) {
 		t.Errorf("%d ended sessions are kept", len(left))
 	}
 }
+
+// An account that cannot be read is somebody's still. It is named rather
+// than left out, its member is not signed out by it, and it can be deleted.
+func TestAnAccountThatCannotBeReadIsNotNobodys(t *testing.T) {
+	s, _ := newStore(t)
+	ada, _, err := s.Create("Ada", key("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bo, _, err := s.Create("Bo", key("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.StartSession(ada.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.Dir, ada.ID+".json")
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, whole[:len(whole)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := s.List()
+	if len(all) != 1 || all[0].ID != bo.ID || err == nil || !strings.Contains(err.Error(), ada.ID) {
+		t.Errorf("the list with one unread: %d accounts, %v", len(all), err)
+	}
+	if _, err := s.OfSubject("somebody"); err == nil {
+		t.Error("whose accounts somebody has was answered with one unread")
+	}
+	if _, err := s.SessionMember(token); err == nil {
+		t.Fatal("signed in to an account that cannot be read")
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.SessionMember(token); err != nil || m.ID != ada.ID {
+		t.Errorf("once it can be read again its member is signed out: %v", err)
+	}
+
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ada.ID); err != nil {
+		t.Fatalf("deleting it: %v", err)
+	}
+	if _, _, err := s.ByCredential([]byte("a")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("its passkey after that: %v", err)
+	}
+	if all, err := s.List(); len(all) != 1 || err != nil {
+		t.Errorf("after deleting it: %d accounts, %v", len(all), err)
+	}
+}

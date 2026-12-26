@@ -291,7 +291,8 @@ func (s *Store) Get(id string) (Member, error) {
 	return s.read(id)
 }
 
-// List is every member, newest first.
+// List is every member, newest first. When some cannot be read it is the
+// others, and an error that names those.
 func (s *Store) List() ([]Member, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -300,17 +301,22 @@ func (s *Store) List() ([]Member, error) {
 		return nil, err
 	}
 	var out []Member
+	var unread []error
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".json")
 		if !ok || !reID.MatchString(id) {
 			continue
 		}
-		if m, err := s.read(id); err == nil {
+		m, err := s.read(id)
+		switch {
+		case err == nil:
 			out = append(out, m)
+		case !errors.Is(err, ErrNotFound): // deleted while this was reading
+			unread = append(unread, err)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
-	return out, nil
+	return out, errors.Join(unread...)
 }
 
 // ByCredential finds the member a passkey belongs to.
@@ -594,8 +600,13 @@ func (s *Store) Delete(id string) error {
 	}
 	defer done()
 	m, err := s.read(id)
-	if err != nil {
+	if errors.Is(err, ErrNotFound) {
 		return err
+	}
+	if err != nil {
+		// Erased all the same: one that cannot be read is no use to
+		// anybody, and may be the one somebody asked to have gone.
+		s.dropIndexFor("keys", id)
 	}
 	for _, c := range m.Passkeys {
 		_ = os.Remove(s.indexPath("keys", hashOf(c.ID)))
@@ -687,6 +698,9 @@ func (s *Store) session(token string) (Member, bool, error) {
 		return Member{}, false, ErrNotFound
 	}
 	m, err := s.read(sess.Member)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return Member{}, false, err
+	}
 	if err != nil || m.Disabled {
 		_ = os.Remove(path)
 		return Member{}, false, ErrNotFound
@@ -876,12 +890,22 @@ func (s *Store) read(id string) (Member, error) {
 		return Member{}, ErrNotFound
 	}
 	b, err := atomicfile.Read(filepath.Join(s.Dir, id+".json"))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return Member{}, ErrNotFound
 	}
+	if err != nil {
+		return Member{}, err
+	}
+	// Nobody, only when there is no file. One that is there and cannot be
+	// read is somebody's: taken for nobody, a disk that failed for a moment
+	// signed them out for good, and their account was left out of what is
+	// kept about a person without a word.
 	var m Member
-	if err := json.Unmarshal(b, &m); err != nil || m.ID != id {
-		return Member{}, ErrNotFound
+	if err := json.Unmarshal(b, &m); err != nil {
+		return Member{}, fmt.Errorf("the account in %s.json cannot be read: %w", id, err)
+	}
+	if m.ID != id {
+		return Member{}, fmt.Errorf("the account in %s.json says it is %q", id, m.ID)
 	}
 	return m, nil
 }
