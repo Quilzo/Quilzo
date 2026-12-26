@@ -890,6 +890,8 @@ func (r *turnRun) prove(ctx context.Context) ([]string, error) {
 // fresh is what a check finds wrong with the changed pages that was not as
 // wrong before the change. What was there before is looked for only when
 // something was found, since it costs as much, and once for the same pages.
+// A page that was not there before is compared with the front page: what is
+// wrong with both is in what every page has, its head, menu and foot.
 func (r *turnRun) fresh(kind string, pages, changed map[string]any, check func(map[string]any, []string) (Tried, error)) (Tried, error) {
 	var open, were []string
 	for _, name := range slices.Sorted(maps.Keys(changed)) {
@@ -905,6 +907,10 @@ func (r *turnRun) fresh(kind string, pages, changed map[string]any, check func(m
 	if err != nil || len(out.Found) == 0 {
 		return out, err
 	}
+	const front = "index"
+	if _, ok := r.all[front]; ok && len(were) < len(open) && !slices.Contains(were, front) {
+		were = append(were, front)
+	}
 	key := kind + "\n" + strings.Join(were, "\n")
 	had, asked := r.was[key]
 	if !asked {
@@ -919,7 +925,13 @@ func (r *turnRun) fresh(kind string, pages, changed map[string]any, check func(m
 		}
 		r.was[key] = had
 	}
-	out.Found = slices.DeleteFunc(out.Found, func(f Trouble) bool { return had[f.Finding] })
+	out.Found = slices.DeleteFunc(out.Found, func(f Trouble) bool {
+		was := f.Finding
+		if _, there := r.all[f.Page]; !there && f.Page != "" {
+			was.Page = front
+		}
+		return had[was] || had[f.Finding]
+	})
 	return out, nil
 }
 

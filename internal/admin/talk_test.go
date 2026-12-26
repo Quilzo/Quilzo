@@ -577,6 +577,28 @@ func TestAnOldFindingIsNotTheChangesDoing(t *testing.T) {
 	}
 }
 
+// What is wrong with every page is not the doing of a new one: it is in what
+// they share. What is wrong with the new page alone is.
+func TestWhatEveryPageHasIsNotANewPagesDoing(t *testing.T) {
+	srv, tok := admins(t, "ann")
+	b := bench(t, srv, `{"say":"A page.","edits":[{"do":"write_page","page":"classes","body":{"title":"Classes","body":"Saturdays."}}]}`)
+	b.found = func(pages map[string]any) []Trouble {
+		var out []Trouble
+		for name := range pages {
+			out = append(out, Trouble{Finding: buildchat.Finding{Page: name, Detail: "has a menu too faint to read"}, Fix: true})
+		}
+		if pages["classes"] != nil {
+			out = append(out, Trouble{Finding: buildchat.Finding{Page: "classes", Detail: "has a dead link"}, Fix: true})
+		}
+		return out
+	}
+	talk := b.start(t, "ann", tok["ann"], "asked=x")
+	found := talk.Last().Found
+	if len(found) != 1 || found[0].Page != "classes" || found[0].Detail != "has a dead link" {
+		t.Errorf("found %v", found)
+	}
+}
+
 // A change that could not be tried is not made: a check that cannot run is
 // not a check that passed.
 func TestAChangeThatCannotBeTriedIsNotMade(t *testing.T) {
