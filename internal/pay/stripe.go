@@ -167,6 +167,15 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 	if err := opts.Validate(); err != nil {
 		return Link{}, err
 	}
+	// Two requests for the same link are one link, and a link made again after
+	// the last was retired is another. The provider answers a key it has seen
+	// within a day with what it answered then, so without the count a product
+	// back in stock the same day was given the address of its retired link,
+	// where nobody can pay.
+	terms := o.Terms()
+	if opts.had > 0 {
+		terms += "-" + strconv.Itoa(opts.had)
+	}
 	price := url.Values{
 		"currency":                             {strings.ToLower(o.Currency)},
 		"unit_amount":                          {strconv.FormatInt(o.Amount, 10)},
@@ -181,7 +190,7 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 	var p struct {
 		ID string `json:"id"`
 	}
-	if err := s.call(ctx, http.MethodPost, "/v1/prices", price, "quilzo-price-"+o.Terms(), &p); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/prices", price, "quilzo-price-"+terms, &p); err != nil {
 		return Link{}, err
 	}
 	if p.ID == "" {
@@ -203,7 +212,7 @@ func (s *Stripe) Make(ctx context.Context, o Offer, opts Options) (Link, error) 
 		ID  string `json:"id"`
 		URL string `json:"url"`
 	}
-	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, "quilzo-link-"+o.Terms()+"-"+p.ID, &l); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/payment_links", link, "quilzo-link-"+terms+"-"+p.ID, &l); err != nil {
 		return Link{}, err
 	}
 	if l.ID == "" || !Checkout(ProviderStripe, l.URL) {

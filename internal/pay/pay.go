@@ -182,6 +182,17 @@ func (b *Book) Live(o Offer) (Link, bool) {
 	return Link{}, false
 }
 
+// had is how many links the book holds for an offer, retired ones too.
+func (b *Book) had(o Offer) int {
+	n := 0
+	for _, l := range b.Links {
+		if l.Offer == o {
+			n++
+		}
+	}
+	return n
+}
+
 // Named returns the link with this provider id, live or retired.
 func (b *Book) Named(ref string) (Link, bool) {
 	if b == nil {
@@ -359,6 +370,9 @@ type Options struct {
 	ShipTo []string `json:"ship_to,omitempty"`
 	// Done is what the checkout says once somebody has paid.
 	Done string `json:"done,omitempty"`
+
+	// had is how many links the book has held for the offer being made.
+	had int
 }
 
 // MaxDone bounds the message after paying, as the provider does.
@@ -441,6 +455,7 @@ func Sync(ctx context.Context, p Provider, b *Book, offers []Offer, opts Options
 	}
 	missing, stale := b.Plan(offers)
 	for _, o := range missing {
+		opts.had = b.had(o)
 		l, merr := p.Make(ctx, o, opts)
 		if errors.Is(merr, ErrUnreachable) {
 			// Said once, for every product it would have been said for.
