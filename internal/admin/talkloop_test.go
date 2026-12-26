@@ -318,22 +318,258 @@ func TestATurnThatEndsEarlyKeepsItsWork(t *testing.T) {
 	}
 }
 
-// It ends: a model that never finishes is stopped, and one that asks for
-// the same thing again and again is told so.
+// It ends: a model that never finishes is stopped, and one that does the
+// same thing again and again is told so, and stopped a good deal sooner.
 func TestAnAssistantThatNeverFinishesIsStopped(t *testing.T) {
 	srv, tok := admins(t, "dana")
 	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
-	b, m := toolBench(t, srv, calls("read", `{"read":["index"]}`))
+	n := 0
+	for name, c := range map[string]struct {
+		move func(assist.ChatRequest) (assist.ChatReply, error)
+		most int
+		why  string
+	}{
+		"looking for ever": {func(r assist.ChatRequest) (assist.ChatReply, error) {
+			n++
+			return calls("find", fmt.Sprintf(`{"words":"room %d"}`, n))(r)
+		}, buildchat.MaxCalls, "one request is worked on for so long"},
+		"the same thing":        {calls("read", `{"read":["index"]}`), maxSame + maxCircles + 1, "I kept trying the same thing"},
+		"the same broken call":  {calls("edits", `{"edits":[{"do":"set","pa`), maxSame + maxCircles + 1, "I kept trying the same thing"},
+		"the same unknown tool": {calls("deploy", `{}`), maxSame + maxCircles + 1, "I kept trying the same thing"},
+	} {
+		b, m := toolBench(t, srv, c.move)
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		reqs := m.asked()
+		if len(reqs) != c.most || turn.Asks != c.most || turn.State != buildchat.Said || len(turn.LeftOut) != 1 || !strings.Contains(turn.LeftOut[0], c.why) {
+			t.Errorf("%s: %d questions, and it ended as %+v", name, len(reqs), turn)
+		}
+		if last := reqs[len(reqs)-1]; last.ToolChoice != "none" {
+			t.Errorf("%s: it could still call a tool with %q", name, last.ToolChoice)
+		}
+		if got := back(reqs[maxSame+1]); c.most < buildchat.MaxCalls && !strings.Contains(got, "exactly this before") {
+			t.Errorf("%s: asked %d times it was told %q", name, maxSame+1, got)
+		}
+	}
+}
+
+// Whatever goes wrong with an answer, the model is told what in words it
+// can use, and the turn goes on: an empty one, one cut off, calls written
+// out as words, a tool that is not there and arguments that do not fit.
+func TestAnAnswerThatWentWrongIsPutRight(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	cut := func(assist.ChatRequest) (assist.ChatReply, error) {
+		return assist.ChatReply{Message: inTalk("assistant", "I have changed the tit"), Finish: "length"}, nil
+	}
+	fine := calls("edits", edit("index", "New"))
+	for name, c := range map[string]struct {
+		first func(assist.ChatRequest) (assist.ChatReply, error)
+		told  []string
+	}{
+		"empty":           {says(""), []string{"You sent nothing"}},
+		"cut off":         {cut, []string{"cut off before its end"}},
+		"no such tool":    {calls("change_title", `{"to":"New"}`), []string{"no such tool as “change_title”", "edits", "read"}},
+		"wrong arguments": {calls("edits", `{"edits":[{"do":"set","page":"index","value":7}]}`), []string{"Not done", `"field"`}},
+		"half a call":     {calls("edits", `{"edits":[{"do":"set","pa`), []string{"not a complete JSON object", "send less at once"}},
+	} {
+		b, m := toolBench(t, srv, c.first, fine, says("It is called New."))
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		if turn.State != buildchat.Done || turn.Say != "It is called New." || len(turn.LeftOut) != 0 || b.title(t, "index") != "New" {
+			t.Errorf("%s: %+v", name, turn)
+		}
+		for _, want := range c.told {
+			if got := back(m.asked()[1]); !strings.Contains(got, want) {
+				t.Errorf("%s: %q is not in what it was told: %q", name, want, got)
+			}
+		}
+		seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	}
+
+	// A small model that writes its call out as words has it done.
+	b, _ := toolBench(t, srv, says("I will do it.\n```json\n{\"name\":\"edits\",\"arguments\":"+edit("index", "Said")+"}\n```"), says("It is called Said."))
+	if turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.State != buildchat.Done || b.title(t, "index") != "Said" {
+		t.Errorf("%+v", turn)
+	}
+}
+
+// A provider that never answers is asked twice, and then the turn ends and
+// says so. What was made before it went quiet is kept to be looked at, and
+// the draft is whole: all of a change or none of it.
+func TestAProviderThatNeverAnswersEnds(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}, "about": map[string]any{"title": "About"}})
+	b, m := toolBench(t, srv, calls("edits", edit("index", "Half"), "edits", edit("about", "Half")), fails(context.DeadlineExceeded))
+	b.Assist.Timeout = 2 * time.Second
 	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
-	reqs := m.asked()
-	if len(reqs) != buildchat.MaxCalls || turn.Asks != buildchat.MaxCalls || turn.State != buildchat.Said || len(turn.LeftOut) != 1 {
-		t.Errorf("%d questions, and it ended as %+v", len(reqs), turn)
+	if len(m.asked()) != 3 || turn.State != buildchat.Held || len(turn.Pages) != 2 || len(turn.Why) != 1 {
+		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
 	}
-	if last := reqs[len(reqs)-1]; last.ToolChoice != "none" {
-		t.Errorf("it could still call a tool with %q", last.ToolChoice)
+	if b.title(t, "index") != "Home" || b.title(t, "about") != "About" {
+		t.Error("the draft was changed by a turn that did not finish")
 	}
-	if got := back(reqs[maxSame+1]); !strings.Contains(got, "exactly this before") {
-		t.Errorf("asked %d times it was told %q", maxSame+1, got)
+	b, m = toolBench(t, srv, fails(context.DeadlineExceeded))
+	b.Assist.Timeout = 2 * time.Second
+	if turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); len(m.asked()) != 2 || turn.State != buildchat.Failed || turn.Problem == "" {
+		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
+	}
+}
+
+// proving makes a bench's last check find a page titled Bad, as one that
+// is drawn does, and counts how often it was made.
+func proving(b *talkBench) *int {
+	n := 0
+	b.Assist.Prove = func(_ context.Context, pages map[string]any, open []string, _ Actor, _ string) (Tried, error) {
+		n++
+		out := Tried{Drawn: true}
+		for _, name := range open {
+			if page, _ := pages[name].(map[string]any); strings.HasPrefix(fmt.Sprint(page["title"]), "Bad") {
+				out.Found = append(out.Found, Trouble{Finding: buildchat.Finding{Page: name, Detail: "is wider than a phone's screen"}, Fix: true})
+			}
+		}
+		return out, nil
+	}
+	return &n
+}
+
+// A model that says it is done is not believed: the pages it changed are
+// used first, what is wrong goes back to it in so many words, twice, and
+// what is wrong then is told to the owner, whatever the model says.
+func TestNothingIsDoneUntilItWasUsed(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}, "about": map[string]any{"title": "Bad already"}})
+	b, m := toolBench(t, srv, calls("edits", edit("index", "Bad")), says("All done!"), calls("edits", edit("index", "Good")), says("It is right now."))
+	n := proving(b)
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if turn.State != buildchat.Done || !turn.Mended || !turn.Drawn || len(turn.Found) != 0 || turn.Say != "It is right now." || b.title(t, "index") != "Good" {
+		t.Errorf("%+v", turn)
+	}
+	if got := back(m.asked()[2]); !strings.Contains(got, "Not finished yet") || !strings.Contains(got, "index: is wider than a phone's screen") {
+		t.Errorf("it was told %q", got)
+	}
+	if *n > 3 {
+		t.Errorf("the pages were used %d times", *n)
+	}
+
+	b, m = toolBench(t, srv, calls("edits", edit("index", "Bad one")), says("Perfect!"))
+	proving(b)
+	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if len(m.asked()) != 2+buildchat.MaxMends || turn.Mended || len(turn.Found) != 1 || !strings.Contains(turn.Say, "not right yet") {
+		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
+	}
+
+	// What was wrong before is not this change's doing, and a turn that
+	// changed nothing is not held up by it.
+	b, m = toolBench(t, srv, calls("edits", edit("about", "Bad still")), says("Renamed."))
+	proving(b)
+	if turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); len(m.asked()) != 2 || turn.State != buildchat.Done || len(turn.Found) != 0 {
+		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
+	}
+	b, _ = toolBench(t, srv, says("It is called Bad."))
+	n = proving(b)
+	if b.start(t, "dana", tok["dana"], "mode=change&asked=x"); *n != 0 {
+		t.Error("nothing was changed, and the pages were used")
+	}
+
+	// A check that could not be made is said, and is not the model's to mend.
+	b, m = toolBench(t, srv, calls("edits", edit("index", "Fine")), says("Renamed."))
+	b.Assist.Prove = func(context.Context, map[string]any, []string, Actor, string) (Tried, error) {
+		return Tried{}, errors.New("the browser did not start")
+	}
+	turn = b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+	if len(m.asked()) != 2 || turn.State != buildchat.Done || turn.Drawn || len(turn.Found) != 1 || !strings.Contains(turn.Found[0].Detail, "could not be checked") {
+		t.Errorf("%d questions, and %+v", len(m.asked()), turn)
+	}
+}
+
+// What the first model could not put right the owner's stronger one is
+// asked to, once. Its work is used when it is no worse, and when it cannot
+// be asked the first one's stands and that is said.
+func TestAStrongerModelIsAskedOnceWhenStuck(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	home := map[string]any{"index": map[string]any{"title": "Home"}}
+	stuck := []func(assist.ChatRequest) (assist.ChatReply, error){calls("edits", edit("index", "Bad")), says("Done.")}
+	for name, c := range map[string]struct {
+		help      []func(assist.ChatRequest) (assist.ChatReply, error)
+		title     string
+		asked     int
+		helper    string
+		found, no int
+	}{
+		"puts it right":  {[]func(assist.ChatRequest) (assist.ChatReply, error){calls("edits", edit("index", "Good")), says("Right now.")}, "Good", 2, "strong", 0, 0},
+		"does no better": {[]func(assist.ChatRequest) (assist.ChatReply, error){says("I cannot.")}, "Bad", 1, "strong", 1, 0},
+		"makes it worse": {[]func(assist.ChatRequest) (assist.ChatReply, error){
+			calls("edits", `{"edits":[{"do":"add_page","page":"more","value":{"title":"Bad too"}}]}`), says("There.")}, "Bad", 2, "strong", 1, 0},
+		"over the limit": {[]func(assist.ChatRequest) (assist.ChatReply, error){fails(errors.New("the budget is spent"))}, "Bad", 1, "", 1, 1},
+		"never finishes": {[]func(assist.ChatRequest) (assist.ChatReply, error){func(r assist.ChatRequest) (assist.ChatReply, error) {
+			return calls("find", fmt.Sprintf(`{"words":"%d"}`, len(r.Messages)))(r)
+		}}, "Bad", buildchat.MaxHelp, "strong", 1, 1},
+	} {
+		seedPages(t, srv, home)
+		b, m := toolBench(t, srv, stuck...)
+		proving(b)
+		strong := &toolModel{moves: c.help}
+		strong.name = "strong"
+		times := 0
+		b.Assist.Stronger = func(person string, than assist.Model) assist.Model {
+			if times++; person != "dana" || than != assist.Model(m) {
+				t.Errorf("%s: asked for one stronger than %v, for %q", name, than, person)
+			}
+			return strong
+		}
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		if len(m.asked()) != 3 || len(strong.asked()) != c.asked || times != 1 {
+			t.Errorf("%s: the first was asked %d times, the second %d, found %d times", name, len(m.asked()), len(strong.asked()), times)
+		}
+		if turn.State != buildchat.Done || b.title(t, "index") != c.title || turn.Helper != c.helper || len(turn.Found) != c.found || len(turn.LeftOut) != c.no || len(turn.Pages) != 1 {
+			t.Errorf("%s: %+v", name, turn)
+		}
+	}
+
+	// And one that is asked for whole answers.
+	seedPages(t, srv, home)
+	b := bench(t, srv, setTitle("index", "Bad"))
+	proving(b)
+	strong := &scriptedModel{name: "strong", replies: []string{setTitle("index", "Good")}}
+	b.Assist.Stronger = func(string, assist.Model) assist.Model { return strong }
+	if turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); b.m.times() != 2 || strong.times() != 1 || turn.Helper != "strong" || !turn.Mended || b.title(t, "index") != "Good" {
+		t.Errorf("%d and %d questions, and %+v", b.m.times(), strong.times(), turn)
+	}
+}
+
+// Two people's changes to one page at one time: the one that comes second
+// is not written over the first, and says what happened.
+func TestTwoAnswersAtOnceLoseNothing(t *testing.T) {
+	srv, tok := admins(t, "dana", "sam")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, _ := toolBench(t, srv)
+	models := map[string]assist.Model{}
+	var both sync.WaitGroup
+	both.Add(2)
+	for _, who := range []string{"dana", "sam"} {
+		m := &toolModel{moves: []func(assist.ChatRequest) (assist.ChatReply, error){func(r assist.ChatRequest) (assist.ChatReply, error) {
+			both.Done()
+			both.Wait() // Each has read the page before either changes it.
+			return calls("edits", edit("index", "By "+who))(r)
+		}, says("Renamed.")}}
+		m.name = who
+		models[who] = m
+	}
+	b.Assist.Model = func(person string) (assist.Model, error) { return models[person], nil }
+	ids := map[string]string{}
+	for _, who := range []string{"dana", "sam"} {
+		w := postForm(t, b.Server, "/assist", tok[who], "mode=change&asked=x")
+		ids[who] = strings.TrimPrefix(w.Header().Get("Location"), "/assist/")
+	}
+	states := map[string]int{}
+	for who, id := range ids {
+		turn := b.wait(t, who, id).Last()
+		states[turn.State]++
+		if done := b.title(t, "index") == "By "+who; done != (turn.State == buildchat.Done) {
+			t.Errorf("%s's ended %s, and the page is %q: %+v", who, turn.State, b.title(t, "index"), turn)
+		}
+	}
+	if states[buildchat.Done] != 1 {
+		t.Errorf("they ended %v", states)
 	}
 }
 
@@ -494,7 +730,7 @@ func TestTalkingInStepsChangesNothing(t *testing.T) {
 	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
 	b, m := toolBench(t, srv, calls("edits", edit("index", "No")), says("It is called Home."))
 	turn := b.start(t, "dana", tok["dana"], "mode=discuss&asked=x").Last()
-	if turn.State != buildchat.Said || b.title(t, "index") != "Home" || !strings.Contains(back(m.asked()[1]), "cannot do that in this turn") {
+	if turn.State != buildchat.Said || b.title(t, "index") != "Home" || !strings.Contains(back(m.asked()[1]), "no such tool as “edits”") {
 		t.Errorf("%+v", turn)
 	}
 	b, m = toolBench(t, srv, calls("plan", `{"plan":["Rename it","Write a page"],"say":"This is how."}`))

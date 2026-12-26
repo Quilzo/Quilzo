@@ -40,6 +40,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -708,6 +709,31 @@ func (g *Gateway) RouteServing(model string) string {
 // first.
 func (g *Gateway) ForRoute(route, consumer string, also ...string) Model {
 	return &bound{g: g, consumers: append([]string{consumer}, also...), pick: pick{only: route}}
+}
+
+// Stronger is a route to another model than the one route names, for work
+// that one could not do, or "" when there is none. What a model is worth is
+// known here only by its price: the dearest of those dearer than it, and
+// where neither has a price, the next one connected.
+func (g *Gateway) Stronger(route string) string {
+	price := func(r Route) Money {
+		in, out, _ := r.prices() // Checked when the configuration was.
+		return in + out
+	}
+	i := slices.IndexFunc(g.cfg.Routes, func(r Route) bool { return r.Name == route })
+	if i < 0 {
+		return ""
+	}
+	than, most, found := g.cfg.Routes[i], Money(-1), ""
+	for _, r := range g.cfg.Routes {
+		p := price(r)
+		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || strings.EqualFold(r.Model, than.Model) ||
+			p <= most || p <= price(than) && p+price(than) > 0 {
+			continue
+		}
+		most, found = p, r.Name
+	}
+	return found
 }
 
 // HasRoute reports whether a route is declared.

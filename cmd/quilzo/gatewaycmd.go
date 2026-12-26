@@ -715,13 +715,37 @@ func assistModel(root, person string) (assist.Model, error) {
 		return nil, err
 	}
 	if gw != nil {
-		var also []string
-		if person != "" {
-			also = append(also, "person:"+person)
-		}
-		return gw.For("assist", also...), nil
+		return gw.For("assist", chargedTo(person)...), nil
 	}
 	return directModel(root)
+}
+
+// chargedTo is who else a call of the assistant's is charged to: the person
+// it works for, when there is one.
+func chargedTo(person string) []string {
+	if person == "" {
+		return nil
+	}
+	return []string{"person:" + person}
+}
+
+// strongerModel is another model connected here, dearer than the one given,
+// for work that one could not do; nil when there is none. It is asked as
+// that one is, against the same budgets and on the record.
+func strongerModel(root, person string, than assist.Model) assist.Model {
+	gw, _, err := modelGateway(root)
+	if err != nil || gw == nil {
+		return nil
+	}
+	on, ok := than.(interface{ Serves() (route, model string) })
+	if !ok {
+		return nil
+	}
+	route, _ := on.Serves()
+	if route = gw.Stronger(route); route == "" {
+		return nil
+	}
+	return gw.ForRoute(route, "assist", chargedTo(person)...)
 }
 
 // paintPicture draws a picture: through the gateway's routes that draw,

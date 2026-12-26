@@ -393,6 +393,12 @@ type anthropicUsage struct {
 	CacheRead  int `json:"cache_read_input_tokens"`
 }
 
+// cutOff reports whether a reply stopped where it did because it was as
+// long as it could be.
+func cutOff(reason string) bool {
+	return reason == "max_tokens" || reason == "model_context_window_exceeded"
+}
+
 // chatReply is the reply as a ChatReply, or a Declined.
 func (r anthropicReply) chatReply(req ChatRequest, model string) (ChatReply, error) {
 	in := r.Usage.Input + r.Usage.CacheWrite + r.Usage.CacheRead
@@ -427,10 +433,10 @@ func (r anthropicReply) chatReply(req ChatRequest, model string) (ChatReply, err
 		msg.Content = []Part{{Type: "text", Text: text.String()}}
 	}
 	finish := "stop"
-	switch r.StopReason {
-	case "tool_use":
+	switch {
+	case r.StopReason == "tool_use":
 		finish = "tool_calls"
-	case "max_tokens", "model_context_window_exceeded":
+	case cutOff(r.StopReason):
 		finish = "length"
 	}
 	if !usage.Reported {
@@ -689,7 +695,9 @@ func readAnthropicStream(r io.Reader) (anthropicReply, error) {
 			if in == "" {
 				in = "{}"
 			}
-			if !json.Valid([]byte(in)) {
+			// Cut off at the limit, it goes on as it came: whoever called
+			// tells the model, which asks for less at once.
+			if !json.Valid([]byte(in)) && !cutOff(out.StopReason) {
 				return out, fmt.Errorf("the arguments of the call to %s are not JSON", blk.Name)
 			}
 			blk.Input = json.RawMessage(in)

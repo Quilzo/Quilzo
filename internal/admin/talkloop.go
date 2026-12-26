@@ -109,6 +109,10 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 
 	r.step("Thinking")
 	mends, again, most := 0, 0, buildchat.MaxCalls
+	// undo goes back to what there was before another model was asked, and
+	// had is how much was wrong with that.
+	var undo func()
+	had := 0
 	for calls := 1; ; calls++ {
 		last := calls == most || l.circles >= maxCircles
 		if last {
@@ -126,8 +130,9 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 				r.tools = nil
 				return false, nil
 			}
-			if r.t.Helper != "" && l.turn.Err() == nil {
+			if undo != nil && l.turn.Err() == nil {
 				// The first model had finished: what it made stands.
+				undo()
 				r.noHelp(err)
 				return true, l.finish()
 			}
@@ -144,10 +149,13 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 				l.req.Messages = append(l.req.Messages, inTalk("assistant", said))
 			}
 			if last {
-				if _, err := l.still(); err != nil {
+				still, err := l.still()
+				if err != nil {
 					return true, err
 				}
-				r.t.Say = said
+				if r.t.Say = said; undo != nil && len(still) > had {
+					undo()
+				}
 				return true, l.finish()
 			}
 			if l.heard() {
@@ -165,13 +173,18 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			}
 			r.t.Say, r.t.Mended = said, mends > 0 && len(still) == 0
 			if len(still) > 0 && mends < buildchat.MaxMends {
+				keep, misses := *r, slices.Clone(l.misses)
 				if mends++; mends == buildchat.MaxMends && r.help() {
-					most = min(most, calls+buildchat.MaxHelp)
+					most, had = min(most, calls+buildchat.MaxHelp), len(still)
+					undo = func() { r.back(keep); l.misses = misses }
 				}
 				r.step("Putting right what the check found")
 				l.hear("Not finished yet. This is still wrong:\n- " + strings.Join(still, "\n- ") +
 					"\nPut it right. If it cannot be, say to the person plainly what is left.")
 				continue
+			}
+			if undo != nil && len(still) > had {
+				undo()
 			}
 			return true, l.finish()
 		}
@@ -345,6 +358,7 @@ func (l *toolTurn) do(call assist.FunctionCall) (string, []byte, error) {
 	// the same: told twice, and refused after, so that a model that goes
 	// round in circles does not do it at the person's expense. One that was
 	// wrong is counted too: it is wrong each time.
+	call.Name = buildchat.CallName(call.Name)
 	key := call.Name + "\x00" + call.Arguments
 	if l.same[key]++; l.same[key] > maxSame {
 		return "Not done: you have asked for exactly this before, and nothing has changed since. It will not come out differently. Do it another way, or finish and say what could not be done.", nil, nil

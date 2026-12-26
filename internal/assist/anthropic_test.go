@@ -270,6 +270,20 @@ func TestALongAnswerIsStreamedAndReadWhole(t *testing.T) {
 	}
 }
 
+// A call cut off at the limit is given as far as it came, with why it
+// ended there, for whoever asked to say so to the model.
+func TestAStreamedCallThatWasCutOffIsGiven(t *testing.T) {
+	m, _ := anthropicAt(t, func(w http.ResponseWriter, _ map[string]any) {
+		sse(w, append(append([]string{}, streamedTurn[:10]...),
+			`{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"ti"}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":32000}}`, `{"type":"message_stop"}`)...)
+	})
+	reply, err := m.Chat(context.Background(), ChatRequest{MaxTokens: 32000, Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "go"}}}}})
+	if err != nil || reply.Finish != "length" || len(reply.Message.ToolCalls) != 1 || !strings.HasSuffix(reply.Message.ToolCalls[0].Function.Arguments, `{"ti`) {
+		t.Errorf("%+v, %v", reply, err)
+	}
+}
+
 // A stream that fails says how, as the status it stands for; one cut
 // short is an error, not the half of an answer it carried; one that
 // refuses mid-way is Declined.

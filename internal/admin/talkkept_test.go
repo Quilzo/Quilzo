@@ -76,6 +76,9 @@ func longJob() (map[string]any, []func(assist.ChatRequest) (assist.ChatReply, er
 	return pages, append(moves, says("Every room has its name."))
 }
 
+// A long job sends no more than it needs: what a tool answered long ago is
+// put away, and what is sent begins as it did the last time, so that a
+// provider that keeps the beginning reads little of it twice.
 func TestWhatALongJobSends(t *testing.T) {
 	srv, tok := admins(t, "dana")
 	pages, moves := longJob()
@@ -91,4 +94,10 @@ func TestWhatALongJobSends(t *testing.T) {
 	}
 	sent, kept := weighed(t, m.asked())
 	t.Logf("%d questions, %d characters sent, %d of them as the question before began, %d new", len(m.asked()), sent, kept, sent-kept)
+	if sent > 2_000_000 {
+		t.Errorf("%d characters were sent; before old answers were put away it was 3.4 million", sent)
+	}
+	if fresh := sent - kept; fresh > sent/3 {
+		t.Errorf("%d of %d characters were not as the question before began", fresh, sent)
+	}
 }

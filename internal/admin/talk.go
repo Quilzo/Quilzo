@@ -546,12 +546,12 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	for n := 0; len(trouble) > 0 && (n == 0 || n == 1 && r.help()); n++ {
 		r.step("Putting right what the check found")
 		ask.Pages, ask.Trouble = r.next, trouble
+		keep := *r
 		again, aerr := r.ask(ctx, ask)
 		if aerr != nil && n == 1 {
 			r.noHelp(aerr)
 		}
 		if aerr == nil && again.Changes() {
-			keep := *r
 			r.wrong = nil
 			r.take(again)
 			// What the first answer could not do and the second did not do
@@ -565,9 +565,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 			// the first did.
 			left, terr := r.check(ctx)
 			if terr != nil || len(left) >= len(trouble) {
-				asks, in, out, cost := r.t.Asks, r.t.TokensIn, r.t.TokensOut, r.cost
-				*r = keep
-				r.t.Asks, r.t.TokensIn, r.t.TokensOut, r.cost = asks, in, out, cost
+				r.back(keep)
 			} else {
 				trouble, r.t.Mended = left, true
 				if again.Say != "" {
@@ -579,6 +577,15 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 	}
 	return r.finish(ctx)
+}
+
+// back makes the change what it was, for when what was made after it is no
+// better. What it cost stays spent.
+func (r *turnRun) back(to turnRun) {
+	r.next, r.menus, r.look, r.pkg, r.tried = to.next, to.menus, to.look, to.pkg, to.tried
+	r.refused, r.wrong, r.missed, r.made, r.on = to.refused, to.wrong, to.missed, to.made, to.on
+	r.t.Look, r.t.Menus, r.t.Offer, r.t.Say, r.t.Model = to.t.Look, to.t.Menus, to.t.Offer, to.t.Say, to.t.Model
+	r.t.Mended, r.t.Drawn = to.t.Mended, to.t.Drawn
 }
 
 // check tries the change and then uses it as its visitors will, and returns
