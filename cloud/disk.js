@@ -289,6 +289,46 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       const fd = ops.open(p, O.CREAT | O.WRONLY | O.TRUNC, mode);
       try { if (b.length) ops.write(fd, b, 0, b.length, null); else F(fd).o.changed = true; } finally { ops.close(fd); }
     },
+    // receive writes a file that comes a piece at a time: next(at) answers
+    // { size, mode, bytes } from there on, or null when there is no such file.
+    // It has its name once it is whole.
+    async receive(p, next) {
+      let part = await next(0);
+      if (!part) return false;
+      whole.folder('/tmp');
+      const tmp = '/tmp/' + crypto.randomUUID(), { size, mode } = part;
+      const fd = ops.open(tmp, O.CREAT | O.EXCL | O.WRONLY, mode);
+      try {
+        for (let at = 0; ;) {
+          ops.write(fd, part.bytes, 0, part.bytes.length, at);
+          at += part.bytes.length;
+          if (at >= size) break;
+          ops.fsync(fd);
+          part = await next(at);
+          if (!part?.bytes.length || part.size !== size) throw failure('EIO');
+        }
+        if (!size) F(fd).o.changed = true;
+        ops.close(fd);
+      } catch (e) { if (fds.has(fd)) ops.close(fd); whole.remove(tmp); throw e; }
+      if (whole.exists(p)) whole.remove(tmp); else { whole.folder(dirOf(clean(p))); ops.rename(tmp, p); }
+      return true;
+    },
+    // remove takes away a file, or a folder with all in it.
+    remove(p) {
+      p = clean(p);
+      const r = row(p);
+      if (!r) return;
+      if (!r.isdir) { ops.unlink(p); return; }
+      for (const name of ops.readdir(p)) whole.remove(p + '/' + name);
+      ops.rmdir(p);
+    },
+    // files is every file under p, or p itself.
+    files(p) {
+      p = clean(p);
+      const r = row(p);
+      if (!r) return [];
+      return r.isdir ? ops.readdir(p).flatMap((name) => whole.files((p === '/' ? '' : p) + '/' + name)) : [p];
+    },
     folder(p, mode = 0o700) { p = clean(p); if (p === '/' || row(p)) return; whole.folder(dirOf(p), mode); ops.mkdir(p, mode); },
   };
   return { ops, whole, held: () => fds.size };

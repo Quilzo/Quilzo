@@ -17,7 +17,7 @@
 
 import { failure, clean, O } from './disk.js';
 
-const STORE = '/app/.quilzo/';
+export const STORE = '/app/.quilzo/';
 
 // FRONT is the folders the front keeps. cmd/quilzo/cloudparts_test.go holds this
 // to what the confined site may write on a computer (siteWritable), and the box
@@ -27,14 +27,44 @@ export const FRONT = ['submissions', 'boards', 'members', 'memberdata', 'handoff
 const kept = FRONT.map((d) => STORE + d);
 export const isFronts = (p) => kept.some((d) => p === d || p.startsWith(d + '/'));
 
-// GIVEN is what the front is given copies of, by name.
-export const GIVEN = [];
+// GIVEN is what the front is given copies of, by name: how the owner set the
+// site up, the design as it was published, and the keys the site itself signs
+// with. Beside these it is given the templates, what is published (refs/live),
+// and the description of each picture and file in the library.
+export const GIVEN = ['agents.json', 'assistants.json', 'audit.key', 'boards.json', 'bookings.json', 'config.json',
+  'credentials.key', 'design-published', 'environments.json', 'experiments.json', 'fediverse-key.pem', 'forms.json',
+  'forms.key', 'gateway.json', 'geo.json', 'indexnow.key', 'listings.json', 'locales.json', 'mail.json',
+  'memberdata.json', 'menus.json', 'newsletter.key', 'parameters.json', 'pay/links.json', 'pay/pay.json',
+  'personalise.json', 'profile.json', 'provenance.crt', 'provenance.json', 'provenance.key', 'providers.json',
+  'push.key', 'redirects.json', 'refs/live', 'review-links.json', 'scripts.json', 'secrets.json', 'shares.json',
+  'webhooks.json'];
 const given = new Set(GIVEN.map((f) => STORE + f));
-export const isGiven = (p) => given.has(p) || p.startsWith('/app/templates/') || p === '/app/templates' || p === STORE + 'refs/live';
+const TEMPLATE = /^\/app\/templates\/(?!.*\.tmp)/, SIDECAR = /^\/app\/\.quilzo\/media\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\.json$/;
+export const isGiven = (p) => given.has(p) || TEMPLATE.test(p) || SIDECAR.test(p);
 
 // A piece of content is asked for by its digest: 256 bits nobody guesses.
-const PIECE = /^\/app\/\.quilzo\/objects\/[0-9a-f]{2}\/[0-9a-f]{62}$/;
+const PIECE = /^\/app\/\.quilzo\/(objects\/[0-9a-f]{2}\/[0-9a-f]{62}|media\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64})$/;
 export const isPiece = (p) => PIECE.test(p);
+
+// The credentials the site itself uses, by the names these files give them:
+// the models its chatbots ask, and the keys that say who a chatbot's visitor
+// is. Of the sealed credentials the front is given those and no other, so the
+// ones an agent signs in somewhere with stay in the office.
+const NAMING = ['providers.json', 'gateway.json', 'assistants.json'], NAMES = ['key_secret', 'identity_secret'];
+export function shown(p, bytes, read) {
+  if (p !== STORE + 'secrets.json') return bytes;
+  const names = new Set(), json = (b) => JSON.parse(new TextDecoder().decode(b));
+  const look = (v) => {
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) if (NAMES.includes(k) && typeof x === 'string') names.add(x); else look(x);
+  };
+  for (const f of NAMING) { const b = read(STORE + f); if (b) look(json(b)); }
+  const sealed = {};
+  for (const [k, v] of Object.entries(json(bytes).sealed || {})) if (names.has(k)) sealed[k] = v;
+  return new TextEncoder().encode(JSON.stringify({ sealed }));
+}
+// changes says which other given file is to be sent again when p changes.
+export const changes = (p) => (NAMING.some((f) => p === STORE + f) ? STORE + 'secrets.json' : null);
 
 const HEAD = 256 * 1024; // of a file, sent along when it is opened for reading
 const FAR = 1 << 24; // descriptors of the other part's files begin here
@@ -153,14 +183,15 @@ export function both(ops, theirs, call) {
 }
 
 // confined is the front's own view: it writes what it keeps, reads what it was
-// given, and a piece of content it does not have yet is asked for.
-export function confined(ops, whole, piece) {
+// given, and a piece of content it does not have yet is asked for through
+// piece, which answers whether it is there now.
+export function confined(ops, piece) {
   const may = (p) => { if (!isFronts(p) && !p.startsWith('/tmp/')) throw failure('EACCES'); };
   const out = { ...ops };
   const orAsk = (p, f) => {
     try { return f(); } catch (e) {
       if (e.code !== 'ENOENT' || !isPiece(p)) throw e;
-      return piece(p).then((b) => { if (!b) throw e; if (!whole.exists(p)) whole.put(p, b, 0o400); return f(); });
+      return piece(p).then((there) => { if (!there) throw e; return f(); });
     }
   };
   out.open = (p, flags, mode) => {

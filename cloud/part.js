@@ -14,7 +14,8 @@ const PIECE = 256 * 1024; // of a request's body, handed over at a time
 // all day; here that would keep it in memory, and the day's allowance running,
 // for no one. Held timers leave nothing pending, so the platform can put the
 // program away, and what is in the database starts it again.
-export function timers(rest, now = Date.now) {
+// quietly is called as they are held.
+export function timers(rest, quietly = () => {}, now = Date.now) {
   const all = new Map();
   let next = 1, here = 0, held = false, quiet;
   const arm = (id, t) => { t.real = setTimeout(() => { all.delete(id); t.f(); }, Math.max(0, t.due - now())); };
@@ -31,7 +32,7 @@ export function timers(rest, now = Date.now) {
       return () => {
         if (gone) return;
         gone = true;
-        if (--here === 0) quiet = setTimeout(() => { held = true; for (const t of all.values()) clearTimeout(t.real); }, rest);
+        if (--here === 0) quiet = setTimeout(() => { held = true; for (const t of all.values()) clearTimeout(t.real); quietly(); }, rest);
       };
     },
   };
@@ -59,6 +60,18 @@ export function callbacks(ops) {
   return fs;
 }
 
+// whoFrom is who asked, by the one header the platform writes itself and lets
+// nobody send.
+export function whoFrom(req) {
+  const a = req.headers.get('cf-connecting-ip') || '0.0.0.0';
+  return (a.includes(':') ? '[' + a + ']' : a) + ':0';
+}
+
+// sorry is the answer when there is none.
+export const sorry = () => new Response('This is not answering just now. Please try again in a minute.\n', {
+  status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '30' },
+});
+
 // lines gives what a program prints a line at a time.
 export function lines(say) {
   const t = new TextDecoder();
@@ -83,9 +96,26 @@ export function fill(memory, { at, funcs }) {
 // program the compiled module, table where the table the build left out of it
 // goes (table.js), ops its files, doors the addresses it has to be
 // listening on before it is ready, and world anything else it is given.
-export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 30000, world = {}, stopped = () => {} }) {
-  const clock = timers(rest), takes = new Map();
+export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, world = {}, stopped = () => {} }) {
+  const clock = timers(rest, quietly), takes = new Map();
   let running, dead;
+
+  // Something the program asked of the internet keeps it awake until the whole
+  // answer is in: an agent's work is mostly waiting for a model.
+  const asked = async (what, how) => {
+    const leave = clock.enter();
+    how?.signal?.addEventListener('abort', leave);
+    try {
+      const r = await globalThis.fetch(what, how), it = { status: r.status, headers: r.headers, url: r.url, redirected: r.redirected };
+      if (!r.body) { leave(); return Object.assign(it, { arrayBuffer: async () => new ArrayBuffer(0) }); }
+      const from = r.body.getReader();
+      const body = new ReadableStream({
+        async pull(c) { try { const { done, value } = await from.read(); if (done) { leave(); c.close(); } else c.enqueue(value); } catch (e) { leave(); c.error(e); } },
+        cancel(why) { leave(); return from.cancel(why); },
+      });
+      return Object.assign(it, { body });
+    } catch (e) { leave(); throw e; }
+  };
 
   const start = () => (running ??= (async () => {
     let ready;
@@ -97,7 +127,7 @@ export function part({ runner, program, table, ops, args = ['quilzo'], env = {},
       fs: callbacks(ops),
       path: { resolve: (...a) => a.join('/') },
       process: { pid: 1, ppid: 0, getuid: () => 0, geteuid: () => 0, getgid: () => 0, getegid: () => 0, getgroups: () => [0], umask: () => 0o022, cwd: () => '/app', chdir() {} },
-      fetch: (...a) => globalThis.fetch(...a),
+      fetch: asked,
       setTimeout: clock.set, clearTimeout: clock.clear,
       quilzo: Object.freeze({
         ...world,

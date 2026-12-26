@@ -13,6 +13,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"flag"
 	"fmt"
 	"io"
@@ -52,7 +53,7 @@ func build(out, only string) error {
 		if err := os.WriteFile(filepath.Join(dir, "go.js"), runner, 0o644); err != nil {
 			return err
 		}
-		for _, name := range []string{"disk.js", "part.js", "share.js", part + ".js"} {
+		for _, name := range []string{"disk.js", "part.js", "share.js", part + ".js", part + ".jsonc"} {
 			b, err := os.ReadFile(filepath.Join("cloud", name))
 			if err != nil {
 				return err
@@ -87,7 +88,8 @@ func build(out, only string) error {
 		if err := os.WriteFile(program, b, 0o644); err != nil {
 			return err
 		}
-		say := fmt.Sprintf("// Where part.js writes the table cloud/build left out of quilzo.wasm (slim.go).\nexport default { at: %d, funcs: %d };\n", t.At, t.Funcs)
+		say := fmt.Sprintf("// Where part.js writes the table cloud/build left out of quilzo.wasm (slim.go),\n"+
+			"// and which program this is.\nexport default { at: %d, funcs: %d, id: '%x' };\n", t.At, t.Funcs, sha256.Sum256(b))
 		if err := os.WriteFile(filepath.Join(dir, "table.js"), []byte(say), 0o644); err != nil {
 			return err
 		}

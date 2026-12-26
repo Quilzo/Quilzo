@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { disk, O, LOCK } from '../disk.js';
-import { reach, both, confined, isFronts, isGiven, isPiece, FRONT } from '../share.js';
+import { reach, both, confined, isFronts, isGiven, isPiece, FRONT, shown, changes } from '../share.js';
 import { sql } from './sql.mjs';
 
 const S = '/app/.quilzo/', text = (s) => new TextEncoder().encode(s), str = (b) => new TextDecoder().decode(b);
@@ -99,7 +99,12 @@ test('the front writes only what is its own, and reads only what it was given', 
   const front = store(), office = store(), piece = S + 'objects/ab/' + 'c'.repeat(62), asked = [];
   office.whole.put(piece, text('content'));
   front.whole.put(S + 'config.json', text('{}'));
-  const ops = confined(front.ops, front.whole, async (p) => { asked.push(p); return office.whole.exists(p) ? office.whole.get(p) : null; });
+  const ops = confined(front.ops, (p) => front.whole.receive(p, async (at) => {
+    asked.push(p);
+    if (!office.whole.exists(p)) return null;
+    const b = office.whole.get(p);
+    return { size: b.length, mode: 0o400, bytes: b.subarray(at, at + 3) };
+  }));
   const W = O.CREAT | O.WRONLY;
   for (const p of ['config.json', 'policy.json', 'tokens.json', 'refs/live', 'objects/ab/' + 'd'.repeat(62), 'members/../policy.json', '../templates/page.html']) {
     assert.equal(await code(() => ops.open(S + p, W, 0o600)), 'EACCES', p);
@@ -112,15 +117,42 @@ test('the front writes only what is its own, and reads only what it was given', 
   assert.deepEqual(asked, [], 'something other than a piece of content was asked for');
   assert.equal((await ops.stat(piece)).size, 7);
   ops.close(ops.open(piece, 0, 0));
-  assert.equal(asked.length, 1, 'a piece is asked for once');
+  assert.equal(asked.length, 3, 'a piece of seven bytes comes in threes, once');
+  assert.deepEqual(front.whole.get(piece), text('content'));
   assert.equal(await code(() => ops.open(S + 'objects/ab/' + 'e'.repeat(62), 0, 0)), 'ENOENT');
 });
 
 test('what decides access is never given, whatever is on the list', () => {
-  for (const f of ['policy.json', 'tokens.json', 'passkeys.json', 'mfa.json', 'enrolments.json', 'audit.jsonl', 'audit.key', 'refs/draft', 'provenance.key', 'lockout.json', 'dual.json', 'signins/a', 'apps.json', 'vault.json', 'keys.json']) {
+  for (const f of ['policy.json', 'tokens.json', 'passkeys.json', 'mfa.json', 'enrolments.json', 'audit.jsonl', 'refs/draft', 'lockout.json', 'keyring.json', 'types.json', 'schedule.json', 'agents/triggers.json', 'connect/accounts.json', 'config.json.tmp', 'media/ab/cd/' + 'e'.repeat(64), 'dual.json', 'signins/a', 'apps.json', 'vault.json', 'keys.json']) {
     assert.ok(!isGiven(S + f), f);
     assert.ok(!isFronts(S + f), f);
   }
   assert.ok(isPiece(S + 'objects/ab/' + '0'.repeat(62)));
   assert.ok(!isPiece(S + 'objects/ab/../../policy.json'));
+});
+
+test('of the sealed credentials the front is given those the site uses', () => {
+  const files = {
+    'secrets.json': { sealed: { 'key-openai': { a: 1 }, visitors: { b: 2 }, 'bank-login': { c: 3 }, 'connect-github': { d: 4 } }, set: { 'bank-login': { by: 'boss' } } },
+    'providers.json': { providers: [{ name: 'x', key_secret: 'key-openai' }] },
+    'gateway.json': { routes: [] },
+    'assistants.json': { assistants: { help: { identity_secret: 'visitors' } } },
+  };
+  const read = (p) => { const f = files[p.slice(S.length)]; return f ? text(JSON.stringify(f)) : null; };
+  const got = JSON.parse(new TextDecoder().decode(shown(S + 'secrets.json', read(S + 'secrets.json'), read)));
+  assert.deepEqual(got, { sealed: { 'key-openai': { a: 1 }, visitors: { b: 2 } } });
+  delete files['providers.json']; delete files['assistants.json'];
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(shown(S + 'secrets.json', read(S + 'secrets.json'), read))), { sealed: {} });
+  assert.equal(changes(S + 'providers.json'), S + 'secrets.json');
+  assert.equal(changes(S + 'config.json'), null);
+});
+
+test('a piece that breaks off half way leaves nothing', async () => {
+  const front = store(), p = S + 'objects/ab/' + 'c'.repeat(62);
+  await assert.rejects(front.whole.receive(p, async (at) => (at ? null : { size: 9, mode: 0o400, bytes: text('abc') })));
+  assert.ok(!front.whole.exists(p));
+  assert.deepEqual(front.ops.readdir('/tmp'), []);
+  assert.equal(front.held(), 0);
+  assert.equal(await front.whole.receive(p, async () => ({ size: 0, mode: 0o400, bytes: text('') })), true);
+  assert.equal(front.whole.get(p).length, 0);
 });
