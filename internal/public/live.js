@@ -160,9 +160,11 @@
 
   function apps() {
     document.addEventListener("submit", function (e) {
+      // Asked of its attributes: a field somebody calls action, matches or
+      // closest stands where the form's own would be.
       var form = e.target;
-      var app = form.closest && form.closest("[data-app]");
-      if (!app || !form.matches("[data-app-send],[data-app-find]")) {
+      var app = form.parentNode && form.parentNode.closest && form.parentNode.closest("[data-app]");
+      if (!app || !form.hasAttribute("data-app-send") && !form.hasAttribute("data-app-find")) {
         return;
       }
       e.preventDefault();
@@ -170,11 +172,11 @@
         return;
       }
       var said = new URLSearchParams(new FormData(form));
-      if (form.matches("[data-app-find]")) {
+      if (form.hasAttribute("data-app-find")) {
         Array.from(said.keys()).forEach(function (k) { if (!said.get(k)) { said.delete(k); } });
         load(app, form.getAttribute("action") + "?" + said, null, true);
       } else {
-        load(app, form.action, said, false, form.matches("[data-app-more]"));
+        load(app, form.getAttribute("action"), said, false, form.hasAttribute("data-app-more"));
       }
     });
     document.addEventListener("change", function (e) {
