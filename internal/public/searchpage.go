@@ -287,6 +287,13 @@ func cutAround(text string, at, length int) string {
 	if end > len(text) {
 		end = len(text)
 	}
+	// Never inside a letter, which in most scripts is more than one byte.
+	for start < at && !utf8.RuneStart(text[start]) {
+		start++
+	}
+	for end < len(text) && !utf8.RuneStart(text[end]) {
+		end++
+	}
 	// Cut on a space where there is one nearby, so a snippet does not begin
 	// mid-word.
 	if start > 0 {
