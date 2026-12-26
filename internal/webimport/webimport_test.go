@@ -156,6 +156,26 @@ func TestACrawlReadsOnlyWhatItMay(t *testing.T) {
 	}
 }
 
+// A site can name any number of pages that are not there. They are not all
+// asked for, nor all remembered, and what could be read is brought.
+func TestACrawlEndsAtASiteOfDeadLinks(t *testing.T) {
+	var links, locs strings.Builder
+	for i := range 100_000 {
+		fmt.Fprintf(&links, "<a href=/gone/%d>x</a>", i)
+		fmt.Fprintf(&locs, "<url><loc>https://hartsbakery.example/gone/%d</loc></url>", i)
+	}
+	for name, page := range map[string]string{"links": "", "sitemap": "<urlset>" + locs.String() + "</urlset>"} {
+		s := &site{pages: map[string]string{"/": "<h1>Hart's</h1><p>Bread.</p>" + links.String()}, typeOf: map[string]string{}}
+		if page != "" {
+			s.pages["/sitemap.xml"] = page
+		}
+		got := crawlOf(t, s, 5)
+		if len(got.Pages) != 1 || !got.Capped || len(s.asked) > 30 {
+			t.Errorf("%s: %d pages were read with %d requests, capped %v", name, len(got.Pages), len(s.asked), got.Capped)
+		}
+	}
+}
+
 func TestRobotsRulesAreReadAsCrawlersReadThem(t *testing.T) {
 	c := &crawler{robots: robotsRules("User-agent: other\nDisallow: /\n\nUser-agent: *\nDisallow: /a\nAllow: /a/b\nDisallow: /*.pdf$\n", agent)}
 	for p, want := range map[string]bool{"/": true, "/a": false, "/a/c": false, "/a/b/c": true, "/x.pdf": false, "/x.pdfs": true} {
