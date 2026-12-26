@@ -440,6 +440,38 @@ func TestWhatDecidesNeverReadsASkill(t *testing.T) {
 	}
 }
 
+// Whatever a file or a zip holds is read or refused, and a skill that was
+// read can be written down and says the same when it is read again.
+func FuzzASkill(f *testing.F) {
+	f.Add(text("one", "a", "b"), "")
+	f.Add([]byte("---\nname: x\ndescription: |\n  a\n  b\nmetadata: {a: 1.2, b: 'c: d'}\nallowed-tools: Bash(git add:*), Read\n---\n# How\n"), "a/b")
+	f.Add([]byte("PK\x03\x04"), "x")
+	f.Fuzz(func(t *testing.T, b []byte, within string) {
+		all, err := Unpack(b, within)
+		if err != nil {
+			return
+		}
+		for _, x := range all {
+			if x.Not != "" {
+				continue
+			}
+			s, err := Read(x.Folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			Look(x.Folder)
+			out, err := s.Write()
+			if err != nil {
+				continue
+			}
+			again, err := Parse(out)
+			if err != nil || again.Name != s.Name || again.Description != s.Description || again.Body != s.Body {
+				t.Fatalf("written and read again: %v\n%+v\n%+v", err, s, again)
+			}
+		}
+	})
+}
+
 // How long a description may be is counted in letters, in any script.
 func TestADescriptionIsCountedInLetters(t *testing.T) {
 	if _, err := Parse(text("rota", strings.Repeat("क", MaxDescription), "Do it.")); err != nil {
