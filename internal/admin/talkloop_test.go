@@ -374,6 +374,35 @@ func TestTheSameThingThatComesToNothingIsNotDoneForEver(t *testing.T) {
 	}
 }
 
+// Whatever a model sends back, the turn ends with something the person can
+// read, and nothing of theirs is lost.
+func TestNonsenseFromAModelEndsPlainly(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var many []string
+	for range 5000 {
+		many = append(many, "read", `{"read":["index"]}`)
+	}
+	for name, moves := range map[string][]func(assist.ChatRequest) (assist.ChatReply, error){
+		"nothing at all":       {says("")},
+		"thousands of calls":   {calls(many...), says("Read.")},
+		"half a call":          {calls("edits", `{"edits":[{"do":"set","pa`), says("Read.")},
+		"a call of nothing":    {calls("", ""), says("Read.")},
+		"no such tool":         {calls("rm", `{"path":"/"}`), says("Read.")},
+		"a list for arguments": {calls("read", `[["index"]]`), says("Read.")},
+		"thousands each time":  {calls(many...)},
+	} {
+		b, m := toolBench(t, srv, moves...)
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		if turn.State != buildchat.Said || turn.Say == "" || turn.Problem != "" {
+			t.Errorf("%s: after %d questions, %s, %q, %q", name, len(m.asked()), turn.State, turn.Say, turn.Problem)
+		}
+		if b.title(t, "index") != "Home" {
+			t.Errorf("%s: the page changed", name)
+		}
+	}
+}
+
 // What is looked up while a turn is worked on is one run of the person's,
 // and what was read in private is what the model is asked under from then.
 func TestLookingUpInSteps(t *testing.T) {

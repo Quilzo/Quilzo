@@ -129,6 +129,12 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			return true, l.finish()
 		}
 
+		// What is past the most is not kept in the conversation either: some
+		// thousands of calls are more messages than a model is sent.
+		more := len(reply.Message.ToolCalls) - maxTogether
+		if more > 0 {
+			reply.Message.ToolCalls = reply.Message.ToolCalls[:maxTogether]
+		}
 		msg := reply.Message
 		msg.Role = "assistant"
 		msg.ToolCalls = tidy(msg.ToolCalls, calls)
@@ -140,12 +146,15 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 		for i, tc := range reply.Message.ToolCalls {
 			was := tc.Function.Arguments
 			tc = msg.ToolCalls[i]
-			answer, picture := "Not done: that is too much at once. Ask for it again.", []byte(nil)
-			if i < maxTogether && !l.ended {
+			answer, picture := "Not done: the turn had ended.", []byte(nil)
+			if !l.ended {
 				tc.Function.Arguments = was
 				if answer, picture, err = l.do(tc.Function); err != nil {
 					return true, err
 				}
+			}
+			if more > 0 && i == maxTogether-1 {
+				answer += fmt.Sprintf("\nNot done: the %d calls after this one. That is too much at once, so ask for them again.", more)
 			}
 			l.req.Messages = append(l.req.Messages, assist.ChatMessage{Role: "tool", ToolCallID: tc.ID, Content: asText(answer)})
 			if picture != nil {
