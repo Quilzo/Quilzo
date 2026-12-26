@@ -71,6 +71,7 @@ function one(next) {
       PublicKeyCredential: function () {},
       document: {
         getElementById: function (id) { return id === "signin-button" ? button : id === "account-msg" ? said : null; },
+        querySelectorAll: function () { return []; },
         body: { getAttribute: function () { return null; } }
       },
       location: {

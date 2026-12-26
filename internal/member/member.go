@@ -141,6 +141,10 @@ const (
 	// RecoveryLife is how long a recovery code's session may wait for the
 	// new passkey it is for.
 	RecoveryLife = 15 * time.Minute
+	// FreshLife is how long after signing in a session may still change how
+	// its account is signed in to. Later than that the member shows their
+	// passkey again (Fresh).
+	FreshLife = 15 * time.Minute
 	// InviteLife is how long an invitation code may wait to be used.
 	InviteLife = 14 * 24 * time.Hour
 	// RecoveryCodes is how many codes a new account is given.
@@ -344,7 +348,8 @@ func (s *Store) ByCredential(credID []byte) (Member, webauthn.Credential, error)
 // and when. Only those fields, so a label renamed meanwhile stays renamed.
 // A counter that does not advance on the one held now is refused with
 // webauthn.ErrCounterWentBack, and nothing is written: another sign-in with
-// the same credential was recorded since this one was checked.
+// the same credential was recorded since this one was checked. So is one with
+// a passkey taken off the account since, as ErrNotFound: it signed in anyway.
 func (s *Store) Used(id string, cred webauthn.Credential) error {
 	done, err := s.hold()
 	if err != nil {
@@ -355,9 +360,10 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 	if err != nil {
 		return err
 	}
-	now := s.now()
+	now, found := s.now(), false
 	for i := range m.Passkeys {
 		if string(m.Passkeys[i].ID) == string(cred.ID) {
+			found = true
 			k := &m.Passkeys[i]
 			if err := webauthn.CounterAdvanced(k.SignCount, cred.SignCount); err != nil {
 				return err
@@ -368,6 +374,9 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 			k.BackupState = cred.BackupState
 			k.LastUsed = now.Unix()
 		}
+	}
+	if !found {
+		return ErrNotFound
 	}
 	m.LastSeen = now
 	return s.write(m)
@@ -713,6 +722,26 @@ func (s *Store) session(token string) (Member, bool, error) {
 	return m, sess.Recovery, nil
 }
 
+// Fresh reports whether a session began a moment ago (FreshLife), so that
+// whoever holds it showed the member's passkey just now.
+//
+// Asked before a passkey is added or taken away, new recovery codes are
+// made or the account is deleted. A session is good for thirty days, and
+// any copy of its cookie was good for all four: whoever had one could add a
+// passkey of their own, take the member's away and keep the account.
+func (s *Store) Fresh(token string) bool {
+	if !reToken.MatchString(token) {
+		return false
+	}
+	b, err := atomicfile.Read(s.sessionPath(token))
+	var sess Session
+	if err != nil || json.Unmarshal(b, &sess) != nil || sess.Recovery {
+		return false
+	}
+	age := s.now().Sub(sess.Created)
+	return age >= 0 && age < FreshLife
+}
+
 // EndSession signs one browser out.
 func (s *Store) EndSession(token string) {
 	if !reToken.MatchString(token) {
@@ -726,6 +755,17 @@ func (s *Store) EndSession(token string) {
 func (s *Store) EndSessions(id string) {
 	defer s.holdAnyway()()
 	s.dropSessionsFor(id)
+}
+
+// EndOtherSessions signs a member out everywhere but where token is.
+func (s *Store) EndOtherSessions(id, token string) {
+	defer s.holdAnyway()()
+	keep := s.sessionPath(token)
+	s.eachSession(func(path string, sess Session) {
+		if sess.Member == id && path != keep {
+			_ = os.Remove(path)
+		}
+	})
 }
 
 // Sessions counts a member's live sessions: those still good, and not one

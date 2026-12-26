@@ -258,6 +258,17 @@ func (st *Site) setSession(w http.ResponseWriter, r *http.Request, token string)
 	})
 }
 
+// fresh reports whether this browser's session was signed in to a moment
+// ago (member.Store's Fresh), which changing how an account is signed in to
+// asks for.
+func (st *Site) fresh(r *http.Request) bool {
+	c, err := r.Cookie(MemberCookie)
+	return err == nil && st.Members.Store.Fresh(c.Value)
+}
+
+// proveFirst is what a member is told who signed in a while ago.
+const proveFirst = "Use your passkey once more first, so that nobody else at this browser can do this."
+
 func clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: MemberCookie, Value: "", Path: "/",
 		MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
@@ -543,11 +554,18 @@ func (st *Site) signinFinish(w http.ResponseWriter, r *http.Request) {
 
 func (st *Site) passkeyStart(w http.ResponseWriter, r *http.Request) {
 	m, ok := st.signedIn(r)
+	recovering := false
 	if !ok {
 		m, ok = st.recovering(r)
+		recovering = ok
 	}
 	if !ok {
 		jsonError(w, http.StatusUnauthorized, "Sign in first.")
+		return
+	}
+	if !recovering && !st.fresh(r) {
+		// The script asks for the passkey and starts again.
+		replyJSON(w, http.StatusForbidden, map[string]any{"error": proveFirst, "prove": true})
 		return
 	}
 	// Counted like a sign-in, for the same reason: each start holds a
@@ -706,6 +724,14 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 	}
 	store := st.Members.Store
 	switch action {
+	case "passkey/remove", "codes", "delete":
+		if !st.fresh(r) {
+			st.renderAccount(w, accountView{Member: m, SignedIn: true, Prove: true,
+				Problem: proveFirst + " Nothing was changed."}, http.StatusForbidden)
+			return
+		}
+	}
+	switch action {
 	case "signout":
 		if c, err := r.Cookie(MemberCookie); err == nil {
 			store.EndSession(c.Value)
@@ -736,6 +762,9 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 				Problem: removeProblem(err)}, http.StatusUnprocessableEntity)
 			return
 		}
+		// What it signed in to ends with it: a passkey is taken away because
+		// the phone it was on is lost, and the phone stayed signed in.
+		st.endOthers(r, m.ID)
 		st.audit("member.passkey-removed", m.ID, r, true)
 		back("passkey-removed")
 	case "codes":
@@ -800,6 +829,13 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 	}
 }
 
+// endOthers signs a member out everywhere but in this browser.
+func (st *Site) endOthers(r *http.Request, id string) {
+	if c, err := r.Cookie(MemberCookie); err == nil {
+		st.Members.Store.EndOtherSessions(id, c.Value)
+	}
+}
+
 func removeProblem(err error) string {
 	if errors.Is(err, member.ErrNotFound) {
 		return "That passkey is not on this account."
@@ -823,7 +859,9 @@ type accountView struct {
 	Recovering bool
 	Done       string
 	Problem    string
-	Codes      []string
+	// Prove offers the passkey prompt beside the problem (proveFirst).
+	Prove bool
+	Codes []string
 	// Filled in by renderAccount.
 	Site, Invite, Nonce, Message string
 	MemberPages                  []memberPage
@@ -849,7 +887,7 @@ var doneMessages = map[string]string{
 	"signed-out":      "You are signed out.",
 	"renamed":         "Your name is changed.",
 	"passkey-added":   "The passkey is added.",
-	"passkey-removed": "The passkey is removed.",
+	"passkey-removed": "The passkey is removed, and everywhere else you were signed in is signed out.",
 	"deleted":         "Your account is deleted, with its passkeys, recovery codes, sessions, posts and records. Nothing about it is kept.",
 	"post-held":       "Your post is waiting for a person to read it. It is listed below until then.",
 	"post-deleted":    "Your post is deleted.",
@@ -968,6 +1006,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <p class="qz-home"><a href="/">{{.V.Site}}</a></p>
 {{if .V.Message}}<p class="qz-notice" role="status">{{.V.Message}}</p>{{end}}
 {{if .V.Problem}}<p class="qz-problem" role="alert">{{.V.Problem}}</p>{{end}}
+{{if .V.Prove}}<p><button type="button" id="signin-button" class="qz-button">Use your passkey</button></p>{{end}}
 <p id="account-msg" class="qz-status" role="status"></p>
 {{if .V.Codes}}
 <section class="qz-turn" aria-labelledby="codes-h">
@@ -995,7 +1034,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn" aria-labelledby="keys-h">
   <h2 id="keys-h">Your passkeys</h2>
   <ul class="qz-keys">{{range .V.Passkeys}}<li><strong>{{.Label}}</strong> <span class="qz-small">added {{.Added}}{{if .Used}}, last used {{.Used}}{{end}}</span>
-    <form method="post" action="/account/passkey/remove"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="qz-button-quiet">Remove<span class="qz-sr"> {{.Label}}</span></button></form></li>{{end}}</ul>
+    <form method="post" action="/account/passkey/remove" data-prove><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="qz-button-quiet">Remove<span class="qz-sr"> {{.Label}}</span></button></form></li>{{end}}</ul>
   <p><label for="passkey-label">Name for a new passkey</label><br>
   <input id="passkey-label" maxlength="40" placeholder="My laptop"></p>
   <p><button type="button" id="add-passkey" class="qz-button">Add a passkey</button></p>
@@ -1003,7 +1042,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn" aria-labelledby="rec-h">
   <h2 id="rec-h">Recovery codes</h2>
   <p>{{.V.Member.Recovery}} unused. Making new ones replaces them all.</p>
-  <form method="post" action="/account/codes"><button type="submit" class="qz-button-quiet">Make new recovery codes</button></form>
+  <form method="post" action="/account/codes" data-prove><button type="submit" class="qz-button-quiet">Make new recovery codes</button></form>
 </section>
 <section class="qz-turn" aria-labelledby="name-h">
   <h2 id="name-h">Your name</h2>
@@ -1019,7 +1058,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn qz-danger" aria-labelledby="del-h">
   <h2 id="del-h">Delete your account</h2>
   <p>Deletes your account, its passkeys, recovery codes, sessions and records, now and for good.</p>
-  <form method="post" action="/account/delete"><label for="confirm">Type <strong>delete</strong> to confirm</label><br>
+  <form method="post" action="/account/delete" data-prove><label for="confirm">Type <strong>delete</strong> to confirm</label><br>
     <input id="confirm" name="confirm" autocomplete="off" required>
     <button type="submit" class="qz-button-quiet">Delete my account</button></form>
 </section>

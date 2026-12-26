@@ -1638,6 +1638,12 @@ a name, makes a passkey and is in the app. The code in it comes after the `#`,
 which a browser sends to no server, so it is in nobody's log; it works for
 fourteen days and can be withdrawn.
 
+On the site's `/account` page a person sees their records and posts, adds and
+removes passkeys, makes new recovery codes and deletes the account. For those
+last four they show their passkey again, unless they signed in within the last
+fifteen minutes, so a browser left open, or a copy of its session, cannot take
+the account over. Removing a passkey signs them out everywhere else.
+
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
 names. Each record is a file of its own,
