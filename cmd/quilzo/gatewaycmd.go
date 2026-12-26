@@ -715,14 +715,14 @@ func assistModel(root, person string) (assist.Model, error) {
 		return nil, err
 	}
 	if gw != nil {
-		return gw.For("assist", chargedTo(person)...), nil
+		return gw.For("assist", alsoCharged(person)...), nil
 	}
 	return directModel(root)
 }
 
-// chargedTo is who else a call of the assistant's is charged to: the person
+// alsoCharged is who else a call of the assistant's is charged to: the person
 // it works for, when there is one.
-func chargedTo(person string) []string {
+func alsoCharged(person string) []string {
 	if person == "" {
 		return nil
 	}
@@ -745,7 +745,7 @@ func strongerModel(root, person string, than assist.Model) assist.Model {
 	if route = gw.Stronger(route); route == "" {
 		return nil
 	}
-	return gw.ForRoute(route, "assist", chargedTo(person)...)
+	return gw.ForRoute(route, "assist", alsoCharged(person)...)
 }
 
 // paintPicture draws a picture: through the gateway's routes that draw,

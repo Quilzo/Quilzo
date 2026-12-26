@@ -130,7 +130,7 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 	if len(drawn) == 0 || !canSee(root) {
 		return out, nil
 	}
-	flaws, err := measureSite(ctx, root, site, commit, drawn)
+	flaws, err := measureDrawn(ctx, root, site, commit, drawn)
 	for _, f := range flaws {
 		add(f.Page, f.Detail, true)
 	}
@@ -213,10 +213,10 @@ func formTaken(root, tplDir, path, commit string, a browser.Answer, by admin.Act
 	return "", nil
 }
 
-// measureSite draws pages of a site at both widths in one browser, which
+// measureDrawn draws pages of a site at both widths in one browser, which
 // can reach nothing but that site, and gives what is wrong with each. What
 // was found before it had to stop is given with the error.
-func measureSite(ctx context.Context, root string, st *public.Site, commit string, open []string) ([]buildchat.Finding, error) {
+func measureDrawn(ctx context.Context, root string, st *public.Site, commit string, open []string) ([]buildchat.Finding, error) {
 	ctx, cancel := context.WithTimeout(ctx, seeWait)
 	defer cancel()
 	release, err := takeBrowserSlot(ctx, root, "prove-"+commit, browserSessions(root), func() {})

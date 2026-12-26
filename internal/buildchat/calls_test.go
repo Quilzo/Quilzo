@@ -85,6 +85,7 @@ func TestACallWrittenAsWords(t *testing.T) {
 		"```json\n{\"name\":\"read\",\"parameters\":{\"read\":[\"index\"]}}\n```",
 		"<tool_call>\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n</tool_call>",
 		`[{"name":"read","arguments":{"read":["index"]}}]`,
+		"I will look first.\n```json\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n```\nThen I change it.",
 	} {
 		got := SpokenCalls(tools, said)
 		if len(got) != 1 || got[0].Function.Name != "read" {
@@ -95,7 +96,8 @@ func TestACallWrittenAsWords(t *testing.T) {
 			t.Errorf("%s: %+v %v", said, c, err)
 		}
 	}
-	for _, said := range []string{"", "I read the page.", `{"name":"rm","arguments":{}}`, `{"say":"hello"}`, `I called {"name":"read"}`, `{"name":"read"`} {
+	for _, said := range []string{"", "I read the page.", `{"name":"rm","arguments":{}}`, `{"say":"hello"}`, `I called {"name":"read"}`, `{"name":"read"`,
+		"Put this in your file:\n```json\n{\"name\":\"Hart\"}\n```"} {
 		if got := SpokenCalls(tools, said); got != nil {
 			t.Errorf("%q was taken for a call: %+v", said, got)
 		}

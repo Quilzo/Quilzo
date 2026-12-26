@@ -49,6 +49,36 @@ var examples = map[string]string{
 	ToolRule:    `{"words":"Never change the prices page","leave":["prices"]}`,
 }
 
+// editsRight is an edit of each kind that is right, with all it needs and
+// nothing more.
+var editsRight = map[string]string{
+	WritePage:     `{"do":"write_page","page":"prices","body":{"title":"Prices"}}`,
+	RemovePage:    `{"do":"remove_page","page":"prices"}`,
+	SetField:      `{"do":"set","page":"index","field":"title","value":"Welcome"}`,
+	AddSection:    `{"do":"add_section","page":"index","value":{"prose":{"title":"Hello","text":"Come in."}}}`,
+	SetSection:    `{"do":"set_section","page":"index","section":"s2","value":{"prose":{"title":"Hello","text":"Come in."}}}`,
+	ChangeSection: `{"do":"change_section","page":"index","section":"s2","fields":{"title":"Hello"}}`,
+	MoveSection:   `{"do":"move_section","page":"index","section":"s2","after":"s4"}`,
+	RemoveSection: `{"do":"remove_section","page":"index","section":"s2"}`,
+}
+
+// lacking says which part of an edit was not sent. One that is guessed at
+// goes wrong further on: a field set to nothing sent is a field taken out.
+func lacking(e any) error {
+	m, _ := e.(map[string]any)
+	do, _ := m["do"].(string)
+	var right map[string]any
+	if json.Unmarshal([]byte(editsRight[do]), &right) != nil {
+		return nil
+	}
+	for _, need := range slices.Sorted(maps.Keys(right)) {
+		if v, sent := m[need]; !sent || v == "" && need != "value" {
+			return fmt.Errorf("%q needs %q as well: %s", do, need, editsRight[do])
+		}
+	}
+	return nil
+}
+
 // ReadCall reads what a model called one of its tools with. What it cannot
 // read it says, in words the model can act on.
 func ReadCall(tools []assist.ChatTool, name, args string) (*Call, error) {
@@ -58,7 +88,7 @@ func ReadCall(tools []assist.ChatTool, name, args string) (*Call, error) {
 		for _, t := range tools {
 			have = append(have, t.Function.Name)
 		}
-		return nil, fmt.Errorf("%w as %q. Your tools are %s", errNoTool, quote(name), strings.Join(have, ", "))
+		return nil, fmt.Errorf("%w as “%s”. Your tools are %s", errNoTool, quote(name), strings.Join(have, ", "))
 	}
 	if len(args) > maxAnswer {
 		return nil, fmt.Errorf("what you sent is %d MiB long; send less at once", len(args)>>20)
@@ -92,8 +122,13 @@ func readArgs(name string, schema json.RawMessage, args string) (*Call, error) {
 		one := listItem(want, name)
 		good := []any{}
 		for i, e := range list {
-			if err := jsonschema.CheckNamed(one, sectionMeant(e), fmt.Sprintf("%s.%d", name, i)); err != nil {
+			at := fmt.Sprintf("%s.%d", name, i)
+			if err := jsonschema.CheckNamed(one, sectionMeant(e), at); err != nil {
 				left = append(left, err.Error())
+				continue
+			}
+			if err := lacking(e); name == ToolEdits && err != nil {
+				left = append(left, at+": "+err.Error())
 				continue
 			}
 			good = append(good, sectionMeant(e))
@@ -324,11 +359,28 @@ func sectionMeant(e any) any {
 	return e
 }
 
+// inBlocks is what a text has in blocks of the given marks, or the whole of
+// it when it has none.
+func inBlocks(s, from, to string) string {
+	_, rest, ok := strings.Cut(s, from)
+	if !ok {
+		return s
+	}
+	var b strings.Builder
+	for ok {
+		in, after, _ := strings.Cut(rest, to)
+		b.WriteString(strings.TrimPrefix(in, "json") + "\n")
+		_, rest, ok = strings.Cut(after, from)
+	}
+	return b.String()
+}
+
 // SpokenCalls is the calls a model wrote as its words, as some small ones
-// do: the whole of what it said is JSON that names one of its tools and
-// what to call it with. Anything beside that, and it is something said.
+// do: JSON that names one of its tools and what to call it with, which is
+// the whole of what it said or all it put in a block. Anything beside that,
+// and it is something said.
 func SpokenCalls(tools []assist.ChatTool, said string) []assist.ToolCall {
-	said = strings.NewReplacer("<tool_call>", "", "</tool_call>", "", "```json", "", "```", "").Replace(said)
+	said = inBlocks(inBlocks(said, "<tool_call>", "</tool_call>"), "```", "```")
 	if said = strings.TrimSpace(said); !strings.HasPrefix(said, "{") && !strings.HasPrefix(said, "[") || len(said) > maxAnswer {
 		return nil
 	}

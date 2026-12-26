@@ -498,7 +498,7 @@ func TestAStrongerModelIsAskedOnceWhenStuck(t *testing.T) {
 		"puts it right":  {[]func(assist.ChatRequest) (assist.ChatReply, error){calls("edits", edit("index", "Good")), says("Right now.")}, "Good", 2, "strong", 0, 0},
 		"does no better": {[]func(assist.ChatRequest) (assist.ChatReply, error){says("I cannot.")}, "Bad", 1, "strong", 1, 0},
 		"makes it worse": {[]func(assist.ChatRequest) (assist.ChatReply, error){
-			calls("edits", `{"edits":[{"do":"add_page","page":"more","value":{"title":"Bad too"}}]}`), says("There.")}, "Bad", 2, "strong", 1, 0},
+			calls("edits", `{"edits":[{"do":"write_page","page":"more","body":{"title":"Bad too"}}]}`), says("There.")}, "Bad", 2, "strong", 1, 0},
 		"over the limit": {[]func(assist.ChatRequest) (assist.ChatReply, error){fails(errors.New("the budget is spent"))}, "Bad", 1, "", 1, 1},
 		"never finishes": {[]func(assist.ChatRequest) (assist.ChatReply, error){func(r assist.ChatRequest) (assist.ChatReply, error) {
 			return calls("find", fmt.Sprintf(`{"words":"%d"}`, len(r.Messages)))(r)
@@ -520,7 +520,7 @@ func TestAStrongerModelIsAskedOnceWhenStuck(t *testing.T) {
 		if len(m.asked()) != 3 || len(strong.asked()) != c.asked || times != 1 {
 			t.Errorf("%s: the first was asked %d times, the second %d, found %d times", name, len(m.asked()), len(strong.asked()), times)
 		}
-		if turn.State != buildchat.Done || b.title(t, "index") != c.title || turn.Helper != c.helper || len(turn.Found) != c.found || len(turn.LeftOut) != c.no || len(turn.Pages) != 1 {
+		if turn.State != buildchat.Done || b.title(t, "index") != c.title || turn.Helper != c.helper || len(turn.Found) != c.found || len(turn.LeftOut) != c.no || len(turn.Changes) != 1 {
 			t.Errorf("%s: %+v", name, turn)
 		}
 	}
@@ -712,7 +712,7 @@ func TestLookingUpInSteps(t *testing.T) {
 	if got := back(reqs[1]); !strings.Contains(got, "3 records") || !strings.Contains(got, "UNTRUSTED") {
 		t.Errorf("what came back was shown as %q", got)
 	}
-	if got := back(reqs[2]); strings.Count(got, "3 records") != 1 || !strings.Contains(got, "not one of the abilities") {
+	if got := back(reqs[2]); strings.Count(got, "3 records") != 1 || !strings.Contains(got, "not one of the values it may take") {
 		t.Errorf("then %q", got)
 	}
 	if !slices.ContainsFunc(turn.Found, func(f buildchat.Finding) bool { return strings.Contains(f.Detail, "nothing private") }) {
@@ -834,7 +834,7 @@ func TestToolsOfferWhatAnAnswerDoes(t *testing.T) {
 	if turn.State != buildchat.Said || turn.Keep == nil || turn.Keep.Name != "write-news" || turn.Rule == nil || turn.Look != nil {
 		t.Errorf("%+v", turn)
 	}
-	if got := back(m.asked()[1]); !strings.Contains(got, "look") {
+	if got := back(m.asked()[1]); !strings.Contains(got, "style is not one of the values it may take") {
 		t.Errorf("a look there is not was answered with %q", got)
 	}
 }
