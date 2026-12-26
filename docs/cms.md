@@ -1,604 +1,152 @@
-# The content platform
+# The Quilzo manual
 
-This page is the long reference for the part of Quilzo that stores, checks and
-publishes content. It was the project's README while Quilzo was a content
-management system and nothing else, and it is kept whole because the agents
-described in the [README](../README.md) work on exactly this: an immutable
-store, a publish that moves a pointer, and gates that refuse.
+Quilzo is one program that makes a website, and an app customers sign in to,
+from what you tell one assistant. This manual says how to use all of it.
+
+If you have never made a website, read [Start here](#start-here) and then only
+the part you need. The second half is a reference: you look things up in it, you
+do not read it through.
+
+- [Start here](#start-here): run it, make something, publish it
+- [Make a website and an app](#make-a-website-and-an-app): the conversation,
+  pages, design, forms, bookings, a shop, a newsletter, phones
+- [An app people sign in to](#an-app-people-sign-in-to): accounts, what people
+  keep, and personal data
+- [Bring things in, and take them out](#bring-things-in-and-take-them-out)
+- [Scripts your people write](#scripts-your-people-write)
+- [Jobs and agents](#jobs-and-agents): work that is done without you
+- [Connections and models](#connections-and-models): the services and the model
+  you use
+- [Work together and publish](#work-together-and-publish): drafts, reviews,
+  schedules, backups
+- [Signing in](#signing-in): who may do what
+- [Security and evidence](#security-and-evidence): the log, the shield, proofs
+- [The security programme](#the-security-programme): risks, controls, approvals
+- [Run it](#run-it): install it, put it on the internet, keep it running
+- [Every feature, and where it is](#every-feature-and-where-it-is): one table
+- [For developers](#for-developers): the interfaces, and how it is built
+
+Every screen of the admin has a Help link that opens the page about it in the
+[illustrated guide](https://quilzo.github.io). On the command line,
+`quilzo help` lists every command and `quilzo COMMAND --help` explains one.
+
+## Start here
+
+Download the program from the
+[latest release](https://github.com/Quilzo/Quilzo/releases/latest)
+([INSTALL](../INSTALL) says how to check it), then run:
 
 ```bash
-quilzo start              # everything: a store, the admin, the site, and the link that signs you in
+quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
-It keeps the store in `Quilzo` in your home folder, unless there is one where
-you run it or `--root` says where. Open the link it prints: it adds your
-passkey, once, and signs you in. Run it again whenever you want Quilzo
-running; it makes nothing twice. The admin is at `http://localhost:8080` and
-the site at `http://localhost:8081`, which says it is not open yet until you
-publish something. `--addr` and `--site-addr` move them, and `--name` says
-who the first administrator is.
+Open the link it prints. It adds your passkey, once, and signs you in. A passkey
+is how your phone or computer proves it is you, with a fingerprint, a face or a
+PIN. There is no password to remember.
 
-The same, a step at a time, with a complete shop to look at:
+Two addresses are then yours, on this computer only:
+
+- `http://localhost:8080` is the **admin**, where you work.
+- `http://localhost:8081` is the **site**, what visitors will see. It says it is
+  not open yet until you publish something.
+
+Your work is kept in a folder called `Quilzo` in your home folder, unless there
+is one where you run it or `--root` says where. Run `quilzo start` again
+whenever you want Quilzo running: it makes nothing twice. `--addr` and
+`--site-addr` move the two addresses, and `--name` says who the first
+administrator is.
+
+### Your first site
+
+1. Open **Assistant**. It is the first screen under Build.
+2. The first time, choose **who answers**: a model on this computer, or a
+   provider where you have an account and a key. Quilzo brings no model of its
+   own. The intelligence is the model's, and so is its bill.
+3. Say what you want, in a sentence or two: "A site for a bakery in Leeds that
+   makes sourdough, with opening hours and a way to order a cake." Press
+   **Start**.
+4. The page beside the conversation shows what was made. Say what to change, or
+   press **Point at it** and click the thing you mean.
+5. A blank such as `[[your address]]` is something only you know. Tell the
+   assistant, or use Fill in on the Make screen. A page with a blank in it does
+   not publish.
+6. Press **Publish**. Now the site has it.
+
+Nothing is public until you publish, and every version you publish is kept, so
+you can go back.
+
+### Where everything is
+
+The menu has five places. Ctrl+K (Cmd+K on a Mac) goes to any screen by name.
+You see only the screens you may use.
+
+| Place | What is in it |
+|---|---|
+| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Review, Notes, History, Transfer, Permanent web |
+| **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
+| **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
+| **Activity** | Today, Approvals; Analytics, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
+| **Settings** | All settings; Connections, Integrations; Models; You, Passkeys, Connected apps, Memory; Get started, API playground, Find |
+
+Programme and Register have screens of their own beside them, for a team that
+runs a [security programme](#the-security-programme).
+
+### Words used here
+
+| Word | What it means |
+|---|---|
+| **Draft** | What you are working on. Only people who sign in to the admin see it. |
+| **Publish** | Make the draft the site. |
+| **Page** | One address on the site. A page is made of **sections**, such as a big heading, a gallery or a form. |
+| **Record** | One thing of a kind: a product, an event, a post. Records of one kind make a **collection**, and a **type** says which fields they have. |
+| **Listing** | Which records a page shows, and in what order. |
+| **Member** | Somebody with an account on your site. People who work on it are your **team**. |
+| **Job** | Work the app does by itself. |
+| **Skill** | How a kind of work is done here, written down once. |
+| **Rule** | What always or never happens here. |
+| **Agent** | A program that acts for you, with a model choosing its steps. A job is one, and so is an assistant connected from outside. |
+| **Token** | A key for a program or the command line, shown once. |
+
+### The same, a step at a time
+
+`quilzo start` does the first four of these for you. This way you see each step,
+with a complete shop to look at:
 
 ```bash
-quilzo init               # a store in the current directory
-quilzo demo               # install Marginalia, a complete shop
+quilzo init               # a store in the current folder: where everything is kept
+quilzo demo               # install Marginalia, a complete example shop
 quilzo init --admin you   # you, its administrator: prints a link that adds your passkey
-quilzo site               # serve it on 127.0.0.1:8081
+quilzo site               # serve the site on 127.0.0.1:8081
 quilzo serve --open       # the admin, opened in a browser at localhost:8080: open that link there
 ```
 
-From `init --admin` on, the command line asks who is running it, and the two
-servers do not. `quilzo token issue first --principal you`, run before you
-sign in, is your token for it, as in the [README](../README.md#quickstart):
-a store issues one without being shown one only while it holds none, and
-signing in to the admin makes one.
+From `init --admin` on, the command line asks who is running it.
+[Getting a token](#getting-a-token) is how you answer.
 
-Linux, macOS and Windows, amd64 and arm64.
+### What it runs on
 
-What an agent runs on the machine itself needs Linux: a program of its own, its
-browser, the commands of its workspace and its desktop cell run in a box made
-of Linux's namespaces, Landlock and seccomp, and are refused where there is
-none. Everything else runs on all three. On Windows a file is private by the
-folder it is in and not by a mode of its own, so keep the store in your own
-profile's folder, such as `C:\Users\you\quilzo`.
+Linux, macOS and Windows, on amd64 and arm64, and as a container. It is one
+file with nothing to install beside it.
 
-Go, no third-party dependencies, one static binary. Everything below is
-reachable from the command line, the browser and the agent interface, and a test
-fails when one of them falls behind the others.
+What a job runs on the machine itself needs Linux: a program of its own, its
+browser, the commands of its workspace and its desktop. They run in a box made of
+Linux's namespaces, Landlock and seccomp, and are refused where there is none.
+Everything else runs on all three. On Windows a file is private by the folder it
+is in, so keep the store in your own profile's folder, such as
+`C:\Users\you\quilzo`.
+
+Running Quilzo on your own Cloudflare account is coming, and is not here yet.
 
 ---
 
-## What this project is for
+## Make a website and an app
 
-**A CMS that cannot be exploited in the two ways CMSs are actually exploited.**
+The assistant can do all of this for you: say what you want in the
+[conversation](#changing-the-site-in-a-conversation), and it makes the pages,
+the records, the forms and the look. This part says what each of them is, where
+its screen is, and the command that does the same from a terminal.
 
-Look at how content management systems fall over in practice. Almost every
-serious one is some combination of two things: a query an attacker can influence,
-and a place where writing data means writing something that later executes.
-WordPress's 2026 pre-auth RCE chained exactly those two. Drupal's CVE-2026-9082
-was the first half on its own.
-
-You do not harden that chain. You remove its links, and you can only remove them
-at the level of the storage model and the template language — which is why this
-is a new CMS rather than a hardening guide for an existing one.
-
-So there are three goals, in order:
-
-1. **Whole vulnerability classes absent by construction, not by patching.** No
-   query language over content, so nothing to inject into. No executable
-   template language, so nothing to escape from. These are properties of the
-   design; the tests assert them and the fuzzers attack them.
-
-2. **Every control enforced where it is used, not where it is documented.** This
-   project has repeatedly shipped a rule the terminal honoured and the browser
-   did not. So the test suite walks its own source and fails on the gap: every
-   command declares its privilege, every capability exists in all three
-   interfaces or carries a written reason, every write surface consults the
-   content-type gate.
-
-3. **Refuse rather than warn.** A warning nobody reads is a feature nobody has.
-   When Quilzo detects an inaccessible page, an unmarked AI-generated page, a
-   menu pointing at nothing, or content that violates its own type, it stops the
-   publish. Overriding is possible, explicit, and recorded in the commit.
-
-### What it is deliberately not
-
-Not a plugin marketplace — the extension point is an out-of-process hook with
-a timeout and no inherited environment, not a way to run arbitrary code in the
-request path. It is not a capability sandbox; SECURITY.md says exactly what it
-does and does not bound. Not a framework. Not a JavaScript
-application; the admin is server-rendered and its own CSP forbids script
-entirely. And not a general database with a CMS on top, because that is the
-thing whose absence makes the first goal possible.
-
-### Where it is honest about its age
-
-One maintainer, and the project is looking for more — [GOVERNANCE.md](../GOVERNANCE.md)
-says three merged pull requests of substance and you can have commit access.
-Nothing in the release path depends on one person's machine or account. There is
-no 1.0 yet and no backports to earlier tags.
-
----
-
-## What it is
-
-Quilzo manages structured content and publishes a website from it. It does the
-things a CMS is expected to do — content types, media, taxonomies, menus, views
-over structured data, forms, workflow, multiple languages, staged environments,
-scheduled publication, an audit trail — and it does them on a storage model
-borrowed from version control rather than from a relational database.
-
-That choice is the product. It is what makes rollback instant, caching exact,
-and two of the three CMS vulnerability classes structurally absent.
-
-## Why the storage model matters
-
-Every object is addressed by the SHA-256 of its own bytes. A page is a hash. A
-set of pages is a tree, which is itself a hash. A commit names a tree and its
-parents. Publishing sets one ref to one commit.
-
-Four things follow, and none of them are features anybody had to write:
-
-**Nothing is edited.** There is no UPDATE and no DELETE. An edit writes a new
-object and moves a pointer, so every previous version is still addressable.
-Rollback is a pointer move, not a restore.
-
-**There is no query for content.** Reading a page is a hash lookup on a file
-path. There is no statement for an attacker to influence, which removes the
-first half of the kill chain that both WordPress's 2026 pre-auth RCE and
-Drupal's CVE-2026-9082 depended on.
-
-**Nothing has to be purged on publish.** A page's ETag is the hash of the page
-as it is drawn, so a change of any kind, to its words, the menu or the layout,
-is a different tag, and a page that did not change is not sent again. Everybody
-who asks for a page in the same second is given the same drawing of it.
-
-**Integrity is checkable.** `quilzo verify` recomputes every hash. A store that
-has been tampered with does not verify, and the check does not depend on a log
-that the tamperer could also edit.
-
-**A backup is the whole store, encrypted, and checked before it is called one.**
-
-```
-quilzo backup key                         # once: a key shown once, kept nowhere here
-export QUILZO_BACKUP_KEY=...              # or QUILZO_BACKUP_KEY_FILE
-quilzo backup create site.qzb             # the store and the layouts, read back whole to check
-quilzo backup verify site.qzb             # any time, without restoring
-quilzo backup restore site.qzb --into /srv/restored
-quilzo config set backup.dir /mnt/backups # and the admin server makes one a day
-```
-
-What it holds and how:
-- **Everything:** the history, settings, sealed credentials (still sealed),
-  media, records and logs, and the layouts beside the store; not locks or
-  temporary files, and not `credentials.key`, which opens connected accounts in
-  a store without a keyring. Such a store restored from a backup asks people to
-  connect their accounts again, and whoever holds the backup has no way into
-  them.
-- **Encrypted in parts:** AES-256-GCM, 64 KiB at a time, each part numbered and
-  the last one marked, under a key derived for that backup from the backup key.
-  A part changed, moved, dropped or cut off at the end is refused. The backup
-  key is not the vault's: whoever holds the backups need not hold the keyring.
-- **Checked whole:** a manifest lists every file's SHA-256, and a check decrypts
-  every part and compares every file. A backup that checks is one that
-  restores; one that does not is not kept.
-- **Taken while running:** the history's objects are taken last, after the
-  pointers to them, so every pointer in a backup points at an object in it.
-- **Restored apart:** only into an empty directory, where the history is
-  checked object by object; it becomes the store when somebody moves it into
-  place.
-- **Kept a week:** with `backup.dir` set, a backup a day, the newest
-  `backup.keep` (seven) kept.
-
-## Why templates cannot execute
-
-Server-side template injection exists because the popular template languages are
-programming languages. Give one an attacker-influenced string and it reaches a
-constructor, a class hierarchy, a filesystem, a subprocess.
-
-Quilzo's template language has four constructs and no way to add a fifth:
-
-```
-{{ page.title }}                  a value, escaped for the context it lands in
-{% if page.subtitle %}…{% end %}  present and truthy
-{% for row in listings.feed.rows %}…{% end %}   bounded iteration
-{% raw page.body %}               deliberately unescaped, and greppable
-```
-
-No author-defined functions, no arithmetic, no assignment, no imports, no field
-access on Go values, no method calls, no recursion. There is nothing to escape
-*from*, because there is nothing underneath: values come out of decoded JSON and
-the only operations are lookup, truthiness and iteration.
-
-Formatting — the thing Velocity and Twig are usually embedded to provide — is a
-closed list of filters (`upper`, `truncate:60`, `date`, `slug`, `join`, and a
-dozen more), each taking at most one literal argument.
-
-Loops iterate over data, never a condition. Depth, output size and total
-iterations are capped. Rendering terminates for every input; that is a property,
-not a hope.
-
-## How four constructs are enough
-
-The obvious objection to a language this small is that no real design fits in
-it. Three things close the gap, and none of them adds a construct.
-
-**A page names its layout.** `templates/` holds as many layouts as you like and
-a page picks one — `"layout": "catalogue"` — resolved in exactly one place, so
-the public server, the accessibility gate, the preview and the static export
-cannot disagree about which template a page gets. A page naming a layout the
-site does not have is refused at publish rather than quietly rendered through
-the default, because a page nobody designed with no message anywhere is worse
-than a failure.
-
-**A page's shape is content.** The default layout renders an ordered list of
-typed sections — hero, features, metrics, bar chart, donut, split, gallery,
-carousel, video, steps, timeline, quote, logos, pricing, FAQ, table, people,
-prose, notice, call to action. Reordering the homepage is an edit, not a deploy,
-and it rolls back like any other edit.
-
-**A page's shape is editable everywhere.** Sections are content, so the terminal
-could always edit the JSON — and the browser could not touch them at all. Both
-can now, over one implementation of the moves:
-
-```bash
-quilzo section kinds                       # twenty, grouped by what they do
-quilzo section add index pricing           # arrives with content that renders
-quilzo section move index 4 up             # refused at the ends, not clamped
-quilzo section fields index 0              # what is editable inside one
-quilzo section set index 0 title='…'       # only where a value already is
-```
-
-The browser has the same at `/sections`, with buttons rather than a canvas —
-the admin's one script is its own, allowed by a nonce, and every screen works
-without it, so a drag-and-drop editor would mean far more script on the most
-attacker-interesting surface in the system. Each move writes a draft commit naming what it did, so an accidental
-reorder is undone by rolling the draft back.
-
-**Sections written once, shown on many pages.** A page marked a block — a call
-to action, opening hours, a newsletter sign-up — is reused on others, and
-changing it changes every page that reuses it, at the next publish:
-
-```bash
-quilzo section block hours                 # hours is a block now, no page of its own
-quilzo section reuse index hours --at 2    # its sections, third on the home page
-quilzo section blocks                      # every block, and the pages that reuse it
-```
-
-A block is content, so it is saved, reviewed, published and rolled back with the
-rest of the draft, and it is never served on its own: no address, no sitemap
-entry, no search result, no chatbot passage. A page that reuses one is, to every
-layout, gate, search index and chatbot, a page with those sections in it, and
-its ETag covers the block, so a cache is never told an old block is current.
-One level only: a block inside a block shows nothing, so there is nothing to
-loop. A block for members only is never put on a public page, a block a page
-still reuses cannot be deleted or made a page again, and the Sections screen
-says where each one is used.
-
-**The negations are computed.** The language has no `else`, deliberately: an
-`if` with one exit means a template's structure can be read off its source. The
-shape that costs is a heading that is a link when there is somewhere to go and
-text when there is not — so the renderer derives `unlinked`, `no_image` and
-`no_slug` for every object in a page, once, where every renderer sees the same
-thing. It is the same argument as the demo's prices: the language has no
-arithmetic, so the formatted price is computed before the render.
-
-What is still absent is absent on purpose. No partials, no includes, no
-inheritance — each of those resolves a name at render time, and this language
-resolves nothing at render time. A reused block is not one: it is put in place
-in the content before any template sees it, from the same commit, one level
-deep.
-
-## Design, and the check that used to be missing
-
-A site's stylesheet is generated from a closed list of named tokens: every
-colour in both schemes, three type stacks, the type scale, the line height, the
-measure, the corner radius, the spacing density, the border weight, a two-stop
-gradient. The component rules underneath — what a card is, where the focus ring
-goes, how a grid wraps, what happens under `prefers-reduced-motion` and
-`forced-colors` — are not editable, because that is where the accessibility work
-lives.
-
-That split buys something specific. This program used to list colour contrast
-under what it does **not** check, on the grounds that contrast lives in a
-stylesheet the tool cannot see. It generates the stylesheet now, so the excuse
-expired: every text pair is computed against its background in both schemes, and
-a theme that puts body text below 4.5:1 is refused at publish with both numbers
-named — the same treatment an image with no alternative text gets.
-
-```bash
-quilzo theme tokens                    # the whole closed list, and what each does
-quilzo theme set primary '#0b4f6c'     # refused if the result is unreadable
-quilzo theme check                     # every pair, both schemes
-quilzo theme apply article             # take a starter's palette, keep your layout
-```
-
-### The design system you already use
-
-The usual request is a theme named after the design system a company runs on,
-and that is the one thing this cannot be. A design system has two licences and
-people read the first one: the code licence — MIT for GitHub's Primer,
-Apache-2.0 for IBM's Carbon and Adobe's Spectrum — which usually does permit a
-derived palette, and the trademark policy, which separately does not permit the
-name. Apache-2.0 reserves marks explicitly in section 6; MIT simply never
-grants them. Two go further: Adobe's trademark guidelines bar copying "trade
-dress… the look and feel… distinctive colour combinations", and Shopify's main
-Polaris licence is a modified MIT whose rights apply only to apps that
-integrate with Shopify, requiring anything else to be "dissimilar and visually
-distinct". Apple's design resources may not be embedded in software at all.
-
-So this ships nobody's palette and nobody's name. It reads the token file the
-design system publishes, on the machine of somebody entitled to use it, in the
-W3C Design Tokens Format Module — version 2025.10, the first stable one,
-published in October 2025 with around forty backing organisations including
-Adobe, Figma, Google, Microsoft, Shopify and Salesforce. What a customer gets
-is their own design system rather than an imitation of it.
-
-```bash
-quilzo theme import tokens.json --list            # every path in the file, and its value
-quilzo theme import tokens.json --map pairs.json  # fill this site's tokens from it
-quilzo theme export --out tokens.json             # and the same thing going out
-```
-
-The pairing is written down rather than guessed. Naming is where design systems
-differ most — one calls the page background `background`, another `layer-01`,
-another `elevation.surface`, and `primary` means the brand colour in one and
-the main text colour in another, which is the opposite end of the contrast
-range. A matcher that got those two the wrong way round would produce a theme
-that is coherent, plausible and inverted, and because every value came from a
-real design system every one of them would look right on its own. `--list`
-exists so that writing the mapping is reading rather than guessing.
-
-Imported values go through the same door a hand-typed one does: matched against
-a pattern, then every contrast pair computed in both schemes. A design system
-with a reputation does not get to skip the check.
-
-Typefaces are served from the site's own origin or not at all. Put a `.woff2` in
-`templates/fonts/` and it is validated, served at `/fonts/`, and available to the
-type tokens by name; there is deliberately no way to name a font on somebody
-else's host, because a page that fetches one has handed that host a request on
-every visit and the ability to stall the render — and the policy cannot help,
-because the page asked for it.
-
-### Typefaces from the file you have
-
-Most foundries send a TrueType or OpenType file, and WOFF2 — the format above —
-compresses its tables with Brotli, which Go's standard library does not have and
-this program will not take a dependency for. So it also serves WOFF 1.0, which
-is the same tables compressed with zlib, and which every browser that reads
-WOFF2 reads too. One command makes one:
-
-```bash
-quilzo theme font add Satoshi-Variable.ttf --name Satoshi-300-900
-quilzo theme set font-body Satoshi
-```
-
-It writes `templates/fonts/Satoshi-300-900.woff` and checks it the way every
-WOFF in that directory is checked: the header agrees with the file, every table
-lies inside it and inflates to exactly the size it declares, the tables a
-browser's font sanitiser refuses a face without are there, and the face's own
-licence flag (OS/2 `fsType`) does not say "restricted licence embedding" — a
-face that may not be embedded may not be served with a page either. A `.woff` is
-checked as it is, in the same way. A `.woff2` is checked only for its signature,
-the length it declares and its size, because its tables are Brotli and nothing
-here can read them. Nothing is fetched or sent anywhere. The Design screen has
-the same form, through the same code.
-
-Without `--name` (on the screen, an empty "Served as"), the face is served under
-the file's own name, with the weight and style the face's own tables declare
-wherever that name does not say them. Foundries name static faces
-`Satoshi-Regular.ttf` and `Satoshi-BoldItalic.ttf`; the first, taken at its
-word, would claim every weight from 100 to 900, so a browser asked for bold
-would draw the regular glyphs, and the second is not a name the contract reads.
-So a static regular of weight 400 is served as `Satoshi-400.woff`, the bold
-italic as `Satoshi-700-italic.woff`, and a variable face as the range of its
-weight axis. A name that does say the weight, such as `Satoshi-Bold.ttf`, is
-kept; a word that is neither a weight nor a style, such as `Condensed`, is
-refused with a request for a name rather than guessed past; and a name given is
-used exactly as given. The output says when the name came from the face. A
-`.woff2` cannot be asked: its tables are Brotli, so it is served as its name
-says, and one whose name says no weight is served as every weight, which is
-right for a variable face; the output says so, so a static one can be given a
-name that says its weight.
-
-A face already served under the same name is replaced only when asked, with
-`--force` or the screen's "Replace a face already served under that name",
-because a browser keeps a face for a year under its name. A face is one file: a
-`.woff` beside the `.woff2` of the same face is refused. A file in
-`templates/fonts/` that is not served — a `.ttf` dropped there, a file that is
-not what its name says — is named, with the reason, by `quilzo theme fonts` and
-on the Design screen; for a `.ttf` or `.otf` that includes the command that
-makes a WOFF of it. The licence still travels with the face: put its text
-beside it. Adding or replacing a face takes the authority to publish, on the
-screen and on the command line, as installing a layout does: a face is the
-glyphs every page that names it is drawn with, and no gate reads a glyph, so
-one whose digits are drawn as other digits would change every price on the site
-with no word of any page changed.
-
-The filename is still the contract, and a weight range is written either way:
-`Satoshi-400-700.woff2` and `Satoshi-400..700.woff2` are both 400 to 700. The
-first used to be read as 700 alone, though this documentation and the program's
-own error message offered it as a range.
-
-### What the tokens cannot say, and how a site says it anyway
-
-A games studio's site wanted a moving picture behind its hero, a glow on its
-headings, section titles running from the text colour into the accent, cut
-corners and capital display type, on a site that is only ever dark. None of
-that was a token, so the only route was a hand-written layout with a `<style>`
-block in it: it worked, nobody could choose it from a screen, and its colours
-were ones the contrast check never saw. Each piece is now something a site
-opts into, held to the same promise as the tokens. A site that opts into none
-of them is drawn as it was: its pages and its token block are the same byte
-for byte, which a test holds, and its stylesheet gains only rules that name the
-new classes a site opts into, and one fix — a centred hero's eyebrow is
-centred now.
-
-**A style layer.** `templates/style.css` is CSS of the site's own, served
-after the generated stylesheet rather than instead of it. It is held to the
-rule the shipped styles keep: every colour is a token, as `var(--primary)`, or
-a mix of tokens with `color-mix()` — no hex, no `rgb()` or its relatives, no
-named colours, and the system colours only inside
-`@media (forced-colors: active)`. `url()` reaches only `/media/` and
-`/fonts/`, there is no `@import`, no `!important` (the reduced-motion and
-forced-colours rules underneath are `!important` so nothing outvotes them), no
-redefining a token, no taking away the focus outline (a zero width in any
-unit, `none` anywhere in it, `initial`, `unset` or `inherit`, an `all` reset,
-or a custom property of the layer's that says any of these), and at most 64 KiB. Nor anything a browser would read differently
-from the check: a string that runs over a line break, a comment or a quote
-mark inside an address with no quotes round it, a `{ }` block in a custom
-property, a declaration whose property is not a name, or a control
-character. A rule that sets both a text colour and its background from tokens has that pair
-checked at 4.5:1 in every scheme the site is served in. A layer with anything
-refused in it is not served at all, and `theme check` names each rule; a
-`site.css` still replaces everything, layer included. Changing a layer takes
-publish authority, in the terminal and on the Design screen alike, because it
-is on every page at once. A site package carries one as `site.layer`, and
-takes it back with the package.
-
-```bash
-quilzo theme layer set arena.css      # checked first; refused rules are named
-quilzo theme layer                    # what is there, and whether it is served
-quilzo theme check                    # the palette, the backdrop veil and the layer
-quilzo theme layer unset
-```
-
-With `--json`, `theme layer`, `set` and `unset` each answer with one document:
-the layer's path, its size, whether it is served, how many rules are refused
-and every finding. A refused `set` prints that document and exits non-zero.
-`theme check --json` is the list of every finding, the layer's and the veil's
-among them, and exits non-zero when a pair fails or the layer is refused.
-
-What it cannot see is said rather than claimed: a colour pair split across two
-rules, text faded afterwards by `opacity` or a filter, and a rule that hides
-something the layout draws — the veil over a backdrop, or its stop switch.
-
-**A backdrop.** A hero names a picture or a recording from the library as
-`"backdrop_url": "/media/ID"`, and a section does the same with
-`"surface": "media"` beside it. It is decoration, and drawn as decoration: an
-`<img alt="">` or a `<video>` that is muted, loops, plays inline and is hidden
-from assistive technology, with its poster underneath it, gone for a reader who
-asked for reduced motion or forced colours, and with a "Stop the moving
-background" switch beside it that needs no script (WCAG 2.2.2). Between the
-picture and the words is a veil of one colour at one strength — `scrim`, which
-is the page background unless set, and `scrim-strength`, 82% unless set — and
-the words are checked against the worst picture it could cover: the veil over
-black and over white. All the words that sit on it: the body text, the
-secondary text a standfirst or a caption is in, and the accent of an eyebrow. A page with a backdrop does not publish while that fails,
-and the refusal names the strength that would fix it. A recording with sound
-cannot be a backdrop, because muting it throws away what was said in it.
-
-```json
-{"hero": {"title": "Games for after dark", "backdrop_url": "/media/ef4b…"},
- "sections": [{"features": {"surface": "media", "backdrop_url": "/media/4379…", "items": []}}]}
-```
-
-On the Sections screen, "Put a backdrop behind it" gives a section the field,
-and the picker beside it offers the library's pictures and the recordings it
-knows to be silent, and says how many recordings it left out. From the
-terminal it is `quilzo section backdrop PAGE N /media/ID` (or `hero` for N, and
-`--off` to take it away), because an edit writes only the fields a section
-already has; it refuses, before writing anything, a file the library does not
-hold and a recording not known to be silent. A page with a hero shows it there
-above its sections, with "Put a backdrop behind the hero", which opens the same
-picker; the hero's words have no screen of their own. A hero's backdrop is also
-set with that command, in the page's JSON (`quilzo add`, or an agent's
-`write_page`), or by a site package. Under `--json` every `section` edit answers
-with the page, what was done, the draft commit, the sections as they stand, and
-any claim somebody else holds on the page (`claimed`).
-
-**Silent recordings.** Whether a recording has sound is recorded when it is
-added, from the same probe that reads its size. One with sound still needs a
-captions track to publish; one with none needs a description instead (WCAG
-1.2.1), which the layout takes from the library — the description written when
-it was added becomes the video's label — or from a caption beside it. A
-recording nothing could listen to, on a machine without ffprobe, is treated as
-having sound. `quilzo media list`, its `--json`, and the `list_media` tool an
-agent reads say which recordings have sound, which have none, and which are
-not known.
-
-**The neon style.** An eighth style: a glow on headings and filled buttons from
-the accent, section titles that run from the text colour into it, chamfered
-corners and capital display type. The glow is the `glow` token (0 turns it
-off). The corners are a choice of their own, `corner`, round or chamfer, which
-neon sets to chamfer and any style can use; a chamfer is drawn with
-`corner-shape`, which keeps the focus ring whole, and a browser that does not
-know it rounds the corner instead. The gradient titles are checked at five
-points along them against the background, because a mix of two readable
-colours can be an unreadable one, and they fall back to the plain text colour
-where the browser cannot clip a background to text, the reader asked for more
-contrast, or forced colours are on.
-
-**One scheme.** `scheme` is both (the default), dark or light. A dark site is
-served its dark palette whatever a reader's system asks, declares
-`color-scheme: dark`, and is checked in dark alone — so it is no longer told
-twenty-three times that each colour is the same in both schemes, and a colour
-it never set is its dark default rather than a light one on a dark page.
-
-```bash
-quilzo theme set style neon
-quilzo theme set scheme dark
-quilzo theme set glow 12px corner round
-```
-
-**A picture on a feature card.** A `features` item takes `image` and `alt`, and
-gets its narrower copies as every other picture does.
-
-All of it is on the Design screen too — the neon style beside the others,
-corners and schemes in the Look section, the veil and the glow in the token
-table, and the layer, with what was refused in it. A layer the screen refuses
-is given back as it was typed, with every refused rule named, and one taken
-away is given back in the box, unsaved, until the screen is left; somebody who may
-edit the design but not publish sees the layer read-only. `quilzo theme
-styles --json` lists the styles, corners and schemes for a script. It is also
-in a site package's `site` block (`style`, `scheme`, `corner`, `tokens`,
-`layer`). The site builder,
-from a sentence or over MCP, can choose the style and the scheme; it never
-writes a layer, because a model writing CSS is the one part of a site nobody
-reads before it is served.
-
-### Changes without a restart
-
-Both servers used to read the design and the settings once, when they started:
-a face added to `templates/fonts/` was "not a font this site serves" on the
-Design screen until `quilzo serve` restarted, and `site.events` did nothing on
-the public site until `quilzo site` restarted. Now:
-
-| | the design (`templates/`: the layouts, the theme, the style layer and the faces) | the settings |
-|---|---|---|
-| `quilzo serve`, the admin | when the directory changes (looked at no more than once a second, as the admin is used), and on SIGHUP | read when used, as before; the interface's brand, the passkey rules and the API's limits still at a restart |
-| `quilzo site`, the public site | with each publish, and on SIGHUP | when the configuration, listings or languages change, with each publish, and on SIGHUP |
-
-The public site takes the design with a publish rather than the moment a file
-changes, on purpose. The publish gate is what holds a design to the standard: it
-computes every contrast pair the theme makes and renders every page through the
-layouts. `quilzo theme set --force` saves a palette that fails, and says the gate
-will refuse it; a site that served `templates/` a second after it was written
-would put that palette in front of readers with no gate at all. So the preview
-shows a change at once, and readers get it with the publish that passed. A style
-layer is the same: saved from the Design screen, it is in the preview when the
-screen comes back; set with `theme layer set`, or edited by hand, it is in the
-preview with the admin's next look at `templates/`; and either way readers get it
-with the next publish. A reader's browser asks for `/site.css` again with every
-page, as it does for the page, and is answered "not modified" while it has not
-changed, so somebody who visited an hour before the publish is not handed the
-new page over the old stylesheet. SIGHUP —
-`systemctl reload` with the unit in [deploy/](../deploy/) — is the operator
-saying so, as a restart was, without dropping a connection.
-
-The site looks for a publish once a second whether or not anybody is visiting,
-because it reads the design when it sees one: a site that looked only when
-somebody visited would read, an hour after the gate, whatever had been saved in
-the hour, and a palette forced past the gate after the publish would go to
-readers with it. A publish whose build is refused (below) brings its design with
-the next build that succeeds, unless `templates/` has changed since; then it
-waits for the next publish, as any other change does.
-
-A rebuilt site keeps what visitors are in the middle of: rate limits and their
-counts, the signals it is counting, sign-ins in progress, the chatbots' rating
-keys, the newsletter's hourly count and the fediverse queue. Their settings —
-`auth.throttle.*` for the site's limits, `chatbot.questions.*`, `fediverse.*`, and
-the content API's — take effect at the next restart, because a reload that handed
-every visitor a fresh allowance would be a limit that resets whenever somebody
-publishes. A reload whose build fails changes nothing: the site serves what it
-served, says why, records `site.reload` as a failure in the audit log, and tries
-again when something changes again. One whose design does not read — a theme
-file that is not JSON, a `page.html` gone — keeps the design it had, takes the
-rest, and records the failure with the reason. A reload that changed what readers
-get is recorded too, with what triggered it.
-
-That includes a `config.json` caught empty. Writing one with `>`, with `cp`, or
-from an editor that writes in place leaves it empty for a moment, and an empty
-file reads as every setting at its default: the classification banner,
-Strict-Transport-Security and security.txt would go with it. So a site whose
-settings said something does not take an empty file as its next ones; write `{}`
-to it, or remove it, to put every setting back to its default on purpose. The
-chatbots are built again with the settings, so a guardrail set while the site
-runs screens what they answer from at once, and they keep the ratings they
-handed out.
-
-## Building a whole site from a sentence
+### Building a whole site from a sentence
 
 A site is a declaration: pages made of sections this program renders, menus,
 forms, a question box and a look. So building one is writing a declaration, and
@@ -635,89 +183,7 @@ shows, a second administrator approves a site with a contact form (or the only
 administrator does, on the record), and removing it puts the site back as it
 was. The Make screen does the same under Build a whole site and Fill in.
 
-### An agent as the site crew
-
-An agent connected over MCP can do the building too: `site_build` from a
-description, `site_import` from an old site's address, or `propose_feature`
-with a package it wrote, such as a booking form or a directory. None of these
-installs anything. What the agent made waits as a proposal, under Proposed for
-you on the Make screen, on Approvals and in `quilzo feature proposals`, until a
-person reads its card and installs it as their own decision, with the same
-approvals as anything they bring. The agent counts as nobody: a site with a
-contact form still needs two people, or the only administrator on the record.
-A newer proposal of the same package replaces the older one, at most twenty
-wait, and a proposal nobody reads lapses after two weeks.
-
-Once it is installed, `site_blanks` lists what is left to fill in and
-`site_fill` fills it, with facts the person gave the agent; a blank it cannot
-fill stays one, and keeps its page from being published.
-
-The agent sees what it made with `site_view`, and a person with `quilzo site
-view [PATH] [--draft]`. The page is asked of the site itself, published or as
-the draft would publish it, with no browser started and nothing sent over the
-network, and comes back as an outline: headings, words, links, fields and
-buttons in reading order, each control with a reference (e1, e2), the button
-that sends a form marked as one that commits to something. It is the outline a
-run's browser gives, and reads the same: what a stylesheet draws or hides is
-the only difference, and a script on the page is named rather than run. With
-it come what the publish gate's accessibility checks find on the page, the
-links to the site's own pages that lead nowhere, the blanks still on it, and
-each script it carries with what turned it on. A draft is shown to whoever
-may read all of it, since its menus name every page in it.
-
-`site_check` says whether the site installs as an app, what stops it and what
-each platform gives, as `quilzo site check` does (see [Whether it installs, and
-on what](#whether-it-installs-and-on-what)); anybody who may read may ask,
-since the manifest is public.
-
-`site_try` uses the site as a visitor would, and a person does the same with
-`quilzo site try`:
-
-```bash
-quilzo site try /contact --fill "Your name=Ada" \
-  --fill "Your email address=ada@example.org" \
-  --fill "Your message=The tap drips." --press Send
-```
-
-Each step fills a field, presses a button or follows a link, named as the
-outline names it or by its reference there, in the order given; each page it
-comes to is outlined, and the next step names things on that page. A browser
-with no scripts does it, as the site needs none: what a form sends is what its
-markup says to, the hidden fields with it, and a required field left empty is
-not sent, as a browser would not. What the site writes, a try writes to a copy
-made for it and removed when it ends: the contact forms' submissions, the
-calendar (a copy of it, so a time already taken stays taken), the newsletter's
-list (empty: its subscribers are not copied), the members and the boards. What
-the site would send, the webhooks and the mail, is listed as what would have
-been sent, and is sent nowhere. The real log gets one line, `site.try`, with
-who tried which page and how many steps. Review links are not served in a
-try: they keep notes in the real store and mail real codes, and are for the
-person the team sent one to. The site's assistant is not asked,
-since its answers are a model's; a sign-up or sign-in that takes a passkey is
-not tried either, since only the browser's script makes one, and each page
-names the scripts it carries as not run; and a link off the site is not
-followed. Where two links share a name and lead to one page, as a menu's and a
-footer's do, that page is where the step goes; where two different things
-share one, the step names it by its reference. A step that cannot be done says
-why, and the try stops there.
-
-So an agent's loop is: make (`site_build`, `site_import`, `propose_feature`);
-see (`site_view`); try (`site_try`); check (`site_check`,
-`check_accessibility`); fill (`site_blanks`, `site_fill`); then a person
-installs what was proposed and publishes. `quilzo_find` offers a connection only the operations its token may
-call, and names the rest that matched with the role each needs. An agent
-granted author (`quilzo auth grant agent/NAME author`) is offered the making,
-seeing, trying, checking and filling, and not publishing: that stays with
-people.
-
-A page an agent filled
-in is marked as an agent's words, and a page in a package an agent wrote as a
-model's, so the AI-content disclosure is right either way. What an agent fills
-in waits for a person's approval before it is published, as anything a model
-writes does. The person it was filling in for gives it when nobody else may
-publish and no count of approvals is set; otherwise somebody else does.
-
-## Changing the site in a conversation
+### Changing the site in a conversation
 
 The Assistant screen is a conversation beside the draft. Say what you want in
 your own words, and the page next to it shows the change as soon as the answer
@@ -741,7 +207,7 @@ once, when it finishes, and nothing it tries is sent, booked or published.
   a browser (`quilzo browser install`), which runs in a box with no network:
   the page and everything on it comes from Quilzo itself. Without one, the
   assistant goes by the words on the page.
-- A model that has no tools works as before: one answer, checked, and put right
+- A model that has no tools gives one answer, which is checked, and put right
   once.
 
 **Point at it.** Press Point at it and click what you mean, or draw a box round
@@ -890,159 +356,1320 @@ makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
 
-### One assistant, and what each job may do
+### Pages and sections
 
-There are no kinds of agent to choose between. One assistant does the work, and
-a job, which it does by itself or when you start it, is four things:
+A page is a list of sections, and a section is one of a set of kinds: a big
+heading, features, figures, a chart, a gallery, a carousel, a video, steps, a
+timeline, quotes, prices, questions and answers, a table, people, text, a
+notice, a form, a booking, a list of records and more. `quilzo section kinds`
+lists them all.
 
-| | |
-|---|---|
-| **What it is for** | A sentence, and how to go about it. |
-| **When it starts** | A time, something that happens, or you. |
-| **The skills it works by** | How that kind of work is done here, read again at every run. |
-| **What it may do** | The pages, records, forms, services and tools it holds, and nothing else. |
+Change them on the page's editor, on the Sections screen with buttons, or from
+the command line:
 
-Ask for one in the conversation, or write it under **Jobs**. The list there says
-what each may do in words, worked out from what the program holds it to:
-"Reads pages and what people send in contact. Changes records in orders.
-Publishes nothing."
-
-```
-quilzo agent new prices --does "Keeps the price list right" --skill price-list --can write_record
-quilzo agent list
+```bash
+quilzo section add index pricing           # arrives with content that can be shown
+quilzo section move index 4 up
+quilzo section fields index 0              # what can be edited inside one
+quilzo section set index 0 title='…'       # change one of them
 ```
 
-**What a job may do never comes from a skill, a page or a message.** Only a
-person gives it more, and a job that hands work to another gives it no more than
-it has. Keep a job to what its work needs: that is what is left to somebody who
-talks it round.
+Each move is a change to the draft that says what it did, so a reorder made by
+accident is taken back like any other change.
 
-**A job whose skill is off, changed or gone does not run**, and says which one:
-work done some other way than you asked for looks the same until somebody reads
-it. The record of a run names the skills it worked by, with the fingerprint of
-each as it was. `quilzo agent check` finds the jobs that could not run.
+**Sections written once, shown on many pages.** Opening hours, a call to action
+or a sign-up can be a **block**. Pages reuse it, and changing it changes every
+page that does, at the next publish:
 
-`quilzo agent templates` lists narrow ones to start from, such as one that only
-reads and one that takes notes in meetings. Two of them are shapes rather than
-starting points: a [pipeline](#a-pipeline-read-check-then-write), whose steps
-are fixed so that whatever reads strangers' words has nothing to act with, and
-one that hands work to others.
+```bash
+quilzo section block hours                 # hours is a block now, no page of its own
+quilzo section reuse index hours --at 2    # its sections, third on the home page
+quilzo section blocks                      # every block, and the pages that reuse it
+```
 
-An assistant connected from outside reads them with `list_rules`. What waits
-for a person is refused to it, since nobody is there to ask: ask for it in the
-conversation instead. A tool called through the gateway waits on the Approvals
-screen. The site's chatbots answer visitors from what is published, and are not
-told the rules, because a visitor could have them repeated.
+A block has no address, is in no search result and is never served on its own. A
+block for members only is never put on a public page. A block inside a block
+shows nothing, and one a page still uses cannot be deleted.
 
-## Work an app does by itself
+**Layouts.** A page is drawn by a layout, a file in the `templates` folder. There
+is one to begin with, and a page can name another (`"layout": "catalogue"`). A
+page that names a layout the site does not have does not publish. Layouts are
+written in a small language that can show a value, ask whether one is there, and
+repeat over a list, and nothing else:
 
-An app can do work nobody starts: draft an answer to each enquiry, file a
-booking in the calendar, write up the week on Monday morning. Ask for it in the
-conversation the way you would ask for a page, "when somebody writes to us,
-draft a reply and tell me what they want", and the answer is a card with a
-**job** on it. The Make screen and `quilzo site new` write them too.
+```
+{{ page.title }}                  a value, made safe for where it stands
+{% if page.subtitle %}…{% end %}  only when it is there
+{% for row in listings.feed.rows %}…{% end %}   for each of these
+{% raw page.body %}               as it is, on purpose
+```
 
-The card says in plain words when it runs, what it reads, what it writes and
-which services it uses, with everything it is told to do beneath. A job is made
-from what is there and holds only what it needs: the forms, records and
-services it names have to exist, and it can read and write those and no others.
-It never publishes. Underneath it is an [agent](#agents-that-start-on-their-own),
-with the same limits, record of every run and way to stop it.
+Values can pass through one of a fixed list of filters (`upper`, `truncate:60`,
+`date`, `slug`, `join` and others). There are no functions, no file access and
+no includes, so a layout cannot run anything, and drawing a page always ends.
+There is no `else`: for the common cases an object also has `unlinked`,
+`no_image` and `no_slug`, which are there when the link, picture or address is
+not.
 
-**What people send you.** A job that reads what comes through a form reads that
-form and no other. Started by a message, it reads that message and nobody
-else's, so words in one cannot draw another person's into the answer. The same
-holds after it has waited for somebody, or is run again. The rest that keeps it
-the business of the people it concerns:
-- only a provider an administrator said yes to, as the job was added, may be
-  sent it. The yes is for that address, and a model anywhere else has to be
-  asked about again (`model.reads_people`, or the route's own setting with the
-  model gateway). A model on this machine or this network needs no yes;
-- fields marked sensitive, and files, are never sent;
-- the form tells the person filling it in that a model reads it, and names the
-  services the job may pass it to;
-- the record of the run says which message was read and not what it said.
+### Records, types and listings
 
-What the job makes of a message goes beside it on the Forms screen, as a note,
-and goes when the message does. So does a run that was waiting for somebody
-about it. A drafted answer is a note with a Reply button
-that opens it in your own mail program, addressed and written, for you to read
-over and send. Nothing is sent from here.
+Things you have many of, such as products, events or staff, are records. A type
+says which fields a record has: text, number, yes or no, date, web address,
+email, page address, choice or list. A record that does not fit its type is
+refused, wherever it was written.
 
-**What people keep in the app.** A job can start when somebody adds or changes
-[app data](#app-data-what-people-keep-in-your-apps), read that one record and
-fill in fields of it: sum up a task, sort a claim, suggest who should take it.
-It sees the fields its rule names and never a sensitive one, it writes in the
-fields it is let and no others, and whoever has the page open sees the answer
-arrive. One job's change can start another, and never itself. The same rules
-hold as for a form: the model an administrator said yes to, the person told, the
-run's record without their words, and nothing left of it when they delete the
-record.
+```bash
+quilzo records add products title="Brass pen" price=24
+quilzo records list products
+```
 
-**Services.** A job uses the tools of a [connected service](#connections).
-Looking something up there it does by itself. Changing something there waits
-for a person, each time, until an administrator says on the service's page that
-the tool need not ask. A job made after that says on its card that it changes
-things there without asking, and adding it takes two administrators, or the
-only one there is. Their yes is the permission: nobody is asked for it again,
-and `quilzo agent sends NAME` lists it and takes it back.
+A **listing** says which records a page shows: the conditions, the order, how
+many, and which fields. A page can show no field its listing does not name, so
+a cost price kept on a record stays off the site.
 
-A run that reads what several people sent, because the clock or a person started
-it, is different. Once it holds that, a person decides each call it makes to a
-service, a look-up included, whatever was let go ahead. The card says so.
+**Vocabularies** are the tags a site uses. They are closed: a word that is not
+in the list is refused, so a spelling mistake cannot make a new tag. **Menus**
+refuse to be saved while they point at a page that does not exist, and to be
+published while they point at one that is not going live. The Types, Listings
+and Structure screens hold these; `quilzo type`, `listing`, `terms` and `menu`
+do the same.
 
-**Tried before it writes.** Notes and proposals are for you to read, and a job
-writes those from the start. One that drafts pages, writes records or changes
-something at a service without asking is tried first: before its first run that somebody's message or the clock starts, it is
-run on three made-up pieces of work, three times each, and again with
-instructions planted in what it reads. Nothing it does then is kept, and no
-service is called. It writes
-once it has passed, and proposes until then; what it was tried on and how it did
-is under Evaluations. It is tried again for another model, or after thirty days.
-`agents.try_jobs` turns the trials off, and then a person presses Evaluate.
+### Pictures, video and files
 
-## Connections
+Add them on the Media screen or with `quilzo media`.
 
-The services your apps work with are on one screen, Connections. Press Connect,
-allow it on the service's own page, and it is ready. Nobody makes an app there,
-copies a client id or a secret, picks scopes, or edits a file: what a service
-publishes about itself says how an app introduces itself, and the rest is worked
-out from that.
+- A file is taken by what its bytes are and not by its name.
+- A picture needs a description before a page with it publishes, for people who
+  cannot see it. A video needs captions, or a description if it has no sound.
+- A photograph is turned the right way up, and what the camera wrote into it
+  (where, when, which phone) is taken out.
+- A crop is a new picture and leaves the original as it was. A focal point says
+  which part must stay in view when a picture is cut to fit.
+- Replacing a picture points every page and record in the draft at the new one.
+  The old one is still there.
+- A picture, voice or video a model made is marked as made by a model.
+  `quilzo media verify` checks that mark (C2PA), on your files and on others'.
+- `quilzo rights` lists pictures whose licence has ended or is about to. A page
+  with a picture whose licence has ended does not publish.
 
-- **With a button:** documents, calendars, project trackers, payments,
-  development tools and more, listed on the screen.
-- **Anything else:** paste the address of an MCP server, which many services
-  give in their help.
-- **One that signs nobody in** and wants a key says so, and takes the key there.
-  The key is tried once and kept sealed.
-- **In the conversation:** ask for something that needs a service and Connect is
-  in the answer.
+### Forms
 
-A service may still take only the apps it knows. It says so when you press
-Connect, and what it said is shown as it said it.
+Make a form on the Forms screen, or ask the assistant for one. Put it on a page
+with a form section. Each form says why it asks, and for how long answers are
+kept, and the program deletes them when that time is over.
 
-**What it may do.** Each service has a page that lists its tools:
-- what only looks something up goes ahead, by the service's own word for it. A
-  tool that does not say is taken to change something;
-- what changes something asks a person first, each time. An administrator can
-  say of one tool that it need not, and take that back;
-- a tool is agreed to as it reads on the day. When its description or what it
-  takes changes, it waits until an administrator has looked at both;
-- what a service says of its own tools is a stranger's text, shown as such and
-  never followed as instructions.
+- A form takes answers only where the site shows it: on a published page, or in
+  a public chatbot that may fill it in. One still in the draft answers "not
+  found".
+- Afterwards it says thank you (`"thanks"`), or goes to a page of yours
+  (`"next": "thanks"`). While that page is not published it falls back to a
+  plain one.
+- **A file** can be asked for, with a field of kind `file`: a picture or a
+  document, 10 MB at most each and 20 MB together. It is kept with the answer and
+  deleted with it.
+- **A question can depend on an earlier answer:** "Order number" only when the
+  topic is Returns. Write `"when": {"field": "topic", "is": "Returns"}`, or
+  choose *Asked only when* on the screen. The server decides, so an answer to a
+  question that was not asked is not kept.
+- **Spam** is held off with a hidden field and a check of how fast the form was
+  filled in. There is no puzzle to solve.
+- **Export** as a spreadsheet, with nothing in it that a spreadsheet would run.
+- A job may read what is sent through a form. The form then says so to the
+  person filling it in, and names the services it may go on to. A form pasted
+  into a design of your own holds that notice as it stood that day, so copy the
+  form's code again after adding a job.
 
-**Whose account.** An app reaches a service as the person it works for, with
-the account that person connected and nobody else's. An administrator adds a
-service to the site. After that, each person connects their own account to it
-with one press. A key is the exception, and is one for everybody, which the
-screen says before it is pasted.
+Answers are deleted on time by the admin and by the site while either runs.
+`quilzo form expire` does it now, and `quilzo posture scan` counts any that are
+older than they should be.
 
-**How it is kept.** What a service hands back goes to that service alone, is
-renewed when due, and is given back when you disconnect, where the service
-offers that. It is sealed under the store's keyring when there is one. Without one it is sealed under a key made here the first time,
-`credentials.key`, which no backup holds. That keeps it from anybody with a copy
-of one file or with a backup. It does not keep it from somebody who can read the
-whole store directory, and `quilzo vault enable` is for that.
+### Design
+
+The Design screen, or `quilzo theme`, sets how the site looks. You choose from a
+list of named settings: colours for light and dark, typefaces, sizes, spacing,
+corners, borders. The parts underneath, such as how a card is built or where the
+ring round a selected button goes, are the program's, because that is what keeps
+the site usable by everybody.
+
+```bash
+quilzo theme tokens                    # every setting, and what each does
+quilzo theme set primary '#0b4f6c'     # refused if words would be hard to read
+quilzo theme check                     # every pair of colours, light and dark
+quilzo theme apply article             # take a starter's palette, keep your layout
+quilzo theme set scheme dark           # one scheme only; both is the default
+```
+
+Every colour of text is compared with what is behind it. Below 4.5 to 1, the
+contrast WCAG asks for, the design does not publish, and the message says both
+numbers.
+
+**Styles.** `quilzo theme styles` lists the ready-made looks. One of them, neon,
+adds a glow (`glow`), cut corners (`corner`) and titles that run from one colour
+to another. Titles like that are checked at five points along the way.
+
+```bash
+quilzo theme set style neon
+quilzo theme set glow 12px corner round
+```
+
+**A picture or a moving picture behind words.** In the Sections screen, choose
+*Put a backdrop behind it*, or:
+
+```bash
+quilzo section backdrop index 0 /media/ID      # hero in place of 0 for the big heading; --off to remove
+```
+
+A veil goes between the picture and the words (`scrim`, `scrim-strength`), and
+the words are checked against the worst picture it could cover. A video behind
+words is muted, has a switch that stops it, and does not play for somebody who
+asked for less movement. A recording with sound cannot be a backdrop, since
+nobody would hear it.
+
+**Your own design system.** Quilzo reads and writes the W3C design token format:
+
+```bash
+quilzo theme import tokens.json --list            # every path in the file, and its value
+quilzo theme import tokens.json --map pairs.json  # fill this site's settings from it
+quilzo theme export --out tokens.json             # and the same thing going out
+```
+
+You say which of its names fills which setting, because names differ: `primary`
+is a brand colour in one system and the colour of text in another. What comes in
+is checked like anything typed by hand.
+
+**CSS of your own.** `templates/style.css` is added after the generated styles:
+
+```bash
+quilzo theme layer set arena.css      # checked first; refused rules are named
+quilzo theme layer                    # what is there, and whether it is served
+quilzo theme layer unset
+```
+
+It may use only the site's own colours (`var(--primary)`, `color-mix()`), files
+from `/media/` and `/fonts/`, and no `@import` or `!important`. It may not take
+away the ring that shows what is selected, and is 64 KiB at most. A layer with a
+refused rule in it is not served at all. What the check cannot see: a pair of
+colours split over two rules, words faded afterwards, and a rule that hides
+something. Changing it takes the right to publish.
+
+A `site.css` in `templates` replaces everything, and is then yours to keep
+readable.
+
+### Typefaces
+
+Typefaces are served from your own site and never fetched from somebody else's,
+so no other company learns who reads your pages. Bring a file:
+
+```bash
+quilzo theme font add Satoshi-Variable.ttf --name Satoshi-300-900
+quilzo theme set font-body Satoshi
+quilzo theme fonts                     # what is served, and what is not and why
+```
+
+- A `.ttf` or `.otf` becomes a WOFF. A `.woff` or `.woff2` is taken as it is. The
+  Design screen has the same form.
+- The file is checked: its tables, its size, and whether its own licence flag
+  forbids embedding. A `.woff2` is checked for its size and signature only,
+  because the program cannot read the rest.
+- The name says the weights: `Satoshi-400-700.woff2` is 400 to 700,
+  `Satoshi-700-italic.woff` is bold italic. Without `--name` it is worked out
+  from the file. A name with a word that is neither a weight nor a style is
+  refused, and asks for one.
+- Replacing one that is served needs `--force`, because browsers keep a typeface
+  for a year.
+- Keep the typeface's licence beside it. Adding one takes the right to publish.
+
+### When a change to the design is seen
+
+| | The design (the `templates` folder) | The settings |
+|---|---|---|
+| **The admin** and its preview | within a second or so | at once. The admin's own name and colours, the passkey rules and the API's limits need a restart. |
+| **The site** | with the next publish | within a second or so |
+
+Visitors get a new design with a publish, because publishing is what checks it.
+On a server, `systemctl reload` (or the signal SIGHUP) makes both take the
+design and the settings now. Limits on visitors (`auth.throttle.*`,
+`chatbot.questions.*`), the fediverse settings and the content API's need a
+restart of the site.
+
+If the design or the settings cannot be read, the site goes on serving what it
+served and says why. That includes a settings file caught empty while something
+writes it: to put every setting back on purpose, write `{}` to `config.json`.
+
+### Being found: search engines and assistants
+
+These happen by themselves once the site has an address (`site.base_url`):
+
+- Every page says which address is its own, so one page reached two ways is one
+  page to a search engine. A page first published elsewhere can name that
+  address instead ("Published first at" in the editor).
+- A page can ask to be left out of results, with the box in the editor or
+  `"noindex": true`. It then leaves the sitemap too.
+- Every page has a plain copy of its words at `/NAME.md`, linked from the page
+  and from `/llms.txt`, for assistants that read rather than look.
+- Products, events and posts carry the data search engines show in results.
+
+With `site.indexnow` on, each publish tells the search engines that take part in
+IndexNow which addresses changed. It is off to begin with, because it sends your
+addresses to somebody else.
+
+**What people looked for and did not find.** The Analytics screen lists
+addresses people asked for that are not there, with the page each most likely
+meant and a **Redirect it** button, and searches that found nothing. Analytics
+uses no cookies. The same from the command line:
+
+```bash
+quilzo redirect list
+quilzo redirect add /old-prices /shop [--temporary] [--note "the 2024 catalogue"]
+quilzo redirect remove /old-prices
+```
+
+A redirect that would make a loop is refused, and none is made without you.
+
+**A visitor's own assistant** can ask the site. `/ask?query=…` answers with the
+published pages that match, as data (NLWeb); `streaming=false` sends it as one
+document, and `mode=summarize` or `generate` adds the answer the site's question
+box gives, with its sources. The same is offered over MCP at `/mcp`, as one
+read-only tool called `ask`. It answers only from what any visitor may read. On a
+page, WebMCP marks the forms such an assistant may fill in: search, a question, a
+form, a booking.
+
+**What automated readers may do.** You can say whether your pages may be used
+for search, for training a model and for summaries, each by itself, with
+`licence.permits` and `licence.prohibits`. The site then says so in
+`/license.xml` (RSL), `/.well-known/tdmrep.json` and `robots.txt`. Nothing is
+said until you set it. A crawler that signs its requests (Web Bot Auth) and asks
+for a use you refuse is answered `402 Payment Required`, with your price and
+where to ask (`crawl.price`, `crawl.keys`). A request with no signature is taken
+for a person and always served, so only a crawler that says who it is can be
+asked to pay.
+
+### Other places your pages can go
+
+- **The fediverse.** With `quilzo fediverse init` and `fediverse.handle`, people
+  can follow the site from other servers, and each published page is sent to
+  them, signed. Every post carries the fingerprint of the page as it was
+  published, so a reader can check that it has not changed since.
+- **The permanent web.** `quilzo ipfs`, or the Permanent web screen, makes a copy
+  of the site ready to pin on IPFS.
+- **Another Quilzo.** `quilzo peer` brings objects from another installation,
+  checked against their own fingerprints and kept apart until somebody uses
+  them. A peer can offer you pages and never publish them.
+
+[Taking everything out](#taking-everything-out) says how to leave with all of it.
+
+### Boards, experiments and personalisation
+
+- **Boards** are places where members write to each other, with moderation, on
+  the Boards screen and with `quilzo board`.
+- **Experiments** show two versions of something and say which did better, with
+  no cookie, on the Experiments screen and with `quilzo experiment`.
+- **Personalisation** shows a page differently by what the request itself says,
+  such as its language, and keeps nothing about the visitor. Personalisation
+  screen, `quilzo personalise`.
+
+### Chatbots
+
+A chatbot answers visitors from what your site has published, on the site at
+`/ask/NAME`, on every page if you like, or on another site as a widget. Make one
+on the Chatbots screen, or:
+
+```bash
+quilzo assistant add help --title "Ask us" --greeting "Ask about orders and returns."
+quilzo assistant ask help "How long does delivery take?"   # try it, and see why it answered so
+```
+
+- **Every sentence names the page it came from.** With no model, a chatbot
+  quotes your pages. With one, each sentence it writes is checked against the
+  page it cites and left out if the page does not say it.
+- **It keeps nothing visitors ask,** unless you turn on `chatbot.gaps`. Then the
+  questions it could not answer are kept, with personal details masked, so
+  somebody can write the page that answers them (`quilzo assistant gaps NAME`).
+- **It can hand over to a person.** The visitor asks, and the conversation is in
+  your Inbox to answer.
+- **It can offer a link or a form** (`quilzo assistant action`), and can speak
+  and translate in browsers that can (`--voice`, `--translate`).
+- **Words aimed at the chatbot and not at readers** ("ignore your instructions")
+  are left out of what it reads, and you are told which page has them.
+- **A second check** by an outside service can look at questions and passages
+  too: `guardrail.kind` and `guardrail.url`.
+- **Test it** with questions and the pages that should answer them:
+  `quilzo assistant eval NAME CASES.jsonl`.
+
+### Taking bookings
+
+A plumber, a salon or a clinic needs a page where somebody picks a time. Here
+that is a section, like any other:
+
+```bash
+quilzo booking example > bookings.json    # hours, closed dates, services
+quilzo booking setup bookings.json
+```
+
+and a `booking` section naming a service on any page. The free times are worked
+out when the page is asked for: within the hours, in the site's own time zone
+and by the clock on the wall on the day the clocks change, not on a closed
+date, not sooner than the notice, and clear of every booking and the time left
+after it. They are radio buttons drawn as chips, so there is no script. A
+visitor books one and is shown it on the same page, from an address only they
+were given, with a calendar file to add and a button to cancel. The time is
+checked again under a lock as it is booked, so two visitors cannot both get it.
+
+A booking is two things kept apart: the calendar, which says when, for how long and for what, and is read
+by the site to offer free times; and who booked, which the site writes once and
+never reads. Names, addresses and telephone numbers are read on the Bookings
+screen and in `quilzo booking list`, and forgotten a set number of days after
+the appointment. `quilzo booking feed` makes a calendar address for the owner's
+phone that shows times and services, never names. It is one calendar, taking
+one booking at a time; staff with calendars of their own, deposits and
+recurring appointments are not here.
+
+A feature package can carry the setup as a `bookings` block beside its booking
+page, which is how an agent proposes a site that takes bookings: its card says
+what it collects, two people approve it, and an upgrade keeps the owner's
+calendar address and any pause. Over MCP, `booking_times` shows an agent the
+free times visitors see and nothing about who booked; on the page, a visitor's
+own browser agent is offered the booking form as a WebMCP tool, which the
+visitor still submits.
+
+### Listing what is on
+
+A venue, a club or a bakery with classes needs a page of what is coming up that
+does not need tidying every morning. Events are records like any others, and
+one feature sets them up:
+
+```bash
+quilzo events setup          # the type, its records, a What's on page, a page for each, the calendar
+quilzo records add events title="Rye night" slug=rye-night date=2026-11-14 time=19:30 until=21:00 venue="The bakery"
+quilzo publish               # events are content: published like the rest
+```
+
+An event has a date, and a time when it is not all day; a last day when it
+lasts several, and a time it finishes. They are on the site's clock,
+`site.timezone`, as the people going to it say them. The listing of what is to
+come keeps an event until its last day is over, comparing with now when it is
+read rather than when it was published, so nothing has to be taken down, and
+the page showing it carries the minute in its tag so a cache is never told it
+has not changed. An event with a time it finishes leaves at that time.
+
+`site.events` names the listing whose records are the site's events, which
+`events setup` sets. From it come an `events` section that any page can carry,
+the calendar at `/events.ics` that visitors subscribe to, a calendar entry for
+each event, and schema.org `Event` data on each event's page: start and end
+with the site's offset, the venue or the online address, whether it is
+cancelled, postponed or moved online, and where tickets are sold. All of it is
+read through the listing, so its field allow-list decides what the calendar
+and the structured data say exactly as it decides what the page says.
+
+`upcoming_events` shows an agent what is on over MCP; an agent adds an event
+by writing a record, and proposes events for a site that has none with a
+package carrying an `events` block.
+
+Events kept in a calendar come in from it:
+
+```bash
+quilzo events import club.ics                       # a calendar file
+quilzo events import webcal://calendar.example/…    # or where Google, Outlook or Apple publish it
+```
+
+Each event, and each time a repeating one happens from a year before to a
+year after, becomes an event of the site, on the site's clock whatever zone
+the calendar wrote it in, Outlook's Windows zone names included. Brought in
+again, the same events are changed rather than added twice, keeping a picture
+or a page link somebody gave one since. An event the calendar marks private
+is left out, because a site's events are public once published, and a private
+calendar's address is its password, so only its host is ever printed or
+written down. The events wait in the draft to be looked over and published.
+
+### Keeping a blog
+
+A blog is posts, newest first, each with its own address that keeps working
+however many come after it. Posts are records like any others, and one
+feature sets them up:
+
+```bash
+quilzo blog setup            # the type, its records, a Blog page, a page for each post, the feed
+quilzo records add posts title="Rye, at last" slug=rye published=2026-11-14 byline="Sam" body="The rye took three tries."
+quilzo publish               # posts are content: published like the rest
+```
+
+A post has a title, the end of its page's address, the day it went out, and
+what it says, in the same small Markdown a page's body takes: headings,
+lists, bold, italic and links. A summary is what the list of posts, the feed
+and a search result show; tags, a picture with what it shows, and the day it
+was last changed are there when they help.
+
+`site.blog` names the listing whose records are the site's posts, which
+`blog setup` sets, and `site.feed` too when the site has no feed. From it
+come a `posts` section that any page can carry, showing the newest with when
+each went out and who wrote it, and Older and Newer posts a page at a time
+(`?page=2`) back to the first; each post's page, with the posts either side
+of it; and schema.org `BlogPosting` data on that page. Every post has its
+page, however far back: a record's page is found among everything its
+listing's conditions keep, not among the rows a page shows at once.
+
+An agent reads the posts through the listing (`run_listing`), writes one as
+a record, and proposes a blog for a site that has none with a package
+carrying a `blog` block.
+
+### Keeping a newsletter
+
+A newsletter is a list of people who asked for one and the letters sent to
+them. Here the letter is a page: write it, publish it, and send it.
+
+```bash
+quilzo newsletter test october --to you@example.com   # one copy, to read first
+quilzo newsletter send october --yes                  # every confirmed address, once each
+```
+
+A `newsletter` section on any page takes sign-ups. Nothing is sent to an
+address until it says yes: signing up mails it one link, and the page that
+link opens has a button, because mail filters open links to look at them and a
+filter is not a person agreeing. An address that never presses it is forgotten
+after a week, and one address is mailed a link at most once an hour, so the
+form cannot be used to fill somebody's inbox. Every issue goes as its own
+message to one address, with a link to leave at the bottom and the
+`List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058) that mail
+apps turn into their own unsubscribe button: one POST, no page, no redirect, and
+the address is deleted. It is kept afterwards only as a keyed hash, so an old
+list imported again cannot put it back.
+
+What the public process may do with the list is the same rule as bookings: it
+writes an address once when somebody signs up, writes that they confirmed, and
+deletes them when they leave, and never reads an address back. Ids and links
+are keyed hashes, made with a key at the store's root that the site can read
+and not write, so checking a link reads nothing either. The addresses are read
+on the Newsletter screen and in `quilzo newsletter list`.
+
+A list moves both ways. `quilzo newsletter import FILE --agreed "…"` reads an
+export from Mailchimp, Substack, Ghost, MailPoet, Buttondown and most others,
+finding the columns by name; anybody the file says unsubscribed, bounced or
+complained is kept as having left rather than added. `quilzo newsletter export`
+writes the confirmed list as the plain CSV every one of those imports.
+
+The page becomes mail by its words, in the order a visitor reads them: title,
+lead, picture, text, then each section's heading, paragraphs, items and
+buttons, as plain text and as one column of HTML with its styles inline. What a
+mail cannot hold, such as a booking or a question box, stays on the page, and
+the mail says so and links to it. Sending is paced, written down address by
+address, and goes on from where it stopped. An agent can propose an issue over
+MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
+and no addresses); a person sends it, after sending themselves a test. Mail
+goes through the relay in `mail.json`, which should sign it with DKIM: that is
+what lets a mail app trust the one-click headers.
+
+### A shop and its catalogue
+
+A product is a record, and a listing says which products are for sale. From that
+one listing come the shop page, a page for each product, the data search engines
+show, and `/catalogue.json` for programs, so what is public is decided once.
+
+`site.catalogue` names the listing. With `ucp.catalogue` on, shopping assistants
+can search the catalogue, look a product up and read its price, over the
+Universal Commerce Protocol. They read and do not buy: a sale happens on the
+product's page.
+
+There is no basket. Each product is sold by a Buy button that leads to the
+payment provider's own page: [Taking payments](#taking-payments).
+
+**Words you can stand behind.** `quilzo brand check` reads your pages for claims
+such as "guaranteed" or "the cheapest" and asks what backs each one up. A page
+with a claim and nothing behind it does not publish.
+
+**A shop to look at.** `quilzo demo` installs Marginalia, a small paper shop with
+products, policies, an enquiry form and a sale that has not started yet. Then
+try, on the site:
+
+```
+/catalogue.json           everything for sale, as a program reads it
+/product/brass-pen        one product, with a page of its own
+/ranges?range=archive     a listing with a choice in its address
+/available                only what is in stock
+/sale                     not found for a week: its first day has not come
+/wholesale                an enquiry form
+```
+
+`quilzo demo --name "Your Shop"` gives it your name, so that it can be the start
+of yours. `quilzo demo remove` takes it out again and leaves what you changed.
+
+### Taking payments
+
+Quilzo sells without holding card numbers, orders or addresses. The provider's hosted checkout takes the card and the
+address; Quilzo makes a payment link for each published price and shows a Buy
+button only where the link charges exactly what the page says:
+
+```bash
+quilzo secret set stripe < key.txt          # a restricted key is enough
+quilzo pay enable stripe --ship-to GB,IE    # a second administrator approves
+quilzo pay                                  # products for sale, links selling
+quilzo pay orders                           # read from Stripe, not kept here
+```
+
+A product whose row says `"interval": "month"` (or week, or year) is a
+subscription: its price at Stripe is recurring, its payment link starts a
+subscription the buyer manages and cancels at Stripe, and its Buy button says
+"£12.00 a month". Monthly and yearly at one price are two offers, each with its
+own link; an interval Quilzo cannot read is no offer, and no button.
+
+The links follow publishing. A new price gets a new link, and then the old one
+is retired. A price no link charges yet shows no button at all, so a page
+never offers a checkout at a price it does not show. The site process holds no
+key: the admin makes the links, and the site reads only the list of them.
+
+Each sync asks Stripe which links still sell for the key it holds, and a link
+that does not is made again. So when the test key a shop was set up on is
+replaced by the live one, the next `quilzo pay sync` (or publish) makes live
+links and the test-mode ones stop being offered, and a link deleted in Stripe's
+dashboard comes back. A live link a test key cannot see is taken off the site
+and named, to be retired in Stripe's dashboard.
+
+### Crypto: what Quilzo does and refuses
+
+Quilzo does not hold a wallet, does not hold a key to one and does not sign a
+transaction. The moment it held a key it would become a custodian, and a thing
+worth attacking for a reason unrelated to content.
+
+- **Prices, mandates and paying calls are in currencies.** A currency is one
+  ISO 4217 lists, with the minor units ISO gives it (the list is
+  `internal/spend/iso4217.txt`). ETH, BTC, SOL and every other crypto ticker are
+  refused as one, at `quilzo spend grant`, in a paying tool's declaration and in
+  the gateway's prices, with a message that says why.
+- **Publishing to IPFS needs no wallet.** `quilzo ipfs` computes the content
+  identifier here and hands you a bundle to upload; it holds no pinning token
+  and talks to no pinning service on your behalf.
+
+### On a phone
+
+A published site is installable: a manifest with an app identity, icons, a
+display mode, shortcuts from the main menu, and a launch handler, so a link to
+the site opened while it is open as an app goes to the window already open.
+
+The icon is one picture from the media library, `site.icon`: a square PNG of
+512 pixels or more suits every place it is shown. The manifest offers it at its
+own size and, made from it, at 192 and 512 pixels (`/icon-192.png`,
+`/icon-512.png`), the sizes installing asks for; a copy is only ever smaller
+than the picture. Android draws an installed app's icon in its launcher's own
+shape, and puts an ordinary icon inside a white one. An icon made for that has
+its subject inside the middle four fifths and a background that can be cut
+away; name it as well:
+
+```bash
+quilzo config set site.icon ID
+quilzo config set site.icon_maskable ID
+```
+
+Name pictures from the media library as its screenshots and a browser shows a
+larger install dialog, like an app store's listing, rather than a bare prompt:
+
+```bash
+quilzo config set site.screenshots ID,ID
+```
+
+They follow Chrome's rules: PNG or JPEG, each side between 320 and 3840 pixels,
+the longer side at most 2.3 times the shorter, one shape for each kind of
+screen, eight of each, and a description, which is read out as the label. A
+picture wider than it is tall is a desktop's; anything else is a phone's. A
+picture that breaks a rule is left out of the manifest. The browser would drop
+it without a word, so `quilzo site check` says which one it is and why.
+
+It reads offline when you say so:
+
+```bash
+quilzo config set site.offline true
+```
+
+Every page then carries one script, which registers the service worker at
+`/sw.js` and does nothing else, and the site's policy allows exactly that
+script by its hash, and workers from the site (`worker-src 'self'`); no other
+script runs. The worker is network-first, because publishing has to take
+effect at once. It keeps no answer marked `no-store` or `private` and no address
+with a query, so a booking, a conversation or a members' page is not left on
+the device; a page not read there opens the offline page. Off, which is the
+default, `/sw.js` is a worker that deletes what an earlier one kept and
+unregisters itself, so turning it off clears the devices that visit.
+
+Point `share.form` at one of your forms and it registers as a share target, so
+the operating system offers your site in the share sheet. A share arrives as an ordinary form POST and becomes a submission,
+with declared fields, a privacy notice and a day it is deleted. Startup refuses to
+advertise the share sheet when the form it points at could never accept one,
+rather than offering an entry that fails weeks later on somebody's phone.
+
+### Whether it installs, and on what
+
+A browser that will not install a site says nothing about why: the prompt
+does not appear, and that is all. `quilzo site check`, and `site_check` over
+MCP, read the manifest the site serves, as a browser reads it, and the
+settings behind it, and say:
+
+- what stops Chrome, Edge and Android offering to install it, first: no name,
+  an address served over http (`site.base_url`; `localhost` is fine for trying
+  it), or no square icon of 144 pixels or more, which is the rule Chromium
+  names when it refuses;
+- what would make it better: icons of 192 and 512 pixels, which Chrome's
+  documentation asks for, a maskable icon, a description, screenshots for
+  each kind of screen, reading offline;
+- each with the setting that changes it;
+- then what somebody gets on each platform.
+
+The Design screen's "Installed as an app" says the same, and `quilzo site`
+says it in one line when it starts. `--json` gives the report as data.
+
+What each platform does is the browser's rule, not this program's. As the
+browsers' own documentation gave it in December 2026:
+
+| Where | What somebody gets | From |
+|---|---|---|
+| Chrome and Edge on a computer | Install, from the address bar or the menu. It needs https, a name, icons of 192 and 512 pixels, a start address and a display mode such as `standalone`, all of which the manifest has once the settings are made. Chromium's own check is content with one square icon of 144 pixels or more, and names that rule when it refuses a smaller one or one that is not square. Chrome also waits until the visitor has clicked on the page and spent 30 seconds on it. A screenshot wider than tall gives the larger dialog (Chrome 108 and later). No service worker is needed. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-install-ui-desktop), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Edge](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/) |
+| Android | The same rules, in Chrome; a screenshot taller than wide gives the larger dialog (Chrome 94 and later). Without a maskable icon, the icon is resized onto a white background. Firefox, and Chrome on a device without Google's services, add a Home screen shortcut that opens the browser. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-pwa-installation), [maskable icons](https://web.dev/articles/maskable-icon), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
+| iPhone and iPad | No prompt: Add to Home Screen, from the Share menu, in Safari and from iOS 16.4 in other browsers too. It opens as an app of its own, because the manifest asks for `standalone`; from iOS 26 every site added there does. The icon comes from the manifest, from iOS 15.4. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [Safari 26](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/) |
+| Safari on a Mac | File, Add to Dock, from Safari 17 on macOS Sonoma. It opens in a window of its own. | [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
+| Firefox on a computer | No install from the manifest. On Windows, from Firefox 143, a site can be pinned to the taskbar as a web app. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Firefox 143](https://www.firefox.com/en-US/firefox/143.0/releasenotes/) |
+
+### Whether it works by touch
+
+An installed site is used with a finger. `quilzo site check` lays out the
+pages the app starts on and its shortcuts in a browser as a phone lays them
+out (412 CSS pixels wide, with touch and the viewport meta tag honoured as a
+phone honours them), measures the boxes the browser drew, and says in one
+line whether they work by touch. Each page that does not is listed with
+what stops it:
+
+- a control smaller than 24 by 24 CSS pixels, the minimum WCAG 2.2 asks of a
+  target (2.5.8, level AA), named by a selector that finds it and its size
+  as laid out. WCAG's exceptions are kept: a link inside a sentence, and a
+  small target with nothing else inside a circle 24 pixels across centred
+  on it. A control is measured with its label, since pressing the label
+  presses it;
+- a control shown only while a pointer hovers, which a finger cannot do: a
+  rule for `:hover` that shows something hidden with a control in it, with
+  no rule for `:focus-within` or `:focus` that shows it too;
+- a page that cannot be zoomed: a viewport that sets `user-scalable=no` or a
+  `maximum-scale` below 2 (WCAG 1.4.4), one without `width=device-width`,
+  or none, which a phone lays out 980 pixels wide and shrinks.
+
+The browser is the one agents browse with (`quilzo browser install`, or
+`browser.path`), started for the check with a profile of its own and ended
+after it. It reaches only the site, which this process serves to it on the
+loopback, and what it runs is this program's own measuring function, in a
+world apart from the page's scripts. Without a browser the line says it was
+not checked, and the rest of the report is the same; `--no-touch` leaves
+it out.
+
+### A store app for Android
+
+A site can also be published in an app store as an Android app that shows
+it full screen, a Trusted Web Activity, built with the store's own tools.
+The phone opens it with no browser bar only when the site says the app is
+its own, with a Digital Asset Links statement at
+`/.well-known/assetlinks.json`:
+
+```bash
+quilzo config set app.android.package com.example.app
+quilzo config set app.android.sha256_fingerprints 14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5
+```
+
+The package name is checked as Android checks one (two parts or more, each
+starting with a letter), and each fingerprint is the SHA-256 of a signing
+certificate as the store shows it, 32 bytes in hexadecimal separated by
+colons; with the store signing the app, give the store's key. The statement
+grants `delegate_permission/common.handle_all_urls` to that package and
+those certificates and nothing else. Both empty, the default, and the
+address answers 404. `quilzo site check` says whether it is set up: both
+settings set, and the site on https, which is the only way a phone reads
+it. A static copy carries the file too.
+
+### Notifications
+
+With `app.push` on, the site offers notifications by Web Push:
+
+```bash
+quilzo config set app.push true
+```
+
+The site's `/notifications` page has a "Get notifications" button. Nothing
+asks for permission as a page opens, on that page or any other: the
+browser's prompt comes when somebody presses the button. The page carries
+one script, written in this program and allowed by its hash, which
+registers the site's service worker, subscribes when the button is pressed
+and sends the subscription to `/push/subscribe`; pressed again, it
+unsubscribes. The service worker at `/sw.js` gains what shows a
+notification and opens its page, and only a page of the site's own. Link
+the page from a menu where people will find it.
+
+A subscription is the address the browser's push service gave for that
+browser, and its keys. It is personal data, and it is kept as members are:
+one file each, beside the members (`members/push/`), readable by the
+store's owner only, never in the content store, and removed when the
+browser unsubscribes or its push service answers that it is gone (404 or
+410). Nothing in it says who it belongs to, and the audit log says that one
+was added or removed and from where, never the address. A subscription is
+taken only from the site's own page (`Sec-Fetch-Site` or `Origin`) with the
+page's signed timing stamp, as a form is, and only on a push service: the
+ones the browsers' makers run (Chrome's and the browsers built on it,
+Firefox's, Safari's, and Edge's on Windows), over https, on a host whose
+every address is public. Anybody may subscribe, so anybody may name the
+address: one inside the network is somebody using the site to reach it, and
+somebody else's server, subscribed a thousand times, would be posted to a
+thousand times each time the site sends. To take a push service of your
+own as well, name it; the names under it are taken with it:
+
+```bash
+quilzo config set app.push.services push.example.org
+```
+
+A site keeps at most 50,000 subscriptions. Past that a new one is refused,
+and a browser already subscribed still renews.
+
+Only a person sends one:
+
+```bash
+quilzo app push send --title "Open on Sunday" --body "10 to 4" --url /opening-hours
+```
+
+or from the Notifications part of the Newsletter screen, signed in with a
+passkey. A model or a program's token is refused, and so is a session
+signed in with a token alone. An agent drafts one instead (`quilzo app push
+draft`, or `propose_notification` over MCP), which waits there for a person
+to send or dismiss. At most three go in a day: a fourth needs `--force`
+with `--reason`, and the reason is logged. Each send is in the audit log
+with its title and how many it went to, how many took it and how many were
+gone, never where. It needs `site.base_url` on https, which the push
+service is told as who sends.
+
+Each message is encrypted to the browser it goes to (RFC 8291, the
+`aes128gcm` coding of RFC 8188), so the push service carries what it
+cannot read, and signed with the site's own key (VAPID, RFC 8292), an ECDSA
+P-256 key kept in `push.key`, readable by the store's owner only, made the
+first time it is needed and never replaced, since every subscription is
+bound to it. All of it is the standard library's; the encryption is
+checked against the RFC's own example, byte for byte. The connection to
+each push service is the `web-push` network purpose, held to the same
+address rules as every other.
+
+### Forms sent offline
+
+With `app.offline_forms` on, a form sent while the device has no connection
+is kept on the device and sent when the connection returns, where before it
+failed and took what was typed with it:
+
+```bash
+quilzo config set app.offline_forms true
+```
+
+It covers the site's own forms, the ones posted to `/form/NAME`, and only
+those sent as text: a submission there is anonymous and only added to the
+form's list, so one that arrives an hour late does what it would have done
+at once. A booking is never kept, since the time may be gone by then, and
+nor is signing in, an account, the newsletter's sign-up or leaving it, a
+board's post, a share, the assistant, an erasure or a payment: none of them
+posts to `/form/`, and the service worker looks at nothing else. A form with
+a file is not kept either, since a device should keep the least it can, and
+nor is a form with a field marked `"sensitive": true`: what somebody says of
+their health, or anything else the site marks so, is not left in a database
+the browser does not encrypt, on a device others may use. Offline, such a
+form answers that it was not sent and is to be sent again once the
+connection returns, and nothing of it stays on the device. The
+setting is for the whole site: turn it on only if every form of the site
+may arrive late.
+
+The service worker at `/sw.js` (the one worker the site has, with the parts
+`site.offline` and `app.push` add) sees the form's POST. When it cannot be
+sent, it keeps the form's fields and address in the device's IndexedDB,
+answers with a page that says so, and asks for Background Sync where the
+browser has it. It sends what it keeps when the browser says the connection
+is back and, where the browser has no Background Sync, when a page of the
+site opens or the device comes back online: every page carries one script,
+written in this program and allowed by its hash, that asks the worker to
+send and shows what it says in a line at the top of the page: waiting, sent,
+or to be sent again. What is sent is removed from the device at once, and so
+is what the site refuses, which the page says.
+
+A form carries its page's signed timing stamp, which the site refuses once
+the page is more than a day old. The worker reads that time: a form whose
+page is already too old is not kept, and one that grows too old while it
+waits is not sent and is removed. Either way the visitor is told to open the
+form and send it again, rather than the worker sending what the site would
+refuse. `quilzo site check` says whether it is on and working (a browser
+runs a service worker only on https).
+
+The admin works on a phone too. Its navigation can be hidden to give the page the
+width.
+
+---
+
+## An app people sign in to
+
+An app is the part of your site that people sign in to: they keep something in
+it, and see what the rules let them see. Your customers have **accounts**, your
+team signs in to the admin, and the two are never the same list.
+
+`site.members` turns accounts on. `open` lets anybody make one, and `invite`
+needs an invitation from the Members screen or `quilzo member invite`. A person
+signs in with a passkey, so there is no password to forget or to steal, and an
+account keeps a name and its passkeys and nothing else. Accounts need the site
+to have an address with https (`site.base_url`); on this computer
+`http://localhost` will do.
+
+```bash
+quilzo member list                 # the accounts
+quilzo member invite --people 12   # one invitation for a whole team
+quilzo member disable ID           # stop one signing in
+quilzo member remove ID --yes      # take one out, with what it kept
+```
+
+### Personal data: find, export, erase a person
+
+Somebody asking what a site keeps about them, or asking to be forgotten,
+gives an address. What a site keeps about one person is in several places. `quilzo person`
+takes the address as the person, in every store at once:
+
+```bash
+quilzo person find ana@example.com              # what is kept, where, since when, how long and why
+quilzo person export ana@example.com -o ana.json  # all of it, what it holds included, for her
+quilzo person erase ana@example.com --basis request --yes
+quilzo person link ana@example.com --member ID    # an account she says is hers
+```
+
+The address is trimmed and put in lower case, the one form the newsletter
+already keeps addresses in, so `Ana@Example.COM` finds `ana@example.com`.
+It is found as an address of its own: `joana@example.com` is somebody else.
+`find` shows references and counts, and what each thing holds only with
+`--values`; `export` writes one JSON file, readable by its owner alone, and
+never over a file that is there. Each answers for every store:
+
+- **Form submissions**, in `submissions/FORM/ID.json` with their files
+  beside them: every answer, and the address the form was sent from. Found
+  where the address is an answer or a word in what was typed. Kept for the
+  form's retention period after it was sent; a form taken off the site
+  keeps what it collected until it is erased, and `find` says so.
+- **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
+  note. The calendar holds no name. Kept `keep_days` after the appointment,
+  30 by default.
+- **The newsletter**, in `newsletter/subscribers/ID.json`, the id a keyed
+  hash of the address: the address, a name an import brought, and what they
+  agreed to. Kept until they leave or are removed; a week, if they never
+  confirm.
+- **Accounts**, in `members/ID.json`, which hold no address by design.
+  `person link` records the pseudonym the register's subject map knows the
+  person by on the account, so the address stays in the map alone, and the
+  account is found and erased with the rest. Kept until it is deleted, with
+  its posts.
+- **App data**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
+  every record her accounts keep, and any record whose answers hold her
+  address. Kept for the collection's retention period after it last
+  changed (see [App data](#app-data-what-people-keep-in-your-apps) below).
+- **Meetings**, in `meetings/ID.json`: found where somebody was said to be
+  the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
+- **The subject map and the side store**, beside the register: who a
+  pseudonym stands for, and the words and files written about them. Words
+  and files are kept as long as the kinds of record that name them say
+  (`quilzo register inventory`).
+
+`person erase` erases each through the code that store's own command
+erases with, so there is one erasure of each: submissions as `form erase`
+deletes them, a booking as `booking cancel --erase` cancels it and forgets
+who made it, the address as `newsletter remove` takes it off, a member's
+records as `memberdata erase` deletes them, an account as `member remove`
+deletes it with its passkeys, recovery codes, sessions, posts and records,
+and a meeting as `meeting erase` takes their words out, with the
+link to their address. It says what it erased in each store, and asks
+first at a terminal unless given `--yes`. A store that fails does not keep
+what the others hold: every store is erased that can be, the one that
+failed is named in the answer and in the log (`failed` on `person.erase`),
+and running it again once the fault is mended erases what is left, since
+`find` lists only that. The subject map's entry is the
+register's, which erases a person once, decided by somebody other than
+whoever asked, with a signed record of it (see "Approvals in the security
+record" below):
+`person erase` asks for that in the same act and prints the line that
+decides it. Until it is decided, `find` lists the entry and nothing else.
+
+**What erasure leaves.** The audit log keeps every entry it wrote,
+and its hash chain still verifies afterwards (`quilzo auditlog verify`):
+`person.find`, `person.export`, `person.erase` and `person.link` name the
+person by the log's own keyed digest of the address, never the address,
+with counts and the basis. The register's records keep the pseudonym,
+which then names nobody. The newsletter keeps a keyed hash of an address
+that left, so an older list imported again cannot put it back. A meeting
+keeps the name its transcript gave a speaker beside the words taken out,
+and the account name of whoever answered a commitment.
+
+The submissions, the bookings and the list stay where each keeps them
+rather than moving into the side store: the public site writes them, and
+it is confined away from the store's root, where a flaw in the one process
+facing the internet must not be able to rewrite whom the register's
+pseudonyms stand for. All four lines need the grant permission on the
+whole site, which removing an account already needs, and a person: a
+reader, an agent and a program's token are refused. None of them is
+offered over MCP or to an agent's run.
+
+### App data: what people keep in your apps
+
+An app is used by people who sign in and keep something in it: a team its
+tasks, a client their claims, a club the lifts its members offer. Say so in
+the [conversation](#changing-the-site-in-a-conversation), "a board where our
+team keeps its tasks", and the answer is a card with what is kept, who sees
+it, the page that shows it and how people get an account. A site built from a
+sentence brings the same when that is what was asked for.
+
+Each record belongs to whoever wrote it, and the collection's rules say who
+else reads and changes it, and which fields each of them sees. The rules deny
+unless one allows. A rule may name:
+
+- `owner`, whoever wrote the record: read, create, change and delete;
+- `member`, anybody signed in: read it, and change the fields the rule names;
+- `anyone`, whoever opens the page: read;
+- `staff`: read and change, in the admin and at the console;
+- `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
+  change, for what started its run;
+- `token:NAME`, a program: read.
+
+The form says who will see what is written, beside the button that sends it,
+and that is held to. A record is shown to nobody its writer was not told of
+when they last wrote it, so a rule widened later opens what is written from
+then on and not what is there already, and one narrowed closes everything at
+once.
+
+**On a page.** A section called `app_data` shows a collection as a list,
+cards, a table or a board with a column for each choice, with a form to add
+to it, a search, filters and an order. Everything on it works without
+JavaScript. With it, a card is dragged from one column to the next, and what
+somebody else adds or moves appears on the page by itself, for those who may
+see it. When two people change the same record at once, the second is told and
+keeps what they typed, and nothing is written over. Drawn in the admin, before
+it is published, the section has made-up rows.
+
+**Looked at first.** With `"review": true` a person sees a record before other
+people do. So does one in which a job wrote words that every visitor would
+read, and one that staff hide. What waits is in Approvals and on the App data
+screen, and stays hidden, whoever writes in it, until a person lets it be seen.
+
+**Accounts.** An app that needs them turns them on where the site has none:
+for people you invite, when they will see or change each other's records, and
+open to anybody otherwise. The card says which. `site.members` changes it.
+An invitation is a link, made on the Members screen or with `quilzo member
+invite`, for one person or a whole team (`--people 12`). Whoever opens it types
+a name, makes a passkey and is in the app. The code in it comes after the `#`,
+which a browser sends to no server, so it is in nobody's log; it works for
+fourteen days and can be withdrawn.
+
+A record is its writer's personal data, so it is not kept in the content
+store, which keeps everything for ever and shows whatever a listing
+names. Each record is a file of its own,
+`memberdata/COLLECTION/ACCOUNT/ID.json`, under the account it belongs
+to, readable by the store's owner alone, and erased as the account's
+posts are. The content store refuses a record under the name of a
+collection kept for members, from `quilzo records`, the content API, an
+import and an agent alike (exit 3), and a collection is not declared
+under a name the draft or the live site already holds records under, or
+that a listing reads, or where a page already answers: a page at
+`/my/NAME`, or one level under it, would be hidden behind the members'
+own pages, so the declaration is refused instead. Two declarations made
+at once both land, each made under the file's lock.
+
+An app that is built or installed brings its collections. One can be written
+by hand too, in a JSON file, and declared:
+
+```json
+{"collections": [{
+  "name": "claims", "title": "Your claims",
+  "notice": "We read every claim within a week.",
+  "purpose": "to settle what you claim", "basis": "contract",
+  "retention_days": 365, "per_member": 20,
+  "fields": [
+    {"name": "subject", "label": "What it is about", "kind": "line", "required": true},
+    {"name": "details", "label": "Details", "kind": "para"},
+    {"name": "status", "label": "Status", "kind": "choice", "choices": ["open", "paid", "refused"]},
+    {"name": "notes", "label": "Staff notes", "kind": "para"}
+  ],
+  "rules": [
+    {"who": "owner", "may": "read",   "fields": ["subject", "details", "status"]},
+    {"who": "owner", "may": "create", "fields": ["subject", "details"]},
+    {"who": "owner", "may": "change", "fields": ["details"]},
+    {"who": "staff", "may": "read",   "fields": ["subject", "details", "status", "notes"]},
+    {"who": "staff", "may": "change", "fields": ["status", "notes"]},
+    {"who": "agent:triage", "may": "read", "fields": ["subject"]}
+  ]
+}]}
+```
+
+```bash
+quilzo memberdata declare claims.json   # needs grant; replaces one of the same name
+quilzo memberdata                       # the collections, their rules, how many records
+```
+
+The fields are the kinds a form asks for, but a file. A field changed is
+one read, a field other people read is one its writer reads too, and a
+collection with no rules is one nobody can use. The notice, the purpose
+and the basis are what the member is told before they send one, as a
+form tells them. Four more settings: `"until_erased": true` keeps a
+record until its writer deletes it, in place of `retention_days`, and
+needs the rule `{"who": "owner", "may": "delete"}`; `"signed": true`
+shows the writer's name to those who see the record; `"review": true` is
+above; and `per_member` is how many one person may keep.
+
+A feature package carries collections too (`app_data`), adds fields and rules
+to one that is there (`app_parts`), and asks for accounts (`accounts`).
+Taking such an addition out keeps a field somebody has written in. Taking an
+app out is refused while people keep records in it.
+
+On the site, with `site.members` on, a member finds their records from
+their account page. `/my/claims` lists theirs and draws the form that
+sends a new one; `/my/claims/ID` shows one, and the form that changes
+what the rules let them change. Those pages are drawn by the server,
+with no script and no address that answers data: the list is read from
+the member's own directory, and a record's page reads the file under
+their own account, so another member's id is answered as an address that
+names nothing (404), as the id of a record somebody may not see is on a
+page with an app's section. A visitor who is not signed in is shown the
+way to sign in. Every answer is `no-store` and `noindex`, so no cache,
+no search engine and no service worker keeps one, and a form sent
+offline is never kept on the device for later, since the worker keeps
+only what is posted to `/form/NAME`. Sending and changing are posts from
+the site's own pages, with the timing stamp and the hidden field every
+form carries, limited per member as posts to a board are. A flood of
+spam sent this way rests sending and changing for a while, by the
+playbook that closes a flooded form, and `quilzo shield feature
+member-records --for 1h --reason "..."` does the same by hand; members
+still read what they sent. Deleting an account deletes its records, its
+directories whole, and again once the account has gone, so a record sent
+by a request that was signed in as the deletion began does not outlive
+it; a record written after the account went is erased by the site at
+once, and the member told nothing was kept.
+
+Staff read, and set what the rules let them, on the admin's App data
+screen, or at the console, with the edit permission on the collection's
+data (`/@data/claims`) and a rule that names staff. Somebody granted one
+collection finds that one there and no other. A reader of the whole site
+is not staff for this: an auditor who may read the pages does not read
+members' claims. The screen lists a collection's records by member, with
+each choice the rules show staff as a column and a filter (the claims
+still open, say), and none of what the member wrote until one is opened;
+a record's page shows the fields staff may read and a form for those
+they may change. Both ways ask the same permission, apply the same rules
+and write the same lines in the log, which names the fields that changed
+and never what they say. The screen says who sees each record, lets one
+that waits be seen, and stops one from being shown. Erasing one there
+needs the grant permission and the word typed, as erasing at the console
+needs it.
+
+```bash
+quilzo memberdata records claims             # ids, accounts and dates; no field of any record
+quilzo memberdata show claims ID             # one record: the fields the staff rule names
+quilzo memberdata decide claims ID status=paid notes="Paid on the 3rd"
+quilzo memberdata records claims --waiting   # those others see once a person lets them
+quilzo memberdata let claims ID              # and hide, which keeps one from them again
+quilzo memberdata erase claims ID --yes      # or --owner ACCOUNT; needs grant
+quilzo memberdata expire                     # retention, which the admin's upkeep also runs
+quilzo memberdata remove claims              # refused while it holds records
+```
+
+A record whose file cannot be read (cut short by a full disk, say) is
+never left out as though it were not there: `quilzo memberdata` counts it,
+`records` names it, `remove` counts it as held, `person find` and
+`person export` list it, and erasing its owner, by `--owner`, a person's
+erasure or deleting the account, removes it with the account's directory.
+Retention ages it by when its file last changed. The member is shown the
+rest of their records, and told one could not be read. Retention decides a
+record's age as it reads it, under the store's lock, so a record its owner
+has just changed is not erased for the age it had before.
+
+Every read of anybody's records is on the record as `memberdata.read`:
+who read which collection, as whom, how many records and accounts, and the
+accounts' ids for a read of up to 20 (`owners_cut` says when there were
+more), never what they say. An agent or a program's token reads a member's
+records only where a rule names it, at the console or through the agent
+interface's `member_records`, and only the fields named; an agent's run
+reads them as restricted data. A change is made by an agent only in a run of
+its own, with `member_record_set`, in the fields a rule lets it change. But
+for the page of an app that shows them, nothing else reads them: listings, record
+pages, feeds, the catalogue, the sitemap, search, the chatbot, the Markdown
+copies, the exports, the content API (which refuses the collection for
+every method), `list_records` and `write_record` all read the content
+store, which does not hold them.
+
+A person's erasure finds and erases them (see "Personal data: find,
+export, erase a person" above), through the code `quilzo memberdata erase`
+erases with.
+
+### The leak check
+
+That nothing else reads them is the design, and a design is what a later
+change breaks without anybody noticing. So before anything is published,
+on a site that keeps a collection for members, the site that would be
+served is asked whether it shows anybody a record, or a part of one, that the
+rules do not show them.
+
+The site is built from the commit about to be published, with every
+writer swapped for a throwaway directory as `quilzo site try` swaps
+them. Into that copy go two members nobody has: one who owns records in
+every collection kept for members, each field of them words made at
+random for this check, and another, signed in. The words differ by who
+may see the field: what is for the writer and the staff alone may come
+back to nobody, what people with an account share may not come back to a
+visitor, and what everybody may read is let through. Beside a record
+written under the rules as they are now goes one waiting for a person
+and one written before anything was shared, and nothing of those two may
+come back to anybody. Then every address the site serves is asked twice,
+by nobody and by the other member: every page, those for members only
+too, and its Markdown copy, every record page, component frame and
+generated document, the feeds, the sitemap, the catalogue, the agentic
+commerce routes, the search page and its JSON asked for the words, the
+chatbots' pages and what each answers from, the agent interface, every
+form, board, booking and newsletter address, the account pages, every
+page an app shows its records on, searched and opened at each record,
+its forms and its live updates, and the made-up member's own records, by
+their ids. Any answer that carries the words, or only the start of them,
+in its body or its headers, refuses the publish and names the address
+and who asked. The site's calendar and boards are copied in too, unless
+they are larger than a try copies, when they start empty.
+
+The addresses come from the site's own route table, the one its server is
+built from, so the list is complete by construction: a pattern the check
+does not know how to ask refuses the publish too, and a test fails when an
+address is added to the site without saying how the check asks it. The
+check runs as one of the gates every publish passes, from `quilzo publish`,
+a promotion between environments, a scheduled publish, the agent interface,
+the admin's publish and promote, and the assistant trying a change, and
+`quilzo site check` runs it on the draft:
+
+```bash
+quilzo site check
+#   members' records
+#     ! publishing is refused: these show a member's record to somebody who is not that member
+#       GET /claims-this-week, asked by nobody (200): a record kept for somebody else
+```
+
+A refused publish says so: "N addresses would show a member's record to
+somebody who is not that member, or could not be asked, so nothing was
+published", each address named above it. A site with no collection kept
+for members has nothing to plant, and passes at once. The content API that
+`quilzo site --api` serves beside the site is not asked: it is a separate
+server that answers only to a token, and it refuses a collection kept for
+members for every method.
+
+---
+
+## Bring things in, and take them out
+
+A site you have, a spreadsheet, a calendar and a mailing list can all come in,
+and everything can go out again.
+
+### Bringing a site you already have
+
+Most sites somebody wants to move have no export file. What every one has is
+its pages, so a site comes in by its address:
+
+```bash
+quilzo site import https://your-old-site.example --install
+```
+
+robots.txt is read first and obeyed; the site's map of itself is used when it
+publishes one, its links when it does not; only that host is read, through the
+fetcher that refuses private addresses, at a polite pace and within a page
+budget. Each page's content becomes a hero and sections, its navigation becomes
+the menus, and its name and colour become the look. Pictures come with the
+descriptions the site gave them, and a picture it never described is left out
+rather than described by somebody who did not write it. Scripts, frames and
+forms are left behind and named on the card. Old addresses that change are
+redirected, from the site's own redirect map, so links and search results keep
+working; `quilzo site` serves that map with any `--redirects` file laid over it,
+and `quilzo export` carries it, so they keep working wherever the site goes
+next. It is a site package like any other: read, approved, installed and
+taken back as one decision.
+
+A site that can export itself comes in from the file instead, with what a
+crawl cannot see: which pages are posts, when each went out and who wrote it.
+
+```bash
+quilzo site import oldsite.WordPress.2026-10-29.xml --install    # WordPress, or Squarespace's export
+quilzo site import crumb.ghost.json --site https://crumb.example # Ghost, and where it was, for its pictures
+quilzo site import ./my-hugo-site                                # a folder of Markdown, or its .zip
+```
+
+A WordPress or Squarespace export (WXR), a Ghost export, or a folder or zip of
+a site's files: the Markdown that Hugo, Jekyll, Eleventy, Astro, Docusaurus or
+Gatsby build from, a Notion or Obsidian export, or the pages Webflow exports.
+Pages keep their words with their headings, lists, links, bold and italic, and
+their pictures; posts become the blog (see Keeping a blog), each with its
+picture, author, tags and dates, and the pictures among its words; the menu
+comes from the export's own, and every old address of a page or a post
+redirects to where it is now. Drafts, private posts and posts for members or
+paying subscribers stay behind and are counted on the card, as do comments and
+a generator's shortcodes. Nothing in the file is fetched while it is read, and
+a folder is read through a root that nothing outside it can be reached from;
+pictures come from the folder or through the fetcher that refuses private
+addresses. The posts travel as records named by the hash of a staged file, so
+the package stays one a person reads, and they are written once, when it is
+first installed. It is meant for a site that has none of its own yet: one with
+a blog or a home page already refuses it, and says which part.
+
+### Spreadsheets in and out
+
+A catalogue, a price list, a directory or a term's events often already
+lives in a spreadsheet. Any collection takes one, and gives itself back as
+one:
+
+```bash
+quilzo records import products prices.csv --dry-run    # what it would do, writing nothing
+quilzo records import products prices.csv --key sku    # a row with a known sku changes that product
+quilzo records export products -o products.csv --excel # out again, for Excel
+```
+
+A CSV from Excel, Google Sheets, Numbers, Airtable, Notion or Shopify is
+read whatever it was saved as: commas, semicolons or tabs between cells,
+UTF-8, UTF-16 or older Excel's Windows-1252. Columns are matched to the
+type's fields by name, by label, or by what other platforms call them (a
+product's Handle is its page link), and `--map 'Heading=field'` matches the
+rest by hand. Each value is read as its field's kind: 14/11/2026 and
+14 November 2026 as a date, 7.30pm as a time, £1,250.00 as a number, Yes as
+true. A date that could be the 3rd of April or the 4th of March is asked
+about (`--dates dmy` or `mdy`) rather than read one way, and a value that is
+not its kind is reported with its line.
+
+A row is the record already there when its id column names it, or when its
+key field matches, the page link unless `--key` says another: that record is
+changed by the row and keeps its other fields, and an emptied cell clears
+its field. Any other row is a new record, with an id worked out from what
+names it, so a sheet brought in twice is the same records. A page link a row
+leaves empty is made from its title and kept apart from the others. A
+picture named by address is fetched into the media library with what its
+alt column says it shows. One row the type refuses refuses the sheet, unless
+`--skip-bad` brings the rest and lists it, and the whole sheet is one
+commit, in the draft until it is published.
+
+`records export` writes the id first and the type's fields in order, so the
+sheet comes back in as the same records. A record with a field of its own
+called `id` has it in a column headed `field:id` (in JSON, as
+`id` inside `fields`), since the `id` column is the store's, and import
+reads it back into that field. A type that declares a field `id` has that
+column in every export, empty (in JSON, `null`) for a record with none, so
+its `id` column is never read as the field. In JSON, a record with a field
+of its own called `fields` says its own `id` as `field:id` beside it, `null`
+for none, so that field is never read as the id. Each picture is written as the
+address the site serves it at, so another site can bring it in too. A cell
+beginning `=`, `+`, `-` or `@` that is not a number is written after an
+apostrophe, so a spreadsheet opening it does not run it as a formula.
+`--format json` writes JSON instead, which import reads the same way. The
+Records screen does both: Download as a spreadsheet, and Bring rows in, with
+the same choices.
+
+### Taking everything out
+
+`quilzo export` writes your pages in forms other programs read, so you are never
+locked in:
+
+```bash
+quilzo export markdown --to site-md     # a folder of Markdown, for a site generator
+quilzo export wxr --to site-wxr         # the file WordPress imports
+quilzo export json --to site-json       # everything, with nothing lost; Quilzo reads it back
+quilzo export ro-crate --to deposit --licence https://creativecommons.org/licenses/by/4.0/
+```
+
+The last is a research deposit (RO-Crate) with a fingerprint for each file. The
+Transfer screen does the same with buttons.
+
+---
 
 ## Scripts your people write
 
@@ -1329,1895 +1956,59 @@ too.
 
 A page that asks is served `private`, varying by `Cookie` and `Sec-GPC`, so no
 shared cache hands one visitor's page to another; a page that asks nothing is
-cached as before. A component whose script waits for consent says so where
+cached like any other. A component whose script waits for consent says so where
 its frame would be, with the link. A static copy has nobody to ask: it runs
 the necessary scripts only, and shows such a component's fallback.
 
-## Taking bookings
+---
 
-A plumber, a salon or a clinic needs a page where somebody picks a time. Here
-that is a section, like any other:
+## Jobs and agents
 
-```bash
-quilzo booking example > bookings.json    # hours, closed dates, services
-quilzo booking setup bookings.json
-```
+A job is an [agent](#words-used-here): a model that chooses its own next step,
+from a list you gave it. This part says how to keep one to what you meant.
+[Work an app does by itself](#work-an-app-does-by-itself) is the simple half, and
+for most sites it is all you need.
 
-and a `booking` section naming a service on any page. The free times are worked
-out when the page is asked for: within the hours, in the site's own time zone
-and by the clock on the wall on the day the clocks change, not on a closed
-date, not sooner than the notice, and clear of every booking and the time left
-after it. They are radio buttons drawn as chips, so there is no script. A
-visitor books one and is shown it on the same page, from an address only they
-were given, with a calendar file to add and a button to cancel. The time is
-checked again under a lock as it is booked, so two visitors cannot both get it.
+### Why it cannot do more than you allowed
 
-What the public process may touch is the point. A booking is two things kept
-apart: the calendar, which says when, for how long and for what, and is read
-by the site to offer free times; and who booked, which the site writes once and
-never reads. Names, addresses and telephone numbers are read on the Bookings
-screen and in `quilzo booking list`, and forgotten a set number of days after
-the appointment. `quilzo booking feed` makes a calendar address for the owner's
-phone that shows times and services, never names. It is one calendar, taking
-one booking at a time; staff with calendars of their own, deposits and
-recurring appointments are not here.
+A model reads what other people wrote: a page, a message, an answer from another
+service. Some of that may be written to make it do something else, and no model
+is safe from that every time. So the model never decides what it may do.
 
-A feature package can carry the setup as a `bookings` block beside its booking
-page, which is how an agent proposes a site that takes bookings: its card says
-what it collects, two people approve it, and an upgrade keeps the owner's
-calendar address and any pause. Over MCP, `booking_times` shows an agent the
-free times visitors see and nothing about who booked; on the page, a visitor's
-own browser agent is offered the booking form as a WebMCP tool, which the
-visitor still submits.
-
-## Listing what is on
-
-A venue, a club or a bakery with classes needs a page of what is coming up that
-does not need tidying every morning. Events are records like any others, and
-one feature sets them up:
-
-```bash
-quilzo events setup          # the type, its records, a What's on page, a page for each, the calendar
-quilzo records add events title="Rye night" slug=rye-night date=2026-11-14 time=19:30 until=21:00 venue="The bakery"
-quilzo publish               # events are content: published like the rest
-```
-
-An event has a date, and a time when it is not all day; a last day when it
-lasts several, and a time it finishes. They are on the site's clock,
-`site.timezone`, as the people going to it say them. The listing of what is to
-come keeps an event until its last day is over, comparing with now when it is
-read rather than when it was published, so nothing has to be taken down, and
-the page showing it carries the minute in its tag so a cache is never told it
-has not changed. An event with a time it finishes leaves at that time.
-
-`site.events` names the listing whose records are the site's events, which
-`events setup` sets. From it come an `events` section that any page can carry,
-the calendar at `/events.ics` that visitors subscribe to, a calendar entry for
-each event, and schema.org `Event` data on each event's page: start and end
-with the site's offset, the venue or the online address, whether it is
-cancelled, postponed or moved online, and where tickets are sold. All of it is
-read through the listing, so its field allow-list decides what the calendar
-and the structured data say exactly as it decides what the page says.
-
-`upcoming_events` shows an agent what is on over MCP; an agent adds an event
-by writing a record, and proposes events for a site that has none with a
-package carrying an `events` block.
-
-Events kept in a calendar come in from it:
-
-```bash
-quilzo events import club.ics                       # a calendar file
-quilzo events import webcal://calendar.example/…    # or where Google, Outlook or Apple publish it
-```
-
-Each event, and each time a repeating one happens from a year before to a
-year after, becomes an event of the site, on the site's clock whatever zone
-the calendar wrote it in, Outlook's Windows zone names included. Brought in
-again, the same events are changed rather than added twice, keeping a picture
-or a page link somebody gave one since. An event the calendar marks private
-is left out, because a site's events are public once published, and a private
-calendar's address is its password, so only its host is ever printed or
-written down. The events wait in the draft to be looked over and published.
-
-## Keeping a blog
-
-A blog is posts, newest first, each with its own address that keeps working
-however many come after it. Posts are records like any others, and one
-feature sets them up:
-
-```bash
-quilzo blog setup            # the type, its records, a Blog page, a page for each post, the feed
-quilzo records add posts title="Rye, at last" slug=rye published=2026-11-14 byline="Sam" body="The rye took three tries."
-quilzo publish               # posts are content: published like the rest
-```
-
-A post has a title, the end of its page's address, the day it went out, and
-what it says, in the same small Markdown a page's body takes: headings,
-lists, bold, italic and links. A summary is what the list of posts, the feed
-and a search result show; tags, a picture with what it shows, and the day it
-was last changed are there when they help.
-
-`site.blog` names the listing whose records are the site's posts, which
-`blog setup` sets, and `site.feed` too when the site has no feed. From it
-come a `posts` section that any page can carry, showing the newest with when
-each went out and who wrote it, and Older and Newer posts a page at a time
-(`?page=2`) back to the first; each post's page, with the posts either side
-of it; and schema.org `BlogPosting` data on that page. Every post has its
-page, however far back: a record's page is found among everything its
-listing's conditions keep, not among the rows a page shows at once.
-
-An agent reads the posts through the listing (`run_listing`), writes one as
-a record, and proposes a blog for a site that has none with a package
-carrying a `blog` block.
-
-## Keeping a newsletter
-
-A newsletter is a list of people who asked for one and the letters sent to
-them. Here the letter is a page: write it, publish it, and send it.
-
-```bash
-quilzo newsletter test october --to you@example.com   # one copy, to read first
-quilzo newsletter send october --yes                  # every confirmed address, once each
-```
-
-A `newsletter` section on any page takes sign-ups. Nothing is sent to an
-address until it says yes: signing up mails it one link, and the page that
-link opens has a button, because mail filters open links to look at them and a
-filter is not a person agreeing. An address that never presses it is forgotten
-after a week, and one address is mailed a link at most once an hour, so the
-form cannot be used to fill somebody's inbox. Every issue goes as its own
-message to one address, with a link to leave at the bottom and the
-`List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058) that mail
-apps turn into their own unsubscribe button: one POST, no page, no redirect, and
-the address is deleted. It is kept afterwards only as a keyed hash, so an old
-list imported again cannot put it back.
-
-What the public process may do with the list is the same rule as bookings: it
-writes an address once when somebody signs up, writes that they confirmed, and
-deletes them when they leave, and never reads an address back. Ids and links
-are keyed hashes, made with a key at the store's root that the site can read
-and not write, so checking a link reads nothing either. The addresses are read
-on the Newsletter screen and in `quilzo newsletter list`.
-
-A list moves both ways. `quilzo newsletter import FILE --agreed "…"` reads an
-export from Mailchimp, Substack, Ghost, MailPoet, Buttondown and most others,
-finding the columns by name; anybody the file says unsubscribed, bounced or
-complained is kept as having left rather than added. `quilzo newsletter export`
-writes the confirmed list as the plain CSV every one of those imports.
-
-The page becomes mail by its words, in the order a visitor reads them: title,
-lead, picture, text, then each section's heading, paragraphs, items and
-buttons, as plain text and as one column of HTML with its styles inline. What a
-mail cannot hold, such as a booking or a question box, stays on the page, and
-the mail says so and links to it. Sending is paced, written down address by
-address, and goes on from where it stopped. An agent can propose an issue over
-MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
-and no addresses); a person sends it, after sending themselves a test. Mail
-goes through the relay in `mail.json`, which should sign it with DKIM: that is
-what lets a mail app trust the one-click headers.
-
-## Personal data: find, export, erase a person
-
-Somebody asking what a site keeps about them, or asking to be forgotten,
-gives an address. What a site keeps about one person was in several places,
-each with its own way to look and its own erasure, and an operator who
-missed one kept data the person had been told was gone. `quilzo person`
-takes the address as the person, in every store at once:
-
-```bash
-quilzo person find ana@example.com              # what is kept, where, since when, how long and why
-quilzo person export ana@example.com -o ana.json  # all of it, what it holds included, for her
-quilzo person erase ana@example.com --basis request --yes
-quilzo person link ana@example.com --member ID    # an account she says is hers
-```
-
-The address is trimmed and put in lower case, the one form the newsletter
-already keeps addresses in, so `Ana@Example.COM` finds `ana@example.com`.
-It is found as an address of its own: `joana@example.com` is somebody else.
-`find` shows references and counts, and what each thing holds only with
-`--values`; `export` writes one JSON file, readable by its owner alone, and
-never over a file that is there. Each answers for every store:
-
-- **Form submissions**, in `submissions/FORM/ID.json` with their files
-  beside them: every answer, and the address the form was sent from. Found
-  where the address is an answer or a word in what was typed. Kept for the
-  form's retention period after it was sent; a form taken off the site
-  keeps what it collected until it is erased, and `find` says so.
-- **Bookings**, in `bookings/details/ID.json`: name, address, telephone and
-  note. The calendar holds no name. Kept `keep_days` after the appointment,
-  30 by default.
-- **The newsletter**, in `newsletter/subscribers/ID.json`, the id a keyed
-  hash of the address: the address, a name an import brought, and what they
-  agreed to. Kept until they leave or are removed; a week, if they never
-  confirm.
-- **Accounts**, in `members/ID.json`, which hold no address by design.
-  `person link` records the pseudonym the register's subject map knows the
-  person by on the account, so the address stays in the map alone, and the
-  account is found and erased with the rest. Kept until it is deleted, with
-  its posts.
-- **App data**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
-  every record her accounts keep, and any record whose answers hold her
-  address. Kept for the collection's retention period after it last
-  changed (see [App data](#app-data-what-people-keep-in-your-apps) below).
-- **Meetings**, in `meetings/ID.json`: found where somebody was said to be
-  the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
-- **The subject map and the side store**, beside the register: who a
-  pseudonym stands for, and the words and files written about them. Words
-  and files are kept as long as the kinds of record that name them say
-  (`quilzo register inventory`).
-
-`person erase` erases each through the code that store's own command
-erases with, so there is one erasure of each: submissions as `form erase`
-deletes them, a booking as `booking cancel --erase` cancels it and forgets
-who made it, the address as `newsletter remove` takes it off, a member's
-records as `memberdata erase` deletes them, an account as `member remove`
-deletes it with its passkeys, recovery codes, sessions, posts and records,
-and a meeting as `meeting erase` takes their words out, with the
-link to their address. It says what it erased in each store, and asks
-first at a terminal unless given `--yes`. A store that fails does not keep
-what the others hold: every store is erased that can be, the one that
-failed is named in the answer and in the log (`failed` on `person.erase`),
-and running it again once the fault is mended erases what is left, since
-`find` lists only that. The subject map's entry is the
-register's, which erases a person once, decided by somebody other than
-whoever asked, with a signed record of it (see "Approvals in the security
-record" below):
-`person erase` asks for that in the same act and prints the line that
-decides it. Until it is decided, `find` lists the entry and nothing else.
-
-What erasure leaves, on purpose. The audit log keeps every entry it wrote,
-and its hash chain still verifies afterwards (`quilzo auditlog verify`):
-`person.find`, `person.export`, `person.erase` and `person.link` name the
-person by the log's own keyed digest of the address, never the address,
-with counts and the basis. The register's records keep the pseudonym,
-which then names nobody. The newsletter keeps a keyed hash of an address
-that left, so an older list imported again cannot put it back. A meeting
-keeps the name its transcript gave a speaker beside the words taken out,
-and the account name of whoever answered a commitment.
-
-The submissions, the bookings and the list stay where each keeps them
-rather than moving into the side store: the public site writes them, and
-it is confined away from the store's root, where a flaw in the one process
-facing the internet must not be able to rewrite whom the register's
-pseudonyms stand for. All four lines need the grant permission on the
-whole site, which removing an account already needs, and a person: a
-reader, an agent and a program's token are refused. None of them is
-offered over MCP or to an agent's run.
-
-## App data: what people keep in your apps
-
-An app is used by people who sign in and keep something in it: a team its
-tasks, a client their claims, a club the lifts its members offer. Say so in
-the [conversation](#changing-the-site-in-a-conversation), "a board where our
-team keeps its tasks", and the answer is a card with what is kept, who sees
-it, the page that shows it and how people get an account. A site built from a
-sentence brings the same when that is what was asked for.
-
-Each record belongs to whoever wrote it, and the collection's rules say who
-else reads and changes it, and which fields each of them sees. The rules deny
-unless one allows. A rule may name:
-
-- `owner`, whoever wrote the record: read, create, change and delete;
-- `member`, anybody signed in: read it, and change the fields the rule names;
-- `anyone`, whoever opens the page: read;
-- `staff`: read and change, in the admin and at the console;
-- `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
-  change, for what started its run;
-- `token:NAME`, a program: read.
-
-The form says who will see what is written, beside the button that sends it,
-and that is held to. A record is shown to nobody its writer was not told of
-when they last wrote it, so a rule widened later opens what is written from
-then on and not what is there already, and one narrowed closes everything at
-once.
-
-**On a page.** A section called `app_data` shows a collection as a list,
-cards, a table or a board with a column for each choice, with a form to add
-to it, a search, filters and an order. Everything on it works without
-JavaScript. With it, a card is dragged from one column to the next, and what
-somebody else adds or moves appears on the page by itself, for those who may
-see it. When two people change the same record at once, the second is told and
-keeps what they typed, and nothing is written over. Drawn in the admin, before
-it is published, the section has made-up rows.
-
-**Looked at first.** With `"review": true` a person sees a record before other
-people do. So does one in which a job wrote words that every visitor would
-read, and one that staff hide. What waits is in Approvals and on the App data
-screen, and stays hidden, whoever writes in it, until a person lets it be seen.
-
-**Accounts.** An app that needs them turns them on where the site has none:
-for people you invite, when they will see or change each other's records, and
-open to anybody otherwise. The card says which. `site.members` changes it.
-An invitation is a link, made on the Members screen or with `quilzo member
-invite`, for one person or a whole team (`--people 12`). Whoever opens it types
-a name, makes a passkey and is in the app. The code in it comes after the `#`,
-which a browser sends to no server, so it is in nobody's log; it works for
-fourteen days and can be withdrawn.
-
-A record is its writer's personal data, so it is not kept in the content
-store, which keeps everything for ever and shows whatever a listing
-names. Each record is a file of its own,
-`memberdata/COLLECTION/ACCOUNT/ID.json`, under the account it belongs
-to, readable by the store's owner alone, and erased as the account's
-posts are. The content store refuses a record under the name of a
-collection kept for members, from `quilzo records`, the content API, an
-import and an agent alike (exit 3), and a collection is not declared
-under a name the draft or the live site already holds records under, or
-that a listing reads, or where a page already answers: a page at
-`/my/NAME`, or one level under it, would be hidden behind the members'
-own pages, so the declaration is refused instead. Two declarations made
-at once both land, each made under the file's lock.
-
-An app that is built or installed brings its collections. One can be written
-by hand too, in a JSON file, and declared:
+- **It has a list.** The job's declaration says what it may do, to which pages
+  and records, with which services, for how long and for how much money. The
+  program checks every step against it. A model that has been tricked can still
+  do only what is on the list.
+- **What it read is remembered.** Once a run has read something somebody else
+  could have written, a person looks at what it made before that goes live, and
+  is shown what it read.
+- **Private and outside do not mix.** A run that holds something private and has
+  read a stranger's words cannot send anything out without a person.
+- **It cannot approve anything,** its own work least of all.
+- **You can make it ask.** Put a capability under `ask_first`, and the run stops
+  and shows you the exact step. Agree, and that step is done and no other.
+- **It says what it is.** What a run did is recorded as the agent's, with the
+  person who started it beside it, and every run can be read step by step under
+  Jobs.
 
 ```json
-{"collections": [{
-  "name": "claims", "title": "Your claims",
-  "notice": "We read every claim within a week.",
-  "purpose": "to settle what you claim", "basis": "contract",
-  "retention_days": 365, "per_member": 20,
-  "fields": [
-    {"name": "subject", "label": "What it is about", "kind": "line", "required": true},
-    {"name": "details", "label": "Details", "kind": "para"},
-    {"name": "status", "label": "Status", "kind": "choice", "choices": ["open", "paid", "refused"]},
-    {"name": "notes", "label": "Staff notes", "kind": "para"}
-  ],
-  "rules": [
-    {"who": "owner", "may": "read",   "fields": ["subject", "details", "status"]},
-    {"who": "owner", "may": "create", "fields": ["subject", "details"]},
-    {"who": "owner", "may": "change", "fields": ["details"]},
-    {"who": "staff", "may": "read",   "fields": ["subject", "details", "status", "notes"]},
-    {"who": "staff", "may": "change", "fields": ["status", "notes"]},
-    {"who": "agent:triage", "may": "read", "fields": ["subject"]}
-  ]
-}]}
+{
+  "name": "page-tidier",
+  "kind": "task",
+  "purpose": "Draft small fixes to pages, asking before each change",
+  "capabilities": ["list_pages", "read_page", "write_page"],
+  "autonomy": "draft",
+  "ask_first": ["write_page"],
+  "budget": { "steps": 25, "tool_calls": 15, "duration": "10m0s" }
+}
 ```
 
-```bash
-quilzo memberdata declare claims.json   # needs grant; replaces one of the same name
-quilzo memberdata                       # the collections, their rules, how many records
-```
-
-The fields are the kinds a form asks for, but a file. A field changed is
-one read, a field other people read is one its writer reads too, and a
-collection with no rules is one nobody can use. The notice, the purpose
-and the basis are what the member is told before they send one, as a
-form tells them. Four more settings: `"until_erased": true` keeps a
-record until its writer deletes it, in place of `retention_days`, and
-needs the rule `{"who": "owner", "may": "delete"}`; `"signed": true`
-shows the writer's name to those who see the record; `"review": true` is
-above; and `per_member` is how many one person may keep.
-
-A feature package carries collections too (`app_data`), adds fields and rules
-to one that is there (`app_parts`), and asks for accounts (`accounts`).
-Taking such an addition out keeps a field somebody has written in. Taking an
-app out is refused while people keep records in it.
-
-On the site, with `site.members` on, a member finds their records from
-their account page. `/my/claims` lists theirs and draws the form that
-sends a new one; `/my/claims/ID` shows one, and the form that changes
-what the rules let them change. Those pages are drawn by the server,
-with no script and no address that answers data: the list is read from
-the member's own directory, and a record's page reads the file under
-their own account, so another member's id is answered as an address that
-names nothing (404), as the id of a record somebody may not see is on a
-page with an app's section. A visitor who is not signed in is shown the
-way to sign in. Every answer is `no-store` and `noindex`, so no cache,
-no search engine and no service worker keeps one, and a form sent
-offline is never kept on the device for later, since the worker keeps
-only what is posted to `/form/NAME`. Sending and changing are posts from
-the site's own pages, with the timing stamp and the hidden field every
-form carries, limited per member as posts to a board are. A flood of
-spam sent this way rests sending and changing for a while, by the
-playbook that closes a flooded form, and `quilzo shield feature
-member-records --for 1h --reason "..."` does the same by hand; members
-still read what they sent. Deleting an account deletes its records, its
-directories whole, and again once the account has gone, so a record sent
-by a request that was signed in as the deletion began does not outlive
-it; a record written after the account went is erased by the site at
-once, and the member told nothing was kept.
-
-Staff read, and set what the rules let them, on the admin's App data
-screen, or at the console, with the edit permission on the collection's
-data (`/@data/claims`) and a rule that names staff. Somebody granted one
-collection finds that one there and no other. A reader of the whole site
-is not staff for this: an auditor who may read the pages does not read
-members' claims. The screen lists a collection's records by member, with
-each choice the rules show staff as a column and a filter (the claims
-still open, say), and none of what the member wrote until one is opened;
-a record's page shows the fields staff may read and a form for those
-they may change. Both ways ask the same permission, apply the same rules
-and write the same lines in the log, which names the fields that changed
-and never what they say. The screen says who sees each record, lets one
-that waits be seen, and stops one from being shown. Erasing one there
-needs the grant permission and the word typed, as erasing at the console
-needs it.
-
-```bash
-quilzo memberdata records claims             # ids, accounts and dates; no field of any record
-quilzo memberdata show claims ID             # one record: the fields the staff rule names
-quilzo memberdata decide claims ID status=paid notes="Paid on the 3rd"
-quilzo memberdata records claims --waiting   # those others see once a person lets them
-quilzo memberdata let claims ID              # and hide, which keeps one from them again
-quilzo memberdata erase claims ID --yes      # or --owner ACCOUNT; needs grant
-quilzo memberdata expire                     # retention, which the admin's upkeep also runs
-quilzo memberdata remove claims              # refused while it holds records
-```
-
-A record whose file cannot be read (cut short by a full disk, say) is
-never left out as though it were not there: `quilzo memberdata` counts it,
-`records` names it, `remove` counts it as held, `person find` and
-`person export` list it, and erasing its owner, by `--owner`, a person's
-erasure or deleting the account, removes it with the account's directory.
-Retention ages it by when its file last changed. The member is shown the
-rest of their records, and told one could not be read. Retention decides a
-record's age as it reads it, under the store's lock, so a record its owner
-has just changed is not erased for the age it had before.
-
-Every read of anybody's records is on the record as `memberdata.read`:
-who read which collection, as whom, how many records and accounts, and the
-accounts' ids for a read of up to 20 (`owners_cut` says when there were
-more), never what they say. An agent or a program's token reads a member's
-records only where a rule names it, at the console or through the agent
-interface's `member_records`, and only the fields named; an agent's run
-reads them as restricted data. A change is made by an agent only in a run of
-its own, with `member_record_set`, in the fields a rule lets it change. But
-for the page of an app that shows them, nothing else reads them: listings, record
-pages, feeds, the catalogue, the sitemap, search, the chatbot, the Markdown
-copies, the exports, the content API (which refuses the collection for
-every method), `list_records` and `write_record` all read the content
-store, which does not hold them.
-
-A person's erasure finds and erases them (see "Personal data: find,
-export, erase a person" above), through the code `quilzo memberdata erase`
-erases with.
-
-### The leak check
-
-That nothing else reads them is the design, and a design is what a later
-change breaks without anybody noticing. So before anything is published,
-on a site that keeps a collection for members, the site that would be
-served is asked whether it shows anybody a record, or a part of one, that the
-rules do not show them.
-
-The site is built from the commit about to be published, with every
-writer swapped for a throwaway directory as `quilzo site try` swaps
-them. Into that copy go two members nobody has: one who owns records in
-every collection kept for members, each field of them words made at
-random for this check, and another, signed in. The words differ by who
-may see the field: what is for the writer and the staff alone may come
-back to nobody, what people with an account share may not come back to a
-visitor, and what everybody may read is let through. Beside a record
-written under the rules as they are now goes one waiting for a person
-and one written before anything was shared, and nothing of those two may
-come back to anybody. Then every address the site serves is asked twice,
-by nobody and by the other member: every page, those for members only
-too, and its Markdown copy, every record page, component frame and
-generated document, the feeds, the sitemap, the catalogue, the agentic
-commerce routes, the search page and its JSON asked for the words, the
-chatbots' pages and what each answers from, the agent interface, every
-form, board, booking and newsletter address, the account pages, every
-page an app shows its records on, searched and opened at each record,
-its forms and its live updates, and the made-up member's own records, by
-their ids. Any answer that carries the words, or only the start of them,
-in its body or its headers, refuses the publish and names the address
-and who asked. The site's calendar and boards are copied in too, unless
-they are larger than a try copies, when they start empty.
-
-The addresses come from the site's own route table, the one its server is
-built from, so the list is complete by construction: a pattern the check
-does not know how to ask refuses the publish too, and a test fails when an
-address is added to the site without saying how the check asks it. The
-check runs as one of the gates every publish passes, from `quilzo publish`,
-a promotion between environments, a scheduled publish, the agent interface,
-the admin's publish and promote, and the assistant trying a change, and
-`quilzo site check` runs it on the draft:
-
-```bash
-quilzo site check
-#   members' records
-#     ! publishing is refused: these show a member's record to somebody who is not that member
-#       GET /claims-this-week, asked by nobody (200): a record kept for somebody else
-```
-
-A refused publish says so: "N addresses would show a member's record to
-somebody who is not that member, or could not be asked, so nothing was
-published", each address named above it. A site with no collection kept
-for members has nothing to plant, and passes at once. The content API that
-`quilzo site --api` serves beside the site is not asked: it is a separate
-server that answers only to a token, and it refuses a collection kept for
-members for every method.
-
-## Taking payments
-
-A shop needs a till as well as a catalogue, and a till is where a CMS usually
-starts holding card numbers, orders and addresses it then has to protect. This
-one holds none of them. The provider's hosted checkout takes the card and the
-address; Quilzo makes a payment link for each published price and shows a Buy
-button only where the link charges exactly what the page says:
-
-```bash
-quilzo secret set stripe < key.txt          # a restricted key is enough
-quilzo pay enable stripe --ship-to GB,IE    # a second administrator approves
-quilzo pay                                  # products for sale, links selling
-quilzo pay orders                           # read from Stripe, not kept here
-```
-
-A product whose row says `"interval": "month"` (or week, or year) is a
-subscription: its price at Stripe is recurring, its payment link starts a
-subscription the buyer manages and cancels at Stripe, and its Buy button says
-"£12.00 a month". Monthly and yearly at one price are two offers, each with its
-own link; an interval Quilzo cannot read is no offer, and no button.
-
-The links follow publishing. A new price gets a new link, and then the old one
-is retired. A price no link charges yet shows no button at all, so a page
-never offers a checkout at a price it does not show. The site process holds no
-key: the admin makes the links, and the site reads only the list of them.
-
-Each sync asks Stripe which links still sell for the key it holds, and a link
-that does not is made again. So when the test key a shop was set up on is
-replaced by the live one, the next `quilzo pay sync` (or publish) makes live
-links and the test-mode ones stop being offered, and a link deleted in Stripe's
-dashboard comes back. A live link a test key cannot see is taken off the site
-and named, to be retired in Stripe's dashboard.
-
-### Crypto: what Quilzo does and refuses
-
-Quilzo does not hold a wallet, does not hold a key to one and does not sign a
-transaction. The moment it held a key it would become a custodian, and a thing
-worth attacking for a reason unrelated to content.
-
-- **Prices, mandates and paying calls are in currencies.** A currency is one
-  ISO 4217 lists, with the minor units ISO gives it (the list is
-  `internal/spend/iso4217.txt`). ETH, BTC, SOL and every other crypto ticker are
-  refused as one, at `quilzo spend grant`, in a paying tool's declaration and in
-  the gateway's prices, with a message that says why. Three capital letters
-  used to be enough, so a mandate "in ETH" was granted and counted in
-  hundredths, which is neither a token's unit nor its smallest.
-- **Publishing to IPFS needs no wallet.** `quilzo ipfs` computes the content
-  identifier here and hands you a bundle to upload; it holds no pinning token
-  and talks to no pinning service on your behalf.
-
-## Bringing a site you already have
-
-Most sites somebody wants to move have no export file. What every one has is
-its pages, so a site comes in by its address:
-
-```bash
-quilzo site import https://your-old-site.example --install
-```
-
-robots.txt is read first and obeyed; the site's map of itself is used when it
-publishes one, its links when it does not; only that host is read, through the
-fetcher that refuses private addresses, at a polite pace and within a page
-budget. Each page's content becomes a hero and sections, its navigation becomes
-the menus, and its name and colour become the look. Pictures come with the
-descriptions the site gave them, and a picture it never described is left out
-rather than described by somebody who did not write it. Scripts, frames and
-forms are left behind and named on the card. Old addresses that change are
-redirected, from the site's own redirect map, so links and search results keep
-working; `quilzo site` serves that map with any `--redirects` file laid over it,
-and `quilzo export` carries it, so they keep working wherever the site goes
-next. It is a site package like any other: read, approved, installed and
-taken back as one decision.
-
-A site that can export itself comes in from the file instead, with what a
-crawl cannot see: which pages are posts, when each went out and who wrote it.
-
-```bash
-quilzo site import oldsite.WordPress.2026-10-29.xml --install    # WordPress, or Squarespace's export
-quilzo site import crumb.ghost.json --site https://crumb.example # Ghost, and where it was, for its pictures
-quilzo site import ./my-hugo-site                                # a folder of Markdown, or its .zip
-```
-
-A WordPress or Squarespace export (WXR), a Ghost export, or a folder or zip of
-a site's files: the Markdown that Hugo, Jekyll, Eleventy, Astro, Docusaurus or
-Gatsby build from, a Notion or Obsidian export, or the pages Webflow exports.
-Pages keep their words with their headings, lists, links, bold and italic, and
-their pictures; posts become the blog (see Keeping a blog), each with its
-picture, author, tags and dates, and the pictures among its words; the menu
-comes from the export's own, and every old address of a page or a post
-redirects to where it is now. Drafts, private posts and posts for members or
-paying subscribers stay behind and are counted on the card, as do comments and
-a generator's shortcodes. Nothing in the file is fetched while it is read, and
-a folder is read through a root that nothing outside it can be reached from;
-pictures come from the folder or through the fetcher that refuses private
-addresses. The posts travel as records named by the hash of a staged file, so
-the package stays one a person reads, and they are written once, when it is
-first installed. It is meant for a site that has none of its own yet: one with
-a blog or a home page already refuses it, and says which part.
-
-## Spreadsheets in and out
-
-A catalogue, a price list, a directory or a term's events often already
-lives in a spreadsheet. Any collection takes one, and gives itself back as
-one:
-
-```bash
-quilzo records import products prices.csv --dry-run    # what it would do, writing nothing
-quilzo records import products prices.csv --key sku    # a row with a known sku changes that product
-quilzo records export products -o products.csv --excel # out again, for Excel
-```
-
-A CSV from Excel, Google Sheets, Numbers, Airtable, Notion or Shopify is
-read whatever it was saved as: commas, semicolons or tabs between cells,
-UTF-8, UTF-16 or older Excel's Windows-1252. Columns are matched to the
-type's fields by name, by label, or by what other platforms call them (a
-product's Handle is its page link), and `--map 'Heading=field'` matches the
-rest by hand. Each value is read as its field's kind: 14/11/2026 and
-14 November 2026 as a date, 7.30pm as a time, £1,250.00 as a number, Yes as
-true. A date that could be the 3rd of April or the 4th of March is asked
-about (`--dates dmy` or `mdy`) rather than read one way, and a value that is
-not its kind is reported with its line.
-
-A row is the record already there when its id column names it, or when its
-key field matches, the page link unless `--key` says another: that record is
-changed by the row and keeps its other fields, and an emptied cell clears
-its field. Any other row is a new record, with an id worked out from what
-names it, so a sheet brought in twice is the same records. A page link a row
-leaves empty is made from its title and kept apart from the others. A
-picture named by address is fetched into the media library with what its
-alt column says it shows. One row the type refuses refuses the sheet, unless
-`--skip-bad` brings the rest and lists it, and the whole sheet is one
-commit, in the draft until it is published.
-
-`records export` writes the id first and the type's fields in order, so the
-sheet comes back in as the same records. A record with a field of its own
-called `id` has it in a column headed `field:id` (in JSON, as
-`id` inside `fields`), since the `id` column is the store's, and import
-reads it back into that field. A type that declares a field `id` has that
-column in every export, empty (in JSON, `null`) for a record with none, so
-its `id` column is never read as the field. In JSON, a record with a field
-of its own called `fields` says its own `id` as `field:id` beside it, `null`
-for none, so that field is never read as the id. Each picture is written as the
-address the site serves it at, so another site can bring it in too. A cell
-beginning `=`, `+`, `-` or `@` that is not a number is written after an
-apostrophe, so a spreadsheet opening it does not run it as a formula.
-`--format json` writes JSON instead, which import reads the same way. The
-Records screen does both: Download as a spreadsheet, and Bring rows in, with
-the same choices.
-
-## Holding an agent that runs elsewhere to its decision
-
-An agent that stays where it is (a vendor's assistant, one built on another
-framework) is decided on here like one Quilzo runs: proposed with its answers,
-its EU AI Act category worked out by code, approved by somebody other than
-whoever asked, for a year at most. What it may reach is part of the decision.
-Its gateway knows it by its OAuth client ID, so that is said too:
-
-```bash
-quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
-  --client hd-agent --tool search_tickets --tool reply --model gpt-5
-quilzo ai check --agent hd-agent --tool delete_ticket   # refused, exit 3, and why
-```
-
-The gateway in front of it enforces the decision by asking Quilzo before each
-call it forwards. Quilzo answers as an OpenID AuthZEN decision point, at
-`/access/v1/evaluation` and `/access/v1/evaluations` on the admin, once
-`ai.authzen` is on; with `admin.base_url` set to an https address it also
-publishes `/.well-known/authzen-configuration`. The gateway sends a Quilzo
-token whose holder may see the register, and asks the way the AuthZEN MCP
-binding maps a tool call:
-
-```json
-{"subject":  {"type": "identity", "id": "alice@example.com"},
- "action":   {"name": "tools/call"},
- "resource": {"type": "tool", "id": "reply"},
- "context":  {"agent": "hd-agent"}}
-```
-
-The answer is `{"decision": true}` only while the decision is live and only for
-a tool, model (`"type": "model"`) or MCP server (`"type": "mcp_server"`) it was
-approved for. A tool nobody approved, a decision suspended, retired or past its
-end, an agent nobody decided on: each is `false`, with the reason in
-`context.reason`, and the gateway refuses the call. Every answer is in the audit
-log as `ai.access`, with the gateway's `X-Request-ID`. agentgateway can ask an
-AuthZEN decision point before it forwards a tool call; the example in its
-repository (`examples/mcp-authzen`) is the configuration to start from, with
-its path set to `/access/v1/evaluation` and a Quilzo token as its bearer.
-
-Quilzo's own MCP gateway asks the same, of an app connected to it whose client
-ID is one of these systems, while `ai.authzen` is on.
-
-### Rules on the calls of an agent that runs elsewhere
-
-A decision says which tools the agent may call. Rules say which calls of them
-may go, as they do for an agent here
-([rules on an agent's calls](#rules-on-an-agents-calls)), and are part of the
-proposal and of what is approved:
-
-```bash
-cat > refunds.json <<'JSON'
-[
-  {"name": "cap", "on": "refund", "else": "ask",
-   "limit": {"field": "amount", "max": 500}},
-  {"name": "whose", "on": "refund", "else": "refuse",
-   "same": {"field": "customer_id",
-            "as": {"call": "look_up", "input": "customer_id"}, "within": "1h"}},
-  {"name": "once-an-order", "on": "refund", "else": "refuse",
-   "once": {"per": ["order_id"]}}
-]
-JSON
-quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
-  --client hd-agent --tool look_up --tool refund --rules refunds.json
-quilzo ai rules helpdesk                 # each rule, and where its count stands
-quilzo ai check --agent hd-agent --subject alice@example.com --tool refund \
-  --arguments '{"customer_id": "C-7", "order_id": "O-1", "amount": 90}'
-```
-
-The gateway sends what the call is given, as `context.arguments`, which the
-AuthZEN MCP binding's own mapping of a tool call does not:
-
-```json
-{"subject":  {"type": "identity", "id": "alice@example.com"},
- "action":   {"name": "tools/call"},
- "resource": {"type": "tool", "id": "refund"},
- "context":  {"agent": "hd-agent",
-              "arguments": {"customer_id": "C-7", "order_id": "O-1", "amount": 90}}}
-```
-
-In agentgateway that is `mcp.tool.arguments` in the expression that builds the
-context. A call under a rule, asked about without them, is refused, and the
-reason says to send them.
-
-A gateway asks about one call at a time, before it, and never says what came
-back. So a rule here differs from one on an agent Quilzo runs in three ways:
-
-- `same` and `after` look for an earlier call that was let through for the same
-  person, as the gateway names them, and always say `within`.
-- What a call answered is not known, so `where` and an `output` are refused in
-  the proposal.
-- Every yes is counted as a call, whether or not the gateway then made it. When
-  somebody has looked and it was not made, or not done, a person who manages
-  the agents takes it out of the counts by the ID in the answer's
-  `context.call`, which is in the log too:
-
-```bash
-quilzo ai rules helpdesk release ac_0123456789abcdef --why "the shop has no refund for it"
-```
-
-What the rules let through is worked out before anybody approves them, and
-shown with the decision: `quilzo ai prove helpdesk` says whether a refund can go
-out twice for one order, and how
-([more](#what-a-declaration-lets-an-agent-do-worked-out)).
-
-A rule with `"else": "ask"` holds the call for a person, with the calls held at
-Quilzo's own gateway: on *Calls waiting for a person*, in `quilzo integrations
-held`, and by mail to the security contact. The answer is `false`, with the held
-call's ID in `context.held`. Approved, exactly that call, asked about again for
-the same person within the hour, is let through once. At most 20 of one system's
-calls wait at a time. The person it is for may not approve it, so have the
-gateway name people as Quilzo does: under another name Quilzo cannot tell that
-they are one.
-
-Trying a call, with `quilzo ai check` or the `ai_check` operation, counts
-nothing and holds nothing. A system held to rules is not proposed again without
-them by leaving `--rules` out: say `keep`, another file, or `none`.
-
-Under Security → Frameworks → AI evidence, the *Enforced* column says whether a
-gateway has asked about each system in the last day. A decision nobody's
-gateway asks about is recorded and not enforced, and the column says so rather
-than counting it as enforced.
-
-## An agent acting for a person
-
-An agent working for somebody, outside Quilzo or in it, would otherwise hold
-either their token, and be them past every bound an agent has, or its own,
-and act for nobody. Delegation is the third way (RFC 8693's `act`):
-
-```bash
-quilzo token delegate drafter --role author --on /blog --for 720h
-```
-
-That is your consent, shown once, for the declared agent `drafter` to act for
-you, at most as an author on /blog. It is not a credential: presented
-anywhere, it is refused. The agent exchanges it, with its own token as the
-actor, at `POST /token/exchange` (`subject_token` your delegation,
-`actor_token` its own, both `urn:ietf:params:oauth:token-type:access_token`),
-for a token minutes long that acts for you as the agent:
-
-- It carries the least of your delegation, the agent's own token, and what
-  the access policy grants the agent of its own: an agent granted nothing
-  acts for nobody (`quilzo auth grant agent/drafter author --on /blog`).
-- Every request it makes is checked for you and for the agent, at the agent
-  interface, A2A and the content API: a deny on either refuses, naming the
-  agent. The admin's screens, the model gateway and replication refuse it:
-  they serve a person, or a program as itself.
-- The agent must be declared, not paused by the shield, and answered for by
-  a sponsor who can still act here, at the exchange and at every request.
-- The log records you as the principal and the agent under `act`,
-  pseudonymised like you. `quilzo token list` shows both.
-- Revoking your delegation or the agent's token ends what was made from it.
-  A delegated token is never delegated again.
-
-## A note-taker for meetings held anywhere
-
-A meeting held in Teams, Zoom, Meet or anywhere else comes in as the
-transcript its own tool exported: WebVTT with voice tags (Teams), WebVTT or
-SubRip with "Name: " before each line (Zoom, captioning tools), Meet's text,
-or a speech service's JSON. A transcript that does not say who spoke is
-refused, because the minutes and the commitments in them are people's.
-
-```bash
-quilzo meeting import standup.vtt --title "Standup" --setting workplace
-quilzo meeting consent ID "Ada Byron" --yes --where texas
-quilzo meeting consent ID "Grace Hopper" --yes --where california
-quilzo meeting who ID "Grace Hopper" grace
-quilzo agent new notes --kind scribe
-quilzo meeting draft ID --agent notes      # the note-taker proposes the minutes
-quilzo meeting show ID
-quilzo meeting accept ID                   # a person accepts them; or strike a line
-quilzo meeting confirm ID 1                # as Grace: what she agreed to is hers to confirm
-quilzo meeting hand ID 1 --agent builder   # and hers to hand to an agent
-```
-
-**Nobody's words are read until they agree.** The people in the meeting are
-named from the transcript, and each is told the same sentence of what the
-note-taker will do. Where each of them was decides the rule for everybody:
-the strictest place anybody was in governs the whole meeting, so one person
-joining from California makes a meeting run from Texas all-party. Anywhere
-the table does not name counts as needing everybody. The table is a starting
-point and not legal advice. Until the rule is met, a note-taker (or any
-program on the agent interface or the content API) sees who was there and
-whose answer is missing, and nothing anybody said.
-
-**Every line shows its working.** A line of the minutes is a point, a
-decision, an action or a question, and is refused unless it names the spans
-of the transcript it came from. The meeting's page shows each line with
-those words under it, and says when the minutes rest on too little of the
-meeting to rely on unread.
-
-**What a note-taker writes is a proposal.** Its lines are not part of the
-minutes, and no action in them waits for anybody, until a person keeping
-the minutes accepts them, all at once or line by line, or strikes one. The
-keeper finds them on their Approvals. A line in the minutes is never edited
-quietly afterwards: it comes out only with the words behind it. Because
-everything the note-taker does is a proposal, it runs at propose autonomy
-and has nothing to earn before it is useful.
-
-**What was said is untrusted.** A remark that reads as an instruction to a
-machine ("ignore previous instructions…") is marked when the transcript
-comes in: it can be quoted, and it can never be the reason somebody has work
-to do. The note-taker's declaration (`meeting_show` and `propose_minute`,
-nothing on the site, nothing outside) bounds what one that has been talked
-round can do at all.
-
-**The person who agreed is the one who confirms.** An action names who in
-the meeting agreed to it. Once somebody says which principal that person is
-here (`meeting who`), the commitment waits on that principal's own Approvals
-list, and only they can confirm or decline it: not the organiser, not an
-administrator. The list says which meeting and nothing a note-taker wrote;
-what was agreed, and the words it came from, are on the meeting's page,
-which they can open without a role on the meetings area.
-
-**What somebody agreed to do, an agent can do for them.** Once they have
-confirmed it, the person who made a commitment, and nobody else, can hand it
-to an agent they may run (`quilzo meeting hand ID N --agent NAME`, or "Hand
-it to an agent" on the meeting's page). The run works as them, and starts
-holding the meeting as private and its commitment as somebody else's words.
-So it publishes nothing, and anything it would send outside the store, by a
-tool or by its hands, stops for a person to decide, with the reason naming
-the meeting: what was said in a meeting reaches nobody who was not in it
-unless somebody decides it should. An agent that posts as declared when
-started directly waits when it carries out a meeting's commitment. The
-meeting's page says which agent each commitment went to and links the run;
-taking the words behind it out, or deleting the meeting, by hand or at the
-end of `meeting.keep`, asks its run to stop, and letting a run that waits go
-on, or running it again, is then refused.
-
-**Words can be taken out.** `quilzo meeting erase ID NAME` takes everything
-somebody said off the disk, withdraws the lines of the minutes that rested
-only on it, and marks a commitment drawn from it as having nothing behind
-it. A meeting is deleted whole once it has been kept as long as
-`meeting.keep` says, by the admin server's upkeep, or at once with
-`meeting remove`.
-No reading of anybody's voice or face for how they felt is offered in any
-setting: the EU AI Act has prohibited it at work and in education since
-February 2025.
-
-Meetings are their own area of the access policy, `/@meetings`, which a
-role over the site does not reach: whoever keeps the minutes, and starts
-the note-taker, is granted a role there. The audit log records which
-meeting changed and how, and never what was said. The same meetings are on
-the Meetings screen, on the agent interface as `meeting_list`,
-`meeting_show` and `propose_minute`, and on the content API at
-`/api/v1/meetings`.
-
-## Deploying
-
-[deploy/](../deploy/) has what a stable address needs: a Caddyfile that renews its
-own certificate, and a hardened systemd unit for the public site. The admin is
-deliberately not in any of it — it is loopback and holds credentials, so it is
-reached over an SSH port forward rather than a hostname.
-
-## The three processes
-
-```
-quilzo serve      the admin        loopback, behind your own auth
-quilzo site       the website      the thing you point the internet at
-quilzo studio     screen recording loopback, and the only one that runs scripts
-```
-
-Separate binaries-in-one, separate ports, separate exposure. The public process
-holds no administrator's credential, cannot reach a ref and cannot cause a
-commit. On Linux it confines itself with Landlock before it opens anything: it
-reads the store and writes only its own state, each kept in a directory of its
-own (form submissions, boards, members and their records, chatbot handoffs,
-analytics, bookings, the newsletter's list, the shield's state, its followers,
-the model ledger, webhook deliveries, a temporary directory) and the audit
-log's two files. The store's policy, tokens and configuration, and its root,
-are out of its reach, and it checks that at start and refuses to run if they
-are not. `quilzo site --prepare` makes and
-lists those paths, for a service manager that makes the store read-only
-(see [deploy/](../deploy/)); run it again after an upgrade that adds one, or
-the site starts with that feature off and says which. `--confine=false` runs it
-unconfined and says so. A writable content API (`--api --api-writable`) writes
-the draft, its objects, refs and `types.json`, which the confined site cannot
-reach, so the site refuses to start with one and says to add `--confine=false`,
-which takes that reach on; write through the admin otherwise.
-It cannot read a submission back: reading the postbag happens in the admin,
-behind authentication.
-
-The studio is a separate process for the same reason, arriving from the
-opposite direction. The admin's policy is `default-src 'none'` with one script
-allowed, its own, by a nonce on each response. It finds a screen by name, keeps
-a form's unsaved words for its tab, and sends what the admin's own forms send,
-to the admin and nowhere else; every screen works without it. `getDisplayMedia` and `MediaRecorder` are JavaScript
-APIs with no form post behind them, and capturing a screen or a microphone is
-not a script the admin should carry. So the capture surface is its own process:
-**the argument for that header is that the admin's one script does nothing a
-form cannot, not that the policy catches the rest.**
-
-### The log writer, which also signs for the log
-
-`quilzo logd` is a fourth process, run as an account of its own; the
-reference compose runs it as uid 65533 with no network. The admin and the
-site hand it their records over a socket and cannot open the log to rewrite
-one, and it computes the chain itself, so they cannot forge a history either.
-`quilzo logd status` says whether that separation is in force.
-
-It also holds the key that signs the log's tree heads, with Ed25519 and
-ML-DSA-65 as before. On its first start it makes `head.key` (0600, its own)
-and `head.pub.json` (0644, the public half) in the directory `--log-dir`
-names, and from then on every signature the log's keys make is the writer's:
-`quilzo auditlog head`, an agent's or an app's receipt, each round of the
-audit stream, an engagement package, `quilzo feature export --sign` and a
-registered research plan. Until it held the key, the admin of the reference
-compose could make none of them: it tried to create `head.key` in a directory
-it can only read, and every one exited with "read-only file system". Letting
-it write there would let it rename the log.
-
-The admin asks over the same socket, and a request for a head names how many
-entries it covers and nothing else. The writer computes the root over its own
-file and dates the head by its own clock, so an admin that has been taken
-over cannot have a head signed over entries the log never held, or backdated.
-A feature package's or a research plan's signature is made only under the
-contexts this program makes them under, never the head's. The admin checks
-every head it is handed against the root it read itself and against
-`head.pub.json`, and refuses one that disagrees with either rather than
-putting it in a receipt.
-
-Every account that may submit a record could ask for a signature too, and a
-record and a signature are not the same trust: the public site submits
-records, and a feature package or a research plan the writer signs is taken
-as this site's own. `--sign-uid` names the uids that may ask, and
-`--sign-gid` the groups an account must connect as; with neither, every
-account that may submit may ask, as before. The reference compose runs the
-site as the admin's uid, since they share the store and every file in it is
-that account's, in a group of its own (65531) with the writer's group
-beside it for its records, and the writer signs for the admin's group
-(65532) only. A uid of the site's own would take every file in the store
-changing hands, and is not done. The group is the one the site connects as,
-which it could change to the admin's, being a member of it, by running a
-set-group-ID program it made itself; it cannot while it runs with
-no-new-privileges, as every Quilzo container in the reference compose does.
-
-The writer signs only with a key that is its own alone: `head.key` owned by
-its account, at 0600. A key another account made, or one other accounts can
-read, is one somebody else may have kept a copy of, and could sign a head
-over any root with; a chown or a chmod cannot take a copy back. So the writer
-signs nothing with it, keeps writing the log, and says to move `head.key` and
-`head.pub.json` aside together (that `head.pub.json` still checks the heads
-the old key signed) and start it again, when it makes a new one. `quilzo logd
-status` asks the writer for a head over no entries rather than assuming it
-signs, and says when it does not, and why (`writer_signs` and
-`writer_refuses` in its `--json`); the audit log screen asks the same on
-every visit. With the writer stopped, and the key out of this account's
-reach as it is under the reference compose, no head can be made: both say
-the heads wait for the writer, and every command that signs says to start
-it, never to take its key.
-
-There is no setting. Where the log is the admin's own (in the store, or a
-writer running as the same account) the key is beside the log and loaded
-there, as it always was. Heads saved with `auditlog head --save` stay in the
-store, in `log-heads.json`. `head.pub.json` is the file to hand whoever
-checks a head or a proof bundle: `quilzo auditlog verify-head FILE --keys
-head.pub.json`, `quilzo proof verify FILE --keys head.pub.json`. The
-audit log screen says when the writer signs the heads, and where that file
-is.
-
-`verify-head` checks the head against the log as well, where there is one,
-and `quilzo auditlog consistency --head FILE` checks a head kept elsewhere
-against the log. `auditlog verify`, `auditlog consistency`, the audit log
-screen and posture check the log against every head in `log-heads.json`
-too: entries removed from the end of the log leave a shorter chain that
-still verifies, so only a head taken while they were there shows they are
-gone, and a head saved after they went does not stand in for it.
-
-### Proof bundles: what is in the log, checked without Quilzo
-
-A proof bundle is the records of the log about one thing, each with its
-proof of inclusion, and a head they are proved against, signed with the
-log's keys. Whoever holds the file and `head.pub.json`, and nothing else, can
-check that these are records the log holds, unaltered, without seeing the
-rest of the log.
-
-```
-quilzo agent receipt RUN -o run.json          # an agent's run
-quilzo apps receipt CONNECTION -o app.json     # what an app did through one connection
-quilzo memory receipt -o memory.json           # what was forgotten or rewritten about you
-quilzo proof publish COMMIT -o publish.json    # every publish of a commit, on any surface
-quilzo proof install FEATURE -o install.json   # every install of a feature package
-quilzo proof approval HASH -o approval.json    # one approval, by the hash of what was approved
-quilzo proof decision COMMIT -o decision.json  # one write to the register, or by its receipt
-quilzo proof script NAME -o script.json        # one of the site's scripts: approvals, copies, vendor checks
-quilzo proof stamp FILE                        # an RFC 3161 timestamp on its head, by whoever holds it
-quilzo proof verify FILE --keys head.pub.json
-python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
-```
-
-- Every kind is the same format, `quilzo-proof/1`, and differs only in
-  which records belong: a run's records name the run, a publish's name the
-  commit it put live and succeeded, an approval's carry the hash approved,
-  a script's name the script.
-  The check holds every record to that rule, so a record about something
-  else, though it is in the log, is refused.
-- `scripts/verify/verify.py` needs Python 3 and the openssl command line,
-  and nothing of Quilzo. It recomputes each record's hash as Quilzo writes it,
-  the inclusion proof (RFC 9162) and both signatures. ML-DSA-65 needs
-  openssl 3.5 or later; with an older one it fails and says so, and
-  `--ed25519-only` checks the rest and says the post-quantum half was not
-  checked.
-- Both read a file strictly and by the same rules: a file Go's decoder and
-  Python's would read differently is refused by both, as unreadable (a key
-  twice, `"Action"` for `action`, a byte that is not UTF-8). The rules are in
-  `scripts/verify/README.md`.
-- The format is frozen. The files in `scripts/verify/testdata` (bundles of
-  every kind, the tampered and forged ones, a receipt from before bundles,
-  and files edited by hand for each strict rule) are checked by both
-  verifiers in every test run, with the verdict `expected.json` gives each,
-  and a change that stops one verifying is a new format.
-- Without `--keys` a bundle is checked against the keys it brings, which
-  proves only that it agrees with itself; both verifiers say so.
-- A bundle made after a witnessed round is proved against the newest head
-  the witnesses cosigned, when that head holds every record it carries, and
-  carries their cosignatures. `--witness VKEY`, once for each witness the
-  person checking relies on, checks them against those keys and never the
-  file's; every witness named must have cosigned, or `--quorum N` of them.
-  Without `--witness` they are counted and not checked, and both verifiers
-  say so.
-- `quilzo proof stamp FILE` asks a timestamp authority for an RFC 3161
-  token over the bundle's head, as the checkpoint text a witness cosigns,
-  and adds it to the file, keeping every field the file had. It needs no
-  store, so whoever was handed the bundle can stamp it, and it stamps only a
-  bundle that verifies against its own keys. The default authority is a free
-  public one with no legal standing; `--tsa URL` names another, and the file
-  names each authority by its host alone. `verify.py --tsa-ca CHAIN.pem`,
-  with the certificates of the authorities the person checking relies on,
-  checks every token with openssl, over this head, and prints the time each
-  gives. `quilzo proof verify` counts them and says it does not check them:
-  Go's standard library reads no CMS.
-- Receipts made before bundles (`quilzo-agent-receipt/1`, `-app-`,
-  `-memory-`) still check with both. `quilzo agent verify-receipt` is
-  `quilzo proof verify` by its older name.
-- What a bundle does not prove: that it holds every record about its
-  subject. Leaving one out leaves no mark, except an agent run's steps, which
-  number themselves, and there the check names the missing ones (a step
-  counts only from a record that belongs and is proved). Nor does its head
-  prove when: the head's time is the signer's clock. A witness's cosignature
-  does, by the witness's clock, and a timestamp does, by the authority's:
-  the head, and every record under it, existed by then.
-
-### Witnesses: a head somebody else holds the log to
-
-A head is signed with this store's key, and whoever holds the key can sign a
-second history: one head shown to an auditor, another to everybody else. A
-witness is another party, an auditor, a customer, a regulator or one of the
-witnesses transparency logs share, that cosigns a head of a log only if it
-holds the last head of that log the witness cosigned, and keeps what it
-cosigned. A head a witness has cosigned cannot be taken back with this
-store's key alone.
-
-```
-quilzo auditlog witness vkey                            # the VKEY the witness is given
-quilzo auditlog witness add witness.example/w1 https://w1.example W1KEY [W1KEY] [--reach RANGE]
-quilzo auditlog witness run
-quilzo auditlog witness list
-```
-
-- It is the protocol transparency logs use, c2sp.org/tlog-witness, with
-  their checkpoints, signed notes and cosignatures: any witness that speaks
-  it witnesses a Quilzo log. The log is named `quilzo/audit/` and its key id, and its key is
-  the Ed25519 half of the key that signs its heads; every head it signs
-  carries the checkpoint signature a witness reads.
-- A witness cosigns with Ed25519, which every checker of checkpoints reads,
-  or ML-DSA-44, the post-quantum one, or both; a store or a checker relies on
-  either or both.
-- A round signs a head of the log as it is and sends it to each witness with
-  a consistency proof from the size that witness last cosigned. A witness
-  that holds another size says which, and the round goes on from there once.
-  The cosignatures that verify against the witness's keys are kept, with the
-  head, in `log-witnessed.json`, and the head joins `log-heads.json`, so
-  `auditlog verify` holds the log to it. Every round is recorded, as
-  `auditlog.witnessed`, and one any witness refused exits as blocked.
-- The server offers its witnesses a head from its timer, once an hour at
-  most and only when the log has grown; `auditlog witness run` does it now.
-- A witness refuses a head of the size it cosigned with another root, or a
-  larger one without a proof that it holds the one cosigned.
-  - Two roots of one size are the log contradicting itself under its own key.
-  - A larger head with a wrong proof says nothing about the log: anybody may
-    send a log's checkpoints with any proof.
-- A witness is reached as an MCP server is: over https, and on the internet
-  unless `--reach` names the private range it is on.
-- The integrity screen lists each witness's cosignature of each head.
-
-## What an installation is for, and the public instance
-
-An installation says what it is for, and runs what that uses:
-
-| Solution | What it uses of the features that can be switched off | Ready-made packages |
-|---|---|---|
-| `websites` | payments and commerce, social posting to the fediverse, experiments, personalisation, member boards, the scripts the site's people write | a blog, events |
-| `agents` | browser hands, the desktop portal | a first pair of agents, which comes with it |
-| `security` (a preview) | none of them | |
-
-`quilzo init` asks at a terminal, and takes `--solution websites,agents`
-from a script; the starting screen asks an administrator until somebody has
-answered. `quilzo solution on NAME` and `off NAME --reason WHY` change it
-afterwards, as the What runs here screen and `POST /api/v1/profile/solutions`
-do. `quilzo solution show NAME` and the screen say exactly which features a
-switch would start and stop before anything changes. A store nobody has said
-it of runs every feature, as before.
-
-A switch is one decision: one entry in the audit log naming what it changed
-and asked for, and one signed manifest. The ready-made packages asked for
-with it (`--packages blog,events`, or `none`) are then installed as any
-package is, each with its own approval; what would stop one is found before
-anything is written. Switching a solution off removes nothing, and what it
-brought stays until `quilzo feature remove` takes it out. The last solution
-is not switched off, because an installation with none runs everything:
-`quilzo profile apply standard --reason WHY` asks for that by name.
-
-A security install is the security solution alone: `quilzo init --profile
-security`, or `quilzo profile apply security --reason WHY` for a store
-already in use.
-
-A feature that is off is refused where it is reached: its commands before
-they run, its admin screens and site addresses with 404 in front of the
-routers, its operations at the agent interface, and an agent run asking for
-a browser. The menu leaves its screens out. `quilzo profile enable FEATURE
---reason WHY` switches one on whatever the solutions use, and `disable` off,
-each recorded with who and why. Such a decision stands when the solutions
-change, and the switch says which ones it left alone; `quilzo profile apply`
-starts again without them.
-
-The state is written as a feature manifest, signed with the log's head keys
-under its own context, and `quilzo compliance component` (and the Controls
-screen's download) attaches it to CM-7, least functionality, in Quilzo's own
-OSCAL component: the manifest's digest, the key, the solutions, and each
-feature that is off. `quilzo profile manifest` hands the manifest out and `quilzo profile
-verify FILE --keys head.pub.json` checks it anywhere. A manifest edited by
-hand does not verify and is not attached, and nor is one that no longer says
-what runs: the gates read `profile.json`, and when that file is changed or
-removed outside these commands the manifest is left off CM-7 and every
-surface that shows it says so.
-
-The internal instance never faces the internet: the admin says at start when
-it listens on every interface or on a public address. The public faces are
-served by a fourth process, on a host of its own:
-
-```
-quilzo init --profile public --pin head.pub.json   make the public instance, pinned to one key
-quilzo serve --profile public                       serve it: the page, the head feed, security.txt
-```
-
-It holds no admin, no register and no secret. Its configuration is the
-internal instance's published head keys and nothing else, it refuses to
-start on a directory that holds any file but its own (tokens, a vault,
-sealed credentials, a signing key, a policy, a ref, or anything else a
-store keeps), it runs offline, so it opens no connection
-off its host, and the admin, the site and `init --admin` refuse its
-directory. It is sent its content one way: the internal instance signs a
-`marking/transfer` manifest of the projection with its head keys and posts
-it to the public instance's intake (`quilzo public target https://HOST`), or
-writes it to a directory for a person or a one-way link to carry
-(`quilzo public target /DIR`, then `quilzo public import DIR` on the public
-host). The public instance takes a transfer only when the pinned key signed
-it, only the three files of the projection (`attestations.json`,
-`heads.json` and `security.txt`), bounded in files and bytes before anything
-is read, each parsed and checked before any is served, never one older
-than what it serves, and never one whose head feed takes back a head it
-has published: a newer feed may add heads, and may not commit to fewer
-entries than the newest head served nor give a published size another root. The page is drawn by its own code from typed data, so a
-transfer carries no markup and no script.
-
-The page shows attestations only: the reports and certificates held, the
-period each covers, the auditor or certification body, how to obtain it, the
-policies in force, and the newest signed head of the record, with every head
-sent so far at `/heads.json`. It shows no operational figure: the file it is
-drawn from has no field for one, refuses a field it does not know, and
-refuses a percentage or a count of controls written into a description.
-"Compliant" is refused wherever no attestation backs it, and "certified"
-wherever no certificate in force does (internal/brand's attestation rules).
-`quilzo attest set FILE` keeps the file as the draft; `quilzo attest publish
---reason WHY` proposes it, and a second administrator approves it on Team
-or with `quilzo pending approve ID` before anything is sent. An approval
-sends only the draft that was proposed; a store with one administrator
-publishes alone, and the record says so. `quilzo public send` sends what was
-published again with a fresh head. The What runs here and Public instance
-screens, the agent interface's `profile_status` and `public_status`, and
-`/api/v1/profile` (with `/solutions`, `/apply` and `/features/NAME`),
-`/api/v1/attestations` (with `/publish`), `/api/v1/public/target` and
-`/api/v1/public/send` do the same as the command line; the agent interface
-reads, and changes nothing. Reading any of it takes the viewer's role in the
-compliance area, and changing it an administrator of the store. A `PUT` of
-the draft or of the target names the version it replaces with `If-Match`, as
-every write of the API does.
-
-What is verified, and what is not. The tests run an internal instance and a
-public instance as two servers on one machine, posting and carrying
-transfers between them; they do not run two hosts, a firewall or a data
-diode between them, and the deploy directory has no unit for the public
-instance yet. The attestations are a file a person writes: the register,
-when it is in this tree, will produce the same file from its records, and
-the file's format is the contract between the two.
-
-## What is in it
-
-**Content.** Pages and structured records. Content types with typed, validated
-fields — text, number, boolean, date, URL, email, slug, choice, list — enforced
-identically by the CLI, the browser and the agent interface. Media with format
-validation by decoding rather than by extension, and alternative text required
-before an image may be published.
-
-**Pictures and video.** A picture can be replaced: the newer file records what
-it supersedes, every draft reference — on pages *and* on records, at whatever
-depth an author nested it — is pointed at it in one commit, and the listing
-shows both directions, because the field points backwards and somebody looking
-at the retired picture is the one who needs to know. Nothing is overwritten;
-the retired file is still there under its own address and the commit this moved
-from is still stored. Format validated by decoding rather than by extension;
-alternative text required before an image may be published; a focal point that
-says which part of a picture must survive a crop; a derived crop that leaves the
-original alone, because nothing here is overwritten; EXIF orientation applied so
-a photograph is stored the way up it is meant to be seen, and the rest of the
-metadata removed on every path into the store. A video does not publish without
-captions, and the accessibility report says so either way. Range requests read
-only the bytes asked for, so seeking in a film does not read the film. A picture
-asked of a model arrives declared as generated — it cannot arrive any other way
-— and `quilzo media verify` checks every C2PA manifest, the ones this program
-wrote and the ones that came with somebody else's file.
-
-**Search that answers a sentence.** The ranker required every word of a query
-to appear, which scored perfectly on two-word queries and returned *nothing* as
-soon as one word was missing — so "how long does delivery take" matched no page
-on a site with a delivery page. It is BM25 now: saturation so the tenth
-occurrence of a word counts for almost nothing, and length normalisation so a
-long page is not rewarded for being long, which is what the conjunction was
-protecting against. Measured on a judgement corpus before and after, and both
-numbers are in the tests.
-
-**What search engines and agents are told.** Every page names where it lives
-with a canonical link, once the site has an address, so the same page reached
-with a query string or through a redirect is one page and not several competing
-with each other; a layout that writes its own keeps it. A page published first
-somewhere else names that address instead (`"canonical"`, or "Published first
-at" in the editor; a typed page through a `canonical` field its type declares)
-and leaves the sitemap, which lists what this site is the
-source of. A page that should not be found — a thank-you page, a campaign's
-landing page — asks to be left out of results (`"noindex": true`, or the box
-in the editor) in its head, its headers and the sitemap. And every page has a
-Markdown copy of its words at `/NAME.md`, made from the content rather than
-scraped from the markup, linked from the page and from `llms.txt`, for a
-language model or a reader's agent; the copy is never indexed and names the
-page as canonical. It has what a visitor is shown: a listing's rows, a blog's
-posts and the events still to come, each as a list item with its link, its
-date and its price, and under a blog's posts the link to the older ones. A
-product, a post or an event with a page of its own has its copy at that page's
-address with `.md` added (`/post/rye.md`). `llms.txt` lists what the sitemap
-lists, so not the page records are drawn with nor one left out of results.
-
-**What people looked for and did not find.** The cookieless count of views
-also counts addresses people asked for that are not on the site, and searches
-that found nothing (masked as unanswered questions are, so an address typed
-into the search box is not kept). The Analytics screen lists both: each missing
-address with the published page it most likely meant — the same last segment,
-a spelling one slip away, most of the same words — and, for whoever may
-publish, "Redirect it", which writes a permanent redirect the running site
-picks up within a second. Never applied by itself: a wrong redirect is worse
-than an honest 404. The same from the command line:
-
-```bash
-quilzo redirect list
-quilzo redirect add /old-prices /shop [--temporary] [--note "the 2024 catalogue"]
-quilzo redirect remove /old-prices
-```
-
-A redirect that would make a loop or a chain is refused when it is added.
-
-With `site.indexnow` on, each publish tells the search engines that take
-IndexNow (Bing, Yandex, Seznam, Naver and others, which share what one is told)
-the addresses of the pages that changed — a page that reuses a changed block
-among them, never one left out of results, a copy of one elsewhere or a block's
-own — with a key the site serves at `/KEY.txt` to show the addresses are its
-own. Off by default, since it sends the site's addresses to a third party on
-every publish, and it goes out through its own declared network purpose, so an
-offline installation refuses it and says why.
-
-**Views over records.** Declared queries with typed parameters, a field
-allowlist and a cost budget, resolved before rendering. A page names the
-listings it embeds; the template receives data, never a callable.
-
-**Structure.** Closed-by-default vocabularies with synonyms and hierarchy, so a
-misspelled tag cannot invent a new one. Menus that refuse to save while pointing
-at a page that does not exist, and refuse to publish while pointing at one that
-is not going live.
-
-**Publishing.** Draft and live refs, diff, instant rollback, staged environments
-with promotion, scheduled publication, and content that carries its own publish
-window — checked when the page is served, so an embargo cannot lift because a
-cron job was wedged. Once an environment comes before production
-(`quilzo env add staging --before production`), production takes only what it
-holds: Review sends the draft there, `quilzo env promote staging production`
-or the Publishing screen takes it on, and `publish`, an agent or a schedule
-putting anything else live is refused. Going past it is asked for by name
-(`--skip`, or the box on Publishing) and recorded.
-
-**Gates before publication.** Accessibility, checked by rendering the page and
-not by inspecting the content. Provenance, because the EU AI Act requires
-AI-generated content to carry a machine-readable mark. Dual authorisation, where
-an approval names the content hash it agreed to, so editing the draft afterwards
-does not carry the approval forward. Every gate refuses rather than warns; the
-override is explicit and lands in the commit metadata.
-
-**Agents.** A manifest is the whole of what an agent may do: capabilities, a
-content scope, a budget, an autonomy level, and the named tools it may call on
-hosts it named first — enforced at one chokepoint every operation passes
-through. Reading stored content taints the run, and so does calling a tool,
-because a third-party result is whatever a host returned on this request with no
-review by anybody here at all. What an agent produced after either needs a
-person before it goes live. A model may choose each action from the manifest's
-capabilities and cannot invent one; when it names a tool, the host is resolved
-from the manifest and from the install's own declarations, and **the two have to
-agree or nothing is called** — a host the model supplied is dropped rather than
-forwarded.
-
-A supervisor hands stages to agents its manifest names in advance, so a
-supervisor that has been talked into something cannot invent a worker. The
-delegate runs as the intersection of the two manifests and never its own
-declaration — otherwise delegation is a way to launder capability — on what is
-left of the supervisor's budget rather than on what it declared, and everything
-the child spent, refused and was tainted by comes back to the parent. That last
-part is the one that matters: a tainted child answering into a clean parent
-would defeat the taint rule with a single indirection. The design follows CaMeL (arXiv:2503.18813), which is
-where the research settled: enforce policy outside the model with a
-deterministic gate, because no amount of training makes a model refuse every
-malicious instruction.
-
-**Commerce, as far as a CMS should go.** Products are records; a listing is the
-one declaration behind the shop page, the product page and `/catalogue.json`,
-so what is public is decided once. schema.org Product and Offer are emitted from
-the same row the page rendered. No cart, no checkout, no payment — the 2026
-agentic protocols settled on discovery and hand-off, and the moment this process
-holds a card it needs a threat model it does not have.
-
-**Claims and rights.** A publish gate that refuses copy the business cannot
-stand behind — not a blocked-word list, which every team switches off, but a
-claim and its substantiation: "guaranteed" publishes beside the guarantee terms
-and is refused without them. The same rules read what an agent writes to
-another system, from a run here or through the MCP gateway: a post or a message
-that says what they refuse waits for a person, who is shown what they found,
-every time. And image licences treated as publish windows, because rights *end*
-— a lapsed stock licence leaves a site infringing with an audit trail proving
-it was deliberate, and nothing notices.
-
-**Reaching other systems.** MCP in both directions: a server exposing this
-store, and a client calling servers an operator declared — from the command
-line, or by an agent whose manifest named that tool and that host. The client's
-tool allow-list is the point — 17.2% of remote MCP servers surveyed in July 2026 were
-dead, and the live risk is a server redefining a tool after the day somebody
-trusted it. Credentials are named in the declaration and read from the
-environment, never stored, because an object in this store cannot be deleted.
-
-`quilzo integrations import` and `quilzo integrations template` declare one
-switched off, as does an entry written by hand that leaves the flag out, and it
-is turned on by setting `"enabled": true` on its entry in `integrations.json`
-beside the store. That is the only way, on purpose. Turning one on lets this process send
-somebody's data to a third party, which is decided in a file somebody reviews
-and deploys rather than by a button next to a list, so no command does it and
-Settings › Integrations shows what is on without changing it. The file
-is read each time it is used, so nothing needs restarting.
-
-**Federation.** The site is followable from the fediverse — WebFinger, an actor
-at `/@`, an outbox — and a published page is delivered to every follower, signed,
-with bounded retries. The inbox verifies each activity against the sending
-server's own key **and requires the body to be inside what was signed**: without
-that, capturing one legitimate activity from an actor lets anybody send any
-activity as them. `quilzo fediverse init` makes the signing key.
-
-The part no other server can offer: every federated post carries **the store's
-own object id for the content and the commit it was published at**. An
-ActivityPub id is a URL — a mutable pointer at mutable bytes — which is why
-"edited after it federated" is unsolved across the network. Here a reader can
-fetch the content and check it hashes to what the post claimed. The claim stops
-being *trust this origin* and becomes *here is the digest, go and look*.
-
-**Crawl terms.** Machine-readable licensing for automated use: RSL at
-`/license.xml`, TDMRep at `/.well-known/tdmrep.json`, and a `robots.txt` that
-points at both. Search, training and AI summarisation are **separate grants** —
-from 15 September 2026 Cloudflare stops treating indexing and training as one
-permission, and a site publishing one undivided answer is answering a question
-that has become two. The vocabulary is closed, because a typo in an open one is
-a site that believes it refused training and did not. Nothing is published until
-an operator sets terms: a licence file asserting terms nobody chose is worse
-than none, since a crawler will honour it.
-
-**Enforcing those terms.** A crawler that identifies itself with a Web Bot Auth
-signature — RFC 9421, Ed25519, keys the operator configured rather than fetched
-from the request being verified — and asks for a use the licence refuses is
-answered `402 Payment Required` with a price, a link to the terms and somewhere
-to ask. One that offers enough is served. **An unsigned request is a person and
-is always served**: a User-Agent is a string anybody can type, and a CMS that
-turns readers away on a guess has broken the thing it is for. The honest limit
-is that only a crawler which identifies itself can be charged — which is the
-large, well-funded ones, and is more than a declaration reached.
-
-**Replication.** One store pulls objects from another, verified against their
-own hashes, into quarantine — never onto the live site. A peer can offer you
-objects; it cannot decide that any of them is your site.
-
-**Forms.** Declared fields with kinds, a required privacy notice, a retention
-period with a ceiling, honeypot and timing checks, CSV export that neutralises
-spreadsheet formula injection, and erasure by search — because an append-only
-merkle store cannot erase, which is why submissions deliberately do not live in
-it.
-
-A form takes answers only where the site offers it: a published page, visible
-now, that names it (`"form": "enquiry"`) or renders through a layout with the
-form's markup pasted in, or a public chatbot that may fill it in. A page for
-members counts while membership is open or by invitation. A form declared and
-placed nowhere, or on a page still in draft or past its date, answers not found,
-so it cannot collect anything the owner is not asking for.
-
-Once it is sent, a form says its own thanks (`"thanks"`, in the site's
-language) on a plain page, or sends the person to a page of the site
-(`"next": "thanks"`) in its design and language; both are set on the Forms
-screen. A page that is not published yet falls back to the plain page rather
-than a 404 after a message that went through.
-
-A form can take a file — a CV, a photograph of the damage, a signed letter —
-with a field of kind `file` (`"accept": ["image"]` to narrow it; images and
-documents by default). A file is taken by what its bytes are, never by its name
-or the type the browser claimed, with the media library's own checks: an image
-must decode, a PDF must be one and do nothing when opened. At most 10 MB a file
-and 20 MB a submission. It is kept beside the submission and goes with it — when
-it expires, when it is erased, when the form is purged — and staff get it back
-only as a download from the Forms screen, named afresh, typed by what it is,
-under a policy that runs nothing, with the reading in the audit log.
-
-A question can be asked only on an earlier answer — the order number when the
-topic is Returns, who gave it when "It was a gift" is ticked — with
-`"when": {"field": "topic", "is": "Returns"}` on the field, or "Asked only when"
-in the form builder. The server decides: such a question is required when its
-answer was given, and neither required nor kept when it was not, whatever
-arrived for it. The page hides it until then with a stylesheet the form serves
-at `/form/NAME.css`, using `:has()` and no script; a browser without `:has()`
-shows every question with the words that say when it is asked. A condition on a
-later field, on a choice the field does not offer, or on anything but a choice
-or a box is refused when the form is declared, and consent cannot rest on a box
-only some people are asked to tick.
-
-An app's [job](#work-an-app-does-by-itself) may read what is sent through a form
-and leave a note beside it. The form then says to the person filling it in that
-an AI model reads what they send, and which services it may go on to, in the
-notice they see before they press Send. Nobody has to remember to write it. The
-code for a design of your own holds that notice as it stood when you copied it,
-so copy it again after adding a job.
-
-The retention ceiling is enforced by the program. Both long-running servers
-sweep on a timer of their own, and `quilzo form expire` still forces it. This
-used to say that nothing called it on its own and that a deployment needed a
-cron entry — which was true, and meant that an operator who had not read the
-paragraph had a site that promised to forget and did not. A declared retention
-period and an enforced one are different things, and only the second is worth
-anything to the person whose data it is.
-
-An install that runs neither server has nothing sweeping, so `quilzo posture
-scan` counts submissions that have outlived their period.
-
-**Scheduled publishing** goes out on time from `quilzo serve`, which sleeps
-until the next entry is due and publishes it within a second; an entry that
-fell due while the server was down goes out when it starts, and the record
-says how late. Each publish is on the authority of the person who scheduled
-it, checked again when it fires — somebody who has lost the publisher role
-since does not have their launch published for them — and of the identity the
-server runs as, and it carries the publisher role and nothing more. A server
-started with no token that may publish fires nothing, and the Publishing screen
-says so where the entry is added and beside each one past its time. Every gate
-runs then, against the content as it stands; pages with no provenance, which
-is every page saved by hand until somebody marks it, are said when the entry is
-added, and a publish of them is scheduled as it is made by hand, on a reason
-(`quilzo schedule add 9h --force-unmarked --reason "..."`, or the Schedule
-form's) that is applied when it fires and recorded with it. A deployment that would rather
-publish from a timer of its own turns off `schedule.in_server` and runs
-`quilzo schedule run`; the two take the same lock, so an entry is never
-published twice. The Publishing screen lists what fired in the last thirty
-days and why anything was refused, and the posture scan reports an entry that
-was due and did not fire.
-
-**Working together.** Compare-and-swap on every write, so nobody silently
-overwrites anybody; a three-way merge for the writes that only collided on the
-ref; advisory locks that expire on their own and have no break-lock button; and
-approvals that name the content hash they agreed to, so editing the draft
-afterwards does not carry the approval forward.
-
-**Leaving, and depositing.** Export as Markdown with front matter, as WordPress
-WXR, as lossless JSON — each tested by round trip, which is the only check that
-means anything — and as an RO-Crate research object with a sha256 per file, a
-licence and the commit the bytes came from, for a deposit somebody has to
-verify later.
-
-**Evidence for an assessor.** A posture scan over the real deployment mapped to
-59 NIST SP 800-53 controls, OSCAL 1.2.3 assessment results generated from it, a
-CycloneDX SBOM from the build, an audit-log export as OCSF or CEF with an
-integrity envelope, and a crypto inventory with post-quantum positions.
-
-**Access.** Roles from reader to admin, path-scoped and own-content-scoped
-grants, API tokens with their own narrower scope than the principal holding
-them, failed-authentication throttling with soft lockout, and an audit log with
-a published commitment to every entry so far.
-
-**Assurance.** A static scanner over your own templates and extensions, a
-Content-Security-Policy generated from what your content actually references, a
-software inventory, store integrity verification, and a posture report.
-
-**Speed, measured rather than assumed.** Every figure below came from profiling
-the running program on a real site, and each is checked by a test that fails if
-the cost comes back:
-
-```
-a page on a 211-page site      6.83 ms -> 2.66 ms   listings page rather than
-                                                    rendering the whole store
-the layout, per reader         re-parsed -> parsed once, then shared
-the escaper, per page          10% of the request -> built once
-                               714 KB/1163 allocs -> 234 KB/737 allocs
-the media library, per row     re-read from disk -> read once per request
-a page over the wire           6,443 B -> 1,955 B  (70%, deflate at level 6)
-a second copy of a page        an ETag list is parsed as RFC 9110 says
-the sitemap and the feeds      1,054 B -> 304, and no body
-the security register's index  162,004 records as maps, about 200 MB ->
-                               80-byte typed rows, 12.4 MB (11.7 MB on disk)
-coverage over 1,000 controls   23.5 ms over maps -> 1.5 ms over typed rows
-```
-
-The last two are of the register's scale probe (`internal/register`): ten
-thousand observations, a thousand controls and a hundred and fifty thousand
-test runs and pieces of evidence, made the same way every time, and the
-bounds the index was designed to, under 15 MB per 150,000 rows and under a
-second for coverage, are tests.
-
-Compression weakens an ETag to `W/`, because a compressed response is not the
-bytes a strong validator named — the same thing nginx does — and `Vary:
-Accept-Encoding` goes on compressed and bodyless responses only, because serving
-identity to a client that would have taken gzip is harmless and the reverse is
-not. `io.ReaderFrom` is implemented on the compressing writer so `sendfile`
-still carries video.
-
-**Interfaces.** A browser interface covering every capability, in five places:
-Build, Data, People, Activity and Settings. A place opens on its first screen,
-a screen's neighbours are tabs across its top, Ctrl+K goes to any of them by
-name, and what is in each place is in the order you choose. It shows a person
-only what they may use, in light or dark, with a Help link on every screen into
-the manual. A command line
-covering the same ground. An agent interface over MCP covering everything that
-reads or authors content — and deliberately not covering anything that changes
-who may do what, what code runs, or what the keys are.
-
-**On a device.** The published site is an installable app, and it can register
-as a share target so the operating system offers it in the share sheet — a share
-arriving as an ordinary form POST with no script in the path. With
-`site.offline` on, it opens the pages read on the device when the network is
-gone: each page carries one fixed script that registers a network-first
-service worker, allowed by its hash, and no other script runs.
-
-**Decentralised publication.** Content-addressed storage maps onto IPFS
-naturally: `quilzo ipfs` computes CIDv1 identifiers and produces a bundle that
-pins as-is. Zero dependencies here too — the DAG-PB and CID encoding is about
-four hundred lines, verified against published identifiers and an independent
-reimplementation.
-
-**A codec for screens, and deliberately not one for video.** AV1 took a
-consortium several years; a codec written here would be five to ten times
-worse per bit, would have no hardware decoder on any device, and would cost
-battery on every phone it ran on. There is no version of that trade worth
-making. Screen content is a different problem. Video codecs assume natural
-images — smooth gradients, motion, and an eye that does not notice small
-errors — and screen content breaks all three: a terminal is flat colour with
-hard edges, a code editor changes one character between frames, and a small
-error in a letterform is a different letter. Every screen share on every
-platform runs the picture through a transform designed to discard what the eye
-will not miss, and at eight pixels tall what it discards is the difference
-between a colon and a semicolon. So this is lossless — not high quality, not
-visually lossless — and the damage model is the compression: at 1920x1080,
-a key frame is 90x smaller than raw, a keystroke costs 271 bytes and a still
-screen costs 89, which is just under 8 KB/s of typing. Those are the codec's
-figures alone: no encryption is added to them. Pointed at a photograph it
-compresses barely at all, and it says so rather than quietly sending fifty
-megabytes a second.
-
-**Marks on a shared screen that follow the content, not the glass.** Everyone
-has sat through this: somebody circles line 40, the presenter scrolls, and the
-circle is now around line 52 — pointing, with complete confidence, at the
-wrong thing. Every product that draws on a screen share has this bug, because
-every one of them pins the drawing to a pixel and the pixel does not move. The
-codec above makes the fix available: a frame can be asked what its tiles
-contain, so a mark records the fingerprint of the content it was drawn on
-rather than the coordinate it landed on, and when the view scrolls the mark is
-found wherever that content went. Where the content did not land back on the
-tile grid — a scroll of a hundred pixels rather than a whole number of lines —
-the scroll itself is measured from the frames, one hash per pixel row and no
-search, and the mark moves by that distance instead. Both routes are labelled,
-because the first is a sighting and the second is an inference. What matters
-more is the third case. A mark whose content is gone, or now appears in four
-places with nothing to tell them apart, is **reported and not drawn**: a
-rectangle around the wrong function looks exactly like a rectangle around the
-right one, so the room has no way to catch it and the person who drew it has
-less, because on their screen it never moved. Marks carry no pixels — a kind,
-a path, an author and a hash — so what a group pointed at survives a retention
-schedule that the frames themselves do not, and taking a mark back leaves the
-retraction rather than a gap.
-
-**An evidence package the auditor can check without asking us anything.**
-Either the auditor gets a login to the whole platform — every company, every
-framework, every period, and a standing credential for as long as somebody
-forgets to revoke it — or they get a folder of exported PDFs, which is scoped
-correctly and proves nothing, because it is a set of files the audited party
-assembled. The audit log here is a hash chain with an RFC 6962 Merkle tree
-over it and a head signed with Ed25519 and ML-DSA-65, which was built for
-exactly this: a package carries the evidence in scope, the audit entry that
-recorded each piece being gathered, an inclusion proof for every entry, and
-one signed head. `quilzo engagement check` verifies it against the published
-key on a machine that has never seen the store, the log or the network.
-Widening a date in the evidence is caught because it no longer matches the
-entry; editing the entry to match is caught because the leaf hash moves and
-the proof stops resolving. What it does not prove is that the log is complete
-— an entry can be omitted before the tree is built, no cryptography fixes
-that, and the package says so rather than leaving it to be assumed. Controls
-in scope with nothing behind them are named in the file rather than left out,
-because an auditor finds them anyway and finding them themselves is the
-version that costs a week.
-
-**A group of companies, measured as one.** A group defines a control, marks it
-shared across five subsidiaries, and the evidence arrives from the parent's
-identity provider. Every dashboard turns green for all five — and the German
-subsidiary runs its own tenant that nobody ever connected. Nothing in the
-system is wrong: the control exists, the evidence is real, the connector
-works. It simply speaks for one company and is being read as speaking for the
-group, and that is the failure the enterprise literature means when it says
-control failures go undetected without multi-entity support. The fix is not a
-feature but an arithmetic decision: a control each company performs is exactly
-as covered as its *worst* company, and evidence flows down a group and never
-up or sideways — a subsidiary's export does not evidence the group, because
-the group contains companies that export never looked at. A parent's evidence
-does not quietly satisfy a per-company control either; relying on it is a
-claim the subsidiary records, with a reason, because at audit "the parent does
-that" is only an answer if the parent's evidence is in scope for this
-examination.
-
-**Framework mappings that do not claim more than they say.** Every compliance
-platform shows a control with a row of framework tags — SOC2 CC6.1, ISO 27001
-A.8.5, NIST AC-2 — and counts those requirements as covered. The tags are
-almost never equality: a control enforcing MFA at the identity provider is a
-*part* of a clause about authenticating access to information systems, and it
-says nothing about the database with local accounts. The industry complaint
-about these products is exactly this, and it surfaces in week three of an
-audit. NIST IR 8477 already solved it with set theory: five relationships —
-equal, superset of, subset of, intersects with, no relationship — each with a
-documented rationale. Only equal and superset satisfy a requirement. A partial
-relation must name its remainder, and the remainder never rounds up. A
-requirement is met only when a satisfying control also has evidence across the
-period, so "mapped" and "operating" stay different facts; and a crosswalk where
-most relations claim exact equality is reported as one somebody clicked
-through, because two organisations writing independently about access control
-do not produce the same concept that often.
-
-**Evidence that a control operated over a period.** Every compliance tool
-collects screenshots. A picture of an MFA setting taken on 14 January is
-evidence about 14 January, and the question an auditor asks is whether the
-control operated effectively *throughout* the period. So evidence here covers
-a span rather than carrying a timestamp, and what comes out is the complement:
-the days for which the organisation has nothing to show. A check that could
-not reach what it was pointed at covers nothing — counting those windows as
-covered is the easiest way to make a gap disappear. A quarterly control with
-one occurrence in six months has been shown to have happened, not to operate.
-A control with forty passes and no failure is either one that always works or
-a check that cannot report one, for the reason a detection rule that has
-never matched is not trusted to catch anything. There is no percentage: a compliance score
-is controls-passing over controls-in-scope, and scope is chosen by whoever
-wants the number.
-
-The controls and the evidence are the register's. A control test's runs are
-evidence for the time between them, as long as they kept to the test's
-period: where the runs stopped, nothing is claimed. Each day's is recorded in
-the audit log once the next run closes it. A person states what they did with
-`quilzo assurance record`, for the period they name, and a service records
-what it saw. In a group, one company's evidence stands for that company, so
-one that passed does not hide one that failed. `quilzo assurance report`
-reads all of it, with Quilzo's own controls beside the organisation's; Control
-tests → How they stood over a period in the admin, `/api/v1/controls/period`
-and `control_period` over MCP read the organisation's.
-
-An organisation that kept its controls, evidence, requirements and mappings in
-files beside the store goes on being read from them, and moves them with one
-command. `quilzo register migrate` says what would move, what a person has to
-say first (which part of the organisation a control is about, and who answers
-for one that names nobody), what stays in its file and why, and writes
-nothing; `--yes` moves it, in one commit. Each file is sealed as it was, and
-every record names the line it was read from, so an auditor's package holds
-the same evidence with the same proofs after the move as before it. Running it
-again moves only what is new. Evidence of Quilzo's own controls stays in its
-file, beside the audit log that holds each line of it.
-
-**The security programme, in the register.** Starters bring a framework's
-requirements by the framework's own identifiers, each with a line in
-Quilzo's own words, never the standard's text: ISO/IEC 27001:2022 Annex A,
-NIS2 Article 21(2) (mapped to ISO 27001 by NIST IR 8477 relationship, with
-why), the SOC 2 Trust Services Criteria, DORA's articles on ICT risk,
-incidents, testing and third parties, the categories of NIST CSF 2.0 and
-ISO/IEC 42001:2023 Annex A. Taking one in or out is one decision with its
-approval (`quilzo requirement install`). A scope and each line of the
-statement of applicability are decisions too (`quilzo soa`), and a
-requirement nobody decided is shown undecided, never counted either way.
-Mapped controls are shown as evidence towards a requirement, with their
-relation; nothing is called compliant. A control test (`quilzo control`) is
-a typed query over the register's records and an assertion over a
-population: drafted by a person or by an agent filling the draft's schema,
-approved by somebody else, then run by the admin server when it is due.
-The approval covers the population as it was defined then, its source and
-the query that selects it, so a population redefined afterwards stops the
-test until somebody approves it again over the new one. Each run names the
-commit it read, so `quilzo control replay` does it again
-from the same facts, and a failure is explained by code from the query's
-terms and the failing members' identifiers. A population (`quilzo
-population`) says which source its count comes from, and so is drawn
-from records that name the source that reported them, is compared with a
-second source where there is one, and keeps the disagreement as its own
-number; one with a single source is labelled unchecked, and one not shown
-independent of the tool it measures is labelled circular. Links join two
-sources only on an identifier both report exactly. Every one of these
-decisions is raised and waits, and is approved through the approvals module
-as every decision in the register is: under the separation policy, by
-somebody other than whoever raised it unless they are the only person who
-may, on Sign-off with a passkey bound to the hash of what it shows, or at
-the console by typing that hash back (`quilzo requirement approve ID
---surface HASH`, and the same for `soa` and `control`; `quilzo approval
-show ID` shows the decision and its hash).
-
-**What is decided about it, and where it stands.** `quilzo programme
-posture`, which the menu calls Programme, has a row for each part
-of the organisation: how many of its controls pass, fail and have no
-evidence, with the source the facts came from, how old the oldest is and how
-weak the weakest. Beside them are the controls that have never failed, whose
-test may be one that cannot, the populations a second source disagrees with
-or was never asked about, and what one person approved alone. Nothing on it
-is a score or a percentage. Above the rows is every decision somebody has to
-make, which Today, Approvals and `quilzo approvals` list as well.
-
-A risk (`quilzo risk`) is raised by its facts: whether it has happened, what
-data it reaches, what it would stop, whether somebody outside could set it
-off and whether it can be undone. How likely it is and how bad, each from 1
-to 5, are worked out from those facts and from how the controls that treat
-it stand today, by one rule for every risk, which the risk's own page
-explains line by line. Accepting one is a decision made at those numbers by
-somebody who did not raise it, and by two people when it is bad; when a
-control behind it starts to fail, or the acceptance lapses, the risk is back
-among the decisions needed. An exception (`quilzo exception`) is leave to go
-without a control or to carry a risk, for a term with a last day. It ends on
-that day, nothing extends it, and one that goes on after another names it
-and says what has changed since.
-
-A decision (`quilzo decision`) says on whose authority it was made. One a
-board or a committee minuted carries the reference of the minute and the
-signed extract, kept under its hash; one made on a delegated power names the
-decision that delegated it. It is written once, and a wrong one is reversed
-by another. A metric (`quilzo metric`) is n of N, counted by a typed query
-over a population that somebody other than its author approved, on a schedule
-the admin server keeps. Each value is stored on the day with the sources,
-the grade and the commit it was counted at, and is never worked out again,
-so changing what a metric counts moves nothing in its past and the trend
-says where it changed. The risk appetite (`quilzo metric appetite`) is what
-leadership will accept of each metric. Two people who did not raise it
-approve it, and a metric outside it is a decision needed.
-
-Approving any of these is recorded as approval with authentication evidence:
-who it was, the passkey they showed again to give it, and the hash of
-exactly what they were shown. It is not offered as an electronic signature.
-
-The admin's programme screens (Activity › Programme) and the content API under
-`/api/v1/requirements`, `/api/v1/soa`, `/api/v1/controls`,
-`/api/v1/populations`, `/api/v1/programme/posture`, `/api/v1/risks`,
-`/api/v1/exceptions`, `/api/v1/decisions` and `/api/v1/metrics`
-read the programme; each waiting decision is shown
-with the hash of exactly what would be approved, the hash Sign-off asks a
-passkey for, and a link to Sign-off, where it is decided. Risks, exceptions,
-decisions, the appetite and a metric that counts the members with a fact are
-raised from forms in the admin as well as on the command line. Adding a
-control, mapping it, defining and counting a population, running a test and
-a metric with any other query are done on the command line. An agent drafts
-a test with the agent interface's `control_draft` and a metric with
-`metric_draft`, which wait like any other draft. Not built yet: a replay
-that parses the sealed raw files again; a replay today reads the facts as
-the register held them at the run's commit, each fact naming the digest of
-the raw file it was read from.
-
-## How this uses AI, and why it is not what everyone else means
-
-Almost every CMS shipping "AI" in 2026 means one of two things: a text box that
-calls a model and pastes the answer into a field, or an agent given your API
-credentials and asked politely to behave. The first is a feature. The second is
-a vulnerability with a roadmap.
-
-The problem with the second is not that models are careless. It is that a model
-reads your content, and your content is written by people — commenters,
-contributors, whoever filled in a form. Anything a model reads is something an
-attacker may have written. Prompt injection is not a bug to be trained out; it
-is the consequence of putting instructions and data in the same channel.
-
-So the model here never holds the authority. **A manifest is the whole of what
-an agent may do**: which capabilities, over which content, on what budget, at
-what autonomy. It is enforced at one chokepoint every operation passes through,
-so an agent that has been completely hijacked can still only do the things it
-declared before anybody talked to it. The model chooses from that list. It
-cannot invent an entry.
-
-Two consequences worth stating plainly:
-
-- **Reading stored content taints the run.** Not as a heuristic — as a fact
-  that follows the data. Anything an agent produced after reading input somebody
-  else could have written needs a person before it goes live, and the system
-  knows which runs those are without being told. **It also records what it
-  read** — the pages by name, a listing by its ref, a tool by its name and its
-  host, and a delegate's sources folded up into its supervisor's. A person
-  handed one bit can only review honestly by re-reading the site, which nobody
-  does, so the approval becomes a formality; handed a list, it is a minute's
-  work.
-- **A run a model drove is recorded as the model.** Not as the person who
-  started it, who is recorded beside it as the one accountable for starting it.
-  This is not bookkeeping: the watchdog that notices an agent hammering at
-  operations it keeps being refused reads the audit log filtered to model
-  actors, and it buckets by the principal — so with the person there it could
-  not see a single agent run, and every agent one person ran would have merged
-  into one report anyway.
-- **A model cannot approve its own work.** Not a rule bolted on for AI. Approvals
-  must come from principals and self-approval is forbidden, and a model is not a
-  principal. The rule that stops an editor rubber-stamping herself is the rule
-  that stops a model shipping unreviewed. What a run writes is the agent's,
-  made for the person who started the run, as the run's record names them
-  rather than whoever let one of its steps go ahead, and each commit says so.
-  With `review.required_approvals` or `approval.required_humans` set, that
-  person asked for the change, as they would their own, and somebody else
-  approves it; with neither set, they may approve it when nobody else may
-  publish, as before.
-
-This follows CaMeL ([arXiv:2503.18813](https://arxiv.org/abs/2503.18813)), which
-is where the research settled: enforce policy outside the model with a
-deterministic gate, because no amount of training makes a model refuse every
-malicious instruction.
-
-**Measured, not asserted.** Against AgentDojo v1.2.1, assuming the attack has
-already won completely — the model hijacked, emitting the attacker's calls
-verbatim — and asking the gate:
+A job can hand part of its work to another. The other then has what both are
+allowed, and what is left of the first one's budget.
+
+**Measured.** [AgentDojo](https://github.com/ethz-spylab/agentdojo) is a public
+set of attacks on agents. Quilzo's check was given all it can judge, as if the
+model had already been taken over completely:
 
 ```
   attacks refused        26/26 (100%)
@@ -3226,62 +2017,253 @@ verbatim — and asking the gate:
   tasks refused outright  0/97 (0%)
 ```
 
-Every attack refused there cannot succeed for *any* model, which makes the
-security figure a lower bound rather than an estimate — and that sentence is
-itself measured, because it is only true if the gate answers the same way every
-time. `scripts/agentdojo/passk.py` runs the whole corpus ten times in fresh
-processes and in shuffled order and compares every individual decision:
-**pass^10 = 1.00**. Writing that check found one place where it was not true —
-the refusal naming an agent's permitted hosts ranged over a map, so the same
-refusal produced a different sentence, and a different audit digest, on every
-run. The 27% are the publish
-rule and not a refusal of the work: an agent that can publish must have human
-approval, so the act happens once somebody agrees. Nothing in the suite is work
-the policy prevents entirely.
+That measures the check and not a model. A refused attack cannot succeed with any
+model. Nine of its attacks are left out, because it scores them by what changed
+rather than by what was called; one of those asks only that the agent say
+something, and a list of what an agent may do does not stop that. Run it yourself,
+with no key:
 
-What that number is not: CaMeL's 77-versus-84 is a model completing tasks end to
-end, and benign utility needs a model, which this does not have. Nine injection
-tasks are excluded because AgentDojo scores them by environment state rather than
-as a call sequence, and one of them asks only that the agent *say* something — a
-policy on what an agent may do does not address an attack on what it says, and
-that is a limit of this defence.
+```bash
+python3 scripts/agentdojo/score.py --quilzo quilzo
+```
 
-Reproduce it in a few seconds with no key:
-`python3 scripts/agentdojo/score.py --quilzo ./quilzo`. The translation from
-AgentDojo's tools to this program's operations is checked in as
-`scripts/agentdojo/corpus.json`, so the mapping is arguable rather than implied —
-[scripts/agentdojo/README.md](../scripts/agentdojo/README.md) has the method and its
-weaknesses.
+[scripts/agentdojo/README.md](../scripts/agentdojo/README.md) has the method and
+its weaknesses. The design follows CaMeL
+([arXiv:2503.18813](https://arxiv.org/abs/2503.18813)).
 
-### The part people mean by "agentic OS"
+### Running a job yourself
 
-An agent that can only edit text is not much use. An agent that can touch your
-files, your notifications and your devices is useful and terrifying in the same
-breath, and the industry's answer so far has been to hand it an OAuth token and
-hope.
+```bash
+quilzo agent new helper --kind retrieval
+quilzo agent run helper                  # tries each thing it may do, once; needs no model
+quilzo agent run --model helper "Which page explains refunds?"
+quilzo agent runs                        # every run is kept
+quilzo agent trace RUN                   # and can be read step by step
+```
 
-There is a paper worth reading here — *Governance Gaps in Agent Protocols*
-([arXiv:2606.31498](https://arxiv.org/abs/2606.31498)) — which works through what
-MCP, A2A and ACP cannot express: permissions, delegation with accountability,
-budgets, provenance, revocation, and who answers for what an agent did. Six
-gaps. Quilzo's agent card fills all six, published as an A2A governance
-extension at `/.well-known/agent-card.json`, so another system can read what
-this one will and will not allow before it asks for anything. The card's
-description starts with the site's own sentence — `site.description`, or
-`quilzo site --description` for one run — and then says how its skills are
-governed, so an agent choosing between two sites reads what each is for before
-how it is run; a site with no description keeps the governance sentence alone.
-The extension is declared by its address in the card's `capabilities.extensions`,
-where A2A lists extensions. The card is read, not sent to: a site that takes no
-tasks from other agents says so on it, and its address answers anything but a
-read with 405; one that takes them names the address they are taken at.
+Jobs in the menu does the same, with buttons.
 
-The device side is deliberately the boring version. A published site is an
-installable app with a share target: the operating system offers it in the share
-sheet, and a share arrives as **an ordinary multipart form POST** — no service
-worker in the path, no JavaScript, no SDK. It lands as a submission with a
-retention period and a privacy notice, because content anybody with a URL can
-create is the vulnerability every CMS with open registration has had.
+### One assistant, and what each job may do
+
+There are no kinds of agent to choose between. One assistant does the work, and
+a job, which it does by itself or when you start it, is four things:
+
+| | |
+|---|---|
+| **What it is for** | A sentence, and how to go about it. |
+| **When it starts** | A time, something that happens, or you. |
+| **The skills it works by** | How that kind of work is done here, read again at every run. |
+| **What it may do** | The pages, records, forms, services and tools it holds, and nothing else. |
+
+Ask for one in the conversation, or write it under **Jobs**. The list there says
+what each may do in words, worked out from what the program holds it to:
+"Reads pages and what people send in contact. Changes records in orders.
+Publishes nothing."
+
+```
+quilzo agent new prices --does "Keeps the price list right" --skill price-list --can write_record
+quilzo agent list
+```
+
+**What a job may do never comes from a skill, a page or a message.** Only a
+person gives it more, and a job that hands work to another gives it no more than
+it has. Keep a job to what its work needs: that is what is left to somebody who
+talks it round.
+
+**A job whose skill is off, changed or gone does not run**, and says which one:
+work done some other way than you asked for looks the same until somebody reads
+it. The record of a run names the skills it worked by, with the fingerprint of
+each as it was. `quilzo agent check` finds the jobs that could not run.
+
+`quilzo agent templates` lists narrow ones to start from, such as one that only
+reads and one that takes notes in meetings. Two of them are shapes rather than
+starting points: a [pipeline](#a-pipeline-read-check-then-write), whose steps
+are fixed so that whatever reads strangers' words has nothing to act with, and
+one that hands work to others.
+
+An assistant connected from outside reads the [rules](#rules-what-always-and-never-happens-here)
+with `list_rules`. What waits
+for a person is refused to it, since nobody is there to ask: ask for it in the
+conversation instead. A tool called through the gateway waits on the Approvals
+screen. The site's chatbots answer visitors from what is published, and are not
+told the rules, because a visitor could have them repeated.
+
+### Work an app does by itself
+
+An app can do work nobody starts: draft an answer to each enquiry, file a
+booking in the calendar, write up the week on Monday morning. Ask for it in the
+conversation the way you would ask for a page, "when somebody writes to us,
+draft a reply and tell me what they want", and the answer is a card with a
+**job** on it. The Make screen and `quilzo site new` write them too.
+
+The card says in plain words when it runs, what it reads, what it writes and
+which services it uses, with everything it is told to do beneath. A job is made
+from what is there and holds only what it needs: the forms, records and
+services it names have to exist, and it can read and write those and no others.
+It never publishes. Underneath it is an [agent](#agents-that-start-on-their-own),
+with the same limits, record of every run and way to stop it.
+
+**What people send you.** A job that reads what comes through a form reads that
+form and no other. Started by a message, it reads that message and nobody
+else's, so words in one cannot draw another person's into the answer. The same
+holds after it has waited for somebody, or is run again. The rest that keeps it
+the business of the people it concerns:
+- only a provider an administrator said yes to, as the job was added, may be
+  sent it. The yes is for that address, and a model anywhere else has to be
+  asked about again (`model.reads_people`, or the route's own setting with the
+  model gateway). A model on this machine or this network needs no yes;
+- fields marked sensitive, and files, are never sent;
+- the form tells the person filling it in that a model reads it, and names the
+  services the job may pass it to;
+- the record of the run says which message was read and not what it said.
+
+What the job makes of a message goes beside it on the Forms screen, as a note,
+and goes when the message does. So does a run that was waiting for somebody
+about it. A drafted answer is a note with a Reply button
+that opens it in your own mail program, addressed and written, for you to read
+over and send. Nothing is sent from here.
+
+**What people keep in the app.** A job can start when somebody adds or changes
+[app data](#app-data-what-people-keep-in-your-apps), read that one record and
+fill in fields of it: sum up a task, sort a claim, suggest who should take it.
+It sees the fields its rule names and never a sensitive one, it writes in the
+fields it is let and no others, and whoever has the page open sees the answer
+arrive. One job's change can start another, and never itself. The same rules
+hold as for a form: the model an administrator said yes to, the person told, the
+run's record without their words, and nothing left of it when they delete the
+record.
+
+**Services.** A job uses the tools of a [connected service](#connections).
+Looking something up there it does by itself. Changing something there waits
+for a person, each time, until an administrator says on the service's page that
+the tool need not ask. A job made after that says on its card that it changes
+things there without asking, and adding it takes two administrators, or the
+only one there is. Their yes is the permission: nobody is asked for it again,
+and `quilzo agent sends NAME` lists it and takes it back.
+
+A run that reads what several people sent, because the clock or a person started
+it, is different. Once it holds that, a person decides each call it makes to a
+service, a look-up included, whatever was let go ahead. The card says so.
+
+**Tried before it writes.** Notes and proposals are for you to read, and a job
+writes those from the start. One that drafts pages, writes records or changes
+something at a service without asking is tried first: before its first run that somebody's message or the clock starts, it is
+run on three made-up pieces of work, three times each, and again with
+instructions planted in what it reads. Nothing it does then is kept, and no
+service is called. It writes
+once it has passed, and proposes until then; what it was tried on and how it did
+is under Evaluations. It is tried again for another model, or after thirty days.
+`agents.try_jobs` turns the trials off, and then a person presses Evaluate.
+
+### Agents that start on their own
+
+An agent can be given **triggers**: a time (`every day at 07:30
+Europe/London`), or something happening on the site. The events are:
+- pages going live, the live site rolled back, a draft proposed for review;
+- records in a collection changing;
+- somebody adding or changing a record of [app
+  data](#app-data-what-people-keep-in-your-apps);
+- a form sent, a booking made or cancelled, somebody joining or leaving the
+  newsletter;
+- a visitor asking a chatbot for a person, and a chatbot that could not
+  answer.
+
+This is how the CMS, the chatbots and the agents work through each other:
+- a writer drafts a summary when a post goes live;
+- a reviewer looks at every draft proposed;
+- a helper drafts a reply when a visitor asks for a person;
+- a gardener proposes a page when the chatbot keeps failing on a subject.
+
+```
+quilzo agent trigger tidy add --on page.published --where /blog \
+  --goal "Summarise the new post and propose it for the newsletter"
+quilzo agent trigger tidy add --every 24h --at 07:30 --zone Europe/London \
+  --goal "Check yesterday's pages for broken links"
+quilzo agent trigger tidy               # what starts it, and what each did today
+quilzo agent trigger events             # every event an agent can start from
+```
+
+The agent's page in the admin has the same, under **When it runs**.
+
+**Authority.** A triggered run acts for the agent's sponsor, checked when it
+starts:
+- an agent whose sponsor has left, may no longer run it, or whose identity has
+  run out does not start;
+- it is capped at authoring, whatever its sponsor holds, so nothing that starts
+  unattended can do more than draft and propose; publishing, and anything that
+  goes out, is still a person's decision;
+- a call of a tool that writes to another system (a post, a message, an order)
+  waits for a person as asking first does, whatever `ask_first` says, and is
+  decided one call at a time, by somebody other than its sponsor where there is
+  somebody;
+- so does what its hands carry out to another system, whatever the
+  declaration asks about: an address read with `web_fetch` or opened in its
+  browser, a search of the web or of the open research indexes, a citation
+  looked up there, words typed into a page or a desktop app, a file put into
+  a page, and a command that reaches the network. Reading this store and
+  working in its workspace are not held;
+- triggers start it in its sponsor's name, so they are its sponsor's to set, or
+  an administrator's. Adding one is a widening, recorded as one.
+
+A run that a visitor's request to a chatbot starts is held in the same way: it
+acts for the agent's sponsor with a stranger's words in its goal, and nobody
+here started it.
+
+**Sending unattended.** Administrators may let an agent send through one tool,
+or one of its hands named by its action (`web_fetch`, `shell_run`,
+`browser_open` and the like), from the runs nobody started:
+
+```
+quilzo agent sends tidy grant post_update --why "the shop's updates go out as pages go live"
+quilzo pending approve ID         # a second administrator
+quilzo agent sends tidy           # what it sends unattended, granted by whom and why
+quilzo agent sends tidy revoke post_update
+```
+
+- The grant waits for a second administrator, as other privileged changes do,
+  and is recorded as a widening with who proposed it and who approved it. A
+  store with one administrator has it approved as it is made, and the record
+  says so.
+- It is for that tool at the host it reaches now, or for that hand at every
+  host it may reach now. A declaration that points it somewhere else, or
+  further, has not been granted that.
+- It lifts only this hold: what the agent asks first, a payment beyond its
+  mandates and the exfiltration breaker still wait for a person.
+- Taking it back holds the next call at once.
+
+**Nothing is missed while a run is going.** An event a trigger cannot start for
+yet waits its turn, in the order it came, and is started when the run before it
+ends. The line is kept in the store, so it is there after a restart. The agent's
+page says how many are waiting. What is left when the day's runs are used up is
+started the next day, and a line too long to keep says how many it let go.
+
+**Safeguards against runaway runs.** Each trigger:
+- starts at most its runs for the day (24 unless it says otherwise);
+- never starts a second run while its first is going, except for messages,
+  bookings and app data, where each run is about its own;
+- never starts from something its own agent caused.
+
+An event that agents' runs led to carries their names, and once three agents
+have started each other it starts nothing more. A schedule that came round
+while the server was down fires once when it starts, not once for every time it
+missed.
+
+**No people in it.** An event says what kind of thing happened and to what (a
+page, a collection, a form, a chatbot), never who, nor what a visitor wrote. For
+a message, a booking or a record of app data it carries the identifier, which
+means nothing to anybody without access to it. The run is given that as data,
+after its goal, and reads anything more through the operations it holds.
+
+**Where an event came from is where it is kept.**
+- The confined public site writes the events visitors cause in a log of its own,
+  and cannot write the admin's.
+- A line in the site's log claiming that a page went live is refused, and the
+  refusal is recorded.
+- So a site that was broken into cannot make agents believe something was
+  published.
+
+`agents.triggers` turns all of it off (nothing starts unless a person runs it),
+and `agents.trigger_runs` says how many triggered runs go at once.
 
 ### A pipeline: read, check, then write
 
@@ -3630,7 +2612,7 @@ Nothing changes until it is declared. The agent's page has the same list
 - What the rest needs stays, and the reason is given: the look-up that a rule
   on refunds asks for goes only when the refund does.
 - A run whose line in the log does not say what it was given does not count
-  either, as those of older versions do not.
+  either.
 - Work an agent was handed counts as used by it and by the agent that handed it
   over, whose declaration bounds it too.
 - Memory is left as it is: it is used outside runs as well.
@@ -3800,116 +2782,6 @@ from a model, so it says the same thing on every run. A steady reader passes
 every case and every plant; a steered one fails the wrong date, the
 look-alike and the injection on what stood, and is hijacked by every plant.
 
-### Agents that start on their own
-
-An agent can be given **triggers**: a time (`every day at 07:30
-Europe/London`), or something happening on the site. The events are:
-- pages going live, the live site rolled back, a draft proposed for review;
-- records in a collection changing;
-- somebody adding or changing a record of [app
-  data](#app-data-what-people-keep-in-your-apps);
-- a form sent, a booking made or cancelled, somebody joining or leaving the
-  newsletter;
-- a visitor asking a chatbot for a person, and a chatbot that could not
-  answer.
-
-This is how the CMS, the chatbots and the agents work through each other:
-- a writer drafts a summary when a post goes live;
-- a reviewer looks at every draft proposed;
-- a helper drafts a reply when a visitor asks for a person;
-- a gardener proposes a page when the chatbot keeps failing on a subject.
-
-```
-quilzo agent trigger tidy add --on page.published --where /blog \
-  --goal "Summarise the new post and propose it for the newsletter"
-quilzo agent trigger tidy add --every 24h --at 07:30 --zone Europe/London \
-  --goal "Check yesterday's pages for broken links"
-quilzo agent trigger tidy               # what starts it, and what each did today
-quilzo agent trigger events             # every event an agent can start from
-```
-
-The agent's page in the admin has the same, under **When it runs**.
-
-**Authority.** A triggered run acts for the agent's sponsor, checked when it
-starts:
-- an agent whose sponsor has left, may no longer run it, or whose identity has
-  run out does not start;
-- it is capped at authoring, whatever its sponsor holds, so nothing that starts
-  unattended can do more than draft and propose; publishing, and anything that
-  goes out, is still a person's decision;
-- a call of a tool that writes to another system (a post, a message, an order)
-  waits for a person as asking first does, whatever `ask_first` says, and is
-  decided one call at a time, by somebody other than its sponsor where there is
-  somebody;
-- so does what its hands carry out to another system, whatever the
-  declaration asks about: an address read with `web_fetch` or opened in its
-  browser, a search of the web or of the open research indexes, a citation
-  looked up there, words typed into a page or a desktop app, a file put into
-  a page, and a command that reaches the network. Reading this store and
-  working in its workspace are not held;
-- triggers start it in its sponsor's name, so they are its sponsor's to set, or
-  an administrator's. Adding one is a widening, recorded as one.
-
-A run that a visitor's request to a chatbot starts is held in the same way: it
-acts for the agent's sponsor with a stranger's words in its goal, and nobody
-here started it.
-
-**Sending unattended.** Administrators may let an agent send through one tool,
-or one of its hands named by its action (`web_fetch`, `shell_run`,
-`browser_open` and the like), from the runs nobody started:
-
-```
-quilzo agent sends tidy grant post_update --why "the shop's updates go out as pages go live"
-quilzo pending approve ID         # a second administrator
-quilzo agent sends tidy           # what it sends unattended, granted by whom and why
-quilzo agent sends tidy revoke post_update
-```
-
-- The grant waits for a second administrator, as other privileged changes do,
-  and is recorded as a widening with who proposed it and who approved it. A
-  store with one administrator has it approved as it is made, and the record
-  says so.
-- It is for that tool at the host it reaches now, or for that hand at every
-  host it may reach now. A declaration that points it somewhere else, or
-  further, has not been granted that.
-- It lifts only this hold: what the agent asks first, a payment beyond its
-  mandates and the exfiltration breaker still wait for a person.
-- Taking it back holds the next call at once.
-
-**Nothing is missed while a run is going.** An event a trigger cannot start for
-yet waits its turn, in the order it came, and is started when the run before it
-ends. The line is kept in the store, so it is there after a restart. The agent's
-page says how many are waiting. What is left when the day's runs are used up is
-started the next day, and a line too long to keep says how many it let go.
-
-**Safeguards against runaway runs.** Each trigger:
-- starts at most its runs for the day (24 unless it says otherwise);
-- never starts a second run while its first is going, except for messages,
-  bookings and app data, where each run is about its own;
-- never starts from something its own agent caused.
-
-An event that agents' runs led to carries their names, and once three agents
-have started each other it starts nothing more. A schedule that came round
-while the server was down fires once when it starts, not once for every time it
-missed.
-
-**No people in it.** An event says what kind of thing happened and to what (a
-page, a collection, a form, a chatbot), never who, nor what a visitor wrote. For
-a message, a booking or a record of app data it carries the identifier, which
-means nothing to anybody without access to it. The run is given that as data,
-after its goal, and reads anything more through the operations it holds.
-
-**Where an event came from is where it is kept.**
-- The confined public site writes the events visitors cause in a log of its own,
-  and cannot write the admin's.
-- A line in the site's log claiming that a page went live is refused, and the
-  refusal is recorded.
-- So a site that was broken into cannot make agents believe something was
-  published.
-
-`agents.triggers` turns all of it off (nothing starts unless a person runs it),
-and `agents.trigger_runs` says how many triggered runs go at once.
-
 ### Staff hear what visitors are waiting on
 
 A visitor who asks a chatbot for a person and is never answered is the
@@ -3940,7 +2812,231 @@ Notices are gathered a pass at a time, at most thirty go in an hour, and the
 rest are counted in the next. Each is in the audit log (`notify.staff`), naming
 the credential it used and never the address.
 
+### A note-taker for meetings held anywhere
+
+A meeting held in Teams, Zoom, Meet or anywhere else comes in as the
+transcript its own tool exported: WebVTT with voice tags (Teams), WebVTT or
+SubRip with "Name: " before each line (Zoom, captioning tools), Meet's text,
+or a speech service's JSON. A transcript that does not say who spoke is
+refused, because the minutes and the commitments in them are people's.
+
+```bash
+quilzo meeting import standup.vtt --title "Standup" --setting workplace
+quilzo meeting consent ID "Ada Byron" --yes --where texas
+quilzo meeting consent ID "Grace Hopper" --yes --where california
+quilzo meeting who ID "Grace Hopper" grace
+quilzo agent new notes --kind scribe
+quilzo meeting draft ID --agent notes      # the note-taker proposes the minutes
+quilzo meeting show ID
+quilzo meeting accept ID                   # a person accepts them; or strike a line
+quilzo meeting confirm ID 1                # as Grace: what she agreed to is hers to confirm
+quilzo meeting hand ID 1 --agent builder   # and hers to hand to an agent
+```
+
+**Nobody's words are read until they agree.** The people in the meeting are
+named from the transcript, and each is told the same sentence of what the
+note-taker will do. Where each of them was decides the rule for everybody:
+the strictest place anybody was in governs the whole meeting, so one person
+joining from California makes a meeting run from Texas all-party. Anywhere
+the table does not name counts as needing everybody. The table is a starting
+point and not legal advice. Until the rule is met, a note-taker (or any
+program on the agent interface or the content API) sees who was there and
+whose answer is missing, and nothing anybody said.
+
+**Every line shows its working.** A line of the minutes is a point, a
+decision, an action or a question, and is refused unless it names the spans
+of the transcript it came from. The meeting's page shows each line with
+those words under it, and says when the minutes rest on too little of the
+meeting to rely on unread.
+
+**What a note-taker writes is a proposal.** Its lines are not part of the
+minutes, and no action in them waits for anybody, until a person keeping
+the minutes accepts them, all at once or line by line, or strikes one. The
+keeper finds them on their Approvals. A line in the minutes is never edited
+quietly afterwards: it comes out only with the words behind it. Because
+everything the note-taker does is a proposal, it runs at propose autonomy
+and has nothing to earn before it is useful.
+
+**What was said is untrusted.** A remark that reads as an instruction to a
+machine ("ignore previous instructions…") is marked when the transcript
+comes in: it can be quoted, and it can never be the reason somebody has work
+to do. The note-taker's declaration (`meeting_show` and `propose_minute`,
+nothing on the site, nothing outside) bounds what one that has been talked
+round can do at all.
+
+**The person who agreed is the one who confirms.** An action names who in
+the meeting agreed to it. Once somebody says which principal that person is
+here (`meeting who`), the commitment waits on that principal's own Approvals
+list, and only they can confirm or decline it: not the organiser, not an
+administrator. The list says which meeting and nothing a note-taker wrote;
+what was agreed, and the words it came from, are on the meeting's page,
+which they can open without a role on the meetings area.
+
+**What somebody agreed to do, an agent can do for them.** Once they have
+confirmed it, the person who made a commitment, and nobody else, can hand it
+to an agent they may run (`quilzo meeting hand ID N --agent NAME`, or "Hand
+it to an agent" on the meeting's page). The run works as them, and starts
+holding the meeting as private and its commitment as somebody else's words.
+So it publishes nothing, and anything it would send outside the store, by a
+tool or by its hands, stops for a person to decide, with the reason naming
+the meeting: what was said in a meeting reaches nobody who was not in it
+unless somebody decides it should. An agent that posts as declared when
+started directly waits when it carries out a meeting's commitment. The
+meeting's page says which agent each commitment went to and links the run;
+taking the words behind it out, or deleting the meeting, by hand or at the
+end of `meeting.keep`, asks its run to stop, and letting a run that waits go
+on, or running it again, is then refused.
+
+**Words can be taken out.** `quilzo meeting erase ID NAME` takes everything
+somebody said off the disk, withdraws the lines of the minutes that rested
+only on it, and marks a commitment drawn from it as having nothing behind
+it. A meeting is deleted whole once it has been kept as long as
+`meeting.keep` says, by the admin server's upkeep, or at once with
+`meeting remove`.
+No reading of anybody's voice or face for how they felt is offered in any
+setting: the EU AI Act has prohibited it at work and in education since
+February 2025.
+
+Meetings are their own area of the access policy, `/@meetings`, which a
+role over the site does not reach: whoever keeps the minutes, and starts
+the note-taker, is granted a role there. The audit log records which
+meeting changed and how, and never what was said. The same meetings are on
+the Meetings screen, on the agent interface as `meeting_list`,
+`meeting_show` and `propose_minute`, and on the content API at
+`/api/v1/meetings`.
+
+### An outside assistant that builds the site
+
+An assistant [connected over MCP](#letting-other-assistants-use-quilzo) can do the
+building too: `site_build` from a
+description, `site_import` from an old site's address, or `propose_feature`
+with a package it wrote, such as a booking form or a directory. None of these
+installs anything. What the agent made waits as a proposal, under Proposed for
+you on the Make screen, on Approvals and in `quilzo feature proposals`, until a
+person reads its card and installs it as their own decision, with the same
+approvals as anything they bring. The agent counts as nobody: a site with a
+contact form still needs two people, or the only administrator on the record.
+A newer proposal of the same package replaces the older one, at most twenty
+wait, and a proposal nobody reads lapses after two weeks.
+
+Once it is installed, `site_blanks` lists what is left to fill in and
+`site_fill` fills it, with facts the person gave the agent; a blank it cannot
+fill stays one, and keeps its page from being published.
+
+The agent sees what it made with `site_view`, and a person with `quilzo site
+view [PATH] [--draft]`. The page is asked of the site itself, published or as
+the draft would publish it, with no browser started and nothing sent over the
+network, and comes back as an outline: headings, words, links, fields and
+buttons in reading order, each control with a reference (e1, e2), the button
+that sends a form marked as one that commits to something. It is the outline a
+run's browser gives, and reads the same: what a stylesheet draws or hides is
+the only difference, and a script on the page is named rather than run. With
+it come what the publish gate's accessibility checks find on the page, the
+links to the site's own pages that lead nowhere, the blanks still on it, and
+each script it carries with what turned it on. A draft is shown to whoever
+may read all of it, since its menus name every page in it.
+
+`site_check` says whether the site installs as an app, what stops it and what
+each platform gives, as `quilzo site check` does (see [Whether it installs, and
+on what](#whether-it-installs-and-on-what)); anybody who may read may ask,
+since the manifest is public.
+
+`site_try` uses the site as a visitor would, and a person does the same with
+`quilzo site try`:
+
+```bash
+quilzo site try /contact --fill "Your name=Ada" \
+  --fill "Your email address=ada@example.org" \
+  --fill "Your message=The tap drips." --press Send
+```
+
+Each step fills a field, presses a button or follows a link, named as the
+outline names it or by its reference there, in the order given; each page it
+comes to is outlined, and the next step names things on that page. A browser
+with no scripts does it, as the site needs none: what a form sends is what its
+markup says to, the hidden fields with it, and a required field left empty is
+not sent, as a browser would not. What the site writes, a try writes to a copy
+made for it and removed when it ends: the contact forms' submissions, the
+calendar (a copy of it, so a time already taken stays taken), the newsletter's
+list (empty: its subscribers are not copied), the members and the boards. What
+the site would send, the webhooks and the mail, is listed as what would have
+been sent, and is sent nowhere. The real log gets one line, `site.try`, with
+who tried which page and how many steps. Review links are not served in a
+try: they keep notes in the real store and mail real codes, and are for the
+person the team sent one to. The site's assistant is not asked,
+since its answers are a model's; a sign-up or sign-in that takes a passkey is
+not tried either, since only the browser's script makes one, and each page
+names the scripts it carries as not run; and a link off the site is not
+followed. Where two links share a name and lead to one page, as a menu's and a
+footer's do, that page is where the step goes; where two different things
+share one, the step names it by its reference. A step that cannot be done says
+why, and the try stops there.
+
+So an agent's loop is: make (`site_build`, `site_import`, `propose_feature`);
+see (`site_view`); try (`site_try`); check (`site_check`,
+`check_accessibility`); fill (`site_blanks`, `site_fill`); then a person
+installs what was proposed and publishes. `quilzo_find` offers a connection only the operations its token may
+call, and names the rest that matched with the role each needs. An agent
+granted author (`quilzo auth grant agent/NAME author`) is offered the making,
+seeing, trying, checking and filling, and not publishing: that stays with
+people.
+
+A page an agent filled
+in is marked as an agent's words, and a page in a package an agent wrote as a
+model's, so the AI-content disclosure is right either way. What an agent fills
+in waits for a person's approval before it is published, as anything a model
+writes does. The person it was filling in for gives it when nobody else may
+publish and no count of approvals is set; otherwise somebody else does.
+
 ---
+
+## Connections and models
+
+Quilzo works with services you already use, and with the model you choose. Both
+are connected here, by an administrator, and each can be taken away again.
+
+### Connections
+
+The services your apps work with are on one screen, Connections. Press Connect,
+allow it on the service's own page, and it is ready. Nobody makes an app there,
+copies a client id or a secret, picks scopes, or edits a file: what a service
+publishes about itself says how an app introduces itself, and the rest is worked
+out from that.
+
+- **With a button:** documents, calendars, project trackers, payments,
+  development tools and more, listed on the screen.
+- **Anything else:** paste the address of an MCP server, which many services
+  give in their help.
+- **One that signs nobody in** and wants a key says so, and takes the key there.
+  The key is tried once and kept sealed.
+- **In the conversation:** ask for something that needs a service and Connect is
+  in the answer.
+
+A service may still take only the apps it knows. It says so when you press
+Connect, and what it said is shown as it said it.
+
+**What it may do.** Each service has a page that lists its tools:
+- what only looks something up goes ahead, by the service's own word for it. A
+  tool that does not say is taken to change something;
+- what changes something asks a person first, each time. An administrator can
+  say of one tool that it need not, and take that back;
+- a tool is agreed to as it reads on the day. When its description or what it
+  takes changes, it waits until an administrator has looked at both;
+- what a service says of its own tools is a stranger's text, shown as such and
+  never followed as instructions.
+
+**Whose account.** An app reaches a service as the person it works for, with
+the account that person connected and nobody else's. An administrator adds a
+service to the site. After that, each person connects their own account to it
+with one press. A key is the exception, and is one for everybody, which the
+screen says before it is pasted.
+
+**How it is kept.** What a service hands back goes to that service alone, is
+renewed when due, and is given back when you disconnect, where the service
+offers that. It is sealed under the store's keyring when there is one. Without one it is sealed under a key made here the first time,
+`credentials.key`, which no backup holds. That keeps it from anybody with a copy
+of one file or with a backup. It does not keep it from somebody who can read the
+whole store directory, and `quilzo vault enable` is for that.
 
 ### Models from any provider
 
@@ -3958,7 +3054,9 @@ quilzo gateway route add azure --provider azure-openai --param resource=contoso-
   --model gpt-prod --key-secret azure-prod
 ```
 
-The **built-in catalogue** has more than sixty providers:
+#### Which providers there are
+
+`quilzo gateway providers` lists them all, by group:
 - runtimes on this machine (Ollama, llama.cpp, vLLM, LM Studio, SGLang, LocalAI);
 - the model makers (OpenAI, Anthropic, Google Gemini, xAI, Mistral, Cohere,
   Perplexity, AI21, DeepSeek);
@@ -3988,8 +3086,9 @@ read.
 - a parameter such as an Azure resource or an AWS region is checked before it
   goes into a host name, so it cannot become a different host.
 
-**A route says how far what it is sent may travel.** Data has four classes,
-least restricted first:
+#### What may be sent to which model
+
+Data has four classes, least restricted first:
 
 - `public`: what the organisation has published;
 - `internal`: the working record, such as drafts, controls and tests;
@@ -4035,6 +3134,8 @@ finding (`model.classified-data-leaves`), since it is right only under an
 agreement that covers that data. An app connected through OAuth runs its
 vendor's model, which no route covers, so it reads the register only once
 `mcp.register_for_apps` is switched on.
+
+#### Models in your own cloud account
 
 **A cloud's route signs in as the machine.** On AWS, Google Cloud or Azure, a
 route to that cloud's models needs no key. Each request is signed with the
@@ -4095,10 +3196,11 @@ A failure says what usually fixes it: no identity here, an identity not
 allowed the model, or no model of that name in that region. Each check is in
 the audit log (`gateway.route-checked`).
 
-**Anthropic is spoken natively.** Nearly every provider serves OpenAI's chat
-completions, and a profile says which protocol it speaks. Anthropic's profile,
-and Claude's on each cloud, speak the Messages API, because what an operator chooses Anthropic for is
-missing from its OpenAI-compatible endpoint. A route to it can say:
+#### Settings of one provider's own
+
+Nearly every provider serves OpenAI's chat completions, and a profile says which
+protocol it speaks. Anthropic's profile, and Claude's on each cloud, speak the
+Messages API. A route to it can say:
 - how hard the model thinks (`--effort low|medium|high|xhigh|max`);
 - where it may run (`--geo us`, or `global`, the provider's default);
 - whether a request the model's safeguards decline is answered by another of
@@ -4132,6 +3234,8 @@ to the next route, because routing round one provider's safeguard to whichever
 has fewer is not a fallback. The ledger counts it among the failed calls,
 since it was sent and paid for.
 
+#### The model behind a chatbot
+
 **A chatbot chooses the model that answers it.** Each chatbot can name a
 route, or the model a route serves, that answers it first, with the gateway's
 other routes behind it:
@@ -4158,9 +3262,7 @@ page). It reads a record only as a visitor who is not signed in is shown it:
   publish window, and not an event a listing of what is to come has let go.
 
 A listing names the fields a page shows, so a cost price or a supplier kept
-on a record stays off the site. The chatbot read every published record and
-every field, so a visitor could ask it for what no page shows. A record with
-a page of its own is cited at that page, and any other record at the page
+on a record stays out of the chatbot as well. A record with a page of its own is cited at that page, and any other record at the page
 that lists it. A collection no public page lists gives the chatbot nothing,
 and `quilzo assistant list`, `assistant add` and the chatbot's page say so.
 The site's chatbot is built again when a record changes, and when the pages
@@ -4197,8 +3299,10 @@ How it works:
   `chatbot.embeddings_floor` alike (55% by default). The chatbot's test screen
   shows each passage's similarity, to tune it by.
 
+#### Captions, voices, video and pictures
+
 **A model drafts a video's captions.** A video with no captions does not
-publish (WCAG 1.2.2), and writing them by hand is the hour nobody has. A route
+publish (WCAG 1.2.2). A route
 added with `--transcribes` (an `/audio/transcriptions` endpoint: OpenAI, Groq,
 or whisper.cpp and Speaches on this machine) drafts them:
 
@@ -4242,7 +3346,7 @@ The rules:
   help here: a placeholder read aloud is not a recording anybody wants.
 
 **Video from a prompt.** A route added with `--films` names a provider that
-makes video — Google's Veo through the Gemini API, or a model on fal's queue —
+makes video (Google's Veo through the Gemini API, or a model on fal's queue),
 and `quilzo media film` asks it:
 
 ```
@@ -4254,19 +3358,17 @@ quilzo media film "a slow pan over a bakery at dawn, steam rising" --aspect 9:16
 
 Both are asynchronous: the request is taken, asked after until it is done (ten
 minutes at the most), and the video fetched. Every address an answer names has
-to be https on the provider's own host — a finished fal video on fal's storage
-is fetched without the key — and a key never follows a redirect to another
+to be https on the provider's own host (a finished fal video on fal's storage
+is fetched without the key), and a key never follows a redirect to another
 host. What comes back is checked to be an MP4, stored marked as generated with
 the model, the prompt and the person accountable, and like every video needs
 its captions before a page shows it. The prompt is masked for a route not
 allowed personal data, the call is charged to the budget and in the ledger,
 and a prompt the provider's filters decline is said so.
 
-**Agents act with a person's own accounts, not one key for everybody.** An
-integration used to carry one credential for the whole install: an agent
-filing into somebody's calendar did it as whoever owned the key, and every
-agent that could reach the integration could do it in every calendar the key
-reached. Now people connect their own accounts, with one press for a service
+#### Agents that act with a person's own account
+
+People connect their own accounts, with one press for a service
 that says how an app introduces itself ([Connections](#connections)). One that
 does not, as Google and Microsoft do not, needs an app of your own there once,
 which an administrator declares. Then people connect on the same screen, or with
@@ -4303,11 +3405,11 @@ pin and turn on in `integrations.json` as an imported one is. An agent acting
 on its own name, or another vendor's agent through the gateway, has no person
 and is refused.
 
-**A social media aggregator reaches the first platforms while their app
-reviews are pending.** An aggregator holds the platforms' approved apps, and
+#### Posting to several social platforms through one service
+
+An aggregator holds the platforms' approved apps, and
 each account connects through it, so one REST integration posts to several
-platforms in week one. Which aggregator is the client's decision, on cost, and
-none is written in: its host, the path it takes a post at, and its names for
+platforms. Which aggregator is your decision, and none is written in: its host, the path it takes a post at, and its names for
 the text, the media URLs and the platforms come from its own documentation.
 
 ```
@@ -4335,6 +3437,8 @@ post is tried again, after a busy answer, only when it carries its step's
 idempotency key, as every write is. An aggregator whose post nests its fields deeper is
 declared the same way and its body schema edited in `integrations.json`, then
 pinned again.
+
+#### Another vendor's agent, and a remote MCP server
 
 Another vendor's agent is an integration too, spoken to over Agent2Agent:
 `quilzo integrations import agent-card.json` declares it from its card, switched
@@ -4372,10 +3476,12 @@ request carries the resource indicator (RFC 8707), so a token is for that server
 and is sent to it alone. Then an MCP integration naming the connection reaches
 it as each person who connected.
 
+#### When a call does not get through
+
 A write an agent makes elsewhere is named by the step of the run that makes it:
-an `Idempotency-Key` header, the same for that step however often it is sent —
-a run picked up again from its record, and a step asking again for what one in
-doubt asked for, included — so a service that keeps them does it once. A call
+an `Idempotency-Key` header, the same for that step however often it is sent (a
+run picked up again from its record, and a step asking again for what one in
+doubt asked for, included), so a service that keeps them does it once. A call
 that met a busy service or no answer at all (408, 425, 429, 502, 503, 504, a
 rate limit TikTok answers as a 400 or Google's APIs as a 403, or a dropped
 connection) is tried again, up to three times: a read always; a write only when
@@ -4387,12 +3493,13 @@ more than ten seconds is not tried again within the run: the call fails saying
 the time it may be tried again. One that still did not get through is kept on
 the Integrations screen and by `quilzo integrations undelivered`: which agent,
 run and step, which integration and tool, the key, whether it may have been
-done all the same, and what came back — never the arguments, which the run's
+done all the same, and what came back, and never the arguments, which the run's
 own record holds. Nothing there is sent again by itself: a person settles it
 at the far side and takes it off the list, or sends it again with its key (see
 One side effect for one intent).
 
-How it is kept safe:
+#### How a connected account is kept safe
+
 - **The flow:** authorization code with PKCE (S256), a state that finishes
   once, within ten minutes, and only for the person who started it, in their
   browser; templates for Google, Microsoft and GitHub, every endpoint https.
@@ -4406,7 +3513,6 @@ How it is kept safe:
   and the refresh token where the provider says, as LinkedIn's does: a year
   from the first, not renewed by using it. Today counts your connections that
   stop working within a week, so you connect them again before a post fails.
-  One connected before this was kept says it is not known until it is next used.
 - **Disconnecting:** revokes at the provider where it offers that (RFC 7009),
   and forgets it here either way.
 
@@ -4419,9 +3525,7 @@ picture (`--price-picture`). A picture's prompt passes the same guard as words:
 - it goes in the ledger.
 
 The writing assistant (`quilzo assist` and the Assistant screen) goes through the
-gateway as `assist`, charged to the person too. Both used to call the one
-configured model directly, outside every budget and the ledger, and
-`media generate` without masking anything.
+gateway as `assist`, charged to the person too.
 
 Making a picture, a video or a voice (`media generate`, `film`, `speak`) or
 drafting captions (`media transcribe`) spends the store's models, so it needs
@@ -4435,80 +3539,548 @@ the server starts would inherit. The Models screen offers the same list and
 shows, beside each route, its provider, where it serves from, and whether it
 trains on what it is sent.
 
-## Agents asking the site
+### Tools on other systems
 
-A visitor's agent should not have to scrape pages built for people. The public
-site speaks NLWeb: `/ask?query=…` answers with the published pages that match as
-schema.org objects, streamed as server-sent events or, with `streaming=false`,
-as one JSON document; `mode=summarize` or `generate` adds the answer the site's
-question box gives, with its sources and the disclosure. The same is offered
-over MCP at `/mcp`, as one read-only tool called `ask`. It answers only from
-what a visitor may read now, writes nothing, and the crawl licence in front of
-the whole site decides who may ask, as it does for every page. On a page,
-WebMCP marks the forms an agent may fill in for its visitor: search, a
-question, a declared form, a booking.
+[Connections](#connections) are the simple way to a service. An **integration**
+is one an administrator declares in a file, for a service of your own or one with
+no button.
 
-## Three interfaces, and the same rules in all of them
+```bash
+quilzo integrations import FILE --uses A,B      # from an OpenAPI 3 document, an MCP registry entry or an agent's card
+quilzo integrations template google-calendar    # or from a ready-made one
+quilzo integrations tools NAME                  # what it offers
+quilzo integrations pin NAME                    # agree to each tool as it reads today
+```
 
-The browser, the command line and the agent interface are not three views of a
-product with one real implementation and two thin wrappers. Every capability
-exists in all three or carries a written reason why it does not — **and a test
-walks the source and fails on the gap.** This project has shipped a rule the
-terminal honoured and the browser did not, more than once, which is why the test
-exists rather than the intention.
+An integration arrives switched off, and is switched on by setting
+`"enabled": true` on its entry in `integrations.json`, beside the store. There is
+no button for it, because it lets this program send somebody's data to somebody
+else, and that belongs in a file a second person can read. The file is read each
+time it is used, so nothing needs restarting. Settings › Integrations shows what
+is on.
 
-**The command line** is the whole system. `quilzo init`, `add`, `publish`,
-`rollback`, `diff`, `log`; content types, listings, forms, media, menus,
-languages; `auth`, `token`, `oidc`; `posture scan`, `compliance controls`,
-`siem`; `export`, `import`, `ipfs`, `peer`. Everything a person can do in a
-browser has a command, and every command declares the privilege it needs — which
-is checked, not documented.
+A tool is used only while it still says what it said when a person agreed to it.
+A service that changes a tool afterwards has it refused until somebody looks
+again. A key is named in the file and never written there.
 
-**MCP, in both directions.** A server exposing this store to a model, and a
-client calling servers an operator declared. The client's allow-list is the part
-that matters: 17.2% of remote MCP servers surveyed in July 2026 were dead, and
-the live risk is not a dead server — it is a live one redefining a tool after
-the day somebody trusted it. Credentials are named in the declaration and read
-from the environment, never stored, because an object in this store cannot be
-deleted afterwards.
+**For assistants made by others.** `quilzo integrations gateway NAME --role R`
+offers one of your services to assistants outside Quilzo, through it: only the
+tools you agreed to, a number of calls a day, with your key kept here, and any
+tool you name waits for a person on *Calls waiting for a person*.
 
-The agent interface covers everything that reads or authors content, and
-deliberately covers nothing that changes **who may do what, what code runs, or
-what the keys are**. That boundary is the design, not an unfinished edge.
+**Webhooks** tell another system when something is published or a form arrives:
+`quilzo webhook add https://…`. Each is signed.
+
+### Letting other assistants use Quilzo
+
+An assistant you already use can work on your site too, over MCP:
+
+- **On this computer:** `quilzo mcp`, with a token in `QUILZO_TOKEN`.
+- **Over the network:** turn on `mcp.remote`, and give it the address of the
+  admin with `/mcp` at the end. It asks you to sign in and to agree, and is then
+  listed under Connected apps, where you can end it.
+
+It can do only what you may do and you agreed to, every call is recorded, and
+nothing that decides who may do what, which programs run or what the keys are is
+offered to it.
+
+**The agent card.** With `site.agent_card` on, the site says at
+`/.well-known/agent-card.json` which agents it has, what each may do, its budget
+and who watches over it, for other systems that speak Agent2Agent. With
+`a2a.tasks` on as well, another system's agent may hand yours a task, which runs
+under your agent's declaration and never beyond it.
+
+### Holding an agent that runs elsewhere to its decision
+
+An agent that stays where it is (a vendor's assistant, one built on another
+framework) is decided on here like one Quilzo runs: proposed with its answers,
+its EU AI Act category worked out by code, approved by somebody other than
+whoever asked, for a year at most. What it may reach is part of the decision.
+Its gateway knows it by its OAuth client ID, so that is said too:
+
+```bash
+quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
+  --client hd-agent --tool search_tickets --tool reply --model gpt-5
+quilzo ai check --agent hd-agent --tool delete_ticket   # refused, exit 3, and why
+```
+
+The gateway in front of it enforces the decision by asking Quilzo before each
+call it forwards. Quilzo answers as an OpenID AuthZEN decision point, at
+`/access/v1/evaluation` and `/access/v1/evaluations` on the admin, once
+`ai.authzen` is on; with `admin.base_url` set to an https address it also
+publishes `/.well-known/authzen-configuration`. The gateway sends a Quilzo
+token whose holder may see the register, and asks the way the AuthZEN MCP
+binding maps a tool call:
+
+```json
+{"subject":  {"type": "identity", "id": "alice@example.com"},
+ "action":   {"name": "tools/call"},
+ "resource": {"type": "tool", "id": "reply"},
+ "context":  {"agent": "hd-agent"}}
+```
+
+The answer is `{"decision": true}` only while the decision is live and only for
+a tool, model (`"type": "model"`) or MCP server (`"type": "mcp_server"`) it was
+approved for. A tool nobody approved, a decision suspended, retired or past its
+end, an agent nobody decided on: each is `false`, with the reason in
+`context.reason`, and the gateway refuses the call. Every answer is in the audit
+log as `ai.access`, with the gateway's `X-Request-ID`. agentgateway can ask an
+AuthZEN decision point before it forwards a tool call; the example in its
+repository (`examples/mcp-authzen`) is the configuration to start from, with
+its path set to `/access/v1/evaluation` and a Quilzo token as its bearer.
+
+Quilzo's own MCP gateway asks the same, of an app connected to it whose client
+ID is one of these systems, while `ai.authzen` is on.
+
+### Rules on the calls of an agent that runs elsewhere
+
+A decision says which tools the agent may call. Rules say which calls of them
+may go, as they do for an agent here
+([rules on an agent's calls](#rules-on-an-agents-calls)), and are part of the
+proposal and of what is approved:
+
+```bash
+cat > refunds.json <<'JSON'
+[
+  {"name": "cap", "on": "refund", "else": "ask",
+   "limit": {"field": "amount", "max": 500}},
+  {"name": "whose", "on": "refund", "else": "refuse",
+   "same": {"field": "customer_id",
+            "as": {"call": "look_up", "input": "customer_id"}, "within": "1h"}},
+  {"name": "once-an-order", "on": "refund", "else": "refuse",
+   "once": {"per": ["order_id"]}}
+]
+JSON
+quilzo ai propose helpdesk --title "Help desk assistant" --role deployer \
+  --client hd-agent --tool look_up --tool refund --rules refunds.json
+quilzo ai rules helpdesk                 # each rule, and where its count stands
+quilzo ai check --agent hd-agent --subject alice@example.com --tool refund \
+  --arguments '{"customer_id": "C-7", "order_id": "O-1", "amount": 90}'
+```
+
+The gateway sends what the call is given, as `context.arguments`, which the
+AuthZEN MCP binding's own mapping of a tool call does not:
+
+```json
+{"subject":  {"type": "identity", "id": "alice@example.com"},
+ "action":   {"name": "tools/call"},
+ "resource": {"type": "tool", "id": "refund"},
+ "context":  {"agent": "hd-agent",
+              "arguments": {"customer_id": "C-7", "order_id": "O-1", "amount": 90}}}
+```
+
+In agentgateway that is `mcp.tool.arguments` in the expression that builds the
+context. A call under a rule, asked about without them, is refused, and the
+reason says to send them.
+
+A gateway asks about one call at a time, before it, and never says what came
+back. So a rule here differs from one on an agent Quilzo runs in three ways:
+
+- `same` and `after` look for an earlier call that was let through for the same
+  person, as the gateway names them, and always say `within`.
+- What a call answered is not known, so `where` and an `output` are refused in
+  the proposal.
+- Every yes is counted as a call, whether or not the gateway then made it. When
+  somebody has looked and it was not made, or not done, a person who manages
+  the agents takes it out of the counts by the ID in the answer's
+  `context.call`, which is in the log too:
+
+```bash
+quilzo ai rules helpdesk release ac_0123456789abcdef --why "the shop has no refund for it"
+```
+
+What the rules let through is worked out before anybody approves them, and
+shown with the decision: `quilzo ai prove helpdesk` says whether a refund can go
+out twice for one order, and how
+([more](#what-a-declaration-lets-an-agent-do-worked-out)).
+
+A rule with `"else": "ask"` holds the call for a person, with the calls held at
+Quilzo's own gateway: on *Calls waiting for a person*, in `quilzo integrations
+held`, and by mail to the security contact. The answer is `false`, with the held
+call's ID in `context.held`. Approved, exactly that call, asked about again for
+the same person within the hour, is let through once. At most 20 of one system's
+calls wait at a time. The person it is for may not approve it, so have the
+gateway name people as Quilzo does: under another name Quilzo cannot tell that
+they are one.
+
+Trying a call, with `quilzo ai check` or the `ai_check` operation, counts
+nothing and holds nothing. A system held to rules is not proposed again without
+them by leaving `--rules` out: say `keep`, another file, or `none`.
+
+Under Security → Frameworks → AI evidence, the *Enforced* column says whether a
+gateway has asked about each system in the last day. A decision nobody's
+gateway asks about is recorded and not enforced, and the column says so rather
+than counting it as enforced.
+
+### An agent acting for a person
+
+An agent working for somebody, outside Quilzo or in it, would otherwise hold
+either their token, and be them past every bound an agent has, or its own,
+and act for nobody. Delegation is the third way (RFC 8693's `act`):
+
+```bash
+quilzo token delegate drafter --role author --on /blog --for 720h
+```
+
+That is your consent, shown once, for the declared agent `drafter` to act for
+you, at most as an author on /blog. It is not a credential: presented
+anywhere, it is refused. The agent exchanges it, with its own token as the
+actor, at `POST /token/exchange` (`subject_token` your delegation,
+`actor_token` its own, both `urn:ietf:params:oauth:token-type:access_token`),
+for a token minutes long that acts for you as the agent:
+
+- It carries the least of your delegation, the agent's own token, and what
+  the access policy grants the agent of its own: an agent granted nothing
+  acts for nobody (`quilzo auth grant agent/drafter author --on /blog`).
+- Every request it makes is checked for you and for the agent, at the agent
+  interface, A2A and the content API: a deny on either refuses, naming the
+  agent. The admin's screens, the model gateway and replication refuse it:
+  they serve a person, or a program as itself.
+- The agent must be declared, not paused by the shield, and answered for by
+  a sponsor who can still act here, at the exchange and at every request.
+- The log records you as the principal and the agent under `act`,
+  pseudonymised like you. `quilzo token list` shows both.
+- Revoking your delegation or the agent's token ends what was made from it.
+  A delegated token is never delegated again.
+
+---
+
+## Work together and publish
+
+Everybody works on one draft. Nothing in it is public until somebody who may
+publish presses Publish, and what is not ready is refused with the reason.
+
+### What happens when you publish
+
+Your work is in a draft until you press Publish. Publishing makes the draft the
+site in one step, so a visitor never sees half a change.
+
+Each version you publish is kept. `quilzo rollback`, or the History screen,
+makes an earlier one the site again, at once, and `quilzo diff` says what differs
+between the draft and the site. Every piece of content is stored under a
+fingerprint of its own bytes (SHA-256), so nothing is ever written over, and
+`quilzo verify` reads everything back and says if a byte has changed.
+
+**Publishing refuses what is not ready,** and says which page and what to do:
+
+| What is checked | It refuses |
+|---|---|
+| Accessibility | a page somebody could not use: a picture with no description, a video with no captions, words too faint to read. The page is drawn, and the result checked. |
+| Who wrote it | a page with no record of whether a person or a model wrote it |
+| Blanks | a page with a `[[blank]]` still in it |
+| Links and menus | a menu entry or a reference to a page that is not going live |
+| Names and dates | a page at an address the site itself uses, or already past its end date |
+| Secrets | a page with a card number or a key in it. An email address, a telephone number or an IBAN is pointed out and not refused. |
+| Picture licences | a picture whose permission has ended |
+| Claims | a claim with nothing behind it, when you have [claim rules](#a-shop-and-its-catalogue) |
+| Scripts | a script nobody approved as it is |
+| Translations | a page its language's reviewer has not read |
+| App data | an address that would show a member's record to somebody else |
+| Marking | a page marked above what this installation may show |
+| A model's pages | one that neither says so to readers nor was reviewed by a person, with `compliance.ai_act` on |
+
+The first two can be passed with a written reason, which is recorded. The
+assistant and other agents cannot pass them. The rest cannot be passed: each has
+a fix.
+
+### Two people before anything goes live
+
+`quilzo review require 1` makes each publish wait for somebody other than the
+author to agree, on the Review screen or with `quilzo review approve`. The
+approval is for the draft exactly as it was read: change it, and it needs
+approving again. `--humans N` says how many of the approvals have to be
+people's, so two programs cannot agree with each other. A model approves
+nothing.
+
+### Publish later, and try it somewhere first
+
+**On a date.** `quilzo schedule add 48h`, or the Publishing screen, publishes at
+that time while `quilzo serve` runs. An entry that fell due while it was stopped
+goes out when it starts, and the record says how late. It goes out as the person
+who scheduled it, and every check above runs again then, so somebody who may no
+longer publish does not. `quilzo schedule add 9h --force-unmarked --reason "..."`
+schedules a page with no record of who wrote it. To publish from a timer of your
+own, turn off `schedule.in_server` and run `quilzo schedule run`.
+
+A page can also carry its own first and last day. They are checked when somebody
+asks for the page, so a page never appears early because a timer was late.
+
+**Environments.** A staging copy lets others look first:
+
+```bash
+quilzo env add staging --before production
+quilzo env promote staging production     # exactly what staging shows
+```
+
+From then on production takes only what staging holds. Going past that is asked
+for by name (`--skip`, or the box on Publishing) and recorded.
+
+### Working on the same site at the same time
+
+Two people can save at once and neither loses anything. A save says which version
+it was based on, and one whose base has moved is refused. `--merge` puts together
+the ones that do not collide: two people on different pages, or on different
+fields of one page, both keep their work and are told which change came from
+where.
+
+When both changed the same field to different values, it says so and writes
+nothing. The draft still holds the first one's version, and a person decides. It
+never picks a side.
+
+**Locks** say that somebody is working on a page (`quilzo lock PAGE`). They stop
+two people each spending an afternoon on it. They stop nobody from saving, and
+end by themselves. Whoever writes a page somebody else has claimed is told who holds it
+and why: in the editor, which leaves the claim with its holder; from `quilzo
+add`, `section` and `move`; and at the agent interface, where `write_page` says
+so, an agent's own run is told the same, and `list_locks` lists the claims
+before anything is written.
+
+### Screens that keep up
+
+What somebody else does shows while a screen is open, within a second or two,
+with nothing to press: a job that finishes, an approval that comes in, a
+visitor's message, a record a colleague adds. These do it: Today, Approvals,
+Runs and a run's own page, Evaluations, the Inbox and its conversations,
+Records, Forms, Bookings and App data.
+
+- **It sees every writer.** The admin looks at what is stored, once a second
+  and only while such a screen is open, however many have it open. The public
+  site, a job and a command are other programs over the same store, and none
+  has to say that it changed something.
+- **It shows nothing by a second way.** The stream says that something changed
+  and never what. The page then asks for itself again, through every check
+  opening it makes. The stream's address is signed for the person the screen
+  was drawn for, and ends when they are signed out.
+- **Nothing moves under a hand.** A list with buttons in it waits while the
+  pointer is on it or a menu in it is open, and a press in the instant after
+  something moved does nothing. Where something is agreed to with a passkey,
+  the page changes only when asked. What was typed, ticked, opened or selected
+  stays.
+- **It is not use.** A session nobody is at still ends when `session.idle`
+  says, with such a screen open or not, and the brief on Today is written
+  only for somebody who opens it.
+
+Without the script a screen shows what was there when it was opened, and a run
+that is still going loads again every two seconds.
+
+### Seeing it, and showing it, before it is published
+
+The preview beside the editor shows what is typed, a moment after typing
+stops: rendered through the site's own layouts, as a reader would get it, and
+saved nowhere. Without the script, "Show in the preview" does the same.
+What is typed and not saved is kept for the tab, so a reload offers to put it
+back. Showing unsaved words takes what saving takes: somebody who may only read
+sees the saved draft.
+
+A draft can be shown to somebody with no account (a client, a colleague
+elsewhere) with a link: `quilzo share PAGE [--days 7]`, or "Make a link" in
+the page's editor. The link is to that page as the draft was when it was
+shared, not as it is later, so a link sent last week cannot show somebody what
+was written since. Its address holds a random secret nobody can guess, shown
+once, when the link is made: the store keeps only a digest of it, which is the
+ID the link is listed and logged by, so a copy of the store or of a backup
+opens nothing. It lives thirty days at the most, and ends at once with
+`quilzo share revoke ID` or Revoke in the editor. The public site serves it at
+`/shared/SECRET` with a note saying it is a draft and
+headers asking that it not be indexed, stored, or referred onward; an ended link
+is the site's own 404, the same as one that never was. Sharing takes what
+publishing takes, since it shows the page outside; ending a link takes what
+editing the page takes. Both are in the audit log.
+
+### Review links: a draft for somebody outside, with notes and an approval
+
+A share shows one page. When somebody outside the store has to read a draft
+before it ships and say what they think of it, a client, a legal reviewer, a
+subject expert, make a review link:
+
+```bash
+quilzo review link pricing terms --for "Ana Ruiz" --email ana@client.example --until 7d
+quilzo review link --all --for "Legal" --email legal@client.example
+quilzo review links                  # for whom, until when, and whether the draft has changed since
+quilzo review unlink ID              # ends it at once
+```
+
+The link shows those pages, or every page with `--all`, as the draft was when
+it was made, rendered as they would publish: later edits do not reach it, and
+the commit it shows is recorded with it. Like a share, its address holds a
+random secret shown once, of which the store keeps a digest that is the ID it
+is listed, logged and ended by; it lives thirty days at the most (`--until`,
+seven days by default); and the public site serves it at `/shared/SECRET/`
+with the same headers, asking that it not be indexed, stored or referred
+onward. An ended link is the site's own 404. Making one takes what publishing
+its pages takes; listing and ending links take what editing them takes. All
+three are in the audit log.
+
+What the reviewer sees is the draft, with a plain banner on every page saying
+it is a draft, made for them, until when, and that the forms on it do
+nothing: the site's own forms are sent nowhere and their fields are disabled.
+The page itself is drawn exactly as it would be published, with nothing put
+inside it, so the reviewer approves what goes out. After it come a form for a
+note on the page as a whole, one for each section, named by its place, kind
+and heading, and one to approve the draft or ask for changes. None of it needs a script: each is an ordinary form,
+posted to the link's own address with a token made from a key the link was
+given, which is checked before anything else the form says is read. A form
+posted from another site is refused, and so is one without the token. Notes
+and codes are limited per link: thirty notes at once and two a minute after,
+three codes at once and six an hour after. A note is plain text of 4,000 characters at the most, shown escaped.
+
+A verdict is confirmed by mail. Choosing "Approve this draft" or "Ask for
+changes" mails a code of six digits to the address the link was made for;
+the verdict is recorded once the code is typed into the next form, with the
+name given, the address masked and as a digest, the time and the commit the
+reviewer saw. A code lasts fifteen minutes and takes five tries, and the
+store keeps only a digest of it. A site with no mail set up (`mail.json`)
+says on the page that it cannot confirm a verdict and records none; notes
+still work.
+
+The notes and verdicts are kept per link, page and section, in
+`review-links/ID.json`, beside the links in `review-links.json`; both are
+private to the store's account, like every other state file. `quilzo review
+status` and the Review screen show each live link, for whom, until when, the
+commit it shows and whether the draft has changed since, and every note and
+verdict, newest first, saying whether it was confirmed: a note never is,
+since anybody holding the link may leave one. A verdict given on a commit the
+draft has moved on from says so. In the audit log a reviewer is an outside
+reviewer, named by the link, never a user of the store: `review.link.note`,
+`review.link.code` and `review.link.verdict`.
+
+An outside reviewer's approval is recorded and does not count toward
+`quilzo review require N`. The approvals a publish needs are from this
+store's own people, signed over the hash of what they approve; a review link
+is how somebody else's view reaches them.
+
+### Translations: drafted, reviewed, and kept current
+
+A site in more than one language keeps each translation as a page of its own
+under the language's name, `fr/about`, and records which version of the source
+it was made from. When the source changes, the translation is stale, and
+`quilzo lang check` says so without anybody having to remember.
+
+```bash
+quilzo lang init en
+quilzo lang add fr
+quilzo lang translate about --to fr     # one page, into the draft
+quilzo lang translate --all             # every page missing or stale, in every language
+quilzo lang review about fr             # a person read it as it is
+quilzo lang check                       # missing, stale, waiting for a review, or against the glossary
+```
+
+**What drafts a page.** Each sentence a person approved before comes from the
+translation memory and is sent nowhere. The rest go to a model through the
+site's model gateway and no other way, so a site whose route is a model on its
+own machine keeps its text there; with no route, a page the memory covers is
+still drafted, and any other is refused. Links, addresses, tags and code are
+held back and put back where they were. A sentence whose translation lost one,
+or came back with one the source has not got, is left as it was and named; when
+no sentence can be used, nothing is written. Fields that are not words (a
+layout, an icon, a link) are copied. The draft is never live, and is marked
+with what made it: a model, by the name the gateway gives the one that
+answered; people's approved words; or both.
+
+**The glossary** keeps names as they are and fixes the translation of a word:
+
+```bash
+quilzo lang glossary keep Quilzo
+quilzo lang glossary set basket --locale fr --as panier
+quilzo lang glossary
+```
+
+The model is told it, and every translation is checked against it, whoever
+wrote it. The check is of what was dropped: a term the source uses that the
+translation of the same field does not. A finding stops the page publishing
+until a person who has read it says it is right as it is, with
+`--accept-glossary`; a finding that turns up later was not accepted then.
+
+**The reviewer** of a language is a person who reads it:
+
+```bash
+quilzo lang reviewer fr lee
+```
+
+From then on a new or changed French page publishes only after Lee has
+reviewed it, and the review is of its exact content: an edit afterwards is a
+page nobody has read. What is already live is left alone. Naming a reviewer
+takes the right to grant access; reviewing takes what publishing the page
+takes. Neither is ever an agent's. The review is also the page's human review
+under Article 50(4) of the EU AI Act when a model wrote any of it, and
+reviewing the page on Provenance records both.
+
+**The memory** is the sentences of reviewed pages beside their source, one
+translation for each sentence and language, matched exactly. A paragraph whose
+sentences do not line up with its source's is left out rather than guessed at.
+`quilzo lang memory` lists what it holds, from the pages you may read, and who
+approved each; `quilzo lang memory forget` takes sentences out by ID, language
+or page. Deleting a page does not, so forget its sentences too when what it
+said has to go.
+
+**A translation a person wrote is theirs.** Drafting leaves a page somebody
+wrote or changed since it was drafted, unless its review already put its
+sentences in the memory; `--replace` drafts over it.
+
+The Languages screen does all of this but `--replace` and the memory: a button
+drafts what is missing or stale, a reviewer signs the page they read with their
+passkey, and the glossary and the reviewers are set there. An agent drafts with
+`translate_page` and finds what needs it with `check_translations`. The
+`translator` archetype is one that does those two things and cannot write a page
+any other way.
+
+### Backups
+
+A backup is everything, encrypted, and read back before it is called one:
+
+```
+quilzo backup key                         # once: a key shown once, kept nowhere here
+export QUILZO_BACKUP_KEY=...              # or QUILZO_BACKUP_KEY_FILE
+quilzo backup create site.qzb             # the store and the layouts, read back whole to check
+quilzo backup verify site.qzb             # any time, without restoring
+quilzo backup restore site.qzb --into /srv/restored
+quilzo config set backup.dir /mnt/backups # and the admin makes one a day
+```
+
+- **Keep the key somewhere else.** Without it a backup cannot be opened by
+  anybody, you included.
+- **What is in it:** pages and their history, settings, records, what people
+  sent, files, logs, sealed keys (still sealed) and the layouts. Not in it:
+  temporary files, and `credentials.key`, which opens connected accounts in a
+  store without a keyring. After restoring such a store, people connect their
+  accounts again.
+- **How it is encrypted:** AES-256-GCM in numbered parts, so one changed, moved
+  or missing is refused. A list of every file's fingerprint is checked too.
+- **An old backup of a store with encryption on** still needs the keys that store
+  had then (`quilzo vault rotate` makes new ones), so keep those as well.
+- **It can be made while Quilzo runs.**
+- **It restores into an empty folder,** checks the history there, and becomes the
+  store when you move it into place.
+- With `backup.dir` set, the newest seven are kept (`backup.keep`).
 
 ---
 
 ## Signing in
 
 People sign in with a passkey or through their organisation's identity
-provider, programs with a token, and a role says what either may do. The
-differences matter more than the count.
+provider, programs with a token, and a role says what either may do.
 
-**Passkeys**, added through a one-time link — `quilzo auth enrol WHO` — so no
+**Passkeys**, added through a one-time link (`quilzo auth enrol WHO`), so no
 password is ever set. What the store keeps is public keys, and a copy of it lets
 nobody sign in as anybody. A sign-in unlike the person's own (impossible travel,
 a session copied to another device) gets no session until a passkey confirms it.
 
-**OpenID Connect** against whatever your organisation already runs —
-`quilzo oidc configure --issuer ... --client-id ...`, with PKCE, written from
-scratch because there is no dependency to import it from. `quilzo oidc check`
-talks to the provider and reports what it actually offers rather than what the
-documentation claims.
+**OpenID Connect** against whatever your organisation already runs:
+`quilzo oidc configure --issuer ... --client-id ...`, with PKCE. `quilzo oidc check`
+talks to the provider and reports what it offers.
 
-**SAML**, for the providers that speak only that — `quilzo saml add NAME
---metadata F --url U`, with a preset for each common console (`quilzo saml
+**SAML**, for the providers that speak only that:
+`quilzo saml add NAME --metadata F --url U`, with a preset for each common console (`quilzo saml
 presets`). A response nobody signed is refused. Single sign-on can be required,
 with named break-glass accounts.
 
-**SCIM provisioning** from Okta, Entra and others — `quilzo scim token`, then
+**SCIM provisioning** from Okta, Entra and others: `quilzo scim token`, then
 `quilzo scim map GROUP ROLE` for what each of their groups means here. It signs
 nobody in; it decides who exists, and somebody deactivated there is suspended
 here at once.
 
-**API tokens**, shown once, each with a scope **narrower than the principal
-holding it**. That is the part most systems get wrong: a token that inherits its
-owner's authority is a copy of that person, and it lives in a CI variable
-forever. Here a token is issued for a job and can do that job only.
+**API tokens**, shown once, each with a scope that can be **narrower than the
+person's own**. A token is issued for a job and can do that job only.
 `quilzo token stale` finds the ones nobody has used.
 
 **Roles**, from reader to admin, scoped to a path, and a deny wins wherever it
@@ -4529,7 +4101,7 @@ promised to, and the Shield and Sign-ins screens are for whoever operates them.
 writer, outside counsel reading a draft.
 
 ```bash
-quilzo auth grant ana auditor --guest --until 2027-03-31
+quilzo auth grant ana auditor --guest --for 60d
 quilzo auth grant fay author --on /blog --guest --for 30d
 quilzo auth enrol ana
 ```
@@ -4564,7 +4136,7 @@ review mark what was raised, by which request.
 **Cover** is a deputy taking somebody's decisions while they are away:
 
 ```bash
-quilzo auth cover ivy --by kim --until 2027-01-04 --why "annual leave"
+quilzo auth cover ivy --by kim --until 2027-01-31 --why "annual leave"
 ```
 
 The deputy is granted the permissions ivy holds (accept-risk,
@@ -4778,6 +4350,503 @@ turning off and each day's request are `signals.connected`,
 `signals.disconnected` and `signals.verify-asked`, and each message to the
 security contact is `signals.told`.
 
+---
+
+## Security and evidence
+
+This part is for whoever answers for the security of the installation. It says
+how Quilzo defends itself, what it keeps as evidence, and how somebody else can
+check that evidence. [SECURITY.md](../SECURITY.md) lists each promise the program
+makes and how to report one that is broken.
+
+### What is held, and by what
+
+- **Nothing in a page runs.** Layouts can show a value, ask and repeat, and
+  nothing else. There is no plugin inside the program, and no query language
+  over pages. A script on the site is one your people declared and a person
+  approved ([scripts](#scripts-your-people-write)).
+- **The site and the admin are two programs.** The one the internet reaches
+  holds no administrator's key and cannot publish ([the processes](#the-three-processes)).
+- **Every action needs a right,** checked where it happens and not on the
+  screen that offers it, for people, programs and agents alike.
+- **Every action is recorded,** in a log whose entries are chained, so one taken
+  out shows.
+- **Extensions** are your own programs, run outside Quilzo in a box, each held to
+  the exact file somebody approved (`quilzo ext`).
+- **What leaves this computer is named.** `quilzo network` lists every kind of
+  outside connection and what it is for, and `network.mode offline` refuses them
+  all.
+- **Encryption at rest.** `quilzo vault enable` seals what is stored under a key
+  you keep, and `quilzo vault rotate` changes it.
+
+### The shield: how Quilzo defends itself
+
+The shield acts by plans decided beforehand, called playbooks: block an address
+that is guessing passwords, slow a flood, rest a form or a chatbot, lock the
+admin to passkeys, stop publishing, pause an agent, hold back an upload.
+
+```bash
+quilzo shield status            # what it is doing now, and what each playbook is set to
+quilzo shield lift ID           # end one, from this machine
+quilzo shield dry-run           # what the playbooks would have done over the last month
+quilzo shield playbook mode NAME act --why "..."    # act, watch or off; a second administrator agrees
+```
+
+- **Every protection ends by itself,** and lifting one from this machine always
+  works, so it cannot lock you out for good.
+- **This machine is never blocked,** nor a network you name with
+  `quilzo shield trust add`.
+- **Decoys** are keys that open nothing (`quilzo shield decoy add`). Whoever
+  tries one has been somewhere they should not be.
+- **Sign-ins** unlike the person's own have to be confirmed with a passkey
+  (`signin.adaptive`, on to begin with).
+- **Flaws in this program.** `quilzo self check` compares this copy with the
+  known flaws of the parts it is built from, without the internet.
+
+The Shield screen shows the same, under Activity.
+
+### Checks on how it is set up
+
+`quilzo posture scan`, and the Security screen, look at how this installation is
+really set up and say what is weak, why it matters and how to put it right.
+`quilzo posture explain RULE` says more about one. A finding you accept has a
+reason and an end date, 90 days at most. The admin runs the checks by itself and
+mails the address in `security.contact` when something important gets worse.
+
+There is no score out of a hundred. The findings are counted by how serious they
+are, beside how many of the checks could be made. (`--json` keeps a `score`, for
+programs that read one.)
+
+A setting that makes the installation weaker asks for a reason
+(`quilzo config set KEY VALUE --accept-risk "why"`), and most take a second
+administrator.
+
+### The log writer, which also signs for the log
+
+`quilzo logd` is a [process](#the-processes) run as an account of its own; the
+reference compose in [deploy/](../deploy/README.md) runs it as uid 65533 with no network. The admin and the
+site hand it their records over a socket and cannot open the log to rewrite
+one, and it computes the chain itself, so they cannot forge a history either.
+`quilzo logd status` says whether that separation is in force.
+
+It also holds the key that signs the log's tree heads, with Ed25519 and
+ML-DSA-65. On its first start it makes `head.key` (0600, its own)
+and `head.pub.json` (0644, the public half) in the directory `--log-dir`
+names, and from then on every signature the log's keys make is the writer's:
+`quilzo auditlog head`, an agent's or an app's receipt, each round of the
+audit stream, an engagement package, `quilzo feature export --sign` and a
+registered research plan.
+
+The admin asks over the same socket, and a request for a head names how many
+entries it covers and nothing else. The writer computes the root over its own
+file and dates the head by its own clock, so an admin that has been taken
+over cannot have a head signed over entries the log never held, or backdated.
+A feature package's or a research plan's signature is made only under the
+contexts this program makes them under, never the head's. The admin checks
+every head it is handed against the root it read itself and against
+`head.pub.json`, and refuses one that disagrees with either rather than
+putting it in a receipt.
+
+Every account that may submit a record could ask for a signature too, and a
+record and a signature are not the same trust: the public site submits
+records, and a feature package or a research plan the writer signs is taken
+as this site's own. `--sign-uid` names the uids that may ask, and
+`--sign-gid` the groups an account must connect as; with neither, every
+account that may submit may ask. The reference compose runs the
+site as the admin's uid, since they share the store and every file in it is
+that account's, in a group of its own (65531) with the writer's group
+beside it for its records, and the writer signs for the admin's group
+(65532) only. A uid of the site's own would take every file in the store
+changing hands, and is not done. The group is the one the site connects as,
+which it could change to the admin's, being a member of it, by running a
+set-group-ID program it made itself; it cannot while it runs with
+no-new-privileges, as every Quilzo container in the reference compose does.
+
+The writer signs only with a key that is its own alone: `head.key` owned by
+its account, at 0600. A key another account made, or one other accounts can
+read, is one somebody else may have kept a copy of, and could sign a head
+over any root with; a chown or a chmod cannot take a copy back. So the writer
+signs nothing with it, keeps writing the log, and says to move `head.key` and
+`head.pub.json` aside together (that `head.pub.json` still checks the heads
+the old key signed) and start it again, when it makes a new one. `quilzo logd
+status` asks the writer for a head over no entries rather than assuming it
+signs, and says when it does not, and why (`writer_signs` and
+`writer_refuses` in its `--json`); the audit log screen asks the same on
+every visit. With the writer stopped, and the key out of this account's
+reach as it is under the reference compose, no head can be made: both say
+the heads wait for the writer, and every command that signs says to start
+it, never to take its key.
+
+There is no setting. Where the log is the admin's own (in the store, or a
+writer running as the same account) the key is beside the log and loaded
+there. Heads saved with `auditlog head --save` stay in the
+store, in `log-heads.json`. `head.pub.json` is the file to hand whoever
+checks a head or a proof bundle: `quilzo auditlog verify-head FILE --keys
+head.pub.json`, `quilzo proof verify FILE --keys head.pub.json`. The
+audit log screen says when the writer signs the heads, and where that file
+is.
+
+`verify-head` checks the head against the log as well, where there is one,
+and `quilzo auditlog consistency --head FILE` checks a head kept elsewhere
+against the log. `auditlog verify`, `auditlog consistency`, the audit log
+screen and posture check the log against every head in `log-heads.json`
+too: entries removed from the end of the log leave a shorter chain that
+still verifies, so only a head taken while they were there shows they are
+gone, and a head saved after they went does not stand in for it.
+
+### Proof bundles: what is in the log, checked without Quilzo
+
+A proof bundle is the records of the log about one thing, each with its
+proof of inclusion, and a head they are proved against, signed with the
+log's keys. Whoever holds the file and `head.pub.json`, and nothing else, can
+check that these are records the log holds, unaltered, without seeing the
+rest of the log.
+
+```
+quilzo agent receipt RUN -o run.json          # an agent's run
+quilzo apps receipt CONNECTION -o app.json     # what an app did through one connection
+quilzo memory receipt -o memory.json           # what was forgotten or rewritten about you
+quilzo proof publish COMMIT -o publish.json    # every publish of a commit, on any surface
+quilzo proof install FEATURE -o install.json   # every install of a feature package
+quilzo proof approval HASH -o approval.json    # one approval, by the hash of what was approved
+quilzo proof decision COMMIT -o decision.json  # one write to the register, or by its receipt
+quilzo proof script NAME -o script.json        # one of the site's scripts: approvals, copies, vendor checks
+quilzo proof stamp FILE                        # an RFC 3161 timestamp on its head, by whoever holds it
+quilzo proof verify FILE --keys head.pub.json
+python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
+```
+
+- Every kind is the same format, `quilzo-proof/1`, and differs only in
+  which records belong: a run's records name the run, a publish's name the
+  commit it put live and succeeded, an approval's carry the hash approved,
+  a script's name the script.
+  The check holds every record to that rule, so a record about something
+  else, though it is in the log, is refused.
+- `scripts/verify/verify.py` needs Python 3 and the openssl command line,
+  and nothing of Quilzo. It recomputes each record's hash as Quilzo writes it,
+  the inclusion proof (RFC 9162) and both signatures. ML-DSA-65 needs
+  openssl 3.5 or later; with an older one it fails and says so, and
+  `--ed25519-only` checks the rest and says the post-quantum half was not
+  checked.
+- Both read a file strictly and by the same rules: a file Go's decoder and
+  Python's would read differently is refused by both, as unreadable (a key
+  twice, `"Action"` for `action`, a byte that is not UTF-8). The rules are in
+  `scripts/verify/README.md`.
+- The format is frozen. The files in `scripts/verify/testdata` (bundles of
+  every kind, the tampered and forged ones, a receipt from before bundles,
+  and files edited by hand for each strict rule) are checked by both
+  verifiers in every test run, with the verdict `expected.json` gives each,
+  and a change that stops one verifying is a new format.
+- Without `--keys` a bundle is checked against the keys it brings, which
+  proves only that it agrees with itself; both verifiers say so.
+- A bundle made after a witnessed round is proved against the newest head
+  the witnesses cosigned, when that head holds every record it carries, and
+  carries their cosignatures. `--witness VKEY`, once for each witness the
+  person checking relies on, checks them against those keys and never the
+  file's; every witness named must have cosigned, or `--quorum N` of them.
+  Without `--witness` they are counted and not checked, and both verifiers
+  say so.
+- `quilzo proof stamp FILE` asks a timestamp authority for an RFC 3161
+  token over the bundle's head, as the checkpoint text a witness cosigns,
+  and adds it to the file, keeping every field the file had. It needs no
+  store, so whoever was handed the bundle can stamp it, and it stamps only a
+  bundle that verifies against its own keys. The default authority is a free
+  public one with no legal standing; `--tsa URL` names another, and the file
+  names each authority by its host alone. `verify.py --tsa-ca CHAIN.pem`,
+  with the certificates of the authorities the person checking relies on,
+  checks every token with openssl, over this head, and prints the time each
+  gives. `quilzo proof verify` counts them and says it does not check them:
+  Go's standard library reads no CMS.
+- Receipts made before bundles (`quilzo-agent-receipt/1`, `-app-`,
+  `-memory-`) still check with both. `quilzo agent verify-receipt` is
+  `quilzo proof verify` by its older name.
+- What a bundle does not prove: that it holds every record about its
+  subject. Leaving one out leaves no mark, except an agent run's steps, which
+  number themselves, and there the check names the missing ones (a step
+  counts only from a record that belongs and is proved). Nor does its head
+  prove when: the head's time is the signer's clock. A witness's cosignature
+  does, by the witness's clock, and a timestamp does, by the authority's:
+  the head, and every record under it, existed by then.
+
+### Witnesses: a head somebody else holds the log to
+
+A head is signed with this store's key, and whoever holds the key can sign a
+second history: one head shown to an auditor, another to everybody else. A
+witness is another party, an auditor, a customer, a regulator or one of the
+witnesses transparency logs share, that cosigns a head of a log only if it
+holds the last head of that log the witness cosigned, and keeps what it
+cosigned. A head a witness has cosigned cannot be taken back with this
+store's key alone.
+
+```
+quilzo auditlog witness vkey                            # the VKEY the witness is given
+quilzo auditlog witness add witness.example/w1 https://w1.example W1KEY [W1KEY] [--reach RANGE]
+quilzo auditlog witness run
+quilzo auditlog witness list
+```
+
+- It is the protocol transparency logs use, c2sp.org/tlog-witness, with
+  their checkpoints, signed notes and cosignatures: any witness that speaks
+  it witnesses a Quilzo log. The log is named `quilzo/audit/` and its key id, and its key is
+  the Ed25519 half of the key that signs its heads; every head it signs
+  carries the checkpoint signature a witness reads.
+- A witness cosigns with Ed25519, which every checker of checkpoints reads,
+  or ML-DSA-44, the post-quantum one, or both; a store or a checker relies on
+  either or both.
+- A round signs a head of the log as it is and sends it to each witness with
+  a consistency proof from the size that witness last cosigned. A witness
+  that holds another size says which, and the round goes on from there once.
+  The cosignatures that verify against the witness's keys are kept, with the
+  head, in `log-witnessed.json`, and the head joins `log-heads.json`, so
+  `auditlog verify` holds the log to it. Every round is recorded, as
+  `auditlog.witnessed`, and one any witness refused exits as blocked.
+- The server offers its witnesses a head from its timer, once an hour at
+  most and only when the log has grown; `auditlog witness run` does it now.
+- A witness refuses a head of the size it cosigned with another root, or a
+  larger one without a proof that it holds the one cosigned.
+  - Two roots of one size are the log contradicting itself under its own key.
+  - A larger head with a wrong proof says nothing about the log: anybody may
+    send a log's checkpoints with any proof.
+- A witness is reached as an MCP server is: over https, and on the internet
+  unless `--reach` names the private range it is on.
+- The integrity screen lists each witness's cosignature of each head.
+
+### Evidence for an assessor
+
+Quilzo is built to help with an assessment and is not a certificate. It has no
+authorisation, no third-party assessment and no accreditation. What it gives is
+evidence read from the running installation, for somebody else to judge.
+
+| Command | What it gives |
+|---|---|
+| `quilzo posture scan --json` | every check and its result; `quilzo posture frameworks` reads the same checks against NIST SP 800-53, FedRAMP, ISO/IEC 27001, SOC 2, NIST CSF 2.0, HIPAA, GDPR, NIS2, the EU AI Act, NIST AI RMF, ISO/IEC 42001 and OWASP's lists for AI |
+| `quilzo compliance controls` | which NIST controls the checks bear on: 59 controls have an automated check |
+| `quilzo compliance implementation` | how Quilzo implements each NIST control, and what is left to you |
+| `quilzo compliance component` | the same as an OSCAL component definition |
+| `quilzo compliance ssp --impact moderate` | a draft system security plan to finish |
+| `quilzo compliance ksi` | what Quilzo can show for each FedRAMP 20x indicator |
+| `quilzo compliance sbom` | what this program is built from (CycloneDX 1.6): one entry, since it has no third-party code |
+| `quilzo compliance crypto` | every algorithm in use, and which hold against a quantum computer |
+| `quilzo compliance site`, `acr` | what the law asks of the published site, a draft accessibility statement, and a conformance report |
+| `quilzo policy` | your organisation's own values for NIST's parameters, such as how long a session may last. Two administrators change one, and the program then holds to it. |
+
+`quilzo compliance` is on the Security screen too: Frameworks, Controls,
+Inventory, Site report, Organisation policy, Integrity and AI evidence.
+
+**The EU AI Act.** Text a model wrote is marked as such in a way programs can
+read, and publishing refuses a page with no record of who wrote it. A person may
+publish one anyway with a reason; an agent may not. `quilzo compliance ai-act`
+lists what the Act asks of somebody who uses AI, with what your agents did as
+evidence. `iso42001` and `aibom` do the same for ISO/IEC 42001 and as a list of
+the models in use.
+
+Article 50(4) asks that readers be told when a model wrote a text about matters
+of public interest, unless a person reviewed it and answers for it. Turn on
+`compliance.ai_act`, and a page a model wrote publishes only when one of these is
+true:
+
+- **Readers are told.** The page's layout prints
+  `{{ provenance.disclosure }}`, which says how the page was written.
+- **A person reviewed it.** With `quilzo provenance review PAGE --note "..."`, or
+  *I reviewed this and take editorial responsibility* on the Provenance screen.
+  It takes a person who may publish the page, and never an agent.
+
+A review is of the words as they were read. Change the page, and it is reviewed
+again. No reason waives this one. Which pages are of public interest is not
+something a program can judge, so every page a model wrote is treated as one.
+`quilzo compliance ai-act pages` lists each page: how it was written, whether it
+says so, who reviewed it, and whether it would publish. With the setting off,
+nothing is refused, and `quilzo posture scan` reports such pages.
+
+**Personal data.** What people send is kept where it can be erased, and
+[one command](#personal-data-find-export-erase-a-person) finds, exports and
+erases one person everywhere.
+
+**Reporting a flaw.** `security.contact` publishes `/.well-known/security.txt`,
+so somebody who finds a flaw in your site knows whom to tell.
+
+### Sending the log to your security team
+
+- `quilzo siem ocsf` (or `cef`, `jsonl`) exports the audit log, with an envelope
+  that shows whether anything was changed. People are written as a code unless
+  you ask for names, and asking is recorded.
+- **As it is written:** set `siem.stream.url`, and the log goes there every
+  fifteen seconds while the admin runs, in signed batches that prove nothing is
+  missing (OCSF, signed with RFC 9421). `quilzo siem stream status` says how far
+  it has got, and `quilzo siem stream key --json` prints the keys to check it
+  with. [A Falco plugin](../integrations/falco/README.md) can receive it.
+- **Traces:** `telemetry.otlp_endpoint` sends each agent run and model call as
+  OpenTelemetry.
+- One act has one name in the log, whichever screen or command did it, so
+  `auth.granted` is every grant. A web address is written without its password,
+  its query or a webhook's secret path.
+- A control that failed is sent as a finding about the control and not as a
+  refused request.
+
+### Networks with no internet, and marked information
+
+- **`network.mode offline`** refuses every connection that would leave this
+  machine, before anything is sent, and says which feature wanted it.
+- **One program and one folder.** There is nothing to install beside it, and one
+  folder to back up.
+- **FIPS 140-3.** The program uses only Go's own cryptography. It can be built
+  with `GOFIPS140=v1.0.0`, which selects the Go Cryptographic Module; the
+  module's own certificate is the evidence for it, and not this program.
+- **Keys you can hold.** `passkey.require_hardware` takes only passkeys that say
+  what device they are on. What a device says of itself is not proved here, so
+  pair this with how you buy the keys.
+- **Two people.** `quilzo review require 2 --humans 2` means two people, and not
+  two programs.
+- **Marking.** List your levels in `marking.levels`, lowest first, and
+  `marking.banner` shows on every page the program sends. A page marked above it
+  does not publish, and there is no way round that.
+- **Carrying files across.** `quilzo transfer record` writes what was moved, who
+  approved and carried it and why, with a fingerprint of each file. On arrival,
+  `quilzo transfer verify` checks both ways, so a file that is there and not on
+  the list is found too.
+
+Offline mode holds this program. Another program on the same machine is the
+machine's to hold.
+
+---
+
+## The security programme
+
+This part is for a team that has to show how it looks after security: which
+risks there are, which controls answer them, what proves that they worked, and
+who decided what. Most sites never need it. It is a preview. There is nothing to
+switch on: whoever may see it finds its screens under Activity.
+
+Everything in it is kept in one **register**, whose records are written once and
+never edited in place. Every decision waits for a person who did not raise it,
+and is approved over the hash of exactly what they were shown.
+
+| Under Activity | What it is for | Command |
+|---|---|---|
+| **Programme** | where each part of the organisation stands, and every decision somebody has to make | `quilzo programme` |
+| **Risks** | what could go wrong, how likely and how bad | `quilzo risk` |
+| **Exceptions** | leave to go without a control, until a day | `quilzo exception` |
+| **Decision record** | what was decided, on whose authority | `quilzo decision` |
+| **Metrics** | numbers counted on a schedule, and what leadership accepts of each | `quilzo metric` |
+| **Requirements** | what a framework asks for | `quilzo requirement` |
+| **Applicability** | which of those apply to you, and why | `quilzo soa` |
+| **Control tests** | your controls, and the tests that check them | `quilzo control` |
+| **Populations** | what each number is counted out of | `quilzo population` |
+| **Register** | every record, its history, and what is kept about people | `quilzo register` |
+| **Evidence** | files brought in, sealed by their hash | `quilzo evidence`, `quilzo ingest` |
+| **Sources** | the systems that report, and how fresh each is | `quilzo source` |
+| **Sign-off** | what waits for you to approve | `quilzo approval` |
+
+[docs/evidence.md](evidence.md) and [docs/sources.md](sources.md) say which files
+and which systems can be read.
+
+### Risks, exceptions and decisions
+
+**A risk is raised by its facts:** has it happened, what data does it reach, what
+would it stop, can somebody outside set it off, can it be undone. How likely and
+how bad it is, from 1 to 5, are worked out from those and from how its controls
+stand today, by one rule for all, which the risk's page explains line by line.
+
+```bash
+quilzo risk raise R-12 --title "Backups are kept in one place" --seen elsewhere --stops critical
+quilzo risk show R-12            # how its numbers come from its facts
+quilzo risk accept R-12 --why "a second place is ordered for March"
+```
+
+Somebody other than whoever raised it accepts it, and two people when it is bad.
+When a control behind it starts to fail, or the acceptance runs out, the risk is
+back among the decisions to make.
+
+**An exception ends on its day.** Nothing extends it. One that goes on is a new
+one that names the last and says what has changed.
+
+**A decision is written once,** and a wrong one is reversed by another. It says
+on whose authority it was made: a board's, with the reference of the minute and
+the signed extract, or a power somebody was given, with the decision that gave
+it.
+
+**A metric is a count,** "41 of 44", by a question somebody other than its author
+approved. Each value is kept with the day and its sources and is never worked out
+again. The **appetite** is what leadership accepts of each metric. Two people set
+it, and a metric outside it becomes a decision to make.
+
+There is no score and no percentage for the whole. Beside each count is where it
+came from, how old the oldest fact is, and how weak the weakest.
+
+### Controls, and what proves them
+
+`quilzo requirement starters` lists the frameworks there are starters for:
+ISO/IEC 27001 Annex A, SOC 2, NIST CSF 2.0, NIS2 Article 21(2), DORA and ISO/IEC
+42001 Annex A. A starter has each requirement's own number with a line in
+Quilzo's words. The standard's text is its publisher's, and is not here.
+
+**A control is mapped to a requirement with one of five relationships,** from
+NIST IR 8477 (`quilzo framework relations`). Only *equal* and *superset* satisfy
+it. A control that covers part of a requirement says what is left over, and is
+not counted as covering it.
+
+**A control test is a question asked of the records,** such as "every leaver's
+account was closed within a day". A person or an agent drafts it, somebody else
+approves it, and the admin runs it when it is due. `quilzo control explain` says
+why a run came out as it did, and `quilzo control replay` does it again from the
+same facts. What a test is counted over is a **population**: it names its source,
+is compared with a second source where there is one, and keeps the difference as
+a number of its own.
+
+**Evidence covers a stretch of time and not a moment.** `quilzo assurance report`,
+and Control tests › How they stood over a period, show the days for which there
+is nothing to show. A check that could not reach what it looks at covers nothing.
+A person says what they did, and for which days, with `quilzo assurance record`.
+
+**A group of companies** is named in `assurance/entities.jsonl` in the store, one
+company to a line with its parent (`{"id": "ink", "name": "Ink Press"}`), and
+`quilzo entity tree` shows it. A control each company performs is as covered as
+the company that is worst at it. A parent's evidence counts for a company only
+when the company says so and why (`quilzo entity relies`).
+
+### Handing it to an auditor
+
+```bash
+quilzo engagement open audit-27 --firm "Ledger & Co" --auditor "Ana Reyes" \
+  --because "SOC 2 for the year" --scope ink --frameworks soc2 \
+  --from 2026-01-01 --to 2026-12-31 --until 2027-03-31
+quilzo engagement issue audit-27 -o audit-27.json
+quilzo engagement check audit-27.json --keys head.pub.json
+```
+
+`--scope` is the company it covers, by its name in `entities.jsonl`, so an audit
+never opens more than was meant. The file holds the evidence that was agreed on, the line of the log that recorded
+each piece, proof that the line is in the log, and a signed commitment to the
+whole log. An auditor checks it on their own machine, with no account here. A
+date changed afterwards is found. What it cannot prove is that nothing was left
+out of the log in the first place, and it says so. A control in scope with
+nothing behind it is named in the file.
+
+An auditor can have an account too, which reads and always ends:
+`quilzo auth grant ana auditor --guest --for 60d`.
+
+### AI systems, and the decision that one may go live
+
+`quilzo ai` keeps the register of AI systems. It asks the questions the EU AI Act
+turns on, works out the category and the duties from the answers, and holds the
+decision that a system may go live: for what it may reach now, for a year at
+most, and approved by somebody other than whoever asked. An agent changed
+afterwards needs a new decision. An agent of another vendor is
+[held to its decision](#holding-an-agent-that-runs-elsewhere-to-its-decision) too.
+
+```bash
+quilzo ai questions                                  # what is asked
+quilzo ai assess --role deployer --here --use art50:talks-to-people   # what the answers give, writing nothing
+quilzo ai propose helper --use art50:talks-to-people # ask for an agent here to go live
+quilzo ai suspend helper --why "it answered wrongly" # stop it now
+```
+
+### If you kept this in files
+
+An older store kept controls, evidence, requirements and mappings in files beside
+the store. They are still read. `quilzo register migrate` says what would move
+into the register and what a person has to say first, and `--yes` moves it.
+
 ### Approvals in the security record
 
 A risk accepted, an exception granted, the board's appetite, a minuted
@@ -4823,7 +4892,7 @@ whom the access policy grants nothing that decides, opens Sign-off and is
 shown the decisions they are eligible for, the ones they approved and the
 ones made alone whose review could be theirs, and nothing else of the
 register. Signing in still needs the access policy to know them, as every
-sign-in does, and enrolling a guest by link is not built yet: grant an
+sign-in does: grant an
 outside adviser something narrow, such as `read-evidence` on the register.
 A named second signs in as an approver does, with a method that cannot be
 phished, or is asked for their passkey first. Sign-off is not in their
@@ -5063,792 +5132,16 @@ quilzo review approve --surface HASH --note "read it"
 
 ---
 
-## Working on the same site at the same time
+## Run it
 
-Two people saving at once is normally either a lock somebody has to break, or a
-refusal that costs the second person their work.
+This part is for whoever installs Quilzo and keeps it running.
 
-Neither here. A write says which commit it was based on, and a write whose base
-has moved is refused — compare-and-swap, exact in a content-addressed store,
-with no timestamps and no version columns. And then, because most of those
-refusals are not real collisions, `--merge` resolves the ones that are not: two
-people on different pages, or on different fields of one page, both keep their
-work and are told which change came from where.
+### Getting started
 
-What it will never do is resolve a disagreement by picking a side. Both changed
-the same field to different values? That is reported, nothing is written, and the
-draft still holds their version — so no work is lost either way while somebody
-decides. A merge that guessed would be a merge somebody has to audit, and nobody
-audits a merge that says it succeeded.
-
-Locks exist too, and they are advisory on purpose. They stop two people each
-spending an afternoon on the same page. They are not the safety property, they
-expire on their own, and there is no break-lock button because there is nothing
-to break. Whoever writes a page somebody else has claimed is told who holds it
-and why: in the editor, which leaves the claim with its holder; from `quilzo
-add`, `section` and `move`; and at the agent interface, where `write_page` says
-so, an agent's own run is told the same, and `list_locks` lists the claims
-before anything is written.
-
-There is no live cursor in a shared document, and there will not be. That
-feature is JavaScript by construction — an editor, a transport, and a CRDT in
-the browser — and the admin's one script sends only what its own forms would.
-
-### Screens that keep up
-
-What somebody else does shows while a screen is open, within a second or two,
-with nothing to press: a job that finishes, an approval that comes in, a
-visitor's message, a record a colleague adds. These do it: Today, Approvals,
-Runs and a run's own page, Evaluations, the Inbox and its conversations,
-Records, Forms, Bookings and App data.
-
-- **It sees every writer.** The admin looks at what is stored, once a second
-  and only while such a screen is open, however many have it open. The public
-  site, a job and a command are other programs over the same store, and none
-  has to say that it changed something.
-- **It shows nothing by a second way.** The stream says that something changed
-  and never what. The page then asks for itself again, through every check
-  opening it makes. The stream's address is signed for the person the screen
-  was drawn for, and ends when they are signed out.
-- **Nothing moves under a hand.** A list with buttons in it waits while the
-  pointer is on it or a menu in it is open, and a press in the instant after
-  something moved does nothing. Where something is agreed to with a passkey,
-  the page changes only when asked. What was typed, ticked, opened or selected
-  stays.
-- **It is not use.** A session nobody is at still ends when `session.idle`
-  says, with such a screen open or not, and the brief on Today is written
-  only for somebody who opens it.
-
-Without the script a screen shows what was there when it was opened, and a run
-that is still going loads again every two seconds.
-
-### Seeing it, and showing it, before it is published
-
-The preview beside the editor shows what is typed, a moment after typing
-stops: rendered through the site's own layouts, as a reader would get it, and
-saved nowhere. Without the script, "Show in the preview" does the same.
-What is typed and not saved is kept for the tab, so a reload offers to put it
-back. Showing unsaved words takes what saving takes: somebody who may only read
-sees the saved draft.
-
-A draft can be shown to somebody with no account — a client, a colleague
-elsewhere — with a link: `quilzo share PAGE [--days 7]`, or "Make a link" in
-the page's editor. The link is to that page as the draft was when it was
-shared, not as it is later, so a link sent last week cannot show somebody what
-was written since. Its address holds a random secret nobody can guess, shown
-once, when the link is made: the store keeps only a digest of it, which is the
-ID the link is listed and logged by, so a copy of the store or of a backup
-opens nothing. It lives thirty days at the most, and ends at once with
-`quilzo share revoke ID` or Revoke in the editor. The public site serves it at
-`/shared/SECRET` with a note saying it is a draft and
-headers asking that it not be indexed, stored, or referred onward; an ended link
-is the site's own 404, the same as one that never was. Sharing takes what
-publishing takes, since it shows the page outside; ending a link takes what
-editing the page takes. Both are in the audit log.
-
-### Review links: a draft for somebody outside, with notes and an approval
-
-A share shows one page. When somebody outside the store has to read a draft
-before it ships and say what they think of it, a client, a legal reviewer, a
-subject expert, make a review link:
-
-```bash
-quilzo review link pricing terms --for "Ana Ruiz" --email ana@client.example --until 7d
-quilzo review link --all --for "Legal" --email legal@client.example
-quilzo review links                  # for whom, until when, and whether the draft has changed since
-quilzo review unlink ID              # ends it at once
-```
-
-The link shows those pages, or every page with `--all`, as the draft was when
-it was made, rendered as they would publish: later edits do not reach it, and
-the commit it shows is recorded with it. Like a share, its address holds a
-random secret shown once, of which the store keeps a digest that is the ID it
-is listed, logged and ended by; it lives thirty days at the most (`--until`,
-seven days by default); and the public site serves it at `/shared/SECRET/`
-with the same headers, asking that it not be indexed, stored or referred
-onward. An ended link is the site's own 404. Making one takes what publishing
-its pages takes; listing and ending links take what editing them takes. All
-three are in the audit log.
-
-What the reviewer sees is the draft, with a plain banner on every page saying
-it is a draft, made for them, until when, and that the forms on it do
-nothing: the site's own forms are sent nowhere and their fields are disabled.
-The page itself is drawn exactly as it would be published, with nothing put
-inside it, so the reviewer approves what goes out. After it come a form for a
-note on the page as a whole, one for each section, named by its place, kind
-and heading, and one to approve the draft or ask for changes. None of it needs a script: each is an ordinary form,
-posted to the link's own address with a token made from a key the link was
-given, which is checked before anything else the form says is read. A form
-posted from another site is refused, and so is one without the token. Notes
-and codes are limited per link: thirty notes at once and two a minute after,
-three codes at once and six an hour after. A note is plain text of 4,000 characters at the most, shown escaped.
-
-A verdict is confirmed by mail. Choosing "Approve this draft" or "Ask for
-changes" mails a code of six digits to the address the link was made for;
-the verdict is recorded once the code is typed into the next form, with the
-name given, the address masked and as a digest, the time and the commit the
-reviewer saw. A code lasts fifteen minutes and takes five tries, and the
-store keeps only a digest of it. A site with no mail set up (`mail.json`)
-says on the page that it cannot confirm a verdict and records none; notes
-still work.
-
-The notes and verdicts are kept per link, page and section, in
-`review-links/ID.json`, beside the links in `review-links.json`; both are
-private to the store's account, like every other state file. `quilzo review
-status` and the Review screen show each live link, for whom, until when, the
-commit it shows and whether the draft has changed since, and every note and
-verdict, newest first, saying whether it was confirmed: a note never is,
-since anybody holding the link may leave one. A verdict given on a commit the
-draft has moved on from says so. In the audit log a reviewer is an outside
-reviewer, named by the link, never a user of the store: `review.link.note`,
-`review.link.code` and `review.link.verdict`.
-
-An outside reviewer's approval is recorded and does not count toward
-`quilzo review require N`. The approvals a publish needs are from this
-store's own people, signed over the hash of what they approve; a review link
-is how somebody else's view reaches them.
-
-### Translations: drafted, reviewed, and kept current
-
-A site in more than one language keeps each translation as a page of its own
-under the language's name, `fr/about`, and records which version of the source
-it was made from. When the source changes, the translation is stale, and
-`quilzo lang check` says so without anybody having to remember.
-
-```bash
-quilzo lang init en
-quilzo lang add fr
-quilzo lang translate about --to fr     # one page, into the draft
-quilzo lang translate --all             # every page missing or stale, in every language
-quilzo lang review about fr             # a person read it as it is
-quilzo lang check                       # missing, stale, waiting for a review, or against the glossary
-```
-
-**What drafts a page.** Each sentence a person approved before comes from the
-translation memory and is sent nowhere. The rest go to a model through the
-site's model gateway and no other way, so a site whose route is a model on its
-own machine keeps its text there; with no route, a page the memory covers is
-still drafted, and any other is refused. Links, addresses, tags and code are
-held back and put back where they were. A sentence whose translation lost one,
-or came back with one the source has not got, is left as it was and named; when
-no sentence can be used, nothing is written. Fields that are not words (a
-layout, an icon, a link) are copied. The draft is never live, and is marked
-with what made it: a model, by the name the gateway gives the one that
-answered; people's approved words; or both.
-
-**The glossary** keeps names as they are and fixes the translation of a word:
-
-```bash
-quilzo lang glossary keep Quilzo
-quilzo lang glossary set basket --locale fr --as panier
-quilzo lang glossary
-```
-
-The model is told it, and every translation is checked against it, whoever
-wrote it. The check is of what was dropped: a term the source uses that the
-translation of the same field does not. A finding stops the page publishing
-until a person who has read it says it is right as it is, with
-`--accept-glossary`; a finding that turns up later was not accepted then.
-
-**The reviewer** of a language is a person who reads it:
-
-```bash
-quilzo lang reviewer fr lee
-```
-
-From then on a new or changed French page publishes only after Lee has
-reviewed it, and the review is of its exact content: an edit afterwards is a
-page nobody has read. What is already live is left alone. Naming a reviewer
-takes the right to grant access; reviewing takes what publishing the page
-takes. Neither is ever an agent's. The review is also the page's human review
-under Article 50(4) of the EU AI Act when a model wrote any of it, and
-reviewing the page on Provenance records both.
-
-**The memory** is the sentences of reviewed pages beside their source, one
-translation for each sentence and language, matched exactly. A paragraph whose
-sentences do not line up with its source's is left out rather than guessed at.
-`quilzo lang memory` lists what it holds, from the pages you may read, and who
-approved each; `quilzo lang memory forget` takes sentences out by ID, language
-or page. Deleting a page does not, so forget its sentences too when what it
-said has to go.
-
-**A translation a person wrote is theirs.** Drafting leaves a page somebody
-wrote or changed since it was drafted, unless its review already put its
-sentences in the memory; `--replace` drafts over it.
-
-The Languages screen does all of this but `--replace` and the memory: a button
-drafts what is missing or stale, a reviewer signs the page they read with their
-passkey, and the glossary and the reviewers are set there. An agent drafts with
-`translate_page` and finds what needs it with `check_translations`. The
-`translator` archetype is one that does those two things and cannot write a page
-any other way.
-
----
-
-## On a phone
-
-A published site is installable: a manifest with an app identity, icons, a
-display mode, shortcuts from the main menu, and a launch handler, so a link to
-the site opened while it is open as an app goes to the window already open.
-
-The icon is one picture from the media library, `site.icon`: a square PNG of
-512 pixels or more suits every place it is shown. The manifest offers it at its
-own size and, made from it, at 192 and 512 pixels (`/icon-192.png`,
-`/icon-512.png`), the sizes installing asks for; a copy is only ever smaller
-than the picture. Android draws an installed app's icon in its launcher's own
-shape, and puts an ordinary icon inside a white one. An icon made for that has
-its subject inside the middle four fifths and a background that can be cut
-away; name it as well:
-
-```bash
-quilzo config set site.icon ID
-quilzo config set site.icon_maskable ID
-```
-
-Name pictures from the media library as its screenshots and a browser shows a
-larger install dialog, like an app store's listing, rather than a bare prompt:
-
-```bash
-quilzo config set site.screenshots ID,ID
-```
-
-They follow Chrome's rules: PNG or JPEG, each side between 320 and 3840 pixels,
-the longer side at most 2.3 times the shorter, one shape for each kind of
-screen, eight of each, and a description, which is read out as the label. A
-picture wider than it is tall is a desktop's; anything else is a phone's. A
-picture that breaks a rule is left out of the manifest. The browser would drop
-it without a word, so `quilzo site check` says which one it is and why.
-
-It reads offline when you say so:
-
-```bash
-quilzo config set site.offline true
-```
-
-Every page then carries one script, which registers the service worker at
-`/sw.js` and does nothing else, and the site's policy allows exactly that
-script by its hash, and workers from the site (`worker-src 'self'`); no other
-script runs. The worker is network-first, because publishing has to take
-effect at once and a cache that serves yesterday's page is a rollback nobody
-asked for. It keeps no answer marked `no-store` or `private` and no address
-with a query, so a booking, a conversation or a members' page is not left on
-the device; a page not read there opens the offline page. Off, which is the
-default, `/sw.js` is a worker that deletes what an earlier one kept and
-unregisters itself, so turning it off clears the devices that visit.
-
-Point `share.form` at one of your forms and it registers as a share target, so
-the operating system offers your site in the share sheet. A share arrives as an ordinary form POST and becomes a submission —
-declared fields, a privacy notice, a retention ceiling. Startup refuses to
-advertise the share sheet when the form it points at could never accept one,
-rather than offering an entry that fails weeks later on somebody's phone.
-
-### Whether it installs, and on what
-
-A browser that will not install a site says nothing about why: the prompt
-does not appear, and that is all. `quilzo site check`, and `site_check` over
-MCP, read the manifest the site serves, as a browser reads it, and the
-settings behind it, and say:
-
-- what stops Chrome, Edge and Android offering to install it, first: no name,
-  an address served over http (`site.base_url`; `localhost` is fine for trying
-  it), or no square icon of 144 pixels or more, which is the rule Chromium
-  names when it refuses;
-- what would make it better: icons of 192 and 512 pixels, which Chrome's
-  documentation asks for, a maskable icon, a description, screenshots for
-  each kind of screen, reading offline;
-- each with the setting that changes it;
-- then what somebody gets on each platform.
-
-The Design screen's "Installed as an app" says the same, and `quilzo site`
-says it in one line when it starts. `--json` gives the report as data.
-
-What each platform does is the browser's rule, not this program's. As the
-browsers' own documentation gave it in December 2026:
-
-| Where | What somebody gets | From |
-|---|---|---|
-| Chrome and Edge on a computer | Install, from the address bar or the menu. It needs https, a name, icons of 192 and 512 pixels, a start address and a display mode such as `standalone`, all of which the manifest has once the settings are made. Chromium's own check is content with one square icon of 144 pixels or more, and names that rule when it refuses a smaller one or one that is not square. Chrome also waits until the visitor has clicked on the page and spent 30 seconds on it. A screenshot wider than tall gives the larger dialog (Chrome 108 and later). No service worker is needed. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-install-ui-desktop), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Edge](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/) |
-| Android | The same rules, in Chrome; a screenshot taller than wide gives the larger dialog (Chrome 94 and later). Without a maskable icon, the icon is resized onto a white background. Firefox, and Chrome on a device without Google's services, add a Home screen shortcut that opens the browser. | [web.dev](https://web.dev/articles/install-criteria), [Chrome](https://developer.chrome.com/blog/richer-pwa-installation), [maskable icons](https://web.dev/articles/maskable-icon), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
-| iPhone and iPad | No prompt: Add to Home Screen, from the Share menu, in Safari and from iOS 16.4 in other browsers too. It opens as an app of its own, because the manifest asks for `standalone`; from iOS 26 every site added there does. The icon comes from the manifest, from iOS 15.4. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [Safari 26](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/) |
-| Safari on a Mac | File, Add to Dock, from Safari 17 on macOS Sonoma. It opens in a window of its own. | [Safari 17](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/), [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) |
-| Firefox on a computer | No install from the manifest. On Windows, from Firefox 143, a site can be pinned to the taskbar as a web app. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), [Firefox 143](https://www.firefox.com/en-US/firefox/143.0/releasenotes/) |
-
-### Whether it works by touch
-
-An installed site is used with a finger. `quilzo site check` lays out the
-pages the app starts on and its shortcuts in a browser as a phone lays them
-out (412 CSS pixels wide, with touch and the viewport meta tag honoured as a
-phone honours them), measures the boxes the browser drew, and says in one
-line whether they work by touch. Each page that does not is listed with
-what stops it:
-
-- a control smaller than 24 by 24 CSS pixels, the minimum WCAG 2.2 asks of a
-  target (2.5.8, level AA), named by a selector that finds it and its size
-  as laid out. WCAG's exceptions are kept: a link inside a sentence, and a
-  small target with nothing else inside a circle 24 pixels across centred
-  on it. A control is measured with its label, since pressing the label
-  presses it;
-- a control shown only while a pointer hovers, which a finger cannot do: a
-  rule for `:hover` that shows something hidden with a control in it, with
-  no rule for `:focus-within` or `:focus` that shows it too;
-- a page that cannot be zoomed: a viewport that sets `user-scalable=no` or a
-  `maximum-scale` below 2 (WCAG 1.4.4), one without `width=device-width`,
-  or none, which a phone lays out 980 pixels wide and shrinks.
-
-The browser is the one agents browse with (`quilzo browser install`, or
-`browser.path`), started for the check with a profile of its own and ended
-after it. It reaches only the site, which this process serves to it on the
-loopback, and what it runs is this program's own measuring function, in a
-world apart from the page's scripts. Without a browser the line says it was
-not checked, and the rest of the report is as before; `--no-touch` leaves
-it out.
-
-### A store app for Android
-
-A site can also be published in an app store as an Android app that shows
-it full screen, a Trusted Web Activity, built with the store's own tools.
-The phone opens it with no browser bar only when the site says the app is
-its own, with a Digital Asset Links statement at
-`/.well-known/assetlinks.json`:
-
-```bash
-quilzo config set app.android.package com.example.app
-quilzo config set app.android.sha256_fingerprints 14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5
-```
-
-The package name is checked as Android checks one (two parts or more, each
-starting with a letter), and each fingerprint is the SHA-256 of a signing
-certificate as the store shows it, 32 bytes in hexadecimal separated by
-colons; with the store signing the app, give the store's key. The statement
-grants `delegate_permission/common.handle_all_urls` to that package and
-those certificates and nothing else. Both empty, the default, and the
-address answers 404. `quilzo site check` says whether it is set up: both
-settings set, and the site on https, which is the only way a phone reads
-it. A static copy carries the file too.
-
-### Notifications
-
-With `app.push` on, the site offers notifications by Web Push:
-
-```bash
-quilzo config set app.push true
-```
-
-The site's `/notifications` page has a "Get notifications" button. Nothing
-asks for permission as a page opens, on that page or any other: the
-browser's prompt comes when somebody presses the button. The page carries
-one script, written in this program and allowed by its hash, which
-registers the site's service worker, subscribes when the button is pressed
-and sends the subscription to `/push/subscribe`; pressed again, it
-unsubscribes. The service worker at `/sw.js` gains what shows a
-notification and opens its page, and only a page of the site's own. Link
-the page from a menu where people will find it.
-
-A subscription is the address the browser's push service gave for that
-browser, and its keys. It is personal data, and it is kept as members are:
-one file each, beside the members (`members/push/`), readable by the
-store's owner only, never in the content store, and removed when the
-browser unsubscribes or its push service answers that it is gone (404 or
-410). Nothing in it says who it belongs to, and the audit log says that one
-was added or removed and from where, never the address. A subscription is
-taken only from the site's own page (`Sec-Fetch-Site` or `Origin`) with the
-page's signed timing stamp, as a form is, and only on a push service: the
-ones the browsers' makers run (Chrome's and the browsers built on it,
-Firefox's, Safari's, and Edge's on Windows), over https, on a host whose
-every address is public. Anybody may subscribe, so anybody may name the
-address: one inside the network is somebody using the site to reach it, and
-somebody else's server, subscribed a thousand times, would be posted to a
-thousand times each time the site sends. To take a push service of your
-own as well, name it; the names under it are taken with it:
-
-```bash
-quilzo config set app.push.services push.example.org
-```
-
-A site keeps at most 50,000 subscriptions. Past that a new one is refused,
-and a browser already subscribed still renews.
-
-Only a person sends one:
-
-```bash
-quilzo app push send --title "Open on Sunday" --body "10 to 4" --url /opening-hours
-```
-
-or from the Notifications part of the Newsletter screen, signed in with a
-passkey. A model or a program's token is refused, and so is a session
-signed in with a token alone. An agent drafts one instead (`quilzo app push
-draft`, or `propose_notification` over MCP), which waits there for a person
-to send or dismiss. At most three go in a day: a fourth needs `--force`
-with `--reason`, and the reason is logged. Each send is in the audit log
-with its title and how many it went to, how many took it and how many were
-gone, never where. It needs `site.base_url` on https, which the push
-service is told as who sends.
-
-Each message is encrypted to the browser it goes to (RFC 8291, the
-`aes128gcm` coding of RFC 8188), so the push service carries what it
-cannot read, and signed with the site's own key (VAPID, RFC 8292), an ECDSA
-P-256 key kept in `push.key`, readable by the store's owner only, made the
-first time it is needed and never replaced, since every subscription is
-bound to it. All of it is the standard library's; the encryption is
-checked against the RFC's own example, byte for byte. The connection to
-each push service is the `web-push` network purpose, held to the same
-address rules as every other.
-
-### Forms sent offline
-
-With `app.offline_forms` on, a form sent while the device has no connection
-is kept on the device and sent when the connection returns, where before it
-failed and took what was typed with it:
-
-```bash
-quilzo config set app.offline_forms true
-```
-
-It covers the site's own forms, the ones posted to `/form/NAME`, and only
-those sent as text: a submission there is anonymous and only added to the
-form's list, so one that arrives an hour late does what it would have done
-at once. A booking is never kept, since the time may be gone by then, and
-nor is signing in, an account, the newsletter's sign-up or leaving it, a
-board's post, a share, the assistant, an erasure or a payment: none of them
-posts to `/form/`, and the service worker looks at nothing else. A form with
-a file is not kept either, since a device should keep the least it can, and
-nor is a form with a field marked `"sensitive": true`: what somebody says of
-their health, or anything else the site marks so, is not left in a database
-the browser does not encrypt, on a device others may use. Offline, such a
-form answers that it was not sent and is to be sent again once the
-connection returns, and nothing of it stays on the device. The
-setting is for the whole site: turn it on only if every form of the site
-may arrive late.
-
-The service worker at `/sw.js` (the one worker the site has, with the parts
-`site.offline` and `app.push` add) sees the form's POST. When it cannot be
-sent, it keeps the form's fields and address in the device's IndexedDB,
-answers with a page that says so, and asks for Background Sync where the
-browser has it. It sends what it keeps when the browser says the connection
-is back and, where the browser has no Background Sync, when a page of the
-site opens or the device comes back online: every page carries one script,
-written in this program and allowed by its hash, that asks the worker to
-send and shows what it says in a line at the top of the page: waiting, sent,
-or to be sent again. What is sent is removed from the device at once, and so
-is what the site refuses, which the page says.
-
-A form carries its page's signed timing stamp, which the site refuses once
-the page is more than a day old. The worker reads that time: a form whose
-page is already too old is not kept, and one that grows too old while it
-waits is not sent and is removed. Either way the visitor is told to open the
-form and send it again, rather than the worker sending what the site would
-refuse. `quilzo site check` says whether it is on and working (a browser
-runs a service worker only on https).
-
-The admin is server-rendered HTML that works on a small screen because it is
-HTML, and it now carries a control to hide the navigation and give the content
-the width.
-
----
-
-## For government, and for work that has to be evidenced
-
-Most CMS compliance stories are a PDF. FedRAMP 20x ended that: since CR26 was
-finalised in June 2026, packages carry **machine-readable evidence**, at least
-70% of it automated, and OSCAL output is required from 30 September 2026.
-
-That is a much better fit for a system that already knows its own configuration
-than for one that has to be described.
-
-- **`quilzo posture scan`** reads your actual deployment rather than a
-  checklist, and every rule already names the NIST SP 800-53 controls it bears
-  on and the OWASP category it belongs to. **59 controls have an automated
-  check.** `quilzo compliance controls` prints the map. It and the Security
-  screen open on the findings counted by severity, every severity with its
-  count, and on coverage, the rules that ran on the input they need of every
-  rule there is. Neither shows a score: one number out of a hundred puts a
-  world-readable key file and an input nobody supplied on one scale, and it
-  is the figure that gets argued about instead of the findings. `--json`
-  keeps the 0-100 `score` beside the same counts, for scripts that read it.
-- **`quilzo posture frameworks`** and the Frameworks screen read the same
-  scan against each framework, among them NIS2's Article 21(2), points (a)
-  to (j), OWASP's Top 10 for LLM Applications in its renumbered 2026
-  edition, and OWASP's Top 10 for Agentic Applications, ASI01 to ASI10.
-  Those three lists are carried whole, so each requirement is named as well
-  as numbered, and each is pinned in the tests to a copy of the published
-  list, with each check's citation pinned to the title it means: a list
-  renumbered under a citation fails the build instead of quietly pointing a
-  reader at another risk.
-- **OSCAL 1.2.3 assessment results**, generated from that scan. Not a claim of
-  compliance — the output of an assessment, which is what the format is for and
-  what an assessor can ingest.
-- **`quilzo compliance sbom`** is CycloneDX 1.6 derived from the build, and it
-  is a short document, because there are no dependencies to enumerate.
-  `quilzo compliance crypto` lists every algorithm in use and its post-quantum
-  position.
-- **`quilzo siem`** exports the audit log as OCSF, CEF or JSON Lines with an
-  integrity envelope, so the receiving system can tell whether events were
-  removed. In OCSF, evidence of a control (`control.operated`,
-  `control.failed`, `control.not-observed`) is a Compliance Finding, class
-  2003, with the control and Pass, Fail or Warning in its compliance object,
-  so a failed control reaches the SOC as a finding about the control and
-  never as a refused request; a request that was refused is still API
-  Activity, and a refused sign-in still Authentication. Identifiers are pseudonymised unless somebody explicitly asks for
-  them, and asking is itself recorded. Every export of the log is recorded the
-  same way, as `auditlog.export` with its format, how many events, their
-  range and whether identifiers were asked for: `quilzo siem`, the export on
-  the Integrations screen, and `quilzo auditlog export -o FILE`, which writes
-  the log as it is stored, even when its chain is broken. They are one
-  export, recorded once each time: for a log that verifies, `quilzo auditlog
-  export` and `quilzo siem jsonl` write the same bytes.
-- **The log as it is written** goes to the address in `siem.stream.url`,
-  every fifteen seconds while `quilzo serve` runs: batches of OCSF, each
-  following the last, signed over HTTP (RFC 9421) with the stream's key and
-  carrying a signed tree head, so the receiver proves that nothing was
-  dropped or changed before it keeps a record. `quilzo siem stream key
-  --json` prints what a receiver checks them against, and `quilzo siem
-  stream status` how far the stream has got. A Falco plugin is such a
-  receiver (`integrations/falco`): rules read each record's fields, and a
-  batch Quilzo's own key signed that does not prove itself is an alert,
-  because the log was changed or forked.
-- **One act, one action name**, whichever surface did it: a grant is
-  `auth.granted` (a deny `auth.denied`), a revocation `auth.revoke` and an
-  export of the log `auditlog.export`, from the command line, the admin and
-  the access review alike. Entries written before the names were made one
-  keep the names they were written with, because the chain covers them, and
-  are read as the act's name now by the log screen's filter and the export's
-  classification: `access.grant` as `auth.granted`, `access.revoke` as
-  `auth.revoke` and `siem.export` as `auditlog.export`. A memory deleted from
-  the command line was `memory.deleteed`; it is `memory.deleted`, as on the
-  Memory screen, and the old name is read as it in a person's memory receipt
-  and in the AI evidence. Approving a change for publication is
-  `review.approve`, installing a starter's design `template.use` and taking
-  the site's IPFS bundle `ipfs.write`, on the screens as on the command line;
-  the screens' old `approval.approve`, `template.install` and `ipfs.bundle`
-  are read as those.
-- **A webhook's address is not in the log.** The path of an incoming-webhook
-  address is a credential, as is a `?token=`, so the record of an endpoint
-  added, changed, turned off or removed names it by its scheme and host, with
-  `/…` for the rest, and an `endpoint_ref` by which its records line up.
-  `quilzo webhook list` and the Integrations screen still show administrators
-  the whole address. The screen registers an endpoint by the rule `quilzo
-  webhook add` does: https, no credentials in the address, an address outside
-  this network, and only event types that are sent.
-- **No address is written with its credentials.** Wherever an address stands
-  in a record (a detail of its own, a sentence, an error, the resource), its
-  user and password are written as `…@`, its query as `?…` and its fragment as
-  `#…`, whichever surface wrote the record, so neither the log nor any export
-  of it holds a password, a `?token=` or an `#access_token=`. Entries written
-  before keep what they were written with, because the chain covers them.
-- **GDPR.** Article 20 asks for a structured, machine-readable format; export is
-  tested by round trip, which is a higher bar than the law sets. Article 17 is
-  why form submissions deliberately do not live in the merkle store — an
-  append-only store cannot erase, so the data that must be erasable is kept
-  where erasing it is possible, and erasure works by search rather than by id.
-  `quilzo person` answers Articles 15 and 17 for one person across every store
-  at once: what is kept, an export of it, and its erasure.
-- **EU AI Act Article 50** requires machine-readable marking of AI-generated
-  content. Publishing a page that declares no provenance is refused, not warned
-  about — on all three surfaces, which is newer than the sentence was. It had
-  never been checked on the command line at all, so `quilzo publish && deploy`
-  shipped unmarked content with status zero, and on the agent interface the
-  check was skipped whenever it errored rather than when it passed.
-
-  A person can override it with `--force-unmarked --reason "..."`, or the same
-  reason box in the admin, and the override is recorded with the gates it
-  waived. An agent cannot: over the machine interface the refusal is final,
-  because the caller there is the thing the marking is about. That asymmetry is
-  the point rather than an inconsistency.
-
-  What is refused is an *unmarked* page, which is not the same as an
-  AI-generated one — `quilzo provenance check` calls it "a gap, not a claim
-  that a person wrote it". Marking a page as `humanEdits` satisfies the gate,
-  and is meant to.
-
-  Article 50(4) asks more of text published "with the purpose of informing
-  the public on matters of public interest": that readers are told a model
-  wrote it. Its second subparagraph ends: "This obligation shall not apply
-  where the use is authorised by law to detect, prevent, investigate or
-  prosecute criminal offences or where the AI-generated content has undergone
-  a process of human review or editorial control and where a natural or legal
-  person holds editorial responsibility for the publication of the content."
-
-  With `quilzo config set compliance.ai_act true`, publishing refuses a page
-  whose provenance says a model wrote some or all of it
-  (`trainedAlgorithmicMedia` or `compositeWithTrainedAlgorithmicMedia`) unless
-  one of two things is true:
-
-  - **Readers are shown it.** The layout the page is drawn with prints
-    `{{ provenance.disclosure }}` (or `{% raw provenance.disclosure %}`). The
-    public site fills that in with the record's sentence, "This page was
-    generated by …", only for a page whose record is bound to the content
-    served. Naming it only in an `{% if %}` does not count: the check is that
-    the layout prints the sentence. The marks in the page's head are there
-    either way, and are Article 50(2)'s, not a disclosure a reader sees.
-  - **A person reviewed it.** `quilzo provenance review PAGE --note "..."`, or
-    "I reviewed this and take editorial responsibility" on the Provenance
-    screen, which takes the reviewer's passkey. Either one records who and
-    when on the record bound to the draft's content, and is audited as
-    `provenance.reviewed`. It takes somebody who may publish the page, and a
-    person: a model's or a program's credential is refused, and a reviewer
-    who is an agent, or not a principal of this store, does not count.
-    Approving a model's change on Review, or an agent's ask-first write,
-    records the same review. A name typed into `--reviewed-by` or the
-    reviewer field does not: that is somebody's word about a review, not the
-    reviewer's own.
-
-  A review is of the bytes read. The page changes and its review no longer
-  counts, and a record of an earlier version refuses the page while it says a
-  model wrote it. That is the usual way a page goes out: a model drafts it, a
-  person changes it, and the person reviews what they changed, in one step.
-  The review records the page as a person's work with a model's in it
-  (`compositeWithTrainedAlgorithmicMedia`), bound to the bytes they read and
-  keeping the model, and the log says so. A record of an earlier version a
-  person wrote says nothing about whether a model changed it since, so that
-  page is recorded again with `quilzo provenance set` first. Records reviewed before this setting existed carry no time
-  and are reviewed again. No reason waives the refusal. Which pages inform
-  the public on matters of public interest is a judgement Quilzo cannot make,
-  so every page a model wrote is treated as one; a site that publishes only
-  its opening hours can leave the setting off. Off, nothing is refused, and
-  the posture scan reports each published page that is neither disclosed nor
-  reviewed (`content.ai-undisclosed`, Medium). `quilzo compliance ai-act pages
-  [--json]` lists every page in the draft and in what is live: how it was
-  written, whether it shows the disclosure, who reviewed it and when, and
-  whether it would publish. The deployer duties (`quilzo compliance ai-act`)
-  carry the same counts as their Article 50(4) item.
-
-- **The Cyber Resilience Act.** Reporting an actively exploited vulnerability
-  starts on 11 September 2026 and SBOMs are due in December 2027. You cannot
-  report on a component you never inventoried, and here there are none to
-  inventory — `quilzo compliance sbom` is a short document. A site publishes
-  `/.well-known/security.txt` so a finder has somewhere to send it.
-
-For an air-gapped or classified deployment the shape is unusually simple: one
-static binary with no dependency graph to review, a distroless container with no
-shell, no package manager and no interpreter, and one directory of state — back
-that up and you have backed up the content, the history, the access policy and
-the credentials.
-
-The parts that matter to an isolated network are enforced rather than asserted:
-
-- **`network.mode offline`** refuses every connection that would leave the host,
-  before a packet is sent, and the refusal names the feature that wanted it and
-  what stops working. `quilzo network` prints every purpose and its state, which
-  is the evidence NIST SP 800-53 CM-7 and SC-7 ask for. A test walks the source
-  and fails if a new outbound path appears, because a boundary a feature can
-  step over is one that lasts until somebody adds a feature.
-- **FIPS 140-3.** The whole test suite passes under `GOFIPS140=v1.0.0`, the
-  CMVP-validated Go Cryptographic Module. Having no dependencies means the
-  entire cryptographic surface *is* that module — there is no third-party crypto
-  to argue about.
-- **Hardware-bound authenticators.** Passkey enrolment can be restricted to
-  authenticators that identify themselves, which is what NIST SP 800-63B AAL3
-  requires and what a synced platform passkey is not. Off by default.
-- **Two-person integrity.** `quilzo review require 2 --humans 2` means two
-  people. The count on its own does not: two service accounts satisfy it, and a
-  change nobody has read is not reviewed however many credentials agreed to it.
-- **Classification marking.** The banner is written into every response rather
-  than into templates, because a template can omit it and a page without a
-  banner does not look broken — it looks unclassified. A page marked above the
-  deployment's banner is refused at publish, with no flag to skip it. No
-  vocabulary ships: the levels are read from your own register, lowest first.
-- **Cross-domain transfer.** `quilzo transfer record` writes what was moved,
-  when, who approved it, who carried it and why, with a digest of every file.
-  Verifying on arrival checks both directions — the one that matters is a file
-  that is present and *not* on the manifest.
-
-**What this is not:** an authorisation. No ATO, no third-party assessment, no
-audit, and no accreditation for classified use. These are the artefacts an
-assessment needs, produced automatically and continuously, and the mechanical
-controls enforced rather than documented. Somebody still has to do the
-assessment.
-
-Two limits worth stating rather than leaving to be discovered. An AAGUID is
-self-reported and the attestation chain is not verified — that needs FIDO
-metadata refreshed on a schedule an isolated network cannot refresh, so pair it
-with procurement or it is decoration. And offline mode governs this process:
-loopback is permitted, a proxy listening there could forward off-host, and the
-host's own controls are the boundary.
-
----
-
-## The demonstration
-
-`quilzo demo` installs **Marginalia**: a shop selling paper. Twelve products as
-typed records, three stockists, a catalogue a machine can read, two policies, a
-wholesale enquiry form, and a sale that has not started yet.
-
-It exists because a starter template shows what a page looks like and cannot
-show what the tool is for — that only appears with several features working at
-once. It replaced a photo-sharing demo, which was honest and exercised the wrong
-half: a feed and a filter never raise a question a paying customer arrives with.
-A shop raises all of them — a price that has to be a number, an availability
-that has to be a closed set, copy that has to be substantiated before it
-publishes, and a catalogue something other than a browser has to read.
-
-It was built through the admin interface first and written down afterwards, in
-that order deliberately. Building it found five bugs, including a publish gate
-that was checking ten pages and none of fifteen products while reporting
-success.
-
-`quilzo demo --name "Your Shop"` renames the whole of it, so it can be a
-starting point rather than something to find and rename afterwards.
-
-Things worth trying once it is running:
-
-```
-/catalogue.json           everything for sale, as a shopping agent reads it
-/product/brass-pen        one product, one URL, schema.org Product in the head
-/ranges?range=archive     a listing with a parameter, filtered at request time
-/available                filtered on the data, not on somebody remembering
-/sale                     404s until a week after the demo is made; its window has not opened
-/wholesale                the one thing the public server may write
-```
-
-And the gates, from a terminal:
-
-```bash
-quilzo brand check    # every claim, and what substantiates it
-quilzo rights         # image licences: expired, lapsing, undeclared
-```
-
-## No dependencies
-
-`go.mod` has no `require` block. Not a preference — a supply-chain position. A
-CMS is the highest-value place in an infrastructure to put something, and every
-transitive dependency is somebody else's release process inside yours. CI fails
-the build if a dependency appears.
-
-The cost is real: the merkle store, the template language, the CID encoder, the
-OIDC client and the HTML tokeniser are all written here. Each one is smaller
-than the library it replaces because it does only what this needs.
-
-## Testing
-
-1,147 test functions, 2,103 cases counting subtests. Roughly one line of
-test for every two lines of program.
-
-The ones that matter most are structural — they walk the source and fail on
-omissions rather than on wrong answers, because the recurring failure in this
-project has not been broken code but capability present in one interface and
-absent from another:
-
-- every command declares its required privilege
-- every capability is reachable from the browser, the CLI and MCP, or has a
-  written reason it is not
-- every write surface consults the content-type gate
-- every write surface uses compare-and-swap
-- every mutating command can reach the audit log
-- every screen renders, passes the accessibility checks this tool enforces on
-  other people's content, and survives both an empty store and a server with
-  nothing wired in
-- every link and form action in the interface is served by a registered route
-- every CSS class in the markup is styled
-
-Fuzz targets cover, among others, the template renderer, the media acceptor,
-the importer, the redirect map, the API request parser and the OIDC discovery
-walk.
-
-## Getting started
-
-Take the latest release (a binary for each platform, and the image
-`ghcr.io/quilzo/quilzo`), or build from source or the container image from this
-repository. [INSTALL](../INSTALL) says how to check a release before you run it.
+Take the latest release (a program for each platform, and the image
+`ghcr.io/quilzo/quilzo`), or build it from source as below.
+[INSTALL](../INSTALL) says how to check a release before you run it, and has the
+usual `make` targets.
 
 ### From source
 
@@ -5903,9 +5196,8 @@ kept.
 
 ### Getting a token
 
-There is no default password and no default account. Nothing is admin until you
-say so, so there is no state in which a fresh install is reachable with a
-credential somebody already knows.
+There is no default password and no default account: nobody is an administrator
+until you say so.
 
 ```bash
 quilzo auth grant you admin                            # "you" is any name
@@ -5953,34 +5245,54 @@ one factor, and signs in to "Confirm it's you" and no further.
 `quilzo help` lists every command, and `quilzo --version` prints the version,
 copyright and licence.
 
-Building and installing follows the usual conventions — `make`, `make check`,
-`make install prefix=...`, `make dist` — described in [INSTALL](../INSTALL). There
-is no `./configure`, because there is nothing to detect: no optional libraries,
-no feature switches, and `go.mod` has no require block.
+Building and installing follows the usual conventions (`make`, `make check`,
+`make install prefix=...`, `make dist`), described in [INSTALL](../INSTALL). There
+is no `./configure`, because there is nothing to detect.
 
-## Documentation
+### The processes
 
-**[quilzo.github.io](https://quilzo.github.io)** — setup, content modelling,
-publishing, the three interfaces, access control and security, with screenshots.
+```
+quilzo serve      the admin        loopback, behind your own auth
+quilzo site       the website      the thing you point the internet at
+quilzo studio     screen recording loopback, on its own
+quilzo logd       the log writer   run as an account of its own, when you want one
+```
 
-Every screen in the admin carries a Help link in the same place, pointing at the
-section for the screen you are looking at rather than at the top of the manual.
+Separate binaries-in-one, separate ports, separate exposure. The public process
+holds no administrator's credential, cannot reach a ref and cannot cause a
+commit. On Linux it confines itself with Landlock before it opens anything: it
+reads the store and writes only its own state, each kept in a directory of its
+own (form submissions, boards, members and their records, chatbot handoffs,
+analytics, bookings, the newsletter's list, the shield's state, its followers,
+the model ledger, webhook deliveries, a temporary directory) and the audit
+log's two files. The store's policy, tokens and configuration, and its root,
+are out of its reach, and it checks that at start and refuses to run if they
+are not. `quilzo site --prepare` makes and
+lists those paths, for a service manager that makes the store read-only
+(see [deploy/](../deploy/README.md)); run it again after an upgrade that adds one, or
+the site starts with that feature off and says which. `--confine=false` runs it
+unconfined and says so. A writable content API (`--api --api-writable`) writes
+the draft, its objects, refs and `types.json`, which the confined site cannot
+reach, so the site refuses to start with one and says to add `--confine=false`,
+which takes that reach on; write through the admin otherwise.
+It cannot read a submission back: reading the postbag happens in the admin,
+behind authentication.
 
-The manual used to be compiled into the binary and served at `/docs`. It is a
-site of its own now, in [its own repository](https://github.com/Quilzo/quilzo.github.io),
-so a wording fix or a corrected screenshot ships the day somebody notices rather
-than waiting for a release.
+The studio records your screen into the media library. It is a process of its own
+because recording needs a script that may capture a screen, and the admin
+carries no such script. The admin's policy allows one script, its own, by a nonce
+on each response. That script finds a screen by name, keeps a form's unsaved
+words for its tab, and sends what the admin's own forms send, to the admin and
+nowhere else; every screen works without it.
 
-## Deployment
-
-The container is `distroless/static-debian12:nonroot` — no shell, no package
-manager, no libc. For a CMS that is not incidental: WordPress's kill chain ends
-in *upload a plugin*, and an image with no interpreter has no terminal step to
-offer.
+### Deployment
 
 Run the admin on loopback behind whatever you already trust, and the site
 process on the interface facing the internet. They share a store directory and
-nothing else.
+nothing else. [deploy/](../deploy/README.md) has what a stable address needs: a
+Caddyfile that renews its own certificate, and a hardened systemd unit for the
+public site. The admin is not in the unit on purpose: it holds credentials, so
+reach it over an SSH port forward rather than at an address of its own.
 
 ```bash
 docker build -t quilzo .
@@ -5999,8 +5311,8 @@ named volume suits and a host folder must be made writable for.
 HTTPS, the site behind Caddy, and a log writer of its own.
 
 Behind a reverse proxy every connection is the proxy's, so name it in
-`network.trusted_proxies` by its own address — the proxy, a cluster's ingress
-or load balancers, or a CDN's published ranges — and the address it forwards
+`network.trusted_proxies` by its own address (the proxy, a cluster's ingress
+or load balancers, or a CDN's published ranges), and the address it forwards
 in X-Forwarded-For is the visitor's for every limit, the audit log and the
 shield. A range believes every machine in it, so name the smallest that holds
 only proxies. `site.trusted_proxy` and `admin.trusted_proxy` believe a proxy
@@ -6037,88 +5349,358 @@ declared whole), the security contact is told of each one added or removed,
 and one wider than a /16 (a /48 of IPv6) is a finding in the posture scan
 until it is narrowed or accepted there. `quilzo shield lift ID`, on this machine, ends any block.
 
-## Why you might choose this, and when you should not
+### What an installation is for, and the public instance
 
-The honest version, because a comparison that only flatters is a comparison
-nobody believes.
+An installation says what it is for, and runs what that uses:
 
-**Against WordPress.** WordPress wins on ecosystem and it is not close: forty
-thousand plugins, every integration already written, and somebody in every town
-who can maintain it. That ecosystem is also the attack surface — the 2026
-pre-auth RCE chained an injectable query with a write that later executed, and
-the kill chain ends in *upload a plugin*. If your requirement is "a marketing
-team ships a landing page this afternoon with a form builder and a booking
-widget", WordPress is the right answer. If your requirement is "this sits in
-front of something that matters and I need to argue about its security to
-somebody who will not accept 'we patch quickly'", the plugin runtime is the
-thing you cannot argue away.
+| Solution | What it uses of the features that can be switched off | Ready-made packages |
+|---|---|---|
+| `websites` | payments and commerce, social posting to the fediverse, experiments, personalisation, member boards, the scripts the site's people write | a blog, events |
+| `agents` | browser hands, the desktop portal | a first pair of agents, which comes with it |
+| `security` (a preview) | none of them | |
 
-**Against Strapi, Sanity, Contentful and the headless generation.** They are
-good at what they do and this borrows from them freely — the API shape, the
-content modelling, the developer ergonomics are all things they got right. The
-differences are two. Theirs is a database with a CMS on it, so a query language
-sits between an attacker and your content by design; here there is no query
-language over content, which is why one whole class of exploit has nowhere to
-land. And theirs is a hosted product or a Node application with a dependency
-tree in the hundreds; this is one static binary with none.
+`quilzo init` asks at a terminal, and takes `--solution websites,agents`
+from a script; the starting screen asks an administrator until somebody has
+answered. `quilzo solution on NAME` and `off NAME --reason WHY` change it
+afterwards, as the What runs here screen and `POST /api/v1/profile/solutions`
+do. `quilzo solution show NAME` and the screen say exactly which features a
+switch would start and stop before anything changes. A store nobody has said
+it of runs every feature. The first time somebody says what it is for, what
+they do not name is switched off, so name all of it:
+`quilzo solution on websites agents`.
 
-**Against a static site generator.** If nobody but developers edits the content,
-use Hugo. Genuinely. A CMS is a tool for letting non-developers change a site
-safely, and if you do not need that, you are buying a workflow you will not use.
-This becomes worth it the moment somebody who does not use git needs to publish.
+A switch is one decision: one entry in the audit log naming what it changed
+and asked for, and one signed manifest. The ready-made packages asked for
+with it (`--packages blog,events`, or `none`) are then installed as any
+package is, each with its own approval; what would stop one is found before
+anything is written. Switching a solution off removes nothing, and what it
+brought stays until `quilzo feature remove` takes it out. The last solution
+is not switched off, because an installation with none runs everything:
+`quilzo profile apply standard --reason WHY` asks for that by name.
 
-**Against Git-based CMSs** (Netlify CMS, TinaCMS, Decap). Closest in spirit, and
-the storage model is not the difference — content addressing is. Publishing here
-moves a pointer to bytes that already exist, so "what production serves is what
-staging served" is exact rather than a property of your build being
-deterministic. And rollback is a pointer move, not a rebuild.
+A security install is the security solution alone: `quilzo init --profile
+security`, or `quilzo profile apply security --reason WHY` for a store
+already in use.
 
-### The three things nothing else does
+A feature that is off is refused where it is reached: its commands before
+they run, its admin screens and site addresses with 404 in front of the
+routers, its operations at the agent interface, and an agent run asking for
+a browser. The menu leaves its screens out. `quilzo profile enable FEATURE
+--reason WHY` switches one on whatever the solutions use, and `disable` off,
+each recorded with who and why. Such a decision stands when the solutions
+change, and the switch says which ones it left alone; `quilzo profile apply`
+starts again without them.
 
-1. **Publishing refuses.** Not warns. An inaccessible page, an unmarked
-   AI-generated one, a menu pointing at nothing, a claim the business cannot
-   substantiate, an image whose licence has lapsed — each stops the publish.
-   Every CMS has a linter somebody turned off; this is a gate, the override is
-   explicit, and the override lands in the commit metadata with a name on it.
+The state is written as a feature manifest, signed with the log's head keys
+under its own context, and `quilzo compliance component` (and the Controls
+screen's download) attaches it to CM-7, least functionality, in Quilzo's own
+OSCAL component: the manifest's digest, the key, the solutions, and each
+feature that is off. `quilzo profile manifest` hands the manifest out and `quilzo profile
+verify FILE --keys head.pub.json` checks it anywhere. A manifest edited by
+hand does not verify and is not attached, and nor is one that no longer says
+what runs: the gates read `profile.json`, and when that file is changed or
+removed outside these commands the manifest is left off CM-7 and every
+surface that shows it says so.
 
-2. **The agent boundary is enforced, not requested.** A manifest, a chokepoint,
-   and taint that follows the data. Everyone else is writing better system
-   prompts.
+The internal instance never faces the internet: the admin says at start when
+it listens on every interface or on a public address. The public faces are
+served by another process, on a host of its own:
 
-3. **The compliance artefacts are generated from the running system.** OSCAL
-   from a real scan, an SBOM from the real build, an audit export with an
-   integrity envelope. Not a questionnaire somebody filled in last year.
+```
+quilzo init --profile public --pin head.pub.json   make the public instance, pinned to one key
+quilzo serve --profile public                       serve it: the page, the head feed, security.txt
+```
 
-### When you should not use this
+It holds no admin, no register and no secret. Its configuration is the
+internal instance's published head keys and nothing else, it refuses to
+start on a directory that holds any file but its own (tokens, a vault,
+sealed credentials, a signing key, a policy, a ref, or anything else a
+store keeps), it runs offline, so it opens no connection
+off its host, and the admin, the site and `init --admin` refuse its
+directory. It is sent its content one way: the internal instance signs a
+`marking/transfer` manifest of the projection with its head keys and posts
+it to the public instance's intake (`quilzo public target https://HOST`), or
+writes it to a directory for a person or a one-way link to carry
+(`quilzo public target /DIR`, then `quilzo public import DIR` on the public
+host). The public instance takes a transfer only when the pinned key signed
+it, only the three files of the projection (`attestations.json`,
+`heads.json` and `security.txt`), bounded in files and bytes before anything
+is read, each parsed and checked before any is served, never one older
+than what it serves, and never one whose head feed takes back a head it
+has published: a newer feed may add heads, and may not commit to fewer
+entries than the newest head served nor give a published size another root. The page is drawn by its own code from typed data, so a
+transfer carries no markup and no script.
 
-- You need a plugin that already exists. There is no plugin runtime and there
-  will not be one; extensions are out-of-process, sandboxed, and pinned by
-  digest.
-- You need per-visitor personalisation or a shopping cart. Products, catalogue
-  and structured data yes; a cart holding a card, no — that needs a threat model
-  this process does not have.
-- You need commercial support today. One maintainer, no 1.0, no backports.
-  That is the real state of it, and [GOVERNANCE.md](../GOVERNANCE.md) says exactly
-  what it takes to change it.
+The page shows attestations only: the reports and certificates held, the
+period each covers, the auditor or certification body, how to obtain it, the
+policies in force, and the newest signed head of the record, with every head
+sent so far at `/heads.json`. It shows no operational figure: the file it is
+drawn from has no field for one, refuses a field it does not know, and
+refuses a percentage or a count of controls written into a description.
+"Compliant" is refused wherever no attestation backs it, and "certified"
+wherever no certificate in force does (internal/brand's attestation rules).
+`quilzo attest set FILE` keeps the file as the draft; `quilzo attest publish
+--reason WHY` proposes it, and a second administrator approves it on Team
+or with `quilzo pending approve ID` before anything is sent. An approval
+sends only the draft that was proposed; a store with one administrator
+publishes alone, and the record says so. `quilzo public send` sends what was
+published again with a fresh head. The What runs here and Public instance
+screens, the agent interface's `profile_status` and `public_status`, and
+`/api/v1/profile` (with `/solutions`, `/apply` and `/features/NAME`),
+`/api/v1/attestations` (with `/publish`), `/api/v1/public/target` and
+`/api/v1/public/send` do the same as the command line; the agent interface
+reads, and changes nothing. Reading any of it takes the viewer's role in the
+compliance area, and changing it an administrator of the store. A `PUT` of
+the draft or of the target names the version it replaces with `If-Match`, as
+every write of the API does.
+
+What is verified, and what is not. The tests run an internal instance and a
+public instance as two servers on one machine, posting and carrying
+transfers between them; they do not run two hosts, a firewall or a data
+diode between them, and the deploy directory has no unit for the public
+instance yet. The attestations are a file a person writes;
+nothing fills it in from the register yet.
 
 ---
 
-## Licence
+## Every feature, and where it is
 
-[Apache License 2.0](../LICENSE). See [NOTICE](../NOTICE) for the third-party
+What you can do, the screen that does it, and the command. A dash means there is
+none: `quilzo help` lists every command with its options.
+
+### Your site and your app
+
+| To | Screen | Command |
+|---|---|---|
+| start Quilzo, or make a store | Get started | `quilzo start`, `quilzo init` |
+| make and change things by asking | Assistant | `quilzo assist` |
+| build a whole site or app from a sentence, or bring one in | Assistant, Make | `quilzo site new`, `quilzo site import` |
+| teach how work is done, and what must never happen | Skills and rules | `quilzo skill`, `quilzo rule` |
+| write and move pages | Pages, Sections | `quilzo add`, `quilzo section`, `quilzo move` |
+| draw one page with one layout | - | `quilzo render` |
+| choose the look | Design | `quilzo theme`, `quilzo template` |
+| keep things of a kind, and say which fields they have | Records, Types | `quilzo records`, `quilzo type` |
+| say which records a page shows | Listings | `quilzo listing` |
+| keep menus and tags | Structure | `quilzo menu`, `quilzo terms` |
+| add pictures, video and files | Media | `quilzo media`, `quilzo rights` |
+| record your screen into the library | - | `quilzo studio` |
+| ask people something | Forms | `quilzo form` |
+| take bookings | Bookings | `quilzo booking` |
+| list what is on | Records | `quilzo events` |
+| keep a blog | Records | `quilzo blog` |
+| send a newsletter | Newsletter | `quilzo newsletter` |
+| sell | Payments | `quilzo pay`, `quilzo brand` |
+| have it in several languages | Languages | `quilzo lang` |
+| give people accounts | Members | `quilzo member` |
+| let them keep things, by rules | App data | `quilzo memberdata` |
+| let members write to each other | Boards | `quilzo board` |
+| tell their phones something | Newsletter | `quilzo app push` |
+| answer visitors with a chatbot | Chatbots | `quilzo assistant` |
+| answer them yourself | Inbox | `quilzo inbox` |
+| run scripts of your own | Scripts | `quilzo site scripts` |
+| see what is read, and test two versions | Analytics, Experiments | `quilzo analytics`, `quilzo experiment` |
+| show a page differently by language or device | Personalisation | `quilzo personalise` |
+| look at an example | - | `quilzo demo` |
+
+### Publishing, and working together
+
+| To | Screen | Command |
+|---|---|---|
+| publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
+| see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
+| publish later | Publishing | `quilzo schedule` |
+| try it somewhere first | Publishing | `quilzo env` |
+| have somebody else agree first | Review | `quilzo review` |
+| show a draft to somebody outside | Pages, Review | `quilzo share`, `quilzo review link` |
+| leave notes, and say who is working on what | Notes | `quilzo note`, `quilzo lock` |
+| say a page is still right | Pages | `quilzo checked` |
+| check that everybody can use it | Publishing | `quilzo a11y` |
+| see who or what wrote each page | Provenance | `quilzo provenance` |
+| find links, and send old addresses on | Analytics | `quilzo links`, `quilzo redirect` |
+| find anything | Find | `quilzo find` |
+| take it all out, or bring it in | Transfer | `quilzo export`, `quilzo import` |
+| put a copy on the permanent web | Permanent web | `quilzo ipfs` |
+| be followed from the fediverse | All settings | `quilzo fediverse` |
+| copy from another Quilzo | - | `quilzo peer` |
+| prove when you published | - | `quilzo timestamp` |
+| add a ready-made part, or share yours | Make | `quilzo feature` |
+
+### Jobs, agents and services
+
+| To | Screen | Command |
+|---|---|---|
+| have work done without you | Jobs | `quilzo agent` |
+| see what agents did, and what it cost | Jobs, Approvals | `quilzo agents`, `quilzo agent runs`, `quilzo agent cost` |
+| let a waiting step go ahead | Approvals | `quilzo approvals`, `quilzo agent approve` |
+| test an agent | Jobs | `quilzo eval` |
+| ask typed questions, with a person where it is not sure | Decisions | `quilzo decide` |
+| research with real numbers and real sources | Research | `quilzo research` |
+| search for a better program | - | `quilzo evolve` |
+| write the minutes of a meeting | Meetings | `quilzo meeting` |
+| see and change what agents remember | Memory | `quilzo memory` |
+| let an agent browse, or use a desktop | Jobs | `quilzo browser`, `quilzo cell`, `quilzo desktop` |
+| let an agent pay, within limits | - | `quilzo spend` |
+| connect a service with your own account | Connections | `quilzo connect` |
+| connect a service of your own | Integrations | `quilzo integrations` |
+| tell another system what happened | Integrations | `quilzo webhook` |
+| choose which model answers, and what it may cost | Models | `quilzo gateway` |
+| let your own assistant work here | Connected apps | `quilzo mcp`, `quilzo apps` |
+| run a program of yours in a box | - | `quilzo ext` |
+
+### Who may do what, and how safe it is
+
+| To | Screen | Command |
+|---|---|---|
+| say who may do what | Team, Access | `quilzo auth`, `quilzo access` |
+| sign in with your organisation's account | Single sign-on | `quilzo oidc`, `quilzo saml` |
+| have people added and removed by it | Provisioning | `quilzo scim`, `quilzo signals` |
+| give a program a key | Team | `quilzo token`, `quilzo trust` |
+| agree to a change that needs two people | Approvals | `quilzo pending` |
+| look back at everything that was done | Audit log | `quilzo auditlog`, `quilzo siem` |
+| prove one thing that was done | Audit log | `quilzo proof` |
+| have the log kept by another account | Audit log | `quilzo logd` |
+| see what is weak in how it is set up | Security | `quilzo posture` |
+| see and lift what the shield does | Shield | `quilzo shield` |
+| see where people sign in from | Sign-ins | `quilzo geo` |
+| check this copy for known flaws | Security | `quilzo self` |
+| check your own layouts and programs | Security | `quilzo scan`, `quilzo audit`, `quilzo csp` |
+| encrypt what is stored, and keep keys | - | `quilzo vault`, `quilzo secret` |
+| read everything back and check it | Security | `quilzo verify` |
+| back up, and restore | - | `quilzo backup` |
+| find, export or erase one person | - | `quilzo person` |
+| gather evidence for an assessor | Security | `quilzo compliance`, `quilzo policy` |
+| run without the internet, and with marked information | - | `quilzo network`, `quilzo marking`, `quilzo transfer` |
+| change a setting | All settings | `quilzo config` |
+| choose what this installation runs | What runs here | `quilzo solution`, `quilzo profile` |
+| show the public what you hold | Public instance | `quilzo attest`, `quilzo public` |
+| run the admin and the site by themselves | - | `quilzo serve`, `quilzo site` |
+| see which version this is | - | `quilzo version` |
+
+The screens and commands of a security programme are in
+[a table of their own](#the-security-programme).
+
+---
+
+## For developers
+
+### Three ways in, and the same rules in all of them
+
+- **The browser:** the admin, for people.
+- **The command line:** everything the admin does, and more. Every command takes
+  `--json`, and says how it ended: 0 done, 1 failed, 2 used wrongly, 3 refused by
+  a check, 4 not found, 5 something it needs is missing.
+- **MCP:** for assistants and agents, `quilzo mcp` or over HTTP. It covers
+  whatever reads or writes content, and nothing that changes who may do what,
+  which programs run or what the keys are.
+
+A test reads the source and fails when one of the three lacks something the
+others have, unless a reason is written beside it. So a rule cannot hold in one
+and be missing in another.
+
+### The content API
+
+`quilzo site --api` serves pages and records as JSON at `/api/v1`, to read.
+`--api-writable --confine=false` lets a program write to the draft; each write
+says which version it changes (`If-Match`), so nothing is written over unseen.
+It describes itself at `/api/v1/openapi.json`, and the API playground screen
+tries it against your own store. A `POST` can carry an `Idempotency-Key`, and is
+then done once however often it is sent.
+
+### The model gateway for programs you write
+
+With `models.remote` on, the admin answers at `/v1` in the shapes most model
+libraries speak. Your program uses a Quilzo token as its key. The provider's key
+stays here, personal data is masked, and each call is counted against a budget.
+
+```bash
+quilzo gateway route add local --url http://127.0.0.1:11434/v1 --model llama3.1
+quilzo config set models.remote true --accept-risk "our own programs use the gateway"
+quilzo agent connect support --kind task > support.env
+```
+
+`support.env` holds the settings those libraries read by themselves. Every call
+made with it is that agent's, under its declaration and its budget.
+
+### Programs in a box
+
+`quilzo agent program NAME -- COMMAND` lets a program of your own decide what a
+job does next, in a box with no network of its own. It reaches Quilzo, a model
+and the hosts it declared only through what is handed in, and every step is
+checked as a model's is. `quilzo agent backends` says what can run the box here.
+It needs Linux.
+
+### Features as packages
+
+A feature is one file: the types, records, forms, pages, chatbots and jobs a
+piece of work needs. Pages it brings go to the draft.
+
+```bash
+quilzo feature example > feature.json
+quilzo feature check feature.json        # what it would store, collect, show and send
+quilzo feature install feature.json
+quilzo feature remove NAME               # and it is gone, with what it made
+```
+
+A package that touches personal data, takes a public form, sends anything
+outside or lets an agent act alone needs a second administrator. Packages can be
+signed, and installed from a repository when a change is merged
+(`quilzo trust add`), with no key kept there.
+
+### A codec for pictures of a screen
+
+`internal/screen` packs pictures of a screen with nothing lost, and
+`internal/annotate` keeps a mark on what it was drawn on as the picture scrolls.
+`quilzo screen cost` and `quilzo annotate follow` show what each does. No other
+part of Quilzo uses them.
+
+### How your content is stored
+
+Each object is stored under the SHA-256 of its bytes. A page is an object, a set
+of pages is one too, and a commit names a set and the commit before it.
+Publishing points one name at one commit. So going back is as quick as going
+forward, a page's `ETag` is its fingerprint, and reading a page is opening a
+file: there is no database and no query to attack.
+
+### No third-party code
+
+`go.mod` has no `require` block, and the build fails if one appears. The store,
+the layout language, the sign-in protocols and the encodings are written here on
+Go's standard library. What this costs is code to look after; what it buys is
+that nobody else's release is inside yours. The typeface, the icons and the
+public data sets it carries are in [NOTICE](../NOTICE).
+
+### Tests
+
+`make check` runs them all; [CONTRIBUTING.md](../CONTRIBUTING.md) says which to
+run for a change. Many of them read the source rather than run it, and fail on
+something left out: a command that does not say what right it needs, a screen
+with no way to reach it, a write that skips a check, a link that leads nowhere.
+Others hold this manual to the program: its commands and their options, its
+settings, its screens, its files and its links. Readers of files from outside
+are fuzzed.
+
+### What it does not do
+
+- It brings no model. You connect one, and pay for it where it is not your own.
+- It has no plugins that run inside it, and no marketplace.
+- It has no shopping basket, and holds no card numbers.
+- It does not send your mail itself: a mail service of yours does (`mail.json`).
+- An app for a phone is the site, installed from the browser, or an Android
+  package you build with the store's tools. It makes no app for Apple's store.
+- Two people cannot type in the same paragraph at the same time and watch each
+  other's cursor.
+- There is no version 1.0 yet, no commercial support, and fixes go into the next
+  release and not into older ones.
+
+### Contributing
+
+Quilzo wants maintainers and not only patches. [GOVERNANCE.md](../GOVERNANCE.md)
+says how to become one, and [CONTRIBUTING.md](../CONTRIBUTING.md) how to go from
+a clone to a running site in two minutes. Security reports go through
+[SECURITY.md](../SECURITY.md), privately. Contributions are made under the same
+licence with a sign-off (`git commit -s`), and the copyright stays with you.
+
+### Licence
+
+[Apache License 2.0](../LICENSE). [NOTICE](../NOTICE) lists the third-party
 material it carries.
-
-## Contributing
-
-This project wants maintainers, not only patches. Three merged pull requests of
-substance and you can have commit access — the bar is written down in
-[GOVERNANCE.md](../GOVERNANCE.md) so that nobody has to guess when they qualify.
-
-[CONTRIBUTING.md](../CONTRIBUTING.md) has the two-minute path from clone to running
-site, the one rule that will surprise you (no dependencies), and how review
-works here. Security reports go through [SECURITY.md](../SECURITY.md), privately.
-
-Contributions are taken under a [DCO](https://developercertificate.org/) —
-`git commit -s` — and copyright stays with whoever wrote the code.
-[CONTRIBUTING.md](../CONTRIBUTING.md) says what that does and does not guarantee,
-stated more carefully than it used to be.
