@@ -62,6 +62,10 @@ var Backoff = []time.Duration{
 // the ceiling, new deliveries are refused rather than old ones dropped:
 // dropping the oldest would silently lose the post somebody published first,
 // which is the one they are most likely to be looking for.
+//
+// One post is taken whole while there is less than this waiting, however many
+// it goes to: counted with its own deliveries, a site with more followers
+// than this could never send one, and anybody can follow many times over.
 const MaxQueue = 10_000
 
 // Delivery is one activity bound for one inbox.
@@ -112,7 +116,7 @@ func (q *Queue) Enqueue(inboxes []string, activity map[string]any) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if len(q.pending)+len(inboxes) > MaxQueue {
+	if len(q.pending) >= MaxQueue {
 		return fmt.Errorf(
 			"the delivery queue holds %d and the ceiling is %d. Refusing new "+
 				"deliveries rather than dropping waiting ones: dropping the "+

@@ -98,6 +98,9 @@ type Federation struct {
 	guard inboxGuard
 	// announced is the in-memory marker, used when nothing persists one.
 	announced string
+	// queued is each page queued since the marker last moved, and the version
+	// of it that was.
+	queued map[string]string
 }
 
 func (f *Federation) lastAnnounced() string {
@@ -108,7 +111,7 @@ func (f *Federation) lastAnnounced() string {
 }
 
 func (f *Federation) rememberAnnounced(commit string) error {
-	f.announced = commit
+	f.announced, f.queued = commit, nil
 	if f.RecordAnnounced != nil {
 		return f.RecordAnnounced(commit)
 	}
@@ -191,6 +194,13 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 		byName[pageOf(n.ID, st.BaseURL, st.Index)] = n
 	}
 
+	// A pass that the queue stopped part of the way is taken up where it
+	// stopped: from the start, the first pages went out again at every pass
+	// and the last ones never did.
+	f := st.Federation
+	if f.queued == nil {
+		f.queued = map[string]string{}
+	}
 	queued := 0
 	for _, ch := range changes {
 		note, ok := byName[ch.Path]
@@ -199,8 +209,15 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 			// Nothing to announce either way.
 			continue
 		}
+		kind := ch.Kind
+		if sent, before := f.queued[ch.Path]; before {
+			if sent == ch.After {
+				continue
+			}
+			kind = "modified"
+		}
 		var activity map[string]any
-		switch ch.Kind {
+		switch kind {
 		case "added":
 			activity = note.Create()
 		case "modified":
@@ -211,6 +228,7 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 		if err := st.Federation.Queue.Enqueue(inboxes, activity); err != nil {
 			return queued, err
 		}
+		f.queued[ch.Path] = ch.After
 		queued += len(inboxes)
 	}
 	return queued, nil

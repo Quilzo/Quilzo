@@ -5,6 +5,7 @@ package public
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -248,5 +249,45 @@ func TestFederateOnANonFederatingSiteReturnsAtOnce(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("Federate blocked on a site with no federation")
+	}
+}
+
+// A site with more followers than may wait at once still tells every one of
+// them, and once each: a publish the queue took part of is gone on with, not
+// begun again.
+func TestMoreFollowersThanMayWaitHearOfEveryPageOnce(t *testing.T) {
+	st, s := fedLoopSite(t)
+	publish(t, s, map[string]any{"index": map[string]any{"title": "Home", "body": "<p>Hi.</p>"}})
+	if err := st.announceNewPublishes(); err != nil {
+		t.Fatal(err)
+	}
+	const many = activitypub.MaxQueue + 1
+	for i := 1; i < many; i++ {
+		at := fmt.Sprintf("https://s%d.example/", i)
+		if _, err := st.Federation.Followers.Add(activitypub.Follower{Actor: at + "a", Inbox: at + "inbox"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pages := map[string]any{"index": map[string]any{"title": "Home", "body": "<p>Hi.</p>"}}
+	for _, name := range []string{"one", "two", "three"} {
+		pages[name] = map[string]any{"title": name, "body": "<p>New.</p>"}
+	}
+	publish(t, s, pages)
+	got := map[string]int{}
+	for range 5 {
+		_ = st.announceNewPublishes()
+		for _, d := range st.Federation.Queue.Due() {
+			obj, _ := d.Activity["object"].(map[string]any)
+			id, _ := obj["id"].(string)
+			got[id]++
+		}
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		if n := got["https://marginalia.example/"+name]; n != many {
+			t.Errorf("%s was queued %d times for %d followers", name, n, many)
+		}
+	}
+	if live := s.GetRef(st.ref()); st.Federation.lastAnnounced() != live {
+		t.Error("the publish is still taken as not announced")
 	}
 }
