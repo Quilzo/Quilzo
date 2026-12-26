@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -399,5 +400,49 @@ func TestReachableAsksWithoutWriting(t *testing.T) {
 	}
 	if err := Reachable(filepath.Join(t.TempDir(), "log.sock")); err == nil {
 		t.Error("a writer that is not there was reachable")
+	}
+}
+
+// crowded is a listener with no file descriptors left for a while.
+type crowded struct {
+	net.Listener
+	times int
+}
+
+func (c *crowded) Accept() (net.Conn, error) {
+	if c.times > 0 {
+		c.times--
+		return nil, &net.OpError{Op: "accept", Net: "unix", Err: os.NewSyscallError("accept4", syscall.EMFILE)}
+	}
+	return c.Listener.Accept()
+}
+
+// The writer goes on when it runs out of file descriptors. It ended, and
+// with it the log, for anybody who opened enough connections and left them.
+func TestTheWriterOutlivesRunningOutOfDescriptors(t *testing.T) {
+	dir := t.TempDir()
+	l, err := audit.New(audit.Options{Path: filepath.Join(dir, "audit.jsonl"), Source: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "log.sock")
+	ln, err := Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- (&Server{Log: l}).Serve(&crowded{ln, 3}) }()
+	if _, err := Submit(sock, Submission{Action: "publish", Resource: "/", Outcome: "success",
+		Principal: "dana", Kind: "human", Verified: true}); err != nil {
+		select {
+		case e := <-ended:
+			t.Fatalf("the writer ended with %v, and a record sent after that: %v", e, err)
+		default:
+			t.Fatal(err)
+		}
+	}
+	_ = ln.Close()
+	if err := <-ended; err != nil {
+		t.Errorf("closing it: %v", err)
 	}
 }
