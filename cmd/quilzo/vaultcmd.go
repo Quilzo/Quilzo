@@ -362,7 +362,8 @@ func vaultRotate(root string, args []string) error {
 	return nil
 }
 
-// vaultRewrap moves every object onto the active key.
+// vaultRewrap moves every object, and what is sealed beside them
+// (rewrapbeside.go), onto the active key.
 //
 // # Why this is its own command
 //
@@ -396,7 +397,15 @@ func vaultRewrap(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	done, err := base.WithKeys(kr).Rewrap()
+	sealed := base.WithKeys(kr)
+	done, err := sealed.Rewrap()
+	beside, left := 0, []string(nil)
+	if err == nil {
+		beside, err = rewrapBeside(root, sealed, kr)
+	}
+	if err == nil {
+		left, err = stillUnder(root, kr)
+	}
 	if err != nil {
 		return fmt.Errorf("%w\n  nothing is lost: every object is readable "+
 			"with the keys you already have. Run this again to finish", err)
@@ -409,6 +418,8 @@ func vaultRewrap(root string, args []string) error {
 		Detail: map[string]string{
 			"kek_id": kr.Active,
 			"moved":  fmt.Sprint(done.Moved),
+			"beside": fmt.Sprint(beside),
+			"left":   fmt.Sprint(len(left)),
 		},
 	})
 
@@ -417,12 +428,20 @@ func vaultRewrap(root string, args []string) error {
 		w.Human(", %d already on it", done.Current)
 	}
 	w.Human("%s\n", reset)
+	if beside > 0 {
+		w.Human("  %s%s kept beside the history moved with them: credentials, conversations, and what the register "+
+			"keeps apart%s\n", green, count(beside, "sealed thing"), reset)
+	}
 	if done.Plain > 0 {
 		w.Human("  %s%d object(s) predate encryption and are still in the "+
 			"clear. Enabling the vault did not rewrite them and neither does "+
 			"this.%s\n", dim, done.Plain, reset)
 	}
-	if done.Moved+done.Current > 0 {
+	if len(left) > 0 {
+		w.Human("\n  %skeep the other keys for now: %s still sealed with one, such as %s. Requests remembered for "+
+			"a day and pages an agent has learnt go by themselves; run this again then.%s\n",
+			yellow, map[bool]string{true: "a file is", false: fmt.Sprint(len(left)) + " files are"}[len(left) == 1], left[0], reset)
+	} else if done.Moved+done.Current+beside > 0 {
 		w.Human("\n  %severy sealed object is now wrapped with %s. The other "+
 			"keys are needed only for backups taken before now.%s\n",
 			yellow, kr.Active, reset)

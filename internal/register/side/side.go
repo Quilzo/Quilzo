@@ -226,6 +226,38 @@ func (s *Store) read(path string, aad []byte) ([]byte, error) {
 	return s.seal.Unseal(body, aad)
 }
 
+// EachSealed names every file the side store keeps sealed, with what each is
+// bound to, to do, holding the store's lock throughout: what moves them all
+// to a new key (quilzo vault rewrap) knows neither.
+func (s *Store) EachSealed(do func(path string, aad []byte) error) error {
+	if _, err := os.Stat(s.dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return s.locked(func() error {
+		return filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(s.dir, path)
+			if err != nil {
+				return err
+			}
+			at := strings.Split(filepath.ToSlash(rel), "/")
+			switch name := strings.Join(at[1:], ""); {
+			case at[0] == "entries" && reHex.MatchString(name):
+				return do(path, entryAAD(name))
+			case at[0] == "content" && reHex.MatchString(name):
+				return do(path, contentAAD(name))
+			case at[0] == "subjects" && len(at) == 2 && rePseudonym.MatchString(name):
+				return do(path, personAAD(name))
+			case at[0] == "subjects" && len(at) == 3 && at[1] == "names":
+				return do(path, bucketAAD(at[2]))
+			}
+			return nil
+		})
+	})
+}
+
 // Pathless is a file error without the file's path in it, which errors.Is
 // still reads (fs.ErrNotExist, fs.ErrPermission). Where a store keeps its
 // files is the host's to know: an error that reached a screen or the API

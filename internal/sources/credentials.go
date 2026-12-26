@@ -84,7 +84,45 @@ func (v *Vault) Set(source, name, value string) error {
 	if err := os.MkdirAll(v.dir(source), 0o700); err != nil {
 		return err
 	}
+	unlock, err := v.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	return atomicfile.Write(filepath.Join(v.dir(source), name), body, 0o600)
+}
+
+// lock is held to write a credential, so that one set while all of them are
+// moved to a new key is not put back as it was.
+func (v *Vault) lock() (func(), error) {
+	return atomicfile.Lock(filepath.Join(v.dir(""), ".lock"))
+}
+
+// EachSealed names every credential's file, with what it is bound to, to do.
+func (v *Vault) EachSealed(do func(path string, aad []byte) error) error {
+	all, err := os.ReadDir(v.dir(""))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	unlock, err := v.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for _, source := range all {
+		if !source.IsDir() {
+			continue
+		}
+		for _, name := range v.Names(source.Name()) {
+			if err := do(filepath.Join(v.dir(source.Name()), name), credentialAAD(source.Name(), name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Get is one credential of a source, unsealed.

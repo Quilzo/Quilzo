@@ -160,6 +160,10 @@ What it holds and how:
   the last one marked, under a key derived for that backup from the backup key.
   A part changed, moved, dropped or cut off at the end is refused. The backup
   key is not the vault's: whoever holds the backups need not hold the keyring.
+  An old backup of an encrypted store still needs the keys it was made under,
+  after `quilzo vault rotate` and `quilzo vault rewrap` have moved everything
+  here to a new one: pages, credentials, conversations and what the register
+  keeps apart. The rewrap says when the old key is needed for nothing else.
 - **Checked whole:** a manifest lists every file's SHA-256, and a check decrypts
   every part and compares every file. A backup that checks is one that
   restores; one that does not is not kept.
