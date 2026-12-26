@@ -10,5 +10,5 @@ import (
 	"syscall"
 )
 
-// hangup is the signal a service manager sends for "reload".
-var hangup os.Signal = syscall.SIGHUP
+// hangupSignal is the signal a service manager sends for "reload".
+var hangupSignal os.Signal = syscall.SIGHUP

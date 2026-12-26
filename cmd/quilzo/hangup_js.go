@@ -7,5 +7,5 @@ package main
 
 import "os"
 
-// hangup is nil where nobody sends signals.
-var hangup os.Signal
+// hangupSignal is nil where nobody sends signals.
+var hangupSignal os.Signal
