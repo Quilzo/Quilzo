@@ -49,7 +49,7 @@
   <p><label><input type="checkbox" name="pictures" value="1" checked> Keep the pictures it describes</label></p>
   <div class="auto-controls"><button type="submit">Read it</button></div>
 </form>
-<p class="hint">From Wix, Squarespace, Webflow, WordPress, dotCMS, Drupal or pages written by hand: its pages, its menus, its name and its colour, and redirects so its old addresses keep working. Read politely: robots.txt is obeyed, only that site is read, and its scripts and forms are left behind and named. You read it all before anything is installed.</p>{{end}}
+<p class="hint">From Wix, Squarespace, Webflow, WordPress, Drupal or pages written by hand: its pages, its menus, its name and its colour, and redirects so its old addresses keep working. Read politely: robots.txt is obeyed, only that site is read, and its scripts and forms are left behind and named. You read it all before anything is installed.</p>{{end}}
 {{if .CanImportFile}}<h3 id="make-import-file">Or the file it exported</h3>
 <form method="post" action="/make/import-file" enctype="multipart/form-data" class="param-form">
   <label for="make-import-file-file">The export {{template "req"}}</label><input id="make-import-file-file" name="file" type="file" required accept=".xml,.json,.zip" aria-describedby="make-import-file-hint">

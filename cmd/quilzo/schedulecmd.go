@@ -348,19 +348,6 @@ func lateBy(d time.Duration) string {
 	}
 }
 
-// schedulerCannotPublish is why this server's scheduler may not publish, or
-// the empty string when it may. It fires as the identity quilzo serve was
-// started with (runScheduler's runner), so a server started with no token,
-// as the compose admin is, fired nothing and said why only on its own error
-// output, while the Publishing screen promised the launch and showed it
-// pending after its time.
-func schedulerCannotPublish(root string) string {
-	if err := authorise(root, resolveCaller(root, flagToken), auth.ActPublish, "/"); err != nil {
-		return err.Error()
-	}
-	return ""
-}
-
 // errRunnerMayNotPublish is fireDue refusing to fire anything, and leaving
 // every entry as it was, because whatever is running it may not publish.
 var errRunnerMayNotPublish = errors.New("may not publish")
@@ -370,16 +357,14 @@ var errRunnerMayNotPublish = errors.New("may not publish")
 // # Whose authority
 //
 // A scheduled publish goes out on the authority of the person who
-// scheduled it, checked when it fires, and of whatever fires it. Both.
+// scheduled it, checked when it fires: somebody who has lost the publisher
+// role since, or whose grant ran out, does not have it published for them.
 //
-// The runner alone was the old rule: `schedule run` checked the token cron
-// held, which is usually an administrator's. Somebody who scheduled a
-// launch and then lost the publisher role, or whose grant ran out, still
-// had it published, by an identity that never looked at it. The scheduler
-// alone would let a forged entry in schedule.json publish as anybody; a
-// process that can write that file can also move the draft, so it gains
-// nothing a runner it is not could not already do, and that is why the
-// runner is checked too. Their intersection is the least this act needs.
+// Somebody who fires it by hand, with `schedule run`, needs the right too.
+// The server does not (a nil runner): it is what decides for everybody who
+// may publish, and a key of its own beside that decided nothing. It had to
+// have one, so a server started without, as `quilzo start` and the compose
+// file start it, published nothing it was asked to.
 //
 // The scheduled act carries the publisher role and no more, whatever else
 // the person holds: it is a publish, so that is all it may be.
@@ -411,10 +396,10 @@ func fireDue(root string, runner *Caller, now func() time.Time, opts fireOptions
 		}
 		draft := s.GetRef(site.RefDraft)
 
-		// The runner first, and before any entry is touched: a server started
-		// without an identity that may publish leaves every entry pending, for
-		// a timer that has one, rather than marking them refused.
-		if !opts.dry {
+		// The runner first, and before any entry is touched: one that may not
+		// publish leaves every entry pending, for one that may, rather than
+		// marking them refused.
+		if !opts.dry && runner != nil {
 			if err := authorise(root, runner, auth.ActPublish, "/"); err != nil {
 				return fmt.Errorf("%s %w, so nothing scheduled was published: %v",
 					runner.Name, errRunnerMayNotPublish, err)
@@ -514,7 +499,10 @@ func scheduledBy(e schedule.Entry, runner *Caller) *Caller {
 		kind = audit.KindHuman
 	}
 	c := &Caller{Name: e.By, Kind: kind, Verified: verified, Role: auth.RolePublisher,
-		Via: "schedule", FiredBy: runner.Name}
+		Via: "schedule", FiredBy: "quilzo"}
+	if runner != nil {
+		c.FiredBy = runner.Name
+	}
 	if !verified {
 		c.Why = "they were not a verified identity when they scheduled it"
 	}
@@ -527,13 +515,12 @@ const schedulePoll = 30 * time.Second
 
 // scheduler is what runScheduler is given: whether it is on
 // (schedule.in_server, read on every pass so turning it off takes effect
-// without a restart), who it fires as, and where it says what happened.
+// without a restart), and where it says what happened.
 type scheduler struct {
 	templates string
 	// poll is the longest it sleeps; schedulePoll when zero.
 	poll   time.Duration
 	on     func() bool
-	runner func() *Caller
 	report func(firing, error)
 }
 
@@ -555,15 +542,14 @@ type scheduler struct {
 // so a publish goes out within a second of its time and an entry added
 // elsewhere is seen within half a minute. It fires what is overdue when it
 // starts, so a restart over nine o'clock publishes at once rather than
-// never. Who it fires as is resolved each time, so a token that expires or
-// is revoked while the server runs stops it publishing.
+// never.
 func runScheduler(ctx context.Context, root string, sc scheduler) {
 	lastErr := ""
 	for {
 		var fired []firing
 		var err error
 		if sc.on() {
-			fired, err = fireDue(root, sc.runner(), time.Now, fireOptions{templates: sc.templates})
+			fired, err = fireDue(root, nil, time.Now, fireOptions{templates: sc.templates})
 		}
 		switch {
 		case err != nil:

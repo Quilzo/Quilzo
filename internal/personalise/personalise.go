@@ -6,7 +6,7 @@
 //
 // # What it looks at, and what it refuses to
 //
-// dotCMS's rules engine and every marketing suite personalise on a profile:
+// Marketing suites personalise on a profile:
 // what this visitor did last week, what segment a tracker put them in, where
 // a geolocation database thinks they are. All of it needs either a cookie
 // and a consent banner or a database of people. This uses what arrives with
