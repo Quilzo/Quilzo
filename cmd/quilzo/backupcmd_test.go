@@ -118,6 +118,44 @@ func TestADailyBackupKeepsItsNumber(t *testing.T) {
 	}
 }
 
+// A backup dated in the future, made while the clock was wrong, does not
+// stop the ones after it: it sorted last and was "less than a day old" until
+// its own day came, so nothing was backed up and nothing said so.
+func TestABackupFromAWrongClockStopsNoOthers(t *testing.T) {
+	root := demoStore(t)
+	key, _ := backup.NewKey()
+	t.Setenv(backupKeyEnv, backup.EncodeKey(key))
+	dir := filepath.Join(t.TempDir(), "backups")
+	cfg, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Set("backup.dir", dir, "", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		t.Fatal(err)
+	}
+	job, now := backupJob(root), time.Now()
+	ahead := now.AddDate(3, 0, 0)
+	if n, err := job.Do(ahead); err != nil || n != 1 {
+		t.Fatalf("with the clock ahead: %d %v", n, err)
+	}
+	made, _ := filepath.Glob(filepath.Join(dir, "quilzo-*.qzb"))
+	if len(made) != 1 {
+		t.Fatalf("%d made", len(made))
+	}
+	if err := os.Chtimes(made[0], ahead, ahead); err != nil {
+		t.Fatal(err)
+	}
+	// The clock is right again: one backup now, and one a day from here.
+	for i, want := range []int{1, 0} {
+		if n, err := job.Do(now); err != nil || n != want {
+			t.Fatalf("run %d with the clock right again: %d %v", i, n, err)
+		}
+	}
+}
+
 // A backup kept inside the store it backs up holds none of the backups
 // before it. The store was collected whole, so with backup.dir inside it,
 // or a backup written into it by hand, each backup held every earlier one
