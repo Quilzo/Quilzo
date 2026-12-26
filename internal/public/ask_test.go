@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -410,6 +411,44 @@ func TestTheGuardrailIsASecondLookThatFailsOpen(t *testing.T) {
 	askPost(st, "help", "Another jailbreak")
 	if len(signals) != 1 || events[len(events)-1] != "help unanswered 1" {
 		t.Fatalf("%v %v", signals, events)
+	}
+}
+
+// While an outside classifier is slow about one chatbot's new pages, the
+// others answer, and everybody who asked that one waits for one look, not a
+// look each.
+func TestOneChatbotsSlowLookHoldsUpNoOther(t *testing.T) {
+	slowBot := assistant.Assistant{Name: "slow", Title: "Slow", Public: true, Pages: []string{"index"}}
+	st, _ := askSite(t, shopBot, slowBot)
+	looks, asked, let := 0, make(chan struct{}, 8), make(chan struct{})
+	st.Assistants.Guardrail = func(_ context.Context, texts []string) ([]bool, int) {
+		if strings.Contains(strings.Join(texts, " "), "Opened ink") || !strings.Contains(strings.Join(texts, " "), "small runs") {
+			return make([]bool, len(texts)), 0
+		}
+		looks++
+		asked <- struct{}{}
+		<-let
+		return make([]bool, len(texts)), 0
+	}
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { askPost(st, "slow", "What is it made of?") })
+	}
+	<-asked
+	answered := make(chan string, 1)
+	go func() { answered <- askPost(st, "help", "can I return opened ink?").Body.String() }()
+	select {
+	case body := <-answered:
+		if !strings.Contains(body, "cannot be returned") {
+			t.Errorf("answered %s", body)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("another chatbot's look was waited for")
+	}
+	close(let)
+	wg.Wait()
+	if looks != 1 {
+		t.Errorf("the pages were looked at %d times", looks)
 	}
 }
 
