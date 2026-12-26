@@ -4,6 +4,8 @@
 package demo
 
 import (
+	"bytes"
+	"image/jpeg"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +83,7 @@ func TestEveryImageHasAlternativeText(t *testing.T) {
 		if strings.TrimSpace(a.Alt) == "" {
 			t.Errorf("%s ships with no alt text", a.Name)
 		}
-		if _, err := media.Accept(a.Name+".png", a.Bytes, time.Now()); err != nil {
+		if _, err := media.Accept(a.Name+".jpg", a.Bytes(), time.Now()); err != nil {
 			t.Errorf("%s is not a file this tool accepts: %v", a.Name, err)
 		}
 	}
@@ -293,4 +295,20 @@ func fakeAddresses(d *Site) map[string]string {
 		out[a.Name] = strings.Repeat("a", 64)
 	}
 	return out
+}
+
+// The same plate is the same bytes each time: a picture's address is made of
+// its bytes, so putting the example in twice stores each picture once.
+func TestAPlateIsTheSameEveryTime(t *testing.T) {
+	a, b := plate("pen-brass"), plate("pen-brass")
+	if !bytes.Equal(a, b) {
+		t.Error("two drawings of one plate differ")
+	}
+	c, err := jpeg.DecodeConfig(bytes.NewReader(a))
+	if err != nil || c.Width != plateSize || c.Height != plateSize {
+		t.Errorf("%+v %v", c, err)
+	}
+	if len(a) > 60<<10 {
+		t.Errorf("one plate is %d bytes", len(a))
+	}
 }

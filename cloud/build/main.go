@@ -63,15 +63,14 @@ func build(out, only string) error {
 			}
 		}
 		program := filepath.Join(dir, "quilzo.wasm")
-		args := []string{"build", "-trimpath", "-ldflags=-s -w", "-o", program}
+		// HTTP/2 is the platform's, on both sides of the program.
+		tags := "nethttpomithttp2"
 		if part == "front" {
-			args = append(args, "-tags=front")
-		} else {
-			// The owner's part is large and waits mostly for people and for
-			// models: its own code is built small, not fast.
-			args = append(args, "-gcflags=github.com/quilzo/quilzo/cmd/...=-l", "-gcflags=github.com/quilzo/quilzo/internal/...=-l")
+			tags += ",front"
 		}
-		c := exec.Command("go", append(args, "./cmd/quilzo")...)
+		// -l is as in the Makefile: Quilzo's own code is built small.
+		c := exec.Command("go", "build", "-trimpath", "-tags="+tags, "-gcflags=github.com/quilzo/quilzo/...=-l",
+			"-ldflags=-s -w", "-o", program, "./cmd/quilzo")
 		c.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		if err := c.Run(); err != nil {
