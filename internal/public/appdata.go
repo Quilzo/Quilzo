@@ -197,12 +197,18 @@ type appField struct {
 	ID, Name, Label, Kind, Help, Value string
 	Required                           bool
 	Choices                            []string
+	// File is the file it holds, when it is one; Accept and Takes are what
+	// it may be sent, for the browser and for a person.
+	File          *appFile
+	Accept, Takes string
 }
 
 type appItem struct {
 	ID, Title, By, When, Href string
 	Own, Held                 bool
 	Fields                    []appField
+	// Cover is the first picture it holds, which a card begins with.
+	Cover *appField
 	// Quick is the one field moved on from the list itself, with the mark
 	// of what it was.
 	Quick *appField
@@ -229,6 +235,11 @@ type appForm struct {
 	Button, Was, Told string
 	SeenBy            string
 	Open              bool
+}
+
+// Files reports whether it asks for a file, which is sent another way.
+func (f *appForm) Files() bool {
+	return slices.ContainsFunc(f.Fields, func(f appField) bool { return f.Kind == appFileField })
 }
 
 type appView struct {
@@ -443,8 +454,12 @@ func appFields(c *memberdata.Collection, names []string, values map[string]strin
 		if label == "" {
 			label = fl.Name
 		}
-		out = append(out, appField{Name: fl.Name, Label: label, Kind: string(fl.Kind), Help: fl.Help, Value: values[fl.Name],
-			Required: fl.Required, Choices: fl.Choices})
+		f := appField{Name: fl.Name, Label: label, Kind: string(fl.Kind), Help: fl.Help, Value: values[fl.Name],
+			Required: fl.Required, Choices: fl.Choices}
+		if fl.Kind == form.File {
+			f.Accept, f.Takes = fl.AcceptTypes(), fl.Takes()
+		}
+		out = append(out, f)
 	}
 	return out
 }
@@ -479,10 +494,10 @@ func (f appField) Lines() []string {
 func (st *Site) drawItem(c *memberdata.Collection, l appLook, r memberdata.Record, m member.Member, by func(string) string) appItem {
 	reads := c.Reads(r, m.ID)
 	it := appItem{ID: r.ID, Own: r.Owner == m.ID && m.ID != "", Held: r.Held, When: r.Created.Format("2 January 2006"), By: by(r.Owner)}
-	fields := appFields(c, reads, r.Values)
-	if len(fields) > 0 {
-		it.Title = strings.TrimSpace(fields[0].Shown())
-		fields = fields[1:]
+	fields := withFiles(c, r, appFields(c, reads, r.Values))
+	if at := slices.IndexFunc(fields, func(f appField) bool { return f.Kind != appFileField }); at >= 0 {
+		it.Title = strings.TrimSpace(fields[at].Shown())
+		fields = slices.Delete(fields, at, at+1)
 	}
 	if it.Title == "" {
 		it.Title = it.When
@@ -512,7 +527,7 @@ func (st *Site) drawOne(v *appView, c *memberdata.Collection, l appLook, r membe
 		if typed != nil && typed.id == r.ID {
 			values, open = typed.values, true
 		}
-		v.Edit = &appForm{Fields: appAsked(l.key+"-edit", appFields(c, may, values)), Button: "Save", Was: r.Mark(may), Open: open}
+		v.Edit = &appForm{Fields: appAsked(l.key+"-edit", withFiles(c, r, appFields(c, may, values))), Button: "Save", Was: r.Mark(may), Open: open}
 		if it.Own {
 			v.Edit.Told, v.Edit.SeenBy = c.TellingOf(st.MemberData.sentOn(c)), c.SeenBy()
 		}
@@ -620,6 +635,10 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 				kept = append(kept, f)
 			}
 		}
+		if at := slices.IndexFunc(kept, func(f appField) bool { return f.File != nil && f.File.Picture }); at >= 0 && l.view != "table" {
+			cover := kept[at]
+			it.Cover, kept = &cover, slices.Delete(kept, at, at+1)
+		}
 		it.Fields = kept
 		v.Items = append(v.Items, it)
 	}
@@ -665,7 +684,7 @@ func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bo
 	for _, fl := range c.Fields {
 		switch {
 		case !seen[fl.Name], l.where[fl.Name] != "":
-		case first == "":
+		case first == "" && fl.Kind != form.File:
 			first = fl.Name
 			v.Heads = append(v.Heads, appFields(c, []string{fl.Name}, nil)[0].Label)
 		case len(l.fields) > 0 && !slices.Contains(l.fields, fl.Name):
@@ -676,10 +695,15 @@ func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bo
 	}
 	for i := range v.Items {
 		have := map[string]string{}
+		files := map[string]*appFile{}
 		for _, f := range v.Items[i].Fields {
-			have[f.Name] = f.Value
+			have[f.Name], files[f.Name] = f.Value, f.File
 		}
-		v.Items[i].Fields = appFields(c, names, have)
+		cells := appFields(c, names, have)
+		for j := range cells {
+			cells[j].File = files[cells[j].Name]
+		}
+		v.Items[i].Fields = cells
 	}
 }
 
@@ -698,7 +722,7 @@ func (v *appView) tools(c *memberdata.Collection, l appLook, filters []string, p
 	}
 	v.Sorts = []appOption{{"newest", "Newest first", order == "newest"}, {"oldest", "Oldest first", order == "oldest"}}
 	for _, fl := range c.Fields {
-		if !seen[fl.Name] || fl.Kind == form.Para || fl.Kind == form.Agree {
+		if !seen[fl.Name] || fl.Kind == form.Para || fl.Kind == form.Agree || fl.Kind == form.File {
 			continue
 		}
 		label := appFields(c, []string{fl.Name}, nil)[0].Label
@@ -747,7 +771,7 @@ func b2i(b bool) int {
 // appCreate answers POST /app/COLLECTION: a new record, from a page that
 // shows them.
 func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
-	c, m, back, ok := st.appWrite(w, r)
+	c, m, files, back, ok := st.appWrite(w, r)
 	if !ok {
 		return
 	}
@@ -758,10 +782,10 @@ func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this site does not take these from its members", http.StatusForbidden)
 		return
 	}
-	values, err := appValues(c, fields, r.PostForm)
+	taken, err := c.Take(fields, memberdata.Sent{Values: sent(r), Files: files}, nil)
 	var rec memberdata.Record
 	if err == nil {
-		rec, err = st.MemberData.Store.Create(c, m.ID, values)
+		rec, err = st.MemberData.Store.Add(c, m.ID, taken)
 	}
 	if err == nil && !st.stillMember(m.ID) {
 		_, _ = st.MemberData.Store.Erase([]memberdata.Record{rec})
@@ -772,7 +796,7 @@ func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	st.ownedAudit("memberdata.create", m.ID, c.Name, err == nil)
 	if err != nil {
-		back.again(st, w, r, c, "", err)
+		back.again(st, w, r, c, "", againWith(err, files))
 		return
 	}
 	st.appTell("added", c.Name, rec.ID)
@@ -786,7 +810,7 @@ func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
 // appChange answers POST /app/COLLECTION/ID: a change to one somebody may
 // change, or its owner deleting it.
 func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
-	c, m, back, ok := st.appWrite(w, r)
+	c, m, files, back, ok := st.appWrite(w, r)
 	if !ok {
 		return
 	}
@@ -824,16 +848,16 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this is not yours to change", http.StatusForbidden)
 		return
 	}
-	values, err := appValues(c, fields, r.PostForm)
+	taken, err := c.Take(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec)
 	if err == nil {
-		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, r.PostForm.Get("was"))
+		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, r.PostForm.Get("was"))
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if errors.Is(err, memberdata.ErrChanged) {
 		err = errors.New("somebody changed this while you were writing. What you wrote is still in the form, and saving again keeps it")
 	}
 	if err != nil {
-		back.again(st, w, r, c, rec.ID, err)
+		back.again(st, w, r, c, rec.ID, againWith(err, files))
 		return
 	}
 	st.appTell("changed", c.Name, rec.ID)
@@ -842,20 +866,22 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 
 // appWrite is what every write passes first: this site's own page, somebody
 // signed in and within their limit, and a page that shows the collection.
-func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Collection, member.Member, appBack, bool) {
+// It answers what was sent for the fields that are files with them.
+func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Collection, member.Member, map[string]form.Upload, appBack, bool) {
 	var none member.Member
 	c, ok := st.ownedCollection(r.PathValue("collection"))
 	if !ok {
 		http.NotFound(w, r)
-		return nil, none, appBack{}, false
+		return nil, none, nil, appBack{}, false
 	}
 	if _, until, off := st.shielded("member-records"); off {
 		st.resting(w, r, "Changing this", until)
-		return nil, none, appBack{}, false
+		return nil, none, nil, appBack{}, false
 	}
 	m, in := st.signedIn(r)
 	if !in && st.sameSite(r) {
-		// Read for where to come back to, once they have signed in.
+		// Read for where to come back to, once they have signed in. What
+		// comes with files is not: this reads no such body.
 		r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
 		_ = r.ParseForm()
 		next := "/"
@@ -863,35 +889,24 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 			next = PagePath(page)
 		}
 		http.Redirect(w, r, "/account?next="+url.QueryEscape(next), http.StatusSeeOther)
-		return nil, none, appBack{}, false
+		return nil, none, nil, appBack{}, false
 	}
-	if !st.ownedWrite(w, r, c, m, in) {
-		return nil, none, appBack{}, false
+	files, ok := st.ownedWrite(w, r, c, m, in)
+	if !ok {
+		return nil, none, nil, appBack{}, false
 	}
 	if r.PostForm.Get(form.Honeypot) != "" {
 		st.signal(FormSpam, "app:"+c.Name, r)
 		privately(w)
 		http.Error(w, "that could not be taken", http.StatusBadRequest)
-		return nil, none, appBack{}, false
+		return nil, none, nil, appBack{}, false
 	}
 	back := appBack{page: r.PostForm.Get("page"), key: r.PostForm.Get("key"), with: r.PostForm.Get("with")}
 	if !st.pageShowsData(back.page, c.Name, true) || !strings.HasPrefix(back.key, c.Name) || len(back.key) > len(c.Name)+3 {
 		http.NotFound(w, r)
-		return nil, none, appBack{}, false
+		return nil, none, nil, appBack{}, false
 	}
-	return c, m, back, true
-}
-
-// appValues checks what was sent for the fields named, each as its kind.
-// One left empty is left out, which clears it; one that is asked for and
-// empty is refused.
-func appValues(c *memberdata.Collection, fields []string, sent url.Values) (map[string]string, error) {
-	values := map[string]string{}
-	for _, f := range fields {
-		values[f] = sent.Get(f)
-	}
-	_, out, err := c.Decide(fields, values)
-	return out, err
+	return c, m, files, back, true
 }
 
 // appBack is where somebody goes once what they sent is done with.
@@ -1040,12 +1055,28 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 	}
 	v := &appView{Key: l.key, Page: page, At: PagePath(page), Title: c.Title, Sample: true, Action: "/app/" + c.Name}
 	st.drawList(v, &shown, l, recs, member.Member{ID: me}, PagePath(page), map[string]string{}, func(string) string { return "" })
+	made := func(it *appItem) {
+		it.Href = "#app-" + l.key
+		for i, f := range it.Fields {
+			if fl, _ := c.Field(f.Name); fl.Kind == form.File {
+				it.Fields[i].File = sampleFile(fl)
+			}
+		}
+		if it.Cover == nil && !v.Table {
+			if at := slices.IndexFunc(it.Fields, func(f appField) bool { return f.File != nil && f.File.Picture }); at >= 0 {
+				cover := it.Fields[at]
+				it.Cover, it.Fields = &cover, slices.Delete(it.Fields, at, at+1)
+			}
+		}
+	}
 	for i := range v.Items {
-		v.Items[i].Href = "#app-" + l.key
+		if !v.Board {
+			made(&v.Items[i])
+		}
 	}
 	for i := range v.Columns {
 		for j := range v.Columns[i].Items {
-			v.Columns[i].Items[j].Href = "#app-" + l.key
+			made(&v.Columns[i].Items[j])
 		}
 	}
 	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && l.add {
@@ -1071,6 +1102,8 @@ func sampleOf(fl form.Field, i int) string {
 		return "somebody@example.com"
 	case form.Para:
 		return "A few words about it, as somebody might write them."
+	case form.File:
+		return "example"
 	}
 	label := strings.TrimRight(fl.Label, " ?:.")
 	if label == "" {

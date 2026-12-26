@@ -225,6 +225,10 @@ func (r Record) Mark(fields []string) string {
 	h := sha256.New()
 	for _, f := range sorted {
 		fmt.Fprintf(h, "%q=%q;", f, r.Values[f])
+		if k, ok := r.FileIn(f); ok {
+			// Two photographs are often called the same.
+			fmt.Fprintf(h, "%s;", k.SHA256)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
@@ -233,13 +237,18 @@ func (r Record) Mark(fields []string) string {
 // somebody else's (Changes). was is the Mark of what they were shown, and
 // ErrChanged says it is not so any more; empty does not ask.
 func (s *Store) Rewrite(c *Collection, r Record, member string, fields []string, values map[string]string, was string) (Record, error) {
+	return s.Put(c, r, member, takes(fields, values), was)
+}
+
+// Put is Rewrite with files.
+func (s *Store) Put(c *Collection, r Record, member string, t Taken, was string) (Record, error) {
 	may := c.Changes(r, member)
-	for _, f := range fields {
+	for _, f := range slices.Concat(t.Asked, t.Fields) {
 		if !slices.Contains(may, f) {
 			return r, ErrNotFound
 		}
 	}
-	return s.change(c.Name, r.Owner, r.ID, fields, values, was, func(r *Record) {
+	return s.change(c.Name, r.Owner, r.ID, t, was, func(r *Record) {
 		if r.Owner == member {
 			r.written(c)
 		} else if c.Review {
@@ -274,7 +283,7 @@ func (c *Collection) Together() bool {
 // are in: nothing a job wrote is made public by itself.
 func (s *Store) Fill(c *Collection, id string, fields []string, values map[string]string) (Record, error) {
 	open := c.Shared(false)
-	return s.change(c.Name, "", id, fields, values, "", func(r *Record) {
+	return s.change(c.Name, "", id, takes(fields, values), "", func(r *Record) {
 		for _, f := range fields {
 			if fl, _ := c.Field(f); inWords(fl.Kind) && slices.Contains(open, f) && r.Values[f] != "" {
 				r.Held = true
@@ -285,13 +294,13 @@ func (s *Store) Fill(c *Collection, id string, fields []string, values map[strin
 
 // Let shows a record that was held to the people its rules show it to.
 func (s *Store) Let(coll, id string) (Record, error) {
-	return s.change(coll, "", id, nil, nil, "", func(r *Record) { r.Held = false })
+	return s.change(coll, "", id, Taken{}, "", func(r *Record) { r.Held = false })
 }
 
 // Hold keeps a record from everybody but its owner and the staff until it
 // is let be seen again.
 func (s *Store) Hold(coll, id string) (Record, error) {
-	return s.change(coll, "", id, nil, nil, "", func(r *Record) { r.Held = true })
+	return s.change(coll, "", id, Taken{}, "", func(r *Record) { r.Held = true })
 }
 
 // Kept is how long a record is kept, in words that follow "kept".
