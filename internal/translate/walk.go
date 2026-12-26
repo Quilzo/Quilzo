@@ -237,6 +237,11 @@ func walk(v any, path []string, key string, sure bool, typed Typed,
 					kSure, kSkip = text, !text
 				}
 			}
+			if key == appData && k == "figures" {
+				// Each is called something, and is asked for by names.
+				out[k] = walk(t[k], append(path[:len(path):len(path)], k), appData, false, typed, visit)
+				continue
+			}
 			if key == appData && !kSure {
 				// What a part of an app shows, by the names of its fields and
 				// what is chosen in them, which are not read out: "Doing" in

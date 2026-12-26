@@ -60,3 +60,50 @@
 .qz-app-all dd p{margin:0 0 .5rem}
 @media (max-width:40rem){.qz-app-find{margin-left:0;width:100%}.qz-app-find .field{flex:1 1 9rem}.qz-app-find input,.qz-app-find select{width:100%}.qz-app-board{grid-auto-columns:85%}.qz-app-all{grid-template-columns:1fr;gap:.15rem}.qz-app-all dd{margin-bottom:.6rem}}
 @media (prefers-reduced-motion:reduce){.qz-app[aria-busy="true"]{transition:none}}
+/* Figures and charts. The colours tell choices apart for somebody who sees
+   few of them too, in this order, on light and on dark. */
+.qz-fig,.qz-figs{--c0:var(--primary,#257de0);--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--c7:#6a4ce2;--c8:#ec4647;--cn:#9aa0a8;--co:#6b717a;--line:var(--outline-variant,rgba(127,127,127,.35));--ground:var(--surface,Canvas);margin:0;min-width:0}
+@supports (color:light-dark(#000,#fff)){.qz-fig{--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);--c5:light-dark(#ee7fac,#e24d8b);--c6:light-dark(#008a17,#0aac23);--c7:light-dark(#6a4ce2,#9887ef);--c8:light-dark(#ec4647,#eb6263)}}
+.qz-fig .c0{--c:var(--c0)}.qz-fig .c1{--c:var(--c1)}.qz-fig .c2{--c:var(--c2)}.qz-fig .c3{--c:var(--c3)}.qz-fig .c4{--c:var(--c4)}.qz-fig .c5{--c:var(--c5)}.qz-fig .c6{--c:var(--c6)}.qz-fig .c7{--c:var(--c7)}.qz-fig .c8{--c:var(--c8)}.qz-fig .cn{--c:var(--cn)}.qz-fig .co{--c:var(--co)}
+.qz-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:var(--space-3,.75rem)}
+.qz-fig-tile{padding:var(--space-4,1rem);display:flex;flex-direction:column;justify-content:space-between;gap:.35rem;min-width:0}
+.qz-fig-tile dt{font-size:var(--text-sm,.875rem);overflow-wrap:anywhere}
+.qz-fig-tile dd{margin:0;font-size:clamp(1.5rem,1.1rem + 1.6vw,2.1rem);font-weight:650;line-height:1.15;overflow-wrap:anywhere}
+.qz-fig{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4,1rem);font-size:var(--text-sm,.875rem)}
+.qz-fig figcaption{margin:0}
+.qz-fig-lead{font-size:1.6rem;line-height:1.2;margin-right:.4rem}
+.qz-fig-keys{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem 1.1rem}
+.qz-fig-dot{display:inline-block;width:.7em;height:.7em;border-radius:3px;background:var(--c);margin-right:.45em;forced-color-adjust:none}
+.qz-fig-part{position:absolute;background:var(--c);forced-color-adjust:none}
+.qz-fig-bars{display:grid;gap:.75rem}
+.qz-fig-row{display:grid;grid-template-columns:minmax(5rem,11rem) minmax(0,1fr);gap:.2rem 1rem;align-items:center}
+.qz-fig-name{overflow-wrap:anywhere}
+.qz-fig-tracks{display:grid;gap:4px;position:relative}
+.qz-fig-track{display:block;position:relative;height:1.4rem;margin-right:calc(var(--room)*1ch + .6rem)}
+.qz-fig-track .qz-fig-part{inset-block:.1rem;left:calc(var(--from)*1%);width:calc(var(--size)*1%);box-shadow:1px 0 0 0 var(--ground),-1px 0 0 0 var(--ground)}
+.qz-fig-track .qz-fig-part:nth-last-child(2){border-radius:0 4px 4px 0}
+.qz-fig-track .qz-fig-part.down{border-radius:4px 0 0 4px}
+.qz-fig-say{position:absolute;left:calc(var(--at)*1%);top:0;line-height:1.4rem;padding-left:.5rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.qz-fig-plot{padding:.6rem .75rem 1.9rem calc(var(--room)*1ch + .6rem)}
+.qz-fig-area{position:relative;height:clamp(10rem,42cqi,17rem)}
+.qz-fig-tick{position:absolute;inset-inline:0;bottom:calc(var(--at)*1%);border-top:1px solid var(--line)}
+.qz-fig-tick>span{position:absolute;right:100%;top:-.75em;padding-right:.6rem;white-space:nowrap;color:var(--on-surface-variant,inherit);font-variant-numeric:tabular-nums}
+.qz-fig-cols{position:absolute;inset:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.qz-fig-col{position:relative;min-width:0}
+.qz-fig-col .qz-fig-part{left:max(1px,50% - 12px);right:max(1px,50% - 12px);bottom:calc(var(--from)*1%);height:calc(var(--size)*1%);box-shadow:0 1px 0 0 var(--ground),0 -1px 0 0 var(--ground)}
+.qz-fig-col .qz-fig-part:not(:has(+.qz-fig-part)){border-radius:min(4px,30cqi) 4px 0 0}
+.qz-fig-col .qz-fig-part.down{border-radius:0 0 4px 4px}
+.qz-fig-x{position:absolute;top:calc(100% + .45rem);left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--on-surface-variant,inherit)}
+.qz-fig-line{position:absolute;inset:0;width:100%;height:100%;overflow:visible;forced-color-adjust:none}
+.qz-fig-line path{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.qz-fig-line .wash{stroke:none;fill:var(--c);opacity:.1}
+.qz-fig-line .ring{stroke:var(--ground);stroke-width:11}
+.qz-fig-line .dots{stroke-width:7}
+.qz-fig-tip{display:none;position:absolute;z-index:2;bottom:60%;left:calc(50% + .6rem);padding:.5rem .7rem;border-radius:var(--radius-sm,8px);background:var(--surface-container-high,Canvas);color:var(--on-surface,CanvasText);box-shadow:0 2px 10px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none}
+.qz-fig-col.left .qz-fig-tip{left:auto;right:calc(50% + .6rem)}
+.qz-fig-tip>*{display:block}
+@media (hover:hover){.qz-fig-col:hover,.qz-fig-tracks:hover{background:color-mix(in srgb,currentColor 6%,transparent)}.qz-fig-col:hover .qz-fig-tip,.qz-fig-tracks:hover .qz-fig-tip{display:block}}
+.qz-fig .qz-app-told>summary{width:fit-content}
+.qz-fig table{margin-top:.5rem}
+.qz-fig td{font-variant-numeric:tabular-nums}
+@container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}.qz-fig-col .qz-fig-part{box-shadow:none}}

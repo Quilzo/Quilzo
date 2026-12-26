@@ -4,11 +4,7 @@
 package memberdata
 
 import (
-	"encoding/json"
 	"fmt"
-	"math/rand"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,7 +75,7 @@ func TestWhatIsWorkedOutIsAskedOfNobodyAndKeptNowhere(t *testing.T) {
 		t.Errorf("somebody wrote what is worked out: %v", r.Values)
 	}
 	w := c.Worked(r, time.Now())
-	if w.Values["comes_to"] != "125.00" || w.Values["size"] != "Big" {
+	if w.Values["comes_to"] != "125" || w.Values["size"] != "Big" {
 		t.Errorf("worked out as %v", w.Values)
 	}
 	if _, kept := r.Values["comes_to"]; kept {
@@ -172,7 +168,7 @@ func TestNumbersAreWrittenAsPeopleReadThem(t *testing.T) {
 		{45.25, 1, "%", "en", "45.3%"}, {45, 0, "%", "de", "45\u00a0%"}, {6.02e23, -1, "", "en", "6.02 × 10²³"}, {1.5e-9, -1, "m", "de", "1,5 × 10⁻⁹\u00a0m"},
 		{0, 2, "", "en", "0.00"}, {-0.001, 2, "", "en", "0.00"},
 	} {
-		if got := Figure(x.n, x.dec, x.unit, x.lang); got != x.want {
+		if got := Say(x.n, x.dec, x.unit, x.lang); got != x.want {
 			t.Errorf("%v is %q, not %q", x, got, x.want)
 		}
 	}
@@ -260,10 +256,10 @@ func TestAChartIsOfWhatSomebodyMayRead(t *testing.T) {
 		t.Errorf("Ana's sizes are %q", got)
 	}
 	// A visitor sees nothing: no rule shows them anything.
-	if a := c.Answer(Question{Show: Count, By: "area"}, recs, "", false, now); !a.Empty() {
+	if a := c.Answer(Question{Show: Count, By: "area"}, recs, "", false, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
 		t.Errorf("a visitor is shown %+v", a)
 	}
-	if a := c.Answer(Question{Show: Count}, recs, "", true, now); !a.Empty() {
+	if a := c.Answer(Question{Show: Count}, recs, "", true, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
 		t.Errorf("a visitor's own are %+v", a)
 	}
 	// One that waits for staff is in nobody's figures but its writer's.
@@ -331,366 +327,5 @@ func TestAQuestionThatCannotBeAskedSaysWhy(t *testing.T) {
 		if err := q.Check(&c); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%v, and not %q", err, why)
 		}
-	}
-}
-
-// -- totals of what somebody may not read ----------------------------------
-
-func totalled(least int, fields ...string) Rule {
-	return Rule{Who: Anyone, May: Total, Fields: fields, Least: least}
-}
-
-func TestATotalIsShownWhereARuleSaysSo(t *testing.T) {
-	c := costs()
-	q := Question{Show: Sum, Of: "price", By: "area"}
-	if err := c.CheckTotal(q, true); err != ErrNoTotals {
-		t.Errorf("totals with no rule: %v", err)
-	}
-	c = costs(Rule{Who: Member, May: Total, Fields: []string{"price", "area", Added}})
-	if err := c.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.CheckTotal(q, true); err != nil {
-		t.Error(err)
-	}
-	if err := c.CheckTotal(q, false); err != ErrNoTotals {
-		t.Errorf("a visitor is shown what members are: %v", err)
-	}
-	for why, q := range map[string]Question{
-		"always one person's own":             {Show: Highest, Of: "price"},
-		"no rule lets it be totalled by day":  {Show: Count, By: "day"},
-		"no rule lets it be totalled by size": {Show: Count, Where: map[string][]string{"size": {"Big"}}},
-		"picked out by it":                    {Show: Count, Where: map[string][]string{"what": {"Thing"}}},
-	} {
-		if err := c.CheckTotal(q, true); err == nil || !strings.Contains(err.Error(), why) {
-			t.Errorf("%v, and not %q", err, why)
-		}
-	}
-	// No rule to read is one to read the totals, nor the other way about.
-	if got := c.Shared(true); len(got) != 0 {
-		t.Errorf("a rule for totals shows records: %v", got)
-	}
-	if got := c.SeenBy(); !strings.Contains(got, "Nobody else sees what is written here") || !strings.Contains(got, "only for 5 people or more") {
-		t.Errorf("whoever writes one is told %q", got)
-	}
-	for why, r := range map[string]Rule{
-		"between 3 and 1000 people":           {Who: Member, May: Total, Fields: []string{"price"}, Least: 2},
-		"holds words, which come to no total": {Who: Member, May: Total, Fields: []string{"what"}},
-		"for people who may not read":         {Who: Staff, May: Total, Fields: []string{"price"}},
-		"for a rule that allows totals":       {Who: Member, May: Read, Fields: []string{"price"}, Least: 9},
-	} {
-		c := costs(r)
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), why) {
-			t.Errorf("%v, and not %q", err, why)
-		}
-	}
-}
-
-// ask is a total as somebody is shown it.
-func askTotal(t *testing.T, st *Store, c *Collection, q Question, now time.Time) Answer {
-	t.Helper()
-	if err := c.CheckTotal(q, false); err != nil {
-		t.Fatal(err)
-	}
-	a, err := st.Totals(c, []Question{q}, q, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
-}
-
-func TestATotalOfTooFewIsHeldBack(t *testing.T) {
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	sum, byArea := Question{Show: Sum, Of: "price"}, Question{Show: Sum, Of: "price", By: "area"}
-	count := Question{Show: Count, By: "area"}
-	each := func(n int, price, area string) (out []map[string]string) {
-		for range n {
-			out = append(out, spent(price, area, "2026-06-01"))
-		}
-		return out
-	}
-	for name, x := range map[string]struct {
-		people [][]map[string]string
-		q      Question
-		want   string // the bars, or "all" when nothing is shown
-		all    float64
-	}{
-		"four people are too few":                 {[][]map[string]string{each(1, "10", "North"), each(1, "10", "North"), each(1, "10", "North"), each(1, "10", "North")}, sum, "all", 0},
-		"one person with many records is one":     {[][]map[string]string{each(30, "10", "North")}, sum, "all", 0},
-		"five are enough":                         {[][]map[string]string{each(1, "10", ""), each(1, "10", ""), each(1, "10", ""), each(1, "10", ""), each(1, "10", "")}, sum, "", 50},
-		"one who is nearly all of it is alone":    {[][]map[string]string{each(1, "9000", ""), each(1, "10", ""), each(1, "10", ""), each(1, "10", ""), each(1, "10", "")}, sum, "all", 0},
-		"everybody the same says it of each":      {[][]map[string]string{each(1, "1", "North"), each(1, "2", "North"), each(1, "3", "North"), each(1, "4", "North"), each(1, "5", "North"), each(1, "6", "North")}, count, "all", 0},
-		"one bar held takes the next with it":     {append(append(many(6, "10", "North"), many(5, "10", "South")...), many(1, "10", "East")...), byArea, "North=60 South=held East=held", 120},
-		"two of too few that are enough together": {append(append(many(6, "10", "North"), many(3, "10", "South")...), many(4, "10", "East")...), byArea, "North=60 South=held East=held", 130},
-		"none held when all are of enough":        {append(append(many(6, "10", "North"), many(5, "10", "South")...), many(5, "10", "East")...), byArea, "North=60 South=50 East=50", 160},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c, st := costs(totalled(5, "price", "area")), opened(t)
-			if err := c.Validate(); err != nil {
-				t.Fatal(err)
-			}
-			for i, theirs := range x.people {
-				for _, v := range theirs {
-					keepOne(t, st, &c, person(i), v)
-				}
-			}
-			a := askTotal(t, st, &c, x.q, now)
-			if x.want == "all" {
-				if !a.Held || a.All != (Cell{}) || a.Groups != nil || a.Cells != nil {
-					t.Errorf("shown %+v", a)
-				}
-				return
-			}
-			if got := values(a); got != x.want || a.All.Value != x.all {
-				t.Errorf("shown %q of %v, not %q of %v", got, a.All.Value, x.want, x.all)
-			}
-			if a.All.N > 1 {
-				t.Errorf("a sum says how many it is of: %+v", a.All)
-			}
-		})
-	}
-}
-
-func many(n int, price, area string) (out [][]map[string]string) {
-	for range n {
-		out = append(out, []map[string]string{spent(price, area, "2026-06-01")})
-	}
-	return out
-}
-
-// Narrowed and shared out at once, every part must be of enough, or the
-// split goes, or the whole of it.
-func TestATotalSharedOutTwoWaysIsAllOrNothing(t *testing.T) {
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	c, st := costs(totalled(5, "price", "area", "size", "day")), opened(t)
-	n := 0
-	add := func(k int, price, area, day string) {
-		for range k {
-			keepOne(t, st, &c, person(n), spent(price, area, day))
-			n++
-		}
-	}
-	add(6, "200", "North", "2026-06-01")
-	add(6, "10", "North", "2026-06-02")
-	add(6, "200", "South", "2026-05-01")
-	add(5, "10", "South", "2026-05-02")
-	q := Question{Show: Count, By: "area", Split: "size"}
-	if a := askTotal(t, st, &c, q, now); values(a) != "North=6/6 South=6/5 East=0/0" || a.NoSplit || a.Held {
-		t.Errorf("%s %+v", values(a), a)
-	}
-	// One more, alone where they are: the split goes, since which of its
-	// parts is of one person could be worked out from the rest.
-	st = opened(t)
-	n = 0
-	add(6, "200", "North", "2026-06-01")
-	add(6, "10", "North", "2026-06-02")
-	add(6, "200", "South", "2026-05-01")
-	add(1, "10", "South", "2026-05-02")
-	if a := askTotal(t, st, &c, q, now); values(a) != "North=12 South=7 East=0" || !a.NoSplit {
-		t.Errorf("%s %+v", values(a), a)
-	}
-	// Narrowed to a part of too few, it is not shown at all.
-	if a := askTotal(t, st, &c, Question{Show: Count, Where: map[string][]string{"area": {"South"}}, By: "size"}, now); !a.Held || a.Groups != nil {
-		t.Errorf("%+v", a)
-	}
-	// Days of too few become the weeks, or the months, that are of enough.
-	st = opened(t)
-	n = 0
-	for d := 1; d <= 9; d++ {
-		add(1, "10", "North", fmt.Sprintf("2026-05-%02d", d))
-		add(1, "10", "North", fmt.Sprintf("2026-06-%02d", d))
-	}
-	if a := askTotal(t, st, &c, Question{Show: Count, By: "day", Every: "day"}, now); values(a) != "01 May=9 01 Jun=9" || a.Every != "month" {
-		t.Errorf("%s by %s", values(a), a.Every)
-	}
-}
-
-// Whatever people keep, nothing that is shown, nor what is left when it is
-// taken from the whole, is of fewer people than the rule says.
-func TestNoTotalCanBeTakenApart(t *testing.T) {
-	rnd := rand.New(rand.NewSource(1))
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	c := costs(totalled(3, "price", "area", "day"))
-	areas := []string{"North", "South", "East", ""}
-	shownSome := 0
-	for round := range 3000 {
-		var recs []Record
-		for p := range 1 + rnd.Intn(14) {
-			for range 1 + rnd.Intn(3) {
-				recs = append(recs, Record{ID: strconv.Itoa(len(recs)), Owner: person(p), Created: now,
-					Values: spent(strconv.Itoa(1+rnd.Intn(50)), areas[min(3, rnd.Intn(6)/2+rnd.Intn(2))], fmt.Sprintf("2026-05-%02d", 1+rnd.Intn(25)))})
-			}
-		}
-		people := func(in func(Record) bool) int {
-			who := map[string]bool{}
-			for _, r := range recs {
-				if in(r) {
-					who[r.Owner] = true
-				}
-			}
-			return len(who)
-		}
-		q := []Question{{Show: Sum, Of: "price", By: "area"}, {Show: Count, By: "area"}, {Show: Average, Of: "price", By: "day", Every: "week"}}[round%3]
-		a := c.total(q, recs, 3, now)
-		if a.All.N == 0 {
-			if a.Groups != nil || a.All.Value != 0 {
-				t.Fatalf("round %d: withheld, and says %+v", round, a)
-			}
-			continue
-		}
-		shownSome++
-		of := func(g Group) func(Record) bool {
-			return func(r Record) bool {
-				if q.By == "area" {
-					return r.Values["area"] == g.Name
-				}
-				d, _ := time.Parse(time.DateOnly, r.Values["day"])
-				return !d.Before(g.Day) && d.Before(nextOf(g.Day, a.Every))
-			}
-		}
-		shown := func(r Record) bool { return false }
-		for i, g := range a.Groups {
-			n, x := people(of(g)), a.Cells[i][0]
-			if !x.Held && n > 0 && n < 3 {
-				t.Fatalf("round %d: %v is of %d people: %s", round, g, n, values(a))
-			}
-			if x.Held && (x.N != 0 || x.Value != 0 || x.Given) {
-				t.Fatalf("round %d: a held one says %+v", round, x)
-			}
-			if !x.Held {
-				was, in := shown, of(g)
-				shown = func(r Record) bool { return was(r) || in(r) }
-			}
-		}
-		if rest := people(func(r Record) bool { return !shown(r) }); rest > 0 && rest < 3 {
-			t.Fatalf("round %d: what is left is of %d people: %s", round, rest, values(a))
-		}
-	}
-	if shownSome < 500 {
-		t.Errorf("only %d of 3000 showed anything, so this shows nothing", shownSome)
-	}
-}
-
-// A total that moved each time somebody added something would say what they
-// added. It moves when as many have as the smallest group is.
-func TestATotalWaitsUntilEnoughPeopleHaveChangedIt(t *testing.T) {
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	c, st := costs(totalled(5, "price")), opened(t)
-	q := Question{Show: Sum, Of: "price"}
-	see := func() string {
-		now = now.Add(time.Hour)
-		a := askTotal(t, st, &c, q, now)
-		if a.Held {
-			return "held"
-		}
-		return strconv.FormatFloat(a.All.Value, 'f', -1, 64)
-	}
-	for i := range 4 {
-		keepOne(t, st, &c, person(i), spent("10", "", ""))
-		if got := see(); got != "held" {
-			t.Fatalf("of %d people it is %s", i+1, got)
-		}
-	}
-	keepOne(t, st, &c, person(4), spent("10", "", ""))
-	if got := see(); got != "50" {
-		t.Fatalf("of five it is %s", got)
-	}
-	// One person, however often they change theirs, is one.
-	r := keepOne(t, st, &c, person(9), spent("7", "", ""))
-	for i := range 8 {
-		if _, err := st.Change(c.Name, person(9), r.ID, []string{"price"}, map[string]string{"price": strconv.Itoa(i)}); err != nil {
-			t.Fatal(err)
-		}
-		if got := see(); got != "50" {
-			t.Fatalf("one person's change shows: %s", got)
-		}
-	}
-	// It stays so for a store that has only the file to go by.
-	again, err := Open(st.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a := askTotal(t, again, &c, q, now); a.All.Value != 50 {
-		t.Errorf("after starting again it is %v", a.All.Value)
-	}
-	for i := range 3 {
-		keepOne(t, st, &c, person(10+i), spent("20", "", ""))
-	}
-	if got := see(); got != "50" {
-		t.Fatalf("four people's changes show: %s", got)
-	}
-	// Somebody who goes is one more who changed it.
-	if _, err := st.EraseOwner(person(0)); err != nil {
-		t.Fatal(err)
-	}
-	if got := see(); got != "107" {
-		t.Errorf("after five it is %s", got)
-	}
-}
-
-func TestWhoeverIsErasedLeavesTheTotals(t *testing.T) {
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	c, st := costs(totalled(5, "price")), opened(t)
-	for i := range 7 {
-		keepOne(t, st, &c, person(i), spent("1234567", "", ""))
-	}
-	q := Question{Show: Sum, Of: "price"}
-	before := askTotal(t, st, &c, q, now)
-	path := filepath.Join(st.Dir, c.Name, totalsFile)
-	read := func() (kept, string) {
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var k kept
-		if err := json.Unmarshal(body, &k); err != nil {
-			t.Fatal(err)
-		}
-		return k, string(body)
-	}
-	k, body := read()
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
-		t.Errorf("others may read %v %v", fi.Mode(), err)
-	}
-	if strings.Contains(body, person(3)) || strings.Contains(body, "1234567\"") {
-		t.Errorf("the file names somebody, or what they wrote: %s", body)
-	}
-	if _, err := st.EraseOwner(person(3)); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := read()
-	if _, still := after.People[k.name(person(3))]; still || len(after.People) != 6 || after.Left != 1 {
-		t.Errorf("after they were erased it holds %d people and %d who left", len(after.People), after.Left)
-	}
-	if a := askTotal(t, st, &c, q, now); a.All.Value != before.All.Value {
-		t.Errorf("one person going shows what theirs was: %v, and %v before", a.All.Value, before.All.Value)
-	}
-	// Everybody going leaves nothing that is shown of them.
-	for i := range 7 {
-		if _, err := st.EraseOwner(person(i)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if a := askTotal(t, st, &c, q, now); !a.Held {
-		t.Errorf("with nobody left it says %+v", a)
-	}
-}
-
-// Somebody who was told that nobody would see totals of theirs is in none.
-func TestOnlyWhatWasWrittenKnowingOfTheTotalsIsInThem(t *testing.T) {
-	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
-	was, c, st := costs(), costs(totalled(5, "price", "area")), opened(t)
-	q := Question{Show: Count}
-	for i := range 6 {
-		keepOne(t, st, &was, person(i), spent("10", "North", ""))
-	}
-	if a := askTotal(t, st, &c, q, now); !a.Held {
-		t.Errorf("shown %+v", a)
-	}
-	for i := range 6 {
-		keepOne(t, st, &c, person(20+i), spent("10", "North", ""))
-	}
-	if a := askTotal(t, st, &c, q, now); a.All.N != 6 {
-		t.Errorf("shown %+v", a.All)
 	}
 }

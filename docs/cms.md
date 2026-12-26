@@ -1598,8 +1598,9 @@ else reads and changes it, and which fields each of them sees. The rules deny
 unless one allows. A rule may name:
 
 - `owner`, whoever wrote the record: read, create, change and delete;
-- `member`, anybody signed in: read it, and change the fields the rule names;
-- `anyone`, whoever opens the page: read;
+- `member`, anybody signed in: read it, and change the fields the rule names,
+  or see [totals](#totals-of-records-people-may-not-read) alone;
+- `anyone`, whoever opens the page: read, or see totals alone;
 - `staff`: read and change, in the admin and at the console;
 - `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
   change, for what started its run;
@@ -1618,7 +1619,8 @@ JavaScript. With it, a card is dragged from one column to the next, and what
 somebody else adds or moves appears on the page by itself, for those who may
 see it. When two people change the same record at once, the second is told and
 keeps what they typed, and nothing is written over. Drawn in the admin, before
-it is published, the section has made-up rows.
+it is published, the section has made-up rows. The same section shows
+[figures and charts](#figures-charts-and-fields-that-are-worked-out).
 
 **Looked at first.** With `"review": true` a person sees a record before other
 people do. So does one in which a job wrote words that every visitor would
@@ -1679,7 +1681,8 @@ quilzo memberdata declare claims.json   # needs grant; replaces one of the same 
 quilzo memberdata                       # the collections, their rules, how many records
 ```
 
-The fields are the kinds a form asks for, but a file. A field changed is
+The fields are the kinds a form asks for, but a file, and `formula`, which is
+[worked out](#fields-that-are-worked-out). A field changed is
 one read, a field other people read is one its writer reads too, and a
 collection with no rules is one nobody can use. The notice, the purpose
 and the basis are what the member is told before they send one, as a
@@ -1773,6 +1776,123 @@ A person's erasure finds and erases them (see "Personal data: find,
 export, erase a person" above), through the code `quilzo memberdata erase`
 erases with.
 
+### Figures, charts and fields that are worked out
+
+An app can show what its records come to: hours this month, orders by status,
+readings week by week. Ask for it in the
+[conversation](#changing-the-site-in-a-conversation), "a chart of the hours
+each week, by project", or write the section by hand. It is the `app_data`
+section with another `view`:
+
+```json
+{"app_data": {"name": "hours", "title": "This month", "view": "figures", "last_days": 30,
+  "figures": [
+    {"label": "Hours", "show": "sum", "of": "hours"},
+    {"label": "Longest day", "show": "highest", "of": "hours"},
+    {"label": "Still to approve", "show": "count", "where": {"status": "sent"}}]}}
+
+{"app_data": {"name": "hours", "title": "Hours each week", "view": "columns",
+  "group": "day", "every": "week", "show": "sum", "of": "hours", "split": "project"}}
+```
+
+| Setting | What it says |
+|---|---|
+| `view` | `figures`; `bars` by a choice; `columns` or `line` over time |
+| `show` | `count`, `sum`, `average`, `lowest` or `highest` |
+| `of` | the number, or the formula that comes to one; `count` needs none |
+| `group` | what a chart goes by: a choice for bars, a date over time, or `added`, the day each record was added |
+| `every` | `day`, `week`, `month` or `year`; left out, it fits the time there is |
+| `split` | a second choice, told apart by colour |
+| `where` | only records where a field says this, or one of several: `{"status": ["open", "late"]}` |
+| `last_days` | only the last so many days, by `date`, a date field, or by the day each was added |
+| `whose` | `everybody`, `mine`, or `totals`, below |
+
+Each is drawn by the server as part of the page, with no script and nothing
+fetched from anywhere, in the site's colours, light and dark. Every chart has
+its numbers in a table under it, which a screen reader reads and anybody can
+open. When somebody adds or changes a record, the figures on a page that is
+open change by themselves.
+
+A figure is worked out from what whoever is looking may read, and from
+nothing else. A page that shows one collection to two people shows each of
+them the figures of the records and fields the rules let them read; where
+each sees only their own, each sees their own figures. A figure that needs a
+field somebody may not read, or is narrowed by one, is not shown to them.
+
+#### Fields that are worked out
+
+A field of the kind `formula` is worked out from the others of the same
+record. Nobody types it and nothing can write it, and it is worked out each
+time it is shown, so it is never out of date:
+
+```json
+{"name": "total", "label": "Total", "kind": "formula", "formula": "price * quantity", "unit": "£", "decimals": 2}
+{"name": "risk", "label": "Risk", "kind": "formula", "formula": "if(likelihood * impact >= 15, \"High\", \"Low\")"}
+```
+
+A formula has numbers, words in quotes, the names of fields above it that are
+a number, a date, a choice, a box to tick or another formula, `+ - * / ( )`,
+`= != < <= > >=`, `and`, `or`, `not`, and `if(condition, value, otherwise)`,
+`sum`, `average`, `min`, `max`, `round(x, 2)`, `abs`, `days(from, to)` and
+`today()`. That is all it has: it reads no other record, file or address. It
+is checked when the collection is declared, and what is wrong is said in plain
+words. What was not filled in is not zero: a price without a quantity comes to
+nothing, and is shown as empty, and so is anything divided by zero.
+`sum(a, b)` adds up those that are there.
+
+`unit` and `decimals` say how a number is written, on a formula and on a field
+of the kind `number`. A formula is in lists, tables, filters, figures and
+charts, in what staff and a job read, and in a person's export. Whoever reads
+it must be let read every field it is worked out from, or the collection is
+refused: a total beside a price tells the quantity.
+
+#### Totals of records people may not read
+
+Sometimes everybody should see what the records come to and nobody should see
+a record: how much a street saved together, how many people asked for help.
+That is a rule of its own, and without one there are no totals:
+
+```json
+{"who": "anyone", "may": "total", "fields": ["saved", "area", "added"], "smallest_group": 5}
+```
+
+It names every field a figure needs, `added` for the day a record was made,
+and the section says `"whose": "totals"`. Whoever writes a record is told, by
+the form, that totals of those fields are shown, and what was written before
+the rule was there is in none.
+
+A total is **about** right, on purpose, and these hold for each number shown:
+
+- It is of `smallest_group` people or more, 5 unless the rule says otherwise
+  and never fewer than 3. A smaller one says there are too few to show, and
+  says the same of none at all. So does one that a single person makes up
+  more than half of. The lowest and the highest are always one person's, and
+  are never shown as totals.
+- It is moved up or down by chance, by no more than the most any one person
+  adds to it, and rounded. So two totals that differ by one person, one of the
+  last 7 days beside one of the last 30, do not tell what that person wrote.
+  The same records are always moved by the same amount, so loading the page
+  again and again tells nothing more, and a visitor cannot ask a question the
+  page was not made to show.
+- It is worked out again only when as many people as the smallest group have
+  added, changed or taken away something. So a total before somebody joined
+  and one after do not tell what they wrote, and totals do not change by
+  themselves the moment a record does.
+
+What this does not protect against, so choose the smallest group with it in
+mind, and show no totals of what would hurt somebody:
+
+- One person with several accounts counts as several people. Where anybody may
+  make an account, somebody determined can make up a group by themselves.
+  Totals are safer where people are invited.
+- People who put together what each of them wrote know more about the rest.
+- What is so of everybody in a group is known of each of them: if a total says
+  that all the people in a street are late, it says so of your neighbour.
+- That a value much larger than the others is there can be seen from the
+  total's size, though not whose it is or exactly how large.
+- A total is not exact, so it is no basis for accounts or a published result.
+  For those, staff have the records.
+
 ### The leak check
 
 That nothing else reads them is the design, and a design is what a later
@@ -1802,7 +1922,10 @@ page an app shows its records on, searched and opened at each record,
 its forms and its live updates, and the made-up member's own records, by
 their ids. Any answer that carries the words, or only the start of them,
 in its body or its headers, refuses the publish and names the address
-and who asked. The site's calendar and boards are copied in too, unless
+and who asked. A field that takes a number has a number made at random in
+place of words, and an answer may not carry it either, nor what those
+numbers come to, add up to or average, so a figure or a chart worked out
+from a record somebody may not read is found as the record would be. The site's calendar and boards are copied in too, unless
 they are larger than a try copies, when they start empty.
 
 The addresses come from the site's own route table, the one its server is

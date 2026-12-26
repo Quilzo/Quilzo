@@ -7,19 +7,15 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
+	"io"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -27,61 +23,37 @@ import (
 )
 
 // Totals of records that whoever sees them may not read: how many people
-// asked for help this month, what a neighbourhood saved together.
-//
-// Nobody sees one unless a rule says so, and says which fields:
+// asked for help this month, what a neighbourhood saved together. Nobody
+// sees one unless a rule says so, and names the fields:
 //
 //	{"who": "anyone", "may": "total", "fields": ["saved", "area"], "smallest_group": 5}
 //
-// It lets members, or whoever opens the page, see what those fields come to
-// for everybody together, and share it out by them. It shows them no record,
-// no name and no value. What follows is so that they cannot work one out.
+// It shows them no record, no name and no value. Three things keep them from
+// working one out, by themselves or by holding two totals side by side.
 //
-// # What is held back
+// A total is of enough people. One of fewer than the rule's smallest group,
+// counted by whose the records are, is not shown, and none is told from few.
+// Nor is one that a single person makes up half of. The lowest and the
+// highest are always somebody's own, and are no totals.
 //
-// A number is of at least the smallest group of people the rule names, by
-// whose the records are and not by how many there are. One is held back too
-// when a single person makes up nearly all of it, since the total is then
-// near enough theirs (safe). The lowest and the highest are always somebody's
-// own, and are not totals at all.
+// Each is moved a little, up or down, by at most what the person who adds
+// most to it adds (moved). So where two differ by one person, as by a filter
+// or by a day more, the difference is as much chance as it is that person's.
+// The same records are always moved by the same, so asking in many ways does
+// not wear it away.
 //
-// When a chart holds one bar back, somebody who knows what they all come to
-// takes the others from it and has it. So what is held back is held together
-// with the next smallest until it, too, is of enough people (holding).
+// And each is kept, and worked out again only once as many people as the
+// smallest group have added, changed or deleted something (Store.Total). A
+// page that was always up to date would show what each person added to
+// whoever was watching; and somebody who changes their own again and again
+// is still one.
 //
-// When a chart is shared out two ways at once, or narrowed as well as shared
-// out, every part of it that there is must be of enough people, or none is
-// shown: which few are missing cannot be told apart then. It is drawn
-// without its split, or by longer steps, when that is enough.
+// Only what was written by somebody told of the totals is in them
+// (Record.Open, shared.go).
 //
-// And when everybody gave the same answer, how many gave each answer says
-// what each of them gave. That is held back however many they are, and what
-// is held back is never said to be for that reason, which would say it too.
-//
-// Only what was written by somebody told of the totals is in them, as a
-// record is only shown to those its writer was told of (shared.go).
-//
-// # What changes gives one away
-//
-// A total seen before and after one person adds something is that person's
-// value, and a page that is always up to date would show it to whoever is
-// watching. So the totals of a collection are worked out together, kept, and
-// worked out again only when the records of that many people have changed
-// since (Store.Totals). A page says as of when they are. They wait too when
-// an earlier one is asked for again after a day has passed: the last thirty
-// days without the thirty-first are one more difference. A bar may have
-// changed by one of those people, and nothing says by whom.
-//
-// What is kept for that, .totals.json beside the records, holds the numbers
-// that are shown and, for each person, a word made from which records of
-// theirs were counted and when they last changed, under a name nothing else
-// has. It holds nothing anybody wrote, and what is erased leaves it at once.
-//
-// # What this does not do
-//
-// Somebody who can make several accounts can be several people. Where anybody
-// may sign up, that is what the smallest group is up against, and it is no
-// defence: what must not be known is not to be totalled there.
+// What this does not do: somebody with many accounts is many people, so
+// where anybody may sign up the smallest group is no wall. And what is so of
+// everybody in a group is known of each of them.
 
 // Total is what a rule allows that shows what fields come to for everybody
 // together, and no record.
@@ -94,36 +66,34 @@ const (
 	DefaultLeast = 5
 	MinLeast     = 3
 	maxLeast     = 1000
-	// nearlyAll is what the rest must come to, beside one person's part,
-	// for that part not to be read from the whole.
-	nearlyAll = 0.1
+
+	totalsFile = ".totals.json"
+	// maxKept is how many totals of a collection are kept; a page asks for
+	// a few, and what is no longer asked for goes when there are more.
+	maxKept = 200
 )
 
 // validateTotals holds the rules that allow totals to what one may allow.
 func (c *Collection) validateTotals() error {
 	for i, r := range c.Rules {
-		if r.May != Total {
-			if r.Least != 0 {
-				return fmt.Errorf("%s, rule %d has a smallest group, which is for a rule that allows totals", c.Name, i+1)
+		why := ""
+		switch {
+		case r.May != Total && r.Least != 0:
+			why = "a smallest group is for a rule that allows totals"
+		case r.May != Total:
+		case r.Who != Member && r.Who != Anyone:
+			why = "totals are for people who may not read the records, member or anyone; " + r.Who + " reads them"
+		case r.Least != 0 && (r.Least < MinLeast || r.Least > maxLeast):
+			why = fmt.Sprintf("the smallest group a total is of is between %d and %d people, and not %d", MinLeast, maxLeast, r.Least)
+		default:
+			for _, f := range r.Fields {
+				if k, _ := c.Gives(f); k != form.Number && !c.sorted(f) && !c.dated(f) {
+					why = f + " holds words, which come to no total; a total is of numbers, by choices and by dates"
+				}
 			}
-			continue
 		}
-		if r.Who != Member && r.Who != Anyone {
-			return fmt.Errorf("%s, rule %d: totals are for people who may not read the records, member or anyone; %s reads them", c.Name, i+1, r.Who)
-		}
-		if r.Least != 0 && (r.Least < MinLeast || r.Least > maxLeast) {
-			return fmt.Errorf("%s, rule %d: the smallest group a total is of is between %d and %d people, and not %d; with fewer, "+
-				"one could work out another's", c.Name, i+1, MinLeast, maxLeast, r.Least)
-		}
-		for _, f := range r.Fields {
-			if f == Added {
-				continue
-			}
-			switch k, _ := c.Gives(f); k {
-			case form.Number, form.Choice, form.Agree, form.Date:
-			default:
-				return fmt.Errorf("%s, rule %d: %s holds words, which come to no total; a total is of numbers, and by choices and dates", c.Name, i+1, f)
-			}
+		if why != "" {
+			return fmt.Errorf("%s, rule %d: %s", c.Name, i+1, why)
 		}
 	}
 	return nil
@@ -134,12 +104,11 @@ func (c *Collection) validateTotals() error {
 func (c *Collection) Totalled(signedIn bool) []string {
 	var out []string
 	for _, r := range c.Rules {
-		if r.May != Total || r.Who != Anyone && !signedIn {
-			continue
-		}
-		for _, f := range r.Fields {
-			if !slices.Contains(out, f) {
-				out = append(out, f)
+		if r.May == Total && (r.Who == Anyone || signedIn) {
+			for _, f := range r.Fields {
+				if !slices.Contains(out, f) {
+					out = append(out, f)
+				}
 			}
 		}
 	}
@@ -147,17 +116,14 @@ func (c *Collection) Totalled(signedIn bool) []string {
 }
 
 // Least is the smallest group of people any total of the collection is of:
-// the largest its rules name, so that no two of its totals are of different
-// ones.
+// the largest its rules name.
 func (c *Collection) Least() int {
 	least := 0
 	for _, r := range c.Rules {
-		if r.May == Total {
-			n := r.Least
-			if n == 0 {
-				n = DefaultLeast
-			}
-			least = max(least, n)
+		if r.May == Total && r.Least == 0 {
+			least = max(least, DefaultLeast)
+		} else if r.May == Total {
+			least = max(least, r.Least)
 		}
 	}
 	return max(least, MinLeast)
@@ -175,543 +141,217 @@ func (c *Collection) CheckTotal(q Question, signedIn bool) error {
 	if len(may) == 0 {
 		return ErrNoTotals
 	}
-	for f, says := range q.Where {
-		if _, ok := c.sorted(f); !ok {
-			return fmt.Errorf("totals are not narrowed by %s, which is not a choice; one record could be picked out by it (%s)", f, strings.Join(says, ", "))
+	for f := range q.Where {
+		if !c.sorted(f) {
+			return fmt.Errorf("totals are not narrowed by %s, which is not a choice; one record could be picked out by it", f)
 		}
 	}
 	for _, f := range q.Needs() {
 		if !slices.Contains(may, f) {
-			return fmt.Errorf("no rule lets it be totalled by %s; it may be by %s", f, strings.Join(may, ", "))
+			return fmt.Errorf("the rule for totals does not name %s; it names %s", f, strings.Join(may, ", "))
 		}
 	}
 	return nil
 }
 
+// ErrNoTotals is a total no rule allows.
+var ErrNoTotals = errors.New("no rule lets anybody see totals of what others keep")
+
 // totalsSeen says who sees totals, of what, in a sentence, for whoever writes
 // a record and whoever adds the app.
 func (c *Collection) totalsSeen(named func([]string) string) string {
-	who, may := "", c.Totalled(false)
-	switch all := c.Totalled(true); {
-	case len(all) == 0:
+	who, may := "Other people with an account here", c.Totalled(true)
+	if len(may) == 0 {
 		return ""
-	case len(may) == len(all):
+	}
+	if len(c.Totalled(false)) > 0 {
 		who = "Anybody who visits"
-	case len(may) == 0:
-		who, may = "Other people with an account here", all
-	default:
-		who, may = "Anybody who visits, or has an account here,", all
 	}
-	may = slices.DeleteFunc(slices.Clone(may), func(f string) bool { _, is := c.Field(f); return !is })
-	of := ""
-	if len(may) > 0 {
-		of = " of " + named(may)
+	of := named(may)
+	if of != "" {
+		of = " of " + of
 	}
-	return fmt.Sprintf("%s can see totals%s, only for %d people or more together and never one person's.", who, of, c.Least())
+	return fmt.Sprintf("%s can see totals%s, only for %d people or more together, and never one person's.", who, of, c.Least())
 }
 
-// -- what is safe to show ---------------------------------------------------
-
-// part is what a total, or one bar of one, is made of: how much of it is
-// each person's.
-type part struct {
-	of map[string]float64
-}
-
-func (p *part) add(owner string, x float64) {
-	if p.of == nil {
-		p.of = map[string]float64{}
-	}
-	p.of[owner] += x
-}
-
-// safe is whether it is of enough people, no one of whom makes up nearly all
-// of it: what the others come to, without the second largest, who knows their
-// own, is all that hides the largest from them.
-func (p *part) safe(least int) bool {
-	if len(p.of) < least {
-		return false
-	}
-	var all, first, second float64
-	for _, x := range p.of {
-		x = math.Abs(x)
-		all += x
-		if x > first {
-			first, second = x, first
-		} else if x > second {
-			second = x
-		}
-	}
-	return first == 0 || all-first-second >= nearlyAll*first
-}
-
-// holding is which parts of a whole are held back: those not safe, and then
-// the next smallest until what is held is safe together. alike says that
-// being in the only part there is says something of everybody in it.
-func holding(parts map[string]*part, least int, alike bool) map[string]bool {
-	held := map[string]bool{}
-	for k, p := range parts {
-		if !p.safe(least) || alike && len(parts) == 1 {
-			held[k] = true
-		}
-	}
-	for order := byPeople(parts); len(held) > 0 && len(held) < len(parts); {
-		var together part
-		for k := range held {
-			for who, x := range parts[k].of {
-				// As far from nothing as they could be: two that cancel out
-				// are still two values.
-				together.add(who, math.Abs(x))
-			}
-		}
-		if together.safe(least) {
-			break
-		}
-		for _, k := range order {
-			if !held[k] {
-				held[k] = true
-				break
-			}
-		}
-	}
-	return held
-}
-
-// way is one of the ways a question parts the records.
-type way struct {
-	in func(Record) string
-	// alike is a way by an answer somebody gave: a choice, and not a time.
-	alike bool
-	// shown is whether a part of it is in the answer, and not only taken
-	// from it.
-	shown func(string) bool
-}
-
-func (w working) ways(every string) []way {
-	any := func(string) bool { return true }
-	var out []way
-	inside := w.q.LastDays > 0
-	if w.q.By != "" && every != "" {
-		// Days outside of those asked for are one more step of the same
-		// time, and not another way of parting it.
-		same := inside && w.q.Day == w.q.By
-		out = append(out, way{shown: any, in: func(r Record) string {
-			d := w.day(r, w.q.By)
-			switch {
-			case d.IsZero():
-				return ""
-			case same && !w.lately(r):
-				return "earlier"
-			}
-			return startOf(d, every).Format(time.DateOnly)
-		}})
-		inside = inside && !same
-	} else if w.q.By != "" {
-		out = append(out, way{alike: true, shown: any, in: func(r Record) string { return w.says(r, w.q.By) }})
-	}
-	if w.q.Split != "" {
-		out = append(out, way{alike: true, shown: any, in: func(r Record) string { return w.says(r, w.q.Split) }})
-	}
-	var narrowed []string
-	for f := range w.q.Where {
-		narrowed = append(narrowed, f)
-	}
-	slices.Sort(narrowed)
-	for _, f := range narrowed {
-		out = append(out, way{alike: true, in: func(r Record) string { return w.says(r, f) },
-			shown: func(s string) bool {
-				return slices.ContainsFunc(w.q.Where[f], func(x string) bool { return w.c.meant(f, x) == s })
-			}})
-	}
-	if inside {
-		out = append(out, way{in: func(r Record) string { return strconv.FormatBool(w.lately(r)) }, shown: func(s string) bool { return s == "true" }})
-	}
-	return out
-}
-
-// held is what must not be shown of a question's answer: everything (all),
-// or the parts named, of the one way it goes by.
-func (w working) held(recs []Record, every string, least int) (parts map[string]bool, all bool) {
-	ways := w.ways(every)
-	var whole part
-	cells, places := map[string]*part{}, map[string][]string{}
-	for _, r := range recs {
-		x, has := w.value(r)
-		if !has {
-			continue
-		}
-		at := make([]string, len(ways))
-		in := true
-		for i, y := range ways {
-			at[i] = y.in(r)
-			in = in && y.shown(at[i])
-		}
-		if in {
-			whole.add(r.Owner, x)
-		}
-		k := strings.Join(at, "\x00")
-		if cells[k] == nil {
-			cells[k], places[k] = &part{}, at
-		}
-		cells[k].add(r.Owner, x)
-	}
-	if !whole.safe(least) {
-		return nil, true
-	}
-	switch len(ways) {
-	case 0:
-		return nil, false
-	case 1:
-		parts = holding(cells, least, ways[0].alike)
-		if len(parts) == len(cells) {
-			return nil, true
-		}
-		if w.q.By == "" {
-			for k := range parts {
-				if ways[0].shown(k) {
-					return nil, true
-				}
-			}
-			return nil, false
-		}
-		return parts, false
-	}
-	for _, p := range cells {
-		if !p.safe(least) {
-			return nil, true
-		}
-	}
-	// Among those who are alike in every other way, everybody the same.
-	for i, y := range ways {
-		if !y.alike {
-			continue
-		}
-		among := map[string]map[string]bool{}
-		for _, at := range places {
-			rest := strings.Join(slices.Delete(slices.Clone(at), i, i+1), "\x00")
-			if among[rest] == nil {
-				among[rest] = map[string]bool{}
-			}
-			among[rest][at[i]] = true
-		}
-		for _, says := range among {
-			if len(says) == 1 {
-				return nil, true
-			}
-		}
-	}
-	return nil, false
-}
-
-// total works a question out as a total of everybody's records, holding back
-// what would tell somebody's own.
-func (c *Collection) total(q Question, recs []Record, least int, now time.Time) Answer {
-	w := working{c: c, q: q, now: now}
-	steps := []string{w.step(recs)}
-	if steps[0] != "" {
-		steps = Steps[slices.Index(Steps, steps[0]):]
-	}
-	splits := []string{""}
-	if q.Split != "" {
-		splits = []string{q.Split, ""}
-	}
-	var best Answer
-	shown := 0
-	for _, every := range steps {
-		for _, split := range splits {
-			w.q.Split = split
-			parts, all := w.held(recs, every, least)
-			if all {
-				continue
-			}
-			a, n := w.without(recs, every, parts)
-			a.NoSplit = split != q.Split
-			if len(parts) == 0 {
-				return a
-			}
-			if n > shown {
-				best, shown = a, n
-			}
-		}
-	}
-	if shown > 0 {
-		return best
-	}
-	return Answer{Held: true, AsOf: now.UTC()}
-}
-
-// without is the answer with the parts named held back, and nothing in it
-// left of them, and how many records the rest of it is of.
-func (w working) without(recs []Record, every string, parts map[string]bool) (Answer, int) {
-	a := w.answer(w.matching(recs), every)
-	a.AsOf, a.Undated, a.Held = w.now.UTC(), 0, len(parts) > 0
-	shown := 0
-	for i, g := range a.Groups {
-		k := g.Name
-		if every != "" {
-			k = g.Day.Format(time.DateOnly)
-		}
-		for j := range a.Cells[i] {
-			x := &a.Cells[i][j]
-			if parts[k] {
-				*x = Cell{Held: true}
-			}
-			shown += x.N
-			w.alone(x)
-		}
-	}
-	w.alone(&a.All)
-	if every != "" && (w.q.LastDays == 0 || w.q.Day != w.q.By) {
-		// How far the records go is somebody's day, when it is held back.
-		gone := func(i int) bool { return a.Cells[i][0].Held }
-		for len(a.Groups) > 0 && gone(0) {
-			a.Groups, a.Cells = a.Groups[1:], a.Cells[1:]
-		}
-		for len(a.Groups) > 0 && gone(len(a.Groups)-1) {
-			a.Groups, a.Cells = a.Groups[:len(a.Groups)-1], a.Cells[:len(a.Cells)-1]
-		}
-	}
-	return a, shown
-}
-
-// alone leaves a total by itself: how many records a sum or an average is of
-// is another total, which nobody checked.
-func (w working) alone(x *Cell) {
-	if w.q.Show != Count {
-		x.N = min(x.N, 1)
-	}
-}
-
-// -- kept until enough has changed ------------------------------------------
-
-const totalsFile = ".totals.json"
-
-// kept is a collection's totals as they were last worked out, together.
+// kept is a collection's totals as they were last shown, by what was asked.
+// They are of many people, and nothing in it is anybody's own.
 type kept struct {
-	Made time.Time `json:"made"`
-	// Under is the declaration they were worked out by: its fields and its
-	// rules.
-	Under string `json:"under"`
-	// People is a word for what of each person's was counted, by a name
-	// made with Salt; Left is how many have gone from it since.
-	Salt   string            `json:"salt"`
-	People map[string]string `json:"people"`
-	Left   int               `json:"left,omitempty"`
-	Shown  map[string]Answer `json:"shown"`
+	Salt  []byte          `json:"salt"`
+	Shown map[string]once `json:"shown"`
 }
 
-// totals is what a store remembers of them between two pages.
-type totals struct {
-	mu sync.Mutex
-	at map[string]keptAt
+// once is one of them: by which declaration it was worked out, and how many
+// people's records there were then.
+type once struct {
+	Answer
+	Under  string `json:"under"`
+	People int    `json:"people"`
 }
 
-type keptAt struct {
-	k    kept
-	mod  time.Time
-	size int64
-	// seen is the version of the records it was last held against.
-	seen string
-}
-
-func (k kept) name(owner string) string { return k.word("whose", owner) }
-
-func (k kept) word(what ...string) string {
-	h := hmac.New(sha256.New, []byte(k.Salt))
-	for _, s := range what {
-		fmt.Fprintf(h, "%q;", s)
-	}
-	return hex.EncodeToString(h.Sum(nil))[:24]
-}
-
-// of is each person's name in it, and a word for what of theirs is counted.
-func (k kept) of(recs []Record) map[string]string {
-	each := map[string][]string{}
-	for _, r := range recs {
-		each[r.Owner] = append(each[r.Owner], r.ID+strconv.FormatInt(r.Updated.UnixNano(), 36))
-	}
-	out := map[string]string{}
-	for owner, what := range each {
-		sort.Strings(what)
-		out[k.name(owner)] = k.word(what...)
-	}
-	return out
-}
-
-// changed is how many people's records are not what was counted.
-func (k kept) changed(now map[string]string) int {
-	n := k.Left
-	for name, word := range now {
-		if k.People[name] != word {
-			n++
-		}
-	}
-	for name := range k.People {
-		if _, still := now[name]; !still {
-			n++
-		}
-	}
-	return n
-}
-
-// says is whether anybody was shown a number by it.
-func (k kept) says() bool {
-	for _, a := range k.Shown {
-		if a.All.N > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// under is the parts of a declaration that its totals are worked out by.
-func (c *Collection) under() string {
-	b, _ := json.Marshal([]any{c.Fields, c.Rules})
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:12])
-}
-
-// Totals answers q for people who may not read the records, of everybody's
-// together. all are the questions the site's pages ask of the collection:
-// they are answered at one moment, so that no two of them are of different
-// records. The answer is the last one, until as many people's records as the
-// smallest group have changed. CheckTotal says who may be shown it.
-func (s *Store) Totals(c *Collection, all []Question, q Question, now time.Time) (Answer, error) {
-	recs, version, _, err := s.Look(c.Name)
+// Total answers a question of everybody's records together, for somebody who
+// may not read them (CheckTotal). It is the last answer until enough people
+// have changed something, or its owner the declaration.
+func (s *Store) Total(c *Collection, q Question) (Answer, error) {
+	recs, _, _, err := s.Look(c.Name)
 	if err != nil {
 		return Answer{}, err
-	}
-	s.totals.mu.Lock()
-	defer s.totals.mu.Unlock()
-	path, key, under := filepath.Join(s.Dir, c.Name, totalsFile), q.Key(), c.under()
-	was := s.kept(c.Name, path)
-	if a, ok := was.k.Shown[key]; ok && was.seen == version && was.k.Under == under {
-		return a, nil
 	}
 	may := c.Totalled(true)
 	recs = slices.DeleteFunc(slices.Clone(recs), func(r Record) bool {
 		return r.Held || slices.ContainsFunc(may, func(f string) bool { return !slices.Contains(r.Open[Total], f) })
 	})
-	people := was.k.of(recs)
-	changed := was.k.changed(people)
-	a, asked := was.k.Shown[key]
-	switch {
-	case was.k.Made.IsZero(), was.k.Under != under, !asked && changed > 0, changed > 0 && !was.k.says(), changed >= c.Least():
-		// Worked out again. What the owner of the site changed, a rule, a
-		// formula or what a page shows, is not made to wait.
-	case asked:
-		// Whoever has gone leaves it now, and is counted as having.
-		gone := 0
-		for name := range was.k.People {
-			if _, still := people[name]; !still {
-				delete(was.k.People, name)
-				gone++
-			}
-		}
-		was.k.Left += gone
-		was.seen = version
-		return a, s.keep(c.Name, path, was, gone > 0)
+	b, _ := json.Marshal([]any{c.Fields, c.Rules})
+	under, key := fmt.Sprintf("%x", sha256.Sum256(b)), q.Key()
+
+	s.totals.Lock()
+	defer s.totals.Unlock()
+	path := filepath.Join(s.Dir, c.Name, totalsFile)
+	k := kept{Shown: map[string]once{}}
+	if body, err := atomicfile.Read(path); err == nil {
+		_ = json.Unmarshal(body, &k) // one that cannot be read is worked out again
 	}
-	next := kept{Made: now.UTC(), Under: under, Salt: was.k.Salt, Shown: map[string]Answer{}}
-	if next.Salt == "" {
-		b := make([]byte, 16)
-		_, _ = rand.Read(b)
-		next.Salt = hex.EncodeToString(b)
+	was := k.Shown[key]
+	if was.shows() && was.Under == under && changed(recs, was.AsOf, was.People) < c.Least() {
+		return was.Answer, nil
 	}
-	next.People = next.of(recs)
-	worked := c.WorkedAll(recs, now)
-	for _, x := range append(slices.Clone(all), q) {
-		if k := x.Key(); next.Shown[k].AsOf.IsZero() && x.Check(c) == nil {
-			next.Shown[k] = c.total(x, worked, c.Least(), now)
-		}
+	if len(k.Salt) == 0 {
+		k.Salt = make([]byte, 32)
+		_, _ = rand.Read(k.Salt)
 	}
-	err = s.keep(c.Name, path, keptAt{k: next, seen: version}, true)
-	// Somebody may have been erased between the reading and the writing.
-	s.letGoOf(c.Name)
-	return next.Shown[key], err
+	now := s.now().UTC()
+	w := working{c: c, q: q, now: now, cell: func(recs []Record) Cell { return c.moved(q, recs, k.Salt) }}
+	next := once{Answer: w.total(c.WorkedAll(recs, now)), Under: under, People: len(owners(recs))}
+	if k.Shown == nil || len(k.Shown) >= maxKept {
+		k.Shown = map[string]once{}
+	}
+	k.Shown[key] = next
+	if !next.shows() && !was.shows() {
+		return next.Answer, nil // nothing was shown, so nothing is kept
+	}
+	if b, err = json.Marshal(k); err == nil {
+		err = atomicfile.Write(path, append(b, '\n'), 0o600)
+	}
+	if err != nil {
+		// Shown and not kept, the next one would be up to the moment.
+		return Answer{}, err
+	}
+	return next.Answer, nil
 }
 
-// kept is what was last worked out, from memory while the file it is in has
-// not changed.
-func (s *Store) kept(coll, path string) keptAt {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return keptAt{}
-	}
-	if had, ok := s.totals.at[coll]; ok && had.mod.Equal(fi.ModTime()) && had.size == fi.Size() {
-		return had
-	}
-	out := keptAt{mod: fi.ModTime(), size: fi.Size()}
-	body, err := atomicfile.Read(path)
-	if err != nil || json.Unmarshal(body, &out.k) != nil {
-		return keptAt{}
+func owners(recs []Record) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range recs {
+		out[r.Owner] = true
 	}
 	return out
 }
 
-func (s *Store) keep(coll, path string, k keptAt, write bool) error {
-	if write && len(k.k.People)+k.k.Left > 0 {
-		body, err := json.Marshal(k.k)
-		if err != nil {
-			return err
+// changed is how many people have added, changed or deleted something since,
+// when there were so many of them. Somebody who deleted all they had and
+// added more is counted once, as nobody can say they are not the same.
+func changed(recs []Record, since time.Time, were int) int {
+	wrote, old := map[string]bool{}, map[string]bool{}
+	for _, r := range recs {
+		if r.Updated.After(since) {
+			wrote[r.Owner] = true
 		}
-		if err := atomicfile.Write(path, append(body, '\n'), 0o600); err != nil {
-			return err
+		if !r.Created.After(since) {
+			old[r.Owner] = true
 		}
-		fi, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		k.mod, k.size = fi.ModTime(), fi.Size()
 	}
-	if s.totals.at == nil {
-		s.totals.at = map[string]keptAt{}
-	}
-	s.totals.at[coll] = k
-	return nil
+	gone, fresh := were-len(old), len(owners(recs))-len(old)
+	return len(wrote) + max(0, gone-fresh)
 }
 
-// letGo takes whoever keeps nothing here any more out of what is kept for
-// totals, under hold: nothing left on the disk says that they did.
-func (s *Store) letGo() {
-	entries, err := os.ReadDir(s.Dir)
-	if err != nil {
-		return
-	}
-	s.totals.mu.Lock()
-	defer s.totals.mu.Unlock()
-	for _, e := range entries {
-		if e.IsDir() {
-			s.letGoOf(e.Name())
+// total works a question out for people who may not read what it is from. A
+// chart over time takes the first step whose every bar is of enough people,
+// or else the one that shows most.
+func (w working) total(recs []Record) Answer {
+	in, best, most := w.matching(recs), Answer{}, -1
+	for _, every := range w.steps(in) {
+		a := w.answer(in, every)
+		a.Undated, a.AsOf = 0, w.now
+		held, shown := a.trim(w)
+		if shown > most {
+			best, most = a, shown
+		}
+		if held == 0 {
+			break
 		}
 	}
+	return best
 }
 
-func (s *Store) letGoOf(coll string) {
-	path := filepath.Join(s.Dir, coll, totalsFile)
-	body, err := atomicfile.Read(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
-	var k kept
-	owners, dirErr := os.ReadDir(filepath.Join(s.Dir, coll))
-	if err == nil && dirErr == nil && json.Unmarshal(body, &k) == nil {
-		here := map[string]bool{}
-		for _, o := range owners {
-			here[k.name(o.Name())] = true
-		}
-		was := len(k.People)
-		maps.DeleteFunc(k.People, func(name, _ string) bool { return !here[name] })
-		if len(k.People) == was {
-			return
-		}
-		k.Left += was - len(k.People)
-		if body, err = json.Marshal(k); err == nil && atomicfile.Write(path, append(body, '\n'), 0o600) == nil {
-			delete(s.totals.at, coll)
-			return
+// trim takes what is held back out of a chart where that it is there at all
+// would say something: a day before any other, or a choice long gone. It
+// answers how many of the rest are held back and how many are shown.
+func (a *Answer) trim(w working) (held, shown int) {
+	all := func(row []Cell) bool { return !slices.ContainsFunc(row, func(x Cell) bool { return !x.Held }) }
+	choices := w.c.choices(w.q.By)
+	for i := len(a.Groups) - 1; i >= 0; i-- {
+		g := a.Groups[i]
+		first := !slices.ContainsFunc(a.Cells[:i], func(row []Cell) bool { return !all(row) })
+		edge := !g.Day.IsZero() && (first || i == len(a.Groups)-1)
+		offered := g.Day.IsZero() && !g.None && slices.Contains(choices, g.Name)
+		if all(a.Cells[i]) && (edge || g.Day.IsZero() && !offered) {
+			a.Groups, a.Cells = slices.Delete(a.Groups, i, i+1), slices.Delete(a.Cells, i, i+1)
 		}
 	}
-	// What cannot be read, or written again, is worked out again.
-	delete(s.totals.at, coll)
-	_ = os.Remove(path)
+	for _, row := range a.Cells {
+		for _, x := range row {
+			if x.Held {
+				held++
+			} else {
+				shown++
+			}
+		}
+	}
+	return held, shown
+}
+
+// shows is whether there is any number in an answer.
+func (a Answer) shows() bool {
+	return a.All.Given || slices.ContainsFunc(a.Cells, func(row []Cell) bool {
+		return slices.ContainsFunc(row, func(x Cell) bool { return x.Given })
+	})
+}
+
+// moved is what some records come to, for somebody who may not read them:
+// held back when too few people wrote them or one makes up half of it, and
+// else moved by a part of what the one who adds most adds, and rounded to
+// about that. Which part goes by the records and by a salt nobody sees.
+func (c *Collection) moved(q Question, recs []Record, salt []byte) Cell {
+	w := working{c: c, q: q}
+	each, n, sum, all := map[string]float64{}, 0, 0.0, 0.0
+	h := hmac.New(sha256.New, salt)
+	_, _ = io.WriteString(h, q.Of)
+	for _, r := range recs {
+		if x, has := w.value(r); has {
+			each[r.Owner] += x
+			sum += x
+			n++
+			fmt.Fprintf(h, "\n%s %d", r.ID, r.Updated.UnixNano())
+		}
+	}
+	most := 0.0
+	for _, x := range each {
+		most, all = max(most, math.Abs(x)), all+math.Abs(x)
+	}
+	if len(each) < c.Least() || 2*most > all {
+		return Cell{Held: true}
+	}
+	part := float64(binary.BigEndian.Uint32(h.Sum(nil)))/math.MaxUint32*2 - 1 // from -1 to 1
+	x := sum + part*most
+	switch q.Show {
+	case Count:
+		x = max(x, float64(c.Least()))
+	case Average:
+		x, most = x/float64(n), most/float64(n)
+	}
+	if most > 0 {
+		step := math.Pow(10, math.Floor(math.Log10(most)))
+		x = math.Round(x/step) * step
+	}
+	return Cell{Value: x, Given: true}
 }

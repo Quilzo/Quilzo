@@ -70,6 +70,8 @@ type MemberCollection struct {
 	// Kept is how long, in words, and SeenBy who sees a record beside its
 	// writer and the staff, empty when nobody does.
 	Kept, SeenBy string
+	// Shared is whether others see any record, once it is let.
+	Shared bool
 	// Held is how many there are, Unreadable how many of them could not be
 	// read, and Waiting how many others see once a person has looked.
 	Held, Unreadable, Waiting int
@@ -272,7 +274,7 @@ func (s *Server) memberRecord(w http.ResponseWriter, r *http.Request, p principa
 			m.Created.Format("2 January 2006") + "."},
 		"Said": memberSaid(r.URL.Query().Get("said")), "Coll": coll, "M": m, "Problem": problem,
 		"Changed": !m.Updated.Equal(m.Created), "ReadOnly": p.Limits.ReadOnly,
-		"CanLet":   coll.SeenBy != "" && s.MemberRecords.Let != nil && !p.Limits.ReadOnly,
+		"CanLet":   coll.Shared && s.MemberRecords.Let != nil && !p.Limits.ReadOnly,
 		"CanErase": s.allows(p, auth.ActGrant, auth.DataResource(coll.Name)) && !p.Limits.ReadOnly}
 	if problem != "" {
 		data["Status"] = http.StatusUnprocessableEntity

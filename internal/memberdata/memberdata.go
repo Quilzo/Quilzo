@@ -583,10 +583,10 @@ type Store struct {
 
 	mu   sync.Mutex
 	gone bool // under hold: a record went
-	// seen is what the site last read of each collection (shared.go), and
-	// totals what it last showed of them all together (totals.go).
-	seen   looks
-	totals totals
+	// seen is what the site last read of each collection (shared.go).
+	seen looks
+	// totals is held while one is read, worked out or kept (totals.go).
+	totals sync.Mutex
 }
 
 // Open returns the store under dir, making it.
@@ -616,9 +616,6 @@ func (s *Store) hold() (func(), error) {
 	}
 	return func() {
 		s.seen.stale()
-		if s.gone {
-			s.letGo()
-		}
 		tell := s.gone && s.Erased != nil
 		s.gone = false
 		unlock()

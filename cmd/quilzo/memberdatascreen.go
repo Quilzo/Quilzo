@@ -165,16 +165,20 @@ func memberNames(root string) func(id string) string {
 
 func memberCollectionView(c *memberdata.Collection) admin.MemberCollection {
 	return admin.MemberCollection{Name: c.Name, Title: c.Title, Purpose: c.Purpose, Basis: c.Basis,
-		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules,
+		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules, Shared: len(c.Shared(true)) > 0,
 		Reads: c.Allows(memberdata.Who{Kind: memberdata.Staff}, memberdata.Read)}
 }
 
 func memberRecordView(c *memberdata.Collection, r memberdata.Record, called string, reads, changes []string) admin.MemberRecord {
-	fields := func(names []string) []admin.MemberField {
+	fields := func(names []string, written bool) []admin.MemberField {
 		var out []admin.MemberField
 		for _, n := range names {
 			if f, ok := c.Field(n); ok {
-				out = append(out, admin.MemberField{Name: f.Name, Label: f.Label, Kind: string(f.Kind), Value: r.Values[n],
+				says := r.Values[n]
+				if written {
+					says = memberdata.Written(f, says, "en")
+				}
+				out = append(out, admin.MemberField{Name: f.Name, Label: f.Label, Kind: string(f.Kind), Value: says,
 					Help: f.Help, Required: f.Required, Choices: f.Choices})
 			}
 		}
@@ -183,5 +187,5 @@ func memberRecordView(c *memberdata.Collection, r memberdata.Record, called stri
 	// Anybody but its owner with an account sees most of what others see.
 	seen := c.Reads(r, "another")
 	return admin.MemberRecord{ID: r.ID, Owner: r.Owner, OwnerName: called, Created: r.Created, Updated: r.Updated,
-		Waiting: r.Held, Seen: len(seen) > 0, Shown: fields(reads), Ask: fields(changes)}
+		Waiting: r.Held, Seen: len(seen) > 0, Shown: fields(reads, true), Ask: fields(changes, false)}
 }

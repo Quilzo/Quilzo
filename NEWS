@@ -19,6 +19,23 @@ Unreleased
 *** Each answer says what it cost, where the model has a price.
 *** Needs a model that can call tools. Others work as before.
 
+** New: figures, charts and totals from what people keep in an app
+*** Say "a chart of the hours each week, by project" in the conversation, or
+    give an app_data section the view figures, bars, columns or line. It is
+    drawn by the server with no script, has its numbers in a table, and
+    changes by itself when somebody adds a record.
+*** Everybody sees figures of what they may read and of nothing else.
+*** To show what everybody's records come to, to people who may not read them,
+    a collection says so with a rule of its own. Such a total is of at least
+    five people, is moved a little by chance, and is worked out again only when
+    enough people have changed something. docs/cms.md says what that does and
+    does not protect.
+*** A field can be worked out from the others: price * quantity, days(from,
+    to), if(score >= 15, "High", "Low"). It has a unit and decimals, and is in
+    lists, filters, charts and exports.
+*** The leak check plants numbers too, and refuses a publish that would show
+    a figure worked out from a record somebody may not read.
+
 ** The assistant finds parts of a page nobody can see
 *** A part added to a page whose layout draws none was accepted and never
     shown. The assistant is now told, with the layouts that do draw them.

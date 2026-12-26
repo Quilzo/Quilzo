@@ -270,9 +270,9 @@ func privately(w http.ResponseWriter) {
 
 // ownedField is one field as a page of a member's records draws it.
 type ownedField struct {
-	Name, Label, Kind, Help, Value string
-	Required                       bool
-	Choices                        []string
+	Name, Label, Kind, Help, Value, Unit string
+	Required                             bool
+	Choices                              []string
 }
 
 type ownedRow struct {
@@ -300,7 +300,18 @@ func ownedFields(c *memberdata.Collection, names []string, values map[string]str
 			continue
 		}
 		out = append(out, ownedField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Help: fl.Help,
-			Value: values[fl.Name], Required: fl.Required, Choices: fl.Choices})
+			Value: values[fl.Name], Unit: fl.Unit, Required: fl.Required, Choices: fl.Choices})
+	}
+	return out
+}
+
+// ownedShown is a record's fields as its owner reads them, with what is
+// worked out from them.
+func (st *Site) ownedShown(c *memberdata.Collection, names []string, rec memberdata.Record) []ownedField {
+	out := ownedFields(c, names, c.Worked(rec, st.formsNow()).Values)
+	for i := range out {
+		fl, _ := c.Field(out[i].Name)
+		out[i].Value = memberdata.Written(fl, out[i].Value, st.siteLang())
 	}
 	return out
 }
@@ -334,7 +345,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 			return
 		}
 		for _, rec := range recs {
-			shown := ownedFields(c, reads, rec.Values)
+			shown := st.ownedShown(c, reads, rec)
 			title := rec.Created.Format("2 January 2006")
 			if len(shown) > 0 && strings.TrimSpace(shown[0].Value) != "" {
 				title = shown[0].Value
@@ -357,7 +368,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		Honeypot: form.Honeypot, Back: MyPath(c.Name),
 		Created: rec.Created.Format("2 January 2006"), Updated: rec.Updated.Format("2 January 2006")}
 	reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
-	v.Shown = ownedFields(c, reads, rec.Values)
+	v.Shown = st.ownedShown(c, reads, rec)
 	if change := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Change); len(change) > 0 {
 		values := rec.Values
 		if typed != nil {
@@ -446,7 +457,7 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`<!doctype html>
   <form method="post" action="{{.V.Action}}" class="qz-record-form">
     <input type="hidden" name="form_started" value="{{.V.Stamp}}">
     <p class="qz-sr" aria-hidden="true"><label>Leave this empty <input name="{{.V.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
-    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}</label><br>
+    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}{{with .Unit}} <span class="qz-small">in {{.}}</span>{{end}}</label><br>
     {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
     {{with .Help}}<br><span class="qz-small">{{.}}</span>{{end}}</p>{{end}}
     <p class="qz-small">{{.V.Told}}</p>

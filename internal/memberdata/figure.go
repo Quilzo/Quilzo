@@ -4,9 +4,7 @@
 package memberdata
 
 import (
-	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -31,7 +29,7 @@ import (
 // sees their own figures.
 //
 // Totals of records somebody may not read are another thing, which a rule
-// allows by name or nobody has: see totals.go.
+// allows by name or nobody has: totals.go.
 
 // What a figure shows.
 const (
@@ -52,7 +50,17 @@ var Steps = []string{"day", "week", "month", "year"}
 // days of one, in a collection that has no field of that name.
 const Added = "added"
 
+// Chart views of a page's section, and a row of figures.
 const (
+	Figures = "figures"
+	Bars    = "bars"
+	Columns = "columns"
+	Line    = "line"
+)
+
+const (
+	// maxFigures is how many figures one section shows.
+	maxFigures = 8
 	// maxSteps is how many days, weeks or months a chart draws; one over it
 	// goes by the next step up.
 	maxSteps = 100
@@ -130,16 +138,16 @@ func (c *Collection) dated(name string) bool {
 	return k == form.Date || name == Added && !is
 }
 
-// sorted is whether a field says one of a few things, and which.
-func (c *Collection) sorted(name string) ([]string, bool) {
-	switch k, choices := c.Gives(name); k {
-	case form.Choice:
-		return choices, true
-	case form.Agree:
-		return []string{"Yes", "No"}, true
+// choices are the few things a field says; none when it says anything.
+func (c *Collection) choices(name string) []string {
+	k, choices := c.Gives(name)
+	if k == form.Agree {
+		return []string{"Yes", "No"}
 	}
-	return nil, false
+	return choices
 }
+
+func (c *Collection) sorted(name string) bool { return len(c.choices(name)) > 0 }
 
 // Check says in plain words why a question cannot be asked of a collection.
 func (q Question) Check(c *Collection) error {
@@ -159,28 +167,24 @@ func (q Question) Check(c *Collection) error {
 		}
 	}
 	byDate := q.By != "" && c.dated(q.By)
-	if q.By != "" && !byDate {
-		if _, ok := c.sorted(q.By); !ok {
-			return fmt.Errorf("it goes by %s, which is neither a choice nor a date of %s; those are %s", q.By, c.Name,
-				strings.TrimPrefix(c.named(form.Choice, form.Agree, form.Date)+", "+Added, ", "))
-		}
+	if q.By != "" && !byDate && !c.sorted(q.By) {
+		return fmt.Errorf("it goes by %s, which is neither a choice nor a date of %s; those are %s", q.By, c.Name,
+			strings.TrimPrefix(c.named(form.Choice, form.Agree, form.Date)+", "+Added, ", "))
 	}
 	if q.Every != "" && !slices.Contains(Steps, q.Every) {
 		return fmt.Errorf("it goes by %q; a chart over time goes by %s", q.Every, strings.Join(Steps, ", "))
 	}
-	if q.Split != "" {
-		if _, ok := c.sorted(q.Split); !ok || q.Split == q.By || q.By == "" {
-			return fmt.Errorf("it is split by %s; a chart is split by a choice of %s that it does not already go by: %s", q.Split, c.Name,
-				c.named(form.Choice, form.Agree))
-		}
+	if q.Split != "" && (!c.sorted(q.Split) || q.Split == q.By || q.By == "") {
+		return fmt.Errorf("it is split by %s; a chart is split by a choice of %s that it does not already go by: %s", q.Split, c.Name,
+			c.named(form.Choice, form.Agree))
 	}
 	for f, says := range q.Where {
 		if _, ok := c.Field(f); !ok {
 			return fmt.Errorf("it is narrowed by %s, which is not a field of %s", f, c.Name)
 		}
-		choices, ok := c.sorted(f)
+		choices := c.choices(f)
 		for _, s := range says {
-			if ok && !slices.Contains(choices, c.meant(f, s)) {
+			if choices != nil && !slices.Contains(choices, c.meant(f, s)) {
 				return fmt.Errorf("%s is never %q; it is %s", f, s, strings.Join(choices, ", "))
 			}
 		}
@@ -216,7 +220,7 @@ type Cell struct {
 	N     int     `json:"n,omitempty"`
 	Value float64 `json:"value,omitempty"`
 	Given bool    `json:"given,omitempty"`
-	// Held is a total that is not shown, because it is of too few people.
+	// Held is a total that is not shown (totals.go).
 	Held bool `json:"held,omitempty"`
 }
 
@@ -233,44 +237,42 @@ type Answer struct {
 	Every string `json:"every,omitempty"`
 	// Undated is how many records had no day to be drawn at.
 	Undated int `json:"undated,omitempty"`
-
-	// The rest are totals' (totals.go): whether some are held back, whether
-	// it is drawn without its split for that, and as of when.
-	Held    bool      `json:"held,omitempty"`
-	NoSplit bool      `json:"no_split,omitempty"`
-	AsOf    time.Time `json:"as_of,omitzero"`
+	// AsOf is when a total was worked out (totals.go).
+	AsOf time.Time `json:"as_of,omitzero"`
 }
-
-// Empty is an answer there is nothing to draw of.
-func (a Answer) Empty() bool { return a.All.N == 0 && !a.Held }
 
 // Answer is a question answered for somebody, from the records they may read,
 // or, with mine, their own. The records come with what is worked out in them
 // (Worked).
 func (c *Collection) Answer(q Question, recs []Record, member string, mine bool, now time.Time) Answer {
-	needs := slices.DeleteFunc(q.Needs(), func(f string) bool {
-		_, is := c.Field(f)
-		return f == Added && !is
-	})
 	var in []Record
 	for _, r := range recs {
 		if mine && (member == "" || r.Owner != member) {
 			continue
 		}
-		reads := c.Reads(r, member)
-		if len(reads) == 0 || slices.ContainsFunc(needs, func(f string) bool { return !slices.Contains(reads, f) }) {
-			continue
+		if c.Answers(q, c.Reads(r, member)) {
+			in = append(in, r)
 		}
-		in = append(in, r)
 	}
-	w := working{c: c, q: q, now: now}
-	return w.answer(w.matching(in), w.step(in))
+	return c.Made(q, in, now)
 }
 
-// Made is a question answered from records nobody keeps, for a preview.
+// Answers is whether somebody who reads these fields of a record may have it
+// in an answer: every field the question looks at is among them.
+func (c *Collection) Answers(q Question, reads []string) bool {
+	return len(reads) > 0 && !slices.ContainsFunc(q.Needs(), func(f string) bool {
+		_, is := c.Field(f)
+		return !slices.Contains(reads, f) && (is || f != Added)
+	})
+}
+
+// Made is a question answered from all of some records: nobody's, for a
+// preview.
 func (c *Collection) Made(q Question, recs []Record, now time.Time) Answer {
 	w := working{c: c, q: q, now: now}
-	return w.answer(w.matching(recs), w.step(recs))
+	w.cell = w.adds
+	recs = w.matching(recs)
+	return w.answer(recs, w.steps(recs)[0])
 }
 
 // working is a question being answered.
@@ -278,6 +280,8 @@ type working struct {
 	c   *Collection
 	q   Question
 	now time.Time
+	// cell is what some of the records come to.
+	cell func([]Record) Cell
 }
 
 // says is what a record says in a field that says one of a few things.
@@ -341,8 +345,9 @@ func (w working) lately(r Record) bool {
 	return !d.IsZero() && !d.After(w.today()) && d.After(w.today().AddDate(0, 0, -w.q.LastDays))
 }
 
-func (w working) fits(r Record, f string) bool {
-	return slices.ContainsFunc(w.q.Where[f], func(s string) bool { return w.c.meant(f, s) == w.says(r, f) })
+// Fits is whether a record says one of these in a field.
+func (c *Collection) Fits(r Record, f string, says []string) bool {
+	return slices.ContainsFunc(says, func(s string) bool { return c.meant(f, s) == working{c: c}.says(r, f) })
 }
 
 func (w working) matching(recs []Record) []Record {
@@ -350,8 +355,8 @@ func (w working) matching(recs []Record) []Record {
 	for _, r := range recs {
 		_, has := w.value(r)
 		fits := has && w.lately(r)
-		for f := range w.q.Where {
-			fits = fits && w.fits(r, f)
+		for f, says := range w.q.Where {
+			fits = fits && w.c.Fits(r, f, says)
 		}
 		if fits {
 			out = append(out, r)
@@ -374,16 +379,9 @@ func startOf(d time.Time, every string) time.Time {
 	return d
 }
 
+// nextOf is the start of the next one: a day that is surely in it, begun.
 func nextOf(d time.Time, every string) time.Time {
-	switch every {
-	case "week":
-		return d.AddDate(0, 0, 7)
-	case "month":
-		return d.AddDate(0, 1, 0)
-	case "year":
-		return d.AddDate(1, 0, 0)
-	}
-	return d.AddDate(0, 0, 1)
+	return startOf(d.AddDate(0, 0, map[string]int{"day": 1, "week": 7, "month": 31, "year": 366}[every]), every)
 }
 
 // span is the first and the last day a chart over time draws: the days asked
@@ -418,13 +416,15 @@ func stepsBetween(from, to time.Time, every string) []time.Time {
 	return out
 }
 
-// step is what a chart over time goes by: what was asked for, or what suits
-// how long it is, and the next one up when there would be too many.
-func (w working) step(recs []Record) string {
+// steps are what a chart over time may go by: what was asked for, or what
+// suits how long it is, or the next one up while there would be too many,
+// and then those longer. A chart that is not over time has one, without a
+// name.
+func (w working) steps(recs []Record) []string {
 	if w.q.By == "" || !w.c.dated(w.q.By) {
-		return ""
+		return []string{""}
 	}
-	from, to := w.span(w.matching(recs))
+	from, to := w.span(recs)
 	every := w.q.Every
 	if every == "" {
 		switch days := int(to.Sub(from).Hours()/24) + 1; {
@@ -438,44 +438,37 @@ func (w working) step(recs []Record) string {
 			every = "year"
 		}
 	}
-	for i := slices.Index(Steps, every); i < len(Steps)-1; i++ {
-		if len(stepsBetween(from, to, Steps[i])) <= maxSteps {
-			return Steps[i]
-		}
+	i := slices.Index(Steps, every)
+	for i < len(Steps)-1 && len(stepsBetween(from, to, Steps[i])) > maxSteps {
+		i++
 	}
-	return Steps[len(Steps)-1]
+	return Steps[i:]
 }
 
 // -- sharing out -----------------------------------------------------------
 
-// tally is what some records come to.
-type tally struct {
-	n              int
-	sum, low, high float64
-}
-
-func (t *tally) add(x float64) {
-	if t.n == 0 {
-		t.low, t.high = x, x
-	}
-	t.n, t.sum, t.low, t.high = t.n+1, t.sum+x, min(t.low, x), max(t.high, x)
-}
-
-func (t tally) cell(show string) Cell {
-	x := Cell{N: t.n, Given: t.n > 0}
-	switch show {
-	case Count:
-		x.Value, x.Given = float64(t.n), true
-	case Sum:
-		x.Value, x.Given = t.sum, true
-	case Average:
-		if t.n > 0 {
-			x.Value = t.sum / float64(t.n)
+// adds is what some records come to, for somebody who may read them.
+func (w working) adds(recs []Record) Cell {
+	x := Cell{}
+	for _, r := range recs {
+		v, has := w.value(r)
+		switch {
+		case !has:
+			continue
+		case x.N == 0:
+			x.Value = v
+		case w.q.Show == Lowest:
+			x.Value = min(x.Value, v)
+		case w.q.Show == Highest:
+			x.Value = max(x.Value, v)
+		default:
+			x.Value += v
 		}
-	case Lowest:
-		x.Value = t.low
-	case Highest:
-		x.Value = t.high
+		x.N++
+	}
+	x.Given = x.N > 0 || w.q.Show == Count || w.q.Show == Sum
+	if w.q.Show == Average && x.N > 0 {
+		x.Value /= float64(x.N)
 	}
 	if math.IsInf(x.Value, 0) || math.IsNaN(x.Value) {
 		x.Value, x.Given = 0, false
@@ -486,7 +479,7 @@ func (t tally) cell(show string) Cell {
 // groups are the choices of a field in the order it offers them, then what
 // it once offered and some records still say, then those that do not say.
 func (w working) groups(f string, recs []Record) []Group {
-	choices, _ := w.c.sorted(f)
+	choices := w.c.choices(f)
 	var out []Group
 	for _, x := range choices {
 		out = append(out, Group{Name: x})
@@ -541,13 +534,7 @@ func placeOf(groups []Group, says string) int {
 
 // answer works a question out from the records that match it.
 func (w working) answer(recs []Record, every string) Answer {
-	a := Answer{Every: every}
-	var all tally
-	for _, r := range recs {
-		x, _ := w.value(r)
-		all.add(x)
-	}
-	a.All = all.cell(w.q.Show)
+	a := Answer{Every: every, All: w.cell(recs)}
 	if w.q.By == "" {
 		return a
 	}
@@ -564,49 +551,166 @@ func (w working) answer(recs []Record, every string) Answer {
 	} else {
 		a.Groups = w.groups(w.q.By, recs)
 	}
-	sums := make([][]tally, len(a.Groups))
-	for i := range sums {
-		sums[i] = make([]tally, max(1, len(a.Series)))
+	in := make([][][]Record, len(a.Groups))
+	for i := range in {
+		in[i] = make([][]Record, max(1, len(a.Series)))
 	}
 	for _, r := range recs {
-		at, in := 0, 0
-		if every != "" {
-			var ok bool
-			if at, ok = place[startOf(w.day(r, w.q.By), every)]; !ok {
-				a.Undated++
-				continue
-			}
-		} else {
+		at, col := 0, 0
+		if every == "" {
 			at = placeOf(a.Groups, w.says(r, w.q.By))
+		} else if i, ok := place[startOf(w.day(r, w.q.By), every)]; ok {
+			at = i
+		} else {
+			a.Undated++
+			continue
 		}
 		if a.Series != nil {
-			in = placeOf(a.Series, w.says(r, w.q.Split))
+			col = placeOf(a.Series, w.says(r, w.q.Split))
 		}
-		x, _ := w.value(r)
-		sums[at][in].add(x)
+		in[at][col] = append(in[at][col], r)
 	}
-	for _, row := range sums {
+	for _, row := range in {
 		var cells []Cell
-		for _, t := range row {
-			cells = append(cells, t.cell(w.q.Show))
+		for _, some := range row {
+			cells = append(cells, w.cell(some))
 		}
 		a.Cells = append(a.Cells, cells)
 	}
 	return a
 }
 
-// byPeople orders the parts of a total from the fewest people up, the same
-// way every time.
-func byPeople(parts map[string]*part) []string {
-	var keys []string
-	for k := range parts {
-		keys = append(keys, k)
-	}
-	slices.SortFunc(keys, func(a, b string) int {
-		return cmp.Or(cmp.Compare(len(parts[a].of), len(parts[b].of)), cmp.Compare(a, b))
-	})
-	return keys
+// -- what a page asks ------------------------------------------------------
+
+// Asked is what a section of a page asks (app_data): its row of figures, or
+// its one chart. View is none of the views above when it shows the records
+// themselves.
+type Asked struct {
+	View string
+	// Mine is of whoever is asking alone, and Totals of everybody's
+	// together, for people who may not read them.
+	Mine, Totals bool
+	Figures      []Figure
 }
 
-// ErrNoTotals is a total no rule allows.
-var ErrNoTotals = errors.New("no rule lets anybody see these as totals")
+// Figure is one of them, and what it is called.
+type Figure struct {
+	Label string
+	Question
+}
+
+// Asks reads what a section asks of the collection.
+func (c *Collection) Asks(d map[string]any) Asked {
+	a := Asked{View: said(d, "view"), Mine: said(d, "whose") == "mine", Totals: said(d, "whose") == "totals"}
+	switch a.View {
+	case Figures:
+		list, _ := d["figures"].([]any)
+		for _, x := range list {
+			if one, ok := x.(map[string]any); ok && len(a.Figures) < maxFigures {
+				a.Figures = append(a.Figures, c.asks(d, one))
+			}
+		}
+		if len(a.Figures) == 0 {
+			a.Figures = []Figure{c.asks(nil, d)}
+		}
+	case Bars, Columns, Line:
+		f := c.asks(nil, d)
+		f.By, f.Split, f.Every = said(d, "group"), said(d, "split"), said(d, "every")
+		if f.By == "" && a.View != Bars {
+			f.By = Added
+		}
+		for _, fl := range c.Fields {
+			if f.By == "" && c.sorted(fl.Name) {
+				f.By = fl.Name
+			}
+		}
+		if f.LastDays > 0 && said(d, "date") == "" && c.dated(f.By) {
+			f.Day = f.By
+		}
+		a.Figures = []Figure{f}
+	}
+	return a
+}
+
+// asks is one figure, narrowed as the section it is in is and by its own.
+func (c *Collection) asks(section, d map[string]any) Figure {
+	q := Question{Show: said(d, "show"), Of: said(d, "of"), Day: said(d, "date")}
+	if q.Show == "" && q.Of == "" {
+		q.Show = Count
+	} else if q.Show == "" {
+		q.Show = Sum
+	}
+	if q.Show == Count {
+		q.Of = ""
+	}
+	for _, from := range []map[string]any{section, d} {
+		if n, ok := from["last_days"].(float64); ok {
+			q.LastDays = int(n)
+		}
+		for f, says := range WhereOf(from) {
+			if q.Where == nil {
+				q.Where = map[string][]string{}
+			}
+			q.Where[f] = says
+		}
+	}
+	if q.Day == "" {
+		q.Day = said(section, "date")
+	}
+	if q.LastDays == 0 {
+		q.Day = ""
+	} else if q.Day == "" {
+		q.Day = Added
+	}
+	return Figure{Label: said(d, "label"), Question: q}
+}
+
+func said(d map[string]any, key string) string {
+	s, _ := d[key].(string)
+	return strings.TrimSpace(s)
+}
+
+// WhereOf is what a section, or a figure of one, is narrowed to: a field's
+// one answer, or any of several.
+func WhereOf(d map[string]any) map[string][]string {
+	where, _ := d["where"].(map[string]any)
+	out := map[string][]string{}
+	for f, v := range where {
+		out[f] = []string{}
+		if s, ok := v.(string); ok {
+			out[f] = []string{s}
+		}
+		list, _ := v.([]any)
+		for _, x := range list {
+			if s, ok := x.(string); ok {
+				out[f] = append(out[f], s)
+			}
+		}
+	}
+	return out
+}
+
+// CheckAsks says in plain words why what a section asks cannot be shown.
+func (c *Collection) CheckAsks(d map[string]any) error {
+	a := c.Asks(d)
+	if a.Totals && len(a.Figures) == 0 {
+		return fmt.Errorf(`whose is "totals", which only figures and charts show: say view "%s", "%s", "%s" or "%s"`, Figures, Bars, Columns, Line)
+	}
+	list, _ := d["figures"].([]any)
+	if a.View == Figures && len(list) > maxFigures {
+		return fmt.Errorf("it shows %d figures; the most in one part of a page is %d", len(list), maxFigures)
+	}
+	for _, f := range a.Figures {
+		err := f.Check(c)
+		if err == nil && a.Totals {
+			err = c.CheckTotal(f.Question, true)
+		}
+		if err != nil && f.Label != "" {
+			return fmt.Errorf("the figure “%s”: %w", f.Label, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

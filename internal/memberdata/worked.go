@@ -6,7 +6,7 @@ package memberdata
 import (
 	"errors"
 	"fmt"
-	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +42,8 @@ const (
 	// MaxWorked is how many fields of a collection are worked out.
 	MaxWorked = 12
 	maxUnit   = 12
+	// Few is as many decimals as say something of a number: 4.17, 0.0123.
+	Few = -2
 )
 
 // asAsked is a field as a form asks it, without what only a record has.
@@ -268,24 +270,26 @@ func (c *Collection) Worked(r Record, now time.Time) Record {
 	if !c.Works() {
 		return r
 	}
-	values := maps.Clone(r.Values)
-	if values == nil {
-		values = map[string]string{}
+	values, have := map[string]string{}, map[string]formula.Value{}
+	for name, says := range r.Values {
+		if fl, _ := c.Field(name); fl.Kind != form.Formula { // whatever a file says
+			values[name] = says
+		}
 	}
 	for _, fl := range c.Fields {
 		if fl.Kind != form.Formula {
+			have[fl.Name] = worth(fl, values[fl.Name])
 			continue
 		}
-		delete(values, fl.Name) // whatever a file says
 		f, err := formula.Parse(fl.Formula)
 		if err != nil {
 			continue
 		}
-		v := f.Work(func(name string) formula.Value { return c.value(name, values[name]) }, now)
-		switch v.Kind {
-		case formula.Number:
-			values[fl.Name] = formula.Text(v.N, decimalsOf(fl))
-		case formula.Words:
+		v := f.Work(func(name string) formula.Value { return have[name] }, now)
+		have[fl.Name] = v
+		if v.Kind == formula.Number {
+			values[fl.Name] = formula.Text(v.N, -1)
+		} else if v.Kind == formula.Words {
 			values[fl.Name] = v.S
 		}
 	}
@@ -305,9 +309,8 @@ func (c *Collection) WorkedAll(recs []Record, now time.Time) []Record {
 	return out
 }
 
-// value is what a field says, as a formula works with it.
-func (c *Collection) value(name, says string) formula.Value {
-	fl, _ := c.Field(name)
+// worth is what somebody filled in, as a formula works with it.
+func worth(fl form.Field, says string) formula.Value {
 	switch fl.Kind {
 	case form.Number:
 		return number(says)
@@ -321,13 +324,6 @@ func (c *Collection) value(name, says string) formula.Value {
 		}
 	case form.Agree:
 		return formula.Value{Kind: formula.Truth, T: says != ""}
-	case form.Formula:
-		if gives, _ := c.worksOut(fl); gives.Kind == formula.Number {
-			return number(says)
-		}
-		if says != "" {
-			return formula.Value{Kind: formula.Words, S: says}
-		}
 	}
 	return formula.Value{}
 }
@@ -338,13 +334,6 @@ func number(says string) formula.Value {
 		return formula.Value{}
 	}
 	return formula.Num(x)
-}
-
-func decimalsOf(fl form.Field) int {
-	if fl.Decimals == nil {
-		return -1
-	}
-	return *fl.Decimals
 }
 
 // -- how a number is written -----------------------------------------------
@@ -362,7 +351,14 @@ func Written(fl form.Field, value, lang string) string {
 	if v.Kind != formula.Number {
 		return value
 	}
-	return Figure(v.N, decimalsOf(fl), fl.Unit, lang)
+	decimals := -1
+	switch {
+	case fl.Decimals != nil:
+		decimals = *fl.Decimals
+	case fl.Kind == form.Formula:
+		decimals = Few
+	}
+	return Say(v.N, decimals, fl.Unit, lang)
 }
 
 // marks are how a language parts thousands and decimals; others do as
@@ -380,13 +376,20 @@ var marks = func() map[string][2]string {
 	return out
 }()
 
-// Figure is a number as somebody reads it in a language, with this many
-// decimals, or as many as it has when decimals is less than zero.
-func Figure(x float64, decimals int, unit, lang string) string {
+// Say is a number as somebody reads it in a language, with this many
+// decimals, as Few as say something, or as many as it has when decimals is -1.
+func Say(x float64, decimals int, unit, lang string) string {
 	lang, _, _ = strings.Cut(strings.ToLower(lang), "-")
 	mark, other := marks[lang]
 	if !other {
 		mark = [2]string{",", "."}
+	}
+	if decimals == Few {
+		n := 2
+		if a := math.Abs(x); a > 0 && a < 1 {
+			n = min(formula.MaxDecimals, 2-int(math.Floor(math.Log10(a))))
+		}
+		x, decimals = formula.Round(x, n), -1
 	}
 	s, minus := strings.CutPrefix(formula.Text(x, decimals), "-")
 	if m, e, big := strings.Cut(s, "e"); big {
