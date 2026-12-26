@@ -751,6 +751,34 @@ func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
 	}
 }
 
+// The manual's contents list every chapter it has, in the order they come.
+//
+// It is five thousand lines, and the list at its top is how somebody finds
+// their place in it. A section added to a chapter with one # too few is a
+// chapter nobody is told of, in the middle of another.
+func TestTheManualsContentsListItsChapters(t *testing.T) {
+	manual := regexp.MustCompile("(?s)```.*?```").ReplaceAllString(read(t, "docs/cms.md"), "")
+	top, _, found := strings.Cut(manual, "\n## ")
+	if !found {
+		t.Fatal("docs/cms.md has no chapters")
+	}
+	var listed, chapters []string
+	for _, m := range regexp.MustCompile(`(?m)^- \[([^\]]+)\]\(#`).FindAllStringSubmatch(top, -1) {
+		listed = append(listed, m[1])
+	}
+	for _, m := range regexp.MustCompile(`(?m)^## (.+)$`).FindAllStringSubmatch(manual, -1) {
+		chapters = append(chapters, m[1])
+	}
+	for _, c := range chapters {
+		if !slices.Contains(listed, c) {
+			t.Errorf("docs/cms.md has the chapter %q, and its contents do not list it; a section of a chapter begins ###", c)
+		}
+	}
+	if !t.Failed() && !slices.Equal(listed, chapters) {
+		t.Errorf("docs/cms.md lists its chapters as %q, and they come as %q", listed, chapters)
+	}
+}
+
 // No document asks for an image tag that begins with "v".
 //
 // The git tag is v0.1.0 and the image tags are 0.1.0, 0.1 and latest, because

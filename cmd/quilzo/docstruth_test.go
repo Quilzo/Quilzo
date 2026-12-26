@@ -5,7 +5,9 @@ package main
 
 import (
 	"go/ast"
+	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -251,7 +253,9 @@ func optionsOf(t *testing.T) map[string]map[string]bool {
 //
 // One given to `quilzo config`, and one written as a setting is in a
 // sentence: `site.scripts`. The words before the dot are the settings' own,
-// so a file or an address is not taken for one.
+// so a file or an address is not taken for one. The names of records in the
+// audit log and of checks are written the same way, `approval.signed`, and
+// those are words the program has in it.
 func TestEverySettingTheDocumentsNameExists(t *testing.T) {
 	groups := map[string]bool{}
 	for _, s := range config.All() {
@@ -261,24 +265,25 @@ func TestEverySettingTheDocumentsNameExists(t *testing.T) {
 	typed := regexp.MustCompile(`quilzo config (?:set|unset|explain) ([a-z][a-z0-9_.]*)`)
 	inWords := regexp.MustCompile(`^([a-z][a-z0-9]*)(?:\.[a-z][a-z0-9_]*)+$`)
 	files := []string{".json", ".jsonl", ".md", ".html", ".css", ".js", ".txt", ".xml", ".go", ".key"}
+	says := whatTheProgramSays(t)
 	seen := 0
-	check := func(where string, line int, key string) {
-		seen++
-		if _, ok := config.Lookup(key); !ok {
+	check := func(where string, line int, key string, orSaid bool) {
+		if _, ok := config.Lookup(key); ok {
+			seen++
+		} else if !orSaid || !strings.Contains(says, key) && !notWhole[key] {
 			t.Errorf("%s:%d names the setting %s, and there is none by that name", where, line, key)
 		}
 	}
 	for name, body := range guides(t) {
 		for _, s := range spansOf(name, body) {
 			for _, m := range typed.FindAllStringSubmatch(s.text, -1) {
-				check(name, s.line, m[1])
+				check(name, s.line, m[1], false)
 			}
 			m := inWords.FindStringSubmatch(s.text)
-			if m == nil || !groups[m[1]] || likeASetting[s.text] ||
-				slices.Contains(files, filepath.Ext(s.text)) {
+			if m == nil || !groups[m[1]] || slices.Contains(files, filepath.Ext(s.text)) {
 				continue
 			}
-			check(name, s.line, s.text)
+			check(name, s.line, s.text, true)
 		}
 	}
 	if seen < 80 {
@@ -286,9 +291,42 @@ func TestEverySettingTheDocumentsNameExists(t *testing.T) {
 	}
 }
 
-// likeASetting is what is written like a setting and is something else, each
-// with what it is.
-var likeASetting = map[string]bool{}
+// notWhole is what is written like a setting, is right, and is not in the
+// program's source in one piece, each with what it is.
+var notWhole = map[string]bool{
+	"review.keep":        true, // a record's name: "review." and what was decided
+	"review.revoke":      true,
+	"mcp.tool.arguments": true, // what another gateway's rules call a call's arguments
+}
+
+// whatTheProgramSays is every string in the program's source, its tests left
+// out.
+func whatTheProgramSays(t *testing.T) string {
+	t.Helper()
+	var all strings.Builder
+	for _, top := range []string{".", "../../internal"} {
+		err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					all.WriteString(lit.Value + "\n")
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return all.String()
+}
 
 // Every file of this repository the documents name is there.
 func TestEveryFileTheDocumentsNameExists(t *testing.T) {
@@ -299,7 +337,7 @@ func TestEveryFileTheDocumentsNameExists(t *testing.T) {
 		for _, s := range spansOf(name, body) {
 			for _, w := range strings.Fields(s.text) {
 				m := named.FindStringSubmatch(strings.Trim(w, `"',`))
-				if m == nil || strings.Contains(m[1], "...") {
+				if m == nil || elsewhere[m[1]] {
 					continue
 				}
 				seen++
@@ -313,6 +351,14 @@ func TestEveryFileTheDocumentsNameExists(t *testing.T) {
 	if seen < 20 {
 		t.Fatalf("%d files were read in the documents; the scan is wrong", seen)
 	}
+}
+
+// elsewhere is what is named like a file of this repository and is one of
+// another's, each with whose.
+var elsewhere = map[string]bool{
+	"cmd/gofmt":                      true, // the Go toolchain's own, run with go run
+	"examples/mcp-authzen":           true, // the gateway's, which the manual names it for
+	".github/workflows/evidence.yml": true, // the reader's, in the pipeline they write
 }
 
 // The manual says what every command is for.
