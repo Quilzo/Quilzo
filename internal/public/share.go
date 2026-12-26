@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -216,8 +217,10 @@ func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 // yet — see the note at the top — so this is a ceiling on a handful of strings.
 const maxShareBytes = 512 << 10
 
-// maxShareField bounds one shared value.
-const maxShareField = 8 << 10
+// maxShareField bounds one shared value, in bytes. A value cut to it is still
+// longer than any answer a form takes, whatever its script, so the form
+// refuses it rather than keep a part.
+const maxShareField = utf8.UTFMax * (form.MaxValue + 2)
 
 // storeShare writes the submission through the form pipeline.
 //

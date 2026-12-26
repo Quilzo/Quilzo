@@ -512,6 +512,20 @@ func TestThePersonIsToldWhyOnWhatBasisAndForHowLong(t *testing.T) {
 	}
 }
 
+// The limit is on characters, as it says: counted in bytes, a message in a
+// script of three bytes to the letter was refused at a third of it, and
+// told a number of characters nobody had typed.
+func TestTheLimitCountsLettersInAnyScript(t *testing.T) {
+	if _, err := Accept(contact(), filled(map[string]string{"message": strings.Repeat("न", MaxValue)}),
+		"", time.Now(), testKey); err != nil {
+		t.Errorf("as many letters as are allowed: %v", err)
+	}
+	_, err := Accept(contact(), filled(map[string]string{"message": strings.Repeat("न", MaxValue+1)}), "", time.Now(), testKey)
+	if err == nil || !strings.Contains(err.Error(), "is 4001 characters; the limit is 4000") {
+		t.Errorf("one letter more: %v", err)
+	}
+}
+
 // What is read as a number and cannot be added to one is refused: a total
 // with one answer of NaN in it is NaN.
 func TestANumberIsOneThatCanBeAdded(t *testing.T) {

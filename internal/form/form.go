@@ -91,6 +91,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -839,10 +840,10 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 			}
 			continue
 		}
-		if len(raw) > MaxValue {
+		if n := utf8.RuneCountInString(raw); n > MaxValue {
 			return Submission{}, fmt.Errorf(
 				"%s is %d characters; the limit is %d",
-				fl.Label, len(raw), MaxValue)
+				fl.Label, n, MaxValue)
 		}
 		v, err := check(fl, raw)
 		if err != nil {
