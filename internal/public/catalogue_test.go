@@ -270,7 +270,7 @@ func TestShortcutsComeFromTheMenu(t *testing.T) {
 
 // A site with no menu advertises no shortcuts.
 func TestNoMenuMeansNoShortcuts(t *testing.T) {
-	if got := (&Site{}).shortcuts(); len(got) != 0 {
+	if got := (&Site{}).shortcuts(false); len(got) != 0 {
 		t.Errorf("%d shortcuts with no menu configured", len(got))
 	}
 }

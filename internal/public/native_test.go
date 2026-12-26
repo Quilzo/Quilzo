@@ -19,8 +19,8 @@ import (
 	"github.com/quilzo/quilzo/internal/menu"
 )
 
-// appWith is a site people sign in to, with a menu that names pages.
-func appWith(t *testing.T, targets ...string) *Site {
+// tabbed is a site people sign in to, with a menu that names pages.
+func tabbed(t *testing.T, targets ...string) *Site {
 	t.Helper()
 	pages := map[string]any{"index": map[string]any{"title": "Home"},
 		"lounge": map[string]any{"title": "The lounge", MembersOnlyField: true}}
@@ -65,7 +65,7 @@ func tabsOn(page string) (first, rest []string) {
 // An app's own places are its tabs: its menu, and the account. At most five,
 // More among them, and the one that is open is marked.
 func TestAnAppsMenuIsItsTabs(t *testing.T) {
-	st := appWith(t, "classes", "shop")
+	st := tabbed(t, "classes", "shop")
 	page := get(st, "/classes", nil).Body.String()
 	first, rest := tabsOn(page)
 	if got := strings.Join(first, "|"); got != "/ Start|/classes Classes*|/shop Shop|/account Account" || len(rest) != 0 {
@@ -74,7 +74,7 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 	if strings.Contains(page, "qz-more") {
 		t.Error("there is a More with nothing behind it")
 	}
-	st = appWith(t, "classes", "shop", "news", "team")
+	st = tabbed(t, "classes", "shop", "news", "team")
 	first, rest = tabsOn(get(st, "/team", nil).Body.String())
 	if strings.Join(first, "|") != "/ Start|/classes Classes|/shop Shop|/account Account" ||
 		strings.Join(rest, "|") != "/news News|/team Team*" {
@@ -95,7 +95,7 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 // Hidden until the app's own stylesheet applies, which is only where it was
 // opened from its icon: in a browser nothing is shown and nothing waits.
 func TestInABrowserAnAppLooksAsItDid(t *testing.T) {
-	st := appWith(t, "classes")
+	st := tabbed(t, "classes")
 	page := get(st, "/classes", nil).Body.String()
 	for _, want := range []string{`<nav class="qz-tabs" hidden`, `<a class="qz-back" hidden`, `<p class="qz-net" hidden`,
 		`<link rel="stylesheet" href="/native.css" media="` + nativeWhere + `">`} {
@@ -110,7 +110,7 @@ func TestInABrowserAnAppLooksAsItDid(t *testing.T) {
 
 // Every page that is no tab has a way back, to an address that answers.
 func TestAPageThatIsNoTabHasAWayBack(t *testing.T) {
-	st := appWith(t, "classes", "classes/yoga", "other/deep")
+	st := tabbed(t, "classes", "classes/yoga", "other/deep")
 	back := func(path string) string {
 		m := reBack.FindStringSubmatch(get(st, path, nil).Body.String())
 		if m == nil {
@@ -137,7 +137,7 @@ func TestAPageThatIsNoTabHasAWayBack(t *testing.T) {
 // what says so is theirs: no shared cache keeps it. Nobody else is told that
 // there are any.
 func TestAMembersTabsNameTheirPagesAndNobodyElses(t *testing.T) {
-	st := appWith(t, "classes")
+	st := tabbed(t, "classes")
 	ana := &visitor{t: t, st: st, site: "same-origin"}
 	if w, _ := signUp(t, ana, newDevice(t), "Ana", ""); w.Code != 200 {
 		t.Fatal(w.Code)
@@ -167,7 +167,7 @@ func TestAMembersTabsNameTheirPagesAndNobodyElses(t *testing.T) {
 // The policy admits the app's one script by its hash and nothing else, and a
 // site that is no app, or a copy of one, is sent none of this.
 func TestOnlyAnAppCarriesTheAppsParts(t *testing.T) {
-	st := appWith(t, "classes")
+	st := tabbed(t, "classes")
 	w := get(st, "/classes", nil)
 	if !strings.Contains(w.Body.String(), "<script>"+nativeJS+"</script>") {
 		t.Fatal("the script is not on the page")
@@ -190,7 +190,7 @@ func TestOnlyAnAppCarriesTheAppsParts(t *testing.T) {
 // The bar a phone draws over the app is the page's colour in light and dark,
 // and the page reaches the edges of the screen.
 func TestTheStatusBarIsThePagesColour(t *testing.T) {
-	st := appWith(t, "classes")
+	st := tabbed(t, "classes")
 	st.Background, st.BackgroundDark = "#fffbf5", "#14110d"
 	page := get(st, "/classes", nil).Body.String()
 	for _, want := range []string{`<meta name="theme-color" content="#fffbf5" media="(prefers-color-scheme: light)">`,
@@ -222,7 +222,7 @@ func TestTheStatusBarIsThePagesColour(t *testing.T) {
 // icon opens by itself; opening it without a network, the pages its tabs
 // open are there.
 func TestWhatTheIconOffersAndWhatIsKept(t *testing.T) {
-	st := appWith(t, "classes", "shop")
+	st := tabbed(t, "classes", "shop")
 	var got []string
 	for _, s := range st.shortcuts(true) {
 		got = append(got, s["url"].(string))

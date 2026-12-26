@@ -38,7 +38,8 @@ body:has(>.qz-back):not(:has(>.classification-banner))>.site-header .wrap{paddin
 .qz-tab:is([aria-current],[data-here]) .qz-tab-icon{background:var(--secondary-container,color-mix(in srgb,currentColor 14%,transparent));color:var(--on-secondary-container,inherit)}
 .qz-tab:active .qz-tab-icon{background:color-mix(in srgb,currentColor 12%,transparent)}
 .qz-more{right:8px;left:8px;bottom:calc(var(--qz-foot) + 8px);width:auto;max-height:60vh}
-.qz-launch{bottom:calc(var(--qz-foot) + 16px)}
+.qz-launch:not(.qz-launch-tab){bottom:calc(var(--qz-foot) + 16px)}
+body:has(>.qz-launch:not(.qz-launch-tab)){padding-bottom:calc(var(--qz-foot) + 80px)}
 .qz-consent{bottom:var(--qz-foot)}
 }
 @media (min-width:44.01rem),(display-mode:window-controls-overlay){
