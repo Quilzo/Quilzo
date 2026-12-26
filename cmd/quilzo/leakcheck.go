@@ -269,6 +269,8 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return []leakAsk{leakPost(public.ReportsPath, "application/reports+json", "[]")}
 	},
 	"/favicon.ico": oneAddress, "/icon-192.png": oneAddress, "/icon-512.png": oneAddress,
+	"/icon-maskable-192.png": oneAddress, "/icon-maskable-512.png": oneAddress, "/icon-monochrome-512.png": oneAddress,
+	"/apple-touch-icon.png": oneAddress, public.NativeCSSPath: oneAddress,
 	// Every form, its page and what sending it nothing answers.
 	"/form/": func(e *leakEnv) []leakAsk {
 		out := leakGet("/form/" + e.canary)

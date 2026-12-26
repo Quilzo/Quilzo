@@ -4,7 +4,9 @@
 package public
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"html/template"
 	"net/http"
@@ -33,18 +35,23 @@ import (
 // gives its title bar to the app, the tabs are in the title bar.
 //
 // Nobody turns it on, and nothing is asked. All of it is markup the pages of
-// an app carry and a stylesheet that shows it only where the app was opened
-// from its icon (display-mode), so in a browser nothing moves, and a site
-// without accounts carries none of it. The links, the menu and the look need
-// no script. What cannot be done without one is nativeJS.
+// an app carry, hidden, and a stylesheet that shows it and applies only where
+// the app was opened from its icon (nativeWhere), so in a browser nothing
+// moves and nothing waits for it, and a site without accounts carries none of
+// it. The links, the menu and the look need no script. What cannot be done
+// without one is nativeJS.
 
-// nativeJS keeps what only a script can do. On every page of an app it
-// registers the worker. Opened from its icon, it also: clears the count on
-// the icon; goes back where somebody came from rather than one page up; says
-// when there is no connection; shows a line at the top while a page is slow
-// to come, since such a window has no browser round it to show one; reloads
-// when an iPhone's page is pulled down, which Android does by itself; and
-// tells a page going back from one going in, for the stylesheet to slide.
+// nativeWhere is where the app was opened from its icon, in a window of its
+// own: with the system's title bar, or in its place.
+const nativeWhere = "(display-mode:standalone),(display-mode:minimal-ui),(display-mode:window-controls-overlay)"
+
+// nativeJS keeps what only a script can do, where nativeWhere holds: clears
+// the count on the icon; goes back where somebody came from rather than one
+// page up; says when there is no connection; shows a line at the top while a
+// page is slow to come, since such a window has no browser round it to show
+// one; opens a tab with Control or Command and its number; reloads when an
+// iPhone's page is pulled down, which Android does by itself; and tells a
+// page going back from one going in, for the stylesheet to slide.
 //
 //go:embed native.js
 var nativeJS string
@@ -238,15 +245,15 @@ const moreIcon = `<svg class="icon" viewBox="0 0 24 24" width="24" height="24" a
 //
 // A tab has a key as well: Alt and its number on Windows and Linux, Control,
 // Option and its number on a Mac. That is accesskey, so it needs no script.
-var nativeTemplate = template.Must(template.New("native").Parse(`{{define "head"}}<link rel="stylesheet" href="/native.css">
+var nativeTemplate = template.Must(template.New("native").Parse(`{{define "head"}}<link rel="stylesheet" href="/native.css" media="` + nativeWhere + `">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 {{if .Dark}}<meta name="theme-color" content="{{.Light}}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{.Dark}}" media="(prefers-color-scheme: dark)">
 {{else}}<meta name="theme-color" content="{{.Light}}">
 {{end}}{{end}}
-{{- define "back"}}<a class="qz-back" href="{{.Up}}"{{.En}}>{{.Icon}}<span>Back</span></a>{{end}}
+{{- define "back"}}<a class="qz-back" hidden href="{{.Up}}"{{.En}}>{{.Icon}}<span>Back</span></a>{{end}}
 {{- define "link"}}<a class="{{.Class}}" href="{{.Href}}"{{if .Key}} accesskey="{{.Key}}"{{end}}{{if .On}} aria-current="page"{{end}}{{if .Own}}{{.En}}{{end}}><span class="qz-tab-icon">{{.Icon}}</span><span class="qz-tab-label">{{.Label}}</span></a>{{end}}
-{{- define "bar"}}<p class="qz-net" role="status"{{.En}} data-say="You are offline"></p>{{if .First}}<nav class="qz-tabs" aria-label="App">{{range .First}}{{template "link" .}}{{end -}}
+{{- define "bar"}}<p class="qz-net" hidden role="status"{{.En}} data-say="You are offline"></p>{{if .First}}<nav class="qz-tabs" hidden aria-label="App">{{range .First}}{{template "link" .}}{{end -}}
 {{if .Rest}}<button type="button" class="qz-tab" popovertarget="qz-more"{{if .Here}} data-here{{end}}{{.En}}><span class="qz-tab-icon">{{.More}}</span><span class="qz-tab-label">More</span></button><div class="qz-more" id="qz-more" popover>{{range .Rest}}{{template "link" .}}{{end}}</div>{{end}}</nav>{{end}}{{end}}`))
 
 // tabLink is a tab as the template draws it.
@@ -259,13 +266,11 @@ type tabLink struct {
 }
 
 // native puts into the page at path, drawn already, what it needs to feel
-// like an app's: nothing on a site that is not one. member says the answer
-// is one member's own.
+// like an app's: nothing on a site that is not one, and nothing where path is
+// "", a page inside another, which has the app's tabs round it already.
+// member says the answer is one member's own.
 func (st *Site) native(r *http.Request, page, path string, member bool) string {
-	if !st.appFor(r) {
-		if st.Offline && st.isApp() {
-			return insertBeforeHead(page, strings.TrimSuffix(offlineTag, "\n"))
-		}
+	if path == "" || !st.appFor(r) {
 		return page
 	}
 	part := func(name string, v any) string {
@@ -410,13 +415,17 @@ func (st *Site) nativeWorker() string {
 	if err != nil {
 		return ""
 	}
-	return strings.Replace(nativeWorkerJS, "APP_FIRST", string(pages), 1)
+	// Named by what is live, so a publish is a new worker, which keeps them
+	// anew: a member's own visits are never kept.
+	live := sha256.Sum256([]byte(st.served()))
+	return strings.NewReplacer("APP_FIRST", string(pages), "APP_LIVE", hex.EncodeToString(live[:6])).Replace(nativeWorkerJS)
 }
 
 const nativeWorkerJS = `
 // An app opens without a network from the first visit: the pages its tabs
 // open are kept as soon as the worker runs, asked for as nobody, so a page
-// that is one person's is not among them.
+// that is one person's is not among them. Asked for again after each publish
+// (APP_LIVE).
 const FIRST = APP_FIRST;
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FIRST.map((a) =>

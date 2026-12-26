@@ -252,7 +252,7 @@ func TestShortcutsComeFromTheMenu(t *testing.T) {
 	}
 	st := &Site{Menus: func() (*menu.Set, error) { return set, nil }}
 
-	got := st.shortcuts()
+	got := st.shortcuts(false)
 	if len(got) != 2 {
 		t.Fatalf("%d shortcuts, want 2 (the two top-level pages)", len(got))
 	}

@@ -5291,19 +5291,22 @@ A published site is installable: a manifest with an app identity, icons, a
 display mode, shortcuts from the main menu, and a launch handler, so a link to
 the site opened while it is open as an app goes to the window already open.
 
-The icon is one picture from the media library, `site.icon`: a square PNG of
-512 pixels or more suits every place it is shown. The manifest offers it at its
-own size and, made from it, at 192 and 512 pixels (`/icon-192.png`,
-`/icon-512.png`), the sizes installing asks for; a copy is only ever smaller
-than the picture. Android draws an installed app's icon in its launcher's own
-shape, and puts an ordinary icon inside a white one. An icon made for that has
-its subject inside the middle four fifths and a background that can be cut
-away; name it as well:
+There is an icon from the start: the first letter of the site's name on its
+main colour, drawn at every size a browser, a phone or a computer asks for, and
+at `/favicon.ico`. To have your own, name one picture from the media library, a
+square PNG of 512 pixels or more:
 
 ```bash
 quilzo config set site.icon ID
-quilzo config set site.icon_maskable ID
 ```
+
+Everything else is made from it: the 192 and 512 pixels installing asks for
+(`/icon-192.png`, `/icon-512.png`), only ever smaller than the picture; the one
+an iPhone and a Mac take (`/apple-touch-icon.png`); and the ones Android cuts
+its launcher's own shape from (`/icon-maskable-192.png`,
+`/icon-maskable-512.png`), the picture inside a square of its own background.
+A picture drawn for that, with its subject inside the middle four fifths, can
+be named too, as `site.icon_maskable`.
 
 Name pictures from the media library as its screenshots and a browser shows a
 larger install dialog, like an app store's listing, rather than a bare prompt:
@@ -5319,7 +5322,43 @@ picture wider than it is tall is a desktop's; anything else is a phone's. A
 picture that breaks a rule is left out of the manifest. The browser would drop
 it without a word, so `quilzo site check` says which one it is and why.
 
-It reads offline when you say so:
+### An app that feels like one
+
+A site people sign in to is an app. Opened from its icon, on a phone or a
+computer, it looks and moves like one made for that device. There is nothing to
+set, and in a browser, and on a site without accounts, nothing changes.
+
+- **On a phone**, the first places of the app's main menu, the pages for
+  members and the account are tabs along the bottom, five at most, each with a
+  picture chosen by its name; the rest are behind More. Any other page has a
+  way back at its top. The bars take the app's colour, in light and in dark,
+  and stay clear of a notch and of the bar at the foot of the screen. Pages
+  slide in and out where the browser can, and do not for somebody who asked
+  their device for less motion.
+- **On a computer**, the tabs are in the title bar where the system gives the
+  app that room, and under it where it does not. Control, or Command, and a
+  number from 1 to 5 opens each.
+- **The icon's long press** offers the same places.
+- **Sharing** to the app from another one opens the form its members keep
+  something in, filled in, for them to read and send; nothing is kept before
+  they do. It is offered when a collection has a field of several lines, or one
+  for a link, that a member may write. `share.form` sends shares to a form of
+  the site's instead.
+- **Without a connection** the pages the tabs open are there from the first
+  visit, a line says that there is none, and a page that is not there says so
+  and tries again when it is back.
+- **With `app.push` on**, the icon shows how many notifications wait to be
+  read, where the device has such a count.
+
+The tabs, the way back and the look are the page's own markup and a stylesheet.
+One script of under 2 kB, allowed by its hash, does what only a script can: the
+count, the line without a connection, a page that is slow to come, the numbers,
+and pulling down to refresh on an iPhone, where the browser has no such thing.
+
+### Without a connection
+
+An app reads offline unless you say not to (`site.offline false`). Any other
+site does when you say so:
 
 ```bash
 quilzo config set site.offline true
@@ -5332,8 +5371,7 @@ script runs. The worker is network-first, because publishing has to take
 effect at once and a cache that serves yesterday's page is a rollback nobody
 asked for. It keeps no answer marked `no-store` or `private` and no address
 with a query, so a booking, a conversation or a members' page is not left on
-the device; a page not read there opens the offline page. Off, which is the
-default, `/sw.js` is a worker that deletes what an earlier one kept and
+the device; a page not read there opens the offline page. Off, `/sw.js` is a worker that deletes what an earlier one kept and
 unregisters itself, so turning it off clears the devices that visit.
 
 Point `share.form` at one of your forms and it registers as a share target, so
@@ -5351,8 +5389,8 @@ settings behind it, and say:
 
 - what stops Chrome, Edge and Android offering to install it, first: no name,
   an address served over http (`site.base_url`; `localhost` is fine for trying
-  it), or no square icon of 144 pixels or more, which is the rule Chromium
-  names when it refuses;
+  it), or a picture of your own for the icon that is not square or has fewer
+  than 144 pixels, which is the rule Chromium names when it refuses;
 - what would make it better: icons of 192 and 512 pixels, which Chrome's
   documentation asks for, a maskable icon, a description, screenshots for
   each kind of screen, reading offline;

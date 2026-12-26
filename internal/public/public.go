@@ -1155,13 +1155,14 @@ func (st *Site) securityHeaders(next http.Handler) http.Handler {
 				h.Set("Reporting-Endpoints", `csp="`+ReportsPath+`"`)
 			}
 			h.Set(name, value)
+			if st.Offline {
+				allowWorker(h, OfflineScript)
+			}
 			if st.appFor(r) {
-				allowWorker(h, NativeScript)
-			} else if st.Offline {
-				allowOffline(h)
+				allowScript(h, NativeScript)
 			}
 			if st.OfflineForms {
-				allowOfflineForms(h)
+				allowWorker(h, OfflineFormsScript)
 			}
 		}
 
@@ -1665,7 +1666,7 @@ func (st *Site) injectHeadAt(html, page, key, hash string, body any) string {
 	var b strings.Builder
 	b.WriteString(`<link rel="manifest" href="/manifest.webmanifest">` + "\n")
 	b.WriteString(st.iconLink())
-	if st.Offline && !st.isApp() {
+	if st.Offline {
 		b.WriteString(offlineTag)
 	}
 	if st.OfflineForms {
@@ -1809,15 +1810,15 @@ func firstColour(configured, fallback string) string {
 
 // manifest describes the site to a browser being asked to install it.
 func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
-	b, _ := json.MarshalIndent(st.manifestDoc(), "", "  ")
+	b, _ := json.MarshalIndent(st.manifestDoc(st.appFor(r)), "", "  ")
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write(b)
 }
 
-// manifestDoc is the manifest, which the install check reads as a browser
-// would (appcheck.go).
-func (st *Site) manifestDoc() map[string]any {
+// manifestDoc is the manifest, of an app or of a site that is none, which the
+// install check reads as a browser would (appcheck.go).
+func (st *Site) manifestDoc(app bool) map[string]any {
 	doc := map[string]any{
 		// Its identity as an installed app, apart from where it starts: a
 		// browser that derives one from start_url treats the app as another
@@ -1854,14 +1855,14 @@ func (st *Site) manifestDoc() map[string]any {
 	// Pages only. An external target in a shortcut sends somebody out of the
 	// installed app from its own icon, which is not what they pressed it for,
 	// and a heading is not a destination at all.
-	if sc := st.shortcuts(); len(sc) > 0 {
+	if sc := st.shortcuts(app); len(sc) > 0 {
 		doc["shortcuts"] = sc
 	}
 	// The share sheet, when the operator has pointed it at a form.
-	if sh := st.shareManifest(); sh != nil {
+	if sh := st.shareManifest(app); sh != nil {
 		doc["share_target"] = sh
 	}
-	if st.isApp() {
+	if app {
 		// Its bars are the page's colour, which each page says again for
 		// light and for dark (native.go), and on a computer the title bar's
 		// room is its own, where the system gives it.
@@ -1879,14 +1880,14 @@ func (st *Site) manifestDoc() map[string]any {
 //
 // An app's are its tabs, without the front page, which the icon itself
 // opens.
-func (st *Site) shortcuts() []map[string]any {
+func (st *Site) shortcuts(app bool) []map[string]any {
 	out := make([]map[string]any, 0, 4)
 	add := func(label, href string) {
 		if len(out) < 4 {
 			out = append(out, map[string]any{"name": label, "url": href})
 		}
 	}
-	if st.isApp() {
+	if app {
 		first, rest := st.tabs(false)
 		for _, t := range append(first, rest...) {
 			if t.Href != "/" && strings.HasPrefix(t.Href, "/") {
@@ -2441,7 +2442,7 @@ self.addEventListener('activate', (e) => {
 // need, or the worker that retires itself when none needs one.
 func (st *Site) workerJS() string {
 	push := st.Push != nil
-	if !st.Offline && !push && !st.OfflineForms && !st.isApp() {
+	if !st.Offline && !push && !st.OfflineForms {
 		return retiringWorker
 	}
 	js := keepNothingWorker

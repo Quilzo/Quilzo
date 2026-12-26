@@ -56,7 +56,7 @@ func TestTheManifestDeclaresAServerSideShare(t *testing.T) {
 	st := &Site{Share: &ShareTarget{
 		Form: "enquiry", TitleField: "subject", TextField: "body",
 		URLField: "link"}}
-	m := st.shareManifest()
+	m := st.shareManifest(false)
 	if m == nil {
 		t.Fatal("no share_target produced for a configured target")
 	}
@@ -73,19 +73,19 @@ func TestTheManifestDeclaresAServerSideShare(t *testing.T) {
 	}
 	params := m["params"].(map[string]any)
 	for shared, want := range map[string]string{
-		"title": "subject", "text": "body", "url": "link"} {
+		"title": "title", "text": "text", "url": "url"} {
 		if params[shared] != want {
-			t.Errorf("%s maps to %v, want %q", shared, params[shared], want)
+			t.Errorf("the phone sends %s as %v, and handleShare reads %q", shared, params[shared], want)
 		}
 	}
 
 	// Nothing configured, nothing declared. A share_target pointing at a form
 	// that does not exist is an entry in the OS share sheet that fails when
 	// somebody picks it.
-	if (&Site{}).shareManifest() != nil {
+	if (&Site{}).shareManifest(false) != nil {
 		t.Error("a site with no share target declared one anyway")
 	}
-	if (&Site{Share: &ShareTarget{Form: "enquiry"}}).shareManifest() != nil {
+	if (&Site{Share: &ShareTarget{Form: "enquiry"}}).shareManifest(false) != nil {
 		t.Error("a target mapping no fields was declared in the manifest")
 	}
 }

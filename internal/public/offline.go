@@ -21,16 +21,18 @@ import (
 // With site.offline on, every page carries one script, offlineJS, which
 // registers /sw.js and does nothing else, and the policy allows exactly
 // those bytes by their hash, and workers from this site. No other script
-// runs, so no other worker can be registered. A site people sign in to is an
-// app, whose own script registers it (native.go), and reads offline unless
-// its owner said not to. Inline and by hash for the
+// runs, so no other worker can be registered. Inline and by hash for the
 // reason the static assistant's script is (askstatic.go): a hash names
 // these bytes and nothing else, where script-src 'self' would let any
 // script file the site came to carry run on every page.
 //
-// Off, which is the default, /sw.js is a worker that removes itself and
-// what it kept, so a device on which an earlier worker ran is cleared by
-// the next visit rather than serving that worker's copies for ever.
+// A site people sign in to is an app (native.go), and reads offline unless
+// its owner said not to.
+//
+// Off, which is the default for any other, /sw.js is a worker that removes
+// itself and what it kept, so a device on which an earlier worker ran is
+// cleared by the next visit rather than serving that worker's copies for
+// ever.
 
 // offlineJS registers the worker. One statement, so its hash is the only
 // thing a reviewer has to check.
@@ -48,14 +50,9 @@ func hashSource(js string) string {
 // offlineTag is the element a page carries when it reads offline.
 const offlineTag = "<script>" + offlineJS + "</script>\n"
 
-// allowOffline lets a page run offlineJS and register a worker from this
-// site, in whichever policy header the site sends.
-func allowOffline(h http.Header) {
-	allowWorker(h, OfflineScript)
-}
-
 // allowWorker lets a page run the script source names, and that script
-// register a worker from this site.
+// register a worker from this site, in whichever policy header the site
+// sends.
 func allowWorker(h http.Header, source string) {
 	allowScript(h, source)
 	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {

@@ -199,9 +199,10 @@ func (st *Site) Routes() ([]route, error) {
 	} {
 		out = append(out, r)
 	}
-	// The icon's smaller copies the manifest names (icon.go).
-	for _, size := range IconSizes {
-		out = append(out, route{path: iconPath(size), file: strings.TrimPrefix(iconPath(size), "/")})
+	// The icons made for each place that asks for one, which the manifest
+	// names (icon.go).
+	for _, ic := range madeIcons {
+		out = append(out, route{path: ic.Path, file: strings.TrimPrefix(ic.Path, "/")})
 	}
 
 	// A chatbot that answers on a static copy: its page, what it answers

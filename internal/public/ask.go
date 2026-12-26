@@ -770,18 +770,21 @@ func (st *Site) renderAsk(w http.ResponseWriter, r *http.Request, v askView, sta
 		allowScript(h, askVoiceHash)
 	}
 
+	at := r.URL.Path
+	if v.Embedded {
+		at = ""
+	}
 	pages, hashes, err := st.pages()
 	if err == nil {
 		if body, ok := pages[askPageName]; ok {
 			if html, ok := st.askThroughLayout(body, hashes[askPageName], r, v); ok {
 				w.WriteHeader(status)
-				_, _ = w.Write([]byte(html))
+				_, _ = w.Write([]byte(st.native(r, html, at, false)))
 				return
 			}
 		}
 	}
-	w.WriteHeader(status)
-	_ = askTemplate.Execute(w, map[string]any{
+	st.writeNative(w, status, at, false, askTemplate, map[string]any{
 		"Disclosure": Disclosure,
 		// Built from an id checked against the library; see icon.go.
 		"Icon": template.HTML(st.iconLink()),
