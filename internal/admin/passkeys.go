@@ -67,6 +67,10 @@ type Passkeys struct {
 
 	mu         sync.Mutex
 	challenges map[string]challenge
+	// waiting is how many of them strangers at each address started, and
+	// swept when those past their time were last let go of (issueChallenge).
+	waiting map[string]int
+	swept   time.Time
 
 	// credMu is held for every read of Credentials and for every change,
 	// with its save. Requests run at once: a removal cut the list at an
@@ -179,15 +183,33 @@ type StoredCredential struct {
 type challenge struct {
 	value     string
 	principal string // empty for a sign-in, where nobody is known yet
+	from      string // where a sign-in was started from, and empty otherwise
 	expires   time.Time
 }
+
+// maxPrompts is the most sign-ins waiting at once, from everywhere, and
+// maxPromptsFrom from one address, which an office shares. Anybody can start
+// one, and each was kept for two minutes with nothing said about how many:
+// a loop of them filled the memory, and every start walked them all, under
+// the lock every sign-in waits on. The site's own accounts have the same
+// bound (internal/public's maxCeremonies).
+const (
+	maxPrompts     = 10000
+	maxPromptsFrom = 200
+)
+
+// errPromptsFull is a sign-in not started because too many are waiting.
+var errPromptsFull = errors.New("too many sign-ins are waiting. Wait a minute and try again")
 
 // issueChallenge mints one and remembers it.
 //
 // Server-side, single use, and expiring. A challenge kept in a cookie would be
 // a challenge the client can replay at will, and the whole point of it is that
 // the server chose it and has not seen the answer before.
-func (p *Passkeys) issueChallenge(principal string, now time.Time) (string, error) {
+//
+// from is where a sign-in is started from, by somebody not known yet, and
+// empty for somebody known: signed in, or holding an enrolment link.
+func (p *Passkeys) issueChallenge(principal, from string, now time.Time) (string, error) {
 	v, err := webauthn.NewChallenge()
 	if err != nil {
 		return "", err
@@ -195,20 +217,43 @@ func (p *Passkeys) issueChallenge(principal string, now time.Time) (string, erro
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.challenges == nil {
-		p.challenges = map[string]challenge{}
+		p.challenges, p.waiting = map[string]challenge{}, map[string]int{}
 	}
 	// Swept here rather than on a timer: the only thing that makes this map
-	// grow is somebody starting ceremonies, so the work belongs to them.
-	for k, c := range p.challenges {
-		if now.After(c.expires) {
-			delete(p.challenges, k)
+	// grow is somebody starting ceremonies, so the work belongs to them. Once
+	// a second at most, so it is not paid at every start; takeChallenge
+	// refuses one kept a second too long.
+	if since := now.Sub(p.swept); since < 0 || since >= time.Second {
+		for k, c := range p.challenges {
+			if now.After(c.expires) {
+				p.drop(k)
+			}
 		}
+		p.swept = now
+	}
+	if from != "" {
+		if len(p.challenges) >= maxPrompts || p.waiting[from] >= maxPromptsFrom {
+			return "", errPromptsFull
+		}
+		p.waiting[from]++
 	}
 	p.challenges[v] = challenge{
-		value: v, principal: principal,
+		value: v, principal: principal, from: from,
 		expires: now.Add(webauthn.ChallengeLifetime),
 	}
 	return v, nil
+}
+
+// drop forgets a challenge. mu is held.
+func (p *Passkeys) drop(v string) {
+	from := p.challenges[v].from
+	delete(p.challenges, v)
+	if from == "" {
+		return
+	}
+	if p.waiting[from]--; p.waiting[from] <= 0 {
+		delete(p.waiting, from)
+	}
 }
 
 // takeChallenge returns a challenge and removes it, so it answers once.
@@ -219,7 +264,7 @@ func (p *Passkeys) takeChallenge(v string, now time.Time) (challenge, bool) {
 	if !ok {
 		return challenge{}, false
 	}
-	delete(p.challenges, v)
+	p.drop(v)
 	if now.After(c.expires) {
 		return challenge{}, false
 	}
@@ -474,7 +519,7 @@ func (s *Server) handlePasskeyChallenge(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	v, err := s.Passkeys.issueChallenge(who.Name, time.Now())
+	v, err := s.Passkeys.issueChallenge(who.Name, "", time.Now())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err)
 		return
@@ -626,7 +671,12 @@ func (s *Server) handlePasskeySignInChallenge(w http.ResponseWriter, r *http.Req
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	v, err := s.Passkeys.issueChallenge("", time.Now())
+	v, err := s.Passkeys.issueChallenge("", sourceOf(r), time.Now())
+	if errors.Is(err, errPromptsFull) {
+		w.Header().Set("Retry-After", "60")
+		writeJSONError(w, http.StatusTooManyRequests, err)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err)
 		return
