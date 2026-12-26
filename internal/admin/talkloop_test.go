@@ -403,6 +403,57 @@ func TestNonsenseFromAModelEndsPlainly(t *testing.T) {
 	}
 }
 
+// What the person adds while the model is making its last move of the turn
+// is answered next, and not marked read and forgotten.
+func TestWhatIsAddedAtTheLastMomentIsAnswered(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var b *talkBench
+	add := func() {
+		list, err := b.Assist.Talks.List("dana")
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%v, %v", list, err)
+		}
+		if w := postForm(t, b.Server, "/assist/"+list[0].ID, tok["dana"], "do=say&mode=plan&asked=In+French+too"); strings.Contains(w.Header().Get("Location"), "e=") {
+			t.Errorf("adding answered %q", w.Header().Get("Location"))
+		}
+	}
+	b, m := toolBench(t, srv, func(r assist.ChatRequest) (assist.ChatReply, error) {
+		add()
+		return calls("plan", `{"plan":["Add a page about us"]}`)(r)
+	}, says("In French too, then."))
+	talk := b.start(t, "dana", tok["dana"], "mode=plan&asked=An+about+page")
+	if len(talk.Turns) != 2 || talk.Turns[0].State != buildchat.Planned || talk.Turns[1].Asked != "In French too" || talk.Turns[1].Say != "In French too, then." {
+		t.Errorf("%d questions: %+v", len(m.asked()), talk.Turns)
+	}
+
+	// And while a model that turns out to take no tools is being asked.
+	b, _ = toolBench(t, srv)
+	b.m.replies = []string{`{"say":"One."}`, `{"say":"Two."}`}
+	refused := &toolModel{}
+	refused.moves = []func(assist.ChatRequest) (assist.ChatReply, error){fails(&assist.StatusError{Code: 400})}
+	b.Assist.Skills = nil
+	asked := false
+	b.Assist.Abilities = func(Actor, bool) []buildchat.Ability {
+		if !asked {
+			asked = true
+			add()
+		}
+		return nil
+	}
+	b.Assist.Work = func(context.Context, Work) (Worked, error) { return Worked{}, nil }
+	b.Assist.Model = func(string) (assist.Model, error) {
+		return struct {
+			assist.Model
+			assist.Chatter
+		}{b.m, refused}, nil
+	}
+	talk = b.start(t, "dana", tok["dana"], "mode=discuss&asked=First")
+	if len(talk.Turns) != 2 || talk.Turns[0].Say != "One." || talk.Turns[1].Asked != "In French too" || talk.Turns[1].Say != "Two." {
+		t.Errorf("%+v", talk.Turns)
+	}
+}
+
 // What is looked up while a turn is worked on is one run of the person's,
 // and what was read in private is what the model is asked under from then.
 func TestLookingUpInSteps(t *testing.T) {
