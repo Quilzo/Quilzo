@@ -208,7 +208,9 @@ func scimMap(root, group, to string) error {
 	if err := scimStore(root).Update(func(st *scim.State) error { st.Mapping[group] = to; return nil }); err != nil {
 		return err
 	}
-	scimHandler(root).SyncAll()
+	if err := scimHandler(root).SyncAll(); err != nil {
+		return fmt.Errorf("the mapping is changed, and what it gave could not be taken back from everybody; run it again: %w", err)
+	}
 	return nil
 }
 
@@ -222,7 +224,9 @@ func scimUnmap(root, group string) error {
 	if err := scimStore(root).Update(func(st *scim.State) error { delete(st.Mapping, group); return nil }); err != nil {
 		return err
 	}
-	scimHandler(root).SyncAll()
+	if err := scimHandler(root).SyncAll(); err != nil {
+		return fmt.Errorf("the mapping is changed, and what it gave could not be taken back from everybody; run it again: %w", err)
+	}
 	return nil
 }
 
@@ -555,13 +559,17 @@ func scimSync(root, name string, grants []string, suspended bool) error {
 			Verified: true, Detail: map[string]string{"subject": name, "count": fmt.Sprint(ended)}})
 	}
 	exists := false
-	_ = scimStore(root).Read(func(st *scim.State) {
+	if err := scimStore(root).Read(func(st *scim.State) {
 		for _, u := range st.Users {
 			if strings.EqualFold(u.UserName, name) {
 				exists = true
 			}
 		}
-	})
+	}); err != nil {
+		// Not taken for somebody deleted: what agents remember of a person
+		// who is not here any more is erased, below.
+		return err
+	}
 	if last {
 		// Not suspended, and recorded as a suspension that failed, so
 		// whoever reads the log sees it was asked for. A person decides the
