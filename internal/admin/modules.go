@@ -24,7 +24,7 @@ import (
 // is how two people adding two screens in the same week edit the same four
 // lists. The security modules are built side by side, so each brings its
 // screens with it: a file of handlers that ends with one call to
-// registerScreens, in an init, and no line changed anywhere else.
+// registerScreens, which its package's declare.go calls.
 //
 // What is registered is held to what the tables are held to, by the same
 // tests. A module's routes are read with the ones in server.go by the test
@@ -80,8 +80,8 @@ var (
 	reRoute  = lazyre.New(`^/[a-z0-9][a-z0-9/._-]*$`)
 )
 
-// registerScreens adds a module's screens. It is called from an init in the
-// module's own file. A module declared wrongly stops the program starting,
+// registerScreens adds a module's screens. It is called as the program
+// starts (declare.go). A module declared wrongly stops the program starting,
 // with what is wrong: that is a mistake in the program, found the first time
 // anything runs, tests included.
 func registerScreens(m screens) {

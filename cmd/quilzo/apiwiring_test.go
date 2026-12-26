@@ -73,7 +73,7 @@ func TestTheEmbeddedAPIIsWiredLikeTheStandaloneOne(t *testing.T) {
 // gives chk-f4 any role on /") while /mcp served it, and a revoked grant kept
 // reading pages there 15 s after the command line refused it.
 func TestBothContentAPIsRereadThePolicy(t *testing.T) {
-	for _, file := range []string{"serve.go", "site.go"} {
+	for _, file := range []string{"serve.go", "siteapi.go"} {
 		body, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

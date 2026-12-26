@@ -367,15 +367,10 @@ var commandNeeds = map[string]need{
 	// author, so the same person was refused one and granted the other.
 	//
 	// A strict parent, as `theme` is, so a subcommand added later arrives
-	// guarded. Adopting a layout from another system writes a file of the
-	// site's own and steps down to edit-draft; replacing one a page may
-	// already render through asks for publish inside the command
-	// (templateAdopt). The reads step down to view (below), and a bare
+	// guarded. The reads step down to view (below), and a bare
 	// `quilzo template` is asked as the list it runs (bareRuns).
-	"template":        {action: auth.ActPublish, hint: layoutHint},
-	"templates":       {action: auth.ActPublish, hint: layoutHint},
-	"template adopt":  {action: auth.ActEditDraft},
-	"templates adopt": {action: auth.ActEditDraft},
+	"template":  {action: auth.ActPublish, hint: layoutHint},
+	"templates": {action: auth.ActPublish, hint: layoutHint},
 	// The second spelling's layouts are read as the first's are, below:
 	// under the strict parent alone a reader was refused them.
 	"templates layouts": {action: auth.ActView},
@@ -494,13 +489,6 @@ var commandNeeds = map[string]need{
 
 	// The same, with marks drawn on it. No store, so a view.
 	"annotate": {action: auth.ActView},
-
-	// A flow and a week of runs, both built for the run. Executes nothing.
-	"flow": {action: auth.ActView},
-
-	// The register of situational authority. A table about this program's
-	// own design, which changes nothing.
-	"standing": {action: auth.ActView},
 
 	// Granting an outside firm access to this organisation's evidence is a
 	// commercial decision with a contract behind it, and issuing a package
@@ -986,13 +974,8 @@ var commandNeeds = map[string]need{
 	"vault status": {action: auth.ActView},
 	// A program's own key and its proofs are made on the program's machine
 	// from a file given as an argument; neither opens the store.
-	"token keygen":   {why: "writes a new key to a file given as an argument and never opens the store"},
-	"witness":        {why: "prints its usage, and opens no store"},
-	"witness keygen": {why: "writes a witness's new keys to a file given as an argument and never opens the store"},
-	"witness vkey":   {why: "reads a witness's key file given as an argument, and no store"},
-	"witness serve":  {why: "a witness of other logs, with a key file and a state file of its own and no store"},
-	"witness show":   {why: "reads a witness's state file given as an argument, and no store"},
-	"token proof":    {why: "signs a proof with a key file given as an argument and never opens the store"},
+	"token keygen": {why: "writes a new key to a file given as an argument and never opens the store"},
+	"token proof":  {why: "signs a proof with a key file given as an argument and never opens the store"},
 }
 
 // Which page a command is about, so that a binding scoped to part of the site
