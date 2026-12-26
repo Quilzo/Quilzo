@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -89,9 +90,9 @@ func ReadAnswer(raw string) (*Answer, error) {
 	if raw == "" {
 		return nil, fmt.Errorf("%w: it is empty", ErrUnusable)
 	}
-	before, body, found := object(raw)
+	before, body, found, cut := object(raw)
 	if !found {
-		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "```") {
+		if cut || strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "```") {
 			return nil, fmt.Errorf("%w: it is not complete JSON", ErrUnusable)
 		}
 		return &Answer{Say: Spoken(raw)}, nil
@@ -231,30 +232,32 @@ func ReadAnswer(raw string) (*Answer, error) {
 }
 
 // object finds the JSON object in an answer: alone, in a code fence, or
-// after some words.
-func object(raw string) (before string, body []byte, found bool) {
+// after some words. cut says that one begins and does not end.
+func object(raw string) (before string, body []byte, found, cut bool) {
 	for at := 0; at < len(raw); {
 		i := strings.IndexByte(raw[at:], '{')
 		if i < 0 {
-			return raw, nil, false
+			return raw, nil, false, false
 		}
 		i += at
 		dec := json.NewDecoder(strings.NewReader(raw[i:]))
 		var v json.RawMessage
-		if err := dec.Decode(&v); err == nil && len(v) > 2 {
+		err := dec.Decode(&v)
+		if err == nil && len(v) > 2 {
 			words := strings.TrimSpace(raw[:i])
 			words = strings.TrimSuffix(strings.TrimSuffix(words, "json"), "```")
-			return strings.TrimSpace(words), v, true
+			return strings.TrimSpace(words), v, true, false
 		}
 		// An answer that opens with a brace and does not close is cut short.
 		// Reading an object from somewhere inside it would be reading a part
 		// of it as the whole.
-		if i == 0 || strings.HasSuffix(strings.TrimSuffix(strings.TrimSpace(raw[:i]), "json"), "```") {
-			return raw, nil, false
+		cut = errors.Is(err, io.ErrUnexpectedEOF) && strings.HasPrefix(strings.TrimSpace(raw[i+1:]), `"`)
+		if cut || i == 0 || strings.HasSuffix(strings.TrimSuffix(strings.TrimSpace(raw[:i]), "json"), "```") {
+			return raw, nil, false, cut
 		}
 		at = i + 1
 	}
-	return raw, nil, false
+	return raw, nil, false, false
 }
 
 func strict(raw json.RawMessage, into any) error {

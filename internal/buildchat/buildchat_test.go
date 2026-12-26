@@ -904,6 +904,24 @@ func TestAnEditThatIsRefusedChangesNothing(t *testing.T) {
 	}
 }
 
+// An answer cut short is not read as whatever was whole inside it.
+func TestHalfAnAnswerIsNotReadAsAWholeOne(t *testing.T) {
+	for _, raw := range []string{
+		`Here it is. {"say":"Done","package":{"menus":[{"menu":"main","do":"add","label":"About","page":"about"}]}, "edits":[{"do":"se`,
+		`{"say":"Done","package":{"plan":["one"]}`,
+	} {
+		if a, err := ReadAnswer(raw); !errors.Is(err, ErrUnusable) {
+			t.Errorf("%s\nwas read as %+v", raw, a)
+		}
+	}
+	if a, err := ReadAnswer(`A block opens with {`); err != nil || a.Say != "A block opens with {" {
+		t.Errorf("%+v %v", a, err)
+	}
+	if a, err := ReadAnswer(`Use {name} for the name. {"say":"Done","plan":["one"]}`); err != nil || len(a.Plan) != 1 {
+		t.Errorf("%+v %v", a, err)
+	}
+}
+
 // Whatever a model calls a tool with is read or refused, and what is made of
 // it is a page the store takes.
 func FuzzReadCall(f *testing.F) {
