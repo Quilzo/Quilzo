@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -292,7 +292,7 @@ var defaults = Default()
 func (p *Policy) seconds(r Rule) []Second {
 	var out []Second
 	for _, s := range p.Seconds {
-		if len(r.SecondFrom) == 0 || contains(r.SecondFrom, s.As) {
+		if len(r.SecondFrom) == 0 || slices.Contains(r.SecondFrom, s.As) {
 			out = append(out, s)
 		}
 	}
@@ -433,26 +433,6 @@ func (r Rule) Describe() string {
 	}
 	b.WriteString(".")
 	return b.String()
-}
-
-// contains reports whether a list holds a string.
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-// sortedNames is a set's names, in order.
-func sortedNames(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // clip is a value cut short enough to quote in a refusal.

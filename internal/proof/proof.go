@@ -57,6 +57,7 @@
 package proof
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -609,7 +610,7 @@ func (s Subject) What() string {
 	case App:
 		return "connection " + s.ID + label
 	case Memory:
-		return "memory about " + strings.TrimSpace(nonEmpty(s.Label, s.ID))
+		return "memory about " + strings.TrimSpace(cmp.Or(s.Label, s.ID))
 	case Publish:
 		return "the publishes of " + plaintext.Clip(s.ID, 12, "")
 	case Install:
@@ -620,11 +621,4 @@ func (s Subject) What() string {
 		return "the register write " + s.ID
 	}
 	return string(s.Kind) + " " + s.ID
-}
-
-func nonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

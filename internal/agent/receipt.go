@@ -34,7 +34,7 @@ import (
 // So an outcome you cannot prove is not a billable outcome, it is an invoice.
 // A receipt is the proof: what the agent was asked, what it did, what it was
 // refused, what it cost, and whether it finished — written into the audit log,
-// which is hash-chained and can be anchored. Neither party has to trust the
+// which is hash-chained and can be witnessed. Neither party has to trust the
 // other's copy, because the log says whether it has been altered.
 //
 // # Refusals are part of the outcome, not an embarrassment

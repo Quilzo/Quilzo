@@ -41,14 +41,13 @@ func argsStore(t *testing.T) string {
 // usage line, and only `--widen FILE` worked. Most agent commands read
 // their flags from one side only, each its own way: declare and cost
 // from the front, sponsor, renew, receipt and program from after the
-// name, import and export from either side but not both. And could read
+// name. And could read
 // a flag after its operation as the page to ask about. Each command here
 // is run both ways, each way on a store of its own, and has to come to
 // the same thing.
 func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 	widened := asker("tidy")
 	widened.Capabilities = append(widened.Capabilities, "read_page")
-	helper := asker("helper")
 	files := t.TempDir()
 	write := func(name string, v any) string {
 		b, err := json.Marshal(v)
@@ -61,7 +60,7 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 		}
 		return path
 	}
-	amendment, imported := write("tidy.json", widened), write("helper.json", helper)
+	amendment := write("tidy.json", widened)
 	draft := `{"name": "faq-helper", "kind": "task", "purpose": "keep the FAQ tidy",
 		"capabilities": ["read_page"], "autonomy": "draft", "retrieval": {"ref": "draft"}}`
 	missing := filepath.Join(files, "no-such-receipt.json")
@@ -117,21 +116,6 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 			},
 			then: func(out string) []string {
 				return []string{"draft", "keep the FAQ tidy", "--name", "faq-helper", "-o", filepath.Join(out, "d.json")}
-			}},
-		{name: "import",
-			first: func(string) []string { return []string{"import", "--name", "helper2", imported, "--save"} },
-			then:  func(string) []string { return []string{"import", imported, "--name", "helper2", "--save"} },
-			check: func(t *testing.T, root string) {
-				if set, _ := loadAgents(root); set.Agents["helper2"].Name != "helper2" {
-					t.Error("the import was not saved as helper2")
-				}
-			}},
-		{name: "export",
-			first: func(out string) []string {
-				return []string{"export", "--to", "quilzo", "tidy", "-o", filepath.Join(out, "tidy.json")}
-			},
-			then: func(out string) []string {
-				return []string{"export", "tidy", "--to", "quilzo", "-o", filepath.Join(out, "tidy.json")}
 			}},
 		{name: "sponsor",
 			first: func(string) []string { return []string{"sponsor", "--for", "48h", "tidy", "sam"} },

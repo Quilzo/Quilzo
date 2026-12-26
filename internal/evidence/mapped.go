@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,15 +90,15 @@ func readMapped(rd *reader) error {
 		return err
 	}
 	for _, c := range m.Columns {
-		if c.Column != "" && !contains(t.headings, c.Column) {
+		if c.Column != "" && !slices.Contains(t.headings, c.Column) {
 			return fmt.Errorf("%w: the map reads the column %q, which the file does not have", ErrUnreadable, label(c.Column))
 		}
-		if c.Name != "" && !contains(t.headings, c.Name) {
+		if c.Name != "" && !slices.Contains(t.headings, c.Name) {
 			return fmt.Errorf("%w: the map reads names from the column %q, which the file does not have", ErrUnreadable, label(c.Name))
 		}
 	}
 	for _, f := range m.Facts {
-		if !contains(t.headings, f.Column) {
+		if !slices.Contains(t.headings, f.Column) {
 			return fmt.Errorf("%w: the map reads the fact %s from the column %q, which the file does not have", ErrUnreadable, f.Fact, label(f.Column))
 		}
 	}
@@ -150,15 +151,6 @@ func mapColumns(m *register.ColumnMap) []string {
 		out = append(out, f.Column)
 	}
 	return out
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // pointsAt is the identifier a column's value stands for: an asset the

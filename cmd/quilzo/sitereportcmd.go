@@ -6,8 +6,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -151,7 +153,7 @@ func statementPage(pages map[string]any) string {
 			return name
 		}
 	}
-	for _, name := range sortedNames(pages) {
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		p, _ := pages[name].(map[string]any)
 		if title, _ := p["title"].(string); strings.Contains(strings.ToLower(title), "accessibility statement") {
 			return name

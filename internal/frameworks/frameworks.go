@@ -297,7 +297,6 @@ var fromRule = map[string][]Ref{
 	"integration.unpinned":       {{"iso-42001", "A.4.4"}, {"owasp-llm", "LLM04"}, {"owasp-asi", "ASI04"}},
 	"integration.tool-changed":   {{"iso-42001", "A.10.3"}, {"owasp-llm", "LLM04"}, {"owasp-asi", "ASI04"}},
 	"ai.shadow-use":              {{"iso-42001", "A.10.3"}, {"iso-42001", "A.4.4"}, {"nist-ai-rmf", "GOVERN 6.1"}},
-	"fleet.card-changed":         {{"iso-42001", "A.10.3"}, {"nist-ai-rmf", "GOVERN 6.1"}},
 	// A payment page's scripts: authorised, justified and kept as they
 	// were (6.4.3), and a change to them noticed, weekly at least (11.6.1).
 	"site.script-vendor-changed":   {{"pci-dss", "6.4.3"}, {"pci-dss", "11.6.1"}},

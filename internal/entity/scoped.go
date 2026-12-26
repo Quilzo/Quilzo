@@ -5,6 +5,8 @@ package entity
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -108,7 +110,7 @@ func (d Divergence) Why() string {
 			why += fmt.Sprintf(
 				". %s an ancestor that evidences it, so the work is "+
 					"recording why that counts",
-				hasAn(sortedKeys(d.Coverable)))
+				hasAn(slices.Sorted(maps.Keys(d.Coverable))))
 		}
 		return why
 	case covered < len(d.By):
@@ -283,15 +285,6 @@ func hasAn(in []string) string {
 func t2n(d Divergence) []string {
 	out := append([]string(nil), d.Assumed...)
 	for k := range d.Relying {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func sortedKeys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
 		out = append(out, k)
 	}
 	sort.Strings(out)

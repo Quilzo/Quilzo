@@ -4,6 +4,7 @@
 package cloudauth
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func AWSRegion() (region, from string) {
 		section = "profile " + name
 	}
 	home, _ := os.UserHomeDir()
-	conf := firstNonEmpty(os.Getenv("AWS_CONFIG_FILE"), filepath.Join(home, ".aws", "config"))
+	conf := cmp.Or(os.Getenv("AWS_CONFIG_FILE"), filepath.Join(home, ".aws", "config"))
 	if kv, ok := iniSection(conf, section); ok && kv["region"] != "" {
 		return kv["region"], "the " + section + " profile in " + conf
 	}

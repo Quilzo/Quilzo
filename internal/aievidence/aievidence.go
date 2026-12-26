@@ -19,6 +19,8 @@
 package aievidence
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,7 +28,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/audit"
-	"github.com/quilzo/quilzo/internal/fleet"
 	"github.com/quilzo/quilzo/internal/frameworks"
 	"github.com/quilzo/quilzo/internal/posture"
 )
@@ -69,7 +70,6 @@ type Inputs struct {
 	Direct    string
 	Chatbots  []Chatbot
 	Tools     []agent.Integration
-	External  []fleet.External
 	// Uses is, for each caller of the models (agent:NAME, chatbot:NAME),
 	// the routes it used in the period.
 	Uses map[string][]string
@@ -173,7 +173,7 @@ func gather(in Inputs) facts {
 	for _, e := range in.State.AI.Evals {
 		evals[e.Name] = e
 	}
-	names := sortedNames(in.Agents)
+	names := slices.Sorted(maps.Keys(in.Agents))
 	f.agents = len(names)
 	for _, n := range names {
 		if in.Sponsors[n] != "" && in.Standing[n] {
@@ -224,15 +224,6 @@ func settle(it Item, in Inputs, framework string) Item {
 		it.Status = Partly
 	}
 	return it
-}
-
-func sortedNames(m map[string]agent.Manifest) []string {
-	out := make([]string, 0, len(m))
-	for n := range m {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func list(names []string) string {

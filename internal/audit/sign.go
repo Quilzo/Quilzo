@@ -32,7 +32,7 @@ import (
 //
 // # Why two signatures rather than one
 //
-// An audit log is evidence, and evidence is looked at late. A head anchored
+// An audit log is evidence, and evidence is looked at late. A head published
 // today may be the thing somebody checks in fifteen years, during a dispute
 // about what happened this week — which is the one case where "harvest now,
 // forge later" is not hypothetical. An adversary with a quantum computer does

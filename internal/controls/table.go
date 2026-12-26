@@ -93,9 +93,9 @@ var table = []Implementation{
 		Customer:  "Reviews Quilzo's records in its SIEM.",
 		Where:     []string{"quilzo siem stream"}},
 	{Control: "AU-8", Title: "Time Stamps", Responsibility: Shared,
-		Statement: "Records carry UTC timestamps from the host clock. Publications can be timestamped by an RFC 3161 authority and anchored with OpenTimestamps, so their time does not rest on this machine's clock.",
+		Statement: "Records carry UTC timestamps from the host clock. Publications can be timestamped by an RFC 3161 authority, so their time does not rest on this machine's clock.",
 		Customer:  "Keeps the host clock synchronised.",
-		Where:     []string{"quilzo timestamp", "quilzo anchor"}},
+		Where:     []string{"quilzo timestamp"}},
 	{Control: "AU-9", Title: "Protection of Audit Information", Responsibility: Shared,
 		Statement: "The log is append-only and hash-chained; its Merkle tree heads are signed with Ed25519 and ML-DSA, so a change to any record or a removal is detected. Heads can be published outside the machine, and the log can be written by a separate account.",
 		Customer:  "Publishes heads outside the machine and runs the log writer separately.",
@@ -112,12 +112,12 @@ var table = []Implementation{
 		Where:     []string{"quilzo logd"}},
 	// Shared, and on request said in so many words: this read "publications
 	// are timestamped and anchored; content and media carry signed
-	// provenance", and no job or publish hook stamps or anchors anything,
+	// provenance", and no job or publish hook stamps anything,
 	// and a page's provenance is a record bound to its hash, not a signature.
 	{Control: "AU-10", Title: "Non-repudiation", Responsibility: Shared,
-		Statement: "Every record is chained into the audit log as it is written, and signed log heads with inclusion proofs bind each record to the log at a point in time. A publication is timestamped by an RFC 3161 authority and anchored in Bitcoin on request, by quilzo timestamp stamp and quilzo anchor submit; nothing does either on a schedule or when a page is published. Images the site serves carry a signed C2PA manifest; a page's provenance is a record bound to the hash of its content, which shows when it was changed or stripped and is not a signature.",
-		Customer:  "Timestamps and anchors the publications it needs evidence of, upgrades pending anchors, and keeps the exported tokens and proofs.",
-		Where:     []string{"quilzo auditlog head", "quilzo timestamp stamp", "quilzo anchor submit", "internal/audit", "internal/anchor", "internal/timestamp", "internal/c2pa", "internal/provenance"}},
+		Statement: "Every record is chained into the audit log as it is written, and signed log heads with inclusion proofs bind each record to the log at a point in time. A publication is timestamped by an RFC 3161 authority on request, by quilzo timestamp stamp; nothing does it on a schedule or when a page is published. Images the site serves carry a signed C2PA manifest; a page's provenance is a record bound to the hash of its content, which shows when it was changed or stripped and is not a signature.",
+		Customer:  "Timestamps the publications it needs evidence of, and keeps the exported tokens.",
+		Where:     []string{"quilzo auditlog head", "quilzo timestamp stamp", "internal/audit", "internal/timestamp", "internal/c2pa", "internal/provenance"}},
 	{Control: "AU-11", Title: "Audit Record Retention", Responsibility: Shared,
 		Statement: "The audit log is never pruned, so records are kept for any period the organisation declares (au-11_odp). Form submissions are kept for the period their form declares and then deleted by both servers.",
 		Customer:  "Keeps backups of the store for as long as its records policy requires.",

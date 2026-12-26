@@ -155,21 +155,13 @@ func TestLatestReturnsTheMostRecentForARoot(t *testing.T) {
 
 // The description must not imply a durability the stamp has not got.
 func TestDescribeSaysWhatIsMissing(t *testing.T) {
-	unanchored := Describe(Stamp{Root: "r", Authority: "tsa", RequestedAt: "now"})
-	if !strings.Contains(unanchored, "certificate remaining valid") {
-		t.Error("an unanchored stamp should say its proof depends on the TSA's cert")
+	said := Describe(Stamp{Root: "r", Authority: "tsa", RequestedAt: "now"})
+	if !strings.Contains(said, "certificate remaining valid") {
+		t.Error("a stamp should say its proof depends on the TSA's cert")
 	}
 	// Our own clock is not evidence, and saying so stops it being cited as if
 	// it were.
-	if !strings.Contains(unanchored, "not evidence") {
+	if !strings.Contains(said, "not evidence") {
 		t.Error("the local timestamp should be marked as not evidential")
-	}
-
-	anchored := Describe(Stamp{
-		Root: "r", Authority: "tsa", RequestedAt: "now",
-		Anchor: &Anchor{Method: "opentimestamps", Confirmed: false},
-	})
-	if !strings.Contains(anchored, "not yet confirmed") {
-		t.Error("an unconfirmed anchor must not read as confirmed")
 	}
 }

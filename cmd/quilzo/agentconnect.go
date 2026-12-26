@@ -86,7 +86,7 @@ func agentConnectAs(root string, args []string, caller *Caller) error {
 	n.Human("    from openai import OpenAI\n")
 	n.Human("    OpenAI().chat.completions.create(model=\"agent/%s\", messages=[{\"role\": \"user\", \"content\": \"hello\"}])\n", name)
 	n.Human("  %sany model name it sends is %s's call; agent/%s says so%s\n", dim, name, name, reset)
-	n.Human("  %swhat it spent: quilzo gateway status; what it did: quilzo fleet%s\n", dim, reset)
+	n.Human("  %swhat it spent: quilzo gateway status; what it did: quilzo auditlog show%s\n", dim, reset)
 	return nil
 }
 
@@ -164,8 +164,7 @@ func connectAgent(root, name, kind string, ttl time.Duration, base string, calle
 	}
 
 	// Who answers for it. The gateway charges what it spends to its
-	// sponsor, and an agent nobody answers for is the thing a fleet view
-	// exists to find; connecting one without a sponsor would make another.
+	// sponsor, and no agent here goes without somebody answering for it.
 	sponsor := ""
 	if id := set.identityOf(name); id != nil && id.Sponsor != "" {
 		if id.Expired(now) {

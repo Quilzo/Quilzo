@@ -315,10 +315,3 @@ func (d *decoder) take(n int) (uint64, error) {
 	d.at += n
 	return out, nil
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

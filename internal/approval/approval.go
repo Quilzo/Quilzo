@@ -294,7 +294,7 @@ func (m *Approvals) Known(name string) (register.ID, bool) {
 // agentPrefixes begin the names an agent goes by: agent/NAME in the access
 // policy and the log (internal/agent's PrincipalPrefix, spelt out here so
 // the approvals do not take in the agent runtime to read two characters),
-// and agent:NAME where the gateway and the fleet name one. Only "agent:"
+// and agent:NAME where the gateway names one. Only "agent:"
 // was read, so an agent the access policy granted accept-risk was counted
 // among the people who could approve: a team of one beside its agent was
 // two, and the one person was refused what they raised, told that somebody
@@ -709,7 +709,7 @@ func complete(a *Ask, signers []Signed) bool {
 	if len(a.Rule.SecondFrom) > 0 && a.Needed > 1 {
 		from := false
 		for _, s := range signers {
-			from = from || contains(a.Rule.SecondFrom, s.Function)
+			from = from || slices.Contains(a.Rule.SecondFrom, s.Function)
 		}
 		return from
 	}
@@ -765,9 +765,9 @@ func methodsSaid(methods []string) string {
 	switch {
 	case len(methods) == 0:
 		return "a token alone"
-	case contains(methods, auth.MethodSSO):
+	case slices.Contains(methods, auth.MethodSSO):
 		return "single sign-on that did not say it used a phishing-resistant method"
-	case contains(methods, auth.MethodSSOOneFactor):
+	case slices.Contains(methods, auth.MethodSSOOneFactor):
 		return "single sign-on that did not say it used a second factor"
 	}
 	return "a token"

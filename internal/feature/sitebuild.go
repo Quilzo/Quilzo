@@ -583,7 +583,7 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 		s.Colour = b.Colour
 	}
 	if b.Scheme != "" {
-		if !contains(theme.SchemeChoices, b.Scheme) {
+		if !slices.Contains(theme.SchemeChoices, b.Scheme) {
 			return nil, fmt.Errorf("there is no scheme called %q; one of %s", b.Scheme, strings.Join(theme.SchemeChoices, ", "))
 		}
 		s.Scheme = b.Scheme
@@ -1009,16 +1009,16 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	if b.Scheme != "" {
 		s.Scheme = b.Scheme
 	}
-	if !contains(theme.Styles, s.Style) {
+	if !slices.Contains(theme.Styles, s.Style) {
 		s.Style = start.Site.Style
 	}
-	if s.Motion != "" && !contains(theme.Motions, s.Motion) {
+	if s.Motion != "" && !slices.Contains(theme.Motions, s.Motion) {
 		s.Motion = ""
 	}
-	if s.Scheme != "" && !contains(theme.SchemeChoices, s.Scheme) {
+	if s.Scheme != "" && !slices.Contains(theme.SchemeChoices, s.Scheme) {
 		s.Scheme = start.Site.Scheme
 	}
-	if s.Corner != "" && !contains(theme.Corners, s.Corner) {
+	if s.Corner != "" && !slices.Contains(theme.Corners, s.Corner) {
 		s.Corner = ""
 	}
 	if siteRefused(s) {
@@ -1290,15 +1290,6 @@ func links(v any, fix func(key, href string) string) {
 
 // siteRefused is whether a site block's look would be refused.
 func siteRefused(s *Site) bool { return len(s.lookRefused()) > 0 }
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
-}
 
 // Blanks lists what a package's pages still need filled in, by page, in
 // page order.

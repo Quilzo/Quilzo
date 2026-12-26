@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -347,7 +348,7 @@ func personFind(root string, args []string, caller *Caller) error {
 		w.Human("  %-11s %s %s%s%s, %s\n", h.Store, h.What, dim, onOneLine(h.Ref), reset, h.At.Format("2 Jan 2006"))
 		w.Human("  %-11s   kept %s%s; %s\n", "", h.Kept, until, onOneLine(h.Why))
 		if *values {
-			for _, k := range sortedKeysOf(h.Values) {
+			for _, k := range slices.Sorted(maps.Keys(h.Values)) {
 				w.Human("  %-11s   %s: %s\n", "", k, onOneLine(valueWords(h.Values[k])))
 			}
 		}
@@ -362,15 +363,6 @@ func valueWords(v any) string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
-}
-
-func sortedKeysOf(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // personExported is the file `person export` writes: what a person asking

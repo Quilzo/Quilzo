@@ -4,6 +4,7 @@
 package shell
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -114,7 +115,7 @@ func (d *Driver) change(a agent.Action) (string, error) {
 		}
 		said = fmt.Sprintf("replaced %s in %s", plural(n, "one place", "places"), name)
 	case "file_move":
-		out, err := d.Workspace.Move(nonEmpty(str(a, "from"), str(a, "path")), str(a, "to"), now)
+		out, err := d.Workspace.Move(cmp.Or(str(a, "from"), str(a, "path")), str(a, "to"), now)
 		if err != nil {
 			return "", err
 		}
@@ -150,7 +151,7 @@ func (d *Driver) search(a agent.Action) (string, error) {
 	}
 	// What a search shows is the workspace's words, which may be somebody
 	// else's.
-	d.Session.ReadFiles(nonEmpty(under, "."))
+	d.Session.ReadFiles(cmp.Or(under, "."))
 	var b strings.Builder
 	switch {
 	case len(found) == 0:

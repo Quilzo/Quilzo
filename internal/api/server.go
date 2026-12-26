@@ -13,9 +13,11 @@ import (
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/vector"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -802,7 +804,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	names := sortedNames(pages)
+	names := slices.Sorted(maps.Keys(pages))
 
 	// Total counts what this caller can see, not what exists. Reporting the
 	// full count to a scoped token both leaks how much is being hidden and

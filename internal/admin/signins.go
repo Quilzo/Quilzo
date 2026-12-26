@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -289,7 +290,7 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 		"Phishable": p.StepUp == phishableSignIn,
 		// Signing on again cannot help a sign-on that said it used one
 		// factor: it would say so again.
-		"SingleSignOn": (s.OIDC != nil || len(s.ssoChoices()) > 0) && !hasMethod(p.Methods, auth.MethodSSOOneFactor),
+		"SingleSignOn": (s.OIDC != nil || len(s.ssoChoices()) > 0) && !slices.Contains(p.Methods, auth.MethodSSOOneFactor),
 		"Error":        r.URL.Query().Get("e"),
 		"Next":         signInNext(r.URL.Query().Get("next")),
 	})

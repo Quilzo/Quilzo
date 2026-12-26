@@ -627,10 +627,6 @@ agents and integrations
   quilzo agent check NAME --against FILE   first, the calls its last 30 days of runs made, decided again under FILE
   quilzo agent watch NAME FILE             then FILE watched beside it: each run says what it would have stopped, and
                                            nothing is stopped; quilzo agent declare FILE puts it in force
-  quilzo agent import FILE [--save]        bring an agent from OpenAI, Claude, ADK, Copilot, Bedrock, CrewAI, AutoGen,
-                                           Letta or Agent Spec; says what was kept, changed, left and is yours to decide
-  quilzo agent export NAME --to F          one declared here, in another platform's format
-  quilzo agent formats                     what import reads and export writes
   quilzo agent list | show NAME | check     what is declared, and whether it still validates
   quilzo agent sponsor NAME PERSON         who answers for it, a person who works here; it stops when they no longer can
   quilzo agent renew NAME [--for 2160h]    another stretch before it has to be renewed
@@ -657,10 +653,6 @@ agents and integrations
                                            reading, found again in the file by code (evidence readings)
   quilzo agent backends                    where programs can run here, and what each box enforces
   quilzo agent could NAME [--model|--program] [--as P] OP [PAGE] | tool:T | host:H   could a run do it, and why
-  quilzo fleet [--days N]                  every agent, app, tool server and model route, and who called what
-  quilzo fleet add CARD_URL [--name N]     register another vendor's agent by its A2A card; you answer for it
-  quilzo fleet remove NAME | check         take one away, or read every card again and say which changed
-  quilzo fleet shadow [--days N]           AI services agents' own programs reached directly, around the gateway
   quilzo memory list [--agent A] [--held]  what agents remember about you (anybody, for an administrator)
   quilzo memory confirm|delete ID          let a held memory be recalled, or remove one
   quilzo memory edit ID TEXT               rewrite what is remembered about you, as you say it
@@ -797,8 +789,6 @@ log transparency
   quilzo auditlog consistency              nothing before a published head moved
       --head FILE                           against a head kept off this machine
                                             (auditlog head --json), checked by --keys FILE
-  quilzo auditlog anchor                   put the head in Bitcoin, so rewriting
-                                            history contradicts a block
   quilzo auditlog witness [list]           the witnesses asked to cosign this log's heads
   quilzo auditlog witness add NAME URL VKEY [VKEY ...] [--reach RANGE]
                                             ask a witness that speaks c2sp.org/tlog-witness
@@ -814,8 +804,6 @@ log transparency
                                             the last cosigned, keeping any it refused
   quilzo witness show --state FILE         what it has cosigned, and checkpoints it kept and refused
   quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
-  quilzo anchor submit | status | upgrade  one hash over a whole publication
-  quilzo anchor export [--dir DIR]         each proof as an .ots file, for ots verify
 
   quilzo mcp [--list]                      the agent interface, over stdio
   quilzo __sandbox --allow DIR -- CMD       run CMD confined to DIR. Not a
@@ -1075,7 +1063,7 @@ func main() {
 	// runs.
 	//
 	// Here rather than in the two servers, because an isolated deployment is
-	// not only a running site: `import`, `fediverse`, `auditlog anchor` and
+	// not only a running site: `import`, `fediverse`, `auditlog witness` and
 	// the chat bots all reach the network from the command line, and a
 	// boundary that only the server honoured would be one somebody steps over
 	// by running a command.
@@ -1203,8 +1191,6 @@ func main() {
 		err = cmdSandbox(cmdArgs)
 	case "memory":
 		err = cmdMemory(root, cmdArgs)
-	case "fleet":
-		err = cmdFleet(root, cmdArgs)
 	case "__agentbox":
 		cmdAgentbox()
 	case "__agentbox-exec":
@@ -1223,8 +1209,6 @@ func main() {
 		err = cmdSchedule(root, cmdArgs)
 	case "lang", "locales":
 		err = cmdLang(root, cmdArgs)
-	case "anchor":
-		err = cmdAnchor(root, cmdArgs)
 	case "oidc":
 		err = cmdOIDC(root, cmdArgs)
 	case "saml":
@@ -1569,9 +1553,8 @@ var storeless = map[string]bool{
 
 	// What ships in every copy: the roles, the rules, the formats, the
 	// layouts and the examples to start from.
-	"auth roles":    true,
-	"agent formats": true,
-	"config list":   true, "config explain": true,
+	"auth roles":  true,
+	"config list": true, "config explain": true,
 	"policy params": true,
 	"posture rules": true, "posture explain": true,
 	"framework relations": true,

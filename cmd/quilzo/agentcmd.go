@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -238,15 +239,6 @@ func cmdAgent(root string, args []string) error {
 		return agentDraft(root, args[1:])
 	case "declare":
 		return agentDeclareFile(root, args[1:])
-	case "import":
-		return agentImport(root, args[1:])
-	case "export":
-		return agentExport(root, args[1:])
-	case "formats":
-		if err := noArguments(args[1:]); err != nil {
-			return err
-		}
-		return agentFormats()
 	case "program":
 		return agentProgramCmd(root, args[1:])
 	case "receipt":
@@ -447,8 +439,8 @@ func agentNew(root string, args []string) error {
 	// against what this store offers, refused to a model, recorded, and
 	// answered for by whoever declared it until somebody names another
 	// sponsor. This wrote the manifest itself once, so an agent made here
-	// had nobody answering for it: the fleet said so, its triggers never
-	// started it, and the posture check listed it.
+	// had nobody answering for it: its triggers never started it, and the
+	// posture check listed it.
 	if err := declareAgent(root, m, true, false, resolveCaller(root, "")); err != nil {
 		return err
 	}
@@ -1274,7 +1266,7 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 	before := m
 	m = narrowedBy(m, caller)
 	withheld := withholdWrites(root, &m, caller)
-	note("caller", fmt.Sprintf("%s holds %s on %s", caller.Name, caller.Role, nonEmpty(caller.Scope, "/")), before)
+	note("caller", fmt.Sprintf("%s holds %s on %s", caller.Name, caller.Role, cmp.Or(caller.Scope, "/")), before)
 	// And by its own standing, when the access policy gives it one: an
 	// agent granted reader on /docs reads /docs, whoever starts it.
 	if own, err := agentGrants(root, name); err != nil {
@@ -1374,13 +1366,6 @@ func underServices(root string, m agent.Manifest) agent.Manifest {
 		return m
 	}
 	return set.Under(m)
-}
-
-func nonEmpty(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 func executeAgentFrom(ctx context.Context, root, name, goal string,

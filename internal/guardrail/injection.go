@@ -5,6 +5,7 @@ package guardrail
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -458,7 +459,7 @@ func Injection(v View, text string) []string {
 	var out []string
 	folded := ""
 	for _, r := range injectionRules {
-		if r.views&v == 0 || containsWhy(out, r.why) {
+		if r.views&v == 0 || slices.Contains(out, r.why) {
 			continue
 		}
 		hit := false
@@ -484,12 +485,3 @@ func Injection(v View, text string) []string {
 // LooksInjected reports whether text met in a view reads as addressed to a
 // machine.
 func LooksInjected(v View, text string) bool { return len(Injection(v, text)) > 0 }
-
-func containsWhy(list []string, why string) bool {
-	for _, w := range list {
-		if w == why {
-			return true
-		}
-	}
-	return false
-}

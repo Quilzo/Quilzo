@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -646,7 +648,7 @@ func (v vocab) adaptAll(raw, dialectName string) ([]agent.Action, error) {
 		if m.op == "" {
 			return nil, &agent.NotHeld{Action: agent.Action{Op: asked(c.name)}, Why: fmt.Sprintf(
 				"the model asked for %q, which this program has no honest translation of onto what it governs; it is not one of this agent's capabilities (%s)",
-				clamp(c.name, 60), strings.Join(sorted(v.ops), ", "))}
+				clamp(c.name, 60), strings.Join(slices.Sorted(maps.Keys(v.ops)), ", "))}
 		}
 		if !v.ops[m.op] {
 			return nil, notHeld(m.op, v.ops)

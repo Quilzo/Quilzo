@@ -7,6 +7,19 @@ has the rest.
 Unreleased
 ==========
 
+** Gone: the fleet, moving agents between platforms, and blockchain stamps
+*** Quilzo makes apps, with one agent, and these were for something else. The
+    Fleet screen and `quilzo fleet`, `quilzo agent import`, `export` and
+    `formats` with their screens, and `quilzo anchor` and `auditlog anchor`
+    are no longer here.
+*** If you have blockchain stamps, export them before you upgrade, with the
+    version you run now: `quilzo anchor export --dir DIR`. The file they are
+    in, anchors.json, is left where it is.
+*** What proves when something was said stays: RFC 3161 timestamps, signed
+    log heads, and witnesses who cosign them.
+*** The warning that an agent's own program calls a model directly, around
+    the budget and the log, stays too, and names the agent.
+
 ** Fixed: a new layout or menu did not reach people who had visited before
 *** A page's tag was made from its words alone, so after a new layout, menu
     or banner a returning browser was told that its old copy was still good.

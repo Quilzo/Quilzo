@@ -5,6 +5,7 @@ package cloudauth
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -276,8 +277,8 @@ func awsProfile() (AWSCredentials, bool, error) {
 		name = "default"
 	}
 	home, _ := os.UserHomeDir()
-	credFile := firstNonEmpty(os.Getenv("AWS_SHARED_CREDENTIALS_FILE"), filepath.Join(home, ".aws", "credentials"))
-	confFile := firstNonEmpty(os.Getenv("AWS_CONFIG_FILE"), filepath.Join(home, ".aws", "config"))
+	credFile := cmp.Or(os.Getenv("AWS_SHARED_CREDENTIALS_FILE"), filepath.Join(home, ".aws", "credentials"))
+	confFile := cmp.Or(os.Getenv("AWS_CONFIG_FILE"), filepath.Join(home, ".aws", "config"))
 	for _, f := range []struct{ path, section string }{
 		{credFile, name},
 		{confFile, map[bool]string{true: "default", false: "profile " + name}[name == "default"]},
@@ -336,15 +337,6 @@ func iniSection(path, section string) (map[string]string, bool) {
 		}
 	}
 	return kv, kv != nil
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // -- STS ---------------------------------------------------------------------
@@ -419,7 +411,7 @@ func webIdentity(ctx context.Context, region, file, role string) (AWSCredentials
 	if err != nil {
 		return AWSCredentials{}, fmt.Errorf("AWS_WEB_IDENTITY_TOKEN_FILE: %w", err)
 	}
-	session := firstNonEmpty(os.Getenv("AWS_ROLE_SESSION_NAME"), "quilzo")
+	session := cmp.Or(os.Getenv("AWS_ROLE_SESSION_NAME"), "quilzo")
 	var out struct {
 		C stsCredentials `xml:"AssumeRoleWithWebIdentityResult>Credentials"`
 	}

@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -206,7 +207,7 @@ func Admit(ctx context.Context, assertion string, trusts []Trust, keys Keys, now
 	var why []string
 	for i := range mine {
 		t := &mine[i]
-		if !contains(audiences, t.Audience) {
+		if !slices.Contains(audiences, t.Audience) {
 			why = append(why, fmt.Sprintf("%s: the audience is %v, not %s", t.Name, audiences, t.Audience))
 			continue
 		}
@@ -253,13 +254,4 @@ func (t Trust) mismatch(c map[string]any) string {
 		}
 	}
 	return ""
-}
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }

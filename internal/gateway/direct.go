@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-package fleet
+package gateway
 
 import (
-	"sort"
+	"slices"
 	"strings"
-	"time"
 )
 
 // An agent's own program reaching an AI service directly.
@@ -17,10 +16,6 @@ import (
 // (agent.egress), so one that went to a model provider by itself is in the
 // log, and is worth a person's look: not forbidden here, but unseen by the
 // gateway, the budget and the log of what the model was told.
-//
-// What people across the estate reach — proxy and DNS logs, app grants —
-// is in those systems' logs, and so is for the organisation's security
-// tooling to find.
 
 // The AI services a program reaches directly: model APIs and the
 // assistants' own sites. A host is matched exactly or as a subdomain of one
@@ -75,54 +70,22 @@ func AIService(host string) (string, bool) {
 // Reach is one outbound connection an agent's program made, as the log
 // recorded it.
 type Reach struct {
-	At    time.Time
 	Agent string
 	Host  string
 }
 
-// Sighting is an agent's program reaching an AI service directly.
-type Sighting struct {
-	Service string    `json:"service"`
-	Where   string    `json:"where"`
-	Who     string    `json:"who"`
-	Count   int       `json:"count"`
-	First   time.Time `json:"first"`
-	Last    time.Time `json:"last"`
-}
-
-// Sightings finds the reaches that went to an AI service, one per service,
-// host and agent, most recent first.
-func Sightings(in []Reach) []Sighting {
-	type key struct{ where, who string }
-	seen := map[key]*Sighting{}
+// Direct is, for each AI service reached, the agents whose programs reached
+// it, by name.
+func Direct(in []Reach) map[string][]string {
+	out := map[string][]string{}
 	for _, r := range in {
 		service, ok := AIService(r.Host)
-		if !ok {
-			continue
-		}
-		k := key{strings.ToLower(r.Host), r.Agent}
-		s := seen[k]
-		if s == nil {
-			s = &Sighting{Service: service, Where: k.where, Who: r.Agent, First: r.At, Last: r.At}
-			seen[k] = s
-		}
-		s.Count++
-		if r.At.Before(s.First) {
-			s.First = r.At
-		}
-		if r.At.After(s.Last) {
-			s.Last = r.At
+		if ok && !slices.Contains(out[service], r.Agent) {
+			out[service] = append(out[service], r.Agent)
 		}
 	}
-	out := make([]Sighting, 0, len(seen))
-	for _, s := range seen {
-		out = append(out, *s)
+	for _, names := range out {
+		slices.Sort(names)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].Last.Equal(out[j].Last) {
-			return out[i].Last.After(out[j].Last)
-		}
-		return out[i].Where+out[i].Who < out[j].Where+out[j].Who
-	})
 	return out
 }

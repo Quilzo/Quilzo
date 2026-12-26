@@ -22,9 +22,8 @@ import (
 //
 // usage() says why it is written the way it is: "`--help` is how an agent
 // discovers a CLI… Half a help page is a schema with holes in it." It had
-// holes. Three entries named subcommands that do not exist — `anchor list`,
-// `anchor verify` and `timestamp verify` — and around twenty working
-// subcommands were not in it at all.
+// holes. Three entries named subcommands that do not exist, `timestamp verify`
+// among them, and around twenty working subcommands were not in it at all.
 //
 // A wrong entry is the worse of the two. A missing one costs somebody a
 // search; a wrong one sends them, or an agent reading the help as a schema,
@@ -522,7 +521,7 @@ func helpText(t *testing.T) string {
 //
 // A line looks like
 //
-//	quilzo anchor status | submit | upgrade    one hash over a publication
+//	quilzo timestamp stamp | list | export   RFC 3161 proof of when you published
 //
 // and the alternatives before the description are the subcommands it claims.
 //

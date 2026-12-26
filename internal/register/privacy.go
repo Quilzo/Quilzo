@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -341,7 +342,7 @@ func (x erasing) record(subject ID, basis ErasureBasis) Erasure {
 			kindsOf[k] = true
 		}
 	}
-	rec.Kinds = sortedKeys(kindsOf)
+	rec.Kinds = slices.Sorted(maps.Keys(kindsOf))
 	if len(list) > 0 {
 		sort.Strings(list)
 		sum := sha256.Sum256([]byte(strings.Join(list, "\n")))

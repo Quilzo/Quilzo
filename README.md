@@ -274,7 +274,6 @@ Help link opens its own.
 | **Pipelines** | Steps fixed in the declaration: a reader with no tools whose every claim quotes the page it rests on, found there by code; a checker shown only those words, refuting by default; a decider that hands what it is unsure of to a person; then one writer, shown the claims and not the pages, through the gate. | `quilzo agent new NAME --kind pipeline` |
 | **Watchdog** | Notices an agent or app that keeps trying what it was refused, and tells the shield. | `quilzo agents` |
 | **The gate as a service** | Ask whether an agent would be allowed to do something, JSON in and out. | `quilzo agent probe < question.json` |
-| **Agents from other platforms** | An agent from OpenAI Assistants, Claude Code or the Agent SDK, Google ADK, Microsoft 365 Copilot, Agent Spec, Letta, Bedrock, CrewAI or AutoGen becomes a declaration, with what was kept, changed, left out and is yours to decide; and back out to six of them. | `quilzo agent import FILE`, `agent export NAME --to F`; Jobs → Bring it here |
 
 <p align="center"><img src="docs/screenshots/draft.png" alt="Declaring an agent from a sentence: the model's draft, what it could do, and what was left out because a draft may not set it" width="860"></p>
 
@@ -320,8 +319,6 @@ Help link opens its own.
 
 ### Apps, tools and other vendors' agents
 
-<p align="center"><img src="docs/screenshots/fleet.png" alt="The Fleet screen: a map of who called what from the signed log, and every agent with who answers for it, its standing, autonomy and spend" width="860"></p>
-
 | Feature | What it does | How |
 |---|---|---|
 | **Agent interface (MCP)** | Quilzo's operations for any agent or AI app: over stdio, and over HTTP at `/mcp` (MCP 2026-07-28, stateless) with Quilzo's tokens or OAuth 2.1 with a person's consent. Every call is recorded. | `quilzo mcp`; setting `mcp.remote`; Connected apps screen |
@@ -333,8 +330,7 @@ Help link opens its own.
 | **Model gateway for agents built anywhere** | OpenAI's chat completions and responses and Anthropic's messages at `/v1`: an agent made with ADK, Agent Framework, LangChain, CrewAI or OpenAI's Agents SDK, or Claude Code, uses a Quilzo token as its key, and each call is budgeted to its person, masked, recorded, and given the memory of the agent it names. On a route that speaks Anthropic's Messages API, the provider keeps a long conversation between turns, where the client marked it or, unmarked, after what every turn starts with, so a session is paid for once and not every turn; what it read from its cache is reported back and recorded. A token issued to an agent is that agent, whatever model its client names: its declaration, budget and memory apply, its sponsor is charged, and it cannot speak as another agent. | `quilzo agent connect NAME`; `quilzo config set models.remote true`; model `agent/NAME`; Models screen |
 | **Governed MCP gateway** | Your MCP servers offered to other vendors' agents through Quilzo: only pinned tools, per-role access, a daily count per caller, Quilzo's credential injected, tools a person approves call by call, every call recorded with an argument digest. | `quilzo integrations gateway NAME --role R`; `/mcp/gateway/NAME`; Calls waiting for a person (`/integrations/held`) |
 | **A2A 1.0** | An agent card stating each agent's capabilities, budget and oversight, and tasks from other agents (SendMessage, GetTask, ListTasks, CancelTask), each run under the agent's declaration narrowed by the credential that sent it. | Settings `site.agent_card`, `a2a.tasks`; `/a2a` |
-| **Fleet** | Every agent, app, tool server, model route and other vendor's agent (registered by its A2A card), who answers for each, and who called what from the log. | Fleet screen; `quilzo fleet`, `fleet add CARD_URL`, `fleet check` |
-| **Shadow AI** | Model providers an agent's own program reached around the gateway, from the log's record of its connections. | Fleet screen; `quilzo fleet shadow`; posture `ai.shadow-use` |
+| **Models used around the gateway** | Model providers an agent's own program reached directly, from the log's record of its connections, with the agents that did. | Security screen; posture `ai.shadow-use` |
 | **Webhooks** | Signed, timestamped, replay-proof notifications when something is published or a form arrives. | `quilzo webhook add URL` |
 | **Traces and SIEM export** | OpenTelemetry GenAI spans for every run, and for every model call through `/v1`, by agent and by who paid; the audit log as OCSF, CEF or JSON lines, still verifiable. | Setting `telemetry.otlp_endpoint`; `quilzo siem ocsf` |
 
@@ -421,7 +417,7 @@ access to every other system belongs with the tool that reviews those.
 |---|---|---|
 | **A signed log** | Every action, hash-chained, identifiers pseudonymised, a refused secret never written; heads signed with Ed25519 and ML-DSA; inclusion and consistency proofs. | `quilzo auditlog verify\|prove\|consistency\|head` |
 | **Written by its own account** | The log writer can run as a separate user the content platform cannot impersonate, and then holds the key that signs the log's heads and receipts: the platform asks it for a head and cannot choose the root. | `quilzo logd`, `quilzo logd status` |
-| **Anchored in time** | Heads anchored where the operator cannot alter them, and RFC 3161 timestamps of what was published and of any proof bundle. | `quilzo auditlog anchor`, `quilzo timestamp`, `quilzo proof stamp` |
+| **Timestamped** | RFC 3161 timestamps of what was published and of any proof bundle, from an authority you choose. | `quilzo timestamp`, `quilzo proof stamp` |
 | **Witnessed** | Heads cosigned by witnesses, an auditor's or any that speak the transparency logs' witness protocol, which cosign no other history of the log; proof bundles carry the cosignatures, and Quilzo is a witness for other logs too. | `quilzo auditlog witness add\|run`, `quilzo witness serve` |
 | **Encrypted at rest** | Objects sealed on disk with rotatable keys. | `quilzo vault enable\|rotate` |
 
@@ -561,7 +557,7 @@ Every screen in the admin has a Help link to its own section.
 - [Get started](https://quilzo.github.io/start/): install, sign in, and run a first agent in ten minutes
 - [Build an agent](https://quilzo.github.io/agents/), [limits that hold](https://quilzo.github.io/agent-limits/), [evaluations](https://quilzo.github.io/evals/) and [memory](https://quilzo.github.io/memory/)
 - [Models and the gateway](https://quilzo.github.io/models/), [chatbots](https://quilzo.github.io/chatbots/) and [prompt injection in RAG](https://quilzo.github.io/chatbot-safety/)
-- [Connect AI apps over MCP](https://quilzo.github.io/agent-interface/), [the MCP gateway](https://quilzo.github.io/integrations/), [A2A](https://quilzo.github.io/a2a/) and [the fleet](https://quilzo.github.io/fleet/)
+- [Connect AI apps over MCP](https://quilzo.github.io/agent-interface/), [the MCP gateway](https://quilzo.github.io/integrations/) and [A2A](https://quilzo.github.io/a2a/)
 - [The shield](https://quilzo.github.io/shield/) and [AI evidence](https://quilzo.github.io/ai-evidence/)
 - [docs/cms.md](docs/cms.md): the content platform, in full
 - [SECURITY.md](SECURITY.md): what is and is not bounded, and how to report

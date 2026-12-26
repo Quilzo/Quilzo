@@ -34,7 +34,9 @@
 package search
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"unicode"
 )
@@ -416,7 +418,7 @@ func (idx *Index) Search(query string, limit int) []Result {
 	for page, a := range pages {
 		out = append(out, Result{
 			Page: page, Title: idx.Titles[page], Score: a.score,
-			Fields: fieldsSorted(a.fields), Matched: len(a.matched),
+			Fields: slices.Sorted(maps.Keys(a.fields)), Matched: len(a.matched),
 		})
 	}
 
@@ -431,15 +433,6 @@ func (idx *Index) Search(query string, limit int) []Result {
 		out = out[:limit]
 	}
 	return out
-}
-
-func fieldsSorted(set map[string]bool) []string {
-	fields := make([]string, 0, len(set))
-	for f := range set {
-		fields = append(fields, f)
-	}
-	sort.Strings(fields)
-	return fields
 }
 
 // Ranking, and why this is BM25 now when the package said it need not be.

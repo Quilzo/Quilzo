@@ -218,9 +218,8 @@ func TestAnEmptyLogHasAWellDefinedHead(t *testing.T) {
 // changed the log without changing the root — and `auditlog consistency`
 // reported "every entry behind the published head is still there, unchanged"
 // about a log whose entry had just been rewritten. Verify caught it, because
-// Verify recomputes; the tree did not, and the tree is what `auditlog anchor`
-// puts into Bitcoin. The anchor was attesting to a list of self-declared
-// strings.
+// Verify recomputes; the tree did not, and the tree is what leaves the
+// building. A head was attesting to a list of self-declared strings.
 //
 // Found by running the separated deployment in a container and editing the log
 // as root, which is precisely the threat the design names.
@@ -245,7 +244,7 @@ func TestEditingContentWithoutRepairingTheHashChangesTheRoot(t *testing.T) {
 	}
 	if after.Root == published.Root {
 		t.Fatal("editing an entry's content left the tree root unchanged, so " +
-			"an anchored head commits to nothing about what the log says")
+			"a published head commits to nothing about what the log says")
 	}
 }
 

@@ -338,10 +338,3 @@ func SortedKeys(doc map[string]any) []string {
 	sort.Strings(out)
 	return out
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

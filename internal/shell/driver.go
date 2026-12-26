@@ -4,6 +4,7 @@
 package shell
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -400,7 +401,7 @@ func (d *Driver) Weighs(a agent.Action) string {
 		}
 	case "file_move":
 		if sh.Asks("write") && !sh.ReadOnly {
-			return "it moves " + nonEmpty(str(a, "from"), str(a, "path")) + " to " + str(a, "to") + " in the workspace"
+			return "it moves " + cmp.Or(str(a, "from"), str(a, "path")) + " to " + str(a, "to") + " in the workspace"
 		}
 	case "file_delete":
 		switch {
@@ -468,13 +469,6 @@ func ReachesOut(a agent.Action, sh *agent.Shell) bool {
 		return false
 	}
 	return Classify(program, args).Network
-}
-
-func nonEmpty(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // execute runs a command for the run: the run's record kept fresh while it

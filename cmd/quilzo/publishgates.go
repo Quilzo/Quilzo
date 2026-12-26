@@ -6,9 +6,10 @@ package main
 import (
 	"fmt"
 	"html"
+	"maps"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -258,7 +259,7 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 					return nil, nil, perr
 				}
 				own := ownAddresses(root)
-				for _, name := range sortedNames(pages) {
+				for _, name := range slices.Sorted(maps.Keys(pages)) {
 					if what := own(name); what != "" {
 						blocking = append(blocking, gate.Finding{Page: name, Detail: "/" + name + " is " + what})
 					}
@@ -284,7 +285,7 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 				if perr != nil {
 					return nil, nil, perr
 				}
-				for _, name := range sortedNames(pages) {
+				for _, name := range slices.Sorted(maps.Keys(pages)) {
 					bad, advice := section.Validate(pages[name])
 					// A reuse is passed by Validate, which sees one page; what
 					// it names is checked here against the rest of the draft,
@@ -339,7 +340,7 @@ func contentGates(root string, s *store.Store, ref, tplDir string) gate.Set {
 				if perr != nil {
 					return nil, nil, perr
 				}
-				for _, name := range sortedNames(pages) {
+				for _, name := range slices.Sorted(maps.Keys(pages)) {
 					for _, b := range unfilledOn(pages[name], known) {
 						blocking = append(blocking, gate.Finding{Page: name,
 							Detail: fmt.Sprintf("%s still says [[%s]]", b.Field, b.What)})
@@ -473,7 +474,7 @@ func linksToNoPage(root string, pages map[string]any) ([]gate.Finding, error) {
 		}
 	}
 	var out []gate.Finding
-	for _, name := range sortedNames(pages) {
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		for _, f := range contentStrings(pages[name]) {
 			for _, href := range linksIn(f) {
 				if finding, ok := linkToNoPage(name, f.path, href, pages, moved); ok {
@@ -545,20 +546,11 @@ var siteRoutes = map[string]bool{
 	"ucp": true,
 }
 
-func sortedNames(pages map[string]any) []string {
-	out := make([]string, 0, len(pages))
-	for name := range pages {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // personalDataIn is what the personal-data gate finds on a set of pages,
 // shared with the site report so the two cannot disagree.
 func personalDataIn(root string, pages map[string]any) (blocking, advisory []gate.Finding) {
 	own := ownDomains(root)
-	for _, name := range sortedNames(pages) {
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		var inputs []codescan.Input
 		for _, f := range contentStrings(pages[name]) {
 			for _, h := range pii.Scan(f.text, own) {

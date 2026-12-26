@@ -216,7 +216,7 @@ func allowConnect(h http.Header, origins []string) {
 			}
 		}
 		for _, o := range origins {
-			if o, err := site.ConnectOrigin(o); err == nil && !containsField(next, o) {
+			if o, err := site.ConnectOrigin(o); err == nil && !slices.Contains(next, o) {
 				next = append(next, o)
 			}
 		}
@@ -226,15 +226,6 @@ func allowConnect(h http.Header, origins []string) {
 		cur = reConnectSrc.ReplaceAllString(cur, strings.Join(next, " "))
 		h.Set(name, cur)
 	}
-}
-
-func containsField(fields []string, f string) bool {
-	for _, x := range fields {
-		if x == f {
-			return true
-		}
-	}
-	return false
 }
 
 // ComponentFrame is the address a component section's frame is served at

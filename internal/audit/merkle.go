@@ -43,9 +43,9 @@ import (
 // published somewhere they do not control.
 //
 // So the head is the thing to get out of the building. Exported to a SIEM,
-// shown to an auditor, or anchored to Bitcoin, a published head fixes history
+// shown to an auditor, or cosigned by a witness, a published head fixes history
 // before it. An administrator can still alter yesterday's log; they cannot make
-// the altered version consistent with a head that is already in a block.
+// the altered version consistent with a head somebody else holds.
 //
 // That is the honest shape of the guarantee, and it is worth stating precisely
 // because "immutable logs" is usually sold as something stronger than anybody
@@ -76,10 +76,9 @@ type Head struct {
 //
 // Verify caught that, because Verify recomputes. Consistency did not, and
 // reported "every entry behind the published head is still there, unchanged"
-// about a log whose second entry had just been rewritten. Worse, `auditlog
-// anchor` puts this root into Bitcoin — so the anchor attested to a list of
-// self-declared strings rather than to the content of the log, and the one
-// claim that cannot be walked back was the one that was not true.
+// about a log whose second entry had just been rewritten. Worse, this root is
+// what leaves the building — so what a witness cosigned was a list of
+// self-declared strings rather than the content of the log.
 //
 // The leaf commits to both, and it has to, because there are two ways to edit
 // an entry and each defeats one of them.
@@ -93,7 +92,7 @@ type Head struct {
 // then a deterministic function of the content; a tampered one has them differ
 // and the leaf differs from either. The tree still builds either way, which
 // matters: a consistency proof that can be produced and shown to fail against
-// an anchored head is evidence somebody else can check, where a local refusal
+// a published head is evidence somebody else can check, where a local refusal
 // to build is a message from the same machine that holds the log.
 func LeafHash(e Event) ([]byte, error) {
 	want, err := e.computeHash()
@@ -298,7 +297,7 @@ func againstHead(ls leaves, h Head) *Problem {
 //
 // Every head, not the largest alone. A log cut back and grown again past
 // its largest head extends the next head saved, by `auditlog head --save`
-// or `anchor` as routinely as anything, because that head was taken from
+// as routinely as anything, because that head was taken from
 // the log as it was left. Checked against the largest only, it was then
 // called intact, and the head saved before the cut, which is the one that
 // shows it, was never looked at again.

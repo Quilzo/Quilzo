@@ -138,16 +138,9 @@ var Purposes = []Purpose{
 		Name: "witness",
 		What: "offering the audit log's head to the witnesses it is asked to " +
 			"cosign by (c2sp.org/tlog-witness), each only if it holds the last",
-		Without: "heads are not witnessed. They are still signed and anchored, " +
+		Without: "heads are not witnessed. They are still signed, " +
 			"and a second history signed with this store's key is caught only " +
 			"against a head somebody else kept",
-	},
-	{
-		Name: "anchor",
-		What: "publishing an audit head where the operator cannot alter it",
-		Without: "heads are not anchored. Rewriting history stays detectable " +
-			"against a head somebody else holds and is no longer provable " +
-			"against one nobody controls",
 	},
 	{
 		Name: "guardrail",
@@ -175,13 +168,6 @@ var Purposes = []Purpose{
 			"OpenAlex, Crossref and arXiv",
 		Without: "research projects cite nothing new and search nothing; what is cited " +
 			"already, and every computation, still works",
-	},
-	{
-		Name: "fleet",
-		What: "reading another vendor's agent card (A2A) when somebody registers that agent, " +
-			"and again when the fleet is checked, to see whether it changed",
-		Without: "other vendors' agents cannot be registered or checked. Quilzo's own " +
-			"agents, apps, tool servers and model routes are still listed",
 	},
 	{
 		Name: "assistant",

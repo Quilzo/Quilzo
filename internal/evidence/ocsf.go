@@ -5,7 +5,8 @@ package evidence
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -148,7 +149,7 @@ func (rd *reader) ocsfProposals(f map[string]any, place, product, check string) 
 	type clause struct{ framework, ref string }
 	var clauses []clause
 	if table := obj(at(f, "unmapped", "compliance")); table != nil {
-		for _, framework := range sortedKeys(table) {
+		for _, framework := range slices.Sorted(maps.Keys(table)) {
 			for _, ref := range arr(table[framework]) {
 				clauses = append(clauses, clause{framework, str(ref)})
 			}
@@ -203,15 +204,4 @@ func firstText(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-// sortedKeys is an object's keys in order, so a file read twice is read
-// the same way twice.
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

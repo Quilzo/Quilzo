@@ -33,6 +33,7 @@
 package waiting
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -316,7 +317,7 @@ func List(src Sources, now time.Time) ([]Item, error) {
 			if auth.SamePerson(h.For, src.Name) {
 				continue
 			}
-			it := Item{Source: "gateway", ID: h.ID, Agent: firstNonEmpty(h.App, h.Integration),
+			it := Item{Source: "gateway", ID: h.ID, Agent: cmp.Or(h.App, h.Integration),
 				What: h.Tool + " " + h.On(), Why: "for " + h.For + ", held until a second person decides",
 				Commits: "acts", Since: h.Asked, Href: "/integrations/held#" + h.ID,
 				Decide: "quilzo integrations approve " + h.ID}
@@ -338,7 +339,7 @@ func List(src Sources, now time.Time) ([]Item, error) {
 					if auth.SamePerson(p.RequestedBy, src.Name) {
 						continue
 					}
-					title := firstNonEmpty(p.Card.Title, p.Name)
+					title := cmp.Or(p.Card.Title, p.Name)
 					what := "Install " + title + " " + p.Version
 					if p.Rollback {
 						what = "Roll " + title + " back to " + p.Version
@@ -411,9 +412,9 @@ func List(src Sources, now time.Time) ([]Item, error) {
 				if is.State != newsletter.Proposed {
 					continue
 				}
-				out = append(out, Item{Source: "newsletter", ID: is.Page, Agent: firstNonEmpty(is.By, "newsletter"),
+				out = append(out, Item{Source: "newsletter", ID: is.Page, Agent: cmp.Or(is.By, "newsletter"),
 					What:    "Send the issue “" + is.Subject + "”",
-					Why:     firstNonEmpty(is.Note, "proposed from the page "+is.Page) + "; nothing is sent until a person sends it",
+					Why:     cmp.Or(is.Note, "proposed from the page "+is.Page) + "; nothing is sent until a person sends it",
 					Commits: "sends", Since: is.Proposed, Href: "/newsletter",
 					Decide: "quilzo newsletter send " + is.Page + " --yes"})
 			}
@@ -452,7 +453,7 @@ func List(src Sources, now time.Time) ([]Item, error) {
 			if !src.may(auth.ActApprove, p.Resource) || auth.SamePerson(p.By, src.Name) {
 				continue
 			}
-			why := "proposed by " + firstNonEmpty(p.By, "somebody unnamed")
+			why := "proposed by " + cmp.Or(p.By, "somebody unnamed")
 			if p.Why != "" {
 				why += ": " + clip(p.Why, 160)
 			}
@@ -560,7 +561,7 @@ func runItems(src Sources, now time.Time) ([]Item, error) {
 			Since: w.Since, Live: w.Live, Href: "/agents/run/" + rec.ID,
 			Expired: now.Sub(w.Since) > agent.PendingTTL,
 			Commits: agent.CommitOf(w.Action, w.Why, w.Kind, writes),
-			Why:     clip(firstNonEmpty(w.Why, rec.Goal), 240),
+			Why:     clip(cmp.Or(w.Why, rec.Goal), 240),
 			Decide:  fmt.Sprintf("quilzo agent approve %s %d", rec.ID, w.N)}
 		what := w.Action.Name()
 		switch w.Kind {
@@ -627,7 +628,7 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 	if prop.CreatedAt > 0 {
 		since = time.Unix(prop.CreatedAt, 0).UTC()
 	}
-	it := Item{Source: SourceReview, Agent: firstNonEmpty(prop.Author, "content"),
+	it := Item{Source: SourceReview, Agent: cmp.Or(prop.Author, "content"),
 		What:    "Approve the change to the site",
 		Why:     fmt.Sprintf("%d of %d approvals; %s", d.Have, need, clip(prop.Message, 160)),
 		Commits: "publishes", Since: since, Href: "/review", Decide: "quilzo review approve"}
@@ -636,15 +637,6 @@ func reviewItem(r Review, name string, now time.Time) (Item, bool) {
 		it.Decide += " --surface " + it.Surface
 	}
 	return it, true
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // clip shortens s to at most n bytes without splitting a character.

@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,7 +98,7 @@ func TestASitesExportIsBroughtWithItsPosts(t *testing.T) {
 	pages, _ := draftPages(root)
 	for _, n := range []string{"index", "about", "blog", "post"} {
 		if pages[n] == nil {
-			t.Errorf("no %s page: %v", n, sortedNames(pages))
+			t.Errorf("no %s page: %v", n, slices.Sorted(maps.Keys(pages)))
 		}
 	}
 	if about, _ := json.Marshal(pages["about"]); !strings.Contains(string(about), "[the blog](/blog)") {

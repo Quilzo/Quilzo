@@ -107,7 +107,7 @@ func TestAnAuditorReadsFromTheCommandLineAndChangesNothing(t *testing.T) {
 			t.Errorf("an auditor cannot run %v: %v", c, err)
 		}
 	}
-	for _, c := range [][]string{{"auditlog", "anchor"}, {"posture", "suppress", "x"}, {"finding", "list"}, {"publish"}, {"auth", "grant", "x", "reader"}} {
+	for _, c := range [][]string{{"timestamp", "stamp"}, {"posture", "suppress", "x"}, {"finding", "list"}, {"publish"}, {"auth", "grant", "x", "reader"}} {
 		if err := authoriseCommand(root, c[0], c[1:]); err == nil {
 			t.Errorf("an auditor may run %v", c)
 		}

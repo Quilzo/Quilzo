@@ -6,9 +6,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -175,7 +177,7 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		}
 	}
 
-	for _, name := range sortedNames(pages) {
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
 		for _, b := range section.Unfilled(pages[name]) {
 			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true, Detail: "needs " + b.What + ", which only you can fill in"}})
 		}
@@ -259,7 +261,7 @@ func loadTalkBlanks(root string) ([]string, error) {
 
 func keepTalkBlanks(root string, was, is map[string]any) error {
 	var fresh []string
-	for _, name := range sortedNames(is) {
+	for _, name := range slices.Sorted(maps.Keys(is)) {
 		had := map[string]bool{}
 		for _, b := range section.Unfilled(was[name]) {
 			had[b.What] = true

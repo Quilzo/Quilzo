@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 	"github.com/quilzo/quilzo/internal/aievidence"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/assistant"
+	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/posture"
 )
 
@@ -66,9 +69,6 @@ func aiEvidenceInputs(root string, days int, now time.Time) (aievidence.Inputs, 
 	}
 	if ins, err := loadIntegrations(root); err == nil {
 		in.Tools = ins.Declared
-	}
-	if reg, err := loadFleet(root); err == nil {
-		in.External = reg.Agents
 	}
 	seen := map[string]bool{}
 	for _, u := range recentUsage(root, in.From) {
@@ -155,3 +155,22 @@ func complianceAI(root, which string, args []string) error {
 
 // complianceAIName is the subcommands, for the usage line.
 var complianceAIName = strings.Join([]string{"ai-act", "iso42001", "aibom"}, ", ")
+
+// recentUsage is the model ledger since a time.
+func recentUsage(root string, since time.Time) []gateway.Usage {
+	f, err := atomicfile.Open(usagePath(root))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []gateway.Usage
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var u gateway.Usage
+		if json.Unmarshal(sc.Bytes(), &u) == nil && !u.At.Before(since) {
+			out = append(out, u)
+		}
+	}
+	return out
+}

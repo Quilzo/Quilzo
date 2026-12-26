@@ -45,10 +45,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -288,7 +290,7 @@ func (ts takes) strict() error {
 	}
 	sort.Slice(objects, func(i, j int) bool { return objects[i].at < objects[j].at })
 	for _, t := range objects {
-		for _, k := range sortedKeys(t.obj) {
+		for _, k := range slices.Sorted(maps.Keys(t.obj)) {
 			if t.names[k] {
 				continue
 			}
@@ -599,7 +601,7 @@ func (c *checker) object(s map[string]any, x map[string]any, at string, depth in
 	// dependencies did with a list.
 	for _, key := range []string{"dependentRequired", "dependencies"} {
 		deps, _ := s[key].(map[string]any)
-		for _, k := range sortedKeys(deps) {
+		for _, k := range slices.Sorted(maps.Keys(deps)) {
 			need, isList := deps[k].([]any)
 			if _, present := x[k]; !present || !isList {
 				continue
@@ -613,7 +615,7 @@ func (c *checker) object(s map[string]any, x map[string]any, at string, depth in
 			}
 		}
 	}
-	keys := sortedKeys(x)
+	keys := slices.Sorted(maps.Keys(x))
 	if pn, ok := s["propertyNames"]; ok {
 		for _, k := range keys {
 			if _, err := c.apply(pn, k, at, depth+1); isStopped(err) {
@@ -631,7 +633,7 @@ func (c *checker) object(s map[string]any, x map[string]any, at string, depth in
 	if pp, ok := s["patternProperties"].(map[string]any); ok && len(pp) > 0 {
 		own := t.of(x, at)
 		own.lists = true
-		for _, p := range sortedKeys(pp) {
+		for _, p := range slices.Sorted(maps.Keys(pp)) {
 			re := c.compile(p)
 			if re == nil {
 				// Which names it takes cannot be told, so it takes any.
@@ -691,7 +693,7 @@ func (c *checker) object(s map[string]any, x map[string]any, at string, depth in
 func (c *checker) unevaluated(s map[string]any, x map[string]any, at string, depth int, t *takes) error {
 	for _, key := range []string{"dependencies", "dependentSchemas"} {
 		deps, _ := s[key].(map[string]any)
-		for _, k := range sortedKeys(deps) {
+		for _, k := range slices.Sorted(maps.Keys(deps)) {
 			if _, isList := deps[k].([]any); isList {
 				continue
 			}
@@ -713,7 +715,7 @@ func (c *checker) unevaluated(s map[string]any, x map[string]any, at string, dep
 	if own.open {
 		return nil
 	}
-	for _, k := range sortedKeys(x) {
+	for _, k := range slices.Sorted(maps.Keys(x)) {
 		if own.names[k] {
 			continue
 		}
@@ -810,15 +812,6 @@ func (c *checker) compile(p string) *regexp.Regexp {
 	return re
 }
 
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 // named is a property's name as an answer says it: enough to say which,
 // and no more.
 //
@@ -908,7 +901,7 @@ func equal(a, b any) bool {
 }
 
 func names(props map[string]bool) string {
-	out := sortedKeys(props)
+	out := slices.Sorted(maps.Keys(props))
 	if len(out) > 12 {
 		out = append(out[:12], "…")
 	}

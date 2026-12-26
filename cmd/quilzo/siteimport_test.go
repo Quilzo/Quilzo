@@ -11,9 +11,11 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,7 +102,7 @@ func TestAnOldSiteIsBroughtInAndInstalled(t *testing.T) {
 		t.Fatalf("the picture in the library is %+v: %v", f, err)
 	}
 	if draft["about-us"] == nil {
-		t.Fatalf("no about-us page: %v", sortedNames(draft))
+		t.Fatalf("no about-us page: %v", slices.Sorted(maps.Keys(draft)))
 	}
 	for _, p := range []string{"index", "about-us"} {
 		if r := provenanceOf(t, root, p); r.SourceType != provenance.AlgorithmicMedia {

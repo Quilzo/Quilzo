@@ -1,17 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Package yamlite reads and writes the YAML that agent definitions are
-// written in, and refuses the rest.
+// Package yamlite reads and writes the YAML that skills and pages carry at
+// their head, and refuses the rest.
 //
-// Other platforms keep agents in YAML: Google's ADK agent configs, CrewAI's
-// agents.yaml, Oracle's Agent Spec, the front matter of a Claude Code
-// subagent. This program has no dependencies, so it reads them itself:
-// block mappings and sequences, plain, quoted and block scalars, flow
-// collections, and comments. What it does not follow it refuses, naming the
-// line (anchors and aliases, tags, complex keys, tabs for indentation, a
-// key given twice, more than one document), because an agent imported from
-// a file read wrongly is an agent with instructions nobody wrote.
+// A skill's name and limits, and what a page imported from another site
+// generator says of itself, are in YAML. This program has no dependencies, so
+// it reads them itself: block mappings and sequences, plain, quoted and block
+// scalars, flow collections, and comments. What it does not follow it refuses,
+// naming the line (anchors and aliases, tags, complex keys, tabs for
+// indentation, a key given twice, more than one document), because a skill
+// read wrongly from its file is one with instructions nobody wrote.
 //
 // Values come back as encoding/json decodes them: map[string]any, []any,
 // string, float64, bool and nil, so one reader serves both formats.

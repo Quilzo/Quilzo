@@ -50,7 +50,6 @@ import (
 	"github.com/quilzo/quilzo/internal/compliance"
 	"github.com/quilzo/quilzo/internal/csp"
 	"github.com/quilzo/quilzo/internal/ext"
-	"github.com/quilzo/quilzo/internal/fleet"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/i18n"
@@ -554,15 +553,6 @@ func serveAdmin(root string, run adminRun) error {
 			return rules, atomsOf(sys.Reach, atomTool), err
 		},
 		Enforced: func() bool { return mustConfig(root).Bool("agents.go_live") },
-	}
-	srv.Fleet = &admin.Fleet{
-		View: func(days int) (fleet.View, error) { return buildFleet(root, days, time.Now()) },
-		Register: func(cardURL, name string, by admin.Actor) error {
-			_, err := fleetRegister(root, cardURL, name, signedIn(by), time.Now())
-			return err
-		},
-		Remove: func(name string, by admin.Actor) error { return fleetUnregister(root, name, signedIn(by)) },
-		Check:  func() ([]string, error) { return fleetCheck(root, time.Now()) },
 	}
 	srv.Integrations = &admin.Integrations{
 		Held: func() ([]waitlist.Held, error) { return heldWaitingAll(root, time.Now()) },

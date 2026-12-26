@@ -89,7 +89,7 @@ func Inventory() []Algorithm {
 			Name: "SHA-256", Package: "crypto/sha256",
 			Purpose: "content addressing, the audit chain, the Merkle log, " +
 				"timestamp digests",
-			Where: "store, audit, translog, anchor, timestamp",
+			Where: "store, audit, translog, timestamp",
 			Use:   Generated, Quantum: Reduced,
 			Note: "Grover reduces preimage resistance to 128 bits, which is " +
 				"still beyond reach. Collision resistance falls to about 85 " +
@@ -248,7 +248,7 @@ func Inventory() []Algorithm {
 		{
 			Name: "crypto/rand", Package: "crypto/rand",
 			Purpose: "keys, nonces, tokens, state and nonce values, data keys",
-			Where:   "auth, vault, oidc, anchor, webhook",
+			Where:   "auth, vault, oidc, webhook",
 			Use:     Generated, Quantum: Safe,
 			Note: "The operating system's CSPRNG. Quantum computing does not " +
 				"weaken it; the failure mode is an entropy source that is not " +

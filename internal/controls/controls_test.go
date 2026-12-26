@@ -161,8 +161,7 @@ func TestThePlanSplitsEachControlAndShowsWhatFails(t *testing.T) {
 // AU-10 said publications "are timestamped and anchored" and that content
 // and media "carry signed provenance", and it flows into the component
 // definition and the system security plan an assessor tests. Timestamping
-// and anchoring are commands somebody runs: no job and no publish hook does
-// either. A page's provenance is a record bound to the hash of its content,
+// is a command somebody runs: no job and no publish hook does it. A page's provenance is a record bound to the hash of its content,
 // not a signature; only images carry one. So the statement says which part
 // happens by itself and which on request, and the customer's half is named.
 func TestNonRepudiationSaysWhatIsAutomaticAndWhatIsOnRequest(t *testing.T) {
@@ -177,12 +176,12 @@ func TestNonRepudiationSaysWhatIsAutomaticAndWhatIsOnRequest(t *testing.T) {
 		}
 	}
 	if !strings.Contains(s, "on request") {
-		t.Errorf("AU-10 does not say timestamping and anchoring happen on request: %s", im.Statement)
+		t.Errorf("AU-10 does not say timestamping happens on request: %s", im.Statement)
 	}
 	if im.Responsibility == Quilzo {
 		t.Error("AU-10 is Quilzo's alone, and a publication nobody stamps is not stamped")
 	}
-	for _, cmd := range []string{"quilzo timestamp stamp", "quilzo anchor submit"} {
+	for _, cmd := range []string{"quilzo timestamp stamp"} {
 		found := false
 		for _, w := range im.Where {
 			found = found || w == cmd

@@ -4,6 +4,7 @@
 package theme
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/quilzo/quilzo/internal/icons"
@@ -296,9 +297,9 @@ func choiceOK(name, v string) bool {
 	case "icons":
 		return icons.Valid(v)
 	case "corner":
-		return contains(Corners, v)
+		return slices.Contains(Corners, v)
 	case "scheme":
-		return contains(SchemeChoices, v)
+		return slices.Contains(SchemeChoices, v)
 	}
 	return false
 }
