@@ -271,6 +271,9 @@ type issuedCode struct {
 type usedCode struct {
 	grant string
 	until time.Time
+	// twice is set when it comes a second time, for the first redemption
+	// to see if it is still making the connection.
+	twice bool
 }
 
 // AuthError is a request that cannot be sent back to the app, because
@@ -558,7 +561,11 @@ func (s *Server) redeem(f url.Values) (map[string]any, error) {
 	if !ok {
 		if u, seen := s.used[key]; seen && now.Before(u.until) {
 			// A code redeemed twice: the second is a copy, and the tokens
-			// the first got are no safer than the code was.
+			// the first got are no safer than the code was. The first may
+			// be at work still, with no connection yet to end, so it is
+			// left word as well.
+			u.twice = true
+			s.used[key] = u
 			s.mu.Unlock()
 			s.end(u.grant, "", "an authorization code was used twice")
 			return nil, badRequest("invalid_grant", "that code was already used")
@@ -611,7 +618,16 @@ func (s *Server) redeem(f url.Values) (map[string]any, error) {
 		return nil, err
 	}
 	g.Refresh, g.LastUsed = hashOf(refresh), now
+	access := ""
 	err = s.Store.changeGrants(now, func(f *grantsFile) error {
+		// Asked under the store's lock, which whoever comes with a copy of
+		// the code waits for to end the connection.
+		s.mu.Lock()
+		twice := s.used[key].twice
+		s.mu.Unlock()
+		if twice {
+			return badRequest("invalid_grant", "that code was already used")
+		}
 		// A new consent replaces the person's earlier one for the app.
 		for i := range f.Grants {
 			old := &f.Grants[i]
@@ -632,12 +648,12 @@ func (s *Server) redeem(f url.Values) (map[string]any, error) {
 			return &tokenError{status: http.StatusServiceUnavailable, code: "temporarily_unavailable", about: "too many apps are connected"}
 		}
 		f.Grants = append(f.Grants, g)
-		return nil
+		// Issued here, as a refresh does it: issued once the connection was
+		// kept, it could follow the connection's end, and nothing then took
+		// it back.
+		access, err = s.issue(cfg, g, now)
+		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	access, err := s.issue(cfg, g, now)
 	if err != nil {
 		return nil, err
 	}
