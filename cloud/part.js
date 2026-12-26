@@ -72,10 +72,18 @@ export function lines(say) {
   };
 }
 
+// fill writes the table of functions the build left out of the program: for
+// each, its number sixteen times, with sixteen zeros after each.
+export function fill(memory, { at, funcs }) {
+  const m = new Uint32Array(memory.buffer, at, funcs * 80);
+  for (let i = 0, n = 0; n < funcs; n++) for (let k = 0; k < 16; k++, i += 5) m[i] = n;
+}
+
 // part is one program. runner is Go's wasm_exec.js (go.js, made by the build),
-// program the compiled module, ops its files, doors the addresses it has to be
+// program the compiled module, table where the table the build left out of it
+// goes (table.js), ops its files, doors the addresses it has to be
 // listening on before it is ready, and world anything else it is given.
-export function part({ runner, program, ops, args = ['quilzo'], env = {}, doors, rest = 30000, world = {}, stopped = () => {} }) {
+export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 30000, world = {}, stopped = () => {} }) {
   const clock = timers(rest), takes = new Map();
   let running, dead;
 
@@ -104,6 +112,7 @@ export function part({ runner, program, ops, args = ['quilzo'], env = {}, doors,
     const inst = await WebAssembly.instantiate(program, go.importObject);
     const made = inst.exports ? inst : inst.instance;
     api.memory = made.exports.mem;
+    fill(made.exports.mem, table);
     const over = go.run(made).then(() => { dead = 'it ended with ' + code; }, (e) => { dead = String((e && e.stack) || e); }).then(() => { takes.clear(); stopped(dead); });
     await Promise.race([open, over]);
     if (dead !== undefined) throw new Error('the program did not start: ' + dead);

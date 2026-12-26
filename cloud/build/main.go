@@ -41,7 +41,7 @@ func build(out, only string) error {
 	if err != nil {
 		return err
 	}
-	for part, tags := range map[string]string{"front": "front", "office": ""} {
+	for _, part := range []string{"front", "office"} {
 		if only != "" && only != part {
 			continue
 		}
@@ -62,10 +62,33 @@ func build(out, only string) error {
 			}
 		}
 		program := filepath.Join(dir, "quilzo.wasm")
-		c := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-tags", tags, "-o", program, "./cmd/quilzo")
+		args := []string{"build", "-trimpath", "-ldflags=-s -w", "-o", program}
+		if part == "front" {
+			args = append(args, "-tags=front")
+		} else {
+			// The owner's part is large and waits mostly for people and for
+			// models: its own code is built small, not fast.
+			args = append(args, "-gcflags=github.com/quilzo/quilzo/cmd/...=-l", "-gcflags=github.com/quilzo/quilzo/internal/...=-l")
+		}
+		c := exec.Command("go", append(args, "./cmd/quilzo")...)
 		c.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		if err := c.Run(); err != nil {
+			return err
+		}
+		b, err := os.ReadFile(program)
+		if err != nil {
+			return err
+		}
+		b, t, err := slim(b)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(program, b, 0o644); err != nil {
+			return err
+		}
+		say := fmt.Sprintf("// Where part.js writes the table cloud/build left out of quilzo.wasm (slim.go).\nexport default { at: %d, funcs: %d };\n", t.At, t.Funcs)
+		if err := os.WriteFile(filepath.Join(dir, "table.js"), []byte(say), 0o644); err != nil {
 			return err
 		}
 		whole, packed, err := weigh(program)

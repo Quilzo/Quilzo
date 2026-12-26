@@ -35,9 +35,10 @@ ops.open = (p, flags, mode) => note(flags & 3 ? 'WRITE' : 'read', 0, () => d.ops
 for (const n of ['stat', 'lstat', 'readdir', 'mkdir', 'unlink', 'rename']) ops[n] = note(n, 0, d.ops[n]);
 
 const { default: runner } = await import(new URL('go.js', dist));
+const { default: table } = await import(new URL('table.js', dist));
 const program = await WebAssembly.compile(readFileSync(new URL('quilzo.wasm', dist)));
 const door = which === 'front' ? '127.0.0.1:8081' : '127.0.0.1:8080';
-const p = part({ runner, program, ops, doors: [door], env: { ADMIN_URL: 'http://localhost:' + port, SITE_URL: 'http://localhost:' + (port + 1) } });
+const p = part({ runner, program, table, ops, doors: [door], env: { ADMIN_URL: 'http://localhost:' + port, SITE_URL: 'http://localhost:' + (port + 1) } });
 const t = performance.now();
 await p.start();
 console.log(`started in ${Math.round(performance.now() - t)} ms, ${Math.round(p.memory.buffer.byteLength / 1048576)} MB`);
