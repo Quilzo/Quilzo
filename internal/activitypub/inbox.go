@@ -112,12 +112,14 @@ func (f *Followers) Add(e Follower) (bool, error) {
 	}
 	if existing, there := f.list[e.Actor]; there {
 		// The inbox may legitimately move — a server changing to a shared
-		// inbox, say — so it is updated, but that is not a new follower.
-		if existing.Inbox != e.Inbox {
+		// inbox, say — so it is updated and has to be kept, but that is not
+		// a second follower.
+		moved := existing.Inbox != e.Inbox
+		if moved {
 			existing.Inbox = e.Inbox
 			f.list[e.Actor] = existing
 		}
-		return false, nil
+		return moved, nil
 	}
 	if len(f.list) >= MaxFollowers {
 		return false, fmt.Errorf(

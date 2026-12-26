@@ -334,6 +334,10 @@ func (st *Site) fetchActor(actorURL string) (remoteActor, error) {
 		// One slot per outbound request. A per-source rate limit cannot see a
 		// burst spread across many sources; this can, and past the ceiling an
 		// inbox request is refused rather than adding another connection.
+		if !st.Federation.guard.allowFetch(actorHost(actorURL), now) {
+			return remoteActor{}, fmt.Errorf(
+				"%s has been asked for too many actors this minute; try again", actorHost(actorURL))
+		}
 		if !st.Federation.guard.acquire() {
 			return remoteActor{}, fmt.Errorf(
 				"too many verifications are already in flight; try again")
@@ -558,7 +562,7 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 	// they name. Measured at two hundred POSTs producing two hundred outbound
 	// requests before this existed — reflection, with this server's address on
 	// the traffic arriving at somebody else.
-	if !st.Federation.guard.allow(st.clientAddr(r), signingHost(r), st.now()) {
+	if !st.Federation.guard.allow(st.clientAddr(r), st.now()) {
 		tooMany(w, 60, "too many activities from this address. Verifying one "+
 			"means fetching the sender's key from their server, so this "+
 			"endpoint is rate limited to keep it from becoming a way to send "+
@@ -609,6 +613,10 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 
 	if err := st.verifyInbox(r, activity, body); err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return
+	}
+	if !st.Federation.guard.allowFrom(actorHost(activity.Actor), st.now()) {
+		tooMany(w, 60, "too many activities from this server")
 		return
 	}
 
@@ -671,26 +679,9 @@ func (st *Site) noteBlocked(actor, kind string) {
 // the proxy (internal/clientip).
 func (st *Site) clientAddr(r *http.Request) string { return sourceOf(r) }
 
-// signingHost is the host of the key a request claims to be signed with.
-//
-// Unproved at the point it is read — proving it is the outbound fetch the rate
-// limit is there to bound — so it is used only to make a limit stricter and
-// never to grant anything. See inboxGuard.allow.
-func signingHost(r *http.Request) string {
-	sig := r.Header.Get("Signature")
-	if sig == "" {
-		return ""
-	}
-	i := strings.Index(sig, `keyId="`)
-	if i < 0 {
-		return ""
-	}
-	rest := sig[i+len(`keyId="`):]
-	j := strings.IndexByte(rest, '"')
-	if j < 0 {
-		return ""
-	}
-	u, err := url.Parse(rest[:j])
+// actorHost is the server an actor is on.
+func actorHost(actor string) string {
+	u, err := url.Parse(actor)
 	if err != nil {
 		return ""
 	}
