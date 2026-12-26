@@ -59,6 +59,33 @@ Unreleased
 *** The page of one record, a product or a post, had no tag and was sent
     whole at every visit. It has one.
 
+** Fixed: what visitors send, and what they are sent
+*** A field of an app may have any name. One called page, key or do was
+    taken for the page's own, and changing a record could delete it.
+*** An answer in a form may be 4000 letters in any script. Letters of Nepali
+    or Japanese were counted three times.
+*** A Buy button made again the same day, for a product back on sale, takes
+    payments. It led to a link that had been turned off.
+*** What is over leaves the site's feed when it is over, and an entry opens
+    its page whichever field the page's address ends in.
+*** While one chatbot's new pages are looked at by an outside service, the
+    others go on answering.
+*** Nobody can use up another server's share of the fediverse inbox by
+    signing in its name, and a follower whose server moves is still followed
+    after a restart.
+*** A site followed by more than ten thousand servers tells them about new
+    pages. It told none, and with a few thousand it could send some pages
+    over and over.
+*** A search result's words are not cut inside a letter.
+
+** Fixed: the assistant and its agents
+*** A change that was refused changes nothing. The half of it that came first
+    used to stay, and so did a page refused for its size.
+*** An agent can save a page with a long title. The run stopped there.
+*** Nothing goes to a model past the class of data its route accepts, what a
+    model writes into a tool counts towards the budget, and an address with a
+    private one inside is refused.
+
 ** Fixed: with a classification banner set, live pages and films came late
 *** What is not a page was kept back until all of it had been made. New posts
     never appeared by themselves, and a film was held in memory whole for each
