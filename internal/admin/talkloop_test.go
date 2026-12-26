@@ -337,6 +337,43 @@ func TestAnAssistantThatNeverFinishesIsStopped(t *testing.T) {
 	}
 }
 
+// A change that comes to nothing changes nothing, and what was looked up is
+// looked up whatever the answer: neither lets the same thing be asked for
+// for ever.
+func TestTheSameThingThatComesToNothingIsNotDoneForEver(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	for _, same := range []string{`{"edits":[{"do":"set","page":"gone","field":"title","value":"x"}]}`, edit("index", "Home")} {
+		b, m := toolBench(t, srv, calls("edits", same))
+		b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+		if reqs := m.asked(); !strings.Contains(back(reqs[1]), "of 1 made") || !strings.Contains(back(reqs[maxSame+1]), "exactly this before") {
+			t.Errorf("%s was tried %d times: %q", same, len(b.tried), back(reqs[maxSame+1]))
+		}
+	}
+
+	b, m := toolBench(t, srv, calls("use", `{"do":"list_records","input":{"collection":"orders"}}`))
+	l := (&lookUps{results: map[string]string{"list_records": "3 records"}}).into(b)
+	b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+	if reqs := m.asked(); len(l.ran) != maxSame || !strings.Contains(back(reqs[maxSame+1]), "exactly this before") {
+		t.Errorf("the same records were read %d times", len(l.ran))
+	}
+
+	// One that changes something each time is work, and goes on.
+	n := 0
+	b, m = toolBench(t, srv, func(r assist.ChatRequest) (assist.ChatReply, error) {
+		if n++; n > 9 {
+			return says("Done.")(r)
+		}
+		return calls("edits", edit("index", fmt.Sprint(n%2)), "read", `{"read":["index"]}`)(r)
+	})
+	b.start(t, "dana", tok["dana"], "mode=change&asked=x")
+	for i, req := range m.asked() {
+		if strings.Contains(back(req), "exactly this before") {
+			t.Errorf("question %d was refused", i+1)
+		}
+	}
+}
+
 // What is looked up while a turn is worked on is one run of the person's,
 // and what was read in private is what the model is asked under from then.
 func TestLookingUpInSteps(t *testing.T) {

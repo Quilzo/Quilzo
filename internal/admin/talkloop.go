@@ -4,13 +4,15 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-
+	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -436,12 +438,14 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 		r.t.Look, r.t.Menus, r.t.Offer = was.Look, was.Menus, was.Offer
 		return "", err
 	}
-	clear(l.same)
 	if name == buildchat.ToolLook && !a.Look.Empty() && r.t.Look == nil {
 		r.look, r.t.Look = look, was.Look
 	}
 	if name == buildchat.ToolPackage && len(r.pkg) > 0 && r.t.Offer != nil && r.t.Offer.Invalid != "" {
 		r.pkg, r.t.Offer = pkg, was.Offer
+	}
+	if len(r.menus) != len(menus) || r.look != look || !bytes.Equal(r.pkg, pkg) || !reflect.DeepEqual(r.next, next) {
+		clear(l.same)
 	}
 
 	l.misses = slices.DeleteFunc(l.misses, func(m buildchat.Miss) bool { return r.on[m.Page] })
@@ -601,8 +605,9 @@ func (l *toolTurn) use(u buildchat.Use) (string, error) {
 	if said = strings.TrimSpace(said); said == "" {
 		said = "Nothing came back."
 	}
-	// It may have changed what an earlier look would show.
-	clear(l.same)
+	// It may have changed what an earlier look would show, but not what was
+	// asked for here before.
+	maps.DeleteFunc(l.same, func(call string, _ int) bool { return !strings.HasPrefix(call, buildchat.ToolUse+"\x00") })
 	return said, nil
 }
 
