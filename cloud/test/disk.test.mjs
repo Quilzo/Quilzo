@@ -107,3 +107,22 @@ test('a lock is one file’s, held alone or shared, and ends when the file is cl
   assert.equal(d.ops.flock(b, LOCK.SHARE | LOCK.NOW), true);
   assert.equal(d.ops.flock(b, LOCK.ALONE | LOCK.NOW), false);
 });
+
+test('a file removed while it is open is never taken for one made after it', () => {
+  for (const big of [100, 200000]) {
+    const db = sql(), d = disk(db);
+    save(d, '/a', 'x'.repeat(big));
+    const fd = d.ops.open('/a', O.RDWR, 0);
+    d.ops.unlink('/a');
+    d.ops.write(fd, text('still written'), 0, 13, 0);
+    save(d, '/b', 'y'.repeat(big));
+    assert.equal(load(d, '/b'), 'y'.repeat(big));
+    // The program ends here, with the first still open.
+    const after = disk(db);
+    save(after, '/c', 'z'.repeat(70000));
+    assert.equal(load(after, '/b'), 'y'.repeat(big));
+    assert.equal(load(after, '/c'), 'z'.repeat(70000));
+    const left = db.exec('SELECT DISTINCT id FROM b').toArray().length;
+    assert.equal(left, big > 65536 ? 2 : 1, 'pieces of the removed file are left behind');
+  }
+});

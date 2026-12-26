@@ -37,6 +37,10 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const run = (q, ...a) => sql.exec(q, ...a).toArray();
   run('CREATE TABLE IF NOT EXISTS f(id INTEGER PRIMARY KEY, dir INT NOT NULL, name TEXT NOT NULL, isdir INT NOT NULL, mode INT NOT NULL, at INT NOT NULL, size INT NOT NULL, data BLOB, UNIQUE(dir,name))');
   run('CREATE TABLE IF NOT EXISTS b(id INT NOT NULL, n INT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id,n)) WITHOUT ROWID');
+  // Files removed while somebody had them open, whose pieces go when they are
+  // closed, or here when the program ended first.
+  run('CREATE TABLE IF NOT EXISTS gone(id INTEGER PRIMARY KEY)');
+  for (const { id } of run('SELECT id FROM gone')) { run('DELETE FROM b WHERE id=?', id); run('DELETE FROM gone WHERE id=?', id); }
   if (!run('SELECT id FROM f WHERE id=1').length) run("INSERT INTO f VALUES(1,0,'',1,493,?,0,NULL)", Date.now());
 
   // Folders are asked for at every step of every path, so those known are kept.
@@ -44,6 +48,9 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const live = new Map(); // a file's id -> what is known of it while it is open
   const fds = new Map();
   let next = 10;
+  // A number is never used again while the program runs: a file removed while it
+  // is open and one made after it would be taken for each other.
+  let top = run('SELECT max(id) m FROM f')[0].m;
 
   const child = (dir, name) => run('SELECT id,isdir,mode,at,size FROM f WHERE dir=? AND name=?', dir, name)[0];
   const dirId = (p) => {
@@ -112,14 +119,14 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const gone = (r) => {
     const o = live.get(r.id);
     // Whoever has it open reads it as it was: what was in the row is kept.
-    if (o) { if (o.whole) piece(o, 0); o.dead = true; }
+    if (o) { if (o.whole) piece(o, 0); else run('INSERT INTO gone VALUES(?)', r.id); o.dead = true; }
     else if (r.size > PIECE) run('DELETE FROM b WHERE id=?', r.id);
     run('DELETE FROM f WHERE id=?', r.id);
   };
   const make = (p, isdir, mode) => {
     const d = dirId(dirOf(p));
     if (!d) throw failure('ENOENT');
-    return run('INSERT INTO f(dir,name,isdir,mode,at,size) VALUES(?,?,?,?,?,0) RETURNING id,isdir,mode,at,size', d, baseOf(p), isdir, mode & 0o777, Date.now())[0];
+    return run('INSERT INTO f(id,dir,name,isdir,mode,at,size) VALUES(?,?,?,?,?,?,0) RETURNING id,isdir,mode,at,size', ++top, d, baseOf(p), isdir, mode & 0o777, Date.now())[0];
   };
   const settle = (r) => { const o = live.get(r.id); if (o) save(o); };
 
@@ -161,7 +168,8 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       letGo(f.o.id, fd);
       if (--f.o.uses) { if (f.flags & 3) save(f.o); return; }
       live.delete(f.o.id);
-      if (f.o.dead) run('DELETE FROM b WHERE id=?', f.o.id); else save(f.o);
+      if (!f.o.dead) save(f.o);
+      else if (!f.o.whole) { run('DELETE FROM b WHERE id=?', f.o.id); run('DELETE FROM gone WHERE id=?', f.o.id); }
     },
     fsync(fd) { const f = F(fd); if (f.o) save(f.o); },
     read(fd, buf, off, len, pos) {

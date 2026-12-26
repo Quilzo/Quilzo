@@ -51,3 +51,4 @@ __pycache__/
 # built by "make submission"
 submission/
 quilzo-submission-*.zip
+/cloud/dist/
