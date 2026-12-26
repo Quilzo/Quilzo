@@ -913,6 +913,28 @@ makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
 
+### Is this model good enough to build with?
+
+```
+quilzo eval jobs                            # 25 building jobs, one after another
+quilzo eval jobs page-away a-booking-form   # only these
+```
+
+Each job is a sentence an owner might type, such as "Christmas is over, take
+that page down", given to this assistant with the model you have connected. Each
+starts from a site of its own, a small bakery's or an empty one, which is thrown
+away after: your own site is neither read nor changed. Code then looks at what
+was left. The pages say what was asked, nothing else was touched, the menu goes
+where it should, nothing was made up, and
+[the last check](#changing-the-site-in-a-conversation) found nothing wrong. No
+model judges another.
+
+You see how many came out right, and why the others did not, with the steps, the
+cost and the time of each; `--json` gives the same to a program. The model is
+really asked, so it costs what 25 requests in the conversation cost, charged to
+you and held to the same limits. Run it before you change to a cheaper model,
+and after.
+
 ### One assistant, and what each job may do
 
 There are no kinds of agent to choose between. One assistant does the work, and
@@ -3713,27 +3735,6 @@ The decision that an agent may go live shows the same, on its approval page:
 which of the calls its last 30 days' runs made its declaration, as it stands,
 would refuse or ask about. It is shown beside what the passkey signs, not as
 part of it.
-
-### Is this model good enough to build with?
-
-```
-quilzo eval jobs                       # 25 building jobs, one after another
-quilzo eval jobs christmas-off a-booking-form   # only these
-```
-
-Each job is a sentence an owner might type ("take the Christmas page off", "make
-a page to order a birthday cake"), given to the assistant with the model
-you have connected. Each starts from a site of its own, a small bakery's, which
-is thrown away after: your own site is neither read nor changed. Code then
-looks at what was left. The page says what was asked, nothing else was
-touched, the menu goes where it should, nothing was made up, and the last check
-above found nothing wrong. No model judges another.
-
-You see how many came out right, and why the others did not, with the steps,
-the cost and the time of each; `--json` gives the same to a program. The model
-is really asked, so it costs what 25 requests in the Assistant cost, charged to
-you and held to the same limits. Run it before you change to a cheaper
-model, and after.
 
 ### Evaluating an agent, and what it earns
 
