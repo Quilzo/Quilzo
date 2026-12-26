@@ -724,6 +724,26 @@ your own words, and the page next to it shows the change as soon as the answer
 comes. On an empty site the first message builds the whole thing, as
 [above](#building-a-whole-site-from-a-sentence).
 
+**It works in steps until it is done.** The assistant reads the pages it needs,
+makes a change, is told at once what that broke, puts it right, uses the page
+as a visitor would (fills the form, presses the button, reads what comes back)
+and looks at a picture of it, at a phone's width too. Only then does it answer.
+You see each step as it goes. Everything happens in a copy: your draft changes
+once, when it finishes, and nothing it tries is sent, booked or published.
+- **Add something while it works.** Write in the same box and press Send. It
+  reads it before its next step, so there is no need to stop it and start over.
+- **It stops at a limit**, and says so: 48 steps, forty minutes, or a
+  spending limit you set on the model. What it had made by then waits for you
+  to keep or drop.
+- The answer ends with how long it took, and what it cost where the model has
+  a price.
+- A picture needs a model that reads pictures and is allowed to see them, and
+  a browser (`quilzo browser install`), which runs in a box with no network:
+  the page and everything on it comes from Quilzo itself. Without one, the
+  assistant goes by the words on the page.
+- A model that has no tools works as before: one answer, checked, and put right
+  once.
+
 **Point at it.** Press Point at it and click what you mean, or draw a box round
 several things, and "make this shorter" is about that and nothing else: a
 change anywhere else is left out and said, unless you tick that other parts may
@@ -732,8 +752,8 @@ change too. The keyboard does it as well: Tab to the thing and press Enter.
 **Every change is tried first.** Before anything is written, the site is put
 together with the change in it. Every check a publish makes runs on the result,
 and each page that changed is opened as a visitor would open it. What the
-change broke goes back to the model once. What is still wrong, and anything
-asked for that was not done, is said under the answer. A change that cannot be
+change broke goes back to the model to put right. What is still wrong, and
+anything asked for that was not done, is said under the answer. A change that cannot be
 tried is not made.
 
 **Undo is one press**, for any change in the conversation and not only the
