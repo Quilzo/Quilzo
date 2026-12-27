@@ -120,7 +120,8 @@ type figDrawing struct {
 // drawFigures draws what a section asks for whoever is asking. recs come
 // with what is worked out in them.
 func (st *Site) drawFigures(v *appView, c *memberdata.Collection, l appLook, recs []memberdata.Record, m member.Member) {
-	now := st.formsNow()
+	now, links := st.formsNow(), st.linking(m)
+	named := func(in, id string) string { s, _ := links.says(in, id); return s }
 	see := false
 	v.figures(c, l, st.siteLang(), func(f memberdata.Figure) (memberdata.Answer, error) {
 		if err := f.Check(c); err != nil {
@@ -134,7 +135,7 @@ func (st *Site) drawFigures(v *appView, c *memberdata.Collection, l appLook, rec
 			return st.MemberData.Store.Total(c, f.Question)
 		}
 		see = see || m.ID != "" || !l.asks.Mine && c.Answers(f.Question, c.Shared(false))
-		return c.Answer(f.Question, recs, readerOf(m), l.asks.Mine, now), nil
+		return c.Answer(f.Question, recs, readerOf(m), l.asks.Mine, now).Linked(c, f.By, named), nil
 	})
 	if m.ID == "" && !see {
 		v.SignIn, v.SignInSays = accountAt(v.At, l.key), "Sign in to see this"
@@ -595,6 +596,6 @@ func (v *appView) sampleFigures(c *memberdata.Collection, l appLook) {
 	v.figures(c, l, "en", func(f memberdata.Figure) (memberdata.Answer, error) {
 		a := c.Made(f.Question, recs, sampleDay)
 		a.AsOf = sampleDay
-		return a, nil
+		return a.Linked(c, f.By, func(_, id string) string { return "Example " + id }), nil
 	})
 }

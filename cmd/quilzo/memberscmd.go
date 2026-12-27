@@ -22,7 +22,7 @@ import (
 
 func memberUsage() error {
 	return errMisused{fmt.Errorf("usage: quilzo member list | show ID | disable ID | enable ID | " +
-		"remove ID | invite [--note TEXT] [--people N] | invites | revoke-invite HASH")}
+		"remove ID | roles ID [ROLE,ROLE | none] | invite [--note TEXT] [--people N] [--role ROLE] | invites | revoke-invite HASH")}
 }
 
 func cmdMember(root string, args []string) error {

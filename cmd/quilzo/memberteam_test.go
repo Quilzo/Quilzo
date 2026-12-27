@@ -186,7 +186,9 @@ func TestTheLeakCheckKnowsRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shows := func(name string) any { return map[string]any{"app_data": map[string]any{"name": name, "view": "table"}} }
+	shows := func(name string) any {
+		return map[string]any{"app_data": map[string]any{"name": name, "view": "table"}}
+	}
 	pages["work"] = map[string]any{"title": "Work", public.MembersOnlyField: true, "sections": []any{shows("hours"), shows("projects")}}
 	s, _ := store.Open(root)
 	if _, err := site.SaveDraft(s, pages, "an app", "dana"); err != nil {

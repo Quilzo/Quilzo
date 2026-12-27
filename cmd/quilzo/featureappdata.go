@@ -272,7 +272,7 @@ func appDataHere(root string, p *feature.Package) []feature.Line {
 	}
 	var out []feature.Line
 	shared := slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool {
-		return len(c.Shared(true)) > len(c.Shared(false)) || c.Allows(memberdata.Who{Kind: memberdata.Member}, memberdata.Change)
+		return len(c.Others()) > len(c.Shared(false)) || c.Allows(memberdata.Who{Kind: memberdata.Member}, memberdata.Change)
 	})
 	if mode := membersMode(cfg); mode == "open" && shared {
 		out = append(out, feature.Line{Text: "Anybody may make an account on this site as it is now, so anybody who does sees " +

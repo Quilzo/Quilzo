@@ -376,3 +376,44 @@ func TestFormulasOfFormulasEnd(t *testing.T) {
 		t.Errorf("it comes to %q", w.Values[name])
 	}
 }
+
+// Hours by job: the job that took most first, and past so many the rest
+// together. Whoever looks reads the names they may.
+func TestAChartGoesByWhatRecordsBelongTo(t *testing.T) {
+	c := costs()
+	c.Fields = append(c.Fields, form.Field{Name: "job", Label: "Job", Kind: form.Record, In: "jobs"})
+	c.Rules[0].Fields = append(slices.Clone(c.Rules[0].Fields), "job")
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	job := func(n int) string { return fmt.Sprintf("%032x", n) }
+	var recs []Record
+	for n := range 30 {
+		for range 1 + n%2 {
+			recs = append(recs, Record{ID: job(100 + len(recs)), Owner: "a", Values: map[string]string{"price": strconv.Itoa(n), "number": "1", "job": job(n)}})
+		}
+	}
+	recs = append(recs, Record{ID: job(999), Owner: "a", Values: map[string]string{"price": "5", "number": "1"}})
+	q := Question{Show: Sum, Of: "price", By: "job"}
+	if err := q.Check(&c); err != nil {
+		t.Fatal(err)
+	}
+	a := c.Answer(q, recs, Reader{ID: "a"}, true, time.Now())
+	if len(a.Groups) != maxLinked+2 || a.Groups[0].Name != job(29) || !a.Groups[maxLinked].Other || !a.Groups[maxLinked+1].None {
+		t.Fatalf("%+v", a.Groups)
+	}
+	total := 0.0
+	for _, row := range a.Cells {
+		total += row[0].Value
+	}
+	if total != a.All.Value || a.Cells[0][0].Value != 58 {
+		t.Errorf("the bars come to %v, and all of it to %v", total, a.All.Value)
+	}
+	named := a.Linked(&c, "job", func(in, id string) string { return in + " " + id[30:] })
+	if named.Groups[0].Name != "jobs 1d" || a.Groups[0].Name != job(29) {
+		t.Errorf("named: %+v", named.Groups[0])
+	}
+	if err := (Question{Show: Count, By: "area", Split: "job"}).Check(&c); err == nil {
+		t.Error("a chart is split by what records belong to, which has no end")
+	}
+}

@@ -7,6 +7,17 @@ has the rest.
 Unreleased
 ==========
 
+** New: apps for a team, with managers, projects and approvals
+*** One thing can belong to another: tasks to a project, hours to a job. You
+    choose it by name, its page lists what belongs to it, and a chart goes by it.
+*** Roles, such as manager or crew, given on the Members screen or with the
+    invitation. A role may see, add, change and decide what others may not.
+*** Somebody with the role is shown what waits for them and decides it, never on
+    their own. A decision falls when what was decided on is changed.
+*** What a record said before, who changed it and when, for those who may read
+    it. Ask for it with "keep a history of changes".
+*** A spreadsheet's rows find their project by its name.
+
 ** New: put it online, on your own Cloudflare account
 *** Publishing has a screen that moves what you made on your computer to your
     own account, where it is open to everybody with your computer off. Two

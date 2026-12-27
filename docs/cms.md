@@ -1717,6 +1717,8 @@ unless one allows. A rule may name:
 - `member`, anybody signed in: read it, and change the fields the rule names,
   or see [totals](#totals-of-records-people-may-not-read) alone;
 - `anyone`, whoever opens the page: read, or see totals alone;
+- `role:NAME`, somebody signed in whom you gave that [role](#roles-and-decisions):
+  read, create, change, and `approve`, which is to decide;
 - `staff`: read and change, in the admin and at the console;
 - `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
   change, for what started its run;
@@ -1744,6 +1746,58 @@ its heading. The same section shows
 people do. So does one in which a job wrote words that every visitor would
 read, and one that staff hide. What waits is in Approvals and on the App data
 screen, and stays hidden, whoever writes in it, until a person lets it be seen.
+
+### What belongs to what
+
+A field of the kind `record` says which record of another collection this one
+belongs to: `{"name": "project", "label": "Project", "kind": "record",
+"in": "projects"}`. Whoever fills in the form chooses the project by its name,
+from those they are shown. The name leads to the project, and the project's
+page lists what belongs to it, with a button to add one that has the project
+filled in. A chart can go by it: hours by project.
+
+Nobody learns of a record this way that its own rules do not show them. It is
+"Not shown to you" on the page, it is not in the list to choose from, and its
+id sent by hand is refused in the same words as one that is not there. When a
+project is deleted, what belonged to it stays with whoever wrote it.
+
+### Roles and decisions
+
+A role is a plain word, such as `manager` or `crew`, that you give to an
+account on the Members screen, with the invitation, or at the console. A rule
+that names it holds from the next page they open, and one you take away is gone
+as soon.
+
+```bash
+quilzo member roles ID manager          # exactly these; none takes them all away
+quilzo member invite --role crew --people 12
+```
+
+`approve` is for a decision on what somebody else asked for: hours, a claim, a
+day off.
+
+```json
+{"who": "owner",        "may": "create",  "fields": ["project", "did", "hours"]},
+{"who": "role:manager", "may": "read",    "fields": ["project", "did", "hours", "decision"]},
+{"who": "role:manager", "may": "approve", "fields": ["decision"]}
+```
+
+- Whoever has the role is shown how many wait for them, and those first.
+- Nobody decides on their own record, and nobody else writes the decision.
+- What is decided is what was read. When somebody changed the hours while the
+  manager was looking, the decision is not taken and the page shows what the
+  record says now.
+- When the hours are changed after they were approved, the decision goes and
+  the record waits again.
+
+### What a record said before
+
+With `"history": true`, and always where a role decides, a record keeps what
+each field said before, who changed it and when, for its last hundred changes.
+It is on the record's page, under "What it said before", and on the App data
+screen, for whoever may read that field and nobody else. The form says so
+beside the button. When a rule opens a field to more people, what it said until
+then stays with the writer and your staff. The history goes when the record does.
 
 **Accounts.** An app that needs them turns them on where the site has none:
 for people you invite, when they will see or change each other's records, and
@@ -1806,7 +1860,8 @@ quilzo memberdata                       # the collections, their rules, how many
 ```
 
 The fields are the kinds a form asks for,
-[files and photographs](#files-and-photographs-in-a-record) among them, and
+[files and photographs](#files-and-photographs-in-a-record) among them,
+`record`, which says [what one belongs to](#what-belongs-to-what), and
 `formula`, which is [worked out](#fields-that-are-worked-out). A field
 changed is one read, a field other people read is one its writer reads too, and a
 collection with no rules is one nobody can use. The notice, the purpose
@@ -1923,10 +1978,10 @@ section with another `view`:
 
 | Setting | What it says |
 |---|---|
-| `view` | `figures`; `bars` by a choice; `columns` or `line` over time |
+| `view` | `figures`; `bars` by a choice, or by what each belongs to; `columns` or `line` over time |
 | `show` | `count`, `sum`, `average`, `lowest` or `highest` |
 | `of` | the number, or the formula that comes to one; `count` needs none |
-| `group` | what a chart goes by: a choice for bars, a date over time, or `added`, the day each record was added |
+| `group` | what a chart goes by: a choice or a `record` field for bars, a date over time, or `added`, the day each record was added |
 | `every` | `day`, `week`, `month` or `year`; left out, it fits the time there is |
 | `split` | a second choice, told apart by colour |
 | `where` | only records where a field says this, or one of several: `{"status": ["open", "late"]}` |
@@ -2081,6 +2136,9 @@ quilzo memberdata import jobs old.xlsx --owner "Ana Reyes"  # every row is Ana's
 quilzo memberdata import jobs old.csv --map 'Job=what'   # a column matched by hand
 quilzo memberdata import jobs --undo                     # take the last spreadsheet's records away again
 ```
+
+A column for what a row belongs to has the name people know it by, such as the
+project's, or its id. A name that two have, or none, is a row that is wrong.
 
 It looks first. The screen shows which column fills which field, the first
 few records as they would be, and each row that is wrong with its line and why,

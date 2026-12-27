@@ -226,6 +226,11 @@ func (c *Collection) validateTeam() error {
 	return nil
 }
 
+// RolesThat is every role that may do something with a record.
+func (c *Collection) RolesThat(may string) []string {
+	return slices.DeleteFunc(c.Roles(), func(r string) bool { return !c.Allows(Who{Kind: Role, Name: r}, may) })
+}
+
 // rolesSay is the sentence for each role: what they see, and what they decide.
 func (c *Collection) rolesSay(named func([]string) string, open []string) []string {
 	var out []string
