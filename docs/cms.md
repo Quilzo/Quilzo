@@ -43,6 +43,8 @@ Download the program from the
 quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
+On Windows, opening the downloaded file does the same.
+
 Open the link it prints. It adds your passkey, once, and signs you in. A passkey
 is how your phone or computer proves it is you, with a fingerprint, a face or a
 PIN. There is no password to remember.

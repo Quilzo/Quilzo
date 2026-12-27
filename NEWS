@@ -48,6 +48,10 @@ Unreleased
 *** Trying a job out is one press, under Evaluations: Quilzo makes up the work
     it is tried on. It asked for a test case to be written first.
 
+** Changed: on Windows, opening the downloaded file starts Quilzo
+    Two clicks showed a window that closed at once. They now start Quilzo and
+    open your browser, or open the Quilzo that is already running.
+
 ** Fixed: a passkey sign-in was also logged as one through the identity provider
 *** With a company sign-in set up, the audit log said Google, Okta or another
     had vouched for somebody it never saw. The passkey's own entry stands.
