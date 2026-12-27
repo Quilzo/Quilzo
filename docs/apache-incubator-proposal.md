@@ -34,8 +34,8 @@ An SGA can be filed as soon as a Champion asks for one.
 
 ## Abstract
 
-Quilzo is one program that makes a website, and an app customers sign in to,
-from what you tell one assistant. The assistant, and every agent beside it, has an
+Quilzo is a web app builder: one AI agent builds your web app, then does its
+daily work, within limits it can't talk its way past. The agent has an
 identity, a policy, a budget and a signed record, and a person approves the
 actions that matter.
 
@@ -47,8 +47,8 @@ the hash of its own bytes; publishing moves a pointer.
 
 ## Proposal
 
-Somebody who does not program says what they want, and Quilzo makes the website,
-the app their customers sign in to, and the chatbots that answer from it. What
+Somebody who does not program says what they want, and Quilzo makes the web
+app: its pages, its accounts and data, and the chatbots that answer from it. What
 the assistant may do is enforced by the program and not by asking the model. The
 website comes with the capabilities a CMS is expected to have: content types,
 media, taxonomies, menus, declared queries over structured data, forms,

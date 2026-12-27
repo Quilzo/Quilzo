@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Command quilzo makes a website, and an app customers sign in to, from what
-// somebody tells one assistant: the command line, the admin, the assistant,
+// Command quilzo is a web app builder, where one AI agent builds the web app
+// and then does its daily work within limits the program holds: the command line, the admin, the assistant,
 // the public site and the interface for agents, in one program.
 //
 // The command line came first and that ordering was deliberate. A CMS whose
@@ -126,8 +126,8 @@ func lockPatience(v string) (time.Duration, error) {
 // It opens with the README's sentence about what Quilzo is, and a test
 // holds it there, because this sentence was out of date twice. What is
 // true of the content store is said under its own heading.
-const usageText = `quilzo: one program that makes a website, and an app customers sign in to,
-        from what you tell one assistant.
+const usageText = `quilzo: one AI agent builds your web app, then does its daily work,
+        within limits it can't talk its way past.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it

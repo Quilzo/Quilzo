@@ -1,7 +1,8 @@
 # The Quilzo manual
 
-Quilzo is one program that makes a website, and an app customers sign in to,
-from what you tell one assistant. This manual says how to use all of it.
+Quilzo is a web app builder: one AI agent builds your web app, then does its
+daily work, within limits it can't talk its way past. This manual says how to
+use all of it.
 
 If you have never made a website, read [Start here](#start-here) and then only
 the part you need. The second half is a reference: you look things up in it, you

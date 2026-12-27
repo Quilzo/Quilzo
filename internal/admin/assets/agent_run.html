@@ -84,6 +84,8 @@
     <button type="submit">Continue from there</button></form>
 </section>
 {{else if .R.Trace.Stopped}}<p class="notice warn"><strong>It stopped before finishing:</strong> {{.R.Trace.Stopped}}</p>{{end}}
+{{with .R.Less}}<p class="notice" role="note"><strong>It only proposed this time:</strong> {{.}}.
+  <a href="/agents/evals/{{$.R.Agent}}">Try it out</a> on made-up work; once it passes, it writes its drafts itself.</p>{{end}}
 {{if .Row.InDoubt}}<p class="notice warn" role="note"><strong>{{if eq .Row.InDoubt 1}}One step{{else}}{{.Row.InDoubt}} steps{{end}} got no answer</strong>
   (marked in doubt below): each changes something, and whether it was done is not known. Look where it went before
   doing it again; <a href="/integrations#undelivered">Writes that did not get through</a> lists those sent to other systems, with their keys.</p>{{end}}

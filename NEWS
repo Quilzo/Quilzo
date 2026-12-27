@@ -40,6 +40,12 @@ Unreleased
     with quilzo agent trigger NAME add --day friday. It was every week, counted
     from the day the job was made.
 
+** A job's model is told what each action does and takes
+*** It was given the names alone, and had to guess that a note beside a message
+    takes a form, an id and a label. A number written as text is the number.
+*** A run by a model whose job has not been tried out says that it only
+    proposed, why, and where to try it out. It ended with an error.
+
 ** Fixed: a blog with no posts yet kept a site with accounts from publishing
 *** What a package adds to a menu the site already has goes in at the end of it,
     and leaves with the package. The package was refused.

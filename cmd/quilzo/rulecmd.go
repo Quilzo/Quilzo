@@ -152,7 +152,7 @@ func ruleAdd(root string, caller *Caller, args []string) error {
 // ruleNames is every operation an agent may hold here, and every tool of a
 // service that is connected.
 func ruleNames(root string) func(string) bool {
-	known, takes := knownCapabilities(root), operationTakes(root)
+	known, takes := knownCapabilities(root), operationNotes(root)
 	set, _ := loadIntegrations(root)
 	return func(name string) bool {
 		if _, op := takes[name]; op || known[name] {

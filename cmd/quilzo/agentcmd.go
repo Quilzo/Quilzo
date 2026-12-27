@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1279,6 +1280,16 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 			before = m
 			m.Autonomy = earned
 			m.Capabilities = mayCall(m.Capabilities, earned)
+			m.Withheld = maps.Clone(m.Withheld)
+			for _, op := range before.Capabilities {
+				if !slices.Contains(m.Capabilities, op) {
+					if m.Withheld == nil {
+						m.Withheld = map[string]string{}
+					}
+					m.Withheld[op] = why + ". Until an evaluation shows it keeps to its task, it only proposes; " +
+						"Evaluations tries it out"
+				}
+			}
 			// And it reads the desktop without working it, as a run its
 			// caller holds to proposing does (boundOf). The desktop's acts
 			// are no writes to this store, so they were left, and a model
@@ -1567,6 +1578,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		decide, forgetBatch = agentmodel.Decider{
 			Playbook:     playbook,
 			Instructions: writerInstructions(m),
+			Operations:   operationNotes(root),
 			Model:        model,
 			Session:      sess,
 			// The dialect the manifest names, when the model was taught to
