@@ -26,11 +26,9 @@ log. It says:
 
 A connector is a manifest (`internal/connector`): one host for data, one for
 tokens, GET only, every field it keeps declared, a credential named and never
-held. The engine and its tests were copied from a security team's own tools,
-whose manifest format Quilzo shares; `testdata/manifest-format.json` is a
-manifest in that format, and a test holds it to its digest so the two copies
-stay one format. Quilzo's copy adds what reading configuration state needs:
-a GitHub App's and a Google service account's signed token requests, a
+held. `testdata/manifest-format.json` is a manifest in the format, and a test
+holds it to its digest, so the format stays one. It has what reading
+configuration state needs: a GitHub App's and a Google service account's signed token requests, a
 second per-record key, a list of plain values as one field, and a refusal by
 status. A host is one DNS name: a manifest that names a second host, a path
 that is a URL, a next page on another host and a redirect anywhere are all
