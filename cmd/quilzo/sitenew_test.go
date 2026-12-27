@@ -87,7 +87,7 @@ func TestASiteIsBuiltInstalledAndFilledIn(t *testing.T) {
 	if n, _ := siteSettings(t, root); n != "Hart's Bakery" {
 		t.Fatalf("the site is called %q", n)
 	}
-	if siteLook(t, design)["style"] != "soft" {
+	if siteLook(t, design)["style"] != "atelier" {
 		t.Fatal("a bakery did not get the restaurant look")
 	}
 	pages, err := draftPages(root)
