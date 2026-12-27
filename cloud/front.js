@@ -26,6 +26,8 @@ export default { fetch: (req, env) => the(env).fetch(req) };
 export class ForOffice extends WorkerEntrypoint {
   files() { return the(this.env).files(); }
   take(list) { return the(this.env).take(list); }
+  settle(list) { return the(this.env).settle(list); }
+  settled() { return the(this.env).settled(); }
 }
 
 // Files is the front's files in the office's hands. What it left open or locked
@@ -82,6 +84,18 @@ export class Front extends DurableObject {
     for (const [p] of list) if (!isGiven(p)) throw new Error(p + ' is not one of the files the front is given');
     this.ctx.storage.transactionSync(() => { for (const [p, b, mode] of list) if (b) whole.put(p, b, mode); else whole.remove(p); });
   }
+
+  // settle is this part's own files, as they come from where they were kept
+  // before: [path, bytes, from where in it, mode] each. Null is that they are
+  // about to, and that what is here goes.
+  settle(list) {
+    const { whole } = this.#disk;
+    if (!list) { for (const d of FRONT) { whole.remove(STORE + d); whole.folder(STORE + d); } return; }
+    for (const [p] of list) if (!isFronts(p)) throw new Error(p + ' is not one of the files the front keeps');
+    for (const [p, b, at, mode] of list) whole.piece(p, b, at, mode);
+  }
+
+  settled() { return this.#disk.whole.held(FRONT.map((d) => STORE + d)); }
 
   // piece fetches content the front does not have yet, and answers whether it
   // is there now. What comes is kept, so each is asked for once.

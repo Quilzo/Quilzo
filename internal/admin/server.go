@@ -341,6 +341,8 @@ type Server struct {
 
 	// Transfer moves whole sites in and out, and applies starters.
 	Transfer *Transfer
+	// Online puts this store on its owner's own account elsewhere.
+	Online *Online
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -1321,6 +1323,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	// cannot forget it.
 	data["SidebarHidden"] = sidebarHidden(r)
 
+	// A store that has moved is a copy, whichever screen of it is open.
+	if s.Online != nil && s.Online.Moved != nil {
+		data["MovedTo"] = s.Online.Moved()
+	}
+
 	// Where the preference toggles come back to.
 	//
 	// Every response here sets Referrer-Policy: no-referrer, so the browser
@@ -1922,6 +1929,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/design/install", s.handleDesignInstall)
 	mux.HandleFunc("/design/layer", s.handleDesignLayer)
 	mux.HandleFunc("/design/font", s.handleDesignFont)
+	mux.HandleFunc("/online", s.handleOnline)
+	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
 	mux.HandleFunc("/transfer/import", s.handleImport)

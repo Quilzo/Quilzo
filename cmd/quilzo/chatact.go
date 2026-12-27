@@ -124,6 +124,15 @@ func runChatActions(ctx context.Context, root string, say func(string)) {
 			q.Prune(time.Now())
 			pruned = time.Now()
 		}
+		// Moved away, they are answered where the site is now.
+		if movedAway(root) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				continue
+			}
+		}
 		// The site offers agent actions only while this beats (chatact.Stale).
 		if time.Since(beaten) >= chatact.Beat {
 			if err := q.Beat(time.Now()); err == nil {

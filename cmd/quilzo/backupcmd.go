@@ -79,6 +79,11 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 			// everybody's connected accounts for whoever it reaches.
 			return true
 		}
+		// The browser agents use is downloaded, and is again where it is
+		// wanted; who may use it for what was decided here, and is kept.
+		if strings.HasPrefix(rel, "browser/") && rel != "browser/grants.json" {
+			return true
+		}
 		// The history's objects are the store's own format, never a backup,
 		// and are not opened twice to be told so.
 		return !strings.HasPrefix(rel, "objects/") && isBackupFile(filepath.Join(root, filepath.FromSlash(rel)))
