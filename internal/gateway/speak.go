@@ -47,13 +47,15 @@ func (g *Gateway) Speak(ctx context.Context, consumers []string, text, voice str
 	}
 	consumer, also := consumers[0], consumers[1:]
 	in := len(text)
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return nil, "", 0, err
 	}
+	defer done()
 	var errs []string
 	for _, r := range g.cfg.Routes {
 		if !r.Speaks {

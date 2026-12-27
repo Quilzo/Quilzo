@@ -68,10 +68,10 @@ func (s *Server) onlyAdministrator(name string) bool {
 // soleAdministrator reports whether nobody but name administers the whole
 // site now (dual.Administrators).
 func (s *Server) soleAdministrator(name string) bool {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return true
 	}
-	admins := dual.Administrators(s.Policy)
+	admins := dual.Administrators(s.PolicyNow())
 	return len(admins) == 0 || (len(admins) == 1 && admins[strings.ToLower(name)])
 }
 
@@ -110,7 +110,7 @@ func (s *Server) noteAdministrators(before map[string]bool) error {
 	if s.Dual == nil || s.Dual.Store == nil {
 		return nil
 	}
-	return s.Dual.Store.NoteAdministrators(before, dual.Administrators(s.Policy), time.Now())
+	return s.Dual.Store.NoteAdministrators(before, dual.Administrators(s.PolicyNow()), time.Now())
 }
 
 // proposeSecond records a privileged change made on a screen. It reports
@@ -164,7 +164,7 @@ func (s *Server) firstWayIn(asker, subject string, now time.Time) bool {
 	if rm, err := s.Dual.Store.Settling(now); err != nil || rm != nil {
 		return false
 	}
-	held := s.Tokens != nil && dual.WayIn(s.Policy, s.Tokens.Snapshot(), subject, now)
+	held := s.TokensNow() != nil && dual.WayIn(s.PolicyNow(), s.TokensNow().Snapshot(), subject, now)
 	if s.Passkeys != nil {
 		for _, c := range s.Passkeys.list() {
 			if strings.EqualFold(c.Principal, subject) {
@@ -172,7 +172,7 @@ func (s *Server) firstWayIn(asker, subject string, now time.Time) bool {
 			}
 		}
 	}
-	if !dual.FirstWayIn(s.Policy, asker, subject, held || s.signsInBySSO(subject)) {
+	if !dual.FirstWayIn(s.PolicyNow(), asker, subject, held || s.signsInBySSO(subject)) {
 		return false
 	}
 	open, err := s.Dual.Store.OpenBy(asker, subject, now)

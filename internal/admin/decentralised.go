@@ -97,7 +97,7 @@ func (s *Server) handleDecentralised(w http.ResponseWriter, r *http.Request) {
 		"Nav": "decentralised", "Title": "Permanent web", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"Claimed":  r.URL.Query().Get("claimed"),
-		"CanBuild": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"CanBuild": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 	}
 
 	bundle, err := s.bundle()

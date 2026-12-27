@@ -252,7 +252,7 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 	}
 	sub := webpush.Subscription{Endpoint: in.Endpoint, P256dh: in.Keys.P256dh, Auth: in.Keys.Auth, Since: st.pushNow().UTC()}
 	if err := sub.Check(); err != nil {
-		refuse(http.StatusBadRequest, err.Error())
+		refuse(http.StatusBadRequest, forVisitor(err))
 		return
 	}
 	if p.Check == nil {
@@ -260,7 +260,7 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 		return
 	}
 	if err := p.Check(r.Context(), sub.Endpoint); err != nil {
-		refuse(http.StatusBadRequest, err.Error())
+		refuse(http.StatusBadRequest, forVisitor(err))
 		return
 	}
 	// Past the most a site keeps, only a browser already subscribed renews.

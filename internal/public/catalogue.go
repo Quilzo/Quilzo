@@ -110,7 +110,7 @@ func (st *Site) catalogue(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// The listing's own refusal, which is a caller error: a parameter
 		// outside its declared type, or a filter it does not allow.
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 

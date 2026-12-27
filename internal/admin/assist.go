@@ -106,13 +106,23 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/assist/"+talk.ID, http.StatusSeeOther)
 }
 
-// errRestarted is a turn nothing is working on.
-var errRestarted = errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again")
+// errRestarted is a turn nothing is working on, and errHalfDone one that
+// may have done something first: it was writing the draft, or something it
+// asked its person about was let go ahead. Asked for again without a look,
+// that was done twice.
+var (
+	errRestarted = errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again")
+	errHalfDone  = errors.New("Quilzo was restarted before this was finished. Look at what it had done already, " +
+		"in the draft and under Activity, before you ask again")
+)
 
 // notStarted says on the turn itself why it was never answered.
 func (s *Server) notStarted(p principal, id string, n int, why error) {
 	_, _ = s.Assist.Talks.Update(p.Name, id, func(k *buildchat.Talk) error {
 		if t := k.Turn(n); t != nil && t.State == buildchat.Working {
+			if why == errRestarted && (t.Run != "" || t.Step == writingDraft) {
+				why = errHalfDone
+			}
 			t.State, t.Problem, t.Ended = buildchat.Failed, why.Error(), time.Now().UTC()
 		}
 		return nil

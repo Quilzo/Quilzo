@@ -405,3 +405,17 @@ func TestTheProviderKeepsWhatWasMarked(t *testing.T) {
 		t.Errorf("messages: %s", got)
 	}
 }
+
+// A conversation another model began carries that model's ids for its calls,
+// and this wire refuses all but the plainest.
+func TestACallAnotherModelNumberedIsTaken(t *testing.T) {
+	_, msgs, err := anthropicMessages([]ChatMessage{
+		{Role: "user", Content: []Part{{Type: "text", Text: "What is on?"}}},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "functions.read:0", Function: FunctionCall{Name: "read"}}}},
+		{Role: "tool", ToolCallID: "functions.read:0", Content: []Part{{Type: "text", Text: "nothing"}}},
+	})
+	b, _ := json.Marshal(msgs)
+	if err != nil || !strings.Contains(string(b), `"id":"functions_read_0"`) || !strings.Contains(string(b), `"tool_use_id":"functions_read_0"`) {
+		t.Errorf("%s %v", b, err)
+	}
+}

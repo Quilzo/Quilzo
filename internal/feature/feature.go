@@ -342,6 +342,7 @@ func (p *Package) Validate(c Checks) error {
 	validateEvents(p, bad)
 	validateBlog(p, bad)
 	validateRecords(p, bad)
+	p.validateBlanks(bad)
 	if p.Site != nil {
 		p.Site.validate(bad)
 		// Redirects are served before pages, so one from the package's own

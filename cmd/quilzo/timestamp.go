@@ -133,7 +133,7 @@ func stampNow(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(stampPath(root), b, 0o600); err != nil {
+	if err := atomicfile.Write(stampPath(root), b, 0o600); err != nil {
 		return err
 	}
 	// Sending the publication's digest to an outside authority is an act, so

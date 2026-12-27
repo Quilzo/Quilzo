@@ -329,7 +329,7 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, f.Name, r)
 		}
-		st.formResult(w, r, f, err.Error())
+		st.formResult(w, r, f, forVisitor(err))
 		return
 	}
 	if err := st.keep(r, name, source, sub); err != nil {
@@ -337,7 +337,7 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		// submission the form cannot take, in words, not as a fault. keep
 		// has audited it as refused.
 		if errors.Is(err, form.ErrFilesFull) {
-			st.formResult(w, r, f, err.Error())
+			st.formResult(w, r, f, forVisitor(err))
 			return
 		}
 		http.Error(w, "that submission could not be stored",

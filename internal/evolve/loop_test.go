@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/assist"
 	"time"
 )
 
@@ -94,6 +96,9 @@ func (m *scriptedModel) Complete(_ context.Context, system, user string) (string
 	}
 	a := m.answers[0]
 	m.answers = m.answers[1:]
+	if a == "" {
+		return "", assist.ErrCut
+	}
 	return a, nil
 }
 
@@ -224,10 +229,17 @@ func TestAFailedGenerationIsRecordedAndSurvived(t *testing.T) {
 // A model answer with no usable diff is recorded, and the search continues
 // from the same population.
 func TestAnUnusableAnswerIsRecordedAndSurvived(t *testing.T) {
+	for _, unusable := range []string{"I think the program is fine as it is.", ""} { // "" was cut off
+		survives(t, unusable)
+	}
+}
+
+func survives(t *testing.T, unusable string) {
+	t.Helper()
 	dir := t.TempDir()
 	runner := &fakeRunner{metrics: []map[string]float64{{"v": 1}, {"v": 4}}}
 	model := &scriptedModel{answers: []string{
-		"I think the program is fine as it is.",
+		unusable,
 		diff("value = 1", "value = 4"),
 	}}
 	s := &Search{

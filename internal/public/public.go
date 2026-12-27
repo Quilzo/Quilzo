@@ -826,7 +826,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 
 	out, err := seo.Sitemap(entries)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, forVisitor(err), http.StatusInternalServerError)
 		return
 	}
 	h := w.Header()

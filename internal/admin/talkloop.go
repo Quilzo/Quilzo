@@ -69,11 +69,6 @@ type toolTurn struct {
 	ended bool
 }
 
-// waitsBetween is how long to wait before asking a busy model again: past
-// the minute a gateway rests a route that failed (gateway.Cooldown), so that
-// an outage as long as that is waited out and not reported.
-var waitsBetween = []time.Duration{2 * time.Second, 8 * time.Second, 20 * time.Second, 45 * time.Second}
-
 const (
 	// maxTogether is how many tools one answer may call.
 	maxTogether = 16
@@ -200,7 +195,7 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 		}
 		msg := reply.Message
 		msg.Role = "assistant"
-		msg.ToolCalls = tidy(msg.ToolCalls, calls)
+		msg.ToolCalls = tidy(msg.ToolCalls, calls, l.req.Messages)
 		l.req.Messages = append(l.req.Messages, msg)
 		if said != "" {
 			r.t.Say = said
@@ -265,17 +260,25 @@ func takesPictures(m assist.Model) bool {
 }
 
 // tidy is the calls as they are sent back in the conversation: every one
-// with an id, and with a name and arguments a server can read. One whose
+// with an id no other call in it has, and with a name and arguments a server
+// can read. Some models number each answer's calls from nought, and a server
+// that finds an id twice refuses the whole conversation, for good. One whose
 // arguments were cut off is sent back empty, and its answer says what was
 // wrong.
-func tidy(in []assist.ToolCall, round int) []assist.ToolCall {
-	out := slices.Clone(in)
+func tidy(in []assist.ToolCall, round int, before []assist.ChatMessage) []assist.ToolCall {
+	out, has := slices.Clone(in), map[string]bool{"": true}
+	for _, m := range before {
+		for _, c := range m.ToolCalls {
+			has[c.ID] = true
+		}
+	}
 	for i := range out {
 		c := &out[i]
 		c.Type, c.Function.Name = "function", buildchat.CallName(c.Function.Name)
-		if c.ID == "" {
+		if has[c.ID] {
 			c.ID = fmt.Sprintf("call_%d_%d", round, i+1)
 		}
+		has[c.ID] = true
 		var obj map[string]json.RawMessage
 		if json.Unmarshal([]byte(c.Function.Arguments), &obj) != nil || obj == nil {
 			c.Function.Arguments = "{}"
@@ -340,10 +343,10 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 		case errors.Is(err, context.DeadlineExceeded) && !late:
 			late = true
 			r.step("The model did not answer. Asking once more")
-		case assist.Passing(err) && try < len(waitsBetween):
+		case assist.Passing(err) && try < len(assist.Waits):
 			r.step("The model is busy. Asking again")
 			select {
-			case <-time.After(waitsBetween[try]):
+			case <-time.After(assist.Waits[try]):
 			case <-l.ctx.Done():
 				return reply, l.ctx.Err()
 			}
@@ -683,6 +686,9 @@ func (l *toolTurn) use(u buildchat.Use) (string, error) {
 	r := l.r
 	if r.s.Assist.Work == nil || !slices.ContainsFunc(r.facts.Abilities, func(a buildchat.Ability) bool { return a.Do == u.Do }) {
 		return "Not done: " + quoted(u.Do) + " is not one of the abilities in the request.", nil
+	}
+	if why := r.s.ended(r.p); why != "" {
+		return "Not done: " + why + ".", nil
 	}
 	if l.out == nil {
 		l.out = newErrand(l.turn, r, assist.Usage{In: r.t.TokensIn, Out: r.t.TokensOut}, r.cost)

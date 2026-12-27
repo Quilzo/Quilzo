@@ -62,36 +62,32 @@ func (c *configCache) get() *config.Config {
 type grantTokens struct{ srv *admin.Server }
 
 func (g grantTokens) Issue(gr oauthas.Grant, role auth.Role, ttl time.Duration, now time.Time) (string, error) {
-	if g.srv.Tokens == nil {
-		return "", errors.New("no token store")
-	}
-	secret, _, err := g.srv.Tokens.IssueForGrant(gr.Principal, role, auth.Scope{}, gr.Client, gr.ID, gr.Resource, ttl, now)
+	var secret string
+	err := g.srv.ChangeTokens(func(ts *auth.TokenStore) (err error) {
+		secret, _, err = ts.IssueForGrant(gr.Principal, role, auth.Scope{}, gr.Client, gr.ID, gr.Resource, ttl, now)
+		return err
+	})
 	if err != nil {
 		return "", err
-	}
-	if g.srv.SaveTokens != nil {
-		if err := g.srv.SaveTokens(g.srv.Tokens); err != nil {
-			return "", fmt.Errorf("the token could not be stored: %w", err)
-		}
 	}
 	return secret, nil
 }
 
 func (g grantTokens) RevokeGrant(id string) error {
-	if g.srv.Tokens == nil {
+	if g.srv.TokensNow() == nil {
 		return nil
 	}
-	if g.srv.Tokens.RevokeGrant(id) > 0 && g.srv.SaveTokens != nil {
-		return g.srv.SaveTokens(g.srv.Tokens)
-	}
-	return nil
+	return g.srv.ChangeTokens(func(ts *auth.TokenStore) error {
+		ts.RevokeGrant(id)
+		return nil
+	})
 }
 
 func (g grantTokens) GrantOf(token string) (string, string) {
-	if g.srv.Tokens == nil {
+	if g.srv.TokensNow() == nil {
 		return "", ""
 	}
-	return g.srv.Tokens.GrantOf(token)
+	return g.srv.TokensNow().GrantOf(token)
 }
 
 // admitGrant is asked before a connected app is given tokens. Somebody

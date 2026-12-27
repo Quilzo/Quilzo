@@ -439,6 +439,9 @@ type turnRun struct {
 	partly string
 }
 
+// writingDraft is what a turn is doing from when it may have changed it.
+const writingDraft = "Writing the draft"
+
 // step says what the turn is doing, to whoever has the page open. A turn
 // worked on with tools is given what the person has added since, here,
 // where the conversation is read and written anyway.
@@ -465,7 +468,11 @@ func (r *turnRun) fail(err error) {
 func (r *turnRun) answer(ctx context.Context) {
 	defer func() {
 		if v := recover(); v != nil {
-			r.fail(errors.New("something went wrong inside Quilzo, and nothing was changed"))
+			what := "nothing was changed"
+			if r.t.After != "" {
+				what = "the draft may have been changed already: look at the draft's history"
+			}
+			r.fail(errors.New("something went wrong inside Quilzo, and " + what))
 			r.s.auditPub(r.p, "assist.crash", "/", map[string]string{"conversation": r.talk.ID})
 		}
 	}()
@@ -696,17 +703,20 @@ func (r *turnRun) ask(ctx context.Context, a buildchat.Ask) (*buildchat.Answer, 
 		raw, by, used, cost, err := func() (string, string, assist.Usage, int64, error) {
 			ctx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
-			return assist.Answered(ctx, r.m, system, user)
+			return assist.Answered(assist.Patient(ctx), r.m, system, user)
 		}()
-		if err != nil {
+		r.t.TokensIn += used.In
+		r.t.TokensOut += used.Out
+		r.cost += cost
+		if err != nil && !assist.Halted(err) {
 			return nil, err
 		}
 		r.t.Model = by
 		r.t.Asks++
-		r.t.TokensIn += used.In
-		r.t.TokensOut += used.Out
-		r.cost += cost
-		ans, err := buildchat.ReadAnswer(raw)
+		var ans *buildchat.Answer
+		if err == nil {
+			ans, err = buildchat.ReadAnswer(raw)
+		}
 		if err == nil {
 			return ans, nil
 		}
@@ -1006,6 +1016,9 @@ func (r *turnRun) finish(ctx context.Context) error {
 	}
 
 	r.t.Why = buildchat.Hold(r.mine, r.next, r.t.Agreed > 0)
+	if why := r.s.ended(r.p); why != "" {
+		r.t.Why = append(r.t.Why, why)
+	}
 	if r.talk.ShowFirst {
 		r.t.Why = append([]string{"you asked to see each change first"}, r.t.Why...)
 	}
@@ -1024,7 +1037,7 @@ func (r *turnRun) finish(ctx context.Context) error {
 		r.t.State = buildchat.Held
 		return nil
 	}
-	r.step("Writing the draft")
+	r.step(writingDraft)
 	return r.s.writeTurn(r.p, r.talk.ID, &r.t)
 }
 
@@ -1330,7 +1343,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}
-	built, err := r.s.Features.Site(ctx, brief, true, r.p.actor())
+	built, err := r.s.Features.Site(assist.Patient(ctx), brief, true, r.p.actor())
 	if err != nil {
 		return err
 	}

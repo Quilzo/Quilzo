@@ -41,6 +41,15 @@ func TestTheExampleIsAUsablePackage(t *testing.T) {
 	}
 }
 
+// A job's instructions may test for a file in a shell, which is no blank.
+func TestAShellTestIsNotLeftToBeFilledIn(t *testing.T) {
+	p := sample(t)
+	p.Purpose = "Runs if [[ -f orders.csv ]] holds"
+	if err := p.Validate(checks); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAnUnknownKeyIsRefusedNotDropped(t *testing.T) {
 	raw := bytes.Replace(Example(), []byte(`"format": 1,`), []byte(`"format": 1, "grants": ["admin"],`), 1)
 	if _, err := Decode(bytes.NewReader(raw)); err == nil {
@@ -67,6 +76,7 @@ func TestAPackageThatReferencesWhatItDoesNotDeclareIsRefused(t *testing.T) {
 		"a webhook for an event that never happens": func(p *Package) {
 			p.Webhooks = []Webhook{{URL: "https://hooks.example/x", Types: []string{"nothing.happened"}}}
 		},
+		"words left to be filled in, off a page": func(p *Package) { p.Purpose = "Write to [[your email address]]" },
 		"an agent the installation refuses": func(p *Package) {
 			p.Agents = []agent.Manifest{{Name: "keeper"}}
 		},

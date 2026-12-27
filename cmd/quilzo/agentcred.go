@@ -52,26 +52,11 @@ type issuedCred struct {
 // credIssuer loads the issuer key, creating it and publishing its public
 // half on first use.
 func credIssuer(root string) (ed25519.PrivateKey, error) {
-	b, err := atomicfile.Read(credKeyPath(root))
-	if errors.Is(err, os.ErrNotExist) {
-		seed := make([]byte, ed25519.SeedSize)
-		if _, err := rand.Read(seed); err != nil {
-			return nil, err
-		}
-		if err := os.MkdirAll(agentsDir(root), 0o700); err != nil {
-			return nil, err
-		}
-		// 0600: whoever reads this can issue credentials in this store's name.
-		if err := atomicfile.Write(credKeyPath(root), []byte(base64.StdEncoding.EncodeToString(seed)+"\n"), 0o600); err != nil {
-			return nil, err
-		}
-		key := ed25519.NewKeyFromSeed(seed)
-		jwks, err := agentcred.JWKS(key.Public().(ed25519.PublicKey))
-		if err != nil {
-			return nil, err
-		}
-		return key, atomicfile.Write(credKeysPath(root), jwks, 0o644)
+	if err := os.MkdirAll(agentsDir(root), 0o700); err != nil {
+		return nil, err
 	}
+	// 0600: whoever reads this can issue credentials in this store's name.
+	b, err := atomicfile.Kept(credKeyPath(root), 0o600, newSeed)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +64,15 @@ func credIssuer(root string) (ed25519.PrivateKey, error) {
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return nil, fmt.Errorf("%s is not an Ed25519 seed", credKeyPath(root))
 	}
-	return ed25519.NewKeyFromSeed(seed), nil
+	key := ed25519.NewKeyFromSeed(seed)
+	if _, err := os.Stat(credKeysPath(root)); !errors.Is(err, os.ErrNotExist) {
+		return key, nil
+	}
+	jwks, err := agentcred.JWKS(key.Public().(ed25519.PublicKey))
+	if err != nil {
+		return nil, err
+	}
+	return key, atomicfile.Write(credKeysPath(root), jwks, 0o644)
 }
 
 // credPublicKeys are the keys credentials are checked against.

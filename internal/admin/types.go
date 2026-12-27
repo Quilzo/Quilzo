@@ -159,7 +159,7 @@ func (s *Server) handleTypes(w http.ResponseWriter, r *http.Request) {
 		"Kinds":      schema.Kinds(),
 		"Message":    r.URL.Query().Get("m"),
 		"Error":      r.URL.Query().Get("e"),
-		"CanWrite":   s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite":   s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	})
 }
 

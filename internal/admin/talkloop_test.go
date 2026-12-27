@@ -110,9 +110,9 @@ func toolBench(t *testing.T, srv *Server, moves ...func(assist.ChatRequest) (ass
 	m := &toolModel{moves: moves}
 	m.name = "tool-model"
 	srv.Assist.Model = func(string) (assist.Model, error) { return m, nil }
-	waits := waitsBetween
-	waitsBetween = []time.Duration{time.Millisecond, time.Millisecond}
-	t.Cleanup(func() { waitsBetween = waits })
+	waits := assist.Waits
+	assist.Waits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { assist.Waits = waits })
 	return b, m
 }
 
@@ -158,6 +158,22 @@ func TestAnAssistantWorksInSteps(t *testing.T) {
 	for i := 1; i < len(reqs); i++ {
 		if len(reqs[i].Messages) <= len(reqs[i-1].Messages) || reqs[i].Messages[1].Text() != reqs[0].Messages[1].Text() || len(reqs[i].Tools) != len(reqs[0].Tools) {
 			t.Errorf("question %d does not start as the one before it did", i+1)
+		}
+	}
+	// Its calls are numbered from nought in every answer, as some models do,
+	// and no two in the conversation may have one number.
+	ids := map[string]int{}
+	for _, msg := range reqs[len(reqs)-1].Messages {
+		for _, c := range msg.ToolCalls {
+			ids[c.ID]++
+		}
+		if msg.Role == "tool" {
+			ids[msg.ToolCallID] += 10
+		}
+	}
+	for id, n := range ids {
+		if n != 11 {
+			t.Errorf("the call %q is there %d times and answered %d times", id, n%10, n/10)
 		}
 	}
 	if len(b.m.asked) != 0 {
@@ -729,6 +745,34 @@ func TestWhatIsAddedAtTheLastMomentIsAnswered(t *testing.T) {
 	talk = b.start(t, "dana", tok["dana"], "mode=discuss&asked=First")
 	if len(talk.Turns) != 2 || talk.Turns[0].Say != "One." || talk.Turns[1].Asked != "In French too" || talk.Turns[1].Say != "Two." {
 		t.Errorf("%+v", talk.Turns)
+	}
+}
+
+// Whoever is signed out while their turn is worked on has nothing more
+// looked up or done in it, and what it changed waits for them to come back:
+// a turn goes on for minutes after the request that began it, and one begun
+// in a stolen session went on after the session was ended.
+func TestATurnDoesNotOutliveItsSession(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv,
+		func(r assist.ChatRequest) (assist.ChatReply, error) {
+			for _, token := range srv.Tokens.Snapshot() {
+				if _, err := srv.Tokens.Revoke(token.ID); err != nil {
+					return assist.ChatReply{}, err
+				}
+			}
+			return calls("use", `{"do":"list_records","input":{"collection":"orders"}}`)(r)
+		},
+		calls("edits", edit("index", "Changed")), says("Done."))
+	l := (&lookUps{results: map[string]string{"list_records": "3 records"}}).into(b)
+	w := postForm(t, b.Server, "/assist", tok["dana"], "mode=change&asked=x")
+	turn := b.wait(t, "dana", strings.TrimPrefix(w.Header().Get("Location"), "/assist/")).Last()
+	if turn.State != buildchat.Held || len(turn.Why) != 1 || !strings.Contains(turn.Why[0], "signed out") || b.title(t, "index") != "Home" {
+		t.Errorf("%+v, and the page is called %q", turn, b.title(t, "index"))
+	}
+	if len(l.ran) != 0 || !strings.Contains(back(m.asked()[1]), "signed out") {
+		t.Errorf("it did %v, and the model was told %q", l.ran, back(m.asked()[1]))
 	}
 }
 

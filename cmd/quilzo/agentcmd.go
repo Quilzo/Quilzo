@@ -1375,6 +1375,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 	if from == nil {
 		from = &agentResume{}
 	}
+	ctx = assist.Patient(ctx)
 	// As far as the access policy lets whoever runs it go now, and not only
 	// as far as their token says (Caller.carried): before what bounded the
 	// run's starter is applied, so a taker the policy gives nothing in the

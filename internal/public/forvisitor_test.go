@@ -32,6 +32,30 @@ func unwritable(t *testing.T, dir string) {
 	})
 }
 
+// Whatever a page says of an error goes through forVisitor, so that none of
+// them says where on the owner's computer something is.
+func TestEveryErrorAPageSaysIsForVisitors(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		for n, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, "err.Error()") &&
+				(strings.Contains(line, "http.Error(") || strings.Contains(line, "refuse(") || strings.Contains(line, "Result(w")) {
+				t.Errorf("%s:%d says an error as it is: use forVisitor", name, n+1)
+			}
+		}
+	}
+}
+
 // A visitor whose words could not be kept is told so, and not where on the
 // owner's computer the site is.
 func TestAVisitorIsNotToldWhereTheSiteIsKept(t *testing.T) {

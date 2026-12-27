@@ -62,19 +62,30 @@ func (b *bound) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatRe
 	return r, err
 }
 
-func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (assist.ChatReply, Money, error) {
+func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (reply assist.ChatReply, cost Money, err error) {
+	err = assist.Again(ctx, func() error {
+		var err error
+		reply, cost, err = g.chatOnce(ctx, consumers, p, req)
+		return err
+	})
+	return reply, cost, err
+}
+
+func (g *Gateway) chatOnce(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (assist.ChatReply, Money, error) {
 	if err := req.Check(); err != nil {
 		return assist.ChatReply{}, 0, err
 	}
 	consumer, also := consumers[0], consumers[1:]
 	in := req.TextLen() + req.Images()*imageChars
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return assist.ChatReply{}, 0, err
 	}
+	defer done()
 	if len(g.cfg.Routes) == 0 {
 		return assist.ChatReply{}, 0, ErrNoRoute
 	}
@@ -85,7 +96,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 	for _, r := range g.routesFor(p) {
 		// A route that draws pictures, or makes embeddings, is not asked
 		// for a conversation.
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			continue
 		}
 		if why := refusesClass(ctx, r); why != "" {
@@ -98,7 +109,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		switch {
 		case down:
 			// Its rest ends, so whoever waits a little may ask again.
-			errs, last = append(errs, r.Name+": resting after repeated failures"), &assist.StatusError{Code: http.StatusServiceUnavailable, Body: "resting"}
+			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
 		case g.Cut != nil && g.Cut(r.Name):
 			errs = append(errs, r.Name+": cut by the shield")
@@ -160,7 +171,10 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 	return assist.ChatReply{}, 0, &unanswered{said: fmt.Sprintf("%v: %s", ErrNoRoute, strings.Join(errs, "; ")), last: last}
 }
 
-// unanswered is a conversation no route answered: ErrNoRoute, saying what
+// errResting is a route that is not asked for now.
+var errResting = &assist.StatusError{Code: http.StatusServiceUnavailable, Body: "resting"}
+
+// unanswered is a call no route answered: ErrNoRoute, saying what
 // each said, with the newest failure inside it.
 type unanswered struct {
 	said string
@@ -305,7 +319,8 @@ func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatR
 	}
 	mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 	sent, hidden := maskChat(req, mask, g.Personal)
-	reply, err := cm.Chat(ctx, sent)
+	var reply assist.ChatReply
+	err := assist.Again(ctx, func() (err error) { reply, err = cm.Chat(ctx, sent); return err })
 	counts := mask.Masked()
 	if hidden > 0 {
 		counts["invisible"] = hidden

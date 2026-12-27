@@ -104,8 +104,8 @@ func sendFiles(v *visitor, action string, values url.Values, files map[string][]
 }
 
 func fromJobs(values url.Values) url.Values {
-	values.Set("page", "jobs")
-	values.Set("key", "repairs")
+	values.Set(AppPage, "jobs")
+	values.Set(AppKey, "repairs")
 	return values
 }
 
@@ -192,7 +192,7 @@ func TestAFileIsReadByWhoeverItsFieldIsShownTo(t *testing.T) {
 
 	// Deleted, and there is nothing at the address or on the disk.
 	at := "/app/repairs/" + recs[0].ID
-	if w := ana.form(at, fromJobs(url.Values{"do": {"delete"}})); w.Code != http.StatusSeeOther {
+	if w := ana.form(at, fromJobs(url.Values{AppDo: {"delete"}})); w.Code != http.StatusSeeOther {
 		t.Fatalf("deleting it: %d", w.Code)
 	}
 	if w := ana.do(http.MethodGet, pic, nil, ""); w.Code != 404 {

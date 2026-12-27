@@ -66,6 +66,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
@@ -371,7 +372,7 @@ func WriteTemplates(dir string, p *Proposal) ([]string, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return written, err
 		}
-		if err := os.WriteFile(target, []byte(p.Templates[name]), 0o644); err != nil {
+		if err := atomicfile.Write(target, []byte(p.Templates[name]), 0o644); err != nil {
 			return written, err
 		}
 		written = append(written, target)

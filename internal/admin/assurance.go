@@ -286,7 +286,7 @@ func (s *Server) handleIntegrityScreen(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Nav": "security", "Title": "Integrity", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanRun": s.Policy.Evaluate(p.Name, auth.ActGrant, auth.AreaCompliance).Allowed,
+		"CanRun": s.PolicyNow().Evaluate(p.Name, auth.ActGrant, auth.AreaCompliance).Allowed,
 	}
 	if s.Assurance != nil && s.Assurance.Vault != nil {
 		encrypted, active, keys := s.Assurance.Vault()

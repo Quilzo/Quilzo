@@ -282,7 +282,7 @@ func anthropicMessages(in []ChatMessage) ([]map[string]any, []map[string]any, er
 				if c.ID == "" || c.Function.Name == "" {
 					return nil, nil, fmt.Errorf("message %d: a tool call has an id and a name", i)
 				}
-				use := map[string]any{"type": "tool_use", "id": c.ID, "name": c.Function.Name,
+				use := map[string]any{"type": "tool_use", "id": wireID(c.ID), "name": c.Function.Name,
 					"input": json.RawMessage(args)}
 				if c.Cache != "" {
 					use["cache_control"] = cacheControl(c.Cache)
@@ -294,7 +294,7 @@ func anthropicMessages(in []ChatMessage) ([]map[string]any, []map[string]any, er
 			if m.ToolCallID == "" {
 				return nil, nil, fmt.Errorf("message %d: a tool's result names the call it answers", i)
 			}
-			result := map[string]any{"type": "tool_result", "tool_use_id": m.ToolCallID}
+			result := map[string]any{"type": "tool_result", "tool_use_id": wireID(m.ToolCallID)}
 			if m.Images() > 0 {
 				blocks, err := anthropicParts(m.Content)
 				if err != nil {
@@ -443,6 +443,19 @@ func (r anthropicReply) chatReply(req ChatRequest, model string) (ChatReply, err
 		usage = Usage{In: (req.TextLen() + 3) / 4, Out: (msg.TextLen() + 3) / 4}
 	}
 	return ChatReply{Message: msg, Finish: finish, Usage: usage}, nil
+}
+
+// wireID is a tool call's id as this wire takes one: letters, digits, _ and
+// - alone. A conversation begun with another model carries that one's ids,
+// "functions.read:0" say, and was refused here for them.
+func wireID(id string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+			return r
+		}
+		return '_'
+	}, id)
 }
 
 // anthropicChat sends a conversation to the Messages API.

@@ -926,15 +926,9 @@ func (s *Server) passkeySession(r *http.Request, cred StoredCredential, used web
 	if stepped != nil {
 		methods = append(append([]string(nil), stepped.Methods...), auth.MethodPasskey)
 	}
-	secret, tok, err := s.Tokens.IssueSession("passkey:"+cred.Principal, cred.Principal,
-		s.roleFor(cred.Principal), "/", s.sessionMax(), auth.RoleAdmin, methods...)
+	secret, tok, err := s.newSession("passkey:"+cred.Principal, cred.Principal, s.sessionMax(), methods...)
 	if err != nil {
 		return refused(http.StatusInternalServerError, err)
-	}
-	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
-			return refused(http.StatusInternalServerError, err)
-		}
 	}
 	// With what the authenticator said, so the log answers which sign-ins
 	// came from a synced passkey and which from a key that exists once.
@@ -952,10 +946,7 @@ func (s *Server) passkeySession(r *http.Request, cred StoredCredential, used web
 	}
 	s.signInDone(r, tok.ID)
 	if stepped != nil {
-		_, _ = s.Tokens.Revoke(stepped.TokenID)
-		if s.SaveTokens != nil {
-			_ = s.SaveTokens(s.Tokens)
-		}
+		_, _ = s.endToken(stepped.TokenID)
 		s.audit("session.stepup-passed", "/", map[string]string{"by": cred.Principal, "session": stepped.TokenID, "how": "passkey"})
 		_, _ = s.signInCheck(r, cred.Principal, tok.ID, "passkey", true)
 	} else {

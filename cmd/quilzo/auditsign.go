@@ -176,30 +176,24 @@ func writerSigns(root string) (string, bool) {
 // this when it starts, for the directory it owns.
 func localHeadSigner(root string) (*audit.HeadSigner, error) {
 	var seeds storedSeeds
-	body, err := atomicfile.Read(headKeyPath(root))
-	switch {
-	case os.IsNotExist(err):
-		edSeed, mlSeed, gerr := audit.GenerateHeadSeeds()
-		if gerr != nil {
-			return nil, gerr
+	if err := os.MkdirAll(auditDir(root), 0o700); err != nil {
+		return nil, err
+	}
+	// 0600. Anybody who reads this can sign a head saying the log is
+	// something it is not, which is the one claim this whole mechanism
+	// exists to make unforgeable.
+	body, err := atomicfile.Kept(headKeyPath(root), 0o600, func() ([]byte, error) {
+		edSeed, mlSeed, err := audit.GenerateHeadSeeds()
+		if err != nil {
+			return nil, err
 		}
-		seeds = storedSeeds{
+		out, err := json.MarshalIndent(storedSeeds{
 			Ed25519: base64.StdEncoding.EncodeToString(edSeed),
 			MLDSA:   base64.StdEncoding.EncodeToString(mlSeed),
-		}
-		out, merr := json.MarshalIndent(seeds, "", "  ")
-		if merr != nil {
-			return nil, merr
-		}
-		if werr := os.MkdirAll(auditDir(root), 0o700); werr != nil {
-			return nil, werr
-		}
-		// 0600. Anybody who reads this can sign a head saying the log is
-		// something it is not, which is the one claim this whole mechanism
-		// exists to make unforgeable.
-		if werr := os.WriteFile(headKeyPath(root), append(out, '\n'), 0o600); werr != nil {
-			return nil, fmt.Errorf("cannot write the head signing key: %w", werr)
-		}
+		}, "", "  ")
+		return append(out, '\n'), err
+	})
+	switch {
 	case os.IsPermission(err):
 		// A key this account cannot read beside a log it keeps itself,
 		// made by another account: root running a command, say. The

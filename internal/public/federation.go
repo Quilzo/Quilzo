@@ -496,7 +496,7 @@ func (st *Site) webfinger(w http.ResponseWriter, r *http.Request) {
 		// 404 rather than 400. "No such account here" is the honest answer to
 		// a lookup for somebody else, and it is what every implementation
 		// expects; a 400 reads as this server being broken.
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, forVisitor(err), http.StatusNotFound)
 		return
 	}
 	writeJSON(w, "application/jrd+json; charset=utf-8", doc)
@@ -596,7 +596,7 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 
 	activity, err := activitypub.ParseActivity(body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 
@@ -630,7 +630,7 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := st.verifyInbox(r, activity, body); err != nil {
-		http.Error(w, err.Error(), http.StatusUnauthorized)
+		http.Error(w, forVisitor(err), http.StatusUnauthorized)
 		return
 	}
 	if !st.Federation.guard.allowFrom(actorHost(activity.Actor), st.now()) {
@@ -709,7 +709,7 @@ func actorHost(actor string) string {
 func (st *Site) handleFollow(w http.ResponseWriter, a activitypub.Activity) {
 	inbox, err := st.remoteInbox(a.Actor)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 	added, err := st.Federation.Followers.Add(activitypub.Follower{

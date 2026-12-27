@@ -247,7 +247,7 @@ func (r Route) CheckWire(wire string, lacks ...string) error {
 		if p.MaxTokens != "" && p.MaxTokens != "max_tokens" {
 			return fmt.Errorf("route %s: Anthropic's Messages API takes max_tokens, not %s", r.Name, p.MaxTokens)
 		}
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			return fmt.Errorf("route %s: Anthropic's models answer in words, and neither draw, make embeddings, "+
 				"transcribe nor speak", r.Name)
 		}
@@ -272,7 +272,7 @@ func (r Route) CheckWire(wire string, lacks ...string) error {
 		if p.MaxTokens != "" && p.MaxTokens != "max_tokens" {
 			return fmt.Errorf("route %s: Converse takes its own output limit, not %s", r.Name, p.MaxTokens)
 		}
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			return fmt.Errorf("route %s: Converse answers in words, and neither draws, makes embeddings, "+
 				"transcribes nor speaks", r.Name)
 		}
@@ -655,13 +655,19 @@ type Gateway struct {
 	fails   map[string]int
 	downTil map[string]time.Time
 	calls   map[string][]time.Time
+
+	// gate is held while budgets are asked, so that two calls are not each
+	// let in for what is left for one; going is what is asked and has not
+	// ended, by who it is charged to.
+	gate  sync.Mutex
+	going map[string]inFlight
 }
 
 // New starts a gateway.
 func New(cfg Config, build Build, ledger *Ledger) *Gateway {
 	return &Gateway{cfg: cfg, build: build, ledger: ledger, now: time.Now,
 		models: map[string]Model{}, fails: map[string]int{},
-		downTil: map[string]time.Time{}, calls: map[string][]time.Time{}}
+		downTil: map[string]time.Time{}, calls: map[string][]time.Time{}, going: map[string]inFlight{}}
 }
 
 // WithClock sets the clock, for tests.
@@ -727,7 +733,7 @@ func (g *Gateway) Stronger(route string) string {
 	than, most, found := g.cfg.Routes[i], Money(-1), ""
 	for _, r := range g.cfg.Routes {
 		p := price(r)
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || strings.EqualFold(r.Model, than.Model) ||
+		if !r.speaksWords() || strings.EqualFold(r.Model, than.Model) ||
 			p <= most || p <= price(than) && p+price(than) > 0 {
 			continue
 		}
@@ -787,7 +793,7 @@ func (b *bound) ServesSampled() (route, model string) { return b.serves(true) }
 func (b *bound) serves(sampled bool) (route, model string) {
 	now := b.g.now()
 	for _, r := range b.g.routesFor(b.pick) {
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films || (sampled && r.Params.Fixed()) {
+		if !r.speaksWords() || (sampled && r.Params.Fixed()) {
 			continue
 		}
 		b.g.mu.Lock()
@@ -862,17 +868,62 @@ func (g *Gateway) note(u Usage) {
 	}
 }
 
-// admit checks a call against every budget it is charged to.
-func (g *Gateway) admit(consumers []string, chars int) error {
+// replyGuess is how many tokens a call still going is taken to come back
+// with, for a budget that others are asked against meanwhile.
+const replyGuess = 500
+
+// admit checks a call against every budget it is charged to, and counts it
+// against them as going until done is called, which is after it was noted.
+//
+// What a call uses is known when it ends. Counted only then, all that were
+// asked at the same moment found the same budget left: two hundred visitors
+// at one chatbot spent two hundred times what was left of its day.
+func (g *Gateway) admit(consumers []string, chars int) (done func(), err error) {
+	g.gate.Lock()
+	defer g.gate.Unlock()
 	for _, c := range consumers {
 		if err := g.admitOne(c, chars); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	guess := assist.Usage{In: chars / 4, Out: replyGuess}
+	one := inFlight{chars: chars, tokens: guess.In + guess.Out}
+	for _, r := range g.cfg.Routes {
+		if r.speaksWords() {
+			one.cost = r.costs(guess)
+			break
+		}
+	}
+	count := func(by int) {
+		for _, c := range consumers {
+			f := g.going[c]
+			f.chars, f.tokens, f.cost = f.chars+by*one.chars, f.tokens+by*one.tokens, f.cost+Money(by)*one.cost
+			if g.going[c] = f; f == (inFlight{}) {
+				delete(g.going, c)
+			}
+		}
+	}
+	count(1)
+	return sync.OnceFunc(func() {
+		g.gate.Lock()
+		defer g.gate.Unlock()
+		count(-1)
+	}), nil
+}
+
+// inFlight is what a caller's calls that have not ended are taken to use.
+type inFlight struct {
+	chars, tokens int
+	cost          Money
+}
+
+// speaksWords reports whether a route answers in words.
+func (r Route) speaksWords() bool {
+	return !r.Draws && !r.Embeds && !r.Transcribes && !r.Speaks && !r.Films
 }
 
 func (g *Gateway) admitOne(consumer string, chars int) error {
+	going := g.going[consumer]
 	b, ok := g.cfg.BudgetFor(consumer)
 	if !ok {
 		return nil
@@ -890,19 +941,20 @@ func (g *Gateway) admitOne(consumer string, chars int) error {
 		// Spending is known only after a call, so a cap stops the next call
 		// once it is reached rather than the one that crosses it: the
 		// overshoot is one call, and the ledger says exactly how much.
+		// Those still going count as what they are likely to use (admit).
 		if b.TokensPerDay > 0 {
-			if used := g.ledger.TodayTokens(consumer, now); used >= b.TokensPerDay {
+			if used := g.ledger.TodayTokens(consumer, now) + going.tokens; used >= b.TokensPerDay {
 				return fmt.Errorf("%w: %s has used %d of %d tokens today", ErrBudget, consumer, used, b.TokensPerDay)
 			}
 		}
 		day, month, _ := b.caps()
 		if day > 0 {
-			if spent := g.ledger.TodayCost(consumer, now); spent >= day {
+			if spent := g.ledger.TodayCost(consumer, now) + going.cost; spent >= day {
 				return fmt.Errorf("%w: %s has spent %s of %s %s today", ErrBudget, consumer, spent, day, g.cfg.Currency)
 			}
 		}
 		if month > 0 {
-			if spent := g.ledger.MonthCost(consumer, now); spent >= month {
+			if spent := g.ledger.MonthCost(consumer, now) + going.cost; spent >= month {
 				return fmt.Errorf("%w: %s has spent %s of %s %s this month", ErrBudget, consumer, spent, month, g.cfg.Currency)
 			}
 		}
@@ -924,7 +976,7 @@ func (g *Gateway) admitOne(consumer string, chars int) error {
 		g.calls[consumer] = append(g.calls[consumer], now)
 	}
 	if b.CharsPerDay > 0 && g.ledger != nil {
-		if used := g.ledger.Today(consumer, now); used+chars > b.CharsPerDay {
+		if used := g.ledger.Today(consumer, now) + going.chars; used+chars > b.CharsPerDay {
 			return fmt.Errorf("%w: %s has used %d of %d characters today",
 				ErrBudget, consumer, used, b.CharsPerDay)
 		}
@@ -946,24 +998,37 @@ func (g *Gateway) model(r Route) (Model, error) {
 	return m, nil
 }
 
-func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, system, user string) (string, assist.Usage, Money, string, error) {
+func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, system, user string) (out string, used assist.Usage, cost Money, model string, err error) {
+	err = assist.Again(ctx, func() error {
+		var err error
+		out, used, cost, model, err = g.completeOnce(ctx, consumers, p, system, user)
+		return err
+	})
+	return out, used, cost, model, err
+}
+
+func (g *Gateway) completeOnce(ctx context.Context, consumers []string, p pick, system, user string) (string, assist.Usage, Money, string, error) {
 	consumer, also := consumers[0], consumers[1:]
 	in := len(system) + len(user)
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return "", assist.Usage{}, 0, "", err
 	}
+	defer done()
 	if len(g.cfg.Routes) == 0 {
 		return "", assist.Usage{}, 0, "", ErrNoRoute
 	}
 	var errs []string
+	// last is the newest failure as it was (unanswered).
+	var last error
 	for _, r := range g.routesFor(p) {
 		// A route that draws pictures, makes embeddings or transcribes is
 		// not asked for words.
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			continue
 		}
 		if why := refusesClass(ctx, r); why != "" {
@@ -979,7 +1044,8 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		down := g.now().Before(g.downTil[r.Name])
 		g.mu.Unlock()
 		if down {
-			errs = append(errs, r.Name+": resting after repeated failures")
+			// Its rest ends, so whoever can wait may ask again.
+			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
 		}
 		if g.Cut != nil && g.Cut(r.Name) {
@@ -1023,7 +1089,7 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 			if kind != unavailable {
 				return "", used, r.costs(used), r.Model, err
 			}
-			errs = append(errs, r.Name+": "+err.Error())
+			errs, last = append(errs, r.Name+": "+err.Error()), err
 			continue
 		}
 		g.mu.Lock()
@@ -1039,7 +1105,7 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 	if p.only != "" && len(errs) == 0 {
 		return "", assist.Usage{}, 0, "", fmt.Errorf("%w: the route %s is not declared", ErrNoRoute, p.only)
 	}
-	return "", assist.Usage{}, 0, "", fmt.Errorf("%w: %s", ErrNoRoute, strings.Join(errs, "; "))
+	return "", assist.Usage{}, 0, "", &unanswered{said: fmt.Sprintf("%v: %s", ErrNoRoute, strings.Join(errs, "; ")), last: last}
 }
 
 // painter is a model that draws.
@@ -1056,13 +1122,15 @@ type painter interface {
 func (g *Gateway) Paint(ctx context.Context, consumers []string, prompt, size string) (assist.Picture, Money, error) {
 	consumer, also := consumers[0], consumers[1:]
 	in := len(prompt)
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return assist.Picture{}, 0, err
 	}
+	defer done()
 	var errs []string
 	for _, r := range g.cfg.Routes {
 		if !r.Draws {
@@ -1158,7 +1226,7 @@ func (r Route) AcceptsClass() dataclass.Class {
 func (g *Gateway) Accepts() dataclass.Class {
 	top := dataclass.Default
 	for _, r := range g.cfg.Routes {
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			continue
 		}
 		top = dataclass.Max(top, r.AcceptsClass())

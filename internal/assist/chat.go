@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -226,6 +227,10 @@ var (
 	ErrSilent = errors.New("the model sent back nothing")
 )
 
+// Halted reports whether err is an answer that came and cannot be used as
+// it is, which asking for less, or asking once more, may put right.
+func Halted(err error) bool { return errors.Is(err, ErrCut) || errors.Is(err, ErrSilent) }
+
 // Whole is the reply's words where they are the whole of what was asked for,
 // for whoever asked for an answer and not for a turn of a conversation.
 func (r ChatReply) Whole() (string, error) {
@@ -304,6 +309,40 @@ func Passing(err error) bool {
 	}
 	var ne net.Error
 	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// Waits is how long to wait before asking a busy model again: past the
+// minute a gateway rests a route that failed (gateway.Cooldown), so that an
+// outage as long as that is waited out and not reported.
+var Waits = []time.Duration{2 * time.Second, 8 * time.Second, 20 * time.Second, 45 * time.Second}
+
+type patience struct{}
+
+// Patient marks work nobody sits waiting for: a job that runs by itself, a
+// site being translated. A busy model is asked again for it (Again), where
+// a visitor is better served by an answer without one.
+func Patient(ctx context.Context) context.Context { return context.WithValue(ctx, patience{}, true) }
+
+// Again does ask, and for patient work does it again while the model is
+// busy. A job had read a form and looked up a record, met one "too many
+// requests", and was over, with nothing to show for either.
+func Again(ctx context.Context, ask func() error) error {
+	err := ask()
+	if ctx.Value(patience{}) == nil {
+		return err
+	}
+	for _, wait := range Waits {
+		if !Passing(err) {
+			break
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return err
+		}
+		err = ask()
+	}
+	return err
 }
 
 // Limits on what one conversation may carry. A picture is at most a few

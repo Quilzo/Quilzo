@@ -423,6 +423,15 @@ func menus() *menu.Set {
 		{ID: "about", Label: "About", Kind: menu.Page, Target: "about", Order: 2}}}}}
 }
 
+// A menu is in front of visitors at once, so it holds no words left to be
+// filled in.
+func TestAMenuEntryIsNotLeftToBeFilledIn(t *testing.T) {
+	next, words, left := ApplyMenus(menus(), []MenuEdit{{Menu: "main", Do: "rename", ID: "about", Label: "Call [[your phone number]]"}}, shop(t))
+	if len(words) != 0 || len(left) != 1 || !strings.Contains(left[0], "your phone number") || strings.Contains(MenusText(next), "[[") {
+		t.Errorf("%q, %q, %s", words, left, MenusText(next))
+	}
+}
+
 func TestAMenuChangeSaysWhetherVisitorsSeeIt(t *testing.T) {
 	pages := shop(t)
 	pages["visit"] = map[string]any{"title": "Visit"}

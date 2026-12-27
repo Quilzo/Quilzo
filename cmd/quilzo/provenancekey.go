@@ -11,7 +11,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -56,11 +55,13 @@ func provenanceCertPath(root string) string {
 func provenanceSigner(root, siteName string, now time.Time) (
 	[][]byte, ed25519.PrivateKey, error) {
 
-	keyPEM, err := atomicfile.Read(provenanceKeyPath(root))
-	if os.IsNotExist(err) {
-		return newProvenanceSigner(root, siteName, now)
-	} else if err != nil {
-		return nil, nil, err
+	// The certificate goes in place first, under the key's lock: a key is
+	// never there without the certificate that was made for it.
+	keyPEM, err := atomicfile.Kept(provenanceKeyPath(root), 0o600, func() ([]byte, error) {
+		return newProvenanceKey(provenanceCertPath(root), siteName, now)
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("cannot keep the provenance key: %w", err)
 	}
 	certPEM, err := atomicfile.Read(provenanceCertPath(root))
 	if err != nil {
@@ -96,12 +97,12 @@ func provenanceSigner(root, siteName string, now time.Time) (
 	return [][]byte{cb.Bytes}, key, nil
 }
 
-func newProvenanceSigner(root, siteName string, now time.Time) (
-	[][]byte, ed25519.PrivateKey, error) {
-
+// newProvenanceKey makes a key, writes its certificate to certPath and
+// returns the key as its file holds it.
+func newProvenanceKey(certPath, siteName string, now time.Time) ([]byte, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cannot generate a provenance key: %w", err)
+		return nil, fmt.Errorf("cannot generate a provenance key: %w", err)
 	}
 	if siteName == "" {
 		siteName = "this site"
@@ -109,7 +110,7 @@ func newProvenanceSigner(root, siteName string, now time.Time) (
 
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
@@ -128,24 +129,17 @@ func newProvenanceSigner(root, siteName string, now time.Time) (
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, priv)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cannot create a certificate: %w", err)
+		return nil, fmt.Errorf("cannot create a certificate: %w", err)
 	}
 
 	pkcs8, err := x509.MarshalPKCS8PrivateKey(priv)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	// 0600. Anyone who reads this can sign a manifest saying a picture came
-	// from here.
-	if err := os.WriteFile(provenanceKeyPath(root),
-		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}),
-		0o600); err != nil {
-		return nil, nil, fmt.Errorf("cannot write the provenance key: %w", err)
+	if err := atomicfile.Write(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+		return nil, fmt.Errorf("cannot write the certificate: %w", err)
 	}
-	if err := os.WriteFile(provenanceCertPath(root),
-		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
-		0o644); err != nil {
-		return nil, nil, fmt.Errorf("cannot write the certificate: %w", err)
-	}
-	return [][]byte{der}, priv, nil
+	// Its reader keeps it 0600: anyone who reads this can sign a manifest
+	// saying a picture came from here.
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), nil
 }

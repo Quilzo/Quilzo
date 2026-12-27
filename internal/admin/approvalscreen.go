@@ -79,7 +79,7 @@ var decidingAtoms = []auth.Action{auth.ActAcceptRisk, auth.ActApproveException, 
 // signed in with "mfa" was let into Sign-off and refused there, with no
 // passkey ever asked for.
 func (s *Server) mustResistPhishing(name string) bool {
-	if s.Store == nil || s.Policy == nil {
+	if s.Store == nil || s.PolicyNow() == nil {
 		return false
 	}
 	pol, _, err := approval.LoadPolicy(s.Store.Root())
@@ -90,11 +90,11 @@ func (s *Server) mustResistPhishing(name string) bool {
 		return true
 	}
 	// A policy that cannot be read asks the stricter thing.
-	if s.Policy.Evaluate(name, auth.ActGrant, "/").Allowed {
+	if s.PolicyNow().Evaluate(name, auth.ActGrant, "/").Allowed {
 		return true
 	}
 	for _, a := range decidingAtoms {
-		if s.Policy.AnywhereUnder(name, a, register.Area) {
+		if s.PolicyNow().AnywhereUnder(name, a, register.Area) {
 			return true
 		}
 	}
@@ -108,7 +108,7 @@ func (s *Server) approvalsFor() *approval.Approvals {
 	if s.AuditReady != nil {
 		reg.Ready = s.AuditReady
 	}
-	m := &approval.Approvals{Root: s.Store.Root(), Register: reg, Access: s.Policy, Audit: s.recordRegister}
+	m := &approval.Approvals{Root: s.Store.Root(), Register: reg, Access: s.PolicyNow(), Audit: s.recordRegister}
 	if s.Dual != nil && s.Dual.Store != nil {
 		m.Settling = s.Dual.Store.Settling
 	}
@@ -191,11 +191,11 @@ func (s *Server) decidesHere(p principal) bool {
 	if pol.SecondAs(p.Name) != "" {
 		return true
 	}
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return false
 	}
 	for _, a := range pol.Atoms() {
-		if s.Policy.AnywhereUnder(p.Name, a, register.Area) {
+		if s.PolicyNow().AnywhereUnder(p.Name, a, register.Area) {
 			return true
 		}
 	}

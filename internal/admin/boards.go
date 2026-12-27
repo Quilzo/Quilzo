@@ -80,7 +80,7 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 		data["Unread"] = damaged
 	}
 	data["CanDeclare"] = auth.CheckCredential(p.Role, p.Scope, p.Limits, auth.ActPublish, "/") == nil &&
-		s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed
+		s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	s.render(w, r, "boards.html", data)
 }
 
