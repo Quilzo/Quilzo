@@ -421,6 +421,7 @@ func TestOneChatbotsSlowLookHoldsUpNoOther(t *testing.T) {
 	slowBot := assistant.Assistant{Name: "slow", Title: "Slow", Public: true, Pages: []string{"index"}}
 	st, _ := askSite(t, shopBot, slowBot)
 	looks, asked, let := 0, make(chan struct{}, 8), make(chan struct{})
+	st.Assistants.Audit = nil // the helper's own list is for one visitor at a time
 	st.Assistants.Guardrail = func(_ context.Context, texts []string) ([]bool, int) {
 		if strings.Contains(strings.Join(texts, " "), "Opened ink") || !strings.Contains(strings.Join(texts, " "), "small runs") {
 			return make([]bool, len(texts)), 0
