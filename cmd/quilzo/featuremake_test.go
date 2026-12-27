@@ -204,3 +204,12 @@ func TestAFeatureIsDraftedFromASentenceAndOnlyDrafted(t *testing.T) {
 		t.Errorf("the written draft does not read back as a valid package: %v", err)
 	}
 }
+
+func TestAPackagesNameIsNoPath(t *testing.T) {
+	for name, want := range map[string]string{"bakery": "bakery.json", "": "feature-draft.json",
+		"../../etc/cron": "feature-draft.json", "/etc/x": "feature-draft.json", `..\x`: "feature-draft.json", "a/b": "feature-draft.json"} {
+		if got := packageFile(name); got != want {
+			t.Errorf("a package called %q is written to %q", name, got)
+		}
+	}
+}

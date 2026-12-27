@@ -374,7 +374,7 @@ func siteNewCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = built.Package.Name + ".json"
+		path = packageFile(built.Package.Name)
 	}
 	if err := atomicfile.Write(path, built.Body, 0o644); err != nil {
 		return err
