@@ -336,10 +336,11 @@ var commandNeeds = map[string]need{
 	"import":              {action: auth.ActEditDraft},
 	"assist":              {action: auth.ActUseModels},
 	"media":               {action: auth.ActEditDraft},
-	"lang":                {action: auth.ActEditDraft},
-	"locales":             {action: auth.ActEditDraft},
-	"lock":                {action: auth.ActEditDraft},
-	"locks":               {action: auth.ActEditDraft},
+	// The languages are the whole site's, and visitors meet them at once.
+	"lang":    {action: auth.ActPublish},
+	"locales": {action: auth.ActPublish},
+	"lock":    {action: auth.ActEditDraft},
+	"locks":   {action: auth.ActEditDraft},
 	// How many approvals publishing needs, and whose count, is the
 	// four-eyes rule itself, and was an author's to set to zero when this
 	// row was edit-draft for the whole command. Grant, as `config set
@@ -641,16 +642,18 @@ var commandNeeds = map[string]need{
 	// what they need: an author denied use-models was refused the writing
 	// assistant and could still spend the models on media. Storing what
 	// comes back stays an author's, checked inside (mayStoreMade).
-	"media generate":   {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media film":       {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media speak":      {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media transcribe": {action: auth.ActUseModels, hint: mediaModelsHint},
-	"media captions":   {action: auth.ActEditDraft},
-	"agent probe":      {action: auth.ActView},
-	"media remove":     {action: auth.ActEditDraft},
-	"media renditions": {action: auth.ActEditDraft},
-	"lang check":       {action: auth.ActView, inContent: true},
-	"locales check":    {action: auth.ActView, inContent: true},
+	"media generate":     {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media film":         {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media speak":        {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media transcribe":   {action: auth.ActUseModels, hint: mediaModelsHint},
+	"media captions":     {action: auth.ActEditDraft},
+	"agent probe":        {action: auth.ActView},
+	"media remove":       {action: auth.ActEditDraft},
+	"media renditions":   {action: auth.ActEditDraft},
+	"lang translated":    {action: auth.ActEditDraft},
+	"locales translated": {action: auth.ActEditDraft},
+	"lang check":         {action: auth.ActView, inContent: true},
+	"locales check":      {action: auth.ActView, inContent: true},
 	// Drafting a translation reads one page and writes another, the same
 	// one under its language, and the name on the line is the first: the
 	// table asks to read it, and the command asks to edit the page it

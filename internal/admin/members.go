@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,7 +33,11 @@ type MembersAdmin struct {
 	// The changes, each recorded under who made it.
 	SetDisabled func(id string, disabled bool, by string) error
 	Remove      func(id, by string) error
-	Invite      func(by, note string, people int) (string, member.Invite, error)
+	Invite      func(by, note string, people int, roles []string) (string, member.Invite, error)
+	// Roles is every role a rule of an app here names, and SetRoles gives an
+	// account exactly these.
+	Roles    func() []string
+	SetRoles func(id string, roles []string, by string) error
 	// Link is the address that opens the site's sign-up with a code filled
 	// in, and empty where the site has no address yet.
 	Link    func(code string) string
@@ -44,11 +49,31 @@ type memberRow struct {
 	ID, Name, Joined, Seen string
 	Passkeys, Sessions     int
 	Disabled               bool
+	// Roles are those it has and those a rule names, each with whether it
+	// has it, and Has the ones it has, in words.
+	Roles []roleOf
+	Has   string
+}
+
+type roleOf struct {
+	Name string
+	On   bool
+}
+
+// rolesOf is every role a rule names or an account has, for its form.
+func rolesOf(named, has []string) (out []roleOf) {
+	all := slices.Concat(named, has)
+	slices.Sort(all)
+	for _, r := range slices.Compact(all) {
+		out = append(out, roleOf{r, slices.Contains(has, r)})
+	}
+	return out
 }
 
 type inviteRow struct {
 	Hash, Short, By, Note, Until string
 	People                       int
+	Roles                        string
 }
 
 func (s *Server) handleMembers(w http.ResponseWriter, r *http.Request) {
@@ -96,17 +121,23 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, p princip
 		data["Unread"] = "Some accounts could not be read and are not shown here: " + err.Error()
 	}
 	now := time.Now()
+	var named []string
+	if s.Members.Roles != nil {
+		named = s.Members.Roles()
+	}
+	data["Roles"] = rolesOf(named, nil)
 	var rows []memberRow
 	for _, m := range all {
 		rows = append(rows, memberRow{ID: m.ID, Name: m.Name,
 			Joined: m.Created.Format("2 Jan 2006"), Seen: agoText(now.Sub(m.LastSeen)),
-			Passkeys: len(m.Passkeys), Sessions: s.Members.Sessions(m.ID), Disabled: m.Disabled})
+			Passkeys: len(m.Passkeys), Sessions: s.Members.Sessions(m.ID), Disabled: m.Disabled,
+			Roles: rolesOf(named, m.Roles), Has: strings.Join(m.Roles, ", ")})
 	}
 	data["Rows"] = rows
 	var invites []inviteRow
 	for _, inv := range s.Members.Invites() {
 		invites = append(invites, inviteRow{Hash: inv.Hash, Short: inv.Hash[:12], By: inv.By,
-			Note: inv.Note, Until: inv.Expires.Format("2 Jan 2006"), People: max(inv.Left, 1)})
+			Note: inv.Note, Until: inv.Expires.Format("2 Jan 2006"), People: max(inv.Left, 1), Roles: strings.Join(inv.Roles, ", ")})
 	}
 	data["Invites"] = invites
 	s.render(w, r, "members.html", data)
@@ -163,6 +194,11 @@ func (s *Server) handleMembersAct(w http.ResponseWriter, r *http.Request) {
 			back("m", "Enabled. It can sign in again.")
 			return
 		}
+	case "roles":
+		if err = s.Members.SetRoles(id, r.Form["role"], p.Name); err == nil {
+			back("m", "Saved. It holds from the next page they open.")
+			return
+		}
 	case "remove":
 		if r.FormValue("confirm") != "remove" {
 			back("e", "Nothing was removed: type remove to confirm.")
@@ -179,7 +215,7 @@ func (s *Server) handleMembersAct(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("say how many people it is for, as a number")
 			break
 		}
-		code, _, ierr := s.Members.Invite(p.Name, r.FormValue("note"), people)
+		code, _, ierr := s.Members.Invite(p.Name, r.FormValue("note"), people, r.Form["role"])
 		if ierr == nil {
 			// Shown in this response and never again, so not a redirect.
 			s.renderMembers(w, r, p, code, people)

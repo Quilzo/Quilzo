@@ -56,11 +56,11 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			if err != nil {
 				return admin.MemberCollection{}, nil, nil, err
 			}
-			called := memberNames(root)
+			called, links := memberNames(root), &memberLinks{root: root, by: sessionCaller(by)}
 			reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Read)
 			var out []admin.MemberRecord
 			for _, r := range recs {
-				out = append(out, memberRecordView(c, r, called(r.Owner), reads, nil))
+				out = append(out, memberRecordView(c, r, called(r.Owner), reads, nil, links))
 			}
 			v := memberCollectionView(c)
 			if owner == "" {
@@ -73,8 +73,10 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			if err != nil {
 				return admin.MemberCollection{}, admin.MemberRecord{}, notThere(err)
 			}
-			return memberCollectionView(c), memberRecordView(c, r, memberNames(root)(r.Owner), reads,
-				c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)), nil
+			called, links := memberNames(root), &memberLinks{root: root, by: sessionCaller(by)}
+			v := memberRecordView(c, r, called(r.Owner), reads, c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change), links)
+			v.Past = links.past(c, r, reads, called)
+			return memberCollectionView(c), v, nil
 		},
 		File: func(name, id, field string, small bool, by admin.Actor) (memberdata.Kept, []byte, error) {
 			k, data, err := readMembersFile(root, name, id, field, small, sessionCaller(by))
@@ -242,11 +244,11 @@ func broughtView(root string, b *importedRecords) *admin.MemberBrought {
 
 func memberCollectionView(c *memberdata.Collection) admin.MemberCollection {
 	return admin.MemberCollection{Name: c.Name, Title: c.Title, Purpose: c.Purpose, Basis: c.Basis,
-		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules, Shared: len(c.Shared(true)) > 0,
+		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules, Shared: len(c.Others()) > 0,
 		Reads: c.Allows(memberdata.Who{Kind: memberdata.Staff}, memberdata.Read)}
 }
 
-func memberRecordView(c *memberdata.Collection, r memberdata.Record, called string, reads, changes []string) admin.MemberRecord {
+func memberRecordView(c *memberdata.Collection, r memberdata.Record, called string, reads, changes []string, links *memberLinks) admin.MemberRecord {
 	fields := func(names []string, written bool) []admin.MemberField {
 		var out []admin.MemberField
 		for _, n := range names {
@@ -254,7 +256,9 @@ func memberRecordView(c *memberdata.Collection, r memberdata.Record, called stri
 				v := admin.MemberField{Name: f.Name, Label: f.Label, Kind: string(f.Kind), Value: r.Values[n],
 					Help: f.Help, Required: f.Required, Choices: f.Choices}
 				if written {
-					v.Value = memberdata.Written(f, v.Value, "en")
+					v.Value = links.word(f, v.Value)
+				} else if f.Kind == form.Record {
+					v.Options = links.offered(f.In, v.Value)
 				}
 				if f.Kind == form.File {
 					v.Accept, v.Takes = f.AcceptTypes(), f.Takes()
@@ -267,8 +271,9 @@ func memberRecordView(c *memberdata.Collection, r memberdata.Record, called stri
 		}
 		return out
 	}
-	// Anybody but its owner with an account sees most of what others see.
-	seen := c.Reads(r, "another")
+	// Anybody but its owner, with an account and every role a rule names,
+	// sees whatever others see.
+	seen := c.Reads(r, memberdata.Reader{ID: "another", Roles: c.Roles()})
 	return admin.MemberRecord{ID: r.ID, Owner: r.Owner, OwnerName: called, Created: r.Created, Updated: r.Updated,
 		Waiting: r.Held, Seen: len(seen) > 0, Shown: fields(reads, true), Ask: fields(changes, false)}
 }

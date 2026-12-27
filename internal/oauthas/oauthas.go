@@ -44,7 +44,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
@@ -363,10 +362,4 @@ func normScopes(raw string) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-func sortedCopy(in []string) []string {
-	out := append([]string(nil), in...)
-	sort.Strings(out)
-	return out
 }

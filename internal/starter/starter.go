@@ -107,13 +107,6 @@ func (t Template) Theme() (*theme.Theme, []theme.Finding) {
 	return theme.New(t.Tokens, nil)
 }
 
-// CSS is the stylesheet a site is served: this starter's tokens, then the
-// shared components.
-func (t Template) CSS() string {
-	th, _ := t.Theme()
-	return Stylesheet(th)
-}
-
 // Components is the part of the design that is not editable.
 //
 // Not editable because it is where the accessibility work lives — the focus

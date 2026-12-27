@@ -40,8 +40,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
-
-	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // A Backend is one kind of microVM, driven over its own socket. Both of
@@ -85,9 +83,6 @@ type Machine struct {
 	// the path the cell was configured with when it was warmed.
 	Vsock string
 }
-
-// reName is what a backend may be called in a setting.
-var reName = lazyre.New(`^[a-z][a-z-]{1,31}$`)
 
 // New is the backend a setting names, with the binary that serves it.
 func New(backend, binary string) (Backend, error) {

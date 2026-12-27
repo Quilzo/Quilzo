@@ -60,7 +60,7 @@ func (s *Server) handleStructure(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Nav": "structure", "Title": "Structure", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 	}
 
 	// -- vocabularies, with usage so a term's deletability is visible --------
@@ -400,6 +400,8 @@ func nextID(m *menu.Menu) string {
 	}
 }
 
+// structureWriter asks for the right to publish: a menu and a term are on
+// every public page as soon as they are changed, with no draft in between.
 func (s *Server) structureWriter(w http.ResponseWriter, r *http.Request) (principal, bool) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -409,7 +411,7 @@ func (s *Server) structureWriter(w http.ResponseWriter, r *http.Request) (princi
 	if !ok {
 		return principal{}, false
 	}
-	if !s.can(w, r, p, auth.ActEditDraft, "/") {
+	if !s.can(w, r, p, auth.ActPublish, "/") {
 		return principal{}, false
 	}
 	if s.Structure == nil {

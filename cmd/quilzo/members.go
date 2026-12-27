@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
@@ -175,14 +176,16 @@ func membersHooks(root string) *admin.MembersAdmin {
 			return removeMember(root, store, id, func(id string) error { return note("member.removed", by, id) })
 		},
 		Link: func(code string) string { return inviteLink(root, code) },
-		Invite: func(by, why string, people int) (string, member.Invite, error) {
-			code, inv, err := store.NewInviteFor(by, why, people)
+		Invite: func(by, why string, people int, roles []string) (string, member.Invite, error) {
+			code, inv, err := store.NewInviteFor(by, why, people, roles)
 			if err != nil {
 				return "", inv, err
 			}
 			return code, inv, note("member.invited", by, inv.Hash[:12])
 		},
-		Invites: store.Invites,
+		Invites:  store.Invites,
+		Roles:    func() []string { return rolesNamed(root) },
+		SetRoles: func(id string, roles []string, by string) error { return giveRoles(root, store, id, roles, note, by) },
 		Revoke: func(hash, by string) error {
 			if err := store.RevokeInvite(hash); err != nil {
 				return err
@@ -190,6 +193,40 @@ func membersHooks(root string) *admin.MembersAdmin {
 			return note("member.invite-revoked", by, hash[:min(12, len(hash))])
 		},
 	}
+}
+
+// rolesNamed is every role a rule of the site's apps names: those that mean
+// something here.
+func rolesNamed(root string) []string {
+	set, err := memberdata.Load(root)
+	if err != nil {
+		return nil
+	}
+	return set.Roles()
+}
+
+// giveRoles sets which roles an account has, and records which it was given
+// and which it lost.
+func giveRoles(root string, store *member.Store, id string, roles []string, note func(action, by, id string) error, by string) error {
+	was, err := store.SetRoles(id, roles)
+	if err != nil {
+		return err
+	}
+	now, err := store.Get(id)
+	if err != nil {
+		return err
+	}
+	for _, r := range now.Roles {
+		if !slices.Contains(was, r) {
+			err = errors.Join(err, note("member.role-given", by, id+" "+r))
+		}
+	}
+	for _, r := range was {
+		if !slices.Contains(now.Roles, r) {
+			err = errors.Join(err, note("member.role-taken", by, id+" "+r))
+		}
+	}
+	return err
 }
 
 // inviteLink is the address that opens the site's sign-up with a code in

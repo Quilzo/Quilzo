@@ -35,6 +35,8 @@ type Media struct {
 	// Options are the optimisation settings from configuration, read per
 	// upload so a change takes effect without a restart.
 	Options func() media.Options
+	// InUse is whether the live site shows a file, or a page there needs it.
+	InUse func(id string) (bool, error)
 }
 
 // MaxUpload caps a single file arriving through the browser.
@@ -362,6 +364,13 @@ func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
+	// A page visitors read would have a hole in it from this moment.
+	if s.Media.InUse != nil {
+		if used, err := s.Media.InUse(id); err != nil || used {
+			s.mediaRedirect(w, r, "", "Your live site uses this file. Take it off the page, publish, then delete it.")
+			return
+		}
+	}
 	if err := lib.Remove(id); err != nil {
 		s.mediaRedirect(w, r, "", err.Error())
 		return

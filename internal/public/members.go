@@ -928,7 +928,7 @@ func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) 
 	}
 	if v.SignedIn {
 		v.MemberPages = st.memberPages()
-		v.Records = st.ownedCollections()
+		v.Records = st.ownedCollections(readerOf(v.Member))
 		for _, c := range v.Member.Passkeys {
 			row := passkeyRow{ID: b64(c.ID), Label: c.Label,
 				Added: time.Unix(c.CreatedAt, 0).UTC().Format("2 January 2006")}

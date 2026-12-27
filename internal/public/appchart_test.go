@@ -116,7 +116,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 
 	// On the pages of their own records too, with what it is in.
 	mine := ana.do(http.MethodGet, "/my/hours", nil, "").Body.String()
-	holdsAll(t, "Ana's records", mine, `<span class="qz-small">in h</span>`)
+	holdsAll(t, "Ana's records", mine, `<span class="qz-small">(h)</span>`)
 	recs, _ := store.Owned("hours", ana.memberID(t))
 	one := ana.do(http.MethodGet, "/my/hours/"+recs[0].ID, nil, "").Body.String()
 	if !strings.Contains(one, "£60.00") && !strings.Contains(one, "£45.45") {
@@ -197,7 +197,7 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 
 	// It changes by itself with the total and not with each record, or
 	// whoever listens would see when somebody writes.
-	told := func() string { return st.appVersion(&c, "") + st.appTotals(&c, "p0", false) }
+	told := func() string { return st.appVersion(&c, memberdata.Visitor) + st.appTotals(&c, "p0", false) }
 	was := told()
 	logged(t, store, c, ana.memberID(t), "2026-03-02", "Kitchen", "8", "20")
 	if told() != was {
@@ -213,7 +213,7 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 		if got := st.openOn(&c, page); got != may {
 			t.Fatalf("whether a visitor may listen to %s is %v", page, got)
 		}
-		if drawn := strings.Contains(string(st.drawApp(&c, lookOf(&c, looks()[page[1]-'0'], 1), member.Member{}, page, nil, nil)), "data-live="); drawn != may {
+		if drawn := strings.Contains(string(st.drawApp(&c, lookOf(&c, looks()[page[1]-'0'], 1), member.Member{}, page, nil, nil, false)), "data-live="); drawn != may {
 			t.Errorf("whether %s listens for a visitor is %v", page, drawn)
 		}
 	}

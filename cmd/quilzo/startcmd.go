@@ -8,16 +8,19 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/connect"
 	"github.com/quilzo/quilzo/internal/enrol"
 	"github.com/quilzo/quilzo/internal/out"
 )
@@ -60,6 +63,15 @@ func goToStart(said bool) error {
 	return os.Chdir(dir)
 }
 
+// startsFromCopy is whether start is given a copy to begin with, which it
+// opens in the folder it is run in.
+func startsFromCopy(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		return name == "from" && strings.HasPrefix(a, "-")
+	})
+}
+
 // firstName is what the first administrator is called when nobody said: the
 // account that starts Quilzo, and "owner" where that is a service's or
 // nobody's, as in a container.
@@ -91,6 +103,7 @@ func cmdStart(root string, args []string) error {
 	siteAddr := fs.String("site-addr", "127.0.0.1:8081", "where the site listens")
 	name := fs.String("name", "", "who the first administrator is; the account starting this when not given")
 	templates := fs.String("templates", "templates", "where the site's design is kept")
+	from := fs.String("from", "", "a copy of everything to begin with, in an empty folder")
 	open := fs.Bool("open", true, "open it in a browser, where there is one")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
@@ -112,6 +125,11 @@ func cmdStart(root string, args []string) error {
 		}
 	}
 
+	if *from != "" {
+		if err := openCopy(root, *templates, *from); err != nil {
+			return err
+		}
+	}
 	made := !isStore(root)
 	if _, err := makeStore(root); err != nil {
 		return err
@@ -132,7 +150,7 @@ func cmdStart(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if first {
+	if first || *from != "" {
 		if err := addressForPeople(root, *siteAddr); err != nil {
 			return err
 		}
@@ -182,13 +200,7 @@ func startingPerson(root, name, addr, secret string) (who, link string, err erro
 	case name != "":
 	case len(people) > 0:
 		// The one an earlier start or `init --admin` named.
-		for _, p := range people {
-			if pol.Evaluate(p, auth.ActGrant, "/").Allowed {
-				name = p
-				break
-			}
-		}
-		if name == "" {
+		if name = administrator(pol, ""); name == "" {
 			return "", "", nil
 		}
 	default:
@@ -205,6 +217,17 @@ func startingPerson(root, name, addr, secret string) (who, link string, err erro
 		base = strings.TrimSuffix(c.Raw("admin.base_url"), "/")
 	}
 	return name, base + "/enrol/" + secret, nil
+}
+
+// administrator is somebody who may let others in: name, when they may, and
+// otherwise the first who may.
+func administrator(pol *auth.Policy, name string) string {
+	for _, p := range append([]string{name}, pol.Principals()...) {
+		if p != "" && pol.Evaluate(p, auth.ActGrant, "/").Allowed {
+			return p
+		}
+	}
+	return ""
 }
 
 // addressForPeople says where the site is, in a store that has just been
@@ -239,8 +262,12 @@ func addressForPeople(root, siteAddr string) error {
 // sayStarted says where everything is, and what to do first.
 func sayStarted(root, browse, siteAddr, who, link string) {
 	siteAt, _ := adminAddress(siteAddr)
+	// The address set for the site, but for one on this computer that another
+	// start had: this one is where it answers now.
 	if c, err := loadConfig(root); err == nil && c.Raw("site.base_url") != "" {
-		siteAt = c.Raw("site.base_url")
+		if u, err := url.Parse(c.Raw("site.base_url")); err != nil || !connect.Loopback(u.Hostname()) {
+			siteAt = c.Raw("site.base_url")
+		}
 	}
 	kept, err := filepath.Abs(root)
 	if err != nil {

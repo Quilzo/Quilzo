@@ -123,6 +123,15 @@ func provSet(root string, args []string) error {
 		Author:      who,
 		ReviewedBy:  *reviewer,
 	}
+	// On the words visitors read now, the mark changes what their page says
+	// of itself at once, so it takes the right to publish.
+	if live, err := pageHashes(s, site.RefLive); err == nil && live[page] == hash {
+		if err := authorise(root, caller, auth.ActPublish, "/"+page); err != nil {
+			record(root, caller.auditRecord("provenance.set", "/"+page, audit.Denied,
+				map[string]string{"reason": "authorisation"}))
+			return err
+		}
+	}
 	if named := strings.TrimSpace(*author); named != "" && named != who {
 		rec.Note = credit(named)
 	}

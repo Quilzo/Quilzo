@@ -409,6 +409,9 @@ func (st *Site) writeNative(w http.ResponseWriter, status int, path string, memb
 // nobody, and is not kept.
 func (st *Site) firstKept() []string {
 	out := []string{"/", "/site.css", NativeCSSPath}
+	if st.memberDataOn() {
+		out = append(out, "/app.css")
+	}
 	first, rest := st.tabs(false)
 	for _, t := range append(first, rest...) {
 		if strings.HasPrefix(t.Href, "/") && t.Href != "/account" && !slices.Contains(out, t.Href) && len(out) < 14 {

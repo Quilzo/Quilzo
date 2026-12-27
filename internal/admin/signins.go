@@ -313,15 +313,6 @@ func (s *Server) handleStepUpReport(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/signin?e=reported", http.StatusSeeOther)
 }
 
-func (s *Server) passStepUp(w http.ResponseWriter, r *http.Request, p principal, how string) {
-	if err := s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.ClearStepUp(p.TokenID) }); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	s.audit("session.stepup-passed", "/", map[string]string{"by": p.Name, "session": p.TokenID, "how": how})
-	http.Redirect(w, r, stepUpNext(r), http.StatusSeeOther)
-}
-
 // -- sign-ins -------------------------------------------------------------------
 
 type signInRow struct {

@@ -37,4 +37,6 @@ func placeAppData(page any, name string, args map[string]string,
 			placed["body"] = draw(placed, n, name, args)
 		}
 	}
+	// One that had no heading may have been given one as it was drawn.
+	headOnce(m)
 }

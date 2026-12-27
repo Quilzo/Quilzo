@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/allowance"
 	"github.com/quilzo/quilzo/internal/auth"
 )
 
@@ -35,6 +36,10 @@ type Online struct {
 	Seen func()
 	// Moved is where the store is worked on now, "" while that is here.
 	Moved func() string
+	// Used is how much of the day's allowance is used, where the store is
+	// online; Now and the rest are nil there. Site and Admin are where.
+	Used        func(context.Context) (allowance.Meter, error)
+	Site, Admin string
 }
 
 // OnlineAccount is an account at Cloudflare.
@@ -94,6 +99,16 @@ func (s *Server) showOnline(w http.ResponseWriter, r *http.Request, p principal,
 		s.unwired(w, r, p, "Put it online", "putting it online")
 		return
 	}
+	if s.Online.Used != nil {
+		data := map[string]any{"Nav": "online", "Title": "Online", "Principal": p, "Site": s.Online.Site, "Admin": s.Online.Admin}
+		if m, err := s.Online.Used(r.Context()); err != nil {
+			data["Error"] = asNotice(err.Error())
+		} else {
+			data["Meter"] = m
+		}
+		s.render(w, r, "onlinehere.html", data)
+		return
+	}
 	now, err := s.Online.Now()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -121,7 +136,7 @@ func (s *Server) handleOnlineDo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Online == nil {
+	if s.Online == nil || s.Online.Put == nil {
 		http.Error(w, "it is online already", http.StatusNotFound)
 		return
 	}

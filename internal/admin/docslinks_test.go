@@ -4,6 +4,10 @@
 package admin
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -203,4 +207,138 @@ var notADestination = map[string]string{
 	"/publishing":   "in the table",
 	"/integrations": "in the table",
 	"/profile":      "in the table",
+}
+
+// The manual names the screens as the menu does, and leaves none out.
+//
+// "Open Fleet" is a sentence somebody follows until they cannot find Fleet,
+// and a screen the manual never names is one they never open. So the table of
+// the menu holds every screen in it, each in its own place, and every table
+// that says which screen does something names one there is.
+func TestTheManualNamesTheScreensThereAre(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "cms.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual := string(body)
+	section := func(heading string) string {
+		_, after, ok := strings.Cut(manual, "\n"+heading+"\n")
+		if !ok {
+			t.Fatalf("docs/cms.md has no heading %q", heading)
+		}
+		level := heading[:strings.Index(heading, " ")]
+		for n := 2; n <= len(level); n++ { // one # begins a comment in a command too
+			if before, _, ok := strings.Cut(after, "\n"+level[:n]+" "); ok {
+				after = before
+			}
+		}
+		return after
+	}
+	rows := func(table string) [][]string {
+		var out [][]string
+		for _, l := range strings.Split(table, "\n") {
+			if !strings.HasPrefix(l, "|") || strings.HasPrefix(l, "|--") {
+				continue
+			}
+			cells := strings.Split(strings.Trim(l, "|"), "|")
+			for i := range cells {
+				cells[i] = strings.TrimSpace(strings.ReplaceAll(cells[i], "**", ""))
+			}
+			out = append(out, cells)
+		}
+		return out[min(1, len(out)):] // without the row that names the columns
+	}
+
+	place := map[string]string{} // a screen's label, and the place it is in
+	for _, d := range destinations {
+		place[d.Label] = d.Group
+	}
+
+	// The menu, both ways.
+	said := map[string]bool{}
+	for _, r := range rows(section("### Where everything is")) {
+		for _, name := range strings.FieldsFunc(strings.ReplaceAll(r[1], " and Register", ", Register"),
+			func(c rune) bool { return c == ',' || c == ';' }) {
+			name = strings.TrimSpace(name)
+			said[name] = true
+			if place[name] == "" {
+				t.Errorf("the manual's table of the menu has %q under %s, and the menu has no such screen", name, r[0])
+			} else if place[name] != r[0] {
+				t.Errorf("the manual's table of the menu has %q under %s, and the menu has it under %s", name, r[0], place[name])
+			}
+		}
+	}
+	for _, r := range rows(section("## The security programme")) {
+		if len(r) == 3 && strings.Contains(r[2], "`quilzo ") {
+			said[r[0]] = true
+			if place[r[0]] == "" {
+				t.Errorf("the manual's table of the security programme has %q, and the menu has no such screen", r[0])
+			}
+		}
+	}
+	for label, group := range place {
+		if !said[label] {
+			t.Errorf("the menu has %q under %s, and the manual's tables of the screens leave it out", label, group)
+		}
+	}
+
+	// What does what: a screen of the menu, or one opened from another.
+	heading := regexp.MustCompile(`<h1[^>]*>([^<{]+)</h1>`)
+	screen := map[string]bool{"-": true}
+	for label := range place {
+		screen[label] = true
+	}
+	err = fs.WalkDir(os.DirFS("assets"), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(path, ".html") {
+			return err
+		}
+		page, err := os.ReadFile(filepath.Join("assets", path))
+		for _, m := range heading.FindAllStringSubmatch(string(page), -1) {
+			screen[strings.TrimSpace(m[1])] = true
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, r := range rows(section("## Every feature, and where it is")) {
+		if len(r) != 3 || r[1] == "Screen" {
+			continue
+		}
+		for _, name := range strings.Split(r[1], ", ") {
+			seen++
+			if !screen[name] {
+				t.Errorf("the manual says to %q on the screen %q, and there is none by that name", r[0], name)
+			}
+		}
+	}
+	if len(said) < 40 || seen < 60 {
+		t.Fatalf("read %d screens of the menu and %d in the table of features; the scan is wrong", len(said), seen)
+	}
+}
+
+// A document that sends somebody to the published manual names a page of it
+// that every version carries.
+func TestTheDocumentsLinkToPagesThePublishedManualHas(t *testing.T) {
+	top := filepath.Join("..", "..")
+	to := regexp.MustCompile(regexp.QuoteMeta(DocsBase) + `([a-z0-9-]+)`)
+	docs, err := filepath.Glob(filepath.Join(top, "docs", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"README.md", "INSTALL", "CONTRIBUTING.md", "SECURITY.md", "GOVERNANCE.md", "deploy/README.md"} {
+		docs = append(docs, filepath.Join(top, filepath.FromSlash(name)))
+	}
+	for _, name := range docs {
+		body, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range to.FindAllStringSubmatch(string(body), -1) {
+			if !docSections[m[1]] {
+				t.Errorf("%s links to %s, which is not a section the published manual carries", name, m[0])
+			}
+		}
+	}
 }

@@ -268,7 +268,8 @@
   ],
   "maps": [
    "*",
-   "api"
+   "api",
+   "forms"
   ],
   "math": [
    "*",
@@ -383,7 +384,8 @@
    "forms",
    "mcp",
    "scim",
-   "signals"
+   "signals",
+   "signup"
   ],
   "sort": [
    "*",

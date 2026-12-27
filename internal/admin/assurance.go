@@ -425,6 +425,3 @@ func (s *Server) verifyRedirect(w http.ResponseWriter, r *http.Request, msg, err
 	}
 	http.Redirect(w, r, u, http.StatusSeeOther)
 }
-
-// joined renders a source list for the policy page.
-func joined(v []string) string { return strings.Join(v, " ") }

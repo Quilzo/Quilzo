@@ -4,8 +4,10 @@
 package memberdata
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"slices"
@@ -68,6 +70,9 @@ const (
 	// maxSeries is how many choices are told apart in one chart, by colours
 	// everybody can tell apart. The rest are drawn together.
 	maxSeries = 8
+	// maxLinked is how many records a chart that goes by one has bars for:
+	// those that come to most, and the rest together.
+	maxLinked = 20
 	// MaxLastDays is the furthest back a figure may ask for.
 	MaxLastDays = 3660
 	// farOff is how many years from now a date is still drawn over time: one
@@ -148,6 +153,9 @@ func (c *Collection) choices(name string) []string {
 	return choices
 }
 
+// linked is whether a field says which other record this one belongs to.
+func (c *Collection) linked(name string) bool { fl, _ := c.Field(name); return fl.Kind == form.Record }
+
 func (c *Collection) sorted(name string) bool { return len(c.choices(name)) > 0 }
 
 // Check says in plain words why a question cannot be asked of a collection.
@@ -168,9 +176,9 @@ func (q Question) Check(c *Collection) error {
 		}
 	}
 	byDate := q.By != "" && c.dated(q.By)
-	if q.By != "" && !byDate && !c.sorted(q.By) {
+	if q.By != "" && !byDate && !c.sorted(q.By) && !c.linked(q.By) {
 		return fmt.Errorf("it goes by %s, which is neither a choice nor a date of %s; those are %s", q.By, c.Name,
-			strings.TrimPrefix(c.named(form.Choice, form.Agree, form.Date)+", "+Added, ", "))
+			strings.TrimPrefix(c.named(form.Choice, form.Agree, form.Record, form.Date)+", "+Added, ", "))
 	}
 	if q.Every != "" && !slices.Contains(Steps, q.Every) {
 		return fmt.Errorf("it goes by %q; a chart over time goes by %s", q.Every, strings.Join(Steps, ", "))
@@ -245,13 +253,13 @@ type Answer struct {
 // Answer is a question answered for somebody, from the records they may read,
 // or, with mine, their own. The records come with what is worked out in them
 // (Worked).
-func (c *Collection) Answer(q Question, recs []Record, member string, mine bool, now time.Time) Answer {
+func (c *Collection) Answer(q Question, recs []Record, who Reader, mine bool, now time.Time) Answer {
 	var in []Record
 	for _, r := range recs {
-		if mine && (member == "" || r.Owner != member) {
+		if mine && (who.ID == "" || r.Owner != who.ID) {
 			continue
 		}
-		if c.Answers(q, c.Reads(r, member)) {
+		if c.Answers(q, c.Reads(r, who)) {
 			in = append(in, r)
 		}
 	}
@@ -483,6 +491,9 @@ func (w working) adds(recs []Record) Cell {
 // groups are the choices of a field in the order it offers them, then what
 // it once offered and some records still say, then those that do not say.
 func (w working) groups(f string, recs []Record) []Group {
+	if w.c.linked(f) {
+		return w.belongs(f, recs)
+	}
 	choices := w.c.choices(f)
 	var out []Group
 	for _, x := range choices {
@@ -506,6 +517,49 @@ func (w working) groups(f string, recs []Record) []Group {
 		out = append(out, Group{None: true})
 	}
 	return out
+}
+
+// belongs are the records others belong to, by their ids: those that come to
+// most first, and past so many the rest together.
+func (w working) belongs(f string, recs []Record) []Group {
+	in := map[string][]Record{}
+	for _, r := range recs {
+		in[r.Values[f]] = append(in[r.Values[f]], r)
+	}
+	_, none := in[""]
+	delete(in, "")
+	come := map[string]float64{}
+	for id, some := range in {
+		come[id] = w.cell(some).Value
+	}
+	ids := slices.SortedFunc(maps.Keys(in), func(a, b string) int { return cmp.Or(cmp.Compare(come[b], come[a]), cmp.Compare(a, b)) })
+	var out []Group
+	for i, id := range ids {
+		if i == maxLinked {
+			out = append(out, Group{Other: true})
+			break
+		}
+		out = append(out, Group{Name: id})
+	}
+	if none {
+		out = append(out, Group{None: true})
+	}
+	return out
+}
+
+// Linked names the records an answer goes by, as whoever looks may read them.
+func (a Answer) Linked(c *Collection, by string, name func(in, id string) string) Answer {
+	fl, _ := c.Field(by)
+	if fl.Kind != form.Record {
+		return a
+	}
+	a.Groups = slices.Clone(a.Groups)
+	for i, g := range a.Groups {
+		if g.Name != "" {
+			a.Groups[i].Name = name(fl.In, g.Name)
+		}
+	}
+	return a
 }
 
 // series are the groups a chart tells apart by colour. Which colour a choice
@@ -618,7 +672,13 @@ func (c *Collection) Asks(d map[string]any) Asked {
 			a.Figures = []Figure{c.asks(nil, d)}
 		}
 	case Bars, Columns, Line:
+		// One figure said as a list of figures is said is that one.
 		f := c.asks(nil, d)
+		if list, _ := d["figures"].([]any); len(list) == 1 && said(d, "show") == "" && said(d, "of") == "" {
+			if x, ok := list[0].(map[string]any); ok {
+				f = c.asks(d, x)
+			}
+		}
 		f.By, f.Split, f.Every = said(d, "group"), said(d, "split"), said(d, "every")
 		if f.By == "" && a.View != Bars {
 			f.By = Added

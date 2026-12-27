@@ -61,7 +61,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -373,9 +372,6 @@ func zero(b []byte) {
 		b[i] = 0
 	}
 }
-
-// Equal compares in constant time, for anything that compares key material.
-func Equal(a, b []byte) bool { return subtle.ConstantTimeCompare(a, b) == 1 }
 
 // -- serialisation -----------------------------------------------------------
 

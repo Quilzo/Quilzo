@@ -321,8 +321,6 @@ func verifyJWS(token string, agreed []Algorithm, keys KeySource, issuer, what st
 	return rawPayload, nil
 }
 
-func (v *Verifier) agreed(a Algorithm) bool { return agreedOn(v.Algorithms, a) }
-
 func agreedOn(list []Algorithm, a Algorithm) bool {
 	if !supported[a] {
 		return false

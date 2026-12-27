@@ -21,6 +21,14 @@
   first day.
 </p>
 
+{{if .CanCopy}}
+<h2>Keep a copy of everything</h2>
+<form method="post" action="/transfer/copy">
+  <p>Your site, your apps, the people in them and every version, in one encrypted file. Any computer with Quilzo opens it.</p>
+  <button type="submit" class="btn-tonal">Make a copy</button>
+</form>
+{{end}}
+
 {{if .CanWrite}}
 <h2>Bring a site in</h2>
 <form method="post" action="/transfer/import" enctype="multipart/form-data">

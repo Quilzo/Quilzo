@@ -945,13 +945,6 @@ func (s *Session) MayDelegate(name string) error {
 			"worker", want, delegateList(s.manifest.Delegates)))
 }
 
-// Delegates is the list this agent may hand work to.
-func (s *Session) Delegates() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.manifest.Delegates...)
-}
-
 // Fold brings a finished delegate's run back into this one.
 //
 // Everything the child spent is spent here too. A supervisor whose children's

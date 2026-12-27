@@ -520,6 +520,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Media = &admin.Media{
 		Library: func() (*medialib.Library, error) { return openMedia(root) },
 		Options: func() media.Options { return mediaOptionsAt(root) },
+		InUse:   func(id string) (bool, error) { return mediaInUse(root, id) },
 	}
 	srv.Languages = &admin.Languages{
 		Load: func() (*i18n.Config, error) { return loadLocales(root) },
@@ -830,6 +831,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
+	srv.Copy = copyHooks(root, run.templates)
 	srv.Online = onlineHooks(root, run.templates)
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach

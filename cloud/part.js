@@ -14,8 +14,8 @@ const PIECE = 256 * 1024; // of a request's body, handed over at a time
 // all day; here that would keep it in memory, and the day's allowance running,
 // for no one. Held timers leave nothing pending, so the platform can put the
 // program away, and what is in the database starts it again.
-// quietly is called as they are held.
-export function timers(rest, quietly = () => {}, now = Date.now) {
+// quietly is called as they are held, and stirred as somebody comes.
+export function timers(rest, quietly = () => {}, now = Date.now, stirred = () => {}) {
   const all = new Map();
   let next = 1, here = 0, held = false, quiet;
   const arm = (id, t) => { t.real = setTimeout(() => { all.delete(id); t.f(); }, Math.max(0, t.due - now())); };
@@ -26,6 +26,7 @@ export function timers(rest, quietly = () => {}, now = Date.now) {
     clear(id) { const t = all.get(id); if (t) { clearTimeout(t.real); all.delete(id); } },
     enter() {
       here++;
+      stirred();
       clearTimeout(quiet);
       if (held) { held = false; for (const [id, t] of all) arm(id, t); }
       let gone = false;
@@ -67,6 +68,23 @@ export function whoFrom(req) {
   return (a.includes(':') ? '[' + a + ']' : a) + ':0';
 }
 
+// sealed is f's answer to a request, over an encrypted connection only. The
+// platform answers plain http too, at its own addresses and a domain of the
+// owner's: whoever comes by it is sent to https before anything is read or
+// answered, and a browser told once goes there by itself for a year.
+export async function sealed(req, f) {
+  const url = new URL(req.url);
+  if (url.protocol === 'http:') {
+    url.protocol = 'https:';
+    return new Response(null, { status: 308, headers: { location: url.href, 'cache-control': 'no-store' } });
+  }
+  const its = await f(url), H = 'strict-transport-security';
+  if (its.headers.has(H)) return its;
+  const a = new Response(its.body, its); // the other's headers cannot be written
+  a.headers.set(H, 'max-age=31536000');
+  return a;
+}
+
 // sorry is the answer when there is none.
 export const sorry = () => new Response('This is not answering just now. Please try again in a minute.\n', {
   status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '30' },
@@ -96,8 +114,8 @@ export function fill(memory, { at, funcs }) {
 // program the compiled module, table where the table the build left out of it
 // goes (table.js), ops its files, doors the addresses it has to be
 // listening on before it is ready, and world anything else it is given.
-export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, world = {}, stopped = () => {} }) {
-  const clock = timers(rest, quietly), takes = new Map();
+export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, stirred, world = {}, stopped = () => {} }) {
+  const clock = timers(rest, quietly, Date.now, stirred), takes = new Map();
   let running, dead, died;
   const ended = new Promise((_, no) => { died = no; });
   ended.catch(() => {});

@@ -112,13 +112,30 @@ type MemberRecord struct {
 	// Shown are the fields the rules let staff read, Ask those they may
 	// change.
 	Shown, Ask []MemberField
+	// Past is what it said before, newest first.
+	Past []MemberStep
 }
+
+// MemberStep is one change of a record: when, by whom, and what it changed.
+type MemberStep struct {
+	When time.Time
+	By   string
+	Said []MemberSaid
+}
+
+// MemberSaid is a field as it was and as it became.
+type MemberSaid struct{ Label, Was, Now string }
+
+// MemberChoice is a record another may belong to.
+type MemberChoice struct{ Value, Label string }
 
 // MemberField is one field of a record.
 type MemberField struct {
 	Name, Label, Kind, Value, Help string
 	Required                       bool
 	Choices                        []string
+	// Options are the records a field that names one chooses from.
+	Options []MemberChoice
 	// File is the file it holds, read at Href; Accept and Takes are what it
 	// may be sent, for the browser and for a person.
 	File                *memberdata.Kept

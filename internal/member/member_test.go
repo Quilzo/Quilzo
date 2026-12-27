@@ -441,7 +441,7 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, _, err := s.NewInviteFor("staff", "the team", 3)
+	code, _, err := s.NewInviteFor("staff", "the team", 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 		t.Error("a spent invitation is still listed")
 	}
 	for _, n := range []int{0, -1, MaxInvited + 1} {
-		if _, _, err := s.NewInviteFor("staff", "", n); err == nil {
+		if _, _, err := s.NewInviteFor("staff", "", n, nil); err == nil {
 			t.Errorf("an invitation for %d was made", n)
 		}
 	}
@@ -576,7 +576,7 @@ func TestAnAccountAndItsInvitationGoTogether(t *testing.T) {
 	for _, full := range []string{".", "keys", "recovery", "invites"} {
 		for _, people := range []int{1, 2} {
 			s, _ := newStore(t)
-			code, _, err := s.NewInviteFor("staff", "", people)
+			code, _, err := s.NewInviteFor("staff", "", people, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

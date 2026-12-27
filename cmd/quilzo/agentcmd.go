@@ -1090,15 +1090,6 @@ func agentRunModel(root, name string, payers ...string) (assist.Model, string) {
 	return m, ""
 }
 
-// executeAgent runs one declared agent once: from the command line and
-// from the screen alike, so there is one place the manifest is narrowed by
-// the caller, the executors are wired, and the outcome is recorded.
-func executeAgent(ctx context.Context, root, name, goal string,
-	withModel bool, caller *Caller) (agentOutcome, error) {
-
-	return executeAgentFrom(ctx, root, name, goal, withModel, caller, nil)
-}
-
 // agentResume is what a run is continued from, and how it is kept as it
 // goes. See internal/agent/durable.go.
 type agentResume struct {

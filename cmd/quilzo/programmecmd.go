@@ -66,31 +66,6 @@ func programmeWriter(root string, c *Caller) (*programme.Programme, register.Act
 	return &programme.Programme{Reg: r, Approvals: m}, by, nil
 }
 
-// eligibleFor is how many principals the policy lets act on a resource. A
-// store with no policy has one: whoever runs the command. A policy that
-// cannot be read is taken to have more than one, so nobody decides alone
-// on a guess.
-func eligibleFor(root string, act auth.Action, resource string) int {
-	inUse, err := policyInUse(root)
-	if err != nil {
-		return 2
-	}
-	if !inUse {
-		return 1
-	}
-	p, err := loadPolicy(root)
-	if err != nil {
-		return 2
-	}
-	n := 0
-	for _, name := range p.Principals() {
-		if p.Evaluate(name, act, resource).Allowed {
-			n++
-		}
-	}
-	return n
-}
-
 // sayDecided says what became of a decision: waiting for its approvers,
 // with how they approve it and the hash they are shown, or written, alone
 // or not.

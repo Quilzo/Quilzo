@@ -253,10 +253,8 @@ func TestBothCopiesOfTheProposalAgreeOnTheBenchmark(t *testing.T) {
 
 // The proposal says what Quilzo is, in the README's words.
 //
-// Its Abstract opened "Quilzo is a content management system", the
-// description from when that was all it was, while the README called it
-// the self-hosted AI agent platform: a proposal that describes a different
-// product from the repository it links to is wrong in its first paragraph.
+// A proposal that describes a different product from the repository it links
+// to is wrong in its first paragraph.
 func TestTheProposalSaysWhatQuilzoIs(t *testing.T) {
 	m := regexp.MustCompile(`<strong>([^<]+)</strong>`).FindStringSubmatch(read(t, "README.md"))
 	if m == nil {
@@ -683,14 +681,16 @@ func TestTheDocumentsStateNoCountThatGoesStale(t *testing.T) {
 	}
 }
 
-// A link from one document to another, or to a heading in the same one,
-// leads somewhere.
+// A link from one document to another, to a picture, or to a heading in the
+// same document, leads somewhere.
 //
 // A heading that is renamed leaves every link to it behind, and a page
-// opened at a heading it does not have opens at its top without a word.
+// opened at a heading it does not have opens at its top without a word. So
+// does a heading written twice: the second one's address is another, and
+// every link meant for it opens the first.
 func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
 	fenced := regexp.MustCompile("(?s)```.*?```")
-	link := regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	link := regexp.MustCompile(`\]\(([^)\s]+)\)|(?:src|srcset|href)="([^"\s]+)"`)
 	heading := regexp.MustCompile(`(?m)^#+ (.*)$`)
 	linked := regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	id := regexp.MustCompile(`(?:id|name)="([^"]+)"`)
@@ -701,7 +701,11 @@ func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
 			at := map[string]bool{}
 			for _, m := range heading.FindAllStringSubmatch(fenced.ReplaceAllString(read(t, name), ""), -1) {
 				h := strings.ToLower(strings.TrimSpace(linked.ReplaceAllString(m[1], "$1")))
-				at[strings.ReplaceAll(left.ReplaceAllString(h, ""), " ", "-")] = true
+				h = strings.ReplaceAll(left.ReplaceAllString(h, ""), " ", "-")
+				if at[h] && name == "docs/cms.md" {
+					t.Errorf("%s has two headings a link would call #%s; give one of them other words", name, h)
+				}
+				at[h] = true
 			}
 			for _, m := range id.FindAllStringSubmatch(read(t, name), -1) {
 				at[m[1]] = true
@@ -710,24 +714,31 @@ func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
 		}
 		return known[name]
 	}
-	docs, err := filepath.Glob("docs/*.md")
+	out, err := exec.Command("git", "ls-files", "*.md").Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("git ls-files: %v", err)
 	}
+	headings("docs/cms.md")
 	seen := 0
-	for _, name := range append(docs, "README.md", "CONTRIBUTING.md", "GOVERNANCE.md") {
+	for _, name := range strings.Fields(string(out)) {
+		if _, err := os.Stat(name); os.IsNotExist(err) {
+			continue // removed, and not committed yet
+		}
 		for _, m := range link.FindAllStringSubmatch(fenced.ReplaceAllString(read(t, name), ""), -1) {
-			to := m[1]
+			to := m[1] + m[2]
 			if strings.Contains(to, ":") || strings.HasPrefix(to, "/") {
 				continue // elsewhere, or a path of a running install
 			}
-			seen++
 			file, at, _ := strings.Cut(to, "#")
 			if file == "" {
 				file = name
 			} else {
 				file = filepath.Join(filepath.Dir(name), file)
 			}
+			if strings.HasPrefix(file, "..") {
+				continue // a page of the place the repository is read on
+			}
+			seen++
 			if _, err := os.Stat(file); err != nil {
 				t.Errorf("%s links to %s, and there is no such file", name, to)
 			} else if at != "" && strings.HasSuffix(file, ".md") && !headings(file)[at] {
@@ -735,8 +746,36 @@ func TestEveryLinkInTheDocumentsLeadsSomewhere(t *testing.T) {
 			}
 		}
 	}
-	if seen < 10 {
+	if seen < 100 {
 		t.Fatalf("%d links were read, so this did not look", seen)
+	}
+}
+
+// The manual's contents list every chapter it has, in the order they come.
+//
+// It is five thousand lines, and the list at its top is how somebody finds
+// their place in it. A section added to a chapter with one # too few is a
+// chapter nobody is told of, in the middle of another.
+func TestTheManualsContentsListItsChapters(t *testing.T) {
+	manual := regexp.MustCompile("(?s)```.*?```").ReplaceAllString(read(t, "docs/cms.md"), "")
+	top, _, found := strings.Cut(manual, "\n## ")
+	if !found {
+		t.Fatal("docs/cms.md has no chapters")
+	}
+	var listed, chapters []string
+	for _, m := range regexp.MustCompile(`(?m)^- \[([^\]]+)\]\(#`).FindAllStringSubmatch(top, -1) {
+		listed = append(listed, m[1])
+	}
+	for _, m := range regexp.MustCompile(`(?m)^## (.+)$`).FindAllStringSubmatch(manual, -1) {
+		chapters = append(chapters, m[1])
+	}
+	for _, c := range chapters {
+		if !slices.Contains(listed, c) {
+			t.Errorf("docs/cms.md has the chapter %q, and its contents do not list it; a section of a chapter begins ###", c)
+		}
+	}
+	if !t.Failed() && !slices.Equal(listed, chapters) {
+		t.Errorf("docs/cms.md lists its chapters as %q, and they come as %q", listed, chapters)
 	}
 }
 

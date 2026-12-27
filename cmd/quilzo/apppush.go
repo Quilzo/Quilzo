@@ -313,6 +313,7 @@ func sendPush(ctx context.Context, root string, caller *Caller, o pushSendOpts) 
 	if err != nil {
 		return pushSent{}, err
 	}
+	subs = webpush.ForAll(subs)
 	sent := pushSent{ID: randomHex(8), At: now, By: caller.Name, Title: m.Title, To: len(subs), Draft: o.Draft}
 	if o.Force {
 		sent.Forced = clampString(o.Reason, 300)
@@ -450,11 +451,11 @@ func readPushStatus(root string) (pushStatus, error) {
 			st.Problem = "site.base_url is not the site's https address, so nothing can be sent"
 		}
 	}
-	n, err := pushSubs(root).Count()
+	subs, err := pushSubs(root).All()
 	if err != nil {
 		return st, err
 	}
-	st.Subscribers = n
+	st.Subscribers = len(webpush.ForAll(subs))
 	book, err := readPushBook(root)
 	if err != nil {
 		return st, err

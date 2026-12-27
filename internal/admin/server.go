@@ -344,6 +344,8 @@ type Server struct {
 
 	// Transfer moves whole sites in and out, and applies starters.
 	Transfer *Transfer
+	// Copy makes a copy of everything, to keep.
+	Copy *Copy
 	// Online puts this store on its owner's own account elsewhere.
 	Online *Online
 	// Decentralised renders the published site so its IPFS identifier can be
@@ -1379,6 +1381,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if s.Online != nil && s.Online.Moved != nil {
 		data["MovedTo"] = s.Online.Moved()
 	}
+	// And one whose day's allowance is running out says so while there is time
+	// to do something about it.
+	if s.Online != nil && s.Online.Used != nil {
+		if m, err := s.Online.Used(r.Context()); err == nil && m.Near() {
+			data["Allowance"] = m
+		}
+	}
 
 	// Where the preference toggles come back to.
 	//
@@ -1985,6 +1994,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
+	mux.HandleFunc("/transfer/copy", s.handleCopy)
 	mux.HandleFunc("/transfer/import", s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
@@ -4999,28 +5009,6 @@ func (s *Server) publishDesign(checked string) (bool, func(), error) {
 	return s.DesignSet.Published(checked)
 }
 
-// recordPublished records a publish and tells whoever listens: Review →
-// Publish, and a promotion into production, which is the same act.
-//
-// It is recorded, which it was not.
-//
-// Publishing in the browser wrote nothing to the audit log at all: not the publish, not
-// the override, not the reason. The CLI has always recorded all three. So
-// the audit log held every publish made from a script and none made from
-// the browser — which is the interface an ordinary editor uses, and the
-// only one most people ever touch.
-//
-// The override field mattered most. review.html labels the reason box
-// "Recorded." and it was not: the text went into the confirmation page and
-// nowhere else, and site.Publish is not even given it. One free-text field
-// waives four separate gates — unmarked AI content, blocking accessibility
-// failures, expired pages and broken menu links — so what it waived is
-// recorded next to it rather than left to be inferred from what happened
-// to be failing at the time.
-func (s *Server) recordPublished(p principal, pub site.Publication, waived []string, reason string) {
-	s.recordPublishedDesign(p, pub, waived, reason, false)
-}
-
 // recordPublishedDesign is recordPublished for a publish that may have
 // changed the design, which the record says.
 func (s *Server) recordPublishedDesign(p principal, pub site.Publication, waived []string, reason string, design bool) {
@@ -5312,6 +5300,12 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 	hash, exists := tree[page]
 	if !exists {
 		http.NotFound(w, r)
+		return
+	}
+	// The mark goes with the words. Where these are the words visitors read
+	// now, their page says it at once, so it takes the right to publish.
+	if live, err := site.PageIDsAt(s.Store, s.Store.GetRef(site.RefLive)); err == nil && live[page] == hash &&
+		!s.can(w, r, p, auth.ActPublish, "/"+page) {
 		return
 	}
 

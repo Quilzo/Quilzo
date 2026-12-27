@@ -4,11 +4,9 @@
 package sources
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/evidence"
-	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
@@ -73,20 +71,4 @@ func WorkloadOf(kept map[string]string) evidence.Workload {
 		claims[k] = v
 	}
 	return Workload(kept["iss"], claims)
-}
-
-// Issuers are the platforms whose jobs push, as a trust names them.
-func Issuers() []string { return []string{federate.GitHub, federate.GitLab} }
-
-// CheckPush says whether a job may push to a source, in the words the
-// refusal is given in.
-func CheckPush(s *Sources, source string, job evidence.Workload) error {
-	src, _, err := s.Source(source)
-	if err != nil {
-		return err
-	}
-	if err := evidence.PushAllowed(src, job); err != nil {
-		return fmt.Errorf("%w", err)
-	}
-	return nil
 }

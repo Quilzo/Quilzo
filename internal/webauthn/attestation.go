@@ -4,7 +4,6 @@
 package webauthn
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
@@ -181,11 +180,4 @@ func (e Enrolment) AttestationPreference() string {
 	// chain it has no way to verify on an isolated network. See the note at
 	// the top of this file about what is and is not checked.
 	return "indirect"
-}
-
-// fingerprint is a stable short name for a credential, for logs that must not
-// carry the credential id itself.
-func fingerprint(id []byte) string {
-	sum := sha256.Sum256(id)
-	return hex.EncodeToString(sum[:4])
 }

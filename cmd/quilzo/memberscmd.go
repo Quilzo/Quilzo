@@ -22,7 +22,7 @@ import (
 
 func memberUsage() error {
 	return errMisused{fmt.Errorf("usage: quilzo member list | show ID | disable ID | enable ID | " +
-		"remove ID | invite [--note TEXT] [--people N] | invites | revoke-invite HASH")}
+		"remove ID | roles ID [ROLE,ROLE | none] | invite [--note TEXT] [--people N] [--role ROLE] | invites | revoke-invite HASH")}
 }
 
 func cmdMember(root string, args []string) error {
@@ -92,6 +92,9 @@ func cmdMember(root string, args []string) error {
 			w.Human("  passkey  %s, added %s, %s\n", onOneLine(c.Label),
 				time.Unix(c.CreatedAt, 0).UTC().Format("2 Jan 2006"), used)
 		}
+		if len(m.Roles) > 0 {
+			w.Human("  roles    %s\n", strings.Join(m.Roles, ", "))
+		}
 		if m.Disabled {
 			w.Human("  %sdisabled: cannot sign in%s\n", dim, reset)
 		}
@@ -107,6 +110,31 @@ func cmdMember(root string, args []string) error {
 			"disable": "its sessions are ended and it cannot sign in",
 			"enable":  "it can sign in again"}[args[0]])
 		return done("member."+args[0]+"d", args[1])
+	case "roles":
+		if len(args) != 2 && len(args) != 3 {
+			return memberUsage()
+		}
+		if len(args) == 3 {
+			roles := strings.Split(args[2], ",")
+			if args[2] == "none" {
+				roles = nil
+			}
+			if err := giveRoles(root, store, args[1], roles, func(action, _, id string) error { return done(action, id) }, caller.Name); err != nil {
+				return err
+			}
+		}
+		m, err := store.Get(args[1])
+		if err != nil {
+			return err
+		}
+		if w.JSON(map[string]any{"id": m.ID, "roles": append([]string{}, m.Roles...), "named_by_apps": append([]string{}, rolesNamed(root)...)}) {
+			return nil
+		}
+		w.Human("%s is %s\n", onOneLine(m.Name), rolesOr(m.Roles, "no role here"))
+		if named := rolesNamed(root); len(named) > 0 {
+			w.Human("  %sthe apps here have rules for %s%s\n", dim, strings.Join(named, ", "), reset)
+		}
+		return nil
 	case "remove":
 		fs := flag.NewFlagSet("member remove", flag.ContinueOnError)
 		yes := fs.Bool("yes", false, "erase it; at a terminal, without this, only say what would go")
@@ -131,10 +159,11 @@ func cmdMember(root string, args []string) error {
 		fs := flag.NewFlagSet("member invite", flag.ContinueOnError)
 		note := fs.String("note", "", "who it is for, to recognise it in the list")
 		people := fs.Int("people", 1, "how many people it is for: each makes one account with it")
+		roles := fs.String("role", "", "what they are here, which an app's rules may name, such as manager; several with commas")
 		if err := parseFlags(fs, args[1:], nil, 0); err != nil {
 			return err
 		}
-		code, inv, err := store.NewInviteFor(caller.Name, *note, *people)
+		code, inv, err := store.NewInviteFor(caller.Name, *note, *people, strings.Split(*roles, ","))
 		if err != nil {
 			return err
 		}
@@ -179,6 +208,13 @@ func cmdMember(root string, args []string) error {
 	return memberUsage()
 }
 
+func rolesOr(roles []string, none string) string {
+	if len(roles) == 0 {
+		return none
+	}
+	return strings.Join(roles, ", ")
+}
+
 // memberRows is what a listing says about each account: never a passkey,
 // only that it exists.
 func memberRows(store *member.Store, ms []member.Member) []map[string]any {
@@ -188,6 +224,7 @@ func memberRows(store *member.Store, ms []member.Member) []map[string]any {
 			"id": m.ID, "name": m.Name, "created": m.Created, "last_seen": m.LastSeen,
 			"disabled": m.Disabled, "passkeys": len(m.Passkeys),
 			"recovery_codes": m.Recovery, "sessions": store.Sessions(m.ID),
+			"roles": append([]string{}, m.Roles...),
 		})
 	}
 	return out

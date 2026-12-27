@@ -113,9 +113,6 @@ func (c Cadence) Every() time.Duration {
 	}
 }
 
-// Periodic reports whether this control happens on a schedule.
-func (c Cadence) Periodic() bool { return c.Every() > 0 }
-
 // Outcome is what the evidence shows.
 type Outcome string
 

@@ -231,54 +231,7 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	waitFor(ctx, t, p, "navigator.serviceWorker.ready.then(() => !!navigator.serviceWorker.controller)",
 		"the worker to control the page")
 
-	// The emulation is set on the page and on its service worker, which
-	// is a target of its own: set on the page alone, the worker's fetch
-	// still reaches the site.
-	var worker string
-	offline := func(on bool) {
-		t.Helper()
-		if worker == "" {
-			var ts struct {
-				Infos []struct {
-					TargetID string `json:"targetId"`
-					Type     string `json:"type"`
-				} `json:"targetInfos"`
-			}
-			if err := b.Call(ctx, "", "Target.getTargets", map[string]any{}, &ts); err != nil {
-				t.Fatal(err)
-			}
-			for _, i := range ts.Infos {
-				if i.Type != "service_worker" {
-					continue
-				}
-				var a struct {
-					SessionID string `json:"sessionId"`
-				}
-				if err := b.Call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": i.TargetID, "flatten": true}, &a); err != nil {
-					t.Fatal(err)
-				}
-				worker = a.SessionID
-			}
-			if worker == "" {
-				t.Fatal("no service worker to take the network from")
-			}
-		}
-		// Back online, the worker first: the page's online event has it
-		// send at once.
-		sessions := []string{p.Session, worker}
-		if !on {
-			sessions = []string{worker, p.Session}
-		}
-		for _, session := range sessions {
-			if err := b.Call(ctx, session, "Network.enable", map[string]any{}, nil); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.Call(ctx, session, "Network.emulateNetworkConditions", map[string]any{"offline": on, "latency": 0,
-				"downloadThroughput": -1, "uploadThroughput": -1}, nil); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	worker, offline := network(ctx, t, b, p)
 	send := func(name string, stamp time.Time) {
 		t.Helper()
 		eval(ctx, t, p, fmt.Sprintf(`(() => { const f = document.forms[0]; f.name.value = %q; `+
@@ -353,7 +306,7 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	waitFor(ctx, t, p, "navigator.onLine === false", "the page to be offline")
 	send("Sam", time.Now().Add(-10*time.Second))
 	waitFor(ctx, t, p, `document.title === "Kept until you are back online"`, "the page that says the form is kept")
-	if err := b.Call(ctx, worker, "Network.emulateNetworkConditions", map[string]any{"offline": false, "latency": 0,
+	if err := b.Call(ctx, *worker, "Network.emulateNetworkConditions", map[string]any{"offline": false, "latency": 0,
 		"downloadThroughput": -1, "uploadThroughput": -1}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -408,6 +361,60 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	}
 	if got, _ := fs.List("intake"); len(got) != 0 || posts.Load() != before {
 		t.Errorf("a sensitive form sent offline reached the site later: %+v", got)
+	}
+}
+
+// network takes the network from a page and its service worker, and gives it
+// back, with the worker's session once it has.
+func network(ctx context.Context, t *testing.T, b *cdp.Browser, p *cdp.Page) (*string, func(on bool)) {
+	t.Helper()
+	// The emulation is set on the page and on its service worker, which
+	// is a target of its own: set on the page alone, the worker's fetch
+	// still reaches the site.
+	var worker string
+	return &worker, func(on bool) {
+		t.Helper()
+		if worker == "" {
+			var ts struct {
+				Infos []struct {
+					TargetID string `json:"targetId"`
+					Type     string `json:"type"`
+				} `json:"targetInfos"`
+			}
+			if err := b.Call(ctx, "", "Target.getTargets", map[string]any{}, &ts); err != nil {
+				t.Fatal(err)
+			}
+			for _, i := range ts.Infos {
+				if i.Type != "service_worker" {
+					continue
+				}
+				var a struct {
+					SessionID string `json:"sessionId"`
+				}
+				if err := b.Call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": i.TargetID, "flatten": true}, &a); err != nil {
+					t.Fatal(err)
+				}
+				worker = a.SessionID
+			}
+			if worker == "" {
+				t.Fatal("no service worker to take the network from")
+			}
+		}
+		// Back online, the worker first: the page's online event has it
+		// send at once.
+		sessions := []string{p.Session, worker}
+		if !on {
+			sessions = []string{worker, p.Session}
+		}
+		for _, session := range sessions {
+			if err := b.Call(ctx, session, "Network.enable", map[string]any{}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.Call(ctx, session, "Network.emulateNetworkConditions", map[string]any{"offline": on, "latency": 0,
+				"downloadThroughput": -1, "uploadThroughput": -1}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

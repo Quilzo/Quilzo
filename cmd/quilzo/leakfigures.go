@@ -29,7 +29,7 @@ func leakNumber(word, field string) string {
 
 // leakNumbers is every number an answer to somebody must not hold: of a field
 // of these records they may not read, alone and with the others.
-func leakNumbers(c *memberdata.Collection, recs []memberdata.Record, member string) [][]byte {
+func leakNumbers(c *memberdata.Collection, recs []memberdata.Record, who memberdata.Reader) [][]byte {
 	var out [][]byte
 	for _, f := range c.Fields {
 		if k, _ := c.Gives(f.Name); k != form.Number {
@@ -41,7 +41,7 @@ func leakNumbers(c *memberdata.Collection, recs []memberdata.Record, member stri
 			if err != nil {
 				continue
 			}
-			if slices.Contains(c.Reads(r, member), f.Name) {
+			if slices.Contains(c.Reads(r, who), f.Name) {
 				open = append(open, x)
 			} else {
 				hidden = append(hidden, x)

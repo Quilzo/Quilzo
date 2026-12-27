@@ -29,10 +29,10 @@
     <td>{{if .Closed}}<span class="tag tag-warn">closed</span>
         {{else}}<span class="tag tag-ok">open</span>{{end}}</td>
     <td>
-      <form method="post" action="/forms/close" class="inline">
+      {{if $.CanPublish}}<form method="post" action="/forms/close" class="inline">
         <input type="hidden" name="form" value="{{.Name}}">
         <button type="submit" class="btn-outlined">{{if .Closed}}Reopen{{else}}Close{{end}}</button>
-      </form>
+      </form>{{end}}
       <form method="post" action="/forms/export" class="inline">
         <input type="hidden" name="form" value="{{.Name}}">
         <button type="submit">Export</button>

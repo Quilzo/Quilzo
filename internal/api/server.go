@@ -1401,13 +1401,6 @@ func (s *Server) tree(commit string) (map[string]string, error) {
 	return s.Store.GetTree(c.Tree)
 }
 
-// Sweep drops rate-limit state for callers that have gone away.
-func (s *Server) Sweep(before time.Time) {
-	if s.limiter != nil {
-		s.limiter.forget(before)
-	}
-}
-
 // -- similarity ---------------------------------------------------------------
 
 // similar returns the pages nearest to a given one.

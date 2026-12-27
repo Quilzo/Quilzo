@@ -130,7 +130,7 @@ func (s *Server) handleListings(w http.ResponseWriter, r *http.Request) {
 		"Matches": []listing.Match{listing.Is, listing.Has},
 		"MaxRows": listing.MaxRows,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 	})
 }
 
@@ -199,12 +199,6 @@ func looksLikeHash(s string) bool {
 	}
 	return true
 }
-
-// templateExample is what showing a listing looks like in a page template.
-const templateExample = `{% for row in listings.unmet_controls.rows %}
-  <li>{{ row.title }} — {{ row.owner }}</li>
-{% end %}
-<p>{{ listings.unmet_controls.total }} in total</p>`
 
 // previewArgs supplies each parameter its default, so a listing with a
 // contextual filter shows something on this screen rather than the empty
@@ -351,7 +345,7 @@ func (s *Server) listingWriter(w http.ResponseWriter, r *http.Request) (principa
 	if !ok {
 		return principal{}, false
 	}
-	if !s.can(w, r, p, auth.ActEditDraft, "/") {
+	if !s.can(w, r, p, auth.ActPublish, "/") {
 		return principal{}, false
 	}
 	if s.Listings == nil {
@@ -387,11 +381,6 @@ func draftTreeOf(s *Server) (string, error) {
 		return "", err
 	}
 	return c.Tree, nil
-}
-
-// resolver builds the listing resolver for a render.
-func (s *Server) resolver(ref string) *listing.Resolver {
-	return s.resolverAt(s.Store.GetRef(ref))
 }
 
 // resolverAt is the same thing for a commit that has already been resolved.

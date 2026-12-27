@@ -67,6 +67,48 @@ func TestTheOwnersPartMakesItselfReadyOnceAndChangesNothingAfter(t *testing.T) {
 	}
 }
 
+// An owner whose passkey is lost sets a new secret where Quilzo runs, and gets
+// one link by it. The old one never opens again, however often it starts.
+func TestALostPasskeyIsReplacedByWhoeverHoldsTheAccount(t *testing.T) {
+	w = out.New(false)
+	dir := t.TempDir()
+	root, templates := filepath.Join(dir, ".quilzo"), filepath.Join(dir, "templates")
+	at := hostedAt{Admin: "https://a.example", Begin: enrol.NewSecret()}
+	if _, err := prepareHosted(root, templates, at); err != nil {
+		t.Fatal(err)
+	}
+	l, err := enrolStore(root).Take(at.Begin, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveJSON(passkeysPath(root), map[string]any{"credentials": []map[string]any{{"principal": l.Principal, "id": "AAAA"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !enteredBefore(root) {
+		t.Fatal("the test did not sign anybody in")
+	}
+	opens := func(secret string) bool { _, err := enrolStore(root).Peek(secret, time.Now()); return err == nil }
+	for range 2 {
+		if _, err := prepareHosted(root, templates, at); err != nil || opens(at.Begin) {
+			t.Fatalf("a used link opens again after a start: %v", err)
+		}
+	}
+	at.Begin = enrol.NewSecret()
+	if _, err := prepareHosted(root, templates, at); err != nil || !opens(at.Begin) {
+		t.Fatalf("a new secret gave no link: %v", err)
+	}
+	if got, err := enrolStore(root).Take(at.Begin, time.Now()); err != nil || got.Principal != l.Principal {
+		t.Errorf("it is for %q, not %q: %v", got.Principal, l.Principal, err)
+	}
+	if _, err := prepareHosted(root, templates, at); err != nil || opens(at.Begin) {
+		t.Errorf("it opened twice: %v", err)
+	}
+	at.Begin = "guess-me"
+	if _, err := prepareHosted(root, templates, at); err == nil {
+		t.Error("a secret anybody could guess was taken")
+	}
+}
+
 func TestWithoutASecretTheFirstLinkIsSaid(t *testing.T) {
 	w = out.New(false)
 	dir := t.TempDir()

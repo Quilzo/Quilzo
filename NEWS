@@ -7,6 +7,44 @@ has the rest.
 Unreleased
 ==========
 
+** New: apps for a team, with managers, projects and approvals
+*** One thing can belong to another: tasks to a project, hours to a job. You
+    choose it by name, its page lists what belongs to it, and a chart goes by it.
+*** Roles, such as manager or crew, given on the Members screen or with the
+    invitation. A role may see, add, change and decide what others may not.
+*** Somebody with the role is shown what waits for them and decides it, never on
+    their own. A decision falls when what was decided on is changed.
+*** What a record said before, who changed it and when, for those who may read
+    it. Ask for it with "keep a history of changes".
+*** A spreadsheet's rows find their project by its name.
+
+** New: apps for work away from a desk
+*** People can add to an app with no signal. It waits on their phone, is sent
+    when there is a connection, and is kept once however often it is sent. Ask
+    for it with "my crew has no signal on site".
+*** A field can scan a barcode or a QR code, take where somebody is, or take a
+    signature. Things are found by scanning them.
+*** Print any record or a whole list, or save it as a PDF.
+*** An app can remind people, on their own phone, of a day that comes: a visit
+    tomorrow, a certificate that runs out. It stops when they sign out.
+
+** Changed: what visitors see at once takes the right to publish
+*** Menus, vocabularies, listings, languages, a form that is already there and
+    the AI mark on a published page were an author's to change, live, with no
+    publish. They now take a publisher. Pages and records stay an author's, as
+    drafts.
+*** A picture your live site uses can no longer be deleted from Media.
+
+** Fixed: a form sent twice counts once
+*** A second press of the button, or a browser that sent it again as no answer
+    came, was kept as another message. It is thanked again and kept once.
+
+** New: a copy of everything, to keep
+*** Transfer makes one encrypted file of your site, your apps and every version,
+    with a key only you have. "quilzo start --from FILE" opens it on a computer.
+*** Online, Quilzo says how much of the day's free allowance is used, and warns
+    you while there is time.
+
 ** New: put it online, on your own Cloudflare account
 *** Publishing has a screen that moves what you made on your computer to your
     own account, where it is open to everybody with your computer off. Two
@@ -157,6 +195,16 @@ Unreleased
     nothing. Whoever set it must still be allowed to publish when it goes out.
 *** `quilzo schedule run`, for a timer of your own, needs a publisher's token
     as before.
+
+** The manual is in an order somebody new can follow
+*** docs/cms.md opens with a start of one command, where everything is and
+    what the words mean, then says how to make a website and an app, and ends
+    with a table of every feature, its screen and its command. The README is a
+    page and a half. Both say what Quilzo is in the same sentence as
+    `quilzo help`.
+*** The command, option, setting, file, screen and link a document names is
+    looked for in the program by the tests, so what you are told to type or
+    open is there.
 
 ** Gone: four small parts no app used
 *** `quilzo flow demo`, a demonstration; `quilzo standing list`, a list about

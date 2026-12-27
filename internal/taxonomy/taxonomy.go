@@ -377,18 +377,6 @@ func (v *Vocabulary) Ancestors(id string) []string {
 	return out
 }
 
-// Descendants returns a term and everything under it.
-func (v *Vocabulary) Descendants(id string) []string {
-	out := []string{id}
-	for _, t := range v.Terms {
-		if t.Parent == id {
-			out = append(out, v.Descendants(t.ID)...)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
 // Remove deletes a term, refusing while anything carries it.
 //
 // The refusal is the feature. Drupal core does not clean up references to a

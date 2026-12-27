@@ -568,9 +568,12 @@ func visibleTo(s *Server, p principal) []destination {
 			!(d.Key == "approvals" && approver(s.PolicyNow(), p.Name)) {
 			continue
 		}
-		// Where it is online already there is nothing to put there.
 		if d.Key == "online" && s.Online == nil {
 			continue
+		}
+		// Where it is online already there is nothing to put there.
+		if d.Key == "online" && s.Online.Used != nil {
+			d.Label = "Online"
 		}
 		// A screen of a feature the security profile switches off is
 		// not offered: its address answers that it is off, and a menu of

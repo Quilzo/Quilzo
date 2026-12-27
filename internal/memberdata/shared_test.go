@@ -41,7 +41,9 @@ func tasks() Collection {
 		}}
 }
 
-func sees(c Collection, r Record, who string) string { return strings.Join(c.Reads(r, who), " ") }
+func sees(c Collection, r Record, who string) string {
+	return strings.Join(c.Reads(r, Reader{ID: who}), " ")
+}
 
 func TestOthersSeeAndChangeWhatARuleNames(t *testing.T) {
 	c := tasks()
@@ -62,22 +64,22 @@ func TestOthersSeeAndChangeWhatARuleNames(t *testing.T) {
 		}
 	}
 	for who, want := range map[string]string{ana: "title status note", bob: "status", "": ""} {
-		if got := strings.Join(c.Changes(r, who), " "); got != want {
+		if got := strings.Join(c.Changes(r, Reader{ID: who}), " "); got != want {
 			t.Errorf("%.3q changes %q, want %q", who, got, want)
 		}
 	}
 	// Moving it on is Bob's to do, and its title is not.
-	if r, err = st.Rewrite(&c, r, bob, []string{"status"}, map[string]string{"status": "Doing"}, r.Mark([]string{"status"})); err != nil || r.Values["status"] != "Doing" || r.Owner != ana {
+	if r, err = st.Rewrite(&c, r, Reader{ID: bob}, []string{"status"}, map[string]string{"status": "Doing"}, r.Mark([]string{"status"})); err != nil || r.Values["status"] != "Doing" || r.Owner != ana {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if _, err := st.Rewrite(&c, r, bob, []string{"title"}, map[string]string{"title": "Mine"}, ""); !errors.Is(err, ErrNotFound) {
+	if _, err := st.Rewrite(&c, r, Reader{ID: bob}, []string{"title"}, map[string]string{"title": "Mine"}, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("somebody else's title was changed: %v", err)
 	}
-	if _, err := st.Rewrite(&c, r, "", []string{"status"}, nil, ""); err == nil {
+	if _, err := st.Rewrite(&c, r, Visitor, []string{"status"}, nil, ""); err == nil {
 		t.Error("a visitor changed one")
 	}
 	// Somebody whose page is older than the change is told, and it stands.
-	if _, err := st.Rewrite(&c, r, ana, []string{"status"}, map[string]string{"status": "Done"}, "0000000000000000"); !errors.Is(err, ErrChanged) {
+	if _, err := st.Rewrite(&c, r, Reader{ID: ana}, []string{"status"}, map[string]string{"status": "Done"}, "0000000000000000"); !errors.Is(err, ErrChanged) {
 		t.Errorf("a change made meanwhile was written over: %v", err)
 	}
 	if now, _ := st.Get("tasks", r.ID); now.Values["status"] != "Doing" || now.Values["title"] != "Paint" {
@@ -109,7 +111,7 @@ func TestARuleWidenedLaterOpensNothingAlreadyWritten(t *testing.T) {
 		t.Errorf("staff's change opened it: %v", err)
 	}
 	// Its owner, told who sees it now, writes it again.
-	if r, err = st.Rewrite(&open, r, ana, []string{"title"}, map[string]string{"title": "Paint"}, ""); err != nil {
+	if r, err = st.Rewrite(&open, r, Reader{ID: ana}, []string{"title"}, map[string]string{"title": "Paint"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if sees(open, r, bob) != "title status" || sees(open, r, "") != "title" {
@@ -133,7 +135,7 @@ func TestARecordWaitsForStaffWhereTheyLookFirst(t *testing.T) {
 	if err != nil || r.Held || sees(c, r, bob) == "" {
 		t.Fatalf("let be seen, it is not: %v", err)
 	}
-	if r, _ = st.Rewrite(&c, r, ana, []string{"title"}, map[string]string{"title": "Something else"}, ""); !r.Held {
+	if r, _ = st.Rewrite(&c, r, Reader{ID: ana}, []string{"title"}, map[string]string{"title": "Something else"}, ""); !r.Held {
 		t.Error("changed by its owner, others see it with nobody having looked")
 	}
 }
@@ -288,13 +290,13 @@ func TestWhatIsHeldWaitsForAPersonWhoeverWrites(t *testing.T) {
 	if err != nil || r.Held {
 		t.Fatal(err, r.Held)
 	}
-	if r, err = s.Fill(&c, r.ID, []string{"status"}, map[string]string{"status": "Doing"}); err != nil || r.Held {
+	if r, err = s.Fill(&c, r.ID, []string{"status"}, map[string]string{"status": "Doing"}, Agent+":helper"); err != nil || r.Held {
 		t.Errorf("a choice a job made is held: %v", err)
 	}
-	if r, err = s.Fill(&c, r.ID, []string{"title"}, map[string]string{"title": "Buy this"}); err != nil || !r.Held {
+	if r, err = s.Fill(&c, r.ID, []string{"title"}, map[string]string{"title": "Buy this"}, Agent+":helper"); err != nil || !r.Held {
 		t.Fatalf("a job's words for everybody to read are not held: %v", err)
 	}
-	if r, err = s.Rewrite(&c, r, ana, []string{"status"}, map[string]string{"status": "Done"}, ""); err != nil || !r.Held ||
+	if r, err = s.Rewrite(&c, r, Reader{ID: ana}, []string{"status"}, map[string]string{"status": "Done"}, ""); err != nil || !r.Held ||
 		sees(c, r, "") != "" || sees(c, r, bob) != "" {
 		t.Errorf("its owner moved it on, and the job's words are shown: %v %v", err, r)
 	}

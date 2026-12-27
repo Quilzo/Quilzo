@@ -5,12 +5,10 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
@@ -58,28 +56,6 @@ func loadGivenJSONL(path string, each func([]byte) error) error {
 		return fmt.Errorf("no such file: %s", path)
 	}
 	return loadJSONL(path, each)
-}
-
-// jsonNamesIn lists the .json files in a directory, without a suffix.
-func jsonNamesIn(dir, exclude string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".json") ||
-			strings.HasSuffix(name, exclude) {
-			continue
-		}
-		out = append(out, strings.TrimSuffix(name, ".json"))
-	}
-	sort.Strings(out)
-	return out, nil
 }
 
 // stdio is "-", which a command line takes for standard input where a file
@@ -134,37 +110,6 @@ func readBounded(path string, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("%s is larger than %d bytes", path, limit)
 	}
 	return b, nil
-}
-
-// readFileMaybe reads a file, returning nil rather than an error when it is
-// not there.
-func readFileMaybe(path string) ([]byte, error) {
-	b, err := atomicfile.Read(path)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	return b, err
-}
-
-// safeName is a name usable as one file in one directory.
-func safeName(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "default"
-	}
-	return strings.NewReplacer("/", "_", "\\", "_", ":", "_", "..", "_").
-		Replace(s)
-}
-
-// writeJSON writes an indented object, creating the directory.
-func writeJSON(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(path, b, 0o600)
 }
 
 // multiFlag is a flag that may be given more than once.

@@ -137,7 +137,7 @@ func TestARecordsFilesLiveAndGoWithIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, err = st.Put(&c, r, ana, taken, was); err != nil || len(r.Files) != 2 || r.Values["title"] != "Gutter, back" {
+	if r, err = st.Put(&c, r, Reader{ID: ana}, taken, was); err != nil || len(r.Files) != 2 || r.Values["title"] != "Gutter, back" {
 		t.Fatalf("a change of words: %+v %v", r, err)
 	}
 
@@ -149,13 +149,13 @@ func TestARecordsFilesLiveAndGoWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := r
-	if r, err = st.Put(&c, r, ana, taken, was); err != nil {
+	if r, err = st.Put(&c, r, Reader{ID: ana}, taken, was); err != nil {
 		t.Fatal(err)
 	}
 	if r.Mark([]string{"photo"}) == was {
 		t.Error("the record says it is as it was, with another picture in it")
 	}
-	if _, err := st.Put(&c, old, ana, taken, was); !errors.Is(err, ErrChanged) {
+	if _, err := st.Put(&c, old, Reader{ID: ana}, taken, was); !errors.Is(err, ErrChanged) {
 		t.Errorf("a picture was put over one its sender never saw: %v", err)
 	}
 	if n := onDisk(t, st); n != 3 {
@@ -167,7 +167,7 @@ func TestARecordsFilesLiveAndGoWithIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, err = st.Put(&c, r, ana, taken, ""); err != nil || len(r.Files) != 1 || r.Values["photo"] != "" {
+	if r, err = st.Put(&c, r, Reader{ID: ana}, taken, ""); err != nil || len(r.Files) != 1 || r.Values["photo"] != "" {
 		t.Fatalf("taken away: %+v %v", r, err)
 	}
 	if _, _, err := st.File(old, "photo", false); !errors.Is(err, ErrNotFound) {

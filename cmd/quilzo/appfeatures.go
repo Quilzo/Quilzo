@@ -9,6 +9,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/public"
+	"github.com/quilzo/quilzo/internal/webpush"
 )
 
 // What the installed app does beyond installing, each off until it is
@@ -90,9 +91,9 @@ func appFeatures(root string, st *public.Site) []appFeature {
 		push.Says = "on, and not working: a browser subscribes only on https, and a push service is told the site's " +
 			"https address as who sends; set site.base_url"
 	default:
-		n, _ := pushSubs(root).Count()
+		subs, _ := pushSubs(root).All()
 		push.Ready = true
-		push.Says = fmt.Sprintf("offered at %s; %d asked for them", public.NotificationsPath, n)
+		push.Says = fmt.Sprintf("offered at %s; %d asked for them", public.NotificationsPath, len(webpush.ForAll(subs)))
 	}
 	out = append(out, push)
 
