@@ -342,7 +342,7 @@ func personFind(root string, args []string, caller *Caller) error {
 		w.Human("  nothing is kept about %s in any store\n", addr)
 		return nil
 	}
-	w.Human("  %s%s%s: %s\n", bold, addr, reset, count(all, "thing kept"))
+	w.Human("  %s%s%s: %s\n", bold, addr, reset, count(all, "thing")+" kept")
 	for _, h := range held {
 		until := ""
 		if h.Until != nil {
@@ -443,7 +443,7 @@ func personExport(root string, args []string, caller *Caller) error {
 	if w.JSON(map[string]any{"address": addr, "file": *to, "counts": counts}) {
 		return nil
 	}
-	w.Human("  wrote %s: %s about %s\n", *to, count(all, "thing kept"), addr)
+	w.Human("  wrote %s: %s about %s\n", *to, count(all, "thing")+" kept", addr)
 	return nil
 }
 
@@ -479,7 +479,7 @@ func personErase(root string, args []string, caller *Caller) error {
 	var would []string
 	for _, k := range kept {
 		if len(k.held) > 0 {
-			would = append(would, fmt.Sprintf("  %-11s %s", k.store, count(len(k.held), "thing kept")))
+			would = append(would, fmt.Sprintf("  %-11s %s", k.store, count(len(k.held), "thing")+" kept"))
 		}
 	}
 	if erasureHeld(*yes, "this would erase "+addr+" from every store that keeps something about them:\n"+
@@ -548,7 +548,7 @@ func personErase(root string, args []string, caller *Caller) error {
 			switch {
 			case e.Waits != nil:
 				w.Human("  %-11s the subject map's entry and %s: asked for, and nothing is erased until it is decided, by %s:\n"+
-					"  %-11s   %s\n", e.Store, count(e.Erased, "entry of text and files"), e.Waits.decidedBy(), "", e.Waits.approve())
+					"  %-11s   %s\n", e.Store, count(e.Erased, "entry")+" of text and files", e.Waits.decidedBy(), "", e.Waits.approve())
 			default:
 				w.Human("  %-11s %s erased\n", e.Store, count(e.Erased, "thing"))
 			}

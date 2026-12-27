@@ -718,8 +718,8 @@ func TestADamagedPostLeavesAnErasureUnfinished(t *testing.T) {
 	if err := os.Truncate(files[0], 20); err != nil {
 		t.Fatal(err)
 	}
-	if o, _, _ := cliRun(t, root, token, "person", "find", anaTyped); !strings.Contains(o, p.ID) {
-		t.Errorf("finding her does not name it: %s", o)
+	if o, _, _ := cliRun(t, root, token, "person", "find", anaTyped); !strings.Contains(o, p.ID) || !strings.Contains(o, " things kept\n") {
+		t.Errorf("finding her does not name it, or counts badly: %s", o)
 	}
 	o, stderr, code := cliRun(t, root, token, "--json", "person", "erase", anaTyped, "--basis", "request", "--yes")
 	var erased struct {
