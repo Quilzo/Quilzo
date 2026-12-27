@@ -84,11 +84,27 @@ func Write(path string, data []byte, mode os.FileMode) error {
 	// The rename is now visible and not necessarily durable. A crash here
 	// leaves the previous file, which is the correct outcome and the reason
 	// this is worth doing even though it is invisible when nothing crashes.
-	if d, derr := os.Open(dir); derr == nil {
+	flushDir(dir)
+	return nil
+}
+
+// Remove deletes a file, and has the disk know it is gone.
+func Remove(path string) error {
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	flushDir(filepath.Dir(path))
+	return nil
+}
+
+// flushDir has the disk know which files a folder holds. Not every system
+// lets a folder be flushed, and there is nothing to be done where one does
+// not.
+func flushDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
 		_ = d.Sync()
 		_ = d.Close()
 	}
-	return nil
 }
 
 // CreateOnce writes a file that must not exist yet, whole or not at all:

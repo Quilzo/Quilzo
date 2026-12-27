@@ -354,7 +354,7 @@ func recordsImport(root string, args []string) error {
 		return err
 	}
 	if len(rest) != 2 {
-		return errMisused{fmt.Errorf("usage: quilzo records import <collection> <file.csv|file.json|file.ics> " +
+		return errMisused{fmt.Errorf("usage: quilzo records import <collection> <file.xlsx|file.csv|file.json|file.ics> " +
 			"[--key FIELD|none] [--map 'Heading=field,…'] [--dates dmy|mdy] [--skip-bad] [--dry-run] [--no-pictures]")}
 	}
 	if *dates != "" && *dates != "dmy" && *dates != "mdy" {

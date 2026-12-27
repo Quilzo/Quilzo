@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/form"
@@ -98,10 +99,9 @@ func (st *Site) mine(w http.ResponseWriter, r *http.Request) {
 	}
 	m, in := st.signedIn(r)
 	if r.Method == http.MethodPost {
-		if !st.ownedWrite(w, r, c, m, in) {
-			return
+		if files, ok := st.ownedWrite(w, r, c, m, in); ok {
+			st.ownedCreate(w, r, c, m, files)
 		}
-		st.ownedCreate(w, r, c, m)
 		return
 	}
 	if !in {
@@ -121,10 +121,9 @@ func (st *Site) mineOne(w http.ResponseWriter, r *http.Request) {
 	}
 	m, in := st.signedIn(r)
 	if r.Method == http.MethodPost {
-		if !st.ownedWrite(w, r, c, m, in) {
-			return
+		if files, ok := st.ownedWrite(w, r, c, m, in); ok {
+			st.ownedChange(w, r, c, m, r.PathValue("id"), files)
 		}
-		st.ownedChange(w, r, c, m, r.PathValue("id"))
 		return
 	}
 	if !in {
@@ -143,31 +142,43 @@ func (st *Site) mineOne(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownedWrite makes the checks every create and change makes before
-// anything is read, and answers for a request that fails one.
-func (st *Site) ownedWrite(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, in bool) bool {
+// anything is read, and answers for a request that fails one. Then it reads
+// what was sent, and answers the files in it.
+func (st *Site) ownedWrite(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, in bool) (map[string]form.Upload, bool) {
 	if !st.sameSite(r) {
 		http.Error(w, "this can only be done from this site's own pages", http.StatusForbidden)
-		return false
+		return nil, false
 	}
 	if !in {
 		http.Redirect(w, r, "/account?next="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
-		return false
+		return nil, false
 	}
 	if l := st.MemberData.Limit; l != nil {
 		subj := throttle.Subject{Source: "member:" + m.ID}
 		if d := l.Check(subj); !d.Allowed {
 			privately(w)
 			http.Error(w, "you have sent a lot in a short time; wait a minute", http.StatusTooManyRequests)
-			return false
+			return nil, false
 		}
 		l.Spend(subj)
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "that could not be read", http.StatusBadRequest)
-		return false
+	if c.HasFiles() {
+		slowly(w, r)
 	}
-	return true
+	_, files, ok := readSent(w, r, c.Fields)
+	if !ok {
+		says, status := "that could not be read", http.StatusBadRequest
+		if c.HasFiles() {
+			says = fmt.Sprintf("that could not be read: the files may be over %d MB together, or the connection was lost", form.MaxUploadBytes>>20)
+			if r.ContentLength > form.MaxUploadBytes {
+				status = http.StatusRequestEntityTooLarge
+			}
+		}
+		privately(w)
+		http.Error(w, says, status)
+		return nil, false
+	}
+	return files, true
 }
 
 func sent(r *http.Request) map[string]string {
@@ -186,7 +197,7 @@ func (st *Site) ownedAudit(action, id, coll string, ok bool) {
 	}
 }
 
-func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member) {
+func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, files map[string]form.Upload) {
 	if _, until, off := st.shielded("member-records"); off {
 		st.resting(w, r, "Sending this", until)
 		return
@@ -197,10 +208,10 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		http.Error(w, "this site does not take these from its members", http.StatusForbidden)
 		return
 	}
-	values, err := c.Accept(fields, sent(r), sourceOf(r), st.formsNow(), st.stampKey())
+	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, nil, st.formsNow(), st.stampKey())
 	var rec memberdata.Record
 	if err == nil {
-		rec, err = st.MemberData.Store.Create(c, m.ID, values)
+		rec, err = st.MemberData.Store.Add(c, m.ID, taken)
 	}
 	if err == nil && !st.stillMember(m.ID) {
 		// Signed in when the request came, and deleted while it was being
@@ -218,14 +229,14 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderMine(w, r, c, m, err.Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderMine(w, r, c, m, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	st.appTell("added", c.Name, rec.ID)
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=sent", http.StatusSeeOther)
 }
 
-func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, id string) {
+func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, m member.Member, id string, files map[string]form.Upload) {
 	if _, until, off := st.shielded("member-records"); off {
 		st.resting(w, r, "Changing this", until)
 		return
@@ -242,9 +253,9 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 		http.Error(w, "this site does not let its members change these", http.StatusForbidden)
 		return
 	}
-	values, err := c.Accept(fields, sent(r), sourceOf(r), st.formsNow(), st.stampKey())
+	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec, st.formsNow(), st.stampKey())
 	if err == nil {
-		rec, err = st.MemberData.Store.Rewrite(c, rec, m.ID, fields, values, "")
+		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, "")
 	}
 	if err == nil {
 		st.appTell("changed", c.Name, rec.ID)
@@ -254,7 +265,7 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderOne(w, r, c, rec, err.Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderOne(w, r, c, rec, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=changed", http.StatusSeeOther)
@@ -276,6 +287,8 @@ type ownedField struct {
 	Name, Label, Kind, Help, Value, Unit string
 	Required                             bool
 	Choices                              []string
+	File                                 *appFile
+	Accept, Takes                        string
 }
 
 type ownedRow struct {
@@ -293,17 +306,26 @@ type ownedView struct {
 	Full, Unshown bool
 }
 
+// Files reports whether the form asks for a file.
+func (v ownedView) Files() bool {
+	return slices.ContainsFunc(v.Ask, func(f ownedField) bool { return f.Kind == appFileField })
+}
+
 // ownedFields is the fields named, as the collection declares them, with
-// the values given.
-func ownedFields(c *memberdata.Collection, names []string, values map[string]string) []ownedField {
+// the values given and the files rec holds.
+func ownedFields(c *memberdata.Collection, names []string, values map[string]string, rec memberdata.Record) []ownedField {
 	var out []ownedField
 	for _, n := range names {
 		fl, ok := c.Field(n)
 		if !ok {
 			continue
 		}
-		out = append(out, ownedField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Help: fl.Help,
-			Value: values[fl.Name], Unit: fl.Unit, Required: fl.Required, Choices: fl.Choices})
+		f := ownedField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Help: fl.Help,
+			Value: values[fl.Name], Unit: fl.Unit, Required: fl.Required, Choices: fl.Choices}
+		if fl.Kind == form.File {
+			f.File, f.Accept, f.Takes = fileOf(c, rec, fl.Name), fl.AcceptTypes(), fl.Takes()
+		}
+		out = append(out, f)
 	}
 	return out
 }
@@ -311,7 +333,7 @@ func ownedFields(c *memberdata.Collection, names []string, values map[string]str
 // ownedShown is a record's fields as its owner reads them, with what is
 // worked out from them.
 func (st *Site) ownedShown(c *memberdata.Collection, names []string, rec memberdata.Record) []ownedField {
-	out := ownedFields(c, names, c.Worked(rec, st.formsNow()).Values)
+	out := ownedFields(c, names, c.Worked(rec, st.formsNow()).Values, rec)
 	for i := range out {
 		fl, _ := c.Field(out[i].Name)
 		out[i].Value = memberdata.Written(fl, out[i].Value, st.siteLang())
@@ -332,7 +354,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	v.Unshown = len(reads) == 0
 	if !v.Unshown {
 		recs, err := st.MemberData.Store.Owned(c.Name, m.ID)
-		held := len(recs)
+		held := memberdata.Counted(recs)
 		var bad *memberdata.UnreadError
 		if errors.As(err, &bad) {
 			held += len(bad.Records)
@@ -350,8 +372,9 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 		for _, rec := range recs {
 			shown := st.ownedShown(c, reads, rec)
 			title := rec.Created.Format("2 January 2006")
-			if len(shown) > 0 && strings.TrimSpace(shown[0].Value) != "" {
-				title = shown[0].Value
+			if at := slices.IndexFunc(shown, func(f ownedField) bool { return f.Kind != appFileField }); at >= 0 &&
+				strings.TrimSpace(shown[at].Value) != "" {
+				title = shown[at].Value
 			}
 			v.Rows = append(v.Rows, ownedRow{Href: MyPath(c.Name) + "/" + rec.ID, Title: title,
 				When: rec.Created.Format("2 January 2006"), Shown: shown})
@@ -359,7 +382,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 		v.Full = held >= c.Limit()
 	}
 	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && !v.Full {
-		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
+		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed, memberdata.Record{}), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
 	st.writeOwned(w, v, status)
@@ -377,7 +400,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		if typed != nil {
 			values = typed
 		}
-		v.Ask, v.Action, v.Told = ownedFields(c, change, values), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
+		v.Ask, v.Action, v.Told = ownedFields(c, change, values, rec), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
 	st.writeOwned(w, v, status)
@@ -433,7 +456,7 @@ func (st *Site) forgetMember(id string, del func() error) (deleted bool, err err
 	return !st.stillMember(id), err
 }
 
-var ownedTemplate = template.Must(template.New("owned").Parse(`<!doctype html>
+var ownedTemplate = template.Must(template.New("owned").Parse(`{{define "file"}}{{if .File.Picture}}<a href="{{.File.Href}}"><img src="{{.File.Small}}" alt="{{.Label}}"{{if .File.Width}} width="{{.File.Width}}" height="{{.File.Height}}"{{end}} loading="lazy" class="qz-record-pic"></a>{{else}}<a href="{{.File.Href}}">{{.File.Name}}</a> <span class="qz-small">{{.File.Size}}</span>{{end}}{{end}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.V.Title}} — {{.V.Site}}</title>
@@ -448,7 +471,7 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`<!doctype html>
 <h1>{{.V.Title}}</h1>
 {{with .V.Intro}}<p>{{.}}</p>{{end}}
 {{if .V.Created}}<p class="qz-small">Sent {{.V.Created}}{{if ne .V.Updated .V.Created}}, last changed {{.V.Updated}}{{end}}</p>
-{{if .V.Shown}}<dl class="qz-record">{{range .V.Shown}}<dt>{{.Label}}</dt><dd>{{if .Value}}{{.Value}}{{else}}<span class="qz-small">not given</span>{{end}}</dd>{{end}}</dl>{{end}}
+{{if .V.Shown}}<dl class="qz-record">{{range .V.Shown}}<dt>{{.Label}}</dt><dd>{{if .File}}{{template "file" .}}{{else if .Value}}{{.Value}}{{else}}<span class="qz-small">not given</span>{{end}}</dd>{{end}}</dl>{{end}}
 {{else}}{{if .V.Rows}}<section class="qz-turn" aria-labelledby="mine-h">
   <h2 id="mine-h">Yours</h2>
   <ul class="qz-keys">{{range .V.Rows}}<li><span><a href="{{.Href}}">{{.Title}}</a>, {{.When}}</span></li>{{end}}</ul>
@@ -457,11 +480,12 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`<!doctype html>
 {{if .V.Full}}<p class="qz-notice">You keep as many of these as this site takes.</p>{{end}}{{end}}
 {{if .V.Ask}}<section class="qz-turn" aria-labelledby="ask-h">
   <h2 id="ask-h">{{if .V.Created}}Change it{{else}}Send a new one{{end}}</h2>
-  <form method="post" action="{{.V.Action}}" class="qz-record-form">
+  <form method="post" action="{{.V.Action}}" class="qz-record-form"{{if .V.Files}} enctype="multipart/form-data"{{end}}>
     <input type="hidden" name="form_started" value="{{.V.Stamp}}">
     <p class="qz-sr" aria-hidden="true"><label>Leave this empty <input name="{{.V.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
     {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}{{with .Unit}} <span class="qz-small">in {{.}}</span>{{end}}</label><br>
-    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
+    {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else if eq .Kind "file"}}{{if .File}}{{template "file" .}}{{if not .Required}} <label><input type="checkbox" name="{{.Name}}-gone" value="yes"> Take it away</label>{{end}}<br>{{end}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}" aria-describedby="f-{{.Name}}-takes"{{if and .Required (not .File)}} required{{end}}>
+    <br><span class="qz-small" id="f-{{.Name}}-takes">{{.Takes}}.{{if .File}} Choosing one puts it in place of this one.{{end}}</span>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
     {{with .Help}}<br><span class="qz-small">{{.}}</span>{{end}}</p>{{end}}
     <p class="qz-small">{{.V.Told}}</p>
     <p><button type="submit" class="qz-button">{{if .V.Created}}Save the change{{else}}Send{{end}}</button></p>

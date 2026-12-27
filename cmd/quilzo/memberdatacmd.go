@@ -67,6 +67,10 @@ func declareMemberdatacmd() {
 			"                                            until you let them\n" +
 			"  quilzo memberdata show NAME ID           one record, the fields the rules show you; the read is on the record\n" +
 			"  quilzo memberdata decide NAME ID FIELD=VALUE...  set fields the rules let staff change, and nothing else\n" +
+			"  quilzo memberdata import NAME FILE.csv|FILE.xlsx [--owner ID] [--dry-run]  add records from a spreadsheet, each\n" +
+			"                                            for the account its Account column names, or all for --owner; --dry-run\n" +
+			"                                            says what would be added and which rows are wrong, and writes nothing\n" +
+			"  quilzo memberdata import NAME --undo     take away what the last spreadsheet added, but records changed since\n" +
 			"  quilzo memberdata let NAME ID            let the people its rules show it to see a record that waits\n" +
 			"  quilzo memberdata hide NAME ID           show it to nobody but its writer and the staff until it is let again\n" +
 			"  quilzo memberdata erase NAME ID... [--yes]  erase records, as a member's own erasure and a person's do;\n" +
@@ -84,6 +88,7 @@ func declareMemberdatacmd() {
 			"memberdata let":     {action: auth.ActEditDraft, hint: "who sees a record that waits is let by staff with the edit permission on the collection"},
 			"memberdata hide":    {action: auth.ActEditDraft, hint: "a record is kept from others by staff with the edit permission on the collection"},
 			"memberdata erase":   {action: auth.ActGrant, hint: "a member's records are erased by whoever removes an account, as `quilzo member remove` and `quilzo person erase` are"},
+			"memberdata import":  {action: auth.ActGrant, hint: "records brought in belong to the people they are for, so it takes what erasing them takes"},
 			"memberdata expire":  {action: auth.ActEditDraft, hint: "retention erases what is kept past its time, as `quilzo form expire` does"},
 		},
 		area:   auth.AreaData,
@@ -101,7 +106,7 @@ func declareMemberdatacmd() {
 // memberDataVerbs are the subcommands that name one collection, and are
 // asked about its data alone (commandArea).
 var memberDataVerbs = map[string]bool{"remove": true, "records": true, "show": true, "decide": true, "erase": true,
-	"let": true, "hide": true}
+	"let": true, "hide": true, "import": true}
 
 // memberDataDir is where the records are, beside the accounts they belong
 // to.
@@ -176,7 +181,7 @@ func siteMemberData(root string) *public.MemberData {
 
 func memberDataUsage() error {
 	return errMisused{errors.New("usage: quilzo memberdata list | declare FILE | remove NAME | records NAME [--owner ID] [--waiting] | " +
-		"show NAME ID | decide NAME ID FIELD=VALUE... | let NAME ID | hide NAME ID | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
+		"show NAME ID | decide NAME ID FIELD=VALUE... | let NAME ID | hide NAME ID | import NAME FILE [--owner ID] [--map 'Heading=field,…'] [--dates dmy|mdy] [--skip-bad] [--dry-run] | import NAME --undo | erase NAME ID... [--yes] | erase NAME --owner ID [--yes] | expire")}
 }
 
 func cmdMemberData(root string, args []string) error {
@@ -233,6 +238,8 @@ func cmdMemberData(root string, args []string) error {
 			return errMisused{fmt.Errorf("usage: quilzo memberdata %s NAME ID", args[0])}
 		}
 		return memberDataLet(root, pos[0], pos[1], args[0] == "let", caller)
+	case "import":
+		return memberDataImport(root, args[1:], caller)
 	case "erase":
 		return memberDataErase(root, args[1:], caller)
 	case "expire":
@@ -590,7 +597,7 @@ func memberDataStaff(root string, c *Caller, act auth.Action, on string) error {
 		return err
 	}
 	if memberDataWho(c, false).Kind != memberdata.Staff {
-		return errBlocked{errors.New("who sees members' records, and erasing them, is decided by a person; " +
+		return errBlocked{errors.New("who sees members' records, bringing them in and erasing them is decided by a person; " +
 			"an agent or a program's token may not, whatever it is granted")}
 	}
 	return nil
@@ -699,6 +706,40 @@ func readMembersRecord(root, name, id string, c *Caller) (*memberdata.Collection
 		return nil, memberdata.Record{}, nil, err
 	}
 	return coll, coll.Worked(rec, time.Now()), fields, noteMemberRead(root, c, who, coll.Name, []memberdata.Record{rec}, false)
+}
+
+// readMembersFile is the file a record holds in a field, or its small copy,
+// for staff the rules show that field to, the read put on the record.
+func readMembersFile(root, name, id, field string, small bool, c *Caller) (memberdata.Kept, []byte, error) {
+	var none memberdata.Kept
+	_, coll, err := memberCollection(root, name)
+	if err != nil {
+		return none, nil, err
+	}
+	who, fields, err := memberDataMay(root, c, coll, memberdata.Read, false)
+	if err != nil {
+		return none, nil, err
+	}
+	st, err := openMemberData(root)
+	if err != nil {
+		return none, nil, err
+	}
+	rec, err := st.Get(coll.Name, id)
+	if err != nil || !slices.Contains(fields, field) {
+		if err == nil || errors.Is(err, memberdata.ErrNotFound) {
+			err = noMembersRecord(coll.Name, id)
+		}
+		return none, nil, err
+	}
+	k, data, err := st.File(rec, field, small)
+	if errors.Is(err, memberdata.ErrNotFound) {
+		err = noMembersRecord(coll.Name, id)
+	}
+	if err != nil {
+		return none, nil, err
+	}
+	return k, data, recordE(root, c.auditRecord("memberdata.file.read", auth.DataResource(coll.Name), audit.Success,
+		map[string]string{"id": rec.ID, "owner": rec.Owner, "field": field, "as": whoWords(who)}))
 }
 
 // noMembersRecord is a record that is not in the collection.
@@ -899,7 +940,7 @@ func memberDataDecide(root, name, id string, sets []string, c *Caller) error {
 		}
 		values[k] = v
 	}
-	rec, named, err := decideMembersRecord(root, name, id, values, c)
+	rec, named, err := decideMembersRecord(root, name, id, memberdata.Sent{Values: values}, c)
 	if err != nil {
 		return err
 	}
@@ -914,7 +955,7 @@ func memberDataDecide(root, name, id string, sets []string, c *Caller) error {
 // let staff change and no other, and puts it on the record: which fields,
 // never what they were set to. The console's decide and the admin's screen
 // both come here.
-func decideMembersRecord(root, name, id string, values map[string]string, c *Caller) (memberdata.Record, []string, error) {
+func decideMembersRecord(root, name, id string, sent memberdata.Sent, c *Caller) (memberdata.Record, []string, error) {
 	_, coll, err := memberCollection(root, name)
 	if err != nil {
 		return memberdata.Record{}, nil, err
@@ -932,15 +973,16 @@ func decideMembersRecord(root, name, id string, values map[string]string, c *Cal
 		return memberdata.Record{}, nil, errBlocked{fmt.Errorf("no rule of %s lets staff change its records; its rules "+
 			"deny unless one allows", coll.Name)}
 	}
-	named, accepted, err := coll.Decide(allowed, values)
+	taken, err := coll.DecideWith(allowed, sent)
 	if err != nil {
 		return memberdata.Record{}, nil, errMisused{err}
 	}
+	named := taken.Fields
 	st, err := openMemberData(root)
 	if err != nil {
 		return memberdata.Record{}, nil, err
 	}
-	rec, err := st.Change(coll.Name, "", id, named, accepted)
+	rec, err := st.Set(coll.Name, id, taken)
 	if errors.Is(err, memberdata.ErrNotFound) {
 		return memberdata.Record{}, nil, noMembersRecord(coll.Name, id)
 	}

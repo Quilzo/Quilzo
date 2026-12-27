@@ -1536,8 +1536,8 @@ never over a file that is there. Each answers for every store:
   account is found and erased with the rest. Kept until it is deleted, with
   its posts.
 - **App data**, in `memberdata/COLLECTION/ACCOUNT/ID.json`:
-  every record her accounts keep, and any record whose answers hold her
-  address. Kept for the collection's retention period after it last
+  every record her accounts keep, with the files in it, and any record whose
+  answers hold her address. Kept for the collection's retention period after it last
   changed (see [App data](#app-data-what-people-keep-in-your-apps) below).
 - **Meetings**, in `meetings/ID.json`: found where somebody was said to be
   the address (`quilzo meeting who`). Kept as long as `meeting.keep` says.
@@ -1681,9 +1681,10 @@ quilzo memberdata declare claims.json   # needs grant; replaces one of the same 
 quilzo memberdata                       # the collections, their rules, how many records
 ```
 
-The fields are the kinds a form asks for, but a file, and `formula`, which is
-[worked out](#fields-that-are-worked-out). A field changed is
-one read, a field other people read is one its writer reads too, and a
+The fields are the kinds a form asks for,
+[files and photographs](#files-and-photographs-in-a-record) among them, and
+`formula`, which is [worked out](#fields-that-are-worked-out). A field
+changed is one read, a field other people read is one its writer reads too, and a
 collection with no rules is one nobody can use. The notice, the purpose
 and the basis are what the member is told before they send one, as a
 form tells them. Four more settings: `"until_erased": true` keeps a
@@ -1743,6 +1744,7 @@ quilzo memberdata show claims ID             # one record: the fields the staff 
 quilzo memberdata decide claims ID status=paid notes="Paid on the 3rd"
 quilzo memberdata records claims --waiting   # those others see once a person lets them
 quilzo memberdata let claims ID              # and hide, which keeps one from them again
+quilzo memberdata import claims old.xlsx --dry-run  # records from a spreadsheet; below
 quilzo memberdata erase claims ID --yes      # or --owner ACCOUNT; needs grant
 quilzo memberdata expire                     # retention, which the admin's upkeep also runs
 quilzo memberdata remove claims              # refused while it holds records
@@ -1903,6 +1905,87 @@ mind, and show no totals of what would hurt somebody:
   For those, staff have the records. Of a dozen people, one of whom adds a
   quarter of it, it can be a quarter too high or too low, and the parts of a
   chart need not add up to its total. The more people, the nearer it is.
+
+### Files and photographs in a record
+
+A field of kind `file` holds one: the damage somebody reports, a certificate,
+a specimen under a microscope. `"accept"` says what it takes, as a form's
+does: `image`, `document` (a PDF), `text`, `audio` or `video`.
+
+```json
+{"name": "photo", "label": "Picture", "kind": "file", "accept": ["image"]}
+```
+
+On a phone the box offers the camera. A list, cards and a board show a
+small picture, and a record shows it whole; any other file is a link with its
+name and its size. The form works without JavaScript, and a file is checked by
+what it is and not by what it is called, by the code a form's files go
+through: up to 10 MB each and 20 MB together.
+
+**Who may read one** is who may read its field, asked again each time the
+file is. Its address, `/app/claims/ID/photo`, is no secret and opens nothing
+by itself: for somebody signed out, somebody the field is not shown to, a
+record that was hidden or deleted a moment ago, it answers as an address that
+names nothing. Nothing on the way keeps a copy (`no-store`), a browser is told
+to treat it as what its bytes are and nothing else, nothing in it runs, and
+all but a picture is saved rather than opened.
+
+**A picture is drawn again** when it arrives, so where it was taken, the
+camera and anything else hidden in the file are gone before anybody sees it,
+and it is kept at up to 2048 pixels on its longest side. A WebP keeps its
+picture and loses the rest, and an AVIF that carries more is refused.
+
+A file goes with its record: replaced or taken away when the field is, deleted
+with the record, with the account and by retention, and in the person's export.
+One account's files may come to 2 GB and everybody's to 10 GB; past that a
+file is refused, and its sender told why. Staff read one on the App data
+screen where a rule lets them read the field, and each reading is on the
+record as `memberdata.file.read`. A job never reads or sets one: a rule that
+names a job may let it read the file's name.
+
+### Bringing in the records you already have
+
+Jobs on the books, a register of instruments or last year's samples come in
+from an Excel workbook (`.xlsx`) or a CSV, on the App data screen (open the
+collection, then Bring records in from a spreadsheet) or at the console:
+
+```bash
+quilzo memberdata import jobs old.xlsx --dry-run         # what it would add, and what is wrong
+quilzo memberdata import jobs old.xlsx --owner "Ana Reyes"  # every row is Ana's
+quilzo memberdata import jobs old.csv --map 'Job=what'   # a column matched by hand
+quilzo memberdata import jobs --undo                     # take the last spreadsheet's records away again
+```
+
+It looks first. The screen shows which column fills which field, the first
+few records as they would be, and each row that is wrong with its line and why,
+and adds nothing until you say so. What is added is what you were shown: with
+another file, column or person chosen since, the screen shows it again first.
+One wrong row stops all of them, unless you ask for the rest without it
+(`--skip-bad`).
+
+Each record belongs to somebody with an account, who sees it, may change it
+and takes it with them, so a row says whose it is in a column headed Account
+(or Member, Owner, Whose or Person), with the name on the account or its id, or
+all of them are one person's. A row may fill in what whoever keeps a record
+may write, or staff may change; files are added on each record afterwards.
+The same spreadsheet again adds nothing that is there already, at the same
+moment too. No job starts for a record brought in, and none of them waits to
+be looked at.
+
+A spreadsheet is one step. All of its records are there or none are, also when
+the disk is full or the computer stops in the middle: what was half done is
+taken away before anybody reads the collection again. The last one is undone in
+one step too, from the collection's list or with `--undo`, which is on the
+record as `memberdata.import.undo`. A record somebody has changed since stays.
+
+A workbook's first sheet is read, by what its cells say: a formula is what it
+last came to, and a link to another file is not followed. A formula with no
+answer saved is read as empty, and the look says how many there are. On the
+screen a file is up to 4 MB, and a collection takes 10,000 records this way.
+It needs the grant permission on the collection's data, because whoever does
+it writes in other people's names, and it is on the record as
+`memberdata.import`, with how many and for how many accounts and never what
+they say.
 
 ### The leak check
 
@@ -2074,8 +2157,9 @@ quilzo records import products prices.csv --key sku    # a row with a known sku 
 quilzo records export products -o products.csv --excel # out again, for Excel
 ```
 
-A CSV from Excel, Google Sheets, Numbers, Airtable, Notion or Shopify is
-read whatever it was saved as: commas, semicolons or tabs between cells,
+An Excel workbook (`.xlsx`) is read by its first sheet. A CSV from Excel,
+Google Sheets, Numbers, Airtable, Notion or Shopify is read whatever it was
+saved as: commas, semicolons or tabs between cells,
 UTF-8, UTF-16 or older Excel's Windows-1252. Columns are matched to the
 type's fields by name, by label, or by what other platforms call them (a
 product's Handle is its page link), and `--map 'Heading=field'` matches the

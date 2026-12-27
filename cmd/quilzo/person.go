@@ -136,10 +136,21 @@ func submissionValues(st *form.Store, s form.Submission) map[string]any {
 	if s.Source != "" {
 		v["sent_from"] = s.Source
 	}
+	withFileValues(v, s.Files, func(ref form.FileRef) (form.FileRef, []byte, error) {
+		_, data, err := st.File(s.Form, s.ID, ref.Field)
+		return ref, data, err
+	})
+	return v
+}
+
+// withFileValues adds the files somebody sent to an export of what they
+// sent: what each is, and what is in it when it is not too large to carry.
+func withFileValues[T any](v map[string]any, held []T, read func(T) (form.FileRef, []byte, error)) {
 	var files []map[string]any
-	for _, ref := range s.Files {
+	for _, one := range held {
+		ref, data, err := read(one)
 		f := map[string]any{"field": ref.Field, "name": ref.Name, "format": ref.Format, "size": ref.Size, "sha256": ref.SHA256}
-		if _, data, err := st.File(s.Form, s.ID, ref.Field); err == nil && len(data) <= exportFileLimit {
+		if err == nil && len(data) <= exportFileLimit {
 			f["base64"] = base64.StdEncoding.EncodeToString(data)
 		}
 		files = append(files, f)
@@ -147,7 +158,6 @@ func submissionValues(st *form.Store, s form.Submission) map[string]any {
 	if len(files) > 0 {
 		v["files"] = files
 	}
-	return v
 }
 
 // personBookings is every booking whose details hold the address.
@@ -392,6 +402,10 @@ func personMemberData(q *personQuery) (personKept, error) {
 				r = c.Worked(r, time.Now())
 			}
 			h.Values = map[string]any{"account": r.Owner, "answers": r.Values, "sent": r.Created, "changed": r.Updated}
+			withFileValues(h.Values, r.Files, func(kf memberdata.Kept) (form.FileRef, []byte, error) {
+				_, data, err := st.File(r, kf.Field, false)
+				return kf.FileRef, data, err
+			})
 		}
 		k.held = append(k.held, h)
 	}

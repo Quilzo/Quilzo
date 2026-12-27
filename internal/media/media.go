@@ -49,6 +49,7 @@ import (
 	"compress/zlib"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -662,6 +663,9 @@ func (f File) DownloadName() string {
 	return f.ID[:16] + ext
 }
 
+// ErrUnknown is a file whose bytes are no format taken here.
+var ErrUnknown = errors.New("the contents do not match any accepted format")
+
 // Accept validates bytes and returns the file record.
 //
 // name is used only to pick which format to try, and only as a hint: the bytes
@@ -753,8 +757,7 @@ func identify(ext string, body []byte) (string, Format, error) {
 			return key, fm, nil
 		}
 	}
-	return "", Format{}, fmt.Errorf(
-		"the contents do not match any accepted format. Accepted: %s",
+	return "", Format{}, fmt.Errorf("%w. Accepted: %s", ErrUnknown,
 		strings.Join(Accepted(), ", "))
 }
 

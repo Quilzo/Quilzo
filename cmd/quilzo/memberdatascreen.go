@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
 )
 
@@ -61,7 +62,11 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			for _, r := range recs {
 				out = append(out, memberRecordView(c, r, called(r.Owner), reads, nil))
 			}
-			return memberCollectionView(c), out, bad, nil
+			v := memberCollectionView(c)
+			if owner == "" {
+				v.Last.ID, v.Last.When, v.Last.Left = memberdata.LastBrought(recs)
+			}
+			return v, out, bad, nil
 		},
 		Record: func(name, id string, by admin.Actor) (admin.MemberCollection, admin.MemberRecord, error) {
 			c, r, reads, err := readMembersRecord(root, name, id, sessionCaller(by))
@@ -71,7 +76,45 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			return memberCollectionView(c), memberRecordView(c, r, memberNames(root)(r.Owner), reads,
 				c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)), nil
 		},
-		Decide: func(name, id string, values map[string]string, by admin.Actor) ([]string, error) {
+		File: func(name, id, field string, small bool, by admin.Actor) (memberdata.Kept, []byte, error) {
+			k, data, err := readMembersFile(root, name, id, field, small, sessionCaller(by))
+			return k, data, notThere(err)
+		},
+		Bring: func(name, file string, body []byte, opts admin.MemberBring, by admin.Actor) (*admin.MemberBrought, error) {
+			b, err := importMembersRecords(root, name, file, body, importOptions{owner: opts.Owner, mapping: opts.Map,
+				dates: opts.Dates, skipBad: opts.SkipBad, dryRun: opts.DryRun}, sessionCaller(by))
+			return broughtView(root, b), err
+		},
+		UndoBring: func(name, id string, by admin.Actor) error {
+			_, _, err := undoMembersImport(root, name, id, sessionCaller(by))
+			return err
+		},
+		People: func(name string, by admin.Actor) (admin.MemberCollection, []string, error) {
+			none := admin.MemberCollection{}
+			// Who there is to bring records in for, asked as bringing them
+			// in is.
+			_, c, err := memberCollection(root, name)
+			if err != nil {
+				return none, nil, err
+			}
+			if err := memberDataStaff(root, sessionCaller(by), auth.ActGrant, auth.DataResource(c.Name)); err != nil {
+				return none, nil, err
+			}
+			members, err := openMembers(root)
+			if err != nil {
+				return none, nil, err
+			}
+			list, err := members.List()
+			var names []string
+			for _, m := range list {
+				if m.Name != "" && !slices.Contains(names, m.Name) && len(names) < peopleOffered {
+					names = append(names, m.Name)
+				}
+			}
+			slices.Sort(names)
+			return memberCollectionView(c), names, err
+		},
+		Decide: func(name, id string, sent memberdata.Sent, by admin.Actor) ([]string, error) {
 			// Only what is different: the form sends every field staff may
 			// change, and a log that says each was set, when one was, does
 			// not say what was decided. Compared as it would be kept, since
@@ -88,19 +131,19 @@ func memberRecordsHooks(root string) *admin.MemberRecordsAdmin {
 			}
 			if r, err := st.Get(c.Name, id); err == nil {
 				may := c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)
-				for k, v := range values {
+				for k, v := range sent.Values {
 					if !slices.Contains(may, k) {
 						continue
 					}
 					if _, kept, err := c.Decide([]string{k}, map[string]string{k: v}); err == nil && kept[k] == r.Values[k] {
-						delete(values, k)
+						delete(sent.Values, k)
 					}
 				}
-				if len(values) == 0 {
+				if len(sent.Values) == 0 && len(sent.Files) == 0 {
 					return nil, authorise(root, sessionCaller(by), auth.ActEditDraft, auth.DataResource(c.Name))
 				}
 			}
-			_, named, err := decideMembersRecord(root, name, id, values, sessionCaller(by))
+			_, named, err := decideMembersRecord(root, name, id, sent, sessionCaller(by))
 			return named, notThere(err)
 		},
 		Let: func(name, id string, let bool, by admin.Actor) error {
@@ -163,6 +206,40 @@ func memberNames(root string) func(id string) string {
 	}
 }
 
+// peopleOffered is how many names the screen that brings records in
+// suggests. Any other is typed whole.
+const peopleOffered = 500
+
+// broughtView is what bringing a spreadsheet in did, or would do, as the
+// screen shows it.
+func broughtView(root string, b *importedRecords) *admin.MemberBrought {
+	if b == nil {
+		return nil
+	}
+	v := &admin.MemberBrought{New: b.New, There: b.There, People: b.People, Rows: b.Rows, Notes: b.Notes, SeenBy: b.coll.ShownTo()}
+	for _, c := range b.Columns {
+		v.Columns = append(v.Columns, admin.MemberColumn{Heading: c.Header, Field: c.Field, Note: c.Note})
+	}
+	for _, p := range b.Problems {
+		v.Problems = append(v.Problems, p.String())
+	}
+	may := b.coll.Brings()
+	for _, n := range may {
+		fl, _ := b.coll.Field(n)
+		v.Fields = append(v.Fields, admin.MemberField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Required: fl.Required})
+	}
+	called := memberNames(root)
+	for _, r := range b.first {
+		row := admin.MemberRecord{ID: fmt.Sprint(r.line), Owner: r.who, OwnerName: called(r.who)}
+		for _, f := range v.Fields {
+			f.Value = r.values[f.Name]
+			row.Shown = append(row.Shown, f)
+		}
+		v.First = append(v.First, row)
+	}
+	return v
+}
+
 func memberCollectionView(c *memberdata.Collection) admin.MemberCollection {
 	return admin.MemberCollection{Name: c.Name, Title: c.Title, Purpose: c.Purpose, Basis: c.Basis,
 		Kept: c.Kept(), SeenBy: c.ShownTo(), Rules: c.Rules, Shared: len(c.Shared(true)) > 0,
@@ -174,12 +251,18 @@ func memberRecordView(c *memberdata.Collection, r memberdata.Record, called stri
 		var out []admin.MemberField
 		for _, n := range names {
 			if f, ok := c.Field(n); ok {
-				says := r.Values[n]
+				v := admin.MemberField{Name: f.Name, Label: f.Label, Kind: string(f.Kind), Value: r.Values[n],
+					Help: f.Help, Required: f.Required, Choices: f.Choices}
 				if written {
-					says = memberdata.Written(f, says, "en")
+					v.Value = memberdata.Written(f, v.Value, "en")
 				}
-				out = append(out, admin.MemberField{Name: f.Name, Label: f.Label, Kind: string(f.Kind), Value: says,
-					Help: f.Help, Required: f.Required, Choices: f.Choices})
+				if f.Kind == form.File {
+					v.Accept, v.Takes = f.AcceptTypes(), f.Takes()
+					if k, ok := r.FileIn(n); ok && slices.Contains(reads, n) {
+						v.File = &k
+					}
+				}
+				out = append(out, v)
 			}
 		}
 		return out
