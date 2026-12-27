@@ -166,6 +166,9 @@ func (c *Collection) Take(fields []string, sent Sent, had *Record) (Taken, error
 		if err != nil {
 			return t, err
 		}
+		if err := c.placed(sub.Values); err != nil {
+			return t, err
+		}
 		t.Fields, t.Values = words, sub.Values
 	}
 	var total int64

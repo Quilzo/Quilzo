@@ -460,6 +460,49 @@ func TestADraftMayBeForATeam(t *testing.T) {
 
 // What a site has is given a role that decides, a history and something to
 // belong to, and is as it was once they are taken out.
+// Work away from a desk: what a model means by a kind is an ordinary field,
+// and what waits on somebody's phone is said on the card.
+func TestADraftMayBeForAPhoneInTheHand(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	draft := `{"name":"checks","title":"Checks","purpose":"Record checks of machines.",
+	 "app_data":[{"name":"checks","title":"Checks","offline":true,"fields":[
+	   {"name":"machine","label":"Machine","kind":"scan","required":true},
+	   {"name":"at","label":"Where","kind":"place"},
+	   {"name":"signed","label":"Signed","kind":"signature"}],
+	  "notice":"We keep the check.","purpose":"to keep machines safe","basis":"contract"}],
+	 "pages":[{"name":"checks","body":{"title":"Checks","sections":[{"app_data":{"name":"checks"}}]}}]}`
+	p, _, err := ReadDraft(draft, kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, p)
+	c := p.AppData[0]
+	if f := c.Fields; !c.Offline || f[0].Kind != form.Line || f[0].By != "scan" || f[1].By != "place" || f[2].Kind != form.File || f[2].By != "sign" {
+		t.Errorf("%+v", c)
+	}
+	var card []string
+	lines, _ := p.appLines()
+	for _, l := range lines {
+		card = append(card, l.Text)
+	}
+	for _, want := range []string{"waits on their own device", "is where somebody is"} {
+		if !strings.Contains(strings.Join(card, "\n"), want) {
+			t.Errorf("the card does not say %q:\n%s", want, strings.Join(card, "\n"))
+		}
+	}
+	// And one there is already is given it.
+	have := c
+	have.Offline = false
+	more, _, err := ReadDraft(`{"name":"no-signal","title":"No signal","purpose":"Checks are added in the basement.","app_data":[{"name":"checks","offline":true}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{AppData: []memberdata.Collection{have}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if with, err := more.AppParts[0].With(have); err != nil || !with.Offline {
+		t.Errorf("%v %+v", err, with)
+	}
+}
+
 func TestATeamIsAddedToWhatThereIs(t *testing.T) {
 	kinds := map[string]bool{"app_data": true}
 	base, _, err := ReadDraft(teamDraft, kinds, "dana", "x", "m", time.Now(), Around{})

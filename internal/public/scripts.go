@@ -36,6 +36,8 @@ var pageScripts = []struct {
 		"app.offline_forms"}},
 	{body: pushJS, PageScript: PageScript{"asks for notifications when the visitor presses the button, and only then",
 		"app.push, on /notifications"}},
+	{body: fieldJS, PageScript: PageScript{"scans a code, finds where somebody is, takes a signature", "an app's fields that are filled in so"}},
+	{body: awayJS, PageScript: PageScript{"shows what waits on this device to be sent", "an app's records that may be added without a connection"}},
 	{body: liveJS, PageScript: PageScript{"shows a thread's new posts without a reload", "boards, on a page with a thread"}},
 	{body: agentJS, PageScript: PageScript{"opens the site's assistant beside the page", "an assistant's launcher"}},
 	{body: askVoiceJS, PageScript: PageScript{"speaks, listens and translates for the assistant, on the visitor's device",

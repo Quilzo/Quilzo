@@ -50,7 +50,7 @@ const (
 
 // asAsked is a field as a form asks it, without what only a record has.
 func asAsked(fl form.Field) form.Field {
-	fl.When, fl.Unit, fl.Decimals = nil, "", nil
+	fl.When, fl.Unit, fl.Decimals, fl.By = nil, "", nil, ""
 	if fl.Kind == form.Record {
 		fl.Kind, fl.In = form.Line, "" // which it names; Linked looks whether it is there
 	}
@@ -90,6 +90,9 @@ func (c *Collection) checkWorked(fl form.Field, above map[string]formula.Field) 
 	}
 	if fl.Kind != form.Formula && fl.Kind != form.Number && (fl.Unit != "" || fl.Decimals != nil) {
 		return errors.New("has a unit or decimals, which only a number has")
+	}
+	if err := checkBy(fl); err != nil {
+		return err
 	}
 	if u := fl.Unit; utf8.RuneCountInString(u) > maxUnit || strings.TrimSpace(u) != u || strings.ContainsFunc(u, unicode.IsControl) {
 		return fmt.Errorf("has the unit %q; a unit is a few letters or a sign, such as £, kg or hours", u)

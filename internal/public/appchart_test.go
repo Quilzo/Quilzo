@@ -213,7 +213,7 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 		if got := st.openOn(&c, page); got != may {
 			t.Fatalf("whether a visitor may listen to %s is %v", page, got)
 		}
-		if drawn := strings.Contains(string(st.drawApp(&c, lookOf(&c, looks()[page[1]-'0'], 1), member.Member{}, page, nil, nil)), "data-live="); drawn != may {
+		if drawn := strings.Contains(string(st.drawApp(&c, lookOf(&c, looks()[page[1]-'0'], 1), member.Member{}, page, nil, nil, false)), "data-live="); drawn != may {
 			t.Errorf("whether %s listens for a visitor is %v", page, drawn)
 		}
 	}

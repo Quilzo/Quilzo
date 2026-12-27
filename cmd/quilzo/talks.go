@@ -447,6 +447,9 @@ func appDataForChat(c *memberdata.Collection) string {
 	if c.History {
 		seen += "; keeps what each said before"
 	}
+	if c.Offline {
+		seen += "; can be added to without a connection"
+	}
 	if totals := c.Totalled(true); len(totals) > 0 {
 		seen += "; others see totals of " + strings.Join(totals, ", ")
 	}

@@ -5,14 +5,15 @@
 {{else if eq .Kind "choice"}}<select id="{{.ID}}" name="{{.Name}}"{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{if or (not .Required) (not .Value)}}<option value="">Choose one</option>{{end}}{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
 {{else if eq .Kind "record"}}<select id="{{.ID}}" name="{{.Name}}"{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}><option value="">Choose one</option>{{range .Options}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .More}}<span class="hint">The newest are here. To choose an older one, open it and add this from there.</span>{{end}}
 {{else if eq .Kind "file"}}{{if .File}}<span class="qz-app-has">{{template "file" .}}{{if not .Required}}<label class="qz-app-tick"><input type="checkbox" name="{{.Name}}-gone" value="yes"> Take it away</label>{{end}}</span>{{end}}
-<input id="{{.ID}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if and .Required (not .File)}} required{{end}} aria-describedby="{{.ID}}-takes{{if .Help}} {{.ID}}-help{{end}}">
+{{if eq .By "sign"}}<span class="qz-by-sign" data-by-sign="{{.ID}}" hidden><canvas width="900" height="320" role="img" aria-label="Sign here with a finger or a mouse"></canvas>
+<span class="qz-by-row"><label for="{{.ID}}-typed">Or type your name</label><input id="{{.ID}}-typed" type="text" maxlength="80" autocomplete="name"><button type="button" class="btn btn-tonal">Clear</button></span></span>{{end}}<input id="{{.ID}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if and .Required (not .File)}} required{{end}} aria-describedby="{{.ID}}-takes{{if .Help}} {{.ID}}-help{{end}}">
 <span class="hint" id="{{.ID}}-takes">{{.Takes}}.{{if .File}} Choosing one puts it in place of this one.{{end}}</span>
-{{else}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" maxlength="4000" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number{{else if eq .Kind "date"}}date{{else}}text{{end}}"{{if eq .Kind "number"}} step="any"{{end}}{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{end}}{{end}}
+{{else}}{{if .By}}<span class="qz-by-row">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" maxlength="4000"{{if eq .By "scan"}} autocapitalize="off" autocomplete="off" spellcheck="false"{{else if eq .By "place"}} placeholder="51.50335, -0.11965"{{end}} type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number{{else if eq .Kind "date"}}date{{else}}text{{end}}"{{if eq .Kind "number"}} step="any"{{end}}{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{if .By}}<button type="button" class="btn btn-tonal" data-by-go="{{.By}}" hidden>{{if eq .By "scan"}}Scan{{else}}Use where I am{{end}}</button><span class="hint" role="status" data-by-said></span></span>{{end}}{{end}}{{end}}
 {{if .Help}}<span class="hint" id="{{.ID}}-help">{{.Help}}</span>{{end}}</p>{{end}}
 {{define "told"}}{{if .SeenBy}}<p class="muted qz-app-small">{{.SeenBy}}</p>{{end}}{{if .Told}}<details class="qz-app-told"><summary>How this is kept</summary><p class="muted qz-app-small">{{.Told}}</p></details>{{end}}{{end}}
 {{define "picture"}}{{if .File.Sample}}<span class="qz-app-nopic" role="img" aria-label="{{.Label}}"></span>{{else}}<img src="{{.File.Small}}" alt="{{.Label}}"{{if .File.Width}} width="{{.File.Width}}" height="{{.File.Height}}"{{end}} loading="lazy" decoding="async" draggable="false">{{end}}{{end}}
 {{define "file"}}{{if .File.Picture}}{{if .File.Sample}}{{template "picture" .}}{{else}}<a class="qz-app-pic" href="{{.File.Href}}">{{template "picture" .}}</a>{{end}}{{else}}<span class="qz-app-file">{{if .File.Sample}}{{.File.Name}}{{else}}<a href="{{.File.Href}}">{{.File.Name}}</a>{{end}} <span class="muted">{{.File.Size}}</span></span>{{end}}{{end}}
-{{define "value"}}{{if .File}}{{template "file" .}}{{else if eq .Kind "choice"}}<span class="chip">{{.Value}}</span>{{else if eq .Kind "agree"}}{{.Shown}}{{else if eq .Kind "record"}}{{if .Href}}<a href="{{.Href}}">{{.Shown}}</a>{{else}}<span class="muted">{{.Shown}}</span>{{end}}{{else if eq .Kind "date"}}<time datetime="{{.Value}}">{{.Shown}}</time>{{else}}{{.Shown}}{{end}}{{end}}
+{{define "value"}}{{if .File}}{{template "file" .}}{{else if eq .Kind "choice"}}<span class="chip">{{.Value}}</span>{{else if eq .Kind "agree"}}{{.Shown}}{{else if eq .Kind "record"}}{{if .Href}}<a href="{{.Href}}">{{.Shown}}</a>{{else}}<span class="muted">{{.Shown}}</span>{{end}}{{else if eq .Kind "date"}}<time datetime="{{.Value}}">{{.Shown}}</time>{{else if eq .By "place"}}<a href="{{.Map}}" target="_blank" rel="noopener noreferrer">{{.Shown}}<span class="visually-hidden"> on a map, in a new tab</span></a>{{else}}{{.Shown}}{{end}}{{end}}
 {{define "quick"}}{{$v := .V}}{{with .I}}{{if .Quick}}<form method="post" action="{{$v.Action}}/{{.ID}}" class="qz-app-quick" data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-only" value="{{.Quick.Name}}">
 <label class="visually-hidden" for="{{$v.Key}}-{{.ID}}-now">{{.Quick.Label}}, for {{.Title}}</label>
 <select id="{{$v.Key}}-{{.ID}}-now" name="{{.Quick.Name}}" data-app-now>{{if not .Quick.Value}}<option value="">Not set</option>{{end}}{{$q := .Quick.Value}}{{range .Quick.Choices}}<option{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select>
@@ -39,13 +40,13 @@
 <details class="qz-app-told" id="app-{{.ID}}-numbers"><summary id="app-{{.ID}}-open">The numbers</summary><div class="qz-app-table" role="region" tabindex="0" aria-label="{{.Says}}"><table><thead><tr>{{range .Heads}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}<tr>{{range $i, $x := .}}{{if $i}}<td>{{$x}}</td>{{else}}<th scope="row">{{$x}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table></div></details>
 </figure>{{end}}{{range .Notes}}<p class="muted qz-app-small qz-fig-note">{{.}}</p>{{end}}{{end}}
-{{if .Note}}<p class="muted">{{.Note}}</p>{{else}}{{$v := .}}<div class="qz-app" id="app-{{.Key}}" data-app>
+{{if .Note}}<p class="muted">{{.Note}}</p>{{else}}{{$v := .}}<div class="qz-app" id="app-{{.Key}}" data-app{{with .Who}} data-app-who="{{.}}"{{end}}{{if .Offline}} data-app-away="{{.Action}}"{{end}}>
 <p class="qz-app-said" role="status" data-app-said>{{.Done}}</p>
 {{if .Problem}}<p class="notice notice-critical" role="alert">{{.Problem}}</p>{{end}}
 {{if .Fig}}{{if .Sample}}<p class="notice">Made-up numbers, to show how it looks. What people keep is counted here once this is published.</p>{{end}}
 {{if .SignIn}}<p><a class="btn" href="{{.SignIn}}">{{.SignInSays}}</a></p>
 {{else}}<div id="app-{{.Key}}-list"{{if .Live}} data-live="{{.Live}}" data-live-says="The numbers changed just now."{{end}}>{{template "figures" .Fig}}</div>{{end}}
-{{else if .One}}<p><a href="{{.Clear}}" data-app-go>Back to all of them</a></p>
+{{else if .One}}<p class="qz-app-back"><a href="{{.Clear}}" data-app-go>Back to all of them</a></p>
 <article class="card qz-app-one" aria-labelledby="{{.Key}}-one-h">
 <div id="app-{{.Key}}-one"{{if .Live}} data-live="{{.Live}}" data-live-says="This changed just now."{{end}}>
 <h3 id="{{.Key}}-one-h">{{.One.Title}}</h3>
@@ -65,17 +66,20 @@
 <p><button type="submit" class="btn">Delete it</button></p></form></details>{{end}}
 {{if .Past}}<details class="qz-app-told qz-app-past"><summary>What it said before</summary><ol role="list">{{range .Past}}<li><p class="muted qz-app-small"><time datetime="{{.Stamp}}">{{.When}}</time>, {{.By}}</p>
 <dl>{{range .Said}}<div><dt>{{.Label}}</dt><dd>{{if .Was}}<del>{{.Was}}</del> {{end}}{{if .Now}}<ins>{{.Now}}</ins>{{else}}<span class="muted">taken away</span>{{end}}</dd></div>{{end}}</dl></li>{{end}}</ol></details>{{end}}
+<p class="qz-app-print"><button type="button" class="btn btn-quiet" data-app-print hidden>Print or save as PDF</button></p>
 </article>
-{{else}}{{if .Sample}}<p class="notice">Made-up rows, to show how it looks. What people add is here once this is published.</p>{{end}}
+{{else}}{{if .Print}}<p class="qz-app-print"><button type="button" class="btn" data-app-print hidden>Print or save as PDF</button> <a href="{{.PrintAt}}">Back to all of them</a></p>{{end}}{{if .Sample}}<p class="notice">Made-up rows, to show how it looks. What people add is here once this is published.</p>{{end}}
+{{if .Offline}}<div class="qz-app-waiting" data-app-waits hidden></div>{{end}}
 <div class="qz-app-bar">
+{{if .Away}}<p class="notice" data-app-kept>There is no connection, so what is here cannot be shown. You can still add: it waits on this device and is sent when there is one.</p>{{end}}
 {{with .Add}}<details class="qz-app-add"{{if .Open}} open{{end}}><summary class="btn">{{.Button}}</summary>
 <form method="post" action="{{$v.Action}}" class="card qz-app-form"{{if .Files}} enctype="multipart/form-data"{{end}} data-app-send{{if le (len .Fields) 3}} data-app-more{{end}}>{{if $v.Sample}}<fieldset disabled>{{end}}{{template "with" $v}}
 <p class="hp" aria-hidden="true"><label>Leave this empty <input name="{{$v.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
-{{range .Fields}}{{template "field" .}}{{end}}
+{{if and $v.Offline $v.Who}}<input type="hidden" name="app-who" value="{{$v.Who}}">{{with .NameFrom}}<input type="hidden" name="app-name" value="{{.}}">{{end}}{{end}}{{range .Fields}}{{template "field" .}}{{end}}
 <p><button type="submit" class="btn">{{.Button}}</button></p>{{template "told" .}}{{if $v.Sample}}</fieldset>{{end}}</form></details>{{end}}
 {{if .SignIn}}<p><a class="btn" href="{{.SignIn}}">{{.SignInSays}}</a></p>{{end}}
 {{if .Tools}}<form method="get" action="{{.At}}" role="search" class="qz-app-find" data-app-find aria-label="Find in {{.Title}}">{{range .Within}}<input type="hidden" name="{{.Param}}" value="{{.Value}}">{{end}}{{if .WaitsOnly}}<input type="hidden" name="{{.Key}}-waits" value="yes">{{end}}
-<p class="field"><label for="{{.Key}}-find">Find</label><input id="{{.Key}}-find" type="search" name="{{.Key}}-q" value="{{.Query}}" maxlength="100"></p>
+<p class="field"><label for="{{.Key}}-find">Find</label><input id="{{.Key}}-find" type="search" name="{{.Key}}-q" value="{{.Query}}" maxlength="100">{{if .Scans}} <button type="button" class="btn btn-tonal" data-by-go="scan" hidden>Scan</button><span class="hint" role="status" data-by-said></span>{{end}}</p>
 {{range .Filters}}<p class="field"><label for="{{.Param}}">{{.Label}}</label><select id="{{.Param}}" name="{{.Param}}" data-app-now><option value="">Any</option>{{range .Options}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></p>{{end}}
 <p class="field"><label for="{{.Key}}-order">Order</label><select id="{{.Key}}-order" name="{{.Key}}-by" data-app-now>{{range .Sorts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></p>
 <p><button type="submit" class="btn btn-tonal">Show</button>{{if .Clear}} <a href="{{.Clear}}" data-app-go>Show all</a>{{end}}</p></form>{{end}}
@@ -91,5 +95,6 @@
 <tbody>{{range .Items}}<tr><th scope="row"><a href="{{.Href}}" data-app-go>{{.Title}}</a></th>{{range .Fields}}<td>{{if .Value}}{{template "value" .}}{{else if eq .Kind "agree"}}No{{end}}</td>{{end}}{{if $v.Last}}<td>{{template "by" .}}{{template "quick" ($v.Of .)}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}
 {{else if .Items}}<ul class="{{if .Cards}}qz-app-grid{{else}}qz-app-list{{end}}" role="list">{{range .Items}}{{template "card" ($v.Of .)}}{{end}}</ul>{{end}}
 {{if .More}}<p><a class="btn btn-tonal" href="{{.More}}" data-app-go>Show more</a></p>{{end}}
+{{if and .PrintAt (not .Print)}}<p class="qz-app-print qz-app-small"><a href="{{.PrintAt}}">Print them, or save as PDF</a></p>{{end}}
 </div>{{end}}
 </div>{{end}}

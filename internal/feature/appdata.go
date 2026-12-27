@@ -34,6 +34,8 @@ type AppPart struct {
 	Rules  []memberdata.Rule `json:"rules,omitempty"`
 	// History has it keep, from now on, what each record said before.
 	History bool `json:"history,omitempty"`
+	// Offline lets one be added without a connection, from now on.
+	Offline bool `json:"offline,omitempty"`
 }
 
 // The accounts an app needs: whoever likes makes one, or those invited.
@@ -75,7 +77,7 @@ func validateAppData(p *Package, bad func(string, ...any), unique func(kind, nam
 		if slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Name == a.Of }) {
 			bad("app data %q is declared here, so what is added to it is written there", a.Of)
 		}
-		if len(a.Fields) == 0 && len(a.Rules) == 0 && !a.History {
+		if len(a.Fields) == 0 && len(a.Rules) == 0 && !a.History && !a.Offline {
 			bad("the addition to app data %q adds nothing", a.Of)
 		}
 		named(fmt.Sprintf("the addition to app data %q", a.Of), a.Rules)
@@ -106,6 +108,7 @@ func (a AppPart) With(c memberdata.Collection) (memberdata.Collection, error) {
 		}
 	}
 	c.History = c.History || a.History
+	c.Offline = c.Offline || a.Offline
 	return c, c.Validate()
 }
 
@@ -201,6 +204,14 @@ func (p *Package) appLines() (lines []Line, because []string) {
 				text += fmt.Sprintf(" %s is worked out, as %s.", quoted([]form.Field{f}), f.Formula)
 			}
 		}
+		for _, f := range c.Fields {
+			if f.By == memberdata.ByPlace {
+				text += " " + quoted([]form.Field{f}) + " is where somebody is, when they press for it."
+			}
+		}
+		if c.Offline {
+			text += " One can be added without a connection: " + waitsOnADevice + "."
+		}
 		if may := c.FieldsFor(who(memberdata.Member), memberdata.Change); len(may) > 0 {
 			text += " Other people with an account can change " + labelled(c, may) + "."
 		}
@@ -267,6 +278,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		}
 		if a.History {
 			says = append(says, "it keeps what each said before, shown to whoever may read it")
+		}
+		if a.Offline {
+			says = append(says, waitsOnADevice)
 		}
 		lines = append(lines, Line{Text: fmt.Sprintf("What people keep in %s: %s", a.Of, strings.Join(says, "; ")), Flag: "personal"})
 	}
@@ -342,7 +356,13 @@ type AppDraft struct {
 	AddedBy string      `json:"added_by,omitempty"`
 	// History keeps what each said before.
 	History bool `json:"history,omitempty"`
+	// Offline lets one be added without a connection.
+	Offline bool `json:"offline,omitempty"`
 }
+
+// waitsOnADevice is what adding without a connection comes to, for whoever
+// decides on it.
+const waitsOnADevice = "what somebody adds without a connection waits on their own device until there is one, with the names it may belong to"
 
 // RoleDraft is what people with a role, such as manager, may do with one:
 // which fields they read (all of them when it names none) and change, which
@@ -452,6 +472,7 @@ const AppDataPrompt = `- app_data: what the people who use the app keep in it, s
   kind is line, para, email, number, date, choice (with choices), agree, file or record. A file field keeps a photograph or a document with the record, such as a picture of the damage or a signed certificate, and accept says which: ["image"], ["document"] (a PDF) or both, and "text", "audio" or "video" for those. It is shown to whoever sees the field, a picture as one, and on a phone it offers the camera. A job cannot write one. The writer sees, changes and deletes their own. seen_by is who else sees one: "nobody" (only them and the staff), "members" (anybody with an account) or "everybody" (anybody who visits); private are the fields those others do not see. members_change are fields anybody with an account may change on anybody's, such as a task's status. staff_change are fields only the staff set, such as a decision. named shows the writer's name to the others. review makes one wait for a person before others see it: say true when seen_by is "everybody". keep_days is left out to keep one until its writer deletes it.
   A field of the kind record says which record of another app data this one belongs to: {name: "project", label: "Project", kind: "record", in: "projects"}, for the tasks of a project, the hours on a job or the notes of a client. People choose it by its name, and its page lists what belongs to it, with a button to add one. Declare both; each needs a page that shows it.
   roles: [{role, read: [FIELD], change: [FIELD], decide: [FIELD], add}] is for a team where some see or do more: a manager who sees everybody's hours and approves them, a dispatcher who gives out jobs. Everybody without a role still has only what seen_by says, so say "nobody" and a role that reads when only some may see them. read is left out for every field. decide is a field that only somebody with the role sets, on what others asked for and never on their own: a choice such as Approved or Declined, with nobody writing it when they ask; the app shows them what waits, and a decision falls when what was decided on is changed. add with added_by: "roles" is for what only some may start, such as projects. The owner gives people their roles on the Members screen or with the invitation. history: true keeps what each said before and who changed it: say it for hours, money, stock and anything decided.
+  Three kinds are for a phone in the hand: scan (a barcode or QR code read by the camera, and typed where it cannot be; one can then be found by scanning it), place (where somebody is, when they press for it) and sign (a signature drawn with a finger). offline: true lets people add one without a connection: it waits on their phone and is sent when there is one. Say it for work done away from a desk: on a site, on the road, in a store room, in a field. It cannot be said where a field is sensitive. The app has a button to print one, or all of them, or save them as PDF: build none.
   notice tells the writer what happens to it, purpose is what it is for, basis is contract, legitimate-interests or consent (which needs a required agree field).
   Use app_data for what the app's users write, and collections for what the staff write. A page shows it, and lets people add to it and change it, with a section {"app_data": {"name": NAME, "title": "...", "view": "list", "cards", "table" or "board", "group": the choice field a board's columns are, "whose": "everybody" or "mine"}}. That section has the form, the search and the buttons: write no form for it.
   A field may also be worked out from the others of the same record, and is asked of nobody: {name, label, kind: "formula", formula, unit, decimals}. A formula has numbers, "words", the names of fields declared above it (number, date, choice, agree), + - * / ( ), = != < <= > >=, and, or, not, if(condition, value, otherwise), sum, average, min, max, round(x, 2), abs, days(from, to) and today(): price * quantity, or if(score >= 15, "High", "Low"). unit, such as £, kg or hours, and decimals are for a number and for a formula that comes to one.
@@ -684,7 +705,7 @@ func asDrafted(c *memberdata.Collection) AppDraft {
 		SeenBy: "nobody", KeepDays: c.RetentionDays, Named: c.Signed, Review: c.Review,
 		MembersChange: c.FieldsFor(memberdata.Who{Kind: memberdata.Member}, memberdata.Change),
 		StaffChange:   c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)}
-	d.History = c.History
+	d.History, d.Offline = c.History, c.Offline
 	for _, role := range c.Roles() {
 		may := func(what string) []string {
 			return c.FieldsFor(memberdata.Who{Kind: memberdata.Role, Name: role}, what)
@@ -731,7 +752,8 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 	}
 	c := memberdata.Collection{Name: d.Name, Title: strings.TrimSpace(plaintext.Clean(d.Title)), Intro: d.Intro,
 		Notice: strings.TrimSpace(d.Notice), Purpose: strings.TrimSpace(d.Purpose), Basis: d.Basis,
-		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && (member || len(d.Roles) > 0), Review: d.Review && member, History: d.History}
+		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && (member || len(d.Roles) > 0), Review: d.Review && member, History: d.History,
+		Offline: d.Offline}
 	for _, f := range d.Fields {
 		c.Fields = append(c.Fields, drafted(f))
 	}
@@ -756,6 +778,16 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 // plain.
 func drafted(f form.Field) form.Field {
 	f.When = nil
+	// A model says the kind it means; it is an ordinary one, filled in so.
+	switch by := string(f.Kind); by {
+	case memberdata.ByScan, memberdata.ByPlace:
+		f.Kind, f.By = form.Line, by
+	case memberdata.BySign, "signature":
+		f.Kind, f.By = form.File, memberdata.BySign
+	}
+	if f.By == memberdata.BySign {
+		f.Accept = []string{"image"}
+	}
 	if f.Formula != "" && f.Kind == "" {
 		f.Kind = form.Formula
 	}
@@ -800,8 +832,8 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 	}
 	part.Rules, err = rules, errors.Join(err, wrong)
 	part.Rules = slices.DeleteFunc(part.Rules, func(r memberdata.Rule) bool { return hasRule(have.Rules, r) })
-	part.History = d.History && !have.Keeps()
-	if err == nil && len(part.Fields) == 0 && len(part.Rules) == 0 && !part.History {
+	part.History, part.Offline = d.History && !have.Keeps(), d.Offline && !have.Offline
+	if err == nil && len(part.Fields) == 0 && len(part.Rules) == 0 && !part.History && !part.Offline {
 		err = errors.New("nothing in it is new")
 	}
 	return part, err

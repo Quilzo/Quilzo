@@ -175,3 +175,33 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 @media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:color-mix(in srgb,CanvasText 45%,Canvas)}}
 .qz-fig td{font-variant-numeric:tabular-nums}
 @container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}}
+/* What waits on this device to be sent, over what is there already. */
+.qz-app-waiting{display:grid;gap:var(--space-3,.75rem);margin-block:var(--space-4,1rem)}
+.qz-app-waiting[hidden]{display:none}
+.qz-app-waiting-says{margin:0;font-size:var(--text-base,1rem);font-weight:650}
+.qz-app-waiting .qz-app-card{border-inline-start:3px solid var(--primary,currentColor)}
+.qz-app-waiting .qz-app-card p{margin:0}
+.qz-app-acts{display:flex;flex-wrap:wrap;gap:var(--space-2,.5rem)}
+/* A hand with a field: a code read, a place found, a signature drawn. */
+.qz-by-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2,.5rem)}
+.qz-by-row>input{flex:1 1 12rem;min-width:0}
+.qz-by-sign{display:grid;gap:var(--space-2,.5rem)}
+.qz-by-sign[hidden]{display:none}
+.qz-by-sign canvas{width:100%;max-width:36rem;height:auto;background:#fff;border:1px solid var(--outline,currentColor);border-radius:var(--radius,8px);touch-action:none;cursor:crosshair}
+.qz-by-scan{border:0;border-radius:var(--radius-lg,16px);padding:var(--space-4,1rem);max-width:min(92vw,32rem);background:var(--surface,#fff);color:var(--on-surface,#111)}
+.qz-by-scan::backdrop{background:rgb(0 0 0/.6)}
+.qz-by-scan video{display:block;width:100%;max-height:60vh;border-radius:var(--radius,8px);background:#000;margin-block:var(--space-3,.75rem)}
+.qz-app-print{margin:0}
+@media print{
+.qz-app-print,.qz-app-back,.qz-app-bar,.qz-app-edit,.qz-app-waiting,.qz-app-said,.qz-app-told,.qz-app-quick,.qz-app-under .btn,.qz-app-one>p>a{display:none!important}
+main:has(.qz-app-one,button[data-app-print])>.section:not(:has(.qz-app-one,button[data-app-print])){display:none}
+.qz-app time,.qz-app .chip,.qz-app-table td:has(time){white-space:nowrap}
+.qz-app a::after{content:none!important}
+.qz-app a{color:inherit;text-decoration:none}
+.card.qz-app-one,.card.qz-app-card{border:0;padding:0;background:none;color:#000;box-shadow:none}
+.qz-app-table{overflow:visible}
+.qz-app-table table{width:100%;font-size:9.5pt}
+.qz-app-table thead{display:table-header-group}
+.qz-app-table tr,.qz-app-card,.qz-app-under li{break-inside:avoid}
+.qz-app-all img,.qz-by-sign canvas{max-height:9cm;width:auto}
+}

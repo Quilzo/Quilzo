@@ -1453,6 +1453,24 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	if live {
 		allowScript(w.Header(), liveHash)
 	}
+	var helps map[string]bool
+	if live {
+		helps = st.helpsOn(body)
+	}
+	if len(helps) > 0 {
+		allowScript(w.Header(), fieldHash)
+		allowDevice(w.Header(), helps)
+	}
+	away := live && st.awayOn(body)
+	if away {
+		allowScript(w.Header(), awayHash)
+		if r.Header.Get(awayHeader) == awayPage {
+			if m, in := st.signedIn(r); in {
+				w.Header().Set(awayWhose, appMark(m.ID))
+			}
+			r = r.WithContext(forDevice(r.Context()))
+		}
+	}
 	if launch {
 		allowScript(w.Header(), agentHash)
 		allowFrameSelf(w.Header())
@@ -1534,6 +1552,12 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		html = lang.in(html)
 		if live {
 			html = insertBeforeHead(html, liveScript())
+		}
+		if away {
+			html = insertBeforeHead(html, awayScript())
+		}
+		if len(helps) > 0 {
+			html = insertBeforeHead(html, "<script>"+fieldJS+"</script>\n")
 		}
 		html = WithApp(html, body)
 		if launch {
@@ -2391,6 +2415,10 @@ const offlineWorker = `// quilzo service worker. Network-first: publishing must 
 // every cache but this one, which is how what it kept leaves the device.
 const CACHE = 'quilzo-v2';
 const OFFLINE = '/offline';
+// What an app keeps for one person (appaway.go), and the page of it there is
+// for an address when the network is gone.
+const MINE = 'quilzo-mine';
+let lost = () => undefined;
 
 const keeps = (res, url) => {
   const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
@@ -2404,7 +2432,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== MINE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -2429,7 +2457,8 @@ self.addEventListener('fetch', (e) => {
         return res;
       })
       .catch(() =>
-        caches.match(e.request).then((hit) => hit || caches.match(OFFLINE))
+        caches.open(CACHE).then((c) => c.match(e.request).then((hit) => hit ||
+          (e.request.mode !== 'navigate' ? Response.error() : Promise.resolve(lost(url)).then((mine) => mine || c.match(OFFLINE)))))
       )
   );
 });
@@ -2463,6 +2492,9 @@ func (st *Site) workerJS() string {
 		js = offlineWorker
 		if st.isApp() {
 			js += st.nativeWorker()
+			if st.memberDataOn() {
+				js += st.awayWorker()
+			}
 		}
 	}
 	if st.OfflineForms {

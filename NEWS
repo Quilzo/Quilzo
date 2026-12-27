@@ -18,6 +18,14 @@ Unreleased
     it. Ask for it with "keep a history of changes".
 *** A spreadsheet's rows find their project by its name.
 
+** New: apps for work away from a desk
+*** People can add to an app with no signal. It waits on their phone, is sent
+    when there is a connection, and is kept once however often it is sent. Ask
+    for it with "my crew has no signal on site".
+*** A field can scan a barcode or a QR code, take where somebody is, or take a
+    signature. Things are found by scanning them.
+*** Print any record or a whole list, or save it as a PDF.
+
 ** New: put it online, on your own Cloudflare account
 *** Publishing has a screen that moves what you made on your computer to your
     own account, where it is open to everybody with your computer off. Two

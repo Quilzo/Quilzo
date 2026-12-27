@@ -295,7 +295,7 @@ func TestTheServiceWorkerDropsWhatAnEarlierOneKept(t *testing.T) {
 	if strings.Contains(js, "'quilzo-v1'") {
 		t.Error("the worker reads the cache that kept every answer, private ones among them")
 	}
-	if !strings.Contains(js, "keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))") {
+	if !strings.Contains(js, "keys.filter((k) => k !== CACHE && k !== MINE).map((k) => caches.delete(k))") {
 		t.Error("the worker no longer deletes the caches that are not its own; this test is out of date")
 	}
 }

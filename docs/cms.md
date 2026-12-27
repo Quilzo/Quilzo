@@ -2087,6 +2087,42 @@ mind, and show no totals of what would hurt somebody:
   quarter of it, it can be a quarter too high or too low, and the parts of a
   chart need not add up to its total. The more people, the nearer it is.
 
+### Away from a desk
+
+**Without a connection.** With `"offline": true` a record can be added where
+there is no signal: on a roof, in a basement, on the road. The page opens with
+its form, says that what is there cannot be shown, and what is written waits on
+that phone or computer, each with when it was written. It is sent when there is
+a connection, once, even when the first try arrived and only its answer was
+lost. One the site refuses says why, and is put right or taken back there.
+
+- New records only. A change is made with a connection, since others may have
+  changed the same record meanwhile.
+- The device keeps the empty form, with the names a record may belong to, and
+  what waits: nobody's records. Both go when they sign out, which sends what
+  waits first and asks before anything is lost.
+- What waits is sent under the account it was written in, and no other.
+- Fifty at the most, for thirty days.
+- A collection with a field marked sensitive cannot have it. The device's own
+  lock is what protects what waits.
+
+It needs `site.offline`, which is on where people sign in unless you turned it
+off.
+
+**A code, a place, a signature.** An ordinary field can be filled in by the
+phone: `"by": "scan"` on a line reads a barcode or a QR code, and the search
+finds one by scanning it; `"by": "place"` on a line is where somebody is, when
+they press for it, and opens on a map in a new tab; `"by": "sign"` on a file
+that takes an image is a signature drawn with a finger, or a name typed. Where
+the device cannot, the line is typed and the picture chosen. The camera's
+picture stays on the device; only the code it read is sent. The page may ask
+for the camera or for a place only when it has such a field, and the browser
+asks the person as well.
+
+**On paper.** Every record has a button to print it or save it as a PDF, and a
+list has one for all of it, up to 500. It is printed by the device, in the app's
+own type, with no buttons or menus.
+
 ### Files and photographs in a record
 
 A field of kind `file` holds one: the damage somebody reports, a certificate,

@@ -186,6 +186,9 @@ type Field struct {
 	Decimals *int   `json:"decimals,omitempty"`
 	// In is the collection a field of the kind record chooses from.
 	In string `json:"in,omitempty"`
+	// By is how the device helps fill it in: scan or place, for a line, and
+	// sign, for a file. For what an app's people keep too (by.go).
+	By string `json:"by,omitempty"`
 }
 
 // When is the answer that makes a field asked.
@@ -449,6 +452,9 @@ func (f *Form) Validate() error {
 		if fl.Formula != "" || fl.Unit != "" || fl.Decimals != nil {
 			return fmt.Errorf("%q has a formula, a unit or decimals, which are for what people keep in an app; "+
 				"in a form, say what it is in in the label", fl.Name)
+		}
+		if fl.By != "" {
+			return fmt.Errorf("%q is filled in by %s, which is for what people keep in an app", fl.Name, fl.By)
 		}
 		if fl.In != "" {
 			return fmt.Errorf("%q chooses from %s, which is for what people keep in an app", fl.Name, fl.In)

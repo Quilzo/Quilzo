@@ -171,6 +171,9 @@ type Collection struct {
 	// History keeps what a record said before, with who changed it and
 	// when (history.go).
 	History bool `json:"history,omitempty"`
+	// Offline lets one be added without a connection: it waits on the
+	// device of whoever wrote it, and is sent when there is one (away.go).
+	Offline bool `json:"offline,omitempty"`
 	// PerMember is how many records one member may keep here; zero is
 	// DefaultPerMember.
 	PerMember int    `json:"per_member,omitempty"`
@@ -210,6 +213,9 @@ func (c *Collection) Validate() error {
 			return fmt.Errorf("%s asks %s only on an earlier answer; a record kept for members asks every "+
 				"field it has, so that what a rule names is always there to show", c.Name, fl.Name)
 		}
+	}
+	if err := c.validateOffline(); err != nil {
+		return err
 	}
 	if err := c.validateWorked(whole); err != nil {
 		return err
@@ -522,6 +528,9 @@ type Record struct {
 	// Brought says which spreadsheet staff brought it in from, a word for
 	// each time they did; empty when somebody wrote it (Bring).
 	Brought string `json:"brought,omitempty"`
+	// Once is the word the device it was written on marked it with, so that
+	// sent twice it is kept once (away.go).
+	Once string `json:"once,omitempty"`
 	// Log is what it said before (history.go).
 	Log []Step `json:"log,omitempty"`
 }
@@ -729,28 +738,38 @@ func Counted(recs []Record) int {
 
 // Add keeps a new record for owner, with its files.
 func (s *Store) Add(c *Collection, owner string, t Taken) (Record, error) {
+	r, _, err := s.AddOnce(c, owner, t, "")
+	return r, err
+}
+
+// AddOnce is Add for what a device may send again: one its owner has already
+// under the same word is answered, and said to have been there.
+func (s *Store) AddOnce(c *Collection, owner string, t Taken, once string) (Record, bool, error) {
 	done, err := s.hold()
 	if err != nil {
-		return Record{}, err
+		return Record{}, false, err
 	}
 	defer done()
-	if err := s.checkLinks(c, t, nil); err != nil {
-		return Record{}, err
-	}
 	mine, bad, err := s.owned(c.Name, owner)
 	if err != nil {
-		return Record{}, err
+		return Record{}, false, err
+	}
+	if r, there := sentBefore(mine, once); there {
+		return r, true, nil
+	}
+	if err := s.checkLinks(c, t, nil); err != nil {
+		return Record{}, false, err
 	}
 	// One that could not be read is still one they keep.
 	if Counted(mine)+len(bad) >= c.Limit() {
-		return Record{}, ErrFull
+		return Record{}, false, ErrFull
 	}
 	id, err := collection.NewID()
 	if err != nil {
-		return Record{}, err
+		return Record{}, false, err
 	}
 	now := s.now().UTC()
-	r := Record{ID: id, Collection: c.Name, Owner: owner, Values: map[string]string{}, Created: now, Updated: now}
+	r := Record{ID: id, Collection: c.Name, Owner: owner, Values: map[string]string{}, Created: now, Updated: now, Once: once}
 	for k, v := range t.Values {
 		if fl, _ := c.Field(k); fl.Kind != form.Formula {
 			r.Values[k] = v
@@ -759,12 +778,12 @@ func (s *Store) Add(c *Collection, owner string, t Taken) (Record, error) {
 	r.hold(t.Files)
 	r.written(c)
 	if err := s.putFiles(r, t.Files); err != nil {
-		return Record{}, errors.Join(err, s.dropFiles(r))
+		return Record{}, false, errors.Join(err, s.dropFiles(r))
 	}
 	if err := s.write(r); err != nil {
-		return Record{}, errors.Join(err, s.dropFiles(r))
+		return Record{}, false, errors.Join(err, s.dropFiles(r))
 	}
-	return r, nil
+	return r, false, nil
 }
 
 // hold names files in the record, in the order of their fields' names.

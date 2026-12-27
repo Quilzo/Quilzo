@@ -53,6 +53,8 @@ var appTemplate = template.Must(template.New("app").Parse(appHTML))
 const (
 	appRows    = 60
 	appRowsMax = 200
+	// appPrinted is how many a list for paper holds.
+	appPrinted = 500
 	// appNamesUpto is how many records are searched by whose they are: a
 	// name is on its account, and each is a file to read.
 	appNamesUpto = 1000
@@ -201,6 +203,8 @@ func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
 
 type appField struct {
 	ID, Name, Label, Kind, Help, Value, Unit string
+	// By is how the device helps fill it in (internal/memberdata, by.go).
+	By string
 	// Says is a number as it is read: its unit, its decimals.
 	Says     string
 	Required bool
@@ -258,6 +262,9 @@ func (f *appForm) Files() bool {
 	return slices.ContainsFunc(f.Fields, func(f appField) bool { return f.Kind == appFileField })
 }
 
+// NameFrom is the field one that waits on a device is called by.
+func (f *appForm) NameFrom() string { return nameFrom(f.Fields) }
+
 type appView struct {
 	Key, Action, Page, With, Live, Clear, SignIn string
 	Title                                        string
@@ -288,7 +295,16 @@ type appView struct {
 	Filters       []appFilter
 	Sorts         []appOption
 	Tools, Sample bool
-	Honeypot      string
+	// Away is on a device that keeps the page for when there is no
+	// connection; Offline is that one may be added then, and Who the mark of
+	// whoever looks (appaway.go).
+	Away, Offline bool
+	// Scans is that one may be found by its code. Print is the whole list,
+	// for paper, and PrintAt where that is.
+	Scans, Print bool
+	PrintAt      string
+	Who          string
+	Honeypot     string
 	// At is the page's address, and Last what the table's last column says
 	// it is, when it has one.
 	At, Last string
@@ -342,7 +358,7 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 		if st.MemberData.Tried && len(look.asks.Figures) > 0 {
 			return st.appDataSample(d, index, page, args)
 		}
-		return st.drawApp(c, look, m, page, args, typed)
+		return st.drawApp(c, look, m, page, args, typed, isForDevice(r))
 	}
 }
 
@@ -359,13 +375,20 @@ func appSays(text string) tmpl.Markup {
 }
 
 // drawApp draws one section for m, who is nobody when they have no id.
-func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, page string, args map[string]string, typed *appTyped) tmpl.Markup {
+func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, page string, args map[string]string, typed *appTyped, device bool) tmpl.Markup {
 	v := &appView{Key: l.key, Action: "/app/" + c.Name, Page: page, At: PagePath(page), Title: c.Title, With: appWith(l.key, args),
-		Empty: l.empty, Honeypot: form.Honeypot, Done: appDone[args[l.key+"-done"]]}
+		Empty: l.empty, Honeypot: form.Honeypot, Done: appDone[args[l.key+"-done"]],
+		Offline: st.Offline && c.Offline, Who: appMark(m.ID)}
 	if typed != nil && typed.coll == c.Name && typed.key == l.key {
 		v.Problem, v.Done = typed.problem, ""
 	} else {
 		typed = nil
+	}
+	if device {
+		if !st.awayForm(v, c, l, readerOf(m), st.linking(m)) {
+			return appSays("What is here is shown when there is a connection.")
+		}
+		return drawnApp(v)
 	}
 	here := PagePath(page)
 	if m.ID == "" && (len(c.Shared(false)) == 0 || l.mine || st.mayAdd(c)) {
@@ -414,7 +437,7 @@ func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, pa
 		}
 	}
 	st.drawList(v, c, l, recs, m, here, args, by, links)
-	if m.ID != "" && l.add {
+	if m.ID != "" && l.add && !v.Print {
 		if fields := c.Creates(readerOf(m)); len(fields) > 0 {
 			f := &appForm{Button: l.button, Told: c.TellingOf(st.MemberData.sentOn(c)), SeenBy: c.SeenBy()}
 			var values map[string]string
@@ -518,7 +541,7 @@ func appFields(c *memberdata.Collection, names []string, values map[string]strin
 		}
 		kind, choices := c.Gives(n)
 		f := appField{Name: fl.Name, Label: label, Kind: string(kind), Help: fl.Help, Value: values[fl.Name],
-			Required: fl.Required, Choices: choices, Unit: fl.Unit}
+			Required: fl.Required, Choices: choices, Unit: fl.Unit, By: fl.By}
 		if fl.Kind == form.File {
 			f.Accept, f.Takes = fl.AcceptTypes(), fl.Takes()
 		}
@@ -711,7 +734,21 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 		at = 0
 	}
 	upto := min(at+l.rows, len(rows))
-	if upto < len(rows) {
+	if v.Scans = slices.ContainsFunc(c.Fields, func(f form.Field) bool { return f.By == memberdata.ByScan && seen[f.Name] }); v.Scans && total > 0 {
+		v.Tools = true
+	}
+	if args[l.key+"-print"] != "" {
+		// Everything there is to read, on paper: a table, and no buttons.
+		at, upto = 0, min(len(rows), appPrinted)
+		v.Print, v.Tools, l.view = true, false, "table"
+		v.PrintAt = appHref(here, l.key, args, l.key, "", l.key+"-print", "")
+		if upto < len(rows) {
+			v.Problem = fmt.Sprintf("The first %d of %d are here. Find fewer to print the rest.", upto, len(rows))
+		}
+	} else if len(rows) > 0 {
+		v.PrintAt = appHref(here, l.key, args, l.key, "", l.key+"-from", "", l.key+"-print", "yes")
+	}
+	if upto < len(rows) && !v.Print {
 		v.More = appHref(here, l.key, args, l.key, "", l.key+"-from", strconv.Itoa(upto))
 	}
 	v.Shown = len(rows)
@@ -730,7 +767,7 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 				kept = append(kept, f)
 			}
 		}
-		if at := slices.IndexFunc(kept, func(f appField) bool { return f.File != nil && f.File.Picture }); at >= 0 && l.view != "table" {
+		if at := slices.IndexFunc(kept, func(f appField) bool { return f.File != nil && f.File.Picture && f.By != memberdata.BySign }); at >= 0 && l.view != "table" {
 			cover := kept[at]
 			it.Cover, kept = &cover, slices.Delete(kept, at, at+1)
 		}
@@ -876,13 +913,22 @@ func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this site does not take these from its members", http.StatusForbidden)
 		return
 	}
+	once := r.PostForm.Get(appOnce)
+	if !memberdata.ValidOnce(once) {
+		once = ""
+	}
+	if rec, there := st.MemberData.Store.Sent(c.Name, m.ID, once); there {
+		back.to(w, r, "", addedAs(rec))
+		return
+	}
 	taken, err := c.Take(fields, memberdata.Sent{Values: sent(r), Files: files}, nil)
 	var rec memberdata.Record
+	there := false
 	if err == nil {
 		err = st.linking(m).fit(c, taken, nil)
 	}
 	if err == nil {
-		rec, err = st.MemberData.Store.Add(c, m.ID, taken)
+		rec, there, err = st.MemberData.Store.AddOnce(c, m.ID, taken, once)
 	}
 	if err == nil && !st.stillMember(m.ID) {
 		_, _ = st.MemberData.Store.Erase([]memberdata.Record{rec})
@@ -896,12 +942,18 @@ func (st *Site) appCreate(w http.ResponseWriter, r *http.Request) {
 		back.again(st, w, r, c, "", againWith(err, files))
 		return
 	}
-	st.appTell("added", c.Name, rec.ID)
-	done := "added"
-	if rec.Held {
-		done = "held"
+	if !there {
+		st.appTell("added", c.Name, rec.ID)
 	}
-	back.to(w, r, "", done)
+	back.to(w, r, "", addedAs(rec))
+}
+
+// addedAs is what somebody is told of one they added.
+func addedAs(r memberdata.Record) string {
+	if r.Held {
+		return "held"
+	}
+	return "added"
 }
 
 // appChange answers POST /app/COLLECTION/ID: a change to one somebody may
@@ -979,6 +1031,11 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		return nil, none, nil, appBack{}, false
 	}
 	m, in := st.signedIn(r)
+	if !in && waited(r) {
+		privately(w)
+		http.Error(w, "sign in to send this", http.StatusUnauthorized)
+		return nil, none, nil, appBack{}, false
+	}
 	if !in && st.sameSite(r) {
 		// Read for where to come back to, once they have signed in. What
 		// comes with files is not: this reads no such body.
@@ -999,6 +1056,11 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		st.signal(FormSpam, "app:"+c.Name, r)
 		privately(w)
 		http.Error(w, "that could not be taken", http.StatusBadRequest)
+		return nil, none, nil, appBack{}, false
+	}
+	if who := r.PostForm.Get(appWho); who != "" && who != appMark(m.ID) {
+		privately(w)
+		http.Error(w, "this was written by somebody else, who has since signed out: open the page again", http.StatusConflict)
 		return nil, none, nil, appBack{}, false
 	}
 	back := appBack{page: r.PostForm.Get(AppPage), key: r.PostForm.Get(AppKey), with: r.PostForm.Get(appKept)}
@@ -1034,6 +1096,10 @@ func (b appBack) args() map[string]string {
 }
 
 func (b appBack) to(w http.ResponseWriter, r *http.Request, open, done string) {
+	if waited(r) {
+		answerAway(w, done)
+		return
+	}
 	privately(w)
 	http.Redirect(w, r, appHref(PagePath(b.page), b.key, b.args(), b.key, open, b.key+"-done", done), http.StatusSeeOther)
 }
@@ -1044,6 +1110,11 @@ func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memb
 	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(forVisitor(why), ".") + ".", values: sent(r)}
 	if first, n := utf8.DecodeRuneInString(typed.problem); n > 0 {
 		typed.problem = string(unicode.ToUpper(first)) + typed.problem[n:]
+	}
+	if waited(r) {
+		privately(w)
+		http.Error(w, typed.problem, http.StatusUnprocessableEntity)
+		return
 	}
 	at, err := url.Parse(appHref(PagePath(b.page), b.key, b.args(), b.key, id))
 	if err != nil {
@@ -1258,6 +1329,12 @@ func sampleOf(fl form.Field, i int) string {
 		return "example"
 	case form.Record:
 		return strconv.Itoa(i%2 + 1)
+	}
+	switch fl.By {
+	case memberdata.ByScan:
+		return "50123450000" + strconv.Itoa(17+i)
+	case memberdata.ByPlace:
+		return "51.50335, -0.1196" + strconv.Itoa(i%10)
 	}
 	label := strings.TrimRight(fl.Label, " ?:.")
 	if label == "" {
