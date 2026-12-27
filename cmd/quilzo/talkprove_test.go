@@ -32,6 +32,16 @@ func TestAChangeIsProvedAsItsVisitorsWouldUseIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Set("browser.path", chrome, "the test's browser", "dana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		t.Fatal(err)
+	}
 	browserTestLaunch = func(ctx context.Context) (*cdp.Browser, error) {
 		return cdp.Launch(ctx, cdp.Options{Path: chrome, Profile: filepath.Join(t.TempDir(), "p"), Stderr: io.Discard})
 	}
@@ -88,10 +98,6 @@ func TestAChangeIsProvedAsItsVisitorsWouldUseIt(t *testing.T) {
 
 	// With accounts off nobody can open a page for members, which is the
 	// owner's to know and not the model's to mend.
-	cfg, err := loadConfig(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := cfg.Set("site.members", "off", "", "dana"); err != nil {
 		t.Fatal(err)
 	}

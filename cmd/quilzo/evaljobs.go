@@ -73,13 +73,18 @@ func jobSites(root, dir string) error {
 				return err
 			}
 		}
-		if err := os.MkdirAll(filepath.Join(at, "templates"), 0o700); err != nil {
+		templates := filepath.Join(at, "templates")
+		if err := os.MkdirAll(templates, 0o700); err != nil {
+			return err
+		}
+		// The layouts a new site has.
+		if _, err := installStarter(templates, "sections"); err != nil {
 			return err
 		}
 		if empty {
 			continue
 		}
-		featureDesignDir = filepath.Join(at, "templates")
+		featureDesignDir = templates
 		p, body, err := readFeatureBytes(store, evals.Shop, "")
 		if err != nil {
 			return fmt.Errorf("the site the jobs start from: %w", err)
