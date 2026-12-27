@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-func signer(t *testing.T) ([][]byte, ed25519.PrivateKey, ed25519.PublicKey) {
+func signer(t testing.TB) ([][]byte, ed25519.PrivateKey, ed25519.PublicKey) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -39,7 +39,7 @@ func signer(t *testing.T) ([][]byte, ed25519.PrivateKey, ed25519.PublicKey) {
 	return [][]byte{der}, priv, pub
 }
 
-func samplePNG(t *testing.T) []byte {
+func samplePNG(t testing.TB) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	for x := 0; x < 16; x++ {
@@ -54,7 +54,7 @@ func samplePNG(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-func sampleJPEG(t *testing.T) []byte {
+func sampleJPEG(t testing.TB) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	var b bytes.Buffer
@@ -563,5 +563,25 @@ func TestVerifyWithoutAKeyIsRefused(t *testing.T) {
 	}
 	if _, err := Verify(signed, nil); err == nil {
 		t.Error("Verify accepted an empty key")
+	}
+}
+
+// What a picture says about itself comes with the picture, from anybody. A
+// length no file can have, a number too low to hold and a map that says one
+// thing twice are refused, and none of them stops the program.
+func TestAValueThatCannotBeIsRefused(t *testing.T) {
+	most := []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+	for what, b := range map[string][]byte{
+		"a list longer than any file":  append([]byte{0x9b}, most...),
+		"a map longer than any file":   append([]byte{0xbb}, most...),
+		"a number lower than any held": append([]byte{0x3b}, most...),
+		"a name said twice":            {0xa2, 0x61, 'a', 0x01, 0x61, 'a', 0x02},
+	} {
+		if v, err := Decode(b); err == nil {
+			t.Errorf("%s was read as %#v", what, v)
+		}
+	}
+	if v, err := Decode([]byte{0xa2, 0x61, 'a', 0x01, 0x61, 'b', 0x82, 0x20, 0x02}); err != nil {
+		t.Errorf("an honest one: %#v %v", v, err)
 	}
 }
