@@ -50,6 +50,9 @@ type Trigger struct {
 	Every Duration `json:"every,omitempty"`
 	At    string   `json:"at,omitempty"`
 	Zone  string   `json:"zone,omitempty"`
+	// Day is the day of the week a schedule of whole weeks is on:
+	// "monday". Empty counts the weeks from the first run.
+	Day string `json:"day,omitempty"`
 	// Goal is what each run is asked to do. What started it is given to
 	// the run after this, as data.
 	Goal string `json:"goal"`
@@ -110,6 +113,16 @@ func (t Trigger) Validate() error {
 				return fmt.Errorf("a schedule at a time of day repeats in whole days, not every %s", every)
 			}
 		}
+		if t.Day != "" {
+			switch _, ok := Weekday(t.Day); {
+			case !ok:
+				return fmt.Errorf("%q is not a day of the week (monday)", t.Day)
+			case t.At == "":
+				return fmt.Errorf("a schedule on a day of the week has a time of day too (09:00)")
+			case every%(7*24*time.Hour) != 0:
+				return fmt.Errorf("a schedule on a day of the week repeats in whole weeks, not every %s", plainEvery(every))
+			}
+		}
 		if _, err := t.location(); err != nil {
 			return err
 		}
@@ -126,13 +139,23 @@ func (t Trigger) Validate() error {
 	if !event.Triggerable(on) {
 		return fmt.Errorf("no agent starts from %s: an agent started by another's waiting is how a queue feeds itself", t.On)
 	}
-	if t.Every != 0 || t.At != "" || t.Zone != "" {
-		return fmt.Errorf("a trigger on %s happens when it does, with no every, at or zone", t.On)
+	if t.Every != 0 || t.At != "" || t.Zone != "" || t.Day != "" {
+		return fmt.Errorf("a trigger on %s happens when it does, with no every, day, at or zone", t.On)
 	}
 	if !reWhere.MatchString(t.Where) {
 		return fmt.Errorf("%q is not a page, collection, form, chatbot or service", t.Where)
 	}
 	return nil
+}
+
+// Weekday reads the name of a day: "monday".
+func Weekday(name string) (time.Weekday, bool) {
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		if strings.EqualFold(name, d.String()) {
+			return d, true
+		}
+	}
+	return 0, false
 }
 
 func (t Trigger) location() (*time.Location, error) {
@@ -169,8 +192,11 @@ func (t Trigger) Key() string {
 	if e, ok := event.Parse(t.On); ok {
 		on = string(e)
 	}
-	h := sha256.Sum256([]byte(strings.Join([]string{on, t.Where, time.Duration(t.Every).String(),
-		t.At, t.Zone, t.Goal}, "\x00")))
+	parts := []string{on, t.Where, time.Duration(t.Every).String(), t.At, t.Zone, t.Goal}
+	if t.Day != "" { // a trigger with none keeps the key it had
+		parts = append(parts, strings.ToLower(t.Day))
+	}
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:6])
 }
 
@@ -201,6 +227,10 @@ func (t Trigger) Next(after time.Time) time.Time {
 	local := after.In(loc)
 	next := time.Date(local.Year(), local.Month(), local.Day(), hh, mm, 0, 0, loc)
 	days := int(every / (24 * time.Hour))
+	if on, ok := Weekday(t.Day); ok {
+		// The next such day, whatever number of weeks lies between runs.
+		next, days = time.Date(next.Year(), next.Month(), next.Day()+(int(on-next.Weekday())+7)%7, hh, mm, 0, 0, loc), 7
+	}
 	for !next.After(after) {
 		next = time.Date(next.Year(), next.Month(), next.Day()+days, hh, mm, 0, 0, loc)
 	}
@@ -230,6 +260,11 @@ func (t Trigger) Describe() string {
 	if t.On == OnSchedule {
 		every := time.Duration(t.Every)
 		s := "every " + plainEvery(every)
+		if on, ok := Weekday(t.Day); ok && every == 7*24*time.Hour {
+			s = "every " + on.String()
+		} else if ok {
+			s += " on " + on.String()
+		}
 		if t.At != "" {
 			zone := t.Zone
 			if zone == "" {

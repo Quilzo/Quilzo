@@ -2714,6 +2714,8 @@ quilzo agent trigger tidy add --on page.published --where /blog \
   --goal "Summarise the new post and propose it for the newsletter"
 quilzo agent trigger tidy add --every 24h --at 07:30 --zone Europe/London \
   --goal "Check yesterday's pages for broken links"
+quilzo agent trigger tidy add --day monday --at 09:00 --zone Europe/London \
+  --goal "Write up what people asked last week"
 quilzo agent trigger tidy               # what starts it, and what each did today
 quilzo agent trigger events             # every event an agent can start from
 ```

@@ -145,7 +145,7 @@ func TestEveryPartOfADeclarationIsAskedAbout(t *testing.T) {
 		"name": "another name is another agent", "purpose": "said to people, and part of what its approval covers (Reach)",
 		"instructions": "how, and never what is possible", "skills": "how, and never what is possible", "model": "which model, and never what it may do", "dialect": "widens nothing",
 		"steps.instructions": "how", "steps.model": "which model", "steps.fields": "what a reader is asked for", "steps.decider": "which decider is asked",
-		"tools.purpose": "said to people", "triggers.goal": "what a run is asked to do", "triggers.zone": "when", "rules": "TestARuleLoosenedIsAWidening",
+		"tools.purpose": "said to people", "triggers.goal": "what a run is asked to do", "triggers.zone": "when", "triggers.day": "when", "rules": "TestARuleLoosenedIsAWidening",
 	}
 	hour := Duration(time.Hour)
 	full := func() Manifest {

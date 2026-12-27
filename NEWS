@@ -35,6 +35,11 @@ Unreleased
     drafts.
 *** A picture your live site uses can no longer be deleted from Media.
 
+** A job can be on a day of the week
+*** "Every Friday" is what it says, from the assistant, on the Jobs screen and
+    with quilzo agent trigger NAME add --day friday. It was every week, counted
+    from the day the job was made.
+
 ** Fixed: a blog with no posts yet kept a site with accounts from publishing
 *** What a package adds to a menu the site already has goes in at the end of it,
     and leaves with the package. The package was refused.

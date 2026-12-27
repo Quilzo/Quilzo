@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,7 +61,7 @@ func agentTriggerEvents() error {
 	for _, t := range event.Types() {
 		w.Human("  %-20s when %s\n", t, event.Describe(t))
 	}
-	w.Human("  %-20s at times: --every 24h, and --at 07:30 --zone Europe/London\n", agent.OnSchedule)
+	w.Human("  %-20s at times: --every 24h, --at 07:30 --zone Europe/London, or --day monday\n", agent.OnSchedule)
 	return nil
 }
 
@@ -70,6 +71,7 @@ func agentTriggerAdd(root, name string, args []string) error {
 	where := fs.String("where", "", "a page path, collection, form, chatbot or service the event is about")
 	every := flagDuration(fs, "every", 0, "how often a schedule repeats (15m at least)")
 	at := fs.String("at", "", "a schedule's time of day, 07:30")
+	day := fs.String("day", "", "a weekly schedule's day, monday (at 09:00 when --at is not given)")
 	zone := fs.String("zone", "", "the time zone of --at, Europe/London (UTC when not given)")
 	goal := fs.String("goal", "", "what each run is to do")
 	perDay := fs.Int("per-day", 0, fmt.Sprintf("the most runs it starts in a day (%d when not given)", agent.DefaultPerDay))
@@ -78,7 +80,10 @@ func agentTriggerAdd(root, name string, args []string) error {
 	}
 	t := agent.Trigger{On: *on, Where: *where, Every: agent.Duration(*every), At: *at, Zone: *zone,
 		Goal: *goal, PerDay: *perDay}
-	if t.On == "" && *every > 0 {
+	if *day != "" {
+		t.Day, t.At, t.Every = strings.ToLower(*day), cmp.Or(t.At, "09:00"), cmp.Or(t.Every, agent.Duration(7*24*time.Hour))
+	}
+	if t.On == "" && t.Every > 0 {
 		t.On = agent.OnSchedule
 	}
 	if err := t.Validate(); err != nil {
