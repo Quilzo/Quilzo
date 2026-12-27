@@ -69,10 +69,7 @@ func WriteMany(files []One, mode os.FileMode) error {
 		dirs[filepath.Dir(one.Path)] = true
 	}
 	for dir := range dirs {
-		if d, err := os.Open(dir); err == nil {
-			_ = d.Sync()
-			_ = d.Close()
-		}
+		flushDir(dir)
 	}
 	return nil
 }

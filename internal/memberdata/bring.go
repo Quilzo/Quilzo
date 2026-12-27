@@ -185,23 +185,17 @@ func (s *Store) begin(b batch) error {
 }
 
 func (s *Store) finish() error {
-	if err := os.Remove(filepath.Join(s.Dir, bringing)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
+	err := atomicfile.Remove(filepath.Join(s.Dir, bringing))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	if d, err := os.Open(s.Dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
-	}
-	return nil
+	return err
 }
 
 // stopped takes back what was being brought in when it was stopped. Under
 // hold, so nothing is being now.
 func (s *Store) stopped() error {
-	body, err := os.ReadFile(filepath.Join(s.Dir, bringing))
+	body, err := atomicfile.Read(filepath.Join(s.Dir, bringing))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
