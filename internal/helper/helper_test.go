@@ -105,6 +105,7 @@ func (o *office) saw(t *testing.T, name string) {
 }
 
 func TestAJobIsDoneByTheComputerThatMay(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	if err := o.Can(Commands); !errors.Is(err, ErrNone) {
 		t.Fatalf("with none joined: %v", err)
@@ -134,6 +135,7 @@ func TestAJobIsDoneByTheComputerThatMay(t *testing.T) {
 }
 
 func TestACodeWorksOnceAndNotForLong(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	now := time.Now()
 	o.Now = func() time.Time { return now }
@@ -219,6 +221,7 @@ func send(t *testing.T, r *http.Request, body []byte) (int, refusal) {
 }
 
 func TestOnlyTheKeyOfThePairIsAnswered(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	o.here.Store(false)
 	j := o.join(t, "laptop", nil, nil)
@@ -288,6 +291,7 @@ func TestOnlyTheKeyOfThePairIsAnswered(t *testing.T) {
 }
 
 func TestAClockThatIsWrongIsPutRight(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	o.Now = func() time.Time { return time.Now().Add(-3 * time.Hour) }
 	j := o.join(t, "laptop", []string{Commands}, echo)
@@ -318,6 +322,7 @@ func evil(t *testing.T, give func(n int) given) *httptest.Server {
 }
 
 func TestAComputerDoesNoJobTwiceAndNoneThatIsLate(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	job := func(n int64, by time.Duration) Job { return Job{N: n, By: now.Add(by), Long: 5, Kind: Act} }
 	srv := evil(t, func(i int) given {
@@ -374,6 +379,7 @@ func TestAComputerDoesNoJobTwiceAndNoneThatIsLate(t *testing.T) {
 }
 
 func TestAnAnswerIsTakenOnceAndOnlyFromWhoWasAsked(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	started, let := make(chan int64, 1), make(chan struct{})
 	slow := o.join(t, "laptop", []string{Commands}, func(_ context.Context, _ Pair, j Job) (any, error) {
@@ -409,6 +415,7 @@ func TestAnAnswerIsTakenOnceAndOnlyFromWhoWasAsked(t *testing.T) {
 }
 
 func TestTakingAComputerAwayEndsItAtOnce(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	started, ended := make(chan struct{}), make(chan struct{})
 	j := o.join(t, "laptop", []string{Commands}, func(ctx context.Context, _ Pair, _ Job) (any, error) {
@@ -449,6 +456,7 @@ func TestTakingAComputerAwayEndsItAtOnce(t *testing.T) {
 }
 
 func TestAComputerThatLeavesIsForgottenAtBothEnds(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	j := o.join(t, "laptop", nil, nil)
 	if err := j.line.Kept.Leave(t.Context(), http.DefaultClient, j.Pair); err != nil {
@@ -461,6 +469,7 @@ func TestAComputerThatLeavesIsForgottenAtBothEnds(t *testing.T) {
 }
 
 func TestAComputerThatGoesToSleepInTheMiddle(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	started := make(chan struct{})
 	stopped := make(chan struct{})
@@ -511,6 +520,7 @@ func TestAComputerThatGoesToSleepInTheMiddle(t *testing.T) {
 }
 
 func TestAJobNeverTakenSaysTheComputerIsOff(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	o.join(t, "laptop", []string{Commands}, nil)
 	var gone NoAnswer
@@ -526,6 +536,7 @@ func TestAJobNeverTakenSaysTheComputerIsOff(t *testing.T) {
 // The office rests when nobody is there, so a computer is not kept waiting on
 // the line then: it is told when to come back. What is asked meanwhile waits.
 func TestAComputerRestsWhileNobodyIsThere(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	o.here.Store(false)
 	j := o.join(t, "laptop", []string{Commands}, nil)
@@ -567,6 +578,7 @@ func TestAComputerRestsWhileNobodyIsThere(t *testing.T) {
 // One that was on its way when the connection broke is given again, and one
 // that was begun is not.
 func TestAJobLostOnTheWayIsGivenAgain(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	j := o.join(t, "laptop", []string{Commands}, nil)
 	over := make(chan error, 1)
@@ -597,6 +609,7 @@ func TestAJobLostOnTheWayIsGivenAgain(t *testing.T) {
 }
 
 func TestPagesAreShownOnlyToTheComputerDrawingThem(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	a := o.join(t, "laptop", []string{Browser}, nil)
 	b := o.join(t, "desk", nil, nil)
@@ -628,6 +641,7 @@ func TestPagesAreShownOnlyToTheComputerDrawingThem(t *testing.T) {
 }
 
 func TestAComputerThatLiesIsBounded(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	var say atomic.Value
 	say.Store(answer{})
@@ -660,6 +674,7 @@ func TestAComputerThatLiesIsBounded(t *testing.T) {
 }
 
 func TestAnAddressIsHTTPS(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"office.example.com": "https://office.example.com", " https://Office.Example.com/people?x=1 ": "https://office.example.com",
 		"http://127.0.0.1:8080": "http://127.0.0.1:8080", "http://localhost:8080/": "http://localhost:8080",
@@ -672,6 +687,7 @@ func TestAnAddressIsHTTPS(t *testing.T) {
 }
 
 func TestWhatIsTickedHoldsAtOnce(t *testing.T) {
+	t.Parallel()
 	o := newOffice(t)
 	var lets atomic.Bool
 	j := o.join(t, "laptop", []string{Commands}, func(_ context.Context, p Pair, _ Job) (any, error) {

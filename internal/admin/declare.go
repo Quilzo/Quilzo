@@ -11,6 +11,7 @@ package admin
 func init() {
 	declareAievidence()
 	declareApprovalscreen()
+	declareComputer()
 	declareDecidingscreen()
 	declareEvidencescreen()
 	declareMeetings()

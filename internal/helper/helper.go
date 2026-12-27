@@ -99,11 +99,12 @@ func Named(may []string) string {
 
 // The addresses the computer asks at, under the office's own.
 const (
-	JoinPath   = "/computer/join"
-	NextPath   = "/computer/next"
-	AnswerPath = "/computer/answer"
-	PagePath   = "/computer/page"
-	LeavePath  = "/computer/leave"
+	Paths      = "/computer/line/"
+	JoinPath   = Paths + "join"
+	NextPath   = Paths + "next"
+	AnswerPath = Paths + "answer"
+	PagePath   = Paths + "page"
+	LeavePath  = Paths + "leave"
 )
 
 // Bounds. A job and an answer may carry a picture or a long conversation; what
@@ -130,11 +131,11 @@ const (
 //     already, and a question held for Hold costs a request and no more, 144 an
 //     hour.
 //   - Holding goes on for After once they have gone or the run's last job is
-//     done, which costs 15 GB-s each time.
+//     done, which costs 38 GB-s each time: 24 of them a day are 7%.
 const (
 	Rest  = 2 * time.Minute
 	Hold  = 25 * time.Second
-	After = 2 * time.Minute
+	After = 5 * time.Minute
 )
 
 const (

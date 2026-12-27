@@ -23,6 +23,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/httpsig"
+	"github.com/quilzo/quilzo/internal/listen"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/replay"
 )
@@ -39,6 +40,9 @@ type Computer struct {
 	Joined time.Time `json:"joined"`
 	By     string    `json:"by"`
 }
+
+// Allowed is what it may do, for a sentence.
+func (c Computer) Allowed() string { return Named(c.May) }
 
 // book is the office's file.
 type book struct {
@@ -91,7 +95,7 @@ type Hub struct {
 type line struct {
 	seen  time.Time
 	busy  time.Time // when a job of its last ended: the next of a run is close behind
-	calls int // the last question's number: an older one still held gives way
+	calls int       // the last question's number: an older one still held gives way
 	queue []*work
 	out   map[int64]*work
 }
@@ -511,18 +515,34 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
+	// Whoever it is sends little, until it is known to be a computer that was
+	// joined, bringing an answer.
+	most := int64(64 << 10)
+	var c Computer
+	var by *httpsig.Signed
+	if r.URL.Path != JoinPath {
+		var no refusal
+		var code int
+		if c, by, no, code = h.whose(r); code != 0 {
+			h.refuse(w, code, no)
+			return
+		}
+		if r.URL.Path == AnswerPath {
+			most = MaxBody
+			listen.Receive(r)
+		}
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, most))
 	if err != nil {
 		h.refuse(w, http.StatusRequestEntityTooLarge, refusal{Error: "that is too much at once"})
 		return
 	}
-	if r.URL.Path == JoinPath {
+	if by == nil {
 		h.serveJoin(w, body)
 		return
 	}
-	c, no, code := h.whose(r, body)
-	if code != 0 {
-		h.refuse(w, code, no)
+	if httpsig.CheckSignedDigest(r, body, by) != nil {
+		h.refuse(w, http.StatusUnauthorized, refusal{Error: "that is not what was signed"})
 		return
 	}
 	switch r.URL.Path {
@@ -532,7 +552,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.refuse(w, http.StatusBadRequest, refusal{Error: "that cannot be read"})
 			return
 		}
-		got, err := h.next(r.Context(), c, ask)
+		got, err := h.next(r.Context(), listen.Stopping(r), c, ask)
 		if err != nil {
 			h.refuse(w, http.StatusGone, refusal{Error: err.Error(), Gone: true})
 			return
@@ -588,7 +608,7 @@ func (h *Hub) serveJoin(w http.ResponseWriter, body []byte) {
 			err = k.takes(ask.Code, h.now())
 		}
 		if err != nil {
-			h.say("computer.refused", Computer{Name: "a computer"}, false, map[string]string{"why": "the code does not work"})
+			h.guessed(k)
 			h.refuse(w, http.StatusForbidden, refusal{Error: errCode.Error()})
 			return
 		}
@@ -597,13 +617,22 @@ func (h *Hub) serveJoin(w http.ResponseWriter, body []byte) {
 	}
 	c, err := h.join(ask)
 	if err != nil {
-		h.say("computer.refused", Computer{Name: plainName(ask.Name)}, false, map[string]string{"why": "the code does not work"})
+		k, _ := h.book()
+		h.guessed(k)
 		h.refuse(w, http.StatusForbidden, refusal{Error: err.Error()})
 		return
 	}
 	h.say("computer.joined", c, true, map[string]string{"may": strings.Join(c.May, ","), "by": c.By})
 	site.ID = c.ID
 	reply(w, http.StatusOK, site)
+}
+
+// guessed records a code that did not work, while there is one to find: any
+// other time it is nothing, and anybody could fill the log with it.
+func (h *Hub) guessed(k book) {
+	if k.Code != nil && h.now().Before(k.Code.Expires) {
+		h.say("computer.refused", Computer{Name: "a computer"}, false, map[string]string{"why": "the code does not work"})
+	}
 }
 
 // signedParts are what every request's signature covers: the address it is
@@ -616,11 +645,12 @@ const (
 	signedFor = time.Minute
 )
 
-// whose is the computer that signed a request, or why it is not taken.
-func (h *Hub) whose(r *http.Request, body []byte) (Computer, refusal, int) {
+// whose is the computer that signed a request, or why it is not taken. The
+// signature is looked at before the body is, which it covers by its digest.
+func (h *Hub) whose(r *http.Request) (Computer, *httpsig.Signed, refusal, int) {
 	k, err := h.book()
 	if err != nil {
-		return Computer{}, refusal{Error: "the list of computers cannot be read"}, http.StatusInternalServerError
+		return Computer{}, nil, refusal{Error: "the list of computers cannot be read"}, http.StatusInternalServerError
 	}
 	keys := make([]httpsig.PublicKey, 0, len(k.Computers))
 	for _, c := range k.Computers {
@@ -629,27 +659,24 @@ func (h *Hub) whose(r *http.Request, body []byte) (Computer, refusal, int) {
 	// A key nobody here knows is a computer that was taken away.
 	id := keyNamed(r.Header.Get("Signature-Input"))
 	if id == "" {
-		return Computer{}, refusal{Error: "a computer signs what it asks"}, http.StatusUnauthorized
+		return Computer{}, nil, refusal{Error: "a computer signs what it asks"}, http.StatusUnauthorized
 	}
 	at := slices.IndexFunc(k.Computers, func(c Computer) bool { return c.ID == id })
 	if at < 0 {
-		return Computer{}, refusal{Error: ErrGone.Error(), Gone: true}, http.StatusGone
+		return Computer{}, nil, refusal{Error: ErrGone.Error(), Gone: true}, http.StatusGone
 	}
 	now := h.now()
 	s, err := httpsig.Verify(r, keys, signedFor, now)
-	if err == nil && s != nil {
-		err = httpsig.CheckSignedDigest(r, body, s)
-	}
 	if err != nil || s == nil || !slices.Equal(s.Covered, signedParts) {
-		return Computer{}, refusal{Error: "that signature does not hold", Again: true}, http.StatusUnauthorized
+		return Computer{}, nil, refusal{Error: "that signature does not hold", Again: true}, http.StatusUnauthorized
 	}
 	// One made before this program began may have been used with the program
 	// before it, whose memory of that is gone.
 	once := r.Header.Get(onceHeader)
 	if !s.Created.After(h.began) || len(once) < 16 || !h.proofs.First(id+" "+once, now.Add(2*signedFor), now) {
-		return Computer{}, refusal{Error: "that was used already", Again: true}, http.StatusUnauthorized
+		return Computer{}, nil, refusal{Error: "that was used already", Again: true}, http.StatusUnauthorized
 	}
-	return k.Computers[at], refusal{}, 0
+	return k.Computers[at], s, refusal{}, 0
 }
 
 // keyNamed is the key a signature says it was made with, which decides nothing
@@ -665,7 +692,7 @@ func keyNamed(input string) string {
 
 // next is what a computer has to do now, waiting for it while somebody is
 // here.
-func (h *Hub) next(ctx context.Context, c Computer, ask asking) (given, error) {
+func (h *Hub) next(ctx context.Context, stopping <-chan struct{}, c Computer, ask asking) (given, error) {
 	if may := Known(ask.May); !slices.Equal(may, c.May) {
 		err := atomicfile.Update(h.Path, func(k *book) error {
 			for i := range k.Computers {
@@ -726,6 +753,8 @@ func (h *Hub) next(ctx context.Context, c Computer, ask asking) (given, error) {
 		case <-wait.C:
 		case <-ctx.Done():
 			err = ctx.Err()
+		case <-stopping:
+			err = http.ErrServerClosed
 		}
 		wait.Stop()
 		h.mu.Lock()

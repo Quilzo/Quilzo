@@ -66,6 +66,7 @@ import (
 	"github.com/quilzo/quilzo/internal/federate"
 	"github.com/quilzo/quilzo/internal/fedramp"
 	"github.com/quilzo/quilzo/internal/house"
+	"github.com/quilzo/quilzo/internal/helper"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/idempotency"
 	"github.com/quilzo/quilzo/internal/lockout"
@@ -326,6 +327,11 @@ type Server struct {
 	// Connections are people's own accounts elsewhere, for agents acting
 	// for them (connections.go). Nil shows the screen as unavailable.
 	Connections *Connections
+	// Computer is the owner's computer helping an online Quilzo, from either
+	// end (computer.go), and lastHere when somebody signed in last did
+	// something, which is when one is kept on the line.
+	Computer *Computer
+	lastHere atomic.Int64
 	// Shares are links to a draft page for somebody with no account
 	// (shares.go). Nil offers no sharing.
 	Shares *Shares
@@ -1539,6 +1545,8 @@ func FileBody(r *http.Request) int64 {
 		return MaxRecordUpload + 1<<20
 	case evidenceImportPath:
 		return evidence.MaxFile + 1<<20
+	case helper.AnswerPath:
+		return helper.MaxBody
 	}
 	return 0
 }
@@ -1721,7 +1729,9 @@ func (s *Server) readOnlyTokens(next http.Handler) http.Handler {
 			"/v1/chat/completions", "/v1/responses", "/v1/messages",
 			// An evaluation is a question and changes nothing; a gateway's
 			// read-only token asks it with POST, as the binding says.
-			authzen.EvaluationPath, authzen.EvaluationsPath:
+			authzen.EvaluationPath, authzen.EvaluationsPath,
+			// A computer signs each request with a key of its own.
+			helper.JoinPath, helper.NextPath, helper.AnswerPath, helper.PagePath, helper.LeavePath:
 			next.ServeHTTP(w, r)
 			return
 		// A transmitter's push carries the stream's own bearer, which is no
@@ -2094,6 +2104,10 @@ func (s *Server) Handler() http.Handler {
 	// stream was connected. See signals.go and internal/ssf.
 	if s.Signals != nil && s.Signals.Handler != nil {
 		mux.Handle(SignalsPath, s.shieldable("signals", s.Signals.Handler))
+	}
+	// And the owner's computers, which sign what they ask (internal/helper).
+	if s.Computer != nil && s.Computer.Line != nil {
+		mux.Handle(helper.Paths, s.Computer.Line)
 	}
 	// /docs and /docs/img/ used to be served from here. The manual is now
 	// published at DocsBase and the footer links straight to it — deliberately
@@ -2832,6 +2846,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (principal,
 			return principal{}, false
 		}
 	}
+	s.lastHere.Store(time.Now().UnixNano())
 	s.noteLive(r)
 	return p, true
 }

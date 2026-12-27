@@ -1,0 +1,94 @@
+{{/*
+  Your computer. Online: the computers joined, and a code to join one with.
+  On a computer: the online Quilzos it helps, and what each may have done here.
+*/}}
+{{template "head" .}}
+<h1>Your computer</h1>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Off}}<p class="lead">This build has nothing to join a computer with.</p>
+{{else if .Online}}
+<p class="lead">This Quilzo is online and has no computer of its own. Join yours, and the assistant can run commands,
+  see your pages in a browser and use models you run at home. You choose what it may do on the computer itself.</p>
+
+{{with .Code}}
+<section class="card" aria-labelledby="code-h">
+  <h2 id="code-h">On your computer</h2>
+  <ol>
+    <li>Open Quilzo there, then Settings, then Your computer.</li>
+    <li>Give this address: <code>{{$.Address}}</code></li>
+    <li>And this code:</li>
+  </ol>
+  <p class="code-big"><code translate="no">{{.}}</code></p>
+  <p class="hint">It works once, until {{$.Ends.Format "15:04 MST"}}, and is not shown again. Tell it to nobody.</p>
+  <p class="hint">In a terminal: <code>quilzo help-out {{$.Address}}</code></p>
+</section>
+{{end}}
+
+{{range .Joined}}
+<section class="card" id="{{.ID}}" aria-labelledby="h-{{.ID}}">
+  <h2 id="h-{{.ID}}">{{.Name}} {{if .Doing}}<span class="pill ok">Working</span>{{else if .Now}}<span class="pill ok">Here</span>{{else}}<span class="pill">Not heard from lately</span>{{end}}</h2>
+  <p>It may: {{.Allowed}}.</p>
+  <p class="hint">Joined {{.Joined.Format "2 January 2006"}} by {{.By}}. What it may do is changed on that computer.</p>
+  <form method="post" action="/computer/change"><input type="hidden" name="op" value="remove"><input type="hidden" name="id" value="{{.ID}}">
+    <button class="btn-tonal" type="submit">Take away<span class="visually-hidden"> {{.Name}}</span></button></form>
+</section>
+{{else}}{{if not .Code}}<p>No computer is joined.</p>{{end}}{{end}}
+
+{{if not .Code}}
+<form method="post" action="/computer/change"><input type="hidden" name="op" value="code">
+  <button type="submit">Add a computer</button></form>
+{{end}}
+<p class="help">Your computer asks this one for work, over an encrypted connection; nothing can reach into your home.
+  Quilzo has to be running there. When nobody has been here for a while it looks in every two minutes, so the
+  first thing you ask may wait that long.</p>
+
+{{else}}
+<p class="lead">A Quilzo that is online has no computer of its own. This one can help it: run its commands, open its
+  pages in a browser, or lend it the models here. It does only what you tick.</p>
+
+{{with .Asking}}
+<form method="post" action="/computer/change" class="card">
+  <h2>Help {{.Site}}?</h2>
+  <p>It is at <code>{{$.At}}</code>. Go on only if that is your own.</p>
+  <input type="hidden" name="op" value="join"><input type="hidden" name="address" value="{{$.At}}"><input type="hidden" name="code" value="{{$.Typed}}">
+  {{template "computer-things" $.Things}}
+  <div class="actions"><button type="submit">Yes, help it</button> <a class="btn btn-text" href="/computer">No</a></div>
+</form>
+{{else}}
+{{range .Helping}}
+<section class="card" id="{{.ID}}" aria-labelledby="h-{{.ID}}">
+  <h2 id="h-{{.ID}}">{{.Site}} {{if .Up}}<span class="pill ok">Helping</span>{{else}}<span class="pill medium">Not connected</span>{{end}}</h2>
+  <p><code>{{.Address}}</code></p>
+  {{if not .Up}}{{with .Why}}<p class="notice warn">{{.}}</p>{{end}}{{end}}
+  <form method="post" action="/computer/change"><input type="hidden" name="op" value="let"><input type="hidden" name="id" value="{{.ID}}">
+    {{template "computer-things" .Things}}
+    <button type="submit">Save<span class="visually-hidden"> what {{.Site}} may have done here</span></button></form>
+  <form method="post" action="/computer/change"><input type="hidden" name="op" value="leave"><input type="hidden" name="id" value="{{.ID}}">
+    <button class="btn-text" type="submit">Stop helping<span class="visually-hidden"> {{.Site}}</span></button></form>
+</section>
+{{end}}
+<form method="post" action="/computer/change" class="card">
+  <h2>Help a Quilzo that is online</h2>
+  <input type="hidden" name="op" value="look">
+  <div class="field"><label for="address">Its address {{template "req"}}</label>
+    <input id="address" name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required maxlength="300"
+      placeholder="https://" value="{{.At}}" aria-describedby="address-help">
+    <p class="hint" id="address-help">The one you sign in to it at.</p></div>
+  <div class="field"><label for="code">The code it shows {{template "req"}}</label>
+    <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="40" aria-describedby="code-help">
+    <p class="hint" id="code-help">There, open Settings, then Your computer, and press Add a computer.</p></div>
+  <button type="submit">Go on</button>
+</form>
+{{end}}
+<p class="help">What you tick is kept here and looked at for each thing it asks, so nobody online can add to it. It works
+  while Quilzo runs on this computer, and everything it does is in the log here and there.</p>
+{{end}}
+{{template "foot" .}}
+
+{{define "computer-things"}}<fieldset>
+  <legend>What it may do on this computer</legend>
+  {{range .}}<p><label><input type="checkbox" name="may" value="{{.ID}}"{{if .On}} checked{{end}}{{if .WhyNot}} disabled{{end}}> {{.Name}}</label>
+    <span class="hint">{{if .WhyNot}}{{.WhyNot}}{{else}}{{.Means}}{{end}}</span></p>
+  {{end}}
+</fieldset>{{end}}
