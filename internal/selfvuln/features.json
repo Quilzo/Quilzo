@@ -383,7 +383,8 @@
    "forms",
    "mcp",
    "scim",
-   "signals"
+   "signals",
+   "signup"
   ],
   "sort": [
    "*",
