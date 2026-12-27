@@ -106,11 +106,12 @@ func TestAnAssistantReadsOnlyWhatItIsGiven(t *testing.T) {
 func TestRetrievalFindsTheAnswerNotTheLongestPage(t *testing.T) {
 	idx := shopIndex(t, helper)
 	for q, want := range map[string]string{
-		"can I return an opened bottle of ink":             "Returns › Opened ink",
-		"how much is delivery to France":                   "Delivery",
-		"how many days do I have to return unopened items": "Returns › Unopened items",
-		"what does the copper pen cost":                    "Copper pen",
-		"where is the workshop":                            "About",
+		"can I return an opened bottle of ink":                                            "Returns › Opened ink",
+		"how much is delivery to France":                                                  "Delivery",
+		"how many days do I have to return unopened items":                                "Returns › Unopened items",
+		"what does the copper pen cost":                                                   "Copper pen",
+		"where is the workshop":                                                           "About",
+		"hello, could somebody just tell me whether anybody may return opened ink, sorry": "Returns › Opened ink",
 	} {
 		hits := idx.Retrieve(q, 5)
 		if len(hits) == 0 {

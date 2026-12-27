@@ -462,4 +462,13 @@ var stopword = map[string]bool{
 	"would": true, "could": true, "should": true, "will": true, "want": true,
 	"need": true, "know": true, "this": true, "that": true, "at": true,
 	"from": true, "by": true, "was": true, "were": true, "am": true,
+	// And what stands for a person or a thing nobody named. "Is there
+	// anything for somebody who cannot eat nuts?" was four words no page
+	// has and one the menu does, and was told the site does not say.
+	"anything": true, "anyone": true, "anybody": true, "someone": true,
+	"somebody": true, "everyone": true, "everybody": true, "cannot": true,
+	"not": true, "may": true, "might": true, "they": true, "them": true,
+	"their": true, "our": true, "he": true, "she": true, "his": true,
+	"her": true, "also": true, "just": true, "hello": true, "hi": true,
+	"thanks": true, "sorry": true,
 }

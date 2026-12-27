@@ -48,6 +48,13 @@ Unreleased
 *** Trying a job out is one press, under Evaluations: Quilzo makes up the work
     it is tried on. It asked for a test case to be written first.
 
+** A chatbot answers a question asked the way people ask
+*** "Is there anything for somebody who cannot eat nuts?" was told the site
+    does not say, though the menu does.
+
+** An A/B test can aim for a booking or a newsletter sign-up
+*** Both were counted in Analytics, and neither could be a test's goal.
+
 ** Fixed: a blog with no posts yet kept a site with accounts from publishing
 *** What a package adds to a menu the site already has goes in at the end of it,
     and leaves with the package. The package was refused.
