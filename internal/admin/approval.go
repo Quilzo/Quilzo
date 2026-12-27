@@ -253,7 +253,7 @@ func (s *Server) approvalFor(p principal, draft string) approvalState {
 	st.Allowed, st.Reason, st.Have, st.Missing = d.Allowed, d.Reason, d.Have, d.Missing
 
 	switch {
-	case !s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed:
+	case !s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed:
 		st.Why = "Approving is part of publishing, and you cannot publish here."
 	case auth.SamePerson(p.Name, prop.Author):
 		// The rule that makes the whole thing worth having. Somebody approving

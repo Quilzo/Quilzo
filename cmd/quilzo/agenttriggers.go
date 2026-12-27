@@ -18,10 +18,12 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/gateway"
 	"github.com/quilzo/quilzo/internal/webhook"
 )
 
@@ -127,6 +129,9 @@ type triggerFired struct {
 	// or past its day's runs, which are started for the next day. An event
 	// says names and never what anybody wrote (internal/event).
 	Waiting []event.Event `json:"waiting,omitempty"`
+	// Rest is until when it starts nothing: its model was away, and what it
+	// was started for waits again (againLater).
+	Rest time.Time `json:"rest,omitzero"`
 	// Missed is how many came with maxInLine waiting already, since it was
 	// last without one.
 	Missed int `json:"missed,omitempty"`
@@ -152,6 +157,36 @@ func (f *triggerFired) wait(e event.Event) (full bool) {
 	}
 	f.Waiting = append(f.Waiting, e)
 	return false
+}
+
+// modelRest is how long a trigger rests whose model was away.
+const modelRest = 10 * time.Minute
+
+// resting reports whether it rests at now. A rest longer than one is, by a
+// clock that was wrong and has been put right, is none.
+func (f *triggerFired) resting(now time.Time) bool {
+	return now.Before(f.Rest) && f.Rest.Sub(now) <= modelRest
+}
+
+// againLater puts back what a run was started for that could not begin,
+// because its model was away or its budget for the day spent. Somebody had
+// written in, the run failed, and nobody was ever going to answer them.
+func againLater(root string, s triggerStart, now time.Time) error {
+	return atomicfile.Update(triggerStatePath(root), func(st *triggerState) error {
+		f := st.Fired[firedKey(s.Agent, s.Trigger)]
+		if f == nil {
+			return atomicfile.ErrUnchanged // the trigger is gone
+		}
+		f.Rest = now.Add(modelRest)
+		if s.Event == nil {
+			if f.Next.After(f.Rest) {
+				f.Next = f.Rest
+			}
+		} else {
+			f.Waiting = append([]event.Event{*s.Event}, f.Waiting...)
+		}
+		return nil
+	})
 }
 
 // firedKey names one trigger of one agent.
@@ -334,6 +369,11 @@ func runTriggers(ctx context.Context, root string, d dispatcher) {
 					}
 					defer func() { <-sem }()
 					id, err := d.start(ctx, root, s)
+					if errors.Is(err, errModelAway) {
+						if lerr := againLater(root, s, time.Now()); lerr != nil {
+							err = errors.Join(err, lerr)
+						}
+					}
 					switch {
 					case err != nil:
 						d.say(fmt.Sprintf("%s did not start for %s: %v", s.Agent, s.describe(), err))
@@ -496,7 +536,7 @@ func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 				}
 				key := firedKey(wt.name, wt.t)
 				e := f.Waiting[0]
-				if (runs[key] > 0 && e.Ref == "") || !f.spend(wt.t, now) {
+				if (runs[key] > 0 && e.Ref == "") || f.resting(now) || !f.spend(wt.t, now) {
 					continue
 				}
 				if f.Waiting = f.Waiting[1:]; len(f.Waiting) == 0 {
@@ -516,7 +556,11 @@ func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 				continue
 			}
 			f := fired(wt.name, wt.t)
-			if f.Next.IsZero() {
+			// Nor is a time further off than one ever is any good: it was
+			// worked out by a clock that was wrong, and waiting for it is
+			// never running again.
+			every := time.Duration(wt.t.Every)
+			if f.Next.IsZero() || f.Next.Sub(now) > every+2*time.Hour {
 				f.Next = wt.t.Next(now)
 				changed = true
 				continue
@@ -524,8 +568,13 @@ func dueWork(root string, now time.Time, going goingNow, runner *Caller,
 			if now.Before(f.Next) {
 				continue
 			}
-			f.Next = wt.t.Next(now)
+			late := now.Sub(f.Next)
+			f.Next = wt.t.After(f.Next, now)
 			changed = true
+			// So late that its next time is nearly here: that one is it.
+			if wt.t.At != "" && late > every/4 && f.Next.Sub(now) < every/4 {
+				continue
+			}
 			if going.Off || going.Runs[firedKey(wt.name, wt.t)] > 0 || !f.spend(wt.t, now) {
 				continue
 			}
@@ -655,6 +704,27 @@ func triggerGoal(s triggerStart) string {
 	return b.String()
 }
 
+// errModelAway is a run that ended for want of its model with nothing
+// changed, so that what it was for can be done later.
+var errModelAway = errors.New("its model is away, so it is tried again in a while")
+
+// didNothing reports whether a run that was kept changed nothing, nor may
+// have: to do it again is to do it once.
+func didNothing(root, id string) bool {
+	rec, err := loadAgentRun(root, id)
+	if err != nil || rec.Trace.Begun != nil {
+		return false
+	}
+	set, err := loadAgents(root)
+	if err != nil {
+		return false
+	}
+	changes := changesAt(root, set.Agents[rec.Agent])
+	return !slices.ContainsFunc(rec.Trace.Steps, func(st agent.Step) bool {
+		return st.Allowed && (st.Action.Delegate != "" || changes(st.Action))
+	})
+}
+
 // startTriggered runs one agent for one trigger, and keeps the run.
 func startTriggered(ctx context.Context, root string, s triggerStart) (string, error) {
 	caller, err := triggeredCaller(root, s)
@@ -714,6 +784,9 @@ func startTriggered(ctx context.Context, root string, s triggerStart) (string, e
 	}
 	detail["run"] = id
 	outcome := audit.Success
+	if runErr != nil && didNothing(root, id) && (assist.Passing(runErr) || errors.Is(runErr, gateway.ErrBudget)) {
+		runErr = fmt.Errorf("%w: %w", errModelAway, runErr)
+	}
 	if runErr != nil {
 		outcome, detail["error"] = audit.Failure, clip(runErr.Error(), 300)
 	}

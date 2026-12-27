@@ -2049,11 +2049,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 		Site: func(ctx context.Context, b feature.SiteBrief, useModel bool, by admin.Actor) (admin.BuiltSite, error) {
 			ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
 			defer cancel()
-			built, err := buildSite(ctx, root, b, useModel, signedIn(by))
-			if err != nil {
-				return admin.BuiltSite{}, err
-			}
-			return admin.BuiltSite{Body: built.Body, Notes: built.Notes, Model: built.Model, Asked: built.asked, Used: built.used}, nil
+			return forAdmin(buildSite(ctx, root, b, useModel, signedIn(by)))
 		},
 		Import: func(address, name string, pages int, pictures bool, by admin.Actor) ([]byte, []string, error) {
 			// Bounded for a browser waiting on the answer; the command line

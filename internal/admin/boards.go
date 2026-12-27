@@ -19,11 +19,13 @@ import (
 
 // BoardsAdmin is the site's boards and posts, as the admin reaches them.
 type BoardsAdmin struct {
-	Set     func() (*board.Set, error)
-	Save    func(b board.Board, by string) error
-	Remove  func(name, by string) error
-	Held    func() []board.Post
-	Recent  func() []board.Post
+	Set    func() (*board.Set, error)
+	Save   func(b board.Board, by string) error
+	Remove func(name, by string) error
+	Held   func() []board.Post
+	Recent func() []board.Post
+	// Unread is the posts that are there and could not be read, by id.
+	Unread  func() ([]string, error)
 	Approve func(id, by string) error
 	Delete  func(id, by string) error
 }
@@ -70,8 +72,15 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 	data["Boards"] = set.Boards
 	data["Held"] = postViews(s.Boards.Held(), now, "index")
 	data["Recent"] = postViews(s.Boards.Recent(), now, "index")
+	if s.Boards.Unread != nil {
+		damaged, err := s.Boards.Unread()
+		if err != nil && data["Error"] == "" {
+			data["Error"] = "Some posts could not be looked at: " + err.Error()
+		}
+		data["Unread"] = damaged
+	}
 	data["CanDeclare"] = auth.CheckCredential(p.Role, p.Scope, p.Limits, auth.ActPublish, "/") == nil &&
-		s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed
+		s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	s.render(w, r, "boards.html", data)
 }
 

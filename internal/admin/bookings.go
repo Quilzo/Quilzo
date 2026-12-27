@@ -75,7 +75,7 @@ func (s *Server) bookingsPage(w http.ResponseWriter, r *http.Request, p principa
 	if err != nil {
 		data["Error"] = err.Error()
 	}
-	data["CanSetup"] = s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed
+	data["CanSetup"] = s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["FeedURL"] = feed
 	shown := setup
 	if shown == nil {

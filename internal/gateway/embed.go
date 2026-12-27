@@ -70,13 +70,15 @@ func (g *Gateway) EmbedCosted(ctx context.Context, route string, consumers []str
 	for _, t := range texts {
 		in += len(t)
 	}
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return nil, assist.Usage{}, 0, err
 	}
+	defer done()
 	g.mu.Lock()
 	down := g.now().Before(g.downTil[r.Name])
 	g.mu.Unlock()

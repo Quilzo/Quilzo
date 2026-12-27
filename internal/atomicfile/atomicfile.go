@@ -37,6 +37,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -133,5 +134,21 @@ func CreateOnce(path string, data []byte, mode os.FileMode) error {
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return err
 	}
-	return os.Link(tmp.Name(), path)
+	err = os.Link(tmp.Name(), path)
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		// Not every disk has links, and Android lets no app make one. The
+		// name is claimed instead, and what is written takes its place.
+		claim, cerr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		if cerr != nil {
+			return cerr
+		}
+		_ = claim.Close()
+		if err = Replace(tmp.Name(), path); err != nil {
+			_ = os.Remove(path)
+		}
+	}
+	if err == nil {
+		flushDir(filepath.Dir(path))
+	}
+	return err
 }

@@ -407,6 +407,9 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Keywords: []string{"notification", "push", "notify", "alert", "app", "propose", "draft"},
 		Required: []string{"title"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		if err := noBlanks(a); err != nil {
+			return nil, err
+		}
 		title, _ := a["title"].(string)
 		body, _ := a["body"].(string)
 		page, _ := a["url"].(string)

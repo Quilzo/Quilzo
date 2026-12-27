@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/guardrail"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/search"
+	"github.com/quilzo/quilzo/internal/unfence"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -468,14 +469,11 @@ func askModel(ctx context.Context, a Assistant, m Model, question string,
 		Answer string      `json:"answer"`
 		Action *ActionCall `json:"action"`
 	}
-	body := strings.TrimSpace(raw)
-	body = strings.TrimPrefix(body, "```json")
-	body = strings.TrimPrefix(body, "```")
-	body = strings.TrimSuffix(body, "```")
+	body := unfence.All(raw)
 	if len(body) > 20_000 {
 		return modelResult{}, fmt.Errorf("the reply was over 20000 characters")
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &reply); err != nil {
+	if err := json.Unmarshal([]byte(body), &reply); err != nil {
 		return modelResult{}, fmt.Errorf("the reply was not the JSON asked for")
 	}
 	var out modelResult

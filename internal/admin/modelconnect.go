@@ -169,8 +169,8 @@ func (s *Server) nothingMade() bool {
 // while nothing has been made here, the question that makes the first
 // thing, for whoever may answer it.
 func (s *Server) landsOn(r *http.Request, name string) string {
-	if s.Assist != nil && s.Policy != nil && s.nothingMade() &&
-		s.Policy.Evaluate(name, auth.ActUseModels, "/").Allowed && s.Policy.Evaluate(name, auth.ActEditDraft, "/").Allowed {
+	if s.Assist != nil && s.PolicyNow() != nil && s.nothingMade() &&
+		s.PolicyNow().Evaluate(name, auth.ActUseModels, "/").Allowed && s.PolicyNow().Evaluate(name, auth.ActEditDraft, "/").Allowed {
 		return "/assist"
 	}
 	return startPath(r)

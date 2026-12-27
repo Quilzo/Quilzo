@@ -5,8 +5,10 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/assist"
@@ -60,19 +62,30 @@ func (b *bound) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatRe
 	return r, err
 }
 
-func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (assist.ChatReply, Money, error) {
+func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (reply assist.ChatReply, cost Money, err error) {
+	err = assist.Again(ctx, func() error {
+		var err error
+		reply, cost, err = g.chatOnce(ctx, consumers, p, req)
+		return err
+	})
+	return reply, cost, err
+}
+
+func (g *Gateway) chatOnce(ctx context.Context, consumers []string, p pick, req assist.ChatRequest) (assist.ChatReply, Money, error) {
 	if err := req.Check(); err != nil {
 		return assist.ChatReply{}, 0, err
 	}
 	consumer, also := consumers[0], consumers[1:]
 	in := req.TextLen() + req.Images()*imageChars
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return assist.ChatReply{}, 0, err
 	}
+	defer done()
 	if len(g.cfg.Routes) == 0 {
 		return assist.ChatReply{}, 0, ErrNoRoute
 	}
@@ -83,7 +96,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 	for _, r := range g.routesFor(p) {
 		// A route that draws pictures, or makes embeddings, is not asked
 		// for a conversation.
-		if r.Draws || r.Embeds || r.Transcribes || r.Speaks || r.Films {
+		if !r.speaksWords() {
 			continue
 		}
 		if why := refusesClass(ctx, r); why != "" {
@@ -95,7 +108,8 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		g.mu.Unlock()
 		switch {
 		case down:
-			errs = append(errs, r.Name+": resting after repeated failures")
+			// Its rest ends, so whoever waits a little may ask again.
+			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
 		case g.Cut != nil && g.Cut(r.Name):
 			errs = append(errs, r.Name+": cut by the shield")
@@ -130,9 +144,10 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		if err != nil {
 			kind := g.failure(ctx, r.Name, err)
 			g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome()})
+				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome(),
+				TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported, Cost: r.costs(reply.Usage)})
 			if kind != unavailable {
-				return assist.ChatReply{}, 0, err
+				return assist.ChatReply{Usage: reply.Usage}, r.costs(reply.Usage), err
 			}
 			errs, last = append(errs, r.Name+": "+err.Error()), err
 			continue
@@ -140,10 +155,9 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		g.mu.Lock()
 		g.fails[r.Name] = 0
 		g.mu.Unlock()
-		pin, pout, _ := r.prices()
-		cost := costOf(pin, pout, reply.Usage.In, reply.Usage.Out)
+		cost := r.costs(reply.Usage)
 		g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-			Model: r.Model, In: in, Out: len(reply.Message.Text()), Millis: took.Milliseconds(),
+			Model: r.Model, In: in, Out: reply.Message.TextLen(), Millis: took.Milliseconds(),
 			TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported,
 			Cost: cost, Masked: masked, Outcome: "ok"})
 		if reply.Model == "" {
@@ -157,7 +171,10 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 	return assist.ChatReply{}, 0, &unanswered{said: fmt.Sprintf("%v: %s", ErrNoRoute, strings.Join(errs, "; ")), last: last}
 }
 
-// unanswered is a conversation no route answered: ErrNoRoute, saying what
+// errResting is a route that is not asked for now.
+var errResting = &assist.StatusError{Code: http.StatusServiceUnavailable, Body: "resting"}
+
+// unanswered is a call no route answered: ErrNoRoute, saying what
 // each said, with the newest failure inside it.
 type unanswered struct {
 	said string
@@ -196,7 +213,7 @@ func maskChat(req assist.ChatRequest, mask *pii.Masker, personal bool) (assist.C
 		}
 		c.ToolCalls = make([]assist.ToolCall, len(m.ToolCalls))
 		for j, tc := range m.ToolCalls {
-			tc.Function.Arguments = clean(tc.Function.Arguments)
+			tc.Function.Arguments = inArguments(tc.Function.Arguments, clean)
 			c.ToolCalls[j] = tc
 		}
 		if len(m.ToolCalls) == 0 {
@@ -221,12 +238,64 @@ func restoreChat(r assist.ChatReply, mask *pii.Masker) assist.ChatReply {
 	if len(r.Message.ToolCalls) > 0 {
 		calls := make([]assist.ToolCall, len(r.Message.ToolCalls))
 		for i, tc := range r.Message.ToolCalls {
-			tc.Function.Arguments = mask.Restore(tc.Function.Arguments)
+			tc.Function.Arguments = inArguments(tc.Function.Arguments, mask.Restore)
 			calls[i] = tc
 		}
 		r.Message.ToolCalls = calls
 	}
 	return r
+}
+
+// inArguments does change to the words in a tool's arguments, which are
+// JSON: to each string and number and not to the text of the whole, or a
+// value of several lines, or one in the place of a number, would leave them
+// not JSON. Arguments that are not JSON are changed as text.
+func inArguments(args string, change func(string) string) string {
+	d := json.NewDecoder(strings.NewReader(args))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil || d.More() {
+		return change(args)
+	}
+	changed := false
+	words := func(s string) string {
+		out := change(s)
+		changed = changed || out != s
+		return out
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch t := v.(type) {
+		case string:
+			return words(t)
+		case json.Number:
+			if out := words(t.String()); out != t.String() {
+				return out
+			}
+		case []any:
+			for i := range t {
+				t[i] = walk(t[i])
+			}
+		case map[string]any:
+			out := make(map[string]any, len(t))
+			for k, val := range t {
+				out[words(k)] = walk(val)
+			}
+			return out
+		}
+		return v
+	}
+	v = walk(v)
+	if !changed {
+		return args
+	}
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if e.Encode(v) != nil {
+		return change(args)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // TakesPictures reports whether a picture could go to it.
@@ -238,6 +307,9 @@ func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatR
 	if err := req.Check(); err != nil {
 		return assist.ChatReply{}, err
 	}
+	if err := g.mayTake(ctx); err != nil {
+		return assist.ChatReply{}, err
+	}
 	if req.Images() > 0 && !g.Personal {
 		return assist.ChatReply{}, ErrPictureNotAllowed
 	}
@@ -247,7 +319,8 @@ func (g Guarded) Chat(ctx context.Context, req assist.ChatRequest) (assist.ChatR
 	}
 	mask := &pii.Masker{Allowed: g.OwnDomains, Secrets: codescan.SecretSpans}
 	sent, hidden := maskChat(req, mask, g.Personal)
-	reply, err := cm.Chat(ctx, sent)
+	var reply assist.ChatReply
+	err := assist.Again(ctx, func() (err error) { reply, err = cm.Chat(ctx, sent); return err })
 	counts := mask.Masked()
 	if hidden > 0 {
 		counts["invisible"] = hidden

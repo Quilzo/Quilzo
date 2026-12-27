@@ -5,6 +5,7 @@ package public
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -78,8 +79,8 @@ func appSite(t *testing.T, look map[string]any) (*Site, *memberdata.Store, *visi
 func plan(v *visitor, q string) string { return v.do(http.MethodGet, "/plan"+q, nil, "").Body.String() }
 
 func fromPlan(values url.Values) url.Values {
-	values.Set("page", "plan")
-	values.Set("key", "tasks")
+	values.Set(AppPage, "plan")
+	values.Set(AppKey, "tasks")
 	return values
 }
 
@@ -112,7 +113,7 @@ func TestPeopleKeepTheirWorkOnAPageTogether(t *testing.T) {
 		"We keep it until you delete it", `href="/app.css"`, `data-live="/live/app/tasks/plan"`)
 
 	w := ana.form("/app/tasks", fromPlan(url.Values{"what": {"Paint <b>the gate</b>"}, "status": {"To do"}, "due": {"2026-06-01"},
-		"cost": {"12.50"}, "note": {"Ask the neighbour"}, "with": {"tasks-by=due&other=1"}}))
+		"cost": {"12.50"}, "note": {"Ask the neighbour"}, appKept: {"tasks-by=due&other=1"}}))
 	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || loc != "/plan?tasks-by=due&tasks-done=added#app-tasks" {
 		t.Fatalf("adding one: %d %s\n%s", w.Code, loc, w.Body)
 	}
@@ -132,14 +133,14 @@ func TestPeopleKeepTheirWorkOnAPageTogether(t *testing.T) {
 	holdsAll(t, "Ana's page of it", plan(ana, "?tasks="+id), "Ask the neighbour", "Delete it", `name="note"`)
 
 	// Bo moves it on, from the page as Bo saw it, and may do no more.
-	was := regexp.MustCompile(`name="was" value="([0-9a-f]+)"`).FindStringSubmatch(theirs)
+	was := regexp.MustCompile(`name="app-was" value="([0-9a-f]+)"`).FindStringSubmatch(theirs)
 	if len(was) == 0 {
 		t.Fatalf("Bo has nothing to move it on with:\n%s", theirs)
 	}
-	if w := bo.form("/app/tasks/"+id, fromPlan(url.Values{"only": {"status"}, "status": {"Doing"}, "was": {was[1]}})); w.Code != http.StatusSeeOther {
+	if w := bo.form("/app/tasks/"+id, fromPlan(url.Values{appOnly: {"status"}, "status": {"Doing"}, AppWas: {was[1]}})); w.Code != http.StatusSeeOther {
 		t.Fatalf("Bo moving it on: %d %s", w.Code, w.Body)
 	}
-	for _, x := range []url.Values{{"only": {"what"}, "what": {"Bo's"}}, {"do": {"delete"}}} {
+	for _, x := range []url.Values{{appOnly: {"what"}, "what": {"Bo's"}}, {AppDo: {"delete"}}} {
 		if w := bo.form("/app/tasks/"+id, fromPlan(x)); w.Code != http.StatusForbidden {
 			t.Errorf("Bo sending %v is answered %d", x, w.Code)
 		}
@@ -153,7 +154,7 @@ func TestPeopleKeepTheirWorkOnAPageTogether(t *testing.T) {
 	}
 
 	// Ana saves over a change made since: told, with Ana's words in the form.
-	w = ana.form("/app/tasks/"+id, fromPlan(url.Values{"what": {"Paint it green"}, "status": {"To do"}, "was": {"0000000000000000"}}))
+	w = ana.form("/app/tasks/"+id, fromPlan(url.Values{"what": {"Paint it green"}, "status": {"To do"}, AppWas: {"0000000000000000"}}))
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a change made meanwhile was written over: %d", w.Code)
 	}
@@ -165,7 +166,7 @@ func TestPeopleKeepTheirWorkOnAPageTogether(t *testing.T) {
 	}
 	holdsAll(t, "the form again", w.Body.String(), "must be a day", `value="Order paint"`, `<details class="qz-app-add" open>`)
 
-	if w := ana.form("/app/tasks/"+id, fromPlan(url.Values{"do": {"delete"}})); w.Code != http.StatusSeeOther {
+	if w := ana.form("/app/tasks/"+id, fromPlan(url.Values{AppDo: {"delete"}})); w.Code != http.StatusSeeOther {
 		t.Fatalf("Ana deleting it: %d", w.Code)
 	}
 	if all, _ := store.All("tasks"); len(all) != 0 {
@@ -189,16 +190,16 @@ func TestAnAppsRecordsAreAskedForByTheirOwnPages(t *testing.T) {
 	}
 	ana.site = "same-origin"
 	for why, x := range map[string]url.Values{
-		"a page that does not show them": {"page": {"index"}, "key": {"tasks"}, "what": {"Paint"}},
-		"a page that is not there":       {"page": {"../etc"}, "key": {"tasks"}, "what": {"Paint"}},
-		"another part of the page":       {"page": {"plan"}, "key": {"claims"}, "what": {"Paint"}},
+		"a page that does not show them": {AppPage: {"index"}, AppKey: {"tasks"}, "what": {"Paint"}},
+		"a page that is not there":       {AppPage: {"../etc"}, AppKey: {"tasks"}, "what": {"Paint"}},
+		"another part of the page":       {AppPage: {"plan"}, AppKey: {"claims"}, "what": {"Paint"}},
 	} {
 		if w := ana.form("/app/tasks", x); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", why, w.Code)
 		}
 	}
 	// A collection kept for members that no page shows is written at /my/.
-	if w := ana.form("/app/claims", url.Values{"page": {"plan"}, "key": {"claims"}, "subject": {"x"}}); w.Code != http.StatusNotFound {
+	if w := ana.form("/app/claims", url.Values{AppPage: {"plan"}, AppKey: {"claims"}, "subject": {"x"}}); w.Code != http.StatusNotFound {
 		t.Errorf("a collection the page does not show: %d", w.Code)
 	}
 	if w := ana.form("/app/tasks", fromPlan(url.Values{"what": {"Paint"}, form.Honeypot: {"x"}})); w.Code != http.StatusBadRequest {
@@ -222,7 +223,7 @@ func TestARecordNotShownIsOneThatIsNotThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	never := strings.Repeat("0", len(rec.ID))
-	for _, x := range []url.Values{{"only": {"status"}, "status": {"Done"}}, {"status": {"Done"}}, {"do": {"delete"}}} {
+	for _, x := range []url.Values{{appOnly: {"status"}, "status": {"Done"}}, {"status": {"Done"}}, {AppDo: {"delete"}}} {
 		held := bo.form("/app/tasks/"+rec.ID, fromPlan(x))
 		none := bo.form("/app/tasks/"+never, fromPlan(x))
 		if held.Code != none.Code || strings.ReplaceAll(held.Body.String(), rec.ID, never) != none.Body.String() {
@@ -365,4 +366,66 @@ func TestTheSectionsClassesAreStyled(t *testing.T) {
 			t.Errorf("%s is not styled", m)
 		}
 	}
+}
+
+// A field may be called what the part's own forms call something: what
+// somebody types in it is what is kept, and it does nothing else.
+func TestAFieldMayBeCalledPageOrDo(t *testing.T) {
+	st, store, ana, _, _ := appSite(t, nil)
+	names := []string{"page", "key", "with", "was", "only", "stay", "do"}
+	books := memberdata.Collection{Name: "tasks", Title: "Reading", Notice: "Yours.", Purpose: "to keep a place", Basis: "contract",
+		UntilErased: true, Rules: []memberdata.Rule{{Who: memberdata.Owner, May: memberdata.Read, Fields: names},
+			{Who: memberdata.Owner, May: memberdata.Create, Fields: names}, {Who: memberdata.Owner, May: memberdata.Change, Fields: names},
+			{Who: memberdata.Owner, May: memberdata.Delete}}}
+	for _, n := range names {
+		books.Fields = append(books.Fields, form.Field{Name: n, Label: "É" + n, Kind: form.Line, Required: n == "page"})
+	}
+	if err := books.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	set := &memberdata.Set{Collections: []memberdata.Collection{books}}
+	st.MemberData.Set = func() (*memberdata.Set, error) { return set, nil }
+
+	// fill sends the first form on the page that goes to action, as a
+	// browser would, with word typed in each of its fields.
+	fill := func(at, action, word string) *httptest.ResponseRecorder {
+		t.Helper()
+		html := ana.do(http.MethodGet, at, nil, "").Body.String()
+		from := strings.Index(html, `<form method="post" action="`+action+`"`)
+		if from < 0 {
+			t.Fatalf("no form goes to %s:\n%s", action, html)
+		}
+		part, _, _ := strings.Cut(html[from:], "</form>")
+		sent := url.Values{}
+		for _, m := range regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(part, -1) {
+			sent.Add(m[1], strings.ReplaceAll(m[2], "&amp;", "&"))
+		}
+		for _, n := range names {
+			sent.Add(n, word)
+		}
+		return ana.form(action, sent)
+	}
+	if w := fill("/plan", "/app/tasks", "42"); w.Code != http.StatusSeeOther {
+		t.Fatalf("adding one: %d %s", w.Code, w.Body)
+	}
+	all, _ := store.All("tasks")
+	if len(all) != 1 {
+		t.Fatalf("%+v", all)
+	}
+	for _, n := range names {
+		if got := all[0].Values[n]; got != "42" {
+			t.Errorf("%s was typed as 42 and kept as %q", n, got)
+		}
+	}
+	id := all[0].ID
+	if w := fill("/plan?tasks="+id, "/app/tasks/"+id, "delete"); w.Code != http.StatusSeeOther {
+		t.Fatalf("changing it: %d %s", w.Code, w.Body)
+	}
+	if r, err := store.Get("tasks", id); err != nil || r.Values["page"] != "delete" || r.Values["do"] != "delete" {
+		t.Errorf("after a change it is %+v, %v", r.Values, err)
+	}
+
+	// What is wrong is said with the field's name as it is written.
+	w := fill("/plan", "/app/tasks", "")
+	holdsAll(t, "the form again", w.Body.String(), "Épage is required.")
 }

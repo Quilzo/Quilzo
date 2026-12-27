@@ -6,6 +6,8 @@ package assist
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -60,5 +62,79 @@ func TestAConversationGoesOutAndAToolCallComesBack(t *testing.T) {
 	b, _ := json.Marshal(r.Message)
 	if !strings.Contains(string(b), `"content":null`) {
 		t.Errorf("an assistant turn with only tool calls is %s", b)
+	}
+}
+
+// A server that does not say what a call used is estimated from what came
+// back, and a tool's arguments came back: a page written in one is the
+// larger part of the bill, and a budget has to see it.
+func TestAnEstimateCountsWhatIsWrittenInACall(t *testing.T) {
+	args := `{"page":"` + strings.Repeat("a", 4000) + `"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{
+			"tool_calls": []any{map[string]any{"id": "1", "type": "function",
+				"function": map[string]any{"name": "write", "arguments": args}}}}}}})
+	}))
+	defer srv.Close()
+	req := ChatRequest{Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "a page"}}}}}
+	open, err := (&HTTPModel{BaseURL: srv.URL, Model: "m", Client: srv.Client()}).Chat(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a anthropicReply
+	if err := json.Unmarshal([]byte(`{"content":[{"type":"tool_use","id":"1","name":"write","input":`+args+`}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := a.chatReply(req, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c converseReply
+	if err := json.Unmarshal([]byte(`{"output":{"message":{"content":[{"toolUse":{"toolUseId":"1","name":"write","input":`+args+`}}]}}}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	converse, err := c.chatReply(req, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]ChatReply{"chat completions": open, "messages": messages, "converse": converse} {
+		if r.Usage.Reported || r.Usage.Out < 1000 {
+			t.Errorf("%s: a call of 4000 characters is estimated at %+v", name, r.Usage)
+		}
+	}
+}
+
+// An answer that was cut off, withheld by the provider or left empty is not
+// handed on as the answer, and what it used is said all the same. In a
+// conversation a turn that was cut off is given, saying so: whoever holds the
+// conversation asks for the rest.
+func TestHalfAnAnswerIsNotTheAnswer(t *testing.T) {
+	declined := new(*Declined)
+	for name, c := range map[string]struct {
+		choice string
+		is     func(error) bool
+	}{
+		"cut off":        {`{"message":{"content":"Dear Mr Lind, your order of"},"finish_reason":"length"}`, func(err error) bool { return errors.Is(err, ErrCut) }},
+		"withheld":       {`{"message":{"content":"Dear"},"finish_reason":"content_filter"}`, func(err error) bool { return errors.As(err, declined) }},
+		"refused":        {`{"message":{"content":null,"refusal":"I can't help with that."},"finish_reason":"stop"}`, func(err error) bool { return errors.As(err, declined) }},
+		"empty":          {`{"message":{"content":" \n"},"finish_reason":"stop"}`, func(err error) bool { return errors.Is(err, ErrSilent) }},
+		"thoughts alone": {`{"message":{"content":"","reasoning":"Let me see"},"finish_reason":"length"}`, func(err error) bool { return errors.Is(err, ErrCut) }},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"choices":[%s],"usage":{"prompt_tokens":11,"completion_tokens":7}}`, c.choice)
+		}))
+		m, err := NewHTTPModelAt(srv.URL, "", "small")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, used, err := m.CompleteMetered(t.Context(), "You answer letters.", "Answer this one.")
+		if text != "" || !c.is(err) || used.In != 11 || used.Out != 7 {
+			t.Errorf("%s: %q, %+v, %v", name, text, used, err)
+		}
+		r, err := m.Chat(t.Context(), ChatRequest{Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "Hi"}}}}})
+		if name == "cut off" && (err != nil || r.Finish != "length" || r.Message.Text() == "") {
+			t.Errorf("a turn that was cut off: %+v, %v", r, err)
+		}
+		srv.Close()
 	}
 }

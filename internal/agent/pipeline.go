@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/unfence"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -812,13 +813,7 @@ func checkerVerdict(text string) (string, string) {
 		Verdict string `json:"verdict"`
 		Why     string `json:"why"`
 	}
-	t := strings.TrimSpace(text)
-	if strings.HasPrefix(t, "```") {
-		if j := strings.IndexByte(t, '\n'); j >= 0 {
-			t = t[j+1:]
-		}
-		t = strings.TrimSuffix(strings.TrimSpace(t), "```")
-	}
+	t := unfence.All(text)
 	dec := json.NewDecoder(strings.NewReader(t))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil || dec.More() {

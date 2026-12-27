@@ -85,9 +85,10 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 			}
 			return m, nil
 		},
-		Talks:  talkStore(root),
-		Skills: skillStore(root),
-		Facts:  func() buildchat.Facts { return talkFacts(root) },
+		Stronger: func(person string, than assist.Model) assist.Model { return strongerModel(root, person, than) },
+		Talks:    talkStore(root),
+		Skills:   skillStore(root),
+		Facts:    func() buildchat.Facts { return talkFacts(root) },
 		Save: func(pages map[string]any, message, author, read string) (string, error) {
 			was, err := pagesOrNone(s, read)
 			if err != nil {
@@ -140,6 +141,9 @@ func assistHooks(root string, s *store.Store, tplDir string) *admin.Assist {
 		},
 		Check: func(pages map[string]any, open []string) (admin.Tried, error) {
 			return trySite(root, s, tplDir, pages, open)
+		},
+		Prove: func(ctx context.Context, pages map[string]any, open []string, by admin.Actor, model string) (admin.Tried, error) {
+			return proveSite(ctx, root, s, tplDir, pages, open, by, model)
 		},
 		Try: func(pages map[string]any, page string, do []buildchat.Doing, by admin.Actor, model string) (string, error) {
 			return usePage(root, s, tplDir, pages, page, do, by, model)

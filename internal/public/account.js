@@ -54,7 +54,9 @@
         return {};
       }).then(function (data) {
         if (!response.ok) {
-          throw new Error(data.error || "That did not work. Try again.");
+          var err = new Error(data.error || "That did not work. Try again.");
+          err.prove = data.prove === true;
+          throw err;
         }
         return data;
       });
@@ -222,6 +224,40 @@
     });
   }
 
+  // Ask for a passkey, and sign this browser in with it. On an account's own
+  // page only that account's passkeys are offered, so that what is asked for
+  // next is done to this account and no other.
+  function usePasskey() {
+    var challenge = null;
+    var mine = document.querySelectorAll("form[action$='/passkey/remove'] [name=id]");
+    return post("/signin/start").then(function (start) {
+      challenge = start.challenge;
+      return navigator.credentials.get({
+        publicKey: {
+          challenge: toBytes(start.challenge),
+          rpId: start.rpId,
+          allowCredentials: Array.prototype.map.call(mine, function (i) {
+            return { type: "public-key", id: toBytes(i.value) };
+          }),
+          userVerification: "required",
+          timeout: 120000
+        }
+      });
+    }).then(function (credential) {
+      if (!credential) {
+        throw new Error("No passkey was offered.");
+      }
+      var got = credential.response;
+      return post("/signin/finish", {
+        challenge: challenge,
+        id: credential.id,
+        clientDataJSON: toText(got.clientDataJSON),
+        authenticatorData: toText(got.authenticatorData),
+        signature: toText(got.signature)
+      });
+    });
+  }
+
   var signin = document.getElementById("signin-button");
   if (signin) {
     signin.addEventListener("click", function () {
@@ -230,30 +266,7 @@
       }
       signin.disabled = true;
       say("Follow your device's prompt to sign in.");
-      var challenge = null;
-      post("/signin/start").then(function (start) {
-        challenge = start.challenge;
-        return navigator.credentials.get({
-          publicKey: {
-            challenge: toBytes(start.challenge),
-            rpId: start.rpId,
-            userVerification: "required",
-            timeout: 120000
-          }
-        });
-      }).then(function (credential) {
-        if (!credential) {
-          throw new Error("No passkey was offered.");
-        }
-        var got = credential.response;
-        return post("/signin/finish", {
-          challenge: challenge,
-          id: credential.id,
-          clientDataJSON: toText(got.clientDataJSON),
-          authenticatorData: toText(got.authenticatorData),
-          signature: toText(got.signature)
-        });
-      }).then(function () {
+      usePasskey().then(function () {
         location.assign(next());
       }).catch(function (err) {
         signin.disabled = false;
@@ -261,6 +274,26 @@
       });
     });
   }
+
+  // What changes how the account is signed in to, or ends it, asks for the
+  // passkey first. The server refuses it without.
+  Array.prototype.forEach.call(document.querySelectorAll("form[data-prove]"), function (form) {
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!supported()) {
+        return;
+      }
+      var button = form.querySelector("button");
+      button.disabled = true;
+      say("Follow your device's prompt to show it is you.");
+      usePasskey().then(function () {
+        form.submit();
+      }).catch(function (err) {
+        button.disabled = false;
+        say(err.name === "NotAllowedError" ? "The passkey prompt was closed. Nothing was changed." : err.message);
+      });
+    });
+  });
 
   var add = document.getElementById("add-passkey");
   if (add) {
@@ -271,7 +304,16 @@
       add.disabled = true;
       say("Follow your device's prompt to make another passkey.");
       var challenge = null;
-      post("/passkey/start").then(function (start) {
+      post("/passkey/start").catch(function (err) {
+        if (!err.prove) {
+          throw err;
+        }
+        say("First show a passkey you have already.");
+        return usePasskey().then(function () {
+          say("Now follow the prompt to make another passkey.");
+          return post("/passkey/start");
+        });
+      }).then(function (start) {
         challenge = start.challenge;
         return create(start);
       }).then(function (credential) {

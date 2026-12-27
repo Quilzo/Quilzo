@@ -134,9 +134,12 @@ type Server struct {
 	// trails is which templates draw their own breadcrumb (ownTrails).
 	trails map[string]bool
 
-	Store  *store.Store
+	Store *store.Store
+	// Policy and Tokens are what the server is given to begin with. What is
+	// read since is in read: ask PolicyNow and TokensNow.
 	Policy *auth.Policy
 	Tokens *auth.TokenStore
+	read   atomic.Pointer[access]
 	// LoadAudit reads the audit log. Nil means the log page says it has no
 	// access rather than showing an empty list, because an empty list and no
 	// access look identical and mean opposite things.
@@ -668,13 +671,62 @@ func (s *Server) refresh() {
 		return
 	}
 	if pol, toks, err := s.Reload(); err == nil {
-		if pol != nil {
-			s.Policy = pol
-		}
-		if toks != nil {
-			s.Tokens = toks
+		s.know(pol, toks)
+	}
+}
+
+// access is who may do what, and who is signed in, as last read.
+type access struct {
+	policy *auth.Policy
+	tokens *auth.TokenStore
+}
+
+// know keeps what was read, for every request; nil leaves what is known.
+//
+// Swapped in one step. Each request wrote it over the fields the others were
+// reading, and on a computer that does not order one thread's writes for
+// another a request could be decided by a policy half there.
+func (s *Server) know(pol *auth.Policy, toks *auth.TokenStore) {
+	if pol == nil {
+		pol = s.PolicyNow()
+	}
+	if toks == nil {
+		toks = s.TokensNow()
+	}
+	s.read.Store(&access{pol, toks})
+}
+
+// PolicyNow is who may do what, as last read: Policy until it is read again.
+func (s *Server) PolicyNow() *auth.Policy {
+	if a := s.read.Load(); a != nil {
+		return a.policy
+	}
+	return s.Policy
+}
+
+// TokensNow is who is signed in, as last read: Tokens until it is read again.
+func (s *Server) TokensNow() *auth.TokenStore {
+	if a := s.read.Load(); a != nil {
+		return a.tokens
+	}
+	return s.Tokens
+}
+
+// ended is why work begun in a session may not go on in it: its person
+// signed out, or was signed out, since. "" when it may. Work that takes
+// minutes goes on after the request that began it, and whoever had somebody
+// else's session had it go on after the session was taken from them.
+func (s *Server) ended(p principal) string {
+	if p.TokenID == "" || s.TokensNow() == nil {
+		return ""
+	}
+	s.refresh()
+	for _, t := range s.TokensNow().Snapshot() {
+		if t.ID == p.TokenID && t.Revoked {
+			return "you were signed out before it was done"
 		}
 	}
+	return ""
 }
 
 // New builds the server and parses the admin templates once.
@@ -936,7 +988,7 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 	if raw == "" {
 		return principal{}, errNoCredential
 	}
-	tok, err := s.Tokens.Authenticate(raw, time.Now())
+	tok, err := s.TokensNow().Authenticate(raw, time.Now())
 	// A session waiting to prove its person is let this far, carrying why,
 	// and requireAuth sends it nowhere but "Confirm it's you".
 	if err != nil && !(errors.Is(err, auth.ErrStepUp) && tok != nil) {
@@ -1040,7 +1092,7 @@ func (s *Server) can(w http.ResponseWriter, r *http.Request, p principal,
 	// approve on one agent uses it through their own session, and an
 	// administrator's reader-capped credential still cannot, because their
 	// approve comes from the role.
-	d := s.Policy.Evaluate(p.Name, act, resource)
+	d := s.PolicyNow().Evaluate(p.Name, act, resource)
 	err := auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource)
 	if why := s.contentLimit(p, act, resource); err == nil && why != "" {
 		err = errors.New(why)
@@ -1067,10 +1119,10 @@ func (s *Server) can(w http.ResponseWriter, r *http.Request, p principal,
 // allows is can without an answer written: whether a person, through this
 // session, may act on a resource, for deciding what a screen shows.
 func (s *Server) allows(p principal, act auth.Action, resource string) bool {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return true
 	}
-	d := s.Policy.Evaluate(p.Name, act, resource)
+	d := s.PolicyNow().Evaluate(p.Name, act, resource)
 	return d.Allowed && auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource) == nil &&
 		s.contentLimit(p, act, resource) == ""
 }
@@ -1199,7 +1251,7 @@ func (s *Server) canAnywhere(w http.ResponseWriter, r *http.Request,
 	// asking that and the handler the link opens by asking this cannot come
 	// to different answers. Only the refusal is written here: when the answer
 	// is no, can on "/" is no as well, and it says why.
-	if s.Policy != nil && s.allowsAnywhere(p, act) {
+	if s.PolicyNow() != nil && s.allowsAnywhere(p, act) {
 		return true
 	}
 	return s.can(w, r, p, act, "/")
@@ -1224,18 +1276,18 @@ func (s *Server) canAnywhere(w http.ResponseWriter, r *http.Request,
 // the role, a reader granted use-models, signed in with a reader's session,
 // was refused the question box the grant is for.
 func (s *Server) allowsAnywhere(p principal, act auth.Action) bool {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return s.allows(p, act, "/")
 	}
 	within := strings.TrimSpace(p.Scope)
 	if within == "" {
 		within = "/"
 	}
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if b.Principal != p.Name || b.Deny || auth.IsArea(b.Resource) {
 			continue
 		}
-		d := s.Policy.Evaluate(p.Name, act, b.Resource)
+		d := s.PolicyNow().Evaluate(p.Name, act, b.Resource)
 		if d.Allowed && auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, within) == nil {
 			return true
 		}
@@ -2173,7 +2225,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	raw := strings.TrimSpace(r.FormValue("token"))
-	tok, err := s.Tokens.Authenticate(raw, time.Now())
+	tok, err := s.TokensNow().Authenticate(raw, time.Now())
 	if err != nil {
 		if s.OnBadToken != nil && raw != "" {
 			s.OnBadToken(r, raw, err)
@@ -2237,8 +2289,17 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	cookie, cookieTok := raw, *tok
 	if !tok.IsSession() {
-		secret, sess, xerr := s.Tokens.Exchange(raw, auth.RoleNone, "",
-			s.sessionMax(), time.Now())
+		var secret string
+		var sess auth.Token
+		xerr := s.ChangeTokens(func(ts *auth.TokenStore) (err error) {
+			secret, sess, err = ts.Exchange(raw, auth.RoleNone, "", s.sessionMax(), time.Now())
+			// A session for this door, which keeps its idle clock: a server
+			// that keeps none refuses it (auth.Token's SignedIn).
+			if err == nil && ts.MarkSignIn(sess.ID) == nil {
+				sess.SignIn = true
+			}
+			return err
+		})
 		if xerr != nil {
 			if errors.Is(xerr, auth.ErrLockedDown) {
 				signInAgain(w, r, "lockdown")
@@ -2246,18 +2307,6 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 			}
 			signInAgain(w, r, "refused")
 			return
-		}
-		// A session for this door, which keeps its idle clock: a server
-		// that keeps none refuses it (auth.Token's SignedIn).
-		if merr := s.Tokens.MarkSignIn(sess.ID); merr == nil {
-			sess.SignIn = true
-		}
-		if s.SaveTokens != nil {
-			if serr := s.SaveTokens(s.Tokens); serr != nil {
-				http.Error(w, "the session could not be stored: "+serr.Error(),
-					http.StatusInternalServerError)
-				return
-			}
 		}
 		cookie, cookieTok = secret, sess
 	} else if !tok.SignedIn() {
@@ -2267,16 +2316,11 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		// used it, and went on being taken by a server that keeps no idle
 		// clock. The mark is stored before anybody is signed in: unstored,
 		// that server would not read it.
-		if merr := s.Tokens.MarkSignIn(tok.ID); merr == nil {
-			cookieTok.SignIn = true
+		if err := s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.MarkSignIn(tok.ID) }); err != nil {
+			http.Error(w, "the session could not be stored: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
-		if s.SaveTokens != nil {
-			if serr := s.SaveTokens(s.Tokens); serr != nil {
-				http.Error(w, "the session could not be stored: "+serr.Error(),
-					http.StatusInternalServerError)
-				return
-			}
-		}
+		cookieTok.SignIn = true
 	}
 	maxAge := int(time.Until(time.Unix(cookieTok.ExpiresAt, 0)).Seconds())
 	if maxAge < 1 {
@@ -2306,7 +2350,10 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	case !tok.IsSession():
 		s.signInDone(r, cookieTok.ID)
 	case cookieTok.Bound == "":
-		s.bindSession(r, cookieTok.ID)
+		_ = s.ChangeTokens(func(ts *auth.TokenStore) error {
+			s.bindSession(ts, r, cookieTok.ID)
+			return nil
+		})
 	}
 
 	// Secure over TLS, or where the deployment says something in front of it
@@ -2569,10 +2616,8 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil && p.TokenID != "" && p.Session {
-		if _, err := s.Tokens.Revoke(p.TokenID); err == nil {
-			if serr := s.save(); serr == nil {
-				s.audit("session.end", "/", map[string]string{"by": p.Name})
-			}
+		if _, err := s.endToken(p.TokenID); err == nil {
+			s.audit("session.end", "/", map[string]string{"by": p.Name})
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -2585,7 +2630,7 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 // sessionVia is the identity provider a session was signed in through,
 // "oidc" or "saml", or empty for any other.
 func (s *Server) sessionVia(id string) string {
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if t.ID != id {
 			continue
 		}
@@ -2886,7 +2931,7 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	// Somebody whose work is one area — an analyst, a support person — has
 	// no pages to read, and the front door is their first screen, not a
 	// refusal.
-	if s.Policy != nil && !s.Policy.Anywhere(p.Name, auth.ActView) {
+	if s.PolicyNow() != nil && !s.PolicyNow().Anywhere(p.Name, auth.ActView) {
 		if to := landing(visibleTo(s, p)); to != "" {
 			http.Redirect(w, r, to, http.StatusSeeOther)
 			return
@@ -3004,8 +3049,8 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 		"Depth":   depth,
 		"Changed": changed, "Draft": draft, "Live": live,
 		"Unpublished": draft != "" && draft != live,
-		"CanEdit":     s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
-		"CanPublish":  s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"CanEdit":     s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		// Whether there is anywhere they may start a page, which the address
 		// they give is then asked about (handleNewPage). Offered only to
 		// whoever could edit "/", it was hidden from an author of /blog.
@@ -3128,7 +3173,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	// Somebody who may only read is shown the page, and an address with no
 	// page is not one to show them: it rendered as an empty "Edit ghost",
 	// for a page that is not there and that they could not have written.
-	canEdit := s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/"+name).Allowed
+	canEdit := s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/"+name).Allowed
 	if !canEdit && !exists {
 		http.NotFound(w, r)
 		return
@@ -3274,7 +3319,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		"NoIndex":   seo.NoIndex(body),
 		"Canonical": canonicalRaw(body),
 		"CanShare": exists && s.Shares != nil && s.Shares.Create != nil &&
-			s.Policy.Evaluate(p.Name, auth.ActPublish, "/"+name).Allowed,
+			s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/"+name).Allowed,
 		"ShareLinks": s.sharesFor(name),
 		"Message":    r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 	})
@@ -3815,7 +3860,7 @@ func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
 // went with it in clear. The administrator reading this screen still has
 // to know whom to ask before revoking it, and this screen may show them.
 func (s *Server) tokenHolders(findings []posture.Finding) map[string]string {
-	if s.Tokens == nil || len(findings) == 0 {
+	if s.TokensNow() == nil || len(findings) == 0 {
 		return nil
 	}
 	about := map[string]bool{}
@@ -3825,7 +3870,7 @@ func (s *Server) tokenHolders(findings []posture.Finding) map[string]string {
 		}
 	}
 	holders := map[string]string{}
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if about[t.ID] {
 			holders[t.ID] = t.Principal
 		}
@@ -4211,7 +4256,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, p principal,
 		"AIActRefused": aiActShown, "AIActHidden": aiActHidden,
 		"BrokenLinks": broken,
 		"Saved":       r.URL.Query().Get("saved"),
-		"CanPublish":  s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"CanPublish":  s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 		"Nothing":     draft == "" || draft == live,
 		"Staged":      staged,
 		"Promote":     promote,
@@ -4308,7 +4353,7 @@ func (s *Server) changesTo(p principal, commit string) ([]reviewChange, int) {
 		if id == "" {
 			id = c.Before
 		}
-		if s.Policy != nil && !s.Store.IsTree(id) && !s.allows(p, auth.ActView, pageResource(c.Path)) {
+		if s.PolicyNow() != nil && !s.Store.IsTree(id) && !s.allows(p, auth.ActView, pageResource(c.Path)) {
 			hidden++
 			continue
 		}
@@ -4436,7 +4481,7 @@ func (s *Server) checkAll(commitID string) ([]*a11y.Report, error) {
 // not read counted: the page list leaves those out, so a refusal naming
 // one told the reader what a deny was there to keep from them.
 func (s *Server) deniedChanges(p principal, draft string) []string {
-	if s.Policy == nil || draft == "" {
+	if s.PolicyNow() == nil || draft == "" {
 		return nil
 	}
 	changes, err := site.Diff(s.Store, s.Store.GetRef(site.RefLive), draft)
@@ -5011,10 +5056,10 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var rows []row
-	for _, who := range s.Policy.Principals() {
+	for _, who := range s.PolicyNow().Principals() {
 		rr := row{Principal: who}
 		for _, a := range auth.Actions() {
-			d := s.Policy.Evaluate(who, a, "/")
+			d := s.PolicyNow().Evaluate(who, a, "/")
 			rr.Actions = append(rr.Actions, struct {
 				Name, Label string
 				Allowed     bool
@@ -5027,7 +5072,7 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "access.html", map[string]any{
 		"Nav":   "access",
 		"Title": "Access", "Principal": p,
-		"Rows": rows, "Bindings": s.Policy.Bindings,
+		"Rows": rows, "Bindings": s.PolicyNow().Bindings,
 	})
 }
 
@@ -5227,7 +5272,7 @@ func (s *Server) handleProvenance(w http.ResponseWriter, r *http.Request) {
 			"algorithmicMedia":                     "Written by software",
 		},
 		"Saved":   r.URL.Query().Get("saved"),
-		"CanEdit": s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanEdit": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	})
 }
 
@@ -5344,7 +5389,7 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "history.html", map[string]any{
 		"Nav":   "history",
 		"Title": "History", "Principal": p, "Entries": entries,
-		"CanRollback": s.Policy.Evaluate(p.Name, auth.ActRollback, "/").Allowed,
+		"CanRollback": s.PolicyNow().Evaluate(p.Name, auth.ActRollback, "/").Allowed,
 	})
 }
 

@@ -277,6 +277,35 @@ func TestConverseStreamsAndSaysWhyItStopped(t *testing.T) {
 	}
 }
 
+// A call cut off because the answer reached its limit is given as far as it
+// got, so that whoever asked can say so. Half a call for any other reason is
+// an error.
+func TestAConverseCallThatWasCutOffIsGiven(t *testing.T) {
+	for reason, given := range map[string]bool{"max_tokens": true, "tool_use": false} {
+		var stream bytes.Buffer
+		for _, f := range [][2]string{
+			{"messageStart", `{"role":"assistant"}`},
+			{"contentBlockStart", `{"contentBlockIndex":0,"start":{"toolUse":{"toolUseId":"t9","name":"log"}}}`},
+			{"contentBlockDelta", `{"contentBlockIndex":0,"delta":{"toolUse":{"input":"{\"msg\":\"do"}}}`},
+			{"contentBlockStop", `{"contentBlockIndex":0}`},
+			{"messageStop", `{"stopReason":"` + reason + `"}`},
+		} {
+			stream.Write(event(f[0], f[1]))
+		}
+		r, err := readConverseStream(&stream)
+		if !given {
+			if err == nil {
+				t.Errorf("%s: half a call was taken", reason)
+			}
+			continue
+		}
+		reply, cerr := r.chatReply(ask("log it"), "m")
+		if err != nil || cerr != nil || reply.Finish != "length" || len(reply.Message.ToolCalls) != 1 || reply.Message.ToolCalls[0].Function.Arguments != `{"msg":"do` {
+			t.Errorf("%s: %+v %v %v", reason, reply, err, cerr)
+		}
+	}
+}
+
 // A frame whose checksum does not match is not read: a stream cut or
 // altered on the way is an error, not a short answer.
 func TestAnAlteredFrameIsRefused(t *testing.T) {
@@ -287,5 +316,21 @@ func TestAnAlteredFrameIsRefused(t *testing.T) {
 	}
 	if err := readEventStream(bytes.NewReader(f[:20]), func(string, []byte) error { return nil }); err == nil {
 		t.Fatal("a cut frame was read")
+	}
+}
+
+// A stream that ends before the reply says why it stopped is not a reply:
+// a tool call whose arguments had not come was a call with none.
+func TestAConverseStreamCutShortIsNotAReply(t *testing.T) {
+	cut := bytes.Join([][]byte{
+		event("messageStart", `{"role":"assistant"}`),
+		event("contentBlockStart", `{"contentBlockIndex":0,"start":{"toolUse":{"toolUseId":"t1","name":"delete_record"}}}`),
+	}, nil)
+	if r, err := readConverseStream(bytes.NewReader(cut)); err == nil {
+		t.Errorf("read as %+v", r.Output.Message.Content)
+	}
+	whole := append(cut, event("messageStop", `{"stopReason":"tool_use"}`)...)
+	if r, err := readConverseStream(bytes.NewReader(whole)); err != nil || len(r.Output.Message.Content) != 1 {
+		t.Errorf("%+v %v", r, err)
 	}
 }

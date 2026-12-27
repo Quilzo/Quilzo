@@ -120,6 +120,9 @@ type Assistants struct {
 	mu    sync.Mutex
 	keep  *Assistants
 	cache map[string]cachedIndex
+	// building is held, one for each chatbot, while its index is made: that
+	// can wait on an outside classifier, and nothing else here does.
+	building map[string]*sync.Mutex
 	// rateKey signs rating tokens; rated are the ones used (askrate.go).
 	rateKey []byte
 	rated   map[string]time.Time
@@ -468,10 +471,31 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 
 	as := st.Assistants
 	o := as.own()
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if c, ok := o.cache[a.Name]; ok && c.key == key && c.by == as {
-		return c.idx, nil
+	kept := func() (*assistant.Index, *sync.Mutex) {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if c, ok := o.cache[a.Name]; ok && c.key == key && c.by == as {
+			return c.idx, nil
+		}
+		if o.building == nil {
+			o.building = map[string]*sync.Mutex{}
+		}
+		if o.building[a.Name] == nil {
+			o.building[a.Name] = &sync.Mutex{}
+		}
+		return nil, o.building[a.Name]
+	}
+	have, one := kept()
+	if have != nil {
+		return have, nil
+	}
+	// One request makes it and the others for this chatbot wait for it: what
+	// an owner has just taken out is not answered from meanwhile. The other
+	// chatbots, and every rating, go on.
+	one.Lock()
+	defer one.Unlock()
+	if have, _ := kept(); have != nil {
+		return have, nil
 	}
 	passages := assistant.Chunk(pages, a.Reads)
 	if len(a.Collections) > 0 {
@@ -500,6 +524,8 @@ func (st *Site) assistantIndex(a assistant.Assistant) (*assistant.Index, error) 
 	if as.Meaning != nil {
 		idx = idx.WithMeaning(as.Meaning(a, idx.Passages))
 	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	if o.cache == nil {
 		o.cache = map[string]cachedIndex{}
 	}

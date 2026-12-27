@@ -197,9 +197,11 @@
 
   function apps() {
     document.addEventListener("submit", function (e) {
+      // Asked of its attributes: a field somebody calls action, matches or
+      // closest stands where the form's own would be.
       var form = e.target;
-      var app = form.closest && form.closest("[data-app]");
-      if (!app || !form.matches("[data-app-send],[data-app-find]")) {
+      var app = form.parentNode && form.parentNode.closest && form.parentNode.closest("[data-app]");
+      if (!app || !form.hasAttribute("data-app-send") && !form.hasAttribute("data-app-find")) {
         return;
       }
       e.preventDefault();
@@ -207,20 +209,20 @@
         return;
       }
       var typed = new FormData(form);
-      if (form.enctype === "multipart/form-data") {
+      if (form.getAttribute("enctype") === "multipart/form-data") {
         // A photograph takes a while on a slow link, so it is said.
         if (Array.from(typed.values()).some(function (v) { return v.size > 0; })) {
           tell(app, "Sending\u2026");
         }
-        load(app, form.action, typed, false, form.matches("[data-app-more]"));
+        load(app, form.getAttribute("action"), typed, false, form.hasAttribute("data-app-more"));
         return;
       }
       var said = new URLSearchParams(typed);
-      if (form.matches("[data-app-find]")) {
+      if (form.hasAttribute("data-app-find")) {
         Array.from(said.keys()).forEach(function (k) { if (!said.get(k)) { said.delete(k); } });
         load(app, form.getAttribute("action") + "?" + said, null, true);
       } else {
-        load(app, form.action, said, false, form.matches("[data-app-more]"));
+        load(app, form.getAttribute("action"), said, false, form.hasAttribute("data-app-more"));
       }
     });
     document.addEventListener("change", function (e) {

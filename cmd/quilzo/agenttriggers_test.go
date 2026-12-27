@@ -307,6 +307,67 @@ func TestAScheduleFiresAtItsTime(t *testing.T) {
 	}
 }
 
+// A weekly job that was late because the program was off is on its own day
+// again after, and does not run twice for one week; and a clock that was
+// wrong for a while does not keep a schedule from ever running again.
+func TestAScheduleKeepsItsDay(t *testing.T) {
+	weekly := agent.Trigger{On: agent.OnSchedule, Every: agent.Duration(7 * 24 * time.Hour), At: "09:00", Goal: "Write the week's summary"}
+	root := triggeredStore(t, weekly)
+	monday := time.Date(2030, 1, 7, 8, 0, 0, 0, time.UTC)
+	fires := func(at time.Time) int {
+		t.Helper()
+		starts, err := dueStarts(root, at, idle, asAdmin("dana"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(starts)
+	}
+	fires(monday) // seen, and due at 09:00
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		at   time.Time
+		want int
+		why  string
+	}{
+		{monday.Add(day), 1, "the program was off on Monday, and it runs on Tuesday"},
+		{monday.Add(day + 2*time.Hour), 0, "it runs again an hour later"},
+		{monday.Add(7 * day), 0, "it is Monday and not yet nine"},
+		{monday.Add(7*day + 2*time.Hour), 1, "it is Monday, and past nine"},
+		{monday.Add(20 * day), 0, "two weeks were missed, and the next is tomorrow"},
+		{monday.Add(21*day + 2*time.Hour), 1, "it is Monday again"},
+		{monday.Add(4000 * day), 1, "the clock is wrong by years"},
+		{monday.Add(22 * day), 0, "it is right again"},
+		{monday.Add(23*day + 2*time.Hour), 1, "the schedule goes on"},
+	} {
+		if got := fires(c.at); got != c.want {
+			t.Errorf("%d starts and not %d: %s", got, c.want, c.why)
+		}
+	}
+}
+
+// Something that happened while the model was away is seen to when it is
+// back, first come first, and not every second meanwhile.
+func TestWhatCameWhileTheModelWasAwayIsDoneLater(t *testing.T) {
+	root := triggeredStore(t, agent.Trigger{On: "form.submitted", Goal: "Sort the enquiry"})
+	enquiry(root, "a1")
+	enquiry(root, "a2")
+	now := time.Now()
+	starts, err := dueStarts(root, now, goingNow{Free: 1}, asAdmin("dana"))
+	if err != nil || len(starts) != 1 || starts[0].Event.Ref != "a1" {
+		t.Fatalf("%+v, %v", starts, err)
+	}
+	if err := againLater(root, starts[0], now); err != nil {
+		t.Fatal(err)
+	}
+	if starts, _ := dueStarts(root, now.Add(time.Minute), idle, asAdmin("dana")); len(starts) != 0 {
+		t.Errorf("a minute later it is started again: %+v", starts)
+	}
+	starts, _ = dueStarts(root, now.Add(modelRest+time.Minute), idle, asAdmin("dana"))
+	if len(starts) != 2 || starts[0].Event.Ref != "a1" || starts[1].Event.Ref != "a2" {
+		t.Errorf("when the model is back: %+v", starts)
+	}
+}
+
 // A run starts in its sponsor's name, and not once its sponsor may no
 // longer run it.
 func TestATriggeredRunIsItsSponsors(t *testing.T) {

@@ -108,3 +108,23 @@ func TestOnlyAnAnswerIsRated(t *testing.T) {
 		t.Fatal("the page promises more is taken out of a kept question than is")
 	}
 }
+
+// One token is one rating however it is written: base64 is read past a line
+// break and past the spare bits of its last letter, and each way of writing
+// a used token was taken as a new one.
+func TestAUsedRatingIsUsedHoweverItIsWritten(t *testing.T) {
+	st, _ := askSite(t, shopBot)
+	now := time.Now()
+	token := st.Assistants.rateToken("help", "can I return opened ink?", now)
+	if !st.Assistants.spendRateToken("help", "can I return opened ink?", token, now) {
+		t.Fatal("the first use was refused")
+	}
+	const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(letters, token[len(token)-1])
+	for _, again := range []string{token + "\n", token[:20] + "\r\n" + token[20:],
+		token[:len(token)-1] + string(letters[last|1])} {
+		if st.Assistants.spendRateToken("help", "can I return opened ink?", again, now) {
+			t.Errorf("rated again with the same token, written %q", again)
+		}
+	}
+}

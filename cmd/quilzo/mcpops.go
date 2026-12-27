@@ -373,6 +373,9 @@ func registerContentOps(srv *mcp.Server, root string, s *store.Store, caller *Ca
 		Keywords: []string{"record", "write", "create", "update", "data", "row", "add", "new", "product", "item", "entry", "catalogue"},
 		Required: []string{"collection", "fields"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		if err := noBlanks(a); err != nil {
+			return nil, err
+		}
 		name, _ := a["collection"].(string)
 		if err := authorise(root, caller, auth.ActEditDraft, auth.DataResource(name)); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}

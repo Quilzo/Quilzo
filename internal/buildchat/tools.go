@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -23,7 +24,7 @@ import (
 // copy of the site, is told at once what is wrong with it, uses the page as
 // a visitor would, and goes on until what was asked for works. The tools
 // have the names and the shapes the parts of an Answer have, and are read by
-// the same reader (ReadCall), so there is one vocabulary and one set of
+// the same reader (ReadCall, calls.go), so there is one vocabulary and one set of
 // checks whichever way a model answers.
 //
 // What a tool may do is decided where it is done (internal/admin), never by
@@ -36,12 +37,22 @@ const (
 	// MaxMends is how many times a model that says it has finished is shown
 	// what is still wrong before the turn ends as it is.
 	MaxMends = 2
+	// MaxHelp is how many times the stronger model an owner has connected
+	// is asked, when the first could not put it right.
+	MaxHelp = 12
 	// MaxLater is how many things a person may add to a turn while it is
 	// being answered.
 	MaxLater = 20
-	// maxHeld is how much of a conversation with tools is sent, in bytes.
-	// Past it the oldest things tools brought back are taken out, down to
-	// keptHeld, and can be asked for again.
+	// putAway is how much there must be of what tools brought back earlier,
+	// in bytes, before it is put away, and keptRounds how many of the
+	// newest rounds are never part of it. All of it goes at once: each time
+	// the conversation changes before its end, a provider reads again what
+	// it had kept of it, so putting away a little every time costs more
+	// than it saves.
+	putAway    = 48 << 10
+	keptRounds = 3
+	// maxHeld is how much of a conversation is sent whatever is in it, and
+	// keptHeld what it is brought down to when it is more.
 	maxHeld  = 360 << 10
 	keptHeld = 200 << 10
 	// maxFind bounds the places a search names.
@@ -254,94 +265,6 @@ type Step struct {
 	State string `json:"state"`
 }
 
-// errNoTool is a call to a tool nobody offered.
-var errNoTool = errors.New("there is no such tool")
-
-// ReadCall reads what a model called a tool with. What it cannot read it
-// says, in words the model can act on.
-func ReadCall(name, args string) (*Call, error) {
-	if len(args) > maxAnswer {
-		return nil, fmt.Errorf("what you sent is %d MiB long; send less at once", len(args)>>20)
-	}
-	if args = strings.TrimSpace(args); args == "" {
-		args = "{}"
-	}
-	raw := json.RawMessage(args)
-	var parts map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &parts); err != nil || parts == nil {
-		return nil, errors.New("what you sent is not a complete JSON object. If it was cut off, send less at once")
-	}
-	c := &Call{}
-	switch name {
-	case ToolFind:
-		var in struct {
-			Words string `json:"words"`
-		}
-		if err := strict(raw, &in); err != nil {
-			return nil, errors.New(jsonProblem(err))
-		}
-		if c.Words = strings.TrimSpace(in.Words); c.Words == "" {
-			return nil, errors.New("say which words to look for")
-		}
-		return c, nil
-	case ToolTry, ToolSee:
-		var in struct {
-			Page  string  `json:"page"`
-			Steps []Doing `json:"steps"`
-			Width string  `json:"width"`
-			Part  int     `json:"part"`
-		}
-		if err := strict(raw, &in); err != nil {
-			return nil, errors.New(jsonProblem(err))
-		}
-		c.Page, c.Width, c.Part, c.Do = strings.Trim(strings.TrimSpace(in.Page), "/"), in.Width, max(in.Part, 1), in.Steps
-		if c.Page == "" {
-			c.Page = "index"
-		}
-		for i, d := range c.Do {
-			if (d.Fill == "") == (d.Press == "") || d.Press != "" && d.Value != "" {
-				return nil, fmt.Errorf(`step %d fills a field or presses something: {"fill", "value"} or {"press"}`, i+1)
-			}
-		}
-		return c, nil
-	case ToolSteps:
-		var in struct {
-			Steps []Step `json:"steps"`
-		}
-		if err := strict(raw, &in); err != nil {
-			return nil, errors.New(jsonProblem(err))
-		}
-		if c.Steps = steps(in.Steps); len(c.Steps) == 0 {
-			return nil, errors.New("the list is empty")
-		}
-		return c, nil
-	case ToolLook, ToolKeep, ToolRule:
-		parts = map[string]json.RawMessage{name: raw}
-	case ToolUse:
-		one, err := json.Marshal([]json.RawMessage{raw})
-		if err != nil {
-			return nil, err
-		}
-		parts = map[string]json.RawMessage{ToolUse: one}
-	case ToolRead, ToolEdits, ToolMenus, ToolPackage, ToolSkill, ToolPlan, ToolConnect:
-		if _, ok := parts[name]; !ok {
-			return nil, fmt.Errorf("send %q in it", name)
-		}
-	default:
-		return nil, errNoTool
-	}
-	body, err := json.Marshal(parts)
-	if err != nil {
-		return nil, err
-	}
-	a, err := ReadAnswer(string(body))
-	if err != nil {
-		return nil, err
-	}
-	c.Answer = a
-	return c, nil
-}
-
 func steps(in []Step) []Step {
 	var out []Step
 	for _, s := range in {
@@ -428,36 +351,83 @@ func findIn(v any, at, want string, say func(at, near string)) {
 	}
 }
 
-// keptPictures is how many pictures a conversation carries: the newest, since
-// each costs as much as a page of text every time it is sent.
-const keptPictures = 3
+// maxPictures is how many pictures a conversation carries before the oldest
+// are taken out, and keptPictures how many stay then: each costs as much as
+// a page of text every time it is sent.
+const (
+	maxPictures  = 4
+	keptPictures = 2
+)
 
 const goneWords = "[this was here, and was taken out to keep the conversation short; ask again if you still need it]"
 
-// Shorten takes the oldest things tools brought back out of a conversation
-// that has grown too long to send again and again, and says so in their
-// place, so that the model can ask again for one it still needs. What was
-// asked, what was said and what was called stay.
-func Shorten(in []assist.ChatMessage) []assist.ChatMessage {
-	in = keepPictures(in, keptPictures)
-	if (assist.ChatRequest{Messages: in}).TextLen() <= maxHeld {
-		return in
+// Shorten puts away what tools brought back a while ago, once there is
+// enough of it, and says so in its place. A page is read again, since it
+// may have changed; anything else is kept in away by a name that read takes,
+// so that a model can have it back without its being done again. What was
+// asked, said and called stays, and so does a skill, which is what the work
+// is done by.
+func Shorten(in []assist.ChatMessage, away map[string]string) []assist.ChatMessage {
+	if (assist.ChatRequest{Messages: in}).Images() > maxPictures {
+		in = keepPictures(in, keptPictures)
 	}
-	return ShortenTo(in, keptHeld)
+	if out, gone, freed := stow(in, 0, keptRounds, true); freed >= putAway {
+		in = out
+		maps.Copy(away, gone)
+	}
+	if size := (assist.ChatRequest{Messages: in}).TextLen(); size > maxHeld {
+		return ShortenTo(in, away, keptHeld)
+	}
+	return in
 }
 
-// ShortenTo is Shorten down to a size, in bytes of text.
-func ShortenTo(in []assist.ChatMessage, size int) []assist.ChatMessage {
-	has := (assist.ChatRequest{Messages: in}).TextLen()
-	out := slices.Clone(in)
-	// The last few are what it is working from.
-	for i := 0; i < len(out)-6 && has > size; i++ {
-		if n := len(out[i].Text()); out[i].Role == "tool" && n > len(goneWords) {
-			has -= n - len(goneWords)
-			out[i].Content = []assist.Part{{Type: "text", Text: goneWords}}
+// ShortenTo puts away what tools brought back, the oldest first and whatever
+// it is, until the conversation is down to a size in bytes of text.
+func ShortenTo(in []assist.ChatMessage, away map[string]string, size int) []assist.ChatMessage {
+	for rounds := keptRounds; rounds >= 0 && (assist.ChatRequest{Messages: in}).TextLen() > size; rounds-- {
+		out, gone, _ := stow(in, size, rounds, false)
+		in = out
+		maps.Copy(away, gone)
+	}
+	return in
+}
+
+// stow puts away what tools brought back before the newest rounds, the
+// oldest first, until the conversation is down to size, and gives what went
+// by name and how much that freed. spare leaves the skills.
+func stow(in []assist.ChatMessage, size, rounds int, spare bool) (out []assist.ChatMessage, gone map[string]string, freed int) {
+	end := len(in)
+	for ; end > 0 && rounds > 0; end-- {
+		if len(in[end-1].ToolCalls) > 0 {
+			rounds--
 		}
 	}
-	return out
+	has := (assist.ChatRequest{Messages: in}).TextLen()
+	out, gone = slices.Clone(in), map[string]string{}
+	called := map[string]string{}
+	for i := 0; i < end && has-freed > size; i++ {
+		for _, c := range in[i].ToolCalls {
+			called[c.ID] = c.Function.Name
+		}
+		tool, text := called[in[i].ToolCallID], in[i].Text()
+		if in[i].Role != "tool" || spare && tool == ToolSkill {
+			continue
+		}
+		name, words := "", goneWords
+		if tool != ToolRead {
+			name = fmt.Sprintf("answer %d", i)
+			words = fmt.Sprintf("[put away to keep the conversation short; read %q shows it again]", name)
+		}
+		if len(text) <= len(words) {
+			continue
+		}
+		if name != "" {
+			gone[name] = text
+		}
+		freed += len(text) - len(words)
+		out[i].Content = []assist.Part{{Type: "text", Text: words}}
+	}
+	return out, gone, freed
 }
 
 // NoPictures is a conversation with its pictures taken out, for a model
@@ -465,7 +435,7 @@ func ShortenTo(in []assist.ChatMessage, size int) []assist.ChatMessage {
 func NoPictures(in []assist.ChatMessage) []assist.ChatMessage {
 	out := keepPictures(in, 0)
 	for i := range out {
-		if len(out[i].Content) == 1 && out[i].Content[0].Text == goneWords {
+		if out[i].Role == "user" && len(out[i].Content) == 1 && out[i].Content[0].Text == goneWords {
 			out[i].Content = []assist.Part{{Type: "text", Text: "[no picture: this model does not read them, so go by the words]"}}
 		}
 	}

@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/member"
@@ -857,7 +859,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		back.again(st, w, r, c, "", errors.New("that is not here any more"))
 		return
 	}
-	if r.PostForm.Get("do") == "delete" {
+	if r.PostForm.Get(AppDo) == "delete" {
 		if rec.Owner != m.ID || !c.OwnerDeletes() {
 			privately(w)
 			http.Error(w, "this is not yours to delete", http.StatusForbidden)
@@ -873,7 +875,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := c.Changes(rec, m.ID)
-	if only := r.PostForm.Get("only"); only != "" {
+	if only := r.PostForm.Get(appOnly); only != "" {
 		if !slices.Contains(fields, only) {
 			fields = nil
 		} else {
@@ -887,7 +889,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 	}
 	taken, err := c.Take(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec)
 	if err == nil {
-		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, r.PostForm.Get("was"))
+		_, err = st.MemberData.Store.Put(c, rec, m.ID, taken, r.PostForm.Get(AppWas))
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if errors.Is(err, memberdata.ErrChanged) {
@@ -898,7 +900,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.appTell("changed", c.Name, rec.ID)
-	back.to(w, r, r.PostForm.Get("stay"), "changed")
+	back.to(w, r, r.PostForm.Get(appStay), "changed")
 }
 
 // appWrite is what every write passes first: this site's own page, somebody
@@ -922,7 +924,7 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
 		_ = r.ParseForm()
 		next := "/"
-		if page := r.PostForm.Get("page"); st.pageShowsData(page, c.Name, true) {
+		if page := r.PostForm.Get(AppPage); st.pageShowsData(page, c.Name, true) {
 			next = PagePath(page)
 		}
 		http.Redirect(w, r, "/account?next="+url.QueryEscape(next), http.StatusSeeOther)
@@ -938,13 +940,25 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		http.Error(w, "that could not be taken", http.StatusBadRequest)
 		return nil, none, nil, appBack{}, false
 	}
-	back := appBack{page: r.PostForm.Get("page"), key: r.PostForm.Get("key"), with: r.PostForm.Get("with")}
+	back := appBack{page: r.PostForm.Get(AppPage), key: r.PostForm.Get(AppKey), with: r.PostForm.Get(appKept)}
 	if !st.pageShowsData(back.page, c.Name, true) || !strings.HasPrefix(back.key, c.Name) || len(back.key) > len(c.Name)+3 {
 		http.NotFound(w, r)
 		return nil, none, nil, appBack{}, false
 	}
 	return c, m, files, back, true
 }
+
+// What a part's own forms send beside what somebody types. No field's name
+// has a hyphen in it, so a field called page, or do, is not taken for one.
+const (
+	AppPage = "app-page" // the page it is on
+	AppKey  = "app-key"  // the part of the page
+	AppWas  = "app-was"  // what the record said when the form was drawn
+	AppDo   = "app-do"   // delete, and nothing else
+	appKept = "app-with" // the rest of the page's address
+	appOnly = "app-only" // the one field a small form changes
+	appStay = "app-stay" // the record to come back to
+)
 
 // appBack is where somebody goes once what they sent is done with.
 type appBack struct{ page, key, with string }
@@ -966,9 +980,9 @@ func (b appBack) to(w http.ResponseWriter, r *http.Request, open, done string) {
 // again draws the page somebody sent this from, with what they wrote still
 // in the form and what was wrong with it.
 func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memberdata.Collection, id string, why error) {
-	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(why.Error(), ".") + ".", values: sent(r)}
-	if first := typed.problem[:1]; first != strings.ToUpper(first) {
-		typed.problem = strings.ToUpper(first) + typed.problem[1:]
+	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(forVisitor(why), ".") + ".", values: sent(r)}
+	if first, n := utf8.DecodeRuneInString(typed.problem); n > 0 {
+		typed.problem = string(unicode.ToUpper(first)) + typed.problem[n:]
 	}
 	at, err := url.Parse(appHref(PagePath(b.page), b.key, b.args(), b.key, id))
 	if err != nil {

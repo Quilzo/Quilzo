@@ -51,52 +51,11 @@ type served struct {
 // Shoot takes a picture of part of the page at a path of the site h serves,
 // whose own address is base.
 func Shoot(ctx context.Context, b *cdp.Browser, h http.Handler, base *url.URL, path string, phone bool, part int) (Shot, error) {
-	at, err := base.Parse(path)
-	if err != nil || at.Host != base.Host {
-		return Shot{}, errors.New("that is not a page of this site")
-	}
-	page, err := b.NewPage(ctx)
+	page, width, end, err := drawn(ctx, b, h, base, path, phone)
 	if err != nil {
 		return Shot{}, err
 	}
-	end, err := (&guard{b: b, page: page, site: &served{h: h, base: base}}).start(ctx)
-	if err != nil {
-		return Shot{}, err
-	}
-	defer func() {
-		end()
-		// The browser is as it was: a tab opened next is not held for a
-		// guard that has gone.
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_ = b.Call(cctx, "", "Target.setAutoAttach", map[string]any{"autoAttach": false, "waitForDebuggerOnStart": false, "flatten": true}, nil)
-		_ = b.Call(cctx, "", "Target.closeTarget", map[string]any{"targetId": page.Target}, nil)
-	}()
-	width := cdp.DefaultWidth
-	if phone {
-		width = PhoneWidth
-	}
-	for _, c := range []struct {
-		method string
-		params map[string]any
-	}{
-		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": phone}},
-		// Nothing half faded in: the page as somebody who asked for no
-		// movement sees it, which is where every movement ends.
-		{"Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-reduced-motion", "value": "reduce"}}}},
-	} {
-		if err := page.Call(ctx, c.method, c.params, nil); err != nil {
-			return Shot{}, err
-		}
-	}
-	if err := page.Navigate(ctx, at.String()); err != nil {
-		return Shot{}, err
-	}
-	// What loads only when it is scrolled to, and the letters. A page whose
-	// own script never settles is drawn as it is.
-	settle, cancel := context.WithTimeout(ctx, 5*time.Second)
-	_ = page.Run(settle, settled, nil, true, nil)
-	cancel()
+	defer end()
 	var m struct {
 		Content struct {
 			H float64 `json:"height"`
@@ -118,6 +77,59 @@ func Shoot(ctx context.Context, b *cdp.Browser, h http.Handler, base *url.URL, p
 	}
 	shot.JPEG, err = base64.StdEncoding.DecodeString(r.Data)
 	return shot, err
+}
+
+// drawn opens the page at a path of the site h serves, at a phone's width
+// or a desk's, and waits until it is as it stays. end closes it.
+func drawn(ctx context.Context, b *cdp.Browser, h http.Handler, base *url.URL, path string, phone bool) (page *cdp.Page, width int, end func(), err error) {
+	at, err := base.Parse(path)
+	if err != nil || at.Host != base.Host {
+		return nil, 0, nil, errors.New("that is not a page of this site")
+	}
+	if page, err = b.NewPage(ctx); err != nil {
+		return nil, 0, nil, err
+	}
+	unguard, err := (&guard{b: b, page: page, site: &served{h: h, base: base}}).start(ctx)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	end = func() {
+		unguard()
+		// The browser is as it was: a tab opened next is not held for a
+		// guard that has gone.
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = b.Call(cctx, "", "Target.setAutoAttach", map[string]any{"autoAttach": false, "waitForDebuggerOnStart": false, "flatten": true}, nil)
+		_ = b.Call(cctx, "", "Target.closeTarget", map[string]any{"targetId": page.Target}, nil)
+	}
+	width = cdp.DefaultWidth
+	if phone {
+		width = PhoneWidth
+	}
+	for _, c := range []struct {
+		method string
+		params map[string]any
+	}{
+		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": phone}},
+		// Nothing half faded in: the page as somebody who asked for no
+		// movement sees it, which is where every movement ends.
+		{"Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-reduced-motion", "value": "reduce"}}}},
+	} {
+		if err := page.Call(ctx, c.method, c.params, nil); err != nil {
+			end()
+			return nil, 0, nil, err
+		}
+	}
+	if err := page.Navigate(ctx, at.String()); err != nil {
+		end()
+		return nil, 0, nil, err
+	}
+	// What loads only when it is scrolled to, and the letters. A page whose
+	// own script never settles is drawn as it is.
+	settle, cancel := context.WithTimeout(ctx, 5*time.Second)
+	_ = page.Run(settle, settled, nil, true, nil)
+	cancel()
+	return page, width, end, nil
 }
 
 const settled = `async function(){

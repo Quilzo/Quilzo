@@ -6,6 +6,7 @@ package throttle
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -409,5 +410,31 @@ func TestAPrincipalWithNoFailuresIsNotThrottledByTheirNeighbours(t *testing.T) {
 	if !l.Check(Subject{Principal: "dana"}).Allowed {
 		t.Error("dana, who has failed nothing, is throttled because somebody " +
 			"else shares her address")
+	}
+}
+
+// Asking and counting are one step: of attempts that arrive together, no
+// more are let in than would be one after another.
+func TestTakingCountsAsItAsks(t *testing.T) {
+	now := start
+	l := at(New(Default()), &now)
+	s := Subject{Source: "203.0.113.7"}
+	free := 0
+	for l.Take(s).Allowed {
+		free++
+	}
+	l = at(New(Default()), &now)
+	var in atomic.Int32
+	var wg sync.WaitGroup
+	for range 100 {
+		wg.Go(func() {
+			if l.Take(s).Allowed {
+				in.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if int(in.Load()) != free {
+		t.Errorf("%d of 100 at once were let in, and %d in a row are", in.Load(), free)
 	}
 }

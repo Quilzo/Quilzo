@@ -82,7 +82,7 @@ func (st *Site) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) > maxQuery {
+	if utf8.RuneCountInString(query) > maxQuery {
 		// Bounded before tokenising, for the reason /search.json gives: a very
 		// long query is not a search, and tokenising it is work somebody else
 		// chose for this machine to do.
@@ -131,7 +131,8 @@ func (st *Site) searchPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(html))
 }
 
-// maxQuery bounds a query before it is tokenised.
+// maxQuery bounds a query before it is tokenised, in characters of any
+// script.
 const maxQuery = 200
 
 // searchData is the results, in the shape a template reads.
@@ -287,6 +288,13 @@ func cutAround(text string, at, length int) string {
 	end := at + length + window/2
 	if end > len(text) {
 		end = len(text)
+	}
+	// Never inside a letter, which in most scripts is more than one byte.
+	for start < at && !utf8.RuneStart(text[start]) {
+		start++
+	}
+	for end < len(text) && !utf8.RuneStart(text[end]) {
+		end++
 	}
 	// Cut on a space where there is one nearby, so a snippet does not begin
 	// mid-word.

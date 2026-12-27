@@ -77,7 +77,7 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Nav": "languages", "Title": "Languages", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite": s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	}
 
 	// No default language yet is a real state, not an empty list: a site that

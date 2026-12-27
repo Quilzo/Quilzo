@@ -270,6 +270,20 @@ func TestALongAnswerIsStreamedAndReadWhole(t *testing.T) {
 	}
 }
 
+// A call cut off at the limit is given as far as it came, with why it
+// ended there, for whoever asked to say so to the model.
+func TestAStreamedCallThatWasCutOffIsGiven(t *testing.T) {
+	m, _ := anthropicAt(t, func(w http.ResponseWriter, _ map[string]any) {
+		sse(w, append(append([]string{}, streamedTurn[:10]...),
+			`{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"ti"}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":32000}}`, `{"type":"message_stop"}`)...)
+	})
+	reply, err := m.Chat(context.Background(), ChatRequest{MaxTokens: 32000, Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "go"}}}}})
+	if err != nil || reply.Finish != "length" || len(reply.Message.ToolCalls) != 1 || !strings.HasSuffix(reply.Message.ToolCalls[0].Function.Arguments, `{"ti`) {
+		t.Errorf("%+v, %v", reply, err)
+	}
+}
+
 // A stream that fails says how, as the status it stands for; one cut
 // short is an error, not the half of an answer it carried; one that
 // refuses mid-way is Declined.
@@ -389,5 +403,19 @@ func TestTheProviderKeepsWhatWasMarked(t *testing.T) {
 	}})
 	if got := asJSON(body["messages"]); marks(body["messages"]) != 1 || !strings.Contains(got, `{"cache_control":{"type":"ephemeral"},"content":[`) {
 		t.Errorf("messages: %s", got)
+	}
+}
+
+// A conversation another model began carries that model's ids for its calls,
+// and this wire refuses all but the plainest.
+func TestACallAnotherModelNumberedIsTaken(t *testing.T) {
+	_, msgs, err := anthropicMessages([]ChatMessage{
+		{Role: "user", Content: []Part{{Type: "text", Text: "What is on?"}}},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "functions.read:0", Function: FunctionCall{Name: "read"}}}},
+		{Role: "tool", ToolCallID: "functions.read:0", Content: []Part{{Type: "text", Text: "nothing"}}},
+	})
+	b, _ := json.Marshal(msgs)
+	if err != nil || !strings.Contains(string(b), `"id":"functions_read_0"`) || !strings.Contains(string(b), `"tool_use_id":"functions_read_0"`) {
+		t.Errorf("%s %v", b, err)
 	}
 }

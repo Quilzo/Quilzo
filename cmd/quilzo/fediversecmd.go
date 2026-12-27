@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/quilzo/quilzo/internal/activitypub"
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 )
 
@@ -95,7 +96,7 @@ func fediverseInit(root string) error {
 
 	// 0600, because this is the credential that speaks for the site. Anybody
 	// who reads it can publish as you to everybody following you.
-	if err := os.WriteFile(path, body, 0o600); err != nil {
+	if err := atomicfile.Write(path, body, 0o600); err != nil {
 		return fmt.Errorf("cannot write the signing key: %w", err)
 	}
 

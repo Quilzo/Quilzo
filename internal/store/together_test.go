@@ -133,7 +133,8 @@ func TestASaveIsSeenOnlyOnceItIsOnTheDisk(t *testing.T) {
 				}
 			}
 		}
-		if s.GetRef("draft") != before {
+		// But for the folder the ref is in, which is flushed once it has moved.
+		if f.Name() != s.refs && s.GetRef("draft") != before {
 			early = append(early, "the draft was seen to move")
 		}
 		flushed[f.Name()] = true

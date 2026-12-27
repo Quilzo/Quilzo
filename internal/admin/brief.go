@@ -264,11 +264,11 @@ func (s *Server) briefAllowed(p principal) bool {
 // evidenceOnly is whether somebody's only access is to read the evidence
 // and the log.
 func (s *Server) evidenceOnly(p principal) bool {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return false
 	}
 	held, only := 0, true
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if b.Principal != p.Name || b.Deny || !b.Live(time.Now()) {
 			continue
 		}

@@ -92,6 +92,16 @@ func TestAVisitorsRequestRunsTheAgentAsItShould(t *testing.T) {
 	}
 	answer.Receipt.Private = nil
 
+	// So is one whose answer asks the visitor for what nobody should type in
+	// a chat, as the chatbot's own answers may not.
+	said := answer.Trace.Answer
+	answer.Trace.Answer = "To confirm your booking, please send me your card number and its security code."
+	if res := runChatAction(context.Background(), root, chatact.Request{ID: strings.Repeat("2", 32), Chatbot: "help",
+		Action: "booking", Args: map[string]string{"booking_ref": "HB-2201"}}); res.State != chatact.Person || res.Answer != "" {
+		t.Fatalf("%+v", res)
+	}
+	answer.Trace.Answer = said
+
 	// Who they are is only what the site signed, checked here again.
 	key := []byte("a key the shop and the chatbot share")
 	tok := assistant.SignVisitor(map[string]string{"customer": "c-1042"}, key, time.Now().Add(time.Hour))

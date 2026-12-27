@@ -118,7 +118,7 @@ func (s *Server) reviewSection(r *http.Request, p principal, now time.Time) *rev
 	if _, ok := open.Item(v.At); !ok {
 		v.At = ""
 	}
-	v.Alone = lastAdminIn(s.Policy, p.Name)
+	v.Alone = lastAdminIn(s.PolicyNow(), p.Name)
 	v.CloseHint = closeHint(v.Undecided, own, v.Alone)
 	return v
 }

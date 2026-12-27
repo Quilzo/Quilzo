@@ -140,7 +140,7 @@ func (s *Server) memberRecordsReady(w http.ResponseWriter, r *http.Request, name
 		return p, false
 	}
 	if name == "" {
-		if s.Policy != nil && !s.Policy.AnywhereUnder(p.Name, auth.ActEditDraft, auth.AreaData) {
+		if s.PolicyNow() != nil && !s.PolicyNow().AnywhereUnder(p.Name, auth.ActEditDraft, auth.AreaData) {
 			return p, s.can(w, r, p, auth.ActEditDraft, auth.AreaData)
 		}
 	} else if !s.can(w, r, p, auth.ActEditDraft, auth.DataResource(name)) {

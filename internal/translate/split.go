@@ -177,8 +177,11 @@ func skipClosers(s string, j int) int {
 
 // reProtect is what a model is never given to translate: inline code, a
 // link's address, a tag or an address in angle brackets, a web address,
-// an email address.
+// an email address, and a [[blank]] still to be filled in. A blank in other
+// words was one nothing knew of: it was not filled in with the rest, and the
+// page was published with it.
 var reProtect = lazyre.New("`[^`]+`" +
+	`|\[\[[^\[\]\n]{1,120}\]\]` +
 	`|\]\([^()\s]*(?:\s+"[^"]*")?\)` +
 	`|<[^<>\s][^<>]*>` +
 	`|https?://[^\s<>()\[\]"']+` +

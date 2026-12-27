@@ -176,8 +176,8 @@ func clean(s string) string {
 // consequentialWords are what a control is called when pressing it does
 // something that cannot be taken back or that commits somebody: sends,
 // pays, deletes, agrees, signs in, saves. Matched on whole words of the
-// control's name, in English for now; a site in another language is caught
-// by the form rule and by what its write hosts allow.
+// control's name, in English, and only one more reason to ask: what the
+// press does is asked of the page (Driver.weigh), in any language.
 var consequentialWords = lazyre.New(`(?i)\b(send|submit|pay|payment|purchase|buy|order|checkout|check out|` +
 	`book|reserve|delete|remove|erase|cancel|subscribe|unsubscribe|confirm|publish|post|agree|accept|sign|sign in|` +
 	`sign up|transfer|withdraw|approve|place|authori[sz]e|allow|donate|upgrade|renew|save|apply|grant|invite|share|` +

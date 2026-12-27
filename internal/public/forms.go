@@ -280,17 +280,16 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	source := sourceOf(r)
-	if st.Forms.Limit != nil {
-		if d := st.Forms.Limit.Check(throttle.Subject{Source: source}); !d.Allowed {
-			secs := int(d.RetryAfter.Seconds())
-			if secs < 1 {
-				secs = 1
-			}
-			w.Header().Set("Retry-After", fmt.Sprint(secs))
-			http.Error(w, "too many submissions from here, try again shortly",
-				http.StatusTooManyRequests)
-			return
+	refused := func(d throttle.Decision) bool {
+		if d.Allowed {
+			return false
 		}
+		w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
+		http.Error(w, "too many submissions from here, try again shortly", http.StatusTooManyRequests)
+		return true
+	}
+	if l := st.Forms.Limit; l != nil && refused(l.Check(throttle.Subject{Source: source})) {
+		return
 	}
 
 	// The body limit is applied before parsing, not after. A limit checked
@@ -314,8 +313,12 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 	// Before rather than after, so a submission that fails somewhere further
 	// down — a full disk, a refused write — has still been counted. The
 	// alternative charges nothing for an attempt that did work.
-	if st.Forms.Limit != nil {
-		st.Forms.Limit.Spend(throttle.Subject{Source: source})
+	//
+	// And asked again as it is counted (throttle.Limiter's Take), because
+	// every submission whose body was still arriving had been let past the
+	// question above.
+	if l := st.Forms.Limit; l != nil && refused(l.Take(throttle.Subject{Source: source})) {
+		return
 	}
 
 	sub, err := form.AcceptWithFiles(f, values, files, source, st.formsNow(), st.stampKey())
@@ -326,7 +329,7 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, f.Name, r)
 		}
-		st.formResult(w, r, f, err.Error())
+		st.formResult(w, r, f, forVisitor(err))
 		return
 	}
 	if err := st.keep(r, name, source, sub); err != nil {
@@ -334,7 +337,7 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 		// submission the form cannot take, in words, not as a fault. keep
 		// has audited it as refused.
 		if errors.Is(err, form.ErrFilesFull) {
-			st.formResult(w, r, f, err.Error())
+			st.formResult(w, r, f, forVisitor(err))
 			return
 		}
 		http.Error(w, "that submission could not be stored",

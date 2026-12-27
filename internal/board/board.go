@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -349,7 +350,8 @@ func (s *Store) Thread(board, thread, viewer string) []Post {
 	if !ok {
 		return nil
 	}
-	for _, p := range s.readDir(dir) {
+	posts, _, _ := s.readDir(dir)
+	for _, p := range posts {
 		if p.State == Visible || (viewer != "" && p.Author == viewer) {
 			out = append(out, p)
 		}
@@ -412,7 +414,8 @@ func (s *Store) Approve(id string) error {
 }
 
 // Remove deletes a post outright: staff removing it, or its author
-// deleting it. author empty means staff; otherwise it must be theirs.
+// deleting it. author empty means staff, who may take away one that cannot
+// be read too; otherwise it must be theirs.
 func (s *Store) Remove(id, author string) error {
 	done, err := s.hold()
 	if err != nil {
@@ -420,6 +423,12 @@ func (s *Store) Remove(id, author string) error {
 	}
 	defer done()
 	path, p, err := s.find(id)
+	if err != nil && author == "" {
+		damaged, _ := s.walk(func(string, Post) {})
+		if i := slices.Index(idsOf(damaged), id); i >= 0 {
+			return os.Remove(damaged[i])
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -455,18 +464,29 @@ func (s *Store) Edit(b Board, id, author, body string) (Post, error) {
 	return p, s.write(p)
 }
 
-// RemoveAuthor deletes every post by a member, for an account deleted.
-func (s *Store) RemoveAuthor(author string) int {
+// RemoveAuthor deletes every post by a member, for an account deleted. A
+// post that is still there is an error, and the account is kept for another
+// try: its words and its author's name stayed on the page otherwise, with
+// nobody left who could take them down. With all that could be read gone, an
+// *UnreadError names any post that could not be, which may be theirs.
+func (s *Store) RemoveAuthor(author string) (int, error) {
 	defer s.holdAnyway()()
 	n := 0
-	s.walk(func(path string, p Post) {
-		if p.Author == author {
-			if os.Remove(path) == nil {
-				n++
-			}
+	var kept []error
+	damaged, err := s.walk(func(path string, p Post) {
+		if p.Author != author {
+			return
 		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			kept = append(kept, err)
+			return
+		}
+		n++
 	})
-	return n
+	if err = errors.Join(append(kept, err)...); err == nil && len(damaged) > 0 {
+		err = &UnreadError{IDs: idsOf(damaged)}
+	}
+	return n, err
 }
 
 // -- files ------------------------------------------------------------------
@@ -506,20 +526,31 @@ func (s *Store) write(p Post) error {
 	return atomicfile.Write(filepath.Join(dir, p.ID+".json"), b, 0o600)
 }
 
-func (s *Store) readDir(dir string) []Post {
-	entries, _ := os.ReadDir(dir)
-	var out []Post
+// readDir is the posts in a thread's folder, the files of those that could
+// not be read, and why the folder itself could not be.
+func (s *Store) readDir(dir string) (out []Post, damaged []string, err error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
 	for _, e := range entries {
-		b, err := atomicfile.Read(filepath.Join(dir, e.Name()))
-		if err != nil {
+		id, isPost := strings.CutSuffix(e.Name(), ".json")
+		if !isPost || !reID.MatchString(id) {
 			continue
 		}
+		path := filepath.Join(dir, e.Name())
+		b, rerr := atomicfile.Read(path)
+		if errors.Is(rerr, os.ErrNotExist) {
+			continue // deleted since the folder was read
+		}
 		var p Post
-		if json.Unmarshal(b, &p) == nil && p.ID+".json" == e.Name() {
+		if rerr == nil && json.Unmarshal(b, &p) == nil && p.ID == id {
 			out = append(out, p)
+		} else {
+			damaged = append(damaged, path)
 		}
 	}
-	return out
+	return out, damaged, err
 }
 
 func (s *Store) count(board, thread string) int {
@@ -531,21 +562,67 @@ func (s *Store) count(board, thread string) int {
 	return len(entries)
 }
 
-// walk visits every post in every board.
-func (s *Store) walk(fn func(path string, p Post)) {
-	boards, _ := os.ReadDir(s.Dir)
-	for _, b := range boards {
+// walk visits every post in every board, and answers the files of those
+// that could not be read, and why for a folder that could not be.
+func (s *Store) walk(fn func(path string, p Post)) (damaged []string, err error) {
+	var faults []error
+	folder := func(path string) []os.DirEntry {
+		entries, err := os.ReadDir(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			faults = append(faults, err)
+		}
+		return entries
+	}
+	for _, b := range folder(s.Dir) {
 		if !b.IsDir() || !reName.MatchString(b.Name()) {
 			continue
 		}
-		threads, _ := os.ReadDir(filepath.Join(s.Dir, b.Name()))
-		for _, t := range threads {
+		for _, t := range folder(filepath.Join(s.Dir, b.Name())) {
+			if !t.IsDir() {
+				continue
+			}
 			dir := filepath.Join(s.Dir, b.Name(), t.Name())
-			for _, p := range s.readDir(dir) {
+			posts, bad, err := s.readDir(dir)
+			if err != nil {
+				faults = append(faults, err)
+			}
+			damaged = append(damaged, bad...)
+			for _, p := range posts {
 				fn(filepath.Join(dir, p.ID+".json"), p)
 			}
 		}
 	}
+	return damaged, errors.Join(faults...)
+}
+
+// UnreadError is posts on the disk that could not be read, by id. Whose they
+// are is not known, so what must leave nobody's words behind says that they
+// are there and does not answer as though they were not.
+type UnreadError struct{ IDs []string }
+
+func (e *UnreadError) Error() string {
+	n := "1 post"
+	if len(e.IDs) != 1 {
+		n = fmt.Sprintf("%d posts", len(e.IDs))
+	}
+	return n + " could not be read, so nobody can say whose: " + strings.Join(e.IDs, ", ")
+}
+
+func idsOf(damaged []string) []string {
+	var ids []string
+	for _, path := range damaged {
+		ids = append(ids, strings.TrimSuffix(filepath.Base(path), ".json"))
+	}
+	return ids
+}
+
+// Unread is the posts that are there and could not be read, by id. Remove
+// takes one away.
+func (s *Store) Unread() ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	damaged, err := s.walk(func(string, Post) {})
+	return idsOf(damaged), err
 }
 
 func (s *Store) find(id string) (string, Post, error) {
@@ -554,7 +631,7 @@ func (s *Store) find(id string) (string, Post, error) {
 	}
 	var path string
 	var found Post
-	s.walk(func(pth string, p Post) {
+	_, _ = s.walk(func(pth string, p Post) {
 		if p.ID == id {
 			path, found = pth, p
 		}
@@ -569,7 +646,7 @@ func (s *Store) filter(keep func(Post) bool, newestFirst bool) []Post {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Post
-	s.walk(func(_ string, p Post) {
+	_, _ = s.walk(func(_ string, p Post) {
 		if keep(p) {
 			out = append(out, p)
 		}

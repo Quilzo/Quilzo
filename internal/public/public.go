@@ -836,7 +836,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 
 	out, err := seo.Sitemap(entries)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, forVisitor(err), http.StatusInternalServerError)
 		return
 	}
 	h := w.Header()
@@ -854,7 +854,7 @@ func (st *Site) sitemap(w http.ResponseWriter, r *http.Request) {
 	// And the minute, when what it lists depends on the clock: an event's
 	// page goes when the event is over, with nothing published. And the
 	// variants, which a test starting or stopping changes the same way.
-	if tag := st.timedTag(st.contentTag("sitemap"+variantsTag(variants)), timed); tag != "" {
+	if tag := st.contentTag(st.timedTag("sitemap"+variantsTag(variants), timed)); tag != "" {
 		h.Set("ETag", tag)
 		h.Set("Cache-Control", "public, max-age=0, must-revalidate")
 		if etag.Matches(r.Header.Get("If-None-Match"), tag) {
@@ -1013,7 +1013,7 @@ func (st *Site) searchAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query().Get("q")
-	if len(q) > 200 {
+	if utf8.RuneCountInString(q) > maxQuery {
 		// Bounded before tokenising. A very long query is not a search, and
 		// the work of tokenising it is work somebody else chose for this
 		// machine to do.
@@ -1287,6 +1287,13 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, ok := pages[name]
+	if ok && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// It was drawn in answer to any word at all, DELETE and TRACE among
+		// them, as if something had been done.
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "a page is only read", http.StatusMethodNotAllowed)
+		return
+	}
 	forMembers := false
 	// A page's Markdown copy, when NAME.md is not a page of its own.
 	if !ok && st.pageMarkdown(w, r, pages, name) {

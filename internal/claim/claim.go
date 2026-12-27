@@ -33,6 +33,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/unfence"
 )
 
 // Limits on what one answer may claim.
@@ -140,13 +141,7 @@ var ErrUnreadable = errors.New("the answer is not a list of claims")
 // Read is the claims in a model's answer: JSON only, {"claims": [...]},
 // read strictly. A code fence around it is allowed, as models add one.
 func Read(answer string) ([]Claim, error) {
-	t := strings.TrimSpace(answer)
-	if strings.HasPrefix(t, "```") {
-		if j := strings.IndexByte(t, '\n'); j >= 0 {
-			t = t[j+1:]
-		}
-		t = strings.TrimSuffix(strings.TrimSpace(t), "```")
-	}
+	t := unfence.All(answer)
 	var v struct {
 		Claims []Claim `json:"claims"`
 	}

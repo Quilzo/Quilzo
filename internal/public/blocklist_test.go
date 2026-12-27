@@ -4,87 +4,115 @@
 package public
 
 import (
+	"crypto"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
 
-// One instance cannot take the whole inbox's allowance.
-//
-// The limit was keyed on the connecting address alone, and this file assumes
-// elsewhere that a TLS-terminating proxy sits in front — where the address is
-// the proxy's for every remote server on the fediverse. So one chatty instance
-// filled the single bucket and the rest were refused. A shared limit is not a
-// limit on anybody in particular.
-//
-// The sending host is unproved at this point and cannot be proved — proving it
-// is the outbound fetch the address bucket exists to bound — so it only ever
-// makes the answer stricter. Varying it buys a fresh host bucket and nothing
-// else, because the address bucket is still counting.
-func TestOneInstanceCannotFillEverybodysBucket(t *testing.T) {
+// One instance has a share of the inbox, whatever addresses it arrives from,
+// and spending it leaves everybody else theirs.
+func TestOneInstanceHasAShareOfTheInbox(t *testing.T) {
 	var g inboxGuard
 	now := time.Now()
-
-	// One instance, arriving through a proxy, spends its share.
 	spent := 0
 	for i := 0; i < InboxRate*2; i++ {
-		if g.allow("10.0.0.1", "chatty.example", now) {
+		if g.allowFrom("chatty.example", now) {
 			spent++
 		}
 	}
 	if spent != InboxRate {
-		t.Fatalf("one host sent %d before being refused, and the limit is %d",
-			spent, InboxRate)
+		t.Fatalf("one host sent %d before being refused, and the limit is %d", spent, InboxRate)
 	}
-
-	// Somebody else, whose address the deployment can actually tell apart, is
-	// not refused because of them. That is what site.trusted_proxy is for:
-	// behind a proxy with it off, the address is the proxy's for everybody
-	// and the bucket above is the whole fediverse's.
-	if !g.allow("10.0.0.2", "quiet.example", now) {
+	if !g.allowFrom("quiet.example", now) {
 		t.Error("a second instance was refused because a first one was busy")
 	}
 }
 
-// And the host bucket refuses one instance that arrives from many addresses.
-//
-// Which is the half the address bucket cannot do: a sender with a routed /64
-// has a fresh address bucket per request, and the name it signs with is the
-// only thing that stays the same.
-func TestOneInstanceFromManyAddressesIsStillBounded(t *testing.T) {
-	var g inboxGuard
-	now := time.Now()
-
-	allowed := 0
-	for i := 0; i < InboxRate*3; i++ {
-		if g.allow("2001:db8::"+string(rune('a'+i%26)), "chatty.example", now) {
-			allowed++
-		}
+// Naming another server costs it nothing: its share was spent on the word of
+// a Signature header nobody had checked, so anybody could have a server's
+// follows refused by sending rubbish in its name.
+func TestAnotherServersShareIsNotSpentInItsName(t *testing.T) {
+	signer, doc := remoteFixture(t)
+	st := wiredSite(func(string) ([]byte, error) { return doc(nil), nil })
+	for i := 0; i < InboxRate*2; i++ {
+		r := httptest.NewRequest("POST", "/@/inbox", strings.NewReader(followBody))
+		r.RemoteAddr = fmt.Sprintf("203.0.113.%d:4000", i%200)
+		r.Header.Set("Signature", `keyId="https://r.example/users/dana#main-key",algorithm="rsa-sha256",headers="date",signature="AAAA"`)
+		st.inbox(httptest.NewRecorder(), r)
 	}
-	if allowed > InboxRate {
-		t.Errorf("%d requests got through from one instance by changing "+
-			"address, and the limit is %d", allowed, InboxRate)
+	w := httptest.NewRecorder()
+	st.inbox(w, cavageFollow(t, signer))
+	if w.Code != http.StatusAccepted {
+		t.Errorf("a server's own follow answered %d (%s) after others used its name", w.Code, w.Body)
 	}
 }
 
-// And the address still bounds what an unverified caller can make this server
-// do, which is why that bucket exists: verifying costs an outbound fetch to a
-// host the caller names.
-func TestVaryingTheClaimedHostDoesNotBuyMoreRequests(t *testing.T) {
-	var g inboxGuard
-	now := time.Now()
+// cavageFollow is a Follow signed as most of the fediverse signs one.
+func cavageFollow(t *testing.T, signer crypto.Signer) *http.Request {
+	t.Helper()
+	sum := sha256.Sum256([]byte(followBody))
+	digest := "SHA-256=" + base64.StdEncoding.EncodeToString(sum[:])
+	date := time.Unix(1787000000, 0).UTC().Format(http.TimeFormat)
+	h := sha256.Sum256([]byte("(request-target): post /@/inbox\nhost: marginalia.example\ndate: " + date + "\ndigest: " + digest))
+	raw, err := signer.Sign(rand.Reader, h[:], crypto.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/@/inbox", strings.NewReader(followBody))
+	r.Host = "marginalia.example"
+	r.Header.Set("Date", date)
+	r.Header.Set("Digest", digest)
+	r.Header.Set("Signature", `keyId="https://r.example/users/dana#main-key",algorithm="rsa-sha256",`+
+		`headers="(request-target) host date digest",signature="`+base64.StdEncoding.EncodeToString(raw)+`"`)
+	return r
+}
 
-	allowed := 0
-	for i := 0; i < InboxRate*3; i++ {
-		// A different claimed host every time, which is free to do: the name
-		// is not proved at this point.
-		if g.allow("203.0.113.9", string(rune('a'+i%26))+".example", now) {
-			allowed++
+// A follower whose server moves its inbox is delivered to at the new one
+// after a restart too: the move was kept in memory and never written.
+func TestAMovedInboxIsWritten(t *testing.T) {
+	signer, doc := remoteFixture(t)
+	inbox, saved := "https://r.example/users/dana/inbox", 0
+	st := wiredSite(func(string) ([]byte, error) { return doc(map[string]any{"inbox": inbox}), nil })
+	st.Federation.Save = func() error { saved++; return nil }
+	follow := func() {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if st.inbox(w, cavageFollow(t, signer)); w.Code != http.StatusAccepted {
+			t.Fatalf("%d %s", w.Code, w.Body)
 		}
 	}
-	if allowed > InboxRate {
-		t.Errorf("%d requests got through from one address by varying the "+
-			"host they claimed, and the limit is %d. That is the reflection "+
-			"this bucket exists to bound", allowed, InboxRate)
+	follow()
+	follow()
+	if saved != 1 {
+		t.Fatalf("written %d times for one follower who asked twice", saved)
+	}
+	inbox = "https://r.example/inbox"
+	st.Federation.guard = inboxGuard{}
+	if follow(); saved != 2 {
+		t.Error("the inbox moved, and the follower's new one was not written")
+	}
+}
+
+// Many callers together cannot have this server flood one they all name.
+func TestManyCallersCannotFloodOneServerTogether(t *testing.T) {
+	now := time.Unix(1787000000, 0)
+	var outbound int64
+	st := countingSite(&now, &outbound, nil)
+	for i := 0; i < InboxRate*4; i++ {
+		r := httptest.NewRequest("POST", "/@/inbox",
+			strings.NewReader(followFrom(fmt.Sprintf("https://victim.example/u%d", i), i)))
+		r.RemoteAddr = fmt.Sprintf("198.51.%d.%d:4000", i/200, i%200)
+		st.inbox(httptest.NewRecorder(), r)
+	}
+	if outbound > InboxRate {
+		t.Errorf("one server was asked %d times in a minute for callers nobody knows; the limit is %d", outbound, InboxRate)
 	}
 }
 

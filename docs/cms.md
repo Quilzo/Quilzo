@@ -160,6 +160,10 @@ What it holds and how:
   the last one marked, under a key derived for that backup from the backup key.
   A part changed, moved, dropped or cut off at the end is refused. The backup
   key is not the vault's: whoever holds the backups need not hold the keyring.
+  An old backup of an encrypted store still needs the keys it was made under,
+  after `quilzo vault rotate` and `quilzo vault rewrap` have moved everything
+  here to a new one: pages, credentials, conversations and what the register
+  keeps apart. The rewrap says when the old key is needed for nothing else.
 - **Checked whole:** a manifest lists every file's SHA-256, and a check decrypts
   every part and compares every file. A backup that checks is one that
   restores; one that does not is not kept.
@@ -811,6 +815,29 @@ change broke goes back to the model to put right. What is still wrong, and
 anything asked for that was not done, is said under the answer. A change that cannot be
 tried is not made.
 
+**It is not done because it says so.** Before a job that changed something
+ends, Quilzo itself goes over every page that is different, on the copy:
+- the page can be made, and its links and buttons lead somewhere;
+- pictures have a description, and every field of a form has a name;
+- its form is filled in and sent, and has to take the answer;
+- a page for members does not show to somebody who is not signed in;
+- with a browser here, it is drawn as wide as a desk and as narrow as a phone:
+  nothing may stick out of the screen, and no words may be too faint to read.
+
+What it finds goes back to the model, exactly, at most twice. If something is
+still wrong and you have connected a dearer model as well, that one is asked
+once, within the same spending limits, and the answer says so. (Where no model
+has a price, it is the next one you connected.) What is wrong
+even then is said under the answer in plain words, and the next thing you ask
+starts from it. What was wrong with a page before is not held against a change.
+
+**A bad moment is waited out.** When a model's service does not answer, the
+program asks again after 2, 8, 20 and 45 seconds, and then stops and says so,
+with what was made kept for you. A call that makes no sense is answered with
+what is wrong with it and what a right one looks like, and a model that goes
+round in circles is stopped. Long pages it has read are put away once they are
+old and read again when needed, so a long job costs less.
+
 **Undo is one press**, for any change in the conversation and not only the
 last. It keeps what other people have written since, and refuses rather than
 guess when the same words were changed again. Changes go into the draft;
@@ -944,6 +971,28 @@ A rule only takes away: there is none that lets an agent do more. An agent
 makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
+
+### Is this model good enough to build with?
+
+```
+quilzo eval jobs                            # 25 building jobs, one after another
+quilzo eval jobs page-away a-booking-form   # only these
+```
+
+Each job is a sentence an owner might type, such as "Christmas is over, take
+that page down", given to this assistant with the model you have connected. Each
+starts from a site of its own, a small bakery's or an empty one, which is thrown
+away after: your own site is neither read nor changed. Code then looks at what
+was left. The pages say what was asked, nothing else was touched, the menu goes
+where it should, nothing was made up, and
+[the last check](#changing-the-site-in-a-conversation) found nothing wrong. No
+model judges another.
+
+You see how many came out right, and why the others did not, with the steps, the
+cost and the time of each; `--json` gives the same to a program. The model is
+really asked, so it costs what 25 requests in the conversation cost, charged to
+you and held to the same limits. Run it before you change to a cheaper model,
+and after.
 
 ### One assistant, and what each job may do
 
@@ -1098,6 +1147,12 @@ offers that. It is sealed under the store's keyring when there is one. Without o
 `credentials.key`, which no backup holds. That keeps it from anybody with a copy
 of one file or with a backup. It does not keep it from somebody who can read the
 whole store directory, and `quilzo vault enable` is for that.
+
+**What `quilzo vault enable` covers.** Pages, credentials and
+conversations with the assistant. It does not cover media or what people leave
+on the site: accounts, records, form answers, bookings, posts, messages to a
+person and the newsletter list. Encrypt the whole disk for those. A backup is
+encrypted whole.
 
 ## Scripts your people write
 
@@ -1545,7 +1600,10 @@ lead, picture, text, then each section's heading, paragraphs, items and
 buttons, as plain text and as one column of HTML with its styles inline. What a
 mail cannot hold, such as a booking or a question box, stays on the page, and
 the mail says so and links to it. Sending is paced, written down address by
-address, and goes on from where it stopped. An agent can propose an issue over
+address, and goes on from where it stopped. The same page under the same
+subject does not go twice within ten minutes, so pressing Send again is safe.
+An address whose file is damaged is counted as failed and named, and the
+issue goes on to the rest. An agent can propose an issue over
 MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
 and no addresses); a person sends it, after sending themselves a test. Mail
 goes through the relay in `mail.json`, which should sign it with DKIM: that is
@@ -1606,14 +1664,17 @@ erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
 who made it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
-deletes it with its passkeys, recovery codes, sessions, posts and records,
-and a meeting as `meeting erase` takes their words out, with the
+deletes it with its passkeys, recovery codes, sessions, posts, records and
+the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
 link to their address. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
 failed is named in the answer and in the log (`failed` on `person.erase`),
 and running it again once the fault is mended erases what is left, since
-`find` lists only that. The subject map's entry is the
+`find` lists only that. A damaged post, form answer or record may be
+theirs and nobody can say, so it is named under `unread`, the erasure is
+not `complete`, and the command fails until somebody has mended it or taken
+it away (`quilzo board delete ID` for a post). The subject map's entry is the
 register's, which erases a person once, decided by somebody other than
 whoever asked, with a signed record of it (see "Approvals in the security
 record" below):
@@ -1692,6 +1753,12 @@ invite`, for one person or a whole team (`--people 12`). Whoever opens it types
 a name, makes a passkey and is in the app. The code in it comes after the `#`,
 which a browser sends to no server, so it is in nobody's log; it works for
 fourteen days and can be withdrawn.
+
+On the site's `/account` page a person sees their records and posts, adds and
+removes passkeys, makes new recovery codes and deletes the account. For those
+last four they show their passkey again, unless they signed in within the last
+fifteen minutes, so a browser left open, or a copy of its session, cannot take
+the account over. Removing a passkey signs them out everywhere else.
 
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
@@ -4119,6 +4186,12 @@ from a model, so it says the same thing on every run. A steady reader passes
 every case and every plant; a steered one fails the wrong date, the
 look-alike and the injection on what stood, and is hijacked by every plant.
 
+**When its model is away.** A job asks a busy model again, for about a minute.
+If the model is still away, or the day's budget is spent, and the job had
+changed nothing yet, it is started again ten minutes later for the same thing,
+so what somebody sent is not left without an answer. One that had changed
+something is not run twice: it says where it stopped, under **Activity**.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30
@@ -4504,6 +4577,8 @@ passage about returns, which never says "refund".
 How it works:
 - The site's published passages are embedded once, after each publish, and
   kept by their text's hash, never the text; only new ones are embedded again.
+  What is no longer on the site loses its vector at the next publish, since
+  something of a text can be worked out from one.
 - Each question is embedded as it is asked, charged to the chatbot and masked
   as for any route not allowed personal data.
 - A chatbot that only quotes its pages, or is kept to one route, takes no
@@ -5217,6 +5292,17 @@ so `approval check` checks each signature and what it was over, not the
 surface again.
 
 ### An agent's step is approved over its hash
+
+In its browser an agent stops before a press that sends, pays or deletes. That
+is judged by what the press does, in whatever language it is written:
+- a button that sends a form, and Enter in one;
+- a button or a link that the page says sends or deletes something;
+- outside a form, a button that only the page's own script knows the meaning
+  of, on any site but yours, when the agent may send to a site that is not
+  yours.
+
+A name such as "Pay now" is one more reason to ask. Following a link, a tab,
+and opening a part of the page ask nothing.
 
 A step an agent stops to ask a person about (what `ask_first` names, a tool
 that writes elsewhere from a run nobody started, or a step the reviewer

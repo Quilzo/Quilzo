@@ -1256,6 +1256,9 @@ func memberDataOps(srv *mcp.Server, root string, caller *Caller) {
 		Required: []string{"collection", "id", "fields"},
 		Keywords: []string{"member", "members", "app data", "records", "set", "fill", "status", "update"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		if err := noBlanks(a); err != nil {
+			return nil, err
+		}
 		into, _ := a["collection"].(string)
 		if err := collection.Reserved(into); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}

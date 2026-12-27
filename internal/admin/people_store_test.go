@@ -38,7 +38,7 @@ func TestAPeopleChangeIsAppliedToThePolicyAsStored(t *testing.T) {
 	if stored.Evaluate("leaver", auth.ActGrant, "/").Allowed {
 		t.Error("a revocation made elsewhere was written back over")
 	}
-	if !srv.Policy.Evaluate("newcomer", auth.ActView, "/").Allowed {
+	if !srv.PolicyNow().Evaluate("newcomer", auth.ActView, "/").Allowed {
 		t.Error("the server did not take the policy as stored")
 	}
 }

@@ -155,12 +155,11 @@ func (st *Site) ownedWrite(w http.ResponseWriter, r *http.Request, c *memberdata
 	}
 	if l := st.MemberData.Limit; l != nil {
 		subj := throttle.Subject{Source: "member:" + m.ID}
-		if d := l.Check(subj); !d.Allowed {
+		if d := l.Take(subj); !d.Allowed {
 			privately(w)
 			http.Error(w, "you have sent a lot in a short time; wait a minute", http.StatusTooManyRequests)
 			return nil, false
 		}
-		l.Spend(subj)
 	}
 	if c.HasFiles() {
 		slowly(w, r)
@@ -229,7 +228,7 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderMine(w, r, c, m, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderMine(w, r, c, m, forVisitor(againWith(err, files))+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	st.appTell("added", c.Name, rec.ID)
@@ -255,17 +254,19 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 	}
 	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec, st.formsNow(), st.stampKey())
 	if err == nil {
-		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, "")
-	}
-	if err == nil {
-		st.appTell("changed", c.Name, rec.ID)
+		var kept memberdata.Record
+		if kept, err = st.MemberData.Store.Put(c, rec, m.ID, taken, ""); err == nil {
+			// Shown below as it was when the change was not kept.
+			rec = kept
+			st.appTell("changed", c.Name, rec.ID)
+		}
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if err != nil {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderOne(w, r, c, rec, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderOne(w, r, c, rec, forVisitor(againWith(err, files))+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=changed", http.StatusSeeOther)

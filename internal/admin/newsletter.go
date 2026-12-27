@@ -95,7 +95,7 @@ func (s *Server) handleNewsletter(w http.ResponseWriter, r *http.Request) {
 	}
 	n := s.Newsletter
 	data["Problems"] = n.Problems()
-	data["CanSend"] = s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed
+	data["CanSend"] = s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	counts, err := n.Counts()
 	if err != nil {
 		data["Error"] = err.Error()

@@ -64,8 +64,8 @@ func TestAMovedInboxIsUpdatedWithoutCountingTwice(t *testing.T) {
 	}
 	moved := follower(1)
 	moved.Inbox = "https://remote1.example/shared-inbox"
-	if added, err := f.Add(moved); err != nil || added {
-		t.Fatalf("moving an inbox gave (added=%v, err=%v)", added, err)
+	if changed, err := f.Add(moved); err != nil || !changed || f.Len() != 1 {
+		t.Fatalf("moving an inbox gave (changed=%v, err=%v) and %d followers", changed, err, f.Len())
 	}
 	if got := f.All()[0].Inbox; got != moved.Inbox {
 		t.Errorf("the inbox is still %q", got)

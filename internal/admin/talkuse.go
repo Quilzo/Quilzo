@@ -297,6 +297,9 @@ func (r *turnRun) waits(w *buildchat.Waits, what agent.Action) {
 	_, _ = r.s.Assist.Talks.Update(r.p.Name, r.talk.ID, func(k *buildchat.Talk) error {
 		if at := k.Turn(r.t.N); at != nil && at.State == buildchat.Working {
 			at.Step, at.Waits, k.Changed = step, w, time.Now().UTC()
+			if w != nil {
+				at.Run = w.Run // where what it did is found, should this stop here
+			}
 		}
 		return nil
 	})

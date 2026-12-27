@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -85,34 +86,18 @@ func withOwnKey(root string, kr *vault.Keyring, mint bool) (*vault.Keyring, erro
 
 func ownCredentialKey(root string, mint bool) (*vault.KEK, error) {
 	path := credentialKeyPath(root)
-	k, err := readCredentialKey(path)
-	if err != nil || k != nil || !mint {
-		return k, err
-	}
-	unlock, err := atomicfile.Lock(path + ".lock")
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	// Another process may have made it meanwhile, and what it sealed since
-	// opens with that one alone.
-	if k, err := readCredentialKey(path); err != nil || k != nil {
-		return k, err
-	}
-	kr, err := vault.NewKeyring("own", time.Now())
-	if err != nil {
-		return nil, err
-	}
-	if err := atomicfile.Write(path, []byte(vault.EncodeKey(kr.Keys["own"].Key)+"\n"), 0o600); err != nil {
-		return nil, err
-	}
-	return readCredentialKey(path)
-}
-
-func readCredentialKey(path string) (*vault.KEK, error) {
 	b, err := atomicfile.Read(path)
-	if os.IsNotExist(err) {
+	if errors.Is(err, os.ErrNotExist) && !mint {
 		return nil, nil
+	}
+	if mint {
+		b, err = atomicfile.Kept(path, 0o600, func() ([]byte, error) {
+			kr, err := vault.NewKeyring("own", time.Now())
+			if err != nil {
+				return nil, err
+			}
+			return []byte(vault.EncodeKey(kr.Keys["own"].Key) + "\n"), nil
+		})
 	}
 	if err != nil {
 		return nil, err

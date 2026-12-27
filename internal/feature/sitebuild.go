@@ -1325,6 +1325,23 @@ func (p *Package) Blanks() map[string][]section.Blank {
 	return out
 }
 
+// validateBlanks refuses a blank anywhere but on a page. A page with one is
+// not published until it is filled in; a form's words, a menu's, a chatbot's
+// or an app's are in front of people as soon as the package is added, and
+// said "[[your email address]]" to them.
+func (p *Package) validateBlanks(bad func(string, ...any)) {
+	rest := *p
+	rest.Pages, rest.Made, rest.Signature = nil, nil, nil
+	b, err := json.Marshal(rest)
+	var all any
+	if err != nil || json.Unmarshal(b, &all) != nil {
+		return // said by whatever reads it
+	}
+	for _, left := range section.Left(all) {
+		bad("%s says [[%s]], and only a page may wait to be filled in: ask for it, or do without those words", left.Field, left.What)
+	}
+}
+
 // BlankWhats is every distinct thing still to fill in across a package's
 // pages, in the order its pages are read.
 func (p *Package) BlankWhats() []string {

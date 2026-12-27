@@ -58,6 +58,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -65,6 +66,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/shell"
+	"github.com/quilzo/quilzo/internal/unfence"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -395,7 +397,10 @@ func (d Decider) chat(ctx context.Context, system, user string, pics [][]byte) (
 	if errors.Is(err, assist.ErrPromptOnly) {
 		return "", fmt.Errorf("%s reads text only, and this decision has a picture with it", d.Model.Name())
 	}
-	return r.Message.Text(), err
+	if err != nil {
+		return "", err
+	}
+	return r.Whole()
 }
 
 func (d Decider) report(u assist.Usage, cost int64) {
@@ -549,7 +554,7 @@ Agents you may hand a task to, chosen as "delegate:NAME" with the task in "say":
 
 // parse reads one answer against the whole vocabulary.
 func (v vocab) parse(raw string) (agent.Action, error) {
-	body := strings.TrimSpace(stripFence(raw))
+	body := unfence.All(raw)
 	var c choice
 	if body != "" && json.Unmarshal([]byte(body), &c) == nil {
 		op := strings.TrimSpace(c.Op)
@@ -613,7 +618,7 @@ func onlyArgs(in map[string]any, args []string) map[string]any {
 
 // parse reads one answer, and refuses everything it is not sure about.
 func parse(raw string, ops map[string]bool) (agent.Action, error) {
-	body := strings.TrimSpace(stripFence(raw))
+	body := unfence.All(raw)
 	if body == "" {
 		return agent.Action{}, fmt.Errorf(
 			"the model returned nothing to act on")
@@ -627,6 +632,12 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 	}
 
 	op := strings.TrimSpace(c.Op)
+	if op == "" && strings.TrimSpace(c.Say) == "" {
+		// {} is not finishing. Read as that, a run whose model answered in
+		// another shape than it was asked for was kept as one that had done
+		// its work.
+		return agent.Action{}, errors.New("the model said neither what to do next nor that it was done")
+	}
 	if op == "" || op == "done" {
 		// Finishing is always available and is not a capability, so it is not
 		// in the vocabulary and does not need to be.
@@ -638,7 +649,11 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 		// because the session is answering about a capability nobody declared.
 		return agent.Action{}, notHeld(op, ops)
 	}
-	in := bounded(c.Input)
+	in, err := bounded(op, c.Input)
+	if err != nil {
+		return agent.Action{}, &agent.NotHeld{Action: agent.Action{Op: op},
+			Why: fmt.Sprintf("%s was not done: %v", op, err)}
+	}
 	for _, k := range longInputs[op] {
 		// A file's text is its own, and so is code: kept whole and exactly,
 		// up to what a write may be, not cut to an input's usual few
@@ -777,16 +792,15 @@ func numbers(list []any) ([]any, bool) {
 	return out, true
 }
 
-func bounded(in map[string]any) map[string]any {
-	if len(in) == 0 {
-		return nil
+// Too much of anything is refused and said, never cut: which sixteen of
+// seventeen inputs were kept was chance, and a command without its last
+// argument is another command.
+func bounded(op string, in map[string]any) (map[string]any, error) {
+	if len(in) > MaxInputs {
+		return nil, fmt.Errorf("it was given %d inputs, and an operation takes at most %d", len(in), MaxInputs)
 	}
 	out := make(map[string]any, len(in))
-	n := 0
 	for k, v := range in {
-		if n >= 16 {
-			break
-		}
 		switch t := v.(type) {
 		case string:
 			out[clamp(k, 64)] = clamp(t, 4096)
@@ -799,11 +813,9 @@ func bounded(in map[string]any) map[string]any {
 			if k != "args" {
 				continue
 			}
-			var args []any
-			for _, a := range t {
-				if s, ok := a.(string); ok && len(args) < MaxArgs {
-					args = append(args, s[:min(len(s), 4096)])
-				}
+			args, err := arguments(t)
+			if err != nil {
+				return nil, err
 			}
 			out[k] = args
 		case map[string]any:
@@ -811,6 +823,9 @@ func bounded(in map[string]any) map[string]any {
 			// in, and flat: a record's. A page's are kept whole (pageFields).
 			if !pageKeys[k] {
 				continue
+			}
+			if len(t) > MaxFields && op != "write_page" {
+				return nil, fmt.Errorf("it was given %d fields, and one write carries at most %d", len(t), MaxFields)
 			}
 			fields := flat(t)
 			if fields == nil {
@@ -823,13 +838,35 @@ func bounded(in map[string]any) map[string]any {
 			// value nobody intended gets stored.
 			continue
 		}
-		n++
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, nil
 	}
-	return out
+	return out, nil
 }
+
+// arguments are a command's, each as text: a number a model gave as one is
+// the number as it reads.
+func arguments(list []any) ([]any, error) {
+	if len(list) > MaxArgs {
+		return nil, fmt.Errorf("it was given %d arguments, and a command takes at most %d", len(list), MaxArgs)
+	}
+	out := make([]any, 0, len(list))
+	for i, a := range list {
+		if n, ok := a.(float64); ok {
+			a = strconv.FormatFloat(n, 'f', -1, 64)
+		}
+		s, ok := a.(string)
+		if !ok || len(s) > 4096 {
+			return nil, fmt.Errorf("argument %d is not text of at most 4096 letters", i+1)
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// MaxInputs is how many inputs one action may carry.
+const MaxInputs = 16
 
 // pageKeys are the input names a page's fields arrive under. The same three
 // internal/agentexec reads.
@@ -843,9 +880,6 @@ const MaxFields = 32
 func flat(in map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range in {
-		if len(out) >= MaxFields {
-			break
-		}
 		switch t := v.(type) {
 		case string:
 			out[clamp(k, 64)] = clamp(t, MaxAnswer)
@@ -857,26 +891,6 @@ func flat(in map[string]any) map[string]any {
 		return nil
 	}
 	return out
-}
-
-// stripFence removes a markdown code fence a model wrapped its JSON in.
-//
-// Tolerated because every model does it and refusing would spend a budget on
-// formatting. The tolerance is exactly this and nothing else: prose around the
-// JSON is still refused, because a model writing prose is a model that did not
-// answer the question.
-func stripFence(s string) string {
-	t := strings.TrimSpace(s)
-	if !strings.HasPrefix(t, "```") {
-		return t
-	}
-	if i := strings.IndexByte(t, '\n'); i >= 0 {
-		t = t[i+1:]
-	}
-	if i := strings.LastIndex(t, "```"); i >= 0 {
-		t = t[:i]
-	}
-	return strings.TrimSpace(t)
 }
 
 func clamp(s string, n int) string { return plaintext.Clip(strings.TrimSpace(s), n, "") }

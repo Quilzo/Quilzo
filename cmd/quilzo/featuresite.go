@@ -359,7 +359,7 @@ func releaseSite(root string, pkg string, caller *Caller) error {
 	}
 	themePath := filepath.Join(featureDesignDir, themeFile)
 	if prior.ThemeExisted {
-		if err := os.WriteFile(themePath, prior.Theme, 0o600); err != nil {
+		if err := atomicfile.Write(themePath, prior.Theme, 0o600); err != nil {
 			return err
 		}
 	} else if err := os.Remove(themePath); err != nil && !errors.Is(err, os.ErrNotExist) {

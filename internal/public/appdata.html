@@ -1,4 +1,4 @@
-{{define "with"}}<input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="with" value="{{.With}}">{{end}}
+{{define "with"}}<input type="hidden" name="app-page" value="{{.Page}}"><input type="hidden" name="app-key" value="{{.Key}}"><input type="hidden" name="app-with" value="{{.With}}">{{end}}
 {{define "field"}}<p class="field">{{if eq .Kind "agree"}}<label class="qz-app-tick"><input id="{{.ID}}" type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}> {{.Label}}</label>
 {{else}}<label for="{{.ID}}">{{.Label}}{{with .Unit}} <span class="hint">in {{.}}</span>{{end}}{{if not .Required}} <span class="hint">(optional)</span>{{end}}</label>
 {{if eq .Kind "para"}}<textarea id="{{.ID}}" name="{{.Name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{.Value}}</textarea>
@@ -12,7 +12,7 @@
 {{define "picture"}}{{if .File.Sample}}<span class="qz-app-nopic" role="img" aria-label="{{.Label}}"></span>{{else}}<img src="{{.File.Small}}" alt="{{.Label}}"{{if .File.Width}} width="{{.File.Width}}" height="{{.File.Height}}"{{end}} loading="lazy" decoding="async" draggable="false">{{end}}{{end}}
 {{define "file"}}{{if .File.Picture}}{{if .File.Sample}}{{template "picture" .}}{{else}}<a class="qz-app-pic" href="{{.File.Href}}">{{template "picture" .}}</a>{{end}}{{else}}<span class="qz-app-file">{{if .File.Sample}}{{.File.Name}}{{else}}<a href="{{.File.Href}}">{{.File.Name}}</a>{{end}} <span class="muted">{{.File.Size}}</span></span>{{end}}{{end}}
 {{define "value"}}{{if .File}}{{template "file" .}}{{else if eq .Kind "choice"}}<span class="chip">{{.Value}}</span>{{else if eq .Kind "agree"}}{{.Shown}}{{else if eq .Kind "date"}}<time datetime="{{.Value}}">{{.Shown}}</time>{{else}}{{.Shown}}{{end}}{{end}}
-{{define "quick"}}{{$v := .V}}{{with .I}}{{if .Quick}}<form method="post" action="{{$v.Action}}/{{.ID}}" class="qz-app-quick" data-app-send>{{template "with" $v}}<input type="hidden" name="was" value="{{.Was}}"><input type="hidden" name="only" value="{{.Quick.Name}}">
+{{define "quick"}}{{$v := .V}}{{with .I}}{{if .Quick}}<form method="post" action="{{$v.Action}}/{{.ID}}" class="qz-app-quick" data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-only" value="{{.Quick.Name}}">
 <label class="visually-hidden" for="{{$v.Key}}-{{.ID}}-now">{{.Quick.Label}}, for {{.Title}}</label>
 <select id="{{$v.Key}}-{{.ID}}-now" name="{{.Quick.Name}}" data-app-now>{{if not .Quick.Value}}<option value="">Not set</option>{{end}}{{$q := .Quick.Value}}{{range .Quick.Choices}}<option{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select>
 <button type="submit" class="btn btn-quiet">Set</button></form>{{end}}{{end}}{{end}}
@@ -52,11 +52,11 @@
 {{if .One.Fields}}<dl class="qz-app-all">{{range .One.Fields}}<dt>{{.Label}}</dt><dd>{{if not .Value}}{{if eq .Kind "agree"}}No{{else}}<span class="muted">Not given</span>{{end}}{{else if eq .Kind "para"}}{{range .Lines}}<p>{{.}}</p>{{end}}{{else}}{{template "value" .}}{{end}}</dd>{{end}}</dl>{{end}}
 </div>
 {{with .Edit}}<details class="qz-app-edit"{{if .Open}} open{{end}}><summary class="btn btn-tonal">Change it</summary>
-<form method="post" action="{{$v.Action}}/{{$v.One.ID}}" class="qz-app-form"{{if .Files}} enctype="multipart/form-data"{{end}} data-app-send>{{template "with" $v}}<input type="hidden" name="was" value="{{.Was}}"><input type="hidden" name="stay" value="{{$v.One.ID}}">
+<form method="post" action="{{$v.Action}}/{{$v.One.ID}}" class="qz-app-form"{{if .Files}} enctype="multipart/form-data"{{end}} data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-stay" value="{{$v.One.ID}}">
 {{range .Fields}}{{template "field" .}}{{end}}
 <p><button type="submit" class="btn">{{.Button}}</button></p>{{template "told" .}}</form></details>{{end}}
 {{if .Deletes}}<details class="qz-app-edit"><summary class="btn btn-quiet">Delete it</summary>
-<form method="post" action="{{.Action}}/{{.One.ID}}" class="qz-app-form" data-app-send>{{template "with" .}}<input type="hidden" name="do" value="delete">
+<form method="post" action="{{.Action}}/{{.One.ID}}" class="qz-app-form" data-app-send>{{template "with" .}}<input type="hidden" name="app-do" value="delete">
 <p>It is deleted for everybody, and cannot be brought back.</p>
 <p><button type="submit" class="btn">Delete it</button></p></form></details>{{end}}
 </article>

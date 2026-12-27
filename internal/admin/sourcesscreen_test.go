@@ -4,9 +4,12 @@
 package admin
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +130,19 @@ func TestASourceIsAddedRunAndKeptFromTheScreens(t *testing.T) {
 		"value": {"x"}})
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a credential the recipe does not name: %d", w.Code)
+	}
+	// One that is kept can be taken away.
+	kept := filepath.Join(srv.Store.Root(), "sources", "credentials", "okta-prod", "okta-api-token")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(kept), 0o700), os.WriteFile(kept, []byte("sealed"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if page := get(t, srv, "/sources/item/okta-prod", token).Body.String(); !strings.Contains(page, "Forget it") {
+		t.Error("the screen has no way to take a kept credential away")
+	}
+	w = postSourceForm(t, srv, token, "/sources/credential", url.Values{"do": {"forget"}, "name": {"okta-prod"},
+		"credential": {"okta-api-token"}})
+	if _, err := os.Stat(kept); w.Code != http.StatusSeeOther || !os.IsNotExist(err) || acts[len(acts)-1] != "source.credential-forgotten" {
+		t.Errorf("taking it away: %d, %v, %v", w.Code, err, acts)
 	}
 	w = postSourceForm(t, srv, token, "/sources/run", url.Values{"name": {"okta-prod"}})
 	if w.Code != http.StatusSeeOther || !strings.HasSuffix(w.Header().Get("Location"), "said=failed") {

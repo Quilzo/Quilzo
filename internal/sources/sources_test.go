@@ -1041,3 +1041,31 @@ func TestAPersonsTableCannotOverwriteAConnectorsObservations(t *testing.T) {
 		t.Error("the refused table wrote something")
 	}
 }
+
+// A credential taken away while all of them are moved to a new key stays
+// away: the move had read it, and wrote it back.
+func TestACredentialTakenAwayDuringAMoveIsNotPutBack(t *testing.T) {
+	w := newWorld(t, true)
+	v := w.src.Vault
+	if err := v.Set("okta-prod", "okta-api-token", "00abcdefghij"); err != nil {
+		t.Fatal(err)
+	}
+	gone := make(chan error, 1)
+	if err := v.EachSealed(func(path string, _ []byte) error {
+		held, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		go func() { gone <- v.Remove("okta-prod", "okta-api-token") }()
+		time.Sleep(50 * time.Millisecond)
+		return os.WriteFile(path, held, 0o600)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-gone; err != nil {
+		t.Fatal(err)
+	}
+	if left := v.Names("okta-prod"); len(left) != 0 {
+		t.Errorf("the vault still keeps %v", left)
+	}
+}

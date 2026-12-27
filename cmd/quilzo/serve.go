@@ -1544,6 +1544,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And members' sessions and invitations, past theirs.
+	jobs = append(jobs, membersJob(root))
 	// And what the rules on agents' calls counted, past every window.
 	jobs = append(jobs, callCountsJob(root))
 	// Accounts people connected, renewed before they lapse unused.
@@ -1577,9 +1579,15 @@ func retentionJob(root string) (upkeep.Job, bool) {
 	if err != nil {
 		return upkeep.Job{}, false
 	}
+	var swept time.Time
 	return upkeep.Job{
 		Name: "retention",
 		Do: func(now time.Time) (int, error) {
+			// Once a day, what writes that were stopped left behind.
+			if d := now.Sub(swept); d >= 24*time.Hour || d < 0 {
+				atomicfile.Sweep(root, now)
+				swept = now
+			}
 			// Conversations handed to a person, which carry their own
 			// period from the assistant they came through.
 			gone, herr := handoffStore(root).Expire(handoffKeep(root), now)

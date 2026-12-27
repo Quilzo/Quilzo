@@ -5,6 +5,7 @@ package listing
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -164,6 +165,9 @@ func (a Agg) over(records []collection.Record) any {
 		if !any {
 			return nil
 		}
+		if !finite(total) {
+			return nil
+		}
 		return trimFloat(total)
 	case Latest:
 		var best *collection.Record
@@ -217,10 +221,15 @@ func asNumber(v any) (float64, bool) {
 		return float64(n), true
 	case string:
 		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
-		return f, err == nil
+		return f, err == nil && finite(f)
 	}
 	return 0, false
 }
+
+// finite says whether a number can be added and compared. "NaN" and "Inf"
+// are read as numbers, and one of them in a record made every total no
+// number, and equal to whatever it was compared with.
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 
 // compareValues orders two field values: numbers as numbers, the rest as text.
 func compareValues(a, b any) int {

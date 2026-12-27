@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
@@ -186,6 +187,10 @@ func (s *Search) generation(ctx context.Context, gen int) error {
 	}
 	answer, err := s.Model.Complete(ctx, SystemPrompt(),
 		UserPrompt(s.Task, s.pop, parent, s.failWhy, s.failTXT))
+	if assist.Halted(err) {
+		e.Note = err.Error()
+		return refuse("the answer had no usable diff", "the answer did not come whole: propose a smaller change")
+	}
 	if err != nil {
 		e.Outcome, e.Note = "the model did not answer", err.Error()
 		_ = s.write(e)

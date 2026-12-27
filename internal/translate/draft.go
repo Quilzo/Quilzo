@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/i18n"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -123,9 +124,10 @@ func Draft(ctx context.Context, r Request) (Result, error) {
 	}
 	system := Instructions(r.From, r.To, r.Terms)
 	models := map[string]bool{}
+	most := batchSentences
 	for start := 0; start < len(ask); {
 		end, size := start, 0
-		for end < len(ask) && end-start < batchSentences && (end == start || size+len(ask[end]) <= batchBytes) {
+		for end < len(ask) && end-start < most && (end == start || size+len(ask[end]) <= batchBytes) {
 			size += len(ask[end])
 			end++
 		}
@@ -138,10 +140,20 @@ func Draft(ctx context.Context, r Request) (Result, error) {
 		user, _ := json.Marshal(masked)
 		answer, model, err := r.Ask(ctx, system, string(user))
 		res.Calls++
-		if err != nil {
+		if err != nil && !assist.Halted(err) {
 			return res, err
 		}
-		got, err := readAnswer(answer, len(batch))
+		var got []string
+		if err == nil {
+			got, err = readAnswer(answer, len(batch))
+		}
+		// Too much at once for this model: it stopped before the end, or
+		// lost count. Half as much, from here on, and what is done stays
+		// done.
+		if err != nil && len(batch) > 1 {
+			most = len(batch) / 2
+			continue
+		}
 		if err != nil {
 			return res, fmt.Errorf("the model's answer to %d sentences: %w", len(batch), err)
 		}

@@ -104,8 +104,8 @@ func sendFiles(v *visitor, action string, values url.Values, files map[string][]
 }
 
 func fromJobs(values url.Values) url.Values {
-	values.Set("page", "jobs")
-	values.Set("key", "repairs")
+	values.Set(AppPage, "jobs")
+	values.Set(AppKey, "repairs")
 	return values
 }
 
@@ -192,7 +192,7 @@ func TestAFileIsReadByWhoeverItsFieldIsShownTo(t *testing.T) {
 
 	// Deleted, and there is nothing at the address or on the disk.
 	at := "/app/repairs/" + recs[0].ID
-	if w := ana.form(at, fromJobs(url.Values{"do": {"delete"}})); w.Code != http.StatusSeeOther {
+	if w := ana.form(at, fromJobs(url.Values{AppDo: {"delete"}})); w.Code != http.StatusSeeOther {
 		t.Fatalf("deleting it: %d", w.Code)
 	}
 	if w := ana.do(http.MethodGet, pic, nil, ""); w.Code != 404 {
@@ -231,8 +231,8 @@ func TestAFileIsChangedWithItsRecord(t *testing.T) {
 	holdsAll(t, "the table", table, `<thead><tr><th scope="col">What</th><th scope="col">Picture</th><th scope="col">Invoice</th>`, `data-app-go>Gutter</a></th><td><a `)
 	one := ana.do(http.MethodGet, "/jobs?repairs="+rec.ID, nil, "").Body.String()
 	holdsAll(t, "the record", one, "Take it away", "Choosing one puts it in place of this one", "/photo?")
-	was := regexp.MustCompile(`name="was" value="([0-9a-f]+)"`).FindStringSubmatch(one)[1]
-	if w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter, back"}, "was": {was}}), nil); w.Code != http.StatusSeeOther {
+	was := regexp.MustCompile(`name="app-was" value="([0-9a-f]+)"`).FindStringSubmatch(one)[1]
+	if w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter, back"}, AppWas: {was}}), nil); w.Code != http.StatusSeeOther {
 		t.Fatalf("changing a word: %d %s", w.Code, w.Body)
 	}
 	if rec = must(store.All("repairs"))[0]; len(rec.Files) != 1 || rec.Values["what"] != "Gutter, back" {
@@ -243,7 +243,7 @@ func TestAFileIsChangedWithItsRecord(t *testing.T) {
 	if w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter, back"}}), map[string][]byte{"photo": picture(t, 40, 20)}); w.Code != http.StatusSeeOther {
 		t.Fatalf("another picture: %d", w.Code)
 	}
-	w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter, back"}, "was": {was}}), nil)
+	w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter, back"}, AppWas: {was}}), nil)
 	holdsAll(t, "sent from the page as it was", w.Body.String(), "Somebody changed this while you were writing")
 	if w = sendFiles(ana, at, fromJobs(url.Values{"what": {"Gutter"}, "photo-gone": {"yes"}}), nil); w.Code != http.StatusSeeOther {
 		t.Fatalf("taking it away: %d", w.Code)

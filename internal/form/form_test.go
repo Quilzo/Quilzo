@@ -511,3 +511,39 @@ func TestThePersonIsToldWhyOnWhatBasisAndForHowLong(t *testing.T) {
 		t.Errorf("a form with no purpose or basis: %q", got)
 	}
 }
+
+// The limit is on characters, as it says: counted in bytes, a message in a
+// script of three bytes to the letter was refused at a third of it, and
+// told a number of characters nobody had typed.
+func TestTheLimitCountsLettersInAnyScript(t *testing.T) {
+	if _, err := Accept(contact(), filled(map[string]string{"message": strings.Repeat("न", MaxValue)}),
+		"", time.Now(), testKey); err != nil {
+		t.Errorf("as many letters as are allowed: %v", err)
+	}
+	_, err := Accept(contact(), filled(map[string]string{"message": strings.Repeat("न", MaxValue+1)}), "", time.Now(), testKey)
+	if err == nil || !strings.Contains(err.Error(), "is 4001 characters; the limit is 4000") {
+		t.Errorf("one letter more: %v", err)
+	}
+	// And what a form says of itself, as its messages put it.
+	f := contact()
+	f.Purpose, f.Thanks = strings.Repeat("न", 500), strings.Repeat("न", MaxThanks)
+	if err := f.Validate(); err != nil {
+		t.Errorf("a purpose and a thanks of 500 letters: %v", err)
+	}
+}
+
+// What is read as a number and cannot be added to one is refused: a total
+// with one answer of NaN in it is NaN.
+func TestANumberIsOneThatCanBeAdded(t *testing.T) {
+	fl := Field{Name: "n", Label: "N", Kind: Number}
+	for _, bad := range []string{"NaN", "nan", "Inf", "-inf", "+Infinity", "1e999"} {
+		if _, err := check(fl, bad); err == nil {
+			t.Errorf("%q is taken as a number", bad)
+		}
+	}
+	for _, good := range []string{"0", "-3", "12.50", "1e3"} {
+		if v, err := check(fl, good); err != nil || v != good {
+			t.Errorf("%q: %q %v", good, v, err)
+		}
+	}
+}

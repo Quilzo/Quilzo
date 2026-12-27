@@ -187,3 +187,25 @@ func TestAFileIsPutIntoAPageOnlyWhereItMaySend(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A name is cut to what the workspace takes whatever a page calls itself: a
+// title of a hundred letters after the address's last dot is not an ending
+// to keep, and keeping it stopped the program.
+func TestALongNameIsCut(t *testing.T) {
+	long := strings.Repeat("Long title ", 20)
+	for name, want := range map[string]string{
+		"example.com-" + long:                "example.com-Long-title-Long",
+		long + ".tar.gz":                     ".gz",
+		"." + strings.Repeat("a", 300):       "aaa",
+		strings.Repeat("a", 300):             "aaa",
+		"report." + strings.Repeat("b", 200): "report.bbb",
+	} {
+		got := safeName(name, "page")
+		if len(got) > 100 || !strings.Contains(got, want) {
+			t.Errorf("%.30s…: %q", name, got)
+		}
+	}
+	if got := safeName("../../x.pdf", "page"); got != "x.pdf" {
+		t.Errorf("%q", got)
+	}
+}

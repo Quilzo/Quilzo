@@ -135,6 +135,9 @@ func (s *Store) runGroup(group []*turn) {
 			group = append(group, s.turns.take(togetherMost-len(group), false)...)
 		}
 	}
+	if tx.unread != nil {
+		err, tx.moved = tx.unread, nil
+	}
 	for name, oids := range tx.moved {
 		// Somebody holding the refs moved one past the Store they were
 		// given. What follows it was made without it, so it is refused

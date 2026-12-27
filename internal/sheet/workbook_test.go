@@ -20,7 +20,7 @@ import (
 // aWorkbook is a workbook as a spreadsheet program saves one, a sheet for
 // each of data: its name, hidden or not, and its rows. Style 1 is a date
 // and 2 a time of day.
-func aWorkbook(t *testing.T, sheets ...[3]string) []byte {
+func aWorkbook(t testing.TB, sheets ...[3]string) []byte {
 	t.Helper()
 	return zipped(t, workbookParts(sheets...))
 }
@@ -47,7 +47,7 @@ func workbookParts(sheets ...[3]string) map[string]string {
 	return parts
 }
 
-func zipped(t *testing.T, parts map[string]string) []byte {
+func zipped(t testing.TB, parts map[string]string) []byte {
 	t.Helper()
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
@@ -211,4 +211,26 @@ func TestAnyScriptIsRead(t *testing.T) {
 	if want := map[string]any{"what": "2", "state": "3", "place": "4"}; !reflect.DeepEqual(sh.Rows[0].Fields, want) {
 		t.Errorf("matched each by itself: %v", sh.Rows[0].Fields)
 	}
+}
+
+// Whatever a workbook's sheet says, it is read as rows no longer than its
+// headings and no more than there may be, or refused.
+func FuzzWorkbookRead(f *testing.F) {
+	f.Add(`<row r="1">` + words("A1", "Name") + words("B1", "Price") + `</row><row r="2">` + words("A2", "Loaf") + `<c r="B2"><v>4.5</v></c></row>`)
+	f.Add(`<row r="1">` + words("A1", "Day") + `</row><row r="2"><c r="A2" s="1"><v>46000.75</v></c></row><row r="1048576"><c r="XFD1048576"><v>1e999</v></c></row>`)
+	f.Add(`<row r="1">` + words("ZZZZ1", "Name") + `</row><row r="-3"><c r="A0"><f>1/0</f></c><c t="s"><v>-1</v></c></row>`)
+	f.Fuzz(func(t *testing.T, rows string) {
+		sh, err := Read(aWorkbook(t, [3]string{"One", "visible", rows}), Options{})
+		if err != nil {
+			return
+		}
+		if len(sh.Rows) > MaxRows {
+			t.Fatalf("%d rows", len(sh.Rows))
+		}
+		for _, r := range sh.Rows {
+			if len(r.Fields) > len(sh.Columns) {
+				t.Fatalf("a row of %d values under %d headings", len(r.Fields), len(sh.Columns))
+			}
+		}
+	})
 }

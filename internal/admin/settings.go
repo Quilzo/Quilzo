@@ -136,7 +136,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"Groups": groups, "Weakened": cfg.Weakened(), "Applies": applies,
 		"Message":  msg,
 		"Error":    problem,
-		"CanWrite": s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 		"Days":     int(config.MaxAcceptance.Hours() / 24),
 		// What the configured accent does, beside it: whether it is the
 		// links' and buttons' colour, in which scheme, and why not.
@@ -336,7 +336,7 @@ func (s *Server) sessionIdle() time.Duration {
 // idleFor is how long name may leave the admin unused: session.idle, and
 // no more than auth.PrivilegedIdle for anybody who can grant access
 // anywhere.
-func (s *Server) idleFor(name string) time.Duration { return s.idleUnder(s.Policy, name) }
+func (s *Server) idleFor(name string) time.Duration { return s.idleUnder(s.PolicyNow(), name) }
 
 // idleUnder is idleFor under the access rules pol, for a door that reads
 // the rules as they are stored rather than the copy a screen's refresh

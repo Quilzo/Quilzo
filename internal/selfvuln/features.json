@@ -273,6 +273,7 @@
   "math": [
    "*",
    "chatbots",
+   "forms",
    "mcp"
   ],
   "math/big": [
@@ -377,6 +378,7 @@
   "slices": [
    "*",
    "api",
+   "boards",
    "chatbots",
    "forms",
    "mcp",
@@ -470,8 +472,10 @@
    "*",
    "boards",
    "chatbots",
+   "forms",
    "mcp",
-   "signup"
+   "signup",
+   "uploads"
   ],
   "unsafe": [
    "*"

@@ -75,15 +75,28 @@ type shimSpec struct {
 
 func (n Native) Name() string { return "native" }
 
-var probed sync.Map // Exe → Availability
+var probed sync.Map // Exe → probe
+
+type probe struct {
+	Availability
+	at time.Time
+}
+
+// probeAgain is how long a box that would not start is taken not to. A
+// machine too busy to start one in ten seconds is not one that never can.
+const probeAgain = time.Minute
+
+var clock = time.Now // a test moves it
 
 // Check starts an empty box once, and says whether that worked.
 func (n Native) Check() Availability {
 	if v, ok := probed.Load(n.Exe); ok {
-		return v.(Availability)
+		if p := v.(probe); p.OK || clock().Sub(p.at) < probeAgain {
+			return p.Availability
+		}
 	}
 	a := n.probe()
-	probed.Store(n.Exe, a)
+	probed.Store(n.Exe, probe{a, clock()})
 	return a
 }
 
@@ -305,7 +318,9 @@ func (n Native) Run(ctx context.Context, s Spec) (Result, error) {
 	case werr == nil:
 	case errors.As(werr, &ee):
 		res.Exit = ee.ExitCode()
-		if res.Exit == shimRefused && res.Stopped == "" {
+		// A program may end with the same number, in a box that closed.
+		closed := conf.Files && conf.Ports && conf.Seccomp && conf.Capabilities
+		if res.Exit == shimRefused && res.Stopped == "" && !closed {
 			return res, fmt.Errorf("the program was not started, because its box could not be closed: %s", conf.Note)
 		}
 	default:

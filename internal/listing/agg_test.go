@@ -4,6 +4,7 @@
 package listing
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/quilzo/quilzo/internal/collection"
@@ -199,5 +200,35 @@ func TestANumberWrittenAsTextStillCounts(t *testing.T) {
 	// printing it does not render 20.000000 for a sum of prices.
 	if res.Agg["worth"] != int64(20) {
 		t.Errorf("sum is %#v, want int64(20)", res.Agg["worth"])
+	}
+}
+
+// "NaN" and "Inf" are read as numbers by the language, and are none: one in
+// a record leaves the total what the others come to, and one asked for in an
+// address matches nothing rather than everything.
+func TestWhatIsNoNumberIsNotAdded(t *testing.T) {
+	idx := &collection.Index{Collection: "products", Records: []collection.Record{
+		{ID: "a", Fields: map[string]any{"price": "12.50"}},
+		{ID: "b", Fields: map[string]any{"price": "NaN"}},
+		{ID: "c", Fields: map[string]any{"price": "-Inf"}},
+		{ID: "d", Fields: map[string]any{"price": 7.5}},
+	}}
+	l := &Listing{Name: "x", Collection: "products", Agg: []Agg{{Op: Sum, Field: "price", As: "worth"}}}
+	if res, err := Resolve(l, idx, nil); err != nil || res.Agg["worth"] != int64(20) {
+		t.Errorf("sum is %#v %v, want int64(20)", res.Agg["worth"], err)
+	}
+	for _, r := range idx.Records {
+		r.Fields["price"] = 1.7e308
+	}
+	if res, err := Resolve(l, idx, nil); err != nil || res.Agg["worth"] != nil {
+		t.Errorf("a sum past every number is %#v %v", res.Agg["worth"], err)
+	}
+	for _, raw := range []string{"NaN", "Inf", "-inf"} {
+		if v, err := coerce(Number, raw); err == nil {
+			t.Errorf("%s was taken as the number %v", raw, v)
+		}
+	}
+	if _, err := coerce(Text, strings.Repeat("क", 200)); err != nil {
+		t.Errorf("200 letters: %v", err)
 	}
 }

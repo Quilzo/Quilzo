@@ -128,6 +128,21 @@ func TestTheConfiguredModelHoldsToItsClass(t *testing.T) {
 	}
 }
 
+// And in a conversation, which is how the assistant asks since it was given
+// tools: what it looked up is in the messages, and they hold to the same
+// class.
+func TestTheConfiguredModelHoldsToItsClassInAConversation(t *testing.T) {
+	m := &chatty{name: "direct"}
+	g := Guarded{Model: m}
+	if _, err := g.Chat(carrying(dataclass.Confidential), talk("the answers people sent", 0)); !errors.Is(err, ErrNoRoute) || len(m.got) != 0 {
+		t.Fatalf("a model accepting internal was sent confidential data: %v, %d calls", err, len(m.got))
+	}
+	g.Accepts = dataclass.Restricted
+	if _, err := g.Chat(carrying(dataclass.Restricted), talk("the answers people sent", 0)); err != nil || len(m.got) != 1 {
+		t.Fatalf("%v, %d calls", err, len(m.got))
+	}
+}
+
 // What a run may read is what a model it may use accepts: the most any
 // route that answers conversations accepts, and never less than internal.
 // A route that draws or listens is never sent a run's conversation.

@@ -69,6 +69,19 @@ func fail(w http.ResponseWriter, code int, scimType, detail string) {
 	reply(w, code, body)
 }
 
+// read reads the state for a request, and answers it when it cannot.
+//
+// The error was dropped, and a state that could not be read was taken for
+// an empty one: the provider deleted somebody, was told there is no such
+// user, counted them as gone, and never asked again. They kept their access.
+func (h *Handler) read(w http.ResponseWriter, fn func(*State)) bool {
+	if err := h.Store.Read(fn); err != nil {
+		fail(w, http.StatusInternalServerError, "", "who is provisioned here could not be read; send it again")
+		return false
+	}
+	return true
+}
+
 func source(r *http.Request) string { return clientip.SourceFrom(r) }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -250,11 +263,13 @@ func (h *Handler) users(w http.ResponseWriter, r *http.Request, id string) {
 	switch {
 	case id == "" && r.Method == http.MethodGet:
 		var rows []map[string]any
-		_ = h.Store.Read(func(st *State) {
+		if !h.read(w, func(st *State) {
 			for _, u := range st.Users {
 				rows = append(rows, h.userJSON(u))
 			}
-		})
+		}) {
+			return
+		}
 		list(w, r, rows, map[string]func(map[string]any) string{"userName": field("userName"), "externalId": field("externalId")})
 	case id == "" && r.Method == http.MethodPost:
 		var in userIn
@@ -299,11 +314,13 @@ func (h *Handler) users(w http.ResponseWriter, r *http.Request, id string) {
 func (h *Handler) user(w http.ResponseWriter, r *http.Request, id string) {
 	var found User
 	exists := false
-	_ = h.Store.Read(func(st *State) {
+	if !h.read(w, func(st *State) {
 		if u, ok := st.User(id); ok {
 			found, exists = *u, true
 		}
-	})
+	}) {
+		return
+	}
 	if !exists {
 		fail(w, http.StatusNotFound, "", "no such user")
 		return
@@ -419,6 +436,10 @@ func (h *Handler) user(w http.ResponseWriter, r *http.Request, id string) {
 			}
 			return ErrNotFound
 		})
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			fail(w, http.StatusInternalServerError, "", "that user could not be removed; send it again")
+			return
+		}
 		if err != nil {
 			fail(w, http.StatusNotFound, "", "no such user")
 			return
@@ -464,11 +485,13 @@ func (h *Handler) groups(w http.ResponseWriter, r *http.Request, id string) {
 	switch {
 	case id == "" && r.Method == http.MethodGet:
 		var rows []map[string]any
-		_ = h.Store.Read(func(st *State) {
+		if !h.read(w, func(st *State) {
 			for _, g := range st.Groups {
 				rows = append(rows, h.groupJSON(g, st))
 			}
-		})
+		}) {
+			return
+		}
 		list(w, r, rows, map[string]func(map[string]any) string{"displayName": field("displayName"), "externalId": field("externalId")})
 	case id == "" && r.Method == http.MethodPost:
 		var in groupIn
@@ -522,12 +545,14 @@ func (h *Handler) groups(w http.ResponseWriter, r *http.Request, id string) {
 func (h *Handler) group(w http.ResponseWriter, r *http.Request, id string) {
 	var before Group
 	exists := false
-	_ = h.Store.Read(func(st *State) {
+	if !h.read(w, func(st *State) {
 		if g, ok := st.Group(id); ok {
 			before, exists = *g, true
 			before.Members = append([]string(nil), g.Members...)
 		}
-	})
+	}) {
+		return
+	}
 	if !exists {
 		fail(w, http.StatusNotFound, "", "no such group")
 		return
@@ -604,6 +629,10 @@ func (h *Handler) group(w http.ResponseWriter, r *http.Request, id string) {
 			}
 			return ErrNotFound
 		})
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			fail(w, http.StatusInternalServerError, "", "that group could not be removed; send it again")
+			return
+		}
 		if err != nil {
 			fail(w, http.StatusNotFound, "", "no such group")
 			return
@@ -672,14 +701,13 @@ func (h *Handler) sync(ids ...string) error {
 		active bool
 	}
 	var wants []want
-	_ = h.Store.Read(func(st *State) {
+	first := h.Store.Read(func(st *State) {
 		for _, id := range ids {
 			if u, ok := st.User(id); ok {
 				wants = append(wants, want{u.UserName, st.Grants(id), u.Active})
 			}
 		}
 	})
-	var first error
 	for _, x := range wants {
 		if err := h.Sync(x.name, x.grants, !x.active); err != nil {
 			h.audit("scim.sync-failed", x.name, false)
@@ -697,18 +725,22 @@ func (h *Handler) audit(action, subject string, ok bool) {
 	}
 }
 
-// SyncAll re-applies every user's grants: after the mapping changes.
-func (h *Handler) SyncAll() {
+// SyncAll re-applies every user's grants: after the mapping changes. What
+// could not be applied is answered, since somebody may still hold what the
+// mapping no longer gives.
+func (h *Handler) SyncAll() error {
 	mu := h.applying()
 	mu.Lock()
 	defer mu.Unlock()
 	var ids []string
-	_ = h.Store.Read(func(st *State) {
+	if err := h.Store.Read(func(st *State) {
 		for _, u := range st.Users {
 			ids = append(ids, u.ID)
 		}
-	})
-	_ = h.sync(ids...)
+	}); err != nil {
+		return err
+	}
+	return h.sync(ids...)
 }
 
 // SyncRefused re-applies the grants of everybody in a group whose mapping
@@ -825,6 +857,13 @@ func (p patchOp) userChanges() (map[string]any, error) {
 			}
 		} else if name, kept := userAttrs[attr(SchemaUser, o.Path)]; kept {
 			out[name] = v
+		}
+	}
+	// Refused, not passed over: a deactivation that could not be read was
+	// answered 200, and the person kept everything they held.
+	if v, asked := out["active"]; asked {
+		if _, ok := boolOf(v); !ok {
+			return nil, &patchError{"invalidValue", "active is true or false"}
 		}
 	}
 	return out, nil

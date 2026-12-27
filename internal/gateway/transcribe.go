@@ -56,13 +56,15 @@ func (g *Gateway) Transcribe(ctx context.Context, consumers []string, audio []by
 	// What a budget of characters counts it as: about what its words come
 	// to, at a hundred and fifty a minute.
 	in := int(math.Ceil(seconds/60)) * 900
-	if err := g.admit(consumers, in); err != nil {
+	done, err := g.admit(consumers, in)
+	if err != nil {
 		g.note(Usage{At: g.now(), Consumer: consumer, Also: also, In: in, Outcome: "over-budget"})
 		if g.OnTrouble != nil && !errors.Is(err, ErrUnwritable) {
 			g.OnTrouble("spent", consumer)
 		}
 		return "", "", 0, err
 	}
+	defer done()
 	any, allowed := g.Transcribes()
 	switch {
 	case !any:

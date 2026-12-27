@@ -174,3 +174,29 @@ func TestTheFilesKeptHaveACeiling(t *testing.T) {
 		t.Fatal("a store that says nothing has no ceiling")
 	}
 }
+
+// A submission that could not be written leaves none of its files: nothing
+// would lead to them, so they were kept for ever and counted against the
+// ceiling for ever.
+func TestASubmissionThatIsNotKeptLeavesNoFiles(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := AcceptWithFiles(claimForm(), sent(map[string]string{"name": "Ana"}),
+		map[string]Upload{"photo": {Name: "x.png", Data: pngBytes(t)}}, "", time.Now(), testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Something stands where its answers would be written.
+	at, _ := st.path("claim", sub.ID)
+	if err := os.MkdirAll(filepath.Join(at, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Put(sub); err == nil {
+		t.Fatal("it was written over a directory")
+	}
+	if left, _ := filepath.Glob(filepath.Join(st.dir, "claim", "*.files")); len(left) != 0 {
+		t.Errorf("files nothing leads to: %v", left)
+	}
+}

@@ -58,6 +58,9 @@ type Driver struct {
 	// Picture hands a screenshot to a model that reads pictures. Nil means
 	// this run's model reads text only.
 	Picture func(png []byte)
+	// Own is the host of the owner's own site, where a button outside a
+	// form is pressed without asking unless its name says what it does.
+	Own string
 	// Refused is told about each request the rule refused.
 	Refused func(Refusal)
 	// Plain allows http, for tests on loopback only.
@@ -258,12 +261,19 @@ func (d *Driver) weigh(ctx context.Context, op string, e Element) string {
 	}
 	facts, ferr := d.page.Facts(ctx, e.Backend)
 	switch {
+	// What it does, said first, whatever language its name is in.
+	case op == "browser_click" && ferr == nil && facts.Method != "":
+		return what + fmt.Sprintf("the page says that it makes a %s request, which would send something", strings.ToUpper(facts.Method))
+	case op == "browser_click" && ferr == nil && facts.Submits && facts.FormMethod == "post":
+		return what + "it submits a form, which would send what is in it"
 	case op == "browser_click" && e.Consequential != "":
 		return what + e.Consequential
 	case op == "browser_click" && ferr == nil && facts.Submits:
 		return what + "it submits a form"
 	case op == "browser_choose" && ferr == nil && (facts.FormMethod == "post" || facts.OnChange):
 		return what + "the list belongs to a form that sends, or acts as soon as it changes"
+	case op == "browser_click" && d.scripted(e, facts, ferr) && d.mayBeSentTo(here):
+		return what + byScript
 	}
 	// A link elsewhere carries the model's choice of it to that host.
 	if op == "browser_click" && ferr == nil && facts.Href != "" {
@@ -274,6 +284,36 @@ func (d *Driver) weigh(ctx context.Context, op string, e Element) string {
 		}
 	}
 	return ""
+}
+
+// byScript is why a press is asked about when only the page's script knows
+// what it does.
+const byScript = "only the page's own script says what that does: it may send something"
+
+// scripted says whether what pressing an element does is up to the page's
+// script: a button outside a form, a menu's entry, a link that goes nowhere.
+// Not a tab or what opens a part of the page, which are how a page is read,
+// and not a field, unless the page says it acts as it changes. An element
+// that could not be read is taken to be one.
+func (d *Driver) scripted(e Element, facts cdp.Facts, ferr error) bool {
+	switch {
+	case entered[e.Role] || e.Role == "tab" || e.Role == "option":
+		return false
+	case ferr != nil:
+		return true
+	case e.Role == "checkbox" || e.Role == "radio":
+		return facts.OnChange
+	}
+	return facts.Href == "" && !facts.Opens
+}
+
+// mayBeSentTo says whether a script on a page at here could send anything
+// to a site that is not the owner's own. It could from any page once the
+// agent may send to one such site, since a page may send to another host;
+// an agent that may send to none has nothing to be asked about.
+func (d *Driver) mayBeSentTo(here string) bool {
+	own := strings.ToLower(d.Own)
+	return here != own && slices.ContainsFunc(d.decl().Write, func(h string) bool { return h != own })
 }
 
 // Close ends the browser.

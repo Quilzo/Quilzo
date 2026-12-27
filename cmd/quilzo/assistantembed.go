@@ -143,7 +143,7 @@ func embedChatbots(ctx context.Context, root, only string) (embedReport, error) 
 	if err != nil {
 		return rep, err
 	}
-	st := embeddingStore(root)
+	st, began := embeddingStore(root), time.Now()
 	seen := map[string]bool{}
 	for _, a := range set.Assistants {
 		if (only != "" && a.Name != only) || !meansWithModel(a) {
@@ -195,6 +195,9 @@ func embedChatbots(ctx context.Context, root, only string) (embedReport, error) 
 		if err := st.Touch(model, time.Now()); err != nil {
 			return rep, err
 		}
+	}
+	if only == "" {
+		return rep, st.Keep(model, seen, began)
 	}
 	return rep, nil
 }

@@ -207,6 +207,24 @@ func (t Trigger) Next(after time.Time) time.Time {
 	return next
 }
 
+// After is when a schedule whose last time was slot fires next: in step with
+// that one, so a weekly job that ran late, because the program was off on
+// its Monday, is on Monday again. Worked out from now it moved to whatever
+// day that was, and ran a second time at its hour the same day.
+func (t Trigger) After(slot, now time.Time) time.Time {
+	if t.At == "" || slot.IsZero() || slot.After(now) {
+		return t.Next(now)
+	}
+	next, days := slot, int(time.Duration(t.Every)/(24*time.Hour))
+	if loc, err := t.location(); err == nil {
+		next = next.In(loc)
+	}
+	for !next.After(now) {
+		next = time.Date(next.Year(), next.Month(), next.Day()+max(days, 1), next.Hour(), next.Minute(), 0, 0, next.Location())
+	}
+	return next
+}
+
 // Describe is a trigger in a person's words.
 func (t Trigger) Describe() string {
 	if t.On == OnSchedule {

@@ -387,8 +387,15 @@ func (p *Page) under(ctx context.Context, backend int64, x, y float64) error {
 type Facts struct {
 	Submits    bool   `json:"submits"`
 	FormMethod string `json:"formMethod"`
-	Href       string `json:"href"`
-	OnChange   bool   `json:"onchange"`
+	// Href is where a link goes; empty for one that goes nowhere and is
+	// there for a script to answer.
+	Href     string `json:"href"`
+	OnChange bool   `json:"onchange"`
+	// Method is the request the page says a press makes, when it says so
+	// and it is not one that only reads: "post", "delete".
+	Method string `json:"method"`
+	// Opens says that the element opens or closes a part of the page.
+	Opens bool `json:"opens"`
 }
 
 // Facts asks the page about an element.
@@ -405,15 +412,29 @@ func (p *Page) Facts(ctx context.Context, backend int64) (Facts, error) {
 		Result struct {
 			Value Facts `json:"value"`
 		} `json:"result"`
+		Exception json.RawMessage `json:"exceptionDetails"`
 	}
 	// A form owner, not an ancestor: a button tied to a form by its form=
 	// attribute sends it from anywhere on the page.
-	fn := `function(){const f=this.form||null;const t=(this.getAttribute("type")||"").toLowerCase();` +
+	// The form is asked through Element's own function, because a field of
+	// it named getAttribute stands in the way of the form's.
+	fn := `function(){const get=(e,n)=>Element.prototype.getAttribute.call(e,n);` +
+		`const f=this.form||null;const t=(this.getAttribute("type")||"").toLowerCase();` +
 		`const sub=!!f&&((this.tagName==="BUTTON"&&(t===""||t==="submit"))||(this.tagName==="INPUT"&&(t==="submit"||t==="image")));` +
-		`return {submits:sub,formMethod:f?(f.getAttribute("method")||"get").toLowerCase():"",` +
-		`href:(this.closest&&this.closest("a[href]"))?this.closest("a[href]").href:"",onchange:this.hasAttribute("onchange")}}`
-	err = p.call(ctx, "Runtime.callFunctionOn", map[string]any{"objectId": el, "functionDeclaration": fn, "returnByValue": true}, &r)
-	return r.Result.Value, err
+		`const a=this.closest("a[href]"),to=a?get(a,"href").trim():"";` +
+		`const says=["data-method","data-turbo-method"].concat(...["post","put","patch","delete"].map(v=>["hx-"+v,"data-hx-"+v]));` +
+		`const n=this.closest(says.map(s=>"["+s+"]"+(sub?"":":not(form)")).join());let m="";` +
+		`for(const s of says)if(n&&!m&&Element.prototype.hasAttribute.call(n,s))m=s.endsWith("method")?get(n,s).trim().toLowerCase():s.slice(s.lastIndexOf("-")+1);` +
+		`return {submits:sub,formMethod:f?((sub&&this.getAttribute("formmethod"))||get(f,"method")||"get").trim().toLowerCase():"",` +
+		`href:a&&a.protocol!=="javascript:"&&to!=="#"&&to!=="#!"?a.href:"",onchange:this.hasAttribute("onchange"),` +
+		`method:/^(post|put|patch|delete)$/.test(m)?m:"",opens:this.tagName==="SUMMARY"||["aria-expanded","aria-haspopup","popovertarget"].some(s=>this.hasAttribute(s))}}`
+	if err := p.call(ctx, "Runtime.callFunctionOn", map[string]any{"objectId": el, "functionDeclaration": fn, "returnByValue": true}, &r); err != nil {
+		return Facts{}, err
+	}
+	if len(r.Exception) > 0 {
+		return Facts{}, errors.New("the page's element could not be read")
+	}
+	return r.Result.Value, nil
 }
 
 // ErrNotHere is a value that was to be put into a field on one site, and

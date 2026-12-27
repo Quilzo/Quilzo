@@ -466,7 +466,7 @@ func langTranslate(root string, args []string) error {
 
 	done, left := []translated{}, []string{}
 	for _, j := range jobs {
-		tr, err := translatePage(context.Background(), root, s, caller, j.page, j.l, *replace)
+		tr, err := translatePage(assist.Patient(context.Background()), root, s, caller, j.page, j.l, *replace)
 		if *all && errors.Is(err, errTheirWords) {
 			left = append(left, cfg.Path(j.page, j.l))
 			if w.Mode != out.JSON {

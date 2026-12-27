@@ -201,8 +201,8 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 	// Raised access in force (quilzo auth elevate): to whoever administers
 	// people, every one; to the person raised, their own, and that a
 	// session begun before it was approved does not carry it.
-	if s.Policy != nil {
-		raised := s.Policy.RaisedNow(now)
+	if s.PolicyNow() != nil {
+		raised := s.PolicyNow().RaisedNow(now)
 		if visible["people"] {
 			// People, not grants: somebody raised on two paths is one.
 			who := map[string]bool{}
@@ -231,9 +231,9 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 				"Protections in force, put on by the shield or people", "/security/shield", true)
 		}
 	}
-	if visible["signins"] && s.Tokens != nil {
+	if visible["signins"] && s.TokensNow() != nil {
 		n := 0
-		for _, t := range s.Tokens.Snapshot() {
+		for _, t := range s.TokensNow().Snapshot() {
 			if t.StepUp != "" && !t.Revoked && (t.ExpiresAt == 0 || now.Unix() < t.ExpiresAt) {
 				n++
 			}

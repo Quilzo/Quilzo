@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -141,8 +142,19 @@ func cmdBoard(root string, args []string) error {
 		if args[0] == "recent" {
 			list = posts.Recent(50)
 		}
-		if w.JSON(map[string]any{"posts": list}) {
+		damaged, err := posts.Unread()
+		if err != nil {
+			return err
+		}
+		if damaged == nil {
+			damaged = []string{}
+		}
+		if w.JSON(map[string]any{"posts": list, "unreadable": damaged}) {
 			return nil
+		}
+		if len(damaged) > 0 {
+			w.Human("  %s%s could not be read%s: %s\n    look at it by hand; quilzo board delete ID takes it away\n",
+				yellow, count(len(damaged), "post"), reset, strings.Join(damaged, ", "))
 		}
 		if len(list) == 0 {
 			w.Human("  nothing %s\n", map[string]string{"held": "waiting", "recent": "posted"}[args[0]])
@@ -210,6 +222,7 @@ func boardsHooks(root string) *admin.BoardsAdmin {
 		},
 		Held:   posts.Held,
 		Recent: func() []board.Post { return posts.Recent(50) },
+		Unread: posts.Unread,
 		Approve: func(id, by string) error {
 			if err := posts.Approve(id); err != nil {
 				return err

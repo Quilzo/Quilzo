@@ -528,18 +528,10 @@ func (s *Server) finishOIDC(w http.ResponseWriter, r *http.Request, principal st
 
 	// A short-lived session token, minted by this program and revocable here.
 	// The provider authenticated; everything after this is local.
-	secret, tok, err := s.Tokens.IssueSession(
-		"oidc:"+principal, principal, s.roleFor(principal), "/",
-		s.oidcTTL(), auth.RoleAdmin, proof.methods()...)
+	secret, tok, err := s.newSession("oidc:"+principal, principal, s.oidcTTL(), proof.methods()...)
 	if err != nil {
 		s.refuseOIDC(w, r, "the session could not be created: "+err.Error(), "", principal)
 		return
-	}
-	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
-			s.refuseOIDC(w, r, "the session could not be stored: "+err.Error(), "", principal)
-			return
-		}
 	}
 	if s.OnSignIn != nil {
 		s.OnSignIn(principal, tok.ID)
@@ -628,7 +620,7 @@ func (s *Server) knownPrincipal(name string) bool {
 	if name == "" {
 		return false
 	}
-	for _, b := range s.Policy.Bindings {
+	for _, b := range s.PolicyNow().Bindings {
 		if b.Principal == name {
 			return true
 		}
@@ -660,7 +652,7 @@ func (s *Server) policyName(name string) string {
 		return name
 	}
 	one := ""
-	for _, p := range s.Policy.Principals() {
+	for _, p := range s.PolicyNow().Principals() {
 		if sameBarCase(p, name) {
 			if one != "" {
 				return name
@@ -707,7 +699,7 @@ func (s *Server) roleFor(name string) auth.Role {
 	// The highest role they hold anywhere, which is a cap on the session and
 	// not a grant: the policy still decides where it reaches (see
 	// auth.Policy.Highest).
-	if r := s.Policy.Highest(name); r != auth.RoleNone {
+	if r := s.PolicyNow().Highest(name); r != auth.RoleNone {
 		return r
 	}
 	return auth.RoleReader

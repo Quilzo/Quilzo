@@ -6,6 +6,7 @@ package public
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -113,5 +114,19 @@ func TestSearchFollowsAPublishWindowOpening(t *testing.T) {
 	}
 	if got := st.searchVisible("brass", all, oids, 10); len(got) != 1 || got[0].Page != "later" {
 		t.Fatalf("a page whose window opened was not found: %v", got)
+	}
+}
+
+// A search may be 200 characters in any script, and no more.
+func TestASearchIsCountedInCharacters(t *testing.T) {
+	st := searchSite(t)
+	for _, at := range []string{"/search.json", "/search"} {
+		for n, want := range map[int]int{200: http.StatusOK, 201: http.StatusBadRequest} {
+			w := httptest.NewRecorder()
+			st.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, at+"?q="+url.QueryEscape(strings.Repeat("क", n)), nil))
+			if w.Code != want {
+				t.Errorf("%s with %d characters answered %d", at, n, w.Code)
+			}
+		}
 	}
 }

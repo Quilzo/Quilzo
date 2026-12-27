@@ -115,8 +115,8 @@ func (s *Server) startState(p principal) []step {
 	// People other than whoever is looking, because "you have an account" is
 	// not a step and counting yourself would tick it on a fresh store.
 	others := 0
-	if s.Policy != nil {
-		for _, name := range s.Policy.Principals() {
+	if s.PolicyNow() != nil {
+		for _, name := range s.PolicyNow().Principals() {
 			if name != p.Name {
 				others++
 			}

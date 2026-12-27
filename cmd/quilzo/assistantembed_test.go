@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/assistant"
@@ -132,6 +133,27 @@ func TestAChatbotFindsAPassageByWhatItMeans(t *testing.T) {
 	}
 	if atomic.LoadInt64(&embedded) != first {
 		t.Error("a passage was embedded twice")
+	}
+	// Something of a text can be worked out from its vector, so what is not
+	// on the site any more, or was another model's, leaves none.
+	st, gone := embeddingStore(root), "a page that was taken off the site"
+	for _, model := range []string{"embed-small", "embed-before"} {
+		if err := st.Put(model, gone, []float64{1, 0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hour := time.Now().Add(-time.Hour)
+	_ = filepath.WalkDir(embeddingsDir(root), func(p string, _ os.DirEntry, _ error) error { return os.Chtimes(p, hour, hour) })
+	if err := cmdAssistant(root, []string{"embed"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, model := range []string{"embed-small", "embed-before"} {
+		if _, ok := st.Get(model, gone); ok {
+			t.Errorf("%s still has a vector of what is gone", model)
+		}
+	}
+	if atomic.LoadInt64(&embedded) != first {
+		t.Error("what is on the site lost its vectors")
 	}
 	if err := cmdAssistant(root, []string{"embed", "quotes"}); err == nil {
 		t.Error("a chatbot that only quotes its pages was embedded for")

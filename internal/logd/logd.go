@@ -52,6 +52,7 @@ package logd
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -160,12 +161,22 @@ type Server struct {
 var askPeer = peerCreds
 
 // Serve accepts connections until the listener closes.
+//
+// A connection that cannot be taken for want of a file descriptor is tried
+// again a moment later. It ended the writer: whoever could open connections
+// and leave them, which is every account that may submit, could stop the
+// log, and stopping the log is what this process is apart to prevent.
 func (s *Server) Serve(l net.Listener) error {
 	for {
 		conn, err := l.Accept()
 		if err != nil {
 			if strings.Contains(err.Error(), "use of closed") {
 				return nil
+			}
+			var passing interface{ Temporary() bool }
+			if errors.As(err, &passing) && passing.Temporary() {
+				time.Sleep(50 * time.Millisecond)
+				continue
 			}
 			return err
 		}

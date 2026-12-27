@@ -170,7 +170,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		"WebP": webp, "HaveWebP": haveWebP,
 		"FFmpeg": ffmpeg, "HaveFFmpeg": haveFFmpeg,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite":  s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite":  s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 		"MaxUpload": humanSize(MaxUpload),
 	})
 }

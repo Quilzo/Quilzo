@@ -175,7 +175,7 @@ func setAuditDir(root, dir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, "auditlog.dir"),
+	return atomicfile.Write(filepath.Join(root, "auditlog.dir"),
 		[]byte(abs+"\n"), 0o644)
 }
 
@@ -236,21 +236,13 @@ func exportedEntries(root string) ([]audit.Event, error) {
 // puts the key in a KMS and mounts the log read-only. The local default is the
 // bootstrap, not the destination.
 func openAudit(root string) (*audit.Log, error) {
-	key, err := atomicfile.Read(auditKeyPath(root))
-	if os.IsNotExist(err) {
-		key, err = audit.NewKey()
-		if err != nil {
-			return nil, err
-		}
-		// 0640, not 0600. In a separated deployment the writer owns this and
-		// the CMS account has to read it to render `auditlog` and `siem`
-		// output — the CMS is not trusted to *write* the log, which is a
-		// different claim from not being trusted to read it. A shared group
-		// is the Unix answer and 0600 made the deployment impossible.
-		if err := os.WriteFile(auditKeyPath(root), key, keyMode(root)); err != nil {
-			return nil, err
-		}
-	} else if err != nil {
+	// 0640, not 0600. In a separated deployment the writer owns this and
+	// the CMS account has to read it to render `auditlog` and `siem`
+	// output — the CMS is not trusted to *write* the log, which is a
+	// different claim from not being trusted to read it. A shared group
+	// is the Unix answer and 0600 made the deployment impossible.
+	key, err := atomicfile.Kept(auditKeyPath(root), keyMode(root), audit.NewKey)
+	if err != nil {
 		if os.IsPermission(err) {
 			return nil, fmt.Errorf(
 				"cannot read %s: %w\n"+
