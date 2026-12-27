@@ -369,7 +369,13 @@ func firstAdministrator(root string, pol *auth.Policy, name, by string) error {
 // newEnrolment makes a link's secret, which is nothing until it is on the
 // record.
 func newEnrolment(root, name, by string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
-	secret, l, err := enrolStore(root).Issue(name, by, life, time.Now())
+	return enrolmentWith(root, enrol.NewSecret(), name, by, life, caller)
+}
+
+// enrolmentWith is newEnrolment with the secret given: whoever put Quilzo
+// where it runs made it, and holds the link already (hosted.go).
+func enrolmentWith(root, secret, name, by string, life time.Duration, caller *Caller) (string, enrol.Link, error) {
+	l, err := enrolStore(root).IssueAs(secret, name, by, life, time.Now())
 	if err != nil {
 		return "", l, err
 	}

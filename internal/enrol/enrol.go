@@ -71,18 +71,36 @@ func hashOf(secret string) string {
 // by by, and returns its secret once. Any earlier link for the same person
 // stops working.
 func (s Store) Issue(principal, by string, life time.Duration, now time.Time) (string, Link, error) {
-	principal = strings.TrimSpace(principal)
-	if principal == "" {
-		return "", Link{}, errors.New("an enrolment link is for somebody: name them")
-	}
-	if life <= 0 || life > MaxLife {
-		return "", Link{}, fmt.Errorf("an enrolment link lasts more than nothing and at most %s", MaxLife)
-	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
+	secret := NewSecret()
+	l, err := s.IssueAs(secret, principal, by, life, now)
+	if err != nil {
 		return "", Link{}, err
 	}
-	secret := Prefix + strings.ToLower(enc.EncodeToString(raw))
+	return secret, l, nil
+}
+
+// NewSecret is a link's secret: 256 bits nobody guesses.
+func NewSecret() string {
+	raw := make([]byte, secretBytes)
+	_, _ = rand.Read(raw) // which never fails
+	return Prefix + strings.ToLower(enc.EncodeToString(raw))
+}
+
+const secretBytes = 32
+
+// IssueAs is Issue with a secret made elsewhere by NewSecret.
+func (s Store) IssueAs(secret, principal, by string, life time.Duration, now time.Time) (Link, error) {
+	raw, ok := strings.CutPrefix(secret, Prefix)
+	if b, err := enc.DecodeString(strings.ToUpper(raw)); !ok || err != nil || len(b) != secretBytes {
+		return Link{}, errors.New("that is not an enrolment link's secret")
+	}
+	principal = strings.TrimSpace(principal)
+	if principal == "" {
+		return Link{}, errors.New("an enrolment link is for somebody: name them")
+	}
+	if life <= 0 || life > MaxLife {
+		return Link{}, fmt.Errorf("an enrolment link lasts more than nothing and at most %s", MaxLife)
+	}
 	l := Link{Hash: hashOf(secret), Principal: principal, By: by, Created: now.UTC(), Expires: now.UTC().Add(life)}
 	err := atomicfile.Update(s.Path, func(f *file) error {
 		kept := f.Links[:0]
@@ -95,9 +113,9 @@ func (s Store) Issue(principal, by string, life time.Duration, now time.Time) (s
 		return nil
 	})
 	if err != nil {
-		return "", Link{}, err
+		return Link{}, err
 	}
-	return secret, l, nil
+	return l, nil
 }
 
 // Peek is the live link a secret names, without using it.

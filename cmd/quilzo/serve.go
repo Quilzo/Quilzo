@@ -516,7 +516,6 @@ func serveAdmin(root string, run adminRun) error {
 		Schedule:       func() (*schedule.Schedule, error) { return loadSchedule(root) },
 		UpdateSchedule: func(fn func(*schedule.Schedule) error) error { return updateSchedule(root, fn) },
 		InServer:       func() bool { return mustConfig(root).Bool("schedule.in_server") },
-		CannotPublish:  func() string { return schedulerCannotPublish(root) },
 	}
 	srv.Media = &admin.Media{
 		Library: func() (*medialib.Library, error) { return openMedia(root) },
@@ -730,7 +729,6 @@ func serveAdmin(root string, run adminRun) error {
 	go runScheduler(upkeepCtx, root, scheduler{
 		templates: run.templates,
 		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") },
-		runner:    func() *Caller { return resolveCaller(root, flagToken) },
 		report: func(f firing, err error) {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "  %sscheduled publishing: %v%s\n", noteDim, err, noteReset)

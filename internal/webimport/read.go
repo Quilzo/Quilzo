@@ -4,7 +4,7 @@
 // Package webimport brings a live website in by its address.
 //
 // Most sites somebody wants to move have no export file: a Wix, Squarespace
-// or Webflow site, a dotCMS or Drupal install nobody can reach the database
+// or Webflow site, an old installation nobody can reach the database
 // of, pages written by hand years ago. What every one of them has is its
 // pages. So this reads them the way a person does: the site's own map of
 // itself when it publishes one, its links when it does not, each page's

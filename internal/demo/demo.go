@@ -47,15 +47,9 @@
 //
 // # Images
 //
-// Twelve generated plates, drawn by scripts/gendemoassets. Not photographs of
-// anything and not trying to be: a demo shipping stock imagery ships a licence
-// question with it, and convincing fake product photography would be a
-// demonstration that lies about what it is — with alt text that has to lie
-// along with it.
-//
-// The generator is committed. It was not, for the previous demonstration,
-// which meant the claim that the images were generated was unverifiable and
-// they could not be reproduced.
+// Twelve plates this package draws as it is asked for them (plates.go). Not
+// photographs of anything and not trying to be: a demo shipping stock imagery
+// ships a licence question with it.
 //
 // They are referenced by name rather than by identifier. A media file is
 // addressed by the hash of its bytes, which is not known until it is stored, so
@@ -99,7 +93,8 @@ type Asset struct {
 	// the field is optional — and one of them lapses, because the feature
 	// worth showing is the warning rather than the refusal.
 	Rights media.Rights
-	Bytes  []byte
+	// Bytes draws it.
+	Bytes func() []byte
 }
 
 // Site is everything an installer has to create.
@@ -141,16 +136,6 @@ type Site struct {
 // Template and CSS, read from the embedded copies.
 func templateHTML() string { b, _ := assets.ReadFile("assets/page.html"); return string(b) }
 func styleSheet() string   { b, _ := assets.ReadFile("assets/site.css"); return string(b) }
-
-func image(name string) []byte {
-	b, err := assets.ReadFile("assets/" + name + ".png")
-	if err != nil {
-		// Impossible unless the embed directive and this list disagree, which
-		// the test in this package checks.
-		panic("demo: missing asset " + name)
-	}
-	return b
-}
 
 // Resolve replaces every "@name" with the address the installer stored that
 // asset at.

@@ -640,46 +640,8 @@ func ForbiddenKey(k string) string {
 
 // Append writes one event and returns it.
 func (l *Log) Append(r Record) (*Event, error) {
-	if strings.TrimSpace(r.Action) == "" {
-		return nil, fmt.Errorf("an audit record needs an action (AU-3: what happened)")
-	}
-	if strings.TrimSpace(r.Resource) == "" {
-		return nil, fmt.Errorf("an audit record needs a resource (AU-3: where)")
-	}
-	if !r.Outcome.Valid() {
-		return nil, fmt.Errorf("outcome must be success, failure or denied (AU-3)")
-	}
-	if strings.TrimSpace(r.Principal) == "" {
-		return nil, fmt.Errorf("an audit record needs a principal (AU-3: who)")
-	}
-	if !r.Kind.Valid() {
-		return nil, fmt.Errorf(
-			"kind must be human, service or ai; recording all three as one thing " +
-				"discards the distinction most needed when reading the log back")
-	}
-	if r.Kind == KindAI && strings.TrimSpace(r.Model) == "" {
-		return nil, fmt.Errorf("an AI principal must name its model")
-	}
-	if r.Kind == KindUnknown && r.Verified {
-		// The inverse of the service rule below. An unknown actor that is
-		// somehow verified is a contradiction: verification is what makes an
-		// actor known.
-		return nil, fmt.Errorf(
-			"an unknown principal cannot be verified: verification is what " +
-				"would make it known")
-	}
-	if r.Kind == KindService && !r.Verified {
-		// A service identity exists only because a credential was presented. An
-		// unverified one is a self-declared string wearing a service label,
-		// which is precisely the confusion this field exists to prevent.
-		return nil, fmt.Errorf(
-			"a service principal cannot be unverified: it is only a service " +
-				"because a credential proved it")
-	}
-	for k := range r.Detail {
-		if why := ForbiddenKey(k); why != "" {
-			return nil, fmt.Errorf("%s", why)
-		}
+	if err := r.Check(); err != nil {
+		return nil, err
 	}
 	// No address is written with the credentials it can carry, whoever
 	// wrote the record (WithoutCredentials).
@@ -695,6 +657,52 @@ func (l *Log) Append(r Record) (*Event, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+// Check says why the log would refuse a record, or nothing.
+func (r Record) Check() error {
+	if strings.TrimSpace(r.Action) == "" {
+		return fmt.Errorf("an audit record needs an action (AU-3: what happened)")
+	}
+	if strings.TrimSpace(r.Resource) == "" {
+		return fmt.Errorf("an audit record needs a resource (AU-3: where)")
+	}
+	if !r.Outcome.Valid() {
+		return fmt.Errorf("outcome must be success, failure or denied (AU-3)")
+	}
+	if strings.TrimSpace(r.Principal) == "" {
+		return fmt.Errorf("an audit record needs a principal (AU-3: who)")
+	}
+	if !r.Kind.Valid() {
+		return fmt.Errorf(
+			"kind must be human, service or ai; recording all three as one thing " +
+				"discards the distinction most needed when reading the log back")
+	}
+	if r.Kind == KindAI && strings.TrimSpace(r.Model) == "" {
+		return fmt.Errorf("an AI principal must name its model")
+	}
+	if r.Kind == KindUnknown && r.Verified {
+		// The inverse of the service rule below. An unknown actor that is
+		// somehow verified is a contradiction: verification is what makes an
+		// actor known.
+		return fmt.Errorf(
+			"an unknown principal cannot be verified: verification is what " +
+				"would make it known")
+	}
+	if r.Kind == KindService && !r.Verified {
+		// A service identity exists only because a credential was presented. An
+		// unverified one is a self-declared string wearing a service label,
+		// which is precisely the confusion this field exists to prevent.
+		return fmt.Errorf(
+			"a service principal cannot be unverified: it is only a service " +
+				"because a credential proved it")
+	}
+	for k := range r.Detail {
+		if why := ForbiddenKey(k); why != "" {
+			return fmt.Errorf("%s", why)
+		}
+	}
+	return nil
 }
 
 // append chains a record to the last and writes it, and gives back the file

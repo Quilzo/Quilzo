@@ -128,7 +128,7 @@ func cmdStart(root string, args []string) error {
 			return err
 		}
 	}
-	who, link, err := startingPerson(root, *name, *addr)
+	who, link, err := startingPerson(root, *name, *addr, enrol.NewSecret())
 	if err != nil {
 		return err
 	}
@@ -168,7 +168,9 @@ func canListen(addr string) error {
 // that adds their passkey: until somebody has signed in, each start gives a
 // new one, so a link that was lost or ran out is one more start away. Once
 // somebody has, there is none, and the sign-in page is what opens.
-func startingPerson(root, name, addr string) (who, link string, err error) {
+//
+// secret is the link's: a new one, or the one whoever put Quilzo here holds.
+func startingPerson(root, name, addr, secret string) (who, link string, err error) {
 	if enteredBefore(root) {
 		return "", "", nil
 	}
@@ -195,8 +197,7 @@ func startingPerson(root, name, addr string) (who, link string, err error) {
 	if err := firstAdministrator(root, pol, name, "quilzo start"); err != nil {
 		return "", "", err
 	}
-	secret, _, err := newEnrolment(root, name, "quilzo start", enrol.MaxLife, resolveCaller(root, ""))
-	if err != nil {
+	if _, _, err := enrolmentWith(root, secret, name, "quilzo start", enrol.MaxLife, resolveCaller(root, "")); err != nil {
 		return "", "", err
 	}
 	base, _ := adminAddress(addr)
