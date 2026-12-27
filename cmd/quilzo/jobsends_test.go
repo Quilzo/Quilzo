@@ -166,9 +166,6 @@ func TestAJobLetGoAheadFilesEachEnquiryByItself(t *testing.T) {
 // nothing leaves without somebody deciding it, whatever was let go ahead.
 func TestARunHoldingManyPeoplesWordsAsksBeforeItSends(t *testing.T) {
 	root, far := filesStore(t, true)
-	if _, err := runEvaluation(root, "files-enquiries", 1, true, asAdmin("dana")); err == nil {
-		t.Fatal("it has cases before it was ever started")
-	}
 	filed(t, root) // tried out, and filed once
 	id, _, err := runAgentKept(context.Background(), root, "files-enquiries", "File them all", true, asAdmin("dana"))
 	if err != nil {

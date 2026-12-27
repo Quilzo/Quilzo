@@ -21,7 +21,7 @@ import (
 // What every agent here always or never does (internal/house):
 //
 //	quilzo rule list                  each rule, and what holds it
-//	quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--say WORDS] [--most 5/day:TOOL]
+//	quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--never-say WORDS] [--most 5/day:TOOL]
 //	quilzo rule remove ID
 
 // commas is a flag given more than once, or with commas between.
@@ -113,14 +113,14 @@ func ruleAdd(root string, caller *Caller, args []string) error {
 	fs.Func("never", "work no agent does: "+strings.Join(kinds, ", ")+", or one operation or tool", commas(&never))
 	fs.Func("ask", "work a person agrees to each time, named as --never names it", commas(&ask))
 	fs.Func("leave", "a page no agent changes, or \"legal*\" for every one that starts so", commas(&leave))
-	fs.Func("say", "words that are never published", commas(&say))
+	fs.Func("never-say", "words that are never published", commas(&say))
 	fs.Func("most", "a limit, such as 5/day:TOOL; an "+strings.Join(house.Everies, ", a "), commas(&most))
 	pos, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errMisused{errors.New("usage: quilzo rule add \"WORDS\" [--never KIND] [--ask KIND] [--leave PAGE] [--say WORDS] [--most 5/day:TOOL]")}
+		return errMisused{errors.New("usage: quilzo rule add \"WORDS\" [--never KIND] [--ask KIND] [--leave PAGE] [--never-say WORDS] [--most 5/day:TOOL]")}
 	}
 	r := house.Rule{Words: pos[0], Never: never, Ask: ask, Leave: leave, Say: say}
 	for _, m := range most {
@@ -152,7 +152,7 @@ func ruleAdd(root string, caller *Caller, args []string) error {
 // ruleNames is every operation an agent may hold here, and every tool of a
 // service that is connected.
 func ruleNames(root string) func(string) bool {
-	known, takes := knownCapabilities(root), operationTakes(root)
+	known, takes := knownCapabilities(root), operationNotes(root)
 	set, _ := loadIntegrations(root)
 	return func(name string) bool {
 		if _, op := takes[name]; op || known[name] {

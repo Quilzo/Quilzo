@@ -302,6 +302,9 @@ func featureStateWith(root string, takeSite bool) (feature.State, map[string]*fe
 	}
 	for _, m := range menus.Menus {
 		put("menu", m.Name, m)
+		for _, it := range m.Items {
+			put(feature.MenuEntry, m.Name+"/"+it.ID, it)
+		}
 	}
 	bots, err := assistant.Load(assistantsPath(root))
 	if err != nil {
@@ -1198,17 +1201,20 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 	if err != nil {
 		return nil, err
 	}
-	for _, m := range p.Menus {
-		if changes("menu", m.Name) {
-			mm := m
-			if err := mm.Validate(pages); err != nil {
-				return nil, fmt.Errorf("menu %s: %w", m.Name, err)
-			}
-			_ = menus.Remove(m.Name)
-			if err := menus.Add(mm); err != nil {
-				return nil, err
+	owner := func(r feature.Ref) string {
+		for name, in := range installed {
+			if slices.Contains(in.Owns, r) {
+				return name
 			}
 		}
+		return ""
+	}
+	if err := writeMenus(menus, p, pages, act, owner); err != nil {
+		return nil, err
+	}
+	for _, name := range removing(feature.MenuEntry) {
+		in, id := feature.SplitMenuEntry(name)
+		dropEntry(menus, in, id)
 	}
 	for _, name := range removing("menu") {
 		_ = menus.Remove(name)
@@ -1455,7 +1461,7 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 	}
 
 	now := time.Now().UTC()
-	in := &feature.Installed{Name: p.Name, Version: p.Version, Digest: digest, Title: p.Title, At: now, By: by, Owns: p.Refs()}
+	in := &feature.Installed{Name: p.Name, Version: p.Version, Digest: digest, Title: p.Title, At: now, By: by, Owns: p.Owned(plan)}
 	if prev != nil {
 		in.History = append([]feature.Version{{Version: prev.Version, Digest: prev.Digest, At: prev.At, By: prev.By}}, prev.History...)
 		if len(in.History) > 20 {

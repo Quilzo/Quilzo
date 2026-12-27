@@ -382,7 +382,7 @@ func TestARuleIsMadeByAPerson(t *testing.T) {
 	if err := cmdInit(root); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmdRule(root, []string{"add", "Never touch the prices", "--leave", "prices,legal*", "--never", "publishing", "--ask", "records", "--say", "cheapest", "--most", "5/day:write_page"}); err != nil {
+	if err := cmdRule(root, []string{"add", "Never touch the prices", "--leave", "prices,legal*", "--never", "publishing", "--ask", "records", "--never-say", "cheapest", "--most", "5/day:write_page"}); err != nil {
 		t.Fatal(err)
 	}
 	rs, err := houseStore(root).Load()

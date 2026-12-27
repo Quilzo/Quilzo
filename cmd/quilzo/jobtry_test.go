@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -176,5 +177,35 @@ func TestOnlyAJobThatWritesIsTriedOut(t *testing.T) {
 	}
 	if got := said(); strings.Contains(got, "made-up") {
 		t.Errorf("the card promises a trial that is turned off: %s", got)
+	}
+}
+
+// A person may try a job out themselves, with no case to write first; run
+// before that, it says why it only proposed and goes on with the rest.
+func TestAJobIsTriedOutAtAPress(t *testing.T) {
+	root := answersStore(t)
+	draftingModel(t, false)
+	installDraft(t, root, theWritingJob)
+	sent(t, root, "contact", enquiryID, "Do you open before nine on Saturdays?")
+	_, out, err := runAgentKept(context.Background(), root, "drafts-questions", "Read the message and draft the page.", true, asAdmin("sam"))
+	if err != nil {
+		t.Fatalf("a job not tried out yet ended badly: %v", err)
+	}
+	runs, err := listAgentRuns(root, "", 0)
+	if err != nil || len(runs) == 0 || !strings.Contains(runs[0].Less, "not been tried out") {
+		t.Errorf("the record does not say why it only proposed: %+v %v", runs, err)
+	}
+	if !strings.Contains(describeRun(out.Trace), "Evaluations tries it out") || drafted(t, root, "questions") {
+		t.Errorf("the write was not refused with its reason: %s", describeRun(out.Trace))
+	}
+	if err := casesToRun(root, "drafts-questions"); err != nil {
+		t.Fatal(err)
+	}
+	cases, err := loadEvalCases(root, "drafts-questions")
+	if err != nil || len(cases) != evals.DraftCases || !strings.Contains(cases[0].Goal, madeUpID(0)) || !strings.Contains(cases[0].Goal, `"contact"`) {
+		t.Fatalf("the cases: %+v %v", cases, err)
+	}
+	if rep, err := runEvaluation(root, "drafts-questions", evals.DraftRuns, true, asAdmin("sam")); err != nil || rep.Verdict() != "passing" {
+		t.Errorf("the trial: %+v %v", rep, err)
 	}
 }

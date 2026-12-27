@@ -5,9 +5,9 @@
   </picture>
 </h1>
 
-<p align="center"><strong>One program that makes a website, and an app customers sign in to, from what you tell one assistant.</strong></p>
+<p align="center"><strong>One AI agent builds your web app, then does its daily work, within limits it can't talk its way past.</strong></p>
 
-<p align="center">The open-source AI website builder and app builder: a modern alternative to WordPress, EmDash and Lovable,<br>on your own Cloudflare account or your own computer.</p>
+<p align="center">The open-source agentic web app builder: a modern alternative to WordPress, Lovable, Bolt, Wix and EmDash,<br>on your own Cloudflare account or your own computer.</p>
 
 <p align="center">
   <a href="https://github.com/quilzo/quilzo/actions/workflows/ci.yml"><img src="https://github.com/quilzo/quilzo/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
@@ -26,10 +26,13 @@
   <a href="https://quilzo.github.io">Illustrated guide</a>
 </p>
 
-You say what you want in your own words, and Quilzo makes the pages, the forms and
-the parts your customers sign in to. You bring the model that does the thinking,
-from any provider or on your own computer, and Quilzo holds it to what you allowed.
-Nothing is public until you press Publish, and you can always go back.
+You say what you want in your own words, and the agent makes it: pages, design, forms,
+bookings, a shop, accounts and the data behind them. Then it goes to work in what it
+made. It drafts the replies, sorts the enquiries and writes Friday's newsletter, and
+you approve what goes out. What it may do is held by the program and not by its
+instructions, so nothing it reads can talk it into more. You bring the model, from any
+provider or on your own computer. Nothing is public until you press Publish, and you
+can always go back.
 
 ## Quickstart
 

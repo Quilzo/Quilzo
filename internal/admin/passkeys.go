@@ -936,9 +936,6 @@ func (s *Server) passkeySession(r *http.Request, cred StoredCredential, used web
 		"how": how, "aal": strconv.Itoa(tok.Level()), "label": cred.Label, "user_verified": strconv.FormatBool(used.UserVerified),
 		"backup_eligible": strconv.FormatBool(used.BackupEligible),
 		"backed_up":       strconv.FormatBool(used.BackupState)})
-	if s.OnSignIn != nil {
-		s.OnSignIn(cred.Principal, tok.ID)
-	}
 	next := s.landsOn(r, cred.Principal)
 	asked = signInNext(asked)
 	if asked != "" {

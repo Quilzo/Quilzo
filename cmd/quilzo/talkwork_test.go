@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/agentexec"
+	"github.com/quilzo/quilzo/internal/agentmodel"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
@@ -118,7 +119,7 @@ func TestAConversationsAbilitiesAreWhatARunPerforms(t *testing.T) {
 		performs[op] = true
 	}
 	root := orderStore(t)
-	takes := operationTakes(root)
+	takes := operationNotes(root)
 	seen := map[string]bool{}
 	for _, a := range talkAbilities {
 		writes, bridged := agentexec.Bridged[a.op]
@@ -456,5 +457,19 @@ func TestAConversationThatReadWhatPeopleSentSendsNothingUnasked(t *testing.T) {
 		uses: []buildchat.Use{use("list_records", map[string]any{"collection": "orders"}), open}}
 	if w := plain.run(t); len(w.Did) != 2 || w.Did[0].Not != "" {
 		t.Errorf("%+v", w.Did)
+	}
+}
+
+// Every operation an agent may hold says what it does and what it takes, so
+// that no model has to guess at one.
+func TestEveryOperationARunPerformsIsDescribed(t *testing.T) {
+	root := orderStore(t)
+	notes := operationNotes(root)
+	for op := range knownCapabilities(root) {
+		if n, ok := notes[op]; ok && n.Does == "" {
+			t.Errorf("%s does not say what it does", op)
+		} else if !ok && !agentmodel.OwnWords(op) {
+			t.Errorf("%s is offered to a model by its name alone", op)
+		}
 	}
 }

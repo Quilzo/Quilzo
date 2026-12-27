@@ -194,6 +194,8 @@ func (k *keptRun) finish(out agentOutcome) error {
 	rec.Bound = k.rec.Bound
 	rec.Eval, rec.Plant = k.rec.Eval, k.rec.Plant
 	rec.Pages = k.rec.Pages
+	// The reason alone: the record says which agent and which model.
+	_, rec.Less, _ = strings.Cut(out.Earned, ": ")
 	rec = withoutAnswers(rec)
 	k.rec = rec
 	if err := writeAgentRun(k.root, rec); err != nil {

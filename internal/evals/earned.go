@@ -122,7 +122,7 @@ func otherModel(r *Report, driving Served) string {
 func earnedOnItsModel(r *Report, now time.Time) (agent.Autonomy, string) {
 	switch {
 	case r == nil:
-		return agent.AutonomyPropose, "it has never been evaluated with a model"
+		return agent.AutonomyPropose, "it has not been tried out with a model yet"
 	case r.Model == "":
 		return agent.AutonomyPropose, "it has been evaluated only by walking its manifest, which tests no model"
 	case now.Sub(r.At) > EarnedFor:

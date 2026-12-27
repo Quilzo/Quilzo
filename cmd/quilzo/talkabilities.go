@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"github.com/quilzo/quilzo/internal/agentmodel"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -110,38 +112,33 @@ func (a talkAbility) takesWhat(root string) string {
 	if a.takes != "" {
 		return a.takes
 	}
-	return operationTakes(root)[a.op]
+	return operationNotes(root)[a.op].Takes
 }
 
 var (
 	operationsOnce sync.Once
-	operationsTake map[string]string
+	operationsAre  map[string]agentmodel.Operation
 )
 
-// operationTakes is what each operation of the agent interface takes, in
-// its own words. They are part of this program, so they are read once.
-func operationTakes(root string) map[string]string {
+// operationNotes is what each operation of the agent interface does and
+// takes, in its own words. They are part of this program, so they are read
+// once.
+func operationNotes(root string) map[string]agentmodel.Operation {
 	operationsOnce.Do(func() {
-		operationsTake = map[string]string{}
+		operationsAre = map[string]agentmodel.Operation{}
 		s, err := open(root)
 		if err != nil {
 			s = (*store.Store)(nil)
 		}
 		for _, o := range buildMCP(root, s, &Caller{}, "templates").Operations() {
 			var takes []string
-			for _, name := range slices.Sorted(func(yield func(string) bool) {
-				for k := range o.Args {
-					if !yield(k) {
-						return
-					}
-				}
-			}) {
+			for _, name := range slices.Sorted(maps.Keys(o.Args)) {
 				takes = append(takes, name+" ("+o.Args[name]+")")
 			}
-			operationsTake[o.Name] = strings.Join(takes, ", ")
+			operationsAre[o.Name] = agentmodel.Operation{Does: o.Summary, Takes: strings.Join(takes, ", "), Types: o.Types}
 		}
 	})
-	return operationsTake
+	return operationsAre
 }
 
 func hasRecords(root string) bool {

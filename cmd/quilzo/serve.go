@@ -40,6 +40,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentwatch"
 	"github.com/quilzo/quilzo/internal/aievidence"
 	"github.com/quilzo/quilzo/internal/approval"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/booking"
@@ -826,6 +827,7 @@ func serveAdmin(root string, run adminRun) error {
 	// templates/ or templates/fonts/ changes and on SIGHUP (designreload.go),
 	// so a face added from this screen, or by hand, is on it at once.
 	dw := newDesignWatch(run.templates, design, func(d *Design) { srv.SetDesign(d.Layouts, d.Stylesheet) })
+	srv.ArtColours = func(mood string) art.Palette { return art.For(dw.Current().Theme, mood) }
 	srv.DesignSet = adminDesignHooks(run.templates, dw)
 	srv.SiteInstall = siteInstall(root, dw.Current)
 	designPublishHooks(root, run.templates, srv.DesignSet)
@@ -1216,8 +1218,8 @@ func serveAdmin(root string, run adminRun) error {
 			if _, running := evalRunning(root, name); running {
 				return fmt.Errorf("%s is being evaluated already", name)
 			}
-			if cases, err := loadEvalCases(root, name); err != nil || len(cases) == 0 {
-				return fmt.Errorf("%s has no test cases yet", name)
+			if err := casesToRun(root, name); err != nil {
+				return err
 			}
 			go func() {
 				if _, err := runEvaluation(root, name, k, model, signedIn(by)); err != nil {

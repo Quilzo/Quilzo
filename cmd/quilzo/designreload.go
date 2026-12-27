@@ -369,11 +369,25 @@ func (dw *designWatch) load() error {
 	return nil
 }
 
-// Wrap checks the design before each request is served.
+// Changed looks again whenever it last did: something has just been asked for
+// that may have changed the design.
+func (dw *designWatch) Changed() {
+	dw.mu.Lock()
+	dw.looked = time.Time{}
+	dw.mu.Unlock()
+	dw.Check()
+}
+
+// Wrap checks the design before each request is served, and after one that
+// changes something, so that a site put in from the assistant is seen in its
+// own look at once and not in the one before.
 func (dw *designWatch) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dw.Check()
 		next.ServeHTTP(w, r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			dw.Changed()
+		}
 	})
 }
 

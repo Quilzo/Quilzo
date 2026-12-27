@@ -96,7 +96,9 @@ func TestWhatStartsAJob(t *testing.T) {
 		`{"on": "page"}`:                {On: "page.published", PerDay: jobEventsDay},
 		`{"every": "day", "at": "08:00"}`: {On: agent.OnSchedule, Every: agent.Duration(24 * time.Hour), At: "08:00",
 			Zone: "Europe/London"},
-		`{"every": "2 weeks"}`: {On: agent.OnSchedule, Every: agent.Duration(14 * 24 * time.Hour)},
+		`{"every": "friday"}`:                      {On: agent.OnSchedule, Every: agent.Duration(7 * 24 * time.Hour), Day: "friday", At: "09:00", Zone: "Europe/London"},
+		`{"every": "Every Monday", "at": "07:30"}`: {On: agent.OnSchedule, Every: agent.Duration(7 * 24 * time.Hour), Day: "monday", At: "07:30", Zone: "Europe/London"},
+		`{"every": "2 weeks"}`:                     {On: agent.OnSchedule, Every: agent.Duration(14 * 24 * time.Hour)},
 	} {
 		p, _, err := draftOf(t, `{"name": "job-a", "does": "Tidies.", "goal": "Tidy.", "can": ["read pages"], "when": `+when+`}`)
 		if err != nil {

@@ -806,7 +806,7 @@
       var now = Array.prototype.map.call(list.children, function (li) { return li.textContent; });
       if (now.join("\n") !== had.join("\n")) {
         pick.replaceChildren.apply(pick, now.map(function (n) { return new Option(n, n); }));
-        pick.value = now.indexOf(at) >= 0 ? at : now[0] || "";
+        pick.value = now.indexOf(at) >= 0 ? at : now.indexOf("index") >= 0 ? "index" : now[0] || "";
       }
       return now.filter(function (n) { return had.indexOf(n) < 0; });
     }
@@ -858,7 +858,7 @@
       Object.keys(is).forEach(function (id) { if (is[id] !== (had[id] || "")) at = id; });
       if (!at) return;
       var on = document.getElementById(at).getAttribute("data-shows");
-      show(names().indexOf(on) >= 0 ? on : fresh[0] || pick.value);
+      show(names().indexOf(on) >= 0 ? on : fresh.indexOf("index") >= 0 ? "index" : fresh[0] || pick.value);
     }
 
     // Asked with the version on the page, the server answers when there is

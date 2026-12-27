@@ -14,6 +14,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agentexec"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/evals"
+	"github.com/quilzo/quilzo/internal/event"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/memberdata"
@@ -150,6 +151,36 @@ func makeUpCases(root string, m agent.Manifest, s triggerStart) error {
 		cases = append(cases, c)
 	}
 	return saveEvalCases(root, m.Name, cases)
+}
+
+// casesToRun gives a job nobody wrote a case for the ones it would be tried
+// on before its first run by itself, so that trying it out is one press
+// and not three cases to write first.
+func casesToRun(root, name string) error {
+	if cases, err := loadEvalCases(root, name); err != nil || len(cases) > 0 {
+		return err
+	}
+	m, err := declaredAgent(root, name)
+	if err != nil {
+		return err
+	}
+	if len(m.Triggers) == 0 {
+		return fmt.Errorf("%s has no test cases, and nothing starts it by itself to make some up from. "+
+			"Keep a run as one: quilzo eval keep RUN-ID", name)
+	}
+	s := triggerStart{Agent: name, Trigger: m.Triggers[0]}
+	if s.Trigger.On != agent.OnSchedule {
+		s.Event = &event.Event{Type: event.Type(s.Trigger.On), Subject: s.Trigger.Where}
+		if op := s.Trigger.AboutOne(); op != "" {
+			s.Event.Ref = madeUpID(0)
+		}
+		if s.Event.Type == event.FormSubmitted && s.Event.Subject == "" {
+			if set, err := loadForms(root); err == nil && len(set.Forms) > 0 {
+				s.Event.Subject = set.Forms[0].Name
+			}
+		}
+	}
+	return makeUpCases(root, m, s)
 }
 
 // madeUpID is a message's id that no message has: a real one is random.

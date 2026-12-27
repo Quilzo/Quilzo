@@ -67,7 +67,7 @@ type Experiment struct {
 
 var (
 	reName = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	reGoal = lazyre.New(`^(form:[a-z0-9_-]+|chatbot:[a-z0-9-]+|page:/[a-z0-9/_-]*)$`)
+	reGoal = lazyre.New(`^(newsletter|booking:[a-z0-9_-]+|form:[a-z0-9_-]+|chatbot:[a-z0-9-]+|page:/[a-z0-9/_-]*)$`)
 )
 
 // maxPage bounds the name of a page an experiment runs on, as it always has.
@@ -114,7 +114,7 @@ func (e Experiment) Validate() error {
 		}
 	}
 	if !validGoal(e.Goal) {
-		return fmt.Errorf("%q is not a goal: use form:NAME, chatbot:NAME or page:/path", e.Goal)
+		return fmt.Errorf("%q is not a goal: use form:NAME, booking:NAME, newsletter, chatbot:NAME or page:/path", e.Goal)
 	}
 	return nil
 }

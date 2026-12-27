@@ -429,8 +429,8 @@ func TestAnOversizedAnswerIsRefusedAsOversized(t *testing.T) {
 // that may not: a description of an operation it does not hold is an
 // invitation to ask for it.
 func TestOnlyAModelThatMayWriteIsToldHowAWriteIsShaped(t *testing.T) {
-	holds := systemPrompt(map[string]bool{"read_page": true, "write_page": true})
-	lacks := systemPrompt(map[string]bool{"read_page": true})
+	holds := systemPrompt(map[string]bool{"read_page": true, "write_page": true}, nil)
+	lacks := systemPrompt(map[string]bool{"read_page": true}, map[string]Operation{"read_page": {Does: "reads a page", Takes: "page (its name)"}})
 	if !strings.Contains(holds, `"fields"`) {
 		t.Error("a model holding write_page is not told a write carries fields")
 	}
@@ -556,5 +556,33 @@ func TestAnActionIsTakenWholeOrRefused(t *testing.T) {
 		if a, err := decide(t, &fakeModel{reply: reply}, "read_page")(t.Context(), "look", nil); err == nil {
 			t.Errorf("%s ended the run as done: %+v", reply, a)
 		}
+	}
+}
+
+// A model is told what an operation takes beside its name, and an input
+// written as text where a number goes is the number.
+func TestAModelIsToldWhatAnOperationTakes(t *testing.T) {
+	about := map[string]Operation{"form_note": {Does: "put a note beside a message", Takes: "form (the form's name), limit (how many)",
+		Types: map[string]string{"limit": "number", "reply": "boolean"}}}
+	if p := systemPrompt(map[string]bool{"form_note": true, "write_page": true}, about); !strings.Contains(p,
+		"form_note — put a note beside a message. Input: form (the form's name), limit (how many)\n") {
+		t.Errorf("the prompt does not say it:\n%s", p)
+	}
+	v := vocab{ops: map[string]bool{"form_note": true}, about: about,
+		withholds: func(op string) bool { return op == "write_page" }}
+	a, err := v.parse(`{"op": "form_note", "input": {"form": "7", "limit": " 5 ", "reply": "true"}}`)
+	if err != nil || a.Input["limit"] != 5.0 || a.Input["reply"] != true || a.Input["form"] != "7" {
+		t.Errorf("%v %v", a.Input, err)
+	}
+	if a, _ := v.parse(`{"op": "form_note", "input": {"limit": "NaN"}}`); a.Input["limit"] != "NaN" {
+		t.Errorf("no number was taken for one: %v", a.Input)
+	}
+	// One the declaration has and this run does not goes to the gate, which
+	// says why; one nobody declared ends the run.
+	if a, err := v.parse(`{"op": "write_page", "input": {"page": "x"}}`); err != nil || a.Op != "write_page" || a.Input != nil {
+		t.Errorf("%+v %v", a, err)
+	}
+	if _, err := v.parse(`{"op": "publish"}`); err == nil {
+		t.Error("an operation nobody declared was taken")
 	}
 }

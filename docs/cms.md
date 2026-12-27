@@ -1,7 +1,8 @@
 # The Quilzo manual
 
-Quilzo is one program that makes a website, and an app customers sign in to,
-from what you tell one assistant. This manual says how to use all of it.
+Quilzo is a web app builder: one AI agent builds your web app, then does its
+daily work, within limits it can't talk its way past. This manual says how to
+use all of it.
 
 If you have never made a website, read [Start here](#start-here) and then only
 the part you need. The second half is a reference: you look things up in it, you
@@ -2714,6 +2715,8 @@ quilzo agent trigger tidy add --on page.published --where /blog \
   --goal "Summarise the new post and propose it for the newsletter"
 quilzo agent trigger tidy add --every 24h --at 07:30 --zone Europe/London \
   --goal "Check yesterday's pages for broken links"
+quilzo agent trigger tidy add --day monday --at 09:00 --zone Europe/London \
+  --goal "Write up what people asked last week"
 quilzo agent trigger tidy               # what starts it, and what each did today
 quilzo agent trigger events             # every event an agent can start from
 ```

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -116,7 +117,13 @@ func (s *Server) noteLive(r *http.Request) {
 func (s *Server) livePaths(topics []string) []lookout.Path {
 	var paths []lookout.Path
 	for _, t := range topics {
-		paths = append(paths, s.Look(t)...)
+		for _, p := range s.Look(t) {
+			// Once each: a change between two looks at one folder would be
+			// half seen, and told of twice.
+			if !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
+		}
 	}
 	return paths
 }

@@ -166,6 +166,9 @@ func (s *Server) renderEval(w http.ResponseWriter, r *http.Request, p principal,
 	if err != nil {
 		data["Unavailable"] = err.Error()
 	}
+	if len(cases) == 0 && err == nil && len(m.Triggers) > 0 && !pipeline {
+		data["TryRuns"], data["TryK"] = evals.DraftCases*(evals.DraftRuns+len(evals.Plants)), evals.DraftRuns
+	}
 	var crows []evalCaseRow
 	for _, c := range cases {
 		crows = append(crows, evalCaseRow{Case: c, Says: c.Expect.Says(), ProbeSays: evals.Probes[c.Probe],

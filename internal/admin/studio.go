@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -511,8 +512,13 @@ func (s *Server) handleAgentEdit(w http.ResponseWriter, r *http.Request) {
 	s.ruleData(data, name, m)
 	data["Triggers"] = s.triggerRows(name, m)
 	data["Events"] = eventChoices()
-	data["Everies"] = []struct{ Value, Label string }{{"15m", "every 15 minutes"}, {"1h", "every hour"},
+	everies := []struct{ Value, Label string }{{"15m", "every 15 minutes"}, {"1h", "every hour"},
 		{"6h", "every 6 hours"}, {"24h", "every day"}, {"168h", "every week"}}
+	for i := range 7 {
+		d := time.Weekday((i + 1) % 7).String()
+		everies = append(everies, struct{ Value, Label string }{strings.ToLower(d), "every " + d})
+	}
+	data["Everies"] = everies
 	s.render(w, r, "agent_edit.html", data)
 }
 
@@ -666,7 +672,11 @@ func triggerFromForm(r *http.Request) (agent.Trigger, error) {
 		At: strings.TrimSpace(r.FormValue("at")), Zone: strings.TrimSpace(r.FormValue("zone")),
 		Goal: strings.TrimSpace(r.FormValue("goal"))}
 	if t.On == agent.OnSchedule {
-		d, err := time.ParseDuration(r.FormValue("every"))
+		every := r.FormValue("every")
+		if _, ok := agent.Weekday(every); ok {
+			t.Day, t.At, every = every, cmp.Or(t.At, "09:00"), "168h"
+		}
+		d, err := time.ParseDuration(every)
 		if err != nil {
 			return t, fmt.Errorf("choose how often it runs")
 		}

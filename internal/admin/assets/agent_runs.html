@@ -2,9 +2,9 @@
 <nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/agents">Jobs</a></li></ol></nav>
 <h1>Runs{{if .Only}} of {{.Only}}{{end}}</h1>
 {{if .Unavailable}}<p class="notice bad">{{.Unavailable}}</p>{{else}}
-<p class="lead">Every run of a declared agent, kept: what it was asked, each
+<p class="lead">Every run of a job, kept: what it was asked, each
   thing it tried, whether that was allowed, and what came back.</p>
-<p class="hint">{{if .Only}}<a href="/agents/runs">Every agent's runs</a> · {{end}}<a href="/agents/cost">What they cost</a>{{if .Only}} · <a href="/agents/learning?agent={{.Only}}">What it is learning</a>{{else}} · <a href="/agents/learning">What they are learning</a>{{end}}</p>
+<p class="hint">{{if .Only}}<a href="/agents/runs">Every run</a> · {{end}}<a href="/agents/cost">What they cost</a>{{if .Only}} · <a href="/agents/learning?agent={{.Only}}">What it is learning</a>{{else}} · <a href="/agents/learning">What they are learning</a>{{end}}</p>
 <div data-fresh id="now">
 {{if .Total}}
 <nav class="chips" aria-label="Outcome">
@@ -30,7 +30,7 @@
     <td class="when">{{.When}}</td>
   </tr>{{end}}</tbody></table></div>
 {{if .More}}<p class="hint">{{.More}} older runs are not shown.</p>{{end}}
-{{else}}<p>No run has been kept yet. Open an agent and try it.</p>{{end}}
+{{else}}<p>No run has been kept yet. Open a job and run it once.</p>{{end}}
 </div>
 {{end}}
 {{template "foot" .}}

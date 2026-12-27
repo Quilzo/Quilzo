@@ -75,6 +75,32 @@ func TestAScheduleKeepsItsTimeOfDay(t *testing.T) {
 	if got := weekly.Next(at); !got.Equal(at.AddDate(0, 0, 7)) {
 		t.Fatalf("weekly: %v", got)
 	}
+	// On a day of the week it is that day, from whichever day it is made, and
+	// a run that was late does not move it. 2 November 2026 is a Monday.
+	friday := Trigger{On: OnSchedule, Every: Duration(7 * 24 * time.Hour), Day: "friday", At: "09:00", Goal: "g"}
+	for d := range 14 {
+		from := at.AddDate(0, 0, d)
+		got := friday.Next(from)
+		if got.Weekday() != time.Friday || got.Hour() != 9 || !got.After(from) || got.Sub(from) > 7*24*time.Hour {
+			t.Errorf("the Friday after %s is %s", from, got)
+		}
+		if late := friday.After(got, got.AddDate(0, 0, 9)); late.Weekday() != time.Friday || late.Sub(got) != 14*24*time.Hour {
+			t.Errorf("a late run moved it to %s", late)
+		}
+	}
+	if friday.Describe() != "every Friday at 09:00 UTC" || friday.Validate() != nil || friday.Key() == weekly.Key() {
+		t.Errorf("%q %v", friday.Describe(), friday.Validate())
+	}
+	for _, bad := range []Trigger{
+		{On: OnSchedule, Every: Duration(24 * time.Hour), Day: "friday", At: "09:00", Goal: "g"},
+		{On: OnSchedule, Every: Duration(7 * 24 * time.Hour), Day: "friday", Goal: "g"},
+		{On: OnSchedule, Every: Duration(7 * 24 * time.Hour), Day: "someday", At: "09:00", Goal: "g"},
+		{On: "page.published", Day: "friday", Goal: "g"},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v was taken", bad)
+		}
+	}
 	hourly := Trigger{On: OnSchedule, Every: Duration(time.Hour), Goal: "g"}
 	if got := hourly.Next(at); !got.Equal(at.Add(time.Hour)) {
 		t.Fatalf("hourly: %v", got)

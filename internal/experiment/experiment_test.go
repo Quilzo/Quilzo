@@ -62,6 +62,14 @@ func TestExperimentsAreChecked(t *testing.T) {
 			t.Errorf("case %d accepted", i)
 		}
 	}
+	// Everything a page counts as a success is something to aim for.
+	for _, g := range []string{"form:contact", "booking:supper", "newsletter", "chatbot:help", "page:/thanks"} {
+		e := pricing
+		e.Goal = g
+		if err := e.Validate(); err != nil {
+			t.Error(err)
+		}
+	}
 	s := &Set{}
 	if err := s.Put(pricing); err != nil {
 		t.Fatal(err)

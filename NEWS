@@ -35,6 +35,48 @@ Unreleased
     drafts.
 *** A picture your live site uses can no longer be deleted from Media.
 
+** A job can be on a day of the week
+*** "Every Friday" is what it says, from the assistant, on the Jobs screen and
+    with quilzo agent trigger NAME add --day friday. It was every week, counted
+    from the day the job was made.
+
+** A job's model is told what each action does and takes
+*** It was given the names alone, and had to guess that a note beside a message
+    takes a form, an id and a label. A number written as text is the number.
+*** A run by a model whose job has not been tried out says that it only
+    proposed, why, and where to try it out. It ended with an error.
+*** Trying a job out is one press, under Evaluations: Quilzo makes up the work
+    it is tried on. It asked for a test case to be written first.
+
+** Fixed: a passkey sign-in was also logged as one through the identity provider
+*** With a company sign-in set up, the audit log said Google, Okta or another
+    had vouched for somebody it never saw. The passkey's own entry stands.
+*** A chatbot no longer counts "does", "anything" and "something" against a
+    question: it looked them up shortened, and its list had them whole.
+*** A page for members has the pages for members in its menu, in a browser as
+    in the installed app. Pages for everybody still name none.
+*** An evaluation measured on a model is run again on one, unless you say
+    otherwise.
+*** An open screen is told of a change once; two of its parts watching one
+    folder could tell it twice.
+*** `quilzo rule add` has `--never-say`, which `--say` meant.
+
+** A chatbot answers a question asked the way people ask
+*** "Is there anything for somebody who cannot eat nuts?" was told the site
+    does not say, though the menu does.
+
+** An A/B test can aim for a booking or a newsletter sign-up
+*** Both were counted in Analytics, and neither could be a test's goal.
+
+** Fixed: a blog with no posts yet kept a site with accounts from publishing
+*** What a package adds to a menu the site already has goes in at the end of it,
+    and leaves with the package. The package was refused.
+*** In the assistant, a new site shows its front page, its look and the pictures
+    that come with Quilzo at once.
+*** The look called Atelier reads well in the dark over any picture, and on a
+    phone the account link no longer lands on the heading.
+*** The pictures that come with Quilzo have clean edges.
+
 ** Fixed: a form sent twice counts once
 *** A second press of the button, or a browser that sent it again as no answer
     came, was kept as another message. It is thanked again and kept once.
