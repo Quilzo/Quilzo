@@ -57,6 +57,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -134,9 +135,8 @@ type Collection struct {
 	Title string `json:"title"`
 	Intro string `json:"intro,omitempty"`
 	// Fields are what a record holds, of the kinds a form asks for: a
-	// line, a paragraph, an address, a number, a day, a choice or a box to
-	// tick.
-	// Not a file: a record here holds words and choices.
+	// line, a paragraph, an address, a number, a day, a choice, a box to
+	// tick or a file (files.go).
 	Fields []form.Field `json:"fields"`
 	// Notice is what the member is told before they send one, Purpose
 	// what it is for and Basis its lawful basis, as a form says them; all
@@ -197,10 +197,6 @@ func (c *Collection) Validate() error {
 			return fmt.Errorf("%s asks %s only on an earlier answer; a record kept for members asks every "+
 				"field it has, so that what a rule names is always there to show", c.Name, fl.Name)
 		}
-		if fl.Kind == form.File {
-			return fmt.Errorf("%s asks for a file in %s; a record kept for members holds words and choices",
-				c.Name, fl.Name)
-		}
 	}
 	if err := whole.Validate(); err != nil {
 		return err
@@ -246,6 +242,10 @@ func (c *Collection) Validate() error {
 			}
 			if who.Kind == Agent {
 				for _, f := range r.Fields {
+					if fl, _ := c.Field(f); fl.Kind == form.File {
+						return fmt.Errorf("%s, rule %d lets %s change %s, which is a file; a job writes words, so leave it out",
+							c.Name, i+1, r.Who, f)
+					}
 					if declared[f] && !slices.Contains(c.FieldsFor(who, Read), f) {
 						return fmt.Errorf("%s, rule %d lets %s change %s and not read it", c.Name, i+1, r.Who, f)
 					}
@@ -327,22 +327,20 @@ func (c *Collection) Limit() int {
 	return DefaultPerMember
 }
 
-// Accept checks what a member sent for the fields named, as a form checks
-// what it is sent: the field nobody sees and the timing stamp, then each
-// field against its kind (form.Accept). It answers the values to keep.
-func (c *Collection) Accept(fields []string, values map[string]string, source string, now time.Time,
-	key []byte) (map[string]string, error) {
-	sub, err := form.Accept(c.asForm(fields), values, source, now, key)
-	if err != nil {
-		return nil, err
+// Accept is Take for what a member sent from one of the site's own pages:
+// the field nobody sees and the timing stamp first, as a form checks them.
+func (c *Collection) Accept(fields []string, sent Sent, had *Record, now time.Time, key []byte) (Taken, error) {
+	if err := form.CheckHuman(sent.Values[form.Honeypot], sent.Values[form.StampField], key, now, form.OldestPage); err != nil {
+		return Taken{}, err
 	}
-	return sub.Values, nil
+	return c.Take(fields, sent, had)
 }
 
 // Decide checks what staff or a job set, field by field, against each
 // field's kind, and answers the fields set and their values. Only the fields
 // allowed may be set, and only those named change. There is no stamp to
-// check: it is not sent from a page of the site.
+// check: it is not sent from a page of the site. A file is not written in
+// words, so all this does with one is take it away, for an empty value.
 func (c *Collection) Decide(allowed []string, values map[string]string) ([]string, map[string]string, error) {
 	if len(values) == 0 {
 		return nil, nil, fmt.Errorf("nothing to set: name a field and its value, FIELD=VALUE")
@@ -351,6 +349,9 @@ func (c *Collection) Decide(allowed []string, values map[string]string) ([]strin
 	for name := range values {
 		if !slices.Contains(allowed, name) {
 			return nil, nil, fmt.Errorf("%s is not a field of %s that may be changed here", name, c.Name)
+		}
+		if fl, _ := c.Field(name); fl.Kind == form.File && values[name] != "" {
+			return nil, nil, fmt.Errorf("%s is a file: put one in on the record's own page. An empty value takes it away", name)
 		}
 		named = append(named, name)
 	}
@@ -479,15 +480,21 @@ type Record struct {
 	ID         string `json:"id"`
 	Collection string `json:"collection"`
 	// Owner is the member it belongs to, by their account's id.
-	Owner   string            `json:"owner"`
-	Values  map[string]string `json:"values"`
-	Created time.Time         `json:"created"`
-	Updated time.Time         `json:"updated"`
+	Owner  string            `json:"owner"`
+	Values map[string]string `json:"values"`
+	// Files are what it holds beside its words, each in ID.files; the value
+	// of its field is what the file is called.
+	Files   []Kept    `json:"files,omitempty"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
 	// Open is who else was told they would see it when its owner last
 	// wrote it, "member" or "anyone", and which fields; Held is one that
 	// waits for staff before others do (shared.go).
 	Open map[string][]string `json:"open,omitempty"`
 	Held bool                `json:"held,omitempty"`
+	// Brought says which spreadsheet staff brought it in from, a word for
+	// each time they did; empty when somebody wrote it (Bring).
+	Brought string `json:"brought,omitempty"`
 }
 
 // Shown is the record's values cut to the fields named, in that order.
@@ -567,6 +574,9 @@ type Store struct {
 	Dir string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// FileCeiling is the most the files kept here may come to, and OwnCeiling
+	// one account's; zero is MaxFileBytes and MaxOwnFileBytes.
+	FileCeiling, OwnCeiling int64
 	// Erased is told that something kept here has gone, after the store is
 	// let go of: once for each change that took any. Nil tells nobody.
 	Erased func()
@@ -602,7 +612,7 @@ func (s *Store) hold() (func(), error) {
 		s.mu.Unlock()
 		return nil, err
 	}
-	return func() {
+	done := func() {
 		s.seen.stale()
 		tell := s.gone && s.Erased != nil
 		s.gone = false
@@ -611,7 +621,12 @@ func (s *Store) hold() (func(), error) {
 		if tell {
 			s.Erased()
 		}
-	}, nil
+	}
+	if err := s.stopped(); err != nil {
+		done()
+		return nil, err
+	}
+	return done, nil
 }
 
 func (s *Store) path(coll, owner, id string) (string, error) {
@@ -628,18 +643,25 @@ func (s *Store) path(coll, owner, id string) (string, error) {
 }
 
 func (s *Store) write(r Record) error {
+	p, body, err := s.asFile(r)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(p, body, 0o600)
+}
+
+// asFile is where a record is kept, its directory made, and what is written
+// there.
+func (s *Store) asFile(r Record) (string, []byte, error) {
 	p, err := s.path(r.Collection, r.Owner, r.ID)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+		return "", nil, err
 	}
 	body, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(p, append(body, '\n'), 0o600)
+	return p, append(body, '\n'), err
 }
 
 func readRecord(p string) (Record, error) {
@@ -659,6 +681,23 @@ func readRecord(p string) (Record, error) {
 
 // Create keeps a new record for owner, with values already accepted.
 func (s *Store) Create(c *Collection, owner string, values map[string]string) (Record, error) {
+	return s.Add(c, owner, Taken{Values: values})
+}
+
+// Counted is how many of an account's records count against how many one
+// person may keep: those they wrote, and not those staff brought in.
+func Counted(recs []Record) int {
+	n := 0
+	for _, r := range recs {
+		if r.Brought == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Add keeps a new record for owner, with its files.
+func (s *Store) Add(c *Collection, owner string, t Taken) (Record, error) {
 	done, err := s.hold()
 	if err != nil {
 		return Record{}, err
@@ -669,7 +708,7 @@ func (s *Store) Create(c *Collection, owner string, values map[string]string) (R
 		return Record{}, err
 	}
 	// One that could not be read is still one they keep.
-	if len(mine)+len(bad) >= c.Limit() {
+	if Counted(mine)+len(bad) >= c.Limit() {
 		return Record{}, ErrFull
 	}
 	id, err := collection.NewID()
@@ -678,16 +717,44 @@ func (s *Store) Create(c *Collection, owner string, values map[string]string) (R
 	}
 	now := s.now().UTC()
 	r := Record{ID: id, Collection: c.Name, Owner: owner, Values: map[string]string{}, Created: now, Updated: now}
-	for k, v := range values {
+	for k, v := range t.Values {
 		r.Values[k] = v
 	}
+	r.hold(t.Files)
 	r.written(c)
-	return r, s.write(r)
+	if err := s.putFiles(r, t.Files); err != nil {
+		return Record{}, errors.Join(err, s.dropFiles(r))
+	}
+	if err := s.write(r); err != nil {
+		return Record{}, errors.Join(err, s.dropFiles(r))
+	}
+	return r, nil
+}
+
+// hold names files in the record, in the order of their fields' names.
+func (r *Record) hold(files map[string]File) {
+	for _, f := range files {
+		r.Files = append(r.Files, f.Kept)
+	}
+	sort.Slice(r.Files, func(i, j int) bool { return r.Files[i].Field < r.Files[j].Field })
+}
+
+// dropFiles removes a record's files, all of them.
+func (s *Store) dropFiles(r Record) error {
+	r.Files = nil
+	return s.trimFiles(r)
 }
 
 // Mine is owner's record, read from owner's own directory: there is no
 // way to name another member's through it.
 func (s *Store) Mine(coll, owner, id string) (Record, error) {
+	if err := s.settled(); err != nil {
+		return Record{}, err
+	}
+	return s.mine(coll, owner, id)
+}
+
+func (s *Store) mine(coll, owner, id string) (Record, error) {
 	p, err := s.path(coll, owner, id)
 	if err != nil {
 		return Record{}, ErrNotFound
@@ -705,6 +772,9 @@ func (s *Store) Mine(coll, owner, id string) (Record, error) {
 // Owned is owner's records in a collection, newest first, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) Owned(coll, owner string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	recs, bad, err := s.owned(coll, owner)
@@ -768,10 +838,15 @@ func readDir(dir, coll, owner string) ([]Record, []Unreadable, error) {
 // empty). It is shown to whoever saw it before: what its owner, or another
 // member, writes is Rewrite.
 func (s *Store) Change(coll, owner, id string, fields []string, values map[string]string) (Record, error) {
-	return s.change(coll, owner, id, fields, values, "", nil)
+	return s.change(coll, owner, id, takes(fields, values), "", nil)
 }
 
-func (s *Store) change(coll, owner, id string, fields []string, values map[string]string, was string, after func(*Record)) (Record, error) {
+// Set is Change by staff, with files.
+func (s *Store) Set(coll, id string, t Taken) (Record, error) {
+	return s.change(coll, "", id, t, "", nil)
+}
+
+func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*Record)) (Record, error) {
 	done, err := s.hold()
 	if err != nil {
 		return Record{}, err
@@ -779,24 +854,28 @@ func (s *Store) change(coll, owner, id string, fields []string, values map[strin
 	defer done()
 	var r Record
 	if owner != "" {
-		r, err = s.Mine(coll, owner, id)
+		r, err = s.mine(coll, owner, id)
 	} else {
 		r, err = s.get(coll, id)
 	}
 	if err != nil {
 		return Record{}, err
 	}
-	if was != "" && was != r.Mark(fields) {
+	if was != "" && was != r.Mark(t.Asked) {
 		return r, ErrChanged
 	}
-	for _, f := range fields {
-		if v, ok := values[f]; ok {
+	had := r
+	had.Values = maps.Clone(r.Values)
+	for _, f := range t.Fields {
+		if v, ok := t.Values[f]; ok {
 			r.Values[f] = v
 		} else {
 			delete(r.Values, f)
 		}
 	}
-	if len(fields) > 0 {
+	r.Files = slices.DeleteFunc(slices.Clone(r.Files), func(k Kept) bool { return slices.Contains(t.Fields, k.Field) })
+	r.hold(t.Files)
+	if len(t.Fields) > 0 {
 		// Who may see it is not what it says: how long it is kept counts
 		// from when that last changed.
 		r.Updated = s.now().UTC()
@@ -804,12 +883,23 @@ func (s *Store) change(coll, owner, id string, fields []string, values map[strin
 	if after != nil {
 		after(&r)
 	}
-	return r, s.write(r)
+	// The new files first, then the record that names them, then the old
+	// ones go: stopped anywhere, a record names files that are there.
+	if err := s.putFiles(r, t.Files); err != nil {
+		return had, errors.Join(err, s.trimFiles(had))
+	}
+	if err := s.write(r); err != nil {
+		return had, errors.Join(err, s.trimFiles(had))
+	}
+	return r, s.trimFiles(r)
 }
 
 // Get is a record by its id, whoever owns it: for staff and for an agent a
 // rule names, never for the site.
 func (s *Store) Get(coll, id string) (Record, error) {
+	if err := s.settled(); err != nil {
+		return Record{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.get(coll, id)
@@ -830,7 +920,7 @@ func (s *Store) get(coll, id string) (Record, error) {
 		if !o.IsDir() || !reOwner.MatchString(o.Name()) {
 			continue
 		}
-		if r, err := s.Mine(coll, o.Name(), id); err == nil {
+		if r, err := s.mine(coll, o.Name(), id); err == nil {
 			return r, nil
 		}
 	}
@@ -840,6 +930,9 @@ func (s *Store) get(coll, id string) (Record, error) {
 // All is every record in a collection, newest first, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) All(coll string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	recs, bad, err := s.all(coll)
@@ -906,6 +999,9 @@ func (s *Store) Collections() ([]string, error) {
 // OfOwners is every record of these accounts, in every collection, and
 // an *UnreadError beside them for any that could not be read.
 func (s *Store) OfOwners(owners ...string) ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	colls, err := s.Collections()
 	if err != nil {
 		return nil, err
@@ -930,6 +1026,9 @@ func (s *Store) OfOwners(owners ...string) ([]Record, error) {
 // Every is every record the store holds, in every collection, and an
 // *UnreadError beside them for any that could not be read.
 func (s *Store) Every() ([]Record, error) {
+	if err := s.settled(); err != nil {
+		return nil, err
+	}
 	colls, err := s.Collections()
 	if err != nil {
 		return nil, err
@@ -972,11 +1071,15 @@ func (s *Store) Erase(records []Record) (int, error) {
 	return n, nil
 }
 
-// remove deletes one record's file, under hold, and its owner's directory
-// once that is empty.
+// remove deletes one record, under hold: its files first, so that none is
+// left with no record to say it is there, then the record, and its owner's
+// directory once that is empty.
 func (s *Store) remove(coll, owner, id string) (bool, error) {
 	p, err := s.path(coll, owner, id)
 	if err != nil {
+		return false, err
+	}
+	if err := os.RemoveAll(strings.TrimSuffix(p, ".json") + ".files"); err != nil {
 		return false, err
 	}
 	if err := os.Remove(p); err != nil {
@@ -1097,6 +1200,9 @@ func (s *Store) Expire(set *Set, now time.Time) (int, error) {
 	defer done()
 	n := 0
 	for _, c := range set.Collections {
+		if err := s.sweepFiles(c.Name); err != nil {
+			return n, err
+		}
 		recs, bad, err := s.all(c.Name)
 		if err != nil {
 			return n, err

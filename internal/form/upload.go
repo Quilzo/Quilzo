@@ -117,21 +117,63 @@ func (fl Field) AcceptTypes() string {
 	return strings.Join(out, ",")
 }
 
-// checkUpload is a file checked as its field takes it.
-func checkUpload(fl Field, u Upload, now time.Time) (FileRef, error) {
+// said is kinds of file as somebody sending one calls them.
+func said(kinds []string) string {
+	called := map[string]string{string(media.Image): "a picture", string(media.Document): "a PDF",
+		string(media.Text): "a text file", string(media.Audio): "a recording", string(media.Video): "a film"}
+	var out []string
+	for _, k := range kinds {
+		w, ok := called[k]
+		if !ok {
+			w = "a " + k + " file"
+		}
+		if !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	if n := len(out); n > 1 {
+		return strings.Join(out[:n-1], ", ") + " or " + out[n-1]
+	}
+	return strings.Join(out, "")
+}
+
+// Takes is what a file field takes, in words for whoever is asked for one.
+func (fl Field) Takes() string {
+	says := said(fl.accepts())
+	return fmt.Sprintf("%s%s, up to %d MB", strings.ToUpper(says[:1]), says[1:], MaxFileBytes>>20)
+}
+
+// CheckUpload is a file checked as its field takes it: what its bytes are,
+// that format's own limits and checks, and that the field takes that kind.
+func CheckUpload(fl Field, u Upload, now time.Time) (FileRef, error) {
 	if len(u.Data) > MaxFileBytes {
 		return FileRef{}, fmt.Errorf("is over %d MB", MaxFileBytes>>20)
 	}
+	// Accept refuses by any ending as well, in words for whoever runs the
+	// site: these are for a visitor.
+	for _, ending := range strings.Split(strings.ToLower(u.Name), ".")[1:] {
+		if media.WhyRefused(ending) != "" {
+			return FileRef{}, fmt.Errorf("takes %s, and this is a .%s file", said(fl.accepts()), strings.TrimSpace(ending))
+		}
+	}
 	m, err := media.Accept(u.Name, u.Data, now)
+	if errors.Is(err, media.ErrUnknown) {
+		return FileRef{}, fmt.Errorf("takes %s, and this file is not one", said(fl.accepts()))
+	}
 	if err != nil {
 		return FileRef{}, fmt.Errorf("could not be taken: %w", err)
 	}
 	if !slices.Contains(fl.accepts(), string(m.Kind)) {
-		return FileRef{}, fmt.Errorf("takes %s, and this is %s", strings.Join(fl.accepts(), " or "), m.Kind)
+		return FileRef{}, fmt.Errorf("takes %s, and this is %s", said(fl.accepts()), said([]string{string(m.Kind)}))
 	}
-	sum := sha256.Sum256(u.Data)
-	return FileRef{Field: fl.Name, Name: m.Name, Format: m.Format, Size: m.Size,
-		SHA256: hex.EncodeToString(sum[:])}, nil
+	return FileRef{Field: fl.Name, Name: m.Name, Format: m.Format}.Of(u.Data), nil
+}
+
+// Of is the reference to these bytes: their size and their digest.
+func (ref FileRef) Of(data []byte) FileRef {
+	sum := sha256.Sum256(data)
+	ref.Size, ref.SHA256 = int64(len(data)), hex.EncodeToString(sum[:])
+	return ref
 }
 
 // AcceptWithFiles is Accept for a form that takes files: files are what

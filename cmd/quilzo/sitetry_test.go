@@ -424,6 +424,7 @@ func TestATryStopsAtWhatItCannotDo(t *testing.T) {
 		{"POST", "/reports", "nothing the try copied"},
 		{"GET", "/ask/help", ""}, {"GET", "/contact", ""}, {"POST", "/form/contact", ""},
 		{"POST", "/book/consultation", ""}, {"POST", "/newsletter/subscribe", ""}, {"POST", "/share", ""},
+		{"POST", "/app/tasks", ""}, {"POST", "/my/claims", ""},
 	} {
 		u, _ := url.Parse(c.path)
 		if got := notTried(c.method, u); (c.says == "") != (got == "") || !strings.Contains(got, c.says) {

@@ -11,6 +11,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -385,8 +386,15 @@ func (st *Site) keep(r *http.Request, name, source string, sub form.Submission) 
 // than it may be. A form that takes none is read as it always was, with no
 // multipart parser in the way of a request that should not need one.
 func readSubmission(w http.ResponseWriter, r *http.Request, f *form.Form) (map[string]string, map[string]form.Upload, bool) {
+	return readSent(w, r, f.Fields)
+}
+
+// readSent is that for any set of fields: a form's, or those of a record an
+// app's people keep.
+func readSent(w http.ResponseWriter, r *http.Request, fields []form.Field) (map[string]string, map[string]form.Upload, bool) {
 	values := map[string]string{}
-	if !f.HasFiles() || !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+	takes := slices.ContainsFunc(fields, func(fl form.Field) bool { return fl.Kind == form.File })
+	if !takes || !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
 		if err := r.ParseForm(); err != nil {
 			return nil, nil, false
@@ -411,7 +419,7 @@ func readSubmission(w http.ResponseWriter, r *http.Request, f *form.Form) (map[s
 		}
 	}
 	files := map[string]form.Upload{}
-	for _, fl := range f.Fields {
+	for _, fl := range fields {
 		if fl.Kind != form.File {
 			continue
 		}

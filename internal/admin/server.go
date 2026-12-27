@@ -1539,6 +1539,10 @@ func FileBody(r *http.Request) int64 {
 		return MaxRecordUpload + 1<<20
 	case evidenceImportPath:
 		return evidence.MaxFile + 1<<20
+	case memberDecidePath:
+		return memberDecideBody
+	case memberBringPath:
+		return memberBringBody
 	}
 	return 0
 }

@@ -171,7 +171,16 @@
       if (app.getAttribute("aria-busy") === "true") {
         return;
       }
-      var said = new URLSearchParams(new FormData(form));
+      var typed = new FormData(form);
+      if (form.getAttribute("enctype") === "multipart/form-data") {
+        // A photograph takes a while on a slow link, so it is said.
+        if (Array.from(typed.values()).some(function (v) { return v.size > 0; })) {
+          tell(app, "Sending\u2026");
+        }
+        load(app, form.getAttribute("action"), typed, false, form.hasAttribute("data-app-more"));
+        return;
+      }
+      var said = new URLSearchParams(typed);
       if (form.hasAttribute("data-app-find")) {
         Array.from(said.keys()).forEach(function (k) { if (!said.get(k)) { said.delete(k); } });
         load(app, form.getAttribute("action") + "?" + said, null, true);
@@ -256,11 +265,15 @@
       })
       .catch(function () {
         app.removeAttribute("aria-busy");
-        var said = app.querySelector("[data-app-said]");
-        if (said) {
-          said.textContent = body ? "That was not sent. Check your connection and try again." : "That could not be loaded. Check your connection and try again.";
-        }
+        tell(app, body ? "That was not sent. Check your connection and try again." : "That could not be loaded. Check your connection and try again.");
       });
+  }
+
+  function tell(app, text) {
+    var said = app.querySelector("[data-app-said]");
+    if (said) {
+      said.textContent = text;
+    }
   }
 
   // What is on the page now that was not a moment ago is pointed out: what

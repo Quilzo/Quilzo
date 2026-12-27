@@ -514,6 +514,7 @@ func (st *Site) Patterns() []Pattern {
 	// What an app's people keep, on its own pages (appdata.go).
 	add("POST /app/{collection}", st.appCreate)
 	add("POST /app/{collection}/{id}", st.appChange)
+	add("GET /app/{collection}/{id}/{field}", st.recordFile)
 	add("GET /app.css", st.appStylesheet)
 	under("/live/app/", st.appLives)
 	under("/live/board/", st.live)

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Package sheet reads a spreadsheet saved as CSV into a collection's
-// records, and writes records out as one: what moves a catalogue, a list of
+// Package sheet reads a spreadsheet, an Excel workbook or a CSV, into a
+// collection's records, and writes records out as a CSV: what moves a catalogue, a list of
 // events or a directory between Quilzo and anything else that keeps rows
 // (Excel, Google Sheets, Numbers, Airtable, Notion, Shopify, Wix and the
 // rest), and back.
@@ -28,7 +28,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -121,31 +124,15 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 	if len(body) > MaxBytes {
 		return nil, fmt.Errorf("larger than %d MB", MaxBytes>>20)
 	}
-	text, comma, enc := Decode(body)
-	sh := &Sheet{}
-	if enc != "" {
-		sh.Notes = append(sh.Notes, "read as "+enc)
+	lay := separated
+	if IsWorkbook(body) {
+		lay = workbook
 	}
-	if rec, line, cells := TooWide(text, comma, MaxColumns); rec == 0 {
-		return nil, fmt.Errorf("it has %d columns, and at most %d are read", cells, MaxColumns)
-	} else if rec > 0 {
-		return nil, fmt.Errorf("line %d has %d cells, and at most %d are read", line, cells, MaxColumns)
-	}
-	r := csv.NewReader(strings.NewReader(text))
-	r.Comma = comma
-	r.FieldsPerRecord = -1
-	r.LazyQuotes = true
-	header, err := r.Read()
-	if errors.Is(err, io.EOF) {
-		return nil, errors.New("it is empty")
-	}
+	g, err := lay(body)
 	if err != nil {
-		return nil, fmt.Errorf("its first line cannot be read: %w", err)
+		return nil, err
 	}
-	if len(header) > MaxColumns {
-		return nil, fmt.Errorf("it has %d columns, and at most %d are read", len(header), MaxColumns)
-	}
-	sh.Columns = match(header, opts)
+	sh := &Sheet{Notes: g.notes, Columns: match(g.header, opts)}
 	used := false
 	for _, c := range sh.Columns {
 		used = used || c.Field != "" || c.ID
@@ -153,30 +140,10 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 	if !used {
 		return nil, errors.New("none of its columns is a field of this collection: " + leftOut(sh.Columns))
 	}
-
-	var raw [][]string
-	var lines []int
-	for {
-		rec, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("it cannot be read past %w", err)
-		}
-		if blank(rec) {
-			continue
-		}
-		if len(raw) == MaxRows {
-			return nil, fmt.Errorf("it has more than %d rows: bring it in parts", MaxRows)
-		}
-		line, _ := r.FieldPos(0)
-		raw = append(raw, rec)
-		lines = append(lines, line)
-	}
-	if len(raw) == 0 {
+	if len(g.rows) == 0 {
 		return nil, errors.New("it has headings and no rows under them")
 	}
+	raw, lines := g.rows, g.lines
 
 	fields := map[string]schema.Field{}
 	if opts.Type != nil {
@@ -194,7 +161,6 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 			orders[ci] = o
 		}
 	}
-	decimalComma := comma == ';'
 	for i, rec := range raw {
 		row := Row{Line: lines[i], Fields: map[string]any{}}
 		for ci, c := range sh.Columns {
@@ -218,7 +184,7 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 				row.Fields[c.Field] = guess(cell)
 				continue
 			}
-			v, problem := value(f, cell, orders[ci], decimalComma)
+			v, problem := value(f, cell, orders[ci], g.decimalComma)
 			if problem != "" {
 				row.Problems = append(row.Problems, fmt.Sprintf("%s: %s", c.Header, problem))
 				continue
@@ -231,6 +197,61 @@ func Read(body []byte, opts Options) (*Sheet, error) {
 		sh.Rows = append(sh.Rows, row)
 	}
 	return sh, nil
+}
+
+// grid is a sheet as its cells, however it was saved: the headings, and
+// each row that says something, with the line it is on.
+type grid struct {
+	header []string
+	rows   [][]string
+	lines  []int
+	notes  []string
+	// decimalComma is a sheet whose numbers may be written 1.250,00.
+	decimalComma bool
+}
+
+// separated is a CSV's cells.
+func separated(body []byte) (*grid, error) {
+	text, comma, enc := Decode(body)
+	g := &grid{decimalComma: comma == ';'}
+	if enc != "" {
+		g.notes = append(g.notes, "read as "+enc)
+	}
+	if rec, line, cells := TooWide(text, comma, MaxColumns); rec == 0 {
+		return nil, fmt.Errorf("it has %d columns, and at most %d are read", cells, MaxColumns)
+	} else if rec > 0 {
+		return nil, fmt.Errorf("line %d has %d cells, and at most %d are read", line, cells, MaxColumns)
+	}
+	r := csv.NewReader(strings.NewReader(text))
+	r.Comma = comma
+	r.FieldsPerRecord = -1
+	r.LazyQuotes = true
+	header, err := r.Read()
+	if errors.Is(err, io.EOF) {
+		return nil, errors.New("it is empty")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("its first line cannot be read: %w", err)
+	}
+	g.header = header
+	for {
+		rec, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			return g, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("it cannot be read past %w", err)
+		}
+		if blank(rec) {
+			continue
+		}
+		if len(g.rows) == MaxRows {
+			return nil, fmt.Errorf("it has more than %d rows: bring it in parts", MaxRows)
+		}
+		line, _ := r.FieldPos(0)
+		g.rows = append(g.rows, rec)
+		g.lines = append(g.lines, line)
+	}
 }
 
 func blank(rec []string) bool {
@@ -444,13 +465,30 @@ func unformula(s string) string { return UnguardCell(s) }
 
 var reFieldName = lazyre.New(`^[a-z][a-z0-9_]{0,63}$`)
 
-// norm is a heading as a field name might be written: lower case, words
-// joined by underscores.
+// norm is a heading to compare with another, in any script: lower case,
+// words joined by underscores.
 func norm(s string) string {
+	return joined(s, func(r rune) bool { return unicode.In(r, unicode.L, unicode.M, unicode.N) })
+}
+
+// Same reports whether two headings say the same. Those with no letter in
+// them say nothing.
+func Same(a, b string) bool { return norm(a) != "" && norm(a) == norm(b) }
+
+// Tidy is a heading on one line: a cell may break it over several, and each
+// break comes back from a browser written another way.
+func Tidy(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// asField is a heading as a field's name could be written.
+func asField(s string) string {
+	return joined(s, func(r rune) bool { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' })
+}
+
+func joined(s string, kept func(rune) bool) string {
 	var b strings.Builder
 	under := false
 	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+		if kept(r) {
 			b.WriteRune(r)
 			under = false
 		} else if !under && b.Len() > 0 {
@@ -496,9 +534,17 @@ func match(header []string, opts Options) []Column {
 			}
 		}
 	}
-	mapped := map[string]string{}
-	for k, v := range opts.Map {
-		mapped[norm(k)] = strings.TrimSpace(v)
+	// Matched by hand to the letter, or else as headings are compared. Of
+	// two headed alike, the one that fills something says what.
+	exact, mapped := map[string]string{}, map[string]string{}
+	for _, k := range slices.Sorted(maps.Keys(opts.Map)) {
+		to := strings.TrimSpace(opts.Map[k])
+		if exact[Tidy(k)] == "" {
+			exact[Tidy(k)] = to
+		}
+		if n := norm(k); n != "" && mapped[n] == "" {
+			mapped[n] = to
+		}
 	}
 	// A sheet that has a record's own id under OwnID, as Write writes one,
 	// has the store's id under id whatever the type declares.
@@ -515,7 +561,11 @@ func match(header []string, opts Options) []Column {
 		c := Column{Header: h}
 		n := norm(h)
 		field, how := "", ""
-		if to, ok := mapped[n]; ok {
+		to, asked := exact[Tidy(h)]
+		if !asked {
+			to, asked = mapped[n]
+		}
+		if asked {
 			field, how = to, "as asked"
 			if field == "" {
 				c.Note = "left out, as asked"
@@ -545,8 +595,8 @@ func match(header []string, opts Options) []Column {
 				}
 			}
 		}
-		if field == "" && opts.Type == nil && reFieldName.MatchString(n) {
-			field = n
+		if to := asField(h); field == "" && opts.Type == nil && reFieldName.MatchString(to) {
+			field = to
 		}
 		switch {
 		case field == "":

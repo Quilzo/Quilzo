@@ -2742,6 +2742,7 @@ summary > .chev .icon { width: 20px; height: 20px; }
    room above it, so its top edge and title read as the start of it. */
 .auto-card[id] { scroll-margin-top: 1rem; }
 .auto-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; }
+.auto-controls + details { margin-top: 16px; }
 .auto-controls form { margin: 0; display: inline-flex; gap: 4px; align-items: center; }
 .auto-steps { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font: var(--body-sm); }
 .auto-steps li { display: flex; gap: 6px; align-items: flex-start; }
@@ -3681,6 +3682,7 @@ td code, td .mono { overflow-wrap: break-word; }
 /* One of a member's records, as staff read it (memberrecord.html). */
 .member-record { display: grid; gap: 1rem; margin: 0 0 1rem; }
 .member-record dt { font: var(--label-lg); color: var(--on-surface-variant); }
+.member-picture { display: block; width: auto; height: auto; max-width: 100%; max-height: 16rem; border-radius: 8px; }
 .member-record dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 65ch; }
 
 /* -- the assistant ----------------------------------------------------------

@@ -361,6 +361,10 @@ func TestTheStandardDesignGivesWayToASitesOwn(t *testing.T) {
 // The site an app brings arrives in its own colours on a store nobody has
 // designed, and in nobody else's on one somebody has.
 func TestASitePutOnTheStandardDesignBringsItsOwn(t *testing.T) {
+	// Beside each store, whatever a test before this one was given.
+	old := featureDesignDir
+	featureDesignDir = "templates"
+	t.Cleanup(func() { featureDesignDir = old })
 	for name, designed := range map[string]bool{"nobody has designed it": false, "somebody has": true} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "store")

@@ -3,17 +3,22 @@
 {{else}}<label for="{{.ID}}">{{.Label}}{{if not .Required}} <span class="hint">(optional)</span>{{end}}</label>
 {{if eq .Kind "para"}}<textarea id="{{.ID}}" name="{{.Name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{.Value}}</textarea>
 {{else if eq .Kind "choice"}}<select id="{{.ID}}" name="{{.Name}}"{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{if or (not .Required) (not .Value)}}<option value="">Choose one</option>{{end}}{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+{{else if eq .Kind "file"}}{{if .File}}<span class="qz-app-has">{{template "file" .}}{{if not .Required}}<label class="qz-app-tick"><input type="checkbox" name="{{.Name}}-gone" value="yes"> Take it away</label>{{end}}</span>{{end}}
+<input id="{{.ID}}" name="{{.Name}}" type="file" accept="{{.Accept}}"{{if and .Required (not .File)}} required{{end}} aria-describedby="{{.ID}}-takes{{if .Help}} {{.ID}}-help{{end}}">
+<span class="hint" id="{{.ID}}-takes">{{.Takes}}.{{if .File}} Choosing one puts it in place of this one.{{end}}</span>
 {{else}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" maxlength="4000" type="{{if eq .Kind "email"}}email{{else if eq .Kind "number"}}number{{else if eq .Kind "date"}}date{{else}}text{{end}}"{{if eq .Kind "number"}} step="any"{{end}}{{if .Required}} required{{end}}{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>{{end}}{{end}}
 {{if .Help}}<span class="hint" id="{{.ID}}-help">{{.Help}}</span>{{end}}</p>{{end}}
 {{define "told"}}{{if .SeenBy}}<p class="muted qz-app-small">{{.SeenBy}}</p>{{end}}{{if .Told}}<details class="qz-app-told"><summary>How this is kept</summary><p class="muted qz-app-small">{{.Told}}</p></details>{{end}}{{end}}
-{{define "value"}}{{if eq .Kind "choice"}}<span class="chip">{{.Value}}</span>{{else if eq .Kind "agree"}}{{.Shown}}{{else if eq .Kind "date"}}<time datetime="{{.Value}}">{{.Shown}}</time>{{else}}{{.Shown}}{{end}}{{end}}
+{{define "picture"}}{{if .File.Sample}}<span class="qz-app-nopic" role="img" aria-label="{{.Label}}"></span>{{else}}<img src="{{.File.Small}}" alt="{{.Label}}"{{if .File.Width}} width="{{.File.Width}}" height="{{.File.Height}}"{{end}} loading="lazy" decoding="async" draggable="false">{{end}}{{end}}
+{{define "file"}}{{if .File.Picture}}{{if .File.Sample}}{{template "picture" .}}{{else}}<a class="qz-app-pic" href="{{.File.Href}}">{{template "picture" .}}</a>{{end}}{{else}}<span class="qz-app-file">{{if .File.Sample}}{{.File.Name}}{{else}}<a href="{{.File.Href}}">{{.File.Name}}</a>{{end}} <span class="muted">{{.File.Size}}</span></span>{{end}}{{end}}
+{{define "value"}}{{if .File}}{{template "file" .}}{{else if eq .Kind "choice"}}<span class="chip">{{.Value}}</span>{{else if eq .Kind "agree"}}{{.Shown}}{{else if eq .Kind "date"}}<time datetime="{{.Value}}">{{.Shown}}</time>{{else}}{{.Shown}}{{end}}{{end}}
 {{define "quick"}}{{$v := .V}}{{with .I}}{{if .Quick}}<form method="post" action="{{$v.Action}}/{{.ID}}" class="qz-app-quick" data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-only" value="{{.Quick.Name}}">
 <label class="visually-hidden" for="{{$v.Key}}-{{.ID}}-now">{{.Quick.Label}}, for {{.Title}}</label>
 <select id="{{$v.Key}}-{{.ID}}-now" name="{{.Quick.Name}}" data-app-now>{{if not .Quick.Value}}<option value="">Not set</option>{{end}}{{$q := .Quick.Value}}{{range .Quick.Choices}}<option{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select>
 <button type="submit" class="btn btn-quiet">Set</button></form>{{end}}{{end}}{{end}}
 {{define "by"}}{{if .By}}<span class="qz-app-by">{{.By}}</span>{{else if .Own}}<span class="qz-app-by">You</span>{{end}}{{if .Held}} <span class="chip">Waits to be seen</span>{{end}}{{end}}
 {{define "card"}}{{$v := .V}}{{with .I}}<li class="card qz-app-card" data-app-card>
-<h3 class="qz-app-title"><a href="{{.Href}}" data-app-go>{{.Title}}</a></h3>
+<h3 class="qz-app-title"><a href="{{.Href}}" data-app-go>{{with .Cover}}<span class="qz-app-cover">{{template "picture" .}}</span>{{end}}{{.Title}}</a></h3>
 {{if .Fields}}<dl class="qz-app-facts">{{range .Fields}}<div><dt>{{.Label}}</dt><dd>{{template "value" .}}</dd></div>{{end}}</dl>{{end}}
 <p class="qz-app-foot muted">{{template "by" .}}</p>
 {{template "quick" ($v.Of .)}}</li>{{end}}{{end}}
@@ -28,7 +33,7 @@
 {{if .One.Fields}}<dl class="qz-app-all">{{range .One.Fields}}<dt>{{.Label}}</dt><dd>{{if not .Value}}{{if eq .Kind "agree"}}No{{else}}<span class="muted">Not given</span>{{end}}{{else if eq .Kind "para"}}{{range .Lines}}<p>{{.}}</p>{{end}}{{else}}{{template "value" .}}{{end}}</dd>{{end}}</dl>{{end}}
 </div>
 {{with .Edit}}<details class="qz-app-edit"{{if .Open}} open{{end}}><summary class="btn btn-tonal">Change it</summary>
-<form method="post" action="{{$v.Action}}/{{$v.One.ID}}" class="qz-app-form" data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-stay" value="{{$v.One.ID}}">
+<form method="post" action="{{$v.Action}}/{{$v.One.ID}}" class="qz-app-form"{{if .Files}} enctype="multipart/form-data"{{end}} data-app-send>{{template "with" $v}}<input type="hidden" name="app-was" value="{{.Was}}"><input type="hidden" name="app-stay" value="{{$v.One.ID}}">
 {{range .Fields}}{{template "field" .}}{{end}}
 <p><button type="submit" class="btn">{{.Button}}</button></p>{{template "told" .}}</form></details>{{end}}
 {{if .Deletes}}<details class="qz-app-edit"><summary class="btn btn-quiet">Delete it</summary>
@@ -39,7 +44,7 @@
 {{else}}{{if .Sample}}<p class="notice">Made-up rows, to show how it looks. What people add is here once this is published.</p>{{end}}
 <div class="qz-app-bar">
 {{with .Add}}<details class="qz-app-add"{{if .Open}} open{{end}}><summary class="btn">{{.Button}}</summary>
-<form method="post" action="{{$v.Action}}" class="card qz-app-form" data-app-send{{if le (len .Fields) 3}} data-app-more{{end}}>{{if $v.Sample}}<fieldset disabled>{{end}}{{template "with" $v}}
+<form method="post" action="{{$v.Action}}" class="card qz-app-form"{{if .Files}} enctype="multipart/form-data"{{end}} data-app-send{{if le (len .Fields) 3}} data-app-more{{end}}>{{if $v.Sample}}<fieldset disabled>{{end}}{{template "with" $v}}
 <p class="hp" aria-hidden="true"><label>Leave this empty <input name="{{$v.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
 {{range .Fields}}{{template "field" .}}{{end}}
 <p><button type="submit" class="btn">{{.Button}}</button></p>{{template "told" .}}{{if $v.Sample}}</fieldset>{{end}}</form></details>{{end}}
