@@ -51,6 +51,12 @@ Unreleased
 ** Fixed: a passkey sign-in was also logged as one through the identity provider
 *** With a company sign-in set up, the audit log said Google, Okta or another
     had vouched for somebody it never saw. The passkey's own entry stands.
+*** A chatbot no longer counts "does", "anything" and "something" against a
+    question: it looked them up shortened, and its list had them whole.
+*** A page for members has the pages for members in its menu, in a browser as
+    in the installed app. Pages for everybody still name none.
+*** An evaluation measured on a model is run again on one, unless you say
+    otherwise.
 *** An open screen is told of a change once; two of its parts watching one
     folder could tell it twice.
 *** `quilzo rule add` has `--never-say`, which `--say` meant.

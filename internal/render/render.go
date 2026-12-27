@@ -34,6 +34,7 @@ import (
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +78,9 @@ type Sources struct {
 	// it stops being served. For a preview it is the draft, because a preview
 	// that hid unpublished pages would not be a preview.
 	Pages map[string]any
+	// Theirs are pages a menu may name besides Pages: those for members, on
+	// an answer that is one member's own.
+	Theirs map[string]any
 	// Blocks are the pages a page's reusable blocks are read from
 	// (site.ExpandBlocks): the whole set at the same commit, blocks
 	// included. Nil means Pages, which for a preview is that set already.
@@ -281,17 +285,22 @@ func (s Sources) menus(current string) map[string]any {
 	if s.Menus == nil {
 		return out
 	}
+	reach := s.Pages
+	if len(s.Theirs) > 0 {
+		reach = maps.Clone(s.Pages)
+		maps.Copy(reach, s.Theirs)
+	}
 	for _, name := range s.Menus.Names() {
 		m, ok := s.Menus.Get(name)
 		if !ok {
 			continue
 		}
 		items := make([]any, 0, len(m.Items))
-		for _, r := range m.Render(s.Pages, s.Pages) {
+		for _, r := range m.Render(reach, reach) {
 			// A broken entry is kept on the screens, where somebody can fix
 			// it, and dropped here, where nobody can. menu.Rendered carries
 			// the flag rather than deciding for both audiences.
-			if s.Pages != nil && !r.Live {
+			if reach != nil && !r.Live {
 				continue
 			}
 			href := Href(r)

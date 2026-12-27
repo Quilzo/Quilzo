@@ -27,6 +27,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/throttle"
 	"github.com/quilzo/quilzo/internal/webauthn"
@@ -285,6 +286,30 @@ func TestAMembersPageIsForMembersOnly(t *testing.T) {
 	}
 	if !strings.Contains(m.do(http.MethodGet, "/account", nil, "").Body.String(), `href="/lounge"`) {
 		t.Error("the account page does not list the pages for members")
+	}
+}
+
+// The menu names a page for members where the page is one member's own, and
+// nowhere a page is for everybody.
+func TestAMembersMenuNamesTheirPages(t *testing.T) {
+	st, _ := memberSite(t, "open")
+	st.Layouts = layoutSaying("")
+	set := &menu.Set{}
+	if err := set.Add(menu.Menu{Name: "main", Label: "Main", Items: []menu.Item{
+		{ID: "home", Label: "Home", Kind: menu.Page, Target: "index"}, {ID: "lounge", Label: "Lounge", Kind: menu.Page, Target: "lounge", Order: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Menus = func() (*menu.Set, error) { return set, nil }
+	m := &visitor{t: t, st: st, site: "same-origin"}
+	signUp(t, m, newDevice(t), "Ada", "")
+	if page := m.do(http.MethodGet, "/lounge", nil, "").Body.String(); !strings.Contains(page, `<a href="">Lounge</a>`) || !strings.Contains(page, `>Home</a>`) {
+		t.Errorf("a member's own page has a menu without the pages for members:\n%s", page)
+	}
+	anon := &visitor{t: t, st: st, site: "same-origin"}
+	for who, v := range map[string]*visitor{"a member": m, "a stranger": anon} {
+		if page := v.do(http.MethodGet, "/", nil, "").Body.String(); strings.Contains(page, `<a href="">Lounge</a>`) {
+			t.Errorf("a page for everybody names the lounge to %s", who)
+		}
 	}
 }
 

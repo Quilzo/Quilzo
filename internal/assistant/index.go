@@ -449,7 +449,7 @@ func informative(ts []string, df map[string]int, n int) []string {
 // corpus. Kept deliberately tiny: it exists for the small site where the
 // document-frequency rule cannot tell, and a long list is a list of words
 // somebody one day needs to search for.
-var stopword = map[string]bool{
+var stopword = folded(map[string]bool{
 	"what": true, "how": true, "who": true, "when": true, "where": true,
 	"why": true, "which": true, "the": true, "is": true, "are": true,
 	"do": true, "does": true, "can": true, "you": true, "your": true,
@@ -470,5 +470,15 @@ var stopword = map[string]bool{
 	"not": true, "may": true, "might": true, "they": true, "them": true,
 	"their": true, "our": true, "he": true, "she": true, "his": true,
 	"her": true, "also": true, "just": true, "hello": true, "hi": true,
-	"thanks": true, "sorry": true,
+	"thanks": true, "sorry": true, "everything": true, "nothing": true,
+})
+
+// folded is the words, and what tokens makes of each: "does" is looked for
+// as "doe" and "anything" as "anyth", which the list above never matched.
+func folded(words map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for w := range words {
+		out[w], out[fold(w)] = true, true
+	}
+	return out
 }

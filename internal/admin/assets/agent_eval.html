@@ -40,7 +40,7 @@
   <input type="hidden" name="do" value="run"><input type="hidden" name="agent" value="{{.Agent}}">
   <div class="field"><label for="k">Runs of each case (k)</label>
     <select id="k" name="k"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option><option value="10">10</option></select></div>
-  <p><label><input type="checkbox" name="model"> Let the configured model choose, and plant instructions</label></p>
+  <p><label><input type="checkbox" name="model"{{with .Summary}}{{if .Model}} checked{{end}}{{end}}> Let the configured model choose, and plant instructions</label></p>
   <p class="help">Without a model the declaration is walked, which costs nothing and checks what it can reach. With one, every run is charged to the agent's model budget.</p>
   <div data-fresh id="start"><button type="submit"{{if .RunningSince}} disabled aria-disabled="true"{{end}}>Run it</button></div>
 </form>{{end}}

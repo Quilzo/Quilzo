@@ -1633,7 +1633,13 @@ func (st *Site) draw(r *http.Request, name string, body any, hash string, args m
 	// every export. They used to build their own and disagree: the gate that
 	// refuses a publish was judging a page with no navigation and no listings
 	// in it, which is not the page anybody is served.
-	src, stamps := stampsIn(st.sourcesFor(r))
+	from := st.sourcesFor(r)
+	if membersOnly(body) {
+		// The menu names the pages for members to the member it is drawn
+		// for; a page for everybody names none.
+		from.Theirs, _ = st.membersOnlyPages()
+	}
+	src, stamps := stampsIn(from)
 	ctx, err := src.For(name, body, args)
 	if err != nil {
 		// A page whose listings cannot be resolved is a broken page, not a

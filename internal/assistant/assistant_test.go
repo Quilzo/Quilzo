@@ -112,6 +112,7 @@ func TestRetrievalFindsTheAnswerNotTheLongestPage(t *testing.T) {
 		"what does the copper pen cost":                                                   "Copper pen",
 		"where is the workshop":                                                           "About",
 		"hello, could somebody just tell me whether anybody may return opened ink, sorry": "Returns › Opened ink",
+		"does anything happen to somebody who opened ink":                                 "Returns › Opened ink",
 	} {
 		hits := idx.Retrieve(q, 5)
 		if len(hits) == 0 {
