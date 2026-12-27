@@ -139,7 +139,7 @@ func (s *Site) addMedia() {
 		{"blotter-desk", "An illustration of a bordered olive desk blotter", ours},
 	} {
 		s.Media = append(s.Media, Asset{
-			Name: a.name, Alt: a.alt, Rights: a.rights, Bytes: func() []byte { return plate(a.name) }})
+			Name: a.name, Alt: a.alt, Rights: a.rights, Bytes: func() []byte { return drawnOnce(a.name) }})
 	}
 }
 

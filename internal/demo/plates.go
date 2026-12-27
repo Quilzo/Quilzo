@@ -9,6 +9,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"math"
+	"slices"
+	"sync"
 )
 
 // The shop's pictures. They are drawn when the example is put in rather than
@@ -238,4 +240,17 @@ func plate(name string) []byte {
 	var out bytes.Buffer
 	_ = jpeg.Encode(&out, img, &jpeg.Options{Quality: 88}) // a Buffer does not fail
 	return out.Bytes()
+}
+
+var drawn sync.Map // a plate's name to the func() []byte that has it
+
+// drawnOnce is plate for a program that makes several demonstrations, as the
+// tests do: drawing takes most of the time one takes to make, and a picture
+// is the same every time.
+func drawnOnce(name string) []byte {
+	have, ok := drawn.Load(name)
+	if !ok {
+		have, _ = drawn.LoadOrStore(name, sync.OnceValue(func() []byte { return plate(name) }))
+	}
+	return slices.Clone(have.(func() []byte)())
 }
