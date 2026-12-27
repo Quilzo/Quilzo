@@ -244,11 +244,11 @@ func (c *Collection) rolesSay(named func([]string) string, open []string) []stri
 		}
 		says := ""
 		if len(sees) > 0 {
-			says = fmt.Sprintf("People here who are %s can see %s", RoleSays(role), named(sees))
+			says = fmt.Sprintf("People with the role %s can see %s", RoleSays(role), named(sees))
 		}
 		if d := c.FieldsFor(w, Approve); len(d) > 0 {
 			if says == "" {
-				says = fmt.Sprintf("People here who are %s", RoleSays(role))
+				says = fmt.Sprintf("People with the role %s", RoleSays(role))
 			} else {
 				says += ", and"
 			}

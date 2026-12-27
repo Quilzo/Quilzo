@@ -85,8 +85,8 @@ func TestARoleReadsAndWritesWhatItsRuleSays(t *testing.T) {
 		t.Errorf("with both roles: %q", got)
 	}
 	says := c.SeenBy()
-	for _, want := range []string{"People here who are manager can see “What for”, “Amount”, “Decision” and “Why”, and decide “Decision” and “Why”, never on their own.",
-		"People here who are accounts can see", "What it said before is kept with it"} {
+	for _, want := range []string{"People with the role manager can see “What for”, “Amount”, “Decision” and “Why”, and decide “Decision” and “Why”, never on their own.",
+		"People with the role accounts can see", "What it said before is kept with it"} {
 		if !strings.Contains(says, want) {
 			t.Errorf("its owner is not told %q: %s", want, says)
 		}

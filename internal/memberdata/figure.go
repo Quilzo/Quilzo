@@ -672,7 +672,13 @@ func (c *Collection) Asks(d map[string]any) Asked {
 			a.Figures = []Figure{c.asks(nil, d)}
 		}
 	case Bars, Columns, Line:
+		// One figure said as a list of figures is said is that one.
 		f := c.asks(nil, d)
+		if list, _ := d["figures"].([]any); len(list) == 1 && said(d, "show") == "" && said(d, "of") == "" {
+			if x, ok := list[0].(map[string]any); ok {
+				f = c.asks(d, x)
+			}
+		}
 		f.By, f.Split, f.Every = said(d, "group"), said(d, "split"), said(d, "every")
 		if f.By == "" && a.View != Bars {
 			f.By = Added

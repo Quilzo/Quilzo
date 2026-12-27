@@ -87,7 +87,7 @@ func TestACrewWorksTogether(t *testing.T) {
 	st, store, ana, bo, cy := crewSite(t)
 
 	// Only the manager may add a project, by the page and by hand.
-	holdsAll(t, "the manager's projects", ana.see("/projects"), `action="/app/projects"`, "People here who are crew can see “Name”.")
+	holdsAll(t, "the manager's projects", ana.see("/projects"), `action="/app/projects"`, "People with the role crew can see “Name”.")
 	for name, v := range map[string]*visitor{"the crew": bo, "somebody without a role": cy} {
 		holdsNone(t, name, v.see("/projects"), `action="/app/projects" class`)
 		if w := v.form("/app/projects", fromPage("projects", url.Values{"name": {"Mine"}})); w.Code != http.StatusForbidden {

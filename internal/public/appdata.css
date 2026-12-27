@@ -2,7 +2,13 @@
    and spacing are the site's; what follows a comma is for one that names
    none of them. */
 /* The page's title, clear of what is above it. */
-main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
+main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem);margin-bottom:var(--space-5,1.5rem)}
+/* What follows the title of a page people work on begins under it, and not a
+   screen further down as on a page that is read. */
+main>.wrap:first-child:has(+.section .qz-app)+.section{padding-top:0}
+main>.wrap:first-child:has(+.section .qz-app)>.section-head :is(h1,h2){font-size:clamp(1.875rem,1.5rem + 1.6vw,2.75rem);margin-bottom:0}
+main>.section:has(.qz-app)>.wrap>.section-head{margin-bottom:var(--space-4,1rem)}
+main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25rem + .7vw,1.75rem)}
 /* Right under the page's title, which is its heading too. */
 .qz-app-first>.wrap>.section-head{margin-bottom:0}
 .qz-app-first>.wrap>.section-head>.lead{margin-bottom:var(--space-5,1.5rem)}
@@ -35,11 +41,20 @@ main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
 .qz-app-list,.qz-app-grid,.qz-app-cards{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3,.75rem)}
 .qz-app-grid{grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
 .qz-app-card{display:grid;gap:var(--space-2,.5rem);padding:var(--space-4,1rem);align-content:start;position:relative;min-width:0}
-.qz-app-title{margin:0;font-size:var(--text-base,1rem);overflow-wrap:anywhere}
+/* A record is a card people work with, and not one that sells something: no
+   taller than what it says, its name no larger than a name in a list, and its
+   words at its left, whatever a design does with the cards of its pages. */
+.card.qz-app-card,.card.qz-app-one,.card.qz-app-form,.card.qz-fig-tile{min-height:0;justify-content:normal;isolation:auto;overflow:visible}
+.card.qz-app-card,.card.qz-app-card:hover{border-radius:var(--radius-lg,16px)}
+.card.qz-app-one,.card.qz-app-form{padding:clamp(1rem,3vw,1.75rem)}
+.qz-app-title{overflow-wrap:anywhere}
+.card.qz-app-card>h3.qz-app-title{margin:0;font-size:var(--text-base,1rem);line-height:1.35;letter-spacing:normal;font-weight:650}
+.card.qz-app-one>h3{margin:0;font-size:clamp(1.25rem,1.1rem + .8vw,1.625rem);line-height:1.2}
+.qz-app-title a{display:inline-block;min-height:24px}
 .qz-app-title a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 .qz-app-facts{margin:0;display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:var(--text-sm,.875rem)}
 .qz-app-facts div{display:flex;gap:.4rem;align-items:baseline;min-width:0}
-.qz-app-facts dt{color:var(--on-surface-variant,inherit);flex:none;max-width:50%}
+.qz-app-facts dt{color:var(--on-surface-variant,inherit);flex:none;max-width:12rem}
 .qz-app-facts dt::after{content:":"}
 .qz-app-facts dd{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qz-app-cover{display:block;margin:calc(-1*var(--space-4,1rem)) calc(-1*var(--space-4,1rem)) var(--space-3,.75rem);border-radius:inherit}

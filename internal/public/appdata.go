@@ -332,6 +332,7 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 		if !ok {
 			return appSays("Nothing is kept here yet.")
 		}
+		titled(d, c)
 		m, in := st.signedIn(r)
 		if !in {
 			m = member.Member{}
@@ -342,6 +343,13 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 			return st.appDataSample(d, index, page, args)
 		}
 		return st.drawApp(c, look, m, page, args, typed)
+	}
+}
+
+// titled heads a part nobody gave a heading with what is kept there.
+func titled(d map[string]any, c *memberdata.Collection) {
+	if textOf(d, "title") == "" {
+		d["title"] = c.Title
 	}
 }
 
@@ -1167,6 +1175,7 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 	if c == nil {
 		return appSays("What people keep here is shown once it is published.")
 	}
+	titled(d, c)
 	if err := c.CheckAsks(d); err != nil {
 		return appSays("This cannot be shown: " + err.Error() + ".")
 	}

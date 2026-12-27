@@ -439,7 +439,7 @@ func TestADraftMayBeForATeam(t *testing.T) {
 		t.Errorf("history %v and %v, accounts %q", hours.History, jobs.History, p.Accounts)
 	}
 	text, _ := json.Marshal(p.MakeCard())
-	for _, w := range []string{"people here who are manager keep “Name” and “Price”", "People here who are crew can see “Name”.",
+	for _, w := range []string{"people with the role manager keep “Name” and “Price”", "People with the role crew can see “Name”.",
 		"decide “Decision”, never on their own", "“Job” says which of jobs it belongs to"} {
 		if !strings.Contains(string(text), w) {
 			t.Errorf("the card does not say %q:\n%s", w, text)

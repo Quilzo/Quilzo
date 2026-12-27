@@ -116,7 +116,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 
 	// On the pages of their own records too, with what it is in.
 	mine := ana.do(http.MethodGet, "/my/hours", nil, "").Body.String()
-	holdsAll(t, "Ana's records", mine, `<span class="qz-small">in h</span>`)
+	holdsAll(t, "Ana's records", mine, `<span class="qz-small">(h)</span>`)
 	recs, _ := store.Owned("hours", ana.memberID(t))
 	one := ana.do(http.MethodGet, "/my/hours/"+recs[0].ID, nil, "").Body.String()
 	if !strings.Contains(one, "£60.00") && !strings.Contains(one, "£45.45") {

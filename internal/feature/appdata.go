@@ -181,7 +181,7 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		text := fmt.Sprintf("%s (%s): people with an account keep %s", c.Title, c.Name,
 			labelled(c, c.Creatable()))
 		if roles := c.RolesThat(memberdata.Create); len(roles) > 0 && !c.Allows(who(memberdata.Owner), memberdata.Create) {
-			text = strings.Replace(text, "people with an account keep", "people here who are "+joinAnd(roles)+" keep", 1)
+			text = strings.Replace(text, "people with an account keep", "people with the role "+joinAnd(roles)+" keep", 1)
 		}
 		if c.UntilErased {
 			text += ", until they delete it"
@@ -205,7 +205,7 @@ func (p *Package) appLines() (lines []Line, because []string) {
 			text += " Other people with an account can change " + labelled(c, may) + "."
 		}
 		for _, role := range c.RolesThat(memberdata.Change) {
-			text += fmt.Sprintf(" People here who are %s can change %s.", memberdata.RoleSays(role),
+			text += fmt.Sprintf(" People with the role %s can change %s.", memberdata.RoleSays(role),
 				labelled(c, c.FieldsFor(memberdata.Who{Kind: memberdata.Role, Name: role}, memberdata.Change)))
 		}
 		for _, f := range c.Links() {
@@ -255,7 +255,7 @@ func (p *Package) appLines() (lines []Line, because []string) {
 				whom = "your staff"
 			default:
 				if role, ok := strings.CutPrefix(r.Who, memberdata.Role+":"); ok {
-					whom = "people here who are " + memberdata.RoleSays(role)
+					whom = "people with the role " + memberdata.RoleSays(role)
 					break
 				}
 				whom = "the job " + strings.TrimPrefix(r.Who, memberdata.Agent+":")
