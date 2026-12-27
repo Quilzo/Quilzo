@@ -2,6 +2,11 @@
 <nav class="crumbs" aria-label="Breadcrumb">{{icon "arrow_back"}}<ol><li><a href="/member-records">App data</a></li></ol></nav>
 {{template "kit-header" .Header}}
 {{template "kit-live" .Said}}
+{{if .CanBring}}<p><a class="btn btn-tonal" href="/member-records/import?collection={{.Coll.Name}}">Bring records in from a spreadsheet</a></p>
+{{with .Coll.Last}}{{if .ID}}<details><summary>{{plural .Left "record" "records"}} came from a spreadsheet on <time datetime="{{.When.Format "2006-01-02"}}">{{.When.Format "2 January 2006"}}</time><span class="chev">{{icon "expand_more"}}</span></summary>
+<form method="post" action="/member-records/import" enctype="multipart/form-data"><input type="hidden" name="collection" value="{{$.Coll.Name}}">
+  <p>Undo takes {{if eq .Left 1}}it{{else}}all {{.Left}}{{end}} away again, for the people {{if eq .Left 1}}it belongs{{else}}they belong{{end}} to as well. A record somebody has changed since stays.</p>
+  <button type="submit" class="btn-tonal" name="undo" value="{{.ID}}">Undo</button></form></details>{{end}}{{end}}{{end}}
 {{range .Unreadable}}<div class="notice warn"><p>The record <span class="mono">{{.ID}}</span> of the account <span class="mono">{{.Owner}}</span> could not be read: its file is damaged.</p>
 {{if $.CanErase}}<form method="post" action="/member-records/erase"><input type="hidden" name="collection" value="{{$.Coll.Name}}"><input type="hidden" name="id" value="{{.ID}}">
   <p><label>Type <strong>erase</strong> to erase it <input name="confirm" autocomplete="off" required></label> <button type="submit" class="danger">Erase<span class="visually-hidden"> the record {{.ID}}</span></button></p></form>{{end}}</div>{{end}}

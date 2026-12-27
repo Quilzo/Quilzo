@@ -98,6 +98,41 @@ func TestADraftSaysWhatPeopleKeepInAnApp(t *testing.T) {
 	}
 }
 
+// An app may keep pictures and papers: who sees one is who sees its field,
+// and no job sets one.
+func TestADraftMayAskForPicturesAndPapers(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	const at = `{"name":"key",`
+	with := func(accept string) string {
+		return strings.Replace(teamDraft, at, `{"name":"photo","label":"Photo","kind":"file","accept":`+accept+`},`+at, 1)
+	}
+	if !strings.Contains(teamDraft, at) {
+		t.Fatal("the draft has no such field to put one before")
+	}
+	p, _, err := ReadDraft(with(`["image","document"]`), kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, p)
+	c := &p.AppData[0]
+	if !c.HasFiles() || !slices.Contains(c.Shared(true), "photo") || !slices.Contains(c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create), "photo") {
+		t.Errorf("the picture is not everybody's to see and its writer's to send: %+v", c.Rules)
+	}
+	if text, _ := json.Marshal(p.MakeCard()); !strings.Contains(string(text), "“Photo”") {
+		t.Errorf("the card does not say who sees it: %s", text)
+	}
+	if _, _, err = ReadDraft(with(`["programs"]`), kinds, "dana", "x", "m", time.Now(), Around{}); err == nil {
+		t.Error("a field that takes programs was taken")
+	}
+	set := strings.Replace(with(`["image"]`), `"sets_app_data":{"tasks":["summary"]}`, `"sets_app_data":{"tasks":["photo"]}`, 1)
+	if p, _, err = ReadDraft(set, kinds, "dana", "x", "m", time.Now(), Around{}); err == nil {
+		err = p.Validate(Checks{Agent: func(agent.Manifest) error { return nil }})
+	}
+	if err == nil || !strings.Contains(err.Error(), "photo") {
+		t.Errorf("a job that sets a picture: %v", err)
+	}
+}
+
 func TestADraftOfAppDataThatCannotWorkIsSaid(t *testing.T) {
 	kinds := map[string]bool{"app_data": true}
 	for why, x := range map[string][2]string{

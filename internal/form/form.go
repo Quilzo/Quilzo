@@ -805,7 +805,7 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 				}
 				continue
 			}
-			ref, err := checkUpload(fl, u, now)
+			ref, err := CheckUpload(fl, u, now)
 			if err != nil {
 				return Submission{}, fmt.Errorf("%s %w", fl.Label, err)
 			}
