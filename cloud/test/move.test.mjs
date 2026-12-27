@@ -104,6 +104,10 @@ test('only who has the secret is answered, and only files of a store come in', a
   ]) assert.equal((await send(door, { do: 'files', files, ...(sum && { sum }) }, text(b))).status, 400);
   assert.equal(office.whole.exists(p), false);
   assert.equal((await send(door, { do: 'constructor' })).status, 400);
+  // Nor does what is no list of files, or no request at all, throw.
+  for (const head of [null, 7, 'begin', { do: 'files' }, { do: 'files', files: 'x' }, { do: 'files', files: [null] }, { do: 'files', files: [7] }]) {
+    assert.equal((await send(door, head, text('x'))).status, 400, JSON.stringify(head));
+  }
   assert.equal((await door.answer(new Request('https://office.example/move', { headers: { authorization: 'Bearer ' + SECRET } }))).status, 400);
   // Beginning again takes away what came before.
   await send(door, { do: 'files', files: [[p, 0o600, 0, 1]] }, text('x'));

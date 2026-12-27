@@ -122,7 +122,7 @@ func TestAnUnsafeActorURLIsRefusedAtTheDoor(t *testing.T) {
 	for _, bad := range []string{
 		"", "not a url", "http://remote.example/users/dana",
 		"file:///etc/passwd", "https://user:pw@remote.example/u",
-		"https:///nohost", "https://remote.example/" + strings.Repeat("x", 3000),
+		"https:///nohost", "https://remote.example/users/dana ", "\thttps://remote.example/users/dana", "https://remote.example/" + strings.Repeat("x", 3000),
 	} {
 		e := follower(1)
 		e.Actor = bad

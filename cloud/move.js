@@ -53,6 +53,7 @@ export function arrival({ sql, whole, secret, front, settled }) {
     },
     async files({ files, sum }, bytes) {
       if (state() !== 'begun') return say(409, { problem: 'nothing was begun' });
+      if (!Array.isArray(files) || !files.every((f) => Array.isArray(f) && typeof f[0] === 'string')) return say(400, { problem: 'not one of these' });
       if (hex(await digest(bytes)) !== sum) return say(400, { problem: 'the files came damaged' });
       const mine = [], fronts = [];
       let at = 0;
@@ -91,7 +92,7 @@ export function arrival({ sql, whole, secret, front, settled }) {
       const long = new DataView(body.buffer).getUint32(0);
       let head;
       try { head = JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + long))); } catch { return say(400, { problem: 'not one of these' }); }
-      if (!Object.hasOwn(acts, head.do)) return say(400, { problem: 'not one of these' });
+      if (!head || !Object.hasOwn(acts, head.do)) return say(400, { problem: 'not one of these' });
       return acts[head.do](head, body.subarray(4 + long));
     },
   };

@@ -262,9 +262,13 @@ func Accept(actor, followActivityID, follower string, now time.Time) map[string]
 // eventually make a request to — which makes this the boundary, not the
 // delivery code.
 func validActor(raw string) error {
-	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return fmt.Errorf("no actor URL")
+	}
+	// What is checked is what is kept: one with a space beside it would be
+	// another sender than the one without, to everything that compares them.
+	if strings.TrimSpace(raw) != raw {
+		return fmt.Errorf("the URL has a space beside it")
 	}
 	if len(raw) > 2048 {
 		return fmt.Errorf("the URL is longer than 2048 characters")

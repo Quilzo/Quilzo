@@ -5,6 +5,7 @@ package tmpl
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -411,7 +412,8 @@ func toFloat(v any) (float64, bool) {
 		return float64(t), true
 	case string:
 		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
-		return f, err == nil
+		// "NaN" and "Inf" are words somebody wrote, and no number to a reader.
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
 	return 0, false
 }
