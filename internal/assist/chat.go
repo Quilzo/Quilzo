@@ -218,6 +218,27 @@ type ChatReply struct {
 	Model string
 }
 
+// What a model asked for one answer sent instead of one. Neither is an
+// answer: half a letter reads like a whole one to whoever gets it, and
+// nothing at all like the model having nothing to say.
+var (
+	ErrCut    = errors.New("the model's answer was cut off before its end, because it was as long as this model writes at once. Ask for less at a time")
+	ErrSilent = errors.New("the model sent back nothing")
+)
+
+// Whole is the reply's words where they are the whole of what was asked for,
+// for whoever asked for an answer and not for a turn of a conversation.
+func (r ChatReply) Whole() (string, error) {
+	switch text := r.Message.Text(); {
+	case r.Finish == "length":
+		return "", ErrCut
+	case strings.TrimSpace(text) == "":
+		return "", ErrSilent
+	default:
+		return text, nil
+	}
+}
+
 // Chatter is a model that takes a whole conversation.
 type Chatter interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatReply, error)
@@ -446,8 +467,8 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 	}
 	var out struct {
 		Choices []struct {
-			Message      ChatMessage `json:"message"`
-			FinishReason string      `json:"finish_reason"`
+			Message      json.RawMessage `json:"message"`
+			FinishReason string          `json:"finish_reason"`
 		} `json:"choices"`
 		Usage *struct {
 			Prompt     int `json:"prompt_tokens"`
@@ -461,11 +482,22 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 		return ChatReply{}, errors.New("the model returned no choices")
 	}
 	c := out.Choices[0]
-	c.Message.Role = "assistant"
-	reply := ChatReply{Message: c.Message, Finish: c.FinishReason}
-	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (c.Message.TextLen() + 3) / 4}
+	reply := ChatReply{Finish: c.FinishReason}
+	var no struct {
+		Refusal string `json:"refusal"`
+	}
+	if err := errors.Join(json.Unmarshal(c.Message, &reply.Message), json.Unmarshal(c.Message, &no)); err != nil {
+		return ChatReply{}, fmt.Errorf("cannot read the model's reply: %w", err)
+	}
+	reply.Message.Role = "assistant"
+	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (reply.Message.TextLen() + 3) / 4}
 	if out.Usage != nil && (out.Usage.Prompt > 0 || out.Usage.Completion > 0) {
 		reply.Usage = Usage{In: out.Usage.Prompt, Out: out.Usage.Completion, Reported: true}
+	}
+	// A provider's filter that stopped the answer, or a model that sent its
+	// refusal beside it, declined, whichever way it is said.
+	if c.FinishReason == "content_filter" || no.Refusal != "" && reply.Message.TextLen() == 0 {
+		return ChatReply{Usage: reply.Usage}, &Declined{Model: h.Model}
 	}
 	return reply, nil
 }

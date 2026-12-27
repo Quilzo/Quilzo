@@ -1002,8 +1002,9 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if mm, ok := m.(assist.Metered); ok {
 			out, used, err = mm.CompleteMetered(ctx, sys, usr)
 		} else {
-			out, err = m.Complete(ctx, sys, usr)
-			used = assist.Estimate(sys+usr, out)
+			if out, err = m.Complete(ctx, sys, usr); err == nil {
+				used = assist.Estimate(sys+usr, out)
+			}
 		}
 		out = mask.Restore(out)
 		masked := mask.Masked()
@@ -1017,9 +1018,10 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		if err != nil {
 			kind := g.failure(ctx, r.Name, err)
 			g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome()})
+				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome(),
+				TokensIn: used.In, TokensOut: used.Out, Estimated: !used.Reported, Cost: r.costs(used)})
 			if kind != unavailable {
-				return "", assist.Usage{}, 0, "", err
+				return "", used, r.costs(used), r.Model, err
 			}
 			errs = append(errs, r.Name+": "+err.Error())
 			continue
@@ -1027,8 +1029,7 @@ func (g *Gateway) complete(ctx context.Context, consumers []string, p pick, syst
 		g.mu.Lock()
 		g.fails[r.Name] = 0
 		g.mu.Unlock()
-		pin, pout, _ := r.prices()
-		cost := costOf(pin, pout, used.In, used.Out)
+		cost := r.costs(used)
 		g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
 			Model: r.Model, In: in, Out: len(out), Millis: took.Milliseconds(),
 			TokensIn: used.In, TokensOut: used.Out, Estimated: !used.Reported, Cost: cost,
@@ -1223,10 +1224,16 @@ const (
 	// rests nothing; it is not sent to the next route, because routing
 	// round a provider's safeguard is not a fallback.
 	declined
+	// unfinished is an answer that was cut off or held nothing
+	// (assist.ErrCut, assist.ErrSilent). The route works, and the caller
+	// asks for less.
+	unfinished
 )
 
 func (k failureKind) outcome() string {
 	switch k {
+	case unfinished:
+		return "unfinished"
 	case refused:
 		return "refused"
 	case cancelled:
@@ -1252,6 +1259,9 @@ func (g *Gateway) failure(ctx context.Context, route string, err error) failureK
 	var d *assist.Declined
 	if errors.As(err, &d) {
 		return declined
+	}
+	if errors.Is(err, assist.ErrCut) || errors.Is(err, assist.ErrSilent) {
+		return unfinished
 	}
 	kind := unavailable
 	trouble := Trouble(err)
@@ -1399,7 +1409,7 @@ func (l *Ledger) keep(u Usage) {
 	// Every call that sent a prompt counts against its callers, whatever
 	// came back: a request the provider refused or its model declined, or
 	// one the caller gave up on, still sent what it sent.
-	if u.Outcome == "ok" || u.Outcome == "failed" || u.Outcome == "refused" || u.Outcome == "declined" ||
+	if u.Outcome == "ok" || u.Outcome == "failed" || u.Outcome == "refused" || u.Outcome == "declined" || u.Outcome == "unfinished" ||
 		u.Outcome == "cancelled" {
 		for _, who := range u.payers() {
 			if u.At.UTC().Format("2006-01-02") == l.day {
@@ -1579,7 +1589,7 @@ func (l *Ledger) Summary(cfg Config, now time.Time) []Spend {
 			switch u.Outcome {
 			case "ok":
 				s.Calls++
-			case "failed", "refused", "declined", "cancelled":
+			case "failed", "refused", "declined", "cancelled", "unfinished":
 				s.Failed++
 			case "over-budget":
 				s.Refused++

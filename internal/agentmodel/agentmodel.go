@@ -395,7 +395,10 @@ func (d Decider) chat(ctx context.Context, system, user string, pics [][]byte) (
 	if errors.Is(err, assist.ErrPromptOnly) {
 		return "", fmt.Errorf("%s reads text only, and this decision has a picture with it", d.Model.Name())
 	}
-	return r.Message.Text(), err
+	if err != nil {
+		return "", err
+	}
+	return r.Whole()
 }
 
 func (d Decider) report(u assist.Usage, cost int64) {

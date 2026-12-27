@@ -133,9 +133,10 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		if err != nil {
 			kind := g.failure(ctx, r.Name, err)
 			g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
-				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome()})
+				Model: r.Model, In: in, Millis: took.Milliseconds(), Outcome: kind.outcome(),
+				TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported, Cost: r.costs(reply.Usage)})
 			if kind != unavailable {
-				return assist.ChatReply{}, 0, err
+				return assist.ChatReply{Usage: reply.Usage}, r.costs(reply.Usage), err
 			}
 			errs, last = append(errs, r.Name+": "+err.Error()), err
 			continue
@@ -143,8 +144,7 @@ func (g *Gateway) chat(ctx context.Context, consumers []string, p pick, req assi
 		g.mu.Lock()
 		g.fails[r.Name] = 0
 		g.mu.Unlock()
-		pin, pout, _ := r.prices()
-		cost := costOf(pin, pout, reply.Usage.In, reply.Usage.Out)
+		cost := r.costs(reply.Usage)
 		g.note(Usage{At: start, Consumer: consumer, Also: also, Route: r.Name,
 			Model: r.Model, In: in, Out: reply.Message.TextLen(), Millis: took.Milliseconds(),
 			TokensIn: reply.Usage.In, TokensOut: reply.Usage.Out, Estimated: !reply.Usage.Reported,

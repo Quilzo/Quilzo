@@ -206,3 +206,38 @@ func TestAProviderThatSaysNothingIsEstimated(t *testing.T) {
 		t.Fatal("an estimate was not counted")
 	}
 }
+
+// halting is a model whose answer did not come whole, and was paid for.
+type halting struct{ err error }
+
+func (h halting) Name() string { return "halting" }
+func (h halting) Complete(context.Context, string, string) (string, error) {
+	return "", h.err
+}
+func (h halting) CompleteMetered(context.Context, string, string) (string, assist.Usage, error) {
+	return "", assist.Usage{In: 1000, Out: 4000, Reported: true}, h.err
+}
+
+// An answer that was cut off or declined cost what it cost, and is charged.
+// It says nothing against the route, and is not asked for again elsewhere.
+func TestAnAnswerThatDidNotComeWholeIsCharged(t *testing.T) {
+	for _, why := range []error{assist.ErrCut, assist.ErrSilent, &assist.Declined{Model: "m"}} {
+		l, err := OpenLedger(filepath.Join(t.TempDir(), "l.jsonl"), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := Config{Currency: "USD", Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m", PriceIn: "1", PriceOut: "2"},
+			{Name: "b", URL: "http://localhost:2/v1", Model: "m"}}}
+		asked := map[string]int{}
+		g := New(cfg, func(r Route) (Model, error) { asked[r.Name]++; return halting{why}, nil }, l)
+		for range FailuresBeforeCooldown + 1 {
+			out, used, cost, err := g.For("jobs").(*bound).CompleteCosted(t.Context(), "s", "u")
+			if out != "" || !errors.Is(err, why) || used.Out != 4000 || cost != 9000 {
+				t.Fatalf("%v: %q, %+v, %d, %v", why, out, used, cost, err)
+			}
+		}
+		if got := l.TodayCost("jobs", time.Now()); got != Money(9000*(FailuresBeforeCooldown+1)) || asked["b"] != 0 || g.Health()[0].Resting {
+			t.Errorf("%v: %v charged, the other route asked %d times, %+v", why, got, asked["b"], g.Health()[0])
+		}
+	}
+}

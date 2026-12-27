@@ -52,7 +52,6 @@
 package assist
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,7 +68,6 @@ import (
 
 	"github.com/quilzo/quilzo/internal/fetch"
 	"github.com/quilzo/quilzo/internal/lazyre"
-	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/tmpl"
 )
@@ -734,79 +732,17 @@ func (h *HTTPModel) Complete(ctx context.Context, system, user string) (string, 
 	return out, err
 }
 
-// CompleteMetered is Complete, with what the provider says it used: the
-// usage block every OpenAI-compatible server returns, or an estimate when
-// it returns none.
+// CompleteMetered is Complete, with what the provider says it used, or an
+// estimate when it says nothing. What a call used is said with an error
+// too: an answer that was cut off was paid for.
 func (h *HTTPModel) CompleteMetered(ctx context.Context, system, user string) (string, Usage, error) {
-	if r, ok, err := h.chatVia(ctx, ChatRequest{Messages: []ChatMessage{
+	r, err := h.Chat(ctx, ChatRequest{Messages: []ChatMessage{
 		{Role: "system", Content: []Part{{Type: "text", Text: system}}},
 		{Role: "user", Content: []Part{{Type: "text", Text: user}}},
-	}}); ok {
-		return r.Message.Text(), r.Usage, err
-	}
-	payload := map[string]any{
-		"model": h.Model,
-		"messages": []map[string]string{
-			{"role": "system", "content": system},
-			{"role": "user", "content": user},
-		},
-		"stream": false,
-	}
-	h.Params.apply(payload, 0)
-	body, err := json.Marshal(payload)
+	}})
 	if err != nil {
-		return "", Usage{}, err
+		return "", r.Usage, err
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		h.BaseURL+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return "", Usage{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	// The key omitted rather than sent empty: "Bearer " with nothing after
-	// it is a credential that is present and blank, which some servers
-	// reject and others log as a failed authentication.
-	if err := h.prepare(req); err != nil {
-		return "", Usage{}, err
-	}
-
-	resp, err := h.Client.Do(req)
-	if err != nil {
-		return "", Usage{}, fmt.Errorf("model request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		var buf bytes.Buffer
-		_, _ = buf.ReadFrom(resp.Body)
-		snippet := strings.TrimSpace(buf.String())
-		snippet = plaintext.Clip(snippet, 300, "")
-		return "", Usage{}, &StatusError{Code: resp.StatusCode, Body: snippet}
-	}
-
-	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-		Usage *struct {
-			Prompt     int `json:"prompt_tokens"`
-			Completion int `json:"completion_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", Usage{}, fmt.Errorf("cannot read the model's reply: %w", err)
-	}
-	if len(out.Choices) == 0 {
-		return "", Usage{}, fmt.Errorf("the model returned no choices")
-	}
-	text := out.Choices[0].Message.Content
-	u := Estimate(system+user, text)
-	if out.Usage != nil && out.Usage.Prompt >= 0 && out.Usage.Completion >= 0 &&
-		(out.Usage.Prompt > 0 || out.Usage.Completion > 0) {
-		u = Usage{In: out.Usage.Prompt, Out: out.Usage.Completion, Reported: true}
-	}
-	return text, u, nil
+	text, err := r.Whole()
+	return text, r.Usage, err
 }

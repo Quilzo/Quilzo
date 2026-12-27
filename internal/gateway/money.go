@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/spend"
 )
@@ -103,6 +104,12 @@ func (r Route) prices() (in, out Money, err error) {
 		}
 	}
 	return in, out, nil
+}
+
+// costs is what a use of the route costs at its prices.
+func (r Route) costs(u assist.Usage) Money {
+	in, out, _ := r.prices()
+	return costOf(in, out, u.In, u.Out)
 }
 
 // caps are a budget's money limits, parsed; zero is none.

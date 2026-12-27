@@ -6,6 +6,8 @@ package assist
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -99,5 +101,40 @@ func TestAnEstimateCountsWhatIsWrittenInACall(t *testing.T) {
 		if r.Usage.Reported || r.Usage.Out < 1000 {
 			t.Errorf("%s: a call of 4000 characters is estimated at %+v", name, r.Usage)
 		}
+	}
+}
+
+// An answer that was cut off, withheld by the provider or left empty is not
+// handed on as the answer, and what it used is said all the same. In a
+// conversation a turn that was cut off is given, saying so: whoever holds the
+// conversation asks for the rest.
+func TestHalfAnAnswerIsNotTheAnswer(t *testing.T) {
+	declined := new(*Declined)
+	for name, c := range map[string]struct {
+		choice string
+		is     func(error) bool
+	}{
+		"cut off":        {`{"message":{"content":"Dear Mr Lind, your order of"},"finish_reason":"length"}`, func(err error) bool { return errors.Is(err, ErrCut) }},
+		"withheld":       {`{"message":{"content":"Dear"},"finish_reason":"content_filter"}`, func(err error) bool { return errors.As(err, declined) }},
+		"refused":        {`{"message":{"content":null,"refusal":"I can't help with that."},"finish_reason":"stop"}`, func(err error) bool { return errors.As(err, declined) }},
+		"empty":          {`{"message":{"content":" \n"},"finish_reason":"stop"}`, func(err error) bool { return errors.Is(err, ErrSilent) }},
+		"thoughts alone": {`{"message":{"content":"","reasoning":"Let me see"},"finish_reason":"length"}`, func(err error) bool { return errors.Is(err, ErrCut) }},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"choices":[%s],"usage":{"prompt_tokens":11,"completion_tokens":7}}`, c.choice)
+		}))
+		m, err := NewHTTPModelAt(srv.URL, "", "small")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, used, err := m.CompleteMetered(t.Context(), "You answer letters.", "Answer this one.")
+		if text != "" || !c.is(err) || used.In != 11 || used.Out != 7 {
+			t.Errorf("%s: %q, %+v, %v", name, text, used, err)
+		}
+		r, err := m.Chat(t.Context(), ChatRequest{Messages: []ChatMessage{{Role: "user", Content: []Part{{Type: "text", Text: "Hi"}}}}})
+		if name == "cut off" && (err != nil || r.Finish != "length" || r.Message.Text() == "") {
+			t.Errorf("a turn that was cut off: %+v, %v", r, err)
+		}
+		srv.Close()
 	}
 }
