@@ -86,8 +86,8 @@ func TestTheRulesDenyUnlessOneAllows(t *testing.T) {
 
 // A declaration that would allow what no rule may is refused: an agent
 // that changes, staff that create, a field nobody declared, a rule naming
-// no fields or nobody, a field changed and not read, a file, a question
-// asked only on an answer, and a collection that says nothing of why.
+// no fields or nobody, a field changed and not read, a file a job would
+// write, a question asked only on an answer, and a collection that says nothing of why.
 func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 	for _, x := range []struct {
 		change func(*Collection)
@@ -144,7 +144,9 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 		}, "change notes and not read it"},
 		{func(c *Collection) {
 			c.Fields = append(c.Fields, form.Field{Name: "scan", Label: "Scan", Kind: form.File})
-		}, "holds words and choices"},
+			c.Rules = append(c.Rules, Rule{Who: "agent:triage", May: Read, Fields: []string{"scan"}},
+				Rule{Who: "agent:triage", May: Change, Fields: []string{"scan"}})
+		}, "a job writes words"},
 		{func(c *Collection) {
 			c.Fields = append(c.Fields, form.Field{Name: "why", Label: "Why", Kind: form.Line, When: &form.When{Field: "status", Is: "refused"}})
 		}, "asks every field"},
@@ -173,16 +175,16 @@ func TestAMemberReadsAndChangesOnlyTheirOwn(t *testing.T) {
 	ana, bo := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	key := []byte("0123456789abcdef0123456789abcdef")
 	stamp := form.Stamp(key, time.Now().Add(-10*time.Second))
-	values, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), map[string]string{
+	taken, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{
 		"subject": "A broken window", "amount": "120", "details": "the back one",
-		"status": "paid", form.StampField: stamp}, "198.51.100.1", time.Now(), key)
+		"status": "paid", form.StampField: stamp}}, nil, time.Now(), key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := values["status"]; ok {
+	if _, ok := taken.Values["status"]; ok {
 		t.Fatal("a member set the status, which no rule lets them create")
 	}
-	r, err := s.Create(&c, ana, values)
+	r, err := s.Add(&c, ana, taken)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +221,11 @@ func TestAMemberReadsAndChangesOnlyTheirOwn(t *testing.T) {
 	}
 	// A member at the limit keeps no more.
 	c.PerMember = 1
-	if _, err := s.Create(&c, ana, values); !errors.Is(err, ErrFull) {
+	if _, err := s.Create(&c, ana, taken.Values); !errors.Is(err, ErrFull) {
 		t.Errorf("a member past the limit: %v", err)
 	}
 	// A script's, with no stamp, is refused as a form refuses it.
-	if _, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), map[string]string{"subject": "x"}, "", time.Now(), key); !errors.Is(err, form.ErrSpam) {
+	if _, err := c.Accept(c.FieldsFor(Who{Kind: Owner}, Create), Sent{Values: map[string]string{"subject": "x"}}, nil, time.Now(), key); !errors.Is(err, form.ErrSpam) {
 		t.Errorf("a create with no stamp: %v", err)
 	}
 }

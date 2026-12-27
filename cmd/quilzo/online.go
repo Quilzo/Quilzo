@@ -211,7 +211,7 @@ func onlineHooks(root, templates string) *admin.Online {
 }
 
 func (o *online) hooks() *admin.Online {
-	return &admin.Online{Now: o.now, Accounts: o.accounts, Put: o.put, Renew: o.renew, Stay: o.stay, Seen: o.seen}
+	return &admin.Online{Now: o.now, Accounts: o.accounts, Put: o.put, Renew: o.renew, Stay: o.stay, Seen: o.seen, Moved: o.moved}
 }
 
 func (o *online) now() (admin.OnlineNow, error) {
@@ -227,6 +227,14 @@ func (o *online) now() (admin.OnlineNow, error) {
 	if n.Name == "" {
 		n.Name = "quilzo"
 	}
+	if k.There.IsZero() && n.Blocked == "" {
+		// The daily allowance of the free plan is in rows written, and a
+		// file is several.
+		const most = 15000
+		if files, _, err := movingFiles(o.root, o.templates); err == nil && len(files) > most {
+			n.Many = len(files)
+		}
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.run != nil {
@@ -234,6 +242,14 @@ func (o *online) now() (admin.OnlineNow, error) {
 		n.Run = &run
 	}
 	return n, nil
+}
+
+// moved is where the store is worked on now, "" while that is here.
+func (o *online) moved() string {
+	if k, err := loadOnline(o.root); err == nil && !k.There.IsZero() {
+		return k.Admin
+	}
+	return ""
 }
 
 // seen lets go of a run that has ended, once it was read.
@@ -422,4 +438,3 @@ func saveOnline(root string, k onlineKept) error {
 	}
 	return atomicfile.Write(onlinePath(root), b, 0o600)
 }
-

@@ -538,20 +538,20 @@ func TestTheMemberRecordsScreenAsksWhatTheConsoleAsks(t *testing.T) {
 		t.Errorf("the reads on the record: %+v", reads)
 	}
 
-	named, err := h.Decide("claims", id, map[string]string{"status": "paid", "notes": ""}, desk)
+	named, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"status": "paid", "notes": ""}}, desk)
 	if err != nil || strings.Join(named, ",") != "status" {
 		t.Errorf("deciding: %v %v", named, err)
 	}
-	if named, err := h.Decide("claims", id, map[string]string{"status": "paid", "notes": ""}, desk); err != nil || len(named) != 0 {
+	if named, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"status": "paid", "notes": ""}}, desk); err != nil || len(named) != 0 {
 		t.Errorf("deciding the same again: %v %v", named, err)
 	}
-	if _, err := h.Decide("claims", id, map[string]string{"status": "paid"}, reader); err == nil {
+	if _, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"status": "paid"}}, reader); err == nil {
 		t.Error("a reader was told a decision was already made")
 	}
 	// What the member wrote is not theirs to change, and a guess at it is
 	// answered alike right or wrong.
 	for _, guess := range []string{"Something else", "A broken window"} {
-		if _, err := h.Decide("claims", id, map[string]string{"subject": guess}, desk); err == nil {
+		if _, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"subject": guess}}, desk); err == nil {
 			t.Errorf("the desk changed what the member wrote to %q, or was told it is that", guess)
 		}
 	}
@@ -559,13 +559,13 @@ func TestTheMemberRecordsScreenAsksWhatTheConsoleAsks(t *testing.T) {
 		t.Errorf("the decisions on the record: %+v", d)
 	}
 	// A note of two lines, sent again as a browser sends one, is the same.
-	if named, err := h.Decide("claims", id, map[string]string{"notes": "Seen.\nPaid."}, desk); err != nil || len(named) != 1 {
+	if named, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"notes": "Seen.\nPaid."}}, desk); err != nil || len(named) != 1 {
 		t.Errorf("a note of two lines: %v %v", named, err)
 	}
-	if named, err := h.Decide("claims", id, map[string]string{"notes": "Seen.\r\nPaid.", "status": "paid"}, desk); err != nil || len(named) != 0 {
+	if named, err := h.Decide("claims", id, memberdata.Sent{Values: map[string]string{"notes": "Seen.\r\nPaid.", "status": "paid"}}, desk); err != nil || len(named) != 0 {
 		t.Errorf("the same note as a browser sends it was logged as a change of %v: %v", named, err)
 	}
-	if _, err := h.Decide("claims", strings.Repeat("0", 32), map[string]string{"status": "paid"}, desk); !errors.Is(err, memberdata.ErrNotFound) {
+	if _, err := h.Decide("claims", strings.Repeat("0", 32), memberdata.Sent{Values: map[string]string{"status": "paid"}}, desk); !errors.Is(err, memberdata.ErrNotFound) {
 		t.Errorf("deciding on no record: %v", err)
 	}
 

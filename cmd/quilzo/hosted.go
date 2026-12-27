@@ -83,7 +83,10 @@ func hostedSettings(root string, at hostedAt, by *Caller) error {
 	changed := map[string]string{}
 	set := func(key, to string, always bool) error {
 		from := c.Raw(key)
-		if to == "" || from == to || from != "" && !always {
+		// The address the platform gave is not one somebody chose: it goes
+		// when the site gets a domain.
+		given := strings.HasSuffix(from, ".workers.dev") && !strings.HasSuffix(to, ".workers.dev")
+		if to == "" || from == to || from != "" && !always && !given {
 			return nil
 		}
 		changed[key] = to

@@ -18,11 +18,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
+	"github.com/quilzo/quilzo/internal/lazyre"
 )
 
 // File is one file of a part.
@@ -75,7 +75,7 @@ func (p Program) Size() (n int64) {
 	return n
 }
 
-var comment = regexp.MustCompile(`(?m)^\s*//.*$`)
+var comment = lazyre.New(`(?m)^\s*//.*$`)
 
 // Read reads the program from the folder cloud/build made, or Unpack filled.
 func Read(dir string) (Program, error) {

@@ -19,6 +19,25 @@ Unreleased
 *** Each answer says what it cost, where the model has a price.
 *** Needs a model that can call tools. Others work as before.
 
+** What people keep in your app can hold files and photographs
+*** A field of an app's data may take a photograph or a paper: from the
+    camera on a phone, from the disk on a computer. A list shows a small
+    picture, and a record the whole of it.
+*** Whoever may read the field may read the file, asked again each time it
+    is, and nobody else. It goes with its record, and is in a person's export
+    and erasure.
+*** Where and with what a photograph was taken is removed as it arrives.
+*** Ask the assistant for it: "a board where our team reports what is broken,
+    with a photo".
+
+** Bring the records you already have into your app
+*** From an Excel workbook or a CSV, on the App data screen or with `quilzo
+    memberdata import`. You see what would be added, column by column, and
+    which rows are wrong and why, before anything is.
+*** All of a spreadsheet's records are added or none are, and the last one is
+    undone in one step.
+*** `quilzo records import` and the Records screen read Excel workbooks too.
+
 ** The assistant finds parts of a page nobody can see
 *** A part added to a page whose layout draws none was accepted and never
     shown. The assistant is now told, with the layouts that do draw them.

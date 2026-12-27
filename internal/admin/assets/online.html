@@ -70,6 +70,7 @@
 
 {{else}}
 <p class="lead">Your site and your apps on your own Cloudflare account, open to everybody, with this computer switched off. It is free to begin.</p>
+{{if .Many}}<p class="notice">There are {{.Many}} files to move. Cloudflare's free plan may stop taking them before the end of a day; its paid plan takes them at once. If it stops, try again with the same address: nothing is lost or doubled.</p>{{end}}
 {{if .Begun}}<p class="notice">A try did not get to its end. Try again with the same address: nothing there is lost or doubled.</p>{{end}}
 <h2 class="visually-hidden">Two steps</h2>
 <ol class="steps-list">

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/collection"
+	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/public"
@@ -136,6 +137,11 @@ func TestTheLeakCheckKnowsWhoAnAppShowsWhat(t *testing.T) {
 	t.Cleanup(func() { leakWords = was })
 	app := appPackage(t, root, teamApp).AppData[0]
 	app.Review, app.PerMember = true, 1
+	// And its files: one the others are shown, and one its writer's alone.
+	app.Fields = append(app.Fields, form.Field{Name: "photo", Label: "Picture", Kind: form.File},
+		form.Field{Name: "receipt", Label: "Receipt", Kind: form.File})
+	app.Rules = append(app.Rules, memberdata.Rule{Who: memberdata.Owner, May: memberdata.Read, Fields: []string{"photo", "receipt"}},
+		memberdata.Rule{Who: memberdata.Member, May: memberdata.Read, Fields: []string{"photo"}})
 	open := app
 	open.Name, open.Title = "ideas", "Ideas"
 	open.Rules = append(slices.Clone(app.Rules), memberdata.Rule{Who: memberdata.Anyone, May: memberdata.Read, Fields: []string{"what"}})

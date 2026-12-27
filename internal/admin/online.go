@@ -33,6 +33,8 @@ type Online struct {
 	Stay func(by Actor) error
 	// Seen is that somebody has read how it ended.
 	Seen func()
+	// Moved is where the store is worked on now, "" while that is here.
+	Moved func() string
 }
 
 // OnlineAccount is an account at Cloudflare.
@@ -54,9 +56,12 @@ type OnlineNow struct {
 	There                      time.Time
 	// Begun is a try that did not get to its end. Name is what it is called
 	// there, or would be.
-	Begun     bool
-	Name      string
-	Blocked   string
+	Begun   bool
+	Name    string
+	Blocked string
+	// Many is how many files there are to move, when that is more than the
+	// free plan takes in a day.
+	Many      int
 	TokenLink string
 	Run       *OnlineRun
 }

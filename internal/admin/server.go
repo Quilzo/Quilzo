@@ -1322,6 +1322,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	// cannot forget it.
 	data["SidebarHidden"] = sidebarHidden(r)
 
+	// A store that has moved is a copy, whichever screen of it is open.
+	if s.Online != nil && s.Online.Moved != nil {
+		data["MovedTo"] = s.Online.Moved()
+	}
+
 	// Where the preference toggles come back to.
 	//
 	// Every response here sets Referrer-Policy: no-referrer, so the browser
@@ -1541,6 +1546,10 @@ func FileBody(r *http.Request) int64 {
 		return MaxRecordUpload + 1<<20
 	case evidenceImportPath:
 		return evidence.MaxFile + 1<<20
+	case memberDecidePath:
+		return memberDecideBody
+	case memberBringPath:
+		return memberBringBody
 	}
 	return 0
 }

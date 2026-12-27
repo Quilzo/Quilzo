@@ -20,9 +20,12 @@ COPY . .
 # inside the image produced a document naming version "dev", which is the exact
 # failure that reasoning exists to prevent.
 ARG VERSION=dev
+# The SHA-256 of the release's quilzo-cloudflare.tar.gz, which `Put it online`
+# fetches and checks. Without it the image says it cannot.
+ARG CLOUD_DIGEST=
 # The flags are the Makefile's, so the image holds the program people download.
 RUN CGO_ENABLED=0 go build -trimpath -gcflags=github.com/quilzo/quilzo/...=-l \
-    -ldflags "-s -w -X main.version=$VERSION" -o /out/quilzo ./cmd/quilzo
+    -ldflags "-s -w -X main.version=$VERSION -X main.cloudDigest=$CLOUD_DIGEST" -o /out/quilzo ./cmd/quilzo
 # Empty store and templates directories, carried into the final image so they
 # exist there with the right owner. Docker seeds a named volume from whatever
 # is at the mount point in the image, ownership included — and if nothing is
