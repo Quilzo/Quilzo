@@ -52,3 +52,29 @@ func TestALicenceBesideAFontIsNotAWarning(t *testing.T) {
 			"served, and it will not be; that still has to be said")
 	}
 }
+
+// A typeface cut down from one whose name is reserved is called something
+// else, in the program and in the file, and its makers are named beside it.
+func TestTheShelfIsUnderItsOwnNames(t *testing.T) {
+	readme, err := Shelf("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ofl, err := Shelf("OFL.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Google Sans Flex", "Lora", "Plex", "Bricolage Grotesque"} {
+		if !strings.Contains(string(readme), name) || !strings.Contains(string(ofl), name) {
+			t.Errorf("%s is not credited", name)
+		}
+	}
+	for _, f := range shelves {
+		if !strings.HasPrefix(f.family, "Quilzo ") || !strings.HasPrefix(f.file, "quilzo-") {
+			t.Errorf("%s is offered as %s", f.file, f.family)
+		}
+		if !strings.Contains(string(readme), f.file) {
+			t.Errorf("README.md does not say where %s is from", f.file)
+		}
+	}
+}

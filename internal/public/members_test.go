@@ -412,7 +412,7 @@ func TestWithAccountsOffThereAreNone(t *testing.T) {
 	}
 }
 
-// The account page runs its one script by nonce, and says nothing a
+// The account page runs its script by nonce, and an app's own, and says nothing a
 // redirect could put words into.
 func TestTheAccountPageRunsOnlyItsOwnScript(t *testing.T) {
 	st, _ := memberSite(t, "open")
@@ -423,7 +423,7 @@ func TestTheAccountPageRunsOnlyItsOwnScript(t *testing.T) {
 		t.Error("the address put words on the page")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	m := regexp.MustCompile(`script-src 'nonce-([A-Za-z0-9_-]+)'`).FindStringSubmatch(csp)
+	m := regexp.MustCompile(`script-src ` + regexp.QuoteMeta(NativeScript) + ` 'nonce-([A-Za-z0-9_-]+)'(?:;|$)`).FindStringSubmatch(csp)
 	if m == nil || !strings.Contains(body, `nonce="`+m[1]+`"`) {
 		t.Errorf("the page's script and its policy disagree:\n  %s", csp)
 	}

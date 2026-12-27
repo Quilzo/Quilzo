@@ -219,7 +219,11 @@ func (st *Site) actWait(w http.ResponseWriter, r *http.Request, a assistant.Assi
 			conversation += "?embed=" + r.URL.Query().Get("embed")
 		}
 	}
-	_ = actTemplate.Execute(w, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
+	at := r.URL.Path
+	if embedded {
+		at = ""
+	}
+	st.writeNative(w, http.StatusOK, at, false, actTemplate, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
 		"Embedded": embedded, "Person": res.State == chatact.Person, "Failed": res.State == chatact.Failed,
 		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(),
 		"Conversation": conversation, "Days": a.Keep(), "Stalled": stalled, "Stopped": stopped})

@@ -44,6 +44,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -141,6 +142,9 @@ type Turn struct {
 	Marks []Mark `json:"marks,omitempty"`
 	// Anywhere lets a change reach beyond what was pointed at.
 	Anywhere bool `json:"anywhere,omitempty"`
+	// Brought is a design they brought with it, to be followed. Only the
+	// newest in a conversation keeps its picture.
+	Brought *feature.OwnDesign `json:"brought,omitempty"`
 	// Agreed is the turn whose plan this one carries out, 0 for none.
 	Agreed int `json:"agreed,omitempty"`
 	// Later is what the person added while it was being answered.
@@ -251,6 +255,11 @@ type LookChange struct {
 	Before map[string]string `json:"before,omitempty"`
 	After  map[string]string `json:"after,omitempty"`
 	Words  []string          `json:"words,omitempty"`
+	// Design is a whole look that was decided, and LayerBefore and
+	// LayerAfter the site's style layer either side of it.
+	Design      *feature.Design `json:"design,omitempty"`
+	LayerBefore string          `json:"layer_before,omitempty"`
+	LayerAfter  string          `json:"layer_after,omitempty"`
 }
 
 // MenusChange is a change to the site's menus. Visitors see a menu as soon
@@ -390,4 +399,28 @@ func NewTalk(owner string, now time.Time) (*Talk, error) {
 		return nil, err
 	}
 	return &Talk{ID: hex.EncodeToString(b), Owner: owner, Started: now, Changed: now, Turns: []Turn{}}, nil
+}
+
+// Bring puts a design with a turn, and lets go of the pictures brought
+// before it: they are large, and a design is followed from one.
+func (k *Talk) Bring(t *Turn, o *feature.OwnDesign) {
+	if o.Empty() {
+		return
+	}
+	for i := range k.Turns {
+		if b := k.Turns[i].Brought; b != nil {
+			b.Picture = nil
+		}
+	}
+	t.Brought = o
+}
+
+// Shown is the newest design brought to the conversation, nil for none.
+func (k *Talk) Shown() *feature.OwnDesign {
+	for i := len(k.Turns) - 1; i >= 0; i-- {
+		if b := k.Turns[i].Brought; !b.Empty() {
+			return b
+		}
+	}
+	return nil
 }

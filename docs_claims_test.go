@@ -598,7 +598,7 @@ func TestTheLicenceTextIsOneText(t *testing.T) {
 // of them, and the release and the container image carry LICENSE and NOTICE.
 func TestEveryCopyCarriesTheLicenceAndNotices(t *testing.T) {
 	notice := read(t, "NOTICE")
-	for _, embedded := range []string{"Go standard library", "internal/admin/assets/fonts",
+	for _, embedded := range []string{"Go standard library", "internal/webfont/shelf",
 		"internal/admin/assets/icons", "internal/icons",
 		"internal/selfvuln", "internal/fedramp"} {
 		if !strings.Contains(notice, embedded) {
@@ -617,7 +617,7 @@ func TestEveryCopyCarriesTheLicenceAndNotices(t *testing.T) {
 	// The image's binary is built from what .dockerignore lets in, and the
 	// typeface's and icons' READMEs say what was changed.
 	ignore := read(t, ".dockerignore")
-	for _, f := range []string{"internal/admin/assets/fonts/README.md", "internal/admin/assets/icons/README.md"} {
+	for _, f := range []string{"internal/webfont/shelf/README.md", "internal/admin/assets/icons/README.md"} {
 		if !strings.Contains(ignore, "!"+f) {
 			t.Errorf(".dockerignore leaves %s out of the image's binary", f)
 		}

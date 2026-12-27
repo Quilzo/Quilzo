@@ -6,10 +6,12 @@ package public
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/form"
+	"github.com/quilzo/quilzo/internal/memberdata"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/throttle"
 )
@@ -96,19 +98,22 @@ func (t *ShareTarget) limiter(forms *Forms) *throttle.Limiter {
 // A GET share target would put the shared text in a query string, which is
 // simpler and puts whatever somebody shared into every access log between here
 // and them.
-func (st *Site) shareManifest() map[string]any {
-	if st.Share == nil || st.Share.Form == "" {
-		return nil
+func (st *Site) shareManifest(app bool) map[string]any {
+	sh := st.Share
+	if sh == nil || sh.Form == "" {
+		if _, sh = st.shareInto(); sh == nil || !app {
+			return nil
+		}
 	}
+	// Under their own names, which handleShare puts into the form's. They
+	// were declared under the form's, so a phone sent "subject" to a handler
+	// that reads "title", and every share arrived empty.
 	params := map[string]any{}
-	if st.Share.TitleField != "" {
-		params["title"] = st.Share.TitleField
-	}
-	if st.Share.TextField != "" {
-		params["text"] = st.Share.TextField
-	}
-	if st.Share.URLField != "" {
-		params["url"] = st.Share.URLField
+	for shared, field := range map[string]string{
+		"title": sh.TitleField, "text": sh.TextField, "url": sh.URLField} {
+		if field != "" {
+			params[shared] = shared
+		}
 	}
 	if len(params) == 0 {
 		return nil
@@ -129,6 +134,10 @@ func (st *Site) shareManifest() map[string]any {
 // notice to be wrong.
 func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 	if st.Share == nil || st.Share.Form == "" {
+		if c, into := st.shareInto(); into != nil && r.Method == http.MethodPost && fromDevice(r) {
+			st.shareToApp(w, r, c, into)
+			return
+		}
 		st.page(w, r)
 		return
 	}
@@ -208,6 +217,85 @@ func (st *Site) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/"+st.Share.Form+"?shared=1", http.StatusSeeOther)
+}
+
+// shareInto is where a share to an app goes when its owner names no form:
+// the form its members keep something with that has room for one, a field of
+// several lines or one for a link, and which field takes which part. Nil when
+// no collection has such a field a member may write.
+func (st *Site) shareInto() (*memberdata.Collection, *ShareTarget) {
+	if !st.memberDataOn() {
+		return nil, nil
+	}
+	set, err := st.MemberData.Set()
+	if err != nil {
+		return nil, nil
+	}
+	for i := range set.Collections {
+		c, into := &set.Collections[i], &ShareTarget{}
+		for _, name := range c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create) {
+			f, _ := c.Field(name)
+			says := strings.ToLower(f.Name + " " + f.Label)
+			switch {
+			case f.Sensitive:
+			case f.Kind == form.Para && into.TextField == "":
+				into.TextField = name
+			case f.Kind != form.Line:
+			case into.URLField == "" && (strings.Contains(says, "link") || strings.Contains(says, "url") || strings.Contains(says, "website")):
+				into.URLField = name
+			case into.TitleField == "":
+				into.TitleField = name
+			}
+		}
+		if into.TextField != "" || into.URLField != "" {
+			return c, into
+		}
+	}
+	return nil, nil
+}
+
+// fromDevice says a request is the device's own, as a share is, and not one
+// another site's page sent: that page could put its words in a member's form.
+func fromDevice(r *http.Request) bool {
+	from := r.Header.Get("Sec-Fetch-Site")
+	return from == "" || from == "none" || from == "same-origin"
+}
+
+// shareToApp shows a member the form with what they shared in it, for them to
+// read, finish and send. Nothing is kept before that.
+func (st *Site) shareToApp(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, into *ShareTarget) {
+	m, in := st.signedIn(r)
+	if !in {
+		st.membersOnlyGate(w, MyPath(c.Name))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxShareBytes)
+	if err := r.ParseMultipartForm(maxShareBytes); err != nil && r.ParseForm() != nil {
+		http.Error(w, "that share could not be read", http.StatusBadRequest)
+		return
+	}
+	part := func(name string) string {
+		return plaintext.Clip(strings.TrimSpace(r.FormValue(name)), maxShareField, "")
+	}
+	title, text, link := part("title"), part("text"), part("url")
+	// Android sends a link as the text.
+	if u, err := url.Parse(text); link == "" && err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" &&
+		!strings.ContainsAny(text, " \n") {
+		text, link = "", text
+	}
+	typed := map[string]string{}
+	left := []string{}
+	for _, p := range []struct{ field, value string }{{into.TitleField, title}, {into.URLField, link}} {
+		if p.field == "" {
+			left = append(left, p.value)
+		} else {
+			typed[p.field] = p.value
+		}
+	}
+	if into.TextField != "" {
+		typed[into.TextField] = strings.TrimSpace(strings.Join(append([]string{text}, left...), "\n"))
+	}
+	st.renderMine(w, r, c, m, "", typed, http.StatusOK)
 }
 
 // maxShareBytes bounds a whole share.

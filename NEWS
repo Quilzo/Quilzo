@@ -7,6 +7,30 @@ has the rest.
 Unreleased
 ==========
 
+** An app opens like one made for the phone or the computer it is on
+*** Opened from its icon, a site people sign in to has tabs along the bottom
+    of a phone, or in the title bar of a computer, a way back on every inner
+    page, bars in its own colour in light and dark, and pages that slide in
+    and out. Nothing to turn on. In a browser it looks as it did.
+*** It opens without a connection from the first visit. Turn that off with
+    `quilzo config set site.offline false`.
+*** What somebody shares to it from another app opens its form, filled in.
+*** The icon counts the notifications that wait to be read.
+
+** Every site has an icon
+*** The first letter of its name on its main colour, at every size a phone and
+    a computer ask for, until you name a picture of your own. /favicon.ico was
+    a 404.
+*** Your one picture is enough for an iPhone and for Android's shapes too.
+
+** Fixed: what a phone shared to the site arrived empty
+*** The phone was told to send each part under the name of the form's field,
+    and the site read it under another. It works with no change to `share.*`.
+
+** Fixed: a phone offered the footer's pages on the icon's long press
+*** A site with a menu called "footer" had its shortcuts from that one. They
+    are the main menu's.
+
 ** The assistant works in steps until what you asked for works
 *** It reads the pages, makes a change, is told what that broke, puts it
     right, uses the page as a visitor would and looks at a picture of it, on

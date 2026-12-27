@@ -42,11 +42,18 @@ each under its own licence.
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-* Quilzo UI, the interface typeface (internal/admin/assets/fonts), is a
-  Modified Version of Google Sans Flex, Copyright 2015 The Google Sans Flex
-  Authors (https://github.com/googlefonts/googlesans-flex), under the SIL Open
-  Font License 1.1. The licence and what was changed are beside the file, in
-  OFL.txt and README.md, and both are carried in the binary.
+* The typefaces (internal/webfont/shelf) are Modified Versions under the SIL
+  Open Font License 1.1, renamed: Quilzo UI from Google Sans Flex, Copyright
+  2015 The Google Sans Flex Authors
+  (https://github.com/googlefonts/googlesans-flex); Quilzo Serif from Lora,
+  Copyright 2011 The Lora Project Authors
+  (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name
+  "Lora"; Quilzo Sans and Quilzo Mono from IBM Plex Sans and IBM Plex Mono,
+  Copyright 2017, 2019 IBM Corp., with Reserved Font Name "Plex"; and Quilzo
+  Display from Bricolage Grotesque, Copyright 2022 The Bricolage Grotesque
+  Project Authors (https://github.com/ateliertriay/bricolage). The licence
+  and what was changed are beside the files, in OFL.txt and README.md, and
+  both are carried in the binary.
 
 * The interface icons (internal/admin/assets/icons and internal/icons) are
   Material Symbols by Google LLC

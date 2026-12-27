@@ -141,7 +141,8 @@ func Tools(h Has) []assist.ChatTool {
 		}, "do", "page")), true))
 	add(ToolLook, "Changes how the whole site looks: "+lookShape(),
 		obj(map[string]any{"style": oneOf(theme.Styles...), "colour": str("#rrggbb"), "motion": oneOf(theme.Motions...),
-			"scheme": oneOf(theme.SchemeChoices...), "corner": oneOf(theme.Corners...)}))
+			"scheme": oneOf(theme.SchemeChoices...), "corner": oneOf(theme.Corners...),
+			"redesign": str("what a whole new look should be like, in the person's words")}))
 	add(ToolMenus, "Changes the site's menus: "+menuShape,
 		object1("menus", listOf(obj(map[string]any{"menu": str("the menu's name"), "do": oneOf("add", "rename", "point", "move", "remove"),
 			"id": str("an entry's id"), "label": str("what it says"), "page": str("the page it goes to"),

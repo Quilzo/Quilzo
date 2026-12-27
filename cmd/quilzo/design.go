@@ -106,6 +106,10 @@ func loadDesign(dir string) (*Design, error) {
 		return nil, terr
 	}
 	th, problems := theme.New(overrides, fonts.Families())
+	if with, added := fonts.WithShelf(th.Faces()); added {
+		d.Fonts = with
+		th, problems = theme.New(overrides, with.Families())
+	}
 	for _, p := range problems {
 		// A bad token is reported and skipped rather than fatal. A site whose
 		// server refuses to start because one colour is malformed is a site

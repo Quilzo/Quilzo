@@ -71,6 +71,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/oscal"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/webfont"
 	"html/template"
 	"io"
 	"io/fs"
@@ -2686,10 +2687,10 @@ func (s *Server) handleBrandCSS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleFont serves the interface's typeface. See assets/fonts/README.md.
+// handleFont serves the interface's typeface. See internal/webfont/shelf/README.md.
 // Immutable: a new version of the font is a new file name.
 func (s *Server) handleFont(w http.ResponseWriter, r *http.Request) {
-	b, err := assets.ReadFile("assets/fonts/quilzo-ui.woff2")
+	b, err := webfont.Shelf("quilzo-ui.woff2")
 	if err != nil {
 		http.Error(w, "missing font", http.StatusInternalServerError)
 		return

@@ -124,6 +124,7 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 	}
 
 	args := firstOf(r.URL.Query())
+	theirs := st.ownTabs(w, r)
 	draw := func() (string, string, error) {
 		row, err := st.findRecord(d, key, args)
 		if err != nil {
@@ -133,6 +134,7 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		if err != nil {
 			return "", "", err
 		}
+		html = st.native(r, html, r.URL.Path, theirs)
 		return html, st.drawnTag(html, stamps), nil
 	}
 	h := w.Header()
@@ -147,6 +149,8 @@ func (st *Site) detailRoute(w http.ResponseWriter, r *http.Request,
 		shared, control = false, "private, no-cache"
 		h.Add("Vary", "Cookie")
 		h.Add("Vary", "Sec-GPC")
+	case theirs:
+		shared, control = false, "private, no-cache"
 	}
 	var html, tag string
 	var err error

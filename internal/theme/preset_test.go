@@ -42,7 +42,7 @@ func TestEveryStylePassesAndIsServed(t *testing.T) {
 		if f := th.Check(); Blocks(f) {
 			t.Errorf("%s fails the contrast checks: %v", style, f)
 		}
-		if style != "classic" && !strings.Contains(th.Preset(), "/* style: "+style+" */") {
+		if style != "classic" && !strings.Contains(th.Preset()+th.Designed(), "/* style: "+style+" */") {
 			t.Errorf("%s's layer is not in the preset", style)
 		}
 		if strings.Contains(th.CSS(), "--style") {
@@ -55,7 +55,11 @@ func TestEveryStylePassesAndIsServed(t *testing.T) {
 // be a colour the contrast gate never sees.
 func TestNoStyleCarriesAColourOfItsOwn(t *testing.T) {
 	literal := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|\b(?:white|black|red|blue|green|gray|grey)\b`)
-	for name, css := range presetCSS {
+	for _, name := range Styles {
+		css := presetCSS[name]
+		if css == "" {
+			css = look(name)
+		}
 		if m := literal.FindString(css); m != "" {
 			t.Errorf("%s carries %q", name, m)
 		}

@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/analytics"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"io"
@@ -206,6 +207,9 @@ type Site struct {
 	// built-in stacks — and the only alternative to a self-hosted face, because
 	// there is deliberately no way to name a remote one.
 	Fonts *webfont.Set
+	// ArtColours is what the pictures that come with the program are painted
+	// in (art.go), for each mood. Nil, and there are none.
+	ArtColours func(mood string) art.Palette
 	// Background and ThemeColour are what an installed app paints before the
 	// page arrives, and what the browser tints its chrome with.
 	//
@@ -216,6 +220,10 @@ type Site struct {
 	// deployment that has not been given a theme still needs an answer.
 	Background  string
 	ThemeColour string
+	// BackgroundDark is Background as a reader who prefers dark has it, or
+	// "" where the site is drawn in one scheme. An app's pages name both, so
+	// the bar at the top of the device is the page's colour in each.
+	BackgroundDark string
 	// Stylesheet is served at /site.css, held in memory. Empty means the route
 	// 404s rather than falling back to something: a site whose stylesheet
 	// silently comes from somewhere else is a site whose appearance has an
@@ -459,6 +467,7 @@ func (st *Site) Patterns() []Pattern {
 	add(jsonPath, st.feed)
 	add("/site.css", st.stylesheet)
 	under("/fonts/", st.font)
+	under(art.Prefix, st.artFile)
 	add("/robots.txt", st.robots)
 	// The speculation rules, as a document rather than an element: this site
 	// sends script-src 'none', so the usual script tag would never run.
@@ -468,9 +477,10 @@ func (st *Site) Patterns() []Pattern {
 	under("/shared/", st.shared)
 	add(ReportsPath, st.reportsHandler)
 	add("/favicon.ico", st.favicon)
-	for _, size := range IconSizes {
-		add(iconPath(size), st.iconAtSize(size))
+	for _, ic := range madeIcons {
+		add(ic.Path, st.iconAt(ic))
 	}
+	add(NativeCSSPath, st.nativeStylesheet)
 	under("/form/", st.submit)
 	add("/ask/", st.orPage(st.ask))
 	// NLWeb: the site asked in natural language by any agent, as data. See
@@ -1152,10 +1162,13 @@ func (st *Site) securityHeaders(next http.Handler) http.Handler {
 			}
 			h.Set(name, value)
 			if st.Offline {
-				allowOffline(h)
+				allowWorker(h, OfflineScript)
+			}
+			if st.appFor(r) {
+				allowScript(h, NativeScript)
 			}
 			if st.OfflineForms {
-				allowOfflineForms(h)
+				allowWorker(h, OfflineFormsScript)
 			}
 		}
 
@@ -1444,6 +1457,8 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 	booking := len(bookingsOnPage(body)) > 0 && st.bookingsOn()
 	// What an app's people keep is drawn for whoever is asking.
 	keeps := len(appOn(body)) > 0 && st.memberDataOn()
+	// And an app's tabs, for a member who is shown more of them.
+	theirs := st.ownTabs(w, r)
 	// What a page says after a sign-up is said to the one who signed up.
 	signedUp := signup && (r.URL.Query().Get("newsletter") != "" || r.URL.Query().Get("newsletter_error") != "")
 	shared := false
@@ -1470,7 +1485,7 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Vary", "Cookie")
 		w.Header().Set("X-Robots-Tag", "noindex")
-	} else if inExperiment || personal || asks {
+	} else if inExperiment || personal || asks || theirs {
 		// Private: a shared cache holding one visitor's variant would hand
 		// it to everybody, which ends the experiment and ruins its data.
 		//
@@ -1533,6 +1548,11 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		if m := pageScriptsMarkup(onPage, boxed); m != "" {
 			html = insertBeforeBodyEnd(html, m)
 		}
+		at := "/" + name
+		if name == st.indexName() {
+			at = "/"
+		}
+		html = st.native(r, html, at, theirs)
 		html = st.annotateTools(html)
 		return html, st.drawnTag(html, stamps), nil
 	}
@@ -1796,15 +1816,15 @@ func firstColour(configured, fallback string) string {
 
 // manifest describes the site to a browser being asked to install it.
 func (st *Site) manifest(w http.ResponseWriter, r *http.Request) {
-	b, _ := json.MarshalIndent(st.manifestDoc(), "", "  ")
+	b, _ := json.MarshalIndent(st.manifestDoc(st.appFor(r)), "", "  ")
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write(b)
 }
 
-// manifestDoc is the manifest, which the install check reads as a browser
-// would (appcheck.go).
-func (st *Site) manifestDoc() map[string]any {
+// manifestDoc is the manifest, of an app or of a site that is none, which the
+// install check reads as a browser would (appcheck.go).
+func (st *Site) manifestDoc(app bool) map[string]any {
 	doc := map[string]any{
 		// Its identity as an installed app, apart from where it starts: a
 		// browser that derives one from start_url treats the app as another
@@ -1841,56 +1861,60 @@ func (st *Site) manifestDoc() map[string]any {
 	// Pages only. An external target in a shortcut sends somebody out of the
 	// installed app from its own icon, which is not what they pressed it for,
 	// and a heading is not a destination at all.
-	if sc := st.shortcuts(); len(sc) > 0 {
+	if sc := st.shortcuts(app); len(sc) > 0 {
 		doc["shortcuts"] = sc
 	}
 	// The share sheet, when the operator has pointed it at a form.
-	if sh := st.shareManifest(); sh != nil {
+	if sh := st.shareManifest(app); sh != nil {
 		doc["share_target"] = sh
+	}
+	if app {
+		// Its bars are the page's colour, which each page says again for
+		// light and for dark (native.go), and on a computer the title bar's
+		// room is its own, where the system gives it.
+		doc["theme_color"] = doc["background_color"]
+		doc["display_override"] = []string{"window-controls-overlay", "standalone"}
 	}
 	return doc
 }
 
-// shortcuts builds the manifest's shortcut list from the primary menu.
+// shortcuts builds the manifest's shortcut list from the site's menu.
 //
 // Four at most. The specification sets no limit and platforms quietly impose
 // their own — Android shows four — so a longer list is silently truncated by
 // somebody else's rule rather than by a decision here.
-func (st *Site) shortcuts() []map[string]any {
-	if st.Menus == nil {
-		return nil
-	}
-	set, err := st.Menus()
-	if err != nil || set == nil {
-		return nil
-	}
-	names := set.Names()
-	if len(names) == 0 {
-		return nil
-	}
-	m, ok := set.Get(names[0])
-	if !ok {
-		return nil
-	}
-
+//
+// An app's are its tabs, without the front page, which the icon itself
+// opens.
+func (st *Site) shortcuts(app bool) []map[string]any {
 	out := make([]map[string]any, 0, 4)
-	for _, it := range m.Items {
-		if len(out) == 4 {
-			break
+	add := func(label, href string) {
+		if len(out) < 4 {
+			out = append(out, map[string]any{"name": label, "url": href})
 		}
+	}
+	if app {
+		first, rest := st.tabs(false)
+		for _, t := range append(first, rest...) {
+			if t.Href != "/" && strings.HasPrefix(t.Href, "/") {
+				add(t.Label, t.Href)
+			}
+		}
+		return out
+	}
+	m := st.mainMenu()
+	if m == nil {
+		return nil
+	}
+	for _, it := range m.Items {
 		// Top-level pages only. A nested item is a detail of a section rather
 		// than one of the four things somebody reaches for first.
 		if it.Kind != menu.Page || it.Parent != "" || it.Target == "" {
 			continue
 		}
-		label := strings.TrimSpace(it.Label)
-		if label == "" {
-			continue
+		if label := strings.TrimSpace(it.Label); label != "" {
+			add(label, "/"+it.Target)
 		}
-		out = append(out, map[string]any{
-			"name": label,
-			"url":  "/" + it.Target,
-		})
 	}
 	return out
 }
@@ -1917,6 +1941,15 @@ func (st *Site) serviceWorker(w http.ResponseWriter, r *http.Request) {
 }
 
 func (st *Site) offline(w http.ResponseWriter, r *http.Request) {
+	// An app's own, in its look and with its tabs, all of which the worker
+	// keeps. The link looks again at the address that was asked for, which
+	// is the one this page is shown at.
+	if st.appFor(r) {
+		st.plain(w, r, http.StatusOK, plainPage{title: "You are offline", class: "qz-offline",
+			text:     "This page opens when the connection is back. What you opened before may still be here.",
+			linkText: "Try again"})
+		return
+	}
 	// Plain, self-contained, and accessible: it is shown to somebody who has
 	// already lost the network, so it cannot fetch anything.
 	//
@@ -2352,6 +2385,11 @@ const offlineWorker = `// quilzo service worker. Network-first: publishing must 
 const CACHE = 'quilzo-v2';
 const OFFLINE = '/offline';
 
+const keeps = (res, url) => {
+  const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
+  return res.ok && !cc.includes('no-store') && !cc.includes('private') && url.search === '';
+};
+
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
 });
@@ -2377,9 +2415,7 @@ self.addEventListener('fetch', (e) => {
         // an address with a query (one visitor's search or sign-up) are
         // that visitor's alone, and are not kept on a device the next
         // person may open.
-        const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
-        const mine = cc.includes('no-store') || cc.includes('private') || url.search !== '';
-        if (res.ok && !mine) {
+        if (keeps(res, url)) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(e.request, copy));
         }
@@ -2418,6 +2454,9 @@ func (st *Site) workerJS() string {
 	js := keepNothingWorker
 	if st.Offline {
 		js = offlineWorker
+		if st.isApp() {
+			js += st.nativeWorker()
+		}
 	}
 	if st.OfflineForms {
 		js += formsWorker(st.formsNeverKept())

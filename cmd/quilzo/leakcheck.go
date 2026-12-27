@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/member"
@@ -265,6 +266,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/feed.xml": oneAddress, "/feed.json": oneAddress, "/site.css": oneAddress,
 	"/fonts/":     func(e *leakEnv) []leakAsk { return leakGet("/fonts/" + e.canary + ".woff2") },
+	art.Prefix:    func(e *leakEnv) []leakAsk { return leakGet(art.Prefix+e.canary+".jpg", art.Prefix+"blocks-640.jpg") },
 	"/robots.txt": oneAddress, public.SpeculationPath: oneAddress, "/llms.txt": oneAddress,
 	"/media/":  func(e *leakEnv) []leakAsk { return leakGet("/media/" + e.canary) },
 	"/shared/": func(e *leakEnv) []leakAsk { return leakGet("/shared/" + strings.Repeat("0", 32)) },
@@ -272,6 +274,8 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return []leakAsk{leakPost(public.ReportsPath, "application/reports+json", "[]")}
 	},
 	"/favicon.ico": oneAddress, "/icon-192.png": oneAddress, "/icon-512.png": oneAddress,
+	"/icon-maskable-192.png": oneAddress, "/icon-maskable-512.png": oneAddress, "/icon-monochrome-512.png": oneAddress,
+	"/apple-touch-icon.png": oneAddress, public.NativeCSSPath: oneAddress,
 	// Every form, its page and what sending it nothing answers.
 	"/form/": func(e *leakEnv) []leakAsk {
 		out := leakGet("/form/" + e.canary)
@@ -321,7 +325,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/account.js": oneAddress,
 	// A page may have the name one of the site's own begins with.
-	"/fonts": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
+	"/fonts": oneAddress, "/art": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
 	"/live/app": oneAddress, "/live/board": oneAddress,
 	"/board/": func(e *leakEnv) []leakAsk {
 		out := []leakAsk{}

@@ -208,10 +208,20 @@ func TestTheWorkerTakesTheSitesNameAsAString(t *testing.T) {
 	if !strings.Contains(js, "m.title : "+string(want)+";") {
 		t.Errorf("the name is not the JSON string %s", want)
 	}
-	if strings.Contains(js, "PUSH_NAME") || strings.Contains(js, "PUSH_ICON") || strings.Contains(js, "\u2028") {
+	if strings.Contains(js, "PUSH_NAME") || strings.Contains(js, "PUSH_COUNTS") || strings.Contains(js, "PUSH_ICON") || strings.Contains(js, "\u2028") {
 		t.Error("the worker is left unfilled, or carries a raw line separator")
 	}
-	if !strings.Contains(js, "if (null) opts.icon = null;") {
-		t.Error("with no icon, the worker names one")
+	if !strings.Contains(js, `...{"badge":"/icon-monochrome-512.png","icon":"/icon-192.png"},`) {
+		t.Error("a notification has no icon")
+	}
+	// An app counts on its icon what waits to be read; a site has no icon
+	// on a phone to count on.
+	if !strings.Contains(js, "count = () => false &&") {
+		t.Error("a site nobody signs in to counts on an icon")
+	}
+	accounts, _ := memberSite(t, "open")
+	st.Members = accounts.Members
+	if js := get(st, "/sw.js", nil).Body.String(); !strings.Contains(js, "count = () => true &&") || !strings.Contains(js, ".then(count)") {
+		t.Error("an app does not count")
 	}
 }

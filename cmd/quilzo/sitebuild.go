@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/activitypub"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
@@ -117,6 +118,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Review = siteReviewLinks(root, design)
 	st.OnTrouble = oncePerMinute(func(why string) { note("  a page could not be made: %s\n", why) })
 	st.Fonts = design.Fonts
+	st.ArtColours = func(mood string) art.Palette { return art.For(design.Theme, mood) }
 	st.Stylesheet = design.Stylesheet
 	st.IconStyle = design.Theme.IconStyle()
 	st.Scheme = design.Theme.Scheme()
@@ -152,6 +154,11 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		}
 		if v, _ := design.Theme.Value("primary", dark); v != "" {
 			st.ThemeColour = v
+		}
+		// An app's pages say both, so the bar a phone draws over them is the
+		// page's colour in either (public/native.go).
+		if design.Theme.Scheme() == "both" {
+			st.BackgroundDark, _ = design.Theme.Value("surface", true)
 		}
 	}
 	// The configured name, which the flag overrides for one run. Keeping it in
@@ -440,8 +447,10 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		if name := cfg.Raw("site.feed"); name != "" {
 			st.Feed = name
 		}
-		// Reading offline, when the site keeps pages for it.
-		st.Offline = cfg.Bool("site.offline")
+		// Reading offline, when the site keeps pages for it. One people sign
+		// in to is an app, and opens without a network unless it is told not to.
+		st.Offline = cfg.Bool("site.offline") ||
+			cfg.IsDefault("site.offline") && membersMode(cfg) != "off"
 		// Forms that wait for the connection, when the site lets them.
 		st.OfflineForms = cfg.Bool("app.offline_forms")
 		// Notifications, when the site offers them: its subscriptions and

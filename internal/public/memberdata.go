@@ -301,6 +301,9 @@ type ownedView struct {
 	// Full is a member at the collection's limit, and Unshown a collection
 	// whose rules let its owner send one and read none.
 	Full, Unshown bool
+	// Shared is a form filled in with what somebody shared to the app
+	// (share.go), which is all the page is about.
+	Shared bool
 }
 
 // Files reports whether the form asks for a file.
@@ -337,6 +340,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	v := ownedView{Site: st.siteName(), Title: c.Title, Intro: c.Intro, Problem: problem,
 		Honeypot: form.Honeypot, Back: "/account"}
 	reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
+	v.Shared = typed != nil && problem == ""
 	v.Unshown = len(reads) == 0
 	if !v.Unshown {
 		recs, err := st.MemberData.Store.Owned(c.Name, m.ID)
@@ -370,8 +374,11 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && !v.Full {
 		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed, memberdata.Record{}), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
+		if v.Shared {
+			v.Message = "Nothing is kept until you press Send."
+		}
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name), v, status)
 }
 
 func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, rec memberdata.Record,
@@ -389,16 +396,15 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		v.Ask, v.Action, v.Told = ownedFields(c, change, values, rec), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name)+"/"+rec.ID, v, status)
 }
 
-func (st *Site) writeOwned(w http.ResponseWriter, v ownedView, status int) {
+func (st *Site) writeOwned(w http.ResponseWriter, path string, v ownedView, status int) {
 	privately(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = ownedTemplate.Execute(w, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
+	st.writeNative(w, status, path, true, ownedTemplate, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
 }
 
 // ownedCollections are the collections a member keeps records in, for the
@@ -458,12 +464,12 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`{{define "file"}}
 {{with .V.Intro}}<p>{{.}}</p>{{end}}
 {{if .V.Created}}<p class="qz-small">Sent {{.V.Created}}{{if ne .V.Updated .V.Created}}, last changed {{.V.Updated}}{{end}}</p>
 {{if .V.Shown}}<dl class="qz-record">{{range .V.Shown}}<dt>{{.Label}}</dt><dd>{{if .File}}{{template "file" .}}{{else if .Value}}{{.Value}}{{else}}<span class="qz-small">not given</span>{{end}}</dd>{{end}}</dl>{{end}}
-{{else}}{{if .V.Rows}}<section class="qz-turn" aria-labelledby="mine-h">
+{{else if not .V.Shared}}{{if .V.Rows}}<section class="qz-turn" aria-labelledby="mine-h">
   <h2 id="mine-h">Yours</h2>
   <ul class="qz-keys">{{range .V.Rows}}<li><span><a href="{{.Href}}">{{.Title}}</a>, {{.When}}</span></li>{{end}}</ul>
 </section>{{else if .V.Unshown}}<p>What you send here is read by the site's staff, and is not shown back to you.</p>
 {{else if not .V.Problem}}<p>You have none yet.</p>{{end}}
-{{if .V.Full}}<p class="qz-notice">You keep as many of these as this site takes.</p>{{end}}{{end}}
+{{end}}{{if .V.Full}}<p class="qz-notice">You keep as many of these as this site takes.</p>{{end}}
 {{if .V.Ask}}<section class="qz-turn" aria-labelledby="ask-h">
   <h2 id="ask-h">{{if .V.Created}}Change it{{else}}Send a new one{{end}}</h2>
   <form method="post" action="{{.V.Action}}" class="qz-record-form"{{if .V.Files}} enctype="multipart/form-data"{{end}}>

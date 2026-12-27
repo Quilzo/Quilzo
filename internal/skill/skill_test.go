@@ -74,7 +74,7 @@ func TestTheOpenFormatIsRead(t *testing.T) {
 // be: read without a finding, and not to be taken for another.
 func TestTheBuiltInSkillsAreInOrder(t *testing.T) {
 	all, err := store(t).List()
-	if err != nil || len(all) < 8 || len(all) > MaxOn/2+2 {
+	if err != nil || len(all) < 8 || len(all) > MaxOn-4 {
 		t.Fatalf("%d built in, %v", len(all), err)
 	}
 	var on []Skill
@@ -173,7 +173,7 @@ func TestTheAgentChoosesBetweenFew(t *testing.T) {
 	if err := turn(more, Asked); err != nil {
 		t.Errorf("by name: %v", err)
 	}
-	if err := s.Set("own-15", Off, "", "dana", time.Now()); err != nil {
+	if err := s.Set(fmt.Sprintf("own-%d", MaxOn-1), Off, "", "dana", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	twin := put(t, s, Folder{File: text("plant-care", "Water the plants daily, each of them.", "Do it.")})

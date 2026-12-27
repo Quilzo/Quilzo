@@ -770,18 +770,21 @@ func (st *Site) renderAsk(w http.ResponseWriter, r *http.Request, v askView, sta
 		allowScript(h, askVoiceHash)
 	}
 
+	at := r.URL.Path
+	if v.Embedded {
+		at = ""
+	}
 	pages, hashes, err := st.pages()
 	if err == nil {
 		if body, ok := pages[askPageName]; ok {
 			if html, ok := st.askThroughLayout(body, hashes[askPageName], r, v); ok {
 				w.WriteHeader(status)
-				_, _ = w.Write([]byte(html))
+				_, _ = w.Write([]byte(st.native(r, html, at, false)))
 				return
 			}
 		}
 	}
-	w.WriteHeader(status)
-	_ = askTemplate.Execute(w, map[string]any{
+	st.writeNative(w, status, at, false, askTemplate, map[string]any{
 		"Disclosure": Disclosure,
 		// Built from an id checked against the library; see icon.go.
 		"Icon": template.HTML(st.iconLink()),
@@ -1027,6 +1030,7 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-keys form{margin-left:auto}
 .qz-inline{display:inline-block;margin-right:.5rem}
 .qz-notice{padding:.7rem 1rem;border-radius:8px;background:color-mix(in srgb,currentColor 7%,transparent)}
+.qz-account .qz-notice{margin:0 0 1rem}
 .qz-danger{border-color:color-mix(in srgb,#b3261e 45%,transparent)}
 .qz-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .qz-ask-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}

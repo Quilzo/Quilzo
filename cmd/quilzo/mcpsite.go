@@ -53,6 +53,16 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	}
 
 	srv.Register(mcp.Operation{
+		Name: "site_design_guide", NeedsRole: "author",
+		Summary: "how to decide a site's look before building it: the steps, the styles, the pictures and what CSS may hold",
+		Detail: "Read it before site_build or feature_propose when the look matters, and when somebody shows you a design of " +
+			"their own to follow. It ends with the JSON object that site_build takes as look.",
+		Keywords: []string{"design", "look", "style", "css", "theme", "beautiful", "brand"},
+	}, func(context.Context, map[string]any) (any, error) {
+		return feature.DesignPrompt(designSkill(root)...), nil
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "site_build", NeedsRole: "author", Writes: true,
 		Summary: "build a whole website from a description, as a proposal for a person to install",
 		Detail: "Pages, menus, a contact form, a question box, a privacy page written from what the forms " +
@@ -66,6 +76,8 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"kind":        "optional: business, product, restaurant, portfolio, community, event or app (something people sign in to)",
 			"style":       "optional: " + strings.Join(theme.Styles, ", "),
 			"colour":      "optional main colour, as #rrggbb",
+			"look":        "optional: the look you decided, as one JSON object; ask site_design_guide first for what it holds",
+			"css":         "optional: the text of a style sheet whose manner to follow (colours, kind of letters, corners); it is read from and not served",
 			"scheme":      "optional: both (the default), dark or light; dark draws the site dark for every reader",
 		},
 		Keywords: []string{"website", "site", "build", "create", "new site", "landing", "homepage", "make"},
@@ -73,12 +85,34 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
 		defer cancel()
-		built, err := buildSite(ctx, root, feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
-			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}, false, agent)
+		brief := feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
+			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}
+		if css := str(a, "css"); css != "" {
+			brief.Own = &feature.OwnDesign{Manner: theme.ReadManner(css), From: "a style sheet"}
+		}
+		var left []string
+		if look := a["look"]; look != nil && look != "" {
+			// The caller is a model itself, so it does the designing. What it
+			// decided is held to what a model's look is held to here.
+			raw, ok := look.(string)
+			if !ok {
+				b, err := json.Marshal(look)
+				if err != nil {
+					return refuse(err)
+				}
+				raw = string(b)
+			}
+			d, notes, err := feature.ReadDesign(raw)
+			if err != nil {
+				return refuse(err)
+			}
+			brief.Design, left = d, notes
+		}
+		built, err := buildSite(ctx, root, brief, false, agent)
 		if err != nil {
 			return refuse(err)
 		}
-		pr, p, err := proposeFeature(root, built.Body, "a site built from a description", built.Notes, caller)
+		pr, p, err := proposeFeature(root, built.Body, "a site built from a description", append(left, built.Notes...), caller)
 		if err != nil {
 			return refuse(err)
 		}
@@ -178,13 +212,12 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return refuse(err)
 		}
-		// A site's look in tokens, yes; its CSS, no. A style layer is served
-		// on every page, and the checks hold it to tokens without making it
-		// a person's choice: a layer that hid the privacy notice would pass
-		// them. The site builder leaves one out for the same reason.
-		if p.Site != nil && p.Site.Layer != "" {
-			return refuse(errors.New("a style layer is CSS served on every page, and a person chooses it: " +
-				"propose the look as style, colour, scheme, corner and tokens, and leave the layer out"))
+		// A style layer is CSS served on every page. One a model wrote is
+		// held to what the site builder holds its own to: it can arrange and
+		// colour, and it cannot hide, cover or add a word, so the privacy
+		// notice stays where a visitor finds it.
+		if why := layerRefused(p.Site); why != "" {
+			return refuse(errors.New("its style layer: " + why))
 		}
 		// Written by a model, so its pages say so once installed.
 		by, _ := proposingAgent(caller)
@@ -449,3 +482,23 @@ var (
 	errNoPackage = errors.New("no package given")
 	errNoValues  = errors.New("no values given; site_blanks lists what there is to fill in")
 )
+
+// layerRefused is why a proposed site's own CSS may not be used, "" when it
+// may.
+func layerRefused(s *feature.Site) string {
+	if s == nil || strings.TrimSpace(s.Layer) == "" {
+		return ""
+	}
+	over, err := s.Look()
+	if err != nil {
+		return err.Error()
+	}
+	th, _ := theme.New(over, nil)
+	var why []string
+	for _, f := range theme.CheckWritten(s.Layer, th) {
+		if f.Blocking {
+			why = append(why, f.Detail)
+		}
+	}
+	return strings.Join(why, "; ")
+}

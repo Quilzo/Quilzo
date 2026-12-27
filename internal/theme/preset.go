@@ -52,15 +52,18 @@ import (
 // in. classic is what sites had before styles existed, kept as the calmer
 // choice: the same tones with smaller shapes and a quieter type scale.
 
-// Styles lists the styles, in the order a screen offers them: the default
-// first.
-var Styles = []string{"expressive", "classic", "glass", "editorial", "bold", "soft", "business", "neon"}
+// Styles lists every style there is, those designed as a whole first.
+var Styles = []string{"studio", "atelier", "poster", "signal", "expressive", "classic", "glass", "editorial", "bold", "soft", "business", "neon"}
 
 // DefaultStyle is the style of a site that has chosen none.
 const DefaultStyle = "expressive"
 
 // StyleWords says what each style is, for a screen and `theme styles`.
 var StyleWords = map[string]string{
+	"studio":     "Calm and large: the picture and the page are one surface, with tight sans type and areas of different sizes.",
+	"atelier":    "A printed book: a serif, a tall picture to the edge of the page, thin rules and a lot of paper.",
+	"poster":     "One colour to every edge and narrow type as large as the sheet, with blocks of colour below.",
+	"signal":     "A product in the dark, with light coming from behind it.",
 	"expressive": "The default, and how this admin is drawn: big rounded shapes, tonal colour, a bold type scale.",
 	"classic":    "Calmer than the default: the same tones with smaller shapes and quieter type.",
 	"glass":      "Translucent layers over a soft gradient, solid where blur is not supported.",
@@ -76,6 +79,22 @@ var Motions = []string{"subtle", "expressive", "none"}
 
 // presetTokens are the tokens each style sets, before the operator's own.
 var presetTokens = map[string]map[string]string{
+	"studio": {
+		"font-display": "flex", "font-body": "flex", "tracking-display": "-0.035em",
+		"radius": "24px", "page-width": "66rem", "line": "1.55",
+	},
+	"atelier": {
+		"font-display": "quilzo-serif", "font-body": "quilzo-sans", "tracking-display": "-0.025em",
+		"radius": "2px", "page-width": "66rem", "line": "1.6",
+	},
+	"poster": {
+		"font-display": "quilzo-display", "font-body": "flex", "tracking-display": "-0.02em",
+		"radius": "0px", "page-width": "66rem", "line": "1.5",
+	},
+	"signal": {
+		"font-display": "flex", "font-body": "flex", "tracking-display": "-0.04em",
+		"radius": "16px", "page-width": "66rem", "line": "1.55", "scheme": "dark",
+	},
 	"classic": {},
 	"expressive": {
 		"radius": "28px", "scale": "1.3", "tracking-display": "-0.03em", "density": "1.05",

@@ -899,8 +899,9 @@
     }
 
     function post(form, button) {
-      var body = new URLSearchParams(new FormData(form));
+      var body = new FormData(form);
       if (button && button.name) body.set(button.name, button.value);
+      if (form.enctype !== "multipart/form-data") body = new URLSearchParams(body);
       asking++;
       return fetch(home, { method: "POST", body: body, headers: { "X-Quilzo-Turns": "1" } }).then(function (r) {
         if (!r.ok) throw new Error(String(r.status));
@@ -924,6 +925,7 @@
       post(form, button).then(function (ok) {
         if (form === say && ok) {
           box.value = "";
+          say.querySelectorAll(".talk-design input").forEach(function (f) { f.value = ""; });
           if (!added) clearMarks();
           log.scrollTop = log.scrollHeight;
           box.focus();

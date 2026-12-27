@@ -17,6 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/approval"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/designer"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listen"
@@ -80,6 +81,9 @@ type FeatureHooks struct {
 	// Site builds a whole site package from a brief; useModel asks a model
 	// to write its words. Nothing is installed.
 	Site func(ctx context.Context, b feature.SiteBrief, useModel bool, by Actor) (BuiltSite, error)
+	// Design reads a design somebody brings: their words, a file of it and
+	// the address of a site whose manner to follow, any of them empty.
+	Design func(ctx context.Context, words, name string, body []byte, address string) (*feature.OwnDesign, error)
 	// Import reads a live site by its address and makes it a site package,
 	// keeping the pictures it describes when pictures is set. Nothing is
 	// installed.
@@ -192,7 +196,8 @@ func (s *Server) handleMake(w http.ResponseWriter, r *http.Request) {
 			data["Proposals"] = out
 		}
 	}
-	data["Kinds"], data["Styles"] = feature.SiteKinds(), theme.Styles
+	data["Kinds"], data["Styles"] = feature.SiteKinds(), theme.Designed
+	data["CanDesign"] = s.Features.Design != nil
 	data["SiteSchemes"] = theme.SchemeChoices
 	data["CanSite"] = s.Features.Site != nil
 	data["CanImport"] = s.Features.Import != nil
@@ -221,16 +226,45 @@ func (s *Server) handleMakeSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, designer.MaxFile+64<<10)
+	own, err := s.broughtDesign(r)
+	if err != nil {
+		makeBack(w, r, "", err)
+		return
+	}
 	b := feature.SiteBrief{Description: r.FormValue("description"), Name: r.FormValue("name"),
 		Kind: r.FormValue("kind"), Colour: r.FormValue("colour"), Style: r.FormValue("style"),
-		Scheme: r.FormValue("scheme")}
+		Scheme: r.FormValue("scheme"), Own: own}
 	built, err := s.Features.Site(r.Context(), b, r.FormValue("use_model") == "1", p.actor())
 	if err != nil {
 		makeBack(w, r, "", err)
 		return
 	}
 	s.renderCheck(w, r, p, built.Body, built.Notes, "", "", 0, "")
+}
+
+// broughtDesign is the design somebody brings with a form: what they said
+// about it, a file of it, and the address of a site they like. It is nil
+// when they brought none.
+func (s *Server) broughtDesign(r *http.Request) (*feature.OwnDesign, error) {
+	if s.Features == nil || s.Features.Design == nil {
+		return nil, nil
+	}
+	name, body := "", []byte(nil)
+	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		return nil, fmt.Errorf("the design could not be read: it may be larger than %d MB", designer.MaxFile>>20)
+	}
+	if r.MultipartForm != nil {
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
+		if f, h, err := r.FormFile("design_file"); err == nil {
+			defer f.Close()
+			if body, err = io.ReadAll(io.LimitReader(f, designer.MaxFile+1)); err != nil {
+				return nil, err
+			}
+			name = h.Filename
+		}
+	}
+	return s.Features.Design(r.Context(), r.FormValue("design_like"), name, body, r.FormValue("design_address"))
 }
 
 // BuiltSite is a site package built from a brief, and how it came about.

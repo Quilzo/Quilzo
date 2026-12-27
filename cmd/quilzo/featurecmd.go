@@ -2045,6 +2045,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			_, err := declineFeature(root, id, signedIn(by))
 			return err
 		},
+		Design: ownDesign,
 		Site: func(ctx context.Context, b feature.SiteBrief, useModel bool, by admin.Actor) (admin.BuiltSite, error) {
 			ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
 			defer cancel()

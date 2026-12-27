@@ -28,8 +28,8 @@ func TestASitesIconIsLinkedDeclaredAndServed(t *testing.T) {
 		return f, body, nil
 	}
 
-	// Not configured: nothing claimed, and the 404 is honest.
-	if w := get(st, "/favicon.ico", nil); w.Code != 404 {
+	// Not configured: the letter answers, and the page is as it was.
+	if w := get(st, "/favicon.ico", nil); w.Code != 200 || w.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("with no icon, /favicon.ico gave %d", w.Code)
 	}
 	if strings.Contains(get(st, "/", nil).Body.String(), `rel="icon"`) {
@@ -59,7 +59,7 @@ func TestASitesIconIsLinkedDeclaredAndServed(t *testing.T) {
 	if err := json.Unmarshal(get(st, "/manifest.webmanifest", nil).Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Icons) != 1 || doc.Icons[0]["src"] != "/media/"+f.ID ||
+	if len(doc.Icons) == 0 || doc.Icons[0]["src"] != "/media/"+f.ID ||
 		doc.Icons[0]["type"] != "image/png" || doc.Icons[0]["sizes"] != "1x1" {
 		t.Errorf("the manifest declares %v", doc.Icons)
 	}
