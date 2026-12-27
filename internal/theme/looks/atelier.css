@@ -19,6 +19,11 @@ h2 { letter-spacing: -.025em; line-height: 1.08; }
 @media (min-width: 60rem) { .hero-split { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); min-height: min(56rem, 100vh); } }
 .site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; position: absolute; inset-inline: 0; }
 .site-header:has(+ main .hero:not(.hero-plain)) + main > .wrap:first-child { margin-top: 0; }
+/* The menu is read over the top of the picture, whatever picture it is. */
+@media (min-width: 60rem) { .hero-media { position: relative; } .hero-media::after { content: ""; position: absolute; inset: 0 0 auto; height: 18rem; background: linear-gradient(color-mix(in srgb, var(--surface) 88%, transparent) 4rem, color-mix(in srgb, var(--surface) 45%, transparent) 45%, transparent); } }
+@media (max-width: 40rem) { .hero-split .stack { padding-top: calc(4.25rem + 5rem); } }
+.nav a:not([aria-current]) { color: var(--on-surface); }
+.nav a[aria-current="page"] { background: transparent; color: var(--on-surface); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .5em; }
 .card { background: transparent; border-radius: 0; padding: 0; min-height: 0; overflow: visible; justify-content: flex-start; }
 .card:hover { border-radius: 0; }
 .card-media { margin: 0 0 1rem; flex: none; overflow: hidden; aspect-ratio: 4 / 5; min-height: 0; }

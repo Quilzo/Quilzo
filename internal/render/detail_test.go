@@ -154,3 +154,38 @@ func TestEveryRecordHasItsPageInACopyOfTheSite(t *testing.T) {
 		t.Fatalf("pages for %d of 120 posts: %v", len(keys), err)
 	}
 }
+
+// A listing with nothing in it yet makes no pages and is no mistake: a blog
+// before its first post refused every publish of the site it was on. Records
+// of which none has an address are one.
+func TestAListingWithNothingInItMakesNoPages(t *testing.T) {
+	for _, x := range []struct {
+		rows []collection.Record
+		bad  bool
+	}{{nil, false}, {[]collection.Record{{Fields: map[string]any{"title": "No address"}}}, true}} {
+		lr := oneListing(t, x.rows)
+		keys, _, err := RecordRows(lr, "post", Detail{Listing: "all", Key: "slug"})
+		if (err != nil) != x.bad || len(keys) != 0 {
+			t.Errorf("%d records: %v %v", len(x.rows), keys, err)
+		}
+	}
+}
+
+func oneListing(t *testing.T, recs []collection.Record) *listing.Resolver {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree string
+	if len(recs) > 0 {
+		if tree, _, err = collection.PutMany(st, "", "posts", recs, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := &listing.Set{}
+	if err := set.Add(listing.Listing{Name: "all", Collection: "posts", Rows: 10, Fields: []string{"slug", "title"}}); err != nil {
+		t.Fatal(err)
+	}
+	return &listing.Resolver{Store: st, Set: set, Live: func() string { return tree }}
+}

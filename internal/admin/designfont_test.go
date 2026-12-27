@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/a11y"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/render"
 	"github.com/quilzo/quilzo/internal/site"
@@ -310,6 +311,18 @@ func TestADesignHandedOverIsTheOneThePreviewUses(t *testing.T) {
 		`<body><main><h1>Changed: {{ page.title }}</h1></main></body></html>`), "body { color: blue }")
 	if css := get(t, srv, "/site.css", token).Body.String(); css != "body { color: blue }" {
 		t.Errorf("the stylesheet after it changed: %q", css)
+	}
+	// The pictures that come with the program are in the draft's colours, for
+	// somebody signed in and nobody else.
+	srv.ArtColours = func(mood string) art.Palette {
+		return art.Palette{Page: "#ffffff", First: "#aa3300", Second: "#0033aa"}
+	}
+	if w := get(t, srv, "/art/table.jpg", token); w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" ||
+		!strings.HasPrefix(w.Header().Get("Cache-Control"), "private") {
+		t.Errorf("a picture in the preview: %d %v", w.Code, w.Header())
+	}
+	if w := get(t, srv, "/art/table.jpg", ""); w.Code == 200 {
+		t.Error("a picture of the draft is given to somebody not signed in")
 	}
 	if srv.layouts().Names()[0] != "page" {
 		t.Fatalf("layouts: %v", srv.layouts().Names())

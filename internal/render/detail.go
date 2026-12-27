@@ -194,11 +194,14 @@ func RecordRows(lr *listing.Resolver, name string, d Detail) (
 		keys = append(keys, key)
 		rows = append(rows, row)
 	}
-	if len(keys) == 0 {
+	// A listing with nothing in it yet makes no pages: a blog before its
+	// first post is a blog, and refusing it kept the whole site from being
+	// published. Records of which none can have an address are a mistake.
+	if len(all) > 0 && len(keys) == 0 {
 		return nil, nil, fmt.Errorf(
-			"%s stands for records and the listing %q returned none, so a "+
-				"bundle would carry links to pages that do not exist",
-			name, d.Listing)
+			"%s stands for records by %q and none that the listing %q returned has one, "+
+				"so links to them would lead nowhere",
+			name, d.Key, d.Listing)
 	}
 	return keys, rows, nil
 }

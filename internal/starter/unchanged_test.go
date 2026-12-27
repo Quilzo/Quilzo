@@ -437,6 +437,12 @@ func TestExistingStylesAreGeneratedAsTheyWere(t *testing.T) {
 // moving it towards its words, a band's standfirst in a colour no pair holds
 // against the band, and the wordmarks faded. Each is a fix to a page somebody
 // published, measured in cmd/quilzo's TestEveryWordSiteNewDrawsIsReadable.
+// accountBeside keeps the account link on the name's row on a phone.
+const accountBeside = `/* On a phone the account link stays beside the name, and the menu has the
+   row below: on a third row it landed on the picture or the heading. */
+@media (max-width: 40rem) { .site-header .wrap > .nav:has(~ .btn-quiet) { order: 1; flex-basis: 100%; margin-inline: calc(-1 * var(--space-4)); } }
+`
+
 var readableNow, readableBefore = []string{
 	`.tone-accent a:not(.btn), .tone-primary a:not(.btn),
 .tone-accent .btn-outlined, .tone-primary .btn-outlined { color: inherit; }
@@ -513,12 +519,14 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 	before := strings.TrimSuffix(c, added)
 	for name, now := range map[string]string{"the centred eyebrow's rule": centredEyebrow,
 		"the page transition": transitionsNow, "the meter's note": meterNote, "the meter's fill": meterFillNow,
-		"the shared gap": bandPaddingNow, "the centred buttons": centredActions} {
+		"the shared gap": bandPaddingNow, "the centred buttons": centredActions,
+		"the account link's row": accountBeside} {
 		if strings.Count(before, now) != 1 {
 			t.Fatalf("%s is not where this test expects it", name)
 		}
 	}
 	before = strings.Replace(before, centredActions, "", 1)
+	before = strings.Replace(before, accountBeside, "", 1)
 	before = strings.Replace(before, ".timeline time, .timeline .when {", ".timeline time {", 1)
 	before = strings.Replace(before, centredEyebrow, "", 1)
 	before = strings.Replace(before, bandPaddingNow, bandPaddingBefore, 1)
@@ -533,7 +541,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		before = strings.Replace(before, now, readableBefore[i], 1)
 	}
 	if got := sum(before); got != componentsBefore {
-		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons and a date in words: %s", got)
+		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons, the account link's row and a date in words: %s", got)
 	}
 }
 

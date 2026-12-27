@@ -1145,5 +1145,6 @@ var gateTemplate = template.Must(template.New("gate").Parse(`<!doctype html>
 <body class="qz-ask"><main>
 <p class="qz-home"><a href="/">{{.Site}}</a></p>
 <h1>This page is for members</h1>
+<p class="qz-small">Sign in with your passkey: your fingerprint, your face or a PIN. If you have no account yet, the next page says how to get one.</p>
 <p><a class="qz-button" href="/account?next={{.Next}}">Sign in</a></p>
 </main></body></html>`))

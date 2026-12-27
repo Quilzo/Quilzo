@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/menu"
 )
 
 // What installing a package would change, worked out against what the
@@ -190,6 +192,8 @@ func (p *Package) MakePlan(st State, owned []Ref) Plan {
 		case owner != p.Name && r == SiteRef:
 			pl.Conflicts = append(pl.Conflicts, fmt.Sprintf("the site belongs to the feature %s, and a site is one "+
 				"package's: remove that one first", owner))
+		case owner != p.Name && r.Kind == "menu":
+			pl.Steps = append(pl.Steps, p.joinMenu(p.Block(r).(menu.Menu), cur, st, declared)...)
 		case owner != p.Name:
 			who := "a person"
 			if owner != "" {

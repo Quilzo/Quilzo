@@ -254,6 +254,6 @@ func paint(r Ref, p Palette) ([]byte, error) {
 		}
 	}
 	var buf bytes.Buffer
-	err = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 84})
+	err = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 88})
 	return buf.Bytes(), err
 }

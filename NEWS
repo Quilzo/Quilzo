@@ -35,6 +35,15 @@ Unreleased
     drafts.
 *** A picture your live site uses can no longer be deleted from Media.
 
+** Fixed: a blog with no posts yet kept a site with accounts from publishing
+*** What a package adds to a menu the site already has goes in at the end of it,
+    and leaves with the package. The package was refused.
+*** In the assistant, a new site shows its front page, its look and the pictures
+    that come with Quilzo at once.
+*** The look called Atelier reads well in the dark over any picture, and on a
+    phone the account link no longer lands on the heading.
+*** The pictures that come with Quilzo have clean edges.
+
 ** Fixed: a form sent twice counts once
 *** A second press of the button, or a browser that sent it again as no answer
     came, was kept as another message. It is thanked again and kept once.

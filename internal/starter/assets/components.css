@@ -197,6 +197,9 @@ pre {
   border-radius: var(--radius-md);
   font-size: 0.8em;
 }
+/* On a phone the account link stays beside the name, and the menu has the
+   row below: on a third row it landed on the picture or the heading. */
+@media (max-width: 40rem) { .site-header .wrap > .nav:has(~ .btn-quiet) { order: 1; flex-basis: 100%; margin-inline: calc(-1 * var(--space-4)); } }
 .nav ul {
   list-style: none; display: flex; flex-wrap: wrap;
   gap: var(--space-1); margin: 0; padding: 0;

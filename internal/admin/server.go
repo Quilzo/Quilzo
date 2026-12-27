@@ -92,6 +92,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
@@ -492,6 +493,9 @@ type Server struct {
 	// Empty means the preview is unstyled and says so, rather than 404ing a
 	// stylesheet and leaving somebody to work out why.
 	SiteCSS string
+	// ArtColours is the palette the pictures that come with the program are
+	// painted in, as the design is now.
+	ArtColours func(mood string) art.Palette
 	// live is the design as the host last read it, when it reads it again
 	// while serving (SetDesign); nil until then, and Layouts and SiteCSS are
 	// the design. See livedesign.go.
@@ -2073,6 +2077,7 @@ func (s *Server) Handler() http.Handler {
 	// The site's stylesheet, for the framed preview and nothing else. Not the
 	// interface's own — that is /style.css, and the two must not be confused.
 	mux.HandleFunc("/site.css", s.siteCSS)
+	mux.HandleFunc(art.Prefix, s.artFile)
 	mux.HandleFunc("/app.css", s.appCSS)
 	mux.HandleFunc("/signin", s.handleSignIn)
 	// Passkeys. The two GET routes here are the only pages in this program
@@ -5803,6 +5808,15 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, css)
+}
+
+// artFile is one of the pictures that come with the program, in the draft's
+// colours, for a preview of a page that shows one.
+func (s *Server) artFile(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAuth(w, r); !ok {
+		return
+	}
+	art.Serve(w, r, s.ArtColours, "private, no-cache")
 }
 
 // appCSS is the stylesheet a page with an app's data links, for its preview.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/listing"
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/schema"
 )
 
@@ -228,7 +229,7 @@ func (p *Package) MakeCard() Card {
 		if len(m.Items) == 0 {
 			continue // an app of one page: nothing to tell
 		}
-		c.Shows = append(c.Shows, Line{Text: fmt.Sprintf("A menu %q with %d %s", m.Name, len(m.Items), entries)})
+		c.Shows = append(c.Shows, Line{Text: fmt.Sprintf("%d %s in the menu %q: %s", len(m.Items), entries, m.Name, menuLabels(m))})
 	}
 	if p.Events != "" {
 		c.Shows = append(c.Shows, eventsLine(p))
@@ -422,4 +423,18 @@ func signsUp(body map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// menuLabels is what a menu's entries say, the first few by name.
+func menuLabels(m menu.Menu) string {
+	const most = 6
+	var out []string
+	for _, it := range m.Items {
+		if len(out) == most {
+			out = append(out, fmt.Sprintf("and %d more", len(m.Items)-most))
+			break
+		}
+		out = append(out, it.Label)
+	}
+	return strings.Join(out, ", ")
 }
