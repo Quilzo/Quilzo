@@ -62,7 +62,10 @@ var tokenClient = egress.Client("cloud-identity", 20*time.Second)
 // should say so at once.
 var metadataClient = func() *http.Client {
 	c := egress.Client("cloud-identity", 3*time.Second)
-	t := c.Transport.(*http.Transport)
+	t, ok := c.Transport.(*http.Transport)
+	if !ok {
+		return c // where the platform fetches, there is no dial to hurry
+	}
 	dial := t.DialContext
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, time.Second)

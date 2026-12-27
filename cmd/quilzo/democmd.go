@@ -139,7 +139,8 @@ func cmdDemo(root string, args []string) (err error) {
 	addresses := map[string]string{}
 	started = true
 	for _, a := range d.Media {
-		f, aerr := media.Accept(a.Name+".png", a.Bytes, time.Now())
+		b := a.Bytes()
+		f, aerr := media.Accept(a.Name+".jpg", b, time.Now())
 		if aerr != nil {
 			return fmt.Errorf("%s: %w", a.Name, aerr)
 		}
@@ -148,7 +149,7 @@ func cmdDemo(root string, args []string) (err error) {
 		// and dropped the licence would produce a library where every asset is
 		// undeclared, which is the state this feature exists to make visible.
 		f.Rights = a.Rights
-		if perr := lib.Put(f, a.Bytes); perr != nil {
+		if perr := lib.Put(f, b); perr != nil {
 			return fmt.Errorf("storing %s: %w", a.Name, perr)
 		}
 		addresses[a.Name] = f.ID

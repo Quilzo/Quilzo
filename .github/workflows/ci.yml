@@ -241,6 +241,32 @@ jobs:
           go test -race -count=1 ./...
           CGO_ENABLED=1 go build -buildmode=c-shared -o libquilzo.so ./libquilzo
 
+  # Quilzo's two parts for somebody's own Cloudflare account (cloud/): built,
+  # weighed against the platform's limit, the public one read for anything
+  # that is the owner's, and the scripts that carry them tested.
+  cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The newest Node the runner carries: the tests keep files in the
+      # database Node has built in, which older ones do not.
+      - name: The newest Node here
+        run: |
+          at=$(ls -d "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}"/node/*/x64/bin 2>/dev/null | sort -V | tail -1)
+          if [ -n "$at" ]; then echo "$at" >> "$GITHUB_PATH"; fi
+      - name: What carries the two parts
+        run: node --version && node --test cloud/test/*.test.mjs
+      - name: Both parts build, fit, and are apart
+        run: go run ./cloud/build
+      - name: The serving code, run as it runs there
+        run: go test -count=1 -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./internal/listen
+        env:
+          GOOS: js
+          GOARCH: wasm
+
   race:
     runs-on: ubuntu-latest
     strategy:

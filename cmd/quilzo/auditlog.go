@@ -341,6 +341,12 @@ func auditReady(root string) error {
 	if v, ok := auditFaults.Load(auditKey(root)); ok {
 		return refuse("the last record was not written: " + v.(error).Error())
 	}
+	if logIsElsewhere {
+		if err := logBoxReady(root); err != nil {
+			return refuse(err.Error())
+		}
+		return nil
+	}
 	if sock := logSocketPath(root); fileExists(sock) {
 		if err := logd.Reachable(sock); err != nil {
 			return refuse(err.Error())
@@ -368,9 +374,16 @@ func auditReady(root string) error {
 // pseudonymise (auditnames_test.go); nothing else does.
 var auditWritten func(root string, r audit.Record)
 
+// logIsElsewhere is set in a program that shares no files with the one that
+// keeps the log (front_js.go): it leaves its records in a box (logbox.go).
+var logIsElsewhere bool
+
 func writeRecord(root string, r audit.Record) error {
 	if auditWritten != nil {
 		auditWritten(root, r)
+	}
+	if logIsElsewhere {
+		return putInLogBox(root, r)
 	}
 	// A separate writer, if one is running. Its presence is the configuration:
 	// the socket existing means somebody set this up, and going around it would

@@ -292,8 +292,8 @@ func TestNoScheduledEntryIsLostToAnother(t *testing.T) {
 	}
 }
 
-// The server publishes at the time, with no timer to set up, and not
-// before; and turned off it leaves the entry for a timer of the operator's.
+// The server publishes at the time, with no timer to set up and no token of
+// its own, and not before; and turned off it leaves the entry for a timer of the operator's.
 func TestTheServerPublishesOnTime(t *testing.T) {
 	root, tpl, _ := installedDemo(t)
 	seedPolicy(t, root, [2]string{"dana", "admin"})
@@ -319,7 +319,6 @@ func TestTheServerPublishesOnTime(t *testing.T) {
 		go runScheduler(ctx, root, scheduler{
 			templates: tpl,
 			on:        func() bool { return on },
-			runner:    func() *Caller { return asAdmin("dana") },
 			report: func(f firing, err error) {
 				if err != nil {
 					t.Errorf("scheduler: %v", err)
@@ -372,7 +371,6 @@ func TestTheServerWakesForTheNextEntry(t *testing.T) {
 	got := make(chan firing, 4)
 	go runScheduler(ctx, root, scheduler{
 		templates: tpl, poll: 500 * time.Millisecond, on: func() bool { return true },
-		runner: func() *Caller { return asAdmin("dana") },
 		report: func(f firing, err error) {
 			if err == nil {
 				got <- f
@@ -406,25 +404,6 @@ func TestTheServerWakesForTheNextEntry(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("never fired")
-	}
-}
-
-// The Publishing screen is told why the server's scheduler may not publish,
-// from the identity the server was started with: none, on a store with
-// access control, is a reason; an administrator's token is none.
-func TestTheServerSaysWhenItsSchedulerCannotPublish(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("QUILZO_TOKEN", "")
-	root, dana, _ := twoAdmins(t)
-	old := flagToken
-	t.Cleanup(func() { flagToken = old })
-	flagToken = ""
-	if why := schedulerCannotPublish(root); !strings.Contains(why, "verified identity") {
-		t.Errorf("a server with no token says its scheduler can publish: %q", why)
-	}
-	flagToken = dana
-	if why := schedulerCannotPublish(root); why != "" {
-		t.Errorf("a server with an administrator's token says it cannot publish: %q", why)
 	}
 }
 
