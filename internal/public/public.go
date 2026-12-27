@@ -1002,7 +1002,7 @@ func (st *Site) searchAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query().Get("q")
-	if len(q) > 200 {
+	if utf8.RuneCountInString(q) > maxQuery {
 		// Bounded before tokenising. A very long query is not a search, and
 		// the work of tokenising it is work somebody else chose for this
 		// machine to do.
