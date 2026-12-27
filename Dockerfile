@@ -3,7 +3,7 @@
 # Static, CGO off. The point of a zero-dependency program is that the image can
 # be a scratch image with one file in it — nothing to patch, nothing with a CVE
 # feed, and an attacker who reaches code execution finds no shell to run.
-FROM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 COPY . .
 # The version the binary reports, passed in by the release workflow.
