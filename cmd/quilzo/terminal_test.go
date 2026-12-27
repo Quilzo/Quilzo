@@ -4,6 +4,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -219,22 +221,29 @@ func TestABuyersDetailsCannotDriveTheTerminal(t *testing.T) {
 
 // A follower is whoever a server anywhere says it is, and `quilzo fediverse
 // followers` printed each one's address as the server sent it. The inbox
-// refuses an address that is not a URL, which keeps the escape character
-// out, but not the C1 escape U+009B, which a terminal can take as the start
-// of a control sequence: a follower named so cleared the screen the list
-// was printed on.
+// refused the escape character and not the C1 escape U+009B, which a terminal
+// can take as the start of a control sequence: a follower named so cleared the
+// screen the list was printed on. It refuses both now, and one kept from
+// before is printed as text.
 func TestAFollowersAddressCannotDriveTheTerminal(t *testing.T) {
 	root := t.TempDir()
 	followers := activitypub.NewFollowers()
-	if _, err := followers.Add(activitypub.Follower{
-		Actor: "https://social.example/users/ana\u009b2J", Inbox: "https://social.example/inbox",
-	}); err != nil {
-		t.Fatalf("the inbox would not have taken the follower: %v", err)
+	ana := activitypub.Follower{Actor: "https://social.example/users/ana\u009b2J", Inbox: "https://social.example/inbox"}
+	if _, err := followers.Add(ana); err == nil {
+		t.Error("the inbox takes a follower whose address holds a control character")
+	}
+	ana.Actor = "https://social.example/users/ana-2J"
+	if _, err := followers.Add(ana); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(followers)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Dir(fediverseFollowersPath(root)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveJSON(fediverseFollowersPath(root), followers); err != nil {
+	if err := os.WriteFile(fediverseFollowersPath(root), bytes.ReplaceAll(b, []byte("ana-2J"), []byte("ana\u009b2J")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	mustPrintAsText(t, "fediverse followers", "https://social.example/users/ana", func() error {
