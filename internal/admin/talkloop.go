@@ -121,8 +121,8 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			if still := l.still(); len(still) > 0 && mends < buildchat.MaxMends {
 				mends++
 				r.step("Putting right what the check found")
-				l.hear("Not finished yet. This is still wrong:\n- " + strings.Join(still, "\n- ") +
-					"\nPut it right. If it cannot be, say to the person plainly what is left.")
+				l.hear("Not finished yet. This is still wrong:\n" + whatFound(still) +
+					"Put it right. If it cannot be, say to the person plainly what is left.")
 				continue
 			}
 			r.t.Say = said
@@ -465,20 +465,24 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 	for _, w := range r.refused[refused:] {
 		said = append(said, "Not allowed, and not done: "+w)
 	}
+	var found []string
 	for _, w := range trouble {
-		said = append(said, "Wrong: "+w)
+		found = append(found, "Wrong: "+w)
 	}
 	for _, f := range r.tried.Found {
 		if !f.Fix {
-			said = append(said, "For the person to know: "+f.Page+": "+f.Detail)
+			found = append(found, "For the person to know: "+f.Page+": "+f.Detail)
 		}
+	}
+	if len(found) > 0 {
+		said = append(said, "Trying it found this. Put right each line that begins with Wrong.\n"+whatFound(found))
 	}
 	switch name {
 	case buildchat.ToolMenus:
 		if r.t.Menus != nil {
 			if set, err := buildchat.MenusFrom(r.t.Menus.After); err == nil {
 				pages, _ := r.whole()
-				said = append(said, "The menus are now:\n"+buildchat.MenuLines(set, pages))
+				said = append(said, "The menus are now:\n"+untrusted.Fence("the menus", buildchat.MenuLines(set, pages), untrusted.NewMark()))
 			}
 		}
 	case buildchat.ToolPackage:
@@ -490,6 +494,12 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 		said = append(said, "Nothing else is wrong with the site.")
 	}
 	return strings.Join(said, "\n"), nil
+}
+
+// whatFound is what the checks found, for the model. It quotes the pages, so
+// it is data as they are, and never in the person's voice.
+func whatFound(found []string) string {
+	return untrusted.Fence("what the check found", strings.Join(found, "\n"), untrusted.NewMark())
 }
 
 // changing is what a change is doing, for the person.
