@@ -117,6 +117,17 @@ Unreleased
     full a member was left with none. The old ones work until the new ones are
     saved.
 
+** Fixed: a newsletter sent twice, or to somebody who had left
+*** An issue that was cut short went twice to one person when it was carried
+    on, and one damaged address on the list stopped it for everybody after.
+*** Pressing Send twice made two issues, and everybody got both.
+*** Somebody leaving while the disk was full stayed on the list.
+*** An imported list with the day somebody unsubscribed, in place of yes or no,
+    put them back on.
+*** A mail server that took a message and hung up without a goodbye was sent it
+    again, one that went silent held up everything behind it, and a list's name
+    with an accent in it is written so that every server takes it.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try

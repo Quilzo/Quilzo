@@ -269,6 +269,14 @@ func (l *List) SignUp(s Subscriber, now time.Time) (Subscriber, Outcome, error) 
 		return s, Quiet, err
 	}
 	path := l.subscriberPath(s.ID)
+	if !exists(path) {
+		// What an address that left said yes to is not this one's yes: a
+		// mark leaving could not take away would put it on the list now,
+		// with no link opened.
+		if err := os.Remove(l.marker("confirmed", s.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return s, Quiet, err
+		}
+	}
 	err = createOnce(path, body)
 	again := errors.Is(err, os.ErrExist)
 	if err != nil && !again {
@@ -389,16 +397,21 @@ func (l *List) Remove(id string, now time.Time) (bool, error) {
 	return was, l.drop(id, "removed", now)
 }
 
+// drop takes an address off whether or not there is room to write down that
+// it left: with the disk full that failed first, and somebody who asked to
+// stop was sent the next issue.
 func (l *List) drop(id, how string, now time.Time) error {
-	if err := os.WriteFile(l.marker("left", id), []byte(now.UTC().Format(time.RFC3339)+" "+how+"\n"), 0o600); err != nil {
-		return err
+	left := l.marker("left", id)
+	err := os.WriteFile(left, []byte(now.UTC().Format(time.RFC3339)+" "+how+"\n"), 0o600)
+	if exists(left) {
+		err = nil // that it is there is what it says
 	}
-	for _, p := range []string{l.subscriberPath(id), l.marker("confirmed", id)} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	for _, p := range []string{l.marker("confirmed", id), l.subscriberPath(id)} {
+		if rerr := os.Remove(p); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			err = errors.Join(err, rerr)
 		}
 	}
-	return nil
+	return err
 }
 
 // Left says whether an id asked to stop, or was removed.

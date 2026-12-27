@@ -1500,7 +1500,10 @@ lead, picture, text, then each section's heading, paragraphs, items and
 buttons, as plain text and as one column of HTML with its styles inline. What a
 mail cannot hold, such as a booking or a question box, stays on the page, and
 the mail says so and links to it. Sending is paced, written down address by
-address, and goes on from where it stopped. An agent can propose an issue over
+address, and goes on from where it stopped. The same page under the same
+subject does not go twice within ten minutes, so pressing Send again is safe.
+An address whose file is damaged is counted as failed and named, and the
+issue goes on to the rest. An agent can propose an issue over
 MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
 and no addresses); a person sends it, after sending themselves a test. Mail
 goes through the relay in `mail.json`, which should sign it with DKIM: that is
