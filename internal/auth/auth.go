@@ -609,12 +609,18 @@ func (p *Policy) EvaluateOwned(principal string, action Action, resource,
 // may have a space in it, and nothing round it or unprintable in it, which
 // would make two names that read the same and a log line that lies.
 // internal/agent asks the same of an agent's sponsor.
+//
+// Nor is it a name this program signs its own grants with. What somebody
+// called scim granted was taken for the identity provider's, so an access
+// review never showed it.
 func ValidPrincipal(name string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
 		return fmt.Errorf("a binding needs a principal")
 	case name != strings.TrimSpace(name) || strings.ContainsFunc(name, unicode.IsControl) || len(name) > 254:
 		return fmt.Errorf("%q is not a principal: a name has no space round it and nothing unprintable in it", name)
+	case strings.EqualFold(name, "scim"), strings.EqualFold(name, "signals"):
+		return fmt.Errorf("%q is a name this program signs its own work with; use another", name)
 	}
 	return nil
 }

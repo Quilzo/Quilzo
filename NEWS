@@ -139,6 +139,10 @@ Unreleased
     the save put one page in place of all of them. The save is refused now, and
     nothing changes.
 
+** Nobody can be called scim or signals
+*** Those are the names Quilzo signs its own grants with, and what a person of
+    that name granted was left out of every access review.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try
