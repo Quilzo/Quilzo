@@ -137,7 +137,7 @@ func (c *Collection) unusable(name, by string, above map[string]formula.Field) s
 	case ok && fl.Kind == form.Formula:
 		return fmt.Sprintf("it uses %s, which is worked out after it; put it below %s", name, name)
 	case ok:
-		return fmt.Sprintf("it uses %s, which holds whatever somebody types; a formula uses numbers, dates, choices and boxes to tick", name)
+		return fmt.Sprintf("it uses %s, and a formula uses only numbers, dates, choices and boxes to tick", name)
 	case len(can) == 0:
 		return fmt.Sprintf("it uses %s, and there is no such field", name)
 	}
@@ -355,6 +355,10 @@ var marks = func() map[string][2]string {
 	return out
 }()
 
+// whole4 are the languages that write 1250 and 12.500: four figures stand
+// without a mark.
+var whole4 = []string{"bg", "ca", "es", "et", "gl", "it", "lv", "pl"}
+
 // Say is a number as somebody reads it in a language, with this many
 // decimals, as Few as say something, or as many as it has when decimals is -1.
 func Say(x float64, decimals int, unit, lang string) string {
@@ -381,7 +385,7 @@ func say(n *big.Rat, decimals int, unit, lang string) string {
 		s = strings.Replace(m, ".", mark[1], 1) + " × 10" + raised(n)
 	} else {
 		whole, part, has := strings.Cut(s, ".")
-		if len(whole) > 4 {
+		if len(whole) > 4 || len(whole) == 4 && !slices.Contains(whole4, lang) {
 			for i := len(whole) - 3; i > 0; i -= 3 {
 				whole = whole[:i] + mark[0] + whole[i:]
 			}

@@ -4,6 +4,7 @@
 package memberdata
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -53,7 +54,7 @@ func TestATotalIsShownWhereARuleSaysSo(t *testing.T) {
 	}
 	for why, r := range map[string]Rule{
 		"between 3 and 1000 people":           {Who: Member, May: Total, Fields: []string{"price"}, Least: 2},
-		"holds words, which come to no total": {Who: Member, May: Total, Fields: []string{"what"}},
+		"is not a number, a choice or a date": {Who: Member, May: Total, Fields: []string{"what"}},
 		"for people who may not read":         {Who: Staff, May: Total, Fields: []string{"price"}},
 		"for a rule that allows totals":       {Who: Member, May: Read, Fields: []string{"price"}, Least: 9},
 	} {
@@ -383,5 +384,61 @@ func BenchmarkWorked(b *testing.B) {
 	}
 	for b.Loop() {
 		c.WorkedAll(recs, time.Now())
+	}
+}
+
+// A total that is shown is kept until enough people change something, so it
+// is of whole spreadsheets: neither of the half that was there while one was
+// being brought in, nor without the rest for as long as nobody else writes.
+func TestATotalIsOfWholeSpreadsheets(t *testing.T) {
+	c := costs(totalled(5, "price"))
+	q := Question{Show: Sum, Of: "price"}
+	rows := func(from, to int) (out []Row) {
+		for n := from; n < to; n++ {
+			out = append(out, Row{Owner: person(n), Values: map[string]string{"what": "Kit", "price": "10"}})
+		}
+		return out
+	}
+	kept := func(st *Store) int {
+		t.Helper()
+		var k kept
+		body, err := os.ReadFile(filepath.Join(st.Dir, c.Name, totalsFile))
+		if err != nil || json.Unmarshal(body, &k) != nil {
+			t.Fatalf("no total was kept: %v", err)
+		}
+		return k.Shown[q.Key()].People
+	}
+
+	// Half of it is there as somebody looks, and the rest as they ask what
+	// it comes to.
+	st, now := opened(t), time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	st.Now = func() time.Time { return now }
+	half, err := st.Bring(&c, rows(0, 30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range half[10:] {
+		if err := os.RemoveAll(filepath.Join(st.Dir, c.Name, r.Owner)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if recs, _, _, err := st.Look(c.Name); err != nil || len(recs) != 10 {
+		t.Fatalf("a look half way sees %d: %v", len(recs), err)
+	}
+	if err := st.writeAll(half[10:]); err != nil {
+		t.Fatal(err)
+	}
+	if a := askTotal(t, st, &c, q); !near(a.All, 300, 10) || kept(st) != 30 {
+		t.Errorf("the total is %+v, of %d people", a.All, kept(st))
+	}
+
+	// One brought in a moment after a total was shown is seen to be new,
+	// however many rows it has.
+	now = now.Add(time.Millisecond)
+	if _, err := st.Bring(&c, rows(30, 1030)); err != nil {
+		t.Fatal(err)
+	}
+	if a := askTotal(t, st, &c, q); !near(a.All, 10300, 10) || kept(st) != 1030 {
+		t.Errorf("after the next, the total is %+v, of %d people", a.All, kept(st))
 	}
 }

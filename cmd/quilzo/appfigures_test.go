@@ -17,14 +17,15 @@ import (
 	"github.com/quilzo/quilzo/internal/store"
 )
 
-// claimsWorkedOut are claims with what each comes to with tax, which staff
-// and the agent triage read, and totals of it for anybody.
+// claimsWorkedOut are claims with what each comes to with tax and its
+// receipt, which staff and the agent triage read, and totals for anybody.
 func claimsWorkedOut() memberdata.Collection {
 	c, two := claimsDeclared(), 2
-	c.Fields = append(c.Fields, form.Field{Name: "taxed", Label: "With tax", Kind: form.Formula, Formula: "amount * 1.2", Unit: "£", Decimals: &two})
+	c.Fields = append(c.Fields, form.Field{Name: "taxed", Label: "With tax", Kind: form.Formula, Formula: "amount * 1.2", Unit: "£", Decimals: &two},
+		form.Field{Name: "receipt", Label: "Receipt", Kind: form.File})
 	for i, r := range c.Rules {
 		if r.May == memberdata.Read {
-			c.Rules[i].Fields = append(r.Fields, "taxed")
+			c.Rules[i].Fields = append(r.Fields, "taxed", "receipt")
 		}
 	}
 	c.Rules = append(c.Rules, memberdata.Rule{Who: memberdata.Anyone, May: memberdata.Total, Fields: []string{"taxed", "amount", "status"}, Least: 7})
@@ -59,8 +60,8 @@ func TestWhatIsWorkedOutIsReadWithTheRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := rec.Shown[len(rec.Shown)-1]; last.Name != "taxed" || last.Value != "£144.00" {
-		t.Errorf("on the screen: %+v", last)
+	if n := len(rec.Shown); rec.Shown[n-2].Name != "taxed" || rec.Shown[n-2].Value != "£144.00" || rec.Shown[n-1].Name != "receipt" {
+		t.Errorf("on the screen: %+v", rec.Shown)
 	}
 	for _, f := range rec.Ask {
 		if f.Name == "taxed" {
@@ -140,7 +141,7 @@ func TestTheLeakCheckReadsFigures(t *testing.T) {
 	spent.Name, spent.Title = "spent", "Spent"
 	shown := claimsWorkedOut()
 	shown.Name, shown.Title = "shown", "Shown"
-	shown.Rules = append(shown.Rules, memberdata.Rule{Who: memberdata.Member, May: memberdata.Read, Fields: []string{"amount", "taxed", "status"}})
+	shown.Rules = append(shown.Rules, memberdata.Rule{Who: memberdata.Member, May: memberdata.Read, Fields: []string{"amount", "taxed", "status", "receipt"}})
 	if err := memberdata.Update(root, func(s *memberdata.Set) error {
 		s.Collections = append(s.Collections, spent, shown)
 		return nil
@@ -158,6 +159,9 @@ func TestTheLeakCheckReadsFigures(t *testing.T) {
 				map[string]any{"app_data": map[string]any{"name": name, "view": "figures", "show": "sum", "of": "taxed", "whose": whose}},
 				map[string]any{"app_data": map[string]any{"name": name, "view": "bars", "group": "status", "show": "average", "of": "amount", "whose": whose}},
 				map[string]any{"app_data": map[string]any{"name": name, "view": "line", "show": "sum", "of": "amount", "whose": whose}})
+			if whose != "totals" {
+				parts = append(parts, map[string]any{"app_data": map[string]any{"name": name, "view": "table", "whose": whose}})
+			}
 		}
 	}
 	pages["money"] = map[string]any{"title": "Money", "sections": parts}

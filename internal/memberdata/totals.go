@@ -88,7 +88,7 @@ func (c *Collection) validateTotals() error {
 		default:
 			for _, f := range r.Fields {
 				if k, _ := c.Gives(f); k != form.Number && !c.sorted(f) && !c.dated(f) {
-					why = f + " holds words, which come to no total; a total is of numbers, by choices and by dates"
+					why = f + " is not a number, a choice or a date, so it comes to no total"
 				}
 			}
 		}
@@ -193,9 +193,30 @@ type once struct {
 // may not read them (CheckTotal). It is the last answer until enough people
 // have changed something, or its owner the declaration.
 func (s *Store) Total(c *Collection, q Question) (Answer, error) {
-	recs, _, _, err := s.Look(c.Name)
+	s.totals.Lock()
+	defer s.totals.Unlock()
+	if a, done, err := s.total(c, q, false); done || err != nil {
+		return a, err
+	}
+	// One that is shown is kept until enough people change something, so it
+	// is never of half a spreadsheet, or of a person half erased: it is
+	// worked out again of what is there while nobody else writes.
+	done, err := s.hold()
 	if err != nil {
 		return Answer{}, err
+	}
+	defer done()
+	s.seen.stale()
+	a, _, err := s.total(c, q, true)
+	return a, err
+}
+
+// total is Total as the records are read just now. It is not done when what
+// it comes to has to be kept and nobody holds the store.
+func (s *Store) total(c *Collection, q Question, held bool) (a Answer, done bool, err error) {
+	recs, _, _, err := s.Look(c.Name)
+	if err != nil {
+		return Answer{}, false, err
 	}
 	may := c.Totalled(true)
 	recs = slices.DeleteFunc(slices.Clone(recs), func(r Record) bool {
@@ -203,9 +224,6 @@ func (s *Store) Total(c *Collection, q Question) (Answer, error) {
 	})
 	b, _ := json.Marshal([]any{c.Fields, c.Rules})
 	under, key := fmt.Sprintf("%x", sha256.Sum256(b)), q.Key()
-
-	s.totals.Lock()
-	defer s.totals.Unlock()
 	path := filepath.Join(s.Dir, c.Name, totalsFile)
 	k := kept{Shown: map[string]once{}}
 	if body, err := atomicfile.Read(path); err == nil {
@@ -213,7 +231,7 @@ func (s *Store) Total(c *Collection, q Question) (Answer, error) {
 	}
 	was := k.Shown[key]
 	if was.shows() && was.Under == under && changed(recs, was.AsOf, was.People) < c.Least() {
-		return was.Answer, nil
+		return was.Answer, true, nil
 	}
 	if len(k.Salt) == 0 {
 		k.Salt = make([]byte, 32)
@@ -222,21 +240,24 @@ func (s *Store) Total(c *Collection, q Question) (Answer, error) {
 	now := s.now().UTC()
 	w := working{c: c, q: q, now: now, cell: func(recs []Record) Cell { return c.moved(q, recs, k.Salt) }}
 	next := once{Answer: w.total(c.WorkedAll(recs, now)), Under: under, People: len(owners(recs))}
+	if !next.shows() && !was.shows() {
+		return next.Answer, true, nil // nothing was shown, so nothing is kept
+	}
+	if !held {
+		return Answer{}, false, nil
+	}
 	if k.Shown == nil || len(k.Shown) >= maxKept {
 		k.Shown = map[string]once{}
 	}
 	k.Shown[key] = next
-	if !next.shows() && !was.shows() {
-		return next.Answer, nil // nothing was shown, so nothing is kept
-	}
 	if b, err = json.Marshal(k); err == nil {
 		err = atomicfile.Write(path, append(b, '\n'), 0o600)
 	}
 	if err != nil {
 		// Shown and not kept, the next one would be up to the moment.
-		return Answer{}, err
+		return Answer{}, false, err
 	}
-	return next.Answer, nil
+	return next.Answer, true, nil
 }
 
 func owners(recs []Record) map[string]bool {

@@ -237,6 +237,10 @@ func (d figDrawing) number(x float64) string {
 		return memberdata.Say(x, 0, "", d.lang)
 	}
 	fl, _ := d.c.Field(d.f.Of)
+	if one := d.f.Show == memberdata.Lowest || d.f.Show == memberdata.Highest; one && fl.Kind == form.Number && fl.Unit == "" && fl.Decimals == nil {
+		// One that somebody typed, as the lists show it: it may be a year.
+		return strconv.FormatFloat(x, 'g', 15, 64)
+	}
 	decimals := memberdata.Few
 	if fl.Decimals != nil && !d.totals {
 		decimals = *fl.Decimals

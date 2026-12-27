@@ -112,18 +112,18 @@ func TestAFormulaThatWouldTellOrCannotWorkIsRefused(t *testing.T) {
 		"let them read both, or neither": func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Member, May: Read, Fields: []string{"what", "price", "comes_to"}})
 		},
-		"nobody writes it":                          func(c *Collection) { c.Rules[2].Fields = append(slices.Clone(c.Rules[2].Fields), "comes_to") },
-		"it names itself":                           func(c *Collection) { c.Fields[5].Formula = "comes_to + 1" },
-		"worked out after it; put it below size":    func(c *Collection) { c.Fields[5].Formula = `if(size = "Big", 1, 0)` },
-		"what, which holds whatever somebody types": func(c *Collection) { c.Fields[5].Formula = "what * 2" },
-		"there are price, number, area, day":        func(c *Collection) { c.Fields[5].Formula = "cost * 2" },
-		"the end is where a number":                 func(c *Collection) { c.Fields[5].Formula = "price *" },
-		"is of the kind formula":                    func(c *Collection) { c.Fields[1].Formula = "1 + 1" },
-		"which only a number has":                   func(c *Collection) { c.Fields[0].Unit = "£" },
-		"which have no unit and no decimals":        func(c *Collection) { c.Fields[6].Unit = "£" },
-		"a unit is a few letters or a sign":         func(c *Collection) { c.Fields[1].Unit = "pounds and pence" },
-		"it is between 0 and 10":                    func(c *Collection) { n := 11; c.Fields[1].Decimals = &n },
-		"not required of anybody":                   func(c *Collection) { c.Fields[5].Required = true },
+		"nobody writes it":                       func(c *Collection) { c.Rules[2].Fields = append(slices.Clone(c.Rules[2].Fields), "comes_to") },
+		"it names itself":                        func(c *Collection) { c.Fields[5].Formula = "comes_to + 1" },
+		"worked out after it; put it below size": func(c *Collection) { c.Fields[5].Formula = `if(size = "Big", 1, 0)` },
+		"what, and a formula uses only numbers":  func(c *Collection) { c.Fields[5].Formula = "what * 2" },
+		"there are price, number, area, day":     func(c *Collection) { c.Fields[5].Formula = "cost * 2" },
+		"the end is where a number":              func(c *Collection) { c.Fields[5].Formula = "price *" },
+		"is of the kind formula":                 func(c *Collection) { c.Fields[1].Formula = "1 + 1" },
+		"which only a number has":                func(c *Collection) { c.Fields[0].Unit = "£" },
+		"which have no unit and no decimals":     func(c *Collection) { c.Fields[6].Unit = "£" },
+		"a unit is a few letters or a sign":      func(c *Collection) { c.Fields[1].Unit = "pounds and pence" },
+		"it is between 0 and 10":                 func(c *Collection) { n := 11; c.Fields[1].Decimals = &n },
+		"not required of anybody":                func(c *Collection) { c.Fields[5].Required = true },
 	} {
 		c := costs()
 		change(&c)
@@ -163,8 +163,10 @@ func TestNumbersAreWrittenAsPeopleReadThem(t *testing.T) {
 		dec              int
 		unit, lang, want string
 	}{
-		{1234.5, 2, "£", "en", "£1234.50"}, {12345.678, 2, "£", "en-GB", "£12,345.68"}, {-12, 0, "£", "en", "-£12"},
-		{1234567.5, -1, "", "de", "1.234.567,5"}, {12.5, 1, "€", "fr", "12,5\u00a0€"}, {3, -1, "kg", "en", "3\u00a0kg"},
+		{1234.5, 2, "£", "en", "£1,234.50"}, {12345.678, 2, "£", "en-GB", "£12,345.68"}, {-12, 0, "£", "en", "-£12"},
+		{1234567.5, -1, "", "de", "1.234.567,5"}, {1250, 2, "£", "en", "£1,250.00"}, {1250, -1, "", "de", "1.250"},
+		{1250, -1, "", "es", "1250"}, {12500, -1, "", "es", "12.500"}, {999, -1, "", "en", "999"}, {-1250, -1, "", "en", "-1,250"},
+		{12.5, 1, "€", "fr", "12,5\u00a0€"}, {3, -1, "kg", "en", "3\u00a0kg"},
 		{45.25, 1, "%", "en", "45.3%"}, {45, 0, "%", "de", "45\u00a0%"}, {6.02e23, -1, "", "en", "6.02 × 10²³"}, {1.5e-9, -1, "m", "de", "1,5 × 10⁻⁹\u00a0m"},
 		{0, 2, "", "en", "0.00"}, {-0.001, 2, "", "en", "0.00"},
 	} {

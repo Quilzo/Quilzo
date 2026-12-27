@@ -312,9 +312,13 @@ func columnsSaid(c *memberdata.Collection, may []string, cols []sheet.Column) []
 			if !sameHeading(col.Header, fl) || slices.Contains(may, fl.Name) {
 				continue
 			}
-			out[i].Note = "left out: the rules let neither whoever keeps a record nor staff write this"
-			if fl.Kind == form.File {
+			switch fl.Kind {
+			case form.File:
 				out[i].Note = "left out: a spreadsheet holds no files, so add each on its record"
+			case form.Formula:
+				out[i].Note = "left out: this is worked out from the other fields, so nobody fills it in"
+			default:
+				out[i].Note = "left out: the rules let neither whoever keeps a record nor staff write this"
 			}
 		}
 	}

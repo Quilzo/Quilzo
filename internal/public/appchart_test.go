@@ -232,6 +232,38 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 	}
 }
 
+// What is worked out and a file stand side by side: in a table, on a page of
+// one's own, and in a preview. A form asks for the file and not for the other.
+func TestAFileAndWhatIsWorkedOutStandSideBySide(t *testing.T) {
+	c := hoursKept(memberdata.Rule{Who: memberdata.Member, May: memberdata.Read, Fields: []string{"day", "hours", "rate", "pay", "sheet"}})
+	c.Notice = "Your team sees what you add."
+	c.Fields = append([]form.Field{{Name: "sheet", Label: "Timesheet", Kind: form.File, Accept: []string{"image"}}}, c.Fields...)
+	for i := range 3 {
+		c.Rules[i].Fields = append(c.Rules[i].Fields, "sheet")
+	}
+	table := map[string]any{"view": "table"}
+	st, _, ana, bo := figureSite(t, c, table, map[string]any{"view": "figures", "show": "highest", "of": "rate"})
+	st.StampKey = []byte("a key for this test, thirty two b")
+	w := sendFiles(ana, "/app/hours", url.Values{"page": {"p0"}, "key": {"hours"}, "form_started": {earlier(ana)}, "day": {"2026-03-02"},
+		"project": {"Garden"}, "hours": {"4.5"}, "rate": {"1000"}, "pay": {"9999"}}, map[string][]byte{"sheet": picture(t, 40, 30)})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("adding one: %d\n%s", w.Code, w.Body)
+	}
+	for who, page := range map[string]string{"Ana": see(ana, 0), "Bo": see(bo, 0), "her own page": ana.do(http.MethodGet, "/my/hours", nil, "").Body.String()} {
+		holdsNone(t, who, page, "9999", "9,999", `name="pay"`)
+		holdsAll(t, who, page, `name="sheet" type="file"`)
+	}
+	for who, page := range map[string]string{"Ana": see(ana, 0), "Bo": see(bo, 0)} {
+		holdsAll(t, who, page, "£4,500.00", "/sheet?v=", `<th scope="col">Pay</th>`, `<th scope="col">Timesheet</th>`)
+	}
+	// A number that says nothing of itself may be a year, and has no marks.
+	holdsAll(t, "the highest rate", see(ana, 1), "<dd>1000</dd>")
+	table["name"] = "hours"
+	made := string(st.appDataSample(table, 1, "p0", nil))
+	holdsAll(t, "a preview", made, "£", `aria-label="Timesheet"`, `<th scope="col">Pay</th>`)
+	holdsNone(t, "a preview", made, `name="pay"`)
+}
+
 // Before it is published it is drawn of made-up numbers, or says what is
 // wrong with it.
 func TestAChartIsDrawnOfMadeUpNumbersFirst(t *testing.T) {
