@@ -257,6 +257,8 @@ func madeUpValues(fields []form.Field, i int) map[string]string {
 			v, said = madeUpSays[i], true
 		case form.Line:
 			v = "Sam Example"
+		case form.File:
+			v = "example.pdf"
 		}
 		if v != "" {
 			values[fl.Name] = v
