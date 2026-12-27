@@ -125,7 +125,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 	holdsNone(t, "the form", one, `name="pay"`)
 
 	// Nobody writes what is worked out.
-	w := ana.form("/app/hours", url.Values{"page": {"p4"}, "key": {"hours"}, "hours": {"1"}, "rate": {"2"}, "pay": {"9999"}})
+	w := ana.form("/app/hours", url.Values{AppPage: {"p4"}, AppKey: {"hours"}, "hours": {"1"}, "rate": {"2"}, "pay": {"9999"}})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("adding one: %d\n%s", w.Code, w.Body)
 	}
@@ -244,7 +244,7 @@ func TestAFileAndWhatIsWorkedOutStandSideBySide(t *testing.T) {
 	table := map[string]any{"view": "table"}
 	st, _, ana, bo := figureSite(t, c, table, map[string]any{"view": "figures", "show": "highest", "of": "rate"})
 	st.StampKey = []byte("a key for this test, thirty two b")
-	w := sendFiles(ana, "/app/hours", url.Values{"page": {"p0"}, "key": {"hours"}, "form_started": {earlier(ana)}, "day": {"2026-03-02"},
+	w := sendFiles(ana, "/app/hours", url.Values{AppPage: {"p0"}, AppKey: {"hours"}, "form_started": {earlier(ana)}, "day": {"2026-03-02"},
 		"project": {"Garden"}, "hours": {"4.5"}, "rate": {"1000"}, "pay": {"9999"}}, map[string][]byte{"sheet": picture(t, 40, 30)})
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("adding one: %d\n%s", w.Code, w.Body)

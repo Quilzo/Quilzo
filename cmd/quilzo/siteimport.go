@@ -143,7 +143,7 @@ func siteImportCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = b.Package.Name + ".json"
+		path = packageFile(b.Package.Name)
 	}
 	body, err := json.MarshalIndent(b.Package, "", "  ")
 	if err != nil {
