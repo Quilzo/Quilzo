@@ -635,6 +635,61 @@ shows, a second administrator approves a site with a contact form (or the only
 administrator does, on the record), and removing it puts the site back as it
 was. The Make screen does the same under Build a whole site and Fill in.
 
+### How it looks, and a design of your own
+
+The look is decided before a word of the page is written, by a step of its own:
+a direction in a sentence, a style, a colour, a typeface, a picture, how the
+first page goes from top to bottom, and a few style rules where the rest is not
+enough. The first page is then read once more for what makes pages look alike,
+such as the same row of cards twice or a headline that could be anybody's, and
+written again where it shows.
+
+Four styles are laid out whole, for a phone and a desk, in light and dark:
+
+| Style | What it is |
+|---|---|
+| `studio` | Large type, quiet surfaces, one picture with room around it. |
+| `atelier` | A serif and a picture to the edge of the screen; for places, food and things made by hand. |
+| `poster` | One colour to every edge and type as large as the sheet; for events. |
+| `signal` | A dark stage with one light on it; for software. |
+
+The other eight are plainer, and change the same pages less. Nine pictures come
+with the program, drawn in your site's own colours, so a new site is not empty
+and shows nobody else's photograph. Your own takes the place of one whenever
+you choose it. Four typefaces come with it too, sent from your own address; no
+visitor's browser asks a font service for one.
+
+**Bring a design of your own** in any of these ways, on the Make screen or in
+the conversation under **Show it a design**, with the first message or later:
+
+- Say what you like: "like a printed exhibition catalogue, a lot of white".
+- A picture of a design, as PNG, JPEG or WebP. The model has to be one that can
+  look at pictures.
+- A style sheet, or design tokens as `.json`. Colours, kinds of letters and
+  corners are read from them, with a model or without one.
+- The address of a site you like. Its style sheets are read, and nothing is
+  copied from it: not its words, its pictures, its typefaces or its rules.
+
+```bash
+quilzo site new "a potter in Leeds" --like "ink on rough paper" --install
+quilzo site new "a potter in Leeds" --design brand.tokens.json --install
+```
+
+Ask in the conversation for "a whole new look" and it is decided the same way,
+for the site as it is. One press takes it back, with the style rules the site
+had before.
+
+Style rules a model wrote are held to more than yours are. They may arrange and
+colour; they may not hide, cover, fade or move a thing off the page, nor add
+words, so your privacy notice stays where a visitor finds it. What is left out
+is said, with the reason. An assistant connected from outside asks for
+`site_design_guide`, decides, and gives the answer to `site_build` as `look`.
+
+How it goes about it is a [skill](#skills-how-a-kind-of-work-is-done-here),
+**design-like-a-studio**, which you may read and change. Four more go with it:
+**feel-native**, **keep-it-safe**, **open-to-everybody** and
+**win-people-over**.
+
 ### An agent as the site crew
 
 An agent connected over MCP can do the building too: `site_build` from a
@@ -2448,6 +2503,47 @@ meeting changed and how, and never what was said. The same meetings are on
 the Meetings screen, on the agent interface as `meeting_list`,
 `meeting_show` and `propose_minute`, and on the content API at
 `/api/v1/meetings`.
+
+## Put it online
+
+What you make on your computer goes onto your own Cloudflare account, from the
+screen of that name under **Publishing**. It is then open to everybody with your
+computer switched off, and Cloudflare's free plan is enough to begin.
+
+1. Press **Get a token from Cloudflare**. Their page opens with what is needed
+   already chosen. Sign in or make an account, press **Continue to summary**,
+   then **Create Token**, and copy it.
+2. Paste it, choose the name in the address, and press **Put it online**.
+
+It takes a minute or two and says how far it is. Then it gives you a link that
+signs you in there once: open it and make a passkey for the new address.
+
+**Two parts go up.** Everybody talks to the one that holds what is published and
+what people keep in your apps. The other is yours: drafts, people, keys, the
+assistant and the activity log. The public one cannot change the site and holds
+none of the owner's keys.
+
+**What moves** is everything you made and everything people sent, straight from
+your computer to your account. The makers of Quilzo see none of it. **What
+stays** is what belongs to one address or one computer: passkeys, sessions and
+tokens, so you invite your team from there; and running commands, the browser
+agents use, and models on your own computer.
+
+The token is used for this and not kept: it is in no file, no log and on no
+page. You can delete it at Cloudflare afterwards.
+
+**What is left here is a copy.** Every screen of it says so, and it starts
+nothing by itself, so no letter is sent twice. **Work on this computer again**
+on the same screen makes it the one that works; what is online stays online
+until you delete it at Cloudflare.
+
+To put a newer Quilzo there, or your own domain, open the screen again and paste
+a token. What is kept there stays as it is. A domain is best chosen before
+people sign up, since a passkey belongs to an address.
+
+The program that goes there is a file of the release you run, and Quilzo checks
+it against the fingerprint it was built with before anything is sent. One built
+by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.
 
 ## Deploying
 

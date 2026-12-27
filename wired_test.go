@@ -72,6 +72,8 @@ var notImported = map[string]string{
 	"internal/selfvuln/gen": "a release tool, run with go run: it writes the Go vulnerability " +
 		"database snapshot and the feature map internal/selfvuln embeds, and a " +
 		"test there fails when the embedded map no longer matches the source",
+	"internal/art/gen": "a tool, run with go run: it draws the nine pictures in " +
+		"internal/art/shelf, which the program carries and paints in a site's colours",
 	"internal/fedramp/gen": "a release tool, run with go run: it writes the FedRAMP Key Security " +
 		"Indicators internal/fedramp embeds, from FedRAMP's consolidated rules",
 	"internal/decide/decidetest": "a test helper, as net/http/httptest is: it answers a decider's " +

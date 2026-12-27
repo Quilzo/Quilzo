@@ -7,6 +7,32 @@ has the rest.
 Unreleased
 ==========
 
+** New: put it online, on your own Cloudflare account
+*** Publishing has a screen that moves what you made on your computer to your
+    own account, where it is open to everybody with your computer off. Two
+    presses and a name; the free plan is enough to begin. Your own domain and
+    newer releases go there the same way.
+*** The copy on your computer then starts nothing by itself, and every screen
+    of it says where the site is worked on.
+*** A backup no longer holds the browser that agents use, which is downloaded.
+
+** New: designs worth showing, and yours to follow
+*** The look is decided before the words, by a step of its own, and the first
+    page is read again for what makes pages look alike.
+*** Four new styles laid out whole: studio, atelier, poster and signal. Nine
+    pictures drawn in your site's colours, and four typefaces, come with the
+    program.
+*** Show it a design: a picture, a style sheet, design tokens, a site you
+    like, or words. On the Make screen, in the conversation from the first
+    message, and as `quilzo site new --design` and `--like`.
+*** Ask the conversation for a whole new look, and take it back in one press.
+*** Five new skills the assistant works by: design-like-a-studio, feel-native,
+    keep-it-safe, open-to-everybody and win-people-over.
+
+** Fixed: a timeline whose date was words failed the whole page
+*** "Friday 18 June" is shown as it was written. A year alone was read as
+    seconds since 1970.
+
 ** An app opens like one made for the phone or the computer it is on
 *** Opened from its icon, a site people sign in to has tabs along the bottom
     of a phone, or in the title bar of a computer, a way back on every inner

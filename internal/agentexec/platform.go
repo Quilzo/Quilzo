@@ -53,7 +53,7 @@ var Bridged = map[string]bool{
 	"list_notes": false, "list_records": false, "list_rules": false, "list_skills": false, "read_skill": false, "list_terms": false, "list_types": false,
 	"newsletter_status": false, "pipeline_status": false, "research_ideas": false, "research_project": false,
 	"research_projects": false, "research_search": false, "run_listing": false, "site_analytics": false,
-	"site_blanks": false, "site_view": false, "site_check": false, "site_try": false, "site_scripts": false,
+	"site_blanks": false, "site_design_guide": false, "site_view": false, "site_check": false, "site_try": false, "site_scripts": false,
 	"upcoming_events": false,
 	// What people sent through a form the declaration names, and a note
 	// beside one (cmd/quilzo/formanswers.go).

@@ -309,7 +309,7 @@ var Purposes = []Purpose{
 	},
 	{
 		Name: "import",
-		What: "fetching a page, an image or a skill the operator asked to import",
+		What: "fetching a page, an image, a skill or the look of a site the operator asked to bring in",
 		Without: "importing by URL is refused. Importing from a file is not " +
 			"affected, which is how content arrives on an isolated network",
 	},
