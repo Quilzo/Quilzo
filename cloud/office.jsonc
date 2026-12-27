@@ -1,0 +1,13 @@
+{
+  // The owner's part: the admin, the assistant, and everything that is kept.
+  "name": "quilzo-office",
+  "main": "office.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "rules": [{ "type": "ESModule", "globs": ["*.js"] }, { "type": "CompiledWasm", "globs": ["*.wasm"] }],
+  "durable_objects": { "bindings": [{ "name": "OFFICE", "class_name": "Office" }] },
+  "migrations": [{ "tag": "1", "new_sqlite_classes": ["Office"] }],
+  "services": [{ "binding": "FRONT", "service": "quilzo", "entrypoint": "ForOffice" }],
+  "vars": { "ADMIN_URL": "", "SITE_URL": "" }
+}

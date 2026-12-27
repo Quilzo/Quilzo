@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-//go:build windows
+//go:build !unix
 
 package main
 
 import "errors"
 
-// hangup has nothing to send on Windows, which has no SIGHUP: the test that
+// hangup has nothing to send where there is no SIGHUP, as on Windows: the test that
 // would send it reloads the site directly there instead.
-func hangup() error { return errors.New("there is no SIGHUP on Windows") }
+func hangup() error { return errors.New("there is no SIGHUP here") }

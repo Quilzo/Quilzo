@@ -20,7 +20,8 @@ COPY . .
 # inside the image produced a document naming version "dev", which is the exact
 # failure that reasoning exists to prevent.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath \
+# The flags are the Makefile's, so the image holds the program people download.
+RUN CGO_ENABLED=0 go build -trimpath -gcflags=github.com/quilzo/quilzo/...=-l \
     -ldflags "-s -w -X main.version=$VERSION" -o /out/quilzo ./cmd/quilzo
 # Empty store and templates directories, carried into the final image so they
 # exist there with the right owner. Docker seeds a named volume from whatever

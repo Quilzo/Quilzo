@@ -1,0 +1,12 @@
+{
+  // The public part: everybody on the internet talks to this one.
+  "name": "quilzo",
+  "main": "front.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "rules": [{ "type": "ESModule", "globs": ["*.js"] }, { "type": "CompiledWasm", "globs": ["*.wasm"] }],
+  "durable_objects": { "bindings": [{ "name": "FRONT", "class_name": "Front" }] },
+  "migrations": [{ "tag": "1", "new_sqlite_classes": ["Front"] }],
+  "services": [{ "binding": "OFFICE", "service": "quilzo-office", "entrypoint": "ForFront" }]
+}

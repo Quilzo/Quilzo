@@ -75,6 +75,21 @@ Unreleased
     sooner and with thirty megabytes less memory: what a command does not
     use is no longer made ready first.
 
+** A smaller program
+*** The program is 41 MB where it was 48, and 16 to download where it was 20.
+    It does the same and serves as fast.
+
+** The example has better pictures
+*** The twelve pictures of the example site and shop are drawn when they are
+    first asked for, larger and finer than those it carried.
+
+** Fixed: publishing at a set time needed a token nobody was told about
+*** What you set to be published later goes out from the server by itself. A
+    server without a token of its own used to accept the time and then publish
+    nothing. Whoever set it must still be allowed to publish when it goes out.
+*** `quilzo schedule run`, for a timer of your own, needs a publisher's token
+    as before.
+
 ** Gone: four small parts no app used
 *** `quilzo flow demo`, a demonstration; `quilzo standing list`, a list about
     Quilzo's own design; `quilzo template adopt`, which converted one layout at

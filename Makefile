@@ -24,8 +24,12 @@ fmt:
 test:
 	$(GO) test -count=1 -timeout=30m ./...
 
+# Quilzo's own code is built small (-l copies no function into another): a tenth
+# less to download, and no slower by any measure that rose above the noise.
+SMALL = -trimpath -gcflags=github.com/quilzo/quilzo/...=-l
+
 build:
-	$(GO) build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/quilzo ./cmd/quilzo
+	$(GO) build $(SMALL) -ldflags="-s -w -X main.version=$(VERSION)" -o bin/quilzo ./cmd/quilzo
 	@echo "binary: $$(du -h bin/quilzo | cut -f1)"
 
 # One binary per platform, named so a person downloading can tell which is
@@ -36,7 +40,7 @@ build-all:
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		ext=""; [ "$$os" = "windows" ] && ext=".exe"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build $(SMALL) \
 			-ldflags="-s -w -X main.version=$(VERSION)" \
 			-o bin/quilzo-$$os-$$arch$$ext ./cmd/quilzo || exit 1; \
 		echo "  $$os/$$arch  $$(du -h bin/quilzo-$$os-$$arch$$ext | cut -f1)"; \

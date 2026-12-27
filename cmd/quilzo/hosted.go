@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/enrol"
+)
+
+// Quilzo on somebody's own account at a platform, where there is no computer:
+// what `quilzo start` does on one, for the owner's part (cloud/office.js).
+//
+// Nobody types a command there. Each time the program starts it makes what is
+// not there yet and changes nothing else, so that a start is all an update, a
+// restart and a first day have to be.
+
+// hostedAt is where the platform serves the two parts, and the way in for the
+// first person.
+type hostedAt struct {
+	Admin, Site string
+	// Begin is the secret of the first sign-in link. Whoever set Quilzo up made
+	// it and holds the link, so it is never printed. Without one, a link is
+	// made and said in the platform's log, which only the account's owner reads.
+	Begin string
+}
+
+// prepareHosted makes ready what the owner's part serves, and answers with
+// the first person's link when there is one to say.
+func prepareHosted(root, templates string, at hostedAt) (link string, err error) {
+	made := !isStore(root)
+	if _, err := makeStore(root); err != nil {
+		return "", err
+	}
+	caller := resolveCaller(root, "")
+	if put, err := putStandardDesign(templates); err != nil {
+		return "", err
+	} else if put {
+		record(root, caller.auditRecord("template.use", "/", audit.Success,
+			map[string]string{"starter": "sections", "dir": templates, "by": "quilzo start"}))
+	}
+	if made || nobodyHasBeenHere(root) {
+		if err := twoFactorsFromNow(root); err != nil {
+			return "", err
+		}
+	}
+	if err := hostedSettings(root, at, caller); err != nil {
+		return "", err
+	}
+	// What the public part needs made, and cannot make: its forms' and its
+	// newsletter's keys, and the folders it writes to.
+	if _, err := prepareSite(root, true); err != nil {
+		return "", err
+	}
+	secret := at.Begin
+	if secret == "" {
+		secret = enrol.NewSecret()
+	}
+	_, link, err = startingPerson(root, "", "", secret)
+	if err != nil || at.Begin != "" {
+		return "", err
+	}
+	return link, nil
+}
+
+// hostedSettings are what the platform decides: that it ends TLS, and says who
+// called; and, until the owner has said otherwise, where the two parts are.
+func hostedSettings(root string, at hostedAt, by *Caller) error {
+	c, err := loadConfig(root)
+	if err != nil {
+		return err
+	}
+	changed := map[string]string{}
+	set := func(key, to string, always bool) error {
+		from := c.Raw(key)
+		if to == "" || from == to || from != "" && !always {
+			return nil
+		}
+		changed[key] = to
+		return c.Set(key, to, "the platform Quilzo runs on ends TLS and says who called", by.accepter())
+	}
+	err = errors.Join(
+		set("admin.base_url", at.Admin, false),
+		set("site.base_url", at.Site, false),
+		set("admin.behind_tls_proxy", fmt.Sprint(strings.HasPrefix(at.Admin, "https:")), true),
+		// The address of whoever called is the platform's to say, and it says
+		// it as a connection's: a header that claims another is not believed.
+		set("admin.trusted_proxy", "false", c.Bool("admin.trusted_proxy")),
+		set("site.trusted_proxy", "false", c.Bool("site.trusted_proxy")),
+	)
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	if err := saveConfig(root, c); err != nil {
+		return err
+	}
+	for key, to := range changed {
+		record(root, by.auditRecord("config.set", "/", audit.Success,
+			map[string]string{"setting": key, "to": to, "by": "quilzo start"}))
+	}
+	return nil
+}
+
+// takeLogBox takes the public part's records into the log until ctx is done.
+func takeLogBox(ctx context.Context, root string) {
+	const every = 5 * time.Second
+	box := &logBox{root: root}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if _, err := box.take(); err != nil {
+			fmt.Fprintf(os.Stderr, "  %sthe site's records for the audit log: %v%s\n", noteYellow, err, noteReset)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// nextDue is when the owner's part next has something to do that nobody asks
+// for at the time: a page to publish, or an agent to start by its schedule.
+// It is put away while nobody is there, and is to be woken for it.
+func nextDue(root string, now time.Time) (at time.Time, ok bool, err error) {
+	sooner := func(t time.Time) {
+		// One that has passed is nobody's: what was due was done while this
+		// ran, and a trigger since taken away leaves its last time behind.
+		if t.After(now) && (!ok || t.Before(at)) {
+			at, ok = t, true
+		}
+	}
+	s, err := loadSchedule(root)
+	if err != nil {
+		return at, ok, err
+	}
+	if t, some := s.Next(now); some {
+		sooner(t)
+	}
+	st := &triggerState{}
+	if err := loadJSON(triggerStatePath(root), st); err != nil {
+		return at, ok, err
+	}
+	for _, f := range st.Fired {
+		sooner(f.Next)
+		if len(f.Waiting) > 0 {
+			// Waiting for a free worker or for the next day's allowance.
+			sooner(now.Add(time.Hour))
+		}
+	}
+	return at, ok, nil
+}

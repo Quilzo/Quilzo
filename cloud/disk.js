@@ -37,6 +37,10 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const run = (q, ...a) => sql.exec(q, ...a).toArray();
   run('CREATE TABLE IF NOT EXISTS f(id INTEGER PRIMARY KEY, dir INT NOT NULL, name TEXT NOT NULL, isdir INT NOT NULL, mode INT NOT NULL, at INT NOT NULL, size INT NOT NULL, data BLOB, UNIQUE(dir,name))');
   run('CREATE TABLE IF NOT EXISTS b(id INT NOT NULL, n INT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id,n)) WITHOUT ROWID');
+  // Files removed while somebody had them open, whose pieces go when they are
+  // closed, or here when the program ended first.
+  run('CREATE TABLE IF NOT EXISTS gone(id INTEGER PRIMARY KEY)');
+  for (const { id } of run('SELECT id FROM gone')) { run('DELETE FROM b WHERE id=?', id); run('DELETE FROM gone WHERE id=?', id); }
   if (!run('SELECT id FROM f WHERE id=1').length) run("INSERT INTO f VALUES(1,0,'',1,493,?,0,NULL)", Date.now());
 
   // Folders are asked for at every step of every path, so those known are kept.
@@ -44,8 +48,11 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const live = new Map(); // a file's id -> what is known of it while it is open
   const fds = new Map();
   let next = 10;
+  // A number is never used again while the program runs: a file removed while it
+  // is open and one made after it would be taken for each other.
+  let top = run('SELECT max(id) m FROM f')[0].m;
 
-  const child = (dir, name) => run('SELECT id,isdir,mode,at,size FROM f WHERE dir=? AND name=?', dir, name)[0];
+  const child = (dir, name) => run('SELECT id,dir,isdir,mode,at,size FROM f WHERE dir=? AND name=?', dir, name)[0];
   const dirId = (p) => {
     const known = dirs.get(p);
     if (known !== undefined) return known;
@@ -58,14 +65,23 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
     return r.id;
   };
   const row = (p) => {
-    if (p === '/') return { id: 1, isdir: 1, mode: 493, at: 0, size: 0 };
+    if (p === '/') return run('SELECT id,dir,isdir,mode,at,size FROM f WHERE id=1')[0];
     const d = dirId(dirOf(p));
     return d ? child(d, baseOf(p)) : undefined;
   };
   const need = (p) => { const r = row(p); if (!r) throw failure('ENOENT'); return r; };
   const nothing = { id: 0, isdir: 0, mode: 438, at: 0, size: 0 };
-  const facts = (r) => ({ id: r.id, isdir: r.isdir, mode: r.mode, at: r.at, size: live.get(r.id)?.size ?? r.size });
+  const facts = (r) => { const o = live.get(r.id); return { id: r.id, isdir: r.isdir, mode: r.mode, at: o?.at ?? r.at, size: o?.size ?? r.size }; };
   const F = (fd) => { const f = fds.get(fd); if (!f) throw failure('EBADF'); return f; };
+
+  // now is the time something changed. The platform's clock stands still while a
+  // program computes, so two changes in a row would have one time, and what
+  // looks at a file's or a folder's time to know it changed would miss the
+  // second: no two here are the same.
+  let last = 0;
+  const now = () => (last = Math.max(Date.now(), last + 1));
+  // touch is what adding a name to a folder, or taking one away, does to it.
+  const touch = (d) => run('UPDATE f SET at=? WHERE id=?', now(), d);
 
   // piece is one piece of an open file, kept while it is open: 64 of them, four
   // megabytes, at most, beside those not yet written.
@@ -81,7 +97,7 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
   const bytes = (p) => p.slice().buffer;
   const save = (o) => {
     if (!o.changed || o.dead) return;
-    const at = Date.now();
+    const at = (o.at ??= now());
     if (o.size <= PIECE) {
       const p = piece(o, 0);
       if (!o.whole) run('DELETE FROM b WHERE id=?', o.id);
@@ -108,18 +124,21 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
     }
     o.size = size;
     o.changed = true;
+    o.at = now();
   };
   const gone = (r) => {
     const o = live.get(r.id);
     // Whoever has it open reads it as it was: what was in the row is kept.
-    if (o) { if (o.whole) piece(o, 0); o.dead = true; }
+    if (o) { if (o.whole) piece(o, 0); else run('INSERT INTO gone VALUES(?)', r.id); o.dead = true; }
     else if (r.size > PIECE) run('DELETE FROM b WHERE id=?', r.id);
     run('DELETE FROM f WHERE id=?', r.id);
+    touch(r.dir);
   };
   const make = (p, isdir, mode) => {
     const d = dirId(dirOf(p));
     if (!d) throw failure('ENOENT');
-    return run('INSERT INTO f(dir,name,isdir,mode,at,size) VALUES(?,?,?,?,?,0) RETURNING id,isdir,mode,at,size', d, baseOf(p), isdir, mode & 0o777, Date.now())[0];
+    touch(d);
+    return run('INSERT INTO f(id,dir,name,isdir,mode,at,size) VALUES(?,?,?,?,?,?,0) RETURNING id,dir,isdir,mode,at,size', ++top, d, baseOf(p), isdir, mode & 0o777, now())[0];
   };
   const settle = (r) => { const o = live.get(r.id); if (o) save(o); };
 
@@ -150,7 +169,7 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       let o = live.get(r.id);
       if (!o) { o = { id: r.id, path: p, size: r.size, whole: r.size <= PIECE, pieces: new Map(), dirty: new Set(), changed: false, uses: 0 }; live.set(r.id, o); }
       o.uses++;
-      if ((flags & O.TRUNC) && o.size) cut(o, 0);
+      if (flags & O.TRUNC) cut(o, 0);
       fds.set(next, { r, o, flags, pos: 0 });
       return next++;
     },
@@ -161,7 +180,8 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       letGo(f.o.id, fd);
       if (--f.o.uses) { if (f.flags & 3) save(f.o); return; }
       live.delete(f.o.id);
-      if (f.o.dead) run('DELETE FROM b WHERE id=?', f.o.id); else save(f.o);
+      if (!f.o.dead) save(f.o);
+      else if (!f.o.whole) { run('DELETE FROM b WHERE id=?', f.o.id); run('DELETE FROM gone WHERE id=?', f.o.id); }
     },
     fsync(fd) { const f = F(fd); if (f.o) save(f.o); },
     read(fd, buf, off, len, pos) {
@@ -196,6 +216,7 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       }
       o.size = Math.max(o.size, at);
       o.changed = true;
+      o.at = now();
       if (pos === null || pos === undefined || (f.flags & O.APPEND)) f.pos = at;
       return len;
     },
@@ -217,21 +238,27 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       if (!r.isdir) throw failure('ENOTDIR');
       if (run('SELECT 1 x FROM f WHERE dir=? LIMIT 1', r.id).length) throw failure('ENOTEMPTY');
       run('DELETE FROM f WHERE id=?', r.id);
+      touch(r.dir);
       dirs.delete(p);
       wrote(p);
     },
     rename(a, b) {
       a = clean(a); b = clean(b);
-      const r = need(a);
+      // In the order a disk looks: both folders, then what is in them.
+      if (!dirId(dirOf(a))) throw failure('ENOENT');
+      const d = dirId(dirOf(b));
+      if (!d) throw failure('ENOENT');
+      const r = need(a), t = row(b);
       if (a === b) return;
       if (b.startsWith(a + '/')) throw failure('EINVAL');
-      const t = row(b), d = dirId(dirOf(b));
-      if (!d) throw failure('ENOENT');
+      if (a.startsWith(b + '/')) throw failure('ENOTEMPTY');
       settle(r);
       if (t) {
         if (t.isdir) { if (!r.isdir) throw failure('EISDIR'); ops.rmdir(b); } else if (r.isdir) throw failure('ENOTDIR'); else gone(t);
       }
       run('UPDATE f SET dir=?, name=? WHERE id=?', d, baseOf(b), r.id);
+      if (r.dir !== d) touch(r.dir);
+      touch(d);
       if (live.has(r.id)) live.get(r.id).path = b;
       if (r.isdir) for (const k of [...dirs.keys()]) if (k === a || k.startsWith(a + '/')) dirs.delete(k);
       wrote(a); wrote(b);
@@ -251,7 +278,7 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
     },
     chmod(p, m) { run('UPDATE f SET mode=? WHERE id=? AND mode<>?', m & 0o777, need(clean(p)).id, m & 0o777); },
     fchmod(fd, m) { const f = F(fd); if (f.r) run('UPDATE f SET mode=? WHERE id=? AND mode<>?', m & 0o777, f.r.id, m & 0o777); },
-    utimes(p, _, m) { run('UPDATE f SET at=? WHERE id=?', Math.round(m * 1000), need(clean(p)).id); },
+    utimes(p, _, m) { const { id } = need(clean(p)), at = Math.round(m * 1000), o = live.get(id); if (o) o.at = at; run('UPDATE f SET at=? WHERE id=?', at, id); },
     // flock answers whether it has the lock, or a promise of that when it has
     // to wait.
     flock(fd, how) {
@@ -280,6 +307,46 @@ export function disk(sql, { print = () => {}, wrote = () => {} } = {}) {
       if (!row(up)) whole.folder(up);
       const fd = ops.open(p, O.CREAT | O.WRONLY | O.TRUNC, mode);
       try { if (b.length) ops.write(fd, b, 0, b.length, null); else F(fd).o.changed = true; } finally { ops.close(fd); }
+    },
+    // receive writes a file that comes a piece at a time: next(at) answers
+    // { size, mode, bytes } from there on, or null when there is no such file.
+    // It has its name once it is whole.
+    async receive(p, next) {
+      let part = await next(0);
+      if (!part) return false;
+      whole.folder('/tmp');
+      const tmp = '/tmp/' + crypto.randomUUID(), { size, mode } = part;
+      const fd = ops.open(tmp, O.CREAT | O.EXCL | O.WRONLY, mode);
+      try {
+        for (let at = 0; ;) {
+          ops.write(fd, part.bytes, 0, part.bytes.length, at);
+          at += part.bytes.length;
+          if (at >= size) break;
+          ops.fsync(fd);
+          part = await next(at);
+          if (!part?.bytes.length || part.size !== size) throw failure('EIO');
+        }
+        if (!size) F(fd).o.changed = true;
+        ops.close(fd);
+      } catch (e) { if (fds.has(fd)) ops.close(fd); whole.remove(tmp); throw e; }
+      if (whole.exists(p)) whole.remove(tmp); else { whole.folder(dirOf(clean(p))); ops.rename(tmp, p); }
+      return true;
+    },
+    // remove takes away a file, or a folder with all in it.
+    remove(p) {
+      p = clean(p);
+      const r = row(p);
+      if (!r) return;
+      if (!r.isdir) { ops.unlink(p); return; }
+      for (const name of ops.readdir(p)) whole.remove(p + '/' + name);
+      ops.rmdir(p);
+    },
+    // files is every file under p, or p itself.
+    files(p) {
+      p = clean(p);
+      const r = row(p);
+      if (!r) return [];
+      return r.isdir ? ops.readdir(p).flatMap((name) => whole.files((p === '/' ? '' : p) + '/' + name)) : [p];
     },
     folder(p, mode = 0o700) { p = clean(p); if (p === '/' || row(p)) return; whole.folder(dirOf(p), mode); ops.mkdir(p, mode); },
   };

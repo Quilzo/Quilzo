@@ -96,12 +96,12 @@ func Marginalia() *Site {
 // has something to report and the warning is visible without anything being
 // broken.
 func (s *Site) addMedia() {
-	// Own work, no expiry. Drawn by scripts/gendemoassets, so the holder is
+	// Own work, no expiry. Drawn by plates.go, so the holder is
 	// the project and the term is forever.
 	ours := media.Rights{
 		Licence: "own-work",
 		Holder:  "Marginalia",
-		Note: "Drawn by scripts/gendemoassets and part of the source, under " +
+		Note: "Drawn by Quilzo itself and part of its source, under " +
 			"the same licence as the rest of it.",
 	}
 	// The one with a term. A stationer really would license a photograph for
@@ -139,7 +139,7 @@ func (s *Site) addMedia() {
 		{"blotter-desk", "An illustration of a bordered olive desk blotter", ours},
 	} {
 		s.Media = append(s.Media, Asset{
-			Name: a.name, Alt: a.alt, Rights: a.rights, Bytes: image(a.name)})
+			Name: a.name, Alt: a.alt, Rights: a.rights, Bytes: func() []byte { return plate(a.name) }})
 	}
 }
 
