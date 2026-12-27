@@ -76,11 +76,21 @@ Unreleased
 *** A site followed by more than ten thousand servers tells them about new
     pages. It told none, and with a few thousand it could send some pages
     over and over.
-*** A search result's words are not cut inside a letter.
+*** A search result's words are not cut inside a letter, and a search may be
+    200 letters in any script.
+*** A record that says NaN where a number belongs leaves the listing's total
+    what the others come to.
 
 ** Fixed: the assistant and its agents
 *** A change that was refused changes nothing. The half of it that came first
     used to stay, and so did a page refused for its size.
+*** An agent asks a person before a press that sends, pays or deletes in any
+    language. It is judged by what the press does, where it went by English
+    words. Reading and following links ask nothing.
+*** What a check finds on a page reaches the assistant as the page's words,
+    and never as yours.
+*** What is taken off the site also leaves the vectors that chatbots find
+    passages with, at the next publish.
 *** An agent can save a page with a long title. The run stopped there.
 *** An answer cut off on its way is asked for again. The part that came was
     taken for the whole.
