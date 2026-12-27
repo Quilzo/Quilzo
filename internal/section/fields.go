@@ -5,6 +5,7 @@ package section
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -217,7 +218,7 @@ func coerce(existing any, value string) (any, bool) {
 		// A container is not a leaf, so a post naming one changes nothing.
 		return nil, false
 	case int, int64, float64:
-		if n, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
+		if n, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
 			return n, true
 		}
 		return value, true

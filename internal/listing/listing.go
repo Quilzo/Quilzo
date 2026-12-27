@@ -53,6 +53,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -697,13 +698,13 @@ func (e *BadArg) Unwrap() error { return e.err }
 // achievable because the target is a structured comparison rather than a
 // language.
 func coerce(k Kind, raw string) (any, error) {
-	if len(raw) > 200 {
-		return nil, fmt.Errorf("is %d characters; the limit is 200", len(raw))
+	if n := utf8.RuneCountInString(raw); n > 200 {
+		return nil, fmt.Errorf("is %d characters; the limit is 200", n)
 	}
 	switch k {
 	case Number:
 		n, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
+		if err != nil || !finite(n) {
 			return nil, fmt.Errorf("must be a number, and %q is not", raw)
 		}
 		return n, nil
