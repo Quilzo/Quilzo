@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
+	"github.com/quilzo/quilzo/internal/designer"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -55,9 +56,8 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Nav": "assist", "Title": "Assistant", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 	}
-	data["Empty"] = s.nothingMade()
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
+	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
+	if !talkForm(w, r) {
 		return
 	}
 	m, err := s.assistModelFor(p)
@@ -88,9 +88,16 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	talk, err := buildchat.NewTalk(p.Name, time.Now().UTC())
+	var own *feature.OwnDesign
+	if err == nil {
+		own, err = s.broughtDesign(r)
+	}
 	if err == nil {
 		talk.ShowFirst = r.PostFormValue("show_first") == "1"
-		_, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), "", nil, 0, talk.Started)
+		var t *buildchat.Turn
+		if t, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), "", nil, 0, talk.Started); err == nil {
+			talk.Bring(t, own)
+		}
 	}
 	if err == nil {
 		err = s.Assist.Talks.Create(talk)
@@ -106,13 +113,23 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/assist/"+talk.ID, http.StatusSeeOther)
 }
 
-// errRestarted is a turn nothing is working on.
-var errRestarted = errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again")
+// errRestarted is a turn nothing is working on, and errHalfDone one that
+// may have done something first: it was writing the draft, or something it
+// asked its person about was let go ahead. Asked for again without a look,
+// that was done twice.
+var (
+	errRestarted = errors.New("Quilzo was restarted before this was answered, and no page was changed; ask again")
+	errHalfDone  = errors.New("Quilzo was restarted before this was finished. Look at what it had done already, " +
+		"in the draft and under Activity, before you ask again")
+)
 
 // notStarted says on the turn itself why it was never answered.
 func (s *Server) notStarted(p principal, id string, n int, why error) {
 	_, _ = s.Assist.Talks.Update(p.Name, id, func(k *buildchat.Talk) error {
 		if t := k.Turn(n); t != nil && t.State == buildchat.Working {
+			if why == errRestarted && (t.Run != "" || t.Step == writingDraft) {
+				why = errHalfDone
+			}
 			t.State, t.Problem, t.Ended = buildchat.Failed, why.Error(), time.Now().UTC()
 		}
 		return nil
@@ -174,6 +191,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	if m, err := s.assistModelFor(p); err == nil && m != nil {
 		data["Model"] = assist.ServedBy(m)
 	}
+	data["CanDesign"] = s.canBringDesign()
 	if s.Assist.Skills != nil {
 		on, asked, _ := s.Assist.Skills.Ready()
 		data["Skills"] = slices.SortedFunc(slices.Values(append(on, asked...)), func(a, b skill.Skill) int { return strings.Compare(a.Name, b.Name) })
@@ -379,11 +397,30 @@ func (s *Server) onTurn(p principal, id string, n int, change func(*buildchat.Tu
 	return err
 }
 
+// canBringDesign says whether a conversation may be shown a design to follow.
+func (s *Server) canBringDesign() bool {
+	return s.Features != nil && s.Features.Design != nil && s.DesignSet != nil
+}
+
+// talkForm reads what a conversation's form sent, with a design beside the
+// words or without one, and answers for itself when it cannot.
+func talkForm(w http.ResponseWriter, r *http.Request) bool {
+	most, parse := int64(256<<10), r.ParseForm
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		most += designer.MaxFile
+		parse = func() error { return r.ParseMultipartForm(1 << 20) }
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, most)
+	if err := parse(); err != nil {
+		http.Error(w, "bad form, or a design larger than can be read", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 // talkAct does what a button in the conversation asks.
 func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, talk *buildchat.Talk) {
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
+	if !talkForm(w, r) {
 		return
 	}
 	// Whoever may use a model and change nothing may still talk: a write is
@@ -540,10 +577,15 @@ func (s *Server) saySomething(r *http.Request, p principal, talk *buildchat.Talk
 	if err != nil {
 		return err
 	}
+	own, err := s.broughtDesign(r)
+	if err != nil {
+		return err
+	}
 	return s.newTurn(p, talk.ID, func(k *buildchat.Talk) (*buildchat.Turn, error) {
 		t, err := k.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), r.PostFormValue("page"), marks, 0, time.Now().UTC())
 		if err == nil {
 			t.Anywhere = r.PostFormValue("anywhere") == "1"
+			k.Bring(t, own)
 		}
 		return t, err
 	})

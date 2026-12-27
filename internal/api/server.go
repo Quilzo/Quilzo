@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
@@ -1466,7 +1467,7 @@ func (s *Server) vectorSearch(w http.ResponseWriter, r *http.Request) {
 			Error: "no query", Fix: "GET /api/v1/search/vector?q=..."})
 		return
 	}
-	if len(q) > 2000 {
+	if utf8.RuneCountInString(q) > 2000 {
 		// Bounded before tokenising. A very long query is not a query, and
 		// the work of embedding it is work somebody else chose for this
 		// machine to do.

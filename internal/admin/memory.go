@@ -116,7 +116,7 @@ func (s *Server) handleMemoryReceipt(w http.ResponseWriter, r *http.Request) {
 // policyAdmin says somebody administers the whole site, with a credential
 // that may.
 func (s *Server) policyAdmin(name string, role auth.Role, scope string, limits auth.Scope) bool {
-	return s.Policy != nil && s.Policy.Evaluate(name, auth.ActGrant, "/").Allowed &&
+	return s.PolicyNow() != nil && s.PolicyNow().Evaluate(name, auth.ActGrant, "/").Allowed &&
 		auth.CheckCredential(role, scope, limits, auth.ActGrant, "/") == nil
 }
 

@@ -232,10 +232,21 @@ func (d *decoder) value(depth int) (Value, error) {
 		return nil, err
 	}
 
+	// What is in a list or a map takes a byte each at the least, so a length
+	// past what is left is refused before room is made for it: one of 2^64-1
+	// was a length below nothing, and stopped the program.
+	if (major == 4 || major == 5) && arg > uint64(len(d.in)-d.at) {
+		return nil, fmt.Errorf("a list claims %d entries and %d bytes remain",
+			arg, len(d.in)-d.at)
+	}
+
 	switch major {
 	case 0:
 		return Uint(arg), nil
 	case 1:
+		if arg > math.MaxInt64 {
+			return nil, fmt.Errorf("a number is lower than any this reads")
+		}
 		return Int(-1 - int64(arg)), nil
 	case 2, 3:
 		if arg > uint64(len(d.in)-d.at) {
@@ -269,6 +280,9 @@ func (d *decoder) value(depth int) (Value, error) {
 			if !ok {
 				return nil, fmt.Errorf("a map key is not text, which no C2PA " +
 					"structure uses")
+			}
+			if _, twice := out[string(key)]; twice {
+				return nil, fmt.Errorf("a map says %q twice", key)
 			}
 			v, verr := d.value(depth + 1)
 			if verr != nil {

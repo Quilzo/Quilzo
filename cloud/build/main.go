@@ -4,7 +4,7 @@
 // Command build makes what goes to Cloudflare: Quilzo's two parts as
 // WebAssembly, with the scripts that run them.
 //
-//	go run ./cloud/build [-out cloud/dist] [-part front|office]
+//	go run ./cloud/build [-out cloud/dist] [-part front|office] [-version V] [-archive FILE]
 //
 // It uses the Go toolchain and nothing else: no package manager, and nothing
 // fetched.
@@ -30,14 +30,20 @@ const most = 64 << 20
 func main() {
 	out := flag.String("out", "cloud/dist", "where to put it")
 	only := flag.String("part", "", "front or office; both unless said")
+	version := flag.String("version", "dev", "the release it is of")
+	archive := flag.String("archive", "", "put both parts in this .tar.gz, and say its SHA-256")
 	flag.Parse()
-	if err := build(*out, *only); err != nil {
+	err := build(*out, *only, *version)
+	if err == nil && *archive != "" {
+		err = pack(*out, *archive)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
 		os.Exit(1)
 	}
 }
 
-func build(out, only string) error {
+func build(out, only, version string) error {
 	runner, err := goRunner()
 	if err != nil {
 		return err
@@ -53,7 +59,11 @@ func build(out, only string) error {
 		if err := os.WriteFile(filepath.Join(dir, "go.js"), runner, 0o644); err != nil {
 			return err
 		}
-		for _, name := range []string{"disk.js", "part.js", "share.js", part + ".js", part + ".jsonc"} {
+		scripts := []string{"disk.js", "part.js", "share.js", part + ".js", part + ".jsonc"}
+		if part == "office" {
+			scripts = append(scripts, "move.js")
+		}
+		for _, name := range scripts {
 			b, err := os.ReadFile(filepath.Join("cloud", name))
 			if err != nil {
 				return err
@@ -70,7 +80,7 @@ func build(out, only string) error {
 		}
 		// -l is as in the Makefile: Quilzo's own code is built small.
 		c := exec.Command("go", "build", "-trimpath", "-tags="+tags, "-gcflags=github.com/quilzo/quilzo/...=-l",
-			"-ldflags=-s -w", "-o", program, "./cmd/quilzo")
+			"-ldflags=-s -w -X main.version="+version, "-buildvcs=false", "-o", program, "./cmd/quilzo")
 		c.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		if err := c.Run(); err != nil {

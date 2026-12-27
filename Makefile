@@ -28,8 +28,20 @@ test:
 # less to download, and no slower by any measure that rose above the noise.
 SMALL = -trimpath -gcflags=github.com/quilzo/quilzo/...=-l
 
+# What `Put it online` puts on somebody's own Cloudflare account, as one file
+# of the release. The programs carry its SHA-256 and take no other, so it is
+# made before them: `make cloud build-all VERSION=v1.2.3`.
+CLOUD = bin/quilzo-cloudflare.tar.gz
+CLOUD_DIGEST = $$(cat bin/cloud.digest 2>/dev/null)
+FLAGS = -s -w -X main.version=$(VERSION) -X main.cloudDigest=$(CLOUD_DIGEST)
+
+cloud:
+	@mkdir -p bin
+	$(GO) run ./cloud/build -version $(VERSION) -archive $(CLOUD) > bin/cloud.log
+	@tail -1 bin/cloud.log > bin/cloud.digest && cat bin/cloud.log
+
 build:
-	$(GO) build $(SMALL) -ldflags="-s -w -X main.version=$(VERSION)" -o bin/quilzo ./cmd/quilzo
+	$(GO) build $(SMALL) -ldflags="$(FLAGS)" -o bin/quilzo ./cmd/quilzo
 	@echo "binary: $$(du -h bin/quilzo | cut -f1)"
 
 # One binary per platform, named so a person downloading can tell which is
@@ -41,7 +53,7 @@ build-all:
 		os=$${p%/*}; arch=$${p#*/}; \
 		ext=""; [ "$$os" = "windows" ] && ext=".exe"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build $(SMALL) \
-			-ldflags="-s -w -X main.version=$(VERSION)" \
+			-ldflags="$(FLAGS)" \
 			-o bin/quilzo-$$os-$$arch$$ext ./cmd/quilzo || exit 1; \
 		echo "  $$os/$$arch  $$(du -h bin/quilzo-$$os-$$arch$$ext | cut -f1)"; \
 	done
@@ -114,5 +126,5 @@ release: test sbom build-all
 clean:
 	rm -rf bin
 
-.PHONY: all fmt test check build build-all image sbom release \
+.PHONY: all fmt test check cloud build build-all image sbom release \
 	install uninstall dist clean distclean

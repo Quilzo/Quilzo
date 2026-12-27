@@ -112,7 +112,7 @@ func (m Message) Bytes() ([]byte, error) {
 	// RFC 3834: machine-generated, so a vacation responder does not reply.
 	write("Auto-Submitted", "auto-generated")
 	if m.ListID != "" {
-		write("List-Id", m.ListID)
+		write("List-Id", listID(m.ListID))
 	}
 	if m.Unsubscribe != "" {
 		if !strings.HasPrefix(m.Unsubscribe, "https://") {
@@ -153,6 +153,16 @@ func (m Message) Bytes() ([]byte, error) {
 	}
 	b.WriteString("--" + boundary + "--\r\n")
 	return []byte(b.String()), nil
+}
+
+// listID is a list's name and id with the name encoded: a header is ASCII,
+// and a relay may refuse one that is not.
+func listID(s string) string {
+	i := strings.LastIndex(s, " <")
+	if i < 0 {
+		return s
+	}
+	return mime.QEncoding.Encode("utf-8", s[:i]) + s[i:]
 }
 
 // writeBase64 writes a body encoded, in lines of 76.
@@ -222,6 +232,11 @@ func (m Mailer) Deliver(msg Message) error {
 	return m.deliver(msg.To, b)
 }
 
+// patience is how long one message may take. A relay may be ten minutes over
+// its last answer (RFC 5321, 4.5.3.2); one that went silent held the message,
+// and all behind it, for ever.
+var patience = 10 * time.Minute
+
 func (m Mailer) deliver(to string, body []byte) error {
 	host, port, err := net.SplitHostPort(m.Host)
 	if err != nil {
@@ -229,7 +244,7 @@ func (m Mailer) deliver(to string, body []byte) error {
 	}
 	dial := m.Dial
 	if dial == nil {
-		dial = net.Dial
+		dial = (&net.Dialer{Timeout: 30 * time.Second}).Dial
 	}
 	conf := m.TLS
 	if conf == nil {
@@ -240,6 +255,7 @@ func (m Mailer) deliver(to string, body []byte) error {
 	if err != nil {
 		return err
 	}
+	_ = conn.SetDeadline(time.Now().Add(patience))
 	if port == "465" {
 		// Implicit TLS, the submission port that never speaks plaintext.
 		conn = tls.Client(conn, conf)
@@ -288,5 +304,8 @@ func (m Mailer) deliver(to string, body []byte) error {
 	if err := wc.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The relay has the message. One that hangs up without a goodbye has it
+	// all the same, and calling that a failure sent it again.
+	_ = c.Quit()
+	return nil
 }

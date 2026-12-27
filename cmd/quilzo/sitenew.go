@@ -17,11 +17,14 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/designer"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/section"
@@ -157,10 +160,79 @@ type siteBuilt struct {
 	used  assist.Usage
 }
 
+// look decides how the site looks before a word of it is written, and is the
+// start it is written from with that look on it. A look that cannot be had
+// leaves the kind of site's own, and says so.
+func (out *siteBuilt) look(ctx context.Context, root string, model assist.Model, b *feature.SiteBrief, start *feature.Package) *feature.Package {
+	d := b.Design
+	switch {
+	case d != nil:
+	case model == nil:
+		var notes []string
+		d, notes = feature.FollowOwn(b.Own)
+		out.Notes = append(out.Notes, notes...)
+	default:
+		got, err := designer.Decide(ctx, model, designSkill(root), *b, start)
+		out.used = got.Used
+		if err != nil {
+			out.Notes = append(out.Notes, "the look is the kind of site's own, because one could not be decided: "+err.Error())
+		}
+		d = got.Design
+		out.Notes = append(out.Notes, got.Notes...)
+	}
+	b.Design = nil
+	if d == nil {
+		return start
+	}
+	next, err := start.Clone()
+	if err != nil {
+		return start
+	}
+	d.Apply(next, *b)
+	if err := next.Validate(featureChecks(root)); err != nil {
+		out.Notes = append(out.Notes, "the look is the kind of site's own, because the one decided did not pass the checks: "+err.Error())
+		return start
+	}
+	b.Design = d
+	return next
+}
+
+// again asks once more for the pages that came out dull, and keeps what is
+// better. Nothing it does can lose the site there is.
+func (out *siteBuilt) again(ctx context.Context, root string, model assist.Model, b feature.SiteBrief, start, pkg *feature.Package) *feature.Package {
+	request, names, err := feature.AgainRequest(pkg, pkg.Judge())
+	if err != nil || request == "" {
+		return pkg
+	}
+	answer, _, used, _, err := assist.Answered(ctx, model, feature.AgainPrompt(section.Kinds()), request)
+	out.used = designer.Sum(out.used, used)
+	if err != nil {
+		return pkg
+	}
+	better, err := pkg.Again(answer, names, b, start)
+	if err != nil || better.Validate(featureChecks(root)) != nil {
+		return pkg
+	}
+	return better
+}
+
 // buildSite builds a site package from a brief: drafted by a model when
 // one is allowed and wanted, from the kind of site otherwise. It is
 // remembered, so installing it marks its pages for what they are.
 func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel bool, caller *Caller) (siteBuilt, error) {
+	var model assist.Model
+	why := ""
+	if useModel && authorise(root, caller, auth.ActUseModels, "/") != nil {
+		why = "you may not use models here"
+	} else if useModel {
+		model, why = draftModelFor(root, caller, "studio:site")
+	}
+	return buildSiteWith(ctx, root, b, model, why, caller)
+}
+
+// buildSiteWith is buildSite with the model that drafts it, or why there is
+// none.
+func buildSiteWith(ctx context.Context, root string, b feature.SiteBrief, model assist.Model, why string, caller *Caller) (siteBuilt, error) {
 	var out siteBuilt
 	b.Description = strings.TrimSpace(plaintext.Clean(b.Description))
 	b.Name = strings.TrimSpace(plaintext.Clean(b.Name))
@@ -181,18 +253,6 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	if told := rules.Told(); told != "" {
 		b.How = append([]string{told}, b.How...)
 	}
-	var model assist.Model
-	why := "drafting was not asked for"
-	if useModel && authorise(root, caller, auth.ActUseModels, "/") != nil {
-		why, useModel = "you may not use models here", false
-	}
-	if useModel {
-		if m, w := draftModelFor(root, caller, "studio:site"); m != nil {
-			model = m
-		} else {
-			why = w
-		}
-	}
 	name := b.Name
 	if name == "" && model != nil {
 		// A placeholder for the start; the model names the site.
@@ -201,7 +261,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	start, err := feature.BuildSite(feature.SiteBrief{Description: b.Description, Name: name, Kind: b.Kind,
 		Colour: b.Colour, Style: b.Style, Scheme: b.Scheme}, caller.Name, time.Now())
 	if err != nil {
-		if b.Name == "" && useModel {
+		if b.Name == "" && why != "" {
 			return out, fmt.Errorf("%w; there is no model to suggest one, because %s", err, why)
 		}
 		return out, err
@@ -209,6 +269,7 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	if verr := start.Validate(featureChecks(root)); verr != nil {
 		return out, verr
 	}
+	start = out.look(ctx, root, model, &b, start)
 	pkg := start
 	if model != nil {
 		request, err := feature.SiteRequest(b, start)
@@ -216,8 +277,8 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 			return out, err
 		}
 		system := feature.SitePrompt(section.Kinds())
-		var answer string
-		answer, out.asked, out.used, _, err = assist.Answered(ctx, model, system, request)
+		answer, asked, used, _, err := assist.Answered(ctx, model, system, request)
+		out.asked, out.used = asked, designer.Sum(out.used, used)
 		if err != nil {
 			return out, fmt.Errorf("the model did not answer: %w", err)
 		}
@@ -225,12 +286,13 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 		if err != nil {
 			out.Notes = append(out.Notes, "the model's site could not be read, so this is the builder's own: "+err.Error())
 		} else if verr := drafted.Validate(featureChecks(root)); verr != nil {
-			out.Notes = append(notes, "the model's site did not pass the checks, so this is the builder's own: "+verr.Error())
+			out.Notes = append(append(out.Notes, notes...), "the model's site did not pass the checks, so this is the builder's own: "+verr.Error())
 		} else {
 			if b.Name == "" && drafted.Name == start.Name {
 				drafted.Name = feature.PackageName(drafted.Site.Name)
 			}
-			pkg, out.Notes, out.Model = drafted, notes, out.asked
+			pkg, out.Notes, out.Model = drafted, append(out.Notes, notes...), out.asked
+			pkg = out.again(ctx, root, model, b, start, pkg)
 		}
 	}
 	out.Package = pkg
@@ -248,6 +310,14 @@ func buildSite(ctx context.Context, root string, b feature.SiteBrief, useModel b
 	return out, nil
 }
 
+// forAdmin is a site that was built, as the screens take it.
+func forAdmin(b siteBuilt, err error) (admin.BuiltSite, error) {
+	if err != nil {
+		return admin.BuiltSite{}, err
+	}
+	return admin.BuiltSite{Body: b.Body, Notes: b.Notes, Model: b.Model, Asked: b.asked, Used: b.used}, nil
+}
+
 // siteNewCmd is `quilzo site new "what it is for" [--name N] …`.
 func siteNewCmd(root string, args []string) error {
 	pos, flags := leadingArgs(args, 1)
@@ -261,12 +331,14 @@ func siteNewCmd(root string, args []string) error {
 	noModel := fs.Bool("no-model", false, "build from the kind of site only, without asking a model")
 	install := fs.Bool("install", false, "install it as well, as `quilzo feature install` does")
 	takeSite := fs.Bool("take-site", false, "with --install: let it take over a site somebody set up by hand")
+	design := fs.String("design", "", "a design to follow: a PNG or JPEG picture of it, a .css file, a .json file of design tokens, or the address of a site")
+	like := fs.String("like", "", "what it should be like, in your words")
 	fs.StringVar(&featureDesignDir, "templates", featureDesignDir, "the site's templates directory, for --install")
 	if err := parseFlags(fs, flags, &pos, 1); err != nil {
 		return err
 	}
 	if len(pos) != 1 && *name == "" {
-		return errMisused{errors.New(`usage: quilzo site new "what the site is for" [--name N] [--kind K] [--colour #rrggbb] [--style S] [--scheme both|dark|light] [-o FILE] [--install]`)}
+		return errMisused{errors.New(`usage: quilzo site new "what the site is for" [--name N] [--kind K] [--colour #rrggbb] [--style S] [--scheme both|dark|light] [--design FILE|https://...] [--like "in your words"] [-o FILE] [--install]`)}
 	}
 	brief := ""
 	if len(pos) == 1 {
@@ -280,14 +352,29 @@ func siteNewCmd(root string, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)
 	defer cancel()
+	var own *feature.OwnDesign
+	var err error
+	if strings.HasPrefix(*design, "https://") || strings.HasPrefix(*design, "http://") {
+		own, err = ownDesign(ctx, *like, "", nil, *design)
+	} else if *design != "" {
+		var body []byte
+		if body, err = readDesignFile(*design); err == nil {
+			own, err = ownDesign(ctx, *like, *design, body, "")
+		}
+	} else {
+		own, err = ownDesign(ctx, *like, "", nil, "")
+	}
+	if err != nil {
+		return err
+	}
 	built, err := buildSite(ctx, root, feature.SiteBrief{Description: brief, Name: *name, Kind: *kind,
-		Colour: *colour, Style: *style, Scheme: *scheme}, !*noModel, caller)
+		Colour: *colour, Style: *style, Scheme: *scheme, Own: own}, !*noModel, caller)
 	if err != nil {
 		return err
 	}
 	path := *outPath
 	if path == "" {
-		path = built.Package.Name + ".json"
+		path = packageFile(built.Package.Name)
 	}
 	if err := atomicfile.Write(path, built.Body, 0o644); err != nil {
 		return err
@@ -369,6 +456,18 @@ func builderBlanks(root string) (map[string]bool, error) {
 		out[what] = true
 	}
 	return out, nil
+}
+
+// noBlanks refuses words of a model's that people read at once, or as soon as
+// somebody says yes, when they say [[what goes here]]: a record, somebody's
+// own record in an app, a chatbot's words, a notice. A page may hold one,
+// since it is not published until the blank is filled in.
+func noBlanks(words map[string]any) error {
+	if left := section.Left(words); len(left) > 0 {
+		return &mcp.Refusal{Reason: fmt.Sprintf("%s says [[%s]], which is for a page: ask for it, or leave it out",
+			clip(left[0].Field, 80), clip(left[0].What, 120))}
+	}
+	return nil
 }
 
 // unfilledOn is the builder's blanks still on a page.

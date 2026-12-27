@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -57,17 +56,19 @@ func indexNowStatePath(root string) string { return filepath.Join(root, "indexno
 // indexNowKey is the site's IndexNow key, made the first time it is asked
 // for. It is public by design: the site serves it.
 func indexNowKey(root string) (string, error) {
-	if b, err := atomicfile.Read(indexNowKeyPath(root)); err == nil {
-		if k := strings.TrimSpace(string(b)); reIndexNowKey.MatchString(k) {
-			return k, nil
-		}
-	}
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	b, err := atomicfile.Kept(indexNowKeyPath(root), 0o644, func() ([]byte, error) {
+		var b [16]byte
+		_, err := rand.Read(b[:])
+		return []byte(hex.EncodeToString(b[:]) + "\n"), err
+	})
+	if err != nil {
 		return "", err
 	}
-	k := hex.EncodeToString(b[:])
-	return k, os.WriteFile(indexNowKeyPath(root), []byte(k+"\n"), 0o644)
+	k := strings.TrimSpace(string(b))
+	if !reIndexNowKey.MatchString(k) {
+		return "", fmt.Errorf("%s is not an IndexNow key; delete it and a new one is made", indexNowKeyPath(root))
+	}
+	return k, nil
 }
 
 // servedIndexNowKey is the key the public site serves, when IndexNow is on

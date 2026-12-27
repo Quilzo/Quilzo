@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -410,6 +411,45 @@ func TestTheGuardrailIsASecondLookThatFailsOpen(t *testing.T) {
 	askPost(st, "help", "Another jailbreak")
 	if len(signals) != 1 || events[len(events)-1] != "help unanswered 1" {
 		t.Fatalf("%v %v", signals, events)
+	}
+}
+
+// While an outside classifier is slow about one chatbot's new pages, the
+// others answer, and everybody who asked that one waits for one look, not a
+// look each.
+func TestOneChatbotsSlowLookHoldsUpNoOther(t *testing.T) {
+	slowBot := assistant.Assistant{Name: "slow", Title: "Slow", Public: true, Pages: []string{"index"}}
+	st, _ := askSite(t, shopBot, slowBot)
+	looks, asked, let := 0, make(chan struct{}, 8), make(chan struct{})
+	st.Assistants.Audit = nil // the helper's own list is for one visitor at a time
+	st.Assistants.Guardrail = func(_ context.Context, texts []string) ([]bool, int) {
+		if strings.Contains(strings.Join(texts, " "), "Opened ink") || !strings.Contains(strings.Join(texts, " "), "small runs") {
+			return make([]bool, len(texts)), 0
+		}
+		looks++
+		asked <- struct{}{}
+		<-let
+		return make([]bool, len(texts)), 0
+	}
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { askPost(st, "slow", "What is it made of?") })
+	}
+	<-asked
+	answered := make(chan string, 1)
+	go func() { answered <- askPost(st, "help", "can I return opened ink?").Body.String() }()
+	select {
+	case body := <-answered:
+		if !strings.Contains(body, "cannot be returned") {
+			t.Errorf("answered %s", body)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("another chatbot's look was waited for")
+	}
+	close(let)
+	wg.Wait()
+	if looks != 1 {
+		t.Errorf("the pages were looked at %d times", looks)
 	}
 }
 
@@ -840,6 +880,17 @@ func TestAVisitorWaitingForAPersonSeesTheOutcomeOnTheirOwnPage(t *testing.T) {
 	results[them] = chatact.Result{ID: them, State: chatact.Waiting}
 	if b := get(st, theirs, nil).Body.String(); !strings.Contains(b, `href="/ask/help/act/`+them+`?embed=1">Check again</a>`) {
 		t.Errorf("an embedded waiting page does not stay embedded:\n%s", b)
+	}
+	// In the launcher's panel it stays in the panel: framed any other way,
+	// the site's own policy showed an empty frame. And what somebody makes
+	// up for it goes nowhere.
+	panel := ask("HB-3", "panel")
+	results[asked[2].ID] = chatact.Result{ID: asked[2].ID, State: chatact.Done, Answer: "Moved."}
+	if b := get(st, panel, nil).Body.String(); !strings.Contains(b, `href="/ask/help?embed=panel">Ask something else</a>`) {
+		t.Errorf("the panel's next question leaves the panel:\n%s", b)
+	}
+	if where := ask("HB-4", "panel&v=x"); strings.Contains(where, "embed") {
+		t.Errorf("a made-up way of framing was carried on: %s", where)
 	}
 
 	results[me] = chatact.Result{ID: me, State: chatact.Done, Answer: "HB-1 is moved to Friday at 7pm."}

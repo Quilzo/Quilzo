@@ -79,6 +79,15 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 			// everybody's connected accounts for whoever it reaches.
 			return true
 		}
+		// The browser agents use is downloaded, and is again where it is
+		// wanted; who may use it for what was decided here, and is kept.
+		if strings.HasPrefix(rel, "browser/") && rel != "browser/grants.json" {
+			return true
+		}
+		// Nor what a write that was stopped left, which may be that key.
+		if atomicfile.Temp(filepath.Base(filepath.FromSlash(rel))) {
+			return true
+		}
 		// The history's objects are the store's own format, never a backup,
 		// and are not opened twice to be told so.
 		return !strings.HasPrefix(rel, "objects/") && isBackupFile(filepath.Join(root, filepath.FromSlash(rel)))
@@ -195,6 +204,10 @@ func makeBackup(root, templates, file string, now time.Time) (backup.Manifest, b
 	defer os.Remove(tmp)
 	h := sha256.New()
 	m, err := backup.Write(io.MultiWriter(out, h), key, srcs, "the store at "+absPath(root), now)
+	if err == nil {
+		// On the disk before it has its name and an earlier one is let go.
+		err = out.Sync()
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -399,9 +412,14 @@ func backupJob(root string) upkeep.Job {
 			}
 			kept, _ := filepath.Glob(filepath.Join(dir, "quilzo-*.qzb"))
 			sort.Strings(kept)
-			if n := len(kept); n > 0 {
-				if fi, err := os.Stat(kept[n-1]); err == nil && now.Sub(fi.ModTime()) < 23*time.Hour {
-					return 0, nil
+			// Any of them made in the last day, and not only the last by name:
+			// one made while the clock ran ahead is dated in the future, sorts
+			// last, and stopped every backup until its day came.
+			for _, k := range kept {
+				if fi, err := os.Stat(k); err == nil {
+					if age := now.Sub(fi.ModTime()); age > -time.Hour && age < 23*time.Hour {
+						return 0, nil
+					}
 				}
 			}
 			file := filepath.Join(dir, "quilzo-"+now.UTC().Format("20060102-150405")+".qzb")

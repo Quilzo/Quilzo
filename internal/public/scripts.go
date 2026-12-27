@@ -31,6 +31,7 @@ var pageScripts = []struct {
 	PageScript
 }{
 	{body: offlineJS, PageScript: PageScript{"registers the worker that keeps pages for reading offline", "site.offline"}},
+	{body: nativeJS, PageScript: PageScript{"goes back, says when there is no connection and pulls to refresh, once the app is installed", "site.members"}},
 	{body: offlineFormsJS, PageScript: PageScript{"sends the forms kept while offline, and says what became of them",
 		"app.offline_forms"}},
 	{body: pushJS, PageScript: PageScript{"asks for notifications when the visitor presses the button, and only then",

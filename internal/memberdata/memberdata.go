@@ -35,8 +35,10 @@
 //
 // The owner is the member a record belongs to. "member" is anybody signed
 // in, who may read and change what a rule names of somebody else's record,
-// and "anyone" whoever opens the page, who may only read (shared.go). With
-// neither named, nobody's record is shown to another. Staff are people at
+// and "anyone" whoever opens the page, who may only read (shared.go), or,
+// where a rule says "total", see what some fields come to for everybody
+// together and no record (totals.go). With neither named, nobody's record is
+// shown to another. Staff are people at
 // the console or in the admin, with the permission on the collection's data
 // (/@data/NAME) as well. An agent is named one by one, and so is a
 // program's token, which may only read. A field no rule names for someone
@@ -47,6 +49,7 @@
 //
 //	memberdata.json                       the declarations, beside forms.json
 //	memberdata/COLLECTION/OWNER/ID.json   one record, under its owner's account
+//	memberdata/COLLECTION/.totals.json    the totals last shown, where a rule allows any
 //
 // A record's path is built from its owner, so the site reads a member's
 // records from their own directory and no other. Written with atomicfile,
@@ -113,6 +116,9 @@ type Rule struct {
 	Who    string   `json:"who"`
 	May    string   `json:"may"`
 	Fields []string `json:"fields"`
+	// Least is the smallest group of people a total is of, in a rule that
+	// allows totals (totals.go); zero is DefaultLeast.
+	Least int `json:"smallest_group,omitempty"`
 }
 
 // whom is who a rule names.
@@ -136,7 +142,8 @@ type Collection struct {
 	Intro string `json:"intro,omitempty"`
 	// Fields are what a record holds, of the kinds a form asks for: a
 	// line, a paragraph, an address, a number, a day, a choice, a box to
-	// tick or a file (files.go).
+	// tick or a file (files.go). One of the kind formula is worked out from
+	// the others (worked.go).
 	Fields []form.Field `json:"fields"`
 	// Notice is what the member is told before they send one, Purpose
 	// what it is for and Basis its lawful basis, as a form says them; all
@@ -169,9 +176,9 @@ func (c *Collection) asForm(fields []string) *form.Form {
 	f := &form.Form{Name: c.Name, Label: c.Title, Intro: c.Intro, Notice: c.Notice,
 		Purpose: c.Purpose, Basis: c.Basis, RetentionDays: c.RetentionDays}
 	for _, fl := range c.Fields {
-		if fields == nil || slices.Contains(fields, fl.Name) {
-			fl.When = nil
-			f.Fields = append(f.Fields, fl)
+		// What is worked out is asked of nobody (worked.go).
+		if fl.Kind != form.Formula && (fields == nil || slices.Contains(fields, fl.Name)) {
+			f.Fields = append(f.Fields, asAsked(fl))
 		}
 	}
 	return f
@@ -198,7 +205,7 @@ func (c *Collection) Validate() error {
 				"field it has, so that what a rule names is always there to show", c.Name, fl.Name)
 		}
 	}
-	if err := whole.Validate(); err != nil {
+	if err := c.validateWorked(whole); err != nil {
 		return err
 	}
 	if c.PerMember < 0 || c.PerMember > MaxPerMember {
@@ -229,7 +236,7 @@ func (c *Collection) Validate() error {
 			return fmt.Errorf("%s, rule %d: %w", c.Name, i+1, err)
 		}
 		switch r.May {
-		case Read:
+		case Read, Total:
 		case Create:
 			if who.Kind != Owner {
 				return fmt.Errorf("%s, rule %d: only the owner creates a record, as the member it belongs to; "+
@@ -261,7 +268,7 @@ func (c *Collection) Validate() error {
 			}
 			continue
 		default:
-			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create, change or delete",
+			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create, change, delete or total",
 				c.Name, i+1, r.May)
 		}
 		if len(r.Fields) == 0 {
@@ -269,7 +276,7 @@ func (c *Collection) Validate() error {
 		}
 		seen := map[string]bool{}
 		for _, f := range r.Fields {
-			if !declared[f] {
+			if !declared[f] && (r.May != Total || f != Added) {
 				return fmt.Errorf("%s, rule %d names %q, which is not one of its fields", c.Name, i+1, f)
 			}
 			if seen[f] {
@@ -277,6 +284,9 @@ func (c *Collection) Validate() error {
 			}
 			seen[f] = true
 		}
+	}
+	if err := errors.Join(c.validateReads(), c.validateTotals()); err != nil {
+		return err
 	}
 	return c.validateShared()
 }
@@ -585,6 +595,8 @@ type Store struct {
 	gone bool // under hold: a record went
 	// seen is what the site last read of each collection (shared.go).
 	seen looks
+	// totals is held while one is read, worked out or kept (totals.go).
+	totals sync.Mutex
 }
 
 // Open returns the store under dir, making it.
@@ -718,7 +730,9 @@ func (s *Store) Add(c *Collection, owner string, t Taken) (Record, error) {
 	now := s.now().UTC()
 	r := Record{ID: id, Collection: c.Name, Owner: owner, Values: map[string]string{}, Created: now, Updated: now}
 	for k, v := range t.Values {
-		r.Values[k] = v
+		if fl, _ := c.Field(k); fl.Kind != form.Formula {
+			r.Values[k] = v
+		}
 	}
 	r.hold(t.Files)
 	r.written(c)

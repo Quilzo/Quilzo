@@ -273,6 +273,7 @@
   "math": [
    "*",
    "chatbots",
+   "forms",
    "mcp"
   ],
   "math/big": [
@@ -317,6 +318,9 @@
    "*"
   ],
   "net/smtp": [
+   "*"
+  ],
+  "net/textproto": [
    "*"
   ],
   "net/url": [
@@ -374,6 +378,7 @@
   "slices": [
    "*",
    "api",
+   "boards",
    "chatbots",
    "forms",
    "mcp",
@@ -465,10 +470,13 @@
   ],
   "unicode/utf8": [
    "*",
+   "api",
    "boards",
    "chatbots",
+   "forms",
    "mcp",
-   "signup"
+   "signup",
+   "uploads"
   ],
   "unsafe": [
    "*"

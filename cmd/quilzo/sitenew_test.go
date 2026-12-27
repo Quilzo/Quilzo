@@ -87,7 +87,7 @@ func TestASiteIsBuiltInstalledAndFilledIn(t *testing.T) {
 	if n, _ := siteSettings(t, root); n != "Hart's Bakery" {
 		t.Fatalf("the site is called %q", n)
 	}
-	if siteLook(t, design)["style"] != "soft" {
+	if siteLook(t, design)["style"] != "atelier" {
 		t.Fatal("a bakery did not get the restaurant look")
 	}
 	pages, err := draftPages(root)
@@ -167,7 +167,7 @@ func TestASiteAModelWroteIsMarkedAsOne(t *testing.T) {
 	if built.Model != "saying" || built.Package.Site.Name != "Hart's Bakery" || built.Package.Name != "harts-bakery" {
 		t.Fatalf("built by %q: %+v", built.Model, built.Package.Site)
 	}
-	if !strings.Contains(m.system, "Never make up a fact") || !strings.Contains(m.prompt, "Starting site:") {
+	if !strings.Contains(m.asked, "Never make up a fact") || !strings.Contains(m.asked, "Starting site:") {
 		t.Fatal("the model was not given the rules and the start")
 	}
 	if r := provenanceOf(t, root, "index"); r.SourceType != provenance.TrainedAlgorithmicMedia || r.Model != "saying" {

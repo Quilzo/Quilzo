@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/designer"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -43,7 +44,8 @@ import (
 // The change is made to a copy, the copy is checked as a publish would check
 // it and its pages opened as a visitor would open them, and only then is the
 // draft written. When the trying finds something, the model that caused it
-// is shown what was found and answers once more. Once: a model that repairs
+// is shown what was found and answers once more. Once, and then once by the
+// owner's stronger model when there is one (Stronger): a model that repairs
 // its repairs is what people describe paying for.
 
 // Picture is one part of a page as it is drawn.
@@ -60,6 +62,10 @@ type Assist struct {
 	// none is configured, which is a complete configuration, and the screen
 	// says so rather than offering a box that cannot answer.
 	Model func(person string) (assist.Model, error)
+	// Stronger is another model the owner has connected, dearer than the
+	// one given, for when that one is stuck: charged as Model is, so it is
+	// within the same limits. Nil, or an answer of nil, is none.
+	Stronger func(person string, than assist.Model) assist.Model
 	// Talks keeps the conversations.
 	Talks *buildchat.Store
 	// Facts is what a model is told about the site beside its pages. The
@@ -81,6 +87,11 @@ type Assist struct {
 	// takes a picture of one. Nil where there is nothing to do it with.
 	Try func(pages map[string]any, page string, do []buildchat.Doing, by Actor, model string) (string, error)
 	See func(ctx context.Context, pages map[string]any, page string, phone bool, part int) (Picture, error)
+	// Prove uses the pages a change touched as their visitors will, before
+	// it is called done: each opened at a computer's width and a phone's,
+	// what is pressed and what is filled in on them tried, and the ones for
+	// people with an account asked for by somebody without one.
+	Prove func(ctx context.Context, pages map[string]any, open []string, by Actor, model string) (Tried, error)
 	// Sees says whether a picture can be taken here now; nil is whenever
 	// See is there.
 	Sees func() bool
@@ -106,8 +117,10 @@ type Assist struct {
 // Tried is what trying a site found.
 type Tried struct {
 	Found []Trouble
-	// Opened is how many pages were opened.
+	// Opened is how many pages were opened, and Drawn says they were drawn
+	// at the width of a computer and of a phone.
 	Opened int
+	Drawn  bool
 }
 
 // Trouble is one thing found wrong.
@@ -287,6 +300,41 @@ func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Mo
 	return nil
 }
 
+// TalkOnce puts one thing to the assistant and gives the turn as it ended: the
+// conversation the Assistant screen has, for somebody with no screen to wait
+// at (quilzo eval jobs).
+func (s *Server) TalkOnce(ctx context.Context, by Actor, mode buildchat.Mode, asked string) (buildchat.Turn, error) {
+	p := principal{Name: by.Name, Role: by.Role, Scope: by.Scope, Limits: by.Limits}
+	m, err := s.assistModelFor(p)
+	if err == nil && m == nil {
+		err = errors.New("no model is set up, so there is nothing to ask")
+	}
+	if err != nil {
+		return buildchat.Turn{}, err
+	}
+	talk, err := buildchat.NewTalk(p.Name, time.Now().UTC())
+	if err != nil {
+		return buildchat.Turn{}, err
+	}
+	if _, err := talk.Say(mode, asked, "", nil, 0, talk.Started); err != nil {
+		return buildchat.Turn{}, err
+	}
+	if err := s.Assist.Talks.Create(talk); err != nil {
+		return buildchat.Turn{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, turnTimeout)
+	defer cancel()
+	if err := s.Assist.begin(p.Name, talk.ID, cancel); err != nil {
+		return buildchat.Turn{}, err
+	}
+	defer s.Assist.end(p.Name, talk.ID)
+	s.answerTurn(ctx, p, talk, 1, m)
+	if talk, err = s.Assist.Talks.Get(p.Name, talk.ID); err != nil {
+		return buildchat.Turn{}, err
+	}
+	return *talk.Turn(1), nil
+}
+
 // answerTurn answers turn n and keeps the answer. It returns the
 // conversation with another turn in it when the person has said something
 // the answer did not take in.
@@ -303,6 +351,13 @@ func (s *Server) answerTurn(ctx context.Context, p principal, talk *buildchat.Ta
 		}
 		// What was added is what the store has: some may have come since.
 		later := at.Later
+		// What was taken for the model and never given to it is not read.
+		for i, left := len(later)-1, len(run.unread); i >= 0 && left > 0; i-- {
+			if later[i].Read {
+				later[i].Read = false
+				left--
+			}
+		}
 		*at = run.t
 		at.Later = later
 		k.Changed = run.t.Ended
@@ -360,8 +415,12 @@ type turnRun struct {
 	// menus, look the look asked for, and pkg the package.
 	next  map[string]any
 	menus []buildchat.MenuEdit
-	look  buildchat.Look
-	pkg   json.RawMessage
+	// design is the whole new look decided in this turn, and designFor what
+	// was asked of it.
+	design    *feature.Design
+	designFor string
+	look      buildchat.Look
+	pkg       json.RawMessage
 	// refused is what may not be done, wrong what did not fit the page, and
 	// missed all that was asked for and not made, for the person.
 	refused, missed []string
@@ -384,6 +443,9 @@ type turnRun struct {
 	unread []string
 	partly string
 }
+
+// writingDraft is what a turn is doing from when it may have changed it.
+const writingDraft = "Writing the draft"
 
 // step says what the turn is doing, to whoever has the page open. A turn
 // worked on with tools is given what the person has added since, here,
@@ -411,7 +473,11 @@ func (r *turnRun) fail(err error) {
 func (r *turnRun) answer(ctx context.Context) {
 	defer func() {
 		if v := recover(); v != nil {
-			r.fail(errors.New("something went wrong inside Quilzo, and nothing was changed"))
+			what := "nothing was changed"
+			if r.t.After != "" {
+				what = "the draft may have been changed already: look at the draft's history"
+			}
+			r.fail(errors.New("something went wrong inside Quilzo, and " + what))
 			r.s.auditPub(r.p, "assist.crash", "/", map[string]string{"conversation": r.talk.ID})
 		}
 	}()
@@ -520,15 +586,19 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 	}
 
 	r.take(ans)
-	trouble, err := r.try(ctx)
+	trouble, err := r.check(ctx)
 	if err != nil {
 		return err
 	}
-	if len(trouble) > 0 {
+	for n := 0; len(trouble) > 0 && (n == 0 || n == 1 && r.help()); n++ {
 		r.step("Putting right what the check found")
 		ask.Pages, ask.Trouble = r.next, trouble
-		if again, aerr := r.ask(ctx, ask); aerr == nil && again.Changes() {
-			keep := *r
+		keep := *r
+		again, aerr := r.ask(ctx, ask)
+		if aerr != nil && n == 1 {
+			r.noHelp(aerr)
+		}
+		if aerr == nil && again.Changes() {
 			r.wrong = nil
 			r.take(again)
 			// What the first answer could not do and the second did not do
@@ -540,13 +610,11 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 			}
 			// The second answer is used only when it leaves less wrong than
 			// the first did.
-			left, terr := r.try(ctx)
+			left, terr := r.check(ctx)
 			if terr != nil || len(left) >= len(trouble) {
-				asks, in, out := r.t.Asks, r.t.TokensIn, r.t.TokensOut
-				*r = keep
-				r.t.Asks, r.t.TokensIn, r.t.TokensOut = asks, in, out
+				r.back(keep)
 			} else {
-				r.t.Mended = true
+				trouble, r.t.Mended = left, true
 				if again.Say != "" {
 					r.t.Say = again.Say
 				}
@@ -556,6 +624,52 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 		}
 	}
 	return r.finish(ctx)
+}
+
+// back makes the change what it was, for when what was made after it is no
+// better. What it cost stays spent.
+func (r *turnRun) back(to turnRun) {
+	r.next, r.menus, r.look, r.pkg, r.tried = to.next, to.menus, to.look, to.pkg, to.tried
+	r.refused, r.wrong, r.missed, r.made, r.on = to.refused, to.wrong, to.missed, to.made, to.on
+	r.t.Look, r.t.Menus, r.t.Offer, r.t.Say, r.t.Model = to.t.Look, to.t.Menus, to.t.Offer, to.t.Say, to.t.Model
+	r.t.Mended, r.t.Drawn = to.t.Mended, to.t.Drawn
+}
+
+// check tries the change and then uses it as its visitors will, and returns
+// what a model could put right.
+func (r *turnRun) check(ctx context.Context) ([]string, error) {
+	trouble, err := r.try(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := len(r.tried.toFix())
+	all, err := r.prove(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(trouble, all[known:]...), nil
+}
+
+// help puts the owner's stronger model in the place of the one that could
+// not put it right, once in a turn, and reports whether there is one.
+func (r *turnRun) help() bool {
+	if r.s.Assist.Stronger == nil || r.t.Helper != "" {
+		return false
+	}
+	m := r.s.Assist.Stronger(r.p.Name, r.m)
+	if m == nil {
+		return false
+	}
+	r.m, r.t.Helper = m, assist.ServedBy(m)
+	r.step("That did not come right. Asking your other model, " + r.t.Helper)
+	return true
+}
+
+// noHelp says the other model could not be asked: over a budget, or down.
+func (r *turnRun) noHelp(err error) {
+	r.refused = append(r.refused, "putting the rest right with your other model, "+r.t.Helper+": "+
+		plaintext.Clip(strings.TrimSuffix(err.Error(), "."), 400, "…"))
+	r.t.Helper = ""
 }
 
 // answered ends a turn that changed nothing: with what was said, or with a
@@ -594,17 +708,20 @@ func (r *turnRun) ask(ctx context.Context, a buildchat.Ask) (*buildchat.Answer, 
 		raw, by, used, cost, err := func() (string, string, assist.Usage, int64, error) {
 			ctx, cancel := context.WithTimeout(ctx, limit)
 			defer cancel()
-			return assist.Answered(ctx, r.m, system, user)
+			return assist.Answered(assist.Patient(ctx), r.m, system, user)
 		}()
-		if err != nil {
+		r.t.TokensIn += used.In
+		r.t.TokensOut += used.Out
+		r.cost += cost
+		if err != nil && !assist.Halted(err) {
 			return nil, err
 		}
 		r.t.Model = by
 		r.t.Asks++
-		r.t.TokensIn += used.In
-		r.t.TokensOut += used.Out
-		r.cost += cost
-		ans, err := buildchat.ReadAnswer(raw)
+		var ans *buildchat.Answer
+		if err == nil {
+			ans, err = buildchat.ReadAnswer(raw)
+		}
 		if err == nil {
 			return ans, nil
 		}
@@ -683,7 +800,7 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 
 func mergeLook(a, b buildchat.Look) buildchat.Look {
 	for _, f := range []struct{ to, from *string }{{&a.Style, &b.Style}, {&a.Colour, &b.Colour},
-		{&a.Motion, &b.Motion}, {&a.Scheme, &b.Scheme}, {&a.Corner, &b.Corner}} {
+		{&a.Motion, &b.Motion}, {&a.Scheme, &b.Scheme}, {&a.Corner, &b.Corner}, {&a.Redesign, &b.Redesign}} {
 		if *f.from != "" {
 			*f.to = *f.from
 		}
@@ -723,7 +840,12 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 
 	r.t.Look, r.t.Menus, r.t.Offer = nil, nil, nil
 	if !r.look.Empty() {
-		look, why := s.newLook(r.p, r.look)
+		design, left, err := r.redesigned(ctx)
+		if err != nil {
+			return nil, err
+		}
+		trouble = append(trouble, left...)
+		look, why := s.newLook(r.p, r.look, design)
 		if why != "" {
 			trouble = append(trouble, "changing the look: "+why)
 		} else {
@@ -748,34 +870,92 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 	if len(changed) == 0 || s.Assist.Check == nil {
 		return trouble, nil
 	}
-	var open []string
-	for name, body := range changed {
-		if body != nil {
-			open = append(open, name)
-		}
-	}
-	sort.Strings(open)
-	after, err := s.Assist.Check(pages, open)
+	after, err := r.fresh("", pages, changed, s.Assist.Check)
 	if err != nil {
 		return nil, fmt.Errorf("the change could not be tried, so it was not made: %w", err)
 	}
-	r.tried.Opened = after.Opened
-	if len(after.Found) == 0 {
-		return trouble, nil
+	if r.t.Menus != nil {
+		after.Found = beyondMenus(after.Found, r.t.Menus, pages)
 	}
-	// What was wrong before is not this change's doing. Asked only when
-	// something was found, since it costs as much as the trying did.
-	var were []string
-	for _, name := range open {
+	r.tried = after
+	return append(trouble, r.tried.toFix()...), nil
+}
+
+// beyondMenus is what was found but for the menu entries that go nowhere
+// only until this turn's menus are saved: a page taken away and its entry
+// with it. The site was tried with the menus there are.
+func beyondMenus(found []Trouble, m *buildchat.MenusChange, pages map[string]any) []Trouble {
+	was, err := buildchat.MenusFrom(m.Before)
+	next, nerr := buildchat.MenusFrom(m.After)
+	if err != nil || nerr != nil {
+		return found
+	}
+	still := next.Broken(pages)
+	return slices.DeleteFunc(found, func(f Trouble) bool {
+		return slices.ContainsFunc(was.Broken(pages), func(p menu.Problem) bool {
+			return p.String() == f.Detail && !slices.Contains(still, p)
+		})
+	})
+}
+
+// prove uses the changed pages as their visitors will (Assist.Prove), adds
+// what is wrong to what trying found, and returns what a model could put
+// right of all of it.
+func (r *turnRun) prove(ctx context.Context) ([]string, error) {
+	pages, changed := r.whole()
+	if r.s.Assist.Prove == nil || len(changed) == 0 {
+		return r.tried.toFix(), nil
+	}
+	r.step("Checking it the way a visitor would, on a computer and on a phone")
+	after, err := r.fresh("as visitors", pages, changed, func(pages map[string]any, open []string) (Tried, error) {
+		return r.s.Assist.Prove(ctx, pages, open, r.p.actor(), r.t.Model)
+	})
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
+	if err != nil {
+		// What could not be checked is said, and is nobody's mistake to mend.
+		after.Found = append(after.Found, Trouble{Finding: buildchat.Finding{Detail: "It could not be checked the way a visitor would use it: " +
+			plaintext.Clip(err.Error(), 300, "…")}})
+	}
+	r.t.Drawn = after.Drawn
+	for _, f := range after.Found {
+		if !slices.Contains(r.tried.Found, f) {
+			r.tried.Found = append(r.tried.Found, f)
+		}
+	}
+	return r.tried.toFix(), nil
+}
+
+// fresh is what a check finds wrong with the changed pages that was not as
+// wrong before the change. What was there before is looked for only when
+// something was found, since it costs as much, and once for the same pages.
+// A page that was not there before is compared with the front page: what is
+// wrong with both is in what every page has, its head, menu and foot.
+func (r *turnRun) fresh(kind string, pages, changed map[string]any, check func(map[string]any, []string) (Tried, error)) (Tried, error) {
+	var open, were []string
+	for _, name := range slices.Sorted(maps.Keys(changed)) {
+		if changed[name] == nil {
+			continue
+		}
+		open = append(open, name)
 		if _, ok := r.all[name]; ok {
 			were = append(were, name)
 		}
 	}
-	key := strings.Join(were, "\n")
+	out, err := check(pages, open)
+	if err != nil || len(out.Found) == 0 {
+		return out, err
+	}
+	const front = "index"
+	if _, ok := r.all[front]; ok && len(were) < len(open) && !slices.Contains(were, front) {
+		were = append(were, front)
+	}
+	key := kind + "\n" + strings.Join(were, "\n")
 	had, asked := r.was[key]
 	if !asked {
 		had = map[buildchat.Finding]bool{}
-		if before, err := s.Assist.Check(r.all, were); err == nil {
+		if before, err := check(r.all, were); err == nil {
 			for _, f := range before.Found {
 				had[f.Finding] = true
 			}
@@ -785,16 +965,25 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 		}
 		r.was[key] = had
 	}
-	for _, f := range after.Found {
-		if had[f.Finding] {
-			continue
+	out.Found = slices.DeleteFunc(out.Found, func(f Trouble) bool {
+		was := f.Finding
+		if _, there := r.all[f.Page]; !there && f.Page != "" {
+			was.Page = front
 		}
-		r.tried.Found = append(r.tried.Found, f)
+		return had[was] || had[f.Finding]
+	})
+	return out, nil
+}
+
+// toFix is what of it a model can put right, in words.
+func (t Tried) toFix() []string {
+	var out []string
+	for _, f := range t.Found {
 		if f.Fix {
-			trouble = append(trouble, f.words())
+			out = append(out, f.words())
 		}
 	}
-	return trouble, nil
+	return out
 }
 
 // maxFound bounds the findings kept with a turn.
@@ -813,6 +1002,7 @@ func (r *turnRun) finish(ctx context.Context) error {
 		if i == maxFound {
 			break
 		}
+		f.Left = f.Fix
 		r.t.Found = append(r.t.Found, f.Finding)
 	}
 	if f, ok := r.readFirst(); ok && len(changed) > 0 {
@@ -836,6 +1026,9 @@ func (r *turnRun) finish(ctx context.Context) error {
 	}
 
 	r.t.Why = buildchat.Hold(r.mine, r.next, r.t.Agreed > 0)
+	if why := r.s.ended(r.p); why != "" {
+		r.t.Why = append(r.t.Why, why)
+	}
 	if r.talk.ShowFirst {
 		r.t.Why = append([]string{"you asked to see each change first"}, r.t.Why...)
 	}
@@ -854,7 +1047,7 @@ func (r *turnRun) finish(ctx context.Context) error {
 		r.t.State = buildchat.Held
 		return nil
 	}
-	r.step("Writing the draft")
+	r.step(writingDraft)
 	return r.s.writeTurn(r.p, r.talk.ID, &r.t)
 }
 
@@ -917,11 +1110,11 @@ func (s *Server) writeTurn(p principal, id string, t *buildchat.Turn) error {
 			"model": t.Model, "pages": strings.Join(pagesOf(t.Changes), ",")})
 	}
 	if t.Look != nil {
-		look, why := s.newLook(p, t.Look.Look)
+		look, why := s.newLook(p, t.Look.Look, t.Look.Design)
 		if why != "" {
 			t.LeftOut = append(t.LeftOut, "the look: "+why)
 			t.Look = nil
-		} else if err := s.DesignSet.Save(look.After); err != nil {
+		} else if err := s.saveLook(look); err != nil {
 			t.LeftOut = append(t.LeftOut, "the look: "+err.Error())
 			t.Look = nil
 		} else {
@@ -1007,7 +1200,7 @@ func (s *Server) factsFor(p principal, live map[string]any) buildchat.Facts {
 // newLook is the site's look with a choice of it changed, held to what the
 // Design screen holds one to: a choice that makes words unreadable is
 // refused, and a colour is where a palette is made from.
-func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChange, string) {
+func (s *Server) newLook(p principal, want buildchat.Look, design *feature.Design) (*buildchat.LookChange, string) {
 	if s.DesignSet == nil || s.DesignSet.Tokens == nil || s.DesignSet.Save == nil {
 		return nil, "this site's look is not kept here"
 	}
@@ -1030,8 +1223,14 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 			return nil, fmt.Sprintf("the %s is one of %s", c.name, strings.Join(c.one, ", "))
 		}
 	}
-	over, err := (&feature.Site{Style: want.Style, Colour: want.Colour, Motion: want.Motion,
-		Scheme: want.Scheme, Corner: want.Corner}).Look()
+	if want.Redesign != "" && design == nil {
+		return nil, "no design could be decided for it"
+	}
+	site := &feature.Site{Name: "x", Style: want.Style, Colour: want.Colour, Motion: want.Motion, Scheme: want.Scheme, Corner: want.Corner}
+	if design != nil {
+		design.On(site, feature.SiteBrief{Style: want.Style, Colour: want.Colour, Scheme: want.Scheme})
+	}
+	over, err := site.Look()
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -1039,7 +1238,12 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 	for k, v := range have {
 		// A new colour replaces the palette whole, as the Design screen does:
 		// one with last month's link colour left in it was not chosen.
-		if tok, ok := theme.Lookup(baseToken(k)); want.Colour != "" && ok && tok.Kind == theme.Colour {
+		tok, ok := theme.Lookup(baseToken(k))
+		if ok && tok.Kind == theme.Colour && site.Colour != "" {
+			continue
+		}
+		// A whole new look starts from nothing of the last one but its icons.
+		if design != nil && ok && tok.Kind != theme.Colour && k != "icons" {
 			continue
 		}
 		next[k] = v
@@ -1068,7 +1272,130 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 			look.Words = append(look.Words, c.words+c.value)
 		}
 	}
+	if design != nil {
+		look.Design, look.LayerAfter = design, site.Layer
+		if s.DesignSet.Layer != nil {
+			if look.LayerBefore, err = s.DesignSet.Layer(); err != nil {
+				return nil, err.Error()
+			}
+		}
+		if s.DesignSet.SaveLayer == nil {
+			look.LayerAfter = look.LayerBefore
+		}
+		look.Words = append(look.Words, designWords(design, look)...)
+	}
 	return look, ""
+}
+
+// designWords is a whole new look as the person is told it.
+func designWords(d *feature.Design, l *buildchat.LookChange) (out []string) {
+	if d.Idea != "" {
+		out = append(out, d.Idea)
+	}
+	if d.Style != "" && l.Look.Style == "" {
+		out = append(out, "it starts from the style "+d.Style)
+	}
+	if d.Colour != "" && l.Look.Colour == "" {
+		out = append(out, "the main colour is now "+d.Colour)
+	}
+	if f := d.Tokens["font-display"]; f != "" {
+		out = append(out, "headings are set in "+f)
+	}
+	if l.LayerAfter != l.LayerBefore {
+		switch {
+		case l.LayerAfter == "":
+			out = append(out, "the style rules the site had of its own are taken away")
+		case l.LayerBefore == "":
+			out = append(out, "it has style rules of its own")
+		default:
+			out = append(out, "the style rules the site had of its own are replaced")
+		}
+	}
+	return out
+}
+
+// saveLook writes a change of look into the draft's design.
+func (s *Server) saveLook(l *buildchat.LookChange) error {
+	if err := s.DesignSet.Save(l.After); err != nil {
+		return err
+	}
+	if l.LayerAfter == l.LayerBefore || s.DesignSet.SaveLayer == nil {
+		return nil
+	}
+	if err := s.DesignSet.SaveLayer(l.LayerAfter); err != nil {
+		// Half a look is neither one.
+		return errors.Join(err, s.DesignSet.Save(l.Before))
+	}
+	return nil
+}
+
+// redesigned is the whole new look the person asked for, decided once a turn
+// for what they said. What was left out of it is said.
+func (r *turnRun) redesigned(ctx context.Context) (*feature.Design, []string, error) {
+	wish := strings.TrimSpace(r.look.Redesign)
+	if wish == "" {
+		return nil, nil, nil
+	}
+	if r.design != nil && r.designFor == wish {
+		return r.design, nil, nil
+	}
+	r.step("Designing")
+	defer r.step("Trying the change")
+	own := feature.OwnDesign{}
+	if b := r.t.Brought; b != nil {
+		own = *b
+	} else if b := r.talk.Shown(); b != nil {
+		own = *b
+	}
+	own.Words = plaintext.Clip(strings.TrimSpace(own.Words+"\n"+wish), feature.MaxDesignWords, "…")
+	brief := feature.SiteBrief{Description: r.siteInWords(), Name: r.s.SiteName, Own: &own}
+	start := &feature.Package{Site: &feature.Site{Name: brief.Name}, Pages: []feature.Page{{Name: "contact"}}}
+	if len(r.facts.AppData) > 0 && r.mine["contact"] == nil {
+		start.Pages = nil // an app, which is designed as one
+	}
+	var how []string
+	for _, f := range designer.Files {
+		if o := r.skill(f); o.How != "" {
+			how = append(how, o.How)
+		}
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, designTime)
+	defer cancel()
+	got, err := designer.Decide(ctx, r.m, how, brief, start)
+	r.t.TokensIn += got.Used.In
+	r.t.TokensOut += got.Used.Out
+	r.cost += got.Cost
+	if err != nil {
+		if over := parent.Err(); over != nil {
+			return nil, nil, over // stopped, and not a look that failed
+		}
+		return nil, []string{"the new look: " + err.Error()}, nil
+	}
+	r.design, r.designFor = got.Design, wish
+	return got.Design, got.Notes, nil
+}
+
+// designTime bounds the deciding of a look: two answers of a slow model.
+const designTime = 4 * time.Minute
+
+// siteInWords is what the site is, for somebody who has not seen it: the
+// titles and first lines of its pages.
+func (r *turnRun) siteInWords() string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(r.mine)) {
+		page, _ := r.mine[name].(map[string]any)
+		title, _ := page["title"].(string)
+		hero, _ := page["hero"].(map[string]any)
+		lead, _ := hero["lead"].(string)
+		if title != "" || lead != "" {
+			fmt.Fprintf(&b, "Page %s: %s. %s\n", name, title, lead)
+		}
+		if b.Len() > feature.MaxBrief {
+			break
+		}
+	}
+	return plaintext.Clip(b.String(), feature.MaxBrief, "…")
 }
 
 func schemeWords(scheme string) string {
@@ -1160,7 +1487,7 @@ func (r *turnRun) newSite(ctx context.Context) error {
 	for _, o := range r.named() {
 		brief.How = append(brief.How, o.How)
 	}
-	built, err := r.s.Features.Site(ctx, brief, true, r.p.actor())
+	built, err := r.s.Features.Site(assist.Patient(ctx), brief, true, r.p.actor())
 	if err != nil {
 		return err
 	}
@@ -1270,7 +1597,7 @@ func (s *Server) undoTurn(p principal, id string, t *buildchat.Turn) error {
 		}
 	}
 	if t.Look != nil {
-		if err := s.revertLook(p, t.Look.After, t.Look.Before); err != nil {
+		if err := s.revertLook(p, t.Look, true); err != nil {
 			if t.After == "" {
 				return err
 			}
@@ -1325,7 +1652,7 @@ func (s *Server) redoTurn(p principal, id string, t *buildchat.Turn) error {
 		}
 	}
 	if t.Look != nil {
-		if err := s.revertLook(p, t.Look.Before, t.Look.After); err != nil {
+		if err := s.revertLook(p, t.Look, false); err != nil {
 			if t.After == "" {
 				return err
 			}
@@ -1384,7 +1711,11 @@ func pagesAtOrNone(s *Server, commit string) (map[string]any, error) {
 
 // revertLook puts back the tokens a change of look changed, except those
 // somebody has changed since.
-func (s *Server) revertLook(p principal, from, to map[string]string) error {
+func (s *Server) revertLook(p principal, l *buildchat.LookChange, back bool) error {
+	from, to, layerFrom, layerTo := l.Before, l.After, l.LayerBefore, l.LayerAfter
+	if back {
+		from, to, layerFrom, layerTo = to, from, layerTo, layerFrom
+	}
 	if s.DesignSet == nil || s.DesignSet.Tokens == nil || s.DesignSet.Save == nil {
 		return errors.New("this site's look is not kept here")
 	}
@@ -1419,7 +1750,16 @@ func (s *Server) revertLook(p principal, from, to map[string]string) error {
 			delete(next, k)
 		}
 	}
-	return s.DesignSet.Save(next)
+	if err := s.DesignSet.Save(next); err != nil {
+		return err
+	}
+	if layerFrom == layerTo || s.DesignSet.Layer == nil || s.DesignSet.SaveLayer == nil {
+		return nil
+	}
+	if now, err := s.DesignSet.Layer(); err != nil || now != layerFrom {
+		return err // somebody has written it since, and it is theirs
+	}
+	return s.DesignSet.SaveLayer(layerTo)
 }
 
 // markSections writes a comment either side of each section the preview

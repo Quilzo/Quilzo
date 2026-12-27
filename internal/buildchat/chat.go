@@ -44,6 +44,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
@@ -141,6 +142,9 @@ type Turn struct {
 	Marks []Mark `json:"marks,omitempty"`
 	// Anywhere lets a change reach beyond what was pointed at.
 	Anywhere bool `json:"anywhere,omitempty"`
+	// Brought is a design they brought with it, to be followed. Only the
+	// newest in a conversation keeps its picture.
+	Brought *feature.OwnDesign `json:"brought,omitempty"`
 	// Agreed is the turn whose plan this one carries out, 0 for none.
 	Agreed int `json:"agreed,omitempty"`
 	// Later is what the person added while it was being answered.
@@ -203,15 +207,19 @@ type Turn struct {
 	Offer *Offer       `json:"offer,omitempty"`
 
 	// Found is what the checks said about the site with this change in it,
-	// and Checked how many pages were opened as a visitor would.
+	// Checked how many pages were opened as a visitor would, and Drawn that
+	// they were drawn at the width of a computer and of a phone.
 	Found   []Finding `json:"found,omitempty"`
 	Checked int       `json:"checked,omitempty"`
+	Drawn   bool      `json:"drawn,omitempty"`
 	// Tried is the pages that were used as a visitor would use them: fields
 	// filled, buttons pressed.
 	Tried []string `json:"tried,omitempty"`
 	// Mended says the checks found something and the model put it right
-	// before anything was written.
-	Mended bool `json:"mended,omitempty"`
+	// before anything was written, and Helper is the other, stronger model
+	// that was asked to when the first could not.
+	Mended bool   `json:"mended,omitempty"`
+	Helper string `json:"helper,omitempty"`
 
 	// Asks is how many times a model was asked, the tokens it used, and
 	// what they cost, in millionths of the gateway's currency, where their
@@ -242,6 +250,20 @@ type Finding struct {
 	Detail string `json:"detail"`
 	// Blocks says the site cannot be published with it.
 	Blocks bool `json:"blocks,omitempty"`
+	// Left says a model was asked to put it right, and it is as it was.
+	Left bool `json:"left,omitempty"`
+}
+
+// Unfinished is what is still wrong that a model was asked to put right,
+// whatever it says of its own work.
+func (t Turn) Unfinished() []string {
+	var out []string
+	for _, f := range t.Found {
+		if f.Left {
+			out = append(out, strings.TrimPrefix(f.Page+": "+f.Detail, ": "))
+		}
+	}
+	return out
 }
 
 // LookChange is a change to how the site looks. It reaches visitors with
@@ -251,6 +273,11 @@ type LookChange struct {
 	Before map[string]string `json:"before,omitempty"`
 	After  map[string]string `json:"after,omitempty"`
 	Words  []string          `json:"words,omitempty"`
+	// Design is a whole look that was decided, and LayerBefore and
+	// LayerAfter the site's style layer either side of it.
+	Design      *feature.Design `json:"design,omitempty"`
+	LayerBefore string          `json:"layer_before,omitempty"`
+	LayerAfter  string          `json:"layer_after,omitempty"`
 }
 
 // MenusChange is a change to the site's menus. Visitors see a menu as soon
@@ -390,4 +417,28 @@ func NewTalk(owner string, now time.Time) (*Talk, error) {
 		return nil, err
 	}
 	return &Talk{ID: hex.EncodeToString(b), Owner: owner, Started: now, Changed: now, Turns: []Turn{}}, nil
+}
+
+// Bring puts a design with a turn, and lets go of the pictures brought
+// before it: they are large, and a design is followed from one.
+func (k *Talk) Bring(t *Turn, o *feature.OwnDesign) {
+	if o.Empty() {
+		return
+	}
+	for i := range k.Turns {
+		if b := k.Turns[i].Brought; b != nil {
+			b.Picture = nil
+		}
+	}
+	t.Brought = o
+}
+
+// Shown is the newest design brought to the conversation, nil for none.
+func (k *Talk) Shown() *feature.OwnDesign {
+	for i := len(k.Turns) - 1; i >= 0; i-- {
+		if b := k.Turns[i].Brought; !b.Empty() {
+			return b
+		}
+	}
+	return nil
 }

@@ -103,6 +103,12 @@ func TestAPageIsReadAsAPersonReadsIt(t *testing.T) {
 	if p.Left["script"] != 1 || p.Left["form"] != 1 {
 		t.Fatalf("left behind %v", p.Left)
 	}
+	// What a page says of itself is written as HTML writes it.
+	p2 := Read([]byte(`<title>Fish &amp; chips</title><meta property="og:site_name" content="Hart&#39;s &amp; Co">`+
+		`<meta name="description" content="Fish &amp; chips,&#10; since 1952"><p>Hello</p>`), base)
+	if p2.Title != "Fish & chips" || p2.SiteName != "Hart's & Co" || p2.Description != "Fish & chips, since 1952" {
+		t.Errorf("%q, %q, %q", p2.Title, p2.SiteName, p2.Description)
+	}
 	if len(p.Navs) != 2 || p.Navs[0].Foot || !p.Navs[1].Foot || len(p.Navs[0].Links) != 4 || p.Navs[0].Links[1].Label != "Menu" {
 		t.Fatalf("the navigation is %+v", p.Navs)
 	}
@@ -147,6 +153,26 @@ func TestACrawlReadsOnlyWhatItMay(t *testing.T) {
 	}
 	if _, err := Crawl(context.Background(), "https://user:pass@hartsbakery.example/", Options{Get: s.get}); err == nil {
 		t.Fatal("an address with a password in it was crawled")
+	}
+}
+
+// A site can name any number of pages that are not there. They are not all
+// asked for, nor all remembered, and what could be read is brought.
+func TestACrawlEndsAtASiteOfDeadLinks(t *testing.T) {
+	var links, locs strings.Builder
+	for i := range 100_000 {
+		fmt.Fprintf(&links, "<a href=/gone/%d>x</a>", i)
+		fmt.Fprintf(&locs, "<url><loc>https://hartsbakery.example/gone/%d</loc></url>", i)
+	}
+	for name, page := range map[string]string{"links": "", "sitemap": "<urlset>" + locs.String() + "</urlset>"} {
+		s := &site{pages: map[string]string{"/": "<h1>Hart's</h1><p>Bread.</p>" + links.String()}, typeOf: map[string]string{}}
+		if page != "" {
+			s.pages["/sitemap.xml"] = page
+		}
+		got := crawlOf(t, s, 5)
+		if len(got.Pages) != 1 || !got.Capped || len(s.asked) > 30 {
+			t.Errorf("%s: %d pages were read with %d requests, capped %v", name, len(got.Pages), len(s.asked), got.Capped)
+		}
 	}
 }
 

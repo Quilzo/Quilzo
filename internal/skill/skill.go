@@ -181,8 +181,9 @@ func Parse(b []byte) (*Skill, error) {
 			MaxName, plaintext.Clip(s.Name, 80, "…"))
 	case s.Description == "":
 		return nil, errors.New("it has no description, which is how it is known when to use it")
-	case len(s.Description) > MaxDescription:
-		return nil, fmt.Errorf("its description is %d characters, and at most %d are read every time", len(s.Description), MaxDescription)
+	case utf8.RuneCountInString(s.Description) > MaxDescription:
+		return nil, fmt.Errorf("its description is %d characters, and at most %d are read every time",
+			utf8.RuneCountInString(s.Description), MaxDescription)
 	case s.Body == "":
 		return nil, errors.New("it says when it is for and nothing about how: write that under the second ---")
 	case len(s.Body) > MaxBody:

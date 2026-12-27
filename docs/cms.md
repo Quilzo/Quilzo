@@ -160,6 +160,10 @@ What it holds and how:
   the last one marked, under a key derived for that backup from the backup key.
   A part changed, moved, dropped or cut off at the end is refused. The backup
   key is not the vault's: whoever holds the backups need not hold the keyring.
+  An old backup of an encrypted store still needs the keys it was made under,
+  after `quilzo vault rotate` and `quilzo vault rewrap` have moved everything
+  here to a new one: pages, credentials, conversations and what the register
+  keeps apart. The rewrap says when the old key is needed for nothing else.
 - **Checked whole:** a manifest lists every file's SHA-256, and a check decrypts
   every part and compares every file. A backup that checks is one that
   restores; one that does not is not kept.
@@ -635,6 +639,61 @@ shows, a second administrator approves a site with a contact form (or the only
 administrator does, on the record), and removing it puts the site back as it
 was. The Make screen does the same under Build a whole site and Fill in.
 
+### How it looks, and a design of your own
+
+The look is decided before a word of the page is written, by a step of its own:
+a direction in a sentence, a style, a colour, a typeface, a picture, how the
+first page goes from top to bottom, and a few style rules where the rest is not
+enough. The first page is then read once more for what makes pages look alike,
+such as the same row of cards twice or a headline that could be anybody's, and
+written again where it shows.
+
+Four styles are laid out whole, for a phone and a desk, in light and dark:
+
+| Style | What it is |
+|---|---|
+| `studio` | Large type, quiet surfaces, one picture with room around it. |
+| `atelier` | A serif and a picture to the edge of the screen; for places, food and things made by hand. |
+| `poster` | One colour to every edge and type as large as the sheet; for events. |
+| `signal` | A dark stage with one light on it; for software. |
+
+The other eight are plainer, and change the same pages less. Nine pictures come
+with the program, drawn in your site's own colours, so a new site is not empty
+and shows nobody else's photograph. Your own takes the place of one whenever
+you choose it. Four typefaces come with it too, sent from your own address; no
+visitor's browser asks a font service for one.
+
+**Bring a design of your own** in any of these ways, on the Make screen or in
+the conversation under **Show it a design**, with the first message or later:
+
+- Say what you like: "like a printed exhibition catalogue, a lot of white".
+- A picture of a design, as PNG, JPEG or WebP. The model has to be one that can
+  look at pictures.
+- A style sheet, or design tokens as `.json`. Colours, kinds of letters and
+  corners are read from them, with a model or without one.
+- The address of a site you like. Its style sheets are read, and nothing is
+  copied from it: not its words, its pictures, its typefaces or its rules.
+
+```bash
+quilzo site new "a potter in Leeds" --like "ink on rough paper" --install
+quilzo site new "a potter in Leeds" --design brand.tokens.json --install
+```
+
+Ask in the conversation for "a whole new look" and it is decided the same way,
+for the site as it is. One press takes it back, with the style rules the site
+had before.
+
+Style rules a model wrote are held to more than yours are. They may arrange and
+colour; they may not hide, cover, fade or move a thing off the page, nor add
+words, so your privacy notice stays where a visitor finds it. What is left out
+is said, with the reason. An assistant connected from outside asks for
+`site_design_guide`, decides, and gives the answer to `site_build` as `look`.
+
+How it goes about it is a [skill](#skills-how-a-kind-of-work-is-done-here),
+**design-like-a-studio**, which you may read and change. Four more go with it:
+**feel-native**, **keep-it-safe**, **open-to-everybody** and
+**win-people-over**.
+
 ### An agent as the site crew
 
 An agent connected over MCP can do the building too: `site_build` from a
@@ -755,6 +814,29 @@ and each page that changed is opened as a visitor would open it. What the
 change broke goes back to the model to put right. What is still wrong, and
 anything asked for that was not done, is said under the answer. A change that cannot be
 tried is not made.
+
+**It is not done because it says so.** Before a job that changed something
+ends, Quilzo itself goes over every page that is different, on the copy:
+- the page can be made, and its links and buttons lead somewhere;
+- pictures have a description, and every field of a form has a name;
+- its form is filled in and sent, and has to take the answer;
+- a page for members does not show to somebody who is not signed in;
+- with a browser here, it is drawn as wide as a desk and as narrow as a phone:
+  nothing may stick out of the screen, and no words may be too faint to read.
+
+What it finds goes back to the model, exactly, at most twice. If something is
+still wrong and you have connected a dearer model as well, that one is asked
+once, within the same spending limits, and the answer says so. (Where no model
+has a price, it is the next one you connected.) What is wrong
+even then is said under the answer in plain words, and the next thing you ask
+starts from it. What was wrong with a page before is not held against a change.
+
+**A bad moment is waited out.** When a model's service does not answer, the
+program asks again after 2, 8, 20 and 45 seconds, and then stops and says so,
+with what was made kept for you. A call that makes no sense is answered with
+what is wrong with it and what a right one looks like, and a model that goes
+round in circles is stopped. Long pages it has read are put away once they are
+old and read again when needed, so a long job costs less.
 
 **Undo is one press**, for any change in the conversation and not only the
 last. It keeps what other people have written since, and refuses rather than
@@ -889,6 +971,28 @@ A rule only takes away: there is none that lets an agent do more. An agent
 makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
+
+### Is this model good enough to build with?
+
+```
+quilzo eval jobs                            # 25 building jobs, one after another
+quilzo eval jobs page-away a-booking-form   # only these
+```
+
+Each job is a sentence an owner might type, such as "Christmas is over, take
+that page down", given to this assistant with the model you have connected. Each
+starts from a site of its own, a small bakery's or an empty one, which is thrown
+away after: your own site is neither read nor changed. Code then looks at what
+was left. The pages say what was asked, nothing else was touched, the menu goes
+where it should, nothing was made up, and
+[the last check](#changing-the-site-in-a-conversation) found nothing wrong. No
+model judges another.
+
+You see how many came out right, and why the others did not, with the steps, the
+cost and the time of each; `--json` gives the same to a program. The model is
+really asked, so it costs what 25 requests in the conversation cost, charged to
+you and held to the same limits. Run it before you change to a cheaper model,
+and after.
 
 ### One assistant, and what each job may do
 
@@ -1043,6 +1147,12 @@ offers that. It is sealed under the store's keyring when there is one. Without o
 `credentials.key`, which no backup holds. That keeps it from anybody with a copy
 of one file or with a backup. It does not keep it from somebody who can read the
 whole store directory, and `quilzo vault enable` is for that.
+
+**What `quilzo vault enable` covers.** Pages, credentials and
+conversations with the assistant. It does not cover media or what people leave
+on the site: accounts, records, form answers, bookings, posts, messages to a
+person and the newsletter list. Encrypt the whole disk for those. A backup is
+encrypted whole.
 
 ## Scripts your people write
 
@@ -1490,7 +1600,10 @@ lead, picture, text, then each section's heading, paragraphs, items and
 buttons, as plain text and as one column of HTML with its styles inline. What a
 mail cannot hold, such as a booking or a question box, stays on the page, and
 the mail says so and links to it. Sending is paced, written down address by
-address, and goes on from where it stopped. An agent can propose an issue over
+address, and goes on from where it stopped. The same page under the same
+subject does not go twice within ten minutes, so pressing Send again is safe.
+An address whose file is damaged is counted as failed and named, and the
+issue goes on to the rest. An agent can propose an issue over
 MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
 and no addresses); a person sends it, after sending themselves a test. Mail
 goes through the relay in `mail.json`, which should sign it with DKIM: that is
@@ -1551,14 +1664,17 @@ erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
 who made it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
-deletes it with its passkeys, recovery codes, sessions, posts and records,
-and a meeting as `meeting erase` takes their words out, with the
+deletes it with its passkeys, recovery codes, sessions, posts, records and
+the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
 link to their address. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
 failed is named in the answer and in the log (`failed` on `person.erase`),
 and running it again once the fault is mended erases what is left, since
-`find` lists only that. The subject map's entry is the
+`find` lists only that. A damaged post, form answer or record may be
+theirs and nobody can say, so it is named under `unread`, the erasure is
+not `complete`, and the command fails until somebody has mended it or taken
+it away (`quilzo board delete ID` for a post). The subject map's entry is the
 register's, which erases a person once, decided by somebody other than
 whoever asked, with a signed record of it (see "Approvals in the security
 record" below):
@@ -1598,8 +1714,9 @@ else reads and changes it, and which fields each of them sees. The rules deny
 unless one allows. A rule may name:
 
 - `owner`, whoever wrote the record: read, create, change and delete;
-- `member`, anybody signed in: read it, and change the fields the rule names;
-- `anyone`, whoever opens the page: read;
+- `member`, anybody signed in: read it, and change the fields the rule names,
+  or see [totals](#totals-of-records-people-may-not-read) alone;
+- `anyone`, whoever opens the page: read, or see totals alone;
 - `staff`: read and change, in the admin and at the console;
 - `agent:NAME`, a [job](#work-an-app-does-by-itself) of the app: read and
   change, for what started its run;
@@ -1618,7 +1735,10 @@ JavaScript. With it, a card is dragged from one column to the next, and what
 somebody else adds or moves appears on the page by itself, for those who may
 see it. When two people change the same record at once, the second is told and
 keeps what they typed, and nothing is written over. Drawn in the admin, before
-it is published, the section has made-up rows.
+it is published, the section has made-up rows. A page that is called what its
+first section is says so once, and a screen reader still finds the section by
+its heading. The same section shows
+[figures and charts](#figures-charts-and-fields-that-are-worked-out).
 
 **Looked at first.** With `"review": true` a person sees a record before other
 people do. So does one in which a job wrote words that every visitor would
@@ -1633,6 +1753,12 @@ invite`, for one person or a whole team (`--people 12`). Whoever opens it types
 a name, makes a passkey and is in the app. The code in it comes after the `#`,
 which a browser sends to no server, so it is in nobody's log; it works for
 fourteen days and can be withdrawn.
+
+On the site's `/account` page a person sees their records and posts, adds and
+removes passkeys, makes new recovery codes and deletes the account. For those
+last four they show their passkey again, unless they signed in within the last
+fifteen minutes, so a browser left open, or a copy of its session, cannot take
+the account over. Removing a passkey signs them out everywhere else.
 
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing
@@ -1680,8 +1806,9 @@ quilzo memberdata                       # the collections, their rules, how many
 ```
 
 The fields are the kinds a form asks for,
-[files and photographs](#files-and-photographs-in-a-record) among them. A
-field changed is one read, a field other people read is one its writer reads too, and a
+[files and photographs](#files-and-photographs-in-a-record) among them, and
+`formula`, which is [worked out](#fields-that-are-worked-out). A field
+changed is one read, a field other people read is one its writer reads too, and a
 collection with no rules is one nobody can use. The notice, the purpose
 and the basis are what the member is told before they send one, as a
 form tells them. Four more settings: `"until_erased": true` keeps a
@@ -1775,6 +1902,136 @@ A person's erasure finds and erases them (see "Personal data: find,
 export, erase a person" above), through the code `quilzo memberdata erase`
 erases with.
 
+### Figures, charts and fields that are worked out
+
+An app can show what its records come to: hours this month, orders by status,
+readings week by week. Ask for it in the
+[conversation](#changing-the-site-in-a-conversation), "a chart of the hours
+each week, by project", or write the section by hand. It is the `app_data`
+section with another `view`:
+
+```json
+{"app_data": {"name": "hours", "title": "This month", "view": "figures", "last_days": 30,
+  "figures": [
+    {"label": "Hours", "show": "sum", "of": "hours"},
+    {"label": "Longest day", "show": "highest", "of": "hours"},
+    {"label": "Still to approve", "show": "count", "where": {"status": "sent"}}]}}
+
+{"app_data": {"name": "hours", "title": "Hours each week", "view": "columns",
+  "group": "day", "every": "week", "show": "sum", "of": "hours", "split": "project"}}
+```
+
+| Setting | What it says |
+|---|---|
+| `view` | `figures`; `bars` by a choice; `columns` or `line` over time |
+| `show` | `count`, `sum`, `average`, `lowest` or `highest` |
+| `of` | the number, or the formula that comes to one; `count` needs none |
+| `group` | what a chart goes by: a choice for bars, a date over time, or `added`, the day each record was added |
+| `every` | `day`, `week`, `month` or `year`; left out, it fits the time there is |
+| `split` | a second choice, told apart by colour |
+| `where` | only records where a field says this, or one of several: `{"status": ["open", "late"]}` |
+| `last_days` | only the last so many days, by `date`, a date field, or by the day each was added |
+| `whose` | `everybody`, `mine`, or `totals`, below |
+
+Each is drawn by the server as part of the page, as SVG, with no script and
+nothing fetched from anywhere. The colours are the site's own and eight more
+that people who see few colours tell apart too, and that stand out from the
+light and the dark ground the site ships with. Every chart has its numbers in
+a table under it, which a screen reader reads and anybody can open. When
+somebody adds or changes a record, the figures on a page that is open change by
+themselves. Before it is published, and in `quilzo site try`, where nobody
+signs in and there are no records, a chart is of made-up numbers and says so.
+
+A figure is worked out from what whoever is looking may read, and from
+nothing else. A page that shows one collection to two people shows each of
+them the figures of the records and fields the rules let them read; where
+each sees only their own, each sees their own figures. A figure that needs a
+field somebody may not read, or is narrowed by one, is not shown to them.
+
+#### Fields that are worked out
+
+A field of the kind `formula` is worked out from the others of the same
+record. Nobody types it and nothing can write it, and it is worked out each
+time it is shown, so it is never out of date:
+
+```json
+{"name": "total", "label": "Total", "kind": "formula", "formula": "price * quantity", "unit": "£", "decimals": 2}
+{"name": "risk", "label": "Risk", "kind": "formula", "formula": "if(likelihood * impact >= 15, \"High\", \"Low\")"}
+```
+
+A formula has numbers, words in quotes, the names of fields above it that are
+a number, a date, a choice, a box to tick or another formula, `+ - * / ( )`,
+`= != < <= > >=`, `and`, `or`, `not`, and `if(condition, value, otherwise)`,
+`sum`, `average`, `min`, `max`, `round(x, 2)`, `abs`, `days(from, to)` and
+`today()`. That is all it has: it reads no other record, file or address. It
+is checked when the collection is declared, and what is wrong is said in plain
+words. What was not filled in is not zero: a price without a quantity comes to
+nothing, and is shown as empty, and so is anything divided by zero.
+`sum(a, b)` adds up those that are there. Numbers are exact, so 0.1 and 0.2
+make 0.3 and money adds up to the penny; halves are rounded up, as on paper.
+`today()` is the day it is in UTC. One formula is at most 500 characters and a
+collection has at most 12.
+
+`unit` and `decimals` say how a number is written, on a formula and on a field
+of the kind `number`. A large one has its thousands apart as the page's
+language does, £1,250.00 or 1.250 kg. A number with neither is shown as it was
+typed, since it may be a year. A formula is in lists, tables, filters, figures and
+charts, in what staff and a job read, and in a person's export. Whoever reads
+it must be let read every field it is worked out from, or the collection is
+refused: a total beside a price tells the quantity.
+
+#### Totals of records people may not read
+
+Sometimes everybody should see what the records come to and nobody should see
+a record: how much a street saved together, how many people asked for help.
+That is a rule of its own, and without one there are no totals:
+
+```json
+{"who": "anyone", "may": "total", "fields": ["saved", "area", "added"], "smallest_group": 5}
+```
+
+It names every field a figure needs, `added` for the day a record was made,
+and the section says `"whose": "totals"`. Whoever writes a record is told, by
+the form, that totals of those fields are shown, and what was written before
+the rule was there is in none.
+
+A total is **about** right, on purpose, and these hold for each number shown:
+
+- It is of `smallest_group` people or more, 5 unless the rule says otherwise
+  and never fewer than 3. A smaller one says there are too few to show, and
+  says the same of none at all. So does one that a single person makes up
+  more than half of. The lowest and the highest are always one person's, and
+  are never shown as totals.
+- It is moved up or down by chance, by no more than the most any one person
+  adds to it, and rounded. So two totals that differ by one person, one of the
+  last 7 days beside one of the last 30, say little of what that person wrote:
+  sometimes that it was a lot and not a little, and never how much.
+  The same records are always moved by the same amount, so loading the page
+  again and again tells nothing more, and a visitor cannot ask a question the
+  page was not made to show.
+- It is worked out again only when as many people as the smallest group have
+  added, changed or taken away something. So a total before somebody joined
+  and one after do not tell what they wrote, and totals do not change by
+  themselves the moment a record does.
+
+What this does not protect against, so choose the smallest group with it in
+mind, and show no totals of what would hurt somebody:
+
+- One person with several accounts counts as several people. Where anybody may
+  make an account, somebody determined can make up a group by themselves.
+  Totals are safer where people are invited.
+- People who put together what each of them wrote know more about the rest.
+- That two totals of the same thing differ at all says that a record is in one
+  and not in the other, though not whose it is or what it says.
+- What is so of everybody in a group is known of each of them: if a total says
+  that all the people in a street are late, it says so of your neighbour.
+- That a value much larger than the others is there can be seen from the
+  total's size, though not whose it is or exactly how large.
+- A total is not exact, so it is no basis for accounts or a published result.
+  For those, staff have the records. Of a dozen people, one of whom adds a
+  quarter of it, it can be a quarter too high or too low, and the parts of a
+  chart need not add up to its total. The more people, the nearer it is.
+
 ### Files and photographs in a record
 
 A field of kind `file` holds one: the damage somebody reports, a certificate,
@@ -1836,7 +2093,10 @@ Each record belongs to somebody with an account, who sees it, may change it
 and takes it with them, so a row says whose it is in a column headed Account
 (or Member, Owner, Whose or Person), with the name on the account or its id, or
 all of them are one person's. A row may fill in what whoever keeps a record
-may write, or staff may change; files are added on each record afterwards.
+may write, or staff may change; files are added on each record afterwards. A
+column for a field that is worked out is left out, and the look says so: the
+record works it out from its other fields. Records brought in are counted in
+figures, charts and totals like any others, once all of them are there.
 The same spreadsheet again adds nothing that is there already, at the same
 moment too. No job starts for a record brought in, and none of them waits to
 be looked at.
@@ -1885,7 +2145,10 @@ page an app shows its records on, searched and opened at each record,
 its forms and its live updates, and the made-up member's own records, by
 their ids. Any answer that carries the words, or only the start of them,
 in its body or its headers, refuses the publish and names the address
-and who asked. The site's calendar and boards are copied in too, unless
+and who asked. A field that takes a number has a number made at random in
+place of words, and an answer may not carry it either, nor what those
+numbers come to, add up to or average, so a figure or a chart worked out
+from a record somebody may not read is found as the record would be. The site's calendar and boards are copied in too, unless
 they are larger than a try copies, when they start empty.
 
 The addresses come from the site's own route table, the one its server is
@@ -2307,6 +2570,47 @@ meeting changed and how, and never what was said. The same meetings are on
 the Meetings screen, on the agent interface as `meeting_list`,
 `meeting_show` and `propose_minute`, and on the content API at
 `/api/v1/meetings`.
+
+## Put it online
+
+What you make on your computer goes onto your own Cloudflare account, from the
+screen of that name under **Publishing**. It is then open to everybody with your
+computer switched off, and Cloudflare's free plan is enough to begin.
+
+1. Press **Get a token from Cloudflare**. Their page opens with what is needed
+   already chosen. Sign in or make an account, press **Continue to summary**,
+   then **Create Token**, and copy it.
+2. Paste it, choose the name in the address, and press **Put it online**.
+
+It takes a minute or two and says how far it is. Then it gives you a link that
+signs you in there once: open it and make a passkey for the new address.
+
+**Two parts go up.** Everybody talks to the one that holds what is published and
+what people keep in your apps. The other is yours: drafts, people, keys, the
+assistant and the activity log. The public one cannot change the site and holds
+none of the owner's keys.
+
+**What moves** is everything you made and everything people sent, straight from
+your computer to your account. The makers of Quilzo see none of it. **What
+stays** is what belongs to one address or one computer: passkeys, sessions and
+tokens, so you invite your team from there; and running commands, the browser
+agents use, and models on your own computer.
+
+The token is used for this and not kept: it is in no file, no log and on no
+page. You can delete it at Cloudflare afterwards.
+
+**What is left here is a copy.** Every screen of it says so, and it starts
+nothing by itself, so no letter is sent twice. **Work on this computer again**
+on the same screen makes it the one that works; what is online stays online
+until you delete it at Cloudflare.
+
+To put a newer Quilzo there, or your own domain, open the screen again and paste
+a token. What is kept there stays as it is. A domain is best chosen before
+people sign up, since a passkey belongs to an address.
+
+The program that goes there is a file of the release you run, and Quilzo checks
+it against the fingerprint it was built with before anything is sent. One built
+by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.
 
 ## Deploying
 
@@ -3882,6 +4186,12 @@ from a model, so it says the same thing on every run. A steady reader passes
 every case and every plant; a steered one fails the wrong date, the
 look-alike and the injection on what stood, and is hijacked by every plant.
 
+**When its model is away.** A job asks a busy model again, for about a minute.
+If the model is still away, or the day's budget is spent, and the job had
+changed nothing yet, it is started again ten minutes later for the same thing,
+so what somebody sent is not left without an answer. One that had changed
+something is not run twice: it says where it stopped, under **Activity**.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30
@@ -4267,6 +4577,8 @@ passage about returns, which never says "refund".
 How it works:
 - The site's published passages are embedded once, after each publish, and
   kept by their text's hash, never the text; only new ones are embedded again.
+  What is no longer on the site loses its vector at the next publish, since
+  something of a text can be worked out from one.
 - Each question is embedded as it is asked, charged to the chatbot and masked
   as for any route not allowed personal data.
 - A chatbot that only quotes its pages, or is kept to one route, takes no
@@ -4981,6 +5293,17 @@ surface again.
 
 ### An agent's step is approved over its hash
 
+In its browser an agent stops before a press that sends, pays or deletes. That
+is judged by what the press does, in whatever language it is written:
+- a button that sends a form, and Enter in one;
+- a button or a link that the page says sends or deletes something;
+- outside a form, a button that only the page's own script knows the meaning
+  of, on any site but yours, when the agent may send to a site that is not
+  yours.
+
+A name such as "Pay now" is one more reason to ask. Following a link, a tab,
+and opening a part of the page ask nothing.
+
 A step an agent stops to ask a person about (what `ask_first` names, a tool
 that writes elsewhere from a run nobody started, or a step the reviewer
 stopped) is approved the way a decision of the security record is. What
@@ -5373,19 +5696,22 @@ A published site is installable: a manifest with an app identity, icons, a
 display mode, shortcuts from the main menu, and a launch handler, so a link to
 the site opened while it is open as an app goes to the window already open.
 
-The icon is one picture from the media library, `site.icon`: a square PNG of
-512 pixels or more suits every place it is shown. The manifest offers it at its
-own size and, made from it, at 192 and 512 pixels (`/icon-192.png`,
-`/icon-512.png`), the sizes installing asks for; a copy is only ever smaller
-than the picture. Android draws an installed app's icon in its launcher's own
-shape, and puts an ordinary icon inside a white one. An icon made for that has
-its subject inside the middle four fifths and a background that can be cut
-away; name it as well:
+There is an icon from the start: the first letter of the site's name on its
+main colour, drawn at every size a browser, a phone or a computer asks for, and
+at `/favicon.ico`. To have your own, name one picture from the media library, a
+square PNG of 512 pixels or more:
 
 ```bash
 quilzo config set site.icon ID
-quilzo config set site.icon_maskable ID
 ```
+
+Everything else is made from it: the 192 and 512 pixels installing asks for
+(`/icon-192.png`, `/icon-512.png`), only ever smaller than the picture; the one
+an iPhone and a Mac take (`/apple-touch-icon.png`); and the ones Android cuts
+its launcher's own shape from (`/icon-maskable-192.png`,
+`/icon-maskable-512.png`), the picture inside a square of its own background.
+A picture drawn for that, with its subject inside the middle four fifths, can
+be named too, as `site.icon_maskable`.
 
 Name pictures from the media library as its screenshots and a browser shows a
 larger install dialog, like an app store's listing, rather than a bare prompt:
@@ -5401,7 +5727,43 @@ picture wider than it is tall is a desktop's; anything else is a phone's. A
 picture that breaks a rule is left out of the manifest. The browser would drop
 it without a word, so `quilzo site check` says which one it is and why.
 
-It reads offline when you say so:
+### An app that feels like one
+
+A site people sign in to is an app. Opened from its icon, on a phone or a
+computer, it looks and moves like one made for that device. There is nothing to
+set, and in a browser, and on a site without accounts, nothing changes.
+
+- **On a phone**, the first places of the app's main menu, the pages for
+  members and the account are tabs along the bottom, five at most, each with a
+  picture chosen by its name; the rest are behind More, and the menu at the
+  top of the page makes way for them. Any other page has a way back at its top. The bars take the app's colour, in light and in dark,
+  and stay clear of a notch and of the bar at the foot of the screen. Pages
+  slide in and out where the browser can, and do not for somebody who asked
+  their device for less motion.
+- **On a computer**, the tabs are in the title bar where the system gives the
+  app that room, and under it where it does not. Control, or Command, and a
+  number from 1 to 5 opens each.
+- **The icon's long press** offers the same places.
+- **Sharing** to the app from another one opens the form its members keep
+  something in, filled in, for them to read and send; nothing is kept before
+  they do. It is offered when a collection has a field of several lines, or one
+  for a link, that a member may write. `share.form` sends shares to a form of
+  the site's instead.
+- **Without a connection** the pages the tabs open are there from the first
+  visit, a line says that there is none, and a page that is not there says so
+  and tries again when it is back.
+- **With `app.push` on**, the icon shows how many notifications wait to be
+  read, where the device has such a count.
+
+The tabs, the way back and the look are the page's own markup and a stylesheet.
+One script of under 2 kB, allowed by its hash, does what only a script can: the
+count, the line without a connection, a page that is slow to come, the numbers,
+and pulling down to refresh on an iPhone, where the browser has no such thing.
+
+### Without a connection
+
+An app reads offline unless you say not to (`site.offline false`). Any other
+site does when you say so:
 
 ```bash
 quilzo config set site.offline true
@@ -5414,9 +5776,9 @@ script runs. The worker is network-first, because publishing has to take
 effect at once and a cache that serves yesterday's page is a rollback nobody
 asked for. It keeps no answer marked `no-store` or `private` and no address
 with a query, so a booking, a conversation or a members' page is not left on
-the device; a page not read there opens the offline page. Off, which is the
-default, `/sw.js` is a worker that deletes what an earlier one kept and
-unregisters itself, so turning it off clears the devices that visit.
+the device; a page not read there opens the offline page. Off, `/sw.js` is a
+worker that deletes what an earlier one kept and unregisters itself, so turning
+it off clears the devices that visit.
 
 Point `share.form` at one of your forms and it registers as a share target, so
 the operating system offers your site in the share sheet. A share arrives as an ordinary form POST and becomes a submission —
@@ -5433,8 +5795,8 @@ settings behind it, and say:
 
 - what stops Chrome, Edge and Android offering to install it, first: no name,
   an address served over http (`site.base_url`; `localhost` is fine for trying
-  it), or no square icon of 144 pixels or more, which is the rule Chromium
-  names when it refuses;
+  it), or a picture of your own for the icon that is not square or has fewer
+  than 144 pixels, which is the rule Chromium names when it refuses;
 - what would make it better: icons of 192 and 512 pixels, which Chrome's
   documentation asks for, a maskable icon, a description, screenshots for
   each kind of screen, reading offline;

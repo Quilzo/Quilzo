@@ -92,7 +92,7 @@ func (s *Server) evidenceWriter(p principal) (*evidence.Ingester, register.Actor
 	evidence.Recorder(reg)
 	by := register.Actor{Name: p.Name, Kind: audit.KindHuman, Verified: true,
 		May: func(act auth.Action, resource string) error {
-			d := s.Policy.Evaluate(p.Name, act, resource)
+			d := s.PolicyNow().Evaluate(p.Name, act, resource)
 			if err := auth.CheckGranted(d, p.Role, p.Scope, p.Limits, act, resource); err != nil {
 				return err
 			}

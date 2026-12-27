@@ -113,7 +113,7 @@ func (s *Server) askAllowed(p principal) bool {
 	if s.Ask == nil || s.Ask.Model == nil {
 		return false
 	}
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return true
 	}
 	return s.allowsAnywhere(p, auth.ActUseModels) && !s.evidenceOnly(p)

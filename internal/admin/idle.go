@@ -68,8 +68,10 @@ func (s *Server) idleOver(w http.ResponseWriter, r *http.Request, p principal) b
 		s.endIdle(w, r, p, idle)
 		return true
 	}
-	if used && s.Tokens.NoteActive(p.TokenID, time.Now(), activeWrittenEvery) {
-		_ = s.save()
+	if used {
+		if toks := s.TokensNow(); toks.NoteActive(p.TokenID, time.Now(), activeWrittenEvery) && s.SaveTokens != nil {
+			_ = s.SaveTokens(toks)
+		}
 	}
 	return false
 }
@@ -163,9 +165,7 @@ func (c *idleClock) sweep(now time.Time, max time.Duration) {
 // endIdle revokes the session, as signing out does, and sends the person
 // to sign in again with the reason.
 func (s *Server) endIdle(w http.ResponseWriter, r *http.Request, p principal, idle time.Duration) {
-	if _, err := s.Tokens.Revoke(p.TokenID); err == nil {
-		_ = s.save()
-	}
+	_, _ = s.endToken(p.TokenID)
 	s.audit("session.idle", "/", map[string]string{"by": p.Name, "session": p.TokenID, "after": idle.String()})
 	http.SetCookie(w, &http.Cookie{
 		Name: "quilzo_token", Value: "", Path: "/", MaxAge: -1,

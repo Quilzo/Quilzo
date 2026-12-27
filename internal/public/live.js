@@ -36,95 +36,82 @@
 
   // -- a list that others change ------------------------------------------
 
+  // One stream for each address, whatever number of lists and charts on the
+  // page it is for: a browser allows a site six connections at once.
   var streams = {};
   function listen(list) {
-    var id = list.id;
     var at = list.getAttribute("data-live");
-    if (!window.EventSource || streams[id + at]) {
+    if (!window.EventSource) {
       return;
     }
-    var status = document.createElement("p");
-    status.className = "visually-hidden";
-    status.setAttribute("role", "status");
-    list.parentNode.insertBefore(status, list.nextSibling);
-    var stream = null, waiting = false;
-    streams[id + at] = true;
-    // Held only while the page can be seen: a browser allows a site six
-    // connections at once, so a few tabs left open kept the next page
-    // waiting. Back in sight, the list is asked for again.
+    streams[at] = streams[at] || stream(at);
+    var says = streams[at][list.id];
+    if (!says || !document.contains(says)) {
+      says = document.createElement("p");
+      says.className = "visually-hidden";
+      says.setAttribute("role", "status");
+      list.parentNode.insertBefore(says, list.nextSibling);
+      streams[at][list.id] = says;
+    }
+  }
+
+  // stream listens at an address, and answers the lists it is for: each by
+  // its id, with where it is said that it changed.
+  function stream(at) {
+    var lists = {}, source = null, waiting = false;
+    // Held only while the page can be seen: a few tabs left open kept the
+    // next page waiting. Back in sight, the lists are asked for again.
     function open() {
-      if (stream || document.hidden) {
+      if (source || document.hidden) {
         return;
       }
-      stream = new EventSource(at);
-      stream.addEventListener("changed", fresh);
+      source = new EventSource(at);
+      source.addEventListener("changed", fresh);
     }
     function close() {
-      if (stream) {
-        stream.close();
+      if (source) {
+        source.close();
       }
-      stream = null;
+      source = null;
     }
     function seen() {
       if (document.hidden) {
         close();
-      } else if (!stream) {
+      } else if (!source) {
         open();
         fresh();
       }
     }
     document.addEventListener("visibilitychange", seen);
     open();
+    return lists;
+
     function fresh() {
-      var now = document.getElementById(id);
-      if (!now || now.getAttribute("data-live") !== at) {
+      var ids = Object.keys(lists).filter(function (id) {
+        var now = document.getElementById(id);
+        return now && now.getAttribute("data-live") === at;
+      });
+      if (!ids.length) {
         close();
         document.removeEventListener("visibilitychange", seen);
-        delete streams[id + at];
+        delete streams[at];
         return;
       }
       // Not under somebody's hand: once they have let go of it.
-      if (now.contains(document.activeElement) && /^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || now.querySelector(".qz-app-held")) {
-        if (!waiting) {
-          waiting = true;
-          setTimeout(function () { waiting = false; fresh(); }, 1500);
-        }
+      var free = ids.filter(function (id) { return !busy(document.getElementById(id)); });
+      if (free.length < ids.length && !waiting) {
+        waiting = true;
+        setTimeout(function () { waiting = false; fresh(); }, 1500);
+      }
+      if (!free.length) {
         return;
       }
       fetch(location.pathname + location.search, { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.text() : null; })
         .then(function (html) {
           var page = html && parse(html);
-          var next = page && page.getElementById(id);
-          var current = document.getElementById(id);
-          var app = current && current.closest("[data-app]");
-          if (app && !next && page && page.getElementById(app.id)) {
-            // What was open here is gone, or is not shown to them any more.
-            app.replaceWith(document.importNode(page.getElementById(app.id), true));
-            app = document.getElementById(app.id);
-            app.querySelectorAll("[data-live]").forEach(listen);
-            cards(app);
-            say(app);
-            history.replaceState(null, "", location.pathname);
-            return;
-          }
-          if (!next || !current || next.innerHTML === current.innerHTML) {
-            return;
-          }
-          var were = shown(app);
-          var before = current.children.length;
-          var says = current.getAttribute("data-live-says");
-          var held = focused(current);
-          current.replaceWith(document.importNode(next, true));
-          refocus(held);
-          var added = next.children.length - before;
-          status.textContent = "";
-          setTimeout(function () {
-            status.textContent = says || (added > 0 ? (added === 1 ? "A new post." : added + " new posts.") : "");
-          }, 50);
-          if (app) {
-            cards(app);
-            point(app, were);
+          if (page) {
+            free.forEach(function (id) { swap(id, page, lists[id]); });
           }
         })
         .catch(function () {});
@@ -132,6 +119,56 @@
     // A stream the server refuses, or that a page from a static host asks
     // for, is closed by the browser and not asked for again until the page
     // is looked at again.
+  }
+
+  function busy(list) {
+    return list.contains(document.activeElement) && /^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement.tagName) ||
+      list.querySelector(".qz-app-held");
+  }
+
+  // swap puts one list as it is in a page just fetched where it is now.
+  function swap(id, page, status) {
+    var next = page.getElementById(id);
+    var current = document.getElementById(id);
+    var app = current && current.closest("[data-app]");
+    if (app && !next && page.getElementById(app.id)) {
+      // What was open here is gone, or is not shown to them any more.
+      app.replaceWith(document.importNode(page.getElementById(app.id), true));
+      app = document.getElementById(app.id);
+      app.querySelectorAll("[data-live]").forEach(listen);
+      cards(app);
+      say(app);
+      history.replaceState(null, "", location.pathname);
+      return;
+    }
+    if (!next || !current) {
+      return;
+    }
+    // What somebody opened to read stays open.
+    current.querySelectorAll("details[open][id]").forEach(function (d) {
+      var same = page.getElementById(d.id);
+      if (same) {
+        same.open = true;
+      }
+    });
+    if (next.innerHTML === current.innerHTML) {
+      return;
+    }
+    var were = shown(app);
+    var before = current.children.length;
+    var says = current.getAttribute("data-live-says");
+    var held = focused(current);
+    current.replaceWith(document.importNode(next, true));
+    refocus(held);
+    var added = next.children.length - before;
+    status.textContent = "";
+    setTimeout(function () {
+      status.textContent = says || (added > 0 ? (added === 1 ? "A new post." : added + " new posts.") : "");
+    }, 50);
+    if (app) {
+      cards(app);
+      point(app, were);
+    }
   }
 
   // Where somebody was, by its id or its address, to put them back there.
@@ -160,9 +197,11 @@
 
   function apps() {
     document.addEventListener("submit", function (e) {
+      // Asked of its attributes: a field somebody calls action, matches or
+      // closest stands where the form's own would be.
       var form = e.target;
-      var app = form.closest && form.closest("[data-app]");
-      if (!app || !form.matches("[data-app-send],[data-app-find]")) {
+      var app = form.parentNode && form.parentNode.closest && form.parentNode.closest("[data-app]");
+      if (!app || !form.hasAttribute("data-app-send") && !form.hasAttribute("data-app-find")) {
         return;
       }
       e.preventDefault();
@@ -170,20 +209,20 @@
         return;
       }
       var typed = new FormData(form);
-      if (form.enctype === "multipart/form-data") {
+      if (form.getAttribute("enctype") === "multipart/form-data") {
         // A photograph takes a while on a slow link, so it is said.
         if (Array.from(typed.values()).some(function (v) { return v.size > 0; })) {
           tell(app, "Sending\u2026");
         }
-        load(app, form.action, typed, false, form.matches("[data-app-more]"));
+        load(app, form.getAttribute("action"), typed, false, form.hasAttribute("data-app-more"));
         return;
       }
       var said = new URLSearchParams(typed);
-      if (form.matches("[data-app-find]")) {
+      if (form.hasAttribute("data-app-find")) {
         Array.from(said.keys()).forEach(function (k) { if (!said.get(k)) { said.delete(k); } });
         load(app, form.getAttribute("action") + "?" + said, null, true);
       } else {
-        load(app, form.action, said, false, form.matches("[data-app-more]"));
+        load(app, form.getAttribute("action"), said, false, form.hasAttribute("data-app-more"));
       }
     });
     document.addEventListener("change", function (e) {
@@ -276,16 +315,19 @@
 
   // What is on the page now that was not a moment ago is pointed out: what
   // somebody just added, brought into sight, and what others add.
+  function entries(app) {
+    return Array.from(app.querySelectorAll("[data-app-card],tbody tr")).filter(function (c) { return c.querySelector("a"); });
+  }
   function shown(app) {
     var there = {};
     if (app) {
-      app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) { there[c.querySelector("a").pathname + c.querySelector("a").search] = true; });
+      entries(app).forEach(function (c) { there[c.querySelector("a").pathname + c.querySelector("a").search] = true; });
     }
     return there;
   }
   function point(app, were, mine) {
     var first = null, n = 0;
-    app.querySelectorAll("[data-app-card],tbody tr").forEach(function (c) {
+    entries(app).forEach(function (c) {
       if (!were[c.querySelector("a").pathname + c.querySelector("a").search]) {
         c.classList.add("qz-app-new");
         first = first || c;

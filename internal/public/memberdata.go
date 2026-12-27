@@ -57,6 +57,9 @@ type MemberData struct {
 	// SentOn is the hosts of the services that the jobs reading a
 	// collection work with, where what is in it may go on to.
 	SentOn func(collection string) []string
+	// Tried is a site that is only being tried, where nobody signs in and
+	// nothing is kept: figures and charts are of made-up numbers, and say so.
+	Tried bool
 }
 
 func (d *MemberData) sentOn(c *memberdata.Collection) []string {
@@ -152,12 +155,11 @@ func (st *Site) ownedWrite(w http.ResponseWriter, r *http.Request, c *memberdata
 	}
 	if l := st.MemberData.Limit; l != nil {
 		subj := throttle.Subject{Source: "member:" + m.ID}
-		if d := l.Check(subj); !d.Allowed {
+		if d := l.Take(subj); !d.Allowed {
 			privately(w)
 			http.Error(w, "you have sent a lot in a short time; wait a minute", http.StatusTooManyRequests)
 			return nil, false
 		}
-		l.Spend(subj)
 	}
 	if c.HasFiles() {
 		slowly(w, r)
@@ -226,7 +228,7 @@ func (st *Site) ownedCreate(w http.ResponseWriter, r *http.Request, c *memberdat
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderMine(w, r, c, m, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderMine(w, r, c, m, forVisitor(againWith(err, files))+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	st.appTell("added", c.Name, rec.ID)
@@ -252,17 +254,19 @@ func (st *Site) ownedChange(w http.ResponseWriter, r *http.Request, c *memberdat
 	}
 	taken, err := c.Accept(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec, st.formsNow(), st.stampKey())
 	if err == nil {
-		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, "")
-	}
-	if err == nil {
-		st.appTell("changed", c.Name, rec.ID)
+		var kept memberdata.Record
+		if kept, err = st.MemberData.Store.Put(c, rec, m.ID, taken, ""); err == nil {
+			// Shown below as it was when the change was not kept.
+			rec = kept
+			st.appTell("changed", c.Name, rec.ID)
+		}
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if err != nil {
 		if errors.Is(err, form.ErrSpam) {
 			st.signal(FormSpam, "my:"+c.Name, r)
 		}
-		st.renderOne(w, r, c, rec, againWith(err, files).Error()+".", sent(r), http.StatusUnprocessableEntity)
+		st.renderOne(w, r, c, rec, forVisitor(againWith(err, files))+".", sent(r), http.StatusUnprocessableEntity)
 		return
 	}
 	http.Redirect(w, r, MyPath(c.Name)+"/"+rec.ID+"?done=changed", http.StatusSeeOther)
@@ -281,11 +285,11 @@ func privately(w http.ResponseWriter) {
 
 // ownedField is one field as a page of a member's records draws it.
 type ownedField struct {
-	Name, Label, Kind, Help, Value string
-	Required                       bool
-	Choices                        []string
-	File                           *appFile
-	Accept, Takes                  string
+	Name, Label, Kind, Help, Value, Unit string
+	Required                             bool
+	Choices                              []string
+	File                                 *appFile
+	Accept, Takes                        string
 }
 
 type ownedRow struct {
@@ -301,6 +305,9 @@ type ownedView struct {
 	// Full is a member at the collection's limit, and Unshown a collection
 	// whose rules let its owner send one and read none.
 	Full, Unshown bool
+	// Shared is a form filled in with what somebody shared to the app
+	// (share.go), which is all the page is about.
+	Shared bool
 }
 
 // Files reports whether the form asks for a file.
@@ -318,11 +325,22 @@ func ownedFields(c *memberdata.Collection, names []string, values map[string]str
 			continue
 		}
 		f := ownedField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Help: fl.Help,
-			Value: values[fl.Name], Required: fl.Required, Choices: fl.Choices}
+			Value: values[fl.Name], Unit: fl.Unit, Required: fl.Required, Choices: fl.Choices}
 		if fl.Kind == form.File {
 			f.File, f.Accept, f.Takes = fileOf(c, rec, fl.Name), fl.AcceptTypes(), fl.Takes()
 		}
 		out = append(out, f)
+	}
+	return out
+}
+
+// ownedShown is a record's fields as its owner reads them, with what is
+// worked out from them.
+func (st *Site) ownedShown(c *memberdata.Collection, names []string, rec memberdata.Record) []ownedField {
+	out := ownedFields(c, names, c.Worked(rec, st.formsNow()).Values, rec)
+	for i := range out {
+		fl, _ := c.Field(out[i].Name)
+		out[i].Value = memberdata.Written(fl, out[i].Value, st.siteLang())
 	}
 	return out
 }
@@ -337,6 +355,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	v := ownedView{Site: st.siteName(), Title: c.Title, Intro: c.Intro, Problem: problem,
 		Honeypot: form.Honeypot, Back: "/account"}
 	reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
+	v.Shared = typed != nil && problem == ""
 	v.Unshown = len(reads) == 0
 	if !v.Unshown {
 		recs, err := st.MemberData.Store.Owned(c.Name, m.ID)
@@ -356,7 +375,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 			return
 		}
 		for _, rec := range recs {
-			shown := ownedFields(c, reads, rec.Values, rec)
+			shown := st.ownedShown(c, reads, rec)
 			title := rec.Created.Format("2 January 2006")
 			if at := slices.IndexFunc(shown, func(f ownedField) bool { return f.Kind != appFileField }); at >= 0 &&
 				strings.TrimSpace(shown[at].Value) != "" {
@@ -370,8 +389,11 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 	if ask := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create); len(ask) > 0 && !v.Full {
 		v.Ask, v.Action, v.Told = ownedFields(c, ask, typed, memberdata.Record{}), MyPath(c.Name), c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
+		if v.Shared {
+			v.Message = "Nothing is kept until you press Send."
+		}
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name), v, status)
 }
 
 func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.Collection, rec memberdata.Record,
@@ -380,7 +402,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		Honeypot: form.Honeypot, Back: MyPath(c.Name),
 		Created: rec.Created.Format("2 January 2006"), Updated: rec.Updated.Format("2 January 2006")}
 	reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
-	v.Shown = ownedFields(c, reads, rec.Values, rec)
+	v.Shown = st.ownedShown(c, reads, rec)
 	if change := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Change); len(change) > 0 {
 		values := rec.Values
 		if typed != nil {
@@ -389,16 +411,15 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		v.Ask, v.Action, v.Told = ownedFields(c, change, values, rec), MyPath(c.Name)+"/"+rec.ID, c.TellingOf(st.MemberData.sentOn(c))
 		v.Stamp = st.stamp(st.formsNow())
 	}
-	st.writeOwned(w, v, status)
+	st.writeOwned(w, MyPath(c.Name)+"/"+rec.ID, v, status)
 }
 
-func (st *Site) writeOwned(w http.ResponseWriter, v ownedView, status int) {
+func (st *Site) writeOwned(w http.ResponseWriter, path string, v ownedView, status int) {
 	privately(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = ownedTemplate.Execute(w, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
+	st.writeNative(w, status, path, true, ownedTemplate, map[string]any{"V": v, "Icon": template.HTML(st.iconLink())})
 }
 
 // ownedCollections are the collections a member keeps records in, for the
@@ -458,18 +479,18 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`{{define "file"}}
 {{with .V.Intro}}<p>{{.}}</p>{{end}}
 {{if .V.Created}}<p class="qz-small">Sent {{.V.Created}}{{if ne .V.Updated .V.Created}}, last changed {{.V.Updated}}{{end}}</p>
 {{if .V.Shown}}<dl class="qz-record">{{range .V.Shown}}<dt>{{.Label}}</dt><dd>{{if .File}}{{template "file" .}}{{else if .Value}}{{.Value}}{{else}}<span class="qz-small">not given</span>{{end}}</dd>{{end}}</dl>{{end}}
-{{else}}{{if .V.Rows}}<section class="qz-turn" aria-labelledby="mine-h">
+{{else if not .V.Shared}}{{if .V.Rows}}<section class="qz-turn" aria-labelledby="mine-h">
   <h2 id="mine-h">Yours</h2>
   <ul class="qz-keys">{{range .V.Rows}}<li><span><a href="{{.Href}}">{{.Title}}</a>, {{.When}}</span></li>{{end}}</ul>
 </section>{{else if .V.Unshown}}<p>What you send here is read by the site's staff, and is not shown back to you.</p>
 {{else if not .V.Problem}}<p>You have none yet.</p>{{end}}
-{{if .V.Full}}<p class="qz-notice">You keep as many of these as this site takes.</p>{{end}}{{end}}
+{{end}}{{if .V.Full}}<p class="qz-notice">You keep as many of these as this site takes.</p>{{end}}
 {{if .V.Ask}}<section class="qz-turn" aria-labelledby="ask-h">
   <h2 id="ask-h">{{if .V.Created}}Change it{{else}}Send a new one{{end}}</h2>
   <form method="post" action="{{.V.Action}}" class="qz-record-form"{{if .V.Files}} enctype="multipart/form-data"{{end}}>
     <input type="hidden" name="form_started" value="{{.V.Stamp}}">
     <p class="qz-sr" aria-hidden="true"><label>Leave this empty <input name="{{.V.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
-    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}</label><br>
+    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}{{with .Unit}} <span class="qz-small">in {{.}}</span>{{end}}</label><br>
     {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else if eq .Kind "file"}}{{if .File}}{{template "file" .}}{{if not .Required}} <label><input type="checkbox" name="{{.Name}}-gone" value="yes"> Take it away</label>{{end}}<br>{{end}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}" aria-describedby="f-{{.Name}}-takes"{{if and .Required (not .File)}} required{{end}}>
     <br><span class="qz-small" id="f-{{.Name}}-takes">{{.Takes}}.{{if .File}} Choosing one puts it in place of this one.{{end}}</span>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
     {{with .Help}}<br><span class="qz-small">{{.}}</span>{{end}}</p>{{end}}

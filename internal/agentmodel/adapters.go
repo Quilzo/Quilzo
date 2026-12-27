@@ -15,6 +15,7 @@ import (
 	"github.com/quilzo/quilzo/internal/agent"
 	"github.com/quilzo/quilzo/internal/cdp"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/unfence"
 )
 
 // Vendor dialects: how another maker's model answers when it has been
@@ -496,7 +497,7 @@ var errNotThisShape = errors.New("not this shape")
 // object, a list of them, OpenAI's {type: computer_call, actions: []}, or
 // Gemini's {functionCall: {name, args}}.
 func readCalls(raw string) ([]call, error) {
-	body := strings.TrimSpace(stripFence(raw))
+	body := unfence.All(raw)
 	if body == "" {
 		return nil, errors.New("the model returned nothing to act on")
 	}

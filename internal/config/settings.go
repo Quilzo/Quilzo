@@ -535,8 +535,9 @@ var settings = []Setting{
 			"tile. One picture from the media library — a square PNG of 512 " +
 			"pixels suits every place it is shown — linked from every page, " +
 			"declared in the manifest at its real size, and served at " +
-			"/favicon.ico. A value that names no picture in the library is " +
-			"ignored, and the site has no icon, as before.",
+			"/favicon.ico, with what an iPhone and Android ask for made from " +
+			"it. Empty, or naming no picture in the library, the icon is the " +
+			"first letter of the site's name on its main colour.",
 	},
 	{
 		Key: "site.icon_maskable", Kind: Text, Default: "",
@@ -545,8 +546,8 @@ var settings = []Setting{
 			"shape, a circle or a rounded square. An icon made for that is " +
 			"\"maskable\": square, its subject inside the middle four fifths, " +
 			"the rest a background colour that can be cut away. Without one, " +
-			"Android puts site.icon inside a white shape. A value that names " +
-			"no picture in the library is ignored.",
+			"site.icon is put inside a square of its own background for it. A " +
+			"value that names no picture in the library is ignored.",
 	},
 	{
 		Key: "site.screenshots", Kind: Text, Default: "",
@@ -1000,7 +1001,8 @@ var settings = []Setting{
 	},
 	{
 		Key: "site.offline", Kind: Bool, Default: "false",
-		Summary: "the site, installed as an app, opens the pages read on a device when the network is gone",
+		Summary: "the site, installed as an app, opens the pages read on a device when the network is gone; " +
+			"on, unless set, where people have accounts",
 		Why: "A site installs as an app from its manifest; reading it offline " +
 			"takes a service worker, which a page has to register, and the " +
 			"site runs no script. On, every page carries one fixed script " +
@@ -1008,7 +1010,9 @@ var settings = []Setting{
 			"runs. The worker answers from the network first, so a publish " +
 			"reaches everybody at once, and keeps no booking, conversation, " +
 			"search or members' page. Off, the worker removes itself and what " +
-			"it kept from every device that visits.",
+			"it kept from every device that visits. A site people sign in to is an " +
+			"app and does this unless it is set to false, and keeps the pages " +
+			"its tabs open from the first visit.",
 	},
 	// -- the installed app ----------------------------------------------------
 	//
@@ -1503,8 +1507,9 @@ var settings = []Setting{
 			"an interface serving no JavaScript. A share becomes a " +
 			"submission rather than content, because it arrives " +
 			"unauthenticated and a submission already has a retention " +
-			"period and a privacy notice. Empty means no share target is " +
-			"declared.",
+			"period and a privacy notice. Empty, an app opens the form its " +
+			"members keep something in, filled in with the share for them to " +
+			"send, and a site without accounts is not offered.",
 	},
 	{
 		Key: "share.title_field", Kind: Text, Default: "",

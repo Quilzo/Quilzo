@@ -29,9 +29,10 @@ import (
 // implementation has this shape. What can be bounded is how much of it one
 // caller gets.
 //
-// # Three bounds, because one is not enough
+// # Four bounds, because one is not enough
 //
-// A rate limit per source stops one host driving the loop. A cache means the
+// A rate limit per source stops one host driving the loop, and one per server
+// asked stops many sources driving it at the same victim. A cache means the
 // same actor is fetched once rather than once per activity, which is the
 // ordinary case for a server delivering several posts. And a ceiling on
 // concurrent fetches stops a burst from many sources becoming many
@@ -96,44 +97,48 @@ func (g *inboxGuard) init() {
 	})
 }
 
-// allow reports whether this sender may send another activity now.
+// allow reports whether this address may send another activity now.
 //
-// Two buckets, and both have to allow.
+// It bounds what an unverified caller can make this server do, which is why
+// it exists: verifying costs an outbound fetch to a host the caller names, and
+// that is the reflection this endpoint would otherwise be.
+func (g *inboxGuard) allow(source string, now time.Time) bool { return g.count("addr "+source, now) }
+
+// allowFrom reports whether a server may have another activity acted on now.
 //
-// The address bounds what an unverified caller can make this server do, which
-// is why it exists: verifying costs an outbound fetch to a host the caller
-// names, and that is the reflection this endpoint would otherwise be.
+// It bounds one instance's share of the endpoint, which the address does not
+// do: behind a proxy nobody named, the address is the proxy's for every remote
+// server on the fediverse, and a sender with a routed /64 has a fresh one for
+// every request.
 //
-// The sending host bounds one instance's share of the endpoint. It was not
-// there, and behind the TLS-terminating proxy this file assumes elsewhere the
-// address is the proxy's for every remote server on the fediverse — so one
-// chatty instance filled the single bucket and the rest were refused. A shared
-// limit is not a limit on anybody in particular.
+// Asked only once the signature is proved. It was asked of the host the
+// Signature header claimed, before anything was checked, so anybody could
+// spend another server's share by naming it, and that server's follows and
+// deletions were refused for as long as they kept at it.
+func (g *inboxGuard) allowFrom(host string, now time.Time) bool { return g.count("host "+host, now) }
+
+// allowFetch reports whether a server may be asked for another actor now.
 //
-// The host is taken from the Signature header, so it is not proved at this
-// point and cannot be: proving it is the fetch this is bounding. That is why
-// it only ever makes the answer stricter. Varying it buys a fresh host bucket
-// and nothing else, because the address bucket is still counting.
-func (g *inboxGuard) allow(source, host string, now time.Time) bool {
+// The address bounds what one caller makes this server ask somebody else for,
+// and not what many do together. Every one of them names the host, so the host
+// is what is counted.
+func (g *inboxGuard) allowFetch(host string, now time.Time) bool {
+	return g.count("fetch "+host, now)
+}
+
+func (g *inboxGuard) count(key string, now time.Time) bool {
 	g.init()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	// Sweep on write rather than on a timer, so an idle process holds nothing
 	// and this needs no goroutine.
-	for key, w := range g.seen {
+	for k, w := range g.seen {
 		if now.After(w.until) {
-			delete(g.seen, key)
+			delete(g.seen, k)
 		}
 	}
-
-	if !g.tick("addr "+source, now) {
-		return false
-	}
-	if host == "" {
-		return true
-	}
-	return g.tick("host "+host, now)
+	return g.tick(key, now)
 }
 
 // tick counts one request against a key. The caller holds the lock.

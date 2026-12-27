@@ -207,6 +207,9 @@ type Checks struct {
 	EventType func(string) bool
 }
 
+// ValidName reports whether a package may be called this.
+func ValidName(s string) bool { return reName.MatchString(s) }
+
 // Validate checks a package on its own: its shape, its bounds, and every
 // block by the same rules that block is held to anywhere else. It does not
 // look at what is installed; Plan does that.
@@ -217,7 +220,7 @@ func (p *Package) Validate(c Checks) error {
 	if p.Format != Format {
 		bad("format is %d; this program reads format %d", p.Format, Format)
 	}
-	if !reName.MatchString(p.Name) {
+	if !ValidName(p.Name) {
 		bad("name %q is not usable: lower-case letters, digits and hyphens, starting with a letter, 2 to 63 long", p.Name)
 	}
 	if !reVersion.MatchString(p.Version) {
@@ -342,6 +345,7 @@ func (p *Package) Validate(c Checks) error {
 	validateEvents(p, bad)
 	validateBlog(p, bad)
 	validateRecords(p, bad)
+	p.validateBlanks(bad)
 	if p.Site != nil {
 		p.Site.validate(bad)
 		// Redirects are served before pages, so one from the package's own

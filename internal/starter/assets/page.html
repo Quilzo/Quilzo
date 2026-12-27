@@ -306,7 +306,7 @@
     <ol class="timeline">
       {% for t in s.timeline.items %}
       <li>
-        {% if t.date %}<time datetime="{{ t.date }}">{{ t.date | date }}</time>{% end %}
+        {% if t.date_on %}<time datetime="{{ t.date_on }}">{{ t.date_on | date }}</time>{% end %}{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}
         <h3>{{ t.title }}</h3>
         {% if t.body %}<p>{{ t.body }}</p>{% end %}
       </li>
@@ -678,10 +678,10 @@
   </div>
 </section>
 {% end %}{% if s.app_data %}
-<section class="section {{ s.app_data.tone }}{% if s.app_data.backdrop_on %} surface-media{% end %}" id="{{ s.app_data.name }}">{% if s.app_data.backdrop_on %}{% if s.app_data.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.app_data.backdrop_image %}<img src="{{ s.app_data.backdrop_url }}"{% if s.app_data.backdrop_url_srcset %} srcset="{{ s.app_data.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_poster %}<img src="{{ s.app_data.backdrop_poster }}"{% if s.app_data.backdrop_poster_srcset %} srcset="{{ s.app_data.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.app_data.backdrop_poster %} poster="{{ s.app_data.backdrop_poster }}"{% end %}><source src="{{ s.app_data.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
+<section class="section {{ s.app_data.tone }}{% if s.app_data.backdrop_on %} surface-media{% end %}{% if s.app_data.titled %} qz-app-first{% end %}" id="{{ s.app_data.name }}">{% if s.app_data.backdrop_on %}{% if s.app_data.backdrop_video %}<input class="backdrop-stop" type="checkbox" id="stop-{{ s.n }}" data-stop-motion><label class="backdrop-stop-label" for="stop-{{ s.n }}">Stop the moving background</label>{% end %}<div class="backdrop" aria-hidden="true">{% if s.app_data.backdrop_image %}<img src="{{ s.app_data.backdrop_url }}"{% if s.app_data.backdrop_url_srcset %} srcset="{{ s.app_data.backdrop_url_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_poster %}<img src="{{ s.app_data.backdrop_poster }}"{% if s.app_data.backdrop_poster_srcset %} srcset="{{ s.app_data.backdrop_poster_srcset }}" sizes="100vw"{% end %} alt="" width="1920" height="1080">{% end %}{% if s.app_data.backdrop_video %}<video muted loop playsinline autoplay preload="metadata" aria-hidden="true" disablepictureinpicture disableremoteplayback{% if s.app_data.backdrop_poster %} poster="{{ s.app_data.backdrop_poster }}"{% end %}><source src="{{ s.app_data.backdrop_url }}" media="(prefers-reduced-motion: no-preference)"></video>{% end %}</div>{% end %}
   <div class="wrap">
     <div class="section-head">
-      <h2>{{ s.app_data.title | default:Records }}</h2>
+      <h2{% if s.app_data.titled %} class="visually-hidden"{% end %}>{{ s.app_data.title | default:Records }}</h2>
       {% if s.app_data.intro %}<p class="lead">{{ s.app_data.intro }}</p>{% end %}
     </div>
     {{ s.app_data.body }}

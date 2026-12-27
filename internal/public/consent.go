@@ -391,7 +391,7 @@ func (st *Site) consentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(`<p><a href="` + html.EscapeString(back) + `">Back to the site</a></p></main></body></html>`)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write([]byte(st.native(r, b.String(), r.URL.Path, false)))
 }
 
 // consentChoice keeps a visitor's answer, from this site's own form only:

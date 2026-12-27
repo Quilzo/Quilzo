@@ -12,7 +12,7 @@
   <p><label>Type <strong>erase</strong> to erase it <input name="confirm" autocomplete="off" required></label> <button type="submit" class="danger">Erase<span class="visually-hidden"> the record {{.ID}}</span></button></p></form>{{end}}</div>{{end}}
 {{if .Total}}
 {{if .Owner}}<p>Only one person's records. <a href="{{.PagePath}}">Show everybody's</a></p>{{end}}
-{{if .Coll.SeenBy}}<p>{{if .OnlyWaiting}}Only those others do not see until you let them. <a href="{{.PagePath}}">Show them all</a>{{else}}<a href="{{.PagePath}}?waiting=yes">Those waiting for you to look at</a>{{end}}</p>{{end}}
+{{if .Coll.Shared}}<p>{{if .OnlyWaiting}}Only those others do not see until you let them. <a href="{{.PagePath}}">Show them all</a>{{else}}<a href="{{.PagePath}}?waiting=yes">Those waiting for you to look at</a>{{end}}</p>{{end}}
 {{if .Filters}}<form method="get" action="{{.PagePath}}" class="auto-controls">
   {{if .Owner}}<input type="hidden" name="member" value="{{.Owner}}">{{end}}{{if .OnlyWaiting}}<input type="hidden" name="waiting" value="yes">{{end}}
   {{range .Filters}}<label for="f-{{.Name}}">{{.Label}}</label>

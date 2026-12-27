@@ -83,13 +83,17 @@ func (as *Assistants) spendRateToken(name, question, token string, now time.Time
 	if err != nil || !hmac.Equal(got, as.rateMAC(name, question, issued)) {
 		return false
 	}
+	// Remembered as what it says and not as it was written: base64 is read
+	// past a line break and past the last letter's spare bits, so one token
+	// written a little differently each time was rated with again and again.
+	spent := string(got)
 	o := as.own()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.rated == nil {
 		o.rated = map[string]time.Time{}
 	}
-	if _, used := o.rated[sig]; used {
+	if _, used := o.rated[spent]; used {
 		return false
 	}
 	if len(o.rated) >= maxRated {
@@ -102,7 +106,7 @@ func (as *Assistants) spendRateToken(name, question, token string, now time.Time
 			return false
 		}
 	}
-	o.rated[sig] = at
+	o.rated[spent] = at
 	return true
 }
 

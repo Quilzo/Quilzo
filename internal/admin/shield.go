@@ -91,7 +91,7 @@ type shieldProposal struct {
 // blocked networks and held every playbook, while both were refused
 // /people/grant.
 func (s *Server) shieldSiteAdmin(p principal) bool {
-	return s.Policy != nil && s.allows(p, auth.ActGrant, "/")
+	return s.PolicyNow() != nil && s.allows(p, auth.ActGrant, "/")
 }
 
 func (s *Server) handleShield(w http.ResponseWriter, r *http.Request) {

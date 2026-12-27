@@ -7,6 +7,56 @@ has the rest.
 Unreleased
 ==========
 
+** New: put it online, on your own Cloudflare account
+*** Publishing has a screen that moves what you made on your computer to your
+    own account, where it is open to everybody with your computer off. Two
+    presses and a name; the free plan is enough to begin. Your own domain and
+    newer releases go there the same way.
+*** The copy on your computer then starts nothing by itself, and every screen
+    of it says where the site is worked on.
+*** A backup no longer holds the browser that agents use, which is downloaded.
+
+** New: designs worth showing, and yours to follow
+*** The look is decided before the words, by a step of its own, and the first
+    page is read again for what makes pages look alike.
+*** Four new styles laid out whole: studio, atelier, poster and signal. Nine
+    pictures drawn in your site's colours, and four typefaces, come with the
+    program.
+*** Show it a design: a picture, a style sheet, design tokens, a site you
+    like, or words. On the Make screen, in the conversation from the first
+    message, and as `quilzo site new --design` and `--like`.
+*** Ask the conversation for a whole new look, and take it back in one press.
+*** Five new skills the assistant works by: design-like-a-studio, feel-native,
+    keep-it-safe, open-to-everybody and win-people-over.
+
+** Fixed: a timeline whose date was words failed the whole page
+*** "Friday 18 June" is shown as it was written. A year alone was read as
+    seconds since 1970.
+
+** An app opens like one made for the phone or the computer it is on
+*** Opened from its icon, a site people sign in to has tabs along the bottom
+    of a phone, or in the title bar of a computer, a way back on every inner
+    page, bars in its own colour in light and dark, and pages that slide in
+    and out. Nothing to turn on. In a browser it looks as it did.
+*** It opens without a connection from the first visit. Turn that off with
+    `quilzo config set site.offline false`.
+*** What somebody shares to it from another app opens its form, filled in.
+*** The icon counts the notifications that wait to be read.
+
+** Every site has an icon
+*** The first letter of its name on its main colour, at every size a phone and
+    a computer ask for, until you name a picture of your own. /favicon.ico was
+    a 404.
+*** Your one picture is enough for an iPhone and for Android's shapes too.
+
+** Fixed: what a phone shared to the site arrived empty
+*** The phone was told to send each part under the name of the form's field,
+    and the site read it under another. It works with no change to `share.*`.
+
+** Fixed: a phone offered the footer's pages on the icon's long press
+*** A site with a menu called "footer" had its shortcuts from that one. They
+    are the main menu's.
+
 ** The assistant works in steps until what you asked for works
 *** It reads the pages, makes a change, is told what that broke, puts it
     right, uses the page as a visitor would and looks at a picture of it, on
@@ -18,6 +68,36 @@ Unreleased
     lost.
 *** Each answer says what it cost, where the model has a price.
 *** Needs a model that can call tools. Others work as before.
+*** It is not done because it says so. Every page it changed is made, used and
+    measured first, at the width of a desk and of a phone: links, buttons,
+    descriptions of pictures, names of fields, faint words, a form that takes
+    no answer, a members' page anybody can read. What is wrong goes back to
+    the model twice at most, and what is still wrong is told to you.
+*** When it is stuck and you have connected a dearer model as well, that one is
+    asked once, within the same spending limits, and the answer says so.
+*** A model's service that is away for a minute no longer ends the job, and a
+    model that goes round in circles is stopped.
+*** A long job sends far less to the model, so it costs less.
+*** New: `quilzo eval jobs` has the assistant do 25 building jobs with your model
+    and says how many came out right, with the steps, the cost and the time.
+
+** New: figures, charts and totals from what people keep in an app
+*** Say "a chart of the hours each week, by project" in the conversation, or
+    give an app_data section the view figures, bars, columns or line. It is
+    drawn by the server with no script, has its numbers in a table, and
+    changes by itself when somebody adds a record.
+*** Everybody sees figures of what they may read and of nothing else.
+*** To show what everybody's records come to, to people who may not read them,
+    a collection says so with a rule of its own. Such a total is of at least
+    five people, is moved a little by chance, and is worked out again only when
+    enough people have changed something. docs/cms.md says what that does and
+    does not protect.
+*** A field can be worked out from the others: price * quantity, days(from,
+    to), if(score >= 15, "High", "Low"). It has a unit and decimals, and is in
+    lists, filters, charts and exports. Numbers are exact: money adds up to
+    the penny, and large ones are written as the page's language does.
+*** The leak check plants numbers too, and refuses a publish that would show
+    a figure worked out from a record somebody may not read.
 
 ** What people keep in your app can hold files and photographs
 *** A field of an app's data may take a photograph or a paper: from the
@@ -35,7 +115,7 @@ Unreleased
     memberdata import`. You see what would be added, column by column, and
     which rows are wrong and why, before anything is.
 *** All of a spreadsheet's records are added or none are, and the last one is
-    undone in one step.
+    undone in one step. What a field is worked out to be is not brought in.
 *** `quilzo records import` and the Records screen read Excel workbooks too.
 
 ** The assistant finds parts of a page nobody can see
@@ -86,12 +166,189 @@ Unreleased
     still vouch for your own log: `quilzo auditlog witness add`.
 *** If you run a witness for others, keep the version you have now for it.
 
+** Fixed: letting go of an old encryption key lost what is not a page
+*** `quilzo vault rewrap` moved pages to the new key and said the old one was
+    needed only for old backups. Credentials, connected accounts,
+    conversations and what the register keeps apart still needed it. They
+    move too now, and it names whatever still needs the old key.
+*** If you have rotated keys, keep the old one and run `quilzo vault rewrap`
+    again before you let go of it.
+*** `quilzo vault` says what it does not encrypt: media, accounts, records,
+    form answers, bookings, posts, messages and the newsletter list. Encrypt
+    the disk for those.
+
+** Fixed: sign-ins that outlived what should have ended them
+*** Revoking a token ends a session made from it at that very moment.
+*** A copied app sign-in is noticed however often it was used first. It was
+    not after 20 uses.
+*** Signing in again on your site ends the session that browser had.
+*** Somebody with a passkey signs in with it to add or remove another. During
+    the first two weeks, a copied token could add one.
+*** Passkey sign-ins that are never finished no longer fill the memory.
+*** On your site's account page, adding or removing a passkey, making new
+    recovery codes and deleting the account ask for the passkey again.
+    Anybody with a copy of a browser's session could do all four for as long
+    as it lasted.
+*** Taking a passkey away there signs that person out everywhere else.
+*** An app's sign-in code that comes twice at the same moment connects
+    nothing.
+*** Disconnecting an app says so when it could not be done. With a full disk
+    it said the app was disconnected, and the app went on.
+*** Signing out while another screen was opening could be lost, and the session
+    it ended went on. The same for a session or a connected app ended by
+    somebody else.
+*** A key file left empty by a full disk is made again. Without one, the log
+    wrote people's names down as they are.
+
+** Fixed: limits that did not count what came at the same moment
+*** Forms, bookings and newsletter sign-ups asked whether somebody had sent
+    too much before reading what they sent, and counted it after. Many sent
+    together were all let in. They are counted one by one.
+
+** Fixed: provisioning that answered for what it had not read
+*** An identity provider that removes somebody while the list of people
+    cannot be read is told to send it again. It was told there was no such
+    person, and the person kept their access.
+*** A deactivation written in a way Quilzo cannot read is refused, not
+    answered as done.
+
+** Fixed: things kept after they should have gone
+*** Deleting an account also forgets the networks it signed in from, and an
+    export of a person says what they are.
+*** A file sent with a form that could not be saved is not kept, and an answer
+    that cannot be read goes at the form's time like the others.
+*** Members' sessions that ended are cleared away while the site runs.
+*** An account whose posts cannot all be deleted is kept, to try again. It
+    went, and the posts stayed with its name on them.
+*** A booking there was no room on the disk for leaves nothing behind. Half of
+    one stopped `quilzo person` finding anybody's for a day.
+*** An account that cannot be read is named on Members and in `quilzo person`.
+    It was left out, and its member was signed out.
+*** A damaged post no longer hides from an erasure. `quilzo person erase` and
+    `quilzo member remove` erase the rest, name what they could not read and
+    do not call the work done. The Boards screen lists damaged posts, and you
+    can delete them there.
+
+** Fixed: a full disk cost people their invitation or their recovery codes
+*** A sign-up that could not be saved used up its invitation. The two go
+    together now.
+*** Asking for new recovery codes stopped the old ones first, so with the disk
+    full a member was left with none. The old ones work until the new ones are
+    saved.
+
+** Fixed: a newsletter sent twice, or to somebody who had left
+*** An issue that was cut short went twice to one person when it was carried
+    on, and one damaged address on the list stopped it for everybody after.
+*** Pressing Send twice made two issues, and everybody got both.
+*** Somebody leaving while the disk was full stayed on the list.
+*** An imported list with the day somebody unsubscribed, in place of yes or no,
+    put them back on.
+*** A mail server that took a message and hung up without a goodbye was sent it
+    again, one that went silent held up everything behind it, and a list's name
+    with an accent in it is written so that every server takes it.
+
+** Take back a credential you gave a source
+*** `quilzo source credential NAME CREDENTIAL --forget`, or Forget it on the
+    source's page. There was no way to before.
+
+** Fixed: what a power cut or too many open files did to a save
+*** A page saved as the power went could never be read again, not even after
+    saving the same words once more. Saving it again mends it.
+*** A draft that could not be read for a moment was taken for an empty site, and
+    the save put one page in place of all of them. The save is refused now, and
+    nothing changes.
+
+** Nobody can be called scim or signals
+*** Those are the names Quilzo signs its own grants with, and what a person of
+    that name granted was left out of every access review.
+
+** Fixed: what a stopped write left was kept for good
+*** Stopped in the middle of a save, the program left what it was writing under
+    a name of its own, for good, and backups took it along. It goes after a day,
+    and at once when a person is erased.
+*** A page of the site takes only reading. It was drawn for every other request
+    too, such as one to delete it, as if that had been done.
+
+** Fixed: visitors told which folder the site is kept in
+*** When something could not be saved, with a full disk for one, the visitor
+    read the computer's own error. They read that it was not kept, and to try
+    again.
+
+** Fixed: the log writer stopped when it ran out of open files
+*** Any account that may send it a record could stop it that way.
+
+** Fixed: no daily backups after the clock had run ahead
+*** One backup dated in the future stopped the rest until its day came.
+
 ** Fixed: a new layout or menu did not reach people who had visited before
 *** A page's tag was made from its words alone, so after a new layout, menu
     or banner a returning browser was told that its old copy was still good.
     A page is now named by the page as it is drawn.
 *** The page of one record, a product or a post, had no tag and was sent
     whole at every visit. It has one.
+
+** Fixed: what visitors send, and what they are sent
+*** A field of an app may have any name. One called page, key or do was
+    taken for the page's own, and changing a record could delete it.
+*** An answer in a form may be 4000 letters in any script. Letters of Nepali
+    or Japanese were counted three times.
+*** A Buy button made again the same day, for a product back on sale, takes
+    payments. It led to a link that had been turned off.
+*** What is over leaves the site's feed when it is over, and an entry opens
+    its page whichever field the page's address ends in.
+*** While one chatbot's new pages are looked at by an outside service, the
+    others go on answering.
+*** Nobody can use up another server's share of the fediverse inbox by
+    signing in its name, and a follower whose server moves is still followed
+    after a restart.
+*** A site followed by more than ten thousand servers tells them about new
+    pages. It told none, and with a few thousand it could send some pages
+    over and over.
+*** A search result's words are not cut inside a letter, and a search may be
+    200 letters in any script.
+*** A record that says NaN where a number belongs leaves the listing's total
+    what the others come to.
+
+** Fixed: the assistant and its agents
+*** A change that was refused changes nothing. The half of it that came first
+    used to stay, and so did a page refused for its size.
+*** An agent asks a person before a press that sends, pays or deletes in any
+    language. It is judged by what the press does, where it went by English
+    words. Reading and following links ask nothing.
+*** What a check finds on a page reaches the assistant as the page's words,
+    and never as yours.
+*** What is taken off the site also leaves the vectors that chatbots find
+    passages with, at the next publish.
+*** An agent can save a page with a long title. The run stopped there.
+*** An answer cut off on its way is asked for again. The part that came was
+    taken for the whole.
+*** A sealed box that would not start in a busy minute is tried again a
+    minute later. It was not used again until the server was restarted.
+*** Nothing goes to a model past the class of data its route accepts, what a
+    model writes into a tool counts towards the budget, and an address with a
+    private one inside is refused.
+
+*** An answer a model was cut off in the middle of is no longer taken for the
+    whole of it: a long page is translated in parts, and other work is asked
+    for again. A refusal is not put on the page as if it were words for it.
+*** A job waits a little for a model that is busy, and goes on from where it
+    was. One whose model was away, or whose budget for the day was spent, before
+    it had done anything is started again ten minutes later for what it was
+    started for: an enquiry is not left without an answer.
+*** Several jobs at the same moment no longer spend more than their budget
+    together.
+*** Work begun in a conversation stops when its person is signed out, and what
+    it had ready waits for them.
+*** An answer cut short by a restart says to look at what was done already,
+    where something may have been. It always said that nothing was.
+*** Words still to be filled in, such as [[your phone number]], stay as they
+    are in a translation, so they are filled in there too and no page goes live
+    with them. In a form, a menu or an app, where people would read them at
+    once, they are refused. The same for what another assistant writes.
+*** A job started by a visitor in a chat never asks them for a password or a
+    card number: a person answers instead.
+*** A job at a set time keeps its days when it runs late, and runs again after
+    the computer's clock was wrong.
 
 ** Fixed: with a classification banner set, live pages and films came late
 *** What is not a page was kept back until all of it had been made. New posts

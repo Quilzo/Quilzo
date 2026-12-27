@@ -206,3 +206,156 @@ func TestAProviderThatSaysNothingIsEstimated(t *testing.T) {
 		t.Fatal("an estimate was not counted")
 	}
 }
+
+// halting is a model whose answer did not come whole, and was paid for.
+type halting struct{ err error }
+
+func (h halting) Name() string { return "halting" }
+func (h halting) Complete(context.Context, string, string) (string, error) {
+	return "", h.err
+}
+func (h halting) CompleteMetered(context.Context, string, string) (string, assist.Usage, error) {
+	return "", assist.Usage{In: 1000, Out: 4000, Reported: true}, h.err
+}
+
+// An answer that was cut off or declined cost what it cost, and is charged.
+// It says nothing against the route, and is not asked for again elsewhere.
+func TestAnAnswerThatDidNotComeWholeIsCharged(t *testing.T) {
+	for _, why := range []error{assist.ErrCut, assist.ErrSilent, &assist.Declined{Model: "m"}} {
+		l, err := OpenLedger(filepath.Join(t.TempDir(), "l.jsonl"), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := Config{Currency: "USD", Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m", PriceIn: "1", PriceOut: "2"},
+			{Name: "b", URL: "http://localhost:2/v1", Model: "m"}}}
+		asked := map[string]int{}
+		g := New(cfg, func(r Route) (Model, error) { asked[r.Name]++; return halting{why}, nil }, l)
+		for range FailuresBeforeCooldown + 1 {
+			out, used, cost, err := g.For("jobs").(*bound).CompleteCosted(t.Context(), "s", "u")
+			if out != "" || !errors.Is(err, why) || used.Out != 4000 || cost != 9000 {
+				t.Fatalf("%v: %q, %+v, %d, %v", why, out, used, cost, err)
+			}
+		}
+		if got := l.TodayCost("jobs", time.Now()); got != Money(9000*(FailuresBeforeCooldown+1)) || asked["b"] != 0 || g.Health()[0].Resting {
+			t.Errorf("%v: %v charged, the other route asked %d times, %+v", why, got, asked["b"], g.Health()[0])
+		}
+	}
+}
+
+// Calls made at the same moment are held to what is left for all of them,
+// not each to what is left for one.
+func TestCallsAtOnceDoNotEachSpendWhatIsLeft(t *testing.T) {
+	l, err := OpenLedger(filepath.Join(t.TempDir(), "l.jsonl"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Currency: "USD", Budgets: []Budget{{Consumer: "chatbot:help", MoneyPerDay: "0.01"}},
+		Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m", PriceIn: "1", PriceOut: "2"}}}
+	hold := make(chan struct{})
+	g := New(cfg, func(Route) (Model, error) { return held{hold}, nil }, l)
+	const visitors = 200
+	got := make(chan error, visitors)
+	for range visitors {
+		go func() {
+			_, err := g.For("chatbot:help").Complete(context.Background(), "s", "u")
+			got <- err
+		}()
+	}
+	// Whoever is let in waits; the rest are refused at once.
+	refused := 0
+	for refused < visitors-10 {
+		select {
+		case err := <-got:
+			if !errors.Is(err, ErrBudget) {
+				t.Fatalf("one was not refused for the budget: %v", err)
+			}
+			refused++
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%d of %d were let in at once on a budget for ten", visitors-refused, visitors)
+		}
+	}
+	close(hold)
+	for range 10 {
+		if err := <-got; err != nil {
+			t.Error(err)
+		}
+	}
+	if spent := l.TodayCost("chatbot:help", time.Now()); spent != 10_000 {
+		t.Errorf("%s was spent of 0.01", spent)
+	}
+	if len(g.going) != 0 {
+		t.Errorf("calls that ended are counted as going: %+v", g.going)
+	}
+}
+
+// held answers when it is let to.
+type held struct{ until chan struct{} }
+
+func (h held) Name() string                                             { return "held" }
+func (h held) Complete(context.Context, string, string) (string, error) { return "", nil }
+func (h held) CompleteMetered(context.Context, string, string) (string, assist.Usage, error) {
+	<-h.until
+	return "ok", assist.Usage{In: 0, Out: 500, Reported: true}, nil
+}
+
+// Work nobody waits for asks a busy model again; whoever has somebody
+// waiting is told at once; and neither asks again what will not come out
+// differently.
+func TestAJobWaitsForABusyModel(t *testing.T) {
+	waits := assist.Waits
+	assist.Waits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { assist.Waits = waits })
+	busy := &assist.StatusError{Code: 429, Body: "too many requests"}
+	// Each a piece of work of its own: one outage is waited out once a piece.
+	patient := func() context.Context { return assist.Patient(context.Background()) }
+	for _, c := range []struct {
+		ctx    func() context.Context
+		fails  []error
+		asked  int
+		answer string
+	}{
+		{patient, []error{busy, busy}, 3, "ok"},
+		{patient, []error{busy, busy, busy, busy}, 3, ""},
+		{patient, []error{&assist.StatusError{Code: 401}}, 1, ""},
+		{context.Background, []error{busy}, 1, ""},
+	} {
+		l, _ := OpenLedger(filepath.Join(t.TempDir(), "l.jsonl"), time.Now())
+		m := &faltering{fails: c.fails}
+		g := New(Config{Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m"}}}, func(Route) (Model, error) { return m, nil }, l)
+		for name, model := range map[string]assist.Model{"gateway": g.For("agent:x"), "direct": Guarded{Model: m, Personal: true}} {
+			m.asked = 0
+			out, err := model.Complete(c.ctx(), "s", "u")
+			if out != c.answer || m.asked != c.asked || (err == nil) != (c.answer != "") {
+				t.Errorf("%s, failing %d times: %q after %d, %v", name, len(c.fails), out, m.asked, err)
+			}
+			g.fails, g.downTil = map[string]int{}, map[string]time.Time{}
+			m.asked = 0
+			r, err := model.(assist.Chatter).Chat(c.ctx(), talk("Hi", 0))
+			if r.Message.Text() != c.answer || m.asked != c.asked || (err == nil) != (c.answer != "") {
+				t.Errorf("%s, a conversation failing %d times: %q after %d, %v", name, len(c.fails), r.Message.Text(), m.asked, err)
+			}
+			g.fails, g.downTil = map[string]int{}, map[string]time.Time{}
+		}
+	}
+}
+
+// faltering fails as often as it is told to and answers after.
+type faltering struct {
+	fails []error
+	asked int
+}
+
+func (f *faltering) Name() string { return "faltering" }
+func (f *faltering) Complete(context.Context, string, string) (string, error) {
+	if f.asked++; f.asked <= len(f.fails) {
+		return "", f.fails[f.asked-1]
+	}
+	return "ok", nil
+}
+func (f *faltering) Chat(ctx context.Context, _ assist.ChatRequest) (assist.ChatReply, error) {
+	out, err := f.Complete(ctx, "", "")
+	if err != nil {
+		return assist.ChatReply{}, err
+	}
+	return assist.ChatReply{Message: assist.ChatMessage{Role: "assistant", Content: []assist.Part{{Type: "text", Text: out}}}}, nil
+}

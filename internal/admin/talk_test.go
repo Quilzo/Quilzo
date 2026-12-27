@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -73,6 +74,7 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 	t.Helper()
 	b := &talkBench{Server: srv, m: &scriptedModel{name: "small-model", replies: replies}, records: map[string]provenance.Record{}}
 	srv.MFAFrom = time.Now().Add(time.Hour)
+	var mu sync.Mutex // Two people's turns are answered side by side.
 	srv.Assist = &Assist{
 		Model: func(string) (assist.Model, error) { return b.m, nil },
 		Talks: &buildchat.Store{Dir: filepath.Join(t.TempDir(), "talks")},
@@ -81,6 +83,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return c, err
 		},
 		Record: func(pages []string, model, by string) (map[string]provenance.Record, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			was := map[string]provenance.Record{}
 			for _, p := range pages {
 				was[p] = b.records[p]
@@ -89,6 +93,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return was, nil
 		},
 		Unrecord: func(was map[string]provenance.Record) error {
+			mu.Lock()
+			defer mu.Unlock()
 			for p, r := range was {
 				if r.ContentHash == "" {
 					delete(b.records, p)
@@ -99,6 +105,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return nil
 		},
 		Check: func(pages map[string]any, open []string) (Tried, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			b.tried = append(b.tried, pages)
 			if b.tryErr != nil {
 				return Tried{}, b.tryErr
@@ -577,6 +585,28 @@ func TestAnOldFindingIsNotTheChangesDoing(t *testing.T) {
 	}
 }
 
+// What is wrong with every page is not the doing of a new one: it is in what
+// they share. What is wrong with the new page alone is.
+func TestWhatEveryPageHasIsNotANewPagesDoing(t *testing.T) {
+	srv, tok := admins(t, "ann")
+	b := bench(t, srv, `{"say":"A page.","edits":[{"do":"write_page","page":"classes","body":{"title":"Classes","body":"Saturdays."}}]}`)
+	b.found = func(pages map[string]any) []Trouble {
+		var out []Trouble
+		for name := range pages {
+			out = append(out, Trouble{Finding: buildchat.Finding{Page: name, Detail: "has a menu too faint to read"}, Fix: true})
+		}
+		if pages["classes"] != nil {
+			out = append(out, Trouble{Finding: buildchat.Finding{Page: "classes", Detail: "has a dead link"}, Fix: true})
+		}
+		return out
+	}
+	talk := b.start(t, "ann", tok["ann"], "asked=x")
+	found := talk.Last().Found
+	if len(found) != 1 || found[0].Page != "classes" || found[0].Detail != "has a dead link" {
+		t.Errorf("found %v", found)
+	}
+}
+
 // A change that could not be tried is not made: a check that cannot run is
 // not a check that passed.
 func TestAChangeThatCannotBeTriedIsNotMade(t *testing.T) {
@@ -684,6 +714,46 @@ func TestAnAnswerCutOffByARestartIsSaid(t *testing.T) {
 	if b.title(t, "about") != "Our story" {
 		t.Error("the conversation did not go on")
 	}
+	// One that may have done something already does not say that it did not,
+	// since asked for again it is done again.
+	for name, was := range map[string]func(*buildchat.Turn){
+		"writing the draft":         func(t *buildchat.Turn) { t.Step = writingDraft },
+		"something was let through": func(t *buildchat.Turn) { t.Run = "run-1" },
+	} {
+		talk, _ := buildchat.NewTalk("ann", time.Now())
+		if _, err := talk.Say(buildchat.Change, "x", "", nil, 0, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		was(talk.Turn(1))
+		if err := b.Assist.Talks.Create(talk); err != nil {
+			t.Fatal(err)
+		}
+		html := get(t, srv, "/assist/"+talk.ID, tok["ann"]).Body.String()
+		if strings.Contains(html, "no page was changed") || !strings.Contains(html, "Look at what it had done already") {
+			t.Errorf("%s: the page does not say to look first", name)
+		}
+	}
+}
+
+// Who may do what is read again for each request, by all of them at once
+// (run with the race detector).
+func TestRequestsAtOnceReadTheRulesAgain(t *testing.T) {
+	srv, tok := admins(t, "ann", "ben")
+	pol, toks := srv.Policy, srv.Tokens
+	srv.Reload = func() (*auth.Policy, *auth.TokenStore, error) { return pol, toks, nil }
+	h := srv.Handler()
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Go(func() {
+			r := httptest.NewRequest("GET", "/assist", nil)
+			r.Header.Set("Authorization", "Bearer "+tok[[]string{"ann", "ben"}[i%2]])
+			w := httptest.NewRecorder()
+			if h.ServeHTTP(w, r); w.Code != http.StatusOK {
+				t.Errorf("answered %d", w.Code)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // The sections are marked for the assistant's own preview and for nobody

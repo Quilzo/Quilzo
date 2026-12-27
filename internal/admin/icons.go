@@ -32,7 +32,7 @@ var iconSymbol = map[string]string{
 	"media":      "photo_library", "design": "palette", "sections": "dashboard_customize", "scripts": "code",
 	"languages": "translate", "assist": "edit_note", "skills": "school", "assistants": "smart_toy",
 	"inbox": "inbox", "approvals": "pending_actions", "make": "extension", "research": "biotech", "decisions": "rule", "notes": "sticky_note_2",
-	"review": "rate_review", "publishing": "publish", "history": "history",
+	"review": "rate_review", "publishing": "publish", "online": "cloud_upload", "history": "history",
 	"analytics": "analytics", "experiments": "science", "personalise": "tune", "pay": "payments",
 	"transfer": "swap_horiz", "decentralised": "hub", "provenance": "verified",
 	"security": "shield", "logs": "receipt_long", "findings": "flag",

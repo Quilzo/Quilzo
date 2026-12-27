@@ -207,10 +207,23 @@ func cmdVault(root string, args []string) error {
 	}
 }
 
+// notSealed is what the keyring does not cover, said wherever the store is
+// said to be encrypted. Each of these is a file of its own, which erasing
+// somebody deletes, and is written as it is: an owner who turned encryption
+// on was told the files were safe on a lost laptop, and their customers'
+// records on it were not.
+var notSealed = []string{"media", "accounts", "records", "form answers", "bookings", "posts", "messages to a person", "the newsletter list"}
+
+func notSealedWords() string {
+	n := len(notSealed)
+	return "not encrypted by this: " + strings.Join(notSealed[:n-1], ", ") + " and " + notSealed[n-1] +
+		".\n  Encrypt the whole disk for those. A backup from quilzo backup is encrypted whole."
+}
+
 func vaultStatus(root string) error {
 	raw, err := atomicfile.Read(keyringPath(root))
 	if os.IsNotExist(err) {
-		if w.JSON(map[string]any{"encrypted": false}) {
+		if w.JSON(map[string]any{"encrypted": false, "not_encrypted": notSealed}) {
 			return nil
 		}
 		w.Human("objects are stored in the clear\n")
@@ -220,6 +233,7 @@ func vaultStatus(root string) error {
 			"  laptop, a backup on an open bucket, a disposed disk. It cannot\n"+
 			"  protect against somebody who can run this program, because the\n"+
 			"  program has to read the content to render it.%s\n", dim, reset)
+		w.Human("  %s%s%s\n", dim, notSealedWords(), reset)
 		return nil
 	}
 	if err != nil {
@@ -236,7 +250,7 @@ func vaultStatus(root string) error {
 	}
 	if w.JSON(map[string]any{
 		"encrypted": true, "active": kr.Active, "keys": kr.IDs(),
-		"material_loaded": loaded == "yes",
+		"material_loaded": loaded == "yes", "not_encrypted": notSealed,
 	}) {
 		return nil
 	}
@@ -254,6 +268,7 @@ func vaultStatus(root string) error {
 	if loaded == "no" {
 		w.Human("  %sset %s, %s or %s%s\n", yellow, keyEnv, keyFileEnv, keyCmdEnv, reset)
 	}
+	w.Human("  %s%s%s\n", yellow, notSealedWords(), reset)
 	return nil
 }
 
@@ -304,6 +319,7 @@ func vaultEnable(root string, args []string) error {
 	n.Human("\n  %sobjects already written stay in the clear; only new ones are\n"+
 		"  sealed. Nothing is rewritten, so enabling this cannot lose content.%s\n",
 		n.Dim(), n.Reset())
+	n.Human("\n  %s%s%s\n", n.Yellow(), notSealedWords(), n.Reset())
 	return nil
 }
 
@@ -362,7 +378,8 @@ func vaultRotate(root string, args []string) error {
 	return nil
 }
 
-// vaultRewrap moves every object onto the active key.
+// vaultRewrap moves every object, and what is sealed beside them
+// (rewrapbeside.go), onto the active key.
 //
 // # Why this is its own command
 //
@@ -396,7 +413,15 @@ func vaultRewrap(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	done, err := base.WithKeys(kr).Rewrap()
+	sealed := base.WithKeys(kr)
+	done, err := sealed.Rewrap()
+	beside, left := 0, []string(nil)
+	if err == nil {
+		beside, err = rewrapBeside(root, sealed, kr)
+	}
+	if err == nil {
+		left, err = stillUnder(root, kr)
+	}
 	if err != nil {
 		return fmt.Errorf("%w\n  nothing is lost: every object is readable "+
 			"with the keys you already have. Run this again to finish", err)
@@ -409,6 +434,8 @@ func vaultRewrap(root string, args []string) error {
 		Detail: map[string]string{
 			"kek_id": kr.Active,
 			"moved":  fmt.Sprint(done.Moved),
+			"beside": fmt.Sprint(beside),
+			"left":   fmt.Sprint(len(left)),
 		},
 	})
 
@@ -417,12 +444,20 @@ func vaultRewrap(root string, args []string) error {
 		w.Human(", %d already on it", done.Current)
 	}
 	w.Human("%s\n", reset)
+	if beside > 0 {
+		w.Human("  %s%s kept beside the history moved with them: credentials, conversations, and what the register "+
+			"keeps apart%s\n", green, count(beside, "sealed thing"), reset)
+	}
 	if done.Plain > 0 {
 		w.Human("  %s%d object(s) predate encryption and are still in the "+
 			"clear. Enabling the vault did not rewrite them and neither does "+
 			"this.%s\n", dim, done.Plain, reset)
 	}
-	if done.Moved+done.Current > 0 {
+	if len(left) > 0 {
+		w.Human("\n  %skeep the other keys for now: %s still sealed with one, such as %s. Requests remembered for "+
+			"a day and pages an agent has learnt go by themselves; run this again then.%s\n",
+			yellow, map[bool]string{true: "a file is", false: fmt.Sprint(len(left)) + " files are"}[len(left) == 1], left[0], reset)
+	} else if done.Moved+done.Current+beside > 0 {
 		w.Human("\n  %severy sealed object is now wrapped with %s. The other "+
 			"keys are needed only for backups taken before now.%s\n",
 			yellow, kr.Active, reset)

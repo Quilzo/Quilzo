@@ -156,7 +156,7 @@ func (st *Site) actAsk(w http.ResponseWriter, r *http.Request, a assistant.Assis
 		return
 	}
 	to := "/ask/" + a.Name + "/act/" + id
-	if e := r.PostFormValue("embed"); e != "" {
+	if e := r.PostFormValue("embed"); e == "1" || e == "panel" {
 		to += "?embed=" + e
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
@@ -219,8 +219,12 @@ func (st *Site) actWait(w http.ResponseWriter, r *http.Request, a assistant.Assi
 			conversation += "?embed=" + r.URL.Query().Get("embed")
 		}
 	}
-	_ = actTemplate.Execute(w, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
-		"Embedded": embedded, "Person": res.State == chatact.Person, "Failed": res.State == chatact.Failed,
+	at := r.URL.Path
+	if embedded {
+		at = ""
+	}
+	st.writeNative(w, http.StatusOK, at, false, actTemplate, map[string]any{"A": a, "R": res, "Answered": answered && res.State != chatact.Working,
+		"Embedded": embedded, "Panel": panel, "Person": res.State == chatact.Person, "Failed": res.State == chatact.Failed,
 		"Waiting": res.State == chatact.Waiting, "Again": again, "Lang": st.siteLang(),
 		"Conversation": conversation, "Days": a.Keep(), "Stalled": stalled, "Stopped": stopped})
 }
@@ -246,5 +250,5 @@ var actTemplate = template.Must(template.New("act").Parse(`<!doctype html>
 {{else}}<p class="qz-problem" role="alert">This could not be answered here, and nobody has been asked to look at it. You could try again later, or contact the business another way.</p>{{end}}
 {{else if .Failed}}<p class="qz-problem" role="alert">This could not be done just now. You could try again later, or ask a person.</p>
 {{else}}<section class="qz-answer" aria-label="Answer"><p>{{.R.Answer}}</p></section>{{end}}
-<p class="qz-actions"><a class="qz-button-quiet" href="/ask/{{.A.Name}}{{if .Embedded}}?embed=1{{end}}">Ask something else</a></p>
+<p class="qz-actions"><a class="qz-button-quiet" href="/ask/{{.A.Name}}{{if .Embedded}}?embed={{if .Panel}}panel{{else}}1{{end}}{{end}}">Ask something else</a></p>
 </main></body></html>`))

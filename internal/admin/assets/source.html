@@ -26,7 +26,8 @@
 </section>{{end}}
 {{if .Credentials}}<section aria-labelledby="source-credentials">
 <h2 id="source-credentials">Credentials, kept in the vault</h2>
-<ul>{{range .Credentials}}<li><code>{{.Name}}</code>: {{if .Kept}}kept{{else}}not kept yet{{end}}. {{.About}}</li>{{end}}</ul>
+<ul>{{range .Credentials}}<li><code>{{.Name}}</code>: {{if .Kept}}kept{{else}}not kept yet{{end}}. {{.About}}{{if and .Kept $.CanAct}}
+<form method="post" action="/sources/credential"><input type="hidden" name="do" value="forget"><input type="hidden" name="name" value="{{$.Standing.Source.Name}}"><input type="hidden" name="credential" value="{{.Name}}"><button type="submit" class="quiet">Forget it<span class="visually-hidden">, {{.Name}}</span></button></form>{{end}}</li>{{end}}</ul>
 {{if $.CanAct}}<form method="post" action="/sources/credential" class="param-form">
 <input type="hidden" name="name" value="{{.Standing.Source.Name}}">
 <label for="source-credential">Which credential</label>

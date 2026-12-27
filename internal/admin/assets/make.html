@@ -17,7 +17,7 @@
 {{if .Blanks}}<div class="notice" role="status"><p><strong>{{.Blanks}} {{if eq .Blanks 1}}thing{{else}}things{{end}} to fill in</strong> before the pages they are on can be published: facts only you know, which the site builder left blank rather than make up. <a href="/make/fill">Fill them in</a></p></div>{{end}}
 {{if .CanSite}}<section aria-labelledby="make-site">
 <h2 id="make-site">Build a whole site</h2>
-<form method="post" action="/make/site" class="param-form">
+<form method="post" action="/make/site" class="param-form"{{if .CanDesign}} enctype="multipart/form-data"{{end}}>
   <label for="make-site-text">What is the site for? {{template "req"}}</label><textarea id="make-site-text" name="description" rows="3" maxlength="2000" required placeholder="A bakery in Leeds: sourdough and rye, open early, with a café upstairs"></textarea>
   <label for="make-site-name">What is it called?</label><input id="make-site-name" name="name" maxlength="80" placeholder="Hart's Bakery">
   <label for="make-site-kind">Kind of site</label><select id="make-site-kind" name="kind">
@@ -25,7 +25,7 @@
     {{range .Kinds}}<option value="{{.Name}}">{{.Title}}: {{.Summary}}</option>{{end}}
   </select>
   <label for="make-site-style">Style</label><select id="make-site-style" name="style">
-    <option value="">The kind of site's own</option>
+    <option value="">Chosen for you</option>
     {{range .Styles}}<option value="{{.}}">{{.}}</option>{{end}}
   </select>
   <label for="make-site-scheme">Colour schemes</label><select id="make-site-scheme" name="scheme" aria-describedby="make-site-scheme-hint">
@@ -35,7 +35,16 @@
   <span class="hint" id="make-site-scheme-hint">A site drawn dark is dark for every reader, and is checked in dark alone.</span>
   <label for="make-site-colour">Main colour</label><input id="make-site-colour" name="colour" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#c2410c" aria-describedby="make-site-colour-hint">
   <span class="hint" id="make-site-colour-hint">As #rrggbb. Left empty, the kind of site picks one; every palette is checked for contrast.</span>
-  <p><label><input type="checkbox" name="use_model" value="1" checked> A model writes the words, when one is allowed</label></p>
+{{if .CanDesign}}  <fieldset>
+    <legend>A design of your own</legend>
+    <p class="hint" id="make-design-hint">Bring any of these and the site follows it. Leave them empty and one is designed for you.</p>
+    <label for="make-design-like">What should it be like?</label><textarea id="make-design-like" name="design_like" rows="2" maxlength="2000" aria-describedby="make-design-hint" placeholder="Like the inside of an old hardware shop: dark green, brass, big plain letters"></textarea>
+    <label for="make-design-file">A picture of it, a style sheet or design tokens</label><input id="make-design-file" name="design_file" type="file" accept="image/png,image/jpeg,image/webp,.css,.json,.tokens" aria-describedby="make-design-file-hint">
+    <span class="hint" id="make-design-file-hint">A screenshot, a sketch or a page of your brand guide. Where it was taken and what it was made with are taken out before a model sees it.</span>
+    <label for="make-design-address">A site you like</label><input id="make-design-address" name="design_address" type="url" maxlength="500" placeholder="https://" aria-describedby="make-design-address-hint">
+    <span class="hint" id="make-design-address-hint">Its colours, kind of letters and corners are followed. Its words, pictures and logo are not taken.</span>
+  </fieldset>
+{{end}}  <p><label><input type="checkbox" name="use_model" value="1" checked> A model designs it and writes the words, when one is allowed</label></p>
   <div class="auto-controls"><button type="submit">Build it</button></div>
 </form>
 <p class="hint">You get pages, menus, a contact form, a privacy page written from what the forms collect, a question box that answers from the site's own pages, and a look. Nothing is made up: a price, an address or opening hours the description does not give is left as a blank for you to fill in. You read all of it before anything is installed. Without a model, the site needs a name.</p>

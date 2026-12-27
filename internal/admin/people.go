@@ -126,11 +126,11 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 
 	byName := map[string]*person{}
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		who := byName[b.Principal]
 		if who == nil {
 			who = &person{Name: b.Principal, IsSelf: b.Principal == p.Name}
-			if until, guest := s.Policy.GuestUntil(b.Principal, now); guest {
+			if until, guest := s.PolicyNow().GuestUntil(b.Principal, now); guest {
 				who.GuestUntil = until.Format("2 Jan 2006")
 			}
 			byName[b.Principal] = who
@@ -151,7 +151,7 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 
 	// Somebody holding a token but named in no binding still has to appear.
 	// A person invisible on this screen is a person nobody removes.
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if usable, _ := t.Usable(now); !usable {
 			continue
 		}
@@ -210,7 +210,7 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	// Last seen is when they last used anything, a session that has ended
 	// or a token since revoked among it: "has never used a credential"
 	// was said of somebody whose session from the morning had expired.
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if who := byName[t.Principal]; who != nil && t.LastUsed > 0 && time.Unix(t.LastUsed, 0).After(who.LastSeen) {
 			who.LastSeen = time.Unix(t.LastUsed, 0)
 		}
@@ -258,10 +258,10 @@ func (s *Server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	// so the form offers them, and adding somebody genuinely new is a separate
 	// field that says so.
 	known := map[string]bool{}
-	for _, who := range s.Policy.Principals() {
+	for _, who := range s.PolicyNow().Principals() {
 		known[who] = true
 	}
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		known[t.Principal] = true
 	}
 	names := make([]string, 0, len(known))
@@ -408,7 +408,7 @@ func (s *Server) handlePeopleGrant(w http.ResponseWriter, r *http.Request) {
 	// guest made an administrator is refused now, not after a second
 	// administrator has approved it (auth's guestRules).
 	if base.Guest {
-		trial := &auth.Policy{Bindings: s.Policy.Snapshot()}
+		trial := &auth.Policy{Bindings: s.PolicyNow().Snapshot()}
 		for _, b := range bindings {
 			if err := trial.Grant(b); err != nil {
 				s.peopleProblem(w, r, err.Error())
@@ -511,7 +511,7 @@ func (s *Server) handlePeopleEnrol(w http.ResponseWriter, r *http.Request) {
 // heldBy is what somebody holds that is not a deny.
 func (s *Server) heldBy(who string) []auth.Binding {
 	var out []auth.Binding
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if !b.Deny && strings.EqualFold(b.Principal, who) {
 			out = append(out, b)
 		}
@@ -629,12 +629,8 @@ func (s *Server) handleSessionRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.FormValue("id"))
-	n, err := s.Tokens.Revoke(id)
+	n, err := s.endToken(id)
 	if err != nil {
-		s.peopleProblem(w, r, err.Error())
-		return
-	}
-	if err := s.save(); err != nil {
 		s.peopleProblem(w, r, err.Error())
 		return
 	}
@@ -698,14 +694,14 @@ func (s *Server) peopleProblem(w http.ResponseWriter, r *http.Request, msg strin
 // more than its holder's role (auth.Policy.Carries), as `quilzo token list`
 // shows it.
 func (s *Server) carries(t auth.Token) auth.Role {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return t.Role
 	}
-	return s.Policy.Carries(t.Principal, t.Role, t.Resource)
+	return s.PolicyNow().Carries(t.Principal, t.Role, t.Resource)
 }
 
 // lastAdmin reports whether this principal is the only one who can grant.
-func (s *Server) lastAdmin(who string) bool { return lastAdminIn(s.Policy, who) }
+func (s *Server) lastAdmin(who string) bool { return lastAdminIn(s.PolicyNow(), who) }
 
 // lastAdminIn reports whether who is the only principal a policy lets
 // administer the whole store.
@@ -744,8 +740,8 @@ func urlQueryEscape(s string) string {
 	return b.String()
 }
 
-// save persists the credentials, merged by the host with what is stored,
-// so a token revoked elsewhere stays revoked (auth.TokenStore.MergeInto).
+// ChangeTokens makes one change to the credentials and stores it, merged by
+// the host with what is stored, so a token revoked elsewhere stays revoked (auth.TokenStore.MergeInto).
 //
 // Only the credentials. Writing the policy back from here too meant every
 // sign-in and every revoked session rewrote who may do what from a copy
@@ -753,13 +749,46 @@ func urlQueryEscape(s string) string {
 // changePolicy instead. Failing loudly matters more than succeeding
 // quietly: a change that is not written disappears at the next restart,
 // and the administrator has already been told it worked.
-func (s *Server) save() error {
+//
+// One reading of them is changed and stored, whatever another request reads
+// meanwhile. The change was made to the copy every request shares and the
+// shared copy was stored after it, and between the two another request could
+// put in a new copy, read before the change: a sign-out was lost, and the
+// session it ended went on.
+func (s *Server) ChangeTokens(change func(*auth.TokenStore) error) error {
+	toks := s.storedTokens()
+	if toks == nil {
+		return errors.New("nobody's sign-ins are kept here")
+	}
+	if err := change(toks); err != nil {
+		return err
+	}
 	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
+		if err := s.SaveTokens(toks); err != nil {
 			return fmt.Errorf("the change was not saved: %w", err)
 		}
 	}
+	s.refresh()
 	return nil
+}
+
+// newSession signs somebody in: every way in makes its session here, one
+// that sign-out ends (auth.TokenStore.IssueSession, never Issue).
+func (s *Server) newSession(name, principal string, ttl time.Duration, methods ...string) (secret string, tok auth.Token, err error) {
+	err = s.ChangeTokens(func(ts *auth.TokenStore) (err error) {
+		secret, tok, err = ts.IssueSession(name, principal, s.roleFor(principal), "/", ttl, auth.RoleAdmin, methods...)
+		return err
+	})
+	return secret, tok, err
+}
+
+// endToken ends a credential and all it gave rise to, and says how many.
+func (s *Server) endToken(id string) (n int, err error) {
+	err = s.ChangeTokens(func(ts *auth.TokenStore) (err error) {
+		n, err = ts.Revoke(id)
+		return err
+	})
+	return n, err
 }
 
 // changePolicy makes an access change to the policy as stored now, and
@@ -769,20 +798,20 @@ func (s *Server) changePolicy(change func(*auth.Policy) error) error {
 		// Made on a copy, so a change that would leave nobody able to
 		// administer the store is refused before anybody is shut out
 		// (dual.ErrLastAdministrator), as UpdatePolicy refuses it on disk.
-		before := dual.Administrators(s.Policy)
+		before := dual.Administrators(s.PolicyNow())
 		sep := s.separation()
-		deciders := approval.Deciders(s.Policy, sep)
-		was := dual.Administered(s.Policy)
-		trial := &auth.Policy{Bindings: s.Policy.Snapshot()}
+		deciders := approval.Deciders(s.PolicyNow(), sep)
+		was := dual.Administered(s.PolicyNow())
+		trial := &auth.Policy{Bindings: s.PolicyNow().Snapshot()}
 		if err := change(trial); err != nil {
 			return err
 		}
 		if err := dual.KeepsAnAdministrator(was, trial); err != nil {
 			return err
 		}
-		s.Policy.Replace(trial.Bindings)
+		s.PolicyNow().Replace(trial.Bindings)
 		if s.Dual != nil && s.Dual.Store != nil {
-			if err := s.Dual.Store.NoteDeciders(deciders, approval.Deciders(s.Policy, sep), time.Now()); err != nil {
+			if err := s.Dual.Store.NoteDeciders(deciders, approval.Deciders(s.PolicyNow(), sep), time.Now()); err != nil {
 				return err
 			}
 		}
@@ -792,7 +821,7 @@ func (s *Server) changePolicy(change func(*auth.Policy) error) error {
 	if err != nil {
 		return err
 	}
-	s.Policy = pol
+	s.know(pol, nil)
 	return nil
 }
 

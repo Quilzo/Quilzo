@@ -295,6 +295,24 @@ func (kr *Keyring) Rewrap(s *Sealed, aad []byte) (*Sealed, error) {
 	return &out, nil
 }
 
+// RewrapBytes is Rewrap for a sealed object as it is stored: the bytes to
+// store instead, or nil when these are on the active key already or are not
+// sealed at all.
+func (kr *Keyring) RewrapBytes(body, aad []byte) ([]byte, error) {
+	if !IsSealed(body) {
+		return nil, nil
+	}
+	s, err := Unmarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	moved, err := kr.Rewrap(s, aad)
+	if err != nil || moved == s {
+		return nil, err
+	}
+	return Marshal(moved)
+}
+
 // -- the primitives ----------------------------------------------------------
 
 func encrypt(key, plaintext, aad []byte) (ciphertext, nonce []byte, err error) {

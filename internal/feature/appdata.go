@@ -124,7 +124,7 @@ func (a AppPart) Without(c memberdata.Collection, kept func(field string) bool) 
 	var rules []memberdata.Rule
 	for _, r := range c.Rules {
 		added := hasRule(a.Rules, r)
-		if added && strings.HasPrefix(r.Who, memberdata.Agent+":") {
+		if added && (strings.HasPrefix(r.Who, memberdata.Agent+":") || r.May == memberdata.Total) {
 			continue
 		}
 		if added || len(r.Fields) > 0 {
@@ -190,6 +190,11 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		} else {
 			text += " Nobody sees it but the one who wrote it and your staff."
 		}
+		for _, f := range c.Fields {
+			if f.Kind == form.Formula {
+				text += fmt.Sprintf(" %s is worked out, as %s.", quoted([]form.Field{f}), f.Formula)
+			}
+		}
 		if may := c.FieldsFor(who(memberdata.Member), memberdata.Change); len(may) > 0 {
 			text += " Other people with an account can change " + labelled(c, may) + "."
 		}
@@ -200,6 +205,8 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		if len(c.Shared(false)) > 0 {
 			flag = "public"
 			because = append(because, "anybody who visits can read what people put in it")
+		} else if len(c.Totalled(false)) > 0 {
+			because = append(because, totalsAgain)
 		}
 		for _, f := range c.Fields {
 			for _, w := range words(f.Name + " " + f.Label) {
@@ -226,11 +233,18 @@ func (p *Package) appLines() (lines []Line, because []string) {
 				whom = "anybody with an account"
 			case memberdata.Anyone:
 				whom = "anybody who visits"
-				because = append(because, "anybody who visits can read what people put in it")
+				again := "anybody who visits can read what people put in it"
+				if r.May == memberdata.Total {
+					again = totalsAgain
+				}
+				because = append(because, again)
 			case memberdata.Staff:
 				whom = "your staff"
 			default:
 				whom = "the job " + strings.TrimPrefix(r.Who, memberdata.Agent+":")
+			}
+			if r.May == memberdata.Total {
+				does = "see totals of"
 			}
 			says = append(says, fmt.Sprintf("%s may %s %s", whom, does, strings.Join(r.Fields, ", ")))
 		}
@@ -246,6 +260,8 @@ func (p *Package) appLines() (lines []Line, because []string) {
 	}
 	return lines, because
 }
+
+const totalsAgain = "anybody who visits can see totals of what people put in it"
 
 // jobsAt says what rules let the package's jobs do, one sentence each.
 func (p *Package) jobsAt(rules []memberdata.Rule) string {
@@ -296,6 +312,31 @@ type AppDraft struct {
 	KeepDays int  `json:"keep_days"`
 	Named    bool `json:"named"`
 	Review   bool `json:"review"`
+	// Totals lets people who may not read them see what some fields come to
+	// for everybody together.
+	Totals *TotalsDraft `json:"totals,omitempty"`
+}
+
+// TotalsDraft is who sees totals, "members" or "everybody", of which fields,
+// and of how many people at least.
+type TotalsDraft struct {
+	SeenBy string   `json:"seen_by"`
+	Fields []string `json:"fields"`
+	Least  int      `json:"smallest_group,omitempty"`
+}
+
+func (d AppDraft) totals(fields []form.Field) ([]memberdata.Rule, error) {
+	if d.Totals == nil {
+		return nil, nil
+	}
+	who := map[string]string{"": memberdata.Member, "members": memberdata.Member, "everybody": memberdata.Anyone}[strings.ToLower(strings.TrimSpace(d.Totals.SeenBy))]
+	if who == "" {
+		return nil, fmt.Errorf(`totals: seen_by is "members" or "everybody", and not %q`, clip(d.Totals.SeenBy, 40))
+	}
+	if err := namesOf("totals", d.Totals.Fields, append(slices.Clone(fields), form.Field{Name: memberdata.Added})); err != nil {
+		return nil, err
+	}
+	return []memberdata.Rule{{Who: who, May: memberdata.Total, Fields: d.Totals.Fields, Least: d.Totals.Least}}, nil
 }
 
 // AppDataPrompt is how a model is told to write app data.
@@ -303,6 +344,9 @@ const AppDataPrompt = `- app_data: what the people who use the app keep in it, s
   kind is line, para, email, number, date, choice (with choices), agree or file. A file field keeps a photograph or a document with the record, such as a picture of the damage or a signed certificate, and accept says which: ["image"], ["document"] (a PDF) or both, and "text", "audio" or "video" for those. It is shown to whoever sees the field, a picture as one, and on a phone it offers the camera. A job cannot write one. The writer sees, changes and deletes their own. seen_by is who else sees one: "nobody" (only them and the staff), "members" (anybody with an account) or "everybody" (anybody who visits); private are the fields those others do not see. members_change are fields anybody with an account may change on anybody's, such as a task's status. staff_change are fields only the staff set, such as a decision. named shows the writer's name to the others. review makes one wait for a person before others see it: say true when seen_by is "everybody". keep_days is left out to keep one until its writer deletes it.
   notice tells the writer what happens to it, purpose is what it is for, basis is contract, legitimate-interests or consent (which needs a required agree field).
   Use app_data for what the app's users write, and collections for what the staff write. A page shows it, and lets people add to it and change it, with a section {"app_data": {"name": NAME, "title": "...", "view": "list", "cards", "table" or "board", "group": the choice field a board's columns are, "whose": "everybody" or "mine"}}. That section has the form, the search and the buttons: write no form for it.
+  A field may also be worked out from the others of the same record, and is asked of nobody: {name, label, kind: "formula", formula, unit, decimals}. A formula has numbers, "words", the names of fields declared above it (number, date, choice, agree), + - * / ( ), = != < <= > >=, and, or, not, if(condition, value, otherwise), sum, average, min, max, round(x, 2), abs, days(from, to) and today(): price * quantity, or if(score >= 15, "High", "Low"). unit, such as £, kg or hours, and decimals are for a number and for a formula that comes to one.
+  Figures and charts of it are the same section with another view: "figures" with figures: [{label, show, of, where, last_days}]; "bars" with group a choice field; "columns" or "line" with group a date field, or "added" for the day each was added, and every: "day", "week" or "month". show is count, sum, average, lowest or highest, of is the number or formula it is of, split is a second choice drawn in colours, where is {FIELD: VALUE or [VALUES]}, last_days counts back from today by date, a date field, or by the day each was added.
+  They are worked out from what whoever looks may read, so somebody who sees only their own sees their own figures. Only when the person asks that people see figures of records they may not read, say totals: {seen_by: "members" or "everybody", fields: [every FIELD those figures use, and "added"], smallest_group: 5} with the app data, and whose: "totals" in the section. No total is shown of fewer people than smallest_group.
   To add to app data the site already has, name it and give only its new fields and what is new about who may change them.
 - accounts: who may make an account when the app needs them: "open" (anybody) or "invite" (those the owner invites). Say "invite" for a team, a class or a club.
 `
@@ -416,7 +460,8 @@ func namesOf(what string, names []string, fields []form.Field) error {
 }
 
 // rules are what the draft's words come to, for some of its fields.
-func (d AppDraft) rules(fields []form.Field, member, anyone bool) ([]memberdata.Rule, error) {
+// have is the collection they are added to, if there is one.
+func (d AppDraft) rules(fields []form.Field, have *memberdata.Collection, member, anyone bool) ([]memberdata.Rule, error) {
 	if err := errors.Join(namesOf("private", d.Private, fields), namesOf("members_change", d.MembersChange, fields),
 		namesOf("staff_change", d.StaffChange, fields)); err != nil {
 		return nil, err
@@ -424,13 +469,22 @@ func (d AppDraft) rules(fields []form.Field, member, anyone bool) ([]memberdata.
 	var all, writes, open []string
 	for _, f := range fields {
 		all = append(all, f.Name)
-		if !slices.Contains(d.StaffChange, f.Name) {
+		if !slices.Contains(d.StaffChange, f.Name) && f.Kind != form.Formula {
 			writes = append(writes, f.Name)
 		}
 		if !slices.Contains(d.Private, f.Name) && !f.Sensitive {
 			open = append(open, f.Name)
 		}
 	}
+	// What is worked out from something others do not see would tell it.
+	whole := memberdata.Collection{Fields: fields}
+	var shown []string
+	if have != nil {
+		whole.Fields, shown = append(slices.Clone(have.Fields), fields...), have.Shared(!anyone)
+	}
+	open = slices.DeleteFunc(open, func(f string) bool {
+		return slices.ContainsFunc(whole.From(f), func(x string) bool { return !slices.Contains(open, x) && !slices.Contains(shown, x) })
+	})
 	for _, f := range d.MembersChange {
 		if !slices.Contains(open, f) {
 			return nil, fmt.Errorf("members_change names %q, which other people do not see", f)
@@ -476,6 +530,11 @@ func asDrafted(c *memberdata.Collection) AppDraft {
 		SeenBy: "nobody", KeepDays: c.RetentionDays, Named: c.Signed, Review: c.Review,
 		MembersChange: c.FieldsFor(memberdata.Who{Kind: memberdata.Member}, memberdata.Change),
 		StaffChange:   c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)}
+	for _, r := range c.Rules {
+		if r.May == memberdata.Total {
+			d.Totals = &TotalsDraft{SeenBy: map[string]string{memberdata.Member: "members", memberdata.Anyone: "everybody"}[r.Who], Fields: r.Fields, Least: r.Least}
+		}
+	}
 	open := c.Shared(true)
 	switch {
 	case len(c.Shared(false)) > 0:
@@ -501,12 +560,15 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 	if !member && len(d.MembersChange) > 0 {
 		return memberdata.Collection{}, errors.New(`members_change needs seen_by "members" or "everybody": nobody changes what they do not see`)
 	}
+	totals, err := d.totals(d.Fields)
+	if err != nil {
+		return memberdata.Collection{}, err
+	}
 	c := memberdata.Collection{Name: d.Name, Title: strings.TrimSpace(plaintext.Clean(d.Title)), Intro: d.Intro,
 		Notice: strings.TrimSpace(d.Notice), Purpose: strings.TrimSpace(d.Purpose), Basis: d.Basis,
 		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && member, Review: d.Review && member}
 	for _, f := range d.Fields {
-		f.When = nil
-		c.Fields = append(c.Fields, f)
+		c.Fields = append(c.Fields, drafted(f))
 	}
 	if c.Title == "" {
 		c.Title = strings.ReplaceAll(strings.ToUpper(c.Name[:min(1, len(c.Name))])+c.Name[min(1, len(c.Name)):], "-", " ")
@@ -520,9 +582,22 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 	if c.Basis == "" {
 		c.Basis = "contract"
 	}
-	c.Rules, err = d.rules(c.Fields, member, anyone)
-	c.Rules = append(c.Rules, memberdata.Rule{Who: memberdata.Owner, May: memberdata.Delete})
+	c.Rules, err = d.rules(c.Fields, nil, member, anyone)
+	c.Rules = append(append(c.Rules, totals...), memberdata.Rule{Who: memberdata.Owner, May: memberdata.Delete})
 	return c, err
+}
+
+// drafted is a field as a model wrote it, put right where what it meant is
+// plain.
+func drafted(f form.Field) form.Field {
+	f.When = nil
+	if f.Formula != "" && f.Kind == "" {
+		f.Kind = form.Formula
+	}
+	if f.Kind == form.Formula {
+		f.Required, f.Choices = false, nil
+	}
+	return f
 }
 
 // addition is what a draft adds to a collection there is: its new fields,
@@ -530,13 +605,14 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 	part := AppPart{Of: have.Name}
 	for _, f := range d.Fields {
+		f = drafted(f)
 		if old, there := have.Field(f.Name); there {
 			if old.Kind != f.Kind {
 				return part, fmt.Errorf("%s is %s there, and what people wrote in it is not made %s", f.Name, old.Kind, f.Kind)
 			}
 			continue // said again, and not new
 		}
-		f.Required, f.When = false, nil
+		f.Required = false
 		part.Fields = append(part.Fields, f)
 	}
 	fresh := func(names []string) []string {
@@ -550,9 +626,15 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 	}
 	d.Private, d.MembersChange, d.StaffChange = fresh(d.Private), fresh(d.MembersChange), fresh(d.StaffChange)
 	member, anyone := len(have.Shared(true)) > 0, len(have.Shared(false)) > 0
-	rules, err := d.rules(part.Fields, member, anyone)
-	part.Rules = rules
-	if err == nil && len(part.Fields) == 0 {
+	rules, err := d.rules(part.Fields, have, member, anyone)
+	totals, wrong := d.totals(append(slices.Clone(have.Fields), part.Fields...))
+	for _, r := range totals {
+		if !hasRule(have.Rules, r) {
+			rules = append(rules, r)
+		}
+	}
+	part.Rules, err = rules, errors.Join(err, wrong)
+	if err == nil && len(part.Fields) == 0 && len(rules) == 0 {
 		err = errors.New("nothing in it is new")
 	}
 	return part, err
@@ -570,6 +652,9 @@ func (p *Package) checkAppSection(s map[string]any, around Around) error {
 		if f, ok := have.Field(group); !ok || f.Kind != form.Choice {
 			return fmt.Errorf("a board of %s needs group, one of its fields of the kind choice", name)
 		}
+	}
+	if err := have.CheckAsks(s); err != nil {
+		return fmt.Errorf("a part that shows %s: %w", name, err)
 	}
 	return nil
 }

@@ -36,8 +36,8 @@ import (
 // thing, from this.
 type Install struct {
 	Name, Description string
-	// Icon is whether site.icon names a picture, so the installed app is
-	// not a letter on a tile the platform chose.
+	// Icon is whether site.icon names a picture. Without one the icon is
+	// the first letter of the name, drawn here (icon.go).
 	Icon bool
 	// Offline is whether it keeps the pages read for when the network is
 	// gone (site.offline).
@@ -108,7 +108,7 @@ func (st *Site) Install() Install {
 	} else {
 		in.Shots, in.Problems = Screenshots(st.Screenshots, nil)
 	}
-	b, _ := json.Marshal(st.manifestDoc())
+	b, _ := json.Marshal(st.manifestDoc(st.isApp()))
 	_ = json.Unmarshal(b, &in.Manifest)
 	in.Findings = st.appFindings(in)
 	in.Platforms = in.platforms()
@@ -192,7 +192,10 @@ func (st *Site) appFindings(in Install) []AppFinding {
 				missing = append(missing, strconv.Itoa(size))
 			}
 		}
-		if len(missing) > 0 {
+		if !in.Icon {
+			improve = append(improve, AppFinding{Says: "its icon is the first letter of its name, drawn for it: " +
+				"name a picture to have your own", Setting: "site.icon"})
+		} else if len(missing) > 0 {
 			improve = append(improve, AppFinding{Says: st.iconLacks(missing), Setting: "site.icon"})
 		}
 	}
@@ -221,18 +224,14 @@ func (st *Site) appFindings(in Install) []AppFinding {
 	return append(stop, improve...)
 }
 
-// iconStops says why there is no icon a browser installs the site with.
+// iconStops says why a browser installs no site with this icon.
 func (st *Site) iconStops() string {
-	f, ok := st.iconFile()
-	switch {
-	case !ok:
-		return "it has no icon, which installing needs"
-	case f.Width != f.Height:
+	f, _ := st.iconFile()
+	if f.Width != f.Height {
 		return fmt.Sprintf("its icon is %d×%d, and installing needs a square one", f.Width, f.Height)
-	default:
-		return fmt.Sprintf("its icon is %d pixels square, and installing needs one of %d or more: "+
-			"use a picture at least %d pixels square", f.Width, MinInstallIcon, IconSizes[len(IconSizes)-1])
 	}
+	return fmt.Sprintf("its icon is %d pixels square, and installing needs one of %d or more: "+
+		"use a picture at least %d pixels square", f.Width, MinInstallIcon, IconSizes[len(IconSizes)-1])
 }
 
 // iconLacks says why there is no icon of the sizes missing, which Chrome's

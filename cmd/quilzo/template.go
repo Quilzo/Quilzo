@@ -313,7 +313,7 @@ func templateUse(root string, args []string) error {
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
-		if err := os.WriteFile(path, []byte(targets[path]), 0o600); err != nil {
+		if err := atomicfile.Write(path, []byte(targets[path]), 0o600); err != nil {
 			return err
 		}
 	}
@@ -369,7 +369,7 @@ func templateUse(root string, args []string) error {
 	}
 	if _, err := os.Stat(sample); err == nil && !*force {
 		w.Human("  %s%s already exists, left alone%s\n", dim, sample, reset)
-	} else if err := os.WriteFile(sample, encoded, 0o600); err != nil {
+	} else if err := atomicfile.Write(sample, encoded, 0o600); err != nil {
 		return err
 	} else {
 		w.Human("wrote %s%s%s\n", bold, sample, reset)

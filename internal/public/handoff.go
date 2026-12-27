@@ -115,7 +115,7 @@ func (st *Site) handoffOpen(w http.ResponseWriter, r *http.Request, a assistant.
 	}
 	if _, err := store.Open(a.Name, id, r.PostFormValue("q"),
 		r.PostFormValue("message"), time.Now()); err != nil {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		http.Error(w, forVisitor(err), http.StatusUnprocessableEntity)
 		return
 	}
 	if st.Assistants.HandoffEvent != nil {
@@ -225,7 +225,7 @@ func (st *Site) handoffConversation(w http.ResponseWriter, r *http.Request,
 		}
 		if _, err := store.Say(a.Name, id, handoff.Visitor, "",
 			r.PostFormValue("message"), time.Now()); err != nil {
-			view.Problem = err.Error()
+			view.Problem = forVisitor(err)
 			break
 		}
 		if st.Assistants.HandoffEvent != nil {
@@ -253,8 +253,11 @@ func (st *Site) handoffConversation(w http.ResponseWriter, r *http.Request,
 	if view.Problem != "" {
 		status = http.StatusUnprocessableEntity
 	}
-	w.WriteHeader(status)
-	_ = conversationTemplate.Execute(w, view)
+	at := r.URL.Path
+	if embedded {
+		at = ""
+	}
+	st.writeNative(w, status, at, false, conversationTemplate, view)
 }
 
 // writeConversationJSON is what the page's script asks for: what is new

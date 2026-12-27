@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/quilzo/quilzo/internal/webfont"
 )
 
 // Every screen in the navigation has its icon, and the icons travel with
@@ -37,9 +39,8 @@ func TestTheMenuDrawsTheIconsAndHidesThemFromScreenReaders(t *testing.T) {
 
 // The typeface is served with its licence beside it, under its own name.
 func TestTheTypefaceTravelsWithItsLicenceAndNotUnderGooglesName(t *testing.T) {
-	for _, f := range []string{"assets/fonts/quilzo-ui.woff2", "assets/fonts/OFL.txt",
-		"assets/fonts/README.md"} {
-		if _, err := assets.ReadFile(f); err != nil {
+	for _, f := range []string{"quilzo-ui.woff2", "OFL.txt", "README.md"} {
+		if _, err := webfont.Shelf(f); err != nil {
 			t.Errorf("%s is missing", f)
 		}
 	}

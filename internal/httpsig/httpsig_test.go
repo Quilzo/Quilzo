@@ -586,3 +586,26 @@ func TestTheOriginsOwnDefaultPortIsNotPartOfTheDestination(t *testing.T) {
 		}
 	}
 }
+
+// No header anybody can make up is taken for a signature, in either form.
+func FuzzVerify(f *testing.F) {
+	f.Add(`keyId="k-ed",algorithm="ed25519",headers="(request-target) host date",signature="AAAA"`, "", "Sun, 16 Aug 2026 20:53:20 GMT")
+	f.Add(`keyId="k-ed",headers="(created) (expires)",created=1787000000,expires="1787000001",signature=""`, "", "")
+	f.Add(`sig1=:AAAA:`, `sig1=("@method" "@path");created=1787000000;keyid="k-ed";alg="ed25519"`, "")
+	f.Add(`sig1=:AAAA:`, `sig1=();created=1787000000;keyid="k-ed"`, "")
+	f.Fuzz(func(t *testing.T, sig, input, date string) {
+		_, pub := edPair(t, 3)
+		r := req()
+		r.Header["Signature"], r.Header["Date"] = []string{sig}, []string{date}
+		if input != "" {
+			r.Header["Signature-Input"] = []string{input}
+		}
+		got, err := httpsig.VerifyAt(r, "https://example.test", []httpsig.PublicKey{pub}, 0, at())
+		if got != nil {
+			t.Fatalf("taken: %+v", got)
+		}
+		if err == nil && (sig != "" || input != "") {
+			t.Fatal("a signature that does not verify was passed over in silence")
+		}
+	})
+}

@@ -175,6 +175,9 @@ func registerAssistantOps(srv *mcp.Server, root string, caller *Caller) {
 		Keywords: []string{"chatbot", "create", "assistant", "build", "rag"},
 		Required: []string{"name"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		if err := noBlanks(a); err != nil {
+			return nil, err
+		}
 		if err := authorise(root, caller, auth.ActEditDraft, "/"); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
 		}

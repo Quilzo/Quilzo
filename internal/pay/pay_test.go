@@ -44,6 +44,9 @@ type fakeStripe struct {
 	order  []string
 	listed int
 	page   int
+	// said is what each idempotency key was answered, which it is answered
+	// again whatever has happened since.
+	said map[string]string
 }
 
 // forget is the provider losing every link, as a test account reset does.
@@ -79,6 +82,22 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"error":{"message":"No such thing"}}`)
 		return
 	}
+	if key := mode + " " + r.Header.Get("Idempotency-Key"); r.Header.Get("Idempotency-Key") != "" {
+		if said, ok := f.said[key]; ok {
+			fmt.Fprint(w, said)
+			return
+		}
+		rec := httptest.NewRecorder()
+		defer func() {
+			if f.said == nil {
+				f.said = map[string]string{}
+			}
+			if rec.Code == http.StatusOK {
+				f.said[key] = rec.Body.String()
+			}
+		}()
+		w = both{w, rec}
+	}
 	f.n++
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/prices":
@@ -112,6 +131,15 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}
 }
+
+// both writes an answer and keeps it.
+type both struct {
+	http.ResponseWriter
+	kept *httptest.ResponseRecorder
+}
+
+func (b both) Write(p []byte) (int, error) { _, _ = b.kept.Write(p); return b.ResponseWriter.Write(p) }
+func (b both) WriteHeader(code int)        { b.kept.WriteHeader(code); b.ResponseWriter.WriteHeader(code) }
 
 // list answers what sells, a page at a time, newest first, as Stripe does.
 func (f *fakeStripe) list(w http.ResponseWriter, r *http.Request, mode string) {
@@ -358,6 +386,33 @@ func TestALinkIsCheckedAgainstTheProviderAndTheKey(t *testing.T) {
 	}
 	if l, ok := b.Live(rye); !ok || l.Mode != "test" {
 		t.Fatalf("a shop on a test key offers %+v", l)
+	}
+}
+
+// A product off sale and on again the same day is sold through a link that
+// takes payments. The provider answers a request it has seen that day with
+// what it answered then, which was the link retired in between.
+func TestAProductBackOnSaleHasALinkThatSells(t *testing.T) {
+	s, f := stripeAt(t)
+	b := &Book{}
+	for i := range 3 {
+		for _, offers := range [][]Offer{{sourdough}, nil} {
+			if _, _, err := Sync(context.Background(), s, b, offers, Options{}, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if l, ok := b.Live(sourdough); ok != (offers != nil) || ok && !f.active[l.Ref] {
+				t.Fatalf("time %d: the link offered is %+v, and at the provider it sells: %v", i+1, l, f.active[l.Ref])
+			}
+		}
+	}
+	// Asked twice for the same one, as after a crash before the book was
+	// written, it is one link still.
+	first, err := s.Make(context.Background(), sourdough, Options{had: 9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := s.Make(context.Background(), sourdough, Options{had: 9}); err != nil || second.Ref != first.Ref {
+		t.Fatalf("made %s and then %s for one request: %v", first.Ref, second.Ref, err)
 	}
 }
 

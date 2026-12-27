@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -218,6 +220,31 @@ type ChatReply struct {
 	Model string
 }
 
+// What a model asked for one answer sent instead of one. Neither is an
+// answer: half a letter reads like a whole one to whoever gets it, and
+// nothing at all like the model having nothing to say.
+var (
+	ErrCut    = errors.New("the model's answer was cut off before its end, because it was as long as this model writes at once. Ask for less at a time")
+	ErrSilent = errors.New("the model sent back nothing")
+)
+
+// Halted reports whether err is an answer that came and cannot be used as
+// it is, which asking for less, or asking once more, may put right.
+func Halted(err error) bool { return errors.Is(err, ErrCut) || errors.Is(err, ErrSilent) }
+
+// Whole is the reply's words where they are the whole of what was asked for,
+// for whoever asked for an answer and not for a turn of a conversation.
+func (r ChatReply) Whole() (string, error) {
+	switch text := r.Message.Text(); {
+	case r.Finish == "length":
+		return "", ErrCut
+	case strings.TrimSpace(text) == "":
+		return "", ErrSilent
+	default:
+		return text, nil
+	}
+}
+
 // Chatter is a model that takes a whole conversation.
 type Chatter interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatReply, error)
@@ -283,6 +310,54 @@ func Passing(err error) bool {
 	}
 	var ne net.Error
 	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// Waits is how long to wait before asking a busy model again: past the
+// minute a gateway rests a route that failed (gateway.Cooldown), so that an
+// outage as long as that is waited out and not reported.
+var Waits = []time.Duration{2 * time.Second, 8 * time.Second, 20 * time.Second, 45 * time.Second}
+
+type patience struct{}
+
+// Patient marks work nobody sits waiting for: a job that runs by itself, a
+// site being translated. A busy model is asked again for it (Again), where
+// a visitor is better served by an answer without one.
+//
+// An outage is waited out once for one piece of work, however many questions
+// it has: each of an evaluation's waited over a minute for a model that had
+// been down since the first. An answer from one begins it again.
+func Patient(ctx context.Context) context.Context {
+	if ctx.Value(patience{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, patience{}, new(atomic.Bool))
+}
+
+// Again does ask, and for patient work does it again while the model is
+// busy. A job had read a form and looked up a record, met one "too many
+// requests", and was over, with nothing to show for either.
+func Again(ctx context.Context, ask func() error) (err error) {
+	err = ask()
+	spent, _ := ctx.Value(patience{}).(*atomic.Bool)
+	if spent == nil {
+		return err
+	}
+	defer func() { spent.Store(Passing(err)) }()
+	if spent.Load() {
+		return err
+	}
+	for _, wait := range Waits {
+		if !Passing(err) {
+			break
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return err
+		}
+		err = ask()
+	}
+	return err
 }
 
 // Limits on what one conversation may carry. A picture is at most a few
@@ -379,10 +454,17 @@ func (r ChatRequest) Images() int {
 func (r ChatRequest) TextLen() int {
 	n := 0
 	for _, m := range r.Messages {
-		n += len(m.Text())
-		for _, c := range m.ToolCalls {
-			n += len(c.Function.Arguments)
-		}
+		n += m.TextLen()
+	}
+	return n
+}
+
+// TextLen is the length of everything a message says, the arguments of the
+// tools it calls included: a page written in a call is written.
+func (m ChatMessage) TextLen() int {
+	n := len(m.Text())
+	for _, c := range m.ToolCalls {
+		n += len(c.Function.Arguments)
 	}
 	return n
 }
@@ -439,8 +521,8 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 	}
 	var out struct {
 		Choices []struct {
-			Message      ChatMessage `json:"message"`
-			FinishReason string      `json:"finish_reason"`
+			Message      json.RawMessage `json:"message"`
+			FinishReason string          `json:"finish_reason"`
 		} `json:"choices"`
 		Usage *struct {
 			Prompt     int `json:"prompt_tokens"`
@@ -454,11 +536,22 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 		return ChatReply{}, errors.New("the model returned no choices")
 	}
 	c := out.Choices[0]
-	c.Message.Role = "assistant"
-	reply := ChatReply{Message: c.Message, Finish: c.FinishReason}
-	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (len(c.Message.Text()) + 3) / 4}
+	reply := ChatReply{Finish: c.FinishReason}
+	var no struct {
+		Refusal string `json:"refusal"`
+	}
+	if err := errors.Join(json.Unmarshal(c.Message, &reply.Message), json.Unmarshal(c.Message, &no)); err != nil {
+		return ChatReply{}, fmt.Errorf("cannot read the model's reply: %w", err)
+	}
+	reply.Message.Role = "assistant"
+	reply.Usage = Usage{In: (req.TextLen() + 3) / 4, Out: (reply.Message.TextLen() + 3) / 4}
 	if out.Usage != nil && (out.Usage.Prompt > 0 || out.Usage.Completion > 0) {
 		reply.Usage = Usage{In: out.Usage.Prompt, Out: out.Usage.Completion, Reported: true}
+	}
+	// A provider's filter that stopped the answer, or a model that sent its
+	// refusal beside it, declined, whichever way it is said.
+	if c.FinishReason == "content_filter" || no.Refusal != "" && reply.Message.TextLen() == 0 {
+		return ChatReply{Usage: reply.Usage}, &Declined{Model: h.Model}
 	}
 	return reply, nil
 }

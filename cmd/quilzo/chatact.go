@@ -21,6 +21,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/chatact"
 	"github.com/quilzo/quilzo/internal/event"
+	"github.com/quilzo/quilzo/internal/guardrail"
 	"github.com/quilzo/quilzo/internal/handoff"
 	"github.com/quilzo/quilzo/internal/plaintext"
 )
@@ -123,6 +124,15 @@ func runChatActions(ctx context.Context, root string, say func(string)) {
 		if time.Since(pruned) > time.Hour {
 			q.Prune(time.Now())
 			pruned = time.Now()
+		}
+		// Moved away, they are answered where the site is now.
+		if movedAway(root) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				continue
+			}
 		}
 		// The site offers agent actions only while this beats (chatact.Stale).
 		if time.Since(beaten) >= chatact.Beat {
@@ -383,6 +393,9 @@ func chatActHeld(rc agent.Receipt, answer string) string {
 		return "something it sent got no answer, so whether it was done is not known"
 	case answer == "":
 		return "it said nothing"
+	case guardrail.AsksForSecrets(answer):
+		// As no answer from the site's words may (assistant.Verify).
+		return "it asked the visitor for a password or a card number"
 	}
 	return ""
 }

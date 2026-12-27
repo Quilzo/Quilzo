@@ -125,6 +125,9 @@ type Store struct {
 	base  *Store
 	moved map[string][]string
 	from  map[string]string
+	// unread is why a ref was not read in this turn, and then nothing of the
+	// group is kept: what was made was made without knowing what is there.
+	unread error
 }
 
 // WithKeys turns on encryption at rest.
@@ -232,8 +235,21 @@ func writeAtomic(path string, body []byte, perm os.FileMode, sync bool) error {
 	if err := os.Chmod(tmp, perm); err != nil {
 		return err
 	}
-	return atomicfile.Replace(tmp, path)
+	if err := atomicfile.Replace(tmp, path); err != nil || !sync {
+		return err
+	}
+	// The name is in the folder, and is not on the disk until that is. Where
+	// a folder cannot be flushed (Windows) there is nothing to do about it.
+	if d, err := atomicfile.Open(filepath.Dir(path)); err == nil {
+		_ = syncFile(d)
+		_ = d.Close()
+	}
+	return nil
 }
+
+// settled is how long a system takes to put what it was given on the disk
+// when nobody asks it to: half a minute, and a few seconds more.
+const settled = time.Minute
 
 func (s *Store) write(kind string, payload []byte) (string, error) {
 	if s.base != nil {
@@ -247,12 +263,26 @@ func (s *Store) write(kind string, payload []byte) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := os.Stat(path); err == nil {
-		// Already stored, and by construction with identical bytes. Rewriting
+	body := append(append([]byte(kind), 0), payload...)
+	if info, err := os.Stat(path); err == nil && info.Size() >= int64(len(body)) {
+		// Already stored, with identical bytes, sealed or not. Rewriting
 		// would be pointless and opens a window where the object is absent.
+		//
+		// A shorter one is what a power cut left of a save that was never
+		// finished, and is written again: taken for the object, it made
+		// every later save of the same words a page nobody could read.
+		//
+		// And one written a moment ago may be on no disk yet, when a save
+		// that stopped wrote it or another process did. Nobody else flushes
+		// it, so it waits with this commit's own.
+		if flushesLater && time.Since(info.ModTime()) < settled {
+			if s.pending == nil {
+				s.pending = map[string]bool{}
+			}
+			s.pending[path] = true
+		}
 		return oid, nil
 	}
-	body := append(append([]byte(kind), 0), payload...)
 
 	// Encryption sits here, at the one place objects reach the disk. Putting it
 	// anywhere else would mean finding every writer, and the next writer added
@@ -607,9 +637,9 @@ func (s *Store) moveRef(name string, oids []string) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	previous := ""
-	if b, err := atomicfile.Read(path); err == nil {
-		previous = strings.TrimSpace(string(b))
+	previous, err := s.readRef(name)
+	if err != nil {
+		return err
 	}
 	last := oids[len(oids)-1]
 	if err := writeAtomic(path, []byte(last), 0o600, true); err != nil {
@@ -725,19 +755,37 @@ func (s *Store) RefLog(name string) ([]RefEntry, error) {
 }
 
 // GetRef returns what a ref points at, or "" if it does not exist.
+//
+// "" is also the answer for one that is there and could not be read, with the
+// program out of open files for one, and a save on top of that would be a
+// save on an empty site. So nothing moves a ref it cannot read (moveRef), and
+// a turn that met one keeps nothing (runGroup).
 func (s *Store) GetRef(name string) string {
 	if at := s.moved[name]; len(at) > 0 {
 		return at[len(at)-1]
 	}
+	at, err := s.readRef(name)
+	if err != nil && s.moved != nil && s.unread == nil {
+		s.unread = err
+	}
+	return at
+}
+
+// readRef is what a ref points at, "" for one that is not there, and an
+// error for one that is and could not be read.
+func (s *Store) readRef(name string) (string, error) {
 	path, err := s.refPath(name)
 	if err != nil {
-		return ""
+		return "", nil // no ref can have the name, so none is there
 	}
 	body, err := atomicfile.Read(path)
-	if err != nil {
-		return ""
+	if os.IsNotExist(err) {
+		return "", nil
 	}
-	return strings.TrimSpace(string(body))
+	if err != nil {
+		return "", fmt.Errorf("where %s points could not be read, so nothing was changed: %w", name, err)
+	}
+	return strings.TrimSpace(string(body)), nil
 }
 
 // History walks back along first parents.

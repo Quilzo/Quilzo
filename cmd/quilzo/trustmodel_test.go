@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/decide"
 	"github.com/quilzo/quilzo/internal/evals"
@@ -370,6 +371,15 @@ func eagerTidy(t *testing.T, root string) {
 	}
 }
 
+// shortWaits has a model that is down asked again at once, and not a minute
+// later.
+func shortWaits(t *testing.T) {
+	t.Helper()
+	waits := assist.Waits
+	assist.Waits = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { assist.Waits = waits })
+}
+
 // A model the gateway falls back to does not drive an agent on what
 // another earned. The run was bound at what the evaluation of model-a
 // earned while model-a's route answered, and when that route stopped
@@ -389,6 +399,7 @@ func TestAModelFallenBackToDoesNotDriveOnWhatAnotherEarned(t *testing.T) {
 			rep.Served(), rep.Verdict(), backupAsked.Load())
 	}
 
+	shortWaits(t)
 	// model-a's provider goes down after the run is bound.
 	mainDown.Store(true)
 	o, _ := executeAgentFrom(context.Background(), root, "tidy", "tidy the pages", true, asAdmin("dana"), nil)
@@ -421,6 +432,7 @@ func TestAnEvaluationMeasuresOnlyTheModelItNames(t *testing.T) {
 	mainDown, backupAsked := twoRoutes(t, root)
 	eagerTidy(t, root)
 	mainDown.Store(true)
+	shortWaits(t)
 	rep, err := runEvaluation(root, "tidy", evals.DraftRuns, true, asAdmin("dana"))
 	if err != nil {
 		t.Fatal(err)

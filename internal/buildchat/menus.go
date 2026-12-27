@@ -12,6 +12,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/section"
 )
 
 // MenuEdit is one change to a menu.
@@ -62,6 +63,9 @@ func applyMenu(set *menu.Set, e MenuEdit, pages map[string]any) (string, error) 
 		m, _ = set.Get(e.Menu)
 	}
 	label := plaintext.Clip(strings.Join(strings.Fields(plaintext.Clean(e.Label)), " "), menu.MaxLabel, "")
+	if left := section.Left(label); len(left) > 0 {
+		return "", fmt.Errorf("a menu is seen at once, so its words are not left to be filled in: ask what goes in place of [[%s]]", left[0].What)
+	}
 	was := *m
 	was.Items = slices.Clone(m.Items)
 	at := slices.IndexFunc(m.Items, func(it menu.Item) bool { return it.ID == e.ID })

@@ -183,18 +183,13 @@ func (q Queue) Claim(id string, now time.Time) (bool, error) {
 		return false, errors.New("not a request's id")
 	}
 	b, _ := json.Marshal(Result{ID: id, State: Working, At: now.UTC()})
-	f, err := os.OpenFile(q.res(id), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// Whole or not at all: one a full disk left empty was neither pending nor
+	// being worked on, and its visitor waited for good.
+	err := atomicfile.CreateOnce(q.res(id), b, 0o600)
 	if errors.Is(err, os.ErrExist) {
 		return false, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	_, werr := f.Write(b)
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	return werr == nil, werr
+	return err == nil, err
 }
 
 // Result is a request's answer, when there is one.

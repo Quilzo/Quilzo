@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -33,26 +32,24 @@ func streamCursorPath(root string) string { return filepath.Join(root, "stream.j
 // streamKey is the key batches are signed with, made on first use and kept
 // beside the store, private to its account.
 func streamKey(root string) (ed25519.PrivateKey, error) {
-	b, err := atomicfile.Read(streamKeyPath(root))
-	if errors.Is(err, os.ErrNotExist) {
-		_, key, gerr := ed25519.GenerateKey(rand.Reader)
-		if gerr != nil {
-			return nil, gerr
-		}
-		enc := base64.StdEncoding.EncodeToString(key.Seed())
-		if werr := os.WriteFile(streamKeyPath(root), []byte(enc+"\n"), 0o600); werr != nil {
-			return nil, fmt.Errorf("cannot keep the stream key: %w", werr)
-		}
-		return key, nil
-	}
+	b, err := atomicfile.Kept(streamKeyPath(root), 0o600, newSeed)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot keep the stream key: %w", err)
 	}
 	seed, err := base64.StdEncoding.DecodeString(string(trimNewline(b)))
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return nil, fmt.Errorf("%s is not a stream key", streamKeyPath(root))
 	}
 	return ed25519.NewKeyFromSeed(seed), nil
+}
+
+// newSeed is a new Ed25519 key's seed, as a key file here holds one.
+func newSeed() ([]byte, error) {
+	seed := make([]byte, ed25519.SeedSize)
+	if _, err := rand.Read(seed); err != nil {
+		return nil, err
+	}
+	return []byte(base64.StdEncoding.EncodeToString(seed) + "\n"), nil
 }
 
 func trimNewline(b []byte) []byte {

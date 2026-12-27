@@ -55,6 +55,18 @@ func TestFiltersDoTheThingAScriptingLanguageIsUsuallyAddedFor(t *testing.T) {
 // Escaping happens after the filters, on the result, in the context it lands
 // in. A filter cannot opt out of it — which is exactly what `| safe` does in
 // every engine that has one, and is how a pipeline becomes an XSS.
+// What a person wrote is a number only when a reader would call it one.
+func TestAWordIsNoNumber(t *testing.T) {
+	for _, s := range []string{"NaN", "inf", "-Infinity", "twelve"} {
+		if f, ok := toFloat(s); ok {
+			t.Errorf("%q is read as the number %v", s, f)
+		}
+	}
+	if f, ok := toFloat(" 1e3 "); !ok || f != 1000 {
+		t.Errorf("1e3 is %v, %v", f, ok)
+	}
+}
+
 func TestAFilterCannotEscapeEscaping(t *testing.T) {
 	data := map[string]any{"page": map[string]any{
 		"title": `<script>alert(1)</script>`,

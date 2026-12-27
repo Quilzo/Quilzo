@@ -30,6 +30,9 @@ type hostedAt struct {
 	// it and holds the link, so it is never printed. Without one, a link is
 	// made and said in the platform's log, which only the account's owner reads.
 	Begin string
+	// For is who that is for, in a store that came from a computer with its
+	// people. Without it, whoever may let others in.
+	For string
 }
 
 // prepareHosted makes ready what the owner's part serves, and answers with
@@ -63,7 +66,7 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 	if secret == "" {
 		secret = enrol.NewSecret()
 	}
-	_, link, err = startingPerson(root, "", "", secret)
+	_, link, err = startingPerson(root, at.For, "", secret)
 	if err != nil || at.Begin != "" {
 		return "", err
 	}
@@ -80,7 +83,10 @@ func hostedSettings(root string, at hostedAt, by *Caller) error {
 	changed := map[string]string{}
 	set := func(key, to string, always bool) error {
 		from := c.Raw(key)
-		if to == "" || from == to || from != "" && !always {
+		// The address the platform gave is not one somebody chose: it goes
+		// when the site gets a domain.
+		given := strings.HasSuffix(from, ".workers.dev") && !strings.HasSuffix(to, ".workers.dev")
+		if to == "" || from == to || from != "" && !always && !given {
 			return nil
 		}
 		changed[key] = to

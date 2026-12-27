@@ -713,7 +713,7 @@ td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-
   top: 0.5em; width: 8px; height: 8px; border-radius: 50%;
   background: var(--primary);
 }
-.timeline time { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--on-surface-variant); }
+.timeline time, .timeline .when { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--on-surface-variant); }
 
 /* -- gallery, people ------------------------------------------------------- */
 

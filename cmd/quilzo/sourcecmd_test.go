@@ -5,9 +5,13 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/audit"
 )
 
 // Sources on the command line: a pipeline's and a connector's source are
@@ -80,5 +84,36 @@ func TestSourcesOnTheCommandLine(t *testing.T) {
 	}
 	if n, err := tick(later.Add(15 * time.Minute)); n != 0 || err != nil {
 		t.Errorf("the next tick tried again: %d %v", n, err)
+	}
+}
+
+// A credential kept for a source can be taken away again: only another one
+// over it could end it, so a source nobody used kept its key for ever.
+func TestASourcesCredentialIsTakenAway(t *testing.T) {
+	root, token := accessStore(t)
+	if o, e, code := cliRun(t, root, token, "source", "add", "okta-prod", "--recipe", "okta", "--param", "org=northwind",
+		"--owner", "priya@northwind.example"); code != 0 {
+		t.Fatalf("adding the source: %d %s %s", code, o, e)
+	}
+	dir := filepath.Join(root, "sources", "credentials", "okta-prod")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kept := filepath.Join(dir, "okta-api-token")
+	if err := os.WriteFile(kept, []byte("sealed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if o, e, code := cliRun(t, root, token, "source", "credential", "okta-prod", "okta-api-token", "--forget"); code != 0 {
+		t.Fatalf("taking it away: %d %s %s", code, o, e)
+	}
+	if _, err := os.Stat(kept); !os.IsNotExist(err) {
+		t.Errorf("it is still kept: %v", err)
+	}
+	if _, _, code := cliRun(t, root, token, "source", "credential", "okta-prod", "okta-api-token", "--forget"); code != 4 {
+		t.Errorf("one that is not kept exited %d", code)
+	}
+	events, _ := audit.Read(auditPath(root))
+	if last := events[len(events)-1]; last.Action != "source.credential-forgotten" || last.Detail["name"] != "okta-api-token" {
+		t.Errorf("the log ends with %s %v", last.Action, last.Detail)
 	}
 }

@@ -3765,6 +3765,12 @@ main.shell:has(.talk) > .crumbs { margin-block: 0; }
 .picks span { color: var(--on-surface-variant); font: var(--body-sm); display: block; }
 .talk select { min-height: 40px; height: 40px; padding-block: 0; width: auto; max-width: 16rem; }
 .talk-send { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 8px; }
+.talk-design { margin-top: 8px; border: 1px solid var(--outline-variant); border-radius: 12px; padding: 0 12px; }
+.talk-design > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; font: var(--label-lg); }
+.talk-design[open] { padding-bottom: 12px; }
+.talk-design[open] .chev { transform: rotate(180deg); }
+.talk-design label { display: block; margin-top: 10px; }
+.talk-design input { width: 100%; max-width: none; }
 .pointed { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .talk-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .talk-bar .inline { display: flex; gap: 8px; align-items: center; margin: 0; }

@@ -190,6 +190,12 @@ func (d *Driver) weighKey(ctx context.Context, a agent.Action) string {
 			backend = btn
 		} else if facts, ferr := d.page.Facts(ctx, backend); ferr == nil && facts.FormMethod != "" {
 			why = fmt.Sprintf("it presses Enter in %s %q on %s, and it submits a form", e.Role, e.Name, d.host(ctx))
+			if facts.FormMethod == "post" {
+				why += ", which would send what is in it"
+			}
+		} else if here := d.host(ctx); (ferr != nil || e.Role == "textbox") && d.mayBeSentTo(here) {
+			// A box for a message, outside a form, is sent by Enter.
+			why = fmt.Sprintf("it presses Enter in %s %q on %s, and %s", e.Role, e.Name, here, byScript)
 		}
 	} else {
 		why = d.weigh(ctx, "browser_click", d.elementFor(ctx, backend))

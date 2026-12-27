@@ -362,16 +362,10 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, principal, ho
 		refuse("The identity provider's own session ends in under a minute. Sign in there again.", "")
 		return
 	}
-	secret, tok, err := s.Tokens.IssueSession(how+":"+principal, principal, s.roleFor(principal), "/", ttl, auth.RoleAdmin, proof.methods()...)
+	secret, tok, err := s.newSession(how+":"+principal, principal, ttl, proof.methods()...)
 	if err != nil {
 		refuse("the session could not be created: "+err.Error(), "")
 		return
-	}
-	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
-			refuse("the session could not be stored: "+err.Error(), "")
-			return
-		}
 	}
 	d := map[string]string{"by": principal, "session": tok.ID, "how": how}
 	for k, v := range detail {
@@ -415,7 +409,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, principal, ho
 // would lock out somebody the policy lets in and tell them the wrong reason.
 func (s *Server) suspended(principal string) bool {
 	now := time.Now()
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if b.Deny && b.Resource == "/" && b.Role == auth.RoleReader && b.Permission == "" &&
 			!b.OwnOnly && b.Live(now) && strings.EqualFold(b.Principal, principal) {
 			return true

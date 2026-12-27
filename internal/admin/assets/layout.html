@@ -137,6 +137,8 @@
 {{if .NavGroups}}{{template "rail" .}}{{end}}
 
 <main id="main" tabindex="-1" class="shell">
+{{if .MovedTo}}{{if ne .Nav "online"}}<p class="notice">This is a copy. Your site is online now, and what you change here does not reach it.
+  <a href="{{.MovedTo}}" target="_blank" rel="noopener noreferrer">Work on it there</a>, or see <a href="/online">Put it online</a>.</p>{{end}}{{end}}
 {{/*
   The way up, on every screen below a destination in the menu: an editor
   under Pages, an agent under Agents, a refusal under the screen it was

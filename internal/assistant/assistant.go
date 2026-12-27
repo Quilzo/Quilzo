@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -352,7 +353,7 @@ func (a Assistant) Validate() error {
 	if strings.TrimSpace(a.Title) == "" {
 		return fmt.Errorf("%s needs a title a visitor will see", a.Name)
 	}
-	if len(a.Instructions) > MaxInstructions {
+	if utf8.RuneCountInString(a.Instructions) > MaxInstructions {
 		return fmt.Errorf("%s's instructions are over %d characters",
 			a.Name, MaxInstructions)
 	}

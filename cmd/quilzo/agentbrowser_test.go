@@ -371,6 +371,9 @@ func TestAFailedLaunchGivesItsPlaceBack(t *testing.T) {
 	if err := cfg.Set("browser.sessions", "1", "a test about places", "test"); err != nil {
 		t.Fatal(err)
 	}
+	if err := cfg.Set("site.base_url", "https://ours.example.com", "a test about the own site", "test"); err != nil {
+		t.Fatal(err)
+	}
 	if err := saveConfig(root, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -383,6 +386,9 @@ func TestAFailedLaunchGivesItsPlaceBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rb.end()
+	if rb.driver.Own != "ours.example.com" {
+		t.Errorf("the browser takes %q for the owner's own site", rb.driver.Own)
+	}
 	open := agent.Action{Op: "browser_open", Input: map[string]any{"url": "https://shop.example.com/cart"}}
 	for i := 0; i < 3; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

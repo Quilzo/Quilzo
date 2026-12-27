@@ -10,6 +10,7 @@ import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
 import { part, lines, whoFrom, sorry } from './part.js';
+import { arrival } from './move.js';
 import { STORE, both, changes, isFronts, isGiven, isPiece, session, shown } from './share.js';
 
 const DOOR = '127.0.0.1:8080';
@@ -28,12 +29,17 @@ export class ForFront extends WorkerEntrypoint {
 }
 
 export class Office extends DurableObject {
-  #disk; #part; #files; #next; #sending; #soon;
+  #disk; #part; #files; #next; #sending; #soon; #arrival;
 
   constructor(ctx, env) {
     super(ctx, env);
     const { sql } = ctx.storage;
     this.#disk = disk(sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#wrote(p) });
+    // One that is moved into waits for its files (move.js).
+    this.#arrival = arrival({
+      sql, whole: this.#disk.whole, secret: env.MOVE, front: env.FRONT,
+      settled: async () => { this.#oweAll(); await this.#send(); await this.wake(); },
+    });
     // What the front is still to be sent, in the order it changed.
     sql.exec('CREATE TABLE IF NOT EXISTS owed(n INTEGER PRIMARY KEY AUTOINCREMENT, p TEXT NOT NULL UNIQUE)');
     for (const d of ['/tmp', '/app']) this.#disk.whole.folder(d);
@@ -50,7 +56,7 @@ export class Office extends DurableObject {
     this.#part = part({
       runner, program, table, doors: [DOOR],
       ops: both(this.#disk.ops, isFronts, this.#files.call),
-      env: { ADMIN_URL: env.ADMIN_URL, SITE_URL: env.SITE_URL, ...(env.BEGIN && { BEGIN: env.BEGIN }) },
+      env: Object.fromEntries(['ADMIN_URL', 'SITE_URL', 'BEGIN', 'BEGIN_FOR'].filter((k) => env[k]).map((k) => [k, env[k]])),
       world: { due: (f) => { this.#next = () => new Promise((say) => f(say)); } },
       quietly: () => ctx.waitUntil(this.#rest()),
       stopped: (why) => { console.error('the office stopped: ' + why); setTimeout(() => ctx.abort(why), 100); },
@@ -58,7 +64,12 @@ export class Office extends DurableObject {
   }
 
   async fetch(req) {
-    try { return await this.#part.answer(req, DOOR, whoFrom(req)); } catch (e) {
+    try {
+      const moved = new URL(req.url).pathname === '/move' && await this.#arrival.answer(req);
+      if (moved) return moved;
+      if (this.#arrival.waiting) return sorry();
+      return await this.#part.answer(req, DOOR, whoFrom(req));
+    } catch (e) {
       console.error('answering ' + req.method + ': ' + (e.stack || e));
       return sorry();
     }
@@ -77,6 +88,7 @@ export class Office extends DurableObject {
   #send() { return (this.#sending ??= this.#sendAll().finally(() => { this.#sending = null; })); }
 
   async #sendAll() {
+    if (this.#arrival.waiting) return;
     const { sql } = this.ctx.storage, { ops, whole } = this.#disk;
     const read = (p) => (whole.exists(p) ? whole.get(p) : null);
     for (;;) {
@@ -128,6 +140,7 @@ export class Office extends DurableObject {
   }
 
   async wake() {
+    if (this.#arrival.waiting) throw new Error('it is being moved in');
     const leave = this.#part.clock.enter();
     try { await this.#part.start(); } finally { leave(); }
   }
@@ -146,6 +159,7 @@ export class Office extends DurableObject {
   }
 
   async alarm() {
+    if (this.#arrival.waiting) return;
     await this.#send();
     await this.wake();
   }

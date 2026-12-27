@@ -95,13 +95,24 @@ func (l *List) NewIssue(page, subject, state, by, note string, now time.Time) (I
 	if strings.TrimSpace(page) == "" {
 		return Issue{}, errors.New("an issue is a published page; name it")
 	}
-	if state == Proposed {
-		open, err := l.Issues()
-		if err != nil {
+	// Held while an issue is made, so of two presses of Send the second
+	// finds what the first made.
+	unlock, err := atomicfile.Lock(filepath.Join(l.dir, "issues", ".lock"))
+	if err != nil {
+		return Issue{}, err
+	}
+	defer unlock()
+	all, err := l.Issues()
+	if err != nil {
+		return Issue{}, err
+	}
+	if state != Proposed {
+		if err := sentAlready(all, page, subject, now); err != nil {
 			return Issue{}, err
 		}
+	} else {
 		n := 0
-		for _, is := range open {
+		for _, is := range all {
 			if is.State == Proposed {
 				n++
 			}
@@ -122,6 +133,28 @@ func (l *List) NewIssue(page, subject, state, by, note string, now time.Time) (I
 		is.SentBy = by
 	}
 	return is, l.SaveIssue(is)
+}
+
+// justSent is how long after a page went to the list the same page, under
+// the same subject, does not go again.
+const justSent = 10 * time.Minute
+
+// sentAlready is why a page is not sent: it is on its way under the same
+// subject, stopped part way, or went a moment ago. Pressed twice, Send made
+// two issues, and everybody got both.
+func sentAlready(all []Issue, page, subject string, now time.Time) error {
+	for _, is := range all {
+		switch {
+		case is.Page != page || is.Subject != subject:
+		case is.State == Sending || is.State == Stopped:
+			return fmt.Errorf("%q is already on its way, as issue %s. If it stopped, carry on with that one, "+
+				"so nobody gets it twice", subject, is.ID)
+		case is.State == Sent && now.Sub(is.Finished) < justSent:
+			return fmt.Errorf("%q went to the list a moment ago, as issue %s. To send the page again now, "+
+				"give it another subject", subject, is.ID)
+		}
+	}
+	return nil
 }
 
 // SaveIssue keeps an issue.
@@ -198,6 +231,23 @@ func (l *List) Reached(id string) (map[string]bool, error) {
 	return out, sc.Err()
 }
 
+// endLine finishes a line cut short, by a disk that was full or a program
+// that was stopped, so the next address is on a line of its own. It was
+// written on the end of the cut one, was not read as reached, and got the
+// issue twice.
+func endLine(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil || last[0] == '\n' {
+		return err
+	}
+	_, err = f.WriteString("\n")
+	return err
+}
+
 func (l *List) reached(f *os.File, id string) error {
 	if _, err := f.WriteString(id + "\n"); err != nil {
 		return err
@@ -258,11 +308,14 @@ func (l *List) Send(id, by string, deliver Deliver, pace time.Duration, now func
 	if err := l.SaveIssue(is); err != nil {
 		return is, err
 	}
-	log, err := os.OpenFile(l.reachedPath(id), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	log, err := os.OpenFile(l.reachedPath(id), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return is, err
 	}
 	defer log.Close()
+	if err := endLine(log); err != nil {
+		return is, err
+	}
 
 	refused := 0
 	finish := func(state string) (Issue, error) {
@@ -285,7 +338,11 @@ func (l *List) Send(id, by string, deliver Deliver, pace time.Duration, now func
 			continue
 		}
 		if err != nil {
-			return is, err
+			// Said, and no reason to keep it from everybody after them: it
+			// ended the send there, and again each time it was carried on.
+			is.Failed++
+			is.Problem = clip(oneLine("could not be read, and was not sent to: "+err.Error()), 300)
+			continue
 		}
 		if err := deliver(s); err != nil {
 			is.Failed++

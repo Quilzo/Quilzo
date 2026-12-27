@@ -15,6 +15,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/saml"
+	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
 // confirm is signIn from a session that has to prove its person: the same
@@ -155,6 +156,17 @@ func TestAPasskeyIsAddedFromTwoFactorsOnceCompulsory(t *testing.T) {
 	srv.MFAFrom = time.Now().Add(time.Hour)
 	if err := srv.mayEnrol(one); err != nil {
 		t.Errorf("in the grace a token's session could not add its first passkey: %v", err)
+	}
+	// The first, and no other: a copied token would otherwise bind the
+	// copier's key beside the person's own, or take theirs away, and go on
+	// signing in after the token was revoked.
+	srv.Passkeys = &Passkeys{Credentials: []StoredCredential{{RelyingParty: "example.org",
+		Credential: webauthn.Credential{ID: []byte("theirs"), Principal: "editor"}}}}
+	if err := srv.mayEnrol(one); err == nil {
+		t.Error("a token's session added a passkey beside the one its person has")
+	}
+	if err := srv.mayEnrol(principal{Name: "editor", Role: one.Role, Scope: "/", Level: 2}); err != nil {
+		t.Errorf("a session signed in with the passkey could not add another: %v", err)
 	}
 	srv.MFAFrom = time.Now().Add(-time.Hour)
 	if err := srv.mayEnrol(one); err == nil {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collab"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/site"
@@ -581,5 +583,47 @@ func TestAnAgentProposingASignedPackageIsNotToldOfAFlag(t *testing.T) {
 	body, _ := json.Marshal(pkg)
 	if _, _, err := readFeatureBytes(root, body, ""); err == nil || !strings.Contains(err.Error(), "--keys") {
 		t.Errorf("the command line's own words: %v", err)
+	}
+}
+
+// What another assistant leaves for a person to fill in holds the page back,
+// as what this one leaves does; and where people would read it at once it is
+// not written at all.
+func TestABlankOverTheInterfaceIsNotPublished(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("QUILZO_TOKEN", "")
+	root := storeFolder(t)
+	if err := cmdInit(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := putCheckedRecords(root, "samples", []map[string]any{{"name": "first"}}, asAdmin("dana")); err != nil {
+		t.Fatal(err)
+	}
+	do := siteCrew(t, root)
+	if got := do("quilzo_write", "write_page", map[string]any{"page": "visit",
+		"fields": map[string]any{"title": "Visit", "body": "We open at [[your opening time]]."}}); !strings.Contains(fmt.Sprint(got), "wrote visit") {
+		t.Fatal(got)
+	}
+	s, err := store.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set gate.Set
+	for _, g := range contentGates(root, s, "", "") {
+		if g.Name == gate.Blanks {
+			set = append(set, g)
+		}
+	}
+	if refused, _, err := set.Run(); err != nil || refused == nil || !strings.Contains(refused.Findings[0].Detail, "your opening time") {
+		t.Errorf("the page may be published: %+v, %v", refused, err)
+	}
+	for op, args := range map[string]map[string]any{
+		"write_record":         {"collection": "samples", "fields": map[string]any{"name": "[[its name]]"}},
+		"declare_assistant":    {"name": "help", "title": "Help", "greeting": "Call [[your number]]"},
+		"propose_notification": {"title": "Open", "body": "At [[your opening time]]"},
+	} {
+		if got := do("quilzo_write", op, args); !strings.Contains(fmt.Sprint(got), "which is for a page") {
+			t.Errorf("%s was taken: %v", op, got)
+		}
 	}
 }

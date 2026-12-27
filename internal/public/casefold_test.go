@@ -284,3 +284,17 @@ func TestASnippetIsFoundAsTheSearchFoundThePage(t *testing.T) {
 		t.Errorf("a word that is not there is found at %d", at)
 	}
 }
+
+// A line of context begins and ends at a letter in any script, one written
+// without spaces included.
+func TestASnippetIsCutBetweenLetters(t *testing.T) {
+	for pad := range 4 {
+		// A word before and after it, so the window's ends fall anywhere in
+		// a letter of three bytes.
+		text := strings.Repeat("営業時間は毎日九時から", 12) + strings.Repeat("9", pad) + "京都" + strings.Repeat("1", pad) + strings.Repeat("駅の前にあります", 12)
+		got := snippetFor(map[string]any{"body": text}, []string{"body"}, "京都")
+		if !utf8.ValidString(got) || !strings.Contains(got, "京都") {
+			t.Errorf("%q", got)
+		}
+	}
+}

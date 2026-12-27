@@ -97,6 +97,10 @@ func TestANumberIsWrittenBackAsANumber(t *testing.T) {
 	if _, isNumber := pct.(float64); !isNumber {
 		t.Errorf("pct came back as %T (%v), not a number", pct, pct)
 	}
+	// A page is kept as JSON, which has no such number: it stays a word.
+	if v, _ := coerce(41.0, "NaN"); v != "NaN" {
+		t.Errorf("NaN came back as %T", v)
+	}
 }
 
 // Adding an entry copies the shape of the one before it and clears the words,

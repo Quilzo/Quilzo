@@ -124,7 +124,7 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 			form.Choice, form.Agree, form.File},
 		"MaxRetention": form.MaxRetentionDays, "Bases": form.Bases,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanErase": s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed,
+		"CanErase": s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 	})
 }
 

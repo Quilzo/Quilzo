@@ -23,7 +23,7 @@
   </div>
 
   {{with .Ceremony}}{{template "approval-ceremony" .}}{{end}}
-  <form method="post" action="/assist/{{.Talk.ID}}" class="talk-say" data-say>
+  <form method="post" action="/assist/{{.Talk.ID}}" class="talk-say" data-say{{if .CanDesign}} enctype="multipart/form-data"{{end}}>
     <input type="hidden" name="do" value="say">
     <input type="hidden" name="page" value="{{.Page}}" data-page>
     <input type="hidden" name="marks" value="" data-marks>
@@ -43,6 +43,7 @@
       </select>
       <button type="submit" data-send>Send</button>
     </div>
+    {{template "showdesign" .}}
     {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>

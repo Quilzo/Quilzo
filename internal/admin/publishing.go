@@ -114,8 +114,8 @@ func (s *Server) handlePublishing(w http.ResponseWriter, r *http.Request) {
 		"Fired": fired, "InServer": inServer,
 		"Locks": held, "Now": time.Now().Unix(),
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanPromote": s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed,
-		"CanEdit":    s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanPromote": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"CanEdit":    s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	})
 }
 

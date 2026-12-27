@@ -259,12 +259,13 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		off     = "off, by tryable"
 		door    = "refused at the door, by notTried"
 		unset   = "set only by serving"
+		tried   = "set by trySiteAt on its copy: figures are of made-up numbers"
 	)
 	site := map[string]string{
 		"Store": reads, "Shared": reads, "Layouts": reads, "Name": reads, "Description": reads,
 		"LoadProvenance": reads, "CSP": reads, "CSPValue": reads, "Speculate": reads, "HSTS": reads,
 		"Ref": reads, "Commit": reads, "Index": reads, "Search": reads, "Licence": reads, "Marking": reads,
-		"Security": reads, "Crawl": reads, "Fonts": reads, "Background": reads, "ThemeColour": reads,
+		"Security": reads, "Crawl": reads, "Fonts": reads, "ArtColours": reads, "Background": reads, "BackgroundDark": reads, "ThemeColour": reads,
 		"Stylesheet": reads, "BaseURL": reads, "Redirects": reads, "Locales": reads, "Listings": reads,
 		"Feed": reads, "Catalogue": reads, "Events": reads, "Blog": reads, "Buy": reads, "BuyTag": reads,
 		"UCP": reads, "AgentCard": reads, "StampKey": reads, "ToolsOff": reads, "ToolsTrial": reads,
@@ -287,7 +288,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
-		"MemberData": {"Set": reads, "SentOn": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped},
+		"MemberData": {"Set": reads, "SentOn": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Tried": tried},
 	}
 	check := func(what string, typ reflect.Type, known map[string]string) {
 		for i := range typ.NumField() {

@@ -386,7 +386,7 @@ func (s *Server) storedTokens() *auth.TokenStore {
 			return toks
 		}
 	}
-	return s.Tokens
+	return s.TokensNow()
 }
 
 // storedRules is the access rules and the credentials as they are stored
@@ -403,10 +403,10 @@ func (s *Server) storedRules() (*auth.Policy, *auth.TokenStore) {
 		}
 	}
 	if pol == nil {
-		pol = s.Policy
+		pol = s.PolicyNow()
 	}
 	if toks == nil {
-		toks = s.Tokens
+		toks = s.TokensNow()
 	}
 	return pol, toks
 }
@@ -566,7 +566,7 @@ func (s *Server) scopesFor(p principal) []string {
 	var out []string
 	for _, sc := range oauthas.Scopes {
 		act := roleActions[sc.Role]
-		if s.Policy == nil || !s.Policy.Evaluate(p.Name, act, "/").Allowed {
+		if s.PolicyNow() == nil || !s.PolicyNow().Evaluate(p.Name, act, "/").Allowed {
 			continue
 		}
 		if auth.CheckCredential(p.Role, p.Scope, p.Limits, act, "/") != nil {
@@ -580,10 +580,10 @@ func (s *Server) scopesFor(p principal) []string {
 // vouched reports whether this session was proved by a passkey or single
 // sign-on, which is what a lockdown lets through.
 func (s *Server) vouched(p principal) bool {
-	if s.Tokens == nil {
+	if s.TokensNow() == nil {
 		return false
 	}
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if t.ID == p.TokenID {
 			return t.Session
 		}
@@ -691,7 +691,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.As(err, &na):
 		page(http.StatusForbidden, map[string]any{"Mode": "notallowed", "Host": na.Host,
-			"CanAllow": s.Policy != nil && s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
+			"CanAllow": s.PolicyNow() != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
 				auth.CheckCredential(p.Role, p.Scope, p.Limits, auth.ActGrant, "/") == nil,
 			"Return": r.URL.RequestURI()})
 		return
@@ -734,12 +734,6 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		"Choices": choices, "Resource": req.Resource})
 }
 
-func (s *Server) saveTokens() {
-	if s.SaveTokens != nil && s.Tokens != nil {
-		_ = s.SaveTokens(s.Tokens)
-	}
-}
-
 func hostOf(raw string) string {
 	if u, err := url.Parse(raw); err == nil {
 		return u.Host
@@ -760,7 +754,7 @@ func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg, oauth, on := s.interfaceOn()
-	admin := s.Policy != nil && s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
+	admin := s.PolicyNow() != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
 		auth.CheckCredential(p.Role, p.Scope, p.Limits, auth.ActGrant, "/") == nil
 	data := map[string]any{"Nav": "apps", "Title": "Connected apps", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
@@ -820,7 +814,7 @@ func (s *Server) handleAppsReceipt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	admin := s.Policy != nil && s.Policy.Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
+	admin := s.PolicyNow() != nil && s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed &&
 		auth.CheckCredential(p.Role, p.Scope, p.Limits, auth.ActGrant, "/") == nil
 	var found *oauthas.Grant
 	for i := range grants {
@@ -893,7 +887,6 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 				back(err.Error(), "")
 				return
 			}
-			s.saveTokens()
 			back("", g.ClientName+" is disconnected. Its tokens stopped working at once.")
 			return
 		}
@@ -939,8 +932,11 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 			back("", "Apps from "+host+" may now ask people to connect.")
 			return
 		}
-		n := oa.EndWhere(oauthas.FromHost(host), p.Name, "apps from "+host+" are no longer allowed")
-		s.saveTokens()
+		n, err := oa.EndWhere(oauthas.FromHost(host), p.Name, "apps from "+host+" are no longer allowed")
+		if err != nil {
+			back("Apps from "+host+" can no longer connect, but "+err.Error(), "")
+			return
+		}
 		back("", "Apps from "+host+" can no longer connect, and "+countOf(n, "connection", "connections")+" from there ended.")
 	case "register":
 		redirects := strings.Fields(r.FormValue("redirects"))
@@ -965,7 +961,7 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 	case "unregister":
 		id := r.FormValue("client")
 		removed := false
-		_ = oa.Store.ChangeClients(func(cs *[]oauthas.Client, _ *[]string) error {
+		err := oa.Store.ChangeClients(func(cs *[]oauthas.Client, _ *[]string) error {
 			var keep []oauthas.Client
 			for _, c := range *cs {
 				if c.ID == id {
@@ -977,13 +973,20 @@ func (s *Server) handleAppsAct(w http.ResponseWriter, r *http.Request) {
 			*cs = keep
 			return nil
 		})
+		if err != nil {
+			back("The app could not be removed: "+err.Error(), "")
+			return
+		}
 		if !removed {
 			back("No such app.", "")
 			return
 		}
 		s.audit("oauth.app-removed", "/", map[string]string{"by": p.Name, "client": id})
-		n := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == id }, p.Name, "the app was removed from the register")
-		s.saveTokens()
+		n, err := oa.EndWhere(func(g oauthas.Grant) bool { return g.Client == id }, p.Name, "the app was removed from the register")
+		if err != nil {
+			back("The app was removed, but "+err.Error(), "")
+			return
+		}
 		back("", "Removed, and "+countOf(n, "connection", "connections")+" ended.")
 	default:
 		back("That is not something this screen does.", "")

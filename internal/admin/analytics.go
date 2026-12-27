@@ -159,7 +159,7 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		data["S"] = sum
 	}
 	data["Missing"] = missing
-	data["CanRedirect"] = s.Analytics.Redirect != nil && s.Policy.Evaluate(p.Name, auth.ActPublish, "/").Allowed
+	data["CanRedirect"] = s.Analytics.Redirect != nil && s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed
 	data["Message"], data["Error"] = r.URL.Query().Get("m"), r.URL.Query().Get("e")
 	s.render(w, r, "analytics.html", data)
 }

@@ -5,6 +5,7 @@ package member
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -251,10 +252,10 @@ func TestAnInvitationIsUsedOnceAndExpires(t *testing.T) {
 	if err := s.CheckInvite(strings.ToLower(code)); err != nil {
 		t.Errorf("checking a live code: %v", err)
 	}
-	if err := s.UseInvite(code); err != nil {
+	if _, _, err := s.CreateInvited("Bo", key("bo"), code); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UseInvite(code); !errors.Is(err, ErrNoCode) {
+	if _, _, err := s.CreateInvited("Cy", key("cy"), code); !errors.Is(err, ErrNoCode) {
 		t.Error("an invitation was used twice")
 	}
 	late, _, _ := s.NewInvite("staff", "")
@@ -445,11 +446,11 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		if err := s.UseInvite(code); err != nil {
+		if _, _, err := s.CreateInvited("Somebody", key(fmt.Sprint("k", i)), code); err != nil {
 			t.Fatalf("person %d: %v", i+1, err)
 		}
 	}
-	if err := s.UseInvite(code); !errors.Is(err, ErrNoCode) {
+	if _, _, err := s.CreateInvited("Somebody", key("late"), code); !errors.Is(err, ErrNoCode) {
 		t.Errorf("a fourth account was made with it: %v", err)
 	}
 	if len(s.Invites()) != 0 {
@@ -458,6 +459,170 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 	for _, n := range []int{0, -1, MaxInvited + 1} {
 		if _, _, err := s.NewInviteFor("staff", "", n); err == nil {
 			t.Errorf("an invitation for %d was made", n)
+		}
+	}
+}
+
+// A session that ended by itself is not counted as one somebody is signed
+// in with, and is swept away, a recovery code's with it.
+func TestASessionThatEndedIsNeitherCountedNorKept(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Now = func() time.Time { return now }
+	m, _, err := s.Create("Ada", webauthn.Credential{ID: []byte("k"), PublicKey: []byte("p")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartRecoverySession(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(RecoveryLife + time.Minute)
+	if _, err := s.StartSession(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Sessions(m.ID); n != 1 {
+		t.Errorf("%d sessions counted, and one is in force", n)
+	}
+	now = now.Add(SessionIdle + time.Minute)
+	if n := s.Sessions(m.ID); n != 0 {
+		t.Errorf("%d sessions counted, and none is in force", n)
+	}
+	if n := s.Sweep(); n != 2 {
+		t.Errorf("%d swept, and two had ended", n)
+	}
+	if left, _ := os.ReadDir(filepath.Join(s.Dir, "sessions")); len(left) != 0 {
+		t.Errorf("%d ended sessions are kept", len(left))
+	}
+}
+
+// An account that cannot be read is somebody's still. It is named rather
+// than left out, its member is not signed out by it, and it can be deleted.
+func TestAnAccountThatCannotBeReadIsNotNobodys(t *testing.T) {
+	s, _ := newStore(t)
+	ada, _, err := s.Create("Ada", key("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bo, _, err := s.Create("Bo", key("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.StartSession(ada.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.Dir, ada.ID+".json")
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, whole[:len(whole)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := s.List()
+	if len(all) != 1 || all[0].ID != bo.ID || err == nil || !strings.Contains(err.Error(), ada.ID) {
+		t.Errorf("the list with one unread: %d accounts, %v", len(all), err)
+	}
+	if _, err := s.OfSubject("somebody"); err == nil {
+		t.Error("whose accounts somebody has was answered with one unread")
+	}
+	if _, err := s.SessionMember(token); err == nil {
+		t.Fatal("signed in to an account that cannot be read")
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.SessionMember(token); err != nil || m.ID != ada.ID {
+		t.Errorf("once it can be read again its member is signed out: %v", err)
+	}
+
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ada.ID); err != nil {
+		t.Fatalf("deleting it: %v", err)
+	}
+	if _, _, err := s.ByCredential([]byte("a")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("its passkey after that: %v", err)
+	}
+	if all, err := s.List(); len(all) != 1 || err != nil {
+		t.Errorf("after deleting it: %d accounts, %v", len(all), err)
+	}
+}
+
+// shut makes a folder one nothing can be added to, as a full disk does,
+// until the function it answers with.
+func shut(t *testing.T, dir string) func() {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder nobody may write to is not one here")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	open := func() { _ = os.Chmod(dir, 0o700) }
+	t.Cleanup(open)
+	return open
+}
+
+// An account and its invitation go together: one that could not be kept
+// costs nobody their invitation and leaves nothing of itself, and one whose
+// invitation could not be spent is not made.
+func TestAnAccountAndItsInvitationGoTogether(t *testing.T) {
+	for _, full := range []string{".", "keys", "recovery", "invites"} {
+		for _, people := range []int{1, 2} {
+			s, _ := newStore(t)
+			code, _, err := s.NewInviteFor("staff", "", people)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open := shut(t, filepath.Join(s.Dir, full))
+			if _, codes, err := s.CreateInvited("Ada", key("a"), code); err == nil || codes != nil {
+				t.Fatalf("%s full: an account was made with %d codes", full, len(codes))
+			}
+			open()
+			if all, err := s.List(); len(all) != 0 || err != nil {
+				t.Errorf("%s full: %d accounts are there all the same, %v", full, len(all), err)
+			}
+			for _, kind := range []string{"keys", "recovery"} {
+				if left, _ := os.ReadDir(filepath.Join(s.Dir, kind)); len(left) != 0 {
+					t.Errorf("%s full: %d files are left in %s", full, len(left), kind)
+				}
+			}
+			for i := range people {
+				if _, _, err := s.CreateInvited("Ada", key(fmt.Sprint("a", i)), code); err != nil {
+					t.Fatalf("%s full: person %d of %d after that: %v", full, i+1, people, err)
+				}
+			}
+			if _, _, err := s.CreateInvited("Eve", key("e"), code); !errors.Is(err, ErrNoCode) {
+				t.Errorf("one more than it was for: %v", err)
+			}
+		}
+	}
+}
+
+// Somebody whose new codes could not be kept still has the old ones.
+func TestNewCodesThatCouldNotBeKeptLeaveTheOldOnes(t *testing.T) {
+	for _, full := range []string{".", "recovery"} {
+		s, _ := newStore(t)
+		ada, codes, err := s.Create("Ada", key("a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		open := shut(t, filepath.Join(s.Dir, full))
+		if fresh, err := s.NewRecoveryCodes(ada.ID); err == nil || fresh != nil {
+			t.Fatalf("%s full: %d new codes were made", full, len(fresh))
+		}
+		open()
+		if left, _ := os.ReadDir(filepath.Join(s.Dir, "recovery")); len(left) != RecoveryCodes {
+			t.Errorf("%s full: %d codes are kept, and she has %d", full, len(left), RecoveryCodes)
+		}
+		if m, err := s.Recover(codes[0]); err != nil || m.ID != ada.ID {
+			t.Errorf("%s full: a code she has after that: %v", full, err)
 		}
 	}
 }

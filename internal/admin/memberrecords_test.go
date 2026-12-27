@@ -272,6 +272,7 @@ func TestSomebodyLetsOthersSeeARecord(t *testing.T) {
 	srv, token := setup(t)
 	k := wireMemberRecords(srv)
 	k.coll.SeenBy, k.coll.Waiting = "Other people with an account here can see “What it is about”.", 1
+	k.coll.Shared = true
 	k.records[0].Waiting, k.records[1].Seen = true, true
 	waits, seen := k.records[0].ID, k.records[1].ID
 

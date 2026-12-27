@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Who is following, and what arrives in the inbox.
@@ -112,12 +113,14 @@ func (f *Followers) Add(e Follower) (bool, error) {
 	}
 	if existing, there := f.list[e.Actor]; there {
 		// The inbox may legitimately move — a server changing to a shared
-		// inbox, say — so it is updated, but that is not a new follower.
-		if existing.Inbox != e.Inbox {
+		// inbox, say — so it is updated and has to be kept, but that is not
+		// a second follower.
+		moved := existing.Inbox != e.Inbox
+		if moved {
 			existing.Inbox = e.Inbox
 			f.list[e.Actor] = existing
 		}
-		return false, nil
+		return moved, nil
 	}
 	if len(f.list) >= MaxFollowers {
 		return false, fmt.Errorf(
@@ -260,9 +263,14 @@ func Accept(actor, followActivityID, follower string, now time.Time) map[string]
 // eventually make a request to — which makes this the boundary, not the
 // delivery code.
 func validActor(raw string) error {
-	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return fmt.Errorf("no actor URL")
+	}
+	// What is checked is what is kept: one with a space beside it would be
+	// another sender than the one without, to everything that compares them,
+	// and one with a space inside it is no address at all.
+	if strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("the URL has a space in it")
 	}
 	if len(raw) > 2048 {
 		return fmt.Errorf("the URL is longer than 2048 characters")

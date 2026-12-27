@@ -125,18 +125,18 @@ func TestASessionPastedAtSignInIsMarkedAsSignedInWith(t *testing.T) {
 // than driven end to end, because the bug is which constructor was chosen,
 // and a ceremony test would pass with either.
 func TestEverySignInPathMintsASession(t *testing.T) {
-	for _, f := range []string{"oidcauth.go", "passkeys.go"} {
+	for _, f := range []string{"oidcauth.go", "passkeys.go", "samlauth.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		src := string(b)
-		if strings.Contains(src, "Tokens.Issue(") ||
-			strings.Contains(src, "Tokens.IssueScoped(") {
+		if strings.Contains(src, ".Issue(") ||
+			strings.Contains(src, ".IssueScoped(") {
 			t.Errorf("%s mints a sign-in credential with Issue, which sign-out "+
 				"will not revoke; use IssueSession", f)
 		}
-		if !strings.Contains(src, "Tokens.IssueSession(") {
+		if !strings.Contains(src, "s.newSession(") {
 			t.Errorf("%s no longer mints a session at all", f)
 		}
 	}
@@ -198,5 +198,39 @@ func TestSigningOutEndsAnIdentityProviderSession(t *testing.T) {
 	srv.Handler().ServeHTTP(httptest.NewRecorder(), req)
 	if w := get(t, srv, "/", secret); w.Code == http.StatusOK {
 		t.Fatal("an identity-provider session outlived signing out")
+	}
+}
+
+// Signing out holds, whatever another request reads meanwhile.
+//
+// The session was ended in the copy every request shares, and the shared copy
+// was stored after it. A request that put a new copy in between the two had
+// read it before the session was ended, so that copy was stored, and the
+// session went on.
+func TestASignOutIsNotLostToAnotherRequest(t *testing.T) {
+	srv, tok := admins(t, "ann")
+	id := srv.Tokens.Snapshot()[0].ID
+	stored := srv.Tokens.Snapshot()
+	read := func() *auth.TokenStore { return &auth.TokenStore{Tokens: append([]auth.Token(nil), stored...)} }
+	srv.Reload = func() (*auth.Policy, *auth.TokenStore, error) { return nil, read(), nil }
+	srv.SaveTokens = func(ts *auth.TokenStore) error {
+		on := read()
+		ts.MergeInto(on, time.Now())
+		stored = on.Snapshot()
+		return nil
+	}
+	if err := srv.ChangeTokens(func(ts *auth.TokenStore) error {
+		before := read()
+		_, err := ts.Revoke(id)
+		srv.know(nil, before) // another request's, read a moment ago
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !stored[0].Revoked {
+		t.Error("the session was ended, and what is stored says it was not")
+	}
+	if w := get(t, srv, "/assist", tok["ann"]); w.Code == http.StatusOK {
+		t.Error("the session it ended still opens a screen")
 	}
 }

@@ -161,8 +161,10 @@ func TestANumberParameterRefusesText(t *testing.T) {
 		t.Errorf("matched %d for score 9, expected 1 — a number typed as a "+
 			"string must still compare equal to a stored number", got.Total)
 	}
-	if _, err := Resolve(l, idx, map[string]string{"score": "nine"}); err == nil {
-		t.Error("accepted text for a number parameter")
+	for _, text := range []string{"nine", "NaN", "Inf"} {
+		if got, err := Resolve(l, idx, map[string]string{"score": text}); err == nil {
+			t.Errorf("accepted %s for a number parameter, and matched %d", text, got.Total)
+		}
 	}
 }
 

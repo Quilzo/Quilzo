@@ -156,3 +156,27 @@ func TestAHandlerIsGivenTheCallsContext(t *testing.T) {
 		t.Errorf("the handler saw %v", got)
 	}
 }
+
+// Whatever arrives is one request or a refusal that is itself one answer.
+func FuzzParseMessage(f *testing.F) {
+	for _, s := range []string{`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x","arguments":{"operation":"y"},"_meta":{}}}`,
+		`{"jsonrpc":"2.0","id":1e999,"method":"x"}`, `[]`, `{"jsonrpc":"2.0","id":"a","method":"x","params":[1]}`, `{"id":{}}`} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, body []byte) {
+		req, bad := ParseMessage(body)
+		if bad != nil {
+			if _, err := json.Marshal(bad); err != nil || bad.Error == nil {
+				t.Fatalf("a refusal that cannot be sent: %v", err)
+			}
+			return
+		}
+		if req.Method == "" {
+			t.Fatal("a request for nothing")
+		}
+		CallNames(req.Params)
+		metaOf(req.Params)
+		_ = StdioRevision(req)
+		_, _ = decodeHeaderValue(string(req.Params))
+	})
+}

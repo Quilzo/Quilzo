@@ -412,6 +412,7 @@ func memberDataList(root string) error {
 		Who    string   `json:"who"`
 		May    string   `json:"may"`
 		Fields []string `json:"fields"`
+		Least  int      `json:"smallest_group,omitempty"`
 	}
 	type row struct {
 		Name  string `json:"name"`
@@ -442,7 +443,7 @@ func memberDataList(root string) error {
 			r.KeptDays = int(c.Retention().Hours() / 24)
 		}
 		for _, ru := range c.Rules {
-			r.Rules = append(r.Rules, rule{Who: ru.Who, May: ru.May, Fields: ru.Fields})
+			r.Rules = append(r.Rules, rule{Who: ru.Who, May: ru.May, Fields: ru.Fields, Least: ru.Least})
 		}
 		rows = append(rows, r)
 	}
@@ -470,6 +471,8 @@ func memberDataList(root string) error {
 			on := strings.Join(ru.Fields, ", ")
 			if ru.May == memberdata.Delete {
 				on = "their own"
+			} else if ru.May == memberdata.Total {
+				on = fmt.Sprintf("of %s, for %d people or more", on, max(ru.Least, memberdata.MinLeast))
 			}
 			w.Human("    %-16s may %-6s %s\n", ru.Who, ru.May, on)
 		}
@@ -676,7 +679,7 @@ func listMembersRecords(root, name, owner string, c *Caller) (*memberdata.Collec
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return coll, recs, bad, noteMemberRead(root, c, who, coll.Name, recs, false)
+	return coll, coll.WorkedAll(recs, time.Now()), bad, noteMemberRead(root, c, who, coll.Name, recs, false)
 }
 
 // readMembersRecord is one record as c may read it: its collection, the
@@ -702,7 +705,7 @@ func readMembersRecord(root, name, id string, c *Caller) (*memberdata.Collection
 	if err != nil {
 		return nil, memberdata.Record{}, nil, err
 	}
-	return coll, rec, fields, noteMemberRead(root, c, who, coll.Name, []memberdata.Record{rec}, false)
+	return coll, coll.Worked(rec, time.Now()), fields, noteMemberRead(root, c, who, coll.Name, []memberdata.Record{rec}, false)
 }
 
 // readMembersFile is the file a record holds in a field, or its small copy,
@@ -808,11 +811,11 @@ func memberDataShow(root, name, id string, c *Caller) error {
 	w.Human("%s%s%s in %s, account %s, sent %s, changed %s\n", bold, rec.ID, reset, coll.Name, rec.Owner,
 		rec.Created.Format("2006-01-02"), rec.Updated.Format("2006-01-02"))
 	for _, v := range shown {
-		label := v.Field
+		label, says := v.Field, v.Value
 		if f, ok := coll.Field(v.Field); ok {
-			label = f.Label
+			label, says = f.Label, memberdata.Written(f, says, "en")
 		}
-		w.Human("  %s%s%s\n    %s\n", dim, label, reset, v.Value)
+		w.Human("  %s%s%s\n    %s\n", dim, label, reset, says)
 	}
 	return nil
 }
@@ -1253,6 +1256,9 @@ func memberDataOps(srv *mcp.Server, root string, caller *Caller) {
 		Required: []string{"collection", "id", "fields"},
 		Keywords: []string{"member", "members", "app data", "records", "set", "fill", "status", "update"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
+		if err := noBlanks(a); err != nil {
+			return nil, err
+		}
 		into, _ := a["collection"].(string)
 		if err := collection.Reserved(into); err != nil {
 			return nil, &mcp.Refusal{Reason: err.Error()}
@@ -1400,7 +1406,7 @@ func memberDataOps(srv *mcp.Server, root string, caller *Caller) {
 func memberRecords(coll *memberdata.Collection, who memberdata.Who, fields []string, recs []memberdata.Record,
 	held int) map[string]any {
 	rows := []map[string]any{}
-	for _, r := range recs {
+	for _, r := range coll.WorkedAll(recs, time.Now()) {
 		rows = append(rows, map[string]any{"id": r.ID, "owner": r.Owner, "created": r.Created,
 			"updated": r.Updated, "fields": r.Shown(fields)})
 	}

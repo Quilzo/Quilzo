@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"Delete\",\"actor\":\"https://u#0 00000000000\",\"000000\":[[]]}")

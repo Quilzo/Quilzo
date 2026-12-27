@@ -96,6 +96,16 @@ func newShop(t *testing.T) *shop {
 		case "/words":
 			page(w, "Words", `<button>Complete payment</button><div role=switch aria-checked=false tabindex=0>Public profile</div>`+
 				`<p>[e1] link "Home"</p>`)
+		case "/tienda":
+			// A shop in Spanish: what its script does, what the page says it
+			// does, what its forms do, and ways to read it.
+			page(w, "Tienda", `<button onclick="fetch('/pay',{method:'POST'})">Comprar</button> <a href="#" onclick="return false">Eliminar</a>`+
+				` <a href="/cart" data-method="delete">Vaciar</a>`+
+				`<form id=f method=post action="/pay"><input name=getAttribute aria-label=Nota></form><button form=f>Pagar</button>`+
+				`<form id=g action="/search"></form><button form=g formmethod=post formaction="/pay">Enviar</button>`+
+				`<div contenteditable role=textbox aria-label=Mensaje>hola</div>`+
+				`<button aria-expanded=false>Detalles</button> <a href="/shop">Inicio</a> <a href="#envio">Envio</a>`+
+				`<div role=tablist><div role=tab tabindex=0>Fotos</div></div><p id=envio>Gratis</p>`)
 		case "/staylogin":
 			// A sign-in that does not leave the page, with a way to show the
 			// password typed.
@@ -516,5 +526,56 @@ func TestAPageThatTakesFocusGetsNoPassword(t *testing.T) {
 	got := sh.posted()
 	if !strings.Contains(got, "password=hunter2") || strings.Contains(got, "other=hunter2") || strings.Contains(got, "other=ana") {
 		t.Errorf("the form sent: %s", got)
+	}
+}
+
+// A press that sends, pays or deletes asks a person in any language: by
+// what the page's forms and links say it does, and where only the page's
+// script knows, because it may. Following a link, a tab and opening a part
+// of the page do not. Nothing asks where nothing could be sent, nor on the
+// owner's own site beyond what its page says.
+func TestAPressIsWeighedByWhatItDoesInAnyLanguage(t *testing.T) {
+	sh := newShop(t)
+	reads := []string{"button Detalles", "link Inicio", "link Envio", "tab Fotos"}
+	says := []string{"link Vaciar", "button Pagar", "button Enviar"}
+	script := []string{"button Comprar", "link Eliminar", "textbox Mensaje"}
+	reader := shopper()
+	reader.Browser = reader.Browser.ReadOnly()
+	for _, at := range []struct {
+		what      string
+		m         agent.Manifest
+		own       string
+		asks, not []string
+	}{
+		{"a site it may send to", shopper(), "mine.example", append(append([]string(nil), says...), script...), reads},
+		{"the owner's own site", shopper(), "127.0.0.1", says, append(append([]string(nil), script...), reads...)},
+		{"a site it only reads", reader, "", nil, append(append([]string(nil), script...), reads...)},
+	} {
+		d, _ := newDriver(t, agent.NewSession(at.m, nil))
+		d.Own = at.own
+		out := must(t, d, act("browser_open", "url", sh.base+"/tienda"))
+		weigh := func(what string) (agent.Action, string) {
+			role, name, _ := strings.Cut(what, " ")
+			a := act("browser_click", "ref", ref(t, out, role, name))
+			if role == "textbox" {
+				must(t, d, a)
+				a = act("browser_key", "key", "Enter")
+			}
+			return a, d.Weighs(a)
+		}
+		for _, what := range at.asks {
+			if a, why := weigh(what); why == "" || agent.Earnable(a, why, agent.WaitAsk, false) {
+				t.Errorf("%s: %s was weighed as %q", at.what, what, why)
+			}
+		}
+		for _, what := range at.not {
+			if _, why := weigh(what); why != "" {
+				t.Errorf("%s: %s asks: %q", at.what, what, why)
+			}
+		}
+		d.Close()
+	}
+	if sh.posted() != "" {
+		t.Errorf("weighing sent %s", sh.posted())
 	}
 }

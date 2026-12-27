@@ -34,7 +34,7 @@ import (
 func withRepairs(t *testing.T) (root, token, ana, bo string) {
 	t.Helper()
 	root, token = accessStore(t)
-	writes := []string{"what", "due", "cost", "photo"}
+	writes, two := []string{"what", "due", "cost", "photo"}, 2
 	c := memberdata.Collection{Name: "repairs", Title: "Repairs", Notice: "Your team sees what you add.",
 		Purpose: "to plan the work", Basis: "contract", UntilErased: true,
 		Fields: []form.Field{
@@ -45,9 +45,10 @@ func withRepairs(t *testing.T) (root, token, ana, bo string) {
 			{Name: "state", Label: "State", Kind: form.Choice, Choices: []string{"New", "Booked"}},
 			{Name: "invoice", Label: "Invoice", Kind: form.File, Accept: []string{"document"}},
 			{Name: "score", Label: "Score", Kind: form.Number},
+			{Name: "taxed", Label: "With tax", Kind: form.Formula, Formula: "cost * 1.2", Unit: "£", Decimals: &two},
 		},
 		Rules: []memberdata.Rule{
-			{Who: memberdata.Owner, May: memberdata.Read, Fields: []string{"what", "due", "cost", "photo", "state", "invoice", "score"}},
+			{Who: memberdata.Owner, May: memberdata.Read, Fields: []string{"what", "due", "cost", "photo", "state", "invoice", "score", "taxed"}},
 			{Who: memberdata.Owner, May: memberdata.Create, Fields: writes},
 			{Who: memberdata.Owner, May: memberdata.Delete},
 			{Who: memberdata.Staff, May: memberdata.Read, Fields: []string{"what", "photo", "state", "invoice"}},
@@ -93,8 +94,8 @@ func logged(t *testing.T, root, action string) []audit.Event {
 	return slices.DeleteFunc(events, func(e audit.Event) bool { return e.Action != action })
 }
 
-const repairsCSV = "What needs doing,Due,Cost,Account,Picture,Score,Colour\n" +
-	"Gutter,14/11/2026,\"£1,250.00\",Ana Reyes,gutter.jpg,9,red\n" +
+const repairsCSV = "What needs doing,Due,Cost,Account,Picture,Score,Colour,With tax\n" +
+	"Gutter,14/11/2026,\"£1,250.00\",Ana Reyes,gutter.jpg,9,red,£3\n" +
 	"Boiler,15/11/2026,lots,Bo Lind,,,\n" +
 	"Window,16/11/2026,40,Nobody Here,,,\n" +
 	",17/11/2026,40,Ana Reyes,,,\n" +
@@ -115,6 +116,7 @@ func TestASpreadsheetIsLookedAtBeforeItIsBroughtIn(t *testing.T) {
 		t.Fatalf("the look: %d %s", code, e)
 	}
 	for _, want := range []string{"→ account", "a spreadsheet holds no files", "neither whoever keeps a record nor staff write this", "Colour",
+		"this is worked out from the other fields, so nobody fills it in",
 		`line 3: Cost: "lots" is not a number`, `line 4: nobody with an account is called "Nobody Here"`, "line 5: What needs doing is required",
 		`line 6: 2 accounts are called "sam"`, "1 record of jobs.csv would be added to repairs, for 1 account", "nothing was written", "--skip-bad"} {
 		if !strings.Contains(o, want) {
@@ -135,7 +137,7 @@ func TestASpreadsheetIsLookedAtBeforeItIsBroughtIn(t *testing.T) {
 	}
 	recs := repairsKept(t, root)
 	if len(recs) != 1 || recs[0].Owner != ana || recs[0].Values["what"] != "Gutter" || recs[0].Values["due"] != "2026-11-14" ||
-		recs[0].Values["cost"] != "1250" || recs[0].Values["score"] != "" {
+		recs[0].Values["cost"] != "1250" || recs[0].Values["score"] != "" || recs[0].Values["taxed"] != "" {
 		t.Errorf("what was added: %+v", recs)
 	}
 	if l := logged(t, root, "memberdata.import"); len(l) != 1 || l[0].Detail["records"] != "1" || l[0].Kind != audit.KindHuman ||
@@ -300,7 +302,7 @@ func TestAnExportCarriesTheFilesInAPersonsRecords(t *testing.T) {
 	c, _ := set.Get("repairs")
 	data := []byte("%PDF-1.4 an invoice")
 	k := memberdata.Kept{FileRef: form.FileRef{Field: "invoice", Name: "invoice.pdf", Format: "pdf"}.Of(data)}
-	if _, err := st.Add(c, ana, memberdata.Taken{Values: map[string]string{"what": "Gutter", "invoice": "invoice.pdf"},
+	if _, err := st.Add(c, ana, memberdata.Taken{Values: map[string]string{"what": "Gutter", "cost": "10", "invoice": "invoice.pdf"},
 		Files: map[string]memberdata.File{"invoice": {Kept: k, Data: data}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +320,9 @@ func TestAnExportCarriesTheFilesInAPersonsRecords(t *testing.T) {
 	o := string(out)
 	if !strings.Contains(o, base64.StdEncoding.EncodeToString(data)) || !strings.Contains(o, k.SHA256) {
 		t.Errorf("the export does not carry the file:\n%s", firstLines(o, 60))
+	}
+	if !strings.Contains(o, `"taxed": "12"`) {
+		t.Errorf("the export does not carry what is worked out:\n%s", firstLines(o, 60))
 	}
 }
 

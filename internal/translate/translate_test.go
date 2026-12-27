@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/i18n"
 )
 
@@ -209,6 +211,21 @@ func TestAMarkerLostOrDoubledLeavesTheSentence(t *testing.T) {
 	}
 }
 
+// What only a person can fill in stays as the page has it, so that it is
+// filled in on both, and neither is published before it is.
+func TestABlankIsTheSameBlankInEveryLanguage(t *testing.T) {
+	masked, spans := protect("Call us on [[your phone number]] today.")
+	if masked != "Call us on ⟦1⟧ today." {
+		t.Fatalf("the model is given %q", masked)
+	}
+	if got, ok := restore("Llámenos hoy al ⟦1⟧.", masked, spans); !ok || got != "Llámenos hoy al [[your phone number]]." {
+		t.Errorf("%q %v", got, ok)
+	}
+	if got, ok := restore("Llámenos al [[su número]] ⟦1⟧.", masked, spans); ok {
+		t.Errorf("a blank nobody wrote was taken: %q", got)
+	}
+}
+
 // A model talked into it by the page adds no address, tag or code of its
 // own; and when no sentence can be used there is no page.
 func TestAnAddedLinkIsRefused(t *testing.T) {
@@ -236,8 +253,32 @@ func TestAnAddedLinkIsRefused(t *testing.T) {
 	}
 }
 
+// A model that cannot say so much at once is asked for less, and what was
+// done before stays done.
+func TestAPageTooLongForOneAnswerIsAskedForInParts(t *testing.T) {
+	var body []string
+	for i := range 12 {
+		body = append(body, fmt.Sprintf("Sentence number %d.", i))
+	}
+	m, asked := &stand{}, 0
+	ask := func(ctx context.Context, system, user string) (string, string, error) {
+		var batch []string
+		if err := json.Unmarshal([]byte(user), &batch); err != nil {
+			return "", "", err
+		}
+		if asked++; len(batch) > 3 {
+			return "", "m", assist.ErrCut
+		}
+		return m.ask(ctx, system, user)
+	}
+	res, err := Draft(context.Background(), Request{Body: map[string]any{"body": strings.Join(body, " ")}, From: "en", To: "fr", Ask: ask})
+	if err != nil || res.Untranslated != 0 || res.FromModel != 12 || asked != 6 {
+		t.Errorf("%+v after %d, %v", res, asked, err)
+	}
+}
+
 func TestAnAnswerOfTheWrongShapeIsRefused(t *testing.T) {
-	for _, answer := range []string{"Sorry, I cannot.", `["one"]`, `["a", "b", "c"]`, `[1, 2]`} {
+	for _, answer := range []string{"Sorry, I cannot.", `[]`, `["a", "b", "c"]`, `[1, 2]`} {
 		ask := func(context.Context, string, string) (string, string, error) { return answer, "m", nil }
 		_, err := Draft(context.Background(), Request{Body: map[string]any{"body": "One. Two."}, From: "en", To: "fr", Ask: ask})
 		if err == nil {
@@ -392,7 +433,8 @@ func TestTheGlossaryCatchesKeptAndRequiredTerms(t *testing.T) {
 func TestAnAppsPartKeepsTheNamesItShowsBy(t *testing.T) {
 	in := map[string]any{"title": "Work", "sections": []any{map[string]any{"app_data": map[string]any{
 		"title": "Tasks", "button": "Add a task", "empty": "Nothing yet", "name": "Team tasks", "view": "board", "group": "status",
-		"sort": "-due", "whose": "Mine", "fields": []any{"Due day"}, "filters": []any{"Status"}, "where": map[string]any{"status": "In progress"}}}}}
+		"sort": "-due", "whose": "Mine", "fields": []any{"Due day"}, "filters": []any{"Status"}, "where": map[string]any{"status": "In progress"},
+		"figures": []any{map[string]any{"label": "Still open", "show": "Count", "of": "Hours", "where": map[string]any{"status": []any{"In progress"}}}}}}}}
 	m := &stand{name: "stand-in"}
 	res, err := Draft(context.Background(), Request{Body: in, From: "en", To: "fr", Ask: m.ask})
 	if err != nil {
@@ -405,6 +447,11 @@ func TestAnAppsPartKeepsTheNamesItShowsBy(t *testing.T) {
 		case "title", "button", "empty":
 			if got[k] != "fr:"+v.(string) {
 				t.Errorf("%s is %v", k, got[k])
+			}
+		case "figures":
+			f, g := v.([]any)[0].(map[string]any), got[k].([]any)[0].(map[string]any)
+			if g["label"] != "fr:Still open" || g["show"] != "Count" || g["of"] != "Hours" || !reflect.DeepEqual(g["where"], f["where"]) {
+				t.Errorf("a figure is %v", g)
 			}
 		default:
 			if !reflect.DeepEqual(got[k], v) {

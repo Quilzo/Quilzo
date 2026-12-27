@@ -4,10 +4,7 @@
 package public
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"strings"
 )
 
@@ -86,26 +83,10 @@ const offlineFormsJS = `(function(){if(!("serviceWorker"in navigator))return;var
 	`n.register("/sw.js").catch(function(){}).then(ask);window.addEventListener("online",function(){tries=0;ask()})})()`
 
 // OfflineFormsScript is offlineFormsJS's source expression for script-src.
-var OfflineFormsScript = func() string {
-	sum := sha256.Sum256([]byte(offlineFormsJS))
-	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+var OfflineFormsScript = hashSource(offlineFormsJS)
 
 // offlineFormsTag is the element a page carries when its forms wait.
 const offlineFormsTag = "<script>" + offlineFormsJS + "</script>\n"
-
-// allowOfflineForms lets a page run offlineFormsJS and register the
-// site's worker.
-func allowOfflineForms(h http.Header) {
-	allowScript(h, OfflineFormsScript)
-	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
-		cur := h.Get(name)
-		if cur == "" || strings.Contains(cur, "worker-src") {
-			continue
-		}
-		h.Set(name, cur+"; worker-src 'self'")
-	}
-}
 
 // formsWorker is the worker's part that keeps a form sent offline and
 // sends it when it can. The page it answers with carries offlineFormsJS,

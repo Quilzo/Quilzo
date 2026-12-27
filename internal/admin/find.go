@@ -151,10 +151,10 @@ func (s *Server) navigableTo(p principal) []find.Destination {
 // pages list asked this one, and a credential issued `--on /blog` removed and
 // listed pages outside /blog that the single-page handlers refused it.
 func (s *Server) mayUse(p principal, act auth.Action, resource string) bool {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return true
 	}
-	return s.Policy.Evaluate(p.Name, act, resource).Allowed
+	return s.PolicyNow().Evaluate(p.Name, act, resource).Allowed
 }
 
 // group is one heading of results.

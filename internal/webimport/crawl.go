@@ -44,6 +44,12 @@ const (
 	DefaultPages = 60
 	MaxPages     = 400
 	DefaultDelay = 250 * time.Millisecond
+
+	// triesPerPage is how many addresses are tried for each page wanted,
+	// and maxWaiting how many a site's links may put in line: a site may
+	// link to more addresses than there is memory for.
+	triesPerPage = 4
+	maxWaiting   = triesPerPage * MaxPages
 	// agent is how this reader names itself to robots.txt.
 	agent = "quilzo"
 )
@@ -118,13 +124,16 @@ func Crawl(ctx context.Context, start string, opt Options) (*Site, error) {
 	site := &Site{Home: home}
 
 	queue := []*url.URL{home}
+	waiting := map[string]bool{}
 	if locs := c.sitemap(); len(locs) > 0 {
 		site.From = "sitemap"
 		queue = append(queue, locs...)
 	} else {
 		site.From = "links"
 	}
-	for len(queue) > 0 && len(site.Pages) < opt.Max {
+	// A page that cannot be read brings nothing and costs a request all the
+	// same, so what is asked for is bounded as well as what is read.
+	for tried := 0; len(queue) > 0 && len(site.Pages) < opt.Max && tried < triesPerPage*opt.Max; {
 		if err := ctx.Err(); err != nil {
 			return site, err
 		}
@@ -139,6 +148,7 @@ func Crawl(ctx context.Context, start string, opt Options) (*Site, error) {
 			site.Refused = append(site.Refused, u.String())
 			continue
 		}
+		tried++
 		p, err := c.page(u)
 		if err != nil {
 			site.Failed = append(site.Failed, fmt.Sprintf("%s: %v", u, err))
@@ -147,9 +157,16 @@ func Crawl(ctx context.Context, start string, opt Options) (*Site, error) {
 		site.Pages = append(site.Pages, p)
 		if site.From == "links" {
 			for _, l := range p.Links {
-				if c.same(l) && !c.seen[c.key(l)] && pageLike(l) {
-					queue = append(queue, l)
+				k := c.key(l)
+				if !c.same(l) || c.seen[k] || waiting[k] || !pageLike(l) {
+					continue
 				}
+				if len(waiting) == maxWaiting {
+					site.Capped = true
+					break
+				}
+				waiting[k] = true
+				queue = append(queue, l)
 			}
 		}
 	}

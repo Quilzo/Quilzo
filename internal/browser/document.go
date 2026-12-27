@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -143,17 +144,7 @@ func onOff(v string) (bool, error) {
 
 // choose selects the option whose words or value are v.
 func choose(sel *hnode, v string) error {
-	var options []*hnode
-	var walk func(n *hnode)
-	walk = func(n *hnode) {
-		for _, k := range n.kids {
-			if k.tag == "option" {
-				options = append(options, k)
-			}
-			walk(k)
-		}
-	}
-	walk(sel)
+	options := optionsOf(sel)
 	var picked *hnode
 	var labels []string
 	for _, o := range options {
@@ -281,27 +272,13 @@ func valueOf(c, pressed *hnode) (string, bool) {
 		}
 		return strings.TrimPrefix(html.UnescapeString(b.String()), "\n"), true
 	case c.tag == "select":
-		var first, picked *hnode
-		var walk func(n *hnode)
-		walk = func(n *hnode) {
-			for _, k := range n.kids {
-				if k.tag == "option" {
-					if first == nil {
-						first = k
-					}
-					if picked == nil && k.has("selected") {
-						picked = k
-					}
-				}
-				walk(k)
-			}
-		}
-		walk(c)
-		if picked == nil {
-			picked = first
-		}
-		if picked == nil {
+		options := optionsOf(c)
+		if len(options) == 0 {
 			return "", false
+		}
+		picked := options[0]
+		if i := slices.IndexFunc(options, func(o *hnode) bool { return o.has("selected") }); i >= 0 {
+			picked = options[i]
 		}
 		if picked.has("value") {
 			return picked.attr("value"), true

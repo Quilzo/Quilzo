@@ -83,7 +83,7 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 		"Formats": exportChoices(), "Sources": importChoices,
 		"Starters": starter.All(),
 		"Message":  r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite": s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	})
 }
 
@@ -339,7 +339,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		"Nav": "transfer", "Title": "Import", "Principal": p,
 		"Report": rep, "Source": src, "Filename": header.Filename,
 		"Written":  written,
-		"CanWrite": s.Policy.Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
 	})
 }
 

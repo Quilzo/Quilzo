@@ -106,7 +106,7 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 		row := permission{Action: string(a)}
 		var where []string
 		for i, at := range places {
-			d := s.Policy.Evaluate(p.Name, a, at)
+			d := s.PolicyNow().Evaluate(p.Name, a, at)
 			ok, why := d.Allowed, d.Reason
 			if ok {
 				if err := auth.CheckGranted(d, p.Role, p.Scope, p.Limits, a, at); err != nil {
@@ -137,8 +137,8 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	var mine []session
 	here := s.currentTokenID(r)
-	if s.Tokens != nil {
-		for _, t := range s.Tokens.Snapshot() {
+	if s.TokensNow() != nil {
+		for _, t := range s.TokensNow().Snapshot() {
 			if t.Principal != p.Name || t.Revoked {
 				continue
 			}
@@ -175,7 +175,7 @@ func (s *Server) heldPlaces(name string) []string {
 	out := []string{"/"}
 	seen := map[string]bool{"/": true}
 	now := time.Now()
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if b.Principal != name || b.Deny || !b.Live(now) || seen[b.Resource] {
 			continue
 		}
@@ -196,13 +196,13 @@ func (s *Server) heldPlaces(name string) []string {
 // /@security only, was told they held admin. Empty when the policy names
 // them nowhere, and the screens then say the session's role as before.
 func (s *Server) holding(p principal) string {
-	if s.Policy == nil {
+	if s.PolicyNow() == nil {
 		return ""
 	}
 	now := time.Now()
 	var out []string
 	seen := map[string]bool{}
-	for _, b := range s.Policy.Snapshot() {
+	for _, b := range s.PolicyNow().Snapshot() {
 		if b.Principal != p.Name || b.Deny || !b.Live(now) {
 			continue
 		}
@@ -336,7 +336,7 @@ func (s *Server) handleSessionEnd(w http.ResponseWriter, r *http.Request) {
 	// Ownership is checked here and not taken from the form. The id names a
 	// token; whether it is yours is a fact about the store.
 	owned := false
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if t.ID == id && t.Principal == p.Name {
 			owned = true
 			break
@@ -348,7 +348,7 @@ func (s *Server) handleSessionEnd(w http.ResponseWriter, r *http.Request) {
 		s.profileRedirect(w, r, "", "you have no session with that identifier")
 		return
 	}
-	n, err := s.Tokens.Revoke(id)
+	n, err := s.endToken(id)
 	if err != nil {
 		s.profileRedirect(w, r, "", err.Error())
 		return
@@ -356,12 +356,6 @@ func (s *Server) handleSessionEnd(w http.ResponseWriter, r *http.Request) {
 	if n == 0 {
 		s.profileRedirect(w, r, "", "that session had already ended")
 		return
-	}
-	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
 	}
 	s.auditPub(p, "session.end", "/"+p.Name, map[string]string{"session": id})
 
@@ -389,10 +383,10 @@ func (s *Server) handleSessionEnd(w http.ResponseWriter, r *http.Request) {
 // is how ending your own session is detected.
 func (s *Server) currentTokenID(r *http.Request) string {
 	raw := presentedToken(r)
-	if raw == "" || s.Tokens == nil {
+	if raw == "" || s.TokensNow() == nil {
 		return ""
 	}
-	t, err := s.Tokens.Authenticate(raw, time.Now())
+	t, err := s.TokensNow().Authenticate(raw, time.Now())
 	if err != nil {
 		return ""
 	}

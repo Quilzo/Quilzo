@@ -32,21 +32,27 @@ const siteImportTimeout = 10 * time.Minute
 // siteImportGetSeam replaces the web in tests.
 var siteImportGetSeam webimport.Getter
 
+// importGetter fetches from the web for an import: never from a private
+// address.
+func importGetter() webimport.Getter {
+	if siteImportGetSeam != nil {
+		return siteImportGetSeam
+	}
+	client := fetch.For("import")
+	return func(ctx context.Context, raw string) (*webimport.Fetched, error) {
+		res, err := client.Get(ctx, raw)
+		if err != nil {
+			return nil, err
+		}
+		return &webimport.Fetched{FinalURL: res.FinalURL, Status: res.Status, ContentType: res.ContentType,
+			Body: res.Body, Truncated: res.Truncated}, nil
+	}
+}
+
 // importSite reads a site and makes it a package, keeping the pictures it
 // describes in the media library when pictures is set.
 func importSite(ctx context.Context, root, address, name string, max int, pictures bool, caller *Caller) (*webimport.Brought, *webimport.Site, error) {
-	client := fetch.For("import")
-	get := siteImportGetSeam
-	if get == nil {
-		get = func(ctx context.Context, raw string) (*webimport.Fetched, error) {
-			res, err := client.Get(ctx, raw)
-			if err != nil {
-				return nil, err
-			}
-			return &webimport.Fetched{FinalURL: res.FinalURL, Status: res.Status, ContentType: res.ContentType,
-				Body: res.Body, Truncated: res.Truncated}, nil
-		}
-	}
+	get := importGetter()
 	site, err := webimport.Crawl(ctx, address, webimport.Options{Max: max, Get: get})
 	if err != nil {
 		return nil, site, err
@@ -137,7 +143,7 @@ func siteImportCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = b.Package.Name + ".json"
+		path = packageFile(b.Package.Name)
 	}
 	body, err := json.MarshalIndent(b.Package, "", "  ")
 	if err != nil {

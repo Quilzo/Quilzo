@@ -315,25 +315,16 @@ func (b *Book) Cancel(id, token, by string, now time.Time) (Busy, error) {
 func (b *Book) detailsPath(id string) string { return filepath.Join(b.dir, "details", id+".json") }
 
 // writeDetails writes who booked, once: an existing file is never
-// overwritten, so the site can add a booking and not change one.
+// overwritten, so the site can add a booking and not change one. Whole or
+// not at all: with the disk full it left half a file, which nothing could
+// read, so nobody's bookings could be found or erased until it was swept
+// up a day later.
 func (b *Book) writeDetails(d Details) error {
 	body, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(b.detailsPath(d.ID), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(body); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return atomicfile.CreateOnce(b.detailsPath(d.ID), body, 0o600)
 }
 
 // ReadDetails is who booked. For the admin: the site never calls it.

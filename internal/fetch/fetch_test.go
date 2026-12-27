@@ -252,6 +252,24 @@ func TestPublicAddressesStayReachable(t *testing.T) {
 }
 
 // And the mapped forms must still be judged on the address they carry.
+// An address inside another: on a network that translates or tunnels, each
+// of these is the metadata address or this host written as IPv6.
+func TestAnAddressThatCarriesAnIPv4OneIsRefused(t *testing.T) {
+	for _, ip := range []string{
+		"64:ff9b:1::a9fe:a9fe",               // NAT64 with a prefix of the network's own (RFC 8215)
+		"64:ff9b:1:fffe::7f00:1",             //
+		"2002:a9fe:a9fe::1",                  // 6to4
+		"2001:0:4136:e378:8000:63bf:5601:56", // Teredo
+		"::169.254.169.254",                  // IPv4-compatible
+		"::7f00:1",
+		"fec0::1", // site-local, the private range before fc00::/7
+	} {
+		if CheckIP(net.ParseIP(ip)) == "" {
+			t.Errorf("%s may be fetched", ip)
+		}
+	}
+}
+
 func TestIPv4MappedAddressesAreJudgedOnTheirIPv4Value(t *testing.T) {
 	if CheckIP(net.ParseIP("::ffff:169.254.169.254")) == "" {
 		t.Error("a v4-mapped metadata address was allowed")

@@ -105,7 +105,6 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 		next[k] = v
 	}
 	out := Applied{Pages: next, Made: map[string]bool{}, On: map[string]bool{}}
-	copied := map[string]bool{}
 	for i, e := range edits {
 		if i >= MaxEdits {
 			out.Refused = append(out.Refused, fmt.Sprintf("%d more edits, past the %d one answer may make", len(edits)-MaxEdits, MaxEdits))
@@ -115,13 +114,17 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 			out.Refused = append(out.Refused, why)
 			continue
 		}
-		if !copied[e.Page] {
-			if body, ok := next[e.Page]; ok {
-				next[e.Page] = clone(body)
-			}
-			copied[e.Page] = true
+		// Each edit is made to a copy, and one that cannot be made leaves the
+		// page as it was: not the half of it that came first, and not a page
+		// larger or deeper than one may be.
+		was, had := next[e.Page]
+		if had {
+			next[e.Page] = clone(was)
 		}
 		if err := apply(next, e, lim); err != nil {
+			if had {
+				next[e.Page] = was
+			}
 			out.Wrong = append(out.Wrong, Miss{e.Page, e.words(), err.Error()})
 			continue
 		}

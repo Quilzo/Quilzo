@@ -41,7 +41,7 @@ type authenticator struct {
 	flags byte
 }
 
-func newAuthenticator(t *testing.T) *authenticator {
+func newAuthenticator(t testing.TB) *authenticator {
 	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -50,7 +50,7 @@ func newAuthenticator(t *testing.T) *authenticator {
 	return &authenticator{key: k, rpID: rpID, count: 1}
 }
 
-func (a *authenticator) spki(t *testing.T) []byte {
+func (a *authenticator) spki(t testing.TB) []byte {
 	t.Helper()
 	der, err := x509.MarshalPKIXPublicKey(a.key.Public())
 	if err != nil {
@@ -71,7 +71,7 @@ func (a *authenticator) authData() []byte {
 	return binary.BigEndian.AppendUint32(out, a.count)
 }
 
-func clientDataFor(t *testing.T, kind, challenge, org string) []byte {
+func clientDataFor(t testing.TB, kind, challenge, org string) []byte {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{
 		"type": kind, "challenge": challenge, "origin": org,
@@ -83,7 +83,7 @@ func clientDataFor(t *testing.T, kind, challenge, org string) []byte {
 	return b
 }
 
-func (a *authenticator) register(t *testing.T, challenge string) webauthn.Registration {
+func (a *authenticator) register(t testing.TB, challenge string) webauthn.Registration {
 	t.Helper()
 	return webauthn.Registration{
 		ID:                b64([]byte("credential-one")),
@@ -96,12 +96,12 @@ func (a *authenticator) register(t *testing.T, challenge string) webauthn.Regist
 
 // sign produces an assertion the way an authenticator does: over the
 // authenticator data followed by a hash of the client data.
-func (a *authenticator) assert(t *testing.T, challenge string) webauthn.Assertion {
+func (a *authenticator) assert(t testing.TB, challenge string) webauthn.Assertion {
 	t.Helper()
 	return a.assertAs(t, "webauthn.get", challenge, origin)
 }
 
-func (a *authenticator) assertAs(t *testing.T, kind, challenge, org string) webauthn.Assertion {
+func (a *authenticator) assertAs(t testing.TB, kind, challenge, org string) webauthn.Assertion {
 	t.Helper()
 	cd := clientDataFor(t, kind, challenge, org)
 	ad := a.authData()

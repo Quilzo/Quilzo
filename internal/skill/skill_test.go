@@ -74,7 +74,7 @@ func TestTheOpenFormatIsRead(t *testing.T) {
 // be: read without a finding, and not to be taken for another.
 func TestTheBuiltInSkillsAreInOrder(t *testing.T) {
 	all, err := store(t).List()
-	if err != nil || len(all) < 8 || len(all) > MaxOn/2+2 {
+	if err != nil || len(all) < 8 || len(all) > MaxOn-4 {
 		t.Fatalf("%d built in, %v", len(all), err)
 	}
 	var on []Skill
@@ -173,7 +173,7 @@ func TestTheAgentChoosesBetweenFew(t *testing.T) {
 	if err := turn(more, Asked); err != nil {
 		t.Errorf("by name: %v", err)
 	}
-	if err := s.Set("own-15", Off, "", "dana", time.Now()); err != nil {
+	if err := s.Set(fmt.Sprintf("own-%d", MaxOn-1), Off, "", "dana", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	twin := put(t, s, Folder{File: text("plant-care", "Water the plants daily, each of them.", "Do it.")})
@@ -437,5 +437,47 @@ func TestWhatDecidesNeverReadsASkill(t *testing.T) {
 				t.Errorf("%s reads skills", name)
 			}
 		}
+	}
+}
+
+// Whatever a file or a zip holds is read or refused, and a skill that was
+// read can be written down and says the same when it is read again.
+func FuzzASkill(f *testing.F) {
+	f.Add(text("one", "a", "b"), "")
+	f.Add([]byte("---\nname: x\ndescription: |\n  a\n  b\nmetadata: {a: 1.2, b: 'c: d'}\nallowed-tools: Bash(git add:*), Read\n---\n# How\n"), "a/b")
+	f.Add([]byte("PK\x03\x04"), "x")
+	f.Fuzz(func(t *testing.T, b []byte, within string) {
+		all, err := Unpack(b, within)
+		if err != nil {
+			return
+		}
+		for _, x := range all {
+			if x.Not != "" {
+				continue
+			}
+			s, err := Read(x.Folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			Look(x.Folder)
+			out, err := s.Write()
+			if err != nil {
+				continue
+			}
+			again, err := Parse(out)
+			if err != nil || again.Name != s.Name || again.Description != s.Description || again.Body != s.Body {
+				t.Fatalf("written and read again: %v\n%+v\n%+v", err, s, again)
+			}
+		}
+	})
+}
+
+// How long a description may be is counted in letters, in any script.
+func TestADescriptionIsCountedInLetters(t *testing.T) {
+	if _, err := Parse(text("rota", strings.Repeat("क", MaxDescription), "Do it.")); err != nil {
+		t.Error(err)
+	}
+	if _, err := Parse(text("rota", strings.Repeat("क", MaxDescription+1), "Do it.")); err == nil {
+		t.Error("one letter more was taken")
 	}
 }

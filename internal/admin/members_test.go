@@ -5,6 +5,7 @@ package admin
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -157,5 +158,25 @@ func TestOnlyAnAdministratorSeesTheMembers(t *testing.T) {
 	postForm(t, author, "/members/act", atoken, "do=remove&id="+m.ID+"&confirm=remove")
 	if _, err := store.Get(m.ID); err != nil {
 		t.Error("an author removed an account")
+	}
+}
+
+// One account that cannot be read hides none of the others, and is named.
+func TestAnUnreadableAccountHidesNoOthers(t *testing.T) {
+	srv, token := setup(t)
+	store := wireMembers(t, srv)
+	if _, _, err := store.Create("Ada Lovelace", webauthn.Credential{ID: []byte("k"), PublicKey: []byte("p")}); err != nil {
+		t.Fatal(err)
+	}
+	bo, _, err := store.Create("Bo", webauthn.Credential{ID: []byte("b"), PublicKey: []byte("p")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.Dir, bo.ID+".json"), []byte(`{"id":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	body := get(t, srv, "/members", token).Body.String()
+	if !strings.Contains(body, "Ada Lovelace") || !strings.Contains(body, "could not be read") || !strings.Contains(body, bo.ID) {
+		t.Error("the screen does not show the account it can read and name the one it cannot")
 	}
 }

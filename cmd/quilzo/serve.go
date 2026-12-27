@@ -728,7 +728,7 @@ func serveAdmin(root string, run adminRun) error {
 	// authority each publish goes out on.
 	go runScheduler(upkeepCtx, root, scheduler{
 		templates: run.templates,
-		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") },
+		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") && !movedAway(root) },
 		report: func(f firing, err error) {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "  %sscheduled publishing: %v%s\n", noteDim, err, noteReset)
@@ -746,7 +746,7 @@ func serveAdmin(root string, run adminRun) error {
 	// (agenttriggers.go): each on its sponsor's authority, checked when it
 	// starts.
 	go runTriggers(upkeepCtx, root, dispatcher{
-		on:      func() bool { return mustConfig(root).Bool("agents.triggers") },
+		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
 		runner:  func() *Caller { return resolveCaller(root, flagToken) },
 		workers: mustConfig(root).Int("agents.trigger_runs"),
 		report: func(line string) {
@@ -830,6 +830,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
+	srv.Online = onlineHooks(root, run.templates)
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this
@@ -1543,6 +1544,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And members' sessions and invitations, past theirs.
+	jobs = append(jobs, membersJob(root))
 	// And what the rules on agents' calls counted, past every window.
 	jobs = append(jobs, callCountsJob(root))
 	// Accounts people connected, renewed before they lapse unused.
@@ -1576,9 +1579,15 @@ func retentionJob(root string) (upkeep.Job, bool) {
 	if err != nil {
 		return upkeep.Job{}, false
 	}
+	var swept time.Time
 	return upkeep.Job{
 		Name: "retention",
 		Do: func(now time.Time) (int, error) {
+			// Once a day, what writes that were stopped left behind.
+			if d := now.Sub(swept); d >= 24*time.Hour || d < 0 {
+				atomicfile.Sweep(root, now)
+				swept = now
+			}
 			// Conversations handed to a person, which carry their own
 			// period from the assistant they came through.
 			gone, herr := handoffStore(root).Expire(handoffKeep(root), now)

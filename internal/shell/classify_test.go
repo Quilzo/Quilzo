@@ -129,3 +129,20 @@ func TestEachCommandIsAKind(t *testing.T) {
 		}
 	}
 }
+
+// Whatever a command is, it is a kind, and one that is not known to only
+// read is never taken to.
+func FuzzClassify(f *testing.F) {
+	for _, s := range []string{"git -C sub log --oneline", "find . -- -exec rm {} ;", "go test ./...", "rsync -e sh a b", "npm run x",
+		"pip install -r x", "tar -xf a", "GIT push -f", "git", "uv", "deno eval 1", "rm"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, line string) {
+		words := strings.Split(line, " ")
+		k := Classify(words[0], words[1:])
+		if removers[strings.ToLower(words[0])] && k.Reads() || shells[strings.ToLower(words[0])] && k.Reads() {
+			t.Errorf("%q only reads: %+v", line, k)
+		}
+		_ = k.String()
+	})
+}

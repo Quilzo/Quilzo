@@ -106,6 +106,10 @@ func loadDesign(dir string) (*Design, error) {
 		return nil, terr
 	}
 	th, problems := theme.New(overrides, fonts.Families())
+	if with, added := fonts.WithShelf(th.Faces()); added {
+		d.Fonts = with
+		th, problems = theme.New(overrides, with.Families())
+	}
 	for _, p := range problems {
 		// A bad token is reported and skipped rather than fatal. A site whose
 		// server refuses to start because one colour is malformed is a site
@@ -319,7 +323,7 @@ func writeThemeFile(dir string, values map[string]string) error {
 		b.WriteString("\n")
 	}
 	b.WriteString("}\n")
-	return os.WriteFile(filepath.Join(dir, themeFile), []byte(b.String()), 0o600)
+	return atomicfile.Write(filepath.Join(dir, themeFile), []byte(b.String()), 0o600)
 }
 
 // loadFontSet reads just the fonts, for the commands that only need those.
@@ -344,7 +348,7 @@ func putStandardDesign(dir string) (bool, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err
 	}
-	return true, os.WriteFile(path, []byte(shipped[render.DefaultLayout]), 0o600)
+	return true, atomicfile.Write(path, []byte(shipped[render.DefaultLayout]), 0o600)
 }
 
 // standardDesignAlone reports whether dir holds that layout as it was
@@ -395,7 +399,7 @@ func installStarter(dir, name string) ([]string, error) {
 	var written []string
 	for layout, body := range wanted {
 		path := filepath.Join(dir, layout+".html")
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		if err := atomicfile.Write(path, []byte(body), 0o600); err != nil {
 			return nil, err
 		}
 		written = append(written, layout+".html")

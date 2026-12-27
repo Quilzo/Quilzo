@@ -1,0 +1,25 @@
+/* style: signal */
+/* signal: a product in the dark; light comes from behind it */
+:root { --rim: color-mix(in srgb, var(--on-surface) 11%, transparent); }
+h1, .hero h1 { font-size: clamp(2.75rem, 1.4rem + 5vw, 5.75rem); font-weight: 600; letter-spacing: -.042em; }
+h2 { font-weight: 600; letter-spacing: -.035em; }
+.btn { border-radius: 12px; }
+.btn:active { border-radius: 12px; }
+.site-header { background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: 0 1px 0 var(--rim); }
+.wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; margin-top: -4.25rem; }
+.hero { border-radius: 0; margin: 0; padding: 0; color: var(--on-surface); position: relative; overflow: hidden; background: radial-gradient(60% 42% at 50% 72%, color-mix(in oklab, var(--primary) 34%, transparent), transparent), radial-gradient(40% 30% at 74% 60%, color-mix(in oklab, var(--on-tertiary-container) 16%, transparent), transparent), var(--surface); }
+.hero .lead { color: color-mix(in srgb, var(--on-surface) 82%, var(--on-surface-variant)); }
+.hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: clamp(2.5rem, 5vw, 4.5rem); }
+.hero-split .stack { padding: calc(4.25rem + clamp(3.5rem, 9vh, 7rem)) var(--edge) 0; display: grid; justify-items: center; text-align: center; gap: 1.5rem; }
+.hero-split .stack > * + * { margin-top: 0; }
+.hero h1 { max-width: 12em; }
+.hero .actions { justify-content: center; }
+.hero-media { padding-inline: var(--edge); }
+.hero-media img { border-radius: 20px 20px 0 0; width: 100%; aspect-ratio: 16 / 8.4; object-fit: cover; box-shadow: 0 0 0 1px var(--rim), 0 -30px 120px color-mix(in srgb, var(--primary) 26%, transparent); }
+.card { background: linear-gradient(color-mix(in srgb, var(--on-surface) 4%, transparent), color-mix(in srgb, var(--on-surface) 2%, transparent)), var(--surface); box-shadow: inset 0 0 0 1px var(--rim); border-radius: 20px; }
+.card:hover { border-radius: 20px; }
+.card-icon { color: var(--primary); }
+.split img { border-radius: 20px; box-shadow: 0 0 0 1px var(--rim); }
+.steps > li { border-top: 1px solid var(--rim); }
+.section:has(> .wrap > .section-head.center > .actions) { background: radial-gradient(70% 90% at 50% 110%, color-mix(in oklab, var(--primary) 40%, transparent), transparent), var(--surface-container); color: var(--on-surface); border-radius: 28px; }
+.section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--primary); color: var(--on-primary); }

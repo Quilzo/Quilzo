@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -373,11 +374,16 @@ func TestAPasskeyAnswerCannotBeReplayed(t *testing.T) {
 
 func TestDeletingAnAccountEndsItEverywhere(t *testing.T) {
 	st, store := memberSite(t, "open")
+	st.Members.Lockout = &lockout.Store{Path: filepath.Join(t.TempDir(), "lockout.json")}
 	a := &visitor{t: t, st: st, site: "same-origin"}
 	d := newDevice(t)
 	signUp(t, a, d, "Ada", "")
 	b := &visitor{t: t, st: st, site: "same-origin"}
 	signIn(t, b, d)
+	id := b.memberID(t)
+	if kept, err := os.ReadFile(st.Members.Lockout.Path); err != nil || !strings.Contains(string(kept), id) {
+		t.Fatalf("where she signs in from is not kept, so nothing is tested: %v", err)
+	}
 
 	if w := a.form("/account/delete", url.Values{"confirm": {"nope"}}); w.Code == http.StatusSeeOther {
 		t.Fatal("an account was deleted without the confirmation")
@@ -393,6 +399,30 @@ func TestDeletingAnAccountEndsItEverywhere(t *testing.T) {
 	}
 	if w := signIn(t, a, d); w.Code == 200 {
 		t.Error("the deleted account's passkey still signs in")
+	}
+	// Nothing about it is kept, as the page says: the networks it was signed
+	// in to from were.
+	if kept, _ := os.ReadFile(st.Members.Lockout.Path); strings.Contains(string(kept), id) {
+		t.Errorf("where the deleted account signed in from is still kept: %s", kept)
+	}
+}
+
+// Signing in again ends the session the browser had, which nobody could
+// reach any more and a copy of its cookie could.
+func TestSigningInAgainEndsTheSessionBefore(t *testing.T) {
+	st, store := memberSite(t, "open")
+	v := &visitor{t: t, st: st, site: "same-origin"}
+	d := newDevice(t)
+	signUp(t, v, d, "Ada", "")
+	before, id := v.cookie, v.memberID(t)
+	if w := signIn(t, v, d); w.Code != 200 || v.cookie == before {
+		t.Fatalf("signing in again: %d", w.Code)
+	}
+	if _, err := store.SessionMember(before); err == nil {
+		t.Error("the session before still signs in")
+	}
+	if n := store.Sessions(id); n != 1 {
+		t.Errorf("%d sessions in force, and the browser has one", n)
 	}
 }
 
@@ -412,7 +442,7 @@ func TestWithAccountsOffThereAreNone(t *testing.T) {
 	}
 }
 
-// The account page runs its one script by nonce, and says nothing a
+// The account page runs its script by nonce, and an app's own, and says nothing a
 // redirect could put words into.
 func TestTheAccountPageRunsOnlyItsOwnScript(t *testing.T) {
 	st, _ := memberSite(t, "open")
@@ -423,7 +453,7 @@ func TestTheAccountPageRunsOnlyItsOwnScript(t *testing.T) {
 		t.Error("the address put words on the page")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	m := regexp.MustCompile(`script-src 'nonce-([A-Za-z0-9_-]+)'`).FindStringSubmatch(csp)
+	m := regexp.MustCompile(`script-src ` + regexp.QuoteMeta(NativeScript) + ` 'nonce-([A-Za-z0-9_-]+)'(?:;|$)`).FindStringSubmatch(csp)
 	if m == nil || !strings.Contains(body, `nonce="`+m[1]+`"`) {
 		t.Errorf("the page's script and its policy disagree:\n  %s", csp)
 	}

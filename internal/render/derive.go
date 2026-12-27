@@ -4,10 +4,12 @@
 package render
 
 import (
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -53,6 +55,7 @@ import (
 //	no_image   true when it has no image
 //	no_slug    true when it has no slug
 //	no_src     true when it has no media source
+//	date_on    its date, when that is one; date_words, when it is words
 //
 // And for the page itself:
 //
@@ -145,6 +148,18 @@ func decorate(v any, depth int, ask asks) any {
 		for k, vv := range t {
 			out[k] = decorate(vv, depth+1, ask)
 		}
+		// What a part of an app asks for is by the names of its fields, and
+		// a companion beside them reads as one more field it asks about.
+		if app, ok := t["app_data"].(map[string]any); ok {
+			// A copy: past maxDeriveDepth it is the page's own.
+			own := maps.Clone(out["app_data"].(map[string]any))
+			for _, k := range []string{"where", "figures"} {
+				if v, ok := app[k]; ok {
+					own[k] = v
+				}
+			}
+			out["app_data"] = own
+		}
 		derive(out)
 		// Before the srcsets, so a backdrop's poster gets its narrower copies
 		// like any other picture on the page.
@@ -179,6 +194,15 @@ func decorate(v any, depth int, ask asks) any {
 
 // derive writes the negations onto one object.
 func derive(m map[string]any) {
+	// "Spring 1998" is when something happened as much as a date is. It is
+	// shown as it was written, where asking for it as a date failed the page.
+	if when, _ := m["date"].(string); strings.TrimSpace(when) != "" {
+		if tmpl.IsDate(when) {
+			setIfAbsent(m, "date_on", when)
+		} else {
+			setIfAbsent(m, "date_words", when)
+		}
+	}
 	setIfAbsent(m, "unlinked", !hasText(m, "href"))
 	setIfAbsent(m, "no_image", !hasText(m, "image"))
 	setIfAbsent(m, "no_slug", !hasText(m, "slug"))
@@ -204,6 +228,10 @@ func deriveSrcSets(m map[string]any, srcset func(string) string) {
 		}
 		text, ok := v.(string)
 		if !ok {
+			continue
+		}
+		if set := art.SrcSet(text); set != "" {
+			setIfAbsent(m, key+"_srcset", set)
 			continue
 		}
 		match := reAssetPath.FindStringSubmatch(strings.TrimSpace(text))
@@ -358,6 +386,22 @@ func decoratePage(body any, ask asks) any {
 	// first section and had no main heading for anybody to land on.
 	if m["hero"] == nil && m["head_title"] == nil && title != "" && shows(m["sections"], "app_data") {
 		m["head_title"] = title
+	}
+	// A part of an app right under the page's title, headed the same, is headed
+	// for a screen reader only. One further down keeps its heading in sight: it
+	// is what sets it apart from the part above it.
+	if list, _ := m["sections"].([]any); len(list) > 0 {
+		first, _ := list[0].(map[string]any)
+		if app, _ := first["app_data"].(map[string]any); app != nil {
+			says, _ := app["title"].(string)
+			above, _ := m["head_title"].(string)
+			if hero, _ := m["hero"].(map[string]any); hero != nil {
+				above, _ = hero["title"].(string)
+			}
+			if says = strings.TrimSpace(says); says != "" && strings.EqualFold(says, strings.TrimSpace(above)) {
+				app["titled"] = true
+			}
+		}
 	}
 	// The hero is drawn over its backdrop without being asked twice: a hero
 	// is one surface, and backdrop_url is the whole of saying so. A section

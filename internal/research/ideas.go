@@ -16,6 +16,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/plaintext"
+	"github.com/quilzo/quilzo/internal/unfence"
 )
 
 // Ideas: hypotheses a model proposes, judged against each other, and — the
@@ -619,7 +620,7 @@ func ReadJudgment(answer []byte) (winner, reason string, err error) {
 // decodeOne decodes exactly one JSON value, strictly, from a model's answer
 // with any markdown fence around it taken off.
 func decodeOne(answer []byte, into any) error {
-	dec := json.NewDecoder(strings.NewReader(stripFences(string(answer))))
+	dec := json.NewDecoder(strings.NewReader(unfence.All(string(answer))))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
 		return err
@@ -628,21 +629,6 @@ func decodeOne(answer []byte, into any) error {
 		return fmt.Errorf("there is more after the first JSON value")
 	}
 	return nil
-}
-
-// stripFences takes markdown code fences off an answer, if that is all that
-// wraps it.
-func stripFences(s string) string {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "```") {
-		return s
-	}
-	s = strings.TrimPrefix(s, "```")
-	if i := strings.IndexByte(s, '\n'); i >= 0 &&
-		(strings.TrimSpace(s[:i]) == "json" || strings.TrimSpace(s[:i]) == "") {
-		s = s[i+1:]
-	}
-	return strings.TrimSuffix(strings.TrimSpace(s), "```")
 }
 
 // clipUTF8 cuts a string to at most n bytes at a character boundary.

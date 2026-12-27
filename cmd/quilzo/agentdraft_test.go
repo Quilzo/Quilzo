@@ -21,11 +21,13 @@ import (
 // was asked.
 type sayingModel struct {
 	say            string
-	system, prompt string
+	system, prompt string // the last it was asked
+	asked          string // everything it was
 }
 
 func (m *sayingModel) Complete(_ context.Context, system, user string) (string, error) {
 	m.system, m.prompt = system, user
+	m.asked += system + "\n" + user + "\n"
 	return m.say, nil
 }
 

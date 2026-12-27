@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"os"
 	"testing"
 )
 
@@ -68,11 +69,19 @@ func TestAPlainWebPLosesWhatItSaysOfItself(t *testing.T) {
 }
 
 func TestAnAVIFThatSaysMoreIsRefused(t *testing.T) {
-	body := append([]byte("\x00\x00\x00\x1cftypavif"), bytes.Repeat([]byte{0}, 32)...)
+	body, err := os.ReadFile("testdata/sample.avif")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Plain("avif", body, 100); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Plain("avif", append(body, "infe\x00Exif"...), 100); !errors.Is(err, ErrSaysMore) {
 		t.Errorf("want it refused, got %v", err)
+	}
+	for _, bad := range [][]byte{nil, []byte("\x00\x00\x00\x1cftypavif"), body[:40]} {
+		if _, err := Plain("avif", bad, 100); err == nil {
+			t.Errorf("%d bytes that show nothing were taken for a picture", len(bad))
+		}
 	}
 }

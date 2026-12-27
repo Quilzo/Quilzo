@@ -98,6 +98,9 @@ type Federation struct {
 	guard inboxGuard
 	// announced is the in-memory marker, used when nothing persists one.
 	announced string
+	// queued is each page queued since the marker last moved, and the version
+	// of it that was.
+	queued map[string]string
 }
 
 func (f *Federation) lastAnnounced() string {
@@ -108,7 +111,7 @@ func (f *Federation) lastAnnounced() string {
 }
 
 func (f *Federation) rememberAnnounced(commit string) error {
-	f.announced = commit
+	f.announced, f.queued = commit, nil
 	if f.RecordAnnounced != nil {
 		return f.RecordAnnounced(commit)
 	}
@@ -191,6 +194,13 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 		byName[pageOf(n.ID, st.BaseURL, st.Index)] = n
 	}
 
+	// A pass that the queue stopped part of the way is taken up where it
+	// stopped: from the start, the first pages went out again at every pass
+	// and the last ones never did.
+	f := st.Federation
+	if f.queued == nil {
+		f.queued = map[string]string{}
+	}
 	queued := 0
 	for _, ch := range changes {
 		note, ok := byName[ch.Path]
@@ -199,8 +209,15 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 			// Nothing to announce either way.
 			continue
 		}
+		kind := ch.Kind
+		if sent, before := f.queued[ch.Path]; before {
+			if sent == ch.After {
+				continue
+			}
+			kind = "modified"
+		}
 		var activity map[string]any
-		switch ch.Kind {
+		switch kind {
 		case "added":
 			activity = note.Create()
 		case "modified":
@@ -211,6 +228,7 @@ func (st *Site) announceChanges(changes []site.Change) (int, error) {
 		if err := st.Federation.Queue.Enqueue(inboxes, activity); err != nil {
 			return queued, err
 		}
+		f.queued[ch.Path] = ch.After
 		queued += len(inboxes)
 	}
 	return queued, nil
@@ -334,6 +352,10 @@ func (st *Site) fetchActor(actorURL string) (remoteActor, error) {
 		// One slot per outbound request. A per-source rate limit cannot see a
 		// burst spread across many sources; this can, and past the ceiling an
 		// inbox request is refused rather than adding another connection.
+		if !st.Federation.guard.allowFetch(actorHost(actorURL), now) {
+			return remoteActor{}, fmt.Errorf(
+				"%s has been asked for too many actors this minute; try again", actorHost(actorURL))
+		}
 		if !st.Federation.guard.acquire() {
 			return remoteActor{}, fmt.Errorf(
 				"too many verifications are already in flight; try again")
@@ -474,7 +496,7 @@ func (st *Site) webfinger(w http.ResponseWriter, r *http.Request) {
 		// 404 rather than 400. "No such account here" is the honest answer to
 		// a lookup for somebody else, and it is what every implementation
 		// expects; a 400 reads as this server being broken.
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, forVisitor(err), http.StatusNotFound)
 		return
 	}
 	writeJSON(w, "application/jrd+json; charset=utf-8", doc)
@@ -558,7 +580,7 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 	// they name. Measured at two hundred POSTs producing two hundred outbound
 	// requests before this existed — reflection, with this server's address on
 	// the traffic arriving at somebody else.
-	if !st.Federation.guard.allow(st.clientAddr(r), signingHost(r), st.now()) {
+	if !st.Federation.guard.allow(st.clientAddr(r), st.now()) {
 		tooMany(w, 60, "too many activities from this address. Verifying one "+
 			"means fetching the sender's key from their server, so this "+
 			"endpoint is rate limited to keep it from becoming a way to send "+
@@ -574,7 +596,7 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 
 	activity, err := activitypub.ParseActivity(body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 
@@ -608,7 +630,11 @@ func (st *Site) inbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := st.verifyInbox(r, activity, body); err != nil {
-		http.Error(w, err.Error(), http.StatusUnauthorized)
+		http.Error(w, forVisitor(err), http.StatusUnauthorized)
+		return
+	}
+	if !st.Federation.guard.allowFrom(actorHost(activity.Actor), st.now()) {
+		tooMany(w, 60, "too many activities from this server")
 		return
 	}
 
@@ -671,26 +697,9 @@ func (st *Site) noteBlocked(actor, kind string) {
 // the proxy (internal/clientip).
 func (st *Site) clientAddr(r *http.Request) string { return sourceOf(r) }
 
-// signingHost is the host of the key a request claims to be signed with.
-//
-// Unproved at the point it is read — proving it is the outbound fetch the rate
-// limit is there to bound — so it is used only to make a limit stricter and
-// never to grant anything. See inboxGuard.allow.
-func signingHost(r *http.Request) string {
-	sig := r.Header.Get("Signature")
-	if sig == "" {
-		return ""
-	}
-	i := strings.Index(sig, `keyId="`)
-	if i < 0 {
-		return ""
-	}
-	rest := sig[i+len(`keyId="`):]
-	j := strings.IndexByte(rest, '"')
-	if j < 0 {
-		return ""
-	}
-	u, err := url.Parse(rest[:j])
+// actorHost is the server an actor is on.
+func actorHost(actor string) string {
+	u, err := url.Parse(actor)
 	if err != nil {
 		return ""
 	}
@@ -700,14 +709,14 @@ func signingHost(r *http.Request) string {
 func (st *Site) handleFollow(w http.ResponseWriter, a activitypub.Activity) {
 	inbox, err := st.remoteInbox(a.Actor)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 	added, err := st.Federation.Followers.Add(activitypub.Follower{
 		Actor: a.Actor, Inbox: inbox, Since: st.now().Unix(),
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 	if added {

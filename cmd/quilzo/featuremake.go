@@ -121,10 +121,7 @@ func featureDraftCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = d.Package.Name + ".json"
-		if d.Package.Name == "" {
-			path = "feature-draft.json"
-		}
+		path = packageFile(d.Package.Name)
 	}
 	if err := atomicfile.Write(path, d.Body, 0o644); err != nil {
 		return err
@@ -174,7 +171,7 @@ func featureFromCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = in.Package.Name + ".json"
+		path = packageFile(in.Package.Name)
 	}
 	rowsPath := strings.TrimSuffix(path, ".json") + ".rows.json"
 	pb, err := json.MarshalIndent(in.Package, "", "  ")
@@ -203,4 +200,14 @@ func featureFromCmd(root string, args []string) error {
 	w.Human("\nwrote %s and %s (%d records); install both with:\n  quilzo feature install %s --rows %s\n",
 		path, rowsPath, len(in.Rows), path, rowsPath)
 	return nil
+}
+
+// packageFile is where a package is written when nobody says: its own name.
+// A model or a page somebody else wrote may have given it that name, and one
+// that is no name could be a path.
+func packageFile(name string) string {
+	if feature.ValidName(name) {
+		return name + ".json"
+	}
+	return "feature-draft.json"
 }

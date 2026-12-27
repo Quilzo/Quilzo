@@ -193,8 +193,8 @@ func TestAnAuthorsPostsGoWithTheirAccount(t *testing.T) {
 	s.Add(open, "index", "m1", "Ada", "one")
 	s.Add(held, "about", "m1", "Ada", "two")
 	keep, _ := s.Add(open, "index", "m2", "Bo", "three")
-	if n := s.RemoveAuthor("m1"); n != 2 {
-		t.Errorf("removed %d posts, want 2", n)
+	if n, err := s.RemoveAuthor("m1"); n != 2 || err != nil {
+		t.Errorf("removed %d posts, want 2: %v", n, err)
 	}
 	_ = filepath.WalkDir(s.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
@@ -271,5 +271,42 @@ func TestAPostRemovedThroughAnotherStoreStaysRemoved(t *testing.T) {
 	}
 	if _, err := staff.Get(p.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the removed post is there: %v", err)
+	}
+}
+
+// A post that cannot be read is named when an account's posts are deleted,
+// since it may be theirs, and staff can take it away. It was passed over in
+// silence, and its author told that nothing of theirs was kept.
+func TestAPostThatCannotBeReadIsNamedWhenItsAuthorGoes(t *testing.T) {
+	s := store(t)
+	fine, _ := s.Add(open, "index", "m1", "Ada", "one")
+	torn, _ := s.Add(held, "about", "m1", "Ada", "two")
+	keep, _ := s.Add(open, "index", "m2", "Bo", "three")
+	path, _, err := s.find(torn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"id":"`+torn.ID), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.RemoveAuthor("m1")
+	var bad *UnreadError
+	if n != 1 || !errors.As(err, &bad) || len(bad.IDs) != 1 || bad.IDs[0] != torn.ID {
+		t.Errorf("removed %d posts, and what could not be read is %v, want %s", n, err, torn.ID)
+	}
+	if _, err := s.Get(fine.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the post that could be read: %v", err)
+	}
+	if err := s.Remove(torn.ID, "m2"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a member took away a post that cannot be read: %v", err)
+	}
+	if err := s.Remove(torn.ID, ""); err != nil {
+		t.Errorf("staff taking it away: %v", err)
+	}
+	if left, err := s.Unread(); len(left) != 0 || err != nil {
+		t.Errorf("after that %v could not be read, %v", left, err)
+	}
+	if _, err := s.Get(keep.ID); err != nil {
+		t.Errorf("another author's post: %v", err)
 	}
 }

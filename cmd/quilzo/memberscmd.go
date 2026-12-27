@@ -43,12 +43,14 @@ func cmdMember(root string, args []string) error {
 		if err := noArguments(args[1:]); err != nil {
 			return err
 		}
+		// Those that can be read are listed when another cannot, and the
+		// error names that one.
 		all, err := store.List()
-		if err != nil {
+		if err != nil && len(all) == 0 {
 			return err
 		}
 		if w.JSON(map[string]any{"members": memberRows(store, all)}) {
-			return nil
+			return err
 		}
 		if cfg, cerr := loadConfig(root); cerr == nil {
 			w.Human("  accounts are %s\n", membersMode(cfg))
@@ -66,7 +68,7 @@ func cmdMember(root string, args []string) error {
 				onOneLine(m.Name), len(m.Passkeys), m.Created.Format("2 Jan 2006"),
 				m.LastSeen.Format("2 Jan 2006"), state)
 		}
-		return nil
+		return err
 	case "show":
 		if len(args) != 2 {
 			return memberUsage()

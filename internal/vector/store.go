@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -71,6 +72,29 @@ func (s Store) Put(model, text string, v []float64) error {
 		return err
 	}
 	return atomicfile.Write(p, b, 0o600)
+}
+
+// Keep removes every vector kept before a time, of any model, but those of
+// these texts: something of what a text says can be worked out from its
+// vector, so a page taken off the site leaves none behind.
+func (s Store) Keep(model string, texts map[string]bool, before time.Time) error {
+	want := map[string]bool{filepath.Join(s.modelDir(model), "stamp"): true}
+	for t := range texts {
+		want[s.path(model, t)] = true
+	}
+	return filepath.WalkDir(s.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !want[p] {
+			var i fs.FileInfo
+			if i, err = d.Info(); err == nil && i.ModTime().Before(before) {
+				err = os.Remove(p)
+			}
+		}
+		// Gone already, or never there, is what was asked for.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
 }
 
 // Touch says a model's vectors changed, for whoever caches them.

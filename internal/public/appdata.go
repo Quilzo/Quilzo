@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/member"
@@ -126,9 +128,10 @@ func (st *Site) pageShowsData(page, name string, member bool) bool {
 type appLook struct {
 	key    string // its address on the page: the collection, and a number past the first
 	view   string
+	asks   memberdata.Asked // when it shows figures or a chart (appchart.go)
 	group  form.Field
 	fields []string
-	where  map[string]string
+	where  map[string][]string
 	filter []string
 	sort   string
 	rows   int
@@ -159,7 +162,11 @@ func namesOf(c *memberdata.Collection, v any) []string {
 func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
 	l := appLook{key: appKey(c.Name, index), view: textOf(d, "view"), sort: textOf(d, "sort"), button: textOf(d, "button"),
 		empty: textOf(d, "empty"), mine: textOf(d, "whose") == "mine", add: d["add"] != false,
-		fields: namesOf(c, d["fields"]), filter: namesOf(c, d["filters"]), rows: appRows, where: map[string]string{}}
+		fields: namesOf(c, d["fields"]), filter: namesOf(c, d["filters"]), rows: appRows, where: memberdata.WhereOf(d)}
+	if a := c.Asks(d); len(a.Figures) > 0 {
+		l.asks = a
+		return l
+	}
 	if fl, ok := c.Field(textOf(d, "group")); ok && fl.Kind == form.Choice {
 		l.group = fl
 	}
@@ -179,10 +186,9 @@ func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
 	if n, ok := d["rows"].(float64); ok && n >= 1 {
 		l.rows = min(int(n), appRowsMax)
 	}
-	where, _ := d["where"].(map[string]any)
-	for k, v := range where {
-		if _, ok := c.Field(k); ok {
-			l.where[k], _ = v.(string)
+	for k := range l.where {
+		if _, ok := c.Field(k); !ok {
+			delete(l.where, k)
 		}
 	}
 	if l.button == "" {
@@ -194,9 +200,11 @@ func lookOf(c *memberdata.Collection, d map[string]any, index int) appLook {
 // -- what is drawn ----------------------------------------------------------
 
 type appField struct {
-	ID, Name, Label, Kind, Help, Value string
-	Required                           bool
-	Choices                            []string
+	ID, Name, Label, Kind, Help, Value, Unit string
+	// Says is a number as it is read: its unit, its decimals.
+	Says     string
+	Required bool
+	Choices  []string
 	// File is the file it holds, when it is one; Accept and Takes are what
 	// it may be sent, for the browser and for a person.
 	File          *appFile
@@ -255,11 +263,14 @@ type appView struct {
 	One                                          *appItem
 	Edit                                         *appForm
 	Deletes                                      bool
-	Query                                        string
-	Filters                                      []appFilter
-	Sorts                                        []appOption
-	Tools, Sample                                bool
-	Honeypot                                     string
+	// Fig is its figures or its chart, instead of the records.
+	Fig           *figView
+	SignInSays    string
+	Query         string
+	Filters       []appFilter
+	Sorts         []appOption
+	Tools, Sample bool
+	Honeypot      string
 	// At is the page's address, and Last what the table's last column says
 	// it is, when it has one.
 	At, Last string
@@ -308,7 +319,11 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 			m = member.Member{}
 		}
 		typed, _ := r.Context().Value(appTypedKey{}).(*appTyped)
-		return st.drawApp(c, lookOf(c, d, index), m, page, args, typed)
+		look := lookOf(c, d, index)
+		if st.MemberData.Tried && len(look.asks.Figures) > 0 {
+			return st.appDataSample(d, index, page, args)
+		}
+		return st.drawApp(c, look, m, page, args, typed)
 	}
 }
 
@@ -328,14 +343,21 @@ func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, pa
 	}
 	here := PagePath(page)
 	if m.ID == "" && (len(c.Shared(false)) == 0 || l.mine || st.mayAdd(c)) {
-		v.SignIn = "/account?next=" + url.QueryEscape(here+"#app-"+l.key)
+		v.SignIn, v.SignInSays = accountAt(here, l.key), "Sign in to take part"
 	}
 	recs, version, unread, err := st.MemberData.Store.Look(c.Name)
+	recs = c.WorkedAll(recs, st.formsNow())
 	if err != nil {
 		v.Problem = "This could not be read just now. Please try again soon."
 	}
 	if unread > 0 && m.ID != "" && v.Problem == "" {
 		v.Problem = fmt.Sprintf("%d could not be read, so what is shown here is not everything.", unread)
+	}
+	if len(l.asks.Figures) > 0 {
+		v.SignIn = ""
+		st.drawFigures(v, c, l, recs, m)
+		v.Live = st.appLive(c, page, m, version)
+		return drawnApp(v)
 	}
 	names := map[string]string{}
 	by := func(owner string) string {
@@ -388,6 +410,11 @@ func drawnApp(v *appView) tmpl.Markup {
 	return out
 }
 
+// accountAt is where somebody signs in and comes back from to a part of a page.
+func accountAt(here, key string) string {
+	return "/account?next=" + url.QueryEscape(here+"#app-"+key)
+}
+
 // PagePath is where a page is served.
 func PagePath(name string) string {
 	if name == "index" {
@@ -401,10 +428,16 @@ func (st *Site) mayAdd(c *memberdata.Collection) bool {
 }
 
 func (st *Site) appLive(c *memberdata.Collection, page string, m member.Member, version string) string {
-	if version == "" || m.ID == "" && len(c.Shared(false)) == 0 {
+	if version == "" || m.ID == "" && !st.openOn(c, page) {
 		return ""
 	}
 	return "/live/app/" + c.Name + "/" + page
+}
+
+// openOn is whether somebody who has not signed in is shown anything of a
+// collection on a page: records, or totals the page has.
+func (st *Site) openOn(c *memberdata.Collection, page string) bool {
+	return len(c.Shared(false)) > 0 || st.appTotals(c, page, false) != ""
 }
 
 // appWith is this section's part of the address, without what is only true
@@ -454,8 +487,9 @@ func appFields(c *memberdata.Collection, names []string, values map[string]strin
 		if label == "" {
 			label = fl.Name
 		}
-		f := appField{Name: fl.Name, Label: label, Kind: string(fl.Kind), Help: fl.Help, Value: values[fl.Name],
-			Required: fl.Required, Choices: fl.Choices}
+		kind, choices := c.Gives(n)
+		f := appField{Name: fl.Name, Label: label, Kind: string(kind), Help: fl.Help, Value: values[fl.Name],
+			Required: fl.Required, Choices: choices, Unit: fl.Unit}
 		if fl.Kind == form.File {
 			f.Accept, f.Takes = fl.AcceptTypes(), fl.Takes()
 		}
@@ -477,7 +511,7 @@ func (f appField) Shown() string {
 			return t.Format("2 January 2006")
 		}
 	}
-	return f.Value
+	return cmp.Or(f.Says, f.Value)
 }
 
 // Lines is a longer answer's paragraphs.
@@ -495,6 +529,10 @@ func (st *Site) drawItem(c *memberdata.Collection, l appLook, r memberdata.Recor
 	reads := c.Reads(r, m.ID)
 	it := appItem{ID: r.ID, Own: r.Owner == m.ID && m.ID != "", Held: r.Held, When: r.Created.Format("2 January 2006"), By: by(r.Owner)}
 	fields := withFiles(c, r, appFields(c, reads, r.Values))
+	for i, f := range fields {
+		fl, _ := c.Field(f.Name)
+		fields[i].Says = memberdata.Written(fl, f.Value, st.siteLang())
+	}
 	if at := slices.IndexFunc(fields, func(f appField) bool { return f.Kind != appFileField }); at >= 0 {
 		it.Title = strings.TrimSpace(fields[at].Shown())
 		fields = slices.Delete(fields, at, at+1)
@@ -546,7 +584,7 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 	filters := l.filter
 	if len(filters) == 0 {
 		for _, fl := range c.Fields {
-			if fl.Kind == form.Choice && (l.view != "board" || fl.Name != l.group.Name) && l.where[fl.Name] == "" {
+			if fl.Kind == form.Choice && (l.view != "board" || fl.Name != l.group.Name) && l.where[fl.Name] == nil {
 				filters = append(filters, fl.Name)
 			}
 		}
@@ -567,10 +605,10 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 		if len(reads) == 0 {
 			continue
 		}
-		has := func(f, want string) bool { return slices.Contains(reads, f) && r.Values[f] == want }
+		has := func(f string, want ...string) bool { return slices.Contains(reads, f) && c.Fits(r, f, want) }
 		fits := true
 		for f, want := range l.where {
-			fits = fits && has(f, want)
+			fits = fits && has(f, want...)
 		}
 		if !fits {
 			continue
@@ -604,6 +642,7 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 			}
 			return ""
 		}
+		fl.Kind, fl.Choices = c.Gives(field)
 		slices.SortStableFunc(rows, func(a, b row) int { return byField(fl, says(a), says(b), back) })
 	} else if order == "oldest" {
 		slices.Reverse(rows)
@@ -630,7 +669,7 @@ func (st *Site) drawList(v *appView, c *memberdata.Collection, l appLook, recs [
 			switch {
 			case len(only) > 0 && !slices.Contains(only, f.Name), f.Name == l.group.Name && l.view == "board":
 			case f.Value == "" && l.view != "table" && f.Kind != string(form.Agree):
-			case l.where[f.Name] != "":
+			case len(l.where[f.Name]) == 1:
 			default:
 				kept = append(kept, f)
 			}
@@ -683,7 +722,7 @@ func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bo
 	var names []string
 	for _, fl := range c.Fields {
 		switch {
-		case !seen[fl.Name], l.where[fl.Name] != "":
+		case !seen[fl.Name], len(l.where[fl.Name]) == 1:
 		case first == "" && fl.Kind != form.File:
 			// Its row begins with it, whatever is declared before it.
 			first = fl.Name
@@ -695,28 +734,27 @@ func (v *appView) tabled(c *memberdata.Collection, l appLook, seen map[string]bo
 		}
 	}
 	for i := range v.Items {
-		have := map[string]string{}
-		files := map[string]*appFile{}
-		for _, f := range v.Items[i].Fields {
-			have[f.Name], files[f.Name] = f.Value, f.File
+		all := appFields(c, names, nil)
+		for j := range all {
+			for _, f := range v.Items[i].Fields {
+				if f.Name == all[j].Name {
+					all[j] = f
+				}
+			}
 		}
-		cells := appFields(c, names, have)
-		for j := range cells {
-			cells[j].File = files[cells[j].Name]
-		}
-		v.Items[i].Fields = cells
+		v.Items[i].Fields = all
 	}
 }
 
 func (v *appView) tools(c *memberdata.Collection, l appLook, filters []string, picked map[string]string, seen map[string]bool,
 	order string, args map[string]string) {
 	for _, f := range filters {
-		fl, _ := c.Field(f)
-		if !seen[f] || len(fl.Choices) == 0 {
+		_, choices := c.Gives(f)
+		if !seen[f] || len(choices) == 0 {
 			continue
 		}
 		x := appFilter{Param: l.key + "-is-" + f, Label: appFields(c, []string{f}, nil)[0].Label}
-		for _, choice := range fl.Choices {
+		for _, choice := range choices {
 			x.Options = append(x.Options, appOption{Value: choice, Label: choice, On: picked[f] == choice})
 		}
 		v.Filters = append(v.Filters, x)
@@ -821,7 +859,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		back.again(st, w, r, c, "", errors.New("that is not here any more"))
 		return
 	}
-	if r.PostForm.Get("do") == "delete" {
+	if r.PostForm.Get(AppDo) == "delete" {
 		if rec.Owner != m.ID || !c.OwnerDeletes() {
 			privately(w)
 			http.Error(w, "this is not yours to delete", http.StatusForbidden)
@@ -837,7 +875,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := c.Changes(rec, m.ID)
-	if only := r.PostForm.Get("only"); only != "" {
+	if only := r.PostForm.Get(appOnly); only != "" {
 		if !slices.Contains(fields, only) {
 			fields = nil
 		} else {
@@ -851,7 +889,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 	}
 	taken, err := c.Take(fields, memberdata.Sent{Values: sent(r), Files: files}, &rec)
 	if err == nil {
-		rec, err = st.MemberData.Store.Put(c, rec, m.ID, taken, r.PostForm.Get("was"))
+		_, err = st.MemberData.Store.Put(c, rec, m.ID, taken, r.PostForm.Get(AppWas))
 	}
 	st.ownedAudit("memberdata.change", m.ID, c.Name, err == nil)
 	if errors.Is(err, memberdata.ErrChanged) {
@@ -862,7 +900,7 @@ func (st *Site) appChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.appTell("changed", c.Name, rec.ID)
-	back.to(w, r, r.PostForm.Get("stay"), "changed")
+	back.to(w, r, r.PostForm.Get(appStay), "changed")
 }
 
 // appWrite is what every write passes first: this site's own page, somebody
@@ -886,7 +924,7 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		r.Body = http.MaxBytesReader(w, r.Body, form.MaxSubmission)
 		_ = r.ParseForm()
 		next := "/"
-		if page := r.PostForm.Get("page"); st.pageShowsData(page, c.Name, true) {
+		if page := r.PostForm.Get(AppPage); st.pageShowsData(page, c.Name, true) {
 			next = PagePath(page)
 		}
 		http.Redirect(w, r, "/account?next="+url.QueryEscape(next), http.StatusSeeOther)
@@ -902,13 +940,25 @@ func (st *Site) appWrite(w http.ResponseWriter, r *http.Request) (*memberdata.Co
 		http.Error(w, "that could not be taken", http.StatusBadRequest)
 		return nil, none, nil, appBack{}, false
 	}
-	back := appBack{page: r.PostForm.Get("page"), key: r.PostForm.Get("key"), with: r.PostForm.Get("with")}
+	back := appBack{page: r.PostForm.Get(AppPage), key: r.PostForm.Get(AppKey), with: r.PostForm.Get(appKept)}
 	if !st.pageShowsData(back.page, c.Name, true) || !strings.HasPrefix(back.key, c.Name) || len(back.key) > len(c.Name)+3 {
 		http.NotFound(w, r)
 		return nil, none, nil, appBack{}, false
 	}
 	return c, m, files, back, true
 }
+
+// What a part's own forms send beside what somebody types. No field's name
+// has a hyphen in it, so a field called page, or do, is not taken for one.
+const (
+	AppPage = "app-page" // the page it is on
+	AppKey  = "app-key"  // the part of the page
+	AppWas  = "app-was"  // what the record said when the form was drawn
+	AppDo   = "app-do"   // delete, and nothing else
+	appKept = "app-with" // the rest of the page's address
+	appOnly = "app-only" // the one field a small form changes
+	appStay = "app-stay" // the record to come back to
+)
 
 // appBack is where somebody goes once what they sent is done with.
 type appBack struct{ page, key, with string }
@@ -930,9 +980,9 @@ func (b appBack) to(w http.ResponseWriter, r *http.Request, open, done string) {
 // again draws the page somebody sent this from, with what they wrote still
 // in the form and what was wrong with it.
 func (b appBack) again(st *Site, w http.ResponseWriter, r *http.Request, c *memberdata.Collection, id string, why error) {
-	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(why.Error(), ".") + ".", values: sent(r)}
-	if first := typed.problem[:1]; first != strings.ToUpper(first) {
-		typed.problem = strings.ToUpper(first) + typed.problem[1:]
+	typed := &appTyped{coll: c.Name, key: b.key, id: id, problem: strings.TrimRight(forVisitor(why), ".") + ".", values: sent(r)}
+	if first, n := utf8.DecodeRuneInString(typed.problem); n > 0 {
+		typed.problem = string(unicode.ToUpper(first)) + typed.problem[n:]
 	}
 	at, err := url.Parse(appHref(PagePath(b.page), b.key, b.args(), b.key, id))
 	if err != nil {
@@ -988,13 +1038,36 @@ func (st *Site) appVersion(c *memberdata.Collection, member string) string {
 	return hex.EncodeToString(h.Sum(nil))[:24]
 }
 
+// appTotals is the totals of a page as they are shown now, for whoever may
+// not read what they are from: they change when a new one is shown, and not
+// when a record does.
+func (st *Site) appTotals(c *memberdata.Collection, page string, signedIn bool) string {
+	pages, _, _ := st.pages()
+	body, ok := pages[page]
+	if !ok && signedIn {
+		body, _, _ = st.memberPage(page)
+	}
+	out := ""
+	for _, d := range appSections(body) {
+		if a := c.Asks(d); a.Totals && textOf(d, "name") == c.Name {
+			for _, f := range a.Figures {
+				if c.CheckTotal(f.Question, signedIn) == nil {
+					x, _ := st.MemberData.Store.Total(c, f.Question)
+					out += x.AsOf.String()
+				}
+			}
+		}
+	}
+	return out
+}
+
 // appLives streams what changes of a collection for one person:
 // GET /live/app/COLLECTION/PAGE.
 func (st *Site) appLives(w http.ResponseWriter, r *http.Request) {
 	name, page, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/live/app/"), "/")
 	c, ok := st.ownedCollection(name)
 	m, in := st.signedIn(r)
-	if !ok || r.Method != http.MethodGet || !st.pageShowsData(page, name, in) || !in && len(c.Shared(false)) == 0 {
+	if !ok || r.Method != http.MethodGet || !st.pageShowsData(page, name, in) || !in && !st.openOn(c, page) {
 		http.NotFound(w, r)
 		return
 	}
@@ -1018,7 +1091,7 @@ func (st *Site) appLives(w http.ResponseWriter, r *http.Request) {
 		if err != nil || version == last {
 			return was
 		}
-		last, was = version, st.appVersion(c, id)
+		last, was = version, st.appVersion(c, id)+st.appTotals(c, page, in)
 		return was
 	})
 }
@@ -1036,7 +1109,15 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 	if c == nil {
 		return appSays("What people keep here is shown once it is published.")
 	}
+	if err := c.CheckAsks(d); err != nil {
+		return appSays("This cannot be shown: " + err.Error() + ".")
+	}
 	l := lookOf(c, d, index)
+	if len(l.asks.Figures) > 0 {
+		v := &appView{Key: l.key, Title: c.Title, Sample: true}
+		v.sampleFigures(c, l)
+		return drawnApp(v)
+	}
 	const me = "sample"
 	shown := *c
 	shown.Signed = false
@@ -1050,9 +1131,12 @@ func (st *Site) appDataSample(d map[string]any, index int, page string, _ map[st
 			rec.Values[f] = sampleOf(fl, i)
 		}
 		for f, want := range l.where {
-			rec.Values[f] = want
+			if len(want) == 0 {
+				continue
+			}
+			rec.Values[f] = want[i%len(want)]
 		}
-		recs = append(recs, rec)
+		recs = append(recs, c.Worked(rec, rec.Created))
 	}
 	v := &appView{Key: l.key, Page: page, At: PagePath(page), Title: c.Title, Sample: true, Action: "/app/" + c.Name}
 	st.drawList(v, &shown, l, recs, member.Member{ID: me}, PagePath(page), map[string]string{}, func(string) string { return "" })

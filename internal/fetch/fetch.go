@@ -150,11 +150,16 @@ var blocked = []struct {
 
 	{"::/128", "unspecified"},
 	{"::1/128", "loopback — the server itself"},
+	{"::/96", "IPv4-compatible, a v4 address written as v6"},
 	{"64:ff9b::/96", "NAT64, which translates back to v4"},
+	{"64:ff9b:1::/48", "NAT64 with a network's own prefix (RFC 8215)"},
 	{"100::/64", "discard"},
+	{"2001::/32", "Teredo, which tunnels to v4"},
 	{"2001:db8::/32", "documentation"},
+	{"2002::/16", "6to4, which tunnels to v4"},
 	{"fc00::/7", "unique local — the v6 private range"},
 	{"fe80::/10", "link-local"},
+	{"fec0::/10", "site-local, the private range before unique local"},
 	{"ff00::/8", "multicast"},
 }
 

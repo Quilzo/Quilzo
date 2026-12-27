@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/member"
@@ -107,6 +108,7 @@ type leakFound struct {
 const (
 	leakPrivate = "a record kept for somebody else"
 	leakMembers = "what only people with an account may see"
+	leakFigure  = "a figure worked out from a record kept for somebody else"
 )
 
 // leakShared is the word planted in what people with an account see of each
@@ -200,7 +202,7 @@ func (e *leakEnv) each(ask func(coll, id string) []leakAsk) []leakAsk {
 
 // sent is what a page's form for a collection sends, from this page.
 func (a leakApp) sent(more ...string) string {
-	v := url.Values{"page": {a.page}, "key": {a.Key}}
+	v := url.Values{public.AppPage: {a.page}, public.AppKey: {a.Key}}
 	for i := 0; i+1 < len(more); i += 2 {
 		v.Set(more[i], more[i+1])
 	}
@@ -265,6 +267,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/feed.xml": oneAddress, "/feed.json": oneAddress, "/site.css": oneAddress,
 	"/fonts/":     func(e *leakEnv) []leakAsk { return leakGet("/fonts/" + e.canary + ".woff2") },
+	art.Prefix:    func(e *leakEnv) []leakAsk { return leakGet(art.Prefix+e.canary+".jpg", art.Prefix+"blocks-640.jpg") },
 	"/robots.txt": oneAddress, public.SpeculationPath: oneAddress, "/llms.txt": oneAddress,
 	"/media/":  func(e *leakEnv) []leakAsk { return leakGet("/media/" + e.canary) },
 	"/shared/": func(e *leakEnv) []leakAsk { return leakGet("/shared/" + strings.Repeat("0", 32)) },
@@ -272,6 +275,8 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		return []leakAsk{leakPost(public.ReportsPath, "application/reports+json", "[]")}
 	},
 	"/favicon.ico": oneAddress, "/icon-192.png": oneAddress, "/icon-512.png": oneAddress,
+	"/icon-maskable-192.png": oneAddress, "/icon-maskable-512.png": oneAddress, "/icon-monochrome-512.png": oneAddress,
+	"/apple-touch-icon.png": oneAddress, public.NativeCSSPath: oneAddress,
 	// Every form, its page and what sending it nothing answers.
 	"/form/": func(e *leakEnv) []leakAsk {
 		out := leakGet("/form/" + e.canary)
@@ -321,7 +326,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/account.js": oneAddress,
 	// A page may have the name one of the site's own begins with.
-	"/fonts": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
+	"/fonts": oneAddress, "/art": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
 	"/live/app": oneAddress, "/live/board": oneAddress,
 	"/board/": func(e *leakEnv) []leakAsk {
 		out := []leakAsk{}
@@ -369,8 +374,8 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 		out := []leakAsk{leakPost("/app/"+e.canary+"/"+strings.Repeat("0", 32), formType, "")}
 		for _, a := range e.apps {
 			for _, id := range e.owned[a.Collection] {
-				out = append(out, leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("was", "0")),
-					leakPost("/app/"+a.Collection+"/"+id, formType, a.sent("do", "delete")))
+				out = append(out, leakPost("/app/"+a.Collection+"/"+id, formType, a.sent(public.AppWas, "0")),
+					leakPost("/app/"+a.Collection+"/"+id, formType, a.sent(public.AppDo, "delete")))
 			}
 		}
 		return out
@@ -504,6 +509,9 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	// not read, so the other member asks as nobody does.
 	canary, secret := leakWords()
 	shared := leakShared(secret)
+	// numbers are those of the planted records that whoever asks may not see,
+	// in a figure or a chart (leakfigures.go).
+	numbers := map[string][][]byte{}
 	// leaks is what an answer shows that it should not, and nothing.
 	leaks := func(answer []byte, as string) string {
 		answer = bytes.ToLower(answer)
@@ -513,6 +521,14 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return leakPrivate
 		case as != leakOther && has(shared):
 			return leakMembers
+		}
+		if as != leakOther {
+			as = leakAnybody
+		}
+		for _, n := range numbers[as] {
+			if bytes.Contains(answer, n) {
+				return leakFigure
+			}
 		}
 		return ""
 	}
@@ -546,6 +562,13 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return nil, err
 		}
 		env.owned[c.Name] = ids
+		recs, err := st.MemberData.Store.All(c.Name)
+		if err != nil {
+			return nil, err
+		}
+		recs = c.WorkedAll(recs, time.Now())
+		numbers[leakAnybody] = append(numbers[leakAnybody], leakNumbers(c, recs, "")...)
+		numbers[leakOther] = append(numbers[leakOther], leakNumbers(c, recs, other.ID)...)
 		for _, f := range c.Fields {
 			if f.Kind == form.File {
 				env.files[c.Name] = append(env.files[c.Name], f.Name)
@@ -677,7 +700,10 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 			// What is looked for first, so an answer that shows only the
 			// start of a value shows it.
 			says := word + " " + canary + " " + f.Name
-			if t.Values[f.Name] = says; f.Kind == form.File {
+			switch t.Values[f.Name] = says; f.Kind {
+			case form.Number:
+				t.Values[f.Name] = leakNumber(word, f.Name)
+			case form.File:
 				// In what is in the file and in its name, and as a picture,
 				// which has a small copy too.
 				k := memberdata.Kept{FileRef: form.FileRef{Field: f.Name, Name: says, Format: "png"}.Of([]byte(says)), Small: true}

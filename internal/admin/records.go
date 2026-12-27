@@ -93,7 +93,7 @@ func (s *Server) handleRecords(w http.ResponseWriter, r *http.Request) {
 	}
 	// Somebody who may read one collection opens this screen and sees that
 	// one; somebody who may read none is refused, as before.
-	if s.Policy != nil && !s.Policy.AnywhereUnder(p.Name, auth.ActView, auth.AreaData) {
+	if s.PolicyNow() != nil && !s.PolicyNow().AnywhereUnder(p.Name, auth.ActView, auth.AreaData) {
 		s.can(w, r, p, auth.ActView, auth.AreaData)
 		return
 	}

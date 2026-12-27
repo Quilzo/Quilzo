@@ -75,3 +75,13 @@ func TestBlanksComeInReadingOrder(t *testing.T) {
 		t.Fatalf("read in the order %q", whats)
 	}
 }
+
+// Words that people read at once hold no blank, and a shell test is none.
+func TestWordsReadAtOnceHoldNoBlank(t *testing.T) {
+	if got := Left(map[string]any{"name": "Ana", "phone": "Call [[her number]]"}); len(got) != 1 || got[0].Field != "phone" || got[0].What != "her number" {
+		t.Errorf("%+v", got)
+	}
+	if got := Left(map[string]any{"how": "if [[ -f file ]]; then"}); len(got) != 0 {
+		t.Errorf("a shell test is taken for one: %+v", got)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agentbox"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -288,7 +289,7 @@ func evolveRun(root string, args []string, caller *Caller) (err error) {
 	ctx, cancel := context.WithTimeout(ctx,
 		time.Duration(*generations+*population)*(*timeout)*2+10*time.Minute)
 	defer cancel()
-	best, runErr := search.Run(ctx)
+	best, runErr := search.Run(assist.Patient(ctx))
 	return evolveFinish(root, caller, dir, id, *seed, *out, runner.progSuffix, search, best, runErr)
 }
 

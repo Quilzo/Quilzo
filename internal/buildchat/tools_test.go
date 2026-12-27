@@ -21,11 +21,16 @@ func toolNames(h Has) []string {
 	return out
 }
 
+// everyTool is what a model is offered where there is everything.
+var everyTool = Has{Mode: Change, Try: true, See: true, Skills: true, Install: true, Connect: true, Abilities: []Ability{{Do: "site_analytics"}}}
+
+func read(name, args string) (*Call, error) { return ReadCall(Tools(everyTool), name, args) }
+
 // Every tool a model is offered is one its call can be read for, with a
 // schema that is an object; and talking or planning offers none that
 // changes anything.
 func TestEveryToolOfferedCanBeRead(t *testing.T) {
-	all := Has{Mode: Change, Try: true, See: true, Skills: true, Install: true, Connect: true, Abilities: []Ability{{Do: "site_analytics"}}}
+	all := everyTool
 	for _, tool := range Tools(all) {
 		var schema struct {
 			Type       string                     `json:"type"`
@@ -34,14 +39,21 @@ func TestEveryToolOfferedCanBeRead(t *testing.T) {
 		if err := json.Unmarshal(tool.Function.Parameters, &schema); err != nil || schema.Type != "object" || len(schema.Properties) == 0 {
 			t.Errorf("%s: %v %+v", tool.Function.Name, err, schema)
 		}
-		if _, err := ReadCall(tool.Function.Name, `{`); err == nil || !strings.Contains(err.Error(), "cut off") {
+		if _, err := read(tool.Function.Name, `{`); err == nil || !strings.Contains(err.Error(), "cut off") {
 			t.Errorf("%s cut off: %v", tool.Function.Name, err)
 		}
-		if _, err := ReadCall(tool.Function.Name, `{}`); errors.Is(err, errNoTool) {
+		if _, err := read(tool.Function.Name, `{}`); errors.Is(err, errNoTool) {
 			t.Errorf("%s is offered and not read", tool.Function.Name)
 		}
+		right := examples[tool.Function.Name]
+		if tool.Function.Name == ToolUse {
+			right = strings.Replace(right, "the ability's name", "site_analytics", 1)
+		}
+		if _, err := read(tool.Function.Name, right); err != nil {
+			t.Errorf("the example of %s is not right: %v", tool.Function.Name, err)
+		}
 	}
-	if _, err := ReadCall("delete_everything", `{}`); !errors.Is(err, errNoTool) {
+	if _, err := read("delete_everything", `{}`); !errors.Is(err, errNoTool) {
 		t.Errorf("a tool nobody offered: %v", err)
 	}
 	changes := []string{ToolEdits, ToolLook, ToolMenus, ToolPackage, ToolConnect, ToolKeep, ToolRule}
@@ -63,17 +75,17 @@ func TestEveryToolOfferedCanBeRead(t *testing.T) {
 }
 
 func TestACallIsReadAsItWasMeant(t *testing.T) {
-	c, err := ReadCall(ToolTry, `{"page":"/contact/","steps":[{"fill":"Name","value":"Ada"},{"press":"Send"}]}`)
+	c, err := read(ToolTry, `{"page":"/contact/","steps":[{"fill":"Name","value":"Ada"},{"press":"Send"}]}`)
 	if err != nil || c.Page != "contact" || len(c.Do) != 2 || c.Do[0].Value != "Ada" || c.Do[1].Press != "Send" {
 		t.Errorf("%+v %v", c, err)
 	}
-	if c, err = ReadCall(ToolSee, `{"page":"/","width":"phone"}`); err != nil || c.Page != "index" || c.Width != "phone" || c.Part != 1 {
+	if c, err = read(ToolSee, `{"page":"/","width":"phone"}`); err != nil || c.Page != "index" || c.Width != "phone" || c.Part != 1 {
 		t.Errorf("%+v %v", c, err)
 	}
-	if c, err = ReadCall(ToolEdits, `{"edits":[{"do":"set","page":"index","field":"title","value":"New"}]}`); err != nil || len(c.Answer.Edits) != 1 || c.Answer.Edits[0].Value != "New" {
+	if c, err = read(ToolEdits, `{"edits":[{"do":"set","page":"index","field":"title","value":"New"}]}`); err != nil || len(c.Answer.Edits) != 1 || c.Answer.Edits[0].Value != "New" {
 		t.Errorf("%+v %v", c, err)
 	}
-	if c, err = ReadCall(ToolSteps, `{"steps":[{"what":" Look  at it ","state":"doing"},{"what":"","state":"done"},{"what":"Try it","state":"nearly"}]}`); err != nil ||
+	if c, err = read(ToolSteps, `{"steps":[{"what":" Look  at it ","state":"doing"},{"what":"","state":"done"},{"what":"Try it","state":"nearly"}]}`); err != nil ||
 		!slices.Equal(c.Steps, []Step{{"Look at it", StepDoing}, {"Try it", StepTodo}}) {
 		t.Errorf("%+v %v", c, err)
 	}
@@ -81,7 +93,7 @@ func TestACallIsReadAsItWasMeant(t *testing.T) {
 		ToolTry: `{"page":"index","steps":[{"fill":"Name","press":"Send"}]}`, ToolFind: `{"words":" "}`, ToolSteps: `{"steps":[]}`,
 		ToolEdits: `{"pages":["index"]}`, ToolRead: ``, ToolSee: `{"page":"index","height":3}`,
 	} {
-		if c, err := ReadCall(name, args); err == nil {
+		if c, err := read(name, args); err == nil {
 			t.Errorf("%s %s was read as %+v", name, args, c)
 		}
 	}
@@ -108,36 +120,87 @@ func TestWordsAreFoundWhereTheyAre(t *testing.T) {
 	}
 }
 
-// A long conversation loses what tools brought back long ago and nothing a
-// person said, and never the same request changed under whoever holds it.
-func TestALongConversationIsShortened(t *testing.T) {
-	msg := func(role, s string) assist.ChatMessage {
-		return assist.ChatMessage{Role: role, Content: []assist.Part{{Type: "text", Text: s}}}
+// round is a model's turn that called a tool, and what came back.
+func round(id, tool, answer string) []assist.ChatMessage {
+	return []assist.ChatMessage{
+		{Role: "assistant", ToolCalls: []assist.ToolCall{{ID: id, Type: "function", Function: assist.FunctionCall{Name: tool, Arguments: "{}"}}}},
+		{Role: "tool", ToolCallID: id, Content: []assist.Part{{Type: "text", Text: answer}}}}
+}
+
+func words(role, s string) assist.ChatMessage {
+	return assist.ChatMessage{Role: role, Content: []assist.Part{{Type: "text", Text: s}}}
+}
+
+func size(m []assist.ChatMessage) int { return (assist.ChatRequest{Messages: m}).TextLen() }
+
+// What tools brought back a while ago is put away once there is enough of
+// it, all at once, and can be had back; what was asked and said, the skill
+// the work is done by and the newest rounds stay. The conversation handed
+// over is never changed under whoever holds it.
+func TestOldAnswersArePutAway(t *testing.T) {
+	big := strings.Repeat("x", 10<<10)
+	in := []assist.ChatMessage{words("system", "rules"), words("user", "what I asked")}
+	in = append(in, round("a", ToolSkill, "How it is done here. "+big)...)
+	in = append(in, round("b", ToolRead, "A page. "+big)...)
+	in = append(in, round("c", ToolTry, "Tried it. "+big)...)
+	for range keptRounds {
+		in = append(in, round("d", ToolUse, "Looked up. "+big)...)
 	}
+	away := map[string]string{}
+	if got := Shorten(in, away); &got[0] != &in[0] || len(away) != 0 {
+		t.Error("a conversation with little to put away was changed, which costs what a provider had kept of it")
+	}
+	for range 5 {
+		in = append(in, round("e", ToolUse, "Looked up again. "+big)...)
+	}
+	was := in[7].Text()
+	out := Shorten(in, away)
+	if len(out) != len(in) || out[1].Text() != "what I asked" || !strings.HasPrefix(out[3].Text(), "How it is done here") {
+		t.Errorf("%d messages, and the wrong things went", len(out))
+	}
+	if out[5].Text() != goneWords || !strings.Contains(out[7].Text(), `read "answer 7"`) || away["answer 7"] != was || in[7].Text() != was {
+		t.Errorf("a page became %q and a try %q; away is %d", out[5].Text(), out[7].Text(), len(away))
+	}
+	for i := len(in) - 2*keptRounds; i < len(in); i++ {
+		if out[i].Text() != in[i].Text() {
+			t.Errorf("message %d is one of the newest, and is gone", i)
+		}
+	}
+	if again := Shorten(out, away); &again[0] != &out[0] {
+		t.Error("it is put away again at once")
+	}
+
+	// One longer than is ever sent comes down whatever is in it.
+	for range 8 {
+		in = append(in, round("f", ToolSkill, strings.Repeat("y", 50<<10))...)
+	}
+	if out = Shorten(in, away); size(out) > keptHeld || !strings.HasPrefix(out[len(out)-1].Text(), "yy") {
+		t.Errorf("%d bytes are still sent", size(out))
+	}
+	if out = ShortenTo(in, away, 0); size(out) > 4<<10 {
+		t.Errorf("%d bytes are left of what cannot be sent", size(out))
+	}
+}
+
+// Pictures go a few at a time, the oldest first, and all of them for a
+// model that reads none.
+func TestOldPicturesAreTakenOut(t *testing.T) {
 	pic := assist.ChatMessage{Role: "user", Content: []assist.Part{{Type: "text", Text: "The picture:"},
 		{Type: "image_url", ImageURL: &assist.ImageURL{URL: "data:image/png;base64,AA=="}}}}
-	in := []assist.ChatMessage{msg("system", "rules"), msg("user", "what I asked")}
-	for range 10 {
-		in = append(in, msg("tool", strings.Repeat("x", 50<<10)), pic)
+	in := []assist.ChatMessage{words("system", "rules"), words("user", "what I asked")}
+	images := func(m []assist.ChatMessage) int { return (assist.ChatRequest{Messages: m}).Images() }
+	for i := range maxPictures + 1 {
+		if got := images(Shorten(in, nil)); got != i {
+			t.Errorf("%d of %d pictures are left", got, i)
+		}
+		in = append(in, pic)
 	}
-	before := in[2].Text()
-	out := Shorten(in)
-	size := func(m []assist.ChatMessage) int { return (assist.ChatRequest{Messages: m}).TextLen() }
-	if len(out) != len(in) || size(out) > keptHeld || (assist.ChatRequest{Messages: out}).Images() != keptPictures {
-		t.Errorf("%d messages, %d bytes, %d pictures", len(out), size(out), (assist.ChatRequest{Messages: out}).Images())
+	out := Shorten(in, nil)
+	if images(out) != keptPictures || out[2].Images() != 0 || out[len(out)-1].Images() != 1 {
+		t.Errorf("%d pictures are left", images(out))
 	}
-	if out[1].Text() != "what I asked" || out[2].Text() != goneWords || len(out[len(out)-2].Text()) != 50<<10 {
-		t.Error("the wrong things went")
-	}
-	if in[2].Text() != before {
-		t.Error("the conversation handed over was changed")
-	}
-	if out = NoPictures(in); (assist.ChatRequest{Messages: out}).Images() != 0 || !strings.Contains(out[3].Text(), "does not read them") {
+	if out = NoPictures(in); images(out) != 0 || !strings.Contains(out[3].Text(), "does not read them") {
 		t.Errorf("%q", out[3].Text())
-	}
-	short := in[:3]
-	if got := Shorten(short); &got[0] != &short[0] {
-		t.Error("a short one was copied for nothing")
 	}
 }
 

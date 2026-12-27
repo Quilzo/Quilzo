@@ -106,15 +106,9 @@ func (s *Server) signInRisk(r *http.Request, name, sessionID, how string, verify
 	if !v.StepUp || verifying {
 		return false, nil
 	}
-	err := s.Tokens.RequireStepUp(sessionID, v.Reason)
-	if err == nil && s.SaveTokens != nil {
-		err = s.SaveTokens(s.Tokens)
-	}
+	err := s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.RequireStepUp(sessionID, v.Reason) })
 	if err != nil {
-		_, _ = s.Tokens.Revoke(sessionID)
-		if s.SaveTokens != nil {
-			_ = s.SaveTokens(s.Tokens)
-		}
+		_, _ = s.endToken(sessionID)
 		s.audit("session.stepup-unrecorded", "/", map[string]string{"by": name, "session": sessionID, "error": err.Error()})
 		return false, fmt.Errorf("this sign-in has to be confirmed and that could not be recorded, so it was refused: %w", err)
 	}
@@ -129,22 +123,21 @@ func (s *Server) signInRisk(r *http.Request, name, sessionID, how string, verify
 // its way to the browser, was not idle until somebody sent it, however
 // long after that was.
 func (s *Server) signInDone(r *http.Request, sessionID string) {
-	s.Tokens.NoteActive(sessionID, time.Now(), 0)
-	s.bindSession(r, sessionID)
+	_ = s.ChangeTokens(func(ts *auth.TokenStore) error {
+		ts.NoteActive(sessionID, time.Now(), 0)
+		s.bindSession(ts, r, sessionID)
+		return nil
+	})
 }
 
 // bindSession records where a new session was issued to, so a copy of it
-// used elsewhere can be noticed, and stores the session as signing in
-// left it. Best effort: a session not bound is one that is not watched for
+// used elsewhere can be noticed. Best effort: a session not bound is one that is not watched for
 // moving, never one that is refused.
-func (s *Server) bindSession(r *http.Request, sessionID string) {
+func (s *Server) bindSession(ts *auth.TokenStore, r *http.Request, sessionID string) {
 	if s.SessionPlace != nil {
 		if c := s.SessionPlace(s.clientAddr(r), r.UserAgent()); c.Device != "" {
-			_ = s.Tokens.BindSession(sessionID, c.String())
+			_ = ts.BindSession(sessionID, c.String())
 		}
-	}
-	if s.SaveTokens != nil {
-		_ = s.SaveTokens(s.Tokens)
 	}
 }
 
@@ -184,17 +177,11 @@ func (s *Server) sessionMoved(r *http.Request, p principal) string {
 	if !v.StepUp {
 		return ""
 	}
-	err := s.Tokens.RequireStepUp(p.TokenID, v.Reason)
-	if err == nil && s.SaveTokens != nil {
-		err = s.SaveTokens(s.Tokens)
-	}
+	err := s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.RequireStepUp(p.TokenID, v.Reason) })
 	if err != nil {
 		// The policy said to stop it and that could not be written down:
 		// end it rather than let it carry on.
-		_, _ = s.Tokens.Revoke(p.TokenID)
-		if s.SaveTokens != nil {
-			_ = s.SaveTokens(s.Tokens)
-		}
+		_, _ = s.endToken(p.TokenID)
 		return "this session moved and could not be held, so it was ended"
 	}
 	return v.Reason
@@ -317,10 +304,7 @@ func (s *Server) handleStepUpReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, _ = s.Tokens.Revoke(p.TokenID)
-	if s.SaveTokens != nil {
-		_ = s.SaveTokens(s.Tokens)
-	}
+	_, _ = s.endToken(p.TokenID)
 	s.audit("session.reported", "/", map[string]string{"by": p.Name, "session": p.TokenID, "reason": p.StepUp})
 	if s.Reported != nil {
 		s.Reported(p.Name, p.TokenID)
@@ -330,15 +314,9 @@ func (s *Server) handleStepUpReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) passStepUp(w http.ResponseWriter, r *http.Request, p principal, how string) {
-	if err := s.Tokens.ClearStepUp(p.TokenID); err != nil {
+	if err := s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.ClearStepUp(p.TokenID) }); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	if s.SaveTokens != nil {
-		if err := s.SaveTokens(s.Tokens); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
 	}
 	s.audit("session.stepup-passed", "/", map[string]string{"by": p.Name, "session": p.TokenID, "how": how})
 	http.Redirect(w, r, stepUpNext(r), http.StatusSeeOther)
@@ -380,7 +358,7 @@ func (s *Server) handleSignIns(w http.ResponseWriter, r *http.Request) {
 	// wired in.
 	var waiting []waitingRow
 	now := time.Now()
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if t.StepUp != "" && !t.Revoked && (t.ExpiresAt == 0 || now.Unix() < t.ExpiresAt) {
 			waiting = append(waiting, waitingRow{Person: t.Principal, Session: t.ID, Reason: t.StepUp,
 				Since: time.Unix(t.CreatedAt, 0).UTC().Format("2 Jan 15:04")})
@@ -441,7 +419,7 @@ func (s *Server) handleSignInsAct(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.FormValue("session")
 	var who string
-	for _, t := range s.Tokens.Snapshot() {
+	for _, t := range s.TokensNow().Snapshot() {
 		if t.ID == id {
 			who = t.Principal
 		}
@@ -458,8 +436,8 @@ func (s *Server) handleSignInsAct(w http.ResponseWriter, r *http.Request) {
 	// cannot let an administrator of the whole site past a step-up. The
 	// standing is this session's, so an administrator signed in with a
 	// credential confined to /@security cannot either.
-	if r.FormValue("do") == "letin" && s.Policy != nil &&
-		s.Policy.Evaluate(who, auth.ActGrant, "/").Allowed &&
+	if r.FormValue("do") == "letin" && s.PolicyNow() != nil &&
+		s.PolicyNow().Evaluate(who, auth.ActGrant, "/").Allowed &&
 		!s.allows(p, auth.ActGrant, "/") {
 		back("e", who+" administers the whole site; only somebody who does too can let them in.")
 		return
@@ -467,17 +445,14 @@ func (s *Server) handleSignInsAct(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch r.FormValue("do") {
 	case "letin":
-		err = s.Tokens.ClearStepUp(id)
+		err = s.ChangeTokens(func(ts *auth.TokenStore) error { return ts.ClearStepUp(id) })
 		s.audit("session.stepup-letin", "/", map[string]string{"by": p.Name, "session": id, "subject": who})
 	case "signout":
-		_, err = s.Tokens.Revoke(id)
+		_, err = s.endToken(id)
 		s.audit("session.stepup-ended", "/", map[string]string{"by": p.Name, "session": id, "subject": who})
 	default:
 		http.NotFound(w, r)
 		return
-	}
-	if err == nil && s.SaveTokens != nil {
-		err = s.SaveTokens(s.Tokens)
 	}
 	if err != nil {
 		back("e", err.Error())
