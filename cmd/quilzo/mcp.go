@@ -656,6 +656,11 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		// base alone, the first of ten agents writing ten different pages at
 		// once landed and the other nine were refused, each told the draft
 		// had moved because of a page it never touched.
+		// What it left for a person to fill in is known before it is there,
+		// or the page could be published with it.
+		if err := keepTalkBlanks(root, map[string]any{name: existing}, map[string]any{name: body}); err != nil {
+			return nil, err
+		}
 		cid, _, err := site.SaveDraftOver(s, pages, "mcp: write "+name,
 			caller.Name, base)
 		if err != nil {

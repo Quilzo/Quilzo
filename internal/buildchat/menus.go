@@ -63,7 +63,7 @@ func applyMenu(set *menu.Set, e MenuEdit, pages map[string]any) (string, error) 
 		m, _ = set.Get(e.Menu)
 	}
 	label := plaintext.Clip(strings.Join(strings.Fields(plaintext.Clean(e.Label)), " "), menu.MaxLabel, "")
-	if left := section.Unfilled(label); len(left) > 0 {
+	if left := section.Left(label); len(left) > 0 {
 		return "", fmt.Errorf("a menu is seen at once, so its words are not left to be filled in: ask what goes in place of [[%s]]", left[0].What)
 	}
 	was := *m

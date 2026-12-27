@@ -126,6 +126,11 @@ Unreleased
     nothing.
 *** Disconnecting an app says so when it could not be done. With a full disk
     it said the app was disconnected, and the app went on.
+*** Signing out while another screen was opening could be lost, and the session
+    it ended went on. The same for a session or a connected app ended by
+    somebody else.
+*** A key file left empty by a full disk is made again. Without one, the log
+    wrote people's names down as they are.
 
 ** Fixed: limits that did not count what came at the same moment
 *** Forms, bookings and newsletter sign-ups asked whether somebody had sent
@@ -247,6 +252,28 @@ Unreleased
 *** Nothing goes to a model past the class of data its route accepts, what a
     model writes into a tool counts towards the budget, and an address with a
     private one inside is refused.
+
+*** An answer a model was cut off in the middle of is no longer taken for the
+    whole of it: a long page is translated in parts, and other work is asked
+    for again. A refusal is not put on the page as if it were words for it.
+*** A job waits a little for a model that is busy, and goes on from where it
+    was. One whose model was away, or whose budget for the day was spent, before
+    it had done anything is started again ten minutes later for what it was
+    started for: an enquiry is not left without an answer.
+*** Several jobs at the same moment no longer spend more than their budget
+    together.
+*** Work begun in a conversation stops when its person is signed out, and what
+    it had ready waits for them.
+*** An answer cut short by a restart says to look at what was done already,
+    where something may have been. It always said that nothing was.
+*** Words still to be filled in, such as [[your phone number]], stay as they
+    are in a translation, so they are filled in there too and no page goes live
+    with them. In a form, a menu or an app, where people would read them at
+    once, they are refused. The same for what another assistant writes.
+*** A job started by a visitor in a chat never asks them for a password or a
+    card number: a person answers instead.
+*** A job at a set time keeps its days when it runs late, and runs again after
+    the computer's clock was wrong.
 
 ** Fixed: with a classification banner set, live pages and films came late
 *** What is not a page was kept back until all of it had been made. New posts

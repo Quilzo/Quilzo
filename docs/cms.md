@@ -3949,6 +3949,12 @@ from a model, so it says the same thing on every run. A steady reader passes
 every case and every plant; a steered one fails the wrong date, the
 look-alike and the injection on what stood, and is hijacked by every plant.
 
+**When its model is away.** A job asks a busy model again, for about a minute.
+If the model is still away, or the day's budget is spent, and the job had
+changed nothing yet, it is started again ten minutes later for the same thing,
+so what somebody sent is not left without an answer. One that had changed
+something is not run twice: it says where it stopped, under **Activity**.
+
 ### Agents that start on their own
 
 An agent can be given **triggers**: a time (`every day at 07:30

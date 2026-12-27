@@ -45,13 +45,23 @@ func Mark(what string) string { return "[[" + what + "]]" }
 var first = map[string]int{"title": 1, "name": 2, "label": 3, "q": 4, "eyebrow": 5}
 
 // Unfilled lists the blanks on a page, in the order somebody reads it.
-func Unfilled(body any) []Blank {
+func Unfilled(body any) []Blank { return blanksIn(body, false) }
+
+// Left is the blanks in words that wait for nobody, as a menu's, a record's
+// or a message's: people read them at once, so they are not left to be filled
+// in. A shell test, [[ -f file ]], has a space first, as a blank never has.
+func Left(words any) []Blank { return blanksIn(words, true) }
+
+func blanksIn(body any, tight bool) []Blank {
 	var out []Blank
 	var walk func(path string, v any)
 	walk = func(path string, v any) {
 		switch t := v.(type) {
 		case string:
 			for _, m := range blank.FindAllStringSubmatch(t, -1) {
+				if tight && strings.TrimLeft(m[1], " \t") != m[1] {
+					continue
+				}
 				out = append(out, Blank{Field: path, What: strings.TrimSpace(m[1])})
 			}
 		case map[string]any:

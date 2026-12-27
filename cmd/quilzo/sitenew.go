@@ -23,6 +23,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/mcp"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/provenance"
 	"github.com/quilzo/quilzo/internal/section"
@@ -379,6 +380,18 @@ func builderBlanks(root string) (map[string]bool, error) {
 		out[what] = true
 	}
 	return out, nil
+}
+
+// noBlanks refuses words of a model's that people read at once, or as soon as
+// somebody says yes, when they say [[what goes here]]: a record, somebody's
+// own record in an app, a chatbot's words, a notice. A page may hold one,
+// since it is not published until the blank is filled in.
+func noBlanks(words map[string]any) error {
+	if left := section.Left(words); len(left) > 0 {
+		return &mcp.Refusal{Reason: fmt.Sprintf("%s says [[%s]], which is for a page: ask for it, or leave it out",
+			clip(left[0].Field, 80), clip(left[0].What, 120))}
+	}
+	return nil
 }
 
 // unfilledOn is the builder's blanks still on a page.

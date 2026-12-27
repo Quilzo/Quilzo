@@ -95,3 +95,33 @@ func FuzzEdit(f *testing.F) {
 		_, _ = Optimise(fl.Format, body, opt)
 	})
 }
+
+// Whatever a member's photograph is, it is kept as a picture no larger than
+// asked for that says nothing beside what it shows, or refused.
+func FuzzPlain(f *testing.F) {
+	f.Add(0, png(4, 4, true))
+	f.Add(1, []byte("\xff\xd8\xff\xe1\x00\x10Exif\x00\x00II*\x00\xff\xd9"))
+	f.Add(2, []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"))
+	f.Add(3, []byte("RIFF\x1a\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00EXIF\x04\x00\x00\x00home"))
+	f.Add(4, []byte("\x00\x00\x00\x1cftypavif"))
+	formats := []string{"png", "jpeg", "gif", "webp", "avif"}
+	f.Fuzz(func(t *testing.T, n int, body []byte) {
+		if len(body) > 1<<20 {
+			return
+		}
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(body)); err == nil && cfg.Width*cfg.Height > 4_000_000 {
+			return // a large one is only slow here
+		}
+		format := formats[(n%len(formats)+len(formats))%len(formats)]
+		d, err := Plain(format, body, 64)
+		if err != nil {
+			return
+		}
+		if len(d.Body) == 0 || format != "webp" && format != "avif" && (d.Width > 64 || d.Height > 64) {
+			t.Fatalf("a %s of %d by %d in %d bytes", d.Format, d.Width, d.Height, len(d.Body))
+		}
+		if format == "webp" && (bytes.Contains(d.Body, []byte("EXIF")) || bytes.Contains(d.Body, []byte("XMP "))) && !bytes.Contains(body, []byte("VP8")) {
+			t.Fatal("it still says more than it shows")
+		}
+	})
+}
