@@ -108,6 +108,7 @@ type leakFound struct {
 const (
 	leakPrivate = "a record kept for somebody else"
 	leakMembers = "what only people with an account may see"
+	leakFigure  = "a figure worked out from a record kept for somebody else"
 )
 
 // leakShared is the word planted in what people with an account see of each
@@ -508,6 +509,9 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 	// not read, so the other member asks as nobody does.
 	canary, secret := leakWords()
 	shared := leakShared(secret)
+	// numbers are those of the planted records that whoever asks may not see,
+	// in a figure or a chart (leakfigures.go).
+	numbers := map[string][][]byte{}
 	// leaks is what an answer shows that it should not, and nothing.
 	leaks := func(answer []byte, as string) string {
 		answer = bytes.ToLower(answer)
@@ -517,6 +521,14 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return leakPrivate
 		case as != leakOther && has(shared):
 			return leakMembers
+		}
+		if as != leakOther {
+			as = leakAnybody
+		}
+		for _, n := range numbers[as] {
+			if bytes.Contains(answer, n) {
+				return leakFigure
+			}
 		}
 		return ""
 	}
@@ -550,6 +562,13 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return nil, err
 		}
 		env.owned[c.Name] = ids
+		recs, err := st.MemberData.Store.All(c.Name)
+		if err != nil {
+			return nil, err
+		}
+		recs = c.WorkedAll(recs, time.Now())
+		numbers[leakAnybody] = append(numbers[leakAnybody], leakNumbers(c, recs, "")...)
+		numbers[leakOther] = append(numbers[leakOther], leakNumbers(c, recs, other.ID)...)
 		for _, f := range c.Fields {
 			if f.Kind == form.File {
 				env.files[c.Name] = append(env.files[c.Name], f.Name)
@@ -681,7 +700,10 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 			// What is looked for first, so an answer that shows only the
 			// start of a value shows it.
 			says := word + " " + canary + " " + f.Name
-			if t.Values[f.Name] = says; f.Kind == form.File {
+			switch t.Values[f.Name] = says; f.Kind {
+			case form.Number:
+				t.Values[f.Name] = leakNumber(word, f.Name)
+			case form.File:
 				// In what is in the file and in its name, and as a picture,
 				// which has a small copy too.
 				k := memberdata.Kept{FileRef: form.FileRef{Field: f.Name, Name: says, Format: "png"}.Of([]byte(says)), Small: true}

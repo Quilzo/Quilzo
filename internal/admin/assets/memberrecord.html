@@ -8,7 +8,7 @@
   <dl class="member-record">{{range .M.Shown}}<div><dt>{{.Label}}</dt><dd>{{if .File}}{{template "memberfile" .}}{{else if .Value}}{{.Says}}{{else}}<span class="hint">not given</span>{{end}}</dd></div>{{end}}</dl>
   <p class="hint">Record <span class="mono">{{.M.ID}}</span>{{if .Changed}}, last changed <time datetime="{{.M.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.M.Updated.Format "2 January 2006"}}</time>{{end}}. <a href="/member-records/in/{{.Coll.Name}}?member={{.M.Owner}}">Everything this person keeps here</a></p>
 </section>
-{{if .Coll.SeenBy}}<section aria-labelledby="seen-h">
+{{if .Coll.Shared}}<section aria-labelledby="seen-h">
   <h2 id="seen-h">Who sees it</h2>
   {{if .M.Waiting}}<p class="notice warn">Only the person who wrote it and your staff, until you let others see it.</p>
   {{else if .M.Seen}}<p>{{.Coll.SeenBy}}</p>

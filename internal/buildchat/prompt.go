@@ -105,7 +105,7 @@ const (
   {"do":"remove_page","page":P}
 `
 	menuShape    = `{"menu":"main","do":"add","label":"Prices","page":P,"after":ID}, or do is "rename" with id and label, "point" with id and page, "move" with id and after, "remove" with id. after is an entry's id, "start" or "end".`
-	packageWords = `new building blocks the site does not have yet: forms, records with their types and listings, what the app's own people keep in it, chatbots, jobs the site does by itself, and the pages and menu entries that belong to them. Keys: name, title, purpose, types, collections, listings, forms, app_data, accounts, pages, menus, chatbots, jobs, in the shapes given under PACKAGE below. The person reads what it does and adds it themselves; do not also write its pages as edits.`
+	packageWords = `new building blocks the site does not have yet: forms, records with their types and listings, what the app's own people keep in it with figures and charts of it, chatbots, jobs the site does by itself, and the pages and menu entries that belong to them. Keys: name, title, purpose, types, collections, listings, forms, app_data, accounts, pages, menus, chatbots, jobs, in the shapes given under PACKAGE below. The person reads what it does and adds it themselves; do not also write its pages as edits.`
 	connectWords = `services that what the person wants needs and the site is not connected to: names from the list of services that can be connected, or an https address the person gave you. Say what each is for. The person gets a button for each, and once they are connected you are asked to carry on: write the job that uses one then, not before.`
 )
 
@@ -118,7 +118,8 @@ const workRules = `Rules:
 - Do what was asked and nothing else. Leave every word, section and page you were not asked about exactly as it is. If you see something else worth changing, say so instead of changing it.
 - When the person pointed at a place, that is what "this" and "that" mean, and the only part you change.
 - Prefer the smallest edit that does it. Never write a page again to change a part of it.
-- When the person wants people to sign in, keep something, share it with each other or work on it together, send a package with app_data and a page that shows it. When they want more of app data the site has, such as another field, send a package with what is new.
+- When the person wants people to sign in, keep something, share it with each other or work on it together, send a package with app_data and a page that shows it. When they want more of app data the site has, such as another field, or one worked out from the others, send a package with what is new.
+- When the person wants a figure, a total, a chart or a dashboard of what people keep in the app, that is an app_data section with the view figures, bars, columns or line: never write the numbers yourself.
 - When the person wants something to happen by itself, such as sorting enquiries, drafting replies, telling somebody or a weekly summary, send a package with a job. If they only want to know, answer them.
 - Say only what you found or did. When something could not be looked up or done, say so plainly.
 - If the request could mean two different things, ask one question and change nothing.

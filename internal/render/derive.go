@@ -9,6 +9,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -146,6 +147,18 @@ func decorate(v any, depth int, ask asks) any {
 		out := make(map[string]any, len(t)+3)
 		for k, vv := range t {
 			out[k] = decorate(vv, depth+1, ask)
+		}
+		// What a part of an app asks for is by the names of its fields, and
+		// a companion beside them reads as one more field it asks about.
+		if app, ok := t["app_data"].(map[string]any); ok {
+			// A copy: past maxDeriveDepth it is the page's own.
+			own := maps.Clone(out["app_data"].(map[string]any))
+			for _, k := range []string{"where", "figures"} {
+				if v, ok := app[k]; ok {
+					own[k] = v
+				}
+			}
+			out["app_data"] = own
 		}
 		derive(out)
 		// Before the srcsets, so a backdrop's poster gets its narrower copies
@@ -373,6 +386,22 @@ func decoratePage(body any, ask asks) any {
 	// first section and had no main heading for anybody to land on.
 	if m["hero"] == nil && m["head_title"] == nil && title != "" && shows(m["sections"], "app_data") {
 		m["head_title"] = title
+	}
+	// A part of an app right under the page's title, headed the same, is headed
+	// for a screen reader only. One further down keeps its heading in sight: it
+	// is what sets it apart from the part above it.
+	if list, _ := m["sections"].([]any); len(list) > 0 {
+		first, _ := list[0].(map[string]any)
+		if app, _ := first["app_data"].(map[string]any); app != nil {
+			says, _ := app["title"].(string)
+			above, _ := m["head_title"].(string)
+			if hero, _ := m["hero"].(map[string]any); hero != nil {
+				above, _ = hero["title"].(string)
+			}
+			if says = strings.TrimSpace(says); says != "" && strings.EqualFold(says, strings.TrimSpace(above)) {
+				app["titled"] = true
+			}
+		}
 	}
 	// The hero is drawn over its backdrop without being asked twice: a hero
 	// is one surface, and backdrop_url is the whole of saying so. A section

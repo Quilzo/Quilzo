@@ -398,6 +398,9 @@ func personMemberData(q *personQuery) (personKept, error) {
 			h.Why = "it was kept in " + r.Collection + ", which the site no longer has"
 		}
 		if q.values {
+			if c, declared := set.Get(r.Collection); declared {
+				r = c.Worked(r, time.Now())
+			}
 			h.Values = map[string]any{"account": r.Owner, "answers": r.Values, "sent": r.Created, "changed": r.Updated}
 			withFileValues(h.Values, r.Files, func(kf memberdata.Kept) (form.FileRef, []byte, error) {
 				_, data, err := st.File(r, kf.Field, false)

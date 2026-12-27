@@ -259,6 +259,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		off     = "off, by tryable"
 		door    = "refused at the door, by notTried"
 		unset   = "set only by serving"
+		tried   = "set by trySiteAt on its copy: figures are of made-up numbers"
 	)
 	site := map[string]string{
 		"Store": reads, "Shared": reads, "Layouts": reads, "Name": reads, "Description": reads,
@@ -287,7 +288,7 @@ func TestEveryPartOfTheSiteIsReadOrSwappedForATry(t *testing.T) {
 		"Newsletter": {"List": swapped, "Ready": reads, "Mail": swapped, "Later": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Now": swapped},
 		"Members":    {"Store": swapped, "Mode": reads, "Party": reads, "Limit": swapped, "Lockout": swapped, "Audit": swapped},
 		"Boards":     {"Set": reads, "Store": swapped, "Limit": swapped, "Audit": swapped},
-		"MemberData": {"Set": reads, "SentOn": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped},
+		"MemberData": {"Set": reads, "SentOn": reads, "Store": swapped, "Limit": swapped, "Audit": swapped, "Notify": swapped, "Tried": tried},
 	}
 	check := func(what string, typ reflect.Type, known map[string]string) {
 		for i := range typ.NumField() {

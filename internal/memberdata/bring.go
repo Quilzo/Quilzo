@@ -136,17 +136,20 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	if b.ID, err = collection.NewID(); err != nil {
 		return nil, err
 	}
+	// Records of one moment go by their ids, so these are the order of the
+	// spreadsheet. All are of the moment they came: a total shown a second
+	// before (totals.go) has none of them in it, and has to know.
+	ids := make([]string, len(rows))
+	for i := range ids {
+		if ids[i], err = collection.NewID(); err != nil {
+			return nil, err
+		}
+	}
+	slices.Sort(ids)
 	now := s.now().UTC()
 	out := make([]Record, 0, len(rows))
 	for i, row := range rows {
-		id, err := collection.NewID()
-		if err != nil {
-			return nil, err
-		}
-		// Each a moment before the one above it, so newest first is the
-		// order of the spreadsheet.
-		at := now.Add(-time.Duration(i) * time.Millisecond)
-		r := Record{ID: id, Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: at, Updated: at, Brought: b.ID}
+		r := Record{ID: ids[i], Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: now, Updated: now, Brought: b.ID}
 		r.written(c)
 		r.Held = false
 		out = append(out, r)

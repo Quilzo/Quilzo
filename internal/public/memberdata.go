@@ -57,6 +57,9 @@ type MemberData struct {
 	// SentOn is the hosts of the services that the jobs reading a
 	// collection work with, where what is in it may go on to.
 	SentOn func(collection string) []string
+	// Tried is a site that is only being tried, where nobody signs in and
+	// nothing is kept: figures and charts are of made-up numbers, and say so.
+	Tried bool
 }
 
 func (d *MemberData) sentOn(c *memberdata.Collection) []string {
@@ -281,11 +284,11 @@ func privately(w http.ResponseWriter) {
 
 // ownedField is one field as a page of a member's records draws it.
 type ownedField struct {
-	Name, Label, Kind, Help, Value string
-	Required                       bool
-	Choices                        []string
-	File                           *appFile
-	Accept, Takes                  string
+	Name, Label, Kind, Help, Value, Unit string
+	Required                             bool
+	Choices                              []string
+	File                                 *appFile
+	Accept, Takes                        string
 }
 
 type ownedRow struct {
@@ -321,11 +324,22 @@ func ownedFields(c *memberdata.Collection, names []string, values map[string]str
 			continue
 		}
 		f := ownedField{Name: fl.Name, Label: fl.Label, Kind: string(fl.Kind), Help: fl.Help,
-			Value: values[fl.Name], Required: fl.Required, Choices: fl.Choices}
+			Value: values[fl.Name], Unit: fl.Unit, Required: fl.Required, Choices: fl.Choices}
 		if fl.Kind == form.File {
 			f.File, f.Accept, f.Takes = fileOf(c, rec, fl.Name), fl.AcceptTypes(), fl.Takes()
 		}
 		out = append(out, f)
+	}
+	return out
+}
+
+// ownedShown is a record's fields as its owner reads them, with what is
+// worked out from them.
+func (st *Site) ownedShown(c *memberdata.Collection, names []string, rec memberdata.Record) []ownedField {
+	out := ownedFields(c, names, c.Worked(rec, st.formsNow()).Values, rec)
+	for i := range out {
+		fl, _ := c.Field(out[i].Name)
+		out[i].Value = memberdata.Written(fl, out[i].Value, st.siteLang())
 	}
 	return out
 }
@@ -360,7 +374,7 @@ func (st *Site) renderMine(w http.ResponseWriter, r *http.Request, c *memberdata
 			return
 		}
 		for _, rec := range recs {
-			shown := ownedFields(c, reads, rec.Values, rec)
+			shown := st.ownedShown(c, reads, rec)
 			title := rec.Created.Format("2 January 2006")
 			if at := slices.IndexFunc(shown, func(f ownedField) bool { return f.Kind != appFileField }); at >= 0 &&
 				strings.TrimSpace(shown[at].Value) != "" {
@@ -387,7 +401,7 @@ func (st *Site) renderOne(w http.ResponseWriter, r *http.Request, c *memberdata.
 		Honeypot: form.Honeypot, Back: MyPath(c.Name),
 		Created: rec.Created.Format("2 January 2006"), Updated: rec.Updated.Format("2 January 2006")}
 	reads := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Read)
-	v.Shown = ownedFields(c, reads, rec.Values, rec)
+	v.Shown = st.ownedShown(c, reads, rec)
 	if change := c.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Change); len(change) > 0 {
 		values := rec.Values
 		if typed != nil {
@@ -475,7 +489,7 @@ var ownedTemplate = template.Must(template.New("owned").Parse(`{{define "file"}}
   <form method="post" action="{{.V.Action}}" class="qz-record-form"{{if .V.Files}} enctype="multipart/form-data"{{end}}>
     <input type="hidden" name="form_started" value="{{.V.Stamp}}">
     <p class="qz-sr" aria-hidden="true"><label>Leave this empty <input name="{{.V.Honeypot}}" tabindex="-1" autocomplete="off"></label></p>
-    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}</label><br>
+    {{range .V.Ask}}<p>{{if eq .Kind "agree"}}<label><input type="checkbox" name="{{.Name}}" value="yes"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}> {{.Label}}</label>{{else}}<label for="f-{{.Name}}">{{.Label}}{{with .Unit}} <span class="qz-small">in {{.}}</span>{{end}}</label><br>
     {{if eq .Kind "para"}}<textarea id="f-{{.Name}}" name="{{.Name}}" rows="5"{{if .Required}} required{{end}}>{{.Value}}</textarea>{{else if eq .Kind "choice"}}<select id="f-{{.Name}}" name="{{.Name}}"{{if .Required}} required{{end}}><option value="">Choose one</option>{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>{{else if eq .Kind "file"}}{{if .File}}{{template "file" .}}{{if not .Required}} <label><input type="checkbox" name="{{.Name}}-gone" value="yes"> Take it away</label>{{end}}<br>{{end}}<input id="f-{{.Name}}" name="{{.Name}}" type="file" accept="{{.Accept}}" aria-describedby="f-{{.Name}}-takes"{{if and .Required (not .File)}} required{{end}}>
     <br><span class="qz-small" id="f-{{.Name}}-takes">{{.Takes}}.{{if .File}} Choosing one puts it in place of this one.{{end}}</span>{{else}}<input id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Kind "email"}} type="email" autocomplete="email"{{else if eq .Kind "number"}} inputmode="decimal"{{else if eq .Kind "date"}} type="date"{{end}}{{if .Required}} required{{end}}>{{end}}{{end}}
     {{with .Help}}<br><span class="qz-small">{{.}}</span>{{end}}</p>{{end}}

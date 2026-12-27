@@ -43,6 +43,24 @@ Unreleased
 *** Each answer says what it cost, where the model has a price.
 *** Needs a model that can call tools. Others work as before.
 
+** New: figures, charts and totals from what people keep in an app
+*** Say "a chart of the hours each week, by project" in the conversation, or
+    give an app_data section the view figures, bars, columns or line. It is
+    drawn by the server with no script, has its numbers in a table, and
+    changes by itself when somebody adds a record.
+*** Everybody sees figures of what they may read and of nothing else.
+*** To show what everybody's records come to, to people who may not read them,
+    a collection says so with a rule of its own. Such a total is of at least
+    five people, is moved a little by chance, and is worked out again only when
+    enough people have changed something. docs/cms.md says what that does and
+    does not protect.
+*** A field can be worked out from the others: price * quantity, days(from,
+    to), if(score >= 15, "High", "Low"). It has a unit and decimals, and is in
+    lists, filters, charts and exports. Numbers are exact: money adds up to
+    the penny, and large ones are written as the page's language does.
+*** The leak check plants numbers too, and refuses a publish that would show
+    a figure worked out from a record somebody may not read.
+
 ** What people keep in your app can hold files and photographs
 *** A field of an app's data may take a photograph or a paper: from the
     camera on a phone, from the disk on a computer. A list shows a small
@@ -59,7 +77,7 @@ Unreleased
     memberdata import`. You see what would be added, column by column, and
     which rows are wrong and why, before anything is.
 *** All of a spreadsheet's records are added or none are, and the last one is
-    undone in one step.
+    undone in one step. What a field is worked out to be is not brought in.
 *** `quilzo records import` and the Records screen read Excel workbooks too.
 
 ** The assistant finds parts of a page nobody can see

@@ -331,11 +331,13 @@ var kinds = []Kind{
 	},
 	{
 		Name: "app_data", Group: "data",
-		Summary: "What the app's own people keep here and work on: tasks, requests, offers. Shown as a list, cards, a table or a board, with a form to add to it.",
+		Summary: "What the app's own people keep here and work on: tasks, requests, offers. Shown as a list, cards, a table or a board, with a form to add to it, or as figures or a chart worked out from it.",
 		Stub: map[string]any{
 			"title": "Tasks", "name": "tasks", "view": "board", "group": "status",
 			"intro": "", "button": "Add a task", "empty": "", "whose": "everybody",
 		},
+		Optional: []string{"fields", "filters", "sort", "rows", "add", "where", "last_days", "date",
+			"figures", "show", "of", "split", "every"},
 	},
 	{
 		Name: "booking", Group: "closing", Summary: "Free times for one of the site's services, to book one. No script: the times are a choice of buttons.",

@@ -392,7 +392,8 @@ func TestTheGlossaryCatchesKeptAndRequiredTerms(t *testing.T) {
 func TestAnAppsPartKeepsTheNamesItShowsBy(t *testing.T) {
 	in := map[string]any{"title": "Work", "sections": []any{map[string]any{"app_data": map[string]any{
 		"title": "Tasks", "button": "Add a task", "empty": "Nothing yet", "name": "Team tasks", "view": "board", "group": "status",
-		"sort": "-due", "whose": "Mine", "fields": []any{"Due day"}, "filters": []any{"Status"}, "where": map[string]any{"status": "In progress"}}}}}
+		"sort": "-due", "whose": "Mine", "fields": []any{"Due day"}, "filters": []any{"Status"}, "where": map[string]any{"status": "In progress"},
+		"figures": []any{map[string]any{"label": "Still open", "show": "Count", "of": "Hours", "where": map[string]any{"status": []any{"In progress"}}}}}}}}
 	m := &stand{name: "stand-in"}
 	res, err := Draft(context.Background(), Request{Body: in, From: "en", To: "fr", Ask: m.ask})
 	if err != nil {
@@ -405,6 +406,11 @@ func TestAnAppsPartKeepsTheNamesItShowsBy(t *testing.T) {
 		case "title", "button", "empty":
 			if got[k] != "fr:"+v.(string) {
 				t.Errorf("%s is %v", k, got[k])
+			}
+		case "figures":
+			f, g := v.([]any)[0].(map[string]any), got[k].([]any)[0].(map[string]any)
+			if g["label"] != "fr:Still open" || g["show"] != "Count" || g["of"] != "Hours" || !reflect.DeepEqual(g["where"], f["where"]) {
+				t.Errorf("a figure is %v", g)
 			}
 		default:
 			if !reflect.DeepEqual(got[k], v) {

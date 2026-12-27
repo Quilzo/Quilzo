@@ -390,6 +390,9 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 	if err := tryable(root, st, dir, log, now); err != nil {
 		return nil, err
 	}
+	if st.MemberData != nil {
+		st.MemberData.Tried = true
+	}
 	// What serving adds to the site that a visitor uses: its search, of the
 	// pages the try is on, and its redirects.
 	served := site.RefLive

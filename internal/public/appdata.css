@@ -1,6 +1,12 @@
 /* What an app's people keep, on the site's own pages. The colours, corners
    and spacing are the site's; what follows a comma is for one that names
    none of them. */
+/* The page's title, clear of what is above it. */
+main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
+/* Right under the page's title, which is its heading too. */
+.qz-app-first>.wrap>.section-head{margin-bottom:0}
+.qz-app-first>.wrap>.section-head>.lead{margin-bottom:var(--space-5,1.5rem)}
+.wrap:not(.wrap-wide)+.qz-app-first:not([class*="tone-"],.surface-gradient,.surface-media){padding-top:0}
 /* A column no wider than the page: left to itself it grows to the board, and
    the page scrolls sideways where the board should. */
 .qz-app{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5,1.5rem);min-width:0}
@@ -19,8 +25,12 @@
 .qz-app-tick{display:flex;gap:.6rem;align-items:center;min-height:44px}
 .qz-app-tick input{width:1.25rem;height:1.25rem;flex:none}
 .qz-app-told>summary{text-decoration:underline;font-size:var(--text-sm,.875rem);min-height:24px}
-.qz-app-find{display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);align-items:end;margin-left:auto}
-.qz-app-find p{margin:0}
+.qz-app-find{display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);margin-left:auto}
+.qz-app-find p{margin:0;align-self:end}
+/* A box to type in and one to choose from are not the same height left to
+   themselves, so each fills its line. */
+.qz-app-find .field{align-self:stretch}
+.qz-app-find .field>:last-child{flex:1 0 auto}
 .qz-app-find input,.qz-app-find select{width:auto;min-width:9rem;max-width:100%}
 .qz-app-list,.qz-app-grid,.qz-app-cards{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3,.75rem)}
 .qz-app-grid{grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
@@ -51,7 +61,7 @@
 .qz-app-quick{display:flex;gap:.5rem;align-items:center}
 .qz-app-quick select{width:auto;min-height:44px;padding-block:.35rem;max-width:100%}
 .qz-app-js .qz-app-quick .btn{display:none}
-.qz-app-js .qz-app-find button{display:none}
+.qz-app-js .qz-app-find button,.qz-app-js .qz-app-find>p:last-child:not(:has(a)){display:none}
 .qz-app-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(16rem,1fr);gap:var(--space-4,1rem);overflow-x:auto;padding-bottom:.5rem;scroll-snap-type:x proximity}
 .qz-app-col{background:var(--surface-container-low,rgba(127,127,127,.08));border-radius:var(--radius-lg,16px);padding:var(--space-3,.75rem);display:grid;gap:var(--space-3,.75rem);align-content:start;min-height:9rem;scroll-snap-align:start;min-width:0}
 .qz-app-col.qz-app-over{outline:2px dashed var(--primary,currentColor);outline-offset:-4px}
@@ -63,6 +73,8 @@
 @media (prefers-reduced-motion:reduce){.qz-app-new{animation:none}}
 .qz-app-table{overflow-x:auto}
 .qz-app-table th[scope="row"]{text-align:left;font-weight:600}
+.qz-app-table tbody tr:last-child th{border-bottom:0}
+.qz-app-table+p,.qz-app-grid+p,.qz-app-list+p{margin-top:var(--space-4,1rem)}
 .qz-app-table td,.qz-app-table th{vertical-align:middle}
 .qz-app-one{display:grid;gap:var(--space-4,1rem);max-width:52rem}
 .qz-app-one h3{margin:0;overflow-wrap:anywhere}
@@ -72,3 +84,66 @@
 .qz-app-all dd p{margin:0 0 .5rem}
 @media (max-width:40rem){.qz-app-find{margin-left:0;width:100%}.qz-app-find .field{flex:1 1 9rem}.qz-app-find input,.qz-app-find select{width:100%}.qz-app-board{grid-auto-columns:85%}.qz-app-all{grid-template-columns:1fr;gap:.15rem}.qz-app-all dd{margin-bottom:.6rem}}
 @media (prefers-reduced-motion:reduce){.qz-app[aria-busy="true"]{transition:none}}
+/* Figures and charts. The eight colours tell choices apart for somebody who
+   sees few of them too, in this order, and each stands out from the ground it
+   is on, light or dark (appchart_test.go). */
+.qz-fig{--ground:var(--surface,Canvas);--dim:var(--on-surface-variant,inherit);margin:0;min-width:0;container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4,1rem);font-size:var(--text-sm,.875rem)}
+.qz-fig .c0{--c:var(--primary,#2b80e2)}
+.qz-fig .c1{--c:#2b80e2}
+.qz-fig .c2{--c:#dd5c12}
+.qz-fig .c3{--c:#009a7c}
+.qz-fig .c4{--c:#b28000}
+.qz-fig .c5{--c:#e0569a}
+.qz-fig .c6{--c:#158c2a}
+.qz-fig .c7{--c:#7d66f0}
+.qz-fig .c8{--c:#d8433f}
+.qz-fig .co{--c:#686e76}
+.qz-fig .cn{--c:#81878f}
+.qz-figs{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:var(--space-3,.75rem)}
+.qz-fig-tile{container-type:inline-size;padding:var(--space-4,1rem);display:flex;flex-direction:column;justify-content:space-between;gap:.35rem;min-width:0}
+.qz-fig-tile dt{font-size:var(--text-sm,.875rem);overflow-wrap:anywhere}
+/* A long number gets smaller before it breaks. */
+.qz-fig-tile dd{margin:0;font-size:max(1rem,min(clamp(1.5rem,1.1rem + 1.6vw,2.1rem),100cqi/(var(--room)*.66)));font-weight:650;line-height:1.15;overflow-wrap:anywhere}
+.qz-fig figcaption{margin:0}
+.qz-fig-lead{font-size:1.6rem;line-height:1.2;margin-right:.4rem}
+.qz-fig-keys{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem 1.1rem}
+.qz-fig-dot{display:inline-block;width:.7em;height:.7em;border-radius:3px;background:var(--c);margin-right:.45em;forced-color-adjust:none}
+.qz-fig svg{display:block;width:100%;overflow:visible;forced-color-adjust:none}
+.qz-fig rect{fill:var(--c)}
+.qz-fig text{fill:var(--on-surface,currentColor);font-variant-numeric:tabular-nums}
+.qz-fig-bars{display:grid;gap:.75rem}
+.qz-fig-row{display:grid;grid-template-columns:minmax(5rem,11rem) minmax(0,1fr);gap:.2rem 1rem;align-items:center}
+.qz-fig-name{overflow-wrap:anywhere}
+.qz-fig-tracks{display:grid;gap:4px;position:relative}
+.qz-fig .qz-fig-track{height:1.2rem;padding-right:calc(var(--room)*1ch + 1rem)}
+.qz-fig-track rect+rect{clip-path:inset(0 0 0 2px)}
+.qz-fig-track rect:last-of-type{clip-path:inset(0 round 0 4px 4px 0)}
+.qz-fig-track rect+rect:last-of-type{clip-path:inset(0 0 0 2px round 0 4px 4px 0)}
+.qz-fig-track rect.down{clip-path:inset(0 round 4px 0 0 4px)}
+.qz-fig-plot{position:relative;margin:.6rem .75rem 1.9rem calc(var(--room)*1ch + .8rem)}
+.qz-fig .qz-fig-area{height:clamp(10rem,42cqi,17rem)}
+.qz-fig-area g rect+rect{clip-path:inset(0 0 2px)}
+.qz-fig-area g rect:last-of-type{clip-path:inset(0 round 4px 4px 0 0)}
+.qz-fig-area g rect+rect:last-of-type{clip-path:inset(0 0 2px round 4px 4px 0 0)}
+.qz-fig-area g rect.down{clip-path:inset(0 round 0 0 4px 4px)}
+.qz-fig-area line{stroke:var(--outline-variant,rgba(127,127,127,.35));shape-rendering:crispEdges}
+.qz-fig .qz-fig-tick,.qz-fig .qz-fig-x{fill:var(--dim)}
+.qz-fig-tick{text-anchor:end}
+.qz-fig-x{text-anchor:middle}
+.qz-fig .qz-fig-lines{height:100%}
+.qz-fig-lines path{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.qz-fig-lines .wash{stroke:none;fill:var(--c);opacity:.1}
+.qz-fig-lines .ring{stroke:var(--ground);stroke-width:12}
+.qz-fig-lines .dots{stroke-width:8}
+.qz-fig-cols{position:absolute;inset:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.qz-fig-col{position:relative;min-width:0}
+.qz-fig-tip{display:none;position:absolute;z-index:2;bottom:60%;left:calc(50% + .6rem);padding:.5rem .7rem;border-radius:var(--radius-sm,8px);background:var(--surface-container-high,Canvas);color:var(--on-surface,CanvasText);box-shadow:0 2px 10px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none}
+.qz-fig-col.left .qz-fig-tip{left:auto;right:calc(50% + .6rem)}
+.qz-fig-tip>*{display:block}
+@media (hover:hover){.qz-fig-col:hover{background:color-mix(in srgb,currentColor 6%,transparent)}.qz-fig-col:hover .qz-fig-tip,.qz-fig-tracks:hover .qz-fig-tip{display:block}}
+.qz-fig .qz-app-told>summary{width:fit-content}
+.qz-fig table{margin-top:.5rem}
+.qz-fig-note{margin:.75rem 0 0}
+@media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:color-mix(in srgb,CanvasText 45%,Canvas)}}
+.qz-fig td{font-variant-numeric:tabular-nums}
+@container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}}

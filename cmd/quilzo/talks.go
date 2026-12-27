@@ -422,6 +422,8 @@ func appDataForChat(c *memberdata.Collection) string {
 		s := f.Name + " (" + string(f.Kind)
 		if len(f.Choices) > 0 {
 			s += ": " + strings.Join(f.Choices, ", ")
+		} else if f.Formula != "" {
+			s += ": " + f.Formula
 		}
 		fields = append(fields, s+")")
 	}
@@ -430,6 +432,9 @@ func appDataForChat(c *memberdata.Collection) string {
 		seen = "everybody sees " + strings.Join(open, ", ")
 	} else if members := c.Shared(true); len(members) > 0 {
 		seen = "people with an account see " + strings.Join(members, ", ")
+	}
+	if totals := c.Totalled(true); len(totals) > 0 {
+		seen += "; others see totals of " + strings.Join(totals, ", ")
 	}
 	return fmt.Sprintf("%s: %s, with %s; %s", c.Name, c.Title, strings.Join(fields, ", "), seen)
 }
