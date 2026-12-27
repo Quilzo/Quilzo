@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -125,7 +126,11 @@ func newRunBrowser(root string, m agent.Manifest, sess *agent.Session, caller *C
 		}
 		rb.frames = &runFrames{root: root, id: runID, kr: kr, index: kept}
 	}
-	d := &browser.Driver{Session: sess,
+	own, _ := url.Parse(siteBaseURL(root))
+	if own == nil {
+		own = &url.URL{}
+	}
+	d := &browser.Driver{Session: sess, Own: own.Hostname(),
 		Secret: func(name string) (string, error) { return readSecret(root, name) },
 		Refused: func(r browser.Refusal) {
 			host, method := "", r.Request.Method

@@ -4899,6 +4899,17 @@ surface again.
 
 ### An agent's step is approved over its hash
 
+In its browser an agent stops before a press that sends, pays or deletes. That
+is judged by what the press does, in whatever language it is written:
+- a button that sends a form, and Enter in one;
+- a button or a link that the page says sends or deletes something;
+- outside a form, a button that only the page's own script knows the meaning
+  of, on any site but yours, when the agent may send to a site that is not
+  yours.
+
+A name such as "Pay now" is one more reason to ask. Following a link, a tab,
+and opening a part of the page ask nothing.
+
 A step an agent stops to ask a person about (what `ask_first` names, a tool
 that writes elsewhere from a run nobody started, or a step the reviewer
 stopped) is approved the way a decision of the security record is. What
