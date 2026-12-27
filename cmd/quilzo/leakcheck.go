@@ -241,6 +241,9 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	"/push/subscribe": func(*leakEnv) []leakAsk {
 		return []leakAsk{leakPost("/push/subscribe", "application/json", "{}")}
 	},
+	"/push/state": func(*leakEnv) []leakAsk {
+		return []leakAsk{leakPost("/push/state", "application/json", "{}")}
+	},
 	"/push/unsubscribe": func(*leakEnv) []leakAsk {
 		return []leakAsk{leakPost("/push/unsubscribe", "application/json", "{}")}
 	},

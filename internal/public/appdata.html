@@ -96,5 +96,6 @@
 {{else if .Items}}<ul class="{{if .Cards}}qz-app-grid{{else}}qz-app-list{{end}}" role="list">{{range .Items}}{{template "card" ($v.Of .)}}{{end}}</ul>{{end}}
 {{if .More}}<p><a class="btn btn-tonal" href="{{.More}}" data-app-go>Show more</a></p>{{end}}
 {{if and .PrintAt (not .Print)}}<p class="qz-app-print qz-app-small"><a href="{{.PrintAt}}">Print them, or save as PDF</a></p>{{end}}
-</div>{{end}}
+</div>
+{{with .Remind}}<p class="qz-app-remind" data-app-remind data-key="{{.Key}}" hidden><button type="button" class="btn btn-tonal">Remind me on this device</button> <span class="muted qz-app-small" role="status" data-app-remind-says>{{.Says}}</span></p>{{end}}{{end}}
 </div>{{end}}

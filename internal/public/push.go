@@ -30,7 +30,9 @@ import (
 // script, pushJS, written here and allowed by its hash, which registers
 // the site's service worker, subscribes when the button is pressed, and
 // sends the subscription to /push/subscribe; pressed again, it
-// unsubscribes and says so to /push/unsubscribe. No other page carries it.
+// says so to /push/unsubscribe, and unsubscribes when nothing else is sent
+// there. No other page carries it. A page with an app that reminds people of
+// a day has a button of its own (appremind.go).
 //
 // # What is kept
 //
@@ -38,8 +40,9 @@ import (
 // browser, and its keys. It is personal data, kept as members are, one
 // file each beside them and not in the content store (webpush.Dir), and
 // dropped when the browser unsubscribes or its push service says it is
-// gone. Nothing says who it belongs to; the audit log says that one was
-// added or removed and from where, never the address.
+// gone. Nothing says who it belongs to, unless they asked to be reminded of
+// what is theirs, which keeps the name of the session they asked in; the audit
+// log says that one was added or removed and from where, never the address.
 //
 // # What is checked
 //
@@ -90,16 +93,17 @@ const pushJS = `(function(){var b=document.getElementById("qz-push"),s=document.
 	`a=new Uint8Array(r.length);for(var i=0;i!==r.length;i++)a[i]=r.charCodeAt(i);return a}` +
 	`function post(u,o){return fetch(u,{method:"POST",credentials:"same-origin",` +
 	`headers:{"Content-Type":"application/json"},body:JSON.stringify(o)}).then(function(r){` +
-	`if(!r.ok)return r.text().then(function(t){throw new Error(t||"the site answered "+r.status)})})}` +
+	`if(!r.ok)return r.text().then(function(t){throw new Error(t||"the site answered "+r.status)});return r})}` +
+	`function held(e){return post("/push/state",{endpoint:e}).then(function(r){return r.json()})}` +
 	`var on=false;function show(){b.textContent=on?"Stop notifications":"Get notifications";` +
 	`say(on?"Notifications are on for this browser.":Notification.permission==="denied"?` +
 	`"This browser refuses this site's notifications; that is changed in its settings.":"");b.disabled=false}` +
 	`navigator.serviceWorker.register("/sw.js").then(function(r){return r.pushManager.getSubscription()})` +
-	`.then(function(x){on=!!x;show()},function(){say("Notifications cannot be set up in this browser.")});` +
+	`.then(function(x){return x&&held(x.endpoint)}).then(function(h){on=!!h&&h.news;show()},function(){say("Notifications cannot be set up in this browser.")});` +
 	`b.addEventListener("click",function(){b.disabled=true;navigator.serviceWorker.ready.then(function(r){` +
 	`return r.pushManager.getSubscription().then(function(x){if(on&&x){var e=x.endpoint;` +
-	`return x.unsubscribe().then(function(){return post("/push/unsubscribe",{endpoint:e})})` +
-	`.then(function(){on=false})}return r.pushManager.subscribe({userVisibleOnly:true,` +
+	`return post("/push/unsubscribe",{endpoint:e}).then(function(){return held(e)})` +
+	`.then(function(h){on=false;return h.mine||x.unsubscribe()})}return r.pushManager.subscribe({userVisibleOnly:true,` +
 	`applicationServerKey:key(b.dataset.key)}).then(function(n){var j=n.toJSON();` +
 	`return post("/push/subscribe",{endpoint:j.endpoint,keys:j.keys,stamp:b.dataset.stamp})})` +
 	`.then(function(){on=true})})}).then(show,function(err){b.disabled=false;` +
@@ -170,6 +174,9 @@ type pushRequest struct {
 		Auth   string `json:"auth"`
 	} `json:"keys"`
 	Stamp string `json:"stamp"`
+	// Mine is about being reminded of what is theirs in an app
+	// (appremind.go), and not about what a person sends everybody.
+	Mine bool `json:"mine"`
 }
 
 // pushSubscribe keeps a subscription; pushUnsubscribe drops one.
@@ -202,20 +209,41 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 		refuse(http.StatusForbidden, "notifications are asked for from this site's own page")
 		return
 	}
-	if p.Limit != nil {
-		subject := throttle.Subject{Source: source}
-		if d := p.Limit.Take(subject); !d.Allowed {
-			refuse(http.StatusTooManyRequests, "too many from here; try again shortly")
-			return
-		}
-	}
 	var in pushRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil || in.Endpoint == "" {
 		refuse(http.StatusBadRequest, "that could not be read")
 		return
 	}
+	session := ""
+	if in.Mine && subscribe {
+		if session = st.sessionName(r); session == "" {
+			refuse(http.StatusUnauthorized, "you are signed out; sign in and press the button again")
+			return
+		}
+	}
+	// Stopping is never refused, and somebody signed in is counted as
+	// themselves: a whole office may ask from one address.
+	if p.Limit != nil && subscribe {
+		subject := throttle.Subject{Source: source}
+		if session != "" {
+			subject = throttle.Subject{Principal: "push " + session}
+		}
+		if d := p.Limit.Take(subject); !d.Allowed {
+			refuse(http.StatusTooManyRequests, "too many from here; try again shortly")
+			return
+		}
+	}
 	if !subscribe {
-		if _, err := p.Subs.Remove(in.Endpoint); err != nil {
+		if err := p.Subs.Change(in.Endpoint, func(had *webpush.Subscription) *webpush.Subscription {
+			switch {
+			case had == nil || !in.Mine && had.Session == "":
+				return nil
+			case in.Mine:
+				return had.Without()
+			}
+			had.Only = true
+			return had
+		}); err != nil {
 			refuse(http.StatusInternalServerError, "that could not be removed")
 			return
 		}
@@ -225,7 +253,8 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if err := form.CheckHuman("", in.Stamp, st.stampKey(), st.pushNow(), form.OldestPage); err != nil {
+	// Somebody signed in is known by that; anybody else by the page's stamp.
+	if err := form.CheckHuman("", in.Stamp, st.stampKey(), st.pushNow(), form.OldestPage); err != nil && session == "" {
 		if errors.Is(err, form.ErrOld) {
 			refuse(http.StatusBadRequest, "this page was opened more than a day ago; reload it and press the button again")
 			return
@@ -265,7 +294,17 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 			return
 		}
 	}
-	if err := p.Subs.Add(sub); err != nil {
+	if err := p.Subs.Change(sub.Endpoint, func(had *webpush.Subscription) *webpush.Subscription {
+		// One browser has one address for both, so asking for one leaves
+		// the other as it was.
+		sub.Session, sub.Only = session, in.Mine
+		if had != nil && in.Mine {
+			sub.Only = had.Only
+		} else if had != nil {
+			sub.Session = had.Session
+		}
+		return &sub
+	}); err != nil {
 		refuse(http.StatusInternalServerError, "that could not be kept")
 		return
 	}

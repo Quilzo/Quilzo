@@ -147,6 +147,9 @@ func nextDue(root string, now time.Time) (at time.Time, ok bool, err error) {
 	if err != nil {
 		return at, ok, err
 	}
+	if t, some := nextRemind(root, now); some {
+		sooner(t)
+	}
 	if t, some := s.Next(now); some {
 		sooner(t)
 	}

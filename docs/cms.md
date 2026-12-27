@@ -2123,6 +2123,32 @@ asks the person as well.
 list has one for all of it, up to 500. It is printed by the device, in the app's
 own type, with no buttons or menus.
 
+### Reminding people of a day
+
+A visit tomorrow, a certificate that runs out in a month:
+
+```json
+"remind": {"on": "day", "before": 1, "roles": ["lead"], "unless": {"stage": ["Done"]}}
+```
+
+The app's page then has a button, "Remind me on this device". Whoever presses it
+is told, from eight in the morning on the site's own clock (`site.timezone`), of
+what is theirs and has that day: one notification for each kind of record, with
+what each is called. `before` is how many days earlier, 0 to 60. `roles` are
+reminded of what they may read as well as whoever wrote it, and `unless` is what
+a record says once nobody need be.
+
+- It takes `app.push`, which adding such an app turns on, and the site's https
+  address in `site.base_url`. On an iPhone or iPad the app is added to the Home
+  Screen first.
+- It stops when they sign out there, when their session ends or is ended, and
+  when their account goes. What the site keeps is the browser's address with the
+  name of that session, and nothing that signs anybody in.
+- A locked screen may show it, so it names nothing by a field marked sensitive,
+  and the day itself cannot be one.
+- It goes through the browser maker's push service, encrypted for that browser.
+- It goes once. A day the program was not running is not made up for.
+
 ### Files and photographs in a record
 
 A field of kind `file` holds one: the damage somebody reports, a certificate,

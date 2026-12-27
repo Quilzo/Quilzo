@@ -299,6 +299,8 @@ type appView struct {
 	// connection; Offline is that one may be added then, and Who the mark of
 	// whoever looks (appaway.go).
 	Away, Offline bool
+	// Remind is the button that has this device remind them, when it may.
+	Remind *appRemind
 	// Scans is that one may be found by its code. Print is the whole list,
 	// for paper, and PrintAt where that is.
 	Scans, Print bool
@@ -391,6 +393,7 @@ func (st *Site) drawApp(c *memberdata.Collection, l appLook, m member.Member, pa
 		return drawnApp(v)
 	}
 	here := PagePath(page)
+	v.Remind = st.remindButton(c, m)
 	if m.ID == "" && (len(c.Shared(false)) == 0 || l.mine || st.mayAdd(c)) {
 		v.SignIn, v.SignInSays = accountAt(here, l.key), "Sign in to take part"
 	}

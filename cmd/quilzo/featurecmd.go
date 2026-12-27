@@ -1319,7 +1319,7 @@ func applyFeature(root string, p *feature.Package, digest string, plan feature.P
 			return nil, err
 		}
 	}
-	if err := turnOnAccounts(root, p, caller); err != nil {
+	if err := errors.Join(turnOnAccounts(root, p, caller), turnOnReminders(root, p, caller)); err != nil {
 		return nil, err
 	}
 	if len(addHooks) > 0 || len(changeHooks) > 0 || len(goneHooks) > 0 {

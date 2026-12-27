@@ -450,6 +450,9 @@ func appDataForChat(c *memberdata.Collection) string {
 	if c.Offline {
 		seen += "; can be added to without a connection"
 	}
+	if r := c.Remind; r != nil {
+		seen += fmt.Sprintf("; reminds people of %s, %d days before", r.On, r.Before)
+	}
 	if totals := c.Totalled(true); len(totals) > 0 {
 		seen += "; others see totals of " + strings.Join(totals, ", ")
 	}

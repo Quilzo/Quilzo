@@ -503,6 +503,42 @@ func TestADraftMayBeForAPhoneInTheHand(t *testing.T) {
 	}
 }
 
+// An app that reminds people says so, is given to one there is, and is taken
+// off it again whole.
+func TestADraftMayRemindPeopleOfADay(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	fields := `[{"name":"what","label":"What","kind":"line"},{"name":"runs_out","label":"Runs out","kind":"date"},{"name":"stage","label":"Stage","kind":"choice","choices":["Valid","Replaced"]}]`
+	p, _, err := ReadDraft(`{"name":"papers","title":"Papers","purpose":"Certificates.","app_data":[{"name":"papers","title":"Papers","fields":`+fields+`,
+	  "notice":"Kept.","purpose":"to renew them in time","basis":"contract"}],"pages":[{"name":"papers","body":{"title":"Papers","sections":[{"app_data":{"name":"papers"}}]}}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := p.AppData[0]
+	more, _, err := ReadDraft(`{"name":"nudge","title":"Reminders","purpose":"Nobody misses one.","app_data":[{"name":"papers","remind":{"on":"runs_out","before":30,"unless":{"stage":["Replaced"]}}}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{AppData: p.AppData})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, more)
+	lines, _ := more.appLines()
+	if len(lines) == 0 || !strings.Contains(lines[0].Text, "30 days before") || !strings.Contains(lines[0].Text, "app.push") {
+		t.Errorf("the card: %+v", lines)
+	}
+	with, err := more.AppParts[0].With(have)
+	if err != nil || with.Remind == nil || with.Remind.Before != 30 {
+		t.Fatalf("%v %+v", err, with.Remind)
+	}
+	if left := more.AppParts[0].Without(with, nil); left.Remind != nil {
+		t.Errorf("taken off, it still reminds: %+v", left.Remind)
+	}
+	// A field it is about goes, and the rest of it stays sound.
+	left := AppPart{Of: "papers", Fields: with.Fields[2:]}.Without(with, nil)
+	if err := left.Validate(); err != nil || left.Remind == nil || len(left.Remind.Unless) != 0 || len(with.Remind.Unless) != 1 {
+		t.Errorf("%v %+v", err, left.Remind)
+	}
+}
+
 func TestATeamIsAddedToWhatThereIs(t *testing.T) {
 	kinds := map[string]bool{"app_data": true}
 	base, _, err := ReadDraft(teamDraft, kinds, "dana", "x", "m", time.Now(), Around{})

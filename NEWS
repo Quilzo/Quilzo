@@ -25,6 +25,8 @@ Unreleased
 *** A field can scan a barcode or a QR code, take where somebody is, or take a
     signature. Things are found by scanning them.
 *** Print any record or a whole list, or save it as a PDF.
+*** An app can remind people, on their own phone, of a day that comes: a visit
+    tomorrow, a certificate that runs out. It stops when they sign out.
 
 ** New: put it online, on your own Cloudflare account
 *** Publishing has a screen that moves what you made on your computer to your

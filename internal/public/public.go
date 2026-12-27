@@ -442,6 +442,7 @@ func (st *Site) Patterns() []Pattern {
 	add(NotificationsPath, st.notifications)
 	add("/push/subscribe", st.pushSubscribe)
 	add("/push/unsubscribe", st.pushUnsubscribe)
+	add("/push/state", st.pushState)
 	add("/sitemap.xml", st.sitemap)
 	add("/license.xml", st.licence)
 	add(SecurityTxtPath, st.securityTxt)
@@ -1461,6 +1462,10 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		allowScript(w.Header(), fieldHash)
 		allowDevice(w.Header(), helps)
 	}
+	reminds := live && st.remindsOn(body)
+	if reminds {
+		allowWorker(w.Header(), remindHash)
+	}
 	away := live && st.awayOn(body)
 	if away {
 		allowScript(w.Header(), awayHash)
@@ -1555,6 +1560,9 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		}
 		if away {
 			html = insertBeforeHead(html, awayScript())
+		}
+		if reminds {
+			html = insertBeforeHead(html, remindScript())
 		}
 		if len(helps) > 0 {
 			html = insertBeforeHead(html, "<script>"+fieldJS+"</script>\n")

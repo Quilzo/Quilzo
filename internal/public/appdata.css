@@ -192,8 +192,9 @@ main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25r
 .qz-by-scan::backdrop{background:rgb(0 0 0/.6)}
 .qz-by-scan video{display:block;width:100%;max-height:60vh;border-radius:var(--radius,8px);background:#000;margin-block:var(--space-3,.75rem)}
 .qz-app-print{margin:0}
+.qz-app-remind:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 @media print{
-.qz-app-print,.qz-app-back,.qz-app-bar,.qz-app-edit,.qz-app-waiting,.qz-app-said,.qz-app-told,.qz-app-quick,.qz-app-under .btn,.qz-app-one>p>a{display:none!important}
+.qz-app-print,.qz-app-remind,.qz-app-back,.qz-app-bar,.qz-app-edit,.qz-app-waiting,.qz-app-said,.qz-app-told,.qz-app-quick,.qz-app-under .btn,.qz-app-one>p>a{display:none!important}
 main:has(.qz-app-one,button[data-app-print])>.section:not(:has(.qz-app-one,button[data-app-print])){display:none}
 .qz-app time,.qz-app .chip,.qz-app-table td:has(time){white-space:nowrap}
 .qz-app a::after{content:none!important}

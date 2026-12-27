@@ -1112,6 +1112,31 @@ func (s *Store) sessionPath(token string) string {
 	return filepath.Join(s.Dir, "sessions", hashOf([]byte(token)))
 }
 
+// SessionName is what a session is kept under: enough to ask later whether it
+// goes on, and not enough to be signed in by.
+func SessionName(token string) string { return hashOf([]byte(token)) }
+
+// SessionNamed is the member whose session is kept under a name, while it
+// goes on. Asking is not using: it does not keep an idle one alive.
+func (s *Store) SessionNamed(name string) (Member, error) {
+	if !reHash.MatchString(name) {
+		return Member{}, ErrNotFound
+	}
+	b, err := atomicfile.Read(filepath.Join(s.Dir, "sessions", name))
+	var sess Session
+	if err != nil || json.Unmarshal(b, &sess) != nil || sess.Recovery || sess.over(s.now()) {
+		return Member{}, ErrNotFound
+	}
+	m, err := s.read(sess.Member)
+	if err != nil {
+		return Member{}, err
+	}
+	if m.Disabled {
+		return Member{}, ErrNotFound
+	}
+	return m, nil
+}
+
 func (s *Store) eachSession(fn func(path string, sess Session)) {
 	dir := filepath.Join(s.Dir, "sessions")
 	entries, _ := os.ReadDir(dir)

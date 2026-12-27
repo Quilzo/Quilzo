@@ -174,6 +174,8 @@ type Collection struct {
 	// Offline lets one be added without a connection: it waits on the
 	// device of whoever wrote it, and is sent when there is one (away.go).
 	Offline bool `json:"offline,omitempty"`
+	// Remind has people reminded of a day in what is theirs (remind.go).
+	Remind *Remind `json:"remind,omitempty"`
 	// PerMember is how many records one member may keep here; zero is
 	// DefaultPerMember.
 	PerMember int    `json:"per_member,omitempty"`
@@ -214,7 +216,7 @@ func (c *Collection) Validate() error {
 				"field it has, so that what a rule names is always there to show", c.Name, fl.Name)
 		}
 	}
-	if err := c.validateOffline(); err != nil {
+	if err := errors.Join(c.validateOffline(), c.validateRemind()); err != nil {
 		return err
 	}
 	if err := c.validateWorked(whole); err != nil {

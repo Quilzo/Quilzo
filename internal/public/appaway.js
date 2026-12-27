@@ -17,7 +17,7 @@
   }
 
   function parts() {
-    return Array.from(d.querySelectorAll("[data-app-away]"));
+    return Array.from(d.querySelectorAll("[data-app-away]")).filter(function (app) { return app.querySelector("[data-app-waits]"); });
   }
   function who() {
     var p = d.querySelector("[data-app-who]");

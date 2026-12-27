@@ -259,6 +259,31 @@ func turnOnAccounts(root string, p *feature.Package, caller *Caller) error {
 		map[string]string{"mode": p.Accounts, "why": "feature " + p.Name}))
 }
 
+// turnOnReminders has a site offer notifications when a package has people
+// reminded of a day, which is how they are.
+func turnOnReminders(root string, p *feature.Package, caller *Caller) error {
+	if !slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Remind != nil }) &&
+		!slices.ContainsFunc(p.AppParts, func(a feature.AppPart) bool { return a.Remind != nil }) {
+		return nil
+	}
+	cfg, err := loadConfig(root)
+	if err != nil || cfg.Bool("app.push") {
+		return err
+	}
+	if err := cfg.Set("app.push", "true", "feature "+p.Name, caller.Name); err != nil {
+		return err
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		return err
+	}
+	// The key is the owner's to make, and the public site only reads it.
+	if _, err := pushKey(root); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("app.push", "/", audit.Success,
+		map[string]string{"set": "true", "why": "feature " + p.Name}))
+}
+
 // appDataHere is what this site makes of a package's app data, beside what
 // its card says anywhere: who has accounts here already, and whether they
 // can be signed in to at this address.

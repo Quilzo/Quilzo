@@ -6,6 +6,7 @@ package feature
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -36,6 +37,9 @@ type AppPart struct {
 	History bool `json:"history,omitempty"`
 	// Offline lets one be added without a connection, from now on.
 	Offline bool `json:"offline,omitempty"`
+	// Remind has people reminded of a day in what is theirs, from now on, in
+	// place of any other day they were reminded of.
+	Remind *memberdata.Remind `json:"remind,omitempty"`
 }
 
 // The accounts an app needs: whoever likes makes one, or those invited.
@@ -77,7 +81,7 @@ func validateAppData(p *Package, bad func(string, ...any), unique func(kind, nam
 		if slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Name == a.Of }) {
 			bad("app data %q is declared here, so what is added to it is written there", a.Of)
 		}
-		if len(a.Fields) == 0 && len(a.Rules) == 0 && !a.History && !a.Offline {
+		if len(a.Fields) == 0 && len(a.Rules) == 0 && !a.History && !a.Offline && a.Remind == nil {
 			bad("the addition to app data %q adds nothing", a.Of)
 		}
 		named(fmt.Sprintf("the addition to app data %q", a.Of), a.Rules)
@@ -109,6 +113,9 @@ func (a AppPart) With(c memberdata.Collection) (memberdata.Collection, error) {
 	}
 	c.History = c.History || a.History
 	c.Offline = c.Offline || a.Offline
+	if a.Remind != nil {
+		c.Remind = a.Remind
+	}
 	return c, c.Validate()
 }
 
@@ -147,6 +154,14 @@ func (a AppPart) Without(c memberdata.Collection, kept func(field string) bool) 
 		rules = append(rules, r)
 	}
 	c.Rules = rules
+	if r := c.Remind; r != nil && (a.Remind != nil && reflect.DeepEqual(r, a.Remind) || gone[r.On]) {
+		c.Remind = nil
+	} else if r != nil {
+		still := *r
+		still.Unless = maps.Clone(r.Unless)
+		maps.DeleteFunc(still.Unless, func(f string, _ []string) bool { return gone[f] })
+		c.Remind = &still
+	}
 	return c
 }
 
@@ -211,6 +226,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		}
 		if c.Offline {
 			text += " One can be added without a connection: " + waitsOnADevice + "."
+		}
+		if c.Remind != nil {
+			text += " " + remindsOf(c, c.Remind) + "."
 		}
 		if may := c.FieldsFor(who(memberdata.Member), memberdata.Change); len(may) > 0 {
 			text += " Other people with an account can change " + labelled(c, may) + "."
@@ -282,6 +300,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		if a.Offline {
 			says = append(says, waitsOnADevice)
 		}
+		if a.Remind != nil {
+			says = append(says, remindsOf(&memberdata.Collection{Fields: a.Fields}, a.Remind))
+		}
 		lines = append(lines, Line{Text: fmt.Sprintf("What people keep in %s: %s", a.Of, strings.Join(says, "; ")), Flag: "personal"})
 	}
 	if p.Accounts != "" {
@@ -293,6 +314,26 @@ func (p *Package) appLines() (lines []Line, because []string) {
 			how + "; a site that has them keeps them as they are", Flag: "personal"})
 	}
 	return lines, because
+}
+
+// remindsOf is who is reminded of what, and what it takes.
+func remindsOf(c *memberdata.Collection, r *memberdata.Remind) string {
+	day := r.On
+	if f, ok := c.Field(r.On); ok {
+		day = strings.TrimSpace(f.Label)
+	}
+	when := "on the day"
+	if r.Before == 1 {
+		when = "the day before"
+	} else if r.Before > 1 {
+		when = fmt.Sprintf("%d days before", r.Before)
+	}
+	whom := "Whoever wrote one"
+	for _, role := range r.Roles {
+		whom += ", and people with the role " + memberdata.RoleSays(role) + ","
+	}
+	return fmt.Sprintf("%s may have their device remind them of “%s” in the morning, %s, for as long as they are signed in there. "+
+		"It is sent through the notification service of their browser, encrypted, and turns the site's notifications on (app.push)", strings.TrimSuffix(whom, ","), day, when)
 }
 
 const totalsAgain = "anybody who visits can see totals of what people put in it"
@@ -358,6 +399,8 @@ type AppDraft struct {
 	History bool `json:"history,omitempty"`
 	// Offline lets one be added without a connection.
 	Offline bool `json:"offline,omitempty"`
+	// Remind has people reminded of a day in what is theirs.
+	Remind *memberdata.Remind `json:"remind,omitempty"`
 }
 
 // waitsOnADevice is what adding without a connection comes to, for whoever
@@ -472,7 +515,7 @@ const AppDataPrompt = `- app_data: what the people who use the app keep in it, s
   kind is line, para, email, number, date, choice (with choices), agree, file or record. A file field keeps a photograph or a document with the record, such as a picture of the damage or a signed certificate, and accept says which: ["image"], ["document"] (a PDF) or both, and "text", "audio" or "video" for those. It is shown to whoever sees the field, a picture as one, and on a phone it offers the camera. A job cannot write one. The writer sees, changes and deletes their own. seen_by is who else sees one: "nobody" (only them and the staff), "members" (anybody with an account) or "everybody" (anybody who visits); private are the fields those others do not see. members_change are fields anybody with an account may change on anybody's, such as a task's status. staff_change are fields only the staff set, such as a decision. named shows the writer's name to the others. review makes one wait for a person before others see it: say true when seen_by is "everybody". keep_days is left out to keep one until its writer deletes it.
   A field of the kind record says which record of another app data this one belongs to: {name: "project", label: "Project", kind: "record", in: "projects"}, for the tasks of a project, the hours on a job or the notes of a client. People choose it by its name, and its page lists what belongs to it, with a button to add one. Declare both; each needs a page that shows it.
   roles: [{role, read: [FIELD], change: [FIELD], decide: [FIELD], add}] is for a team where some see or do more: a manager who sees everybody's hours and approves them, a dispatcher who gives out jobs. Everybody without a role still has only what seen_by says, so say "nobody" and a role that reads when only some may see them. read is left out for every field. decide is a field that only somebody with the role sets, on what others asked for and never on their own: a choice such as Approved or Declined, with nobody writing it when they ask; the app shows them what waits, and a decision falls when what was decided on is changed. add with added_by: "roles" is for what only some may start, such as projects. The owner gives people their roles on the Members screen or with the invitation. history: true keeps what each said before and who changed it: say it for hours, money, stock and anything decided.
-  Three kinds are for a phone in the hand: scan (a barcode or QR code read by the camera, and typed where it cannot be; one can then be found by scanning it), place (where somebody is, when they press for it) and sign (a signature drawn with a finger). offline: true lets people add one without a connection: it waits on their phone and is sent when there is one. Say it for work done away from a desk: on a site, on the road, in a store room, in a field. It cannot be said where a field is sensitive. The app has a button to print one, or all of them, or save them as PDF: build none.
+  Three kinds are for a phone in the hand: scan (a barcode or QR code read by the camera, and typed where it cannot be; one can then be found by scanning it), place (where somebody is, when they press for it) and sign (a signature drawn with a finger). offline: true lets people add one without a connection: it waits on their phone and is sent when there is one. Say it for work done away from a desk: on a site, on the road, in a store room, in a field. It cannot be said where a field is sensitive. remind: {on: a date field, before: days, roles: [ROLE], unless: {CHOICE FIELD: [CHOICES that mean it is done with]}} has the writer's own device remind them in the morning of a day that comes, such as a visit, a deadline or a certificate that runs out; roles are reminded as well. Say it when missing the day costs somebody something. The app has a button to print one, or all of them, or save them as PDF: build none.
   notice tells the writer what happens to it, purpose is what it is for, basis is contract, legitimate-interests or consent (which needs a required agree field).
   Use app_data for what the app's users write, and collections for what the staff write. A page shows it, and lets people add to it and change it, with a section {"app_data": {"name": NAME, "title": "...", "view": "list", "cards", "table" or "board", "group": the choice field a board's columns are, "whose": "everybody" or "mine"}}. That section has the form, the search and the buttons: write no form for it.
   A field may also be worked out from the others of the same record, and is asked of nobody: {name, label, kind: "formula", formula, unit, decimals}. A formula has numbers, "words", the names of fields declared above it (number, date, choice, agree), + - * / ( ), = != < <= > >=, and, or, not, if(condition, value, otherwise), sum, average, min, max, round(x, 2), abs, days(from, to) and today(): price * quantity, or if(score >= 15, "High", "Low"). unit, such as £, kg or hours, and decimals are for a number and for a formula that comes to one.
@@ -705,7 +748,7 @@ func asDrafted(c *memberdata.Collection) AppDraft {
 		SeenBy: "nobody", KeepDays: c.RetentionDays, Named: c.Signed, Review: c.Review,
 		MembersChange: c.FieldsFor(memberdata.Who{Kind: memberdata.Member}, memberdata.Change),
 		StaffChange:   c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)}
-	d.History, d.Offline = c.History, c.Offline
+	d.History, d.Offline, d.Remind = c.History, c.Offline, c.Remind
 	for _, role := range c.Roles() {
 		may := func(what string) []string {
 			return c.FieldsFor(memberdata.Who{Kind: memberdata.Role, Name: role}, what)
@@ -753,7 +796,7 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 	c := memberdata.Collection{Name: d.Name, Title: strings.TrimSpace(plaintext.Clean(d.Title)), Intro: d.Intro,
 		Notice: strings.TrimSpace(d.Notice), Purpose: strings.TrimSpace(d.Purpose), Basis: d.Basis,
 		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && (member || len(d.Roles) > 0), Review: d.Review && member, History: d.History,
-		Offline: d.Offline}
+		Offline: d.Offline, Remind: d.Remind}
 	for _, f := range d.Fields {
 		c.Fields = append(c.Fields, drafted(f))
 	}
@@ -833,7 +876,10 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 	part.Rules, err = rules, errors.Join(err, wrong)
 	part.Rules = slices.DeleteFunc(part.Rules, func(r memberdata.Rule) bool { return hasRule(have.Rules, r) })
 	part.History, part.Offline = d.History && !have.Keeps(), d.Offline && !have.Offline
-	if err == nil && len(part.Fields) == 0 && len(part.Rules) == 0 && !part.History && !part.Offline {
+	if d.Remind != nil && !reflect.DeepEqual(d.Remind, have.Remind) {
+		part.Remind = d.Remind
+	}
+	if err == nil && len(part.Fields) == 0 && len(part.Rules) == 0 && !part.History && !part.Offline && part.Remind == nil {
 		err = errors.New("nothing in it is new")
 	}
 	return part, err

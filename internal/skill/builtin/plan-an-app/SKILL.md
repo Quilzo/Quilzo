@@ -10,7 +10,7 @@ Work out these from what the person said, in this order:
 2. What they keep in it. One kind of thing for each noun they talk about (a booking, a loan, a task), with the few fields it cannot do without. Say what belongs to what: hours to a job, a job to a client. Do not copy the client's name into every job.
 3. How each thing moves, from when it starts to when it is finished with: who may move it on at each step, and what happens when they say no.
 4. What it does by itself, and when: when something arrives, when something changes, every morning.
-5. Where they are when they use it. Work on a site, on the road or in a store room is done on a phone, often with no signal: let what they write there wait and be sent later, scan a code where there is one, and sign or photograph where proof is wanted.
+5. Where they are when they use it. Work on a site, on the road or in a store room is done on a phone, often with no signal: let what they write there wait and be sent later, scan a code where there is one, and sign or photograph where proof is wanted. Where missing a day costs somebody something, have their phone remind them of it.
 6. Which screens that needs. One page for each thing people come to do, and no more. The first is what they need most often, and shows what waits for them.
 
 If the answer to the first or the second is not in what they said and would change what you build, ask that one question first. Otherwise choose the plainest answer and say which you chose.
