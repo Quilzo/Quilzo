@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
@@ -116,20 +117,22 @@ func ipfsWrite(root string, args []string) error {
 	}
 	sort.Strings(paths)
 
+	// Written through the folder itself, which nothing in it leads out of: not
+	// a page's name, and not a link somebody left there.
+	if err := os.MkdirAll(*dir, 0o755); err != nil {
+		return err
+	}
+	out, err := os.OpenRoot(*dir)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
 	for _, path := range paths {
-		// Cleaned and joined, then checked to still be inside the output
-		// directory. Page names are validated on write, so this cannot
-		// currently escape — and "cannot currently" is exactly the phrase that
-		// stops being true after somebody relaxes a rule somewhere else.
-		full := filepath.Join(*dir, filepath.FromSlash(path))
-		if rel, rerr := filepath.Rel(*dir, full); rerr != nil ||
-			filepath.IsAbs(rel) || len(rel) > 1 && rel[:2] == ".." {
-			return fmt.Errorf("%q would be written outside %s", path, *dir)
-		}
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		name := filepath.FromSlash(strings.TrimPrefix(path, "/"))
+		if err := out.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(full, files[path], 0o644); err != nil {
+		if err := out.WriteFile(name, files[path], 0o644); err != nil {
 			return err
 		}
 	}

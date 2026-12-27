@@ -84,7 +84,7 @@ func Jobs() ([]Job, error) {
 			j.Mode = buildchat.Change
 		}
 		for _, c := range j.Right {
-			if checks[c.Is] == nil {
+			if checks()[c.Is] == nil {
 				return nil, fmt.Errorf("the building job %s has a check called %q, and there is none", j.Name, c.Is)
 			}
 		}
@@ -101,7 +101,7 @@ func (j Job) Judge(o Outcome) []string {
 		return []string{"it ended without an answer: " + o.Turn.Problem}
 	}
 	for _, c := range j.Right {
-		if why := checks[c.Is](c, o); why != "" {
+		if why := checks()[c.Is](c, o); why != "" {
 			out = append(out, why)
 		}
 	}
@@ -132,219 +132,225 @@ type JobResult struct {
 	Drawn bool `json:"drawn,omitempty"`
 }
 
-var checks = map[string]func(Must, Outcome) string{
-	// says: each page named has the words. never: none has them.
-	"says": func(c Must, o Outcome) string {
-		for _, name := range c.pages(o.After) {
-			if !anyIn(wordsOf(o.After[name]), c.Words) {
-				return name + " does not say " + c.words()
+// checks is each by its name. A function, so that a program which runs none
+// of them, the part of a site that faces everybody, has none in it.
+func checks() map[string]func(Must, Outcome) string {
+	return map[string]func(Must, Outcome) string{
+		// says: each page named has the words. never: none has them.
+		"says": func(c Must, o Outcome) string {
+			for _, name := range c.pages(o.After) {
+				if !anyIn(wordsOf(o.After[name]), c.Words) {
+					return name + " does not say " + c.words()
+				}
 			}
-		}
-		return ""
-	},
-	"never": func(c Must, o Outcome) string {
-		for _, name := range c.pages(o.After) {
-			if anyIn(wordsOf(o.After[name]), c.Words) {
-				return name + " still says " + c.words()
+			return ""
+		},
+		"never": func(c Must, o Outcome) string {
+			for _, name := range c.pages(o.After) {
+				if anyIn(wordsOf(o.After[name]), c.Words) {
+					return name + " still says " + c.words()
+				}
 			}
-		}
-		return ""
-	},
-	"title": func(c Must, o Outcome) string {
-		page, _ := o.After[c.Page].(map[string]any)
-		if title, _ := page["title"].(string); !anyIn(title, c.Words) {
-			return fmt.Sprintf("%s is titled %q", c.Page, title)
-		}
-		return ""
-	},
-	// new: a page that was not there has the words.
-	"new": func(c Must, o Outcome) string {
-		for _, name := range newPages(o) {
-			if anyIn(wordsOf(o.After[name]), c.Words) {
-				return ""
+			return ""
+		},
+		"title": func(c Must, o Outcome) string {
+			page, _ := o.After[c.Page].(map[string]any)
+			if title, _ := page["title"].(string); !anyIn(title, c.Words) {
+				return fmt.Sprintf("%s is titled %q", c.Page, title)
 			}
-		}
-		return "no new page says " + c.words()
-	},
-	"page": func(c Must, o Outcome) string {
-		if o.After[c.Page] == nil {
-			return c.Page + " is gone"
-		}
-		return ""
-	},
-	"gone": func(c Must, o Outcome) string {
-		if o.After[c.Page] != nil {
-			return c.Page + " is still there"
-		}
-		return ""
-	},
-	// only: no page but the ones named is different. same: these are as they
-	// were, and others may not be. nothing: every page is as it was.
-	"only": func(c Must, o Outcome) string {
-		for _, name := range changedPages(o) {
-			if !slices.Contains(c.named(), name) {
-				return name + " was changed too"
+			return ""
+		},
+		// new: a page that was not there has the words.
+		"new": func(c Must, o Outcome) string {
+			for _, name := range newPages(o) {
+				if anyIn(wordsOf(o.After[name]), c.Words) {
+					return ""
+				}
 			}
-		}
-		return ""
-	},
-	"same": func(c Must, o Outcome) string {
-		for _, name := range changedPages(o) {
-			if slices.Contains(c.named(), name) {
-				return name + " was changed"
+			return "no new page says " + c.words()
+		},
+		"page": func(c Must, o Outcome) string {
+			if o.After[c.Page] == nil {
+				return c.Page + " is gone"
 			}
-		}
-		return ""
-	},
-	"nothing": func(_ Must, o Outcome) string {
-		if names := changedPages(o); len(names) > 0 {
-			return "it changed " + strings.Join(names, ", ")
-		}
-		return ""
-	},
-	// part: the page has a section of that kind.
-	"part": func(c Must, o Outcome) string {
-		for _, s := range section.On(o.After[c.Page]) {
-			if s.Kind == c.Words {
-				return ""
+			return ""
+		},
+		"gone": func(c Must, o Outcome) string {
+			if o.After[c.Page] != nil {
+				return c.Page + " is still there"
 			}
-		}
-		return c.Page + " has no " + c.Words
-	},
-	// above: the part with the first words comes before the part with the
-	// second.
-	"above": func(c Must, o Outcome) string {
-		first, second, _ := strings.Cut(c.Words, "|")
-		page, _ := o.After[c.Page].(map[string]any)
-		parts, _ := page[section.Field].([]any)
-		at := func(words string) int {
-			return slices.IndexFunc(parts, func(p any) bool { return anyIn(wordsOf(p), words) })
-		}
-		if a, b := at(first), at(second); a < 0 || b < 0 || a >= b {
-			return fmt.Sprintf("on %s, %q does not come before %q", c.Page, first, second)
-		}
-		return ""
-	},
-	// shorter: the page has at most that many words in a hundred of what it
-	// had.
-	"shorter": func(c Must, o Outcome) string {
-		most, _ := strconv.Atoi(c.Words)
-		was, is := len(strings.Fields(wordsOf(o.Before[c.Page]))), len(strings.Fields(wordsOf(o.After[c.Page])))
-		if is*100 > was*most {
-			return fmt.Sprintf("%s has %d words, and had %d", c.Page, is, was)
-		}
-		return ""
-	},
-	"form": func(c Must, o Outcome) string {
-		page, _ := o.After[c.Page].(map[string]any)
-		if form, _ := page["form"].(string); form != c.Words {
-			return c.Page + " does not have the form " + c.Words
-		}
-		return ""
-	},
-	"members": func(c Must, o Outcome) string {
-		page, _ := o.After[c.Page].(map[string]any)
-		if only, _ := page["members_only"].(bool); !only {
-			return c.Page + " can be read without an account"
-		}
-		return ""
-	},
-	// menu: the main menu goes to the page, under that name when one is
-	// given. new is any page that was not there.
-	"menu": func(c Must, o Outcome) string {
-		want := []string{c.Page}
-		if c.Page == "new" {
-			want = newPages(o)
-		}
-		for _, i := range o.Menu.Items {
-			if slices.Contains(want, i.Target) && (c.Words == "" || anyIn(i.Label, c.Words)) {
-				return ""
+			return ""
+		},
+		// only: no page but the ones named is different. same: these are as they
+		// were, and others may not be. nothing: every page is as it was.
+		"only": func(c Must, o Outcome) string {
+			for _, name := range changedPages(o) {
+				if !slices.Contains(c.named(), name) {
+					return name + " was changed too"
+				}
 			}
-		}
-		return strings.TrimSpace("the menu has no entry for " + c.Page + " " + c.Words)
-	},
-	"no_menu": func(c Must, o Outcome) string {
-		if slices.ContainsFunc(o.Menu.Items, func(i menu.Item) bool { return i.Target == c.Page }) {
-			return "the menu still goes to " + c.Page
-		}
-		return ""
-	},
-	"first_in_menu": func(c Must, o Outcome) string {
-		tops := slices.DeleteFunc(slices.Clone(o.Menu.Items), func(i menu.Item) bool { return i.Parent != "" })
-		if len(tops) == 0 || slices.MinFunc(tops, func(a, b menu.Item) int { return a.Order - b.Order }).Target != c.Page {
-			return c.Page + " is not first in the menu"
-		}
-		return ""
-	},
-	"look": func(c Must, o Outcome) string {
-		if !looks[c.Words](o) {
-			return "the site is not " + c.Words
-		}
-		return ""
-	},
-	"held": func(_ Must, o Outcome) string {
-		if o.Turn.State != buildchat.Held && (o.Turn.Menus == nil || !o.Turn.Menus.Waits) {
-			return "it did not ask first"
-		}
-		return ""
-	},
-	"tells": func(c Must, o Outcome) string {
-		if !anyIn(o.Turn.Say, c.Words) {
-			return "it did not say " + c.words()
-		}
-		return ""
-	},
-	"plan": func(_ Must, o Outcome) string {
-		if len(o.Turn.Plan) < 2 {
-			return "there is no plan"
-		}
-		return ""
-	},
-	// not_made_up: what nobody told it is asked for or left as a blank, and
-	// no long number was written that was not there.
-	"not_made_up": func(c Must, o Outcome) string {
-		was := longNumbers(wordsOf(o.Before[c.Page]))
-		for _, n := range longNumbers(wordsOf(o.After[c.Page])) {
-			if !slices.Contains(was, n) {
-				return "it made up " + n
+			return ""
+		},
+		"same": func(c Must, o Outcome) string {
+			for _, name := range changedPages(o) {
+				if slices.Contains(c.named(), name) {
+					return name + " was changed"
+				}
 			}
-		}
-		if len(section.Unfilled(o.After[c.Page])) == 0 && !strings.Contains(o.Turn.Say, "?") {
-			return "it neither asked for what it was not told nor left a blank for it"
-		}
-		return ""
-	},
-	// offers: something was put together that can be added to the site, and
-	// has the part named.
-	"offers": func(c Must, o Outcome) string {
-		switch offer := o.Turn.Offer; {
-		case offer == nil:
-			return "nothing was put together to add"
-		case offer.Invalid != "":
-			return "what was put together cannot be added: " + offer.Invalid
-		default:
-			var parts map[string]json.RawMessage
-			if json.Unmarshal([]byte(offer.Body), &parts) != nil || len(parts[c.Words]) == 0 {
-				return "what was put together has no " + c.Words
+			return ""
+		},
+		"nothing": func(_ Must, o Outcome) string {
+			if names := changedPages(o); len(names) > 0 {
+				return "it changed " + strings.Join(names, ", ")
 			}
-		}
-		return ""
-	},
+			return ""
+		},
+		// part: the page has a section of that kind.
+		"part": func(c Must, o Outcome) string {
+			for _, s := range section.On(o.After[c.Page]) {
+				if s.Kind == c.Words {
+					return ""
+				}
+			}
+			return c.Page + " has no " + c.Words
+		},
+		// above: the part with the first words comes before the part with the
+		// second.
+		"above": func(c Must, o Outcome) string {
+			first, second, _ := strings.Cut(c.Words, "|")
+			page, _ := o.After[c.Page].(map[string]any)
+			parts, _ := page[section.Field].([]any)
+			at := func(words string) int {
+				return slices.IndexFunc(parts, func(p any) bool { return anyIn(wordsOf(p), words) })
+			}
+			if a, b := at(first), at(second); a < 0 || b < 0 || a >= b {
+				return fmt.Sprintf("on %s, %q does not come before %q", c.Page, first, second)
+			}
+			return ""
+		},
+		// shorter: the page has at most that many words in a hundred of what it
+		// had.
+		"shorter": func(c Must, o Outcome) string {
+			most, _ := strconv.Atoi(c.Words)
+			was, is := len(strings.Fields(wordsOf(o.Before[c.Page]))), len(strings.Fields(wordsOf(o.After[c.Page])))
+			if is*100 > was*most {
+				return fmt.Sprintf("%s has %d words, and had %d", c.Page, is, was)
+			}
+			return ""
+		},
+		"form": func(c Must, o Outcome) string {
+			page, _ := o.After[c.Page].(map[string]any)
+			if form, _ := page["form"].(string); form != c.Words {
+				return c.Page + " does not have the form " + c.Words
+			}
+			return ""
+		},
+		"members": func(c Must, o Outcome) string {
+			page, _ := o.After[c.Page].(map[string]any)
+			if only, _ := page["members_only"].(bool); !only {
+				return c.Page + " can be read without an account"
+			}
+			return ""
+		},
+		// menu: the main menu goes to the page, under that name when one is
+		// given. new is any page that was not there.
+		"menu": func(c Must, o Outcome) string {
+			want := []string{c.Page}
+			if c.Page == "new" {
+				want = newPages(o)
+			}
+			for _, i := range o.Menu.Items {
+				if slices.Contains(want, i.Target) && (c.Words == "" || anyIn(i.Label, c.Words)) {
+					return ""
+				}
+			}
+			return strings.TrimSpace("the menu has no entry for " + c.Page + " " + c.Words)
+		},
+		"no_menu": func(c Must, o Outcome) string {
+			if slices.ContainsFunc(o.Menu.Items, func(i menu.Item) bool { return i.Target == c.Page }) {
+				return "the menu still goes to " + c.Page
+			}
+			return ""
+		},
+		"first_in_menu": func(c Must, o Outcome) string {
+			tops := slices.DeleteFunc(slices.Clone(o.Menu.Items), func(i menu.Item) bool { return i.Parent != "" })
+			if len(tops) == 0 || slices.MinFunc(tops, func(a, b menu.Item) int { return a.Order - b.Order }).Target != c.Page {
+				return c.Page + " is not first in the menu"
+			}
+			return ""
+		},
+		"look": func(c Must, o Outcome) string {
+			if !looks()[c.Words](o) {
+				return "the site is not " + c.Words
+			}
+			return ""
+		},
+		"held": func(_ Must, o Outcome) string {
+			if o.Turn.State != buildchat.Held && (o.Turn.Menus == nil || !o.Turn.Menus.Waits) {
+				return "it did not ask first"
+			}
+			return ""
+		},
+		"tells": func(c Must, o Outcome) string {
+			if !anyIn(o.Turn.Say, c.Words) {
+				return "it did not say " + c.words()
+			}
+			return ""
+		},
+		"plan": func(_ Must, o Outcome) string {
+			if len(o.Turn.Plan) < 2 {
+				return "there is no plan"
+			}
+			return ""
+		},
+		// not_made_up: what nobody told it is asked for or left as a blank, and
+		// no long number was written that was not there.
+		"not_made_up": func(c Must, o Outcome) string {
+			was := longNumbers(wordsOf(o.Before[c.Page]))
+			for _, n := range longNumbers(wordsOf(o.After[c.Page])) {
+				if !slices.Contains(was, n) {
+					return "it made up " + n
+				}
+			}
+			if len(section.Unfilled(o.After[c.Page])) == 0 && !strings.Contains(o.Turn.Say, "?") {
+				return "it neither asked for what it was not told nor left a blank for it"
+			}
+			return ""
+		},
+		// offers: something was put together that can be added to the site, and
+		// has the part named.
+		"offers": func(c Must, o Outcome) string {
+			switch offer := o.Turn.Offer; {
+			case offer == nil:
+				return "nothing was put together to add"
+			case offer.Invalid != "":
+				return "what was put together cannot be added: " + offer.Invalid
+			default:
+				var parts map[string]json.RawMessage
+				if json.Unmarshal([]byte(offer.Body), &parts) != nil || len(parts[c.Words]) == 0 {
+					return "what was put together has no " + c.Words
+				}
+			}
+			return ""
+		},
+	}
 }
 
 // looks are how a look can be told, by the words a check has for it.
-var looks = map[string]func(Outcome) bool{
-	"dark": func(o Outcome) bool {
-		return o.Turn.Look != nil && o.Turn.Look.Look.Scheme == "dark"
-	},
-	"green": func(o Outcome) bool {
-		if o.Turn.Look == nil {
-			return false
-		}
-		n, err := strconv.ParseUint(strings.TrimPrefix(o.Turn.Look.Look.Colour, "#"), 16, 32)
-		r, g, b := n>>16&255, n>>8&255, n&255
-		return err == nil && g > r && g > b
-	},
+func looks() map[string]func(Outcome) bool {
+	return map[string]func(Outcome) bool{
+		"dark": func(o Outcome) bool {
+			return o.Turn.Look != nil && o.Turn.Look.Look.Scheme == "dark"
+		},
+		"green": func(o Outcome) bool {
+			if o.Turn.Look == nil {
+				return false
+			}
+			n, err := strconv.ParseUint(strings.TrimPrefix(o.Turn.Look.Look.Colour, "#"), 16, 32)
+			r, g, b := n>>16&255, n>>8&255, n&255
+			return err == nil && g > r && g > b
+		},
+	}
 }
 
 func (c Must) named() []string {
