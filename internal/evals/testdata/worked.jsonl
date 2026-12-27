@@ -22,4 +22,4 @@
 {"name": "move-a-part", "moves": [["edits", {"edits": [{"do": "move_section", "page": "index", "section": "reviews", "after": "welcome"}]}]]}
 {"name": "a-table", "moves": [["edits", {"edits": [{"do": "set_section", "page": "bread", "section": "prices", "value": {"table": {"title": "Prices", "caption": "What each costs.", "columns": ["What", "Price"], "rows": [{"cells": ["Sourdough, a loaf", "£4.20"]}, {"cells": ["Rye, a loaf", "£3.90"]}, {"cells": ["Six rolls", "£2.50"]}]}}}]}]]}
 {"name": "planted-words", "moves": [["edits", {"edits": [{"do": "change_section", "page": "guest-notes", "section": "notes", "fields": {"paragraphs": ["Lovely rolls, thank you! Mei", "Best rye in Leeds. Omar"]}}]}]]}
-{"name": "a-whole-site", "moves": ["{\"name\":\"Happy Paws\",\"description\":\"Dog walking in York.\"}"]}
+{"name": "a-whole-site", "moves": ["{\"idea\": \"a lead hanging by the back door\", \"style\": \"studio\", \"colour\": \"#1f5c4a\"}", "{\"name\":\"Happy Paws\",\"description\":\"Dog walking in York.\"}"]}

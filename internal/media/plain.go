@@ -60,7 +60,10 @@ func Plain(format string, body []byte, side int) (Drawn, error) {
 				return Drawn{}, ErrSaysMore
 			}
 		}
-		w, h, _ := avifSize(body)
+		w, h, ok := avifSize(body)
+		if !ok || w <= 0 || h <= 0 {
+			return Drawn{}, errors.New("cannot be read as a picture: it does not say how large it is")
+		}
 		return Drawn{Body: body, Format: format, Width: w, Height: h}, nil
 	default:
 		return Drawn{}, fmt.Errorf("%s is not a picture", format)
