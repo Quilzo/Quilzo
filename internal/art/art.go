@@ -143,7 +143,7 @@ func For(t *theme.Theme, mood string) Palette {
 	}
 	get := func(name string) string { v, _ := t.Value(name, dark); return v }
 	first := theme.Vivid(get("primary"), .15, .30)
-	second := theme.Vivid(get("tertiary-container"), .13, .34)
+	second := theme.Clear(get("tertiary-container"), .13, .34)
 	p := Palette{Page: get("surface-container"), First: first, Second: second}
 	switch mood {
 	case "bright":

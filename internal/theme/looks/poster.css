@@ -12,16 +12,26 @@ h3 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem); line-height: .96; font
 .site-header:has(+ main .hero:not(.hero-plain)) .nav a[aria-current="page"] { background: transparent; text-decoration: underline; }
 .wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; }
 .hero { background: var(--primary); color: var(--on-primary); border-radius: 0; margin: 0; padding: 0; overflow: hidden; }
-.hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: min(60rem, 100vh); }
+/* The headline has the width of the sheet to itself, and the picture has its
+   own place under it. Nothing here shares a place, so a title of any length
+   pushes the rest down instead of going behind it. */
+.hero-split { width: 100%; gap: 0; min-height: min(58rem, 100vh); padding-top: 7.5rem;
+  grid-template: "over over" auto "title title" auto "lead media" 1fr "act media" auto / minmax(0, 5fr) minmax(0, 8fr); }
 .hero-split .stack { display: contents; }
-.hero-split .stack h1 { grid-area: 1 / 1; align-self: start; padding: 7.5rem var(--edge) 0; z-index: 0; margin: 0; }
-@media (min-width: 48.01rem) { .hero-split .stack .lead { font-size: 1.1875rem; width: calc(42vw - var(--edge) - 1.5rem); } }
-.hero-split .stack .lead { grid-area: 1 / 1; align-self: end; z-index: 2; color: inherit; max-width: min(21em, calc(100vw - 2 * var(--edge))); margin: 0 var(--edge) 8.5rem; }
-.hero-split .stack .actions { grid-area: 1 / 1; align-self: end; z-index: 2; padding: 0 var(--edge) 3rem; margin: 0; }
+.hero-split .stack > * { grid-area: over; padding-inline: var(--edge); margin: 0 0 1rem; }
+.hero-split .stack h1 { grid-area: title; margin: 0 0 2.5rem; overflow-wrap: break-word; }
+.hero-split .stack .lead { grid-area: lead; align-self: end; color: inherit; max-width: 30em; margin: 2rem 0; }
+.hero-split .stack .actions { grid-area: act; margin: 0 0 3rem; }
 .hero .btn-lg:not(.btn-outlined) { background: var(--on-primary); color: var(--primary); }
-.hero-media { grid-area: 1 / 1; align-self: end; justify-self: end; z-index: 1; width: min(100%, 58vw); }
-.hero-media img { border-radius: 0; width: 100%; height: min(40rem, 62vh); object-fit: cover; object-position: 50% 60%; border-start-start-radius: 24rem; }
-@media (max-width: 48rem) { .hero-media { width: 100%; margin-bottom: 17rem; } .hero-media img { height: 19rem; border-start-start-radius: 9rem; } .hero-split { min-height: 46rem; } }
+.hero-media { grid-area: media; align-self: stretch; min-height: 26rem; position: relative; }
+.hero-media img { position: absolute; inset: 0; border-radius: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; border-start-start-radius: 24rem; }
+@media (max-width: 48rem) {
+  .hero-split { min-height: 0; grid-template: "over" auto "title" auto "lead" auto "act" auto "media" auto / minmax(0, 1fr); }
+  .hero-split .stack h1 { margin-bottom: 1.25rem; }
+  .hero-split .stack .lead { margin: 0 0 1.5rem; }
+  .hero-split .stack .actions { margin-bottom: 2rem; }
+  .hero-media { min-height: 20rem; } .hero-media img { border-start-start-radius: 9rem; }
+}
 .card { border-radius: 0; background: var(--surface-container); }
 .card:hover { border-radius: 0; }
 .grid-3, .grid-4 { gap: 0; }

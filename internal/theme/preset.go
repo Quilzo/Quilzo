@@ -84,11 +84,11 @@ var presetTokens = map[string]map[string]string{
 		"radius": "24px", "page-width": "66rem", "line": "1.55",
 	},
 	"atelier": {
-		"font-display": "lora", "font-body": "plex", "tracking-display": "-0.025em",
+		"font-display": "quilzo-serif", "font-body": "quilzo-sans", "tracking-display": "-0.025em",
 		"radius": "2px", "page-width": "66rem", "line": "1.6",
 	},
 	"poster": {
-		"font-display": "bricolage", "font-body": "flex", "tracking-display": "-0.02em",
+		"font-display": "quilzo-display", "font-body": "flex", "tracking-display": "-0.02em",
 		"radius": "0px", "page-width": "66rem", "line": "1.5",
 	},
 	"signal": {
@@ -266,7 +266,7 @@ func (t *Theme) Motion() string {
 // corner and both schemes, which is every site that chose neither, gets
 // nothing from the last two.
 func (t *Theme) Preset() string {
-	return look(t.Style()) + cornerCSS[t.Corner()] + motionCSS[t.Motion()] + t.schemeCSS()
+	return presetCSS[t.Style()] + cornerCSS[t.Corner()] + motionCSS[t.Motion()] + t.schemeCSS()
 }
 
 // applyStyle fills in what the chosen style sets, wherever the operator has

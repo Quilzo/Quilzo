@@ -43,14 +43,7 @@
       </select>
       <button type="submit" data-send>Send</button>
     </div>
-    {{if .CanDesign}}<details class="talk-design">
-      <summary>Show it a design<span class="chev">{{icon "expand_more"}}</span></summary>
-      <p class="hint" id="t-design-hint">Something to follow: say what you like about it in your message.</p>
-      <label for="t-design-file">A picture, a style sheet or design tokens</label>
-      <input id="t-design-file" name="design_file" type="file" accept="image/png,image/jpeg,image/webp,.css,.json,.tokens" aria-describedby="t-design-hint">
-      <label for="t-design-address">Or a site you like</label>
-      <input id="t-design-address" name="design_address" type="url" maxlength="500" placeholder="https://" aria-describedby="t-design-hint">
-    </details>{{end}}
+    {{template "showdesign" .}}
     {{if .Model}}<p class="hint">Sent to <code>{{.Model}}</code>, with the pages you may read and what it looks up for you.{{if .Skills}}
       Start with <code>/</code> to name <a href="/skills">a skill</a>.{{end}}</p>{{end}}
   </form>

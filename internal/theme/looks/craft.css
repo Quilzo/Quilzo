@@ -75,3 +75,19 @@ blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
 .site-footer { background: transparent; border: 0; padding-block: 2.5rem 3rem; }
 .site-footer .wrap { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 @media (prefers-reduced-motion: reduce) { .btn, .card-media img, .faq summary::after { transition: none; } }
+
+/* A table reads as the page does, not as a print-out. */
+.section table th { font-family: inherit; font-size: var(--text-sm); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.section table td { font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+.timeline :is(time, .when) { font-family: inherit; font-weight: 500; }
+[id] { scroll-margin-top: var(--space-6); }
+
+/* On a phone the menu is one line to slide along, and nothing is held open
+   for the look of it. */
+@media (max-width: 40rem) {
+  .site-header .nav ul { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .site-header .nav ul::-webkit-scrollbar { width: 0; height: 0; }
+  .site-header .nav li { flex: none; }
+  .site-header .nav, .site-header .nav ul { min-width: 0; max-width: 100%; }
+  .grid > .card:not(:has(img)) { min-height: 0; }
+}

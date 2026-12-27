@@ -55,6 +55,17 @@ func (p *Package) Judge() []Dull {
 		if len(found) > 0 {
 			say("words that would fit any company: %s. Say what is true of this one instead", strings.Join(found, ", "))
 		}
+		// A field a section does not have is drawn as nothing: a quote with its
+		// words under another name is an empty place on the page.
+		// A picture still to be chosen is not one of those: the owner is told.
+		_, advice := section.Validate(pg.Body)
+		waits := section.Waiting(pg.Body)
+		for _, a := range advice {
+			if slices.Contains(waits, a) {
+				continue
+			}
+			say("section %d %s", a.At+1, a.Detail)
+		}
 		hero, _ := pg.Body["hero"].(map[string]any)
 		for _, k := range []string{"cta_label", "secondary_label"} {
 			if l, _ := hero[k].(string); slices.Contains(emptyButtons, strings.ToLower(strings.TrimSpace(l))) {

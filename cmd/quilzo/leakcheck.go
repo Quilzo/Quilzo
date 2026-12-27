@@ -325,7 +325,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/account.js": oneAddress,
 	// A page may have the name one of the site's own begins with.
-	"/fonts": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
+	"/fonts": oneAddress, "/art": oneAddress, "/media": oneAddress, "/shared": oneAddress, "/form": oneAddress, "/board": oneAddress,
 	"/live/app": oneAddress, "/live/board": oneAddress,
 	"/board/": func(e *leakEnv) []leakAsk {
 		out := []leakAsk{}

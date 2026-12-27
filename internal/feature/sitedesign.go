@@ -87,10 +87,10 @@ var designTokens = [][2]string{
 // the program, so that a reader sees what was chosen.
 var designFaces = [][2]string{
 	{"flex", "a warm, even sans that holds up very large and very small"},
-	{"bricolage", "a grotesque with character, narrow at large sizes; for posters and loud openings"},
-	{"lora", "a brushed serif; bookish, calm, good for long reading and quiet headings"},
-	{"plex", "an engineered sans; exact, a little technical, good for text under a serif"},
-	{"plex-mono", "a monospace; for figures and code, seldom for headings"},
+	{"quilzo-display", "a grotesque with character, narrow at large sizes; for posters and loud openings"},
+	{"quilzo-serif", "a brushed serif; bookish, calm, good for long reading and quiet headings"},
+	{"quilzo-sans", "an engineered sans; exact, a little technical, good for text under a serif"},
+	{"quilzo-mono", "a monospace; for figures and code, seldom for headings"},
 }
 
 // DesignPrompt is the system prompt for deciding a look. how is the skill
@@ -314,7 +314,7 @@ func setPicture(p *Package, address string) {
 		if have, _ := hero["image"].(string); have != "" && !strings.HasPrefix(have, art.Prefix) {
 			return
 		}
-		hero["image"], hero["image_alt"] = address, scene.Alt
+		hero["image"], hero["alt"] = address, scene.Alt
 		// How the picture and the words share the opening is the style's.
 		delete(hero, "style")
 		delete(hero, "surface")

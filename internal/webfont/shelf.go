@@ -14,18 +14,18 @@ import (
 // it would be a face somebody put in its fonts folder. shelf/README.md says
 // where each is from and under what licence.
 //
-//go:embed shelf/*.woff2
+//go:embed shelf
 var shelf embed.FS
 
 type shelved struct{ stack, family, file, weight, style string }
 
 var shelves = []shelved{
 	{"flex", theme.FaceFlex, "quilzo-ui.woff2", "300 700", "normal"},
-	{"bricolage", theme.FaceBricolage, "bricolage.woff2", "400 800", "normal"},
-	{"lora", theme.FaceLora, "lora.woff2", "400 700", "normal"},
-	{"lora", theme.FaceLora, "lora-italic.woff2", "400 700", "italic"},
-	{"plex", theme.FacePlex, "plex.woff2", "100 700", "normal"},
-	{"plex-mono", theme.FacePlexMono, "plex-mono.woff2", "400", "normal"},
+	{"quilzo-display", theme.FaceDisplay, "quilzo-display.woff2", "400 800", "normal"},
+	{"quilzo-serif", theme.FaceSerif, "quilzo-serif.woff2", "400 700", "normal"},
+	{"quilzo-serif", theme.FaceSerif, "quilzo-serif-italic.woff2", "400 700", "italic"},
+	{"quilzo-sans", theme.FaceSans, "quilzo-sans.woff2", "100 700", "normal"},
+	{"quilzo-mono", theme.FaceMono, "quilzo-mono.woff2", "400", "normal"},
 }
 
 // Shelf is one of those files by its name, as the admin serves its own.

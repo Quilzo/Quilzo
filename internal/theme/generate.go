@@ -596,3 +596,12 @@ func Vivid(hex string, bright, sat float64) string {
 	}
 	return fromHSL(h, s, (lo+hi)/2)
 }
+
+// Clear is Vivid for a colour that need not be dark: a yellow or an olive is
+// taken bright instead, since a dark one looks like mud beside anything.
+func Clear(hex string, bright, sat float64) string {
+	if h, _, _, ok := toHSL(hex); ok && h > 38 && h < 100 {
+		return Vivid(fromHSL(h-(h-38)*.35, .8, .6), max(bright, .46), max(sat, .7))
+	}
+	return Vivid(hex, bright, sat)
+}

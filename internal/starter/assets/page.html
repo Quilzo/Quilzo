@@ -306,7 +306,7 @@
     <ol class="timeline">
       {% for t in s.timeline.items %}
       <li>
-        {% if t.date %}<time datetime="{{ t.date }}">{{ t.date | date }}</time>{% end %}
+        {% if t.date_on %}<time datetime="{{ t.date_on }}">{{ t.date_on | date }}</time>{% end %}{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}
         <h3>{{ t.title }}</h3>
         {% if t.body %}<p>{{ t.body }}</p>{% end %}
       </li>

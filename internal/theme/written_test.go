@@ -69,7 +69,7 @@ h1,.headline{font-family:'Tiempos Headline',Georgia,serif;color:var(--ink)}
 	if m.Main != "#0a6b4f" || m.Display != "Tiempos Headline" || m.Body != "Inter" || m.Radius != "4px" || m.Dark {
 		t.Errorf("%+v", m)
 	}
-	if NearestFace(m.Display) != "lora" || NearestFace(m.Body) != "flex" || m.Tokens()["radius"] != "4px" {
+	if NearestFace(m.Display) != "quilzo-serif" || NearestFace(m.Body) != "flex" || m.Tokens()["radius"] != "4px" {
 		t.Errorf("%v", m.Tokens())
 	}
 	if dark := ReadManner(`html{background:#0b0b10}`); !dark.Dark {

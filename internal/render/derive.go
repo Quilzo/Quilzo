@@ -54,6 +54,7 @@ import (
 //	no_image   true when it has no image
 //	no_slug    true when it has no slug
 //	no_src     true when it has no media source
+//	date_on    its date, when that is one; date_words, when it is words
 //
 // And for the page itself:
 //
@@ -180,6 +181,15 @@ func decorate(v any, depth int, ask asks) any {
 
 // derive writes the negations onto one object.
 func derive(m map[string]any) {
+	// "Spring 1998" is when something happened as much as a date is. It is
+	// shown as it was written, where asking for it as a date failed the page.
+	if when, _ := m["date"].(string); strings.TrimSpace(when) != "" {
+		if tmpl.IsDate(when) {
+			setIfAbsent(m, "date_on", when)
+		} else {
+			setIfAbsent(m, "date_words", when)
+		}
+	}
 	setIfAbsent(m, "unlinked", !hasText(m, "href"))
 	setIfAbsent(m, "no_image", !hasText(m, "image"))
 	setIfAbsent(m, "no_slug", !hasText(m, "slug"))

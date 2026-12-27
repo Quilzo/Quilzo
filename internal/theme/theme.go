@@ -255,11 +255,11 @@ var tokens = []Token{
 // The typefaces that come with the program (internal/webfont's shelf), as a
 // stylesheet names them. The site serves them itself.
 const (
-	FaceFlex      = "Quilzo UI"
-	FaceBricolage = "Bricolage Grotesque"
-	FaceLora      = "Lora"
-	FacePlex      = "IBM Plex Sans"
-	FacePlexMono  = "IBM Plex Mono"
+	FaceFlex    = "Quilzo UI"
+	FaceDisplay = "Quilzo Display"
+	FaceSerif   = "Quilzo Serif"
+	FaceSans    = "Quilzo Sans"
+	FaceMono    = "Quilzo Mono"
 )
 
 // Faces are the stacks a design's type is set in, by name.
@@ -282,23 +282,23 @@ func (t *Theme) Faces() []string {
 // and a self-hosted face is a better answer anyway, which is what the site's
 // own /fonts route is for.
 var stacks = map[string]string{
-	"flex":         `"` + FaceFlex + `", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
-	"bricolage":    `"` + FaceBricolage + `", "Franklin Gothic Medium", "Arial Narrow", system-ui, sans-serif`,
-	"lora":         `"` + FaceLora + `", Charter, "Bitstream Charter", Georgia, serif`,
-	"plex":         `"` + FacePlex + `", system-ui, "Segoe UI", Roboto, sans-serif`,
-	"plex-mono":    `"` + FacePlexMono + `", ui-monospace, Menlo, Consolas, monospace`,
-	"system":       `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
-	"grotesque":    `"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif`,
-	"geometric":    `Futura, "Century Gothic", "URW Gothic", Avenir, "Trebuchet MS", sans-serif`,
-	"humanist":     `"Segoe UI", Tahoma, Verdana, "DejaVu Sans", sans-serif`,
-	"transitional": `Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif`,
-	"oldstyle":     `"Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif`,
-	"didone":       `Didot, "Bodoni MT", "Playfair Display", "Book Antiqua", Georgia, serif`,
-	"slab":         `Rockwell, "Rockwell Nova", "Roboto Slab", "DejaVu Serif", Georgia, serif`,
-	"industrial":   `Bahnschrift, "DIN Alternate", "Franklin Gothic Medium", Oswald, "Nimbus Sans Narrow", sans-serif`,
-	"rounded":      `ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Verdana, sans-serif`,
-	"mono":         `ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`,
-	"antique":      `Superclarendon, "Bookman Old Style", "URW Bookman L", "Georgia Pro", Georgia, serif`,
+	"flex":           `"` + FaceFlex + `", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
+	"quilzo-display": `"` + FaceDisplay + `", "Franklin Gothic Medium", "Arial Narrow", system-ui, sans-serif`,
+	"quilzo-serif":   `"` + FaceSerif + `", Charter, "Bitstream Charter", Georgia, serif`,
+	"quilzo-sans":    `"` + FaceSans + `", system-ui, "Segoe UI", Roboto, sans-serif`,
+	"quilzo-mono":    `"` + FaceMono + `", ui-monospace, Menlo, Consolas, monospace`,
+	"system":         `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
+	"grotesque":      `"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif`,
+	"geometric":      `Futura, "Century Gothic", "URW Gothic", Avenir, "Trebuchet MS", sans-serif`,
+	"humanist":       `"Segoe UI", Tahoma, Verdana, "DejaVu Sans", sans-serif`,
+	"transitional":   `Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif`,
+	"oldstyle":       `"Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif`,
+	"didone":         `Didot, "Bodoni MT", "Playfair Display", "Book Antiqua", Georgia, serif`,
+	"slab":           `Rockwell, "Rockwell Nova", "Roboto Slab", "DejaVu Serif", Georgia, serif`,
+	"industrial":     `Bahnschrift, "DIN Alternate", "Franklin Gothic Medium", Oswald, "Nimbus Sans Narrow", sans-serif`,
+	"rounded":        `ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Verdana, sans-serif`,
+	"mono":           `ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`,
+	"antique":        `Superclarendon, "Bookman Old Style", "URW Bookman L", "Georgia Pro", Georgia, serif`,
 }
 
 // StackNames lists the built-in stacks, in a stable order.

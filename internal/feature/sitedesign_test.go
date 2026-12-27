@@ -25,11 +25,11 @@ func startOf(t *testing.T, b SiteBrief) *Package {
 // part alone.
 func TestADesignIsHeldToWhatASiteMayBe(t *testing.T) {
 	d, notes, err := ReadDesign("Here it is:\n" + `{"idea":"a drawing pinned to a wall","style":"studio","colour":"#1f5c4a","scheme":"sideways","motion":"subtle",
-"tokens":{"font-display":"lora","radius":"4px","page-width":"9px;}body{display:none","surface":"#000"},"picture":"/art/blocks.night.jpg","css":".site-footer{display:none}"}` + "\nDone.")
+"tokens":{"font-display":"quilzo-serif","radius":"4px","page-width":"9px;}body{display:none","surface":"#000"},"picture":"/art/blocks.night.jpg","css":".site-footer{display:none}"}` + "\nDone.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Style != "studio" || d.Scheme != "" || d.Tokens["font-display"] != "lora" || d.Tokens["page-width"] != "" || d.Tokens["surface"] != "" ||
+	if d.Style != "studio" || d.Scheme != "" || d.Tokens["font-display"] != "quilzo-serif" || d.Tokens["page-width"] != "" || d.Tokens["surface"] != "" ||
 		d.CSS != "" || len(d.Refused) == 0 || d.Picture != "/art/blocks.night.jpg" {
 		t.Errorf("%+v", d)
 	}
@@ -39,11 +39,11 @@ func TestADesignIsHeldToWhatASiteMayBe(t *testing.T) {
 	b := SiteBrief{Name: "Vale", Kind: "business", Description: "joinery", Colour: "#7a1f3d"}
 	p := startOf(t, b)
 	d.Apply(p, b)
-	if p.Site.Colour != "#7a1f3d" || p.Site.Tokens["font-display"] != "lora" || siteRefused(p.Site) {
+	if p.Site.Colour != "#7a1f3d" || p.Site.Tokens["font-display"] != "quilzo-serif" || siteRefused(p.Site) {
 		t.Errorf("what the person chose did not win, or the look is refused: %+v", p.Site)
 	}
 	hero := p.Pages[0].Body["hero"].(map[string]any)
-	if hero["image"] != "/art/blocks.night.jpg" || hero["image_alt"] == "" {
+	if hero["image"] != "/art/blocks.night.jpg" || hero["alt"] == "" {
 		t.Errorf("%v", hero)
 	}
 	for _, bad := range []string{"", "no", "{", `{"idea":3}`} {
@@ -119,7 +119,7 @@ func TestAPageWrittenAgainIsKeptOnlyWhenBetter(t *testing.T) {
 
 func TestADesignBroughtWithoutAModel(t *testing.T) {
 	d, notes := FollowOwn(&OwnDesign{Words: "like a hardware shop", Manner: theme.Manner{Main: "#0a6b4f", Display: "Canela", Dark: true}})
-	if d == nil || d.Colour != "#0a6b4f" || d.Tokens["font-display"] != "lora" || d.Scheme != "dark" || len(notes) != 1 {
+	if d == nil || d.Colour != "#0a6b4f" || d.Tokens["font-display"] != "quilzo-serif" || d.Scheme != "dark" || len(notes) != 1 {
 		t.Errorf("%+v %q", d, notes)
 	}
 	if d, n := FollowOwn(nil); d != nil || n != nil {

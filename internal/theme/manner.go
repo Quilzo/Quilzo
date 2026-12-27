@@ -267,15 +267,15 @@ func NearestFace(family string) string {
 	case low == "":
 		return ""
 	case has("mono", "code", "courier", "consol"):
-		return "plex-mono"
+		return "quilzo-mono"
 	case has("condensed", "narrow", "grotesk", "grotesque", "oswald", "anton", "bebas", "barlow", "archivo", "compressed", "druk", "impact"):
-		return "bricolage"
+		return "quilzo-display"
 	case has("sans", "gothic"):
 		return "flex"
 	case has("serif", "times", "georgia", "garamond", "lora", "playfair", "caslon", "baskerville", "merriweather", "tiempos", "canela", "fraunces", "newsreader", "cormorant", "didot", "bodoni", "charter", "palatino", "crimson", "spectral", "freight", "book"):
-		return "lora"
+		return "quilzo-serif"
 	case has("plex"):
-		return "plex"
+		return "quilzo-sans"
 	}
 	return "flex"
 }

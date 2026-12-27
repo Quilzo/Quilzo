@@ -204,6 +204,13 @@ func sampleAsItWas(st Template) map[string]any {
 const descriptionBefore = "One layout, twenty-four kinds of section, arranged by the content rather than the markup."
 
 // asTheyWere is a layout with the deliberate changes put back.
+// A timeline's date may be words, which are shown as they were written.
+const (
+	whenNow = `{% if t.date_on %}<time datetime="{{ t.date_on }}">{{ t.date_on | date }}</time>{% end %}` +
+		`{% if t.date_words %}<span class="when">{{ t.date_words }}</span>{% end %}`
+	whenBefore = `{% if t.date %}<time datetime="{{ t.date }}">{{ t.date | date }}</time>{% end %}`
+)
+
 func asTheyWere(t *testing.T, name, src string) string {
 	t.Helper()
 	if strings.Count(src, titleNow) != 1 {
@@ -215,6 +222,12 @@ func asTheyWere(t *testing.T, name, src string) string {
 			t.Fatalf("%s's video caption is not where this test expects it", name)
 		}
 		src = strings.Replace(src, videoWaitNow, videoWaitBefore, 1)
+	}
+	if strings.Contains(src, "{% if s.timeline %}") {
+		if strings.Count(src, whenNow) != 1 {
+			t.Fatalf("%s's timeline is not where this test expects it", name)
+		}
+		src = strings.Replace(src, whenNow, whenBefore, 1)
 	}
 	return src
 }
@@ -506,6 +519,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		}
 	}
 	before = strings.Replace(before, centredActions, "", 1)
+	before = strings.Replace(before, ".timeline time, .timeline .when {", ".timeline time {", 1)
 	before = strings.Replace(before, centredEyebrow, "", 1)
 	before = strings.Replace(before, bandPaddingNow, bandPaddingBefore, 1)
 	before = strings.Replace(before, transitionsNow, transitionsBefore, 1)
@@ -519,7 +533,7 @@ func TestTheComponentsOnlyGrew(t *testing.T) {
 		before = strings.Replace(before, now, readableBefore[i], 1)
 	}
 	if got := sum(before); got != componentsBefore {
-		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap and the centred buttons: %s", got)
+		t.Errorf("the shared components changed beyond the centred eyebrow, the page transitions, the meter, the readable rules, the shared gap, the centred buttons and a date in words: %s", got)
 	}
 }
 

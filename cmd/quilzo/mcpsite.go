@@ -212,13 +212,12 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return refuse(err)
 		}
-		// A site's look in tokens, yes; its CSS, no. A style layer is served
-		// on every page, and the checks hold it to tokens without making it
-		// a person's choice: a layer that hid the privacy notice would pass
-		// them. The site builder leaves one out for the same reason.
-		if p.Site != nil && p.Site.Layer != "" {
-			return refuse(errors.New("a style layer is CSS served on every page, and a person chooses it: " +
-				"propose the look as style, colour, scheme, corner and tokens, and leave the layer out"))
+		// A style layer is CSS served on every page. One a model wrote is
+		// held to what the site builder holds its own to: it can arrange and
+		// colour, and it cannot hide, cover or add a word, so the privacy
+		// notice stays where a visitor finds it.
+		if why := layerRefused(p.Site); why != "" {
+			return refuse(errors.New("its style layer: " + why))
 		}
 		// Written by a model, so its pages say so once installed.
 		by, _ := proposingAgent(caller)
@@ -483,3 +482,23 @@ var (
 	errNoPackage = errors.New("no package given")
 	errNoValues  = errors.New("no values given; site_blanks lists what there is to fill in")
 )
+
+// layerRefused is why a proposed site's own CSS may not be used, "" when it
+// may.
+func layerRefused(s *feature.Site) string {
+	if s == nil || strings.TrimSpace(s.Layer) == "" {
+		return ""
+	}
+	over, err := s.Look()
+	if err != nil {
+		return err.Error()
+	}
+	th, _ := theme.New(over, nil)
+	var why []string
+	for _, f := range theme.CheckWritten(s.Layer, th) {
+		if f.Blocking {
+			why = append(why, f.Detail)
+		}
+	}
+	return strings.Join(why, "; ")
+}

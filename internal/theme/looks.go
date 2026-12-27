@@ -20,10 +20,17 @@ var looks embed.FS
 // kept for the sites that have them, and for anybody who names one.
 var Designed = []string{"studio", "atelier", "poster", "signal"}
 
-func look(name string) string {
-	if !slices.Contains(Designed, name) {
-		return presetCSS[name]
+// Designed is the rules of a style that lays the page out itself, "" for one
+// of the older eight, whose rules are in Preset. They go after the site's own
+// arrangement for each width (Responsive), since they have their own.
+func (t *Theme) Designed() string {
+	if t == nil || !slices.Contains(Designed, t.Style()) {
+		return ""
 	}
+	return look(t.Style())
+}
+
+func look(name string) string {
 	var out string
 	for _, f := range []string{"craft", name} {
 		b, err := looks.ReadFile("looks/" + f + ".css")

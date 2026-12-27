@@ -56,9 +56,8 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		"Nav": "assist", "Title": "Assistant", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 	}
-	data["Empty"] = s.nothingMade()
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
+	data["Empty"], data["CanDesign"] = s.nothingMade(), s.canBringDesign()
+	if !talkForm(w, r) {
 		return
 	}
 	m, err := s.assistModelFor(p)
@@ -89,9 +88,16 @@ func (s *Server) handleAssist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	talk, err := buildchat.NewTalk(p.Name, time.Now().UTC())
+	var own *feature.OwnDesign
+	if err == nil {
+		own, err = s.broughtDesign(r)
+	}
 	if err == nil {
 		talk.ShowFirst = r.PostFormValue("show_first") == "1"
-		_, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), "", nil, 0, talk.Started)
+		var t *buildchat.Turn
+		if t, err = talk.Say(buildchat.Mode(r.PostFormValue("mode")), r.PostFormValue("asked"), "", nil, 0, talk.Started); err == nil {
+			talk.Bring(t, own)
+		}
 	}
 	if err == nil {
 		err = s.Assist.Talks.Create(talk)
@@ -175,7 +181,7 @@ func (s *Server) handleTalk(w http.ResponseWriter, r *http.Request) {
 	if m, err := s.assistModelFor(p); err == nil && m != nil {
 		data["Model"] = assist.ServedBy(m)
 	}
-	data["CanDesign"] = s.Features != nil && s.Features.Design != nil && s.DesignSet != nil
+	data["CanDesign"] = s.canBringDesign()
 	if s.Assist.Skills != nil {
 		on, asked, _ := s.Assist.Skills.Ready()
 		data["Skills"] = slices.SortedFunc(slices.Values(append(on, asked...)), func(a, b skill.Skill) int { return strings.Compare(a.Name, b.Name) })
@@ -381,20 +387,30 @@ func (s *Server) onTurn(p principal, id string, n int, change func(*buildchat.Tu
 	return err
 }
 
-// talkAct does what a button in the conversation asks.
-func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, talk *buildchat.Talk) {
-	most := int64(256 << 10)
-	files := strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
-	if files {
+// canBringDesign says whether a conversation may be shown a design to follow.
+func (s *Server) canBringDesign() bool {
+	return s.Features != nil && s.Features.Design != nil && s.DesignSet != nil
+}
+
+// talkForm reads what a conversation's form sent, with a design beside the
+// words or without one, and answers for itself when it cannot.
+func talkForm(w http.ResponseWriter, r *http.Request) bool {
+	most, parse := int64(256<<10), r.ParseForm
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		most += designer.MaxFile
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, most)
-	parse := r.ParseForm
-	if files {
 		parse = func() error { return r.ParseMultipartForm(1 << 20) }
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, most)
 	if err := parse(); err != nil {
 		http.Error(w, "bad form, or a design larger than can be read", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// talkAct does what a button in the conversation asks.
+func (s *Server) talkAct(w http.ResponseWriter, r *http.Request, p principal, talk *buildchat.Talk) {
+	if !talkForm(w, r) {
 		return
 	}
 	// Whoever may use a model and change nothing may still talk: a write is

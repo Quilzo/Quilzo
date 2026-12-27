@@ -416,6 +416,12 @@ func toFloat(v any) (float64, bool) {
 	return 0, false
 }
 
+// IsDate reports whether the date filter can read a value.
+func IsDate(s string) bool {
+	_, err := parseWhen(s)
+	return err == nil
+}
+
 // parseWhen accepts the date shapes content actually carries.
 func parseWhen(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
@@ -427,7 +433,9 @@ func parseWhen(s string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 {
+	// Seconds since 1970, from 1973 on: a smaller number is a year or a
+	// count, and "1998" read as seconds was printed as 1 January 1970.
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil && n >= 1e8 {
 		return time.Unix(n, 0).UTC(), nil
 	}
 	return time.Time{}, errf("%q is not a date this understands", s)
