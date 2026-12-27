@@ -80,6 +80,11 @@ func build(out, only string) error {
 		if err != nil {
 			return err
 		}
+		if part == "front" {
+			if err := apart(b); err != nil {
+				return err
+			}
+		}
 		b, t, err := slim(b)
 		if err != nil {
 			return err
