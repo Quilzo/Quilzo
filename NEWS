@@ -28,6 +28,13 @@ Unreleased
 *** An app can remind people, on their own phone, of a day that comes: a visit
     tomorrow, a certificate that runs out. It stops when they sign out.
 
+** Changed: what visitors see at once takes the right to publish
+*** Menus, vocabularies, listings, languages, a form that is already there and
+    the AI mark on a published page were an author's to change, live, with no
+    publish. They now take a publisher. Pages and records stay an author's, as
+    drafts.
+*** A picture your live site uses can no longer be deleted from Media.
+
 ** New: a copy of everything, to keep
 *** Transfer makes one encrypted file of your site, your apps and every version,
     with a key only you have. "quilzo start --from FILE" opens it on a computer.

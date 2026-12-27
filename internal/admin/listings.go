@@ -130,7 +130,7 @@ func (s *Server) handleListings(w http.ResponseWriter, r *http.Request) {
 		"Matches": []listing.Match{listing.Is, listing.Has},
 		"MaxRows": listing.MaxRows,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 	})
 }
 
@@ -351,7 +351,7 @@ func (s *Server) listingWriter(w http.ResponseWriter, r *http.Request) (principa
 	if !ok {
 		return principal{}, false
 	}
-	if !s.can(w, r, p, auth.ActEditDraft, "/") {
+	if !s.can(w, r, p, auth.ActPublish, "/") {
 		return principal{}, false
 	}
 	if s.Listings == nil {

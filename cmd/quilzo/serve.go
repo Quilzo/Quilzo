@@ -520,6 +520,7 @@ func serveAdmin(root string, run adminRun) error {
 	srv.Media = &admin.Media{
 		Library: func() (*medialib.Library, error) { return openMedia(root) },
 		Options: func() media.Options { return mediaOptionsAt(root) },
+		InUse:   func(id string) (bool, error) { return mediaInUse(root, id) },
 	}
 	srv.Languages = &admin.Languages{
 		Load: func() (*i18n.Config, error) { return loadLocales(root) },

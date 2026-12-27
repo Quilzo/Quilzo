@@ -649,8 +649,13 @@ var commandNeeds = map[string]need{
 	"agent probe":      {action: auth.ActView},
 	"media remove":     {action: auth.ActEditDraft},
 	"media renditions": {action: auth.ActEditDraft},
-	"lang check":       {action: auth.ActView, inContent: true},
-	"locales check":    {action: auth.ActView, inContent: true},
+	// The languages are the whole site's, and visitors meet them at once.
+	"lang add":      {action: auth.ActPublish},
+	"lang init":     {action: auth.ActPublish},
+	"locales add":   {action: auth.ActPublish},
+	"locales init":  {action: auth.ActPublish},
+	"lang check":    {action: auth.ActView, inContent: true},
+	"locales check": {action: auth.ActView, inContent: true},
 	// Drafting a translation reads one page and writes another, the same
 	// one under its language, and the name on the line is the first: the
 	// table asks to read it, and the command asks to edit the page it

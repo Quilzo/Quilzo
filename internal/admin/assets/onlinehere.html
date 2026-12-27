@@ -11,11 +11,13 @@
 <p>{{if .Full}}<strong>Today's free allowance is used up.</strong> What is asked for after that may go unanswered until <time datetime="{{.Again.Format "2006-01-02T15:04:05Z07:00"}}">{{.Again.Format "15:04"}} UTC</time>.
 {{else if .Near}}<strong>{{.Percent}}% of the free allowance is used.</strong> When it is gone, your site may not answer until <time datetime="{{.Again.Format "2006-01-02T15:04:05Z07:00"}}">{{.Again.Format "15:04"}} UTC</time>.
 {{else}}{{.Percent}}% of the free allowance is used. A new day's begins at <time datetime="{{.Again.Format "2006-01-02T15:04:05Z07:00"}}">{{.Again.Format "15:04"}} UTC</time>.{{end}}</p>
+<div class="table-wrap">
 <table>
   <thead><tr><th scope="col">What</th><th scope="col">Used</th><th scope="col">Of the free plan</th></tr></thead>
   <tbody>{{range .Lines}}<tr><th scope="row">{{.What}}</th><td>{{.Says}}</td>
     <td><progress max="100" value="{{.Percent}}" aria-label="{{.What}}"></progress> {{.Percent}}%</td></tr>{{end}}</tbody>
 </table>
+</div>
 <p class="hint">Quilzo counts this itself, so it is close and not exact, and it leaves out other things on your account. Cloudflare's paid plan has no daily end; on it, this only shows how busy you are.</p>
 {{if .Near}}<h2>What helps</h2>
 <ul>

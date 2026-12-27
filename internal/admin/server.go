@@ -5324,6 +5324,12 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// The mark goes with the words. Where these are the words visitors read
+	// now, their page says it at once, so it takes the right to publish.
+	if live, err := site.PageIDsAt(s.Store, s.Store.GetRef(site.RefLive)); err == nil && live[page] == hash &&
+		!s.can(w, r, p, auth.ActPublish, "/"+page) {
+		return
+	}
 
 	rec := provenance.Record{
 		ContentHash: hash,

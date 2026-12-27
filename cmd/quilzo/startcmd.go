@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/user"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/connect"
 	"github.com/quilzo/quilzo/internal/enrol"
 	"github.com/quilzo/quilzo/internal/out"
 )
@@ -255,8 +257,12 @@ func addressForPeople(root, siteAddr string) error {
 // sayStarted says where everything is, and what to do first.
 func sayStarted(root, browse, siteAddr, who, link string) {
 	siteAt, _ := adminAddress(siteAddr)
+	// The address set for the site, but for one on this computer that another
+	// start had: this one is where it answers now.
 	if c, err := loadConfig(root); err == nil && c.Raw("site.base_url") != "" {
-		siteAt = c.Raw("site.base_url")
+		if u, err := url.Parse(c.Raw("site.base_url")); err != nil || !connect.Loopback(u.Hostname()) {
+			siteAt = c.Raw("site.base_url")
+		}
 	}
 	kept, err := filepath.Abs(root)
 	if err != nil {

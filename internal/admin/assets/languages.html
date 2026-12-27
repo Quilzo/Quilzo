@@ -8,7 +8,7 @@
 <p class="lead">This site has no declared language, which is the state a
 monolingual site is in and works perfectly well. Declaring one is what makes a
 second one possible.</p>
-{{if .CanWrite}}
+{{if .CanPublish}}
 <form method="post" action="/languages/add" class="inline">
   <span class="pair"><label for="l-init">Default language {{template "req"}}</label>
   <input id="l-init" name="locale" required spellcheck="false" placeholder="en"></span>
@@ -41,7 +41,7 @@ their names; every other language lives under its own prefix.</p>
 </table>
 </div>
 
-{{if .CanWrite}}
+{{if .CanPublish}}
 <form method="post" action="/languages/add" class="inline">
   <span class="pair"><label for="l-add">Add a language {{template "req"}}</label>
   <input id="l-add" name="locale" required spellcheck="false" placeholder="fr"></span>
