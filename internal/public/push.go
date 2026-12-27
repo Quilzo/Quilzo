@@ -5,11 +5,10 @@ package public
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -108,10 +107,7 @@ const pushJS = `(function(){var b=document.getElementById("qz-push"),s=document.
 	`"That did not work: "+err.message)})})})()`
 
 // PushScript is pushJS's source expression for script-src.
-var PushScript = func() string {
-	sum := sha256.Sum256([]byte(pushJS))
-	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+var PushScript = hashSource(pushJS)
 
 func (st *Site) pushNow() time.Time {
 	if st.Push != nil && st.Push.Now != nil {
@@ -159,24 +155,11 @@ are.</p>
 </html>
 `
 	h := w.Header()
-	allowPush(h)
+	allowWorker(h, PushScript)
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// The stamp is this visit's, and the page is nobody else's.
 	h.Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(page))
-}
-
-// allowPush lets the page run pushJS, register the site's worker and send
-// the subscription to the site.
-func allowPush(h http.Header) {
-	allowScript(h, PushScript)
-	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
-		cur := h.Get(name)
-		if cur == "" || strings.Contains(cur, "worker-src") {
-			continue
-		}
-		h.Set(name, cur+"; worker-src 'self'")
-	}
+	_, _ = w.Write([]byte(st.native(r, page, NotificationsPath, st.ownTabs(w, r))))
 }
 
 // pushRequest is what the script sends.
@@ -297,15 +280,22 @@ func (st *Site) pushChange(w http.ResponseWriter, r *http.Request, subscribe boo
 // and opens its page. The message is JSON (webpush.Message); a page that
 // is not this site's opens the site's front page instead.
 func (st *Site) pushWorker() string {
-	// The site's name and its icon's address go in as JSON values, as the
+	// The site's name and its icons' addresses go in as JSON values, as the
 	// offline forms' part takes its own: a name is the site's people's to
 	// write, and a JSON string is a JavaScript string whatever it holds.
 	name, _ := json.Marshal(st.Name)
-	icon := []byte("null")
-	if st.Icon != "" {
-		icon, _ = json.Marshal(iconPath(IconSizes[0]))
+	// The icon beside the words, and the shape in the status bar.
+	pictures := map[string]string{}
+	for _, ic := range madeIcons {
+		if ic.Path == iconPath(IconSizes[0]) && st.makes(ic) {
+			pictures["icon"] = ic.Path
+		} else if ic.purpose == iconMonochrome && st.makes(ic) {
+			pictures["badge"] = ic.Path
+		}
 	}
-	return strings.NewReplacer("PUSH_NAME", string(name), "PUSH_ICON", string(icon)).Replace(pushWorkerJS)
+	icons, _ := json.Marshal(pictures)
+	return strings.NewReplacer("PUSH_NAME", string(name), "PUSH_ICONS", string(icons),
+		"PUSH_COUNTS", strconv.FormatBool(st.isApp())).Replace(pushWorkerJS)
 }
 
 const pushWorkerJS = `
@@ -315,10 +305,15 @@ self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (_) { m = {}; }
   const title = typeof m.title === 'string' && m.title ? m.title : PUSH_NAME;
-  const opts = { body: typeof m.body === 'string' ? m.body : '', data: { url: typeof m.url === 'string' ? m.url : '/' } };
-  if (PUSH_ICON) opts.icon = PUSH_ICON;
-  e.waitUntil(self.registration.showNotification(title, opts));
+  const opts = { ...PUSH_ICONS, body: typeof m.body === 'string' ? m.body : '', data: { url: typeof m.url === 'string' ? m.url : '/' } };
+  e.waitUntil(self.registration.showNotification(title, opts).then(count));
 });
+
+// The number on an app's icon, where the platform shows one: what waits on
+// this device to be read. Opening the app clears it (native.js).
+const count = () => PUSH_COUNTS && navigator.setAppBadge ? self.registration.getNotifications()
+  .then((all) => navigator.setAppBadge(all.length)).catch(() => {}) : undefined;
+self.addEventListener('notificationclose', (e) => e.waitUntil(Promise.resolve(count())));
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
@@ -327,7 +322,7 @@ self.addEventListener('notificationclick', (e) => {
     const u = new URL(e.notification.data.url, self.location.origin);
     if (u.origin === self.location.origin) to = u.pathname + u.search;
   } catch (_) {}
-  e.waitUntil(self.clients.openWindow(to));
+  e.waitUntil(Promise.all([self.clients.openWindow(to), count()]));
 });
 `
 

@@ -26,27 +26,35 @@ import (
 // these bytes and nothing else, where script-src 'self' would let any
 // script file the site came to carry run on every page.
 //
-// Off, which is the default, /sw.js is a worker that removes itself and
-// what it kept, so a device on which an earlier worker ran is cleared by
-// the next visit rather than serving that worker's copies for ever.
+// A site people sign in to is an app (native.go), and reads offline unless
+// its owner said not to.
+//
+// Off, which is the default for any other, /sw.js is a worker that removes
+// itself and what it kept, so a device on which an earlier worker ran is
+// cleared by the next visit rather than serving that worker's copies for
+// ever.
 
 // offlineJS registers the worker. One statement, so its hash is the only
 // thing a reviewer has to check.
 const offlineJS = `if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js")`
 
 // OfflineScript is offlineJS's source expression for script-src.
-var OfflineScript = func() string {
-	sum := sha256.Sum256([]byte(offlineJS))
+var OfflineScript = hashSource(offlineJS)
+
+// hashSource names a script by its bytes, for script-src.
+func hashSource(js string) string {
+	sum := sha256.Sum256([]byte(js))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+}
 
 // offlineTag is the element a page carries when it reads offline.
 const offlineTag = "<script>" + offlineJS + "</script>\n"
 
-// allowOffline lets a page run offlineJS and register a worker from this
-// site, in whichever policy header the site sends.
-func allowOffline(h http.Header) {
-	allowScript(h, OfflineScript)
+// allowWorker lets a page run the script source names, and that script
+// register a worker from this site, in whichever policy header the site
+// sends.
+func allowWorker(h http.Header, source string) {
+	allowScript(h, source)
 	for _, name := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
 		cur := h.Get(name)
 		if cur == "" || strings.Contains(cur, "worker-src") {

@@ -253,8 +253,11 @@ func (st *Site) handoffConversation(w http.ResponseWriter, r *http.Request,
 	if view.Problem != "" {
 		status = http.StatusUnprocessableEntity
 	}
-	w.WriteHeader(status)
-	_ = conversationTemplate.Execute(w, view)
+	at := r.URL.Path
+	if embedded {
+		at = ""
+	}
+	st.writeNative(w, status, at, false, conversationTemplate, view)
 }
 
 // writeConversationJSON is what the page's script asks for: what is new

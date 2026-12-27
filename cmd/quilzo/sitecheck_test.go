@@ -67,6 +67,15 @@ func TestASiteIsCheckedAsABrowserWouldInstallIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !c.Installable {
+		t.Fatalf("with the icon drawn for it, a new site does not install: %+v", c)
+	}
+	if err := cmdConfig(root, []string{"set", "site.icon", addIcon(t, root, 100)}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = checkSite(root, design); err != nil {
+		t.Fatal(err)
+	}
 	if c.Installable || c.Manifest.Name != "Leeds Plumbing" || c.Manifest.Display != "standalone" ||
 		len(c.Platforms) != 5 || len(c.Findings) == 0 || !c.Findings[0].Stops || c.Findings[0].Setting != "site.icon" {
 		t.Fatalf("%+v", c)
@@ -82,7 +91,7 @@ func TestASiteIsCheckedAsABrowserWouldInstallIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Installable || len(c.Manifest.Icons) != 3 || c.BaseURL != "https://leeds.example" {
+	if !c.Installable || len(c.Manifest.Icons) != 5 || c.BaseURL != "https://leeds.example" {
 		t.Fatalf("%+v", c)
 	}
 	for _, f := range c.Findings {
@@ -100,8 +109,8 @@ func TestASiteIsCheckedAsABrowserWouldInstallIt(t *testing.T) {
 	if err := siteCheckCmd(root, []string{"--templates", design}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"installs as an app", "Leeds Plumbing", "600x600 any, 192x192 any, 512x512 any",
-		"to change", "(site.icon_maskable)", "what a visitor gets", "iPhone and iPad"} {
+	for _, want := range []string{"installs as an app", "Leeds Plumbing", "600x600 any, 192x192 any, 512x512 any, 192x192 maskable, 512x512 maskable",
+		"to change", "(site.screenshots)", "what a visitor gets", "iPhone and iPad"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the check lacks %q:\n%s", want, b.String())
 		}
@@ -140,7 +149,7 @@ func TestAReaderIsToldWhetherTheSiteInstalls(t *testing.T) {
 		"arguments": map[string]any{"operation": "site_check", "arguments": map[string]any{}}})
 	resp := srv.Handle(mcp.Request{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: params})
 	b, _ := json.Marshal(resp.Result)
-	if resp.Error != nil || !strings.Contains(string(b), `\"installable\":false`) ||
+	if resp.Error != nil || !strings.Contains(string(b), `\"installable\":true`) ||
 		!strings.Contains(string(b), "site.icon") {
 		t.Fatalf("%s %v", b, resp.Error)
 	}

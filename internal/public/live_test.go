@@ -46,8 +46,8 @@ func TestALiveStreamSaysWhenAThreadChanges(t *testing.T) {
 	t.Fatal("no change was announced after a post")
 }
 
-// The page runs the script by its hash, and nothing else, even when it is
-// answered "not modified" from a cache.
+// The page runs the script by its hash, and an app's own, and nothing else,
+// even when it is answered "not modified" from a cache.
 func TestALivePageAllowsOnlyItsScript(t *testing.T) {
 	st, _, _ := boardSite(t, "post")
 	v := &visitor{t: t, st: st}
@@ -59,7 +59,8 @@ func TestALivePageAllowsOnlyItsScript(t *testing.T) {
 		t.Error("the posts list is not marked for live updates")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	if got := reScriptSrc.FindString(csp); got != "script-src "+liveHash {
+	only := "script-src " + NativeScript + " " + liveHash
+	if got := reScriptSrc.FindString(csp); got != only {
 		t.Errorf("script-src is %q", got)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -69,11 +70,12 @@ func TestALivePageAllowsOnlyItsScript(t *testing.T) {
 	if rec.Code != http.StatusNotModified {
 		t.Fatalf("a conditional request answered %d", rec.Code)
 	}
-	if got := reScriptSrc.FindString(rec.Header().Get("Content-Security-Policy")); got != "script-src "+liveHash {
+	if got := reScriptSrc.FindString(rec.Header().Get("Content-Security-Policy")); got != only {
 		t.Errorf("a 304 carries %q, which would stop the cached page's script", got)
 	}
-	// A page with no comments runs nothing.
-	if strings.Contains(v.do(http.MethodGet, "/plain", nil, "").Body.String(), "<script>") {
+	// A page with no comments runs only the app's.
+	if plain := v.do(http.MethodGet, "/plain", nil, "").Body.String(); strings.Contains(plain, liveJS) ||
+		strings.Count(plain, "<script>") != 1 {
 		t.Error("a page with no thread carries the live script")
 	}
 }
