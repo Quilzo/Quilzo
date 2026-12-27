@@ -51,6 +51,8 @@ var (
 	lastCols  = []string{"last name", "last_name", "lname", "lastname", "surname", "family name"}
 	dateCols  = []string{"subscribed_at", "created_at", "optin_time", "confirm_time", "created", "date",
 		"date added", "signup date", "subscription date", "subscribed", "joined"}
+	leftCols = []string{"unsubscribed", "unsubscribed_at", "unsubscribed at", "unsubscribe date",
+		"unsubscribe_date", "date unsubscribed", "unsub_time", "unsubscribe_time", "optout_time", "opted_out_at"}
 	statusCols = []string{"status", "subscriber_type", "subscription_status", "state", "type"}
 )
 
@@ -136,7 +138,7 @@ func readCSV(text string, comma rune) ([]Row, error) {
 	name, first, last := find(nameCols), find(firstCols), find(lastCols)
 	date, status := find(dateCols), find(statusCols)
 	subscribed := find([]string{"subscribed_to_emails", "subscribed_to_newsletter", "newsletter", "opted_in", "opt_in"})
-	disabled := find([]string{"email_disabled", "unsubscribed"})
+	disabled, stopped := find([]string{"email_disabled"}), find(leftCols)
 	// Each cell with the guard an export put on it taken off, so the list
 	// this package writes comes back in as it went out.
 	cell := func(rec []string, i int) string {
@@ -171,7 +173,9 @@ func readCSV(text string, comma rune) ([]Row, error) {
 		}
 		row.At = parseWhen(cell(rec, date))
 		st := strings.ToLower(cell(rec, status))
-		row.Left = statusLeft[st] || isFalse(cell(rec, subscribed)) || isTrue(cell(rec, disabled))
+		row.Left = statusLeft[st] || isFalse(cell(rec, subscribed)) || isTrue(cell(rec, disabled)) ||
+			// Yes, or the day it did.
+			isTrue(cell(rec, stopped)) || !parseWhen(cell(rec, stopped)).IsZero()
 		row.Skip = !row.Left && statusSkip[st]
 		rows = append(rows, row)
 	}

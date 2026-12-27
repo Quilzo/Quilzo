@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mailaddr"
@@ -78,8 +80,19 @@ func personForms(q *personQuery) (personKept, error) {
 			continue
 		}
 		subs, err := st.List(e.Name())
-		if err != nil {
+		if disk := (*fs.PathError)(nil); errors.As(err, &disk) {
+			return k, err
+		} else if err != nil {
 			continue // not a form's directory
+		}
+		// What could not be read is said, not left out: whose it is is not
+		// known, and it goes at the form's time.
+		if ids, err := st.Unread(e.Name()); err != nil {
+			return k, err
+		} else if len(ids) > 0 {
+			k.held = append(k.held, personHeld{What: count(len(ids), "form submission") + " to " + e.Name() +
+				" that could not be read, so nobody can say whose", Ref: strings.Join(ids, ", "),
+				Kept: "until the form's time for them is up", Why: "damaged on the disk; look at them by hand", Unread: true})
 		}
 		f, declared := set.Get(e.Name())
 		for _, s := range subs {
@@ -380,8 +393,12 @@ func personMemberData(q *personQuery) (personKept, error) {
 		h := personHeld{What: "a record kept for a member's account, in " + r.Collection,
 			Ref: r.Collection + "/" + r.ID, At: r.Created.UTC()}
 		if c, declared := set.Get(r.Collection); declared {
-			h.Kept = inDays(c.Retention()) + " after it last changed"
-			h.Until = keptUntil(r.Updated.Add(c.Retention()))
+			// One kept until its owner deletes it has no day it goes on
+			// (memberdata.Collection.UntilErased).
+			h.Kept = c.Kept()
+			if !c.UntilErased {
+				h.Until = keptUntil(r.Updated.Add(c.Retention()))
+			}
 			h.Why = strings.TrimSpace(c.Purpose) + " (lawful basis: " + c.Basis + ")"
 		} else {
 			h.Kept = "until it is erased: the collection is no longer kept for members, and nothing sweeps it"
@@ -415,7 +432,8 @@ func personMemberData(q *personQuery) (personKept, error) {
 		k.held = append(k.held, personHeld{What: fmt.Sprintf("%s kept for other accounts that could not be read, "+
 			"so whether they name this person is not known", count(others, "record")),
 			Ref: "memberdata", Kept: "until it is erased",
-			Why: "quilzo memberdata records names them, for somebody to read the files and erase what is theirs"})
+			Why:    "quilzo memberdata records names them, for somebody to read the files and erase what is theirs",
+			Unread: true})
 	}
 	if len(found) > 0 || len(theirs) > 0 {
 		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
@@ -452,14 +470,25 @@ func personMembers(q *personQuery) (personKept, error) {
 	if err != nil {
 		return k, err
 	}
-	posts, perr := openPosts(q.root)
+	posts, err := openPosts(q.root)
+	if err != nil {
+		return k, err
+	}
+	// What could not be read is said, not left out, and said again when
+	// their account has gone and it is still there.
+	damaged, err := posts.Unread()
+	if err != nil {
+		return k, err
+	}
+	if len(damaged) > 0 {
+		k.held = append(k.held, personHeld{What: count(len(damaged), "post") + " that could not be read, so nobody can say whose",
+			Ref: strings.Join(damaged, ", "), Kept: "until somebody deletes it",
+			Why: "damaged on the disk; look at it by hand, and quilzo board delete ID takes it away", Unread: true})
+	}
 	var ids []string
 	for _, m := range ms {
 		ids = append(ids, m.ID)
-		written := 0
-		if perr == nil {
-			written = len(posts.ByAuthor(m.ID))
-		}
+		written := len(posts.ByAuthor(m.ID))
 		h := personHeld{What: "an account on the site, with " + count(written, "post"), Ref: m.ID, At: m.Created.UTC(),
 			Kept: "until the account is deleted", Why: "their account on the site, which signing in needs"}
 		if q.values {
@@ -473,15 +502,20 @@ func personMembers(q *personQuery) (personKept, error) {
 			}
 			h.Values = map[string]any{"name": m.Name, "joined": m.Created, "last_seen": m.LastSeen, "disabled": m.Disabled,
 				"passkeys": keys, "unused_recovery_codes": m.Recovery, "sessions": store.Sessions(m.ID)}
-			if perr == nil {
-				var wrote []map[string]any
-				for _, post := range posts.ByAuthor(m.ID) {
-					wrote = append(wrote, map[string]any{"board": post.Board, "thread": post.Thread, "written": post.Created,
-						"as": post.Name, "words": post.Body, "state": post.State})
-				}
-				if len(wrote) > 0 {
-					h.Values["posts"] = wrote
-				}
+			places, err := memberLockout(q.root).Places(m.ID)
+			if err != nil {
+				return k, err
+			}
+			if len(places) > 0 {
+				h.Values["signed_in_from"] = places
+			}
+			var wrote []map[string]any
+			for _, post := range posts.ByAuthor(m.ID) {
+				wrote = append(wrote, map[string]any{"board": post.Board, "thread": post.Thread, "written": post.Created,
+					"as": post.Name, "words": post.Body, "state": post.State})
+			}
+			if len(wrote) > 0 {
+				h.Values["posts"] = wrote
 			}
 		}
 		k.held = append(k.held, h)
@@ -494,7 +528,10 @@ func personMembers(q *personQuery) (personKept, error) {
 					return recordE(q.root, c.auditRecord("member.removed", "/account", audit.Success,
 						map[string]string{"member": id}))
 				})
-				if err != nil {
+				// The account is gone; what could not be read is said with
+				// what the other stores could not read.
+				var left *board.UnreadError
+				if err != nil && !errors.As(err, &left) {
 					return personErased{Erased: n}, err
 				}
 				n++

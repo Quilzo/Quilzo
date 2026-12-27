@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -493,5 +494,58 @@ func TestAChangeWaitsForOneMadeThroughAnotherStore(t *testing.T) {
 	st, err := provider.Load()
 	if err != nil || st.Mapping["staff"] != "author" || st.Mapping["admins"] != "admin" {
 		t.Fatalf("a change was written over: %v %v", err, st.Mapping)
+	}
+}
+
+// A provisioning state that cannot be read is not an empty one. Answered as
+// one, a deletion got "no such user", which a provider counts as done, and
+// the person it had let go kept their access here.
+func TestAStateThatCannotBeReadIsNotAnEmptyOne(t *testing.T) {
+	f := newFixture(t)
+	_, u := f.do(t, http.MethodPost, "/Users", `{"userName":"ada@example.com","active":true}`)
+	id := u["id"].(string)
+	_, g := f.do(t, http.MethodPost, "/Groups", `{"displayName":"Editors","members":[{"value":"`+id+`"}]}`)
+	gid := g["id"].(string)
+	path := f.h.Store.Path
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, whole[:len(whole)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][3]string{
+		{http.MethodDelete, "/Users/" + id, ""},
+		{http.MethodPatch, "/Users/" + id, `{"Operations":[{"op":"replace","value":{"active":false}}]}`},
+		{http.MethodGet, "/Users", ""},
+		{http.MethodDelete, "/Groups/" + gid, ""},
+		{http.MethodGet, "/Groups", ""},
+	} {
+		if code, _ := f.do(t, c[0], c[1], c[2]); code != http.StatusInternalServerError {
+			t.Errorf("%s %s with the state unreadable: %d", c[0], c[1], code)
+		}
+	}
+	if err := f.h.SyncAll(); err == nil {
+		t.Error("everybody's access was said to be applied again from a state nobody could read")
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := f.do(t, http.MethodDelete, "/Users/"+id, ""); code != http.StatusNoContent || !f.suspended["ada@example.com"] {
+		t.Errorf("sent again once it can be read: %d, suspended %v", code, f.suspended)
+	}
+}
+
+// A deactivation written in a way this cannot read is refused, so the
+// provider shows it, and is not answered as done.
+func TestADeactivationThatCannotBeReadIsRefused(t *testing.T) {
+	f := newFixture(t)
+	_, u := f.do(t, http.MethodPost, "/Users", `{"userName":"ada@example.com","active":true}`)
+	id := u["id"].(string)
+	for _, v := range []string{`"no"`, `null`, `[{"value":"False"}]`, `7`} {
+		if code, out := f.do(t, http.MethodPatch, "/Users/"+id,
+			`{"Operations":[{"op":"replace","path":"active","value":`+v+`}]}`); code != http.StatusBadRequest || out["scimType"] != "invalidValue" {
+			t.Errorf("active set to %s: %d %v", v, code, out)
+		}
 	}
 }

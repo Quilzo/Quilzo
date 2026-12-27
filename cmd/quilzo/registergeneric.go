@@ -294,7 +294,7 @@ func registerEraseCmd(root string, args []string) error {
 	}
 	if erasureHeld(*yes, fmt.Sprintf("this would ask for the erasure of the person behind %s: the subject map's entry "+
 		"for them and %s about them, and the signed record of it once somebody decides it", id,
-		count(len(about), "entry of text and files"))) {
+		count(len(about), "entry")+" of text and files")) {
 		return nil
 	}
 	raised, err := raiseErasure(root, c, r, by, id, register.ErasureBasis(*basis), asked)
@@ -305,7 +305,7 @@ func registerEraseCmd(root string, args []string) error {
 		return nil
 	}
 	fmt.Printf("  asked for the erasure of the person behind %s: the subject map's entry and %s about them\n", id,
-		count(len(about), "entry of text and files"))
+		count(len(about), "entry")+" of text and files")
 	fmt.Printf("  nothing is erased until it is decided, by %s:\n    %s\n", raised.decidedBy(), raised.approve())
 	return nil
 }
@@ -378,7 +378,7 @@ func registerExpireCmd(root string) error {
 	if w.JSON(map[string]any{"expired": n}) {
 		return nil
 	}
-	fmt.Printf("  %s whose retention had ended\n", count(n, "entry of text and files deleted"))
+	fmt.Printf("  %s whose retention had ended\n", count(n, "entry")+" of text and files deleted")
 	return nil
 }
 

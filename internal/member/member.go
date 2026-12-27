@@ -109,6 +109,12 @@ type Session struct {
 	Recovery bool `json:"recovery,omitempty"`
 }
 
+// over reports whether a session is past what it is good for.
+func (s Session) over(now time.Time) bool {
+	return now.Sub(s.Seen) > SessionIdle || now.Sub(s.Created) > SessionMax ||
+		(s.Recovery && now.Sub(s.Created) > RecoveryLife)
+}
+
 // Invite is an unused invitation, for a site whose sign-up is by invitation.
 type Invite struct {
 	Hash    string    `json:"hash"`
@@ -135,6 +141,10 @@ const (
 	// RecoveryLife is how long a recovery code's session may wait for the
 	// new passkey it is for.
 	RecoveryLife = 15 * time.Minute
+	// FreshLife is how long after signing in a session may still change how
+	// its account is signed in to. Later than that the member shows their
+	// passkey again (Fresh).
+	FreshLife = 15 * time.Minute
 	// InviteLife is how long an invitation code may wait to be used.
 	InviteLife = 14 * 24 * time.Hour
 	// RecoveryCodes is how many codes a new account is given.
@@ -236,6 +246,18 @@ func ValidName(name string) error {
 // Create makes an account with its first passkey, and returns the recovery
 // codes, which are shown once and never again.
 func (s *Store) Create(name string, cred webauthn.Credential) (Member, []string, error) {
+	return s.create(name, cred, nil)
+}
+
+// CreateInvited is Create for somebody with an invitation, spent as the
+// account is made: neither happens without the other. It was spent first,
+// and with the disk full the account was not made and the invitation was
+// gone.
+func (s *Store) CreateInvited(name string, cred webauthn.Credential, code string) (Member, []string, error) {
+	return s.create(name, cred, &code)
+}
+
+func (s *Store) create(name string, cred webauthn.Credential, invite *string) (Member, []string, error) {
 	name = strings.TrimSpace(name)
 	if err := ValidName(name); err != nil {
 		return Member{}, nil, err
@@ -249,6 +271,12 @@ func (s *Store) Create(name string, cred webauthn.Credential) (Member, []string,
 	}
 	defer done()
 
+	var inv Invite
+	if invite != nil {
+		if inv, err = s.invite(*invite); err != nil {
+			return Member{}, nil, err
+		}
+	}
 	if _, err := s.readIndex("keys", hashOf(cred.ID)); err == nil {
 		return Member{}, nil, fmt.Errorf("that passkey already belongs to an account")
 	}
@@ -265,14 +293,21 @@ func (s *Store) Create(name string, cred webauthn.Credential) (Member, []string,
 	m := Member{ID: id, Name: name, Created: now, LastSeen: now,
 		Passkeys: []webauthn.Credential{cred}}
 	codes, err := s.newRecovery(id, RecoveryCodes)
-	if err != nil {
-		return Member{}, nil, err
-	}
 	m.Recovery = len(codes)
-	if err := s.writeIndex("keys", hashOf(cred.ID), id); err != nil {
-		return Member{}, nil, err
+	if err == nil {
+		err = s.writeIndex("keys", hashOf(cred.ID), id)
 	}
-	if err := s.write(m); err != nil {
+	if err == nil {
+		err = s.write(m)
+	}
+	if err == nil && invite != nil {
+		err = s.spend(inv)
+	}
+	if err != nil {
+		// Nothing is left of an account that was not made.
+		_ = os.Remove(filepath.Join(s.Dir, id+".json"))
+		_ = os.Remove(s.indexPath("keys", hashOf(cred.ID)))
+		s.dropCodes(codes)
 		return Member{}, nil, err
 	}
 	return m, codes, nil
@@ -285,7 +320,8 @@ func (s *Store) Get(id string) (Member, error) {
 	return s.read(id)
 }
 
-// List is every member, newest first.
+// List is every member, newest first. When some cannot be read it is the
+// others, and an error that names those.
 func (s *Store) List() ([]Member, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -294,17 +330,22 @@ func (s *Store) List() ([]Member, error) {
 		return nil, err
 	}
 	var out []Member
+	var unread []error
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".json")
 		if !ok || !reID.MatchString(id) {
 			continue
 		}
-		if m, err := s.read(id); err == nil {
+		m, err := s.read(id)
+		switch {
+		case err == nil:
 			out = append(out, m)
+		case !errors.Is(err, ErrNotFound): // deleted while this was reading
+			unread = append(unread, err)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
-	return out, nil
+	return out, errors.Join(unread...)
 }
 
 // ByCredential finds the member a passkey belongs to.
@@ -332,7 +373,8 @@ func (s *Store) ByCredential(credID []byte) (Member, webauthn.Credential, error)
 // and when. Only those fields, so a label renamed meanwhile stays renamed.
 // A counter that does not advance on the one held now is refused with
 // webauthn.ErrCounterWentBack, and nothing is written: another sign-in with
-// the same credential was recorded since this one was checked.
+// the same credential was recorded since this one was checked. So is one with
+// a passkey taken off the account since, as ErrNotFound: it signed in anyway.
 func (s *Store) Used(id string, cred webauthn.Credential) error {
 	done, err := s.hold()
 	if err != nil {
@@ -343,9 +385,10 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 	if err != nil {
 		return err
 	}
-	now := s.now()
+	now, found := s.now(), false
 	for i := range m.Passkeys {
 		if string(m.Passkeys[i].ID) == string(cred.ID) {
+			found = true
 			k := &m.Passkeys[i]
 			if err := webauthn.CounterAdvanced(k.SignCount, cred.SignCount); err != nil {
 				return err
@@ -356,6 +399,9 @@ func (s *Store) Used(id string, cred webauthn.Credential) error {
 			k.BackupState = cred.BackupState
 			k.LastUsed = now.Unix()
 		}
+	}
+	if !found {
+		return ErrNotFound
 	}
 	m.LastSeen = now
 	return s.write(m)
@@ -441,7 +487,10 @@ func (s *Store) RemovePasskey(id string, credID []byte) error {
 	return s.write(m)
 }
 
-// NewRecoveryCodes replaces a member's recovery codes with fresh ones.
+// NewRecoveryCodes replaces a member's recovery codes with fresh ones. The
+// old ones work until the new ones are kept: with the disk full, somebody
+// who asked for new codes was left with none. Codes that come back with an
+// error are kept, and an old one still works beside them.
 func (s *Store) NewRecoveryCodes(id string) ([]string, error) {
 	done, err := s.hold()
 	if err != nil {
@@ -452,13 +501,23 @@ func (s *Store) NewRecoveryCodes(id string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.dropIndexFor("recovery", id)
+	old := s.indexFor("recovery", id)
 	codes, err := s.newRecovery(id, RecoveryCodes)
+	if err == nil {
+		m.Recovery = len(codes)
+		err = s.write(m)
+	}
 	if err != nil {
+		s.dropCodes(codes)
 		return nil, err
 	}
-	m.Recovery = len(codes)
-	return codes, s.write(m)
+	var kept []error
+	for _, path := range old {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			kept = append(kept, err)
+		}
+	}
+	return codes, errors.Join(kept...)
 }
 
 // Recover uses a recovery code, once, and returns whose it was.
@@ -588,8 +647,13 @@ func (s *Store) Delete(id string) error {
 	}
 	defer done()
 	m, err := s.read(id)
-	if err != nil {
+	if errors.Is(err, ErrNotFound) {
 		return err
+	}
+	if err != nil {
+		// Erased all the same: one that cannot be read is no use to
+		// anybody, and may be the one somebody asked to have gone.
+		s.dropIndexFor("keys", id)
 	}
 	for _, c := range m.Passkeys {
 		_ = os.Remove(s.indexPath("keys", hashOf(c.ID)))
@@ -676,12 +740,14 @@ func (s *Store) session(token string) (Member, bool, error) {
 		return Member{}, false, ErrNotFound
 	}
 	now := s.now()
-	if now.Sub(sess.Seen) > SessionIdle || now.Sub(sess.Created) > SessionMax ||
-		(sess.Recovery && now.Sub(sess.Created) > RecoveryLife) {
+	if sess.over(now) {
 		_ = os.Remove(path)
 		return Member{}, false, ErrNotFound
 	}
 	m, err := s.read(sess.Member)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return Member{}, false, err
+	}
 	if err != nil || m.Disabled {
 		_ = os.Remove(path)
 		return Member{}, false, ErrNotFound
@@ -692,6 +758,26 @@ func (s *Store) session(token string) (Member, bool, error) {
 		_ = atomicfile.Write(path, nb, 0o600)
 	}
 	return m, sess.Recovery, nil
+}
+
+// Fresh reports whether a session began a moment ago (FreshLife), so that
+// whoever holds it showed the member's passkey just now.
+//
+// Asked before a passkey is added or taken away, new recovery codes are
+// made or the account is deleted. A session is good for thirty days, and
+// any copy of its cookie was good for all four: whoever had one could add a
+// passkey of their own, take the member's away and keep the account.
+func (s *Store) Fresh(token string) bool {
+	if !reToken.MatchString(token) {
+		return false
+	}
+	b, err := atomicfile.Read(s.sessionPath(token))
+	var sess Session
+	if err != nil || json.Unmarshal(b, &sess) != nil || sess.Recovery {
+		return false
+	}
+	age := s.now().Sub(sess.Created)
+	return age >= 0 && age < FreshLife
 }
 
 // EndSession signs one browser out.
@@ -709,33 +795,47 @@ func (s *Store) EndSessions(id string) {
 	s.dropSessionsFor(id)
 }
 
-// Sessions counts a member's live sessions.
+// EndOtherSessions signs a member out everywhere but where token is.
+func (s *Store) EndOtherSessions(id, token string) {
+	defer s.holdAnyway()()
+	keep := s.sessionPath(token)
+	s.eachSession(func(path string, sess Session) {
+		if sess.Member == id && path != keep {
+			_ = os.Remove(path)
+		}
+	})
+}
+
+// Sessions counts a member's live sessions: those still good, and not one
+// that ended by itself and has not been swept away.
 func (s *Store) Sessions(id string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := 0
+	n, now := 0, s.now()
 	s.eachSession(func(_ string, sess Session) {
-		if sess.Member == id {
+		if sess.Member == id && !sess.over(now) {
 			n++
 		}
 	})
 	return n
 }
 
-// Sweep removes sessions past their limits and invitations past theirs.
-func (s *Store) Sweep() {
+// Sweep removes sessions past their limits and invitations past theirs,
+// and answers how many went.
+func (s *Store) Sweep() int {
 	defer s.holdAnyway()()
-	now := s.now()
+	now, n := s.now(), 0
 	s.eachSession(func(path string, sess Session) {
-		if now.Sub(sess.Seen) > SessionIdle || now.Sub(sess.Created) > SessionMax {
-			_ = os.Remove(path)
+		if sess.over(now) && os.Remove(path) == nil {
+			n++
 		}
 	})
 	for _, inv := range s.invites() {
-		if now.After(inv.Expires) {
-			_ = os.Remove(filepath.Join(s.Dir, "invites", inv.Hash))
+		if now.After(inv.Expires) && os.Remove(filepath.Join(s.Dir, "invites", inv.Hash)) == nil {
+			n++
 		}
 	}
+	return n
 }
 
 // -- invitations ------------------------------------------------------------
@@ -807,28 +907,16 @@ func (s *Store) CheckInvite(code string) error {
 	return err
 }
 
-// UseInvite spends an invitation: the whole of it, or one of the accounts
-// it is for.
-func (s *Store) UseInvite(code string) error {
-	done, err := s.hold()
-	if err != nil {
-		return err
-	}
-	defer done()
-	inv, err := s.invite(code)
-	if err != nil {
-		return err
-	}
+// spend takes one account off an invitation: the whole of it, or one of
+// those it is for. Under hold.
+func (s *Store) spend(inv Invite) error {
 	path := filepath.Join(s.Dir, "invites", inv.Hash)
 	if inv.Left > 1 {
 		inv.Left--
 		b, _ := json.Marshal(inv)
 		return atomicfile.Write(path, b, 0o600)
 	}
-	if err := os.Remove(path); err != nil {
-		return ErrNoCode
-	}
-	return nil
+	return os.Remove(path)
 }
 
 func (s *Store) invite(code string) (Invite, error) {
@@ -868,12 +956,22 @@ func (s *Store) read(id string) (Member, error) {
 		return Member{}, ErrNotFound
 	}
 	b, err := atomicfile.Read(filepath.Join(s.Dir, id+".json"))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return Member{}, ErrNotFound
 	}
+	if err != nil {
+		return Member{}, err
+	}
+	// Nobody, only when there is no file. One that is there and cannot be
+	// read is somebody's: taken for nobody, a disk that failed for a moment
+	// signed them out for good, and their account was left out of what is
+	// kept about a person without a word.
 	var m Member
-	if err := json.Unmarshal(b, &m); err != nil || m.ID != id {
-		return Member{}, ErrNotFound
+	if err := json.Unmarshal(b, &m); err != nil {
+		return Member{}, fmt.Errorf("the account in %s.json cannot be read: %w", id, err)
+	}
+	if m.ID != id {
+		return Member{}, fmt.Errorf("the account in %s.json says it is %q", id, m.ID)
 	}
 	return m, nil
 }
@@ -912,24 +1010,42 @@ func (s *Store) writeIndex(kind, hash, id string) error {
 }
 
 func (s *Store) dropIndexFor(kind, id string) {
-	entries, _ := os.ReadDir(filepath.Join(s.Dir, kind))
-	for _, e := range entries {
-		b, err := atomicfile.Read(filepath.Join(s.Dir, kind, e.Name()))
-		if err == nil && strings.TrimSpace(string(b)) == id {
-			_ = os.Remove(filepath.Join(s.Dir, kind, e.Name()))
-		}
+	for _, path := range s.indexFor(kind, id) {
+		_ = os.Remove(path)
 	}
 }
 
+// indexFor is the files of an index that lead to an account.
+func (s *Store) indexFor(kind, id string) []string {
+	entries, _ := os.ReadDir(filepath.Join(s.Dir, kind))
+	var out []string
+	for _, e := range entries {
+		path := filepath.Join(s.Dir, kind, e.Name())
+		if b, err := atomicfile.Read(path); err == nil && strings.TrimSpace(string(b)) == id {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// dropCodes takes away recovery codes nobody was given.
+func (s *Store) dropCodes(codes []string) {
+	for _, c := range codes {
+		_ = os.Remove(s.indexPath("recovery", hashOf([]byte(normaliseCode(c)))))
+	}
+}
+
+// newRecovery keeps n new codes, and answers those it kept when it could
+// not keep them all.
 func (s *Store) newRecovery(id string, n int) ([]string, error) {
 	codes := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		code, err := newCode()
 		if err != nil {
-			return nil, err
+			return codes, err
 		}
 		if err := s.writeIndex("recovery", hashOf([]byte(normaliseCode(code))), id); err != nil {
-			return nil, err
+			return codes, err
 		}
 		codes = append(codes, code)
 	}

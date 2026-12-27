@@ -280,6 +280,38 @@ func (s Store) Unlock(name string, now time.Time) (bool, error) {
 	return found, err
 }
 
+// Forget drops everything kept about an account, for when the account is
+// deleted: the networks it was signed in to from are the person's, and
+// nothing else took them away.
+func (s Store) Forget(name string) error {
+	return atomicfile.Update(s.Path, func(f *file) error {
+		kept := f.Accounts[:0]
+		for _, a := range f.Accounts {
+			if !strings.EqualFold(a.Name, name) {
+				kept = append(kept, a)
+			}
+		}
+		if len(kept) == len(f.Accounts) {
+			return atomicfile.ErrUnchanged
+		}
+		f.Accounts = kept
+		return nil
+	})
+}
+
+// Places are the networks an account is signed in to from, the last used
+// first, for a copy of what is kept about somebody.
+func (s Store) Places(name string) ([]Place, error) {
+	var out []Place
+	err := atomicfile.Update(s.Path, func(f *file) error {
+		if a := find(f, name); a != nil {
+			out = append(out, a.Familiar...)
+		}
+		return atomicfile.ErrUnchanged
+	})
+	return out, err
+}
+
 // Held are the accounts locked out from somewhere, or disabled, now.
 func (s Store) Held(now time.Time) ([]Account, error) {
 	var out []Account

@@ -1545,6 +1545,8 @@ func upkeepJobs(root, tplDir string, posture upkeep.Job) []upkeep.Job {
 	jobs = append(jobs, controlTestsJob(root))
 	// And what agents remember, past its time.
 	jobs = append(jobs, memoryJob(root))
+	// And members' sessions and invitations, past theirs.
+	jobs = append(jobs, membersJob(root))
 	// And what the rules on agents' calls counted, past every window.
 	jobs = append(jobs, callCountsJob(root))
 	// Accounts people connected, renewed before they lapse unused.

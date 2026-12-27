@@ -160,6 +160,10 @@ What it holds and how:
   the last one marked, under a key derived for that backup from the backup key.
   A part changed, moved, dropped or cut off at the end is refused. The backup
   key is not the vault's: whoever holds the backups need not hold the keyring.
+  An old backup of an encrypted store still needs the keys it was made under,
+  after `quilzo vault rotate` and `quilzo vault rewrap` have moved everything
+  here to a new one: pages, credentials, conversations and what the register
+  keeps apart. The rewrap says when the old key is needed for nothing else.
 - **Checked whole:** a manifest lists every file's SHA-256, and a check decrypts
   every part and compares every file. A backup that checks is one that
   restores; one that does not is not kept.
@@ -1089,6 +1093,12 @@ offers that. It is sealed under the store's keyring when there is one. Without o
 of one file or with a backup. It does not keep it from somebody who can read the
 whole store directory, and `quilzo vault enable` is for that.
 
+**What `quilzo vault enable` covers.** Pages, credentials and
+conversations with the assistant. It does not cover media or what people leave
+on the site: accounts, records, form answers, bookings, posts, messages to a
+person and the newsletter list. Encrypt the whole disk for those. A backup is
+encrypted whole.
+
 ## Scripts your people write
 
 A page here needs no script, and the site's policy runs none but the few its
@@ -1535,7 +1545,10 @@ lead, picture, text, then each section's heading, paragraphs, items and
 buttons, as plain text and as one column of HTML with its styles inline. What a
 mail cannot hold, such as a booking or a question box, stays on the page, and
 the mail says so and links to it. Sending is paced, written down address by
-address, and goes on from where it stopped. An agent can propose an issue over
+address, and goes on from where it stopped. The same page under the same
+subject does not go twice within ten minutes, so pressing Send again is safe.
+An address whose file is damaged is counted as failed and named, and the
+issue goes on to the rest. An agent can propose an issue over
 MCP (`propose_issue`), and see how the list stands (`newsletter_status`, counts
 and no addresses); a person sends it, after sending themselves a test. Mail
 goes through the relay in `mail.json`, which should sign it with DKIM: that is
@@ -1596,14 +1609,17 @@ erases with, so there is one erasure of each: submissions as `form erase`
 deletes them, a booking as `booking cancel --erase` cancels it and forgets
 who made it, the address as `newsletter remove` takes it off, a member's
 records as `memberdata erase` deletes them, an account as `member remove`
-deletes it with its passkeys, recovery codes, sessions, posts and records,
-and a meeting as `meeting erase` takes their words out, with the
+deletes it with its passkeys, recovery codes, sessions, posts, records and
+the networks it was signed in to from, and a meeting as `meeting erase` takes their words out, with the
 link to their address. It says what it erased in each store, and asks
 first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
 failed is named in the answer and in the log (`failed` on `person.erase`),
 and running it again once the fault is mended erases what is left, since
-`find` lists only that. The subject map's entry is the
+`find` lists only that. A damaged post, form answer or record may be
+theirs and nobody can say, so it is named under `unread`, the erasure is
+not `complete`, and the command fails until somebody has mended it or taken
+it away (`quilzo board delete ID` for a post). The subject map's entry is the
 register's, which erases a person once, decided by somebody other than
 whoever asked, with a signed record of it (see "Approvals in the security
 record" below):
@@ -1678,6 +1694,12 @@ invite`, for one person or a whole team (`--people 12`). Whoever opens it types
 a name, makes a passkey and is in the app. The code in it comes after the `#`,
 which a browser sends to no server, so it is in nobody's log; it works for
 fourteen days and can be withdrawn.
+
+On the site's `/account` page a person sees their records and posts, adds and
+removes passkeys, makes new recovery codes and deletes the account. For those
+last four they show their passkey again, unless they signed in within the last
+fifteen minutes, so a browser left open, or a copy of its session, cannot take
+the account over. Removing a passkey signs them out everywhere else.
 
 A record is its writer's personal data, so it is not kept in the content
 store, which keeps everything for ever and shows whatever a listing

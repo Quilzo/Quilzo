@@ -178,12 +178,11 @@ func (st *Site) limited(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	subj := throttle.Subject{Source: sourceOf(r)}
-	if d := l.Check(subj); !d.Allowed {
+	if d := l.Take(subj); !d.Allowed {
 		jsonError(w, http.StatusTooManyRequests,
 			"Too many attempts from here. Wait a minute and try again.")
 		return true
 	}
-	l.Spend(subj)
 	return false
 }
 
@@ -243,7 +242,13 @@ func ceremonyRefused(w http.ResponseWriter, err error) {
 	jsonError(w, http.StatusInternalServerError, "Something went wrong. Try again.")
 }
 
-func (st *Site) setSession(w http.ResponseWriter, token string) {
+// setSession gives the browser the session it has just been signed in to,
+// and ends the one it had: replaced in the browser and left in force, the
+// old one was good for as long as a session is, out of its person's reach.
+func (st *Site) setSession(w http.ResponseWriter, r *http.Request, token string) {
+	if c, err := r.Cookie(MemberCookie); err == nil {
+		st.Members.Store.EndSession(c.Value)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: MemberCookie, Value: token, Path: "/",
 		MaxAge:   int(member.SessionMax / time.Second),
@@ -252,6 +257,17 @@ func (st *Site) setSession(w http.ResponseWriter, token string) {
 		SameSite: http.SameSiteLaxMode,
 	})
 }
+
+// fresh reports whether this browser's session was signed in to a moment
+// ago (member.Store's Fresh), which changing how an account is signed in to
+// asks for.
+func (st *Site) fresh(r *http.Request) bool {
+	c, err := r.Cookie(MemberCookie)
+	return err == nil && st.Members.Store.Fresh(c.Value)
+}
+
+// proveFirst is what a member is told who signed in a while ago.
+const proveFirst = "Use your passkey once more first, so that nobody else at this browser can do this."
 
 func clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: MemberCookie, Value: "", Path: "/",
@@ -397,18 +413,22 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusUnprocessableEntity, passkeyRefusal(err, "That passkey could not be checked. Start again."))
 		return
 	}
+	// An invitation is spent only now and with the account, so a prompt
+	// somebody closed, or a disk that is full, does not cost them theirs.
+	var m member.Member
+	var codes []string
 	if st.Members.Mode == "invite" {
-		// Spent only now, when everything else has worked, so a prompt
-		// somebody closed does not cost them their invitation.
-		if err := st.Members.Store.UseInvite(c.invite); err != nil {
-			jsonError(w, http.StatusUnprocessableEntity, "That invitation has been used or has expired.")
-			return
-		}
+		m, codes, err = st.Members.Store.CreateInvited(c.name, cred, c.invite)
+	} else {
+		m, codes, err = st.Members.Store.Create(c.name, cred)
 	}
-	m, codes, err := st.Members.Store.Create(c.name, cred)
+	if errors.Is(err, member.ErrNoCode) {
+		jsonError(w, http.StatusUnprocessableEntity, "That invitation has been used or has expired.")
+		return
+	}
 	if err != nil {
 		st.audit("member.signup", "", r, false)
-		jsonError(w, http.StatusUnprocessableEntity, err.Error()+".")
+		jsonError(w, http.StatusUnprocessableEntity, forVisitor(err)+".")
 		return
 	}
 	token, err := st.Members.Store.StartSession(m.ID)
@@ -416,7 +436,7 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, "Your account was made, but you are not signed in. Sign in with your passkey.")
 		return
 	}
-	st.setSession(w, token)
+	st.setSession(w, r, token)
 	st.audit("member.signup", m.ID, r, true)
 	// Where they signed up from is a place they use.
 	if st.Members.Lockout != nil {
@@ -531,18 +551,25 @@ func (st *Site) signinFinish(w http.ResponseWriter, r *http.Request) {
 		refuse(m.ID)
 		return
 	}
-	st.setSession(w, token)
+	st.setSession(w, r, token)
 	st.audit("member.signin", m.ID, r, true)
 	replyJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (st *Site) passkeyStart(w http.ResponseWriter, r *http.Request) {
 	m, ok := st.signedIn(r)
+	recovering := false
 	if !ok {
 		m, ok = st.recovering(r)
+		recovering = ok
 	}
 	if !ok {
 		jsonError(w, http.StatusUnauthorized, "Sign in first.")
+		return
+	}
+	if !recovering && !st.fresh(r) {
+		// The script asks for the passkey and starts again.
+		replyJSON(w, http.StatusForbidden, map[string]any{"error": proveFirst, "prove": true})
 		return
 	}
 	// Counted like a sign-in, for the same reason: each start holds a
@@ -596,7 +623,7 @@ func (st *Site) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	cred.Label = clipLabel(in.Label)
 	if err := st.Members.Store.AddPasskey(m.ID, cred); err != nil {
-		jsonError(w, http.StatusUnprocessableEntity, err.Error()+".")
+		jsonError(w, http.StatusUnprocessableEntity, forVisitor(err)+".")
 		return
 	}
 	st.audit("member.passkey-added", m.ID, r, true)
@@ -611,7 +638,7 @@ func (st *Site) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusInternalServerError, "The passkey was added. Sign in with it.")
 			return
 		}
-		st.setSession(w, token)
+		st.setSession(w, r, token)
 		st.audit("member.recovered", m.ID, r, true)
 	}
 	replyJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -671,7 +698,7 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 				http.StatusForbidden)
 			return
 		}
-		st.setSession(w, token)
+		st.setSession(w, r, token)
 		st.audit("member.recover", m.ID, r, true)
 		// The member proved themselves another way, so their passkeys work
 		// again from everywhere.
@@ -701,6 +728,14 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 	}
 	store := st.Members.Store
 	switch action {
+	case "passkey/remove", "codes", "delete":
+		if !st.fresh(r) {
+			st.renderAccount(w, accountView{Member: m, SignedIn: true, Prove: true,
+				Problem: proveFirst + " Nothing was changed."}, http.StatusForbidden)
+			return
+		}
+	}
+	switch action {
 	case "signout":
 		if c, err := r.Cookie(MemberCookie); err == nil {
 			store.EndSession(c.Value)
@@ -717,7 +752,7 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		if err := store.Rename(m.ID, r.PostFormValue("name")); err != nil {
 			m.Name = r.PostFormValue("name")
 			st.renderAccount(w, accountView{Member: m, SignedIn: true,
-				Problem: err.Error() + "."}, http.StatusUnprocessableEntity)
+				Problem: forVisitor(err) + "."}, http.StatusUnprocessableEntity)
 			return
 		}
 		back("renamed")
@@ -731,18 +766,29 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 				Problem: removeProblem(err)}, http.StatusUnprocessableEntity)
 			return
 		}
+		// What it signed in to ends with it: a passkey is taken away because
+		// the phone it was on is lost, and the phone stayed signed in.
+		st.endOthers(r, m.ID)
 		st.audit("member.passkey-removed", m.ID, r, true)
 		back("passkey-removed")
 	case "codes":
 		codes, err := store.NewRecoveryCodes(m.ID)
-		if err != nil {
-			http.Error(w, "new codes could not be made", http.StatusInternalServerError)
+		st.audit("member.recovery-codes", m.ID, r, err == nil)
+		if codes == nil {
+			st.renderAccount(w, accountView{Member: m, SignedIn: true,
+				Problem: "New codes could not be made just now. The codes you have still work. Please try again later."},
+				http.StatusInternalServerError)
 			return
 		}
-		st.audit("member.recovery-codes", m.ID, r, true)
-		m, _ = store.Get(m.ID)
+		if now, gerr := store.Get(m.ID); gerr == nil {
+			m = now
+		}
+		view := accountView{Member: m, SignedIn: true, Codes: codes}
+		if err != nil {
+			view.Problem = "These codes work, and one or more of your old ones could not be stopped. Make new codes again to stop them."
+		}
 		// Shown in this response and never again, so not a redirect.
-		st.renderAccount(w, accountView{Member: m, SignedIn: true, Codes: codes}, http.StatusOK)
+		st.renderAccount(w, view, http.StatusOK)
 	case "post/delete":
 		if !st.boardsOn() {
 			http.NotFound(w, r)
@@ -764,24 +810,54 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		// that can try again rather than posts nobody can delete. Their
 		// records too: an account deleted leaves nothing of what they
 		// kept here.
+		var err error
 		if st.boardsOn() {
-			st.Boards.Store.RemoveAuthor(m.ID)
+			_, err = st.Boards.Store.RemoveAuthor(m.ID)
 		}
-		deleted, err := st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
+		// A post that cannot be read may be anybody's: no reason to keep
+		// the account, and on the record for the staff to finish.
+		var damaged *board.UnreadError
+		if errors.As(err, &damaged) {
+			err = nil
+		}
+		deleted := false
+		if err == nil {
+			deleted, err = st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
+		}
 		if !deleted {
 			http.Error(w, "your account could not be deleted with everything it keeps, so it is kept; try again", http.StatusInternalServerError)
 			return
+		}
+		said := "deleted"
+		if damaged != nil {
+			st.audit("member.posts-unread", m.ID, r, false)
+			said = "deleted-unsure"
 		}
 		if err != nil {
 			// The account is gone and something sent as it went could not
 			// be erased after it: on the record, for the staff to erase.
 			st.ownedAudit("memberdata.erase", m.ID, "", false)
+			said = "deleted-unsure"
+		}
+		if l := st.Members.Lockout; l != nil {
+			// The networks they signed in from.
+			if err := l.Forget(m.ID); err != nil {
+				st.audit("member.places-kept", m.ID, r, false)
+				said = "deleted-unsure"
+			}
 		}
 		clearSession(w)
 		st.audit("member.deleted", m.ID, r, true)
-		back("deleted")
+		back(said)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// endOthers signs a member out everywhere but in this browser.
+func (st *Site) endOthers(r *http.Request, id string) {
+	if c, err := r.Cookie(MemberCookie); err == nil {
+		st.Members.Store.EndOtherSessions(id, c.Value)
 	}
 }
 
@@ -789,7 +865,7 @@ func removeProblem(err error) string {
 	if errors.Is(err, member.ErrNotFound) {
 		return "That passkey is not on this account."
 	}
-	return err.Error() + "."
+	return forVisitor(err) + "."
 }
 
 func (st *Site) siteName() string {
@@ -808,7 +884,9 @@ type accountView struct {
 	Recovering bool
 	Done       string
 	Problem    string
-	Codes      []string
+	// Prove offers the passkey prompt beside the problem (proveFirst).
+	Prove bool
+	Codes []string
 	// Filled in by renderAccount.
 	Site, Invite, Nonce, Message string
 	MemberPages                  []memberPage
@@ -834,10 +912,12 @@ var doneMessages = map[string]string{
 	"signed-out":      "You are signed out.",
 	"renamed":         "Your name is changed.",
 	"passkey-added":   "The passkey is added.",
-	"passkey-removed": "The passkey is removed.",
+	"passkey-removed": "The passkey is removed, and everywhere else you were signed in is signed out.",
 	"deleted":         "Your account is deleted, with its passkeys, recovery codes, sessions, posts and records. Nothing about it is kept.",
-	"post-held":       "Your post is waiting for a person to read it. It is listed below until then.",
-	"post-deleted":    "Your post is deleted.",
+	"deleted-unsure": "Your account is deleted, with its passkeys, recovery codes and sessions. Something that may be yours " +
+		"could not be read or erased. The people who run this site have it in their log, to finish by hand.",
+	"post-held":    "Your post is waiting for a person to read it. It is listed below until then.",
+	"post-deleted": "Your post is deleted.",
 }
 
 func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) {
@@ -953,6 +1033,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <p class="qz-home"><a href="/">{{.V.Site}}</a></p>
 {{if .V.Message}}<p class="qz-notice" role="status">{{.V.Message}}</p>{{end}}
 {{if .V.Problem}}<p class="qz-problem" role="alert">{{.V.Problem}}</p>{{end}}
+{{if .V.Prove}}<p><button type="button" id="signin-button" class="qz-button">Use your passkey</button></p>{{end}}
 <p id="account-msg" class="qz-status" role="status"></p>
 {{if .V.Codes}}
 <section class="qz-turn" aria-labelledby="codes-h">
@@ -980,7 +1061,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn" aria-labelledby="keys-h">
   <h2 id="keys-h">Your passkeys</h2>
   <ul class="qz-keys">{{range .V.Passkeys}}<li><strong>{{.Label}}</strong> <span class="qz-small">added {{.Added}}{{if .Used}}, last used {{.Used}}{{end}}</span>
-    <form method="post" action="/account/passkey/remove"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="qz-button-quiet">Remove<span class="qz-sr"> {{.Label}}</span></button></form></li>{{end}}</ul>
+    <form method="post" action="/account/passkey/remove" data-prove><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="qz-button-quiet">Remove<span class="qz-sr"> {{.Label}}</span></button></form></li>{{end}}</ul>
   <p><label for="passkey-label">Name for a new passkey</label><br>
   <input id="passkey-label" maxlength="40" placeholder="My laptop"></p>
   <p><button type="button" id="add-passkey" class="qz-button">Add a passkey</button></p>
@@ -988,7 +1069,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn" aria-labelledby="rec-h">
   <h2 id="rec-h">Recovery codes</h2>
   <p>{{.V.Member.Recovery}} unused. Making new ones replaces them all.</p>
-  <form method="post" action="/account/codes"><button type="submit" class="qz-button-quiet">Make new recovery codes</button></form>
+  <form method="post" action="/account/codes" data-prove><button type="submit" class="qz-button-quiet">Make new recovery codes</button></form>
 </section>
 <section class="qz-turn" aria-labelledby="name-h">
   <h2 id="name-h">Your name</h2>
@@ -1004,7 +1085,7 @@ var accountTemplate = template.Must(template.New("account").Parse(`<!doctype htm
 <section class="qz-turn qz-danger" aria-labelledby="del-h">
   <h2 id="del-h">Delete your account</h2>
   <p>Deletes your account, its passkeys, recovery codes, sessions and records, now and for good.</p>
-  <form method="post" action="/account/delete"><label for="confirm">Type <strong>delete</strong> to confirm</label><br>
+  <form method="post" action="/account/delete" data-prove><label for="confirm">Type <strong>delete</strong> to confirm</label><br>
     <input id="confirm" name="confirm" autocomplete="off" required>
     <button type="submit" class="qz-button-quiet">Delete my account</button></form>
 </section>

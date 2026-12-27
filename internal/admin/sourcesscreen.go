@@ -147,6 +147,8 @@ func sourceSaid(key string) string {
 		return "The source was added."
 	case "kept":
 		return "The credential is kept, sealed in the vault. It is never shown again."
+	case "forgotten":
+		return "The credential is gone from the vault. Take it back where it was made too: a copy elsewhere still works."
 	case "ran":
 		return "The source ran. What it read is below."
 	case "failed":
@@ -376,6 +378,16 @@ func (s *Server) handleSourceCredential(w http.ResponseWriter, r *http.Request) 
 	st, _, err := src.Source(name)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("do") == "forget" {
+		if err := src.Vault.Remove(name, cred); err != nil {
+			s.render(w, r, "message.html", map[string]any{"Status": http.StatusUnprocessableEntity, "Title": "Sources",
+				"Principal": p, "Heading": "The credential is still kept", "Body": err.Error()})
+			return
+		}
+		s.audit("source.credential-forgotten", register.Area, map[string]string{"by": p.Name, "source": name, "name": cred})
+		http.Redirect(w, r, "/sources/item/"+url.PathEscape(name)+"?said=forgotten", http.StatusSeeOther)
 		return
 	}
 	rc, ok := sources.RecipeNamed(st.Recipe)

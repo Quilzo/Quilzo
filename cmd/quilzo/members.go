@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -12,15 +13,18 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
 	"github.com/quilzo/quilzo/internal/public"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/upkeep"
 	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
@@ -64,6 +68,12 @@ func memberParty(base string) (webauthn.Party, error) {
 	return webauthn.Party{ID: host, Origin: u.Scheme + "://" + u.Host}, nil
 }
 
+// memberLockout is where members' failing sign-ins are counted, and which
+// networks each signs in from.
+func memberLockout(root string) *lockout.Store {
+	return &lockout.Store{Path: filepath.Join(membersDir(root), "lockout.json")}
+}
+
 // siteMembers is the public site's accounts, or nil when there are none.
 func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 	mode := membersMode(cfg)
@@ -85,7 +95,7 @@ func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 		Store: store, Mode: mode, Party: party,
 		Limit: throttle.New(throttlePolicy(cfg)),
 		// Beside the accounts, as private as they are.
-		Lockout: &lockout.Store{Path: filepath.Join(membersDir(root), "lockout.json")},
+		Lockout: memberLockout(root),
 		Audit: func(action, id, source string, ok bool) {
 			outcome := audit.Success
 			if !ok {
@@ -102,6 +112,22 @@ func siteMembers(root string, cfg *config.Config, base string) *public.Members {
 				Detail: map[string]string{"source": source}})
 		},
 	}
+}
+
+// membersJob sweeps away members' sessions and invitations past their time,
+// a store without accounts having none. They were swept only when the site
+// started, so one left running kept each session it ever began.
+func membersJob(root string) upkeep.Job {
+	return upkeep.Job{Name: "members", Do: func(time.Time) (int, error) {
+		if _, err := os.Stat(membersDir(root)); err != nil {
+			return 0, nil
+		}
+		store, err := openMembers(root)
+		if err != nil {
+			return 0, err
+		}
+		return store.Sweep(), nil
+	}}
 }
 
 // membersHooks is the admin's Members screen, over the same store and the
@@ -202,13 +228,20 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	// the records it kept. Those must go, or the account is kept for
 	// another try: a record left behind would belong to nobody who could
 	// ask for it.
-	if posts, perr := openPosts(root); perr == nil {
-		posts.RemoveAuthor(id)
+	posts, err := openPosts(root)
+	if err == nil {
+		_, err = posts.RemoveAuthor(id)
+	}
+	// One that cannot be read may be anybody's: no reason to keep the
+	// account, and said once it is gone.
+	var damaged *board.UnreadError
+	if err != nil && !errors.As(err, &damaged) {
+		return fmt.Errorf("the account's posts could not be erased, so the account is kept: %w", err)
 	}
 	// Erased before the account goes, and again after: a record the site
 	// wrote as the account went is not left behind (forgetMembersRecords).
 	called, deleted := false, false
-	err := forgetMembersRecords(root, id, func() error {
+	err = forgetMembersRecords(root, id, func() error {
 		called = true
 		if err := store.Delete(id); err != nil {
 			return err
@@ -222,12 +255,21 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	case !deleted:
 		return err
 	}
+	places := memberLockout(root).Forget(id)
 	if derr := done(id); derr != nil {
 		return derr
+	}
+	if places != nil {
+		return fmt.Errorf("the account is removed, and the networks it was signed in to from could not be "+
+			"erased after it: %w", places)
 	}
 	if err != nil {
 		return fmt.Errorf("the account is removed, and a record written as it went could not be erased "+
 			"after it; quilzo memberdata records names it: %w", err)
+	}
+	if damaged != nil {
+		return fmt.Errorf("the account is removed, and something it wrote may be left: %w. "+
+			"The Boards screen and quilzo board delete ID take one away", damaged)
 	}
 	return nil
 }

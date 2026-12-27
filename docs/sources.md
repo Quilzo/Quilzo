@@ -69,7 +69,8 @@ wrongly.
    are sealed under the store's keyring beside the store, each bound to its
    source and name; a store with no keyring keeps none (`quilzo vault
    enable` first). They are never in the register, a manifest, a flag or
-   the environment.
+   the environment. `--forget` in place of a value, or Forget it on the
+   source's page, takes one away.
 3. The tool is read through a client that reaches only the source's hosts
    and follows no redirect (egress purpose `sources`). Every page is kept as
    it came.

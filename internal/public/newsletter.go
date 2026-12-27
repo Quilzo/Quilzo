@@ -187,12 +187,16 @@ func (st *Site) newsletterSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source := sourceOf(r)
-	if n.Limit != nil {
-		if d := n.Limit.Check(throttle.Subject{Source: source}); !d.Allowed {
-			w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
-			http.Error(w, "too many sign-ups from here, try again shortly", http.StatusTooManyRequests)
-			return
+	refused := func(d throttle.Decision) bool {
+		if d.Allowed {
+			return false
 		}
+		w.Header().Set("Retry-After", fmt.Sprint(max(1, int(d.RetryAfter.Seconds()))))
+		http.Error(w, "too many sign-ups from here, try again shortly", http.StatusTooManyRequests)
+		return true
+	}
+	if n.Limit != nil && refused(n.Limit.Check(throttle.Subject{Source: source})) {
+		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
@@ -205,8 +209,8 @@ func (st *Site) newsletterSubscribe(w http.ResponseWriter, r *http.Request) {
 		st.notFound(w, r)
 		return
 	}
-	if n.Limit != nil {
-		n.Limit.Spend(throttle.Subject{Source: source})
+	if n.Limit != nil && refused(n.Limit.Take(throttle.Subject{Source: source})) {
+		return
 	}
 	back := func(q url.Values) { http.Redirect(w, r, path+"?"+q.Encode()+"#newsletter", http.StatusSeeOther) }
 	fail := func(code string) {

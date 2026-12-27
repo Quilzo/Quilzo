@@ -972,27 +972,136 @@ func (st *Store) Put(s Submission) error {
 			return err
 		}
 	}
-	err = st.putFiles(s)
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(p), 0o700)
-	}
-	var body []byte
-	if err == nil {
-		body, err = json.MarshalIndent(s, "", "  ")
-	}
-	if err == nil {
-		// 0600, because this is the one place in the store holding what a
-		// member of the public typed.
-		err = atomicfile.Write(p, append(body, '\n'), 0o600)
-	}
-	if err != nil && len(s.data) > 0 {
-		// Nothing would lead to the files now: not the list, not a
-		// deletion, not the day they were promised to be gone by.
-		if dir, bad := st.filesDir(s.Form, s.ID); bad == nil {
+	if err := st.put(p, s); err != nil {
+		// Nothing is kept of one that could not be. The files are written
+		// first, and a full disk left them here with no submission to say
+		// whose they were or when they were to go.
+		if dir, derr := st.filesDir(s.Form, s.ID); derr == nil && len(s.data) > 0 {
 			_ = os.RemoveAll(dir)
 		}
+		return err
 	}
-	return err
+	return nil
+}
+
+func (st *Store) put(p string, s Submission) error {
+	if err := st.putFiles(s); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	body, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	// 0600, because this is the one place in the store holding what a member
+	// of the public typed.
+	return atomicfile.Write(p, append(body, '\n'), 0o600)
+}
+
+// left is something in a form's directory that is no submission List reads:
+// what a write cut short left (the answers, or the files that came with
+// them), or a submission that cannot be read. Each holds what somebody
+// sent, and nothing that goes by the list of submissions ever took one
+// away.
+type left struct {
+	id, path string
+	changed  time.Time
+	// damaged is a submission that is there and cannot be read; anything
+	// else was never one, and nobody can open it.
+	damaged bool
+}
+
+// reLeft is what is written for one submission: its record, its files, and
+// the file a record is written through (atomicfile.Write).
+var reLeft = lazyre.New(`^(\.?)([0-9a-f]{32})\.(json|files)(\..+)?$`)
+
+// leftovers are a form's; reads says which submissions are known to read,
+// so they are not opened again to be told so.
+func (st *Store) leftovers(form string, reads func(id string) bool) ([]left, error) {
+	if !reName.MatchString(form) {
+		return nil, fmt.Errorf("%q is not a form name", form)
+	}
+	dir := filepath.Join(st.dir, form)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []left
+	for _, e := range entries {
+		m := reLeft.FindStringSubmatch(e.Name())
+		info, err := e.Info()
+		if m == nil || err != nil {
+			continue
+		}
+		l := left{id: m[2], path: filepath.Join(dir, e.Name()), changed: info.ModTime()}
+		switch {
+		case m[1] == "." && m[3] == "json" && m[4] != "":
+		case m[1] == "" && m[3] == "files" && m[4] == "" && e.IsDir():
+			if _, err := os.Stat(filepath.Join(dir, l.id+".json")); !os.IsNotExist(err) {
+				continue
+			}
+		case m[1] == "" && m[3] == "json" && m[4] == "" && !e.IsDir():
+			if reads(l.id) {
+				continue
+			}
+			if _, err := st.Get(form, l.id); err == nil || errors.Is(err, ErrNoSubmission) {
+				continue
+			}
+			l.damaged = true
+		default:
+			continue
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// Unread are the submissions to a form that are there and cannot be read,
+// by id. List leaves them out, and somebody asking what is kept about a
+// person has to be told of them.
+func (st *Store) Unread(form string) ([]string, error) {
+	ls, err := st.leftovers(form, func(string) bool { return false })
+	var out []string
+	for _, l := range ls {
+		if l.damaged {
+			out = append(out, l.id)
+		}
+	}
+	return out, err
+}
+
+// writing is longer than any write takes: what one left behind that is
+// older than this, no write is still coming back for.
+const writing = time.Hour
+
+// sweep takes away what goes says of a form's leftovers, and answers how
+// many submissions they were.
+func (st *Store) sweep(form string, reads func(id string) bool, goes func(left) bool) (int, error) {
+	ls, err := st.leftovers(form, reads)
+	if err != nil {
+		return 0, err
+	}
+	gone := map[string]bool{}
+	for _, l := range ls {
+		if !goes(l) {
+			continue
+		}
+		if l.damaged {
+			err = st.remove(form, l.id)
+		} else {
+			err = os.RemoveAll(l.path)
+		}
+		if err != nil && !errors.Is(err, ErrNoSubmission) {
+			return len(gone), err
+		}
+		gone[l.id] = true
+	}
+	return len(gone), nil
 }
 
 // List returns a form's submissions, newest first.
@@ -1040,6 +1149,8 @@ var ErrNoSubmission = errors.New("there is no such submission")
 func (st *Store) Delete(form, id string) error {
 	err := st.remove(form, id)
 	if err == nil {
+		// And a copy of it a note's write was cut short over.
+		_, err = st.sweep(form, func(string) bool { return true }, func(l left) bool { return l.id == id })
 		st.erased(1)
 	}
 	return err
@@ -1104,6 +1215,21 @@ func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 			}
 			n++
 		}
+		// One that cannot be read is as old as its file.
+		read := make(map[string]bool, len(subs))
+		for _, s := range subs {
+			read[s.ID] = true
+		}
+		m, err := st.sweep(f.Name, func(id string) bool { return read[id] }, func(l left) bool {
+			if l.damaged {
+				return l.changed.Unix() < cutoff
+			}
+			return now.Sub(l.changed) > writing
+		})
+		n += m
+		if err != nil {
+			return n, err
+		}
 	}
 	return n, nil
 }
@@ -1111,7 +1237,7 @@ func (st *Store) Expire(forms *Set, now time.Time) (int, error) {
 // Purge removes every submission for a form.
 //
 // What an erasure request or a closed campaign needs, and what makes the
-// storage choice worth defending: this is four lines and cannot be written at
+// storage choice worth defending: this is a few lines and cannot be written at
 // all against an append-only merkle store.
 func (st *Store) Purge(form string) (int, error) {
 	subs, err := st.List(form)
@@ -1126,7 +1252,9 @@ func (st *Store) Purge(form string) (int, error) {
 		}
 		n++
 	}
-	return n, nil
+	m, err := st.sweep(form, func(string) bool { return false }, func(left) bool { return true })
+	n += m
+	return n, err
 }
 
 // Search finds submissions containing a string, for an erasure request.

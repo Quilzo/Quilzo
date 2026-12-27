@@ -716,7 +716,7 @@ func (st *Site) handleFollow(w http.ResponseWriter, a activitypub.Activity) {
 		Actor: a.Actor, Inbox: inbox, Since: st.now().Unix(),
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, forVisitor(err), http.StatusBadRequest)
 		return
 	}
 	if added {

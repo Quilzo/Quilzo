@@ -222,6 +222,38 @@ func TestRefreshRotatesAndACopyEndsTheGrant(t *testing.T) {
 	}
 }
 
+// A copy of a refresh token is noticed however often it was used before the
+// app came back with its own: at one an hour, a day is more than twenty.
+func TestACopyIsNoticedHoweverOftenItWasUsedFirst(t *testing.T) {
+	r := newRig(t)
+	out, _ := r.connect(t)
+	first := out["refresh_token"].(string)
+	refresh := func(tok string) (int, map[string]any) {
+		return r.post(t, r.Token, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok}, "client_id": {appID}})
+	}
+	// Whoever copied it refreshes for two days.
+	thief := first
+	for i := 0; i < 48; i++ {
+		r.clock = r.clock.Add(time.Hour)
+		status, next := refresh(thief)
+		if status != 200 {
+			t.Fatalf("refresh %d: %d %v", i, status, next)
+		}
+		thief = next["refresh_token"].(string)
+	}
+	// The app comes back with the one it was given.
+	if status, _ := refresh(first); status != 400 {
+		t.Fatal("a spent refresh token worked")
+	}
+	grants, _ := r.Store.Grants()
+	if grants[0].Ended.IsZero() || !r.toks.revoked[grants[0].ID] {
+		t.Error("a refresh token used by two left the connection in force")
+	}
+	if status, _ := refresh(thief); status != 400 {
+		t.Error("the copy still refreshes")
+	}
+}
+
 func TestTheCodeIsBoundToEverythingItWasIssuedFor(t *testing.T) {
 	cases := map[string]func(url.Values){
 		"wrong verifier":   func(f url.Values) { f.Set("code_verifier", strings.Repeat("w", 50)) },

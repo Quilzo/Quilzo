@@ -38,6 +38,9 @@ type fakeSMTP struct {
 	rcpts     []string
 	sawAuth   bool
 	overTLS   bool
+	// hangsUp closes the connection once it has a message, with no answer
+	// to QUIT.
+	hangsUp bool
 }
 
 func certFor(t *testing.T, host string) tls.Certificate {
@@ -129,6 +132,9 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 				f.mu.Unlock()
 				body.Reset()
 				say("250 Ok")
+				if f.hangsUp {
+					return
+				}
 				continue
 			}
 			body.WriteString(line + "\n")
@@ -354,5 +360,66 @@ func TestANewsletterCarriesItsListAndItsWayOut(t *testing.T) {
 		if _, err := bad.Bytes(); err == nil {
 			t.Errorf("a header was injected through %+v", bad)
 		}
+	}
+}
+
+// A relay that takes a message and hangs up has it. That was a failure, so
+// an issue of a newsletter was sent to the same people again.
+func TestAMessageTheRelayTookIsSent(t *testing.T) {
+	f := newFakeSMTP(t, true)
+	f.hangsUp = true
+	if err := mailerFor(t, f).Send("someone@example.test", "October", "Rye is back."); err != nil {
+		t.Errorf("the relay took it, and it is called a failure: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.delivered) != 1 {
+		t.Errorf("%d messages delivered", len(f.delivered))
+	}
+}
+
+// A relay that answers nothing is given up on. It held the message, and
+// everything waiting behind it, for ever.
+func TestASilentRelayIsGivenUpOn(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	old := patience
+	patience = 50 * time.Millisecond
+	defer func() { patience = old }()
+	done := make(chan error, 1)
+	go func() {
+		done <- Mailer{Host: ln.Addr().String(), From: "news@crumb.example"}.Send("ann@example.test", "October", "Hi")
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a message nobody took was sent")
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("still waiting for a relay that says nothing")
+	}
+}
+
+// A name in any language is encoded in the list's header, as it is in the
+// sender's: a relay may refuse a header that is not ASCII.
+func TestAListsNameIsEncoded(t *testing.T) {
+	raw, err := Message{From: "a@b.example", To: "c@d.example", ListID: "Café <newsletter.cafe.example>"}.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range string(raw) {
+		if r > 126 {
+			t.Fatalf("the headers have %q in them: %s", r, raw)
+		}
+	}
+	msg, err := netmail.ReadMessage(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("List-Id")); err != nil || name != "Café <newsletter.cafe.example>" {
+		t.Errorf("the list is %q, %v", name, err)
 	}
 }

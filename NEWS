@@ -64,6 +64,108 @@ Unreleased
     still vouch for your own log: `quilzo auditlog witness add`.
 *** If you run a witness for others, keep the version you have now for it.
 
+** Fixed: letting go of an old encryption key lost what is not a page
+*** `quilzo vault rewrap` moved pages to the new key and said the old one was
+    needed only for old backups. Credentials, connected accounts,
+    conversations and what the register keeps apart still needed it. They
+    move too now, and it names whatever still needs the old key.
+*** If you have rotated keys, keep the old one and run `quilzo vault rewrap`
+    again before you let go of it.
+*** `quilzo vault` says what it does not encrypt: media, accounts, records,
+    form answers, bookings, posts, messages and the newsletter list. Encrypt
+    the disk for those.
+
+** Fixed: sign-ins that outlived what should have ended them
+*** Revoking a token ends a session made from it at that very moment.
+*** A copied app sign-in is noticed however often it was used first. It was
+    not after 20 uses.
+*** Signing in again on your site ends the session that browser had.
+*** Somebody with a passkey signs in with it to add or remove another. During
+    the first two weeks, a copied token could add one.
+*** Passkey sign-ins that are never finished no longer fill the memory.
+*** On your site's account page, adding or removing a passkey, making new
+    recovery codes and deleting the account ask for the passkey again.
+    Anybody with a copy of a browser's session could do all four for as long
+    as it lasted.
+*** Taking a passkey away there signs that person out everywhere else.
+*** An app's sign-in code that comes twice at the same moment connects
+    nothing.
+*** Disconnecting an app says so when it could not be done. With a full disk
+    it said the app was disconnected, and the app went on.
+
+** Fixed: limits that did not count what came at the same moment
+*** Forms, bookings and newsletter sign-ups asked whether somebody had sent
+    too much before reading what they sent, and counted it after. Many sent
+    together were all let in. They are counted one by one.
+
+** Fixed: provisioning that answered for what it had not read
+*** An identity provider that removes somebody while the list of people
+    cannot be read is told to send it again. It was told there was no such
+    person, and the person kept their access.
+*** A deactivation written in a way Quilzo cannot read is refused, not
+    answered as done.
+
+** Fixed: things kept after they should have gone
+*** Deleting an account also forgets the networks it signed in from, and an
+    export of a person says what they are.
+*** A file sent with a form that could not be saved is not kept, and an answer
+    that cannot be read goes at the form's time like the others.
+*** Members' sessions that ended are cleared away while the site runs.
+*** An account whose posts cannot all be deleted is kept, to try again. It
+    went, and the posts stayed with its name on them.
+*** A booking there was no room on the disk for leaves nothing behind. Half of
+    one stopped `quilzo person` finding anybody's for a day.
+*** An account that cannot be read is named on Members and in `quilzo person`.
+    It was left out, and its member was signed out.
+*** A damaged post no longer hides from an erasure. `quilzo person erase` and
+    `quilzo member remove` erase the rest, name what they could not read and
+    do not call the work done. The Boards screen lists damaged posts, and you
+    can delete them there.
+
+** Fixed: a full disk cost people their invitation or their recovery codes
+*** A sign-up that could not be saved used up its invitation. The two go
+    together now.
+*** Asking for new recovery codes stopped the old ones first, so with the disk
+    full a member was left with none. The old ones work until the new ones are
+    saved.
+
+** Fixed: a newsletter sent twice, or to somebody who had left
+*** An issue that was cut short went twice to one person when it was carried
+    on, and one damaged address on the list stopped it for everybody after.
+*** Pressing Send twice made two issues, and everybody got both.
+*** Somebody leaving while the disk was full stayed on the list.
+*** An imported list with the day somebody unsubscribed, in place of yes or no,
+    put them back on.
+*** A mail server that took a message and hung up without a goodbye was sent it
+    again, one that went silent held up everything behind it, and a list's name
+    with an accent in it is written so that every server takes it.
+
+** Take back a credential you gave a source
+*** `quilzo source credential NAME CREDENTIAL --forget`, or Forget it on the
+    source's page. There was no way to before.
+
+** Fixed: what a power cut or too many open files did to a save
+*** A page saved as the power went could never be read again, not even after
+    saving the same words once more. Saving it again mends it.
+*** A draft that could not be read for a moment was taken for an empty site, and
+    the save put one page in place of all of them. The save is refused now, and
+    nothing changes.
+
+** Nobody can be called scim or signals
+*** Those are the names Quilzo signs its own grants with, and what a person of
+    that name granted was left out of every access review.
+
+** Fixed: visitors told which folder the site is kept in
+*** When something could not be saved, with a full disk for one, the visitor
+    read the computer's own error. They read that it was not kept, and to try
+    again.
+
+** Fixed: the log writer stopped when it ran out of open files
+*** Any account that may send it a record could stop it that way.
+
+** Fixed: no daily backups after the clock had run ahead
+*** One backup dated in the future stopped the rest until its day came.
+
 ** Fixed: a new layout or menu did not reach people who had visited before
 *** A page's tag was made from its words alone, so after a new layout, menu
     or banner a returning browser was told that its old copy was still good.

@@ -135,7 +135,7 @@ func (s *Server) handleEnrolChallenge(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err)
 		return
 	}
-	v, err := s.Passkeys.issueChallenge(l.Principal, time.Now())
+	v, err := s.Passkeys.issueChallenge(l.Principal, "", time.Now())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err)
 		return
