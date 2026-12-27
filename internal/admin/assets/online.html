@@ -6,7 +6,7 @@
 {{define "online-token"}}<div class="field"><label for="o-token">Token from Cloudflare {{template "req"}}</label>
   <input id="o-token" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="o-token-help">
   <p class="hint" id="o-token-help">Used for this, and not kept. You can delete it at Cloudflare afterwards.</p></div>{{end}}
-{{define "online-make-token"}}<p><a class="btn btn-tonal" href="{{.}}" target="_blank" rel="noopener noreferrer">Get a token from Cloudflare</a></p>
+{{define "online-make-token"}}<p><a class="btn btn-tonal" href="{{.}}" target="_blank" rel="noopener noreferrer">Get a token from Cloudflare{{template "newtab"}}</a></p>
   <p class="hint">Sign in there, or make a free account. Press <strong>Continue to summary</strong>, then
   <strong>Create Token</strong>, and copy it.</p>{{end}}
 {{define "online-domain"}}<div class="field"><label for="o-domain">Your own domain</label>
@@ -32,9 +32,9 @@
 {{else if .Run}}
 <div class="card ok">
   <h2>{{if .Run.Link}}It is online{{else}}It is up to date{{end}}</h2>
-  <p><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}</a> is your site.</p>
+  <p><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a> is your site.</p>
   {{if .Run.Link}}<p>Sign in there and make a passkey for it. This works once, for a day:</p>
-  <p><a class="btn" href="{{.Run.Link}}" target="_blank" rel="noopener noreferrer">Open your Quilzo online</a></p>
+  <p><a class="btn" href="{{.Run.Link}}" target="_blank" rel="noopener noreferrer">Open your Quilzo online{{template "newtab"}}</a></p>
   <div class="field"><label for="o-link">The same address, for another device</label>
     <input id="o-link" class="mono" value="{{.Run.Link}}" readonly></div>{{end}}
   <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit" class="btn-text">I have opened it</button></form>
@@ -43,8 +43,8 @@
 {{else if not .There.IsZero}}
 <p class="lead">It is online. Work on it there: what you change here stays on this computer, and nothing here starts by itself.</p>
 <dl class="kv">
-  <dt>Your site</dt><dd><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}</a></dd>
-  <dt>Your Quilzo</dt><dd><a href="{{.Admin}}" target="_blank" rel="noopener noreferrer">{{.Admin}}</a></dd>
+  <dt>Your site</dt><dd><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}{{template "newtab"}}</a></dd>
+  <dt>Your Quilzo</dt><dd><a href="{{.Admin}}" target="_blank" rel="noopener noreferrer">{{.Admin}}{{template "newtab"}}</a></dd>
   <dt>Version there</dt><dd>{{.Version}}{{if ne .Version .This}} <span class="warn">This computer has {{.This}}</span>{{end}}</dd>
 </dl>
 <details{{if ne .Version .This}} open{{end}}>

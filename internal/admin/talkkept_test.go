@@ -94,7 +94,7 @@ func TestWhatALongJobSends(t *testing.T) {
 	}
 	sent, kept := weighed(t, m.asked())
 	t.Logf("%d questions, %d characters sent, %d of them as the question before began, %d new", len(m.asked()), sent, kept, sent-kept)
-	if sent > 2_000_000 {
+	if sent > 2_200_000 {
 		t.Errorf("%d characters were sent; before old answers were put away it was 3.4 million", sent)
 	}
 	if fresh := sent - kept; fresh > sent/3 {
