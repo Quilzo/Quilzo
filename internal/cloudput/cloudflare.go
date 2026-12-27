@@ -330,6 +330,30 @@ func (t *told) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// Running is the version of a program that answers now, "" for one that never
+// ran.
+func (c *Cloudflare) Running(ctx context.Context, account, name string) (string, error) {
+	var got struct {
+		Deployments []struct {
+			Versions []struct {
+				ID string `json:"version_id"`
+			}
+		}
+	}
+	err := c.ask(ctx, http.MethodGet, "/accounts/"+account+"/workers/scripts/"+name+"/deployments", nil, "", &got)
+	if err != nil || len(got.Deployments) == 0 || len(got.Deployments[0].Versions) != 1 {
+		return "", err
+	}
+	return got.Deployments[0].Versions[0].ID, nil
+}
+
+// Back has a version from before answer again. What the program keeps is not
+// touched by it, and Cloudflare refuses one from before a change to that.
+func (c *Cloudflare) Back(ctx context.Context, account, name, version string) error {
+	return c.send(ctx, http.MethodPost, "/accounts/"+account+"/workers/scripts/"+name+"/deployments?force=true", map[string]any{
+		"strategy": "percentage", "versions": []map[string]any{{"percentage": 100, "version_id": version}}}, nil)
+}
+
 // Open gives a program its address under workers.dev.
 func (c *Cloudflare) Open(ctx context.Context, account, name string) error {
 	return c.send(ctx, http.MethodPost, "/accounts/"+account+"/workers/scripts/"+name+"/subdomain",

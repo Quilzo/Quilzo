@@ -210,16 +210,45 @@ func (c *Cloudflare) Renew(ctx context.Context, w Way, at Place) (link string, e
 		secret := enrol.NewSecret()
 		office.Secrets, link = map[string]string{"BEGIN": secret}, at.Admin+"/enrol/"+secret
 	}
-	if err := c.both(ctx, w, Upload{Part: w.Program.Front, Name: w.Name, Migration: ft}, office); err != nil {
-		return "", err
+	// What runs now is what is gone back to when the new one does not work.
+	before := map[string]string{}
+	for _, name := range []string{w.Name, office.Name} {
+		if before[name], err = c.Running(ctx, w.Account, name); err != nil {
+			return "", err
+		}
+	}
+	err = c.both(ctx, w, Upload{Part: w.Program.Front, Name: w.Name, Migration: ft}, office)
+	if err == nil {
+		w.Say(Opening, 0, 0)
+		err = (&door{at: at.Admin, client: c.Client}).holds(ctx, at.Site)
+	}
+	if err != nil {
+		return "", c.back(ctx, w.Account, before, err)
 	}
 	if w.Domain != "" {
 		if err := c.Attach(ctx, w.Account, w.Name, w.Domain); err != nil {
 			return "", err
 		}
 	}
-	w.Say(Opening, 0, 0)
-	return link, (&door{at: at.Admin, client: c.Client}).answers(ctx)
+	return link, nil
+}
+
+// back puts what ran before in the place of a release that did not work, and
+// says which of the two is there now.
+func (c *Cloudflare) back(ctx context.Context, account string, before map[string]string, why error) error {
+	// The hour may be what ran out, and going back is worth a minute more.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	for _, name := range sorted(before) {
+		if before[name] == "" {
+			return fmt.Errorf("the new release did not work, and Cloudflare does not say what ran before: %w. Try again", why)
+		}
+		if err := c.Back(ctx, account, name, before[name]); err != nil {
+			return fmt.Errorf("the new release did not work: %w. The one before could not be put back (%w). "+
+				"Nothing that is kept there is lost: try again", why, err)
+		}
+	}
+	return fmt.Errorf("the new release did not work, so the one before it runs again and nothing changed: %w", why)
 }
 
 // door is the office while it waits for its files (cloud/move.js).
@@ -231,7 +260,12 @@ type door struct {
 const (
 	atOnce    = 4 << 20 // of the store, in one request
 	manyFiles = 200     // in one request
-	patience  = 6 * time.Minute
+	steadily  = 3       // times it answers before a release is said to work
+)
+
+var (
+	patience = 6 * time.Minute
+	between  = 4 * time.Second
 )
 
 // notYet is an answer that will be another one in a while.
@@ -246,9 +280,7 @@ func (d *door) post(ctx context.Context, head any, body []byte, much time.Durati
 	if err != nil {
 		return err
 	}
-	whole := make([]byte, 0, 4+len(h)+len(body))
-	whole = binary.BigEndian.AppendUint32(whole, uint32(len(h)))
-	whole = append(append(whole, h...), body...)
+	whole := slices.Concat(binary.BigEndian.AppendUint32(nil, uint32(len(h))), h, body)
 	return again(ctx, much, func() error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.at+"/move", bytes.NewReader(whole))
 		if err != nil {
@@ -381,6 +413,44 @@ func one(k Kept, files *[][4]any, body *bytes.Buffer, send func() error) (int64,
 }
 
 // answers waits until the admin does, which is the program running there.
+// holds waits for the admin and the site to answer, and to go on answering: the
+// release before answers for a moment after the new one is there.
+func (d *door) holds(ctx context.Context, site string) error {
+	if err := d.answers(ctx); err != nil {
+		return err
+	}
+	for range steadily {
+		if err := wait(ctx, between); err != nil {
+			return err
+		}
+		if err := d.answers(ctx); err != nil {
+			return err
+		}
+		if err := again(ctx, patience/6, func() error { return d.serves(ctx, site) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// serves is the site answering with a page of its own, whichever: one that
+// was never published answers that it is not open yet.
+func (d *door) serves(ctx context.Context, site string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site+"/", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return notYet{err}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return notYet{fmt.Errorf("the site answered %d", resp.StatusCode)}
+	}
+	return nil
+}
+
 func (d *door) answers(ctx context.Context) error {
 	return again(ctx, patience/2, func() error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.at+"/signin", nil)

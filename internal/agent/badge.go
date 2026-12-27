@@ -41,7 +41,7 @@ var opSays = func() map[string]says {
 		says
 		ops string
 	}{
-		{says{part: reads, what: "pages"}, "read_page list_pages search_pages similar_pages find content_id list_media list_menus site_view site_scripts export_site"},
+		{says{part: reads, what: "pages"}, "read_page list_pages search_pages similar_pages find content_id list_media list_menus site_view site_scripts site_design_guide export_site"},
 		{says{part: reads, what: "records"}, "list_records list_collections list_types list_terms run_listing"},
 		{says{part: reads, what: "what people send"}, "form_answers"},
 		{says{part: reads, what: "what people keep in the app"}, "member_records"},

@@ -158,7 +158,8 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 		// An app's pages say both, so the bar a phone draws over them is the
 		// page's colour in either (public/native.go).
 		if design.Theme.Scheme() == "both" {
-			st.BackgroundDark, _ = design.Theme.Value("surface", true)
+			v, _ := design.Theme.Value("surface", true)
+			st.BackgroundDark = v
 		}
 	}
 	// The configured name, which the flag overrides for one run. Keeping it in

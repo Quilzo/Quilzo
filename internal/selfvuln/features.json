@@ -319,6 +319,9 @@
   "net/smtp": [
    "*"
   ],
+  "net/textproto": [
+   "*"
+  ],
   "net/url": [
    "*",
    "api",

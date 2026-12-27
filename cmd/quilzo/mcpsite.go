@@ -53,7 +53,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	}
 
 	srv.Register(mcp.Operation{
-		Name: "site_design_guide", NeedsRole: "author",
+		Name: "site_design_guide", NeedsRole: "reader",
 		Summary: "how to decide a site's look before building it: the steps, the styles, the pictures and what CSS may hold",
 		Detail: "Read it before site_build or feature_propose when the look matters, and when somebody shows you a design of " +
 			"their own to follow. It ends with the JSON object that site_build takes as look.",

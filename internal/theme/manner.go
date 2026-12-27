@@ -13,6 +13,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/dtcg"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/plaintext"
 )
 
 // Manner is what a style sheet says about how a site looks: its colours,
@@ -51,10 +52,7 @@ var (
 
 // ReadManner reads a style sheet. What it cannot make out it leaves empty.
 func ReadManner(css string) Manner {
-	if len(css) > MaxManner {
-		css = css[:MaxManner]
-	}
-	css, bad := stripComments(css)
+	css, bad := stripComments(plaintext.Clip(css, MaxManner, ""))
 	if bad != "" {
 		return Manner{}
 	}

@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"mime"
@@ -46,6 +47,18 @@ type world struct {
 	// drop is how many answers are lost on the way, of every three.
 	drop, calls int
 	refuse      map[string]string
+	// ran is the versions of each program, the one that runs last; broken is
+	// one that never answers.
+	ran    map[string][]string
+	broken string
+}
+
+// runs is the version of a program that answers now.
+func (w *world) runs(name string) string {
+	if all := w.ran[name]; len(all) > 0 {
+		return all[len(all)-1]
+	}
+	return ""
 }
 
 func (w *world) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -112,6 +125,30 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 			out = append(out, map[string]any{"id": name, "migration_tag": tag})
 		}
 		say(200, out)
+	case strings.HasPrefix(at, base+"/scripts/") && strings.HasSuffix(at, "/deployments"):
+		name := strings.TrimSuffix(strings.TrimPrefix(at, base+"/scripts/"), "/deployments")
+		if r.Method == http.MethodPost {
+			var in struct {
+				Strategy string
+				Versions []struct {
+					ID         string `json:"version_id"`
+					Percentage int
+				}
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in.Strategy != "percentage" || len(in.Versions) != 1 || in.Versions[0].Percentage != 100 || !slices.Contains(w.ran[name], in.Versions[0].ID) {
+				no(400, 10001, "not a deployment")
+				return
+			}
+			w.ran[name] = append(w.ran[name], in.Versions[0].ID)
+			say(200, nil)
+			return
+		}
+		var out []any
+		for _, id := range slices.Backward(w.ran[name]) {
+			out = append(out, map[string]any{"id": "d-" + id, "versions": []any{map[string]any{"version_id": id, "percentage": 100}}})
+		}
+		say(200, map[string]any{"deployments": out})
 	case strings.HasPrefix(at, base+"/scripts/") && strings.HasSuffix(at, "/subdomain"):
 		w.open = append(w.open, strings.TrimSuffix(strings.TrimPrefix(at, base+"/scripts/"), "/subdomain"))
 		say(200, nil)
@@ -149,6 +186,10 @@ func (w *world) api(rec http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.made[name] = meta
+		if w.ran == nil {
+			w.ran = map[string][]string{}
+		}
+		w.ran[name] = append(w.ran[name], fmt.Sprintf("%s-%d", name, len(w.ran[name])+1))
 		w.order = append(w.order, name)
 		say(200, nil)
 	case at == "/zones":
@@ -185,6 +226,13 @@ func (w *world) office(rec http.ResponseWriter, r *http.Request) {
 	name, _, _ := strings.Cut(r.URL.Host, ".")
 	if w.made[name] == nil {
 		http.Error(rec, "nothing here", 404)
+		return
+	}
+	if w.broken != "" && w.runs(name) == w.broken {
+		http.Error(rec, "it stopped", 500)
+		return
+	}
+	if r.URL.Path == "/" {
 		return
 	}
 	if r.URL.Path == "/signin" {
@@ -378,6 +426,7 @@ func TestATryThatBrokeOffIsGoneOnWith(t *testing.T) {
 }
 
 func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
+	quickly(t)
 	w, c := newWorld(t)
 	ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
 	at, _, err := c.PutOnline(t.Context(), ask)
@@ -408,6 +457,44 @@ func TestANewProgramTakesTheOldOnesPlace(t *testing.T) {
 	if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "not on this account") {
 		t.Errorf("it said %v", err)
 	}
+}
+
+// A release that does not work is not left there: what ran before it runs
+// again, whichever of the two parts it was that broke.
+func TestAReleaseThatDoesNotWorkIsTakenBack(t *testing.T) {
+	quickly(t)
+	for _, broken := range []string{"shop", "shop-office"} {
+		w, c := newWorld(t)
+		ask := way(t, map[string][]byte{Store + "config.json": []byte("{}")})
+		at, _, err := c.PutOnline(t.Context(), ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := map[string]string{"shop": w.runs("shop"), "shop-office": w.runs("shop-office")}
+		w.broken = fmt.Sprintf("%s-%d", broken, len(w.ran[broken])+1)
+		link, err := c.Renew(t.Context(), ask, at)
+		if err == nil || link != "" || !strings.Contains(err.Error(), "the one before it runs again") {
+			t.Errorf("%s broke: %q, %v", broken, link, err)
+		}
+		for name, v := range before {
+			if w.runs(name) != v {
+				t.Errorf("%s broke, and %s runs %s, not %s", broken, name, w.runs(name), v)
+			}
+		}
+		// One that cannot be put back is said to be so.
+		w.broken = fmt.Sprintf("%s-%d", broken, len(w.ran[broken])+1)
+		w.refuse = map[string]string{"POST /accounts/" + acct + "/workers/scripts/shop/deployments": "a class was added"}
+		if _, err := c.Renew(t.Context(), ask, at); err == nil || !strings.Contains(err.Error(), "could not be put back") {
+			t.Errorf("%s broke for good: %v", broken, err)
+		}
+	}
+}
+
+// quickly has what waits for the internet wait for hardly anything.
+func quickly(t *testing.T) {
+	p, b := patience, between
+	patience, between = 3*time.Second, time.Millisecond
+	t.Cleanup(func() { patience, between = p, b })
 }
 
 func TestAnAccountWithoutAnAddressIsGivenOne(t *testing.T) {

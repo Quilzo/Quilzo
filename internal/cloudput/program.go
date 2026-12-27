@@ -137,6 +137,9 @@ func Unpack(archive []byte, want, dir string) error {
 		if err != nil {
 			return err
 		}
+		if strings.Contains(h.Name, "..") {
+			return fmt.Errorf("the archive holds something that is no part of the program: %q", h.Name)
+		}
 		part, name, ok := strings.Cut(h.Name, "/")
 		if h.Typeflag != tar.TypeReg || !ok || part != "front" && part != "office" || !filepath.IsLocal(name) ||
 			strings.ContainsAny(name, `/\:`) || n >= mostFiles || h.Size > left {

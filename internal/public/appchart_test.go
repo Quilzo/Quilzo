@@ -108,7 +108,7 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 		nobody := &visitor{t: t, st: ana.st, site: "same-origin"}
 		out := see(nobody, page)
 		holdsAll(t, fmt.Sprintf("a visitor's page %d", page), out, "Sign in")
-		holdsNone(t, fmt.Sprintf("a visitor's page %d", page), out, append(bos, "105.45", "7.5", "£", "<svg")...)
+		holdsNone(t, fmt.Sprintf("a visitor's page %d", page), out, append(bos, "105.45", "7.5\u00a0h", ">7.5", "£", "qz-fig")...)
 	}
 	holdsAll(t, "Bo's figures", see(bo, 0), "<dd>777\u00a0h</dd>", "£777,000.00")
 	// Nor by asking for it in the address: no figure is narrowed by one.
