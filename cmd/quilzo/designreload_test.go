@@ -65,7 +65,9 @@ func served(h http.Handler, path string) *httptest.ResponseRecorder {
 func TestASettingReachesTheSiteWithoutARestart(t *testing.T) {
 	root, tpl := fontSite(t)
 	seedPolicy(t, root, [2]string{"dana", "admin"})
+	old := featureDesignDir
 	featureDesignDir = tpl
+	t.Cleanup(func() { featureDesignDir = old })
 	rl := servedSite(t, root, tpl)
 	if w := served(rl, "/events.ics"); w.Code != http.StatusNotFound {
 		t.Fatalf("a site with no events served a calendar: %d", w.Code)

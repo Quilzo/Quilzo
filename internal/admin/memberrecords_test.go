@@ -56,8 +56,12 @@ func wireMemberRecords(srv *Server) *keptForMembers {
 			}
 			return *k.coll, MemberRecord{}, fmt.Errorf("%w: %s", memberdata.ErrNotFound, id)
 		},
-		Decide: func(name, id string, values map[string]string, by Actor) ([]string, error) {
+		Decide: func(name, id string, sent memberdata.Sent, by Actor) ([]string, error) {
+			values := sent.Values
 			var set []string
+			for f, u := range sent.Files {
+				set = append(set, fmt.Sprintf("%s holds %d bytes", f, len(u.Data)))
+			}
 			for f, v := range values {
 				set = append(set, f+"="+v)
 			}
@@ -171,36 +175,43 @@ func TestStaffWorkOnMembersRecords(t *testing.T) {
 	}
 }
 
+// memberWorker is somebody signed in with a passkey and what they are
+// granted, on a server with the claims.
+func memberWorker(t *testing.T, limits auth.Scope, bindings ...auth.Binding) (*Server, string, *keptForMembers) {
+	t.Helper()
+	srv, _ := fullyWired(t)
+	k := wireMemberRecords(srv)
+	pol, top := &auth.Policy{}, auth.RoleReader
+	for _, b := range bindings {
+		b.Principal = "worker"
+		if err := pol.Grant(b); err != nil {
+			t.Fatal(err)
+		}
+		if b.Role.AtLeast(top) {
+			top = b.Role
+		}
+	}
+	ts := &auth.TokenStore{}
+	secret, tok, err := ts.IssueSession("test", "worker", top, "/", time.Hour, top, auth.MethodPasskey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range ts.Tokens {
+		if ts.Tokens[i].ID == tok.ID {
+			ts.Tokens[i].Scope = limits
+		}
+	}
+	srv.Policy, srv.Tokens = pol, ts
+	return srv, secret, k
+}
+
 // Who works on members' records is whoever holds the edit permission on
 // that collection's data: somebody granted one opens that one, a reader of
 // the whole site opens none, an author erases none, and a session made
 // from a read-only credential changes none.
 func TestWhoWorksOnMembersRecords(t *testing.T) {
 	as := func(limits auth.Scope, bindings ...auth.Binding) (*Server, string, *keptForMembers) {
-		srv, _ := fullyWired(t)
-		k := wireMemberRecords(srv)
-		pol, top := &auth.Policy{}, auth.RoleReader
-		for _, b := range bindings {
-			b.Principal = "worker"
-			if err := pol.Grant(b); err != nil {
-				t.Fatal(err)
-			}
-			if b.Role.AtLeast(top) {
-				top = b.Role
-			}
-		}
-		ts := &auth.TokenStore{}
-		secret, tok, err := ts.IssueSession("test", "worker", top, "/", time.Hour, top, auth.MethodPasskey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i := range ts.Tokens {
-			if ts.Tokens[i].ID == tok.ID {
-				ts.Tokens[i].Scope = limits
-			}
-		}
-		srv.Policy, srv.Tokens = pol, ts
-		return srv, secret, k
+		return memberWorker(t, limits, bindings...)
 	}
 	id := aClaim(2, "", "").ID
 	one, decide, erase := "/member-records/in/claims/"+id, "collection=claims&id="+id+"&asked=status&f.status=paid",
