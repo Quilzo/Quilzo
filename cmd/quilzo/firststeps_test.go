@@ -36,7 +36,7 @@ import (
 
 // The first things anybody does with Quilzo, run as they are written.
 //
-// README's Quickstart, INSTALL's "A first site", CONTRIBUTING's two-minute
+// README's Download, INSTALL's "A first site", CONTRIBUTING's two-minute
 // path, the sign-in page's own instructions and the container recipes are
 // the first thing somebody does with this program, and each of them stopped
 // short of what it promised. The Quickstart made nobody an administrator,
@@ -826,22 +826,40 @@ func (f *walk) siteHome() string {
 	return string(body)
 }
 
-// The README's Quickstart ends at an admin its reader is signed in to.
+// Each line under the README's Download fetches the program and starts it,
+// and ends at an admin its reader is signed in to.
 //
 // It is one command now, and was eight, which once made nobody an
 // administrator, so nobody could be given a passkey. What `serve --open`
 // opens is held by TestServeOpensTheAdminWhereAPasskeyWorks, and the
 // command line's own token by the manual's Getting a token, below.
-func TestTheReadmeQuickstartReachesASignedInAdmin(t *testing.T) {
+func TestTheReadmesDownloadReachesASignedInAdmin(t *testing.T) {
+	line := regexp.MustCompile(`^curl -fL https://github\.com/Quilzo/Quilzo/releases/latest/download/quilzo-(darwin|linux)-(amd64|arm64) -o quilzo && chmod \+x quilzo && \./(quilzo .+)$`)
+	started := map[string]string{}
+	for _, block := range mdBlocks(t, readDoc(t, "README.md"), "Download") {
+		for _, l := range block {
+			if strings.HasPrefix(l, "#") {
+				continue
+			}
+			m := line.FindStringSubmatch(l)
+			if m == nil {
+				t.Fatalf("not a line that fetches a release and starts it: %s", l)
+			}
+			started[m[1]] = m[3]
+		}
+	}
+	if started["darwin"] == "" || started["darwin"] != started["linux"] {
+		t.Fatalf("a Mac and Linux are not started alike: %v", started)
+	}
 	f := newWalk(t)
-	f.runAll(mdBlocks(t, readDoc(t, "README.md"), "Quickstart"))
+	f.run(started["linux"])
 	for _, surface := range []string{"admin", "site"} {
 		if _, ok := f.serving[surface]; !ok {
-			t.Errorf("the Quickstart never starts the %s\n%s", surface, f.log.String())
+			t.Errorf("the README's line never starts the %s\n%s", surface, f.log.String())
 		}
 	}
 	if len(f.links) == 0 {
-		t.Fatalf("nothing in the Quickstart gives its reader a passkey\n%s", f.log.String())
+		t.Fatalf("nothing under Download gives its reader a passkey\n%s", f.log.String())
 	}
 	if body := f.enrolAndSignIn(f.links[len(f.links)-1]); !strings.Contains(body, "Get started") {
 		t.Errorf("signed in, Get started is not what it says: %.300s", body)

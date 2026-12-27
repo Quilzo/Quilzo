@@ -207,7 +207,7 @@ var docSections = map[string]bool{
 	// disappearing from the site is a change somebody made on purpose.
 	"install": true, "concepts": true, "agent-limits": true, "agent-identity": true, "evals": true, "programs": true,
 	"chatbot-safety": true, "a2a": true, "ai-evidence": true, "compliance": true, "isolated": true, "privacy": true,
-	"collaboration": true, "licence": true,
+	"licence": true,
 }
 
 // DocURL is the address of one guide in the manual. Each guide is a page

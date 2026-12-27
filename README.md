@@ -19,104 +19,111 @@
 </p>
 
 <p align="center">
-  <a href="#quickstart">Start in a minute</a> ·
-  <a href="#what-you-can-make">What you can make</a> ·
-  <a href="#how-it-keeps-you-safe">How it keeps you safe</a> ·
-  <a href="docs/cms.md">The manual</a> ·
-  <a href="https://quilzo.github.io">Illustrated guide</a>
+  <a href="#download"><b>Download</b></a> ·
+  <a href="https://quilzo.io">Watch the film</a> ·
+  <a href="#what-you-can-make">What it makes</a> ·
+  <a href="#how-it-compares">How it compares</a> ·
+  <a href="#how-it-keeps-you-safe">Security</a> ·
+  <a href="https://quilzo.github.io">Guide</a>
 </p>
 
-You say what you want in your own words, and the agent makes it: pages, design, forms,
-bookings, a shop, accounts and the data behind them. Then it goes to work in what it
-made. It drafts the replies, sorts the enquiries and writes Friday's newsletter, and
-you approve what goes out. What it may do is held by the program and not by its
-instructions, so nothing it reads can talk it into more. You bring the model, from any
-provider or on your own computer. Nothing is public until you press Publish, and you
-can always go back.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/build-dark.webp">
+  <img src="docs/screenshots/build.webp" alt="On the left, a conversation: “We are Ember & Rye: a bakery by day, and twelve supper tables at night”, and the list of what was made. On the right, the finished site.">
+</picture>
 
-## Quickstart
+**Say what you want, and look at it.** Pages, design, forms, bookings, customer
+accounts, a chatbot: you ask in your own words and see each change beside the
+conversation. Nothing is public until you press Publish, and you can always go back.
 
-Download the latest release, check it, and start it:
+**Then the agent stays, and does the work.** It drafts the replies, sorts the enquiries
+and writes Friday's newsletter. You approve what goes out.
+
+**You keep all of it.** Quilzo is free and open source. It runs on your own computer or
+your own Cloudflare account, with the AI model you choose.
+
+## Download
+
+| Your computer | The file |
+|---|---|
+| **Windows** | [Download for Windows](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-windows-amd64.exe) · [on ARM](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-windows-arm64.exe) |
+| **Mac** | [Download for Apple silicon](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64) · [for Intel](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-amd64) |
+| **Linux** | [Download for Linux](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64) · [on ARM](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-arm64) |
+| **A server** | `docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv ghcr.io/quilzo/quilzo` |
+
+It is one file, with nothing to install beside it.
+
+**On Windows,** open the file. Windows warns about any new program that few people have
+opened yet; [check the file](INSTALL) first, then choose *More info* and *Run anyway*.
+
+**On a Mac or Linux,** paste one line into a terminal. It fetches the file and starts it:
 
 ```bash
-# Linux on amd64; the same release has macOS, Windows and arm64
-curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64
-curl -fLO https://github.com/Quilzo/Quilzo/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
-sudo install -m 0755 quilzo-linux-amd64 /usr/local/bin/quilzo
-
-quilzo start
+# A Mac with Apple silicon. Intel: quilzo-darwin-amd64
+curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64 -o quilzo && chmod +x quilzo && ./quilzo start
 ```
 
-It opens a page in your browser, or prints its address. Add your passkey there,
-with your fingerprint, your face or a PIN, and you are in. There is no password.
-Then:
+```bash
+# Linux. On ARM: quilzo-linux-arm64
+curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64 -o quilzo && chmod +x quilzo && ./quilzo start
+```
 
-1. Choose **who answers**: a model on this computer, or a provider where you have
-   an account.
-2. Say what you want. "A site for a bakery in Leeds that makes sourdough, with
-   opening hours and a way to order a cake."
-3. Look at the page beside the conversation, and say what to change.
-4. Press **Publish**.
+Your browser opens. Then:
 
-On a Mac, take `quilzo-darwin-arm64` (`quilzo-darwin-amd64` on Intel) and check it
-with `grep quilzo-darwin-arm64 SHA256SUMS | shasum -a 256 -c`. On Windows, take
-`quilzo-windows-amd64.exe` from
-[the release](https://github.com/Quilzo/Quilzo/releases/latest).
-[INSTALL](INSTALL) also proves where a release was built.
-
-It runs on Linux, macOS and Windows, and as a container. To have it open to everybody
-with your computer switched off, press **Put it online**: it moves to
-[your own Cloudflare account](docs/cms.md#put-it-online), whose free plan is enough to
-begin.
+1. **Add your passkey,** with your fingerprint, your face or a PIN. There is no password.
+2. **Choose the model:** one on this computer, or a provider where you have an account.
+3. **Say what you want.** "A site for a bakery in Leeds, with opening hours and a way to
+   order a cake."
+4. **Press Publish.** To keep it open with your computer off, press **Put it online**: it
+   moves to [your own Cloudflare account](docs/cms.md#put-it-online), whose free plan is
+   enough to begin.
 
 ## What you can make
 
 | | |
+|:---:|:---:|
+| <img src="docs/screenshots/site.webp" alt="A bakery's home page: “Bread from the night, supper from the coals”, beside a picture of a bowl"> | <img src="docs/screenshots/chatbot.webp" alt="The same page with its chatbot open, answering a question about nuts and naming the page the answer is from"> |
+| **A site or an app** that installs on a phone, with [accounts for your customers](docs/cms.md#app-data-what-people-keep-in-your-apps) | **A chatbot** that answers from your pages and shows where each sentence is from |
+| <img src="docs/screenshots/jobs.webp" alt="Two jobs: a letter to subscribers every Friday, and a drafted reply whenever somebody writes. Each says what it reads and that it publishes nothing"> | <img src="docs/screenshots/analytics.webp" alt="Analytics: 9,729 views in thirty days, a chart by day, the most read pages and where visitors came from"> |
+| **Work done for you:** [jobs](docs/cms.md#work-an-app-does-by-itself) with a time or a cause, tried out before they may write | **Visitors counted without cookies,** and fair A/B tests |
+
+Also a shop through your own payment provider, bookings, forms, events, a blog, a
+newsletter, more than one language, and [the site you already
+have](docs/cms.md#bringing-a-site-you-already-have) brought across.
+[Every feature, and where it is](docs/cms.md#every-feature-and-where-it-is).
+
+## How it compares
+
+| Instead of | You get with Quilzo |
 |---|---|
-| **A website** | Pages, menus, pictures and video, a look of your own checked for readable colours, search, several languages. Or [bring the site you have](docs/cms.md#bringing-a-site-you-already-have). |
-| **An app people sign in to** | Customers make an account with a passkey and keep things in it: tasks, claims, orders, requests. [Rules say who sees which field](docs/cms.md#app-data-what-people-keep-in-your-apps). It installs on a phone from the browser. |
-| **Forms, bookings, events** | With a free time to pick, a calendar to subscribe to, and answers that are deleted on the day you said. |
-| **A shop, a blog, a newsletter** | Paid through your payment provider's own page, so no card number ever reaches Quilzo. |
-| **A chatbot** | It answers from your pages, names the page for every sentence, and hands over to you when asked. |
-| **Work that is done without you** | A [job](docs/cms.md#work-an-app-does-by-itself) drafts a reply to each message, files a booking, writes up the week. It asks before it changes something elsewhere. |
+| **WordPress** | No plugins to choose, update or be broken into through. In 2025, [91% of the new weaknesses around WordPress](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/) were in plugins |
+| **EmDash,** from Cloudflare | A design by saying what you want, where a theme there is [a TypeScript project](https://blog.cloudflare.com/emdash-wordpress/). The agent that builds it stays to run it |
+| **Lovable** | No credits to buy. SCIM and a signed audit log are included, where they are in [the Enterprise plan](https://docs.lovable.dev/introduction/subscription-plans) there |
+| **Framer** | Company sign-in is included, where it is in [the Enterprise plan](https://www.framer.com/pricing) there |
+| **Wix** | A site you can take away in one file, where one there ["needs to be hosted and operated on Wix's servers"](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere) |
 
-[Every feature, and where it is](docs/cms.md#every-feature-and-where-it-is) is one
-table in the manual.
-
-## Why Quilzo
-
-| You want | The usual way | With Quilzo |
-|---|---|---|
-| **To begin** | Pick a theme and plugins, or write code | Say what you want, and look at it beside the conversation |
-| **Forms, bookings, a shop, a newsletter, a chatbot** | A plugin or a service for each | All in the one program, kept safe as one |
-| **Customers who sign in** | A second product beside the website | The same site, with rules for who sees which field |
-| **Staff to sign in safely** | A password, and a plugin for the second step | Passkeys from the first minute. SAML, OpenID Connect and SCIM are included |
-| **An AI you can trust with it** | A prompt that asks it to behave | Rules the program keeps, a person's yes, and a signed log |
-| **To own it** | Rent it by the month, where they host it | Free, open source, on your account, and all of it in one file you can take away |
-
-[How it compares](docs/cms.md#how-it-compares) with WordPress, Cloudflare's EmDash,
-Lovable, Framer and Wix, with where each fact is from.
+Read on their own pages on 27 December 2026.
+[The longer comparison](docs/cms.md#how-it-compares).
 
 ## How it keeps you safe
 
-A model reads what strangers write, and some of that is written to trick it. So the
-model never decides what it may do. The program does, at every step:
+A model reads what strangers write, and some of that is written to trick it. So the model
+never decides what it may do. The program does, at every step.
 
-- **It has a list.** Each job says what it may do, to what, and for how much money.
-  Everything else is refused, whatever the model was talked into.
-- **A person agrees.** Whatever would publish, or sends something private out after
-  reading a stranger's words, stops and waits for you, with exactly what would
-  happen shown.
-- **Rules hold.** "Never touch the prices page" is kept by the program and not by
-  asking nicely.
-- **A page is words and pictures.** Apart from the few small scripts its own features
-  need, such as signing in, a script runs only if a person approved it as it is.
-- **Two programs.** The one the internet reaches holds no administrator's key and
-  cannot publish.
+| | |
+|:---:|:---:|
+| <img src="docs/screenshots/approval.webp" alt="A change waiting for approval, marked: a model wrote this change"> | <img src="docs/screenshots/security.webp" alt="The security screen: 75 of 75 rules checked, no critical or high findings"> |
+| **A person says yes** to the exact change, and never the one who made it | **75 rules check your setup,** and say how to fix what they find |
+
+- **Each job has a list** of what it may do, to what, and for how much money. Everything
+  else is refused, whatever the model was talked into.
+- **Rules hold.** "Never touch the prices page" is kept by the program.
+- **Your team signs in** with passkeys, or your company's own sign-in by OpenID Connect
+  or SAML, with SCIM.
+- **Two programs.** The one the internet reaches holds no administrator's key and cannot
+  publish.
 - **Everything is written down,** in a signed log where a missing line shows.
-- **Personal details** are taken out of what goes to a model outside. One command
-  finds, exports or erases one person everywhere.
+- **Personal details are masked** before a model outside sees them, unless you allow it.
 
 ### Measured, not asserted
 
@@ -137,18 +144,12 @@ yourself, with no key: `python3 scripts/agentdojo/score.py --quilzo quilzo`.
 
 ## Other ways to install
 
-**A container,** built on `gcr.io/distroless/static-debian12:nonroot`: the program,
-CA certificates and a passwd entry, with no shell and no package manager.
+[INSTALL](INSTALL) says how to check a file or an image, and where it was built. For a
+server, [deploy/](deploy/README.md) has the whole arrangement. The image is built on
+`gcr.io/distroless/static-debian12:nonroot`: the program, CA certificates and a passwd
+entry, with no shell and no package manager.
 
-```bash
-docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv ghcr.io/quilzo/quilzo
-```
-
-Open the link it prints. For a server, [deploy/](deploy/README.md) has the whole
-arrangement, and [INSTALL](INSTALL) says how to check an image and run it by its
-digest.
-
-**From source,** with Go and nothing else:
+From source, with Go and nothing else:
 
 ```bash
 git clone https://github.com/Quilzo/Quilzo.git

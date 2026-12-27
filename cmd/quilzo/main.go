@@ -840,6 +840,9 @@ than on the wording, which is free to improve.
 func commandLine() {
 	compliance.Version = version
 	if len(os.Args) < 2 {
+		if openedByClick() {
+			os.Exit(clicked("127.0.0.1:8080", os.Stdin, os.Stdout, openWindow, startHere))
+		}
 		usage()
 		os.Exit(2)
 	}
