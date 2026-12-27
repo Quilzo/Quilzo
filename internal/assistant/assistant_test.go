@@ -1210,6 +1210,10 @@ func TestDeclarationsAreChecked(t *testing.T) {
 	if err := withActions().Validate(); err != nil {
 		t.Fatalf("a good declaration was refused: %v", err)
 	}
+	long := Assistant{Name: "help", Title: "x", Instructions: strings.Repeat("क", MaxInstructions)}
+	if err := long.Validate(); err != nil {
+		t.Errorf("as many letters as the screen allows: %v", err)
+	}
 }
 
 func TestTheSetRoundTrips(t *testing.T) {
