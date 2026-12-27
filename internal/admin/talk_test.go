@@ -74,6 +74,7 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 	t.Helper()
 	b := &talkBench{Server: srv, m: &scriptedModel{name: "small-model", replies: replies}, records: map[string]provenance.Record{}}
 	srv.MFAFrom = time.Now().Add(time.Hour)
+	var mu sync.Mutex // Two people's turns are answered side by side.
 	srv.Assist = &Assist{
 		Model: func(string) (assist.Model, error) { return b.m, nil },
 		Talks: &buildchat.Store{Dir: filepath.Join(t.TempDir(), "talks")},
@@ -82,6 +83,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return c, err
 		},
 		Record: func(pages []string, model, by string) (map[string]provenance.Record, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			was := map[string]provenance.Record{}
 			for _, p := range pages {
 				was[p] = b.records[p]
@@ -90,6 +93,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return was, nil
 		},
 		Unrecord: func(was map[string]provenance.Record) error {
+			mu.Lock()
+			defer mu.Unlock()
 			for p, r := range was {
 				if r.ContentHash == "" {
 					delete(b.records, p)
@@ -100,6 +105,8 @@ func bench(t *testing.T, srv *Server, replies ...string) *talkBench {
 			return nil
 		},
 		Check: func(pages map[string]any, open []string) (Tried, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			b.tried = append(b.tried, pages)
 			if b.tryErr != nil {
 				return Tried{}, b.tryErr
