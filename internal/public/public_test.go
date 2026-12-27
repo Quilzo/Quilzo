@@ -69,6 +69,18 @@ func TestServesThePublishedPage(t *testing.T) {
 	}
 }
 
+// A page is read, and answers nothing else as if something had been done.
+func TestAPageIsOnlyRead(t *testing.T) {
+	st, _ := setup(t)
+	for method, want := range map[string]int{"GET": 200, "HEAD": 200, "POST": 405, "PUT": 405, "DELETE": 405, "TRACE": 405, "ANYTHING": 405} {
+		w := httptest.NewRecorder()
+		st.Handler().ServeHTTP(w, httptest.NewRequest(method, "/about", nil))
+		if w.Code != want || want == 405 && w.Header().Get("Allow") == "" {
+			t.Errorf("%s answered %d, allowing %q", method, w.Code, w.Header().Get("Allow"))
+		}
+	}
+}
+
 // Draft content must never be public. Publishing is the only thing that makes
 // something visible, and if serving read the draft the whole review step would
 // be decorative.

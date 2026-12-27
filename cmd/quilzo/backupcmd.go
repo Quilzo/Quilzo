@@ -79,6 +79,10 @@ func backupSources(root, templates string) ([]backup.Source, error) {
 			// everybody's connected accounts for whoever it reaches.
 			return true
 		}
+		// Nor what a write that was stopped left, which may be that key.
+		if atomicfile.Temp(filepath.Base(filepath.FromSlash(rel))) {
+			return true
+		}
 		// The history's objects are the store's own format, never a backup,
 		// and are not opened twice to be told so.
 		return !strings.HasPrefix(rel, "objects/") && isBackupFile(filepath.Join(root, filepath.FromSlash(rel)))

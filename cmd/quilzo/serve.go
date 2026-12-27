@@ -1578,9 +1578,15 @@ func retentionJob(root string) (upkeep.Job, bool) {
 	if err != nil {
 		return upkeep.Job{}, false
 	}
+	var swept time.Time
 	return upkeep.Job{
 		Name: "retention",
 		Do: func(now time.Time) (int, error) {
+			// Once a day, what writes that were stopped left behind.
+			if d := now.Sub(swept); d >= 24*time.Hour || d < 0 {
+				atomicfile.Sweep(root, now)
+				swept = now
+			}
 			// Conversations handed to a person, which carry their own
 			// period from the assistant they came through.
 			gone, herr := handoffStore(root).Expire(handoffKeep(root), now)

@@ -601,7 +601,7 @@ func TestABlankOverTheInterfaceIsNotPublished(t *testing.T) {
 	}
 	do := siteCrew(t, root)
 	if got := do("quilzo_write", "write_page", map[string]any{"page": "visit",
-		"fields": map[string]any{"title": "Visit", "body": "We open at [[your opening time]]."}}); got["error"] != nil {
+		"fields": map[string]any{"title": "Visit", "body": "We open at [[your opening time]]."}}); !strings.Contains(fmt.Sprint(got), "wrote visit") {
 		t.Fatal(got)
 	}
 	s, err := store.Open(root)

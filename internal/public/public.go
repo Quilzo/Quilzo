@@ -1274,6 +1274,13 @@ func (st *Site) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, ok := pages[name]
+	if ok && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// It was drawn in answer to any word at all, DELETE and TRACE among
+		// them, as if something had been done.
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "a page is only read", http.StatusMethodNotAllowed)
+		return
+	}
 	forMembers := false
 	// A page's Markdown copy, when NAME.md is not a page of its own.
 	if !ok && st.pageMarkdown(w, r, pages, name) {

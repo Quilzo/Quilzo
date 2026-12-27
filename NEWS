@@ -194,6 +194,13 @@ Unreleased
 *** Those are the names Quilzo signs its own grants with, and what a person of
     that name granted was left out of every access review.
 
+** Fixed: what a stopped write left was kept for good
+*** Stopped in the middle of a save, the program left what it was writing under
+    a name of its own, for good, and backups took it along. It goes after a day,
+    and at once when a person is erased.
+*** A page of the site takes only reading. It was drawn for every other request
+    too, such as one to delete it, as if that had been done.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try

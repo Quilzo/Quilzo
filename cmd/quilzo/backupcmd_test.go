@@ -194,6 +194,10 @@ func TestABackupHoldsNoEarlierBackup(t *testing.T) {
 		got := files(file)
 		if i == 0 {
 			first = got
+			// Nor what a write of the key that was stopped left beside it.
+			if err := os.WriteFile(filepath.Join(root, ".credentials.key.1234567890"), []byte("k"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		} else if len(got) != len(first) {
 			t.Errorf("backup %d holds %d files, the first %d: %v", i, len(got), len(first), got)
 		}

@@ -513,6 +513,8 @@ func personErase(root string, args []string, caller *Caller) error {
 		}
 		done = append(done, e)
 	}
+	// And what a write that was stopped left of them, beside the stores.
+	atomicfile.Sweep(root, time.Now())
 	failed := errors.Join(faults...)
 	detail := personDetail(root, addr, nil)
 	detail["basis"] = *basis
