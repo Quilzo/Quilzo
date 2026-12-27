@@ -127,7 +127,7 @@ func (l *logBox) take() (int, error) {
 		return 0, err
 	}
 	defer unlock()
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.Read(path)
 	if err != nil {
 		return 0, err
 	}
