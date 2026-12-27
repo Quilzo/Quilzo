@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/section"
 )
