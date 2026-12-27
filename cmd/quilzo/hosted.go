@@ -88,7 +88,7 @@ func wayBack(root string, at hostedAt, by *Caller) error {
 		return nil
 	}
 	f, sum := filepath.Join(root, begunFile), fmt.Sprintf("%x", sha256.Sum256([]byte(at.Begin)))
-	was, err := os.ReadFile(f)
+	was, err := atomicfile.Read(f)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

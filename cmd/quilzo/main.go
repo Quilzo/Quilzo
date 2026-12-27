@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Command quilzo is the whole AI agent platform: the command line, the admin
-// interface, the agent studio, the public site and the agent interface, in one
-// binary.
+// Command quilzo makes a website, and an app customers sign in to, from what
+// somebody tells one assistant: the command line, the admin, the assistant,
+// the public site and the interface for agents, in one program.
 //
 // The command line came first and that ordering was deliberate. A CMS whose
 // primitives only exist behind a web UI cannot be scripted, reviewed in a pull
@@ -124,12 +124,10 @@ func lockPatience(v string) (time.Duration, error) {
 // --help` can answer with the lines about CMD (commandhelp.go).
 //
 // It opens with the README's sentence about what Quilzo is, and a test
-// holds it there: it went on opening with the content store's tagline
-// after the product had become an agent platform with a CMS in it, as the
-// admin's sign-in page and Get started did. What is true of the content
-// store is said under its own heading.
-const usageText = `quilzo — the self-hosted AI agent platform: a control plane, an agent studio,
-          a CMS and chatbots in one Go binary.
+// holds it there, because this sentence was out of date twice. What is
+// true of the content store is said under its own heading.
+const usageText = `quilzo: one program that makes a website, and an app customers sign in to,
+        from what you tell one assistant.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it

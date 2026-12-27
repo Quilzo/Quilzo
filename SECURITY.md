@@ -51,7 +51,7 @@ is false is a vulnerability even without a working exploit:
 - **Nothing is executed from content.** Any way a template or an imported
   document causes code to run, or any way content decides what an extension is.
 
-### The agent control plane
+### The assistant, jobs and other agents
 
 The same applies to the claims Quilzo makes about AI agents and the apps and
 agents connected to it. A demonstration that any of these is false is a
@@ -126,7 +126,7 @@ vulnerability:
   replays what was typed in a run for another person.
 - **A widening is read before it is allowed.** Any amendment to a declaration
   that lets an agent do more without `--widen` or a person's own hands on the
-  agents screen, or a widening allowed and missing from the log.
+  Jobs screen, or a widening allowed and missing from the log.
 - **What earns its way out of asking can lose it.** Any action that sends,
   pays, deletes, publishes or signs in going ahead without a person because
   of an earned record, an earned kind of action skipping the exfiltration
