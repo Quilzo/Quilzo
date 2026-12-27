@@ -51,6 +51,8 @@ Unreleased
 ** Fixed: a passkey sign-in was also logged as one through the identity provider
 *** With a company sign-in set up, the audit log said Google, Okta or another
     had vouched for somebody it never saw. The passkey's own entry stands.
+*** An open screen is told of a change once; two of its parts watching one
+    folder could tell it twice.
 *** `quilzo rule add` has `--never-say`, which `--say` meant.
 
 ** A chatbot answers a question asked the way people ask
