@@ -214,10 +214,10 @@ func (r converseReply) chatReply(req ChatRequest, model string) (ChatReply, erro
 		msg.Content = []Part{{Type: "text", Text: text.String()}}
 	}
 	finish := "stop"
-	switch r.StopReason {
-	case "tool_use":
+	switch {
+	case r.StopReason == "tool_use":
 		finish = "tool_calls"
-	case "max_tokens", "model_context_window_exceeded":
+	case cutOff(r.StopReason):
 		finish = "length"
 	}
 	if !usage.Reported {
@@ -365,7 +365,7 @@ func readConverseStream(r io.Reader) (converseReply, error) {
 			if input == "" {
 				input = "{}"
 			}
-			if !json.Valid([]byte(input)) {
+			if !json.Valid([]byte(input)) && !cutOff(out.StopReason) {
 				return converseReply{}, fmt.Errorf("the input of the call to %s is not JSON", b.name)
 			}
 			blk := converseBlock{}

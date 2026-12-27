@@ -18,6 +18,18 @@ Unreleased
     lost.
 *** Each answer says what it cost, where the model has a price.
 *** Needs a model that can call tools. Others work as before.
+*** It is not done because it says so. Every page it changed is made, used and
+    measured first, at the width of a desk and of a phone: links, buttons,
+    descriptions of pictures, names of fields, faint words, a form that takes
+    no answer, a members' page anybody can read. What is wrong goes back to
+    the model twice at most, and what is still wrong is told to you.
+*** When it is stuck and you have connected a dearer model as well, that one is
+    asked once, within the same spending limits, and the answer says so.
+*** A model's service that is away for a minute no longer ends the job, and a
+    model that goes round in circles is stopped.
+*** A long job sends far less to the model, so it costs less.
+*** New: `quilzo eval jobs` has the assistant do 25 building jobs with your model
+    and says how many came out right, with the steps, the cost and the time.
 
 ** The assistant finds parts of a page nobody can see
 *** A part added to a page whose layout draws none was accepted and never

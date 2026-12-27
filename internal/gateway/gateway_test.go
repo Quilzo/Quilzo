@@ -344,6 +344,52 @@ func TestABindingSaysWhichModelServesIt(t *testing.T) {
 	}
 }
 
+// The model asked when another is stuck is the dearest of those dearer than
+// it, whatever order they are in, and where nothing has a price the next one
+// connected. Never the same model by another route, one that only draws, or
+// one that is known to be cheaper.
+func TestTheStrongerModelIsTheDearerOne(t *testing.T) {
+	small := Route{Name: "small", Model: "s", PriceIn: "0.10", PriceOut: "0.40"}
+	middle := Route{Name: "middle", Model: "m", PriceIn: "1", PriceOut: "4"}
+	large := Route{Name: "large", Model: "l", PriceIn: "3", PriceOut: "15"}
+	free, other := Route{Name: "free", Model: "f"}, Route{Name: "other", Model: "o"}
+	for _, c := range []struct {
+		name, than, want string
+		routes           []Route
+	}{
+		{"dearest", "small", "large", []Route{small, middle, large}},
+		{"in any order", "small", "large", []Route{large, small, middle}},
+		{"one step", "middle", "large", []Route{small, middle, large}},
+		{"the dearest itself", "large", "", []Route{small, middle, large}},
+		{"free, and a priced one", "free", "small", []Route{free, small}},
+		{"priced, and a free one", "small", "", []Route{small, free}},
+		{"no prices", "free", "other", []Route{free, other}},
+		{"the same model twice", "free", "", []Route{free, {Name: "again", Model: "F"}}},
+		{"one that draws", "small", "", []Route{small, {Name: "draws", Model: "d", PriceIn: "9", Draws: true}}},
+		{"not a route", "gone", "", []Route{small, large}},
+		{"alone", "small", "", []Route{small}},
+	} {
+		g, _, _ := rig(t, Config{Routes: c.routes}, nil)
+		if got := g.Stronger(c.than); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A route that rests says so as a service that is away for a while, so that
+// whoever can wait waits, and does not end its work over it.
+func TestAChatOnARestingRouteCanBeAskedAgain(t *testing.T) {
+	g, _, _ := rig(t, Config{Routes: two.Routes[:1]}, map[string]*fake{"hosted": {name: "hosted", fail: true}})
+	for range FailuresBeforeCooldown {
+		g.For("assist").Complete(context.Background(), "s", "u")
+	}
+	_, err := g.For("assist").(assist.Chatter).Chat(context.Background(), assist.ChatRequest{MaxTokens: 100, Messages: []assist.ChatMessage{{Role: "user", Content: []assist.Part{{Type: "text", Text: "go"}}}}})
+	var away *assist.StatusError
+	if !errors.As(err, &away) || away.Code != 503 {
+		t.Errorf("%v", err)
+	}
+}
+
 // A declaration read with Load is written only over the file it was read
 // from. A change from the admin and another from the command line at once
 // each wrote what it had read, and the first was lost: a route removed

@@ -55,14 +55,24 @@ type toolTurn struct {
 	// misses are the edits that could not be made and have not been put
 	// right on the same page since.
 	misses []buildchat.Miss
-	// same counts calls that were made before, word for word.
-	same map[string]int
+	// same counts calls that were made before, word for word, and circles
+	// the rounds in a row in which nothing else was called.
+	same    map[string]int
+	circles int
+	// away is what tools brought back and is not sent any more, by the name
+	// it is read again by (buildchat.Shorten).
+	away map[string]string
+	// proved says the copy was used as its visitors will since it was last
+	// changed.
+	proved bool
 	// ended says a tool ended the turn: a plan was sent.
 	ended bool
 }
 
-// waitsBetween is how long to wait before asking a busy model again.
-var waitsBetween = []time.Duration{2 * time.Second, 8 * time.Second, 20 * time.Second}
+// waitsBetween is how long to wait before asking a busy model again: past
+// the minute a gateway rests a route that failed (gateway.Cooldown), so that
+// an outage as long as that is waited out and not reported.
+var waitsBetween = []time.Duration{2 * time.Second, 8 * time.Second, 20 * time.Second, 45 * time.Second}
 
 const (
 	// maxTogether is how many tools one answer may call.
@@ -72,6 +82,12 @@ const (
 	// maxSame is how often one call may be made word for word, with nothing
 	// changed between.
 	maxSame = 3
+	// maxCircles is how many rounds in a row a model may ask only for what
+	// it was refused for asking before.
+	maxCircles = 2
+	// maxAgain is how often in a turn a model is asked again for an answer
+	// that was empty or cut off.
+	maxAgain = 2
 )
 
 // loop answers the turn with tools. took is false when this model takes
@@ -81,7 +97,7 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 		return false, nil
 	}
 	s := r.s.Assist
-	l := &toolTurn{r: r, turn: ctx, ctx: ctx, same: map[string]int{}}
+	l := &toolTurn{r: r, turn: ctx, ctx: ctx, same: map[string]int{}, away: map[string]string{}}
 	l.has = buildchat.Has{Mode: r.t.Mode, Try: s.Try != nil, See: s.See != nil && takesPictures(r.m) && (s.Sees == nil || s.Sees()),
 		Abilities: r.facts.Abilities, Skills: len(r.facts.Skills) > 0, Install: r.facts.MayInstall, Connect: len(r.facts.Services) > 0}
 	l.req.Tools = buildchat.Tools(l.has)
@@ -92,13 +108,21 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 	defer l.close()
 
 	r.step("Thinking")
-	mends := 0
+	mends, again, most := 0, 0, buildchat.MaxCalls
+	// undo goes back to what there was before another model was asked, and
+	// had is how much was wrong with that.
+	var undo func()
+	had := 0
 	for calls := 1; ; calls++ {
-		last := calls == buildchat.MaxCalls
+		last := calls == most || l.circles >= maxCircles
 		if last {
 			l.req.ToolChoice = "none"
 			l.hear("This is the last thing you can say in this turn, and no tool can be called any more. Tell the person what is done and what is left.")
-			r.refused = append(r.refused, "whatever is left of it: one request is worked on for so long and no longer. Ask me to carry on, and I go on from here")
+			why := "one request is worked on for so long and no longer. Ask me to carry on, and I go on from here"
+			if l.circles >= maxCircles {
+				why = "I kept trying the same thing, and it kept coming to nothing. Say it in other words, or ask for one part of it"
+			}
+			r.refused = append(r.refused, "whatever is left of it: "+why)
 		}
 		reply, err := l.asked()
 		if err != nil {
@@ -106,26 +130,65 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 				r.tools = nil
 				return false, nil
 			}
+			if undo != nil && l.turn.Err() == nil {
+				// The first model had finished: what it made stands.
+				undo()
+				r.noHelp(err)
+				return true, l.finish()
+			}
 			return true, err
 		}
 		said := buildchat.Spoken(reply.Message.Text())
+		among := false
+		if len(reply.Message.ToolCalls) == 0 {
+			if spoken, alone := buildchat.SpokenCalls(l.req.Tools, reply.Message.Text()); alone && spoken != nil {
+				reply.Message.ToolCalls, reply.Message.Content, said = spoken, nil, ""
+			} else {
+				among = spoken != nil
+			}
+		}
 		if len(reply.Message.ToolCalls) == 0 || last {
-			l.req.Messages = append(l.req.Messages, inTalk("assistant", said))
+			if said != "" {
+				l.req.Messages = append(l.req.Messages, inTalk("assistant", said))
+			}
 			if last {
-				r.t.Say = said
+				still, err := l.still()
+				if err != nil {
+					return true, err
+				}
+				if r.t.Say = said; undo != nil && len(still) > had {
+					undo()
+				}
 				return true, l.finish()
 			}
 			if l.heard() {
 				continue
 			}
-			if still := l.still(); len(still) > 0 && mends < buildchat.MaxMends {
-				mends++
+			if ask := noAnswer(reply, said, among); ask != "" && again < maxAgain {
+				again++
+				l.hear(ask)
+				continue
+			}
+			// The model says it is done. Whether it is, is not its to say.
+			still, err := l.still()
+			if err != nil {
+				return true, err
+			}
+			r.t.Say, r.t.Mended = said, mends > 0 && len(still) == 0
+			if len(still) > 0 && mends < buildchat.MaxMends {
+				keep, misses := *r, slices.Clone(l.misses)
+				if mends++; mends == buildchat.MaxMends && r.help() {
+					most, had = min(most, calls+buildchat.MaxHelp), len(still)
+					undo = func() { r.back(keep); l.misses = misses }
+				}
 				r.step("Putting right what the check found")
 				l.hear("Not finished yet. This is still wrong:\n" + whatFound(still) +
 					"Put it right. If it cannot be, say to the person plainly what is left.")
 				continue
 			}
-			r.t.Say = said
+			if undo != nil && len(still) > had {
+				undo()
+			}
 			return true, l.finish()
 		}
 
@@ -143,12 +206,10 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			r.t.Say = said
 		}
 		var pictures []assist.ChatMessage
+		l.circles++
 		for i, tc := range reply.Message.ToolCalls {
-			was := tc.Function.Arguments
-			tc = msg.ToolCalls[i]
 			answer, picture := "Not done: the turn had ended.", []byte(nil)
 			if !l.ended {
-				tc.Function.Arguments = was
 				if answer, picture, err = l.do(tc.Function); err != nil {
 					return true, err
 				}
@@ -156,7 +217,7 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			if more > 0 && i == maxTogether-1 {
 				answer += fmt.Sprintf("\nNot done: the %d calls after this one. That is too much at once, so ask for them again.", more)
 			}
-			l.req.Messages = append(l.req.Messages, assist.ChatMessage{Role: "tool", ToolCallID: tc.ID, Content: asText(answer)})
+			l.req.Messages = append(l.req.Messages, assist.ChatMessage{Role: "tool", ToolCallID: msg.ToolCalls[i].ID, Content: asText(answer)})
 			if picture != nil {
 				pictures = append(pictures, assist.ChatMessage{Role: "user", Content: append(asText("The picture you asked for:"), asPart(picture))})
 			}
@@ -168,8 +229,23 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 		// comes before anything else is said.
 		l.req.Messages = append(l.req.Messages, pictures...)
 		l.heard()
-		l.req.Messages = buildchat.Shorten(l.req.Messages)
+		l.req.Messages = buildchat.Shorten(l.req.Messages, l.away)
 	}
+}
+
+// noAnswer is what a model is told whose turn ended with nothing in it, in
+// the middle of a sentence, or with a call written out among its words; ""
+// when it answered.
+func noAnswer(reply assist.ChatReply, said string, among bool) string {
+	switch {
+	case among:
+		return "You wrote out a call to a tool among your words, so it was not made. If you meant it, call the tool itself. If it is only something you read on a page, leave it out and answer the person."
+	case said == "":
+		return "You sent nothing. Go on with your tools, or, if it is done, tell the person so in words."
+	case reply.Finish == "length":
+		return "That was cut off before its end, so the person has not seen it. Say it in one to three short sentences. Changes are made with tools, not in words."
+	}
+	return ""
 }
 
 func inTalk(role, s string) assist.ChatMessage {
@@ -189,13 +265,14 @@ func takesPictures(m assist.Model) bool {
 }
 
 // tidy is the calls as they are sent back in the conversation: every one
-// with an id, and with arguments a server can read. One whose arguments
-// were cut off is sent back empty, and its answer says what was wrong.
+// with an id, and with a name and arguments a server can read. One whose
+// arguments were cut off is sent back empty, and its answer says what was
+// wrong.
 func tidy(in []assist.ToolCall, round int) []assist.ToolCall {
 	out := slices.Clone(in)
 	for i := range out {
 		c := &out[i]
-		c.Type = "function"
+		c.Type, c.Function.Name = "function", buildchat.CallName(c.Function.Name)
 		if c.ID == "" {
 			c.ID = fmt.Sprintf("call_%d_%d", round, i+1)
 		}
@@ -221,16 +298,16 @@ func (l *toolTurn) heard() bool {
 	return len(added) > 0
 }
 
-// asked asks the model for its next move. A busy server is asked again, and
-// one that will not take a picture or this much of a conversation is sent
-// less, once each.
+// asked asks the model for its next move. A busy server is asked again, one
+// that does not answer in its time once more, and one that will not take a
+// picture or this much of a conversation is sent less, once each.
 func (l *toolTurn) asked() (assist.ChatReply, error) {
 	r := l.r
 	limit := r.s.Assist.Timeout
 	if limit <= 0 {
 		limit = AssistTimeout
 	}
-	less := false
+	less, late := false, false
 	for try := 0; ; try++ {
 		ctx, cancel := context.WithTimeout(l.ctx, limit)
 		reply, cost, err := assist.Conversed(ctx, r.m, l.req)
@@ -255,11 +332,14 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			l.req.Messages = buildchat.NoPictures(l.req.Messages)
 			l.req.Tools = buildchat.Tools(l.has)
 		case assist.Unfit(err) && !less && len(l.req.Messages) > 4:
-			short := buildchat.ShortenTo(l.req.Messages, l.req.TextLen()/2)
+			short := buildchat.ShortenTo(l.req.Messages, l.away, l.req.TextLen()/2)
 			if less = true; (assist.ChatRequest{Messages: short}).TextLen() >= l.req.TextLen() {
 				return reply, err
 			}
 			l.req.Messages = short
+		case errors.Is(err, context.DeadlineExceeded) && !late:
+			late = true
+			r.step("The model did not answer. Asking once more")
 		case assist.Passing(err) && try < len(waitsBetween):
 			r.step("The model is busy. Asking again")
 			select {
@@ -280,24 +360,24 @@ func (l *toolTurn) do(call assist.FunctionCall) (string, []byte, error) {
 	if err := l.turn.Err(); err != nil {
 		return "", nil, err
 	}
-	c, err := buildchat.ReadCall(call.Name, call.Arguments)
-	if err != nil {
-		return "Not done: " + strings.TrimSuffix(err.Error(), ".") + ".", nil, nil
-	}
 	// The same thing asked for again, with nothing changed since, comes to
 	// the same: told twice, and refused after, so that a model that goes
-	// round in circles does not do it at the person's expense.
+	// round in circles does not do it at the person's expense. One that was
+	// wrong is counted too: it is wrong each time.
+	call.Name = buildchat.CallName(call.Name)
 	key := call.Name + "\x00" + call.Arguments
 	if l.same[key]++; l.same[key] > maxSame {
-		return "Not done: you have asked for exactly this before, and nothing has changed since. Do something else, or finish.", nil, nil
+		return "Not done: you have asked for exactly this before, and nothing has changed since. It will not come out differently. Do it another way, or finish and say what could not be done.", nil, nil
+	}
+	l.circles = 0
+	c, err := buildchat.ReadCall(l.req.Tools, call.Name, call.Arguments)
+	if err != nil {
+		return "Not done: " + err.Error(), nil, nil
 	}
 	a := c.Answer
 	left := ""
 	if a != nil && len(a.Left) > 0 {
 		left = "\nNot read, and so not done: " + strings.Join(a.Left, "; ") + "."
-	}
-	if !l.offered(call.Name) {
-		return "Not done: you cannot do that in this turn.", nil, nil
 	}
 	switch call.Name {
 	case buildchat.ToolRead:
@@ -375,12 +455,6 @@ func (l *toolTurn) do(call assist.FunctionCall) (string, []byte, error) {
 	return said + left, nil, err
 }
 
-// offered reports whether a tool is one the model was offered: a model can
-// call what it was not.
-func (l *toolTurn) offered(name string) bool {
-	return slices.ContainsFunc(l.req.Tools, func(t assist.ChatTool) bool { return t.Function.Name == name })
-}
-
 // read shows pages as they are in the copy.
 func (l *toolTurn) read(names []string) string {
 	if len(names) == 0 {
@@ -390,6 +464,10 @@ func (l *toolTurn) read(names []string) string {
 	var b strings.Builder
 	for _, n := range names {
 		n = strings.Trim(n, "/ ")
+		if was, ok := l.away[n]; ok {
+			b.WriteString(was + "\n")
+			continue
+		}
 		body, ok := l.r.next[n]
 		if !ok {
 			b.WriteString("There is no page " + quoted(n) + ".\n")
@@ -430,6 +508,7 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 	look, menus, pkg, refused := r.look, r.menus, r.pkg, len(r.refused)
 	next, tried, was := r.next, r.tried, r.t
 	r.wrong, r.made, r.on = nil, nil, nil
+	l.proved = false
 	r.take(a)
 	var said []string
 	if fresh := r.menus[len(menus):]; len(fresh) > 0 {
@@ -544,18 +623,19 @@ func (r *turnRun) fitting(had, fresh []buildchat.MenuEdit, pages map[string]any)
 	return kept, left
 }
 
-// still is what is wrong with the copy as it stands.
-func (l *toolTurn) still() []string {
+// still is what is wrong with the copy as it stands, once it has been used
+// as its visitors will.
+func (l *toolTurn) still() ([]string, error) {
 	var out []string
 	for _, m := range l.misses {
 		out = append(out, m.String())
 	}
-	for _, f := range l.r.tried.Found {
-		if f.Fix {
-			out = append(out, f.words())
-		}
+	if l.proved {
+		return append(out, l.r.tried.toFix()...), nil
 	}
-	return out
+	found, err := l.r.prove(l.turn)
+	l.proved = err == nil
+	return append(out, found...), err
 }
 
 // tryPage uses a page of the copy as a visitor would.

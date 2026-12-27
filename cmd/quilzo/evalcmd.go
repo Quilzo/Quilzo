@@ -36,6 +36,9 @@ import (
 //	evals/results/NAME/STAMP.json   each evaluation's report
 //	evals/results/NAME/running      present while one is running
 //	agents/evalruns/                the runs they made, kept apart
+//
+// `quilzo eval jobs` measures the assistant instead, and keeps nothing
+// (evaljobs.go).
 
 func evalsDir(root string) string { return filepath.Join(root, "evals") }
 
@@ -539,7 +542,7 @@ func evalUsage() error {
 	return errMisused{errors.New("usage: quilzo eval cases AGENT | keep RUN-ID [expectations] | " +
 		"add AGENT --goal G [--page NAME]... [--file DIGEST]... [expectations] | remove AGENT CASE-ID | " +
 		"seed AGENT | import AGENT FILE | " +
-		"run AGENT [--k 3] [--model] | show AGENT\n" +
+		"run AGENT [--k 3] [--model] | show AGENT | jobs [JOB]...\n" +
 		"  expectations: --finishes --uses a,b --avoids c --asks-before d " +
 		"--answer-has \"text\" --max-steps N --no-refusals\n" +
 		"  a pipeline's: --claims-has \"a | b\" --claims-never \"c | d\"")}
@@ -597,6 +600,17 @@ func cmdEval(root string, args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "jobs":
+		if err := admin(); err != nil {
+			return err
+		}
+		if err := authorise(root, caller, auth.ActUseModels, "/"); err != nil {
+			return fmt.Errorf("the jobs are done with this site's models: %w", err)
+		}
+		if slices.ContainsFunc(args[1:], func(a string) bool { return strings.HasPrefix(a, "-") }) {
+			return evalUsage()
+		}
+		return evalJobsCmd(root, args[1:], caller)
 	case "cases":
 		if len(args) != 2 {
 			return evalUsage()

@@ -756,6 +756,29 @@ change broke goes back to the model to put right. What is still wrong, and
 anything asked for that was not done, is said under the answer. A change that cannot be
 tried is not made.
 
+**It is not done because it says so.** Before a job that changed something
+ends, Quilzo itself goes over every page that is different, on the copy:
+- the page can be made, and its links and buttons lead somewhere;
+- pictures have a description, and every field of a form has a name;
+- its form is filled in and sent, and has to take the answer;
+- a page for members does not show to somebody who is not signed in;
+- with a browser here, it is drawn as wide as a desk and as narrow as a phone:
+  nothing may stick out of the screen, and no words may be too faint to read.
+
+What it finds goes back to the model, exactly, at most twice. If something is
+still wrong and you have connected a dearer model as well, that one is asked
+once, within the same spending limits, and the answer says so. (Where no model
+has a price, it is the next one you connected.) What is wrong
+even then is said under the answer in plain words, and the next thing you ask
+starts from it. What was wrong with a page before is not held against a change.
+
+**A bad moment is waited out.** When a model's service does not answer, the
+program asks again after 2, 8, 20 and 45 seconds, and then stops and says so,
+with what was made kept for you. A call that makes no sense is answered with
+what is wrong with it and what a right one looks like, and a model that goes
+round in circles is stopped. Long pages it has read are put away once they are
+old and read again when needed, so a long job costs less.
+
 **Undo is one press**, for any change in the conversation and not only the
 last. It keeps what other people have written since, and refuses rather than
 guess when the same words were changed again. Changes go into the draft;
@@ -889,6 +912,28 @@ A rule only takes away: there is none that lets an agent do more. An agent
 makes no rule and removes none. A rule made or removed holds from the next
 thing an agent does, and rules that cannot be read stop every agent until they
 can be.
+
+### Is this model good enough to build with?
+
+```
+quilzo eval jobs                            # 25 building jobs, one after another
+quilzo eval jobs page-away a-booking-form   # only these
+```
+
+Each job is a sentence an owner might type, such as "Christmas is over, take
+that page down", given to this assistant with the model you have connected. Each
+starts from a site of its own, a small bakery's or an empty one, which is thrown
+away after: your own site is neither read nor changed. Code then looks at what
+was left. The pages say what was asked, nothing else was touched, the menu goes
+where it should, nothing was made up, and
+[the last check](#changing-the-site-in-a-conversation) found nothing wrong. No
+model judges another.
+
+You see how many came out right, and why the others did not, with the steps, the
+cost and the time of each; `--json` gives the same to a program. The model is
+really asked, so it costs what 25 requests in the conversation cost, charged to
+you and held to the same limits. Run it before you change to a cheaper model,
+and after.
 
 ### One assistant, and what each job may do
 

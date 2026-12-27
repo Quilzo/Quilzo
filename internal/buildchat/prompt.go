@@ -461,6 +461,9 @@ func (a Ask) past() string {
 		if t.Say != "" {
 			b.WriteString("  You: " + one(t.Say) + "\n")
 		}
+		if wrong := t.Unfinished(); len(wrong) > 0 {
+			b.WriteString("  Still wrong when you finished: " + one(strings.Join(wrong, "; ")) + "\n")
+		}
 		if len(t.Plan) > 0 {
 			b.WriteString("  Your plan: " + one(strings.Join(t.Plan, " / ")) + "\n")
 		}

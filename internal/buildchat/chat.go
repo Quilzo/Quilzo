@@ -203,15 +203,19 @@ type Turn struct {
 	Offer *Offer       `json:"offer,omitempty"`
 
 	// Found is what the checks said about the site with this change in it,
-	// and Checked how many pages were opened as a visitor would.
+	// Checked how many pages were opened as a visitor would, and Drawn that
+	// they were drawn at the width of a computer and of a phone.
 	Found   []Finding `json:"found,omitempty"`
 	Checked int       `json:"checked,omitempty"`
+	Drawn   bool      `json:"drawn,omitempty"`
 	// Tried is the pages that were used as a visitor would use them: fields
 	// filled, buttons pressed.
 	Tried []string `json:"tried,omitempty"`
 	// Mended says the checks found something and the model put it right
-	// before anything was written.
-	Mended bool `json:"mended,omitempty"`
+	// before anything was written, and Helper is the other, stronger model
+	// that was asked to when the first could not.
+	Mended bool   `json:"mended,omitempty"`
+	Helper string `json:"helper,omitempty"`
 
 	// Asks is how many times a model was asked, the tokens it used, and
 	// what they cost, in millionths of the gateway's currency, where their
@@ -242,6 +246,20 @@ type Finding struct {
 	Detail string `json:"detail"`
 	// Blocks says the site cannot be published with it.
 	Blocks bool `json:"blocks,omitempty"`
+	// Left says a model was asked to put it right, and it is as it was.
+	Left bool `json:"left,omitempty"`
+}
+
+// Unfinished is what is still wrong that a model was asked to put right,
+// whatever it says of its own work.
+func (t Turn) Unfinished() []string {
+	var out []string
+	for _, f := range t.Found {
+		if f.Left {
+			out = append(out, strings.TrimPrefix(f.Page+": "+f.Detail, ": "))
+		}
+	}
+	return out
 }
 
 // LookChange is a change to how the site looks. It reaches visitors with
