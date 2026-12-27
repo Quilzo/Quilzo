@@ -4,6 +4,11 @@
 package media
 
 import (
+	"bytes"
+	"errors"
+	"image"
+	jpegenc "image/jpeg"
+	pngenc "image/png"
 	"testing"
 	"time"
 )
@@ -48,4 +53,45 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// A picture that was taken can be asked for smaller, turned and cut, in
+// whatever shape its bytes have: made, and no larger than was asked for, or
+// refused.
+func FuzzEdit(f *testing.F) {
+	picture := image.NewRGBA(image.Rect(0, 0, 9, 7))
+	var asJPEG, asPNG bytes.Buffer
+	if err := errors.Join(jpegenc.Encode(&asJPEG, picture, nil), pngenc.Encode(&asPNG, picture)); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(asPNG.Bytes(), 0.1, 0.1, 0.5, 0.5, 90, "16:9", "across", 5, 5)
+	f.Add(asJPEG.Bytes(), -1.0, 0.0, 1e300, 1e300, 180, "1:0", "down", 0, 3)
+	f.Add(asPNG.Bytes(), 0.999, 0.0, 1e-9, 1.0, 45, "99999999999:1", "", 1, 1)
+	now := time.Unix(1786000000, 0)
+	f.Fuzz(func(t *testing.T, body []byte, x, y, w, h float64, turn int, aspect, flip string, mw, mh int) {
+		fl, err := Accept("a", body, now)
+		if err != nil || fl.Kind != Image || len(body) > 1<<20 || fl.Width*fl.Height > 1<<20 {
+			return
+		}
+		_, _, _ = Probe(fl.Format, body)
+		_ = CarriesProvenance(fl.Format, body)
+		if out, err := IconAt(fl.Format, body, min(max(mw, 1), 512)); err == nil && len(out) == 0 {
+			t.Error("an icon of nothing")
+		}
+		opt := Options{MaxWidth: max(mw, 0) % 4096, MaxHeight: max(mh, 0) % 4096}
+		edits := []Edit{{Turn: turn, Flip: flip, Aspect: aspect}, {Crop: &Box{X: x, Y: y, W: w, H: h}, Grey: true}}
+		for _, e := range edits {
+			out, err := Derive(fl.Format, body, e, nil, opt)
+			if err != nil {
+				continue
+			}
+			if opt.MaxWidth > 0 && out.Width > opt.MaxWidth || opt.MaxHeight > 0 && out.Height > opt.MaxHeight || out.Width < 1 || out.Height < 1 {
+				t.Errorf("%dx%d for %+v", out.Width, out.Height, opt)
+			}
+			if got, err := Accept("a", out.Body, now); err != nil || got.Width != out.Width || got.Height != out.Height {
+				t.Errorf("what was made is not a picture of %dx%d: %+v %v", out.Width, out.Height, got, err)
+			}
+		}
+		_, _ = Optimise(fl.Format, body, opt)
+	})
 }

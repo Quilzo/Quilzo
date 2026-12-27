@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/section"
 )
@@ -160,7 +161,8 @@ func TestWhatIsShownAsRightIs(t *testing.T) {
 }
 
 // FuzzReadCall: whatever a model sends, it is read or it is told what is
-// wrong, and nothing stops.
+// wrong, and nothing stops. What was read of it is made to a copy of the
+// pages: those it was given stand, and each one it made can be kept.
 func FuzzReadCall(f *testing.F) {
 	for name, args := range examples {
 		f.Add(name, args)
@@ -168,11 +170,36 @@ func FuzzReadCall(f *testing.F) {
 	}
 	f.Add("edits", `{"edits":[[[]],null,1,"x",{"do":{}}]}`)
 	f.Add("read", `"index"`)
+	f.Add("edits", `{"edits":[{"do":"change_section","page":"index","section":"aa","fields":{"items.0.body":"x","items.9":null,"items.0":null}},`+
+		`{"do":"move_section","page":"index","section":"aa","after":"aa"},{"do":"write_page","page":"n","body":{"sections":[{}]}}]}`)
+	f.Add("try", `{"page":"/","steps":[{"press":"Buy"}],"part":-3}`)
 	tools := Tools(everyTool)
 	f.Fuzz(func(t *testing.T, name, args string) {
-		if c, err := ReadCall(tools, name, args); (c == nil) == (err == nil) {
-			t.Errorf("%s %q: %+v and %v", name, args, c, err)
+		c, err := ReadCall(tools, name, args)
+		if (c == nil) == (err == nil) {
+			t.Fatalf("%s %q: %+v and %v", name, args, c, err)
 		}
 		_, _ = SpokenCalls(tools, args)
+		if c == nil {
+			return
+		}
+		pages := shop(t)
+		Find(pages, c.Words)
+		if c.Answer == nil {
+			return
+		}
+		before := text(t, pages)
+		got := Apply(pages, c.Answer.Edits, Limits{})
+		if text(t, pages) != before {
+			t.Fatal("the pages it was given were changed")
+		}
+		for name, body := range got.Pages {
+			page, _ := body.(map[string]any)
+			if err := assist.Validate(&assist.Proposal{Pages: map[string]any{name: page}}); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		Diff(pages, got.Pages)
+		NewHosts(pages, got.Pages)
 	})
 }

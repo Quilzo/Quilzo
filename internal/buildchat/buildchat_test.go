@@ -922,49 +922,6 @@ func TestHalfAnAnswerIsNotReadAsAWholeOne(t *testing.T) {
 	}
 }
 
-// Whatever a model calls a tool with is read or refused, and what is made of
-// it is a page the store takes.
-func FuzzReadCall(f *testing.F) {
-	tools := []string{ToolFind, ToolTry, ToolSee, ToolSteps, ToolLook, ToolKeep, ToolRule, ToolUse, ToolRead, ToolEdits,
-		ToolMenus, ToolPackage, ToolSkill, ToolPlan, ToolConnect, "nothing"}
-	for i, args := range []string{`{"words":"bread"}`, `{"page":"index","steps":[{"press":"Buy"}],"part":-3}`, `{"page":"/"}`,
-		`{"steps":[{"what":"x","state":"done"}]}`, `{"layer":"body{}"}`, `{"name":"a","description":"b","body":"c"}`, `{"words":"x"}`,
-		`{"do":"search","input":{"q":1}}`, `{"read":["index","index"]}`,
-		`{"edits":[{"do":"change_section","page":"index","section":"aa","fields":{"items.0.body":"x","items.9":null,"items.0":null}},` +
-			`{"do":"move_section","page":"index","section":"aa","after":"aa"},{"do":"write_page","page":"n","body":{"sections":[{}]}}]}`,
-		`{"menus":[{"menu":"main","do":"add","label":"About","page":"about"}]}`, `{"package":{"name":"x"}}`, `{"skill":"x"}`,
-		`{"plan":["", null]}`, `{"connect":["x"]}`, `null`} {
-		f.Add(uint(i), args)
-	}
-	f.Fuzz(func(t *testing.T, i uint, args string) {
-		c, err := ReadCall(tools[i%uint(len(tools))], args)
-		if err != nil {
-			return
-		}
-		if c == nil {
-			t.Fatal("nothing was read and nothing said")
-		}
-		pages := shop(t)
-		Find(pages, c.Words)
-		if c.Answer == nil {
-			return
-		}
-		before := text(t, pages)
-		got := Apply(pages, c.Answer.Edits, Limits{})
-		if text(t, pages) != before {
-			t.Fatal("the pages it was given were changed")
-		}
-		for name, body := range got.Pages {
-			page, _ := body.(map[string]any)
-			if err := assist.Validate(&assist.Proposal{Pages: map[string]any{name: page}}); err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-		}
-		Diff(pages, got.Pages)
-		NewHosts(pages, got.Pages)
-	})
-}
-
 // What trying an answer found quotes the pages, so a model that answers
 // without tools is told it as data too, between lines it cannot be made up.
 func TestWhatTryingFoundIsToldAsData(t *testing.T) {
