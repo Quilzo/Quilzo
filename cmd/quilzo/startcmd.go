@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,15 @@ func goToStart(said bool) error {
 	return os.Chdir(dir)
 }
 
+// startsFromCopy is whether start is given a copy to begin with, which it
+// opens in the folder it is run in.
+func startsFromCopy(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		return name == "from" && strings.HasPrefix(a, "-")
+	})
+}
+
 // firstName is what the first administrator is called when nobody said: the
 // account that starts Quilzo, and "owner" where that is a service's or
 // nobody's, as in a container.
@@ -91,6 +101,7 @@ func cmdStart(root string, args []string) error {
 	siteAddr := fs.String("site-addr", "127.0.0.1:8081", "where the site listens")
 	name := fs.String("name", "", "who the first administrator is; the account starting this when not given")
 	templates := fs.String("templates", "templates", "where the site's design is kept")
+	from := fs.String("from", "", "a copy of everything to begin with, in an empty folder")
 	open := fs.Bool("open", true, "open it in a browser, where there is one")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
@@ -112,6 +123,11 @@ func cmdStart(root string, args []string) error {
 		}
 	}
 
+	if *from != "" {
+		if err := openCopy(root, *templates, *from); err != nil {
+			return err
+		}
+	}
 	made := !isStore(root)
 	if _, err := makeStore(root); err != nil {
 		return err
@@ -132,7 +148,7 @@ func cmdStart(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if first {
+	if first || *from != "" {
 		if err := addressForPeople(root, *siteAddr); err != nil {
 			return err
 		}

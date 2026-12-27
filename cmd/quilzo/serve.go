@@ -830,6 +830,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
+	srv.Copy = copyHooks(root, run.templates)
 	srv.Online = onlineHooks(root, run.templates)
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach

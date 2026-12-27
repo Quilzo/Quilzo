@@ -59,7 +59,7 @@ func build(out, only, version string) error {
 		if err := os.WriteFile(filepath.Join(dir, "go.js"), runner, 0o644); err != nil {
 			return err
 		}
-		scripts := []string{"disk.js", "part.js", "share.js", part + ".js", part + ".jsonc"}
+		scripts := []string{"disk.js", "part.js", "share.js", "used.js", part + ".js", part + ".jsonc"}
 		if part == "office" {
 			scripts = append(scripts, "move.js")
 		}

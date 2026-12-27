@@ -344,6 +344,8 @@ type Server struct {
 
 	// Transfer moves whole sites in and out, and applies starters.
 	Transfer *Transfer
+	// Copy makes a copy of everything, to keep.
+	Copy *Copy
 	// Online puts this store on its owner's own account elsewhere.
 	Online *Online
 	// Decentralised renders the published site so its IPFS identifier can be
@@ -1379,6 +1381,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if s.Online != nil && s.Online.Moved != nil {
 		data["MovedTo"] = s.Online.Moved()
 	}
+	// And one whose day's allowance is running out says so while there is time
+	// to do something about it.
+	if s.Online != nil && s.Online.Used != nil {
+		if m, err := s.Online.Used(r.Context()); err == nil && m.Near() {
+			data["Allowance"] = m
+		}
+	}
 
 	// Where the preference toggles come back to.
 	//
@@ -1985,6 +1994,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
+	mux.HandleFunc("/transfer/copy", s.handleCopy)
 	mux.HandleFunc("/transfer/import", s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)

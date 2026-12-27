@@ -28,6 +28,12 @@ Unreleased
 *** An app can remind people, on their own phone, of a day that comes: a visit
     tomorrow, a certificate that runs out. It stops when they sign out.
 
+** New: a copy of everything, to keep
+*** Transfer makes one encrypted file of your site, your apps and every version,
+    with a key only you have. "quilzo start --from FILE" opens it on a computer.
+*** Online, Quilzo says how much of the day's free allowance is used, and warns
+    you while there is time.
+
 ** New: put it online, on your own Cloudflare account
 *** Publishing has a screen that moves what you made on your computer to your
     own account, where it is open to everybody with your computer off. Two

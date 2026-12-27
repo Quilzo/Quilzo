@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/quilzo/quilzo/internal/allowance"
 )
 
 type onlineFake struct {
@@ -94,5 +96,38 @@ func TestACopySaysSoOnEveryScreen(t *testing.T) {
 	w := postForm(t, srv, "/online/do", tok["dana"], url.Values{"do": {"stay"}}.Encode())
 	if w.Code != 303 || strings.Contains(get(t, srv, "/today", tok["dana"]).Body.String(), "This is a copy.") {
 		t.Errorf("used again, it still says so: %d", w.Code)
+	}
+}
+
+// Where it is online, the screen is how much of the day is used, and every
+// screen says so when that runs out. Nothing there puts it online again.
+func TestTheDaysAllowanceIsSaidInTime(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	m := allowance.Meter{Percent: 12, Again: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC),
+		Lines: []allowance.MeterLine{{What: "Requests", Says: "12,000 of 100,000", Percent: 12}}}
+	var down error
+	srv.Online = &Online{Site: "https://quilzo.example.workers.dev", Used: func(context.Context) (allowance.Meter, error) { return m, down }}
+	page := get(t, srv, "/online", tok["dana"]).Body.String()
+	for _, want := range []string{"12,000 of 100,000", "00:00 UTC", "https://quilzo.example.workers.dev", ">Online<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the screen has no %s", want)
+		}
+	}
+	if strings.Contains(page, "Put it online") || strings.Contains(get(t, srv, "/transfer", tok["dana"]).Body.String(), "/online\">See what") {
+		t.Error("it is offered again, or said before there is need")
+	}
+	m.Percent = 85
+	if page := get(t, srv, "/transfer", tok["dana"]).Body.String(); !strings.Contains(page, "85% of what Cloudflare gives") {
+		t.Error("another screen does not say that it runs out")
+	}
+	if w := postForm(t, srv, "/online/do", tok["dana"], "do=put&token=x&name=y"); w.Code != 404 {
+		t.Errorf("putting online what is: %d", w.Code)
+	}
+	down = errors.New("not just now")
+	if w := get(t, srv, "/online", tok["dana"]); w.Code != 200 || !strings.Contains(w.Body.String(), "ot just now") {
+		t.Errorf("when nobody can say: %d", w.Code)
+	}
+	if w := get(t, srv, "/transfer", tok["dana"]); w.Code != 200 {
+		t.Errorf("another screen, when nobody can say: %d", w.Code)
 	}
 }

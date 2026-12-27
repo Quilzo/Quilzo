@@ -2728,6 +2728,37 @@ To put a newer Quilzo there, or your own domain, open the screen again and paste
 a token. What is kept there stays as it is. A domain is best chosen before
 people sign up, since a passkey belongs to an address.
 
+**How much of the day is used.** Cloudflare's free plan gives an account so much
+each day, from midnight UTC. Your Quilzo there has a screen, **Online**, that
+says how much of it is used: time awake, requests, what was written and read,
+and space. From 80% every screen says so, with what helps. It counts this
+itself, so it is close and not exact. The paid plan has no daily end.
+
+### A copy of everything, to keep
+
+**Transfer**, **Keep a copy of everything** makes one encrypted file of your
+site, your apps, the people in them and every version, wherever your Quilzo
+runs. Whoever may let others in can make one, and the log says that they did.
+
+1. **Make a copy** shows a key. It opens this copy and nothing else does: put it
+   in a password manager, apart from the file. Quilzo does not keep it.
+2. **Download** gives the file.
+
+To open it on a computer, put it in an empty folder and run
+
+```sh
+quilzo start --from quilzo-2026-12-27.qzb
+```
+
+It asks for the key, reads and checks all of the file before anything is in
+place, and starts with a link to sign in by. Passkeys, sessions, tokens and the
+old addresses stay behind, as they belong to where it came from, and accounts
+you had connected are connected again: their passwords are not in the file.
+**Put it online** takes it to a Cloudflare account again.
+
+The file is a backup like any other, so `quilzo backup verify` checks
+it and `quilzo backup restore` opens it into a folder.
+
 The program that goes there is a file of the release you run, and Quilzo checks
 it against the fingerprint it was built with before anything is sent. One built
 by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.
