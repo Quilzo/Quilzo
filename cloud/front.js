@@ -12,7 +12,7 @@ import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
-import { part, lines, whoFrom, sorry } from './part.js';
+import { part, lines, whoFrom, sealed, sorry } from './part.js';
 import { used } from './used.js';
 import { STORE, FRONT, confined, isFronts, isGiven, isPiece, reach } from './share.js';
 
@@ -20,7 +20,7 @@ const DOOR = '127.0.0.1:8081';
 const DAY = 24 * 60 * 60 * 1000;
 const the = (env) => env.FRONT.getByName('front');
 
-export default { fetch: (req, env) => the(env).fetch(req) };
+export default { fetch: (req, env) => sealed(req, () => the(env).fetch(req)) };
 
 // ForOffice is what the office may ask of the front. Nothing on the internet
 // reaches it: only a program on the same account it is bound to by name.

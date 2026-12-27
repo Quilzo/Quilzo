@@ -68,6 +68,23 @@ export function whoFrom(req) {
   return (a.includes(':') ? '[' + a + ']' : a) + ':0';
 }
 
+// sealed is f's answer to a request, over an encrypted connection only. The
+// platform answers plain http too, at its own addresses and a domain of the
+// owner's: whoever comes by it is sent to https before anything is read or
+// answered, and a browser told once goes there by itself for a year.
+export async function sealed(req, f) {
+  const url = new URL(req.url);
+  if (url.protocol === 'http:') {
+    url.protocol = 'https:';
+    return new Response(null, { status: 308, headers: { location: url.href, 'cache-control': 'no-store' } });
+  }
+  const its = await f(url), H = 'strict-transport-security';
+  if (its.headers.has(H)) return its;
+  const a = new Response(its.body, its); // the other's headers cannot be written
+  a.headers.set(H, 'max-age=31536000');
+  return a;
+}
+
 // sorry is the answer when there is none.
 export const sorry = () => new Response('This is not answering just now. Please try again in a minute.\n', {
   status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '30' },

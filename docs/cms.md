@@ -2759,6 +2759,19 @@ you had connected are connected again: their passwords are not in the file.
 The file is a backup like any other, so `quilzo backup verify` checks
 it and `quilzo backup restore` opens it into a folder.
 
+**Lost your passkey there?** Another administrator can send you a link from
+**People**. If you are the only one, open the same screen on your computer,
+paste a token, tick **Give me a new link** and press the button: whoever holds
+the Cloudflare account can always get back in. The link works once, and the log
+says that one was made. Without that computer, set the secret `BEGIN` of the
+Worker that ends in `-office`, in Cloudflare's own settings, to `qzenrol_` and
+52 random characters out of a–z and 2–7; then open `/enrol/` and that secret at
+your Quilzo's address.
+
+**Only encrypted.** Both addresses answer over https alone, and tell browsers to
+stay there. Cloudflare keeps what Quilzo prints, and no list of who asked for
+what, since an address can hold somebody's sign-in link.
+
 The program that goes there is a file of the release you run, and Quilzo checks
 it against the fingerprint it was built with before anything is sent. One built
 by hand names a folder made by `go run ./cloud/build` in `QUILZO_CLOUD`.

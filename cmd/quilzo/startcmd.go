@@ -200,13 +200,7 @@ func startingPerson(root, name, addr, secret string) (who, link string, err erro
 	case name != "":
 	case len(people) > 0:
 		// The one an earlier start or `init --admin` named.
-		for _, p := range people {
-			if pol.Evaluate(p, auth.ActGrant, "/").Allowed {
-				name = p
-				break
-			}
-		}
-		if name == "" {
+		if name = administrator(pol, ""); name == "" {
 			return "", "", nil
 		}
 	default:
@@ -223,6 +217,17 @@ func startingPerson(root, name, addr, secret string) (who, link string, err erro
 		base = strings.TrimSuffix(c.Raw("admin.base_url"), "/")
 	}
 	return name, base + "/enrol/" + secret, nil
+}
+
+// administrator is somebody who may let others in: name, when they may, and
+// otherwise the first who may.
+func administrator(pol *auth.Policy, name string) string {
+	for _, p := range append([]string{name}, pol.Principals()...) {
+		if p != "" && pol.Evaluate(p, auth.ActGrant, "/").Allowed {
+			return p
+		}
+	}
+	return ""
 }
 
 // addressForPeople says where the site is, in a store that has just been

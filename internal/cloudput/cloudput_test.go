@@ -397,7 +397,8 @@ func TestAStoreIsPutOnlineWhole(t *testing.T) {
 	}
 	b, _ := json.Marshal(w.made["shop"])
 	for _, want := range []string{`"entrypoint":"ForFront"`, `"service":"shop-office"`, `"class_name":"Front"`,
-		`"migrations":{"new_tag":"1","steps":[{"new_sqlite_classes":["Front"]}]}`, `"main_module":"front.js"`, `"keep_bindings":["secret_text"]`} {
+		`"migrations":{"new_tag":"1","steps":[{"new_sqlite_classes":["Front"]}]}`, `"main_module":"front.js"`, `"keep_bindings":["secret_text"]`,
+		`"observability":{"enabled":true,"logs":{"enabled":true,"invocation_logs":false}}`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s is not in %s", want, b)
 		}

@@ -9,7 +9,7 @@ import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
-import { part, lines, whoFrom, sorry } from './part.js';
+import { part, lines, whoFrom, sealed, sorry } from './part.js';
 import { arrival } from './move.js';
 import { used } from './used.js';
 import { STORE, both, changes, isFronts, isGiven, isPiece, session, shown } from './share.js';
@@ -19,7 +19,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const AT_ONCE = 4 * 1024 * 1024; // of a file, or of all of them, in one call
 const the = (env) => env.OFFICE.getByName('office');
 
-export default { fetch: (req, env) => the(env).fetch(req) };
+export default { fetch: (req, env) => sealed(req, () => the(env).fetch(req)) };
 
 // ForFront is all the front may ask, and nothing on the internet reaches it.
 // None of it hands over a file by name, says what there is, or changes any.

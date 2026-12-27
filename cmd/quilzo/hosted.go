@@ -5,12 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/enrol"
 )
@@ -62,6 +65,9 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 	if _, err := prepareSite(root, true); err != nil {
 		return "", err
 	}
+	if err := wayBack(root, at, caller); err != nil {
+		return "", err
+	}
 	secret := at.Begin
 	if secret == "" {
 		secret = enrol.NewSecret()
@@ -71,6 +77,38 @@ func prepareHosted(root, templates string, at hostedAt) (link string, err error)
 		return "", err
 	}
 	return link, nil
+}
+
+// wayBack is for an owner who lost their passkey: there is no command to run
+// where there is no computer. Whoever holds the platform's account can put
+// another Quilzo there altogether, so a new Begin set by them makes a link for
+// an administrator, once: the last one is remembered, by its digest.
+func wayBack(root string, at hostedAt, by *Caller) error {
+	if at.Begin == "" {
+		return nil
+	}
+	f, sum := filepath.Join(root, begunFile), fmt.Sprintf("%x", sha256.Sum256([]byte(at.Begin)))
+	was, err := os.ReadFile(f)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if string(was) == sum {
+		return nil
+	}
+	if len(was) > 0 && enteredBefore(root) {
+		pol, err := loadPolicy(root)
+		if err != nil {
+			return err
+		}
+		who := administrator(pol, at.For)
+		if who == "" {
+			return errors.New("a new link was asked for, and there is no administrator to make it for")
+		}
+		if _, _, err := enrolmentWith(root, at.Begin, who, "whoever holds the account Quilzo runs on", enrol.MaxLife, by); err != nil {
+			return err
+		}
+	}
+	return atomicfile.Write(f, []byte(sum), 0o600)
 }
 
 // hostedSettings are what the platform decides: that it ends TLS, and says who

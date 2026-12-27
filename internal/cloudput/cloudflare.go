@@ -231,8 +231,10 @@ func (u Upload) metadata() ([]byte, error) {
 	m := map[string]any{
 		"main_module":        u.Part.Main,
 		"compatibility_date": u.Part.Date,
-		"observability":      map[string]bool{"enabled": true},
-		"keep_bindings":      []string{"secret_text"},
+		// What Quilzo prints is kept, and no list of requests: their addresses
+		// hold people's sign-in and share links, and who asked.
+		"observability": map[string]any{"enabled": true, "logs": map[string]bool{"enabled": true, "invocation_logs": false}},
+		"keep_bindings": []string{"secret_text"},
 	}
 	var given []binding
 	for _, o := range u.Part.Objects.Bindings {
