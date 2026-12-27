@@ -45,6 +45,8 @@ Unreleased
     takes a form, an id and a label. A number written as text is the number.
 *** A run by a model whose job has not been tried out says that it only
     proposed, why, and where to try it out. It ended with an error.
+*** Trying a job out is one press, under Evaluations: Quilzo makes up the work
+    it is tried on. It asked for a test case to be written first.
 
 ** Fixed: a blog with no posts yet kept a site with accounts from publishing
 *** What a package adds to a menu the site already has goes in at the end of it,

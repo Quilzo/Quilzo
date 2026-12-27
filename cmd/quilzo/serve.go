@@ -1218,8 +1218,8 @@ func serveAdmin(root string, run adminRun) error {
 			if _, running := evalRunning(root, name); running {
 				return fmt.Errorf("%s is being evaluated already", name)
 			}
-			if cases, err := loadEvalCases(root, name); err != nil || len(cases) == 0 {
-				return fmt.Errorf("%s has no test cases yet", name)
+			if err := casesToRun(root, name); err != nil {
+				return err
 			}
 			go func() {
 				if _, err := runEvaluation(root, name, k, model, signedIn(by)); err != nil {

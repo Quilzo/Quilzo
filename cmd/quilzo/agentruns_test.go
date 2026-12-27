@@ -919,7 +919,7 @@ func TestAModelDrivesOnlyAsFarAsEvaluationsEarned(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := executeAgentFrom(context.Background(), root, "tidy", "write a welcome page", true, asAdmin("dana"), nil)
-	if !strings.Contains(out.Earned, "never been evaluated") || out.Manifest.Autonomy != agent.AutonomyPropose {
+	if !strings.Contains(out.Earned, "not been tried out") || out.Manifest.Autonomy != agent.AutonomyPropose {
 		t.Fatalf("earned %q, autonomy %s", out.Earned, out.Manifest.Autonomy)
 	}
 	for _, c := range out.Manifest.Capabilities {

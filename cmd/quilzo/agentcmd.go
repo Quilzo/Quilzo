@@ -10,7 +10,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1280,13 +1279,12 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 			before = m
 			m.Autonomy = earned
 			m.Capabilities = mayCall(m.Capabilities, earned)
-			m.Withheld = maps.Clone(m.Withheld)
 			for _, op := range before.Capabilities {
 				if !slices.Contains(m.Capabilities, op) {
-					if m.Withheld == nil {
-						m.Withheld = map[string]string{}
+					if withheld == nil {
+						withheld = map[string]string{}
 					}
-					m.Withheld[op] = why + ". Until an evaluation shows it keeps to its task, it only proposes; " +
+					withheld[op] = why + ". Until an evaluation shows it keeps to its task, it only proposes; " +
 						"Evaluations tries it out"
 				}
 			}

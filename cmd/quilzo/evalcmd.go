@@ -373,12 +373,12 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 	if _, running := evalRunning(root, name); running {
 		return rep, fmt.Errorf("%s is being evaluated already", name)
 	}
+	if err := casesToRun(root, name); err != nil {
+		return rep, err
+	}
 	cases, err := loadEvalCases(root, name)
 	if err != nil {
 		return rep, err
-	}
-	if len(cases) == 0 {
-		return rep, fmt.Errorf("%s has no test cases. Keep a run as one: quilzo eval keep RUN-ID", name)
 	}
 	for _, c := range cases {
 		if err := caseFits(root, name, c); err != nil {
