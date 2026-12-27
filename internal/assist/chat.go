@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/quilzo/quilzo/internal/lazyre"
@@ -321,14 +322,28 @@ type patience struct{}
 // Patient marks work nobody sits waiting for: a job that runs by itself, a
 // site being translated. A busy model is asked again for it (Again), where
 // a visitor is better served by an answer without one.
-func Patient(ctx context.Context) context.Context { return context.WithValue(ctx, patience{}, true) }
+//
+// An outage is waited out once for one piece of work, however many questions
+// it has: each of an evaluation's waited over a minute for a model that had
+// been down since the first. An answer from one begins it again.
+func Patient(ctx context.Context) context.Context {
+	if ctx.Value(patience{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, patience{}, new(atomic.Bool))
+}
 
 // Again does ask, and for patient work does it again while the model is
 // busy. A job had read a form and looked up a record, met one "too many
 // requests", and was over, with nothing to show for either.
-func Again(ctx context.Context, ask func() error) error {
-	err := ask()
-	if ctx.Value(patience{}) == nil {
+func Again(ctx context.Context, ask func() error) (err error) {
+	err = ask()
+	spent, _ := ctx.Value(patience{}).(*atomic.Bool)
+	if spent == nil {
+		return err
+	}
+	defer func() { spent.Store(Passing(err)) }()
+	if spent.Load() {
 		return err
 	}
 	for _, wait := range Waits {

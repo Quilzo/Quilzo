@@ -306,29 +306,31 @@ func TestAJobWaitsForABusyModel(t *testing.T) {
 	assist.Waits = []time.Duration{time.Millisecond, time.Millisecond}
 	t.Cleanup(func() { assist.Waits = waits })
 	busy := &assist.StatusError{Code: 429, Body: "too many requests"}
+	// Each a piece of work of its own: one outage is waited out once a piece.
+	patient := func() context.Context { return assist.Patient(context.Background()) }
 	for _, c := range []struct {
-		ctx    context.Context
+		ctx    func() context.Context
 		fails  []error
 		asked  int
 		answer string
 	}{
-		{assist.Patient(context.Background()), []error{busy, busy}, 3, "ok"},
-		{assist.Patient(context.Background()), []error{busy, busy, busy, busy}, 3, ""},
-		{assist.Patient(context.Background()), []error{&assist.StatusError{Code: 401}}, 1, ""},
-		{context.Background(), []error{busy}, 1, ""},
+		{patient, []error{busy, busy}, 3, "ok"},
+		{patient, []error{busy, busy, busy, busy}, 3, ""},
+		{patient, []error{&assist.StatusError{Code: 401}}, 1, ""},
+		{context.Background, []error{busy}, 1, ""},
 	} {
 		l, _ := OpenLedger(filepath.Join(t.TempDir(), "l.jsonl"), time.Now())
 		m := &faltering{fails: c.fails}
 		g := New(Config{Routes: []Route{{Name: "a", URL: "http://localhost:1/v1", Model: "m"}}}, func(Route) (Model, error) { return m, nil }, l)
 		for name, model := range map[string]assist.Model{"gateway": g.For("agent:x"), "direct": Guarded{Model: m, Personal: true}} {
 			m.asked = 0
-			out, err := model.Complete(c.ctx, "s", "u")
+			out, err := model.Complete(c.ctx(), "s", "u")
 			if out != c.answer || m.asked != c.asked || (err == nil) != (c.answer != "") {
 				t.Errorf("%s, failing %d times: %q after %d, %v", name, len(c.fails), out, m.asked, err)
 			}
 			g.fails, g.downTil = map[string]int{}, map[string]time.Time{}
 			m.asked = 0
-			r, err := model.(assist.Chatter).Chat(c.ctx, talk("Hi", 0))
+			r, err := model.(assist.Chatter).Chat(c.ctx(), talk("Hi", 0))
 			if r.Message.Text() != c.answer || m.asked != c.asked || (err == nil) != (c.answer != "") {
 				t.Errorf("%s, a conversation failing %d times: %q after %d, %v", name, len(c.fails), r.Message.Text(), m.asked, err)
 			}
