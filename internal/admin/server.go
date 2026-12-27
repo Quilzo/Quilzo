@@ -340,6 +340,8 @@ type Server struct {
 
 	// Transfer moves whole sites in and out, and applies starters.
 	Transfer *Transfer
+	// Online puts this store on its owner's own account elsewhere.
+	Online *Online
 	// Decentralised renders the published site so its IPFS identifier can be
 	// computed here rather than taken from whoever stores it.
 	Decentralised *Decentralised
@@ -1917,6 +1919,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/design/install", s.handleDesignInstall)
 	mux.HandleFunc("/design/layer", s.handleDesignLayer)
 	mux.HandleFunc("/design/font", s.handleDesignFont)
+	mux.HandleFunc("/online", s.handleOnline)
+	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
 	mux.HandleFunc("/transfer/import", s.handleImport)

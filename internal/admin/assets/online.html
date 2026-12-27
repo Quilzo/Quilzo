@@ -1,0 +1,98 @@
+{{template "head" .}}
+<h1>Put it online</h1>
+{{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+
+{{define "online-token"}}<div class="field"><label for="o-token">Token from Cloudflare {{template "req"}}</label>
+  <input id="o-token" name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="o-token-help">
+  <p class="hint" id="o-token-help">Used for this, and not kept. You can delete it at Cloudflare afterwards.</p></div>{{end}}
+{{define "online-make-token"}}<p><a class="btn btn-tonal" href="{{.}}" target="_blank" rel="noopener noreferrer">Get a token from Cloudflare</a></p>
+  <p class="hint">Sign in there, or make a free account. Press <strong>Continue to summary</strong>, then
+  <strong>Create Token</strong>, and copy it.</p>{{end}}
+{{define "online-domain"}}<div class="field"><label for="o-domain">Your own domain</label>
+  <input id="o-domain" name="domain" value="{{.}}" placeholder="example.com" spellcheck="false" autocapitalize="none" maxlength="253" aria-describedby="o-domain-help">
+  <p class="hint" id="o-domain-help">One that Cloudflare already looks after for you. Best chosen before people sign up: their passkeys belong to the address.</p></div>{{end}}
+
+{{with .Now}}
+{{if and .Run (not .Run.Over)}}
+<div class="card" role="status" aria-live="polite">
+  <h2>{{.Run.Doing}}</h2>
+  {{if ge .Run.Percent 0}}<p><progress max="100" value="{{.Run.Percent}}" aria-label="{{.Run.Doing}}"></progress> {{.Run.Percent}}%</p>
+  {{else}}<p><progress aria-label="{{.Run.Doing}}"></progress></p>{{end}}
+  <p class="hint">Step {{.Run.Step}} of {{.Run.Steps}}. It goes on if you leave this page; Quilzo has to stay open.</p>
+</div>
+
+{{else if and .Run .Run.Problem}}
+<div class="card bad" role="alert">
+  <h2>It did not work</h2>
+  <p>{{.Run.Problem}}</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit">Try again</button></form>
+</div>
+
+{{else if .Run}}
+<div class="card ok">
+  <h2>{{if .Run.Link}}It is online{{else}}It is up to date{{end}}</h2>
+  <p><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}</a> is your site.</p>
+  {{if .Run.Link}}<p>Sign in there and make a passkey for it. This works once, for a day:</p>
+  <p><a class="btn" href="{{.Run.Link}}" target="_blank" rel="noopener noreferrer">Open your Quilzo online</a></p>
+  <div class="field"><label for="o-link">The same address, for another device</label>
+    <input id="o-link" class="mono" value="{{.Run.Link}}" readonly></div>{{end}}
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="seen"><button type="submit" class="btn-text">I have opened it</button></form>
+</div>
+
+{{else if not .There.IsZero}}
+<p class="lead">It is online. Work on it there: what you change here stays on this computer, and nothing here starts by itself.</p>
+<dl class="kv">
+  <dt>Your site</dt><dd><a href="{{.Site}}" target="_blank" rel="noopener noreferrer">{{.Site}}</a></dd>
+  <dt>Your Quilzo</dt><dd><a href="{{.Admin}}" target="_blank" rel="noopener noreferrer">{{.Admin}}</a></dd>
+  <dt>Version there</dt><dd>{{.Version}}{{if ne .Version .This}} <span class="warn">This computer has {{.This}}</span>{{end}}</dd>
+</dl>
+<details{{if ne .Version .This}} open{{end}}>
+  <summary>{{if ne .Version .This}}Put version {{.This}} there{{else}}Change something about it{{end}}<span class="chev">{{icon "expand_more"}}</span></summary>
+  <form method="post" action="/online/do">
+    <input type="hidden" name="do" value="renew">
+    {{template "online-make-token" .TokenLink}}
+    {{template "online-token"}}
+    {{template "online-domain" ""}}
+    <p class="check"><input id="o-new" type="checkbox" name="link" value="1"> <label for="o-new">Nobody has signed in there yet: give me a new link</label></p>
+    <button type="submit">Put version {{.This}} there</button>
+    <p class="hint">What is kept there stays as it is.</p>
+  </form>
+</details>
+<details>
+  <summary>Work on this computer again<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>This copy starts its own work again, and forgets where the other is. What is online stays online: delete it at Cloudflare if you do not want both.</p>
+  <form method="post" action="/online/do"><input type="hidden" name="do" value="stay"><button type="submit" class="btn-outlined">Use this copy again</button></form>
+</details>
+
+{{else if .Blocked}}
+<p class="notice bad">{{.Blocked}}</p>
+
+{{else}}
+<p class="lead">Your site and your apps on your own Cloudflare account, open to everybody, with this computer switched off. It is free to begin.</p>
+{{if .Begun}}<p class="notice">A try did not get to its end. Try again with the same address: nothing there is lost or doubled.</p>{{end}}
+<h2 class="visually-hidden">Two steps</h2>
+<ol class="steps-list">
+  <li class="step"><div class="step-head"><h3>Say it is you</h3></div>
+  {{template "online-make-token" .TokenLink}}</li>
+  <li class="step"><div class="step-head"><h3>Put it there</h3></div>
+  <form method="post" action="/online/do">
+    <input type="hidden" name="do" value="put">
+    {{template "online-token"}}
+    {{with $.Accounts}}<div class="field"><label for="o-account">Which account {{template "req"}}</label>
+      <select id="o-account" name="account" required>{{range .}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      <p class="hint">The token reaches more than one. Choose, and paste it again.</p></div>{{end}}
+    <div class="field"><label for="o-name">Its name in the address {{template "req"}}</label>
+      <input id="o-name" name="name" value="{{$.Name}}" required pattern="[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?" maxlength="40" spellcheck="false" autocapitalize="none" aria-describedby="o-name-help">
+      <p class="hint" id="o-name-help">Your site is then at <code>{{$.Name}}.your-account.workers.dev</code>.</p></div>
+    <details{{if $.Domain}} open{{end}}><summary>I have a domain of my own<span class="chev">{{icon "expand_more"}}</span></summary>{{template "online-domain" $.Domain}}</details>
+    <button type="submit">Put it online</button>
+  </form></li>
+</ol>
+<details><summary>What goes there, and what does not<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>Everything you made and everything people sent moves, straight from this computer to your account. Cloudflare keeps it; the makers of Quilzo see nothing of it.</p>
+  <p>Sign-ins stay behind, since a passkey belongs to an address: you get a link to begin with, and invite your team from there. Programs that use a token get a new one there. Commands, the browser and models on your own computer do not run at Cloudflare.</p>
+</details>
+{{end}}
+{{end}}
+{{template "foot" .}}

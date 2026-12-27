@@ -103,6 +103,7 @@ var destinations = []destination{
 	{"assistants", "Chatbots", "/assistants", "Build", "agents", "chatbots", auth.ActView},
 
 	{"publishing", "Publishing", "/publishing", "Build", "", "publishing", auth.ActView},
+	{"online", "Put it online", "/online", "Build", "publishing", "publishing", auth.ActGrant},
 	{"review", "Review", "/review", "Build", "publishing", "publishing", auth.ActView},
 	{"notes", "Notes", "/notes", "Build", "publishing", "publishing", auth.ActView},
 	{"history", "History", "/history", "Build", "publishing", "publishing", auth.ActView},
@@ -565,6 +566,10 @@ func visibleTo(s *Server, p principal) []destination {
 		if d.Key != "today" && s.Policy != nil && !s.Policy.Evaluate(p.Name, d.Needs, d.resource()).Allowed &&
 			!(underAnywhere[d.Key] && s.Policy.AnywhereUnder(p.Name, d.Needs, d.resource())) &&
 			!(d.Key == "approvals" && approver(s.Policy, p.Name)) {
+			continue
+		}
+		// Where it is online already there is nothing to put there.
+		if d.Key == "online" && s.Online == nil {
 			continue
 		}
 		// A screen of a feature the security profile switches off is

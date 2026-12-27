@@ -728,7 +728,7 @@ func serveAdmin(root string, run adminRun) error {
 	// authority each publish goes out on.
 	go runScheduler(upkeepCtx, root, scheduler{
 		templates: run.templates,
-		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") },
+		on:        func() bool { return mustConfig(root).Bool("schedule.in_server") && !movedAway(root) },
 		report: func(f firing, err error) {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "  %sscheduled publishing: %v%s\n", noteDim, err, noteReset)
@@ -746,7 +746,7 @@ func serveAdmin(root string, run adminRun) error {
 	// (agenttriggers.go): each on its sponsor's authority, checked when it
 	// starts.
 	go runTriggers(upkeepCtx, root, dispatcher{
-		on:      func() bool { return mustConfig(root).Bool("agents.triggers") },
+		on:      func() bool { return mustConfig(root).Bool("agents.triggers") && !movedAway(root) },
 		runner:  func() *Caller { return resolveCaller(root, flagToken) },
 		workers: mustConfig(root).Int("agents.trigger_runs"),
 		report: func(line string) {
@@ -830,6 +830,7 @@ func serveAdmin(root string, run adminRun) error {
 	designPublishHooks(root, run.templates, srv.DesignSet)
 	srv.Decentralised = decentralisedFor(root, run.templates, s, dw.Current)
 	srv.Transfer = transferHooks(root, s, cfg, signedIn)
+	srv.Online = onlineHooks(root, run.templates)
 	srv.Assist, srv.Skills, srv.House = assistHooks(root, s, run.templates), skillHooks(root), houseStore(root)
 	// What people say about themselves. A display name and a way to reach
 	// them, and deliberately nothing else — every field here is data this

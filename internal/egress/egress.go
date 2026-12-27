@@ -93,6 +93,13 @@ var Purposes = []Purpose{
 			"Chromium already on this machine, or agents do not browse",
 	},
 	{
+		Name: "cloud",
+		What: "putting this Quilzo on its owner's own Cloudflare account when they ask for it: " +
+			"fetching this release's program for it, once, checked against the digest this " +
+			"program carries, and sending that and the store there",
+		Without: "Quilzo runs here, and is put online by other means",
+	},
+	{
 		Name: "federation",
 		What: "delivering activities to followers' inboxes, and fetching a " +
 			"remote actor's public key so their delivery can be verified",

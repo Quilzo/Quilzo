@@ -27,7 +27,8 @@ func main() {
 
 	const root, templates = "/app/.quilzo", "/app/templates"
 	link, err := prepareHosted(root, templates, hostedAt{
-		Admin: os.Getenv("ADMIN_URL"), Site: os.Getenv("SITE_URL"), Begin: os.Getenv("BEGIN")})
+		Admin: os.Getenv("ADMIN_URL"), Site: os.Getenv("SITE_URL"), Begin: os.Getenv("BEGIN"),
+		For: os.Getenv("BEGIN_FOR")})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Quilzo did not start:", err)
 		os.Exit(1)

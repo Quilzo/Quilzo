@@ -132,7 +132,7 @@ export function session(open, say = () => {}, wait = (ms) => new Promise((ok) =>
           if (!r[1]) files += name === 'open' ? 1 : name === 'close' ? -1 : 0;
           return r;
         } catch (e) {
-          if (held === mine) { held = null; files = 0; }
+          if (held === mine) { held = null; files = 0; mine.then((it) => it[Symbol.dispose]?.()).catch(() => {}); }
           const again = !asked || Object.hasOwn(SAME, name) || (name === 'open' && !(args[1] & (3 | O.CREAT | O.TRUNC)));
           if (!again || n === TRIES) { say(name + ' on the other part’s files: ' + e); return [null, 'EIO']; }
           doubt ||= asked;
