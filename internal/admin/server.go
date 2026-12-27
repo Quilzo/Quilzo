@@ -572,8 +572,9 @@ type Server struct {
 	// through Audit, and asks nothing first.
 	AuditRecord func(audit.Record) error
 	AuditReady  func() error
-	// OnSignIn records an authentication. Separate from the handler so the
-	// audit log stays the host's concern.
+	// OnSignIn records a sign-in through the identity provider, and no
+	// other: a passkey's is session.start. It was called for both, so the
+	// log said the provider had vouched for somebody it never saw.
 	OnSignIn func(principal, tokenID string)
 	// OnBadToken is told every credential a request presented that did not
 	// authenticate, and why: the shield checks it against its decoys and

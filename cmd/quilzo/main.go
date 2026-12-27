@@ -448,7 +448,7 @@ working together
   quilzo skill on | asked NAME --read HASH let it pick this one, or use it only when it is named
   quilzo skill off | remove NAME           stop using one, or take it away
   quilzo rule list | remove ID             what every agent here always or never does, and what holds it
-  quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--say WORDS] [--most 5/day:TOOL]
+  quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--never-say WORDS] [--most 5/day:TOOL]
   quilzo review status                     who has agreed to the current draft
   quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
