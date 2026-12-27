@@ -14,7 +14,7 @@ import table from './table.js';
 import { disk } from './disk.js';
 import { part, lines, whoFrom, sealed, sorry } from './part.js';
 import { used } from './used.js';
-import { STORE, FRONT, confined, isFronts, isGiven, isPiece, reach } from './share.js';
+import { STORE, FRONT, confined, isFronts, isGiven, isPiece, news, reach } from './share.js';
 
 const DOOR = '127.0.0.1:8081';
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,30 +35,20 @@ export class ForOffice extends WorkerEntrypoint {
 // Files is the front's files in the office's hands. What it left open or locked
 // is let go when it is done, or gone.
 class Files extends RpcTarget {
-  #r; #over;
-  constructor(r, over) { super(); this.#r = r; this.#over = over; }
-  call(name, args) { return this.#r.call(name, args); }
+  #r; #over; #own;
+  constructor(r, over, own) { super(); this.#r = r; this.#over = over; this.#own = own; }
+  call(name, args) { return this.#own(() => this.#r.call(name, args)); }
   [Symbol.dispose]() { this.#r.end(); this.#over(); }
 }
 
-// How soon the office is told of what a visitor did, by where it was written.
-// An agent somebody is waiting for starts at once; what staff are told of, and
-// agents that start by themselves, within a minute, and then every ten at the
-// most, so that a busy form does not keep the office up all day; the log's box
-// within the hour. While the office is awake it looks by itself.
-const TELL = [
-  { dir: STORE + 'chatact/', after: 0, every: 5_000 },
-  { dir: STORE + 'events/site/', after: 60_000, every: 600_000 },
-  { dir: STORE + 'logbox/', after: 3_600_000, every: 3_600_000 },
-];
-
 export class Front extends DurableObject {
-  #disk; #part; #used; #told = 0; #due = 0; #asked;
+  #disk; #part; #used; #news; #asked;
 
   constructor(ctx, env) {
     super(ctx, env);
     this.#used = used(ctx.storage.sql);
-    this.#disk = disk(this.#used.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#wrote(p) });
+    this.#news = news(() => ctx.waitUntil(this.#tell()), (at) => ctx.waitUntil(ctx.storage.setAlarm(at)));
+    this.#disk = disk(this.#used.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#news.wrote(p) });
     const { ops, whole } = this.#disk;
     for (const d of ['/tmp', '/app/templates', ...['objects', 'refs', 'media', ...FRONT].map((d) => STORE + d)]) whole.folder(d);
     this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stirred: () => this.#used.stirred(), quietly: () => this.#used.rests(), stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
@@ -79,7 +69,7 @@ export class Front extends DurableObject {
   // everything, which makes it ready when it is new itself.
   #first() { return (this.#asked ??= this.env.OFFICE.again().finally(() => { this.#asked = null; })); }
 
-  files() { this.#used.asked(); return new Files(reach(this.#disk.ops, isFronts), this.#used.stay()); }
+  files() { this.#used.asked(); return new Files(reach(this.#disk.ops, isFronts), this.#used.stay(), this.#news.own); }
 
   used() { return this.#used.today(); }
 
@@ -112,18 +102,8 @@ export class Front extends DurableObject {
     return whole.receive(p, (at) => this.env.OFFICE.piece(p, at));
   }
 
-  #wrote(p) {
-    const t = TELL.find((t) => p.startsWith(t.dir) && !p.endsWith('.lock') && !p.endsWith('.beat'));
-    if (!t) return;
-    const now = Date.now(), at = Math.max(now + t.after, this.#told + t.every);
-    if (this.#due && this.#due <= at) return;
-    this.#due = at;
-    this.ctx.waitUntil(at <= now ? this.#tell() : this.ctx.storage.setAlarm(at));
-  }
-
   async #tell() {
-    this.#told = Date.now();
-    this.#due = 0;
+    this.#news.told();
     await this.env.OFFICE.wake();
   }
 
