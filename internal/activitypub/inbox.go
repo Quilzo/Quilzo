@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Who is following, and what arrives in the inbox.
@@ -266,9 +267,10 @@ func validActor(raw string) error {
 		return fmt.Errorf("no actor URL")
 	}
 	// What is checked is what is kept: one with a space beside it would be
-	// another sender than the one without, to everything that compares them.
-	if strings.TrimSpace(raw) != raw {
-		return fmt.Errorf("the URL has a space beside it")
+	// another sender than the one without, to everything that compares them,
+	// and one with a space inside it is no address at all.
+	if strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("the URL has a space in it")
 	}
 	if len(raw) > 2048 {
 		return fmt.Errorf("the URL is longer than 2048 characters")
