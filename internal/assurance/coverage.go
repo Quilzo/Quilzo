@@ -324,16 +324,3 @@ func Between(from, to string, at time.Time) (Period, error) {
 	}
 	return p, nil
 }
-
-// describe renders gaps the way a report does, at most three.
-func describe(in []Period) string {
-	var parts []string
-	for i, p := range in {
-		if i == 3 {
-			return fmt.Sprintf("%s, and %d more",
-				strings.Join(parts, "; "), len(in)-3)
-		}
-		parts = append(parts, p.Missing())
-	}
-	return strings.Join(parts, "; ")
-}

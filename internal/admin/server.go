@@ -5009,28 +5009,6 @@ func (s *Server) publishDesign(checked string) (bool, func(), error) {
 	return s.DesignSet.Published(checked)
 }
 
-// recordPublished records a publish and tells whoever listens: Review →
-// Publish, and a promotion into production, which is the same act.
-//
-// It is recorded, which it was not.
-//
-// Publishing in the browser wrote nothing to the audit log at all: not the publish, not
-// the override, not the reason. The CLI has always recorded all three. So
-// the audit log held every publish made from a script and none made from
-// the browser — which is the interface an ordinary editor uses, and the
-// only one most people ever touch.
-//
-// The override field mattered most. review.html labels the reason box
-// "Recorded." and it was not: the text went into the confirmation page and
-// nowhere else, and site.Publish is not even given it. One free-text field
-// waives four separate gates — unmarked AI content, blocking accessibility
-// failures, expired pages and broken menu links — so what it waived is
-// recorded next to it rather than left to be inferred from what happened
-// to be failing at the time.
-func (s *Server) recordPublished(p principal, pub site.Publication, waived []string, reason string) {
-	s.recordPublishedDesign(p, pub, waived, reason, false)
-}
-
 // recordPublishedDesign is recordPublished for a publish that may have
 // changed the design, which the record says.
 func (s *Server) recordPublishedDesign(p principal, pub site.Publication, waived []string, reason string, design bool) {

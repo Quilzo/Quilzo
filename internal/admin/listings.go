@@ -200,12 +200,6 @@ func looksLikeHash(s string) bool {
 	return true
 }
 
-// templateExample is what showing a listing looks like in a page template.
-const templateExample = `{% for row in listings.unmet_controls.rows %}
-  <li>{{ row.title }} — {{ row.owner }}</li>
-{% end %}
-<p>{{ listings.unmet_controls.total }} in total</p>`
-
 // previewArgs supplies each parameter its default, so a listing with a
 // contextual filter shows something on this screen rather than the empty
 // result a missing argument correctly produces on a page.
@@ -387,11 +381,6 @@ func draftTreeOf(s *Server) (string, error) {
 		return "", err
 	}
 	return c.Tree, nil
-}
-
-// resolver builds the listing resolver for a render.
-func (s *Server) resolver(ref string) *listing.Resolver {
-	return s.resolverAt(s.Store.GetRef(ref))
 }
 
 // resolverAt is the same thing for a commit that has already been resolved.

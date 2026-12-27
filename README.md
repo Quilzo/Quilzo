@@ -7,6 +7,8 @@
 
 <p align="center"><strong>One program that makes a website, and an app customers sign in to, from what you tell one assistant.</strong></p>
 
+<p align="center">The open-source AI website builder and app builder: a modern alternative to WordPress, EmDash and Lovable,<br>on your own Cloudflare account or your own computer.</p>
+
 <p align="center">
   <a href="https://github.com/quilzo/quilzo/actions/workflows/ci.yml"><img src="https://github.com/quilzo/quilzo/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Quilzo/Quilzo"><img src="https://api.scorecard.dev/projects/github.com/Quilzo/Quilzo/badge" alt="OpenSSF Scorecard"></a>
@@ -60,8 +62,10 @@ with `grep quilzo-darwin-arm64 SHA256SUMS | shasum -a 256 -c`. On Windows, take
 [the release](https://github.com/Quilzo/Quilzo/releases/latest).
 [INSTALL](INSTALL) also proves where a release was built.
 
-It runs on Linux, macOS and Windows, and as a container. Running it on your own
-Cloudflare account is coming, and is not here yet.
+It runs on Linux, macOS and Windows, and as a container. To have it open to everybody
+with your computer switched off, press **Put it online**: it moves to
+[your own Cloudflare account](docs/cms.md#put-it-online), whose free plan is enough to
+begin.
 
 ## What you can make
 
@@ -76,6 +80,20 @@ Cloudflare account is coming, and is not here yet.
 
 [Every feature, and where it is](docs/cms.md#every-feature-and-where-it-is) is one
 table in the manual.
+
+## Why Quilzo
+
+| You want | The usual way | With Quilzo |
+|---|---|---|
+| **To begin** | Pick a theme and plugins, or write code | Say what you want, and look at it beside the conversation |
+| **Forms, bookings, a shop, a newsletter, a chatbot** | A plugin or a service for each | All in the one program, kept safe as one |
+| **Customers who sign in** | A second product beside the website | The same site, with rules for who sees which field |
+| **Staff to sign in safely** | A password, and a plugin for the second step | Passkeys from the first minute. SAML, OpenID Connect and SCIM are included |
+| **An AI you can trust with it** | A prompt that asks it to behave | Rules the program keeps, a person's yes, and a signed log |
+| **To own it** | Rent it by the month, where they host it | Free, open source, on your account, and all of it in one file you can take away |
+
+[How it compares](docs/cms.md#how-it-compares) with WordPress, Cloudflare's EmDash,
+Lovable, Framer and Wix, with where each fact is from.
 
 ## How it keeps you safe
 
@@ -113,17 +131,6 @@ This measures the check and not a model. Nine attacks are left out, because the
 benchmark scores them by what changed rather than by what was called. Run it
 yourself, with no key: `python3 scripts/agentdojo/score.py --quilzo quilzo`.
 [The method and its weaknesses](scripts/agentdojo/README.md).
-
-## What it does not do
-
-- It brings no model. You connect one, and pay for it where it is not your own.
-- It has no shopping basket, and holds no card numbers and no orders.
-- It makes no app for Apple's store. An app is the site, installed from the browser,
-  or an Android package you build yourself.
-- It has no plugins that run inside it, and no marketplace.
-- It is not certified. It is built to help with an assessment, and says what
-  [evidence](docs/cms.md#evidence-for-an-assessor) it can show.
-- It is young: there is no version 1.0 and no paid support, and one maintainer.
 
 ## Other ways to install
 

@@ -243,18 +243,6 @@ func secondsUntil(t, now time.Time) int {
 	return int((d + time.Second - 1) / time.Second)
 }
 
-// forget drops buckets nobody has used, so the map does not grow with every
-// caller that ever appeared.
-func (l *limiter) forget(before time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for k, b := range l.buckets {
-		if b.last.Before(before) {
-			delete(l.buckets, k)
-		}
-	}
-}
-
 // writeJSON sends a response with the headers a client needs.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

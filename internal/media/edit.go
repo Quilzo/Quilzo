@@ -88,9 +88,6 @@ func (e Edit) Empty() bool {
 		e.Turn == 0 && strings.TrimSpace(e.Flip) == "" && !e.Grey
 }
 
-// SwapsAxes reports whether the turn exchanges width and height.
-func (e Edit) SwapsAxes() bool { return e.Turn == 90 || e.Turn == 270 }
-
 // Validate refuses a recipe that cannot be carried out.
 //
 // Before anything is decoded, because a refusal that arrives after two seconds

@@ -137,7 +137,39 @@ Everything else runs on all three. On Windows a file is private by the folder it
 is in, so keep the store in your own profile's folder, such as
 `C:\Users\you\quilzo`.
 
-Running Quilzo on your own Cloudflare account is coming, and is not here yet.
+With your computer switched off, it runs on [your own Cloudflare
+account](#put-it-online).
+
+### How it compares
+
+Read on each one's own pages on 27 December 2026. They change, so follow the link
+before you decide.
+
+| | What they say | With Quilzo |
+|---|---|---|
+| **WordPress** | 11,334 new weaknesses were found around it in 2025, and 91% were in plugins ([Patchstack](https://patchstack.com/whitepaper/state-of-wordpress-security-in-2026/)) | Forms, bookings, a shop, a newsletter, chatbots and accounts are parts of one program. No plugin to choose, update or be let down by |
+| | The second step at sign-in comes from a plugin ([handbook](https://developer.wordpress.org/advanced-administration/security/mfa/)) | Passkeys from the first minute, and no password anywhere |
+| **EmDash,** from Cloudflare | A theme is an Astro project, in TypeScript ([Cloudflare](https://blog.cloudflare.com/emdash-wordpress/)) | Say how it should look, show a picture of it, or pick a look. Nobody writes code unless they want to |
+| | Agents work on it from outside, by skills, a command line and MCP ([README](https://github.com/emdash-cms/emdash)) | The assistant is inside, beside the page it is making. Agents from outside may come in too, under the same rules |
+| **Lovable** | $25 or $50 a month for 100 credits; SCIM and audit logs are in the Enterprise plan ([plans](https://docs.lovable.dev/introduction/subscription-plans)) | Free and open source. You pay the model you choose, or run your own. SCIM and a signed log are included |
+| | "Lovable hosts the published app for you" ([publishing](https://docs.lovable.dev/features/publish)) | It is on your own Cloudflare account or your own computer, and the makers of Quilzo see none of it |
+| **Framer** | $10 or $30 a month; single sign-on and SCIM are in the Enterprise plan ([pricing](https://www.framer.com/pricing)) | Single sign-on by SAML or OpenID Connect, and SCIM, are included |
+| **Wix** | A site "needs to be hosted and operated on Wix's servers" ([support](https://support.wix.com/en/article/exporting-or-embedding-your-wix-site-elsewhere)) | One file holds everything, with every version, and opens on any computer |
+
+The names are their owners' and are used only to say what is compared.
+[A site you already have](#bringing-a-site-you-already-have) comes in by its
+address.
+
+### What Quilzo leaves out
+
+- It brings no model. You connect one, and pay for it where it is not your own.
+- It has no shopping basket, and holds no card numbers and no orders.
+- It makes no app for Apple's store. An app is the site, installed from the browser,
+  or an Android package you build yourself.
+- It has no plugins that run inside it, and no marketplace.
+- It is not certified. It is built to help with an assessment, and says what
+  [evidence](#evidence-for-an-assessor) it can show.
+- It is young: there is no version 1.0 and no paid support, and one maintainer.
 
 ---
 

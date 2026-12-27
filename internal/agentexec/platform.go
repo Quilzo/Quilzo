@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/quilzo/quilzo/internal/agent"
@@ -67,16 +66,6 @@ var Bridged = map[string]bool{
 	// because an archetype names them (agent.KindScribe), and what an
 	// archetype names is checked where no module is registered.
 	"meeting_show": false, "propose_minute": true,
-}
-
-// BridgedNames are the bridged operations, sorted.
-func BridgedNames() []string {
-	out := make([]string, 0, len(Bridged))
-	for k := range Bridged {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // Platform performs the bridged operations for a run.

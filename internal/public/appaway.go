@@ -59,7 +59,6 @@ import (
 const (
 	appOnce = "app-once" // the word a device marks one sending with
 	appWho  = "app-who"  // whose account it was written under
-	appName = "app-name" // the field a waiting one is called by
 
 	// awayHeader is set by the worker: awayPage asks for a page as a device
 	// may keep it, and awaySend sends one that waited, which is answered in

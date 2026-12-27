@@ -1832,16 +1832,6 @@ func atMostDur(limit time.Duration, format string) func(string) (bool, string) {
 	}
 }
 
-func atLeastDur(limit time.Duration, format string) func(string) (bool, string) {
-	return func(v string) (bool, string) {
-		d, err := ParseDuration(v)
-		if err != nil || d >= limit {
-			return false, ""
-		}
-		return true, fmt.Sprintf(format, FormatDuration(d))
-	}
-}
-
 // -- lookup -------------------------------------------------------------------
 
 // Lookup finds a setting by key.

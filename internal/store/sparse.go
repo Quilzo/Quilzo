@@ -5,7 +5,6 @@ package store
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -29,68 +28,6 @@ type Change struct {
 	// Value is the new content. Nil with Delete set removes the entry.
 	Value  any
 	Delete bool
-}
-
-// PutPaths writes changes against a base tree and returns the new tree id.
-//
-// The tree is flat on disk — one object listing every path — but the paths are
-// nested, so this is the step that avoids re-hashing. Nesting the tree objects
-// themselves is the next optimisation and a separate one; this removes the
-// cost that dominated, which was hashing n blobs to change one.
-func (s *Store) PutPaths(base string, changes []Change) (string, error) {
-	entries := map[string]string{}
-	if base != "" {
-		existing, err := s.GetTree(base)
-		if err != nil {
-			return "", fmt.Errorf("cannot read the base tree: %w", err)
-		}
-		for path, oid := range existing {
-			entries[path] = oid
-		}
-	}
-
-	for _, c := range changes {
-		if err := validPath(c.Path); err != nil {
-			return "", err
-		}
-		if c.Delete {
-			delete(entries, c.Path)
-			continue
-		}
-		// The only hashing done is for what actually changed.
-		oid, err := s.PutBlob(c.Value)
-		if err != nil {
-			return "", err
-		}
-		entries[c.Path] = oid
-	}
-	return s.PutTree(entries)
-}
-
-// PathsUnder returns every entry beneath a prefix, so a collection can be
-// listed without loading the pages beside it.
-func (s *Store) PathsUnder(tree, prefix string) (map[string]string, error) {
-	all, err := s.GetTree(tree)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for path, oid := range all {
-		if strings.HasPrefix(path, prefix) {
-			out[path] = oid
-		}
-	}
-	return out, nil
-}
-
-// SortedPaths is the deterministic order of a tree's entries.
-func SortedPaths(t map[string]string) []string {
-	out := make([]string, 0, len(t))
-	for p := range t {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // validPath refuses a path that would escape or collide.

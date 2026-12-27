@@ -77,10 +77,6 @@ import (
 // files nobody produces.
 const Version = "2.1.0"
 
-// Schema is the published schema location, which a log names to say what
-// it validates against.
-const Schema = "https://json.schemastore.org/sarif-2.1.0.json"
-
 // The limits a platform applies, from GitHub's published table.
 //
 // Named rather than inlined because the interesting one is not a limit at
@@ -97,8 +93,6 @@ const (
 	MaxRules = 25_000
 	// MaxLocations is locations per result; a hundred are displayed.
 	MaxLocations = 1_000
-	// MaxTags is tags per rule; ten are displayed.
-	MaxTags = 20
 )
 
 // Text is SARIF's multiformat message string.

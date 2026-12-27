@@ -29,12 +29,6 @@ const (
 	kindAppPart = "app-part"
 )
 
-// appPartOf is the collection an addition is to, by its block's name.
-func appPartOf(name string) string {
-	_, of, _ := strings.Cut(name, "/")
-	return of
-}
-
 // appParts are the additions to app data the installed features made, but
 // for except's, by the feature.
 func appParts(root string, installed map[string]*feature.Installed, except string) (map[string][]feature.AppPart, error) {

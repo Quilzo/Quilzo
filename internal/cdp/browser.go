@@ -189,6 +189,3 @@ func (b *Browser) Close() error {
 	}
 	return nil
 }
-
-// Exited is closed when the browser's process has ended.
-func (b *Browser) Exited() <-chan struct{} { return b.exited }

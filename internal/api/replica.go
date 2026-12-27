@@ -5,7 +5,6 @@ package api
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -209,22 +208,6 @@ type objectResponse struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
 	Payload string `json:"payload"`
-}
-
-// decodeObject reads one off the wire, which is the client's half.
-//
-// Living beside the writer on purpose: a serialisation with its two ends in
-// different packages is one where a field gets renamed on one side.
-func decodeObject(body []byte) (string, string, []byte, error) {
-	var resp objectResponse
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return "", "", nil, err
-	}
-	payload, err := base64.StdEncoding.DecodeString(resp.Payload)
-	if err != nil {
-		return "", "", nil, err
-	}
-	return resp.ID, resp.Kind, payload, nil
 }
 
 var _ = store.KindBlob

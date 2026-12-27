@@ -108,9 +108,6 @@ var follows = map[string]string{"scrim": "surface"}
 // test holds the two equal.
 var optIn = map[string]bool{"glow": true, "scrim": true, "scrim-strength": true}
 
-// OptIn reports whether a token is written out only when it is set.
-func OptIn(name string) bool { return optIn[name] }
-
 // Pair is a foreground token that has to stay legible against a background one.
 //
 // Written out rather than inferred from the naming convention. The convention
@@ -697,20 +694,6 @@ func (t *Theme) Value(name string, dark bool) (string, bool) {
 	}
 	_, overridden := set[name]
 	return t.value(tok, dark), overridden
-}
-
-// Overrides returns what was set, for round-tripping into configuration.
-func (t *Theme) Overrides() map[string]string {
-	out := map[string]string{}
-	for k, v := range t.light {
-		out[k] = v
-	}
-	for k, v := range t.dark {
-		if out[k] != v {
-			out[k+".dark"] = v
-		}
-	}
-	return out
 }
 
 // Check reports contrast failures in both schemes.

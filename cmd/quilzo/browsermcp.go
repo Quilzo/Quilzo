@@ -61,10 +61,6 @@ type browserGrant struct {
 	Daily int `json:"daily,omitempty"`
 }
 
-// MaxBrowserGrantHosts matches an agent's declaration: a grant is a
-// browser declaration with a token instead of a run.
-const maxBrowserGrantHosts = 32
-
 // grantOps are everything a grant may offer: the browser's capabilities
 // without signing in, and without looking unless the grant allows
 // pictures, which carry a picture of whatever the page shows.

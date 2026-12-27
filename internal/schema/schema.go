@@ -69,7 +69,6 @@ import (
 // raise is a bound an attacker can raise.
 const (
 	MaxFields      = 64
-	MaxNameLen     = 64
 	MaxTextLen     = 4096
 	MaxLongTextLen = 256 * 1024
 	MaxListItems   = 256

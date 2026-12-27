@@ -196,7 +196,6 @@ type Class = dataclass.Class
 
 // The classes, as the kinds name them.
 const (
-	ClassPublic       = dataclass.Public
 	ClassInternal     = dataclass.Internal
 	ClassConfidential = dataclass.Confidential
 	ClassRestricted   = dataclass.Restricted

@@ -70,7 +70,6 @@ const (
 	// DefaultDays is how long a conversation is kept after it last moved,
 	// unless the assistant says otherwise; MaxDays is the most it may say.
 	DefaultDays = 30
-	MaxDays     = 90
 )
 
 // ErrNotFound is returned for a conversation that does not exist, has been

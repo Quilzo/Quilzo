@@ -298,11 +298,3 @@ func (i Index) Fingerprint(tx, ty int) string {
 func (i Index) At(fingerprint string) []Tile {
 	return append([]Tile(nil), i.where[fingerprint]...)
 }
-
-// Distinctive reports whether a fingerprint appears exactly once.
-//
-// The interesting answer is the false one. A mark anchored to content that
-// occurs four hundred times on the screen is anchored to nothing.
-func (i Index) Distinctive(fingerprint string) bool {
-	return len(i.where[fingerprint]) == 1
-}

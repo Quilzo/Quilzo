@@ -75,16 +75,6 @@ func init() {
 	Permissions = append(Permissions, Atoms...)
 }
 
-// IsAtom reports whether an action is one of the security record's atoms.
-func IsAtom(a Action) bool {
-	for _, p := range Atoms {
-		if p.Action == a {
-			return true
-		}
-	}
-	return false
-}
-
 // MethodSSOPhishingResistant marks a single sign-on whose identity provider
 // said the person used a method that cannot be phished: an amr of hwk, phr
 // or phrh (RFC 8176), or an acr or SAML class the operator named as meaning

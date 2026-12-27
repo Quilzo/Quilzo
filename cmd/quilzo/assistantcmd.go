@@ -588,12 +588,6 @@ func assistantDocument(root, id string) (name, format string, body []byte, err e
 	return f.Name, f.Format, b, nil
 }
 
-// assistantModel is the configured model when the assistant uses one, and
-// nil — extractive — otherwise or when none is configured.
-func assistantModel(a assistant.Assistant) (assistant.Model, string) {
-	return assistantModelAt("", a)
-}
-
 // assistantModelAt routes a chatbot through the model gateway when one is
 // declared, as the caller "chatbot:NAME", so its routes, fallbacks and budget
 // apply. Over budget, the gateway refuses the call and the chatbot answers

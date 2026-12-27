@@ -64,13 +64,6 @@ func (c *SecurityContact) Valid() bool {
 	return c != nil && len(c.Contact) > 0 && !c.Expires.IsZero()
 }
 
-// defaultExpiry is how long a contact is good for when nobody said.
-//
-// A year. The RFC asks for less than a year and gives no default; the point of
-// the field is that somebody looks at it again, and a date far enough away to
-// be forgotten defeats it.
-const defaultExpiry = 365 * 24 * time.Hour
-
 // securityTxt serves the file.
 func (st *Site) securityTxt(w http.ResponseWriter, r *http.Request) {
 	c := st.Security

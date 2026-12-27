@@ -813,43 +813,6 @@ func decode(body []byte) (any, error) {
 	return parsed, nil
 }
 
-// Shape fetches one page and returns the parsed body and the names of the
-// response headers, for an author working out what a tool returns.
-//
-// Deliberately one page, and the header names without their values: a
-// cursor may arrive in a header (KnowBe4's replacement for page numbers is
-// not yet documented), and seeing that a header exists is what an author
-// needs. Key fills {key} for a per-record endpoint.
-func (x *Session) Shape(ctx context.Context, name, key string) (any,
-	[]string, error) {
-
-	e, ok := x.m.Endpoint(name)
-	if !ok {
-		return nil, nil, fmt.Errorf("%s has no endpoint called %q", x.m.Name,
-			name)
-	}
-	if e.Each != nil {
-		if !reKey.MatchString(key) {
-			return nil, nil, fmt.Errorf("%s/%s is read for each %s; name "+
-				"one with --key", x.m.Name, e.Name, e.Each.Of)
-		}
-		e.Path = strings.Replace(e.Path, "{key}", url.PathEscape(key), 1)
-	}
-	_, _, timeout := x.m.Limits()
-	var out Result
-	body, header, err := x.fetchPage(ctx, x.m.first(e, State{}), e, timeout,
-		&out, "")
-	if err != nil {
-		return nil, nil, err
-	}
-	names := make([]string, 0, len(header))
-	for k := range header {
-		names = append(names, k)
-	}
-	sortStrings(names)
-	return body, names, nil
-}
-
 // Read is one endpoint's outcome in a call to All.
 type Read struct {
 	Endpoint string
