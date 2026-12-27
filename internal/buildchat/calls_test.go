@@ -9,8 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/quilzo/quilzo/internal/assist"
+	"github.com/quilzo/quilzo/internal/feature"
+	"github.com/quilzo/quilzo/internal/section"
 )
 
 // What can only have been meant one way is read that way, however a small
@@ -113,6 +116,47 @@ func TestACallWrittenAsWords(t *testing.T) {
 		if got := CallName(in); got != want {
 			t.Errorf("%q became %q", in, got)
 		}
+	}
+}
+
+// What a model is shown as right is right: each edit is made and leaves a
+// page the site draws, and the package can be added.
+func TestWhatIsShownAsRightIs(t *testing.T) {
+	kinds := map[string]bool{}
+	for _, k := range section.Kinds() {
+		kinds[k.Name] = true
+	}
+	prose := func(id string) any {
+		return map[string]any{"id": id, "prose": map[string]any{"title": "Before", "paragraphs": []any{"Words."}}}
+	}
+	for do, one := range editsRight {
+		pages := map[string]any{"index": map[string]any{"title": "Home", "sections": []any{prose("s2"), prose("s4")}}}
+		if do != WritePage {
+			pages["prices"] = map[string]any{"title": "Prices"}
+		}
+		c, err := read(ToolEdits, `{"edits":[`+one+`]}`)
+		if err != nil {
+			t.Errorf("%s: %v", do, err)
+			continue
+		}
+		got := Apply(pages, c.Answer.Edits, Limits{Kinds: kinds})
+		if len(got.Wrong)+len(got.Refused) > 0 || len(got.Made) != 1 || len(Diff(pages, got.Pages)) != 1 {
+			t.Errorf("%s: %+v", do, got)
+		}
+		for name, body := range got.Pages {
+			if bad, _ := section.Validate(body); len(bad) > 0 {
+				t.Errorf("%s leaves %s with %v", do, name, bad)
+			}
+		}
+	}
+	var sent struct {
+		Package json.RawMessage `json:"package"`
+	}
+	if err := json.Unmarshal([]byte(examples[ToolPackage]), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if pkg, notes, err := feature.ReadDraft(string(sent.Package), kinds, "dana", "x", "m", time.Now(), feature.Around{}); err != nil || len(notes) > 0 {
+		t.Errorf("the package: %+v, %q, %v", pkg, notes, err)
 	}
 }
 

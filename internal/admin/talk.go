@@ -854,8 +854,28 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("the change could not be tried, so it was not made: %w", err)
 	}
+	if r.t.Menus != nil {
+		after.Found = beyondMenus(after.Found, r.t.Menus, pages)
+	}
 	r.tried = after
 	return append(trouble, r.tried.toFix()...), nil
+}
+
+// beyondMenus is what was found but for the menu entries that go nowhere
+// only until this turn's menus are saved: a page taken away and its entry
+// with it. The site was tried with the menus there are.
+func beyondMenus(found []Trouble, m *buildchat.MenusChange, pages map[string]any) []Trouble {
+	was, err := buildchat.MenusFrom(m.Before)
+	next, nerr := buildchat.MenusFrom(m.After)
+	if err != nil || nerr != nil {
+		return found
+	}
+	still := next.Broken(pages)
+	return slices.DeleteFunc(found, func(f Trouble) bool {
+		return slices.ContainsFunc(was.Broken(pages), func(p menu.Problem) bool {
+			return p.String() == f.Detail && !slices.Contains(still, p)
+		})
+	})
 }
 
 // prove uses the changed pages as their visitors will (Assist.Prove), adds

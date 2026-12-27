@@ -16,6 +16,7 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/site"
 )
 
@@ -727,6 +728,35 @@ func TestLookingUpInSteps(t *testing.T) {
 	}
 	if l.spent != 110*len(reqs)-110 && l.spent != 110*len(reqs) {
 		t.Errorf("the run was told of %d tokens", l.spent)
+	}
+}
+
+// A page and its entry in the menu that go together leave nothing wrong: the
+// site is tried with the menus there are, in which the entry goes nowhere.
+func TestAPageAndItsMenuEntryGoTogether(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}, "christmas": map[string]any{"title": "Christmas"}, "news": map[string]any{"title": "News"}})
+	entry := func(id string, n int) menu.Item {
+		return menu.Item{ID: id, Label: id, Kind: menu.Page, Target: id, Order: n}
+	}
+	set := &menu.Set{Menus: []menu.Menu{{Name: "main", Label: "Main", Items: []menu.Item{entry("index", 1), entry("christmas", 2), entry("news", 3)}}}}
+	srv.Structure = &Structure{Menus: func() (*menu.Set, error) { return set, nil }, SaveMenus: func(*menu.Set) error { return nil }}
+	for _, c := range []struct{ menus, pages, left string }{
+		{`{"menus":[{"menu":"main","do":"remove","id":"christmas"}]}`, `{"edits":[{"do":"remove_page","page":"christmas"}]}`, ""},
+		{`{"menus":[{"menu":"main","do":"remove","id":"christmas"}]}`, `{"edits":[{"do":"remove_page","page":"news"}]}`, `main: "news" points at "news", which is not published`},
+	} {
+		b, _ := toolBench(t, srv, calls("menus", c.menus), calls("edits", c.pages), says("Gone."))
+		b.found = func(pages map[string]any) []Trouble {
+			var out []Trouble
+			for _, p := range set.Broken(pages) {
+				out = append(out, Trouble{Finding: buildchat.Finding{Detail: p.String(), Blocks: true}, Fix: true})
+			}
+			return out
+		}
+		turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last()
+		if got := strings.Join(turn.Unfinished(), "; "); turn.State != buildchat.Held || got != c.left {
+			t.Errorf("%s left %q, and %+v", c.pages, got, turn)
+		}
 	}
 }
 

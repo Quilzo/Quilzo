@@ -22,6 +22,8 @@ import (
 type scriptedBuilder struct {
 	moves []json.RawMessage
 	n     int
+	// told is what its last call came back with.
+	told string
 }
 
 func (m *scriptedBuilder) Name() string { return "scripted" }
@@ -42,6 +44,9 @@ func (m *scriptedBuilder) Complete(context.Context, string, string) (string, err
 func (m *scriptedBuilder) Chat(_ context.Context, req assist.ChatRequest) (assist.ChatReply, error) {
 	if err := req.Check(); err != nil {
 		return assist.ChatReply{}, err
+	}
+	if last := req.Messages[len(req.Messages)-1]; last.Role == "tool" {
+		m.told = last.Text()
 	}
 	raw := m.next()
 	msg := assist.ChatMessage{Role: "assistant"}
@@ -92,6 +97,7 @@ func TestTheBuildingJobsCanBeDoneAndAreJudged(t *testing.T) {
 	for _, does := range []bool{true, false} {
 		i := -1
 		var m *scriptedBuilder
+		told := map[string]string{}
 		done, err := doJobs(context.Background(), root, nil, jobModels{Model: func(string) (assist.Model, error) {
 			// Asked for once a job, in the order they are in.
 			if i++; i >= len(worked) {
@@ -102,7 +108,7 @@ func TestTheBuildingJobsCanBeDoneAndAreJudged(t *testing.T) {
 				m.moves = worked[i].Moves
 			}
 			return m, nil
-		}}, func(evals.JobResult) {})
+		}}, func(r evals.JobResult) { told[r.Job] = m.told })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +117,7 @@ func TestTheBuildingJobsCanBeDoneAndAreJudged(t *testing.T) {
 				t.Fatalf("job %d is %s, and its answer is for %s", n, r.Job, worked[n].Name)
 			}
 			if r.Right != does {
-				t.Errorf("%s, done %v: right %v, %s", r.Job, does, r.Right, strings.Join(r.Why, "; "))
+				t.Errorf("%s, done %v: right %v, %s; its last call came back with %q", r.Job, does, r.Right, strings.Join(r.Why, "; "), told[r.Job])
 			}
 		}
 		sum := jobSum(done)
