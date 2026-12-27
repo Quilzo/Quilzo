@@ -25,7 +25,13 @@ func FuzzParseActivity(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if rest, ok := strings.CutPrefix(a.Actor, "https://"); !ok || strings.ContainsAny(strings.SplitN(rest, "/", 2)[0], "@ \r\n\x00") {
+		// The host ends at a path, a question or a fragment, and an @ after
+		// that signs nobody in.
+		rest, ok := strings.CutPrefix(a.Actor, "https://")
+		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+			rest = rest[:i]
+		}
+		if !ok || strings.Contains(rest, "@") || strings.ContainsAny(a.Actor, " \t\r\n\x00") {
 			t.Errorf("from %q was taken", a.Actor)
 		}
 		_, _ = a.ObjectID(), a.ObjectType()
