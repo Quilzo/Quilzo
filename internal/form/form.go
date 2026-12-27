@@ -82,6 +82,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -881,6 +882,9 @@ func acceptAll(f *Form, values map[string]string, files map[string]Upload, sourc
 		}
 		out.Values[fl.Name] = v
 	}
+	if human && len(key) > 0 && values[StampField] != "" {
+		out.ID = sameID(key, out, values[StampField])
+	}
 	return out, nil
 }
 
@@ -933,6 +937,24 @@ func check(fl Field, raw string) (string, error) {
 	return raw, nil
 }
 
+// ErrAlready is that this very submission is kept already: a second press of
+// the button, or a browser that sent it again as no answer came.
+var ErrAlready = errors.New("this was sent already")
+
+// sameID names a submission by what it is: the page it was filled in on, who
+// sent it, and every word and file in it. Sent twice it has one name, and is
+// kept once.
+func sameID(key []byte, s Submission, stamp string) string {
+	m := hmac.New(sha256.New, key)
+	b, _ := json.Marshal([]any{"sent", s.Form, s.Source, stamp, s.Values, s.Files}) // strings and numbers, which always encode
+	m.Write(b)
+	for _, k := range slices.Sorted(maps.Keys(s.data)) {
+		sum := sha256.Sum256(s.data[k])
+		m.Write(sum[:])
+	}
+	return hex.EncodeToString(m.Sum(nil)[:16])
+}
+
 func newID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -953,9 +975,9 @@ type Store struct {
 	// zero is MaxKeptFileBytes. A submission whose files would take them
 	// past it is refused with ErrFilesFull.
 	FileCeiling int64
-	// files makes counting what is kept and writing a submission's files
-	// one step, so two arriving together cannot both take the room that
-	// was left for one.
+	// files makes counting what is kept and writing a submission one step,
+	// so two arriving together cannot both take the room that was left for
+	// one, and one sent twice at once is kept once.
 	files sync.Mutex
 	// Erased is told that something kept here has gone, once for each
 	// Delete, Purge or Expire that took any: what was made of a message
@@ -995,9 +1017,12 @@ func (st *Store) Put(s Submission) error {
 	if err != nil {
 		return err
 	}
+	st.files.Lock()
+	defer st.files.Unlock()
+	if _, err := os.Stat(p); err == nil {
+		return ErrAlready
+	}
 	if len(s.data) > 0 {
-		st.files.Lock()
-		defer st.files.Unlock()
 		if err := st.roomFor(s); err != nil {
 			return err
 		}

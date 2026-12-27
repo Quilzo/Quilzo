@@ -6,6 +6,7 @@ package form
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -130,9 +131,11 @@ func TestTheFilesKeptHaveACeiling(t *testing.T) {
 	pic := pngBytes(t)
 	st.FileCeiling = int64(2*len(pic) + len(pic)/2)
 	f := claimForm()
+	from := 0
 	put := func() error {
 		t.Helper()
-		sub, err := AcceptWithFiles(f, sent(map[string]string{"name": "Ana"}),
+		from++
+		sub, err := AcceptWithFiles(f, sent(map[string]string{"name": fmt.Sprint("Ana ", from)}),
 			map[string]Upload{"photo": {Name: "x.png", Data: pic}}, "", time.Now(), testKey)
 		if err != nil {
 			t.Fatal(err)

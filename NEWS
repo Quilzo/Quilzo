@@ -35,6 +35,10 @@ Unreleased
     drafts.
 *** A picture your live site uses can no longer be deleted from Media.
 
+** Fixed: a form sent twice counts once
+*** A second press of the button, or a browser that sent it again as no answer
+    came, was kept as another message. It is thanked again and kept once.
+
 ** New: a copy of everything, to keep
 *** Transfer makes one encrypted file of your site, your apps and every version,
     with a key only you have. "quilzo start --from FILE" opens it on a computer.
