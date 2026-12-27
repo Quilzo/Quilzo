@@ -4185,6 +4185,8 @@ passage about returns, which never says "refund".
 How it works:
 - The site's published passages are embedded once, after each publish, and
   kept by their text's hash, never the text; only new ones are embedded again.
+  What is no longer on the site loses its vector at the next publish, since
+  something of a text can be worked out from one.
 - Each question is embedded as it is asked, charged to the chatbot and masked
   as for any route not allowed personal data.
 - A chatbot that only quotes its pages, or is kept to one route, takes no
