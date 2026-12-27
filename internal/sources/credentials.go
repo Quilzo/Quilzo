@@ -164,10 +164,18 @@ func (v *Vault) Names(source string) []string {
 	return out
 }
 
-// Remove forgets one credential of a source.
+// Remove forgets one credential of a source. Under the lock: while all of
+// them were moved to a new key, one taken away was written back.
 func (v *Vault) Remove(source, name string) error {
 	if err := checkNames(source, name); err != nil {
 		return err
+	}
+	if len(v.Names(source)) > 0 {
+		unlock, err := v.lock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
 	}
 	err := os.Remove(filepath.Join(v.dir(source), name))
 	if errors.Is(err, os.ErrNotExist) {

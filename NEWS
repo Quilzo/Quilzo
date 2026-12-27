@@ -128,6 +128,10 @@ Unreleased
     again, one that went silent held up everything behind it, and a list's name
     with an accent in it is written so that every server takes it.
 
+** Take back a credential you gave a source
+*** `quilzo source credential NAME CREDENTIAL --forget`, or Forget it on the
+    source's page. There was no way to before.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try

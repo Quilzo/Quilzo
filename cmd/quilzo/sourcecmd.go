@@ -43,6 +43,7 @@ func declareSourcecmd() {
 			"                                            pushes from that workflow alone; --every 168h, --owner ADDRESS\n" +
 			"  quilzo source owner NAME ADDRESS         name who is told when the source is stale\n" +
 			"  quilzo source credential NAME CREDENTIAL  keep a connector's credential, sealed in the vault, from standard input\n" +
+			"  quilzo source credential NAME CREDENTIAL --forget  take one away; also take it back where it was made\n" +
 			"  quilzo source run NAME                   run a connector's source now\n",
 		run: cmdSource,
 		needs: map[string]need{
@@ -151,9 +152,18 @@ func cmdSource(root string, args []string) error {
 		}
 		return sourceOwner(root, pos[0], pos[1])
 	case "credential":
-		pos, err := one("quilzo source credential NAME CREDENTIAL   (the value from standard input, or QUILZO_SECRET_VALUE)", 2)
-		if err != nil {
+		fs := flag.NewFlagSet("source credential", flag.ContinueOnError)
+		forget := fs.Bool("forget", false, "take the credential away in place of keeping one")
+		var pos []string
+		if err := parseFlags(fs, args[1:], &pos, 2); err != nil {
 			return err
+		}
+		if len(pos) != 2 {
+			return errMisused{errors.New("usage: quilzo source credential NAME CREDENTIAL   (the value from standard input, " +
+				"or QUILZO_SECRET_VALUE), or --forget")}
+		}
+		if *forget {
+			return sourceForget(root, pos[0], pos[1])
 		}
 		return sourceCredential(root, pos[0], pos[1])
 	case "run":
@@ -393,6 +403,28 @@ func sourceCredential(root, name, credential string) error {
 	record(root, caller.auditRecord("source.credential", register.Area, audit.Success,
 		map[string]string{"source": name, "name": credential}))
 	fmt.Printf("%s of %s is kept, sealed in the vault. It is never shown again; keep it again to change it.\n", credential, name)
+	return nil
+}
+
+// sourceForget takes a credential away. Whatever the source is now: one whose
+// recipe has changed keeps none of its old credentials for want of a name.
+func sourceForget(root, name, credential string) error {
+	src, err := openSources(root)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(src.Vault.Names(name), credential) {
+		return errNotFound{fmt.Errorf("the vault keeps no credential %s for the source %s", clip(credential, 64), clip(name, 64))}
+	}
+	if err := src.Vault.Remove(name, credential); err != nil {
+		return err
+	}
+	if err := recordE(root, resolveCaller(root, flagToken).auditRecord("source.credential-forgotten", register.Area,
+		audit.Success, map[string]string{"source": name, "name": credential})); err != nil {
+		return err
+	}
+	fmt.Printf("%s of %s is gone from the vault. Take it back where it was made too: a copy elsewhere still works.\n",
+		credential, name)
 	return nil
 }
 
