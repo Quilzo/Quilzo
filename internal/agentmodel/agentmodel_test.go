@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -201,20 +202,28 @@ func TestAPagesFieldsReachAWriteWhole(t *testing.T) {
 }
 
 // A record's fields are flat, and only a page's are kept whole: what a
-// record's type takes is text, numbers and yes-or-no.
+// record's type takes is text, numbers and yes-or-no. More than a record
+// takes is refused: which of them were kept was chance.
 func TestARecordsFieldsAreFlatAndCounted(t *testing.T) {
-	var many []string
-	for i := 0; i < MaxFields+20; i++ {
-		many = append(many, fmt.Sprintf(`"f%d":"v"`, i))
+	write := func(n int) (agent.Action, error) {
+		fields := map[string]any{"deep": map[string]any{"a": 1}}
+		for i := range n - 1 {
+			fields[fmt.Sprintf("f%d", i)] = "v"
+		}
+		b, _ := json.Marshal(map[string]any{"op": "write_record", "input": map[string]any{"fields": fields}})
+		return decide(t, &fakeModel{reply: string(b)}, "write_record")(t.Context(), "write", nil)
 	}
-	a, err := decide(t, &fakeModel{reply: `{"op":"write_record","input":{"fields":{"deep":{"a":1},` +
-		strings.Join(many, ",") + `}}}`}, "write_record")(context.Background(), "write", nil)
+	a, err := write(MaxFields)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields := a.Input["fields"].(map[string]any)
-	if _, there := fields["deep"]; there || len(fields) != MaxFields {
+	if _, there := fields["deep"]; there || len(fields) != MaxFields-1 {
 		t.Errorf("%d fields came through, deep among them: %v", len(fields), there)
+	}
+	var held *agent.NotHeld
+	if a, err := write(MaxFields + 1); !errors.As(err, &held) {
+		t.Errorf("more than a record takes was cut to %+v: %v", a, err)
 	}
 }
 
@@ -511,6 +520,41 @@ func TestTheSpansALineCitesAreKept(t *testing.T) {
 			if want != 0 {
 				t.Errorf("%s: the anchors were dropped", reply)
 			}
+		}
+	}
+}
+
+// What an answer holds too much of, or cannot be carried whole, is refused
+// with a reason the model reads, and an answer in another shape than the one
+// asked for is not the run finishing. Any sixteen of seventeen inputs were
+// kept, a command lost the arguments that did not fit, and {} was a run
+// that had done its work.
+func TestAnActionIsTakenWholeOrRefused(t *testing.T) {
+	var many, inputs []string
+	for i := range MaxArgs + 1 {
+		many = append(many, `"a"`)
+		if i <= MaxInputs {
+			inputs = append(inputs, fmt.Sprintf(`"k%d":"v"`, i))
+		}
+	}
+	var held *agent.NotHeld
+	for _, reply := range []string{
+		`{"op":"run_command","input":{"command":"cp","args":[` + strings.Join(many, ",") + `]}}`,
+		`{"op":"run_command","input":{"command":"cp","args":["a",{"b":1}]}}`,
+		`{"op":"run_command","input":{"command":"cp","args":["` + strings.Repeat("x", 5000) + `"]}}`,
+		`{"op":"run_command","input":{` + strings.Join(inputs, ",") + `}}`,
+	} {
+		if a, err := decide(t, &fakeModel{reply: reply}, "run_command")(t.Context(), "copy", nil); !errors.As(err, &held) || held.Action.Op != "run_command" {
+			t.Errorf("%.60s: %+v, %v", reply, a, err)
+		}
+	}
+	a, err := decide(t, &fakeModel{reply: `{"op":"run_command","input":{"command":"head","args":["-n",5,"f"]}}`}, "run_command")(t.Context(), "read", nil)
+	if err != nil || !reflect.DeepEqual(a.Input["args"], []any{"-n", "5", "f"}) {
+		t.Errorf("a number among the arguments: %+v, %v", a, err)
+	}
+	for _, reply := range []string{`{}`, `{"action":"read_page","page":"index"}`, `{"op":""}`} {
+		if a, err := decide(t, &fakeModel{reply: reply}, "read_page")(t.Context(), "look", nil); err == nil {
+			t.Errorf("%s ended the run as done: %+v", reply, a)
 		}
 	}
 }

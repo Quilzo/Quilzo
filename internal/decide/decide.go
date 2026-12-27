@@ -71,6 +71,7 @@ import (
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/claim"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/unfence"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
 
@@ -695,10 +696,7 @@ type rawAnswer struct {
 
 // parse is a reply's answers and the mark it carried.
 func parse(out string) (map[string]rawAnswer, string, error) {
-	body := strings.TrimSpace(out)
-	body = strings.TrimPrefix(body, "```json")
-	body = strings.TrimPrefix(body, "```")
-	body = strings.TrimSuffix(body, "```")
+	body := unfence.All(out)
 	if len(body) > 20_000 {
 		return nil, "", fmt.Errorf("the reply was too long")
 	}
@@ -706,7 +704,7 @@ func parse(out string) (map[string]rawAnswer, string, error) {
 		Mark    string               `json:"mark"`
 		Answers map[string]rawAnswer `json:"answers"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &reply); err != nil {
+	if err := json.Unmarshal([]byte(body), &reply); err != nil {
 		return nil, "", fmt.Errorf("the reply was not the JSON asked for")
 	}
 	return reply.Answers, strings.TrimSpace(reply.Mark), nil

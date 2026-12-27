@@ -18,6 +18,7 @@ import (
 	"github.com/quilzo/quilzo/internal/menu"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/schema"
+	"github.com/quilzo/quilzo/internal/unfence"
 )
 
 // Drafting a feature from a sentence.
@@ -115,14 +116,7 @@ func ReadDraft(answer string, sectionKinds map[string]bool, by, from, model stri
 // site builder asks a model for.
 func readDraft(answer string, sectionKinds map[string]bool, by, from, model string, now time.Time, withSite bool) (*Package, draftedJSON, []string, error) {
 	var d draftedJSON
-	answer = strings.TrimSpace(answer)
-	// A model that wraps its JSON in a code fence is common enough to undo.
-	if strings.HasPrefix(answer, "```") {
-		answer = strings.TrimPrefix(strings.TrimPrefix(answer, "```json"), "```")
-		if i := strings.LastIndex(answer, "```"); i >= 0 {
-			answer = answer[:i]
-		}
-	}
+	answer = unfence.All(answer)
 	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
 	if start < 0 || end <= start {
 		return nil, d, nil, fmt.Errorf("the model's answer holds no JSON object")

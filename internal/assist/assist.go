@@ -70,6 +70,7 @@ import (
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/store"
 	"github.com/quilzo/quilzo/internal/tmpl"
+	"github.com/quilzo/quilzo/internal/unfence"
 )
 
 // Limits on what a proposal may contain. A model asked for one page that returns
@@ -331,16 +332,7 @@ func Ask(ctx context.Context, m Model, instruction string, current map[string]an
 
 // ParseProposal decodes and validates model output.
 func ParseProposal(raw string) (*Proposal, error) {
-	body := strings.TrimSpace(raw)
-	// Models wrap JSON in markdown fences despite being told not to. Stripping a
-	// fence is tolerated because it is unambiguous; anything else is refused.
-	if strings.HasPrefix(body, "```") {
-		if i := strings.IndexByte(body, '\n'); i >= 0 {
-			body = body[i+1:]
-		}
-		body = strings.TrimSuffix(strings.TrimSpace(body), "```")
-		body = strings.TrimSpace(body)
-	}
+	body := unfence.All(raw)
 
 	var p Proposal
 	dec := json.NewDecoder(strings.NewReader(body))
