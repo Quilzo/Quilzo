@@ -5330,8 +5330,8 @@ set, and in a browser, and on a site without accounts, nothing changes.
 
 - **On a phone**, the first places of the app's main menu, the pages for
   members and the account are tabs along the bottom, five at most, each with a
-  picture chosen by its name; the rest are behind More. Any other page has a
-  way back at its top. The bars take the app's colour, in light and in dark,
+  picture chosen by its name; the rest are behind More, and the menu at the
+  top of the page makes way for them. Any other page has a way back at its top. The bars take the app's colour, in light and in dark,
   and stay clear of a notch and of the bar at the foot of the screen. Pages
   slide in and out where the browser can, and do not for somebody who asked
   their device for less motion.
@@ -5371,8 +5371,9 @@ script runs. The worker is network-first, because publishing has to take
 effect at once and a cache that serves yesterday's page is a rollback nobody
 asked for. It keeps no answer marked `no-store` or `private` and no address
 with a query, so a booking, a conversation or a members' page is not left on
-the device; a page not read there opens the offline page. Off, `/sw.js` is a worker that deletes what an earlier one kept and
-unregisters itself, so turning it off clears the devices that visit.
+the device; a page not read there opens the offline page. Off, `/sw.js` is a
+worker that deletes what an earlier one kept and unregisters itself, so turning
+it off clears the devices that visit.
 
 Point `share.form` at one of your forms and it registers as a share target, so
 the operating system offers your site in the share sheet. A share arrives as an ordinary form POST and becomes a submission —

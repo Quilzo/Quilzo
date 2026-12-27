@@ -80,8 +80,9 @@ func TestAnAppsMenuIsItsTabs(t *testing.T) {
 	if !strings.Contains(page, ` data-menu>`) {
 		t.Error("the menu is there twice")
 	}
-	st.Menus = nil
-	if page := get(st, "/classes", nil).Body.String(); strings.Contains(page, "data-menu") {
+	bare := tabbed(t, "classes")
+	bare.Menus = nil
+	if page := get(bare, "/classes", nil).Body.String(); strings.Contains(page, "data-menu") {
 		t.Error("a site with no menu loses the links in its header")
 	}
 	st = tabbed(t, "classes", "shop", "news", "team")
