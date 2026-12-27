@@ -84,7 +84,7 @@ You see only the screens you may use.
 
 | Place | What is in it |
 |---|---|
-| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Review, Notes, History, Transfer, Permanent web |
+| **Build** | Assistant, Skills and rules, Research, Decisions, Make; Pages, Sections, Structure, Listings, Languages; Design, Scripts; Media; Jobs, Chatbots, Meetings; Publishing, Put it online, Review, Notes, History, Transfer, Permanent web |
 | **Data** | Records, Types; Forms, Bookings, Newsletter; App data; Payments |
 | **People** | Team, Access, Single sign-on, Provisioning; Inbox; Members, Boards |
 | **Activity** | Today, Approvals; Analytics, Experiments, Personalisation; Audit log, Provenance; Security, Shield, Sign-ins; Programme and Register |
@@ -6315,6 +6315,7 @@ none: `quilzo help` lists every command with its options.
 |---|---|---|
 | publish, or go back | Publishing, History | `quilzo publish`, `quilzo rollback` |
 | see what changed | Publishing, History | `quilzo diff`, `quilzo log` |
+| put it on your own Cloudflare account | Put it online | - |
 | publish later | Publishing | `quilzo schedule` |
 | try it somewhere first | Publishing | `quilzo env` |
 | have somebody else agree first | Review | `quilzo review` |
@@ -6326,6 +6327,7 @@ none: `quilzo help` lists every command with its options.
 | find links, and send old addresses on | Analytics | `quilzo links`, `quilzo redirect` |
 | find anything | Find | `quilzo find` |
 | take it all out, or bring it in | Transfer | `quilzo export`, `quilzo import` |
+| keep a copy of everything, and open it on any computer | Transfer | `quilzo backup`, `quilzo start --from` |
 | put a copy on the permanent web | Permanent web | `quilzo ipfs` |
 | be followed from the fediverse | All settings | `quilzo fediverse` |
 | copy from another Quilzo | - | `quilzo peer` |
