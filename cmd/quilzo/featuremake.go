@@ -121,9 +121,10 @@ func featureDraftCmd(root string, args []string) error {
 	}
 	path := *outPath
 	if path == "" {
-		path = d.Package.Name + ".json"
-		if d.Package.Name == "" {
-			path = "feature-draft.json"
+		// The model named it, and a name that is no name could be a path.
+		path = "feature-draft.json"
+		if feature.ValidName(d.Package.Name) {
+			path = d.Package.Name + ".json"
 		}
 	}
 	if err := atomicfile.Write(path, d.Body, 0o644); err != nil {
