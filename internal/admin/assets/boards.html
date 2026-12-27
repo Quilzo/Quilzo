@@ -6,6 +6,16 @@
 <p class="lead">Places on the site where members write: comments under a page,
   a discussion. A page shows one with a comments section naming the board.</p>
 
+{{if .Unread}}
+<h2>Damaged</h2>
+<p>These posts could not be read, so nobody can say who wrote them. No page
+  shows them. Delete one when it cannot be put back from a backup.</p>
+<ul class="post-queue">{{range .Unread}}<li class="card">
+  <p class="mono">{{.}}</p>
+  <form method="post" action="/boards/act"><input type="hidden" name="id" value="{{.}}">
+    <button type="submit" name="do" value="delete" class="danger">Delete<span class="visually-hidden"> the damaged post {{.}}</span></button></form>
+</li>{{end}}</ul>
+{{end}}
 {{if or .Boards .Held .Recent}}
 <h2>Waiting for a person</h2>
 {{if .Held}}<ul class="post-queue">{{range .Held}}<li class="card">

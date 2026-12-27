@@ -178,6 +178,9 @@ type personHeld struct {
 	Why string `json:"why"`
 	// Values is what it holds, with --values and in an export.
 	Values map[string]any `json:"values,omitempty"`
+	// Unread is that it could not be read, so whether it is about them is
+	// not known: an erasure leaves it, says so, and is not complete.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // personErased is what an erasure did in one store.
@@ -491,7 +494,13 @@ func personErase(root string, args []string, caller *Caller) error {
 	var done []personErased
 	var faults []error
 	faulty := []string{}
+	unread := []personHeld{}
 	for _, k := range kept {
+		for _, h := range k.held {
+			if h.Unread {
+				unread = append(unread, h)
+			}
+		}
 		if k.erase == nil || len(k.held) == 0 {
 			continue
 		}
@@ -510,6 +519,13 @@ func personErase(root string, args []string, caller *Caller) error {
 	if len(faulty) > 0 {
 		detail["failed"] = strings.Join(faulty, ",")
 	}
+	var unsure []string
+	for _, h := range unread {
+		unsure = append(unsure, h.Store)
+	}
+	if len(unsure) > 0 {
+		detail["unread"] = strings.Join(unsure, ",")
+	}
 	erased := 0
 	for _, e := range done {
 		detail[e.Store] = strconv.Itoa(e.Erased)
@@ -519,7 +535,7 @@ func personErase(root string, args []string, caller *Caller) error {
 		}
 	}
 	outcome := audit.Success
-	if failed != nil {
+	if failed != nil || len(unread) > 0 {
 		outcome = audit.Failure
 	}
 	if err := recordE(root, caller.auditRecord("person.erase", "/", outcome, detail)); err != nil && failed == nil {
@@ -527,7 +543,7 @@ func personErase(root string, args []string, caller *Caller) error {
 	}
 	// What was erased is said either way, and what failed is the error.
 	if !w.JSON(map[string]any{"address": addr, "basis": *basis, "erased": done, "counts": counts,
-		"complete": failed == nil, "failed": faulty}) {
+		"complete": failed == nil && len(unread) == 0, "failed": faulty, "unread": unread}) {
 		for _, e := range done {
 			switch {
 			case e.Waits != nil:
@@ -537,13 +553,20 @@ func personErase(root string, args []string, caller *Caller) error {
 				w.Human("  %-11s %s erased\n", e.Store, count(e.Erased, "thing"))
 			}
 		}
-		if failed == nil {
+		for _, h := range unread {
+			w.Human("  %-11s not erased: %s\n  %-11s   %s\n  %-11s   %s\n", h.Store, h.What, "", onOneLine(h.Ref), "", h.Why)
+		}
+		if failed == nil && len(unread) == 0 {
 			w.Human("  %s erased from every store that kept something about them\n", addr)
 		}
 	}
 	if len(faults) > 0 {
 		return fmt.Errorf("erased %s; not erased from %s, which failed:\n%w", count(erased, "thing"),
 			strings.Join(faulty, ", "), errors.Join(faults...))
+	}
+	if failed == nil && len(unread) > 0 {
+		return fmt.Errorf("erased %s, and this is not complete: something in %s could not be read, and may be about them. "+
+			"Once it is mended or taken away, run this again", count(erased, "thing"), strings.Join(unsure, ", "))
 	}
 	return failed
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
+	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mailaddr"
@@ -91,7 +92,7 @@ func personForms(q *personQuery) (personKept, error) {
 		} else if len(ids) > 0 {
 			k.held = append(k.held, personHeld{What: count(len(ids), "form submission") + " to " + e.Name() +
 				" that could not be read, so nobody can say whose", Ref: strings.Join(ids, ", "),
-				Kept: "until the form's time for them is up", Why: "damaged on the disk; look at them by hand"})
+				Kept: "until the form's time for them is up", Why: "damaged on the disk; look at them by hand", Unread: true})
 		}
 		f, declared := set.Get(e.Name())
 		for _, s := range subs {
@@ -431,7 +432,8 @@ func personMemberData(q *personQuery) (personKept, error) {
 		k.held = append(k.held, personHeld{What: fmt.Sprintf("%s kept for other accounts that could not be read, "+
 			"so whether they name this person is not known", count(others, "record")),
 			Ref: "memberdata", Kept: "until it is erased",
-			Why: "quilzo memberdata records names them, for somebody to read the files and erase what is theirs"})
+			Why:    "quilzo memberdata records names them, for somebody to read the files and erase what is theirs",
+			Unread: true})
 	}
 	if len(found) > 0 || len(theirs) > 0 {
 		k.erase = func(c *Caller, _ register.ErasureBasis) (personErased, error) {
@@ -471,6 +473,17 @@ func personMembers(q *personQuery) (personKept, error) {
 	posts, err := openPosts(q.root)
 	if err != nil {
 		return k, err
+	}
+	// What could not be read is said, not left out, and said again when
+	// their account has gone and it is still there.
+	damaged, err := posts.Unread()
+	if err != nil {
+		return k, err
+	}
+	if len(damaged) > 0 {
+		k.held = append(k.held, personHeld{What: count(len(damaged), "post") + " that could not be read, so nobody can say whose",
+			Ref: strings.Join(damaged, ", "), Kept: "until somebody deletes it",
+			Why: "damaged on the disk; look at it by hand, and quilzo board delete ID takes it away", Unread: true})
 	}
 	var ids []string
 	for _, m := range ms {
@@ -515,7 +528,10 @@ func personMembers(q *personQuery) (personKept, error) {
 					return recordE(q.root, c.auditRecord("member.removed", "/account", audit.Success,
 						map[string]string{"member": id}))
 				})
-				if err != nil {
+				// The account is gone; what could not be read is said with
+				// what the other stores could not read.
+				var left *board.UnreadError
+				if err != nil && !errors.As(err, &left) {
 					return personErased{Erased: n}, err
 				}
 				n++

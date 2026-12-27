@@ -208,3 +208,36 @@ func TestAnAccountIsNotDeletedWithoutItsPosts(t *testing.T) {
 		t.Errorf("tried again: %d", w.Code)
 	}
 }
+
+// A damaged post is no reason to keep an account, and its member is not told
+// that nothing about them is kept.
+func TestAnAccountDeletedBesideADamagedPostSaysSo(t *testing.T) {
+	st, store, posts := boardSite(t, "post")
+	var log []string
+	st.Members.Audit = func(action, id, _ string, ok bool) {
+		if !ok {
+			log = append(log, action+" "+id)
+		}
+	}
+	ada := &visitor{t: t, st: st, site: "same-origin"}
+	signUp(t, ada, newDevice(t), "Ada", "")
+	say(ada, "index", "goodbye")
+	id := ada.memberID(t)
+	_ = filepath.WalkDir(posts.Dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".json") {
+			_ = os.WriteFile(path, nil, 0o600)
+		}
+		return nil
+	})
+	w := ada.form("/account/delete", url.Values{"confirm": {"delete"}})
+	if _, err := store.Get(id); w.Code != http.StatusSeeOther || err == nil {
+		t.Fatalf("the account was kept: %d", w.Code)
+	}
+	page := ada.do(http.MethodGet, w.Header().Get("Location"), nil, "").Body.String()
+	if strings.Contains(page, "Nothing about it is kept") || !strings.Contains(page, "could not be read or erased") {
+		t.Errorf("sent to %s, which says: %s", w.Header().Get("Location"), page)
+	}
+	if len(log) != 1 || log[0] != "member.posts-unread "+id {
+		t.Errorf("the log has %v", log)
+	}
+}

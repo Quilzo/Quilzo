@@ -105,6 +105,10 @@ Unreleased
     one stopped `quilzo person` finding anybody's for a day.
 *** An account that cannot be read is named on Members and in `quilzo person`.
     It was left out, and its member was signed out.
+*** A damaged post no longer hides from an erasure. `quilzo person erase` and
+    `quilzo member remove` erase the rest, name what they could not read and
+    do not call the work done. The Boards screen lists damaged posts, and you
+    can delete them there.
 
 ** Fixed: a full disk cost people their invitation or their recovery codes
 *** A sign-up that could not be saved used up its invitation. The two go

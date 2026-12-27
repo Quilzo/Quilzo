@@ -814,6 +814,12 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		if st.boardsOn() {
 			_, err = st.Boards.Store.RemoveAuthor(m.ID)
 		}
+		// A post that cannot be read may be anybody's: no reason to keep
+		// the account, and on the record for the staff to finish.
+		var damaged *board.UnreadError
+		if errors.As(err, &damaged) {
+			err = nil
+		}
 		deleted := false
 		if err == nil {
 			deleted, err = st.forgetMember(m.ID, func() error { return store.Delete(m.ID) })
@@ -822,20 +828,27 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 			http.Error(w, "your account could not be deleted with everything it keeps, so it is kept; try again", http.StatusInternalServerError)
 			return
 		}
+		said := "deleted"
+		if damaged != nil {
+			st.audit("member.posts-unread", m.ID, r, false)
+			said = "deleted-unsure"
+		}
 		if err != nil {
 			// The account is gone and something sent as it went could not
 			// be erased after it: on the record, for the staff to erase.
 			st.ownedAudit("memberdata.erase", m.ID, "", false)
+			said = "deleted-unsure"
 		}
 		if l := st.Members.Lockout; l != nil {
 			// The networks they signed in from.
 			if err := l.Forget(m.ID); err != nil {
 				st.audit("member.places-kept", m.ID, r, false)
+				said = "deleted-unsure"
 			}
 		}
 		clearSession(w)
 		st.audit("member.deleted", m.ID, r, true)
-		back("deleted")
+		back(said)
 	default:
 		http.NotFound(w, r)
 	}
@@ -901,8 +914,10 @@ var doneMessages = map[string]string{
 	"passkey-added":   "The passkey is added.",
 	"passkey-removed": "The passkey is removed, and everywhere else you were signed in is signed out.",
 	"deleted":         "Your account is deleted, with its passkeys, recovery codes, sessions, posts and records. Nothing about it is kept.",
-	"post-held":       "Your post is waiting for a person to read it. It is listed below until then.",
-	"post-deleted":    "Your post is deleted.",
+	"deleted-unsure": "Your account is deleted, with its passkeys, recovery codes and sessions. Something that may be yours " +
+		"could not be read or erased. The people who run this site have it in their log, to finish by hand.",
+	"post-held":    "Your post is waiting for a person to read it. It is listed below until then.",
+	"post-deleted": "Your post is deleted.",
 }
 
 func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) {

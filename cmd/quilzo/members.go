@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/admin"
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/config"
 	"github.com/quilzo/quilzo/internal/lockout"
 	"github.com/quilzo/quilzo/internal/member"
@@ -230,7 +232,10 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	if err == nil {
 		_, err = posts.RemoveAuthor(id)
 	}
-	if err != nil {
+	// One that cannot be read may be anybody's: no reason to keep the
+	// account, and said once it is gone.
+	var damaged *board.UnreadError
+	if err != nil && !errors.As(err, &damaged) {
 		return fmt.Errorf("the account's posts could not be erased, so the account is kept: %w", err)
 	}
 	// Erased before the account goes, and again after: a record the site
@@ -261,6 +266,10 @@ func removeMember(root string, store *member.Store, id string, done func(id stri
 	if err != nil {
 		return fmt.Errorf("the account is removed, and a record written as it went could not be erased "+
 			"after it; quilzo memberdata records names it: %w", err)
+	}
+	if damaged != nil {
+		return fmt.Errorf("the account is removed, and something it wrote may be left: %w. "+
+			"The Boards screen and quilzo board delete ID take one away", damaged)
 	}
 	return nil
 }

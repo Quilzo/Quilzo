@@ -1568,7 +1568,10 @@ first at a terminal unless given `--yes`. A store that fails does not keep
 what the others hold: every store is erased that can be, the one that
 failed is named in the answer and in the log (`failed` on `person.erase`),
 and running it again once the fault is mended erases what is left, since
-`find` lists only that. The subject map's entry is the
+`find` lists only that. A damaged post, form answer or record may be
+theirs and nobody can say, so it is named under `unread`, the erasure is
+not `complete`, and the command fails until somebody has mended it or taken
+it away (`quilzo board delete ID` for a post). The subject map's entry is the
 register's, which erases a person once, decided by somebody other than
 whoever asked, with a signed record of it (see "Approvals in the security
 record" below):

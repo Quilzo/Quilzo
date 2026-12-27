@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/audit"
+	"github.com/quilzo/quilzo/internal/board"
 	"github.com/quilzo/quilzo/internal/booking"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/mailaddr"
@@ -664,7 +665,7 @@ func TestAPersonIsFoundAndErasedInAMeeting(t *testing.T) {
 func TestAPersonsRecordThatCannotBeReadIsListedAndErased(t *testing.T) {
 	root, token, account := withAna(t)
 	theirs := damagedRecord(t, root, "claims", account, strings.Repeat("c", 32))
-	damagedRecord(t, root, "claims", strings.Repeat("e", 32), strings.Repeat("d", 32))
+	other := damagedRecord(t, root, "claims", strings.Repeat("e", 32), strings.Repeat("d", 32))
 
 	f := findAna(t, root, token)
 	if f.Counts["memberdata"] != 3 {
@@ -681,10 +682,80 @@ func TestAPersonsRecordThatCannotBeReadIsListedAndErased(t *testing.T) {
 	if !said || !others {
 		t.Errorf("person find does not say what could not be read: %+v", f.Held)
 	}
-	if _, e, code := cliRun(t, root, token, "person", "erase", anaTyped, "--basis", "request", "--yes"); code != 0 {
-		t.Fatalf("person erase: %d %s", code, firstLines(e, 4))
+	// The other account's may name her, so it is not complete while it is there.
+	erase := []string{"person", "erase", anaTyped, "--basis", "request", "--yes"}
+	if _, e, code := cliRun(t, root, token, erase...); code == 0 || !strings.Contains(e, "not complete: something in memberdata") {
+		t.Errorf("person erase beside a record nobody can read: %d %s", code, firstLines(e, 4))
 	}
 	if _, err := os.Stat(filepath.Dir(theirs)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Ana is erased and a record of her account is left on the disk: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Dir(other)); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := cliRun(t, root, token, erase...); code != 0 {
+		t.Errorf("person erase once it is gone: %d %s", code, firstLines(e, 4))
+	}
+}
+
+// A post that cannot be read may be the person's: an export names it, an
+// erasure says it is there and is not complete, and it is once the post is
+// taken away. It was passed over in silence.
+func TestADamagedPostLeavesAnErasureUnfinished(t *testing.T) {
+	root, token, account := withAna(t)
+	posts, err := openPosts(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := posts.Add(board.Board{Name: "letters", Title: "Letters"}, "index", account, anaName, "a letter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(posts.Dir, "letters", "*", p.ID+".json"))
+	if len(files) != 1 {
+		t.Fatalf("the post is in %v", files)
+	}
+	if err := os.Truncate(files[0], 20); err != nil {
+		t.Fatal(err)
+	}
+	if o, _, _ := cliRun(t, root, token, "person", "find", anaTyped); !strings.Contains(o, p.ID) {
+		t.Errorf("finding her does not name it: %s", o)
+	}
+	o, stderr, code := cliRun(t, root, token, "--json", "person", "erase", anaTyped, "--basis", "request", "--yes")
+	var erased struct {
+		Complete bool
+		Failed   []string
+		Erased   []personErased
+		Unread   []personHeld
+	}
+	if err := json.Unmarshal([]byte(o), &erased); err != nil {
+		t.Fatalf("person erase answered %s (%v)", o, err)
+	}
+	if code == 0 || erased.Complete || len(erased.Failed) != 0 || len(erased.Unread) != 1 || erased.Unread[0].Ref != p.ID {
+		t.Errorf("answered %d, complete %v, failed %v, unread %+v: %s", code, erased.Complete, erased.Failed, erased.Unread, stderr)
+	}
+	got := map[string]int{}
+	for _, x := range erased.Erased {
+		got[x.Store] = x.Erased
+	}
+	if got["members"] != 1 || got["forms"] != 1 {
+		t.Errorf("what could be read was erased: %v", got)
+	}
+	var last audit.Event
+	events, _ := audit.Read(auditPath(root))
+	for _, ev := range events {
+		if ev.Action == "person.erase" {
+			last = ev
+		}
+	}
+	if last.Outcome != audit.Failure || last.Detail["unread"] != "members" {
+		t.Errorf("the log says %s, unread %q", last.Outcome, last.Detail["unread"])
+	}
+	if _, stderr, code := cliRun(t, root, token, "board", "delete", p.ID); code != 0 {
+		t.Fatalf("taking the damaged post away: %s", stderr)
+	}
+	o, stderr, code = cliRun(t, root, token, "--json", "person", "find", anaTyped)
+	if code != 0 || strings.Contains(o, p.ID) {
+		t.Errorf("finding her after that: %d %s %s", code, o, stderr)
 	}
 }
