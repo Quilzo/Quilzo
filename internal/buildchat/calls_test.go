@@ -85,10 +85,9 @@ func TestACallWrittenAsWords(t *testing.T) {
 		"```json\n{\"name\":\"read\",\"parameters\":{\"read\":[\"index\"]}}\n```",
 		"<tool_call>\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n</tool_call>",
 		`[{"name":"read","arguments":{"read":["index"]}}]`,
-		"I will look first.\n```json\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n```\nThen I change it.",
 	} {
-		got := SpokenCalls(tools, said)
-		if len(got) != 1 || got[0].Function.Name != "read" {
+		got, alone := SpokenCalls(tools, said)
+		if len(got) != 1 || !alone || got[0].Function.Name != "read" {
 			t.Errorf("%s: %+v", said, got)
 			continue
 		}
@@ -98,8 +97,16 @@ func TestACallWrittenAsWords(t *testing.T) {
 	}
 	for _, said := range []string{"", "I read the page.", `{"name":"rm","arguments":{}}`, `{"say":"hello"}`, `I called {"name":"read"}`, `{"name":"read"`,
 		"Put this in your file:\n```json\n{\"name\":\"Hart\"}\n```"} {
-		if got := SpokenCalls(tools, said); got != nil {
+		if got, _ := SpokenCalls(tools, said); got != nil {
 			t.Errorf("%q was taken for a call: %+v", said, got)
+		}
+	}
+	for _, said := range []string{
+		"The page says:\n```json\n{\"name\":\"read\",\"arguments\":{\"read\":[\"index\"]}}\n```",
+		"<tool_call>{\"name\":\"read\",\"arguments\":{}}</tool_call> is what it says.",
+	} {
+		if got, alone := SpokenCalls(tools, said); len(got) != 1 || alone {
+			t.Errorf("%q: %+v, alone %v", said, got, alone)
 		}
 	}
 	for in, want := range map[string]string{"read": "read", "": "unnamed", "a b/c": "a_b_c", strings.Repeat("x", 200): strings.Repeat("x", 64)} {
@@ -123,6 +130,6 @@ func FuzzReadCall(f *testing.F) {
 		if c, err := ReadCall(tools, name, args); (c == nil) == (err == nil) {
 			t.Errorf("%s %q: %+v and %v", name, args, c, err)
 		}
-		_ = SpokenCalls([]assist.ChatTool{}, args)
+		_, _ = SpokenCalls(tools, args)
 	})
 }

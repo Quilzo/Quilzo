@@ -359,28 +359,33 @@ func sectionMeant(e any) any {
 	return e
 }
 
-// inBlocks is what a text has in blocks of the given marks, or the whole of
-// it when it has none.
-func inBlocks(s, from, to string) string {
-	_, rest, ok := strings.Cut(s, from)
+// inBlocks is what a text has in blocks of the given marks and what it has
+// beside them; one with no block is taken whole.
+func inBlocks(s, from, to string) (in, beside string) {
+	before, rest, ok := strings.Cut(s, from)
 	if !ok {
-		return s
+		return s, ""
 	}
-	var b strings.Builder
 	for ok {
-		in, after, _ := strings.Cut(rest, to)
-		b.WriteString(strings.TrimPrefix(in, "json") + "\n")
-		_, rest, ok = strings.Cut(after, from)
+		beside += before
+		one, after, _ := strings.Cut(rest, to)
+		in += strings.TrimPrefix(one, "json") + "\n"
+		before, rest, ok = strings.Cut(after, from)
 	}
-	return b.String()
+	return in, beside + before
 }
 
 // SpokenCalls is the calls a model wrote as its words, as some small ones
-// do: JSON that names one of its tools and what to call it with, which is
-// the whole of what it said or all it put in a block. Anything beside that,
-// and it is something said.
-func SpokenCalls(tools []assist.ChatTool, said string) []assist.ToolCall {
-	said = inBlocks(inBlocks(said, "<tool_call>", "</tool_call>"), "```", "```")
+// do: JSON that names one of its tools and what to call it with. alone says
+// that it said nothing else. Among other words they are not to be made: a
+// model that only repeats what a page says would do what the page says.
+func SpokenCalls(tools []assist.ChatTool, said string) (calls []assist.ToolCall, alone bool) {
+	said, beside := inBlocks(said, "<tool_call>", "</tool_call>")
+	said, more := inBlocks(said, "```", "```")
+	return spoken(tools, said), strings.TrimSpace(beside+more) == ""
+}
+
+func spoken(tools []assist.ChatTool, said string) []assist.ToolCall {
 	if said = strings.TrimSpace(said); !strings.HasPrefix(said, "{") && !strings.HasPrefix(said, "[") || len(said) > maxAnswer {
 		return nil
 	}

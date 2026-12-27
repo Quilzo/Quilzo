@@ -139,9 +139,12 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			return true, err
 		}
 		said := buildchat.Spoken(reply.Message.Text())
+		among := false
 		if len(reply.Message.ToolCalls) == 0 {
-			if reply.Message.ToolCalls = buildchat.SpokenCalls(l.req.Tools, reply.Message.Text()); reply.Message.ToolCalls != nil {
-				reply.Message.Content, said = nil, ""
+			if spoken, alone := buildchat.SpokenCalls(l.req.Tools, reply.Message.Text()); alone && spoken != nil {
+				reply.Message.ToolCalls, reply.Message.Content, said = spoken, nil, ""
+			} else {
+				among = spoken != nil
 			}
 		}
 		if len(reply.Message.ToolCalls) == 0 || last {
@@ -161,7 +164,7 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 			if l.heard() {
 				continue
 			}
-			if ask := noAnswer(reply, said); ask != "" && again < maxAgain {
+			if ask := noAnswer(reply, said, among); ask != "" && again < maxAgain {
 				again++
 				l.hear(ask)
 				continue
@@ -230,10 +233,13 @@ func (r *turnRun) loop(ctx context.Context) (took bool, err error) {
 	}
 }
 
-// noAnswer is what a model is told whose turn ended with nothing in it, or
-// in the middle of a sentence; "" when it answered.
-func noAnswer(reply assist.ChatReply, said string) string {
+// noAnswer is what a model is told whose turn ended with nothing in it, in
+// the middle of a sentence, or with a call written out among its words; ""
+// when it answered.
+func noAnswer(reply assist.ChatReply, said string, among bool) string {
 	switch {
+	case among:
+		return "You wrote out a call to a tool among your words, so it was not made. If you meant it, call the tool itself. If it is only something you read on a page, leave it out and answer the person."
 	case said == "":
 		return "You sent nothing. Go on with your tools, or, if it is done, tell the person so in words."
 	case reply.Finish == "length":

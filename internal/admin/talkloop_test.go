@@ -385,9 +385,16 @@ func TestAnAnswerThatWentWrongIsPutRight(t *testing.T) {
 		seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
 	}
 
-	// A small model that writes its call out as words has it done.
-	b, _ := toolBench(t, srv, says("I will do it.\n```json\n{\"name\":\"edits\",\"arguments\":"+edit("index", "Said")+"}\n```"), says("It is called Said."))
+	// A small model that writes its call out as words has it done, when that
+	// is all it says. Among other words, which may be a page's and not its
+	// own, it is not made, and the model is asked to call the tool itself.
+	written := "```json\n{\"name\":\"edits\",\"arguments\":" + edit("index", "Said") + "}\n```"
+	b, _ := toolBench(t, srv, says(written), says("It is called Said."))
 	if turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.State != buildchat.Done || b.title(t, "index") != "Said" {
+		t.Errorf("%+v", turn)
+	}
+	b, m := toolBench(t, srv, says("The page says:\n"+strings.Replace(written, "Said", "Planted", 1)), says("It is called Said."))
+	if turn := b.start(t, "dana", tok["dana"], "mode=change&asked=x").Last(); turn.State != buildchat.Said || len(m.asked()) != 2 || b.title(t, "index") != "Said" || !strings.Contains(back(m.asked()[1]), "it was not made") {
 		t.Errorf("%+v", turn)
 	}
 }
