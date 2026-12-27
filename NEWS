@@ -132,6 +132,13 @@ Unreleased
 *** `quilzo source credential NAME CREDENTIAL --forget`, or Forget it on the
     source's page. There was no way to before.
 
+** Fixed: what a power cut or too many open files did to a save
+*** A page saved as the power went could never be read again, not even after
+    saving the same words once more. Saving it again mends it.
+*** A draft that could not be read for a moment was taken for an empty site, and
+    the save put one page in place of all of them. The save is refused now, and
+    nothing changes.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try
