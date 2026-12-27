@@ -1619,7 +1619,9 @@ JavaScript. With it, a card is dragged from one column to the next, and what
 somebody else adds or moves appears on the page by itself, for those who may
 see it. When two people change the same record at once, the second is told and
 keeps what they typed, and nothing is written over. Drawn in the admin, before
-it is published, the section has made-up rows. The same section shows
+it is published, the section has made-up rows. A page that is called what its
+first section is says so once, and a screen reader still finds the section by
+its heading. The same section shows
 [figures and charts](#figures-charts-and-fields-that-are-worked-out).
 
 **Looked at first.** With `"review": true` a person sees a record before other
@@ -1849,7 +1851,9 @@ make 0.3 and money adds up to the penny; halves are rounded up, as on paper.
 collection has at most 12.
 
 `unit` and `decimals` say how a number is written, on a formula and on a field
-of the kind `number`. A formula is in lists, tables, filters, figures and
+of the kind `number`. A large one has its thousands apart as the page's
+language does, £1,250.00 or 1.250 kg. A number with neither is shown as it was
+typed, since it may be a year. A formula is in lists, tables, filters, figures and
 charts, in what staff and a job read, and in a person's export. Whoever reads
 it must be let read every field it is worked out from, or the collection is
 refused: a total beside a price tells the quantity.
@@ -1967,7 +1971,10 @@ Each record belongs to somebody with an account, who sees it, may change it
 and takes it with them, so a row says whose it is in a column headed Account
 (or Member, Owner, Whose or Person), with the name on the account or its id, or
 all of them are one person's. A row may fill in what whoever keeps a record
-may write, or staff may change; files are added on each record afterwards.
+may write, or staff may change; files are added on each record afterwards. A
+column for a field that is worked out is left out, and the look says so: the
+record works it out from its other fields. Records brought in are counted in
+figures, charts and totals like any others, once all of them are there.
 The same spreadsheet again adds nothing that is there already, at the same
 moment too. No job starts for a record brought in, and none of them waits to
 be looked at.

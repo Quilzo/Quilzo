@@ -57,6 +57,9 @@ type figView struct {
 
 type figTile struct{ Label, Say, Note string }
 
+// Room is how many characters its number is.
+func (t figTile) Room() int { return max(1, utf8.RuneCountInString(t.Say)) }
+
 type figKey struct{ Class, Name string }
 
 // figTick is a word beside the chart, at so many parts of a hundred across or

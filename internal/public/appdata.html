@@ -24,7 +24,7 @@
 {{template "quick" ($v.Of .)}}</li>{{end}}{{end}}
 {{define "keys"}}{{with .Key}}<ul class="qz-fig-keys" role="list">{{range .}}<li><span class="qz-fig-dot {{.Class}}"></span>{{.Name}}</li>{{end}}</ul>{{end}}{{end}}
 {{define "tip"}}<span class="qz-fig-tip"><b>{{.Name}}</b>{{range .Tip}}<span>{{if .Class}}<i class="qz-fig-dot {{.Class}}"></i>{{.Name}} {{end}}{{.Say}}</span>{{end}}</span>{{end}}
-{{define "figures"}}{{if .Tiles}}<dl class="qz-figs">{{range .Tiles}}<div class="card qz-fig-tile"><dt>{{.Label}}{{with .Note}} <span class="muted">{{.}}</span>{{end}}</dt><dd>{{.Say}}</dd></div>{{end}}</dl>
+{{define "figures"}}{{if .Tiles}}<dl class="qz-figs">{{range .Tiles}}<div class="card qz-fig-tile" style="--room:{{.Room}}"><dt>{{.Label}}{{with .Note}} <span class="muted">{{.}}</span>{{end}}</dt><dd>{{.Say}}</dd></div>{{end}}</dl>
 {{else if .Empty}}<p class="muted">{{.Empty}}</p>
 {{else}}<figure class="qz-fig" style="--room:{{.Room}}">
 <figcaption>{{with .Lead}}<b class="qz-fig-lead">{{.}}</b> {{end}}<span class="muted">{{.Says}}</span></figcaption>

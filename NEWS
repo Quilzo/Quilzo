@@ -33,7 +33,7 @@ Unreleased
 *** A field can be worked out from the others: price * quantity, days(from,
     to), if(score >= 15, "High", "Low"). It has a unit and decimals, and is in
     lists, filters, charts and exports. Numbers are exact: money adds up to
-    the penny.
+    the penny, and large ones are written as the page's language does.
 *** The leak check plants numbers too, and refuses a publish that would show
     a figure worked out from a record somebody may not read.
 
@@ -53,7 +53,7 @@ Unreleased
     memberdata import`. You see what would be added, column by column, and
     which rows are wrong and why, before anything is.
 *** All of a spreadsheet's records are added or none are, and the last one is
-    undone in one step.
+    undone in one step. What a field is worked out to be is not brought in.
 *** `quilzo records import` and the Records screen read Excel workbooks too.
 
 ** The assistant finds parts of a page nobody can see

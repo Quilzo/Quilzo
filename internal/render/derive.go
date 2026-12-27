@@ -372,6 +372,22 @@ func decoratePage(body any, ask asks) any {
 	if m["hero"] == nil && m["head_title"] == nil && title != "" && shows(m["sections"], "app_data") {
 		m["head_title"] = title
 	}
+	// A part of an app right under the page's title, headed the same, is headed
+	// for a screen reader only. One further down keeps its heading in sight: it
+	// is what sets it apart from the part above it.
+	if list, _ := m["sections"].([]any); len(list) > 0 {
+		first, _ := list[0].(map[string]any)
+		if app, _ := first["app_data"].(map[string]any); app != nil {
+			says, _ := app["title"].(string)
+			above, _ := m["head_title"].(string)
+			if hero, _ := m["hero"].(map[string]any); hero != nil {
+				above, _ = hero["title"].(string)
+			}
+			if says = strings.TrimSpace(says); says != "" && strings.EqualFold(says, strings.TrimSpace(above)) {
+				app["titled"] = true
+			}
+		}
+	}
 	// The hero is drawn over its backdrop without being asked twice: a hero
 	// is one surface, and backdrop_url is the whole of saying so. A section
 	// says "surface": "media" as well, because a section has other surfaces.

@@ -39,3 +39,32 @@ func TestWhatAnAppsPartAsksIsLeftAsWritten(t *testing.T) {
 		t.Error("drawing one page wrote into what every request reads")
 	}
 }
+
+// A page called what its first part is says so once in sight. What is under
+// another part, or called something else, keeps its heading.
+func TestAnAppsPageSaysWhatItIsCalledOnce(t *testing.T) {
+	part := func(title string) any {
+		return map[string]any{"app_data": map[string]any{"name": "jobs", "title": title}}
+	}
+	for name, x := range map[string]struct {
+		body map[string]any
+		want []bool
+	}{
+		"the same":           {map[string]any{"title": "Jobs", "sections": []any{part("jobs "), part("Jobs")}}, []bool{true, false}},
+		"another":            {map[string]any{"title": "Jobs", "sections": []any{part("This week"), part("Jobs")}}, []bool{false, false}},
+		"under a hero":       {map[string]any{"title": "Work", "hero": map[string]any{"title": "Jobs"}, "sections": []any{part("Jobs")}}, []bool{true}},
+		"not what it says":   {map[string]any{"title": "Jobs", "hero": map[string]any{"title": "Welcome"}, "sections": []any{part("Jobs")}}, []bool{false}},
+		"with its own title": {map[string]any{"title": "Jobs", "head_title": "What we do", "sections": []any{part("Jobs")}}, []bool{false}},
+		"with none":          {map[string]any{"title": "", "sections": []any{part("")}}, []bool{false}},
+	} {
+		sections := decoratePage(x.body, asks{}).(map[string]any)["sections"].([]any)
+		for i, want := range x.want {
+			if got := sections[i].(map[string]any)["app_data"].(map[string]any)["titled"] == true; got != want {
+				t.Errorf("%s: part %d is headed by the page: %v", name, i, got)
+			}
+		}
+		if _, wrote := x.body["sections"].([]any)[0].(map[string]any)["app_data"].(map[string]any)["titled"]; wrote {
+			t.Errorf("%s: drawing it wrote into the page", name)
+		}
+	}
+}

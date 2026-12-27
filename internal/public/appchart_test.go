@@ -258,6 +258,8 @@ func TestAFileAndWhatIsWorkedOutStandSideBySide(t *testing.T) {
 	}
 	// A number that says nothing of itself may be a year, and has no marks.
 	holdsAll(t, "the highest rate", see(ana, 1), "<dd>1000</dd>")
+	// How long a number is goes with it, so a long one is made to fit its card.
+	holdsAll(t, "the highest rate", see(ana, 1), `style="--room:4"`)
 	table["name"] = "hours"
 	made := string(st.appDataSample(table, 1, "p0", nil))
 	holdsAll(t, "a preview", made, "£", `aria-label="Timesheet"`, `<th scope="col">Pay</th>`)
