@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/designer"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/house"
 	"github.com/quilzo/quilzo/internal/menu"
@@ -360,8 +361,12 @@ type turnRun struct {
 	// menus, look the look asked for, and pkg the package.
 	next  map[string]any
 	menus []buildchat.MenuEdit
-	look  buildchat.Look
-	pkg   json.RawMessage
+	// design is the whole new look decided in this turn, and designFor what
+	// was asked of it.
+	design    *feature.Design
+	designFor string
+	look      buildchat.Look
+	pkg       json.RawMessage
 	// refused is what may not be done, wrong what did not fit the page, and
 	// missed all that was asked for and not made, for the person.
 	refused, missed []string
@@ -683,7 +688,7 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 
 func mergeLook(a, b buildchat.Look) buildchat.Look {
 	for _, f := range []struct{ to, from *string }{{&a.Style, &b.Style}, {&a.Colour, &b.Colour},
-		{&a.Motion, &b.Motion}, {&a.Scheme, &b.Scheme}, {&a.Corner, &b.Corner}} {
+		{&a.Motion, &b.Motion}, {&a.Scheme, &b.Scheme}, {&a.Corner, &b.Corner}, {&a.Redesign, &b.Redesign}} {
 		if *f.from != "" {
 			*f.to = *f.from
 		}
@@ -723,7 +728,12 @@ func (r *turnRun) try(ctx context.Context) (trouble []string, err error) {
 
 	r.t.Look, r.t.Menus, r.t.Offer = nil, nil, nil
 	if !r.look.Empty() {
-		look, why := s.newLook(r.p, r.look)
+		design, left, err := r.redesigned(ctx)
+		if err != nil {
+			return nil, err
+		}
+		trouble = append(trouble, left...)
+		look, why := s.newLook(r.p, r.look, design)
 		if why != "" {
 			trouble = append(trouble, "changing the look: "+why)
 		} else {
@@ -917,11 +927,11 @@ func (s *Server) writeTurn(p principal, id string, t *buildchat.Turn) error {
 			"model": t.Model, "pages": strings.Join(pagesOf(t.Changes), ",")})
 	}
 	if t.Look != nil {
-		look, why := s.newLook(p, t.Look.Look)
+		look, why := s.newLook(p, t.Look.Look, t.Look.Design)
 		if why != "" {
 			t.LeftOut = append(t.LeftOut, "the look: "+why)
 			t.Look = nil
-		} else if err := s.DesignSet.Save(look.After); err != nil {
+		} else if err := s.saveLook(look); err != nil {
 			t.LeftOut = append(t.LeftOut, "the look: "+err.Error())
 			t.Look = nil
 		} else {
@@ -1007,7 +1017,7 @@ func (s *Server) factsFor(p principal, live map[string]any) buildchat.Facts {
 // newLook is the site's look with a choice of it changed, held to what the
 // Design screen holds one to: a choice that makes words unreadable is
 // refused, and a colour is where a palette is made from.
-func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChange, string) {
+func (s *Server) newLook(p principal, want buildchat.Look, design *feature.Design) (*buildchat.LookChange, string) {
 	if s.DesignSet == nil || s.DesignSet.Tokens == nil || s.DesignSet.Save == nil {
 		return nil, "this site's look is not kept here"
 	}
@@ -1030,8 +1040,14 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 			return nil, fmt.Sprintf("the %s is one of %s", c.name, strings.Join(c.one, ", "))
 		}
 	}
-	over, err := (&feature.Site{Style: want.Style, Colour: want.Colour, Motion: want.Motion,
-		Scheme: want.Scheme, Corner: want.Corner}).Look()
+	if want.Redesign != "" && design == nil {
+		return nil, "no design could be decided for it"
+	}
+	site := &feature.Site{Name: "x", Style: want.Style, Colour: want.Colour, Motion: want.Motion, Scheme: want.Scheme, Corner: want.Corner}
+	if design != nil {
+		design.On(site, feature.SiteBrief{Style: want.Style, Colour: want.Colour, Scheme: want.Scheme})
+	}
+	over, err := site.Look()
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -1039,7 +1055,12 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 	for k, v := range have {
 		// A new colour replaces the palette whole, as the Design screen does:
 		// one with last month's link colour left in it was not chosen.
-		if tok, ok := theme.Lookup(baseToken(k)); want.Colour != "" && ok && tok.Kind == theme.Colour {
+		tok, ok := theme.Lookup(baseToken(k))
+		if ok && tok.Kind == theme.Colour && site.Colour != "" {
+			continue
+		}
+		// A whole new look starts from nothing of the last one but its icons.
+		if design != nil && ok && tok.Kind != theme.Colour && k != "icons" {
 			continue
 		}
 		next[k] = v
@@ -1068,7 +1089,130 @@ func (s *Server) newLook(p principal, want buildchat.Look) (*buildchat.LookChang
 			look.Words = append(look.Words, c.words+c.value)
 		}
 	}
+	if design != nil {
+		look.Design, look.LayerAfter = design, site.Layer
+		if s.DesignSet.Layer != nil {
+			if look.LayerBefore, err = s.DesignSet.Layer(); err != nil {
+				return nil, err.Error()
+			}
+		}
+		if s.DesignSet.SaveLayer == nil {
+			look.LayerAfter = look.LayerBefore
+		}
+		look.Words = append(look.Words, designWords(design, look)...)
+	}
 	return look, ""
+}
+
+// designWords is a whole new look as the person is told it.
+func designWords(d *feature.Design, l *buildchat.LookChange) (out []string) {
+	if d.Idea != "" {
+		out = append(out, d.Idea)
+	}
+	if d.Style != "" && l.Look.Style == "" {
+		out = append(out, "it starts from the style "+d.Style)
+	}
+	if d.Colour != "" && l.Look.Colour == "" {
+		out = append(out, "the main colour is now "+d.Colour)
+	}
+	if f := d.Tokens["font-display"]; f != "" {
+		out = append(out, "headings are set in "+f)
+	}
+	if l.LayerAfter != l.LayerBefore {
+		switch {
+		case l.LayerAfter == "":
+			out = append(out, "the style rules the site had of its own are taken away")
+		case l.LayerBefore == "":
+			out = append(out, "it has style rules of its own")
+		default:
+			out = append(out, "the style rules the site had of its own are replaced")
+		}
+	}
+	return out
+}
+
+// saveLook writes a change of look into the draft's design.
+func (s *Server) saveLook(l *buildchat.LookChange) error {
+	if err := s.DesignSet.Save(l.After); err != nil {
+		return err
+	}
+	if l.LayerAfter == l.LayerBefore || s.DesignSet.SaveLayer == nil {
+		return nil
+	}
+	if err := s.DesignSet.SaveLayer(l.LayerAfter); err != nil {
+		// Half a look is neither one.
+		return errors.Join(err, s.DesignSet.Save(l.Before))
+	}
+	return nil
+}
+
+// redesigned is the whole new look the person asked for, decided once a turn
+// for what they said. What was left out of it is said.
+func (r *turnRun) redesigned(ctx context.Context) (*feature.Design, []string, error) {
+	wish := strings.TrimSpace(r.look.Redesign)
+	if wish == "" {
+		return nil, nil, nil
+	}
+	if r.design != nil && r.designFor == wish {
+		return r.design, nil, nil
+	}
+	r.step("Designing")
+	defer r.step("Trying the change")
+	own := feature.OwnDesign{}
+	if b := r.t.Brought; b != nil {
+		own = *b
+	} else if b := r.talk.Shown(); b != nil {
+		own = *b
+	}
+	own.Words = plaintext.Clip(strings.TrimSpace(own.Words+"\n"+wish), feature.MaxDesignWords, "…")
+	brief := feature.SiteBrief{Description: r.siteInWords(), Name: r.s.SiteName, Own: &own}
+	start := &feature.Package{Site: &feature.Site{Name: brief.Name}, Pages: []feature.Page{{Name: "contact"}}}
+	if len(r.facts.AppData) > 0 && r.mine["contact"] == nil {
+		start.Pages = nil // an app, which is designed as one
+	}
+	var how []string
+	for _, f := range designer.Files {
+		if o := r.skill(f); o.How != "" {
+			how = append(how, o.How)
+		}
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, designTime)
+	defer cancel()
+	got, err := designer.Decide(ctx, r.m, how, brief, start)
+	r.t.TokensIn += got.Used.In
+	r.t.TokensOut += got.Used.Out
+	r.cost += got.Cost
+	if err != nil {
+		if over := parent.Err(); over != nil {
+			return nil, nil, over // stopped, and not a look that failed
+		}
+		return nil, []string{"the new look: " + err.Error()}, nil
+	}
+	r.design, r.designFor = got.Design, wish
+	return got.Design, got.Notes, nil
+}
+
+// designTime bounds the deciding of a look: two answers of a slow model.
+const designTime = 4 * time.Minute
+
+// siteInWords is what the site is, for somebody who has not seen it: the
+// titles and first lines of its pages.
+func (r *turnRun) siteInWords() string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(r.mine)) {
+		page, _ := r.mine[name].(map[string]any)
+		title, _ := page["title"].(string)
+		hero, _ := page["hero"].(map[string]any)
+		lead, _ := hero["lead"].(string)
+		if title != "" || lead != "" {
+			fmt.Fprintf(&b, "Page %s: %s. %s\n", name, title, lead)
+		}
+		if b.Len() > feature.MaxBrief {
+			break
+		}
+	}
+	return plaintext.Clip(b.String(), feature.MaxBrief, "…")
 }
 
 func schemeWords(scheme string) string {
@@ -1270,7 +1414,7 @@ func (s *Server) undoTurn(p principal, id string, t *buildchat.Turn) error {
 		}
 	}
 	if t.Look != nil {
-		if err := s.revertLook(p, t.Look.After, t.Look.Before); err != nil {
+		if err := s.revertLook(p, t.Look, true); err != nil {
 			if t.After == "" {
 				return err
 			}
@@ -1325,7 +1469,7 @@ func (s *Server) redoTurn(p principal, id string, t *buildchat.Turn) error {
 		}
 	}
 	if t.Look != nil {
-		if err := s.revertLook(p, t.Look.Before, t.Look.After); err != nil {
+		if err := s.revertLook(p, t.Look, false); err != nil {
 			if t.After == "" {
 				return err
 			}
@@ -1384,7 +1528,11 @@ func pagesAtOrNone(s *Server, commit string) (map[string]any, error) {
 
 // revertLook puts back the tokens a change of look changed, except those
 // somebody has changed since.
-func (s *Server) revertLook(p principal, from, to map[string]string) error {
+func (s *Server) revertLook(p principal, l *buildchat.LookChange, back bool) error {
+	from, to, layerFrom, layerTo := l.Before, l.After, l.LayerBefore, l.LayerAfter
+	if back {
+		from, to, layerFrom, layerTo = to, from, layerTo, layerFrom
+	}
 	if s.DesignSet == nil || s.DesignSet.Tokens == nil || s.DesignSet.Save == nil {
 		return errors.New("this site's look is not kept here")
 	}
@@ -1419,7 +1567,16 @@ func (s *Server) revertLook(p principal, from, to map[string]string) error {
 			delete(next, k)
 		}
 	}
-	return s.DesignSet.Save(next)
+	if err := s.DesignSet.Save(next); err != nil {
+		return err
+	}
+	if layerFrom == layerTo || s.DesignSet.Layer == nil || s.DesignSet.SaveLayer == nil {
+		return nil
+	}
+	if now, err := s.DesignSet.Layer(); err != nil || now != layerFrom {
+		return err // somebody has written it since, and it is theirs
+	}
+	return s.DesignSet.SaveLayer(layerTo)
 }
 
 // markSections writes a comment either side of each section the preview

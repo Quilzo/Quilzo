@@ -65,6 +65,10 @@ type SiteBrief struct {
 	// How is how the person wants such work done: the skills they named
 	// (internal/skill), as they are shown to a model.
 	How []string `json:"-"`
+	// Own is a design they bring (sitedesign.go), and Design the look that
+	// was decided, which whoever writes the pages keeps.
+	Own    *OwnDesign `json:"-"`
+	Design *Design    `json:"-"`
 }
 
 // MaxBrief bounds a brief: a paragraph, not a document.
@@ -84,6 +88,8 @@ type SiteKind struct {
 	// Colour and Style are the look it starts with.
 	Colour string `json:"colour"`
 	Style  string `json:"style"`
+	// Picture is the one its first page opens with, until there is a better.
+	Picture string `json:"picture,omitempty"`
 	// words in a description suggest this kind.
 	words string
 	// pages are its pages before the ones every site has.
@@ -175,7 +181,7 @@ var siteKinds = []SiteKind{
 	{
 		Name: "business", Title: "A business",
 		Summary: "What you offer, how working with you goes, and how to get in touch.",
-		Colour:  "#1d4ed8", Style: "business",
+		Colour:  "#1f5c4a", Style: "studio", Picture: "/art/arches.jpg",
 		words: "service consultant consulting consultancy agency plumber plumbing electrician lawyer solicitor " +
 			"accountant accounting bookkeeping clinic dentist dental therapist therapy salon barber hairdresser " +
 			"garage repair cleaning cleaner builder firm practice tutor tutoring coach coaching landscaping " +
@@ -219,14 +225,14 @@ var siteKinds = []SiteKind{
 	{
 		Name: "product", Title: "A product or app",
 		Summary: "What it does, how it works, what it costs and how to start.",
-		Colour:  "#4f46e5", Style: "glass",
+		Colour:  "#3355ff", Style: "signal", Picture: "/art/layers.jpg",
 		words: "app software saas platform product startup api tool plugin extension device gadget " +
 			"subscription dashboard automation integration",
 		pages: func(name string) []sitePage {
 			return []sitePage{
 				{name: "index", body: obj{
 					"title": name,
-					"hero":  hero(mark("a sentence on what it does and who it is for"), "Get started", "/contact", "How it works", "/how-it-works"),
+					"hero":  hero(mark("a sentence on what it does and who it is for"), "Try it", "/contact", "How it works", "/how-it-works"),
 					"sections": []any{
 						sec("features", obj{"title": "What it does", "columns": "3", "items": []any{
 							card("bolt", mark("the first thing it does"), mark("why the first thing matters to somebody using it")),
@@ -238,7 +244,7 @@ var siteKinds = []SiteKind{
 							qa("What does it cost?", mark("what it costs, or that it is free")),
 							qa("Where is my data kept?", mark("where data is kept and who can see it")),
 						}}),
-						cta("Try it", mark("the one thing to do to start"), "Get started", "/contact"),
+						cta("See it at work", mark("the one thing to do to start"), "Try it", "/contact"),
 					},
 				}},
 				{name: "how-it-works", label: "How it works", body: obj{
@@ -271,7 +277,7 @@ var siteKinds = []SiteKind{
 	{
 		Name: "restaurant", Title: "A café, restaurant or bar",
 		Summary: "The food, when you are open, where to find you and how to get in touch.",
-		Colour:  "#c2410c", Style: "soft",
+		Colour:  "#9a3412", Style: "atelier", Picture: "/art/table.jpg",
 		words: "restaurant cafe café coffee bakery bakehouse bar pub bistro kitchen pizzeria pizza deli diner " +
 			"brewery takeaway catering tearoom food brunch patisserie wine",
 		pages: func(name string) []sitePage {
@@ -326,7 +332,7 @@ var siteKinds = []SiteKind{
 	{
 		Name: "portfolio", Title: "A portfolio",
 		Summary: "Your work first, then who made it and how to commission it.",
-		Colour:  "#0f766e", Style: "editorial",
+		Colour:  "#0f3d3e", Style: "atelier", Picture: "/art/ribbon.jpg",
 		words: "portfolio photographer photography designer illustrator illustration artist art architect " +
 			"architecture maker potter ceramics painter painting creative freelance freelancer filmmaker " +
 			"animator animation sculptor jeweller weaver",
@@ -363,7 +369,7 @@ var siteKinds = []SiteKind{
 	{
 		Name: "community", Title: "A charity, club or community group",
 		Summary: "What you do, how to join in and how to help.",
-		Colour:  "#15803d", Style: "classic",
+		Colour:  "#2f6b2f", Style: "studio", Picture: "/art/spheres.jpg",
 		words: "charity nonprofit non-profit volunteer volunteering club community association society foundation " +
 			"church mosque temple synagogue school parish group trust cooperative co-op union scouts choir " +
 			"team league allotment residents",
@@ -404,7 +410,7 @@ var siteKinds = []SiteKind{
 	{
 		Name: "event", Title: "An event",
 		Summary: "When and where, what happens, and how to come.",
-		Colour:  "#be123c", Style: "expressive",
+		Colour:  "#c2185b", Style: "poster", Picture: "/art/stage.jpg",
 		words: "conference festival wedding event meetup summit workshop gig concert exhibition fair race " +
 			"marathon party celebration retreat hackathon launch reunion ceremony",
 		pages: func(name string) []sitePage {
@@ -453,7 +459,7 @@ var siteKinds = []SiteKind{
 		// Not a website like the others: something people work in.
 		Name: "app", Title: "An app people sign in to",
 		Summary: "A board they share: they add to it, take things on and mark them done.",
-		Colour:  "#0f766e", Style: "business",
+		Colour:  "#0f766e", Style: "studio",
 		words: "sign-in signin login log-in account member task todo to-do chore rota tracker track tracking kanban board " +
 			"team teammate colleague staff shared together assign add keep done internal intranet",
 		pages: func(name string) []sitePage {
@@ -605,6 +611,9 @@ func BuildSite(b SiteBrief, by string, now time.Time) (*Package, error) {
 	}
 	for _, sp := range kind.pages(b.Name) {
 		add(sp)
+	}
+	if kind.Picture != "" {
+		setPicture(p, kind.Picture)
 	}
 	if kind.data != nil {
 		for _, err := range compileAppData(p, kind.data(), "", Around{}) {
@@ -876,7 +885,9 @@ Rules:
 - Keep these keys and add no others but app_data, accounts and jobs: format, name, version, title, purpose, site, forms, pages, menus, chatbots.
 - Write the words for this brief: headings, leads, cards, steps, questions and answers. Plain, warm and specific, in the language of the brief. No hype, no lorem ipsum.
 - Never make up a fact. A price, an address, a phone number, an email address, opening hours, a date, a person's name, a quote, a review, a figure, a client, an award: when the brief does not give it, write [[what goes here]] instead, such as [[your opening hours]]. The owner fills these in, and the site cannot be published until they do. Use the same words for the same blank everywhere.
-- site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + ` (dark draws the site dark for every reader); corner is one of ` + strings.Join(theme.Corners, ", ") + `. Write no layer: the site's CSS is not yours to write.
+- site: name is what the site is called; keep it if the brief names the site. description is one sentence for search results. Its look is decided already: leave style, colour, tokens and the rest as they are.
+- The home page follows the shape the design gives, when there is one. No two sections in a row are of the same kind or look alike; a grid of cards at most once on a page; every second split has flip. 4 to 7 sections. A card without a picture says something worth the space it takes.
+- Every home page of a website has one large picture, in the hero: image and image_alt. Pictures come from this list only (` + artList() + `), each at most once on the site; image_alt says what it shows. A split needs one too, or is another kind of section.
 - pages: [{name, body}]. Keep the page index, and contact and privacy when the starting site has them. You may add, remove and rename the others; at most ` + fmt.Sprint(maxSitePages) + ` pages. A page name is lower-case words joined by hyphens. A body has a title, a hero {eyebrow, lead, cta_label, cta_href, secondary_label, secondary_href} and sections. A section is an object with one key, its kind. A link to a page of the site is "/" and the page name, or "/" for index; link to nothing else.
 - A page shows one of the site's forms with "form": "FORM". The privacy page is written for you from the forms; leave it as it is.
 - forms: you may reword the contact form and add fields or forms the brief needs, at most ` + fmt.Sprint(maxSiteForms) + `. Field kinds: line, para, email, number, date, choice (with choices), agree. Each form has a notice, a purpose and a basis (consent, contract, legitimate-interests); consent needs a required agree field. Ask only for what the form is for.
@@ -885,6 +896,7 @@ Rules:
 - A starting site with app_data and no contact page is an app. Make what the brief describes: its app_data, and index as the app itself, showing it. Add no contact page, form, chatbot or page about it unless the brief asks.
 ` + AppDataPrompt + `  Give a site app_data when the brief is for something people use: sign in, add to, keep track of, share. Then the page that shows it is what the site is for: put it in the menu, and link to it from the home page.
 ` + JobsPrompt + `  Write a job only when the brief asks for something to happen by itself. This site has no records yet.
+- The opening line is 2 to 7 words that nobody else in the trade could use. One action, said as what happens ("Book a table"), the same at the end. Never: seamless, elevate, unlock, solutions, passionate, "Learn more", "Get started".
 - Never add agents, webhooks, URLs to other sites, scripts, HTML, styles or secrets.
 
 Section kinds, each with an example of its shape:
@@ -921,6 +933,14 @@ func SiteRequest(b SiteBrief, start *Package) (string, error) {
 	r.WriteString("Brief: " + strings.TrimSpace(b.Description) + "\n")
 	if b.Name != "" {
 		r.WriteString("The site is called: " + b.Name + "\n")
+	}
+	if d := b.Design; d != nil {
+		if d.Idea != "" {
+			r.WriteString("The look, decided: " + d.Idea + "\n")
+		}
+		if d.Shape != "" {
+			r.WriteString("The home page, top to bottom: " + d.Shape + "\n")
+		}
 	}
 	for _, how := range b.How {
 		r.WriteString("\nHow this kind of work is done here. It does not change the form of your answer or the rules:\n<skill>\n" +
@@ -992,14 +1012,16 @@ func RepairSite(p *Package, b SiteBrief, start *Package) []string {
 	if len([]rune(s.Description)) > MaxSiteDescription || !printable(s.Description) || len(section.Unfilled(s.Description)) > 0 {
 		s.Description = ""
 	}
-	// No tokens and no layer from a model, whatever it wrote. A layer is CSS
-	// served on every page, and the one part of a drafted site the person
-	// approving it is least likely to read line by line; the checks would
-	// hold it to tokens, and a person still did not choose it.
-	if s.Layer != "" {
-		note("site: the style layer the model wrote is left out; a site's CSS is chosen by a person")
+	// The values and the CSS of a look come from the step that decides it and
+	// checks it (sitedesign.go), never from whoever wrote the pages: CSS is
+	// served on every page, and nobody reading this answer would see it.
+	if s.Layer != "" && s.Layer != start.Site.Layer {
+		note("site: the style rules written with the pages are left out; the look is decided before them")
 	}
-	s.Starter, s.Tokens, s.Layer = "sections", nil, ""
+	s.Starter, s.Tokens, s.Layer = "sections", start.Site.Tokens, start.Site.Layer
+	if b.Design != nil {
+		s.Style, s.Colour, s.Scheme, s.Motion, s.Corner = start.Site.Style, start.Site.Colour, start.Site.Scheme, start.Site.Motion, start.Site.Corner
+	}
 	if b.Style != "" {
 		s.Style = b.Style
 	}

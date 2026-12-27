@@ -24,6 +24,9 @@ type Look struct {
 	Motion string `json:"motion,omitempty"`
 	Scheme string `json:"scheme,omitempty"`
 	Corner string `json:"corner,omitempty"`
+	// Redesign is what somebody wants a whole new look to be like, in their
+	// words. The look is then decided by a step of its own (internal/designer).
+	Redesign string `json:"redesign,omitempty"`
 }
 
 // Empty reports whether nothing was chosen.

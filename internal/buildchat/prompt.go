@@ -110,7 +110,7 @@ const (
 )
 
 func lookShape() string {
-	return `{"style","colour","motion","scheme","corner"}, only what changes. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb, from which a readable palette is made; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + `; corner is one of ` + strings.Join(theme.Corners, ", ") + `.`
+	return `{"style","colour","motion","scheme","corner","redesign"}, only what changes. redesign is for a whole new look, or for following a design the person brought or describes: say there, by itself, what they want it to be like, in their words; a designer then decides letters, colours, pictures and style rules together. style is one of ` + strings.Join(theme.Styles, ", ") + `; colour is the main colour as #rrggbb, from which a readable palette is made; motion is one of ` + strings.Join(theme.Motions, ", ") + `; scheme is one of ` + strings.Join(theme.SchemeChoices, ", ") + `; corner is one of ` + strings.Join(theme.Corners, ", ") + `.`
 }
 
 // workRules is what holds however a model answers.
@@ -206,6 +206,9 @@ func (a Ask) Request() string {
 		if _, ok := a.Pages[t.Page]; ok {
 			b.WriteString("The person is looking at the page " + t.Page + ".\n")
 		}
+	}
+	if t.Brought != nil {
+		b.WriteString("The person brought a design with this, " + t.Brought.From + ". You are not shown it. To follow it, change the look with redesign.\n")
 	}
 	if len(t.Marks) > 0 {
 		// The words come from a page, so they are data too, and are kept to

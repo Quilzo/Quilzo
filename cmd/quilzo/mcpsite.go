@@ -53,6 +53,16 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	}
 
 	srv.Register(mcp.Operation{
+		Name: "site_design_guide", NeedsRole: "author",
+		Summary: "how to decide a site's look before building it: the steps, the styles, the pictures and what CSS may hold",
+		Detail: "Read it before site_build or feature_propose when the look matters, and when somebody shows you a design of " +
+			"their own to follow. It ends with the JSON object that site_build takes as look.",
+		Keywords: []string{"design", "look", "style", "css", "theme", "beautiful", "brand"},
+	}, func(context.Context, map[string]any) (any, error) {
+		return feature.DesignPrompt(designSkill(root)...), nil
+	})
+
+	srv.Register(mcp.Operation{
 		Name: "site_build", NeedsRole: "author", Writes: true,
 		Summary: "build a whole website from a description, as a proposal for a person to install",
 		Detail: "Pages, menus, a contact form, a question box, a privacy page written from what the forms " +
@@ -66,6 +76,8 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 			"kind":        "optional: business, product, restaurant, portfolio, community, event or app (something people sign in to)",
 			"style":       "optional: " + strings.Join(theme.Styles, ", "),
 			"colour":      "optional main colour, as #rrggbb",
+			"look":        "optional: the look you decided, as one JSON object; ask site_design_guide first for what it holds",
+			"css":         "optional: the text of a style sheet whose manner to follow (colours, kind of letters, corners); it is read from and not served",
 			"scheme":      "optional: both (the default), dark or light; dark draws the site dark for every reader",
 		},
 		Keywords: []string{"website", "site", "build", "create", "new site", "landing", "homepage", "make"},
@@ -73,12 +85,34 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 	}, func(ctx context.Context, a map[string]any) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
 		defer cancel()
-		built, err := buildSite(ctx, root, feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
-			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}, false, agent)
+		brief := feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
+			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}
+		if css := str(a, "css"); css != "" {
+			brief.Own = &feature.OwnDesign{Manner: theme.ReadManner(css), From: "a style sheet"}
+		}
+		var left []string
+		if look := a["look"]; look != nil && look != "" {
+			// The caller is a model itself, so it does the designing. What it
+			// decided is held to what a model's look is held to here.
+			raw, ok := look.(string)
+			if !ok {
+				b, err := json.Marshal(look)
+				if err != nil {
+					return refuse(err)
+				}
+				raw = string(b)
+			}
+			d, notes, err := feature.ReadDesign(raw)
+			if err != nil {
+				return refuse(err)
+			}
+			brief.Design, left = d, notes
+		}
+		built, err := buildSite(ctx, root, brief, false, agent)
 		if err != nil {
 			return refuse(err)
 		}
-		pr, p, err := proposeFeature(root, built.Body, "a site built from a description", built.Notes, caller)
+		pr, p, err := proposeFeature(root, built.Body, "a site built from a description", append(left, built.Notes...), caller)
 		if err != nil {
 			return refuse(err)
 		}
