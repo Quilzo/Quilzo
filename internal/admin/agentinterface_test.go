@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -977,5 +979,46 @@ func TestTheGatewayAndABrowserGrantAreResourcesOfTheirOwn(t *testing.T) {
 	if w := r.mcpCall(t, access); w.Code != 401 ||
 		!strings.Contains(w.Header().Get("WWW-Authenticate"), "/.well-known/oauth-protected-resource/mcp\"") {
 		t.Fatalf("the gateway's token at /mcp: %d %q %s", w.Code, w.Header().Get("WWW-Authenticate"), w.Body.String())
+	}
+}
+
+// An app the disk had no room to take off the register is said to be there
+// still. It said Removed, and the app could go on asking people to connect.
+func TestAnAppThatCouldNotBeRemovedIsNotSaidToBe(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder nobody may write to is not one here")
+	}
+	r := newIfaceRig(t)
+	act := func(v url.Values) url.Values {
+		w := r.do(t, "POST", "/apps/act", r.token, v, map[string]string{"Sec-Fetch-Site": "same-origin"})
+		to, err := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusSeeOther || err != nil {
+			t.Fatalf("%v answered %d: %v", v, w.Code, err)
+		}
+		return to.Query()
+	}
+	act(url.Values{"action": {"register"}, "name": {"Till"}, "redirects": {"https://till.example.com/cb"}})
+	store := r.srv.Interface.OAuth.Store
+	kept, _, err := store.Clients()
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("the register has %+v, %v", kept, err)
+	}
+	remove := url.Values{"action": {"unregister"}, "client": {kept[0].ID}}
+	if err := os.Chmod(store.Dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(store.Dir, 0o700)
+	if said := act(remove); said.Get("m") != "" || !strings.Contains(said.Get("e"), "could not be removed") {
+		t.Errorf("with no room to remove it, the screen says %v", said)
+	}
+	if still, _, _ := store.Clients(); len(still) != 1 {
+		t.Fatalf("the register has %+v", still)
+	}
+	_ = os.Chmod(store.Dir, 0o700)
+	if said := act(remove); !strings.HasPrefix(said.Get("m"), "Removed") {
+		t.Errorf("removing it once there is room says %v", said)
+	}
+	if gone, _, _ := store.Clients(); len(gone) != 0 {
+		t.Errorf("the register still has %+v", gone)
 	}
 }
