@@ -74,7 +74,6 @@ func TestNoDeclaredSectionIsUnaccountedFor(t *testing.T) {
 		"compliance":     true,
 		"isolated":       true,
 		"privacy":        true,
-		"collaboration":  true,
 		"licence":        true,
 	}
 	var loose []string

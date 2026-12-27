@@ -60,12 +60,12 @@ opened yet; [check the file](INSTALL) first, then choose *More info* and *Run an
 
 ```bash
 # A Mac with Apple silicon. Intel: quilzo-darwin-amd64
-curl -fL -o quilzo https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64 && chmod +x quilzo && ./quilzo start
+curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64 -o quilzo && chmod +x quilzo && ./quilzo start
 ```
 
 ```bash
 # Linux. On ARM: quilzo-linux-arm64
-curl -fL -o quilzo https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64 && chmod +x quilzo && ./quilzo start
+curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64 -o quilzo && chmod +x quilzo && ./quilzo start
 ```
 
 Your browser opens. Then:
