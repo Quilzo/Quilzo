@@ -413,15 +413,19 @@ func (st *Site) signupFinish(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusUnprocessableEntity, passkeyRefusal(err, "That passkey could not be checked. Start again."))
 		return
 	}
+	// An invitation is spent only now and with the account, so a prompt
+	// somebody closed, or a disk that is full, does not cost them theirs.
+	var m member.Member
+	var codes []string
 	if st.Members.Mode == "invite" {
-		// Spent only now, when everything else has worked, so a prompt
-		// somebody closed does not cost them their invitation.
-		if err := st.Members.Store.UseInvite(c.invite); err != nil {
-			jsonError(w, http.StatusUnprocessableEntity, "That invitation has been used or has expired.")
-			return
-		}
+		m, codes, err = st.Members.Store.CreateInvited(c.name, cred, c.invite)
+	} else {
+		m, codes, err = st.Members.Store.Create(c.name, cred)
 	}
-	m, codes, err := st.Members.Store.Create(c.name, cred)
+	if errors.Is(err, member.ErrNoCode) {
+		jsonError(w, http.StatusUnprocessableEntity, "That invitation has been used or has expired.")
+		return
+	}
 	if err != nil {
 		st.audit("member.signup", "", r, false)
 		jsonError(w, http.StatusUnprocessableEntity, forVisitor(err)+".")
@@ -769,14 +773,22 @@ func (st *Site) accountForm(w http.ResponseWriter, r *http.Request, action strin
 		back("passkey-removed")
 	case "codes":
 		codes, err := store.NewRecoveryCodes(m.ID)
-		if err != nil {
-			http.Error(w, "new codes could not be made", http.StatusInternalServerError)
+		st.audit("member.recovery-codes", m.ID, r, err == nil)
+		if codes == nil {
+			st.renderAccount(w, accountView{Member: m, SignedIn: true,
+				Problem: "New codes could not be made just now. The codes you have still work. Please try again later."},
+				http.StatusInternalServerError)
 			return
 		}
-		st.audit("member.recovery-codes", m.ID, r, true)
-		m, _ = store.Get(m.ID)
+		if now, gerr := store.Get(m.ID); gerr == nil {
+			m = now
+		}
+		view := accountView{Member: m, SignedIn: true, Codes: codes}
+		if err != nil {
+			view.Problem = "These codes work, and one or more of your old ones could not be stopped. Make new codes again to stop them."
+		}
 		// Shown in this response and never again, so not a redirect.
-		st.renderAccount(w, accountView{Member: m, SignedIn: true, Codes: codes}, http.StatusOK)
+		st.renderAccount(w, view, http.StatusOK)
 	case "post/delete":
 		if !st.boardsOn() {
 			http.NotFound(w, r)

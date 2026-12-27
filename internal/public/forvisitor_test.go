@@ -4,6 +4,7 @@
 package public
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -94,4 +95,44 @@ func TestAVisitorIsNotToldWhereTheSiteIsKept(t *testing.T) {
 		unwritable(t, store.Dir)
 		quiet(t, ana.form("/app/tasks", fromPlan(url.Values{"what": {"paint"}, "status": {"To do"}})), store.Dir)
 	})
+}
+
+// A disk that is full costs somebody joining nothing they have: not their
+// invitation, and not the recovery codes they wrote down.
+func TestAFullDiskCostsNobodyTheirInvitationOrTheirCodes(t *testing.T) {
+	st, store := memberSite(t, "invite")
+	code, _, err := store.NewInvite("staff", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := func() func() {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("a folder nobody may write to is not one here")
+		}
+		_ = os.Chmod(store.Dir, 0o500)
+		open := func() { _ = os.Chmod(store.Dir, 0o700) }
+		t.Cleanup(open)
+		return open
+	}
+	ada, laptop := &visitor{t: t, st: st, site: "same-origin"}, newDevice(t)
+	open := full()
+	if w, out := signUp(t, ada, laptop, "Ada", code); w.Code < 400 || ada.cookie != "" {
+		t.Fatalf("an account was made with the disk full: %d %v", w.Code, out)
+	}
+	open()
+	w, out := signUp(t, ada, laptop, "Ada", code)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the invitation after that: %d %v", w.Code, out)
+	}
+	old, _ := out["codes"].([]any)
+
+	open = full()
+	page := ada.form("/account/codes", nil).Body.String()
+	open()
+	if !strings.Contains(page, "The codes you have still work") {
+		t.Errorf("the page does not say her codes still work: %s", page)
+	}
+	if w := ada.form("/account/recover", url.Values{"code": {fmt.Sprint(old[0])}}); w.Code != http.StatusSeeOther {
+		t.Errorf("a code she wrote down after that: %d", w.Code)
+	}
 }

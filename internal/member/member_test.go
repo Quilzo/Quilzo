@@ -5,6 +5,7 @@ package member
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -251,10 +252,10 @@ func TestAnInvitationIsUsedOnceAndExpires(t *testing.T) {
 	if err := s.CheckInvite(strings.ToLower(code)); err != nil {
 		t.Errorf("checking a live code: %v", err)
 	}
-	if err := s.UseInvite(code); err != nil {
+	if _, _, err := s.CreateInvited("Bo", key("bo"), code); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UseInvite(code); !errors.Is(err, ErrNoCode) {
+	if _, _, err := s.CreateInvited("Cy", key("cy"), code); !errors.Is(err, ErrNoCode) {
 		t.Error("an invitation was used twice")
 	}
 	late, _, _ := s.NewInvite("staff", "")
@@ -445,11 +446,11 @@ func TestAnInvitationForSeveralPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		if err := s.UseInvite(code); err != nil {
+		if _, _, err := s.CreateInvited("Somebody", key(fmt.Sprint("k", i)), code); err != nil {
 			t.Fatalf("person %d: %v", i+1, err)
 		}
 	}
-	if err := s.UseInvite(code); !errors.Is(err, ErrNoCode) {
+	if _, _, err := s.CreateInvited("Somebody", key("late"), code); !errors.Is(err, ErrNoCode) {
 		t.Errorf("a fourth account was made with it: %v", err)
 	}
 	if len(s.Invites()) != 0 {
@@ -550,5 +551,78 @@ func TestAnAccountThatCannotBeReadIsNotNobodys(t *testing.T) {
 	}
 	if all, err := s.List(); len(all) != 1 || err != nil {
 		t.Errorf("after deleting it: %d accounts, %v", len(all), err)
+	}
+}
+
+// shut makes a folder one nothing can be added to, as a full disk does,
+// until the function it answers with.
+func shut(t *testing.T, dir string) func() {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder nobody may write to is not one here")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	open := func() { _ = os.Chmod(dir, 0o700) }
+	t.Cleanup(open)
+	return open
+}
+
+// An account and its invitation go together: one that could not be kept
+// costs nobody their invitation and leaves nothing of itself, and one whose
+// invitation could not be spent is not made.
+func TestAnAccountAndItsInvitationGoTogether(t *testing.T) {
+	for _, full := range []string{".", "keys", "recovery", "invites"} {
+		for _, people := range []int{1, 2} {
+			s, _ := newStore(t)
+			code, _, err := s.NewInviteFor("staff", "", people)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open := shut(t, filepath.Join(s.Dir, full))
+			if _, codes, err := s.CreateInvited("Ada", key("a"), code); err == nil || codes != nil {
+				t.Fatalf("%s full: an account was made with %d codes", full, len(codes))
+			}
+			open()
+			if all, err := s.List(); len(all) != 0 || err != nil {
+				t.Errorf("%s full: %d accounts are there all the same, %v", full, len(all), err)
+			}
+			for _, kind := range []string{"keys", "recovery"} {
+				if left, _ := os.ReadDir(filepath.Join(s.Dir, kind)); len(left) != 0 {
+					t.Errorf("%s full: %d files are left in %s", full, len(left), kind)
+				}
+			}
+			for i := range people {
+				if _, _, err := s.CreateInvited("Ada", key(fmt.Sprint("a", i)), code); err != nil {
+					t.Fatalf("%s full: person %d of %d after that: %v", full, i+1, people, err)
+				}
+			}
+			if _, _, err := s.CreateInvited("Eve", key("e"), code); !errors.Is(err, ErrNoCode) {
+				t.Errorf("one more than it was for: %v", err)
+			}
+		}
+	}
+}
+
+// Somebody whose new codes could not be kept still has the old ones.
+func TestNewCodesThatCouldNotBeKeptLeaveTheOldOnes(t *testing.T) {
+	for _, full := range []string{".", "recovery"} {
+		s, _ := newStore(t)
+		ada, codes, err := s.Create("Ada", key("a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		open := shut(t, filepath.Join(s.Dir, full))
+		if fresh, err := s.NewRecoveryCodes(ada.ID); err == nil || fresh != nil {
+			t.Fatalf("%s full: %d new codes were made", full, len(fresh))
+		}
+		open()
+		if left, _ := os.ReadDir(filepath.Join(s.Dir, "recovery")); len(left) != RecoveryCodes {
+			t.Errorf("%s full: %d codes are kept, and she has %d", full, len(left), RecoveryCodes)
+		}
+		if m, err := s.Recover(codes[0]); err != nil || m.ID != ada.ID {
+			t.Errorf("%s full: a code she has after that: %v", full, err)
+		}
 	}
 }

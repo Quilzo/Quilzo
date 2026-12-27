@@ -106,6 +106,13 @@ Unreleased
 *** An account that cannot be read is named on Members and in `quilzo person`.
     It was left out, and its member was signed out.
 
+** Fixed: a full disk cost people their invitation or their recovery codes
+*** A sign-up that could not be saved used up its invitation. The two go
+    together now.
+*** Asking for new recovery codes stopped the old ones first, so with the disk
+    full a member was left with none. The old ones work until the new ones are
+    saved.
+
 ** Fixed: visitors told which folder the site is kept in
 *** When something could not be saved, with a full disk for one, the visitor
     read the computer's own error. They read that it was not kept, and to try
