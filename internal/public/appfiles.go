@@ -74,7 +74,7 @@ func (st *Site) recordFile(w http.ResponseWriter, r *http.Request) {
 	if !in {
 		m.ID = ""
 	}
-	k, data, ok := st.fileFor(c, r.PathValue("id"), r.PathValue("field"), m.ID, r.URL.Query().Get("small") != "")
+	k, data, ok := st.fileFor(c, r.PathValue("id"), r.PathValue("field"), readerOf(m), r.URL.Query().Get("small") != "")
 	if !ok {
 		st.notFoundPage(w, r)
 		return
@@ -104,7 +104,7 @@ func dispositionOf(k memberdata.Kept) string {
 	return how
 }
 
-func (st *Site) fileFor(c *memberdata.Collection, id, field, member string, small bool) (memberdata.Kept, []byte, bool) {
+func (st *Site) fileFor(c *memberdata.Collection, id, field string, who memberdata.Reader, small bool) (memberdata.Kept, []byte, bool) {
 	var none memberdata.Kept
 	recs, _, _, err := st.MemberData.Store.Look(c.Name)
 	if err != nil {
@@ -116,7 +116,7 @@ func (st *Site) fileFor(c *memberdata.Collection, id, field, member string, smal
 	}
 	// The look says whose it is, and the record itself what is in it now.
 	rec, err := st.MemberData.Store.Mine(c.Name, recs[at].Owner, id)
-	if err != nil || !slices.Contains(c.Reads(rec, member), field) {
+	if err != nil || !slices.Contains(c.Reads(rec, who), field) {
 		return none, nil, false
 	}
 	k, data, err := st.MemberData.Store.File(rec, field, small)

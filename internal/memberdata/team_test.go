@@ -138,7 +138,7 @@ func TestADecision(t *testing.T) {
 			return st.Put(&c, r, asker, takes([]string{"amount"}, map[string]string{"amount": "4800"}), "")
 		},
 		"a job": func(r Record) (Record, error) {
-			return st.Fill(&c, r.ID, []string{"what"}, map[string]string{"what": "Taxi"}, "sorter")
+			return st.Fill(&c, r.ID, []string{"what"}, map[string]string{"what": "Taxi"}, Agent+":sorter")
 		},
 		"staff": func(r Record) (Record, error) {
 			return st.Set(&c, r.ID, takes([]string{"amount"}, map[string]string{"amount": "1"}), "dana")

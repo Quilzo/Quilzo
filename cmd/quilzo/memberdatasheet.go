@@ -122,6 +122,7 @@ func importMembersRecords(root, name, file string, body []byte, opts importOptio
 	if err != nil {
 		return out, err
 	}
+	links := &memberLinks{root: root, by: c}
 	var rows []memberdata.Row
 	for _, r := range sh.Rows {
 		bad := r.Problems
@@ -137,8 +138,10 @@ func importMembersRecords(root, name, file string, body []byte, opts importOptio
 		}
 		var values map[string]string
 		if len(bad) == 0 {
+			said := wordsOf(r.Fields)
+			bad = links.finds(coll, said)
 			var err error
-			if values, err = coll.TakeRow(wordsOf(r.Fields)); err != nil {
+			if values, err = coll.TakeRow(said); err != nil && len(bad) == 0 {
 				bad = append(bad, err.Error())
 			}
 		}

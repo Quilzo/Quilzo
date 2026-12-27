@@ -290,10 +290,10 @@ func TestWhatIsHeldWaitsForAPersonWhoeverWrites(t *testing.T) {
 	if err != nil || r.Held {
 		t.Fatal(err, r.Held)
 	}
-	if r, err = s.Fill(&c, r.ID, []string{"status"}, map[string]string{"status": "Doing"}, "helper"); err != nil || r.Held {
+	if r, err = s.Fill(&c, r.ID, []string{"status"}, map[string]string{"status": "Doing"}, Agent+":helper"); err != nil || r.Held {
 		t.Errorf("a choice a job made is held: %v", err)
 	}
-	if r, err = s.Fill(&c, r.ID, []string{"title"}, map[string]string{"title": "Buy this"}, "helper"); err != nil || !r.Held {
+	if r, err = s.Fill(&c, r.ID, []string{"title"}, map[string]string{"title": "Buy this"}, Agent+":helper"); err != nil || !r.Held {
 		t.Fatalf("a job's words for everybody to read are not held: %v", err)
 	}
 	if r, err = s.Rewrite(&c, r, Reader{ID: ana}, []string{"status"}, map[string]string{"status": "Done"}, ""); err != nil || !r.Held ||

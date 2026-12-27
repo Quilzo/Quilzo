@@ -78,6 +78,19 @@ main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
 .qz-app-table td,.qz-app-table th{vertical-align:middle}
 .qz-app-one{display:grid;gap:var(--space-4,1rem);max-width:52rem}
 .qz-app-one h3{margin:0;overflow-wrap:anywhere}
+.qz-app-under{border-top:1px solid var(--outline-variant,#ddd);padding-top:var(--space-4,1rem)}
+.qz-app-under h4{margin:0 0 var(--space-2,.5rem)}
+.qz-app-under ul{list-style:none;margin:0 0 var(--space-3,.75rem);padding:0;display:grid}
+.qz-app-under li{display:flex;flex-wrap:wrap;gap:var(--space-2,.5rem);align-items:center;min-height:44px;border-bottom:1px solid var(--outline-variant,#ddd)}
+.qz-app-under li a{flex:1 1 12rem;overflow-wrap:anywhere}
+.qz-app-under p{margin:0;display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);align-items:center}
+.qz-app-past ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3,.75rem)}
+.qz-app-past p,.qz-app-past dl,.qz-app-past dd{margin:0}
+.qz-app-past dl>div{display:flex;flex-wrap:wrap;gap:0 var(--space-2,.5rem)}
+.qz-app-past ins{text-decoration:none;font-weight:600}
+.qz-app-past dd{overflow-wrap:anywhere}
+.qz-app-of{margin:0}
+.qz-app-waits{background:var(--primary-container,#e8def8);color:var(--on-primary-container,#1d192b)}
 .qz-app-all{display:grid;grid-template-columns:minmax(7rem,auto) 1fr;gap:.6rem 1.25rem;margin:var(--space-4,1rem) 0 0}
 .qz-app-all dt{color:var(--on-surface-variant,inherit)}
 .qz-app-all dd{margin:0;overflow-wrap:anywhere}

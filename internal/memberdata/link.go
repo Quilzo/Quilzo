@@ -53,7 +53,7 @@ func (c *Collection) Called(r Record, reads []string, lang string) string {
 func (c *Collection) Linked(taken Taken, had *Record, find func(coll, id string) bool) error {
 	for _, fl := range c.Links() {
 		id := taken.Values[fl.Name]
-		if id == "" || !slices.Contains(taken.Fields, fl.Name) || had != nil && had.Values[fl.Name] == id {
+		if id == "" || had != nil && (!slices.Contains(taken.Fields, fl.Name) || had.Values[fl.Name] == id) {
 			continue
 		}
 		if !reID.MatchString(id) || !find(fl.In, id) {

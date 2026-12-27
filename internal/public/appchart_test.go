@@ -197,7 +197,7 @@ func TestTotalsAreShownWhereARuleAllowsThem(t *testing.T) {
 
 	// It changes by itself with the total and not with each record, or
 	// whoever listens would see when somebody writes.
-	told := func() string { return st.appVersion(&c, "") + st.appTotals(&c, "p0", false) }
+	told := func() string { return st.appVersion(&c, memberdata.Visitor) + st.appTotals(&c, "p0", false) }
 	was := told()
 	logged(t, store, c, ana.memberID(t), "2026-03-02", "Kitchen", "8", "20")
 	if told() != was {

@@ -312,10 +312,11 @@ func (c *Collection) Together() bool {
 // Fill is a job's change to a record: the fields a rule lets it change
 // (Decide has checked them), and no other. Words it writes where anybody
 // who visits can read them wait for a person first, with the record they
-// are in: nothing a job wrote is made public by itself.
+// are in: nothing a job wrote is made public by itself. by is who did it, as
+// a step of its history names them.
 func (s *Store) Fill(c *Collection, id string, fields []string, values map[string]string, by string) (Record, error) {
 	open := c.Shared(false)
-	return s.change(c, "", id, takes(fields, values), nil, Agent+":"+by, func(r *Record) {
+	return s.change(c, "", id, takes(fields, values), nil, by, func(r *Record) {
 		for _, f := range fields {
 			if fl, _ := c.Field(f); inWords(fl.Kind) && slices.Contains(open, f) && r.Values[f] != "" {
 				r.Held = true

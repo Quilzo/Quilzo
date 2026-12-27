@@ -35,7 +35,7 @@ const MaxBrought = 10000
 // Brings is the fields a row may fill in, in the collection's order: a file
 // is not one a spreadsheet holds.
 func (c *Collection) Brings() []string {
-	may := append(c.FieldsFor(Who{Kind: Owner}, Create), c.FieldsFor(Who{Kind: Staff}, Change)...)
+	may := append(c.Creatable(), c.FieldsFor(Who{Kind: Staff}, Change)...)
 	var out []string
 	for _, fl := range c.Fields {
 		if fl.Kind != form.File && slices.Contains(may, fl.Name) {
@@ -131,6 +131,11 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	}
 	if len(rows) == 0 {
 		return nil, nil
+	}
+	for _, row := range rows {
+		if err := s.checkLinks(c, Taken{Values: row.Values}, nil); err != nil {
+			return nil, fmt.Errorf("line %d: %w", row.Line, err)
+		}
 	}
 	b := batch{Collection: c.Name}
 	if b.ID, err = collection.NewID(); err != nil {

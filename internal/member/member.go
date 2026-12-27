@@ -61,6 +61,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -94,6 +95,10 @@ type Member struct {
 	// register's subject map, once an administrator has linked it (Link).
 	// Empty for an account nobody has said whose it is.
 	Subject string `json:"subject,omitempty"`
+	// Roles are what the site's staff say this person is here, such as
+	// manager: words an app's rules may name (internal/memberdata), and
+	// nothing by themselves.
+	Roles []string `json:"roles,omitempty"`
 }
 
 // Session is one signed-in browser.
@@ -125,6 +130,8 @@ type Invite struct {
 	// Left is how many accounts it makes yet, when it is for several people:
 	// one link for a team. None is one account.
 	Left int `json:"left,omitempty"`
+	// Roles are the roles every account it makes begins with.
+	Roles []string `json:"roles,omitempty"`
 }
 
 // MaxInvited is the most people one invitation is for.
@@ -291,7 +298,7 @@ func (s *Store) create(name string, cred webauthn.Credential, invite *string) (M
 		cred.Label = "First passkey"
 	}
 	m := Member{ID: id, Name: name, Created: now, LastSeen: now,
-		Passkeys: []webauthn.Credential{cred}}
+		Passkeys: []webauthn.Credential{cred}, Roles: inv.Roles}
 	codes, err := s.newRecovery(id, RecoveryCodes)
 	m.Recovery = len(codes)
 	if err == nil {
@@ -572,6 +579,49 @@ func (s *Store) SetDisabled(id string, disabled bool) error {
 // reSubject is a pseudonym of the subject map: 128 random bits.
 var reSubject = lazyre.New(`^[0-9a-f]{32}$`)
 
+// MaxRoles is the most roles one account has.
+const MaxRoles = 12
+
+var reRole = lazyre.New(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+// cleanRoles is roles once each, sorted, and refuses a word that is none.
+func cleanRoles(roles []string) ([]string, error) {
+	var out []string
+	for _, r := range roles {
+		if r = strings.TrimSpace(r); r == "" {
+			continue
+		}
+		if !reRole.MatchString(r) {
+			return nil, fmt.Errorf("%q is not a usable role: up to 40 lowercase letters, digits and dashes, such as manager", r)
+		}
+		out = append(out, r)
+	}
+	slices.Sort(out)
+	if out = slices.Compact(out); len(out) > MaxRoles {
+		return nil, fmt.Errorf("an account has %d roles at most", MaxRoles)
+	}
+	return out, nil
+}
+
+// SetRoles gives an account exactly these roles, and says which it had. They
+// hold from the next thing it asks for: roles are read with the account.
+func (s *Store) SetRoles(id string, roles []string) (was []string, err error) {
+	if roles, err = cleanRoles(roles); err != nil {
+		return nil, err
+	}
+	done, err := s.hold()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	m, err := s.read(id)
+	if err != nil {
+		return nil, err
+	}
+	was, m.Roles = m.Roles, roles
+	return was, s.write(m)
+}
+
 // Link records whose an account is: the pseudonym the subject map knows
 // the person by. An account is one person's, so one linked to somebody
 // else already is refused, and linking it to the same person again changes
@@ -842,12 +892,16 @@ func (s *Store) Sweep() int {
 
 // NewInvite makes an invitation code, returned once; only its hash is kept.
 func (s *Store) NewInvite(by, note string) (string, Invite, error) {
-	return s.NewInviteFor(by, note, 1)
+	return s.NewInviteFor(by, note, 1, nil)
 }
 
 // NewInviteFor is NewInvite for as many people, each making one account
-// with the same code.
-func (s *Store) NewInviteFor(by, note string, people int) (string, Invite, error) {
+// with the same code, and beginning with these roles.
+func (s *Store) NewInviteFor(by, note string, people int, roles []string) (string, Invite, error) {
+	roles, err := cleanRoles(roles)
+	if err != nil {
+		return "", Invite{}, err
+	}
 	if people < 1 || people > MaxInvited {
 		return "", Invite{}, fmt.Errorf("an invitation is for between 1 and %d people", MaxInvited)
 	}
@@ -862,7 +916,7 @@ func (s *Store) NewInviteFor(by, note string, people int) (string, Invite, error
 	defer done()
 	now := s.now()
 	inv := Invite{Hash: hashOf([]byte(normaliseCode(code))), By: by,
-		Note: strings.TrimSpace(note), Created: now, Expires: now.Add(InviteLife)}
+		Note: strings.TrimSpace(note), Created: now, Expires: now.Add(InviteLife), Roles: roles}
 	if people > 1 {
 		inv.Left = people
 	}

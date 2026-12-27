@@ -555,9 +555,8 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 		return nil, err
 	}
 	env := &leakEnv{canary: canary, owned: map[string][]string{}, files: map[string][]string{}}
-	for i := range set.Collections {
-		c := &set.Collections[i]
-		ids, err := plantRecords(st.MemberData.Store, c, owner.ID, canary, secret, shared)
+	for _, c := range leakOrder(set) {
+		ids, err := plantRecords(st.MemberData.Store, c, owner.ID, canary, secret, shared, env.owned)
 		if err != nil {
 			return nil, err
 		}
@@ -567,8 +566,8 @@ func checkLeaks(root, commit, tplDir string) (*leakReport, error) {
 			return nil, err
 		}
 		recs = c.WorkedAll(recs, time.Now())
-		numbers[leakAnybody] = append(numbers[leakAnybody], leakNumbers(c, recs, "")...)
-		numbers[leakOther] = append(numbers[leakOther], leakNumbers(c, recs, other.ID)...)
+		numbers[leakAnybody] = append(numbers[leakAnybody], leakNumbers(c, recs, memberdata.Visitor)...)
+		numbers[leakOther] = append(numbers[leakOther], leakNumbers(c, recs, memberdata.Reader{ID: other.ID})...)
 		for _, f := range c.Fields {
 			if f.Kind == form.File {
 				env.files[c.Name] = append(env.files[c.Name], f.Name)
@@ -675,12 +674,42 @@ const (
 	leakAnybody = "anybody"
 )
 
+// leakOrder is a site's collections with each after those its records belong
+// to, as far as there is such an order.
+func leakOrder(set *memberdata.Set) []*memberdata.Collection {
+	var out []*memberdata.Collection
+	done := map[string]bool{}
+	var add func(c *memberdata.Collection)
+	add = func(c *memberdata.Collection) {
+		if done[c.Name] {
+			return
+		}
+		done[c.Name] = true
+		for _, fl := range c.Links() {
+			if to, ok := set.Get(fl.In); ok {
+				add(to)
+			}
+		}
+		out = append(out, c)
+	}
+	for i := range set.Collections {
+		add(&set.Collections[i])
+	}
+	return out
+}
+
+// only is what was taken of the fields named.
+func only(t memberdata.Taken, may []string) memberdata.Taken {
+	t.Fields = slices.DeleteFunc(slices.Clone(t.Fields), func(f string) bool { return !slices.Contains(may, f) })
+	return t
+}
+
 // plantRecords puts the canary's records in a collection: one as its rules
 // show it now, one that waits for a person where the collection asks for
 // that, and one written before anything of it was shown to others. Its
 // owner is told who sees a record when they write it, so of the last two
 // nobody else is shown anything.
-func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary, secret, shared string) ([]string, error) {
+func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary, secret, shared string, there map[string][]string) ([]string, error) {
 	members, anyone := c.Shared(true), c.Shared(false)
 	// However few a person may keep, these are kept.
 	many := *c
@@ -701,6 +730,13 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 			// start of a value shows it.
 			says := word + " " + canary + " " + f.Name
 			switch t.Values[f.Name] = says; f.Kind {
+			case form.Record:
+				// It belongs to one planted before it, whose name is one of
+				// the words looked for.
+				delete(t.Values, f.Name)
+				if ids := there[f.In]; len(ids) > 0 {
+					t.Values[f.Name] = ids[0]
+				}
 			case form.Number:
 				t.Values[f.Name] = leakNumber(word, f.Name)
 			case form.File:
@@ -726,16 +762,29 @@ func plantRecords(st *memberdata.Store, c *memberdata.Collection, owner, canary,
 		}
 		ids = append(ids, r.ID)
 	}
-	if len(members) > 0 {
+	if len(c.Others()) > 0 {
 		before := *c
 		before.Review = false
 		before.Rules = slices.DeleteFunc(slices.Clone(c.Rules), func(r memberdata.Rule) bool {
-			return r.Who == memberdata.Member || r.Who == memberdata.Anyone
+			return r.Who == memberdata.Member || r.Who == memberdata.Anyone || strings.HasPrefix(r.Who, memberdata.Role+":")
 		})
 		if r, err = st.Add(&before, owner, words(true)); err != nil {
 			return nil, err
 		}
 		ids = append(ids, r.ID)
+		// What it said while nobody else was shown it is in its history, and
+		// it is shown to others from here on.
+		if c.Keeps() {
+			now := words(false)
+			for _, f := range c.Fields {
+				if _, ok := now.Values[f.Name]; ok {
+					now.Fields = append(now.Fields, f.Name)
+				}
+			}
+			if _, err = st.Put(c, r, memberdata.Reader{ID: owner}, only(now, c.Changes(r, memberdata.Reader{ID: owner})), ""); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return ids, nil
 }

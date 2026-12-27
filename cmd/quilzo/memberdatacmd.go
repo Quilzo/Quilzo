@@ -848,7 +848,7 @@ func letMembersRecord(root, name, id string, let bool, c *Caller) (memberdata.Re
 	if err := memberDataStaff(root, c, auth.ActEditDraft, auth.DataResource(coll.Name)); err != nil {
 		return memberdata.Record{}, err
 	}
-	if len(coll.Shared(true)) == 0 {
+	if len(coll.Others()) == 0 {
 		return memberdata.Record{}, errBlocked{fmt.Errorf("no rule of %s shows its records to anybody but their writer and the staff", coll.Name)}
 	}
 	st, err := openMemberData(root)
@@ -893,7 +893,7 @@ func recordsWaiting(root string) func() ([]waitlist.Kept, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(set.Collections, func(c memberdata.Collection) bool { return len(c.Shared(true)) > 0 }) {
+		if !slices.ContainsFunc(set.Collections, func(c memberdata.Collection) bool { return len(c.Others()) > 0 }) {
 			return nil, nil
 		}
 		at, known := lookedAt.Load(root)
@@ -908,7 +908,7 @@ func recordsWaiting(root string) func() ([]waitlist.Kept, error) {
 		var out []waitlist.Kept
 		for i := range set.Collections {
 			c := &set.Collections[i]
-			if len(c.Shared(true)) == 0 {
+			if len(c.Others()) == 0 {
 				continue
 			}
 			// As the site reads them: this list is on every page of the
@@ -982,7 +982,16 @@ func decideMembersRecord(root, name, id string, sent memberdata.Sent, c *Caller)
 	if err != nil {
 		return memberdata.Record{}, nil, err
 	}
-	rec, err := st.Set(coll.Name, id, taken)
+	if len(coll.Links()) > 0 {
+		had, err := st.Get(coll.Name, id)
+		if err == nil {
+			err = coll.Linked(taken, &had, (&memberLinks{root: root, by: c}).has)
+		}
+		if errors.Is(err, memberdata.ErrNoLink) {
+			return memberdata.Record{}, nil, errMisused{err}
+		}
+	}
+	rec, err := st.Set(coll, id, taken, c.Name)
 	if errors.Is(err, memberdata.ErrNotFound) {
 		return memberdata.Record{}, nil, noMembersRecord(coll.Name, id)
 	}
@@ -1301,7 +1310,21 @@ func memberDataOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		rec, err := st.Fill(coll, strings.TrimSpace(id), named, accepted)
+		id = strings.TrimSpace(id)
+		if len(coll.Links()) > 0 {
+			had, err := st.Get(coll.Name, id)
+			if err == nil {
+				err = coll.Linked(memberdata.Taken{Fields: named, Values: accepted}, &had, (&memberLinks{root: root, by: caller, atInterface: true}).has)
+			}
+			if errors.Is(err, memberdata.ErrNoLink) {
+				return nil, &mcp.Refusal{Reason: err.Error()}
+			}
+		}
+		by := memberdata.Agent + ":" + who.Name
+		if who.Kind == memberdata.Staff {
+			by = memberdata.Staff + ":" + caller.Name
+		}
+		rec, err := st.Fill(coll, id, named, accepted, by)
 		if errors.Is(err, memberdata.ErrNotFound) {
 			return nil, &mcp.Refusal{Reason: fmt.Sprintf("%s holds no record %s; it may have been deleted", coll.Name, clip(id, 40))}
 		}

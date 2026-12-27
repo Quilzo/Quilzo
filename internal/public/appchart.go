@@ -134,7 +134,7 @@ func (st *Site) drawFigures(v *appView, c *memberdata.Collection, l appLook, rec
 			return st.MemberData.Store.Total(c, f.Question)
 		}
 		see = see || m.ID != "" || !l.asks.Mine && c.Answers(f.Question, c.Shared(false))
-		return c.Answer(f.Question, recs, m.ID, l.asks.Mine, now), nil
+		return c.Answer(f.Question, recs, readerOf(m), l.asks.Mine, now), nil
 	})
 	if m.ID == "" && !see {
 		v.SignIn, v.SignInSays = accountAt(v.At, l.key), "Sign in to see this"
