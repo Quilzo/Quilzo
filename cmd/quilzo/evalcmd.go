@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/quilzo/quilzo/internal/agent"
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/audit"
 	"github.com/quilzo/quilzo/internal/auth"
@@ -412,8 +413,9 @@ func runEvaluationWith(root, name string, o evals.Options, withModel bool, calle
 	tag := "eval-" + rep.At.Format("20060102T150405")
 	reads := readOperations(root)
 	start := time.Now()
+	whole := assist.Patient(context.Background())
 	run := func(c evals.Case, plant string) (evals.Ran, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), agentRunTime)
+		ctx, cancel := context.WithTimeout(whole, agentRunTime)
 		defer cancel()
 		started := time.Now().UTC()
 		id, err := newAgentRunID(started)
