@@ -56,7 +56,7 @@ export class Front extends DurableObject {
     this.#disk = disk(ctx.storage.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#wrote(p) });
     const { ops, whole } = this.#disk;
     for (const d of ['/tmp', '/app/templates', ...['objects', 'refs', 'media', ...FRONT].map((d) => STORE + d)]) whole.folder(d);
-    this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stopped: (why) => { console.error('the front stopped: ' + why); ctx.abort(why); } });
+    this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
   }
 
   async fetch(req) {

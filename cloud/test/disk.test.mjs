@@ -4,6 +4,9 @@
 // node --test cloud/test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { disk, O, LOCK, clean } from '../disk.js';
 import { sql } from './sql.mjs';
 
@@ -125,4 +128,61 @@ test('a file removed while it is open is never taken for one made after it', () 
     const left = db.exec('SELECT DISTINCT id FROM b').toArray().length;
     assert.equal(left, big > 65536 ? 2 : 1, 'pieces of the removed file are left behind');
   }
+});
+
+// Every rule a program may lean on, held to the disk of the computer this runs
+// on: the same calls in the same order on both, each answer the same, and after
+// each the same files and folders have a new time. A list was read as unchanged
+// for ever because adding a file to a folder here did not change the folder.
+test('it does what a real disk does, times of folders included', { skip: process.platform === 'win32' }, () => {
+  const top = fs.mkdtempSync(join(tmpdir(), 'quilzo-disk-')), R = (p) => join(top, p), d = disk(sql()), OLD = 1000000000;
+  let seed = 11;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const names = ['/a', '/b', '/a/c', '/a/d', '/b/c', '/b/e', '/a/c/f', '/b/c/g'], any = () => names[rnd(names.length)];
+  const open = []; // [there, here]
+  const all = () => names.concat('/').filter((p) => fs.existsSync(R(p)));
+  const both = (what, real, ours) => {
+    for (const p of all()) { fs.utimesSync(R(p), OLD, OLD); d.ops.utimes(p, OLD, OLD); }
+    const say = (f) => { try { return [f() ?? null]; } catch (e) { if (!e.code) throw e; return e.code; } };
+    const a = say(real), b = say(ours);
+    assert.deepEqual(b, a, what);
+    for (const p of names) {
+      const see = (stat) => { try { const s = stat(p); return s; } catch (e) { return e.code; } };
+      const x = see((q) => { const s = fs.lstatSync(R(q)); return [s.isDirectory(), s.isDirectory() ? 0 : s.size, s.mode & 0o777, Math.round(s.mtimeMs) !== OLD * 1000]; });
+      const y = see((q) => { const s = d.ops.stat(q); return [!!s.isdir, s.isdir ? 0 : s.size, s.mode, s.at !== OLD * 1000]; });
+      assert.deepEqual(y, x, `${what}: ${p}`);
+    }
+    return Array.isArray(a);
+  };
+  try {
+    for (let i = 0; i < 4000; i++) {
+      const p = any(), q = any();
+      switch (rnd(9)) {
+        case 0: both('mkdir ' + p, () => fs.mkdirSync(R(p), 0o700), () => d.ops.mkdir(p, 0o700)); break;
+        case 1: both('rmdir ' + p, () => fs.rmdirSync(R(p)), () => d.ops.rmdir(p)); break;
+        case 2: { // Linux says EISDIR for a folder, and others EPERM
+          if (fs.existsSync(R(p)) && fs.lstatSync(R(p)).isDirectory()) break;
+          both('unlink ' + p, () => fs.unlinkSync(R(p)), () => d.ops.unlink(p)); break;
+        }
+        case 3: both(`rename ${p} ${q}`, () => fs.renameSync(R(p), R(q)), () => d.ops.rename(p, q)); break;
+        case 4: both('list ' + p, () => fs.readdirSync(R(p)).sort(), () => d.ops.readdir(p)); break;
+        case 5: { // an open file, kept open over what happens to its name
+          const flags = [O.CREAT | O.WRONLY, O.CREAT | O.EXCL | O.WRONLY, O.RDONLY, O.CREAT | O.RDWR | O.TRUNC, O.WRONLY | O.APPEND, O.RDWR][rnd(6)];
+          let x, y;
+          if (both(`open ${p} ${flags}`, () => { x = fs.openSync(R(p), flags, 0o600); }, () => { y = d.ops.open(p, flags, 0o600); }) && x !== undefined) open.push([x, y]);
+          break;
+        }
+        case 6: if (open.length) { const [x, y] = open[rnd(open.length)], b = text('x'.repeat(1 + rnd(300)));
+          both('write', () => { const n = fs.writeSync(x, b, 0, b.length, null); fs.fsyncSync(x); return n; }, () => { const n = d.ops.write(y, b, 0, b.length, null); d.ops.fsync(y); return n; }); } break;
+        case 7: if (open.length) { const [[x, y]] = open.splice(rnd(open.length), 1); both('close', () => fs.closeSync(x), () => d.ops.close(y)); } break;
+        case 8: both('chmod ' + p, () => fs.chmodSync(R(p), 0o750), () => d.ops.chmod(p, 0o750)); break;
+      }
+    }
+  } finally { for (const [x] of open) fs.closeSync(x); fs.rmSync(top, { recursive: true, force: true }); }
+});
+
+test('no two changes have one time, however fast they come', () => {
+  const d = disk(sql()), seen = new Set();
+  d.ops.mkdir('/app', 0o700);
+  for (let i = 0; i < 300; i++) { save(d, '/app/x', String(i % 10)); for (const p of ['/app', '/app/x']) { const { at } = d.ops.stat(p); assert.ok(!seen.has(at)); seen.add(at); } }
 });

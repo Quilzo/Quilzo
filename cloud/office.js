@@ -10,7 +10,7 @@ import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
 import { part, lines, whoFrom, sorry } from './part.js';
-import { STORE, both, changes, isFronts, isGiven, isPiece, shown } from './share.js';
+import { STORE, both, changes, isFronts, isGiven, isPiece, session, shown } from './share.js';
 
 const DOOR = '127.0.0.1:8080';
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,13 +44,16 @@ export class Office extends DurableObject {
       sql.exec('DELETE FROM version');
       sql.exec('INSERT INTO version VALUES(?)', table.id);
     }
+    // The front's files, in one session: locks and open files are let go of
+    // when this program ends.
+    this.#files = session(() => env.FRONT.files(), (l) => console.error(l));
     this.#part = part({
       runner, program, table, doors: [DOOR],
-      ops: both(this.#disk.ops, isFronts, (name, args) => this.#theirs(name, args)),
+      ops: both(this.#disk.ops, isFronts, this.#files.call),
       env: { ADMIN_URL: env.ADMIN_URL, SITE_URL: env.SITE_URL, ...(env.BEGIN && { BEGIN: env.BEGIN }) },
       world: { due: (f) => { this.#next = () => new Promise((say) => f(say)); } },
       quietly: () => ctx.waitUntil(this.#rest()),
-      stopped: (why) => { console.error('the office stopped: ' + why); ctx.abort(why); },
+      stopped: (why) => { console.error('the office stopped: ' + why); setTimeout(() => ctx.abort(why), 100); },
     });
   }
 
@@ -58,24 +61,6 @@ export class Office extends DurableObject {
     try { return await this.#part.answer(req, DOOR, whoFrom(req)); } catch (e) {
       console.error('answering ' + req.method + ': ' + (e.stack || e));
       return sorry();
-    }
-  }
-
-  // theirs is a call on the front's files. They are held by one session, so
-  // that locks and open files are let go of when this program ends.
-  async #theirs(name, args) {
-    for (let again = false; ; again = true) {
-      this.#files ??= this.env.FRONT.files();
-      const mine = this.#files;
-      try { return await (await mine).call(name, args); } catch (e) {
-        if (this.#files === mine) this.#files = null;
-        // The front was put away or replaced in between. Looking is asked
-        // again; what may have been done is not, and fails as a disk does.
-        if (again || !(name === 'stat' || name === 'readdir' || name === 'open' && !(args[1] & ~65536))) {
-          console.error('the front’s files, ' + name + ': ' + e);
-          return [null, 'EIO'];
-        }
-      }
     }
   }
 
@@ -150,6 +135,7 @@ export class Office extends DurableObject {
   // rest is nobody having been here for a while: the program is asked when it
   // next has something to do, and the platform to wake it then.
   async #rest() {
+    await this.#files.rest();
     const at = await this.#next?.();
     await this.#wakeBy(Math.min(at || Infinity, Date.now() + DAY));
   }

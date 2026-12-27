@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { disk, O, LOCK } from '../disk.js';
-import { reach, both, confined, isFronts, isGiven, isPiece, FRONT, shown, changes } from '../share.js';
+import { reach, both, confined, isFronts, isGiven, isPiece, FRONT, shown, changes, session } from '../share.js';
 import { sql } from './sql.mjs';
 
 const S = '/app/.quilzo/', text = (s) => new TextEncoder().encode(s), str = (b) => new TextDecoder().decode(b);
@@ -155,4 +155,46 @@ test('a piece that breaks off half way leaves nothing', async () => {
   assert.equal(front.held(), 0);
   assert.equal(await front.whole.receive(p, async () => ({ size: 0, mode: 0o400, bytes: text('') })), true);
   assert.equal(front.whole.get(p).length, 0);
+});
+
+test('the other part going away in between is waited out, and nothing is done twice', async () => {
+  const { front } = pair(), said = [];
+  let up = false, breaks = null, opened = 0, disposed = 0;
+  const s = session(async () => {
+    if (!up) throw new Error('connection refused');
+    opened++;
+    const r = reach(front.ops, (p) => p.startsWith(S + 'members'));
+    return {
+      async call(name, args) {
+        const got = await r.call(name, args);
+        if (breaks === name) { breaks = null; r.end(); throw new Error('the other end went away'); }
+        return got;
+      },
+      [Symbol.dispose]() { disposed++; r.end(); },
+    };
+  }, (l) => said.push(l), async () => { up = true; });
+  // Not there yet: nothing was asked, so even a write is asked when it is.
+  const [r] = await s.call('open', [S + 'members/a', O.CREAT | O.WRONLY, 0o600]);
+  assert.equal(opened, 1);
+  await s.call('write', [r.fd, text('one'), 0]);
+  // One that has something open is not put away, and one that has not is.
+  await s.rest();
+  assert.equal(disposed, 0);
+  await s.call('close', [r.fd]);
+  await s.rest();
+  assert.equal(disposed, 1);
+  // Done, and the answer lost: done once, and said to be done.
+  for (const [name, args] of [['mkdir', [S + 'members/d', 0o700]], ['rmdir', [S + 'members/d']], ['unlink', [S + 'members/a']]]) {
+    breaks = name;
+    assert.deepEqual(await s.call(name, args), [null], name);
+  }
+  // What is not the same twice fails as a disk does.
+  front.whole.put(S + 'members/x', text('x'));
+  breaks = 'rename';
+  assert.deepEqual(await s.call('rename', [S + 'members/x', S + 'members/y']), [null, 'EIO']);
+  assert.equal(said.length, 1);
+  assert.deepEqual(await s.call('stat', [S + 'members/none']), [null, 'ENOENT']);
+  // Never there: some seconds, and then an error rather than for ever.
+  const never = session(async () => { throw new Error('no'); }, () => {}, async () => {});
+  assert.deepEqual(await never.call('stat', [S]), [null, 'EIO']);
 });

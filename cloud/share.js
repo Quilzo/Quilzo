@@ -110,6 +110,47 @@ export function reach(ops, allowed) {
   };
 }
 
+// session makes calls on the other part's files, in one session of open's that
+// is made again when it breaks: the other part may be put away or replaced at
+// any moment. Getting one is tried for some seconds, since nothing was asked
+// yet. A call that broke off may have been done; it is asked again when doing
+// it twice comes to the same, and otherwise fails as a disk does.
+export function session(open, say = () => {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms))) {
+  const TRIES = 7, SAME = { stat: '', readdir: '', mkdir: 'EEXIST', unlink: 'ENOENT', rmdir: 'ENOENT', chmod: '', utimes: '', truncate: '' };
+  let held = null, files = 0;
+  return {
+    async call(name, args) {
+      let doubt = false;
+      for (let n = 1; ; n++) {
+        const mine = (held ??= open());
+        let asked = false;
+        try {
+          const it = await mine;
+          asked = true;
+          const r = await it.call(name, args);
+          if (doubt && r[1] && r[1] === SAME[name]) return [null];
+          if (!r[1]) files += name === 'open' ? 1 : name === 'close' ? -1 : 0;
+          return r;
+        } catch (e) {
+          if (held === mine) { held = null; files = 0; }
+          const again = !asked || Object.hasOwn(SAME, name) || (name === 'open' && !(args[1] & (3 | O.CREAT | O.TRUNC)));
+          if (!again || n === TRIES) { say(name + ' on the other part’s files: ' + e); return [null, 'EIO']; }
+          doubt ||= asked;
+          await wait(25 << n);
+        }
+      }
+    },
+    // rest lets go of the session while nothing of it is open, so that holding
+    // it keeps neither part up.
+    async rest() {
+      if (!held || files > 0) return;
+      const mine = held;
+      held = null;
+      try { (await mine)[Symbol.dispose]?.(); } catch { /* it had broken off already */ }
+    },
+  };
+}
+
 // both is one tree out of this part's files and the other's: a path that is
 // theirs is asked of them, through call (reach's, wherever it runs).
 export function both(ops, theirs, call) {

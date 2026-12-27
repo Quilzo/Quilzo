@@ -98,7 +98,9 @@ export function fill(memory, { at, funcs }) {
 // listening on before it is ready, and world anything else it is given.
 export function part({ runner, program, table, ops, args = ['quilzo'], env = {}, doors, rest = 35000, quietly, world = {}, stopped = () => {} }) {
   const clock = timers(rest, quietly), takes = new Map();
-  let running, dead;
+  let running, dead, died;
+  const ended = new Promise((_, no) => { died = no; });
+  ended.catch(() => {});
 
   // Something the program asked of the internet keeps it awake until the whole
   // answer is in: an agent's work is mostly waiting for a model.
@@ -143,7 +145,7 @@ export function part({ runner, program, table, ops, args = ['quilzo'], env = {},
     const made = inst.exports ? inst : inst.instance;
     api.memory = made.exports.mem;
     fill(made.exports.mem, table);
-    const over = go.run(made).then(() => { dead = 'it ended with ' + code; }, (e) => { dead = String((e && e.stack) || e); }).then(() => { takes.clear(); stopped(dead); });
+    const over = go.run(made).then(() => { dead = 'it ended with ' + code; }, (e) => { dead = String((e && e.stack) || e); }).then(() => { takes.clear(); died(new Error('the program ended: ' + dead)); stopped(dead); });
     await Promise.race([open, over]);
     if (dead !== undefined) throw new Error('the program did not start: ' + dead);
   })());
@@ -173,7 +175,7 @@ export function part({ runner, program, table, ops, args = ['quilzo'], env = {},
           for (let i = PIECE; i < value.length; i += PIECE) cut.push(value.subarray(i, i + PIECE));
           return value.length > PIECE ? value.subarray(0, PIECE) : value;
         });
-        const a = await take({ method: req.method, url: url.pathname + url.search, host: url.host, from, head, read });
+        const a = await Promise.race([take({ method: req.method, url: url.pathname + url.search, host: url.host, from, head, read }), ended]);
         const h = new Headers();
         for (let i = 0; i < a.head.length; i += 2) h.append(a.head[i], a.head[i + 1]);
         if (a.empty) { a.end(); leave(); return new Response(null, { status: a.status, headers: h }); }
