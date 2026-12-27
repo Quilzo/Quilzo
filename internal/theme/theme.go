@@ -46,6 +46,7 @@ package theme
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -251,14 +252,41 @@ var tokens = []Token{
 	{Name: "scrim-strength", Kind: Length, Light: "82%", Summary: "how opaque that veil is, as a percentage: 100% hides the backdrop, and text on it is checked against the worst picture it could cover", Group: "effects"},
 }
 
+// The typefaces that come with the program (internal/webfont's shelf), as a
+// stylesheet names them. The site serves them itself.
+const (
+	FaceFlex      = "Quilzo UI"
+	FaceBricolage = "Bricolage Grotesque"
+	FaceLora      = "Lora"
+	FacePlex      = "IBM Plex Sans"
+	FacePlexMono  = "IBM Plex Mono"
+)
+
+// Faces are the stacks a design's type is set in, by name.
+func (t *Theme) Faces() []string {
+	var out []string
+	for _, name := range []string{"font-display", "font-body", "font-mono"} {
+		if v, ok := t.Value(name, false); ok && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // stacks are the built-in font stacks.
 //
-// Every one is a list of faces that are already on the device. Nothing is
+// The first five begin with a face of the program's own. Every other is a
+// list of faces that are already on the device. Nothing is
 // downloaded, because a page that fetches a font from another origin has handed
 // that origin a request on every visit and the ability to stall the render —
 // and a self-hosted face is a better answer anyway, which is what the site's
 // own /fonts route is for.
 var stacks = map[string]string{
+	"flex":         `"` + FaceFlex + `", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
+	"bricolage":    `"` + FaceBricolage + `", "Franklin Gothic Medium", "Arial Narrow", system-ui, sans-serif`,
+	"lora":         `"` + FaceLora + `", Charter, "Bitstream Charter", Georgia, serif`,
+	"plex":         `"` + FacePlex + `", system-ui, "Segoe UI", Roboto, sans-serif`,
+	"plex-mono":    `"` + FacePlexMono + `", ui-monospace, Menlo, Consolas, monospace`,
 	"system":       `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`,
 	"grotesque":    `"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif`,
 	"geometric":    `Futura, "Century Gothic", "URW Gothic", Avenir, "Trebuchet MS", sans-serif`,

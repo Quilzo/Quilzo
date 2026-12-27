@@ -573,3 +573,26 @@ func clamp01(v float64) float64 {
 	}
 	return v
 }
+
+// Vivid is a colour's own hue as bright as asked, by how bright it looks
+// rather than by a number of its own that means one thing for a yellow and
+// another for a blue. A picture wants the strong form of what a page uses pale.
+func Vivid(hex string, bright, sat float64) string {
+	h, s, _, ok := toHSL(hex)
+	if !ok {
+		return hex
+	}
+	if s > .04 { // a grey stays one
+		s = max(min(s, .82), sat)
+	}
+	lo, hi := 0.0, 1.0
+	for range 12 {
+		mid := (lo + hi) / 2
+		if l, _ := luminance(fromHSL(h, s, mid)); l < bright {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return fromHSL(h, s, (lo+hi)/2)
+}

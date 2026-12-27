@@ -39,7 +39,7 @@ import (
 // And the rest of what keeps the stylesheet the site's own and the page
 // readable:
 //
-//   - url() only to /media/ and /fonts/, this site's own files. A picture
+//   - url() only to /media/, /art/ and /fonts/, this site's own files. A picture
 //     from anywhere else is a request to that host on every visit.
 //   - No @import, and only the at-rules that arrange rules (@media,
 //     @supports, @container, @layer, @keyframes, @scope, @starting-style).
@@ -172,6 +172,7 @@ spring dur`)
 
 var (
 	reMediaURL = lazyre.New(`^/media/[0-9a-f]{64}$`)
+	reArtURL   = lazyre.New(`^/art/[a-z]{1,20}(\.(bright|night))?(-(640|1000))?\.jpg$`)
 	reFontURL  = lazyre.New(`^/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2?$`)
 )
 
@@ -1123,9 +1124,10 @@ func (c *layerCheck) function(name, v string, open int, prop string) bool {
 		}
 		arg := strings.TrimSpace(v[open+1 : open+end])
 		arg = strings.Trim(arg, `"'`)
-		if !reMediaURL.MatchString(arg) && !reFontURL.MatchString(arg) {
+		if !reMediaURL.MatchString(arg) && !reFontURL.MatchString(arg) && !reArtURL.MatchString(arg) {
 			c.refuse("%s: url(%s) is not one of this site's own files. A style layer may "+
-				"name /media/ID for a picture in the library and /fonts/NAME.woff2 for a "+
+				"name /media/ID for a picture in the library, /art/NAME.jpg for one that comes "+
+				"with the program and /fonts/NAME.woff2 for a "+
 				"typeface the site serves, and nothing on another host", prop, clip(arg, 60))
 			return false
 		}

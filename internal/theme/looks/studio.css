@@ -1,0 +1,18 @@
+/* style: studio */
+/* studio: calm, large and seamless; the picture and the page are one surface */
+.wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; background: linear-gradient(var(--surface-container), var(--surface-container) 82%, var(--surface)); margin-top: -4.25rem; }
+.site-header:has(+ main .hero:not(.hero-plain)) { background: color-mix(in srgb, var(--surface-container) 72%, transparent); }
+.hero { background: transparent; color: var(--on-surface); border-radius: 0; margin: 0; padding: 0; }
+.hero-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; }
+.hero-split .stack { grid-area: 1 / 1; z-index: 1; padding: calc(4.25rem + clamp(3rem, 7vh, 6rem)) var(--edge) 0; display: grid; justify-items: center; text-align: center; gap: 1.5rem; }
+.hero-split .stack > * + * { margin-top: 0; }
+.hero h1 { max-width: 11em; }
+.hero .lead { color: var(--on-surface-variant); }
+.hero .actions { justify-content: center; margin-top: .5rem; }
+.hero-media { overflow: hidden; }
+.hero-media img { border-radius: 0; width: 100%; height: clamp(20rem, 50vw, 52rem); object-fit: cover; object-position: 50% 34%; -webkit-mask-image: linear-gradient(transparent, var(--on-surface) 14%, var(--on-surface) 80%, transparent); mask-image: linear-gradient(transparent, var(--on-surface) 14%, var(--on-surface) 80%, transparent); }
+.hero.hero-plain { padding: clamp(4rem, 10vw, 8rem) 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-media img { animation: settle 1.4s var(--glide) both; }
+  @keyframes settle { from { scale: 1.06; opacity: 0; } }
+}

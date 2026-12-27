@@ -82,6 +82,17 @@ func (st *Site) Bundle() (map[string][]byte, error) {
 		}
 		out[route.file] = body
 	}
+	// The pictures the program came with, those the pages and the style name.
+	pictures := map[string]bool{}
+	for _, body := range out {
+		artIn(body, pictures)
+	}
+	artIn([]byte(st.Stylesheet), pictures)
+	for path := range pictures {
+		if body, status, err := fetchSelf(handler, path); err == nil && status == http.StatusOK {
+			out[strings.TrimPrefix(path, "/")] = body
+		}
+	}
 	if st.Stylesheet != "" {
 		out["site.css"] = []byte(st.Stylesheet)
 	}

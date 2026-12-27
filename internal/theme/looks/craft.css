@@ -1,0 +1,77 @@
+/* What every crafted look shares: scale, air and rhythm. */
+:root { --air: clamp(4.5rem, 2.5rem + 7vw, 9.5rem); --gutter: clamp(1.25rem, 4.5vw, 4.5rem); --edge: max(var(--gutter), calc((100vw - var(--page-width) * 1.25) / 2)); --glide: cubic-bezier(.2, .8, .2, 1); }
+.wrap, .wrap-wide { max-width: none; padding-inline: var(--edge); }
+h1, h2, h3, .price .amount { font-optical-sizing: auto; text-wrap: balance; }
+h1, .hero h1 { font-size: clamp(2.75rem, 1.35rem + 5.6vw, 6.25rem); line-height: .98; letter-spacing: var(--tracking-display); }
+h2 { font-size: clamp(2rem, 1.25rem + 3vw, 3.875rem); line-height: 1.04; letter-spacing: var(--tracking-display); }
+h3 { font-size: clamp(1.25rem, 1.1rem + .55vw, 1.625rem); line-height: 1.18; letter-spacing: -.012em; }
+.lead { font-size: clamp(1.125rem, 1.02rem + .5vw, 1.4375rem); line-height: 1.45; color: var(--on-surface-variant); text-wrap: pretty; max-width: 36em; }
+.section { padding-block: var(--air); }
+.section-head { max-width: 46rem; gap: var(--space-4); margin-bottom: clamp(2rem, 4vw, 4rem); }
+.btn { min-height: 48px; padding-inline: 1.5rem; font-weight: 600; letter-spacing: -.005em; transition: transform .16s var(--glide), background-color .16s, box-shadow .16s; }
+.btn-lg { min-height: 56px; padding-inline: 1.875rem; font-size: 1.0625rem; }
+.btn:active { transform: scale(.97); border-radius: var(--radius-pill); }
+.btn-outlined { border-color: color-mix(in srgb, currentColor 32%, transparent); }
+img { background: transparent; }
+/* A page's own opening. */
+.site-header { background: color-mix(in srgb, var(--surface) 62%, transparent); border-bottom: 0; position: sticky; top: 0; z-index: 20; -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+.site-header .wrap { min-height: 4.25rem; padding-block: .5rem; }
+.brand { font-family: var(--font-display); font-size: 1.1875rem; font-weight: 650; letter-spacing: -.02em; }
+.nav a { font-size: .9375rem; font-weight: 500; }
+/* Cards of different sizes, so the eye has somewhere to start. */
+.grid-3, .grid-4 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(.75rem, 1.4vw, 1.25rem); }
+.grid-3 > *, .grid-4 > * { grid-column: span 2; }
+@media (min-width: 60rem) {
+  .grid-3 > :first-child:nth-last-child(4), .grid-3 > :nth-child(4):last-child,
+  .grid-3 > :first-child:nth-last-child(5) { grid-column: span 4; }
+  .grid-3 > :nth-child(4):nth-last-child(2), .grid-3 > :nth-child(5):last-child, .grid-3 > :first-child:nth-last-child(2), .grid-3 > :nth-child(2):last-child { grid-column: span 3; }
+  .grid-3 > :nth-child(3):nth-last-child(3) { grid-column: 1 / span 2; }
+}
+@media (max-width: 59.99rem) { .grid-3 > *, .grid-4 > * { grid-column: span 3; } }
+@media (max-width: 40rem) { .grid-3 > *, .grid-4 > * { grid-column: 1 / -1; } }
+.card { border: 0; border-radius: var(--radius-xl); background: var(--surface-container); padding: clamp(1.5rem, 2.2vw, 2.25rem); gap: .625rem; min-height: 15rem; justify-content: flex-end; position: relative; overflow: hidden; isolation: isolate; box-shadow: none; }
+.card:hover { border-radius: var(--radius-xl); }
+.card > p { color: var(--on-surface-variant); max-width: 34em; }
+.card:not(:has(> .card-icon, > .card-media)) > h3 { font-size: clamp(1.5rem, 1.2rem + 1.3vw, 2.375rem); line-height: 1.08; letter-spacing: -.025em; margin-bottom: auto; }
+.card-icon { background: transparent; width: auto; height: auto; place-items: start; margin-bottom: auto; padding-bottom: 2.5rem; color: var(--primary); }
+.card-icon .icon { width: 34px; height: 34px; }
+.card-media { margin: calc(clamp(1.5rem, 2.2vw, 2.25rem) * -1); margin-bottom: .75rem; flex: 1; min-height: 14rem; }
+.card-media img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; transition: transform .7s var(--glide); }
+@media (hover: hover) { .card:has(.card-link):hover .card-media img { transform: scale(1.03); } }
+/* Beside a picture. */
+.split { gap: clamp(2rem, 6vw, 6rem); }
+.split-text { gap: 1.25rem; }
+.split-text p { font-size: 1.125rem; line-height: 1.6; color: var(--on-surface-variant); max-width: 32em; }
+.split img { border: 0; border-radius: var(--radius-xl); aspect-ratio: 5 / 4; object-fit: cover; }
+/* Words alone are given the page. */
+.section:has(> .wrap > .prose):not(:has(.prose h3)) .prose > p { font-size: clamp(1.1875rem, 1.05rem + .7vw, 1.5rem); line-height: 1.5; color: var(--on-surface-variant); max-width: 34em; }
+.section:has(> .wrap > .prose) h2 { max-width: 14em; }
+/* What happens in order runs across. */
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); gap: 2.5rem clamp(1.25rem, 2.6vw, 2.5rem); }
+.steps > li { display: block; border-top: 2px solid var(--on-surface); padding-top: 1.25rem; }
+.steps > li::before { background: transparent; color: var(--primary); width: auto; height: auto; display: block; text-align: start; font: 500 1rem/1 var(--font-body); margin-bottom: clamp(2rem, 5vw, 4.5rem); font-variant-numeric: tabular-nums; }
+.steps p { color: var(--on-surface-variant); }
+/* Somebody's own words, large. */
+blockquote.pull { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; max-width: 60rem; }
+blockquote.pull p { font-size: clamp(1.875rem, 1.2rem + 3vw, 3.75rem); line-height: 1.1; letter-spacing: var(--tracking-display); font-weight: 500; text-wrap: balance; color: var(--on-surface); }
+blockquote.pull footer { margin-top: 1.75rem; font-size: 1rem; }
+/* Questions beside their heading. */
+.faq { gap: 0; }
+.faq details { background: transparent; border: 0; border-bottom: 1px solid var(--outline-variant); border-radius: 0; }
+.faq details:first-child { border-top: 1px solid var(--outline-variant); }
+.faq summary { padding: 1.5rem 0; font-size: 1.1875rem; font-weight: 550; letter-spacing: -.01em; }
+.faq summary::after { font: 300 1.75rem/1 var(--font-body); color: var(--on-surface-variant); transition: rotate .2s var(--glide); }
+.faq details[open] summary::after { content: "+"; rotate: 45deg; }
+.faq .answer { padding: 0 2.5rem 1.75rem 0; color: var(--on-surface-variant); }
+@media (min-width: 60rem) {
+  .section:has(.faq) > .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4rem; align-items: start; }
+  .section:has(.faq) .section-head { position: sticky; top: 7rem; margin: 0; }
+}
+/* The last thing said. */
+.section:has(> .wrap > .section-head.center > .actions) { background: var(--on-primary-container); color: var(--primary-container); margin: 0 clamp(.5rem, 1.2vw, 1.25rem) clamp(.5rem, 1.2vw, 1.25rem); border-radius: calc(var(--radius-xl) * 1.4); padding-block: clamp(5rem, 11vw, 11rem); }
+.section-head.center { max-width: 58rem; margin-bottom: 0; }
+.section:has(> .wrap > .section-head.center > .actions) .lead { color: inherit; }
+.section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--primary-container); color: var(--on-primary-container); }
+.site-footer { background: transparent; border: 0; padding-block: 2.5rem 3rem; }
+.site-footer .wrap { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .btn, .card-media img, .faq summary::after { transition: none; } }

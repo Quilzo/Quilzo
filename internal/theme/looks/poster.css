@@ -1,0 +1,45 @@
+/* style: poster */
+/* poster: one colour to every edge, and type as large as the sheet */
+:root { --air: clamp(4rem, 2.5rem + 6vw, 8rem); }
+h1, h2, h3, .brand, .btn, blockquote.pull p { font-stretch: 75%; }
+h1, .hero h1 { font-size: clamp(3.75rem, 1.2rem + 11.5vw, 13rem); line-height: .84; letter-spacing: -.025em; font-weight: 800; max-width: none; }
+h2 { font-size: clamp(2.5rem, 1.2rem + 5.4vw, 6.25rem); line-height: .92; font-weight: 800; letter-spacing: -.018em; }
+h3 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem); line-height: .96; font-weight: 750; letter-spacing: -.008em; }
+.brand { font-weight: 800; font-size: 1.5rem; }
+.btn { font-weight: 700; font-size: 1.1875rem; border-radius: var(--radius-pill); }
+.site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; color: var(--on-primary); position: absolute; inset-inline: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.site-header:has(+ main .hero:not(.hero-plain)) :is(.brand, .nav a) { color: inherit; }
+.site-header:has(+ main .hero:not(.hero-plain)) .nav a[aria-current="page"] { background: transparent; text-decoration: underline; }
+.wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; }
+.hero { background: var(--primary); color: var(--on-primary); border-radius: 0; margin: 0; padding: 0; overflow: hidden; }
+.hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: min(60rem, 100vh); }
+.hero-split .stack { display: contents; }
+.hero-split .stack h1 { grid-area: 1 / 1; align-self: start; padding: 7.5rem var(--edge) 0; z-index: 0; margin: 0; }
+@media (min-width: 48.01rem) { .hero-split .stack .lead { font-size: 1.1875rem; width: calc(42vw - var(--edge) - 1.5rem); } }
+.hero-split .stack .lead { grid-area: 1 / 1; align-self: end; z-index: 2; color: inherit; max-width: min(21em, calc(100vw - 2 * var(--edge))); margin: 0 var(--edge) 8.5rem; }
+.hero-split .stack .actions { grid-area: 1 / 1; align-self: end; z-index: 2; padding: 0 var(--edge) 3rem; margin: 0; }
+.hero .btn-lg:not(.btn-outlined) { background: var(--on-primary); color: var(--primary); }
+.hero-media { grid-area: 1 / 1; align-self: end; justify-self: end; z-index: 1; width: min(100%, 58vw); }
+.hero-media img { border-radius: 0; width: 100%; height: min(40rem, 62vh); object-fit: cover; object-position: 50% 60%; border-start-start-radius: 24rem; }
+@media (max-width: 48rem) { .hero-media { width: 100%; margin-bottom: 17rem; } .hero-media img { height: 19rem; border-start-start-radius: 9rem; } .hero-split { min-height: 46rem; } }
+.card { border-radius: 0; background: var(--surface-container); }
+.card:hover { border-radius: 0; }
+.grid-3, .grid-4 { gap: 0; }
+.card:nth-child(4n+1) { background: var(--primary-container); color: var(--on-primary-container); }
+.card:nth-child(4n+2) { background: var(--primary); color: var(--on-primary); }
+.card:nth-child(4n+3) { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.card:nth-child(4n+4) { background: var(--on-surface); color: var(--surface); }
+.card > p, .card .card-icon { color: inherit; }
+.card { min-height: 22rem; }
+.section:has(> .wrap > .grid) > .wrap > .grid { margin-inline: calc(var(--edge) * -1); }
+.split img { border-radius: 24rem 24rem 0 0; aspect-ratio: 4 / 5; }
+.steps > li { border-top-width: 6px; }
+.steps > li::before { font: 800 clamp(3.5rem, 7vw, 7rem)/.8 var(--font-display); color: var(--on-surface); }
+.section.section:has(blockquote.pull), .section:has(blockquote.pull) + .section.section { padding-block: var(--air); }
+.section:has(blockquote.pull) { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+blockquote.pull { max-width: 78rem; }
+blockquote.pull p { color: inherit; font-weight: 800; font-size: clamp(2.5rem, 1.2rem + 6vw, 6.75rem); line-height: .94; letter-spacing: -.018em; }
+blockquote.pull footer { color: inherit; }
+.section:has(> .wrap > .section-head.center > .actions) { margin: 0; border-radius: 0; background: var(--primary); color: var(--on-primary); }
+.section:has(> .wrap > .section-head.center > .actions) .btn:not(.btn-outlined) { background: var(--on-primary); color: var(--primary); }
+.section-head.center { max-width: 74rem; }

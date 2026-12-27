@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/gate"
 	"github.com/quilzo/quilzo/internal/member"
@@ -265,6 +266,7 @@ var leakAsks = map[string]func(e *leakEnv) []leakAsk{
 	},
 	"/feed.xml": oneAddress, "/feed.json": oneAddress, "/site.css": oneAddress,
 	"/fonts/":     func(e *leakEnv) []leakAsk { return leakGet("/fonts/" + e.canary + ".woff2") },
+	art.Prefix:    func(e *leakEnv) []leakAsk { return leakGet(art.Prefix+e.canary+".jpg", art.Prefix+"blocks-640.jpg") },
 	"/robots.txt": oneAddress, public.SpeculationPath: oneAddress, "/llms.txt": oneAddress,
 	"/media/":  func(e *leakEnv) []leakAsk { return leakGet("/media/" + e.canary) },
 	"/shared/": func(e *leakEnv) []leakAsk { return leakGet("/shared/" + strings.Repeat("0", 32)) },

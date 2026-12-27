@@ -55,7 +55,8 @@ func TestEveryStylePassesAndIsServed(t *testing.T) {
 // be a colour the contrast gate never sees.
 func TestNoStyleCarriesAColourOfItsOwn(t *testing.T) {
 	literal := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|\b(?:white|black|red|blue|green|gray|grey)\b`)
-	for name, css := range presetCSS {
+	for _, name := range Styles {
+		css := look(name)
 		if m := literal.FindString(css); m != "" {
 			t.Errorf("%s carries %q", name, m)
 		}

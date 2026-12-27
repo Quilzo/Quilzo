@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/analytics"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/experiment"
 	"github.com/quilzo/quilzo/internal/personalise"
 	"io"
@@ -206,6 +207,9 @@ type Site struct {
 	// built-in stacks — and the only alternative to a self-hosted face, because
 	// there is deliberately no way to name a remote one.
 	Fonts *webfont.Set
+	// ArtColours is what the pictures that come with the program are painted
+	// in (art.go), for each mood. Nil, and there are none.
+	ArtColours func(mood string) art.Palette
 	// Background and ThemeColour are what an installed app paints before the
 	// page arrives, and what the browser tints its chrome with.
 	//
@@ -463,6 +467,7 @@ func (st *Site) Patterns() []Pattern {
 	add(jsonPath, st.feed)
 	add("/site.css", st.stylesheet)
 	under("/fonts/", st.font)
+	under(art.Prefix, st.artFile)
 	add("/robots.txt", st.robots)
 	// The speculation rules, as a document rather than an element: this site
 	// sends script-src 'none', so the usual script tag would never run.

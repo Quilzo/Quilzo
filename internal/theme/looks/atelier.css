@@ -1,0 +1,35 @@
+/* style: atelier */
+/* atelier: a printed book; a serif, a tall picture to the edge of the page, and a lot of paper */
+:root { --air: clamp(5rem, 3rem + 8vw, 11rem); }
+h1, h2, h3, blockquote.pull p { font-weight: 500; }
+h1, .hero h1 { font-size: clamp(2.875rem, 1.6rem + 5vw, 6rem); line-height: 1.0; letter-spacing: -.03em; }
+h2 { letter-spacing: -.025em; line-height: 1.08; }
+.brand { font-weight: 500; font-size: 1.375rem; }
+.btn { border-radius: 0; background: transparent; color: var(--on-surface); border: 0; padding-inline: 0; min-height: 44px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .4em; }
+.btn:hover { text-decoration-thickness: 2px; }
+.btn-lg:not(.btn-outlined) { background: var(--on-surface); color: var(--surface); text-decoration: none; padding-inline: 2rem; border-radius: 0; }
+.btn:active, .btn-lg:active { border-radius: 0; }
+.wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; margin-top: -4.25rem; }
+.hero { background: transparent; color: var(--on-surface); border-radius: 0; margin: 0; padding: 0; }
+.hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch; }
+.hero-split .stack { padding: calc(4.25rem + 3rem) var(--gutter) 3rem var(--edge); display: flex; flex-direction: column; justify-content: flex-end; gap: 1.75rem; }
+.hero-split .stack > * + * { margin-top: 0; }
+.hero .actions { gap: 2rem; align-items: center; margin-top: 1rem; }
+.hero-media img { border-radius: 0; width: 100%; height: 100%; min-height: 24rem; object-fit: cover; }
+@media (min-width: 60rem) { .hero-split { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); min-height: min(56rem, 100vh); } }
+.site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; position: absolute; inset-inline: 0; }
+.site-header:has(+ main .hero:not(.hero-plain)) + main > .wrap:first-child { margin-top: 0; }
+.card { background: transparent; border-radius: 0; padding: 0; min-height: 0; overflow: visible; justify-content: flex-start; }
+.card:hover { border-radius: 0; }
+.card-media { margin: 0 0 1rem; flex: none; overflow: hidden; aspect-ratio: 4 / 5; min-height: 0; }
+.grid-3 > :first-child:nth-last-child(4) .card-media { aspect-ratio: 16 / 11; }
+.card-icon { margin-bottom: .5rem; padding-bottom: 0; }
+.card:not(:has(> .card-media)) { border-top: 1px solid var(--on-surface); padding-top: 1.25rem; }
+.card:not(:has(> .card-icon, > .card-media)) > h3 { margin-bottom: .5rem; font-size: clamp(1.25rem, 1.1rem + .55vw, 1.625rem); }
+.split img { border-radius: 0; aspect-ratio: 4 / 5; }
+.steps > li { border-top-width: 1px; }
+.steps > li::before { font: italic 400 2rem/1 var(--font-display); color: var(--on-surface-variant); margin-bottom: 1.5rem; }
+blockquote.pull p { font-style: italic; font-weight: 400; }
+.section:has(> .wrap > .section-head.center > .actions) { margin: 0; border-radius: 0; background: var(--surface-container); color: var(--on-surface); }
+.section:has(> .wrap > .section-head.center > .actions) .btn-lg:not(.btn-outlined) { background: var(--on-surface); color: var(--surface); }
+.faq summary { font-family: var(--font-display); font-weight: 500; font-size: 1.375rem; }

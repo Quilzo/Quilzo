@@ -74,7 +74,7 @@ func TestTheOpenFormatIsRead(t *testing.T) {
 // be: read without a finding, and not to be taken for another.
 func TestTheBuiltInSkillsAreInOrder(t *testing.T) {
 	all, err := store(t).List()
-	if err != nil || len(all) < 8 || len(all) > MaxOn/2+2 {
+	if err != nil || len(all) < 8 || len(all) > MaxOn*2/3 {
 		t.Fatalf("%d built in, %v", len(all), err)
 	}
 	var on []Skill

@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"github.com/quilzo/quilzo/internal/activitypub"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/assistant"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/config"
@@ -117,6 +118,7 @@ func siteFor(root string, design *Design, opt siteOpts) (*public.Site, error) {
 	st.Review = siteReviewLinks(root, design)
 	st.OnTrouble = oncePerMinute(func(why string) { note("  a page could not be made: %s\n", why) })
 	st.Fonts = design.Fonts
+	st.ArtColours = func(mood string) art.Palette { return art.For(design.Theme, mood) }
 	st.Stylesheet = design.Stylesheet
 	st.IconStyle = design.Theme.IconStyle()
 	st.Scheme = design.Theme.Scheme()

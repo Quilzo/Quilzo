@@ -4,6 +4,7 @@
 package render
 
 import (
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/icons"
 	"github.com/quilzo/quilzo/internal/lazyre"
 	"github.com/quilzo/quilzo/internal/listing"
@@ -204,6 +205,10 @@ func deriveSrcSets(m map[string]any, srcset func(string) string) {
 		}
 		text, ok := v.(string)
 		if !ok {
+			continue
+		}
+		if set := art.SrcSet(text); set != "" {
+			setIfAbsent(m, key+"_srcset", set)
 			continue
 		}
 		match := reAssetPath.FindStringSubmatch(strings.TrimSpace(text))
