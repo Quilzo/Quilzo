@@ -140,6 +140,9 @@ const (
 	// other fields (internal/formula). Only what an app's people keep has
 	// one (internal/memberdata), and a form refuses it.
 	Formula Kind = "formula"
+	// Record names another record of what an app's people keep: the project
+	// a task is of. Only what they keep has one, and a form refuses it.
+	Record Kind = "record"
 )
 
 // KindList names every kind, for the error somebody gets when they guess.
@@ -181,6 +184,8 @@ type Field struct {
 	Formula  string `json:"formula,omitempty"`
 	Unit     string `json:"unit,omitempty"`
 	Decimals *int   `json:"decimals,omitempty"`
+	// In is the collection a field of the kind record chooses from.
+	In string `json:"in,omitempty"`
 }
 
 // When is the answer that makes a field asked.
@@ -444,6 +449,9 @@ func (f *Form) Validate() error {
 		if fl.Formula != "" || fl.Unit != "" || fl.Decimals != nil {
 			return fmt.Errorf("%q has a formula, a unit or decimals, which are for what people keep in an app; "+
 				"in a form, say what it is in in the label", fl.Name)
+		}
+		if fl.In != "" {
+			return fmt.Errorf("%q chooses from %s, which is for what people keep in an app", fl.Name, fl.In)
 		}
 		switch fl.Kind {
 		case Line, Para, Email, Number, Date, Agree:

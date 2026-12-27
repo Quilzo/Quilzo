@@ -245,13 +245,13 @@ type Answer struct {
 // Answer is a question answered for somebody, from the records they may read,
 // or, with mine, their own. The records come with what is worked out in them
 // (Worked).
-func (c *Collection) Answer(q Question, recs []Record, member string, mine bool, now time.Time) Answer {
+func (c *Collection) Answer(q Question, recs []Record, who Reader, mine bool, now time.Time) Answer {
 	var in []Record
 	for _, r := range recs {
-		if mine && (member == "" || r.Owner != member) {
+		if mine && (who.ID == "" || r.Owner != who.ID) {
 			continue
 		}
-		if c.Answers(q, c.Reads(r, member)) {
+		if c.Answers(q, c.Reads(r, who)) {
 			in = append(in, r)
 		}
 	}

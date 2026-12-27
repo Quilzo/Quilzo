@@ -232,7 +232,7 @@ func TestAChartIsOfWhatSomebodyMayRead(t *testing.T) {
 		if err := q.Check(&c); err != nil {
 			t.Fatal(err)
 		}
-		a := c.Answer(q, recs, who, mine, now)
+		a := c.Answer(q, recs, Reader{ID: who}, mine, now)
 		return strings.TrimSpace(strconv.FormatFloat(a.All.Value, 'g', -1, 64) + " " + values(a))
 	}
 	// Everybody signed in sees whose area each is in, and not what it cost:
@@ -258,10 +258,10 @@ func TestAChartIsOfWhatSomebodyMayRead(t *testing.T) {
 		t.Errorf("Ana's sizes are %q", got)
 	}
 	// A visitor sees nothing: no rule shows them anything.
-	if a := c.Answer(Question{Show: Count, By: "area"}, recs, "", false, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
+	if a := c.Answer(Question{Show: Count, By: "area"}, recs, Visitor, false, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
 		t.Errorf("a visitor is shown %+v", a)
 	}
-	if a := c.Answer(Question{Show: Count}, recs, "", true, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
+	if a := c.Answer(Question{Show: Count}, recs, Visitor, true, now); a.All.N != 0 || a.shows() && a.All.Value != 0 {
 		t.Errorf("a visitor's own are %+v", a)
 	}
 	// One that waits for staff is in nobody's figures but its writer's.
@@ -269,7 +269,7 @@ func TestAChartIsOfWhatSomebodyMayRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _, _, _ = st.Look(c.Name)
-	if a := c.Answer(Question{Show: Count}, raw, ana, false, now); a.All.N != 3 {
+	if a := c.Answer(Question{Show: Count}, raw, Reader{ID: ana}, false, now); a.All.N != 3 {
 		t.Errorf("a held one is counted: %+v", a.All)
 	}
 }
@@ -302,7 +302,7 @@ func TestAChartGoesByDaysWeeksAndMonths(t *testing.T) {
 		if err := x.q.Check(&c); err != nil {
 			t.Fatal(err)
 		}
-		a := c.Answer(x.q, recs, ana, false, now)
+		a := c.Answer(x.q, recs, Reader{ID: ana}, false, now)
 		if got := values(a); x.want != "" && got != x.want || a.Every != x.step {
 			t.Errorf("%s: %q by %q, not %q by %q", x.q.Key(), got, a.Every, x.want, x.step)
 		}

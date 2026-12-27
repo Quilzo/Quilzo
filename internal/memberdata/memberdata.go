@@ -77,9 +77,9 @@ import (
 
 // Who is somebody a rule may name.
 type Who struct {
-	// Kind is Owner, Member, Anyone, Staff, Agent or Token.
+	// Kind is Owner, Member, Anyone, Role, Staff, Agent or Token.
 	Kind string
-	// Name is the agent's or the token's, for those two.
+	// Name is the role's, the agent's or the token's, for those three.
 	Name string
 }
 
@@ -131,7 +131,10 @@ func (r Rule) whom() (Who, error) {
 	if ok && (kind == Agent || kind == Token) && reName.MatchString(name) {
 		return Who{Kind: kind, Name: name}, nil
 	}
-	return Who{}, fmt.Errorf("a rule names %q, which is nobody a rule may name: owner, member, anyone, staff, "+
+	if ok && kind == Role && reRole.MatchString(name) {
+		return Who{Kind: Role, Name: name}, nil
+	}
+	return Who{}, fmt.Errorf("a rule names %q, which is nobody a rule may name: owner, member, anyone, role:NAME, staff, "+
 		"agent:NAME or token:NAME", r.Who)
 }
 
@@ -165,6 +168,9 @@ type Collection struct {
 	// Review keeps a record from other people until staff let it be seen,
 	// and again after its owner changes it.
 	Review bool `json:"review,omitempty"`
+	// History keeps what a record said before, with who changed it and
+	// when (history.go).
+	History bool `json:"history,omitempty"`
 	// PerMember is how many records one member may keep here; zero is
 	// DefaultPerMember.
 	PerMember int    `json:"per_member,omitempty"`
@@ -218,15 +224,22 @@ func (c *Collection) Validate() error {
 	for _, fl := range c.Fields {
 		declared[fl.Name] = true
 	}
-	for _, who := range []Who{{Kind: Owner}, {Kind: Member}, {Kind: Staff}} {
+	all := []Who{{Kind: Owner}, {Kind: Member}, {Kind: Staff}}
+	for _, role := range c.Roles() {
+		all = append(all, Who{Kind: Role, Name: role})
+	}
+	for _, who := range all {
 		reads := c.FieldsFor(who, Read)
-		if who.Kind == Member {
+		switch who.Kind {
+		case Member:
 			reads = c.Shared(true)
+		case Role:
+			reads = c.Among(Reader{ID: "x", Roles: []string{who.Name}}, Read)
 		}
 		for _, f := range c.FieldsFor(who, Change) {
 			if !slices.Contains(reads, f) {
 				return fmt.Errorf("%s lets %s change %s and not read it; a field somebody changes is one "+
-					"they are shown", c.Name, who.Kind, f)
+					"they are shown", c.Name, who, f)
 			}
 		}
 	}
@@ -238,9 +251,13 @@ func (c *Collection) Validate() error {
 		switch r.May {
 		case Read, Total:
 		case Create:
-			if who.Kind != Owner {
-				return fmt.Errorf("%s, rule %d: only the owner creates a record, as the member it belongs to; "+
-					"%s may not", c.Name, i+1, r.Who)
+			if who.Kind != Owner && who.Kind != Role {
+				return fmt.Errorf("%s, rule %d: somebody creates a record as the member it belongs to, whoever has an account "+
+					"(owner) or a role (role:NAME); %s may not", c.Name, i+1, r.Who)
+			}
+		case Approve:
+			if who.Kind != Role {
+				return fmt.Errorf("%s, rule %d: a decision is a role's (role:NAME); %s may not take one", c.Name, i+1, r.Who)
 			}
 		case Change:
 			if who.Kind == Token || who.Kind == Anyone {
@@ -268,7 +285,7 @@ func (c *Collection) Validate() error {
 			}
 			continue
 		default:
-			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create, change, delete or total",
+			return fmt.Errorf("%s, rule %d: %q is not something a rule allows: read, create, change, approve, delete or total",
 				c.Name, i+1, r.May)
 		}
 		if len(r.Fields) == 0 {
@@ -285,7 +302,7 @@ func (c *Collection) Validate() error {
 			seen[f] = true
 		}
 	}
-	if err := errors.Join(c.validateReads(), c.validateTotals()); err != nil {
+	if err := errors.Join(c.validateReads(), c.validateTotals(), c.validateTeam()); err != nil {
 		return err
 	}
 	return c.validateShared()
@@ -505,6 +522,8 @@ type Record struct {
 	// Brought says which spreadsheet staff brought it in from, a word for
 	// each time they did; empty when somebody wrote it (Bring).
 	Brought string `json:"brought,omitempty"`
+	// Log is what it said before (history.go).
+	Log []Step `json:"log,omitempty"`
 }
 
 // Shown is the record's values cut to the fields named, in that order.
@@ -715,6 +734,9 @@ func (s *Store) Add(c *Collection, owner string, t Taken) (Record, error) {
 		return Record{}, err
 	}
 	defer done()
+	if err := s.checkLinks(c, t, nil); err != nil {
+		return Record{}, err
+	}
 	mine, bad, err := s.owned(c.Name, owner)
 	if err != nil {
 		return Record{}, err
@@ -845,22 +867,15 @@ func readDir(dir, coll, owner string) ([]Record, []Unreadable, error) {
 	return out, bad, nil
 }
 
-// Change sets fields of a record, with values already accepted for
-// exactly those fields: one left out of values is cleared, as a form sent
-// with a field left empty says. The owner changes only their own (owner
-// non-empty); staff and a job name the record by its id alone (owner
-// empty). It is shown to whoever saw it before: what its owner, or another
-// member, writes is Rewrite.
-func (s *Store) Change(coll, owner, id string, fields []string, values map[string]string) (Record, error) {
-	return s.change(coll, owner, id, takes(fields, values), "", nil)
+// Set is a change by staff, named by, with files.
+func (s *Store) Set(c *Collection, id string, t Taken, by string) (Record, error) {
+	return s.change(c, "", id, t, nil, Staff+":"+by, nil)
 }
 
-// Set is Change by staff, with files.
-func (s *Store) Set(coll, id string, t Taken) (Record, error) {
-	return s.change(coll, "", id, t, "", nil)
-}
-
-func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*Record)) (Record, error) {
+// change is every change of a record. was says whether the record is still
+// what whoever changes it was shown; by is who, as a step names them
+// (history.go).
+func (s *Store) change(c *Collection, owner, id string, t Taken, was func(Record) bool, by string, after func(*Record)) (Record, error) {
 	done, err := s.hold()
 	if err != nil {
 		return Record{}, err
@@ -868,15 +883,18 @@ func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*
 	defer done()
 	var r Record
 	if owner != "" {
-		r, err = s.mine(coll, owner, id)
+		r, err = s.mine(c.Name, owner, id)
 	} else {
-		r, err = s.get(coll, id)
+		r, err = s.get(c.Name, id)
 	}
 	if err != nil {
 		return Record{}, err
 	}
-	if was != "" && was != r.Mark(t.Asked) {
+	if was != nil && !was(r) {
 		return r, ErrChanged
+	}
+	if err := s.checkLinks(c, t, &r); err != nil {
+		return r, err
 	}
 	had := r
 	had.Values = maps.Clone(r.Values)
@@ -893,6 +911,7 @@ func (s *Store) change(coll, owner, id string, t Taken, was string, after func(*
 		// Who may see it is not what it says: how long it is kept counts
 		// from when that last changed.
 		r.Updated = s.now().UTC()
+		c.settle(had, &r, t.Fields, by, r.Updated)
 	}
 	if after != nil {
 		after(&r)

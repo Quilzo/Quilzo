@@ -72,6 +72,7 @@ func (c *Collection) seenBy(signed string) string {
 	if len(members) > 0 {
 		says = append(says, "Other people with an account here can see "+named(members)+".")
 	}
+	says = append(says, c.rolesSay(named, c.Shared(true))...)
 	totals := c.totalsSeen(named)
 	if len(says) == 0 {
 		if totals != "" {
@@ -81,6 +82,9 @@ func (c *Collection) seenBy(signed string) string {
 	}
 	if c.Signed {
 		says = append(says, signed)
+	}
+	if c.Keeps() {
+		says = append(says, "What it said before is kept with it, with who changed it and when.")
 	}
 	if c.Review {
 		says = append(says, "A person looks at it before others see it.")
@@ -124,7 +128,7 @@ func (c *Collection) TellingOf(hosts []string) string {
 // beside the owner's.
 func (c *Collection) validateShared() error {
 	owner := c.FieldsFor(Who{Kind: Owner}, Read)
-	for _, f := range c.Shared(true) {
+	for _, f := range c.Others() {
 		if !slices.Contains(owner, f) {
 			return fmt.Errorf("%s shows %s to other people and not to the one who wrote it; let the owner read it too", c.Name, f)
 		}
@@ -136,7 +140,7 @@ func (c *Collection) validateShared() error {
 	if c.UntilErased && c.RetentionDays != 0 {
 		return fmt.Errorf("%s keeps a record until its owner deletes it and for %d days; it is one or the other", c.Name, c.RetentionDays)
 	}
-	if (c.Signed || c.Review) && len(c.Shared(true)) == 0 {
+	if (c.Signed || c.Review) && len(c.Others()) == 0 {
 		return fmt.Errorf("%s shows nobody but its owner and staff a record, so there is no name to show with it and nothing to look at first", c.Name)
 	}
 	return nil
@@ -165,21 +169,20 @@ func (c *Collection) OwnerDeletes() bool {
 }
 
 // Reads is the fields of a record somebody is shown: its owner, somebody
-// else who is signed in, or a visitor (member empty). None is a record they
-// are not told exists.
-func (c *Collection) Reads(r Record, member string) []string {
-	if member != "" && r.Owner == member {
+// else who is signed in, or a visitor. None is a record they are not told
+// exists.
+func (c *Collection) Reads(r Record, who Reader) []string {
+	if who.ID != "" && r.Owner == who.ID {
 		return c.FieldsFor(Who{Kind: Owner}, Read)
 	}
 	if r.Held {
 		return nil
 	}
-	told := r.Open[Anyone]
-	if member != "" {
-		told = append(slices.Clone(told), r.Open[Member]...)
+	var told, out []string
+	for _, w := range who.are() {
+		told = append(told, r.Open[w.String()]...)
 	}
-	var out []string
-	for _, f := range c.Shared(member != "") {
+	for _, f := range c.Among(who, Read) {
 		// What is worked out says no more than what it is worked out from,
 		// so it is shown to whoever its writer was told of for all of that.
 		if !slices.ContainsFunc(c.From(f), func(f string) bool { return !slices.Contains(told, f) }) {
@@ -190,16 +193,19 @@ func (c *Collection) Reads(r Record, member string) []string {
 }
 
 // Changes is the fields of a record a signed-in member may change: on
-// their own what the owner may, and on anybody's what any member may, of
-// what they are shown.
-func (c *Collection) Changes(r Record, member string) []string {
-	if member == "" {
+// their own what the owner may, and on anybody's what any member and their
+// roles may, of what they are shown. A decision is taken on somebody else's
+// and never on their own.
+func (c *Collection) Changes(r Record, who Reader) []string {
+	if who.ID == "" {
 		return nil
 	}
-	reads := c.Reads(r, member)
-	may := c.FieldsFor(Who{Kind: Member}, Change)
-	if r.Owner == member {
+	reads := c.Reads(r, who)
+	may := c.Among(who, Change)
+	if r.Owner == who.ID {
 		may = append(may, c.FieldsFor(Who{Kind: Owner}, Change)...)
+	} else {
+		may = append(may, c.Among(who, Approve)...)
 	}
 	var out []string
 	for _, f := range reads {
@@ -214,22 +220,28 @@ func (c *Collection) Changes(r Record, member string) []string {
 // sees it as the rules are now. One that was held stays held: what a job
 // wrote in it, and what somebody was asked to look at, is still there.
 func (r *Record) written(c *Collection) {
+	before := r.Open
 	r.Open = nil
-	for _, kind := range []string{Anyone, Member} {
-		if fields := c.FieldsFor(Who{Kind: kind}, Read); len(fields) > 0 {
+	whom := []Who{{Kind: Anyone}, {Kind: Member}}
+	for _, role := range c.Roles() {
+		whom = append(whom, Who{Kind: Role, Name: role})
+	}
+	for _, w := range whom {
+		if fields := c.FieldsFor(w, Read); len(fields) > 0 {
 			if r.Open == nil {
 				r.Open = map[string][]string{}
 			}
-			r.Open[kind] = fields
+			r.Open[w.String()] = fields
 		}
 	}
+	r.closeLog(before)
 	if fields := c.Totalled(true); len(fields) > 0 {
 		if r.Open == nil {
 			r.Open = map[string][]string{}
 		}
 		r.Open[Total] = fields
 	}
-	r.Held = r.Held || c.Review && len(c.Shared(true)) > 0
+	r.Held = r.Held || c.Review && len(c.Others()) > 0
 }
 
 // Mark is the record's fields as they are now, in a word: what a form was
@@ -251,20 +263,25 @@ func (r Record) Mark(fields []string) string {
 // Rewrite is a member's change to a record they may change, theirs or
 // somebody else's (Changes). was is the Mark of what they were shown, and
 // ErrChanged says it is not so any more; empty does not ask.
-func (s *Store) Rewrite(c *Collection, r Record, member string, fields []string, values map[string]string, was string) (Record, error) {
-	return s.Put(c, r, member, takes(fields, values), was)
+func (s *Store) Rewrite(c *Collection, r Record, who Reader, fields []string, values map[string]string, was string) (Record, error) {
+	return s.Put(c, r, who, takes(fields, values), was)
 }
 
 // Put is Rewrite with files.
-func (s *Store) Put(c *Collection, r Record, member string, t Taken, was string) (Record, error) {
-	may := c.Changes(r, member)
+func (s *Store) Put(c *Collection, r Record, who Reader, t Taken, was string) (Record, error) {
+	may := c.Changes(r, who)
 	for _, f := range slices.Concat(t.Asked, t.Fields) {
 		if !slices.Contains(may, f) {
 			return r, ErrNotFound
 		}
 	}
-	return s.change(c.Name, r.Owner, r.ID, t, was, func(r *Record) {
-		if r.Owner == member {
+	// A decision is on what the record says, so it is never taken unseen.
+	seen := func(r Record) bool { return was == c.MarkFor(r, who, t.Asked) }
+	if was == "" && !slices.ContainsFunc(t.Asked, func(f string) bool { return slices.Contains(c.Decided(), f) }) {
+		seen = nil
+	}
+	return s.change(c, r.Owner, r.ID, t, seen, ByMember(who.ID), func(r *Record) {
+		if r.Owner == who.ID {
 			r.written(c)
 		} else if c.Review {
 			r.Held = true
@@ -296,9 +313,9 @@ func (c *Collection) Together() bool {
 // (Decide has checked them), and no other. Words it writes where anybody
 // who visits can read them wait for a person first, with the record they
 // are in: nothing a job wrote is made public by itself.
-func (s *Store) Fill(c *Collection, id string, fields []string, values map[string]string) (Record, error) {
+func (s *Store) Fill(c *Collection, id string, fields []string, values map[string]string, by string) (Record, error) {
 	open := c.Shared(false)
-	return s.change(c.Name, "", id, takes(fields, values), "", func(r *Record) {
+	return s.change(c, "", id, takes(fields, values), nil, Agent+":"+by, func(r *Record) {
 		for _, f := range fields {
 			if fl, _ := c.Field(f); inWords(fl.Kind) && slices.Contains(open, f) && r.Values[f] != "" {
 				r.Held = true
@@ -309,13 +326,13 @@ func (s *Store) Fill(c *Collection, id string, fields []string, values map[strin
 
 // Let shows a record that was held to the people its rules show it to.
 func (s *Store) Let(coll, id string) (Record, error) {
-	return s.change(coll, "", id, Taken{}, "", func(r *Record) { r.Held = false })
+	return s.change(&Collection{Name: coll}, "", id, Taken{}, nil, "", func(r *Record) { r.Held = false })
 }
 
 // Hold keeps a record from everybody but its owner and the staff until it
 // is let be seen again.
 func (s *Store) Hold(coll, id string) (Record, error) {
-	return s.change(coll, "", id, Taken{}, "", func(r *Record) { r.Held = true })
+	return s.change(&Collection{Name: coll}, "", id, Taken{}, nil, "", func(r *Record) { r.Held = true })
 }
 
 // Kept is how long a record is kept, in words that follow "kept".
