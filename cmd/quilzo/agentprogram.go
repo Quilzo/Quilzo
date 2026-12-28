@@ -424,17 +424,16 @@ func agentBackends(root string) error {
 // holds the tokens, the policy and the keys, and a program reaches its
 // content only through its run's interface.
 func clearOfStore(root string, p *agent.Program) error {
-	abs, err := filepath.Abs(root)
+	abs, err := realPath(root)
 	if err != nil {
 		return err
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = real
-	}
 	for _, path := range append([]string{p.Command[0]}, p.Read...) {
-		real := path
-		if r, err := filepath.EvalSymlinks(path); err == nil {
-			real = r
+		// Also one that is not there yet: a store reached through a link is
+		// not named past this by what is to be put in it.
+		real, err := realPath(path)
+		if err != nil {
+			return err
 		}
 		if within(abs, real) || within(real, abs) {
 			return fmt.Errorf("%s would give the program the store (%s), which holds its tokens and keys; "+

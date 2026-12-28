@@ -154,14 +154,14 @@ func TestAgentCommandsTakeFlagsEitherSideOfTheirArguments(t *testing.T) {
 			then:  func(string) []string { return []string{"lessons", "retire", "tidy", "les-1", "--why", "old"} }},
 		{name: "program",
 			first: func(string) []string {
-				return []string{"program", "--backend", "native", "tidy", "--", "/bin/true"}
+				return []string{"program", "--backend", "native", "tidy", "--", "/bin/echo"}
 			},
 			then: func(string) []string {
-				return []string{"program", "tidy", "--backend", "native", "--", "/bin/true"}
+				return []string{"program", "tidy", "--backend", "native", "--", "/bin/echo"}
 			},
 			check: func(t *testing.T, root string) {
 				set, _ := loadAgents(root)
-				if p := set.Agents["tidy"].Program; p == nil || p.Backend != "native" || p.Command[0] != "/bin/true" {
+				if p := set.Agents["tidy"].Program; p == nil || p.Backend != "native" || p.Command[0] != "/bin/echo" {
 					t.Errorf("tidy's program is %+v", p)
 				}
 			}},

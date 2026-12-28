@@ -51,8 +51,10 @@ func (m ModelAdded) Said() string {
 
 // connectForm is what the form is drawn from.
 type connectForm struct {
-	Here    []ModelService
-	Choices []providerChoice
+	Here []ModelService
+	// NoneHere is that one was looked for on this computer and none answered.
+	NoneHere bool
+	Choices  []providerChoice
 	// Service is the one chosen, KeyKept that a key for it is kept, and
 	// Offers what it serves, once that is known.
 	Service string
@@ -70,6 +72,7 @@ func (s *Server) modelForm(r *http.Request, p principal, look bool) *connectForm
 	f := &connectForm{Choices: grouped(m.Services())}
 	if look && m.Here != nil {
 		f.Here = m.Here(r.Context())
+		f.NoneHere = len(f.Here) == 0
 	}
 	if len(f.Here) > 0 {
 		f.Service, f.Offers = f.Here[0].ID, f.Here[0].Models

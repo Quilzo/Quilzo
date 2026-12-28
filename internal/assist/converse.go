@@ -253,7 +253,7 @@ func (h *HTTPModel) converseChat(ctx context.Context, req ChatRequest) (ChatRepl
 	if stream {
 		hreq.Header.Set("Accept", eventStreamType)
 	}
-	resp, err := h.Client.Do(hreq)
+	resp, err := h.client(ctx).Do(hreq)
 	if err != nil {
 		return ChatReply{}, fmt.Errorf("model request failed: %w", err)
 	}

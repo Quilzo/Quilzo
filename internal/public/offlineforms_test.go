@@ -259,14 +259,12 @@ func TestAFormSentOfflineIsKeptAndSentWhenTheConnectionReturns(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Values["name"] != "Dana" || got[0].Values["email"] != "dana@example.org" {
 		t.Fatalf("what arrived: %+v %v", got, err)
 	}
-	var left int
-	eval(ctx, t, p, `new Promise((ok) => { const r = indexedDB.open("quilzo-forms"); r.onsuccess = () => { `+
+	// The page has said so, and then has the worker forget it.
+	waitFor(ctx, t, p, `new Promise((ok) => { const r = indexedDB.open("quilzo-forms"); r.onsuccess = () => { `+
 		`const t = r.result.transaction(["waiting", "done"]); let n = 0; `+
 		`t.objectStore("waiting").count().onsuccess = (e) => { n += e.target.result }; `+
-		`t.objectStore("done").count().onsuccess = (e) => { n += e.target.result }; t.oncomplete = () => ok(n) } })`, &left)
-	if left != 0 {
-		t.Errorf("the device still keeps %d entries after sending", left)
-	}
+		`t.objectStore("done").count().onsuccess = (e) => { n += e.target.result }; t.oncomplete = () => ok(n === 0) } })`,
+		"the device to keep nothing after sending")
 
 	// Where the browser has Background Sync, its sync event sends what is
 	// kept, with no page asking: here the page stays offline, so it fires

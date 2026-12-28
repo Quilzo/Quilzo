@@ -522,7 +522,7 @@ func (h *HTTPModel) anthropicChat(ctx context.Context, req ChatRequest) (ChatRep
 	case stream:
 		hreq.Header.Set("Accept", "text/event-stream")
 	}
-	resp, err := h.Client.Do(hreq)
+	resp, err := h.client(ctx).Do(hreq)
 	if err != nil {
 		return ChatReply{}, fmt.Errorf("model request failed: %w", err)
 	}

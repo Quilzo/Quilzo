@@ -358,7 +358,10 @@ func (st *Site) appDataFor(r *http.Request) func(map[string]any, int, string, ma
 		typed, _ := r.Context().Value(appTypedKey{}).(*appTyped)
 		look := lookOf(c, d, index)
 		if st.MemberData.Tried && len(look.asks.Figures) > 0 {
-			return st.appDataSample(d, index, page, args)
+			// Until somebody in the try has added one, there is nothing to count.
+			if kept, err := st.MemberData.Store.All(c.Name); err != nil || len(kept) == 0 {
+				return st.appDataSample(d, index, page, args)
+			}
 		}
 		return st.drawApp(c, look, m, page, args, typed, isForDevice(r))
 	}

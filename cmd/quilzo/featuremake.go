@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/plaintext"
@@ -23,8 +24,14 @@ import (
 // package, and the rows a file held, for a person to read on its card and
 // install; neither installs anything.
 
-// featureDraftTimeout bounds one draft, both rounds.
-const featureDraftTimeout = 3 * time.Minute
+// featureDraftTimeout bounds one draft: the look, and both rounds of the
+// words, each of which is a long answer (assist.AtLength).
+const featureDraftTimeout = 35 * time.Minute
+
+// drafting is the context a draft is made in.
+func drafting(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(assist.AtLength(ctx), featureDraftTimeout)
+}
 
 // draftedFeature is a package a model drafted and what was decided about it.
 type draftedFeature struct {

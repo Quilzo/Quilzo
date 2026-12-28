@@ -92,7 +92,9 @@ func TestAFigureIsOfWhatWhoeverLooksMayRead(t *testing.T) {
 	logged(t, store, c, ana.memberID(t), "2026-03-02", "Garden", "3", "20")
 	logged(t, store, c, ana.memberID(t), "2026-03-11", "Kitchen", "4.5", "10.1")
 	logged(t, store, c, bo.memberID(t), "2026-03-04", "Garden", "777", "1000")
-	bos := []string{"777", "777,000", "1,554", "784.5", "777,105.45"}
+	// As it is written on a page: the three digits alone also turn up in a
+	// page's own random words.
+	bos := []string{">777", " 777", `"777"`, "777\u00a0h", "777,000", "1,554", "784.5", "777,105.45"}
 
 	for page, want := range [][]string{
 		{"<dt>Worked</dt><dd>7.5\u00a0h</dd>", "<dt>Total: Pay</dt><dd>£105.45</dd>", "<dt>In the garden</dt><dd>1</dd>"},

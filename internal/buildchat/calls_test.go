@@ -53,12 +53,12 @@ func TestACallWrittenBadlyIsReadWhereItsMeaningIsPlain(t *testing.T) {
 // that would be right.
 func TestAWrongCallIsToldWhatIsWrong(t *testing.T) {
 	for _, c := range []struct{ tool, args, says string }{
-		{ToolEdits, `{"edits":[{"do":"set_title","page":"index"}]}`, "edits.0.do is not one of the values it may take"},
+		{ToolEdits, `{"edits":[{"do":"set_title","page":"index"}]}`, `edits.0.do: there is no edit called "set_title"; there are add_section, `},
 		{ToolEdits, `{"edits":[{"do":"set","field":"title"}]}`, "page"},
 		{ToolEdits, `{"edits":[{"do":"set","pa`, "cut off"},
 		{ToolEdits, `[]`, "not a complete JSON object"},
 		{ToolLook, `{"color":"#123456"}`, "it takes colour, corner"},
-		{ToolTry, `{"page":"index","steps":[{"click":"Send"}]}`, "it takes fill, press, value"},
+		{ToolTry, `{"page":"index","steps":[{"click":"Send"}]}`, "it takes as, fill, open, press, value"},
 		{ToolUse, `{"do":"read_minds"}`, "site_analytics"},
 		{ToolMenus, `{"menus":[{"menu":"main","do":"append"}]}`, "add"},
 		{ToolFind, `{"words":""}`, "say which words"},
@@ -202,4 +202,20 @@ func FuzzReadCall(f *testing.F) {
 		Diff(pages, got.Pages)
 		NewHosts(pages, got.Pages)
 	})
+}
+
+// An edit of a kind there is none of is refused by that. It was told that it
+// lacks a page, so a model asked for the whole look put a page in and asked
+// again.
+func TestAnEditThatIsNoneIsSaidToBeNone(t *testing.T) {
+	for do, want := range map[string]string{
+		"redesign": "the tool look",
+		"menus":    "the tool menus",
+		"paint":    `no edit called "paint"; there are add_section`,
+	} {
+		_, err := read(ToolEdits, `{"edits":[{"do":"`+do+`","value":"burgundy and gold"}]}`)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "needs page") {
+			t.Errorf("%s: %v", do, err)
+		}
+	}
 }

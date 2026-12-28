@@ -77,6 +77,7 @@ func (m *Masker) Mask(text string, personal bool) string {
 			d := onlyDigits(s)
 			return len(d) >= 9 && len(d) <= 15
 		})
+		add(homePhones(text), Phone, nil)
 	}
 	if len(spans) == 0 {
 		return text

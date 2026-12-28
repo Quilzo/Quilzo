@@ -142,7 +142,7 @@ func DesignRequest(b SiteBrief, start *Package) string {
 		r.WriteString("It is called: " + b.Name + "\n")
 	}
 	if !hasPage(start, "contact") {
-		r.WriteString("It is an app people sign in to and use, on a phone more than anywhere: quiet, quick to read, with its colour kept for what is pressed and what state a thing is in. No picture at the top.\n")
+		r.WriteString("It is an app people sign in to and use, on a phone more than anywhere. The screens they work on are quick to read, with colour kept for what is pressed and what state a thing is in. A page for visitors, if it has one, looks as the brief asks. No picture at the top.\n")
 	}
 	for _, c := range [][2]string{{"style", b.Style}, {"colour", b.Colour}, {"scheme", b.Scheme}} {
 		if c[1] != "" {
@@ -211,6 +211,14 @@ func (d *Design) Settle() []string {
 		}
 	}
 	for name, v := range d.Tokens {
+		// As the style rules write it: --radius is radius.
+		if bare := strings.TrimPrefix(name, "--"); bare != name {
+			delete(d.Tokens, name)
+			if _, there := d.Tokens[bare]; there {
+				continue
+			}
+			d.Tokens[bare], name = v, bare
+		}
 		if !slices.ContainsFunc(designTokens, func(t [2]string) bool { return t[0] == name }) {
 			out(plaintext.Clip(name, 40, "…"), "a design does not set it")
 			delete(d.Tokens, name)

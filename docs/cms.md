@@ -35,17 +35,28 @@ Every screen of the admin has a Help link that opens the page about it in the
 
 ## Start here
 
-Download the program from the
-[latest release](https://github.com/Quilzo/Quilzo/releases/latest)
-([INSTALL](../INSTALL) says how to check it), then run:
+Paste one line. On Windows, in Terminal or PowerShell:
+
+```powershell
+irm https://quilzo.io/install.ps1 | iex
+```
+
+On a Mac or Linux, in a terminal:
+
+```bash
+curl -fsSL https://quilzo.io/install.sh | sh
+```
+
+It gets the program, checks it, puts it with your other programs and opens it.
+[INSTALL](../INSTALL) says what goes where, how to take it away, and how to take
+the file from the [latest release](https://github.com/Quilzo/Quilzo/releases/latest)
+yourself. From then on, open Quilzo as you open any program, or run:
 
 ```bash
 quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
-On Windows, opening the downloaded file does the same.
-
-Open the link it prints. It adds your passkey, once, and signs you in. A passkey
+Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in. A passkey
 is how your phone or computer proves it is you, with a fingerprint, a face or a
 PIN. There is no password to remember.
 
@@ -1934,6 +1945,41 @@ a record says once nobody need be.
 - It goes through the browser maker's push service, encrypted for that browser.
 - It goes once. A day the program was not running is not made up for.
 
+### Only so many places
+
+Twenty climbers in a session, one booking of a court at an hour, forty at an
+event:
+
+```json
+"places": {"most": 20, "per": ["day", "starts"], "of": "climbers", "unless": {"status": ["Cancelled"]}}
+```
+
+`most` is how many fit among the records that say the same in every field of
+`per`; without `per`, among all of them. `of` is the number field that says how
+many one record takes, such as how many people come; without it each takes one.
+A record that says what `unless` names takes none, so a cancelled booking gives
+its places back.
+
+- The next one too many is refused, and the page says how many places are left.
+  What was typed stays in the form.
+- Two people who send at the same moment are not both given the last place: it
+  is counted while the store is held.
+- It holds for whoever writes, through the page, the device's own copy of the
+  app, or a job, and when somebody moves a record to another time.
+- A field marked sensitive cannot be counted by, since being told that it is
+  full says that somebody else wrote the same.
+
+Ask for it in your own words: "no more than twenty climbers in a session".
+
+### Changing the questions of an app in use
+
+"Sessions start at 8 now, and ask for a phone number too." The assistant offers
+the change as one card, in plain words, and it goes in when you press for it. A
+field can be called something else, have other choices, or no longer have to be
+answered, and new ones can be added. What people wrote stays as they wrote it,
+also where it was a choice that is gone. Taking the change off again under
+**Make** puts the questions back.
+
 ### Files and photographs in a record
 
 A field of kind `file` holds one: the damage somebody reports, a certificate,
@@ -3658,6 +3704,16 @@ quilzo site try /contact --fill "Your name=Ada" \
   --fill "Your message=The tap drips." --press Send
 ```
 
+What people do once they are signed in is tried by somebody made up for it.
+`--as member` goes on as one, `--as "another member"` as a second, `--as desk`
+as somebody with the role `desk`, and `--open` opens another page in the same
+copy, so that one of them can book and the desk can see it:
+
+```bash
+quilzo site try /book --as member --fill "Day=2027-01-04" \
+  --fill "How many of you=2" --press Add --open /desk --as desk
+```
+
 Each step fills a field, presses a button or follows a link, named as the
 outline names it or by its reference there, in the order given; each page it
 comes to is outlined, and the next step names things on that page. A browser
@@ -4933,7 +4989,9 @@ else.
 Too many wrong tries slow down, and then wait (`auth.throttle.*`).
 `quilzo auth unlock WHO` ends the wait for one person. If every administrator's
 token is lost, `quilzo auth recover`, on the machine itself, asks for a reason,
-makes a new one and says so in the log. A sign-in lasts eight hours at most (`session.max`), and ends
+makes a new one and says so in the log. While somebody can still sign in it
+says who instead; where that is a browser that is gone as well,
+`--end-sign-ins` signs it out. A sign-in lasts eight hours at most (`session.max`), and ends
 sooner when nobody is using it (`session.idle`).
 
 ### Reviewing who has access
@@ -5310,7 +5368,9 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
   the inclusion proof (RFC 9162) and both signatures. ML-DSA-65 needs
   openssl 3.5 or later; with an older one it fails and says so, and
   `--ed25519-only` checks the rest and says the post-quantum half was not
-  checked.
+  checked. The openssl a Mac comes with can check neither: install Homebrew's
+  (`brew install openssl@3`), which is found by itself, or name another with
+  `OPENSSL=/path/to/openssl`.
 - Both read a file strictly and by the same rules: a file Go's decoder and
   Python's would read differently is refused by both, as unreadable (a key
   twice, `"Action"` for `action`, a byte that is not UTF-8). The rules are in

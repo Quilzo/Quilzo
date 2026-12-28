@@ -1,8 +1,57 @@
 Installing Quilzo
 *****************
 
-From source, or from the latest release: a binary or a container image, each
-with an attestation of where it was built.
+With one line, from the latest release, or from source.  Every file of a
+release has an attestation of where it was built.
+
+
+With one line
+=============
+
+On Windows, in Terminal or PowerShell:
+
+     irm https://quilzo.io/install.ps1 | iex
+
+On a Mac or Linux, in a terminal:
+
+     curl -fsSL https://quilzo.io/install.sh | sh
+
+It gets the program of the latest release for this computer, compares it with
+the release's SHA256SUMS and keeps it only when the two are the same.  It is
+put under your own account, so it asks for no administrator and no password:
+
+     Windows   %LOCALAPPDATA%\Programs\Quilzo, the Start menu and your PATH
+     Mac       ~/.local/bin/quilzo, and Quilzo in ~/Applications
+     Linux     ~/.local/bin/quilzo, and Quilzo among your other programs
+
+Then it opens Quilzo.  The same line again puts a newer version in, also while
+the old one is open.  To take it away:
+
+     $env:QUILZO_INSTALL = 'remove'; irm https://quilzo.io/install.ps1 | iex
+     curl -fsSL https://quilzo.io/install.sh | QUILZO_INSTALL=remove sh
+
+What you made is in the Quilzo folder of your account, and stays.  With `only`
+in place of `remove` it is put there and not opened.
+
+Both addresses lead to a file of the release, scripts/install.ps1 and
+scripts/install.sh here, which you can read first.
+
+
+What Windows and a Mac say about it
+-----------------------------------
+
+They warn about a program that a browser brought from the internet until its
+maker is one Microsoft or Apple knows.  Quilzo's files are not signed by such
+a maker yet.  What the line above brings carries no such mark, and is checked
+by the line itself, so there is nothing to click past.
+
+For a file you took with a browser, check it first (below).  Then, on Windows
+choose More info and Run anyway.  On a Mac, make it a program with chmod +x,
+run it once, then allow it in System Settings, under Privacy & Security.
+
+A Windows 11 with Smart App Control turned on runs only programs that are
+signed or widely known, and may refuse this one however it came.  The container
+image runs there, and so does Quilzo in the Linux of Windows (WSL).
 
 
 From source
@@ -83,6 +132,9 @@ on amd64 and arm64, and beside them:
 
      quilzo.cdx.json      CycloneDX 1.6 bill of materials
      quilzo.crypto.json   cryptographic inventory, with post-quantum status
+     install.sh           what the line for a Mac or Linux runs
+     install.ps1          what the line for Windows runs
+     quilzo.png           the picture they put beside its name
      SHA256SUMS           for everything above
      LICENSE, NOTICE      the licence, and the notices of what the binary carries
 

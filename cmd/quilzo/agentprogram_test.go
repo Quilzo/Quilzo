@@ -313,7 +313,9 @@ func TestAProgramIsNeverGivenTheStore(t *testing.T) {
 	if err := os.Symlink(root, link); err != nil {
 		t.Fatal(err)
 	}
+	linked := filepath.Join(link, "not-there-yet")
 	for name, p := range map[string]*agent.Program{
+		"to come":           {Command: []string{"/usr/bin/x"}, Read: []string{linked}},
 		"the store":         {Command: []string{"/usr/bin/x"}, Read: []string{root}},
 		"inside it":         {Command: []string{"/usr/bin/x"}, Read: []string{filepath.Join(root, "tokens.json")}},
 		"around it":         {Command: []string{"/usr/bin/x"}, Read: []string{filepath.Dir(root)}},

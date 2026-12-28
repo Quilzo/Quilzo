@@ -6,6 +6,7 @@ package section
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -83,5 +84,27 @@ func TestWordsReadAtOnceHoldNoBlank(t *testing.T) {
 	}
 	if got := Left(map[string]any{"how": "if [[ -f file ]]; then"}); len(got) != 0 {
 		t.Errorf("a shell test is taken for one: %+v", got)
+	}
+}
+
+// Markup in words that are shown as they are written is found; what only
+// looks like it, and what running text takes, is not.
+func TestMarkupAReaderWouldSeeIsFound(t *testing.T) {
+	page := map[string]any{
+		"hero":  map[string]any{"title": "Three < four and five > two", "lead": "A <strong>climbing</strong> gym.<br>Pick a day."},
+		"title": "2 ** 3 is 8", "body": "**Bold** and [a link](/prices), and `<br>` in code.",
+		"sections": []any{
+			map[string]any{"faq": map[string]any{"items": []any{map[string]any{"q": "**Shoes?**", "a": "See [prices](/prices)."}}}},
+			map[string]any{"prose": map[string]any{"body": "*Fine* here, <em>not</em> here."}},
+			map[string]any{"cta": map[string]any{"title": "<3 climbing", "cta_href": "/book"}},
+		},
+	}
+	var got []string
+	for _, m := range Marks(page) {
+		got = append(got, m.Field+" "+m.What)
+	}
+	want := []string{"hero.lead <strong>", "sections.0.faq.items.0.q **Shoes?**", "sections.0.faq.items.0.a [prices](/prices)", "sections.1.prose.body <em>"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found %q\nwant  %q", got, want)
 	}
 }

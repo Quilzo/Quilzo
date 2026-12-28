@@ -4,6 +4,38 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
+0.4.1 (2026-12-28)
+==================
+
+One line installs it on Windows, a Mac or Linux, with nothing to click past.
+And what a day of using it by hand, as the assistant would, showed.
+
+** `irm https://quilzo.io/install.ps1 | iex` on Windows, and
+   `curl -fsSL https://quilzo.io/install.sh | sh` on a Mac or Linux.  The
+   program is checked against the release and put with your other programs.
+** The Windows file says who made it and which version it is, with the icon.
+** Quilzo that was run as administrator on Windows once opens from the Start
+   menu the next time too.  It said that the store was somebody else's.
+** Somebody with no key is told, when they choose who answers, that a model
+   on their own computer costs nothing.
+** An app can have only so many places: twenty climbers in a session.
+** The questions of an app that is in use can be changed by asking.
+** The assistant tries an app as its members and staff do, signed in, before
+   it says that it works.  The last check before publishing does too.
+** A model that writes slowly is waited for.  An answer of more than two
+   minutes was cut off, and never came.
+** Phone numbers are taken out of what a model outside is sent however they
+   are written.  Only one that began with a + was.
+** A job goes on when its model puts a word before a right answer.
+** A chatbot you add says that visitors do not see it yet, and where to try it.
+** An opening without a picture keeps its margins, and the menu over a poster
+   can be read.
+** `quilzo auth recover` says who can still sign in, and `--end-sign-ins` ends
+   what is open.
+** A proof checked on a Mac with `verify.py` no longer comes out as bad because
+   the openssl of a Mac cannot check it.  It uses Homebrew's, or says so.
+
+
 0.4.0 (2026-12-27)
 ==================
 

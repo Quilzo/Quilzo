@@ -120,6 +120,38 @@ func edit(page, title string) string {
 	return `{"edits":[{"do":"set","page":"` + page + `","field":"title","value":"` + title + `"}]}`
 }
 
+// While a busy model is waited for, the page says so. Once it is asked again
+// the page says what is being done, and not "busy" for as long as that takes.
+func TestABusyModelIsSaidToBeBusyOnlyWhileItIs(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	var steps []string
+	see := func(then func(assist.ChatRequest) (assist.ChatReply, error)) func(assist.ChatRequest) (assist.ChatReply, error) {
+		return func(req assist.ChatRequest) (assist.ChatReply, error) {
+			list, err := srv.Assist.Talks.List("dana")
+			if err != nil || len(list) != 1 {
+				t.Errorf("%v %v", list, err)
+				return then(req)
+			}
+			talk, err := srv.Assist.Talks.Get("dana", list[0].ID)
+			if err != nil {
+				t.Error(err)
+				return then(req)
+			}
+			steps = append(steps, talk.Last().Step)
+			return then(req)
+		}
+	}
+	busy := fails(&assist.StatusError{Code: 429})
+	b, _ := toolBench(t, srv, see(busy), see(calls("read", `{"read":["index"]}`)), see(says("Done.")))
+	if turn := b.start(t, "dana", tok["dana"], "mode=change&asked=Hello").Last(); turn.State != buildchat.Said {
+		t.Fatalf("%+v", turn)
+	}
+	if len(steps) != 3 || steps[0] == "" || steps[1] != steps[0] || slices.ContainsFunc(steps, func(s string) bool { return strings.Contains(s, "busy") }) {
+		t.Errorf("while it was asked, the page said %q", steps)
+	}
+}
+
 // A model that calls tools reads, changes, is told what became of it and
 // goes on, all in one conversation; what it changed goes into the draft
 // once, when it has finished, as one change that can be taken back.

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -133,6 +134,15 @@ func modelsAt(ctx context.Context, root string, p provider.Provider, r gateway.R
 		}
 	}
 	return append(here, away...), nil
+}
+
+// lookHere looks for a model on this computer, and is nil on Cloudflare,
+// where there is no computer of somebody's to look on.
+func lookHere(root, own string) func(context.Context) []admin.ModelService {
+	if runtime.GOOS == "js" {
+		return nil
+	}
+	return func(ctx context.Context) []admin.ModelService { return modelsHere(ctx, root, own) }
 }
 
 // modelsHere finds the model servers answering on this computer. own is

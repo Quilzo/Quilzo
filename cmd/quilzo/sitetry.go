@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ import (
 	"github.com/quilzo/quilzo/internal/search"
 	"github.com/quilzo/quilzo/internal/site"
 	"github.com/quilzo/quilzo/internal/throttle"
+	"github.com/quilzo/quilzo/internal/webauthn"
 )
 
 // `quilzo site try`, and site_try over MCP: a page tried as a visitor
@@ -56,21 +58,46 @@ import (
 // refused at the door (tryDoor), so a writer added later is refused
 // until it is swapped here.
 //
+// # Signed in
+//
+// What a page for members shows, and what a role may do in an app, is tried
+// by somebody made up: an account in the copy, with no passkey anybody has,
+// signed in there and gone with it (tryPeople).
+//
 // The real log gets one line for the try: who tried which page, and how
 // many steps.
 
-// tryStep is one thing done on a page: fill a field with a value, or
-// press a button or a link. Target is a reference from the outline it
-// came from, or the name of what is on the page.
+// tryStep is one thing done: fill a field with a value, press a button or a
+// link, open a page, or go on as somebody. What is filled or pressed is a
+// reference from the outline it came from, or the name of what is on the
+// page. As may go with Open; alone, it opens the same page again.
 type tryStep struct {
 	Fill  string `json:"fill,omitempty"`
 	Value string `json:"value,omitempty"`
 	Press string `json:"press,omitempty"`
+	Open  string `json:"open,omitempty"`
+	As    string `json:"as,omitempty"`
+}
+
+// wrong is why a step is not one, or "".
+func (s tryStep) wrong() string {
+	n := 0
+	for _, v := range []string{s.Fill, s.Press, s.Open + s.As} {
+		if v != "" {
+			n++
+		}
+	}
+	if n != 1 || s.Fill == "" && s.Value != "" {
+		return `a step does one thing: {"fill", "value"}, {"press"}, {"open"}, {"as"}, or {"open", "as"}`
+	}
+	return ""
 }
 
 // tryResult is a try, as --json and MCP give it.
 type tryResult struct {
-	Draft bool        `json:"draft"`
+	Draft bool `json:"draft"`
+	// As is who opened the first page, where it was not a visitor.
+	As    string      `json:"as,omitempty"`
 	Start *tryPage    `json:"start"`
 	Steps []triedStep `json:"steps"`
 	// WouldHaveSent is what the site would have sent, and did not.
@@ -97,12 +124,15 @@ type tryPage struct {
 	Location string        `json:"location,omitempty"`
 	Type     string        `json:"type,omitempty"`
 	Why      string        `json:"why,omitempty"`
+	Said     string        `json:"said,omitempty"`
 	Title    string        `json:"title,omitempty"`
 	Outline  string        `json:"outline,omitempty"`
 	Elements []viewElement `json:"elements,omitempty"`
 	// Scripts are the page's scripts, which a try does not run: a button
 	// one of them answers does nothing here, or sends its form plainly.
 	Scripts []public.PageScript `json:"scripts,omitempty"`
+
+	doc *browser.Document
 }
 
 // tryLog is what the copy kept and what would have been sent.
@@ -359,8 +389,8 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 		return nil, fmt.Errorf("a try takes at most %d steps", tryMaxSteps)
 	}
 	for _, s := range steps {
-		if (s.Fill == "") == (s.Press == "") {
-			return nil, errors.New("each step fills a field or presses something, not both and not neither")
+		if why := s.wrong(); why != "" {
+			return nil, errors.New(why)
 		}
 	}
 	if n := treeSize(bookingsDir(root)) + treeSize(postsDir(root)); n > tryMaxCopy {
@@ -423,9 +453,12 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 	// fetch asks the site, as the browser would, following redirects on
 	// the site. from is Sec-Fetch-Site: none for an address typed in,
 	// same-origin for what a page of the site led to, which is what the
-	// site reads to know a member's form came from its own pages. No
-	// cookies are kept: the one the site sets is a member's, after a
-	// passkey, which a try does not make.
+	// site reads to know a member's form came from its own pages. The one
+	// cookie sent is the session of whom the try is signed in as.
+	people := &tryPeople{st: st, now: now}
+	// The last page opened, which somebody else can open too: what a form
+	// that was refused answers with is at the form's own address.
+	opened := u
 	fetch := func(method string, at *url.URL, body io.Reader, ctype, from string) (*url.URL, *httptest.ResponseRecorder) {
 		for hops := 0; ; hops++ {
 			req := httptest.NewRequest(method, "/", body)
@@ -437,8 +470,14 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 			if ctype != "" {
 				req.Header.Set("Content-Type", ctype)
 			}
+			if people.token != "" {
+				req.AddCookie(&http.Cookie{Name: public.MemberCookie, Value: people.token})
+			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
+			if method == http.MethodGet {
+				opened = &url.URL{Path: at.Path} // not what it was told of the one before
+			}
 			loc := rec.Header().Get("Location")
 			if rec.Code < 300 || rec.Code >= 400 || loc == "" || hops == 5 {
 				return at, rec
@@ -460,6 +499,7 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 		}
 		v.Type = ""
 		doc := browser.ParseDocument(rec.Body.String(), at)
+		v.doc, v.Said = doc, clip(doc.Said(), 300)
 		v.Title, v.Outline, v.Scripts = doc.Title, doc.Outline.Text, public.ScriptsIn(rec.Body.String())
 		for _, e := range doc.Outline.Elements {
 			v.Elements = append(v.Elements, viewElement{Ref: e.Ref, Role: e.Role, Name: e.Name, Consequential: e.Consequential})
@@ -468,12 +508,42 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 		return v, doc
 	}
 
-	at, rec := fetch(http.MethodGet, u, nil, "", "none")
 	res := &tryResult{Draft: draft, Steps: []triedStep{}}
+	// Who opens the first page is said before anything is done on it.
+	if len(steps) > 0 && steps[0].As != "" && steps[0].Open == "" {
+		if err := people.become(steps[0].As); err != nil {
+			return nil, err
+		}
+		res.As, steps = steps[0].As, steps[1:]
+	}
+	at, rec := fetch(http.MethodGet, u, nil, "", "none")
 	var doc *browser.Document
 	res.Start, doc = page(at, rec)
 	for _, s := range steps {
 		offset += 10 * time.Second // a person takes a while over each
+		if s.Open != "" || s.As != "" {
+			to, err := opened, error(nil)
+			if s.Open != "" {
+				to, err = viewPath("/" + strings.TrimPrefix(s.Open, "/"))
+			}
+			if err == nil && s.As != "" {
+				err = people.become(s.As)
+			}
+			if err == nil {
+				if why := notTried(http.MethodGet, to); why != "" {
+					err = errors.New(why)
+				}
+			}
+			if err != nil {
+				res.Steps = append(res.Steps, triedStep{Did: s.did(), Refused: err.Error()})
+				break
+			}
+			var v *tryPage
+			at, rec = fetch(http.MethodGet, to, nil, "", "none")
+			v, doc = page(at, rec)
+			res.Steps = append(res.Steps, triedStep{Did: s.did(), Page: v})
+			continue
+		}
 		if doc == nil {
 			res.Steps = append(res.Steps, triedStep{Did: s.did(), Refused: "there is no page to act on"})
 			break
@@ -526,10 +596,114 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 }
 
 func (s tryStep) did() string {
-	if s.Fill != "" {
+	switch {
+	case s.Fill != "":
 		return fmt.Sprintf("fill %s with %q", s.Fill, s.Value)
+	case s.Press != "":
+		return "press " + s.Press
+	case s.As == "":
+		return "open " + s.Open
+	case s.Open == "":
+		return "go on as " + tryWho(s.As)
 	}
-	return "press " + s.Press
+	return "open " + s.Open + " as " + tryWho(s.As)
+}
+
+// Whom a try may go on as, beside the roles the site's app has.
+const (
+	asVisitor = "visitor"
+	asMember  = "member"
+	asAnother = "another member"
+)
+
+// tryWho is one of them, in a sentence.
+func tryWho(as string) string {
+	switch as {
+	case asVisitor:
+		return "a visitor who is not signed in"
+	case asMember:
+		return "a member"
+	case asAnother:
+		return as
+	}
+	return "somebody with the role " + as
+}
+
+// tryPeople are the accounts made up in a try's copy, one for each name it
+// goes on under, so somebody who is gone back to finds what they left.
+type tryPeople struct {
+	st       *public.Site
+	now      func() time.Time
+	sessions map[string]string
+	// token is the session of whoever it is now, or "".
+	token string
+}
+
+func (p *tryPeople) become(as string) error {
+	if as == asVisitor {
+		p.token = ""
+		return nil
+	}
+	if p.st.Members == nil {
+		return errors.New("there is nobody to go on as: accounts for the site's visitors are off, in Settings")
+	}
+	var roles []string
+	if as != asMember && as != asAnother {
+		known, err := p.roles()
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(known, as) {
+			return fmt.Errorf("%q is nobody here: it is %s", clip(as, 60), strings.Join(append([]string{asVisitor, asMember, asAnother}, known...), ", "))
+		}
+		roles = []string{as}
+	}
+	if token, ok := p.sessions[as]; ok {
+		p.token = token
+		return nil
+	}
+	s, name := p.st.Members.Store, "The "+as+", made up"
+	switch as {
+	case asMember:
+		name = "A member, made up"
+	case asAnother:
+		name = "Another member, made up"
+	}
+	m, _, err := s.Create(name, webauthn.Credential{ID: []byte(as), PublicKey: []byte("nobody's"), CreatedAt: p.now().Unix()})
+	if err != nil {
+		return err
+	}
+	if len(roles) > 0 {
+		if _, err := s.SetRoles(m.ID, roles); err != nil {
+			return err
+		}
+	}
+	token, err := s.StartSession(m.ID)
+	if err != nil {
+		return err
+	}
+	if p.sessions == nil {
+		p.sessions = map[string]string{}
+	}
+	p.sessions[as], p.token = token, token
+	return nil
+}
+
+// roles are the ones the app's rules name.
+func (p *tryPeople) roles() ([]string, error) {
+	if p.st.MemberData == nil {
+		return nil, nil
+	}
+	set, err := p.st.MemberData.Set()
+	if err != nil || set == nil {
+		return nil, err
+	}
+	var out []string
+	for i := range set.Collections {
+		out = append(out, set.Collections[i].Roles()...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // encodeSend is the body a browser would send.
@@ -588,17 +762,24 @@ func targetOf(d *browser.Document, name string, fill bool) (string, error) {
 	return "", fmt.Errorf("%d things are called %q (%s): name one by its reference", len(refs), name, strings.Join(refs, ", "))
 }
 
-// trySteps is --fill and --press, kept in the order given.
+// trySteps is --fill, --press, --open and --as, kept in the order given.
 type trySteps struct {
 	steps *[]tryStep
-	press bool
+	what  string
 }
 
 func (t trySteps) String() string { return "" }
 
 func (t trySteps) Set(v string) error {
-	if t.press {
+	switch t.what {
+	case "press":
 		*t.steps = append(*t.steps, tryStep{Press: v})
+		return nil
+	case "open":
+		*t.steps = append(*t.steps, tryStep{Open: v})
+		return nil
+	case "as":
+		*t.steps = append(*t.steps, tryStep{As: v})
 		return nil
 	}
 	name, value, ok := strings.Cut(v, "=")
@@ -609,12 +790,16 @@ func (t trySteps) Set(v string) error {
 	return nil
 }
 
-// siteTryCmd is `quilzo site try [PATH] [--fill NAME=VALUE]... [--press NAME]... [--draft]`.
+const siteTryUsage = "quilzo site try [PATH] [--as WHO] [--fill NAME=VALUE]... [--press NAME]... [--open PATH]... [--draft]"
+
+// siteTryCmd is `quilzo site try`: siteTryUsage.
 func siteTryCmd(root string, args []string) error {
 	fs := flag.NewFlagSet("site try", flag.ContinueOnError)
 	var steps []tryStep
 	fs.Var(trySteps{steps: &steps}, "fill", "fill a field: its name or reference, =, and the value (again for more)")
-	fs.Var(trySteps{steps: &steps, press: true}, "press", "press a button or follow a link, by its name or reference")
+	fs.Var(trySteps{steps: &steps, what: "press"}, "press", "press a button or follow a link, by its name or reference")
+	fs.Var(trySteps{steps: &steps, what: "open"}, "open", "open another page, in the same copy")
+	fs.Var(trySteps{steps: &steps, what: "as"}, "as", "go on as somebody made up: member, another member, visitor, or a role the app has")
 	draft := fs.Bool("draft", false, "try the draft as it would publish")
 	tplDir := fs.String("templates", "templates", "where the layouts live")
 	pos, err := parseAnywhere(fs, args)
@@ -622,7 +807,7 @@ func siteTryCmd(root string, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return errMisused{errors.New("usage: quilzo site try [PATH] [--fill NAME=VALUE]... [--press NAME]... [--draft]")}
+		return errMisused{errors.New("usage: " + siteTryUsage)}
 	}
 	path := "/"
 	if len(pos) == 1 {
@@ -664,6 +849,9 @@ func printSiteTry(r *tryResult) {
 		if p.Title != "" {
 			w.Human(" · %s", p.Title)
 		}
+		if p.Said != "" {
+			w.Human(" · it says %q", p.Said)
+		}
 		w.Human("\n")
 		for _, sc := range p.Scripts {
 			w.Human("     %snot run: %s (%s)%s\n", dim, sc.Does, sc.On, reset)
@@ -675,7 +863,12 @@ func printSiteTry(r *tryResult) {
 			w.Human("  not a page: %s\n", p.Type)
 		}
 	}
-	w.Human("%stried on the %s site, in a copy thrown away after%s\n\n", dim, which, reset)
+	if r.As != "" {
+		which += " site, as " + tryWho(r.As)
+	} else {
+		which += " site"
+	}
+	w.Human("%stried on the %s, in a copy thrown away after%s\n\n", dim, which, reset)
 	printTryPage(r.Start)
 	last := r.Start
 	for i, s := range r.Steps {
@@ -746,12 +939,16 @@ func tryStepsOf(v any) ([]tryStep, error) {
 				s.Value = text
 			case "press":
 				s.Press = text
+			case "open":
+				s.Open = text
+			case "as":
+				s.As = text
 			default:
-				return nil, fmt.Errorf(`step %d: %q is not part of a step, which is {"fill", "value"} or {"press"}`, i+1, k)
+				return nil, fmt.Errorf(`step %d: %q is not part of a step, which has "fill" and "value", "press", "open" or "as"`, i+1, k)
 			}
 		}
-		if (s.Fill == "") == (s.Press == "") || (s.Press != "" && s.Value != "") {
-			return nil, fmt.Errorf(`step %d fills a field or presses something: {"fill", "value"} or {"press"}`, i+1)
+		if why := s.wrong(); why != "" {
+			return nil, fmt.Errorf("step %d: %s", i+1, why)
 		}
 		out = append(out, s)
 	}

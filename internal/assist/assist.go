@@ -83,6 +83,9 @@ const (
 	MaxTotalBytes  = 2 << 20   // 2 MiB across a whole proposal
 	MaxFieldDepth  = 8
 	RequestTimeout = 120 * time.Second
+	// LengthTimeout is the same for an answer that is long because of what
+	// was asked for, such as a whole website (AtLength).
+	LengthTimeout = 10 * time.Minute
 )
 
 // Page names must be usable as tree entries: the store's own rule, asked of
@@ -417,6 +420,9 @@ type HTTPModel struct {
 	// identity (internal/cloudauth), given the body it signs: after the
 	// address is checked and the profile's headers are on it.
 	Authorize func(req *http.Request, body []byte) error
+	// Timed says that Client's own timeout was chosen for this route, and
+	// holds for long answers as well.
+	Timed bool
 }
 
 // The protocols a model endpoint speaks.

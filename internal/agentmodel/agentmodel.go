@@ -42,11 +42,15 @@
 // advice is not a control. The control is that the answer lands in a closed
 // vocabulary and then in front of Session.Authorize.
 //
-// # A turn that cannot be parsed is spent, not retried
+// # An answer that cannot be read is asked for once more, and no more
 //
-// Retrying until the model produces valid JSON is how a budget disappears, and
-// a model that cannot answer in the shape it was asked twice running is either
-// broken or being steered. Both are reasons to stop rather than to try again.
+// Many small models put "Sure! Here is the next action:" before a right
+// answer now and then, and a job that had read what somebody sent was over
+// for it. It is told once to send the JSON alone. Retrying until something
+// parses is how a budget disappears, and a model that cannot answer in the
+// shape it was asked twice running is either broken or being steered: both
+// are reasons to stop. What it asked for that it does not hold is no such
+// slip, and is refused the first time.
 package agentmodel
 
 import (
@@ -296,6 +300,9 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 	reset := func() {
 		queued, lastFrom = nil, ""
 	}
+	// alone is whether the model has had to be told how to answer, and is
+	// from then on.
+	alone := false
 
 	// ranLast says the newest observation is the success of the action
 	// last handed over, which is the only thing that lets a batch go on.
@@ -344,12 +351,18 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 		if dl, ok := dialectByName(d.Dialect); ok {
 			prompt += "\n\n" + dl.answer
 		}
+		slipped := false
+	again:
 		var raw string
 		var err error
+		asks := userPrompt(goal, seen)
+		if alone {
+			asks += "\n\nAnswer with the one JSON object and nothing else: no words before it, and none after it."
+		}
 		if pics := d.pictures(); len(pics) > 0 {
-			raw, err = d.chat(ctx, prompt, userPrompt(goal, seen), pics)
+			raw, err = d.chat(ctx, prompt, asks, pics)
 		} else {
-			raw, err = d.complete(ctx, prompt, userPrompt(goal, seen))
+			raw, err = d.complete(ctx, prompt, asks)
 		}
 		if err != nil {
 			return agent.Action{}, fmt.Errorf("the model could not be reached: %w", err)
@@ -379,6 +392,10 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 			}
 		} else {
 			a, err = v.parse(raw)
+			if err != nil && !slipped && !errors.As(err, new(*agent.NotHeld)) {
+				slipped, alone = true, true
+				goto again
+			}
 		}
 		// The larger limit is for a file's text and a page's fields only: an
 		// action of any other kind that size is one a person could not read
@@ -683,8 +700,6 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 	}
 	var c choice
 	if err := json.Unmarshal([]byte(body), &c); err != nil {
-		// Not retried. See the package comment: a model that cannot answer in
-		// the shape it was asked is either broken or being steered.
 		return agent.Action{}, fmt.Errorf(
 			"the model did not return an action this can read: %w", err)
 	}

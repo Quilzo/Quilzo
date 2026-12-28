@@ -13,3 +13,6 @@ func storeOwnedByMe(string) bool { return false }
 func storeOwnerHint(string) string {
 	return "  on this system a server starts with a token: quilzo token issue NAME --principal YOU, then QUILZO_TOKEN"
 }
+
+// ownWhatIsMade is Windows's: elsewhere what a process makes is its user's.
+func ownWhatIsMade() {}

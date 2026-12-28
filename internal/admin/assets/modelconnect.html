@@ -10,7 +10,8 @@
       {{if not .Here}}<option value=""{{if not .Service}} selected{{end}}>Choose…</option>{{end}}
       {{if .Here}}<optgroup label="Already running on this computer">{{range .Here}}<option value="{{.ID}}" data-here{{if eq .ID $.Service}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
       {{range .Choices}}<optgroup label="{{.Group}}">{{range .Providers}}<option value="{{.ID}}" data-where="{{.Where}}" data-trains="{{.Data.Trains}}"{{if eq .ID $.Service}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
-    </select></div>
+    </select>{{if .NoneHere}}
+    <p class="hint">No key? With Ollama or LM Studio running on this computer, open this page again and it is the first in the list. It costs nothing, and nothing you write leaves here.</p>{{end}}</div>
   <div class="field" data-key{{if and .Here (not .KeyKept) .Offers}} hidden{{end}}><label for="mc-key">Your key there</label>
     <input id="mc-key" name="key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="mc-key-help"{{if .KeyKept}} placeholder="Kept. Leave this empty to use it"{{end}}>
     <p class="hint" id="mc-key-help">Make one in your account with them and paste it here. It is tried once, then kept sealed, and never shown again.</p></div>

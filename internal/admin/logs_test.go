@@ -756,19 +756,21 @@ func TestTheLogScreenChecksTheLogAgainstTheSavedHead(t *testing.T) {
 // which shows the cut, beside the log.
 func TestTheLogScreenChecksEveryHeadSaved(t *testing.T) {
 	path := t.TempDir() + "/audit.jsonl"
-	write := func(n int) {
+	// Who wrote them differs, since a clock may not tell two writes apart and
+	// the entries grown again would then be the ones that were cut.
+	write := func(who string, n int) {
 		l, err := audit.New(audit.Options{Path: path, Source: "test"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < n; i++ {
 			if _, err := l.Append(audit.Record{Action: "publish", Resource: "/", Outcome: audit.Success,
-				Principal: "dana", Kind: audit.KindHuman, Verified: true}); err != nil {
+				Principal: who, Kind: audit.KindHuman, Verified: true}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	write(5)
+	write("dana", 5)
 	events, _ := audit.Read(path)
 	before, _ := audit.TreeHead(events, time.Now())
 	b, _ := os.ReadFile(path)
@@ -776,7 +778,7 @@ func TestTheLogScreenChecksEveryHeadSaved(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Join(lines[:3], "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	write(4)
+	write("sam", 4)
 	events, _ = audit.Read(path)
 	after, _ := audit.TreeHead(events, time.Now())
 

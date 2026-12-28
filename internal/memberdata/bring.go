@@ -152,11 +152,21 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	}
 	slices.Sort(ids)
 	now := s.now().UTC()
+	var taken map[string]int
+	if c.Places != nil {
+		taken = c.Places.taken(have, "")
+	}
 	out := make([]Record, 0, len(rows))
 	for i, row := range rows {
 		r := Record{ID: ids[i], Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: now, Updated: now, Brought: b.ID}
 		r.written(c)
 		r.Held = false
+		if c.Places != nil {
+			if err := c.fits(taken, r); err != nil {
+				return nil, fmt.Errorf("line %d: %w", row.Line, err)
+			}
+			taken[c.Places.spot(r)] += c.Places.takes(r)
+		}
 		out = append(out, r)
 	}
 	if err = s.begin(b); err == nil {

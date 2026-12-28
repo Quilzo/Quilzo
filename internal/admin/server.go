@@ -4005,6 +4005,11 @@ func (s *Server) handleRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		// What was refused is shown at this address, and opened again.
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
@@ -4529,6 +4534,11 @@ func (s *Server) deniedChanges(p principal, draft string) []string {
 }
 
 func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		// What was refused is shown at this address, and opened again.
+		http.Redirect(w, r, "/review", http.StatusSeeOther)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return

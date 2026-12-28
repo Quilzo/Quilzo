@@ -52,7 +52,7 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 
 	// A page for members is asked for as it is, and then looked at as a
 	// member has it: in a copy that is open to everybody, served nowhere.
-	unlocked, locked := map[string]any{}, false
+	unlocked, locked, asked := map[string]any{}, false, commit
 	for name, body := range pages {
 		unlocked[name] = body
 	}
@@ -74,6 +74,14 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 			add(name, "is for people with an account, and shows without one", true)
 		case code == http.StatusNotFound:
 			add(name, "is for people with an account, and accounts are off, so nobody can open it. They are turned on in Settings, at “accounts for the site's visitors”", false)
+		default:
+			said, err := usedByMember(root, tplDir, addressOf(name), asked, by, model)
+			if err != nil {
+				return out, err
+			}
+			for _, what := range said {
+				add(name, what, true)
+			}
 		}
 	}
 	if locked {
@@ -118,7 +126,7 @@ func proveSite(ctx context.Context, root string, s *store.Store, tplDir string, 
 			if !strings.HasPrefix(a.Action, "/form/") && !strings.HasPrefix(a.Action, "/newsletter/subscribe") || a.Not != "" {
 				continue // What only a person can give, or an account can send.
 			}
-			said, err := formTaken(root, tplDir, at.Path, commit, a, by, model)
+			said, err := formTaken(root, tplDir, at.Path, commit, "", a, by, model)
 			if err != nil {
 				return out, err
 			}
@@ -184,13 +192,42 @@ func picturesOn(page string, from *url.URL) []string {
 	return out
 }
 
-// formTaken fills in a form of a page and sends it, and says why it was not
-// taken, or "" when it was.
-func formTaken(root, tplDir, path, commit string, a browser.Answer, by admin.Actor, model string) (string, error) {
+// usedByMember is what somebody signed in finds wrong with a page: that it
+// does not open for them, or that what they write in the app is not taken.
+func usedByMember(root, tplDir, path, commit string, by admin.Actor, model string) ([]string, error) {
+	res, err := trySiteAt(root, tplDir, path, siteOpts{Commit: commit}, []tryStep{{As: asMember}}, tryBy{Principal: by.Name, Kind: audit.KindAI, Model: model})
+	if err != nil || res.Start.doc == nil {
+		return nil, err
+	}
+	if res.Start.Status/100 == 5 {
+		return []string{"does not open for somebody signed in: " + res.Start.Why}, nil
+	}
+	var out []string
+	for _, a := range res.Start.doc.Answers(time.Now()) {
+		if !strings.HasPrefix(a.Action, "/app/") && !strings.HasPrefix(a.Action, "/my/") || a.Not != "" {
+			continue // The account's own, or what only a person can give.
+		}
+		said, err := formTaken(root, tplDir, path, commit, asMember, a, by, model)
+		if err != nil {
+			return nil, err
+		}
+		if said != "" {
+			out = append(out, "has a form that does not take a member's answer: "+said)
+		}
+	}
+	return out, nil
+}
+
+// formTaken fills in a form of a page and sends it, as a visitor or as
+// whoever as is, and says why it was not taken, or "" when it was.
+func formTaken(root, tplDir, path, commit, as string, a browser.Answer, by admin.Actor, model string) (string, error) {
 	if a.Press == "" {
 		return "it has no button to send it", nil
 	}
 	var steps []tryStep
+	if as != "" {
+		steps = append(steps, tryStep{As: as})
+	}
 	for _, f := range a.Fill {
 		steps = append(steps, tryStep{Fill: f.Name, Value: f.Value})
 	}
@@ -204,8 +241,11 @@ func formTaken(root, tplDir, path, commit string, a browser.Answer, by admin.Act
 	case last.Refused != "":
 		return last.Refused, nil
 	case last.Page != nil && last.Page.Status >= 400:
-		said := fmt.Sprintf("sending it answers %d", last.Page.Status)
-		if words := strings.Join(strings.Fields(last.Page.Outline), " "); words != "" {
+		said, words := fmt.Sprintf("sending it answers %d", last.Page.Status), last.Page.Said
+		if words == "" {
+			words = strings.Join(strings.Fields(last.Page.Outline), " ")
+		}
+		if words != "" {
 			said += ", " + clip(words, 200)
 		}
 		return said, nil

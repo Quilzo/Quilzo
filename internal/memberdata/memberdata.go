@@ -176,6 +176,8 @@ type Collection struct {
 	Offline bool `json:"offline,omitempty"`
 	// Remind has people reminded of a day in what is theirs (remind.go).
 	Remind *Remind `json:"remind,omitempty"`
+	// Places is how many there is room for (places.go).
+	Places *Places `json:"places,omitempty"`
 	// PerMember is how many records one member may keep here; zero is
 	// DefaultPerMember.
 	PerMember int    `json:"per_member,omitempty"`
@@ -216,7 +218,7 @@ func (c *Collection) Validate() error {
 				"field it has, so that what a rule names is always there to show", c.Name, fl.Name)
 		}
 	}
-	if err := errors.Join(c.validateOffline(), c.validateRemind()); err != nil {
+	if err := errors.Join(c.validateOffline(), c.validateRemind(), c.validatePlaces()); err != nil {
 		return err
 	}
 	if err := c.validateWorked(whole); err != nil {
@@ -779,6 +781,9 @@ func (s *Store) AddOnce(c *Collection, owner string, t Taken, once string) (Reco
 	}
 	r.hold(t.Files)
 	r.written(c)
+	if err := s.checkPlace(c, r, nil); err != nil {
+		return Record{}, false, err
+	}
 	if err := s.putFiles(r, t.Files); err != nil {
 		return Record{}, false, errors.Join(err, s.dropFiles(r))
 	}
@@ -936,6 +941,9 @@ func (s *Store) change(c *Collection, owner, id string, t Taken, was func(Record
 	}
 	if after != nil {
 		after(&r)
+	}
+	if err := s.checkPlace(c, r, &had); err != nil {
+		return had, err
 	}
 	// The new files first, then the record that names them, then the old
 	// ones go: stopped anywhere, a record names files that are there.

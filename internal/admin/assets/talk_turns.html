@@ -137,6 +137,8 @@
       {{range .Notes}}<p class="hint">{{sentence .}}</p>{{end}}
       {{if .Invalid}}<p class="notice warn">It cannot be added as it is: {{.Invalid}}</p>
       {{else if .Taken}}<p class="notice" role="status">Added. You can take it out again under <a href="/make">Make</a>.</p>
+      {{range .Unseen}}<p class="notice">Visitors do not see the chatbot <strong>{{.}}</strong> yet. Try it first, then turn it on under “Where it appears”.</p>
+      <p class="actions"><a class="btn tonal" href="/assistants/{{.}}">Try the chatbot</a></p>{{end}}
       {{if .Invites}}<p class="actions"><a class="btn tonal" href="/members">Invite the people who use it</a></p>{{end}}
       {{else if .Waiting}}<p class="notice">Waiting for a second administrator, under <a href="/approvals">Approvals</a>.</p>
       {{else if $.MayInstall}}<form method="post" action="/assist/{{$.Talk.ID}}" class="actions">

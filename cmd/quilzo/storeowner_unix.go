@@ -13,6 +13,9 @@ import (
 	"syscall"
 )
 
+// ownWhatIsMade is Windows's: elsewhere what a process makes is its user's.
+func ownWhatIsMade() {}
+
 // storeOwnedByMe is whether the store's directory belongs to this process's
 // effective user, or this process is the superuser. Ownership of the
 // directory is what decides who can rewrite the policy inside it, so it is

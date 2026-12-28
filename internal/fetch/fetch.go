@@ -468,7 +468,10 @@ func (c *Client) validateURL(raw string) (*url.URL, error) {
 	}
 	// A literal address skips DNS, so check it here too — Control will check it
 	// again, but saying so now is a better error.
-	host := u.Hostname()
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		host = "127.0.0.1" // By RFC 6761, whatever a resolver says.
+	}
 	if ip := net.ParseIP(host); ip != nil {
 		if why := c.checkIP(ip); why != "" {
 			return nil, fmt.Errorf("refusing to fetch: %s", why)
