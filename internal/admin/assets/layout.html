@@ -137,6 +137,8 @@
 {{if .NavGroups}}{{template "rail" .}}{{end}}
 
 <main id="main" tabindex="-1" class="shell">
+{{with .Allowance}}{{if ne $.Nav "online"}}<p class="notice bad" role="status">{{if .Full}}Today's free allowance at Cloudflare is used up.{{else}}{{.Percent}}% of what Cloudflare gives for free is used.{{end}}
+  <a href="/online">See what, and what helps</a>.</p>{{end}}{{end}}
 {{if .MovedTo}}{{if ne .Nav "online"}}<p class="notice">This is a copy. Your site is online now, and what you change here does not reach it.
   <a href="{{.MovedTo}}" target="_blank" rel="noopener noreferrer">Work on it there</a>, or see <a href="/online">Put it online</a>.</p>{{end}}{{end}}
 {{/*

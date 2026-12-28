@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -59,7 +60,7 @@ func build(out, only, version string) error {
 		if err := os.WriteFile(filepath.Join(dir, "go.js"), runner, 0o644); err != nil {
 			return err
 		}
-		scripts := []string{"disk.js", "part.js", "share.js", part + ".js", part + ".jsonc"}
+		scripts := []string{"disk.js", "part.js", "share.js", "used.js", part + ".js", part + ".jsonc"}
 		if part == "office" {
 			scripts = append(scripts, "move.js")
 		}
@@ -73,6 +74,11 @@ func build(out, only, version string) error {
 			}
 		}
 		program := filepath.Join(dir, "quilzo.wasm")
+		// Go leaves one alone that it made of the same source, and the one here
+		// has been slimmed since.
+		if err := os.Remove(program); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		// HTTP/2 is the platform's, on both sides of the program.
 		tags := "nethttpomithttp2"
 		if part == "front" {

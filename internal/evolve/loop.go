@@ -80,14 +80,6 @@ type Search struct {
 	rng     *randSource
 }
 
-// Best returns the standing best program.
-func (s *Search) Best() Individual {
-	if len(s.pop) == 0 {
-		return Individual{}
-	}
-	return s.pop[0]
-}
-
 // Population returns the standing population, best first. The slice is a
 // copy, so the search's own order cannot be shuffled through it.
 func (s *Search) Population() []Individual {

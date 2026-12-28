@@ -238,7 +238,9 @@ func TestASubmissionPastTheLimitIsRefusedBeforeItIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if _, err := conn.Write([]byte(strings.Repeat("x", MaxRecordBytes+1))); err != nil {
+	// The answer may come before the last of it is taken, and on some systems
+	// the write then says that nobody reads any more. The answer is what counts.
+	if _, err := conn.Write([]byte(strings.Repeat("x", MaxRecordBytes+1))); err != nil && !strings.Contains(err.Error(), "broken pipe") {
 		t.Fatal(err)
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(SubmitTimeout / 2))

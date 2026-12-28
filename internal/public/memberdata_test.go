@@ -105,8 +105,9 @@ func TestAMembersRecordIsOpenedByItsOwnerAlone(t *testing.T) {
 		t.Fatalf("the store holds %+v", all)
 	}
 	// Staff's notes are never on the owner's page.
-	if _, err := store.Change("claims", "", id, []string{"status", "notes"}, map[string]string{"status": "open",
-		"notes": "Ask the neighbour first"}); err != nil {
+	kept := claimsKept()
+	if _, err := store.Set(&kept, id, memberdata.Taken{Fields: []string{"status", "notes"},
+		Values: map[string]string{"status": "open", "notes": "Ask the neighbour first"}}, "sam"); err != nil {
 		t.Fatal(err)
 	}
 	mine := ana.do(http.MethodGet, "/my/claims/"+id, nil, "").Body.String()

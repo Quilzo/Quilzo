@@ -124,7 +124,8 @@ func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {
 			form.Choice, form.Agree, form.File},
 		"MaxRetention": form.MaxRetentionDays, "Bases": form.Bases,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
-		"CanErase": s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
+		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
+		"CanErase":   s.PolicyNow().Evaluate(p.Name, auth.ActGrant, "/").Allowed,
 	})
 }
 
@@ -268,6 +269,11 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.FormValue("form"))
 	f, exists := set.Get(name)
+	// A form that is there may be on a page now, and asks visitors for what
+	// is added to it from this moment.
+	if exists && !s.can(w, r, p, auth.ActPublish, "/") {
+		return
+	}
 	if !exists {
 		days, _ := strconv.Atoi(r.FormValue("retention"))
 		fresh := form.Form{
@@ -350,7 +356,7 @@ func (s *Server) handleFormSave(w http.ResponseWriter, r *http.Request) {
 
 // handleFormClose stops a form taking anything more, keeping what it has.
 func (s *Server) handleFormClose(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.formWriter(w, r, auth.ActEditDraft)
+	p, ok := s.formWriter(w, r, auth.ActPublish)
 	if !ok {
 		return
 	}

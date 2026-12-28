@@ -117,7 +117,7 @@ func experimentAdd(root string, args []string) error {
 	pos, flags := leadingArgs(args, 1)
 	fs := flag.NewFlagSet("add", flag.ContinueOnError)
 	page := fs.String("page", "", "the page being tested; its own content is the control")
-	goal := fs.String("goal", "", "form:NAME, chatbot:NAME or page:/path")
+	goal := fs.String("goal", "", "form:NAME, booking:NAME, newsletter, chatbot:NAME or page:/path")
 	var variants multi
 	fs.Var(&variants, "variant", "NAME=PAGE[:WEIGHT], once per variant beyond the control")
 	if err := parseFlags(fs, flags, &pos, 1); err != nil {

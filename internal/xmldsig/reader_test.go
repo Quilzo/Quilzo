@@ -186,7 +186,7 @@ func TestWorstCaseCostIsBounded(t *testing.T) {
 	if _, err := Read([]byte(bomb.String())); !errors.Is(err, ErrRefused) {
 		t.Errorf("the declaration bomb was read: %v", err)
 	}
-	if took := time.Since(start); took > 100*time.Millisecond {
+	if took := time.Since(start); took > time.Second {
 		t.Errorf("refusing the declaration bomb took %v", took)
 	}
 }

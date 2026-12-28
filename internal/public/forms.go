@@ -358,7 +358,10 @@ func (st *Site) submit(w http.ResponseWriter, r *http.Request) {
 // nothing of it, and a real enquiry sent that way waited until somebody
 // opened the admin.
 func (st *Site) keep(r *http.Request, name, source string, sub form.Submission) error {
-	if err := st.Forms.Store.Put(sub); err != nil {
+	if err := st.Forms.Store.Put(sub); errors.Is(err, form.ErrAlready) {
+		// Kept, counted and told of when it came the first time.
+		return nil
+	} else if err != nil {
 		// A submission refused for want of room is a refusal, recorded as
 		// one on whichever route it came by; any other failure is a fault,
 		// and the caller answers it as one.

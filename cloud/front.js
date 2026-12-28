@@ -12,14 +12,15 @@ import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
-import { part, lines, whoFrom, sorry } from './part.js';
-import { STORE, FRONT, confined, isFronts, isGiven, isPiece, reach } from './share.js';
+import { part, lines, whoFrom, sealed, sorry } from './part.js';
+import { used } from './used.js';
+import { STORE, FRONT, confined, isFronts, isGiven, isPiece, news, reach } from './share.js';
 
 const DOOR = '127.0.0.1:8081';
 const DAY = 24 * 60 * 60 * 1000;
 const the = (env) => env.FRONT.getByName('front');
 
-export default { fetch: (req, env) => the(env).fetch(req) };
+export default { fetch: (req, env) => sealed(req, () => the(env).fetch(req)) };
 
 // ForOffice is what the office may ask of the front. Nothing on the internet
 // reaches it: only a program on the same account it is bound to by name.
@@ -28,41 +29,34 @@ export class ForOffice extends WorkerEntrypoint {
   take(list) { return the(this.env).take(list); }
   settle(list) { return the(this.env).settle(list); }
   settled() { return the(this.env).settled(); }
+  used() { return the(this.env).used(); }
 }
 
 // Files is the front's files in the office's hands. What it left open or locked
 // is let go when it is done, or gone.
 class Files extends RpcTarget {
-  #r;
-  constructor(r) { super(); this.#r = r; }
-  call(name, args) { return this.#r.call(name, args); }
-  [Symbol.dispose]() { this.#r.end(); }
+  #r; #over; #own;
+  constructor(r, over, own) { super(); this.#r = r; this.#over = over; this.#own = own; }
+  call(name, args) { return this.#own(() => this.#r.call(name, args)); }
+  [Symbol.dispose]() { this.#r.end(); this.#over(); }
 }
 
-// How soon the office is told of what a visitor did, by where it was written.
-// An agent somebody is waiting for starts at once; what staff are told of, and
-// agents that start by themselves, within a minute, and then every ten at the
-// most, so that a busy form does not keep the office up all day; the log's box
-// within the hour. While the office is awake it looks by itself.
-const TELL = [
-  { dir: STORE + 'chatact/', after: 0, every: 5_000 },
-  { dir: STORE + 'events/site/', after: 60_000, every: 600_000 },
-  { dir: STORE + 'logbox/', after: 3_600_000, every: 3_600_000 },
-];
-
 export class Front extends DurableObject {
-  #disk; #part; #told = 0; #due = 0; #asked;
+  #disk; #part; #used; #news; #asked;
 
   constructor(ctx, env) {
     super(ctx, env);
-    this.#disk = disk(ctx.storage.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#wrote(p) });
+    this.#used = used(ctx.storage.sql);
+    this.#news = news(() => ctx.waitUntil(this.#tell()), (at) => ctx.waitUntil(ctx.storage.setAlarm(at)));
+    this.#disk = disk(this.#used.sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#news.wrote(p) });
     const { ops, whole } = this.#disk;
     for (const d of ['/tmp', '/app/templates', ...['objects', 'refs', 'media', ...FRONT].map((d) => STORE + d)]) whole.folder(d);
-    this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
+    this.#part = part({ runner, program, table, ops: confined(ops, (p) => this.#piece(p)), doors: [DOOR], stirred: () => this.#used.stirred(), quietly: () => this.#used.rests(), stopped: (why) => { console.error('the front stopped: ' + why); setTimeout(() => ctx.abort(why), 100); } });
   }
 
   async fetch(req) {
     try {
+      this.#used.asked();
       if (!this.#disk.whole.exists(STORE + 'config.json')) await this.#first();
       return await this.#part.answer(req, DOOR, whoFrom(req));
     } catch (e) {
@@ -75,11 +69,14 @@ export class Front extends DurableObject {
   // everything, which makes it ready when it is new itself.
   #first() { return (this.#asked ??= this.env.OFFICE.again().finally(() => { this.#asked = null; })); }
 
-  files() { return new Files(reach(this.#disk.ops, isFronts)); }
+  files() { this.#used.asked(); return new Files(reach(this.#disk.ops, isFronts), this.#used.stay(), this.#news.own); }
+
+  used() { return this.#used.today(); }
 
   // take is copies from the office: [path, bytes or null for gone, mode] each,
   // all of them or none.
   take(list) {
+    this.#used.asked();
     const { whole } = this.#disk;
     for (const [p] of list) if (!isGiven(p)) throw new Error(p + ' is not one of the files the front is given');
     this.ctx.storage.transactionSync(() => { for (const [p, b, mode] of list) if (b) whole.put(p, b, mode); else whole.remove(p); });
@@ -105,18 +102,8 @@ export class Front extends DurableObject {
     return whole.receive(p, (at) => this.env.OFFICE.piece(p, at));
   }
 
-  #wrote(p) {
-    const t = TELL.find((t) => p.startsWith(t.dir) && !p.endsWith('.lock') && !p.endsWith('.beat'));
-    if (!t) return;
-    const now = Date.now(), at = Math.max(now + t.after, this.#told + t.every);
-    if (this.#due && this.#due <= at) return;
-    this.#due = at;
-    this.ctx.waitUntil(at <= now ? this.#tell() : this.ctx.storage.setAlarm(at));
-  }
-
   async #tell() {
-    this.#told = Date.now();
-    this.#due = 0;
+    this.#news.told();
     await this.env.OFFICE.wake();
   }
 

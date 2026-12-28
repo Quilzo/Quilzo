@@ -35,13 +35,6 @@ func New(reg *register.Register) *Ingester {
 	return &Ingester{Reg: reg, Raw: OpenRaw(reg.Side())}
 }
 
-func (g *Ingester) now() time.Time {
-	if g.Now != nil {
-		return g.Now()
-	}
-	return time.Now()
-}
-
 // Recorder wires a register that a server opened (the admin's, the content
 // API's) to record its writes in the audit log the command line records in,
 // and to write nothing while that log cannot take an entry. The program

@@ -382,6 +382,8 @@ func TestAppDataIsShownAsItWasWritten(t *testing.T) {
 		{Name: "a", SeenBy: "everybody", Review: true, Named: true, Private: []string{"note"}, KeepDays: 40},
 		{Name: "a", SeenBy: "members", MembersChange: []string{"what"}, StaffChange: []string{"said"}, Named: true},
 		{Name: "a", SeenBy: "nobody", StaffChange: []string{"said"}},
+		{Name: "a", SeenBy: "nobody", Named: true, History: true, AddedBy: "roles", Roles: []RoleDraft{
+			{Role: "crew", Read: []string{"what", "note"}, Change: []string{"note"}, Add: true}, {Role: "site-manager", Read: []string{"what", "said"}, Decide: []string{"said"}}}},
 	} {
 		d.Fields = []form.Field{{Name: "what", Label: "What", Kind: form.Line, Required: true}, {Name: "note", Label: "Note", Kind: form.Para},
 			{Name: "said", Label: "Said", Kind: form.Line}, {Name: "code", Label: "Code", Kind: form.Line, Sensitive: true}}
@@ -393,5 +395,178 @@ func TestAppDataIsShownAsItWasWritten(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(c, again) {
 			t.Errorf("%s: %v\n%+v\nis read back as\n%+v", d.SeenBy, err, c, again)
 		}
+	}
+}
+
+// crewDraft is an app of two kinds of thing, where one belongs to the other,
+// somebody with a role starts one and somebody with a role decides the other.
+const crewDraft = `{"name":"crew-hours","title":"Crew hours","purpose":"Hours the crew keep on each job.",
+ "app_data":[{"name":"jobs","title":"Jobs","seen_by":"nobody","added_by":"roles","purpose":"to plan the work","basis":"contract",
+     "fields":[{"name":"name","label":"Name","kind":"line","required":true},{"name":"price","label":"Price","kind":"number"}],
+     "roles":[{"role":"Manager","add":true},{"role":"crew","read":["name"]}]},
+   {"name":"hours","title":"Hours","seen_by":"nobody","history":true,"purpose":"to pay you","basis":"contract",
+     "fields":[{"name":"job","label":"Job","kind":"record","in":"jobs","required":true},{"name":"worked","label":"Hours","kind":"number"},
+       {"name":"decision","label":"Decision","kind":"choice","choices":["Approved","Declined"]}],
+     "roles":[{"role":"manager","decide":["decision"]}]}],
+ "pages":[{"name":"jobs","body":{"title":"Jobs","members_only":true,"sections":[{"app_data":{"name":"jobs"}}]}},
+   {"name":"hours","body":{"title":"Hours","members_only":true,"sections":[{"app_data":{"name":"hours"}},
+     {"app_data":{"name":"hours","view":"bars","group":"job","figures":[{"label":"Hours","show":"sum","of":"worked"}]}}]}}]}`
+
+func TestADraftMayBeForATeam(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	p, notes, err := ReadDraft(crewDraft, kinds, "dana", "hours for a crew", "m", time.Now(), Around{})
+	if err != nil || len(notes) > 0 {
+		t.Fatal(err, notes)
+	}
+	whatChecks(t, p)
+	jobs, hours := &p.AppData[0], &p.AppData[1]
+	role := func(c *memberdata.Collection, name, may string) string {
+		return strings.Join(c.FieldsFor(memberdata.Who{Kind: memberdata.Role, Name: name}, may), " ")
+	}
+	for _, x := range [][3]string{
+		{"anybody starts a job with", strings.Join(jobs.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create), " "), ""},
+		{"a manager starts one with", role(jobs, "manager", memberdata.Create), "name price"},
+		{"the crew read of a job", role(jobs, "crew", memberdata.Read), "name"},
+		{"the crew write", strings.Join(hours.FieldsFor(memberdata.Who{Kind: memberdata.Owner}, memberdata.Create), " "), "job worked"},
+		{"a manager reads of the hours", role(hours, "manager", memberdata.Read), "job worked decision"},
+		{"a manager decides", role(hours, "manager", memberdata.Approve), "decision"},
+	} {
+		if x[1] != x[2] {
+			t.Errorf("%s %q, not %q", x[0], x[1], x[2])
+		}
+	}
+	if !hours.History || jobs.History || p.Accounts != AccountsInvite {
+		t.Errorf("history %v and %v, accounts %q", hours.History, jobs.History, p.Accounts)
+	}
+	text, _ := json.Marshal(p.MakeCard())
+	for _, w := range []string{"people with the role manager keep “Name” and “Price”", "People with the role crew can see “Name”.",
+		"decide “Decision”, never on their own", "“Job” says which of jobs it belongs to"} {
+		if !strings.Contains(string(text), w) {
+			t.Errorf("the card does not say %q:\n%s", w, text)
+		}
+	}
+	for _, x := range [][3]string{
+		{`"in":"jobs"`, `"in":"clients"`, "there is no app data called that"},
+		{`"decide":["decision"]`, `"decide":["verdict"]`, "not one of its fields"},
+		{`"role":"Manager","add":true`, `"role":"Manager"`, "no role says add"},
+		{`"role":"Manager"`, `"role":"<b>"`, "not a usable role"},
+		{`"added_by":"roles"`, `"added_by":"nobody"`, "added_by is"},
+	} {
+		if _, _, err := ReadDraft(strings.Replace(crewDraft, x[0], x[1], 1), kinds, "d", "x", "m", time.Now(), Around{}); err == nil || !strings.Contains(err.Error(), x[2]) {
+			t.Errorf("%s: %v", x[1], err)
+		}
+	}
+}
+
+// What a site has is given a role that decides, a history and something to
+// belong to, and is as it was once they are taken out.
+// Work away from a desk: what a model means by a kind is an ordinary field,
+// and what waits on somebody's phone is said on the card.
+func TestADraftMayBeForAPhoneInTheHand(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	draft := `{"name":"checks","title":"Checks","purpose":"Record checks of machines.",
+	 "app_data":[{"name":"checks","title":"Checks","offline":true,"fields":[
+	   {"name":"machine","label":"Machine","kind":"scan","required":true},
+	   {"name":"at","label":"Where","kind":"place"},
+	   {"name":"signed","label":"Signed","kind":"signature"}],
+	  "notice":"We keep the check.","purpose":"to keep machines safe","basis":"contract"}],
+	 "pages":[{"name":"checks","body":{"title":"Checks","sections":[{"app_data":{"name":"checks"}}]}}]}`
+	p, _, err := ReadDraft(draft, kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, p)
+	c := p.AppData[0]
+	if f := c.Fields; !c.Offline || f[0].Kind != form.Line || f[0].By != "scan" || f[1].By != "place" || f[2].Kind != form.File || f[2].By != "sign" {
+		t.Errorf("%+v", c)
+	}
+	var card []string
+	lines, _ := p.appLines()
+	for _, l := range lines {
+		card = append(card, l.Text)
+	}
+	for _, want := range []string{"waits on their own device", "is where somebody is"} {
+		if !strings.Contains(strings.Join(card, "\n"), want) {
+			t.Errorf("the card does not say %q:\n%s", want, strings.Join(card, "\n"))
+		}
+	}
+	// And one there is already is given it.
+	have := c
+	have.Offline = false
+	more, _, err := ReadDraft(`{"name":"no-signal","title":"No signal","purpose":"Checks are added in the basement.","app_data":[{"name":"checks","offline":true}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{AppData: []memberdata.Collection{have}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if with, err := more.AppParts[0].With(have); err != nil || !with.Offline {
+		t.Errorf("%v %+v", err, with)
+	}
+}
+
+// An app that reminds people says so, is given to one there is, and is taken
+// off it again whole.
+func TestADraftMayRemindPeopleOfADay(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	fields := `[{"name":"what","label":"What","kind":"line"},{"name":"runs_out","label":"Runs out","kind":"date"},{"name":"stage","label":"Stage","kind":"choice","choices":["Valid","Replaced"]}]`
+	p, _, err := ReadDraft(`{"name":"papers","title":"Papers","purpose":"Certificates.","app_data":[{"name":"papers","title":"Papers","fields":`+fields+`,
+	  "notice":"Kept.","purpose":"to renew them in time","basis":"contract"}],"pages":[{"name":"papers","body":{"title":"Papers","sections":[{"app_data":{"name":"papers"}}]}}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := p.AppData[0]
+	more, _, err := ReadDraft(`{"name":"nudge","title":"Reminders","purpose":"Nobody misses one.","app_data":[{"name":"papers","remind":{"on":"runs_out","before":30,"unless":{"stage":["Replaced"]}}}]}`,
+		kinds, "dana", "x", "m", time.Now(), Around{AppData: p.AppData})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, more)
+	lines, _ := more.appLines()
+	if len(lines) == 0 || !strings.Contains(lines[0].Text, "30 days before") || !strings.Contains(lines[0].Text, "app.push") {
+		t.Errorf("the card: %+v", lines)
+	}
+	with, err := more.AppParts[0].With(have)
+	if err != nil || with.Remind == nil || with.Remind.Before != 30 {
+		t.Fatalf("%v %+v", err, with.Remind)
+	}
+	if left := more.AppParts[0].Without(with, nil); left.Remind != nil {
+		t.Errorf("taken off, it still reminds: %+v", left.Remind)
+	}
+	// A field it is about goes, and the rest of it stays sound.
+	left := AppPart{Of: "papers", Fields: with.Fields[2:]}.Without(with, nil)
+	if err := left.Validate(); err != nil || left.Remind == nil || len(left.Remind.Unless) != 0 || len(with.Remind.Unless) != 1 {
+		t.Errorf("%v %+v", err, left.Remind)
+	}
+}
+
+func TestATeamIsAddedToWhatThereIs(t *testing.T) {
+	kinds := map[string]bool{"app_data": true}
+	base, _, err := ReadDraft(teamDraft, kinds, "dana", "x", "m", time.Now(), Around{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	more := `{"name":"sign-off","title":"Sign-off","purpose":"A lead signs off tasks.",
+	 "app_data":[{"name":"clients","seen_by":"members","fields":[{"name":"name","label":"Name","kind":"line","required":true}]},
+	   {"name":"tasks","history":true,"fields":[{"name":"client","label":"Client","kind":"record","in":"clients"},
+	   {"name":"signed","label":"Signed off","kind":"choice","choices":["Yes","No"]}],"roles":[{"role":"lead","read":["what","note"],"decide":["signed"]}]}]}`
+	p, _, err := ReadDraft(more, kinds, "dana", "x", "m", time.Now(), Around{AppData: base.AppData})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatChecks(t, p)
+	part := p.AppParts[0]
+	with, err := part.With(base.AppData[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := memberdata.Who{Kind: memberdata.Role, Name: "lead"}
+	if got := strings.Join(with.FieldsFor(lead, memberdata.Read), " "); got != "what note signed" || !with.Allows(lead, memberdata.Approve) || !with.History {
+		t.Errorf("the lead reads %q: %+v", got, with)
+	}
+	if slices.Contains(with.Creatable(), "signed") {
+		t.Error("whoever asks signs it off")
+	}
+	if kept := part.Without(with, func(string) bool { return true }); kept.Allows(lead, memberdata.Read) || kept.Validate() != nil {
+		t.Errorf("taken out again, the lead still reads them: %v", kept.Validate())
 	}
 }

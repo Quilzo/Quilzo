@@ -245,3 +245,27 @@ func TestTheFormsScreenShowsNotesAndAReply(t *testing.T) {
 		t.Errorf("an address the form holds back is on the screen: %q", got)
 	}
 }
+
+// A chatbot goes in for its owner to try, and no visitor meets it until they
+// say so. "Added" alone read as if it were on the site.
+func TestAnAddedChatbotIsSaidToBeUnseen(t *testing.T) {
+	srv, toks := admins(t, "ada")
+	wireFeatures(srv)
+	b := bench(t, srv, `{"say":"Here is a chatbot.","package":{"format":1,"name":"help","version":"1.0.0","title":"Ask us","purpose":"Answers what people ask.",
+		"chatbots":[{"name":"help","title":"Ask us"},{"name":"open-one","title":"Out already","public":true}]}}`)
+	talk := b.start(t, "ada", toks["ada"], "asked=A+chatbot")
+	o := talk.Turns[0].Offer
+	if o == nil || o.Invalid != "" {
+		t.Fatalf("no offer: %+v", o)
+	}
+	const says = "Visitors do not see the chatbot"
+	if page := get(t, srv, "/assist/"+talk.ID, toks["ada"]).Body.String(); strings.Contains(page, says) {
+		t.Error("it is said before it is added")
+	}
+	talk = b.act(t, talk, toks["ada"], "do=add&n=1&digest="+o.Digest)
+	page := get(t, srv, "/assist/"+talk.ID, toks["ada"]).Body.String()
+	whole(t, page)
+	if strings.Count(page, says) != 1 || !strings.Contains(page, `href="/assistants/help"`) || strings.Contains(page, `href="/assistants/open-one"`) {
+		t.Errorf("what is left to do for the chatbots is not said:\n%s", page)
+	}
+}

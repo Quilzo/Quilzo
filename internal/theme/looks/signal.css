@@ -8,10 +8,13 @@ h2 { font-weight: 600; letter-spacing: -.035em; }
 .site-header { background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: 0 1px 0 var(--rim); }
 .wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; margin-top: -4.25rem; }
 .hero { border-radius: 0; margin: 0; padding: 0; color: var(--on-surface); position: relative; overflow: hidden; background: radial-gradient(60% 42% at 50% 72%, color-mix(in oklab, var(--primary) 34%, transparent), transparent), radial-gradient(40% 30% at 74% 60%, color-mix(in oklab, var(--on-tertiary-container) 16%, transparent), transparent), var(--surface); }
+/* An opening with no picture has no .hero-split to give it its room. */
+.hero:where(:not(.hero-plain):not(:has(> .hero-split))) { padding: calc(4.25rem + clamp(5rem, 14vh, 9rem)) var(--edge) clamp(4rem, 12vh, 8rem); align-items: center; text-align: center; gap: 1.5rem; }
 .hero .lead { color: color-mix(in srgb, var(--on-surface) 82%, var(--on-surface-variant)); }
 .hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: clamp(2.5rem, 5vw, 4.5rem); }
 .hero-split .stack { padding: calc(4.25rem + clamp(3.5rem, 9vh, 7rem)) var(--edge) 0; display: grid; justify-items: center; text-align: center; gap: 1.5rem; }
 .hero-split .stack > * + * { margin-top: 0; }
+.hero:where(:not(.hero-plain)) > .chip { align-self: center; }
 .hero h1 { max-width: 12em; }
 .hero .actions { justify-content: center; }
 .hero-media { padding-inline: var(--edge); }

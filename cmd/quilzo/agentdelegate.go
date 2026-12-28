@@ -277,6 +277,7 @@ func (d delegation) decider(ctx context.Context, child *agent.Session, m agent.M
 		Model:        d.model,
 		Session:      child,
 		Instructions: m.Instructions,
+		Operations:   operationNotes(d.root),
 		Playbook:     playbook,
 		Tools:        tools,
 		Delegates:    delegates,

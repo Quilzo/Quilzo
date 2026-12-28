@@ -205,15 +205,14 @@ func TestGetStartedLinksOnlyWhereItsReaderMayGo(t *testing.T) {
 // It is the first screen of a first sign-in, and it introduced a content
 // store: immutable content and a template language, then four steps that
 // wrote, typed and published a page and shared the store, and never named
-// an agent. What it opens is the self-hosted AI agent platform, and the
-// README's Quickstart declares and runs an agent before anything else.
+// an agent, which is how an app here does work by itself.
 func TestGetStartedSaysWhatQuilzoIsAndReachesAnAgent(t *testing.T) {
 	srv, token := setup(t)
 	declared := map[string]agent.Manifest{}
 	srv.Agents = &Agents{Load: func() (map[string]agent.Manifest, error) { return declared, nil }}
 
 	body := get(t, srv, "/start", token).Body.String()
-	if !strings.Contains(body, "The self-hosted AI agent platform") {
+	if !strings.Contains(strings.Join(strings.Fields(body), " "), "one AI agent builds your web app, then does its daily work, within limits it can't talk its way past") {
 		t.Error("Get started does not say what Quilzo is")
 	}
 	step := regexp.MustCompile(`(?s)<li class="step[^"]*">\s*<div class="step-head">\s*<h3>Declare an agent</h3>(.*?)</li>`)

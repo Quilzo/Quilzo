@@ -824,11 +824,6 @@ func (r *Report) checkFrames(tags []tag) {
 	}
 }
 
-// CheckAll runs over a whole site and gathers the reports.
-func CheckAll(pages map[string]string) []*Report {
-	return CheckAllWith(pages, Options{})
-}
-
 // CheckAllWith runs over a whole site, asking what it may.
 func CheckAllWith(pages map[string]string, opt Options) []*Report {
 	names := make([]string, 0, len(pages))

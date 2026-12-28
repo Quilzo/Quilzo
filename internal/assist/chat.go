@@ -333,6 +333,26 @@ func Patient(ctx context.Context) context.Context {
 	return context.WithValue(ctx, patience{}, new(atomic.Bool))
 }
 
+type atLength struct{}
+
+// AtLength marks work whose answers are long, such as writing a website. At
+// the pace many models write, two minutes end in the middle of one, and it
+// was never finished however often it was asked for. Patient work is at length too.
+func AtLength(ctx context.Context) context.Context {
+	return context.WithValue(ctx, atLength{}, true)
+}
+
+// client is what a request is sent with: one that waits longer for work at
+// length, but where the route says itself how long a call may take.
+func (h *HTTPModel) client(ctx context.Context) *http.Client {
+	if h.Timed || h.Client.Timeout == 0 || h.Client.Timeout >= LengthTimeout || ctx.Value(atLength{}) == nil && ctx.Value(patience{}) == nil {
+		return h.Client
+	}
+	c := *h.Client
+	c.Timeout = LengthTimeout
+	return &c
+}
+
 // Again does ask, and for patient work does it again while the model is
 // busy. A job had read a form and looked up a record, met one "too many
 // requests", and was over, with nothing to show for either.
@@ -507,7 +527,7 @@ func (h *HTTPModel) Chat(ctx context.Context, req ChatRequest) (ChatReply, error
 	if err := h.prepare(hreq); err != nil {
 		return ChatReply{}, err
 	}
-	resp, err := h.Client.Do(hreq)
+	resp, err := h.client(ctx).Do(hreq)
 	if err != nil {
 		return ChatReply{}, fmt.Errorf("model request failed: %w", err)
 	}

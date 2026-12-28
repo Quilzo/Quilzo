@@ -34,11 +34,12 @@ An SGA can be filed as soon as a Champion asks for one.
 
 ## Abstract
 
-Quilzo is the self-hosted AI agent platform: a control plane, an agent studio,
-a CMS and chatbots in one Go binary. Every agent has an identity, a policy, a
-budget and a signed record, and a person approves the actions that matter.
+Quilzo is a web app builder: one AI agent builds your web app, then does its
+daily work, within limits it can't talk its way past. The agent has an
+identity, a policy, a budget and a signed record, and a person approves the
+actions that matter.
 
-The CMS underneath has no query language over content, no executable template
+The content store underneath has no query language over content, no executable template
 language, and no plugin runtime — three capabilities removed so that the
 vulnerability classes that depend on them cannot exist. Extensions run out of
 process, sandboxed and pinned by digest. Content is immutable and addressed by
@@ -46,9 +47,10 @@ the hash of its own bytes; publishing moves a pointer.
 
 ## Proposal
 
-Quilzo runs AI agents with a person in charge, has a studio to build them in,
-and publishes the website and the chatbots they work on. The website comes
-from a CMS with the capabilities a CMS is expected to have: content types,
+Somebody who does not program says what they want, and Quilzo makes the web
+app: its pages, its accounts and data, and the chatbots that answer from it. What
+the assistant may do is enforced by the program and not by asking the model. The
+website comes with the capabilities a CMS is expected to have: content types,
 media, taxonomies, menus, declared queries over structured data, forms,
 workflow, multiple languages, staged environments, scheduled publication, and
 an audit trail.
@@ -145,7 +147,7 @@ rebuild. Database-backed CMSs have neither.
 
 Four constructs — a value, an `if`, a `for`, and an explicit `raw` — with no
 function calls, no arithmetic, no comparisons, no field access on host values,
-and no way to add a fifth. Values may pass through a **closed list of sixteen
+and no way to add a fifth. Values may pass through a **closed list of
 filters** whose arguments are literals and can never name another value; that
 line is what keeps a filter set from becoming an expression language.
 

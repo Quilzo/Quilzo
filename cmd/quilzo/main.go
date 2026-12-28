@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Rashik Adhikari
 // SPDX-License-Identifier: Apache-2.0
 
-// Command quilzo is the whole AI agent platform: the command line, the admin
-// interface, the agent studio, the public site and the agent interface, in one
-// binary.
+// Command quilzo is a web app builder, where one AI agent builds the web app
+// and then does its daily work within limits the program holds: the command line, the admin, the assistant,
+// the public site and the interface for agents, in one program.
 //
 // The command line came first and that ordering was deliberate. A CMS whose
 // primitives only exist behind a web UI cannot be scripted, reviewed in a pull
@@ -124,16 +124,15 @@ func lockPatience(v string) (time.Duration, error) {
 // --help` can answer with the lines about CMD (commandhelp.go).
 //
 // It opens with the README's sentence about what Quilzo is, and a test
-// holds it there: it went on opening with the content store's tagline
-// after the product had become an agent platform with a CMS in it, as the
-// admin's sign-in page and Get started did. What is true of the content
-// store is said under its own heading.
-const usageText = `quilzo — the self-hosted AI agent platform: a control plane, an agent studio,
-          a CMS and chatbots in one Go binary.
+// holds it there, because this sentence was out of date twice. What is
+// true of the content store is said under its own heading.
+const usageText = `quilzo: one AI agent builds your web app, then does its daily work,
+        within limits it can't talk its way past.
 
 content (immutable, and publishing moves a pointer; templates cannot execute anything)
   quilzo start                             everything: makes the store the first time, runs the admin and the site, and opens it
   quilzo start [--addr HOST:PORT] [--site-addr HOST:PORT] [--name YOU] [--open=false]
+  quilzo start --from FILE.qzb             the same, from a copy of everything (Transfer), in an empty folder
   quilzo init [--admin NAME]               create a content store, and its first administrator
   quilzo init [--solution NAMES]           what it is for: websites, agents, security; asked when it is not said
   quilzo init [--profile security]         the security install: the security solution alone
@@ -311,7 +310,7 @@ a whole site (one package: pages, menus, forms, a question box, a privacy page, 
   quilzo site view [PATH] [--draft]        a page as a visitor gets it, as an outline with what is wrong on it
   quilzo site check                        whether it installs as an app, what stops it, and what each platform gives
       --no-touch                           without laying its pages out in a browser to see if they work by touch
-  quilzo site try [PATH] [--draft]         use its forms as a visitor would, in a copy thrown away after:
+  quilzo site try [PATH] [--draft]         use it as a visitor or (--as) a member would, in a copy thrown away after:
       --fill NAME=VALUE --press NAME       each step in order, a field by its name or reference, a button or a link
   quilzo site scripts [--draft]            the scripts its people wrote: where each runs, what it reaches, who approved it
   quilzo site scripts show NAME [--draft]  one script's declaration and code
@@ -449,7 +448,7 @@ working together
   quilzo skill on | asked NAME --read HASH let it pick this one, or use it only when it is named
   quilzo skill off | remove NAME           stop using one, or take it away
   quilzo rule list | remove ID             what every agent here always or never does, and what holds it
-  quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--say WORDS] [--most 5/day:TOOL]
+  quilzo rule add "WORDS" [--never KIND] [--ask KIND] [--leave PAGE] [--never-say WORDS] [--most 5/day:TOOL]
   quilzo review status                     who has agreed to the current draft
   quilzo review approve [--surface HASH] [--note "..."]   shows the draft and its hash; agrees to it typed back; authors cannot
   quilzo review require N                  how many approvals a publish needs
@@ -483,6 +482,7 @@ the assistant
   quilzo inbox reply ASSISTANT/ID "text"    answer one, as yourself; inbox close ends it
   quilzo member list | show ID              the site's accounts (site.members turns them on)
   quilzo member disable | enable | remove ID [--yes]   stop one signing in, or erase it
+  quilzo member roles ID [ROLE,ROLE]       what somebody is here, such as manager, for the rules of your apps
   quilzo member invite [--people N] [--note T] | invites | revoke-invite HASH   sign-up by invitation
   quilzo board list | add NAME --title T --moderation pre|post | remove NAME   where members may write
   quilzo board held | recent | approve ID | delete ID    moderate what they wrote
@@ -839,7 +839,11 @@ than on the wording, which is free to improve.
 // commandLine is the program as it is run from a terminal or a service.
 func commandLine() {
 	compliance.Version = version
+	ownWhatIsMade()
 	if len(os.Args) < 2 {
+		if openedByClick() {
+			os.Exit(clicked("127.0.0.1:8080", os.Stdin, os.Stdout, openWindow, startHere))
+		}
 		usage()
 		os.Exit(2)
 	}
@@ -966,7 +970,7 @@ func commandLine() {
 	}
 	invoked.cmd, invoked.args, invoked.root = cmd, cmdArgs, root
 	// Before anything asks about the store, since this decides which one.
-	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) {
+	if cmd == "start" && !helpAsked(cmdArgs) && !helpAfter(cmd, cmdArgs) && !startsFromCopy(cmdArgs) {
 		if err := goToStart(rootSaid); err != nil {
 			w.Error(err)
 			os.Exit(exitCode(err))

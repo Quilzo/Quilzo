@@ -95,14 +95,14 @@ func TestAFormSaysWhenItCannotKeepMoreFiles(t *testing.T) {
 	_ = png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	fs.FileCeiling = int64(pic.Len())
 	stamp := signed(time.Now().Add(-5 * time.Second))
-	send := func() *httptest.ResponseRecorder {
-		return multipartPost(t, st, "/form/contact", map[string]string{"name": "Ana", form.StampField: stamp},
+	send := func(name string) *httptest.ResponseRecorder {
+		return multipartPost(t, st, "/form/contact", map[string]string{"name": name, form.StampField: stamp},
 			map[string][]byte{"photo": pic.Bytes()})
 	}
-	if w := send(); w.Code >= 400 {
+	if w := send("Ana"); w.Code >= 400 {
 		t.Fatalf("the first picture: %d %s", w.Code, w.Body.String())
 	}
-	w := send()
+	w := send("Bo")
 	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "cannot take any more files") {
 		t.Fatalf("a picture past the ceiling: %d %s", w.Code, w.Body.String())
 	}

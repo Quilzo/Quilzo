@@ -4,7 +4,9 @@
   "main": "office.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
-  "observability": { "enabled": true },
+  // What Quilzo prints is kept, and no list of requests: their addresses hold
+  // people's sign-in and share links, and who asked.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "rules": [{ "type": "ESModule", "globs": ["*.js"] }, { "type": "CompiledWasm", "globs": ["*.wasm"] }],
   "durable_objects": { "bindings": [{ "name": "OFFICE", "class_name": "Office" }] },
   "migrations": [{ "tag": "1", "new_sqlite_classes": ["Office"] }],

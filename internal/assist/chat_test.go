@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The conversation goes out in the shape every chat completions server
@@ -136,5 +137,26 @@ func TestHalfAnAnswerIsNotTheAnswer(t *testing.T) {
 			t.Errorf("a turn that was cut off: %+v, %v", r, err)
 		}
 		srv.Close()
+	}
+}
+
+// A whole website is a long answer, and two minutes ended in the middle of it.
+func TestALongAnswerIsWaitedFor(t *testing.T) {
+	m := &HTTPModel{Client: &http.Client{Timeout: RequestTimeout}}
+	if got := m.client(context.Background()).Timeout; got != RequestTimeout {
+		t.Errorf("a short answer is waited %s for", got)
+	}
+	for _, ctx := range []context.Context{AtLength(context.Background()), Patient(context.Background())} {
+		if got := m.client(ctx).Timeout; got != LengthTimeout {
+			t.Errorf("a long answer is waited %s for", got)
+		}
+	}
+	if m.Client.Timeout != RequestTimeout {
+		t.Error("the next short answer is waited for as long")
+	}
+	// What a route says itself holds.
+	m.Client.Timeout, m.Timed = time.Minute, true
+	if got := m.client(AtLength(context.Background())).Timeout; got != time.Minute {
+		t.Errorf("a route that says a minute waits %s", got)
 	}
 }

@@ -101,7 +101,7 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 		}, "change nothing"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Staff, May: Create, Fields: []string{"subject"}})
-		}, "only the owner creates"},
+		}, "somebody creates a record as the member it belongs to"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Owner, May: Read, Fields: []string{"secret"}})
 		}, "not one of its fields"},
@@ -117,7 +117,7 @@ func TestADeclarationThatWouldNotDenyIsRefused(t *testing.T) {
 		}, "change status and not read it"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Member, May: Create, Fields: []string{"subject"}})
-		}, "only the owner creates"},
+		}, "somebody creates a record as the member it belongs to"},
 		{func(c *Collection) {
 			c.Rules = append(c.Rules, Rule{Who: Member, May: Delete})
 		}, "deleted by its owner"},

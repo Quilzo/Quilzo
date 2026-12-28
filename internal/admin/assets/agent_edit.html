@@ -65,7 +65,7 @@
       <select id="t-every" name="every">{{range .Everies}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
       <label for="t-at">at</label> <input id="t-at" name="at" type="time">
       <label for="t-zone">in</label> <input id="t-zone" name="zone" spellcheck="false" placeholder="Europe/London">
-      <span class="hint">For a schedule. A time of day goes with every day or every week; UTC when no zone is given.</span></p>
+      <span class="hint">For a schedule. A time of day goes with every day, every week or a day of the week, which is at 09:00 without one; UTC when no zone is given.</span></p>
     <p><label for="t-goal">What each run does {{template "req"}}</label>
       <textarea id="t-goal" name="goal" rows="3" maxlength="1000" required placeholder="Summarise the new post in two sentences and propose it for the newsletter"></textarea></p>
     <p><label for="t-per">At most this many runs a day</label>

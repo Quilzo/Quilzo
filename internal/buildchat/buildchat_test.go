@@ -229,6 +229,34 @@ func TestEditsStayWhereThePersonPointed(t *testing.T) {
 	}
 }
 
+// A section named by where it stands is changed as one named by its id is,
+// and only where the person pointed.
+func TestASectionIsNamedByWhereItStands(t *testing.T) {
+	pages := WithIDs(map[string]any{"index": map[string]any{"title": "Home", "sections": []any{
+		map[string]any{"id": "aa", "cta": map[string]any{"title": "Come", "body": "In"}},
+		map[string]any{"id": "bb", "faq": map[string]any{"items": []any{map[string]any{"q": "How much?", "a": "Ask"}}}}}}})
+	set := func(field string) []Edit {
+		return []Edit{{Do: SetField, Page: "index", Field: field, Value: "£50"}}
+	}
+	got := Apply(pages, set("sections.1.faq.items.0.a"), Limits{})
+	list := sectionsOf(got.Pages["index"])
+	if _, faq := kindOf(list[1]); got.Count != 1 || faq["items"].([]any)[0].(map[string]any)["a"] != "£50" {
+		t.Errorf("%+v", got)
+	}
+	for _, not := range []string{"sections", "sections.1", "sections.1.faq", "sections.1.cta.title", "sections.2.faq.title", "sections.-1.cta.title", "sections.x.cta.title", "sections.1.id"} {
+		if got := Apply(pages, set(not), Limits{}); got.Count != 0 || len(got.Wrong) != 1 {
+			t.Errorf("%s: %+v", not, got)
+		}
+	}
+	// Pointing at the page outside its sections does not open them.
+	if got := Apply(pages, set("sections.1.faq.items.0.a"), Limits{Only: []Spot{{"index", ""}}}); got.Count != 0 || len(got.Refused) != 1 {
+		t.Errorf("it went past what was pointed at: %+v", got)
+	}
+	if got := Apply(pages, set("sections.1.faq.items.0.a"), Limits{Only: []Spot{{"index", "bb"}}}); got.Count != 1 {
+		t.Errorf("the section pointed at is not changed: %+v", got)
+	}
+}
+
 func TestAPageThePersonMayNotEditIsLeftAlone(t *testing.T) {
 	next, left := applyAll(shop(t), []Edit{
 		{Do: SetField, Page: "about", Field: "title", Value: "Mine"},

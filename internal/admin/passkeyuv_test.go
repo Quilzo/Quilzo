@@ -78,6 +78,8 @@ func TestAnAdminPasskeyRecordsWhetherItIsSynced(t *testing.T) {
 			started = d
 		}
 	}
+	// And nothing says an identity provider vouched for it.
+	srv.OnSignIn = func(principal, _ string) { t.Errorf("%s was logged as signing in through the provider", principal) }
 	f := newFake(t, "credential-synced")
 	f.flags = 0x01 | 0x04 | 0x08 // eligible, not yet backed up
 	f.register(t, srv, token)

@@ -66,7 +66,6 @@ func Supported() []string { return append([]string{Modern}, Legacy...) }
 // Codes the 2026-07-28 revision reserves.
 const (
 	CodeHeaderMismatch     = -32020
-	CodeMissingCapability  = -32021
 	CodeUnsupportedVersion = -32022
 )
 
@@ -97,9 +96,6 @@ type ScopeError struct {
 }
 
 func (e *ScopeError) Error() string { return e.Reason }
-
-// ErrNoCredential is a request that presented no token.
-var ErrNoCredential = errors.New("no bearer token")
 
 // Endpoint serves the agent interface over HTTP.
 type Endpoint struct {
@@ -695,18 +691,6 @@ func (e *Endpoint) insufficient(w http.ResponseWriter, se *ScopeError, id json.R
 	// request gets one; without it, it waits until it gives up.
 	writeRPC(w, http.StatusForbidden, Response{JSONRPC: "2.0", ID: id,
 		Error: &Error{Code: CodeRefused, Message: se.Reason}})
-}
-
-// notFound is an unknown method: a 404 in 2026-07-28, which is how a client
-// tells it from a legacy server; a plain JSON-RPC error before that, where a
-// 404 meant "your session is gone" and would send a client round in circles.
-func (e *Endpoint) notFound(w http.ResponseWriter, req Request, modern bool) {
-	status := http.StatusOK
-	if modern {
-		status = http.StatusNotFound
-	}
-	writeRPC(w, status, Response{JSONRPC: "2.0", ID: req.ID,
-		Error: &Error{Code: CodeMethodNotFound, Message: fmt.Sprintf("no method %q", req.Method)}})
 }
 
 func writeRPC(w http.ResponseWriter, status int, resp Response) {

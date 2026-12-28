@@ -78,6 +78,8 @@ func (s *Server) handleLanguages(w http.ResponseWriter, r *http.Request) {
 		"Nav": "languages", "Title": "Languages", "Principal": p,
 		"Message": r.URL.Query().Get("m"), "Error": r.URL.Query().Get("e"),
 		"CanWrite": s.PolicyNow().Evaluate(p.Name, auth.ActEditDraft, "/").Allowed,
+		// The languages are the whole site's, and visitors meet them at once.
+		"CanPublish": s.PolicyNow().Evaluate(p.Name, auth.ActPublish, "/").Allowed,
 	}
 
 	// No default language yet is a real state, not an empty list: a site that
@@ -181,7 +183,7 @@ func (s *Server) handleLanguageAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	// Declaring a locale changes what every page may be written in, so this
 	// one is the site.
-	if !s.can(w, r, p, auth.ActEditDraft, "/") {
+	if !s.can(w, r, p, auth.ActPublish, "/") {
 		return
 	}
 	raw := strings.TrimSpace(r.FormValue("locale"))

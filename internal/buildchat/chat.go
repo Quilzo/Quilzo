@@ -66,8 +66,6 @@ const (
 	MaxPlan = 20
 	// MaxMarks bounds the places pointed at in one turn.
 	MaxMarks = 8
-	// MaxTitle bounds a conversation's name.
-	MaxTitle = 80
 	// HoldPages is how many pages one answer may change before it waits for
 	// a person to look at it first, unless they agreed a plan for it.
 	HoldPages = 8
@@ -84,9 +82,6 @@ const (
 	// Plan answers with the steps it would take, and waits.
 	Plan Mode = "plan"
 )
-
-// Modes are the modes, in the order a screen offers them.
-var Modes = []Mode{Change, Plan, Discuss}
 
 // Valid reports whether m is a mode.
 func (m Mode) Valid() bool { return m == Change || m == Discuss || m == Plan }
@@ -318,6 +313,9 @@ type Offer struct {
 	Told   []Told `json:"told,omitempty"`
 	// Invites says the app is for people who are invited to it.
 	Invites bool `json:"invites,omitempty"`
+	// Unseen are the chatbots it adds that no visitor meets until somebody
+	// has tried them and said so.
+	Unseen []string `json:"unseen,omitempty"`
 }
 
 // Told is what one job is told to do, in full.

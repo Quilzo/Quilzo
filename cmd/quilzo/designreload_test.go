@@ -639,7 +639,20 @@ func TestTheAdminSeesANewFaceWithoutARestart(t *testing.T) {
 		t.Fatal("the screen lists a face before there is one")
 	}
 
-	// By hand, as somebody copying a file in would.
+	// By hand, as somebody copying a file in would. A request that changes
+	// something looks again however lately it was looked at.
+	defer func() {
+		as("/design")
+		dw.every = time.Hour
+		if err := os.WriteFile(filepath.Join(tpl, "page.html"), []byte("{{ page.title }} moved"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		was := dw.Current()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/theme", nil))
+		if dw.Current() == was {
+			t.Error("a change was not followed by a look at the design")
+		}
+	}()
 	woff, err := addFont(t.TempDir(), "Aster.ttf", trueTypeFace(0), "Aster-400-700", false, fontFromCommand)
 	if err != nil {
 		t.Fatal(err)

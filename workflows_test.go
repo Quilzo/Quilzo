@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -423,13 +424,18 @@ func testNamesIn(t *testing.T, re string) []string {
 // testFuncs is the tests and fuzz targets a package's test files declare,
 // by name: go test's own rule, a top-level function named Test or Fuzz,
 // alone or followed by anything but a lower-case letter. TestMain is the
-// package's setup, not a test.
+// package's setup, not a test, and a file for another system is not here.
 func testFuncs(t *testing.T, dir string) []string {
 	t.Helper()
 	files, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	fset := token.NewFileSet()
 	var names []string
 	for _, f := range files {
+		if here, err := build.Default.MatchFile(filepath.Split(f)); err != nil {
+			t.Fatal(err)
+		} else if !here {
+			continue
+		}
 		parsed, err := parser.ParseFile(fset, f, nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)

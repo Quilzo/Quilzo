@@ -37,6 +37,30 @@ type Blank struct {
 	What string `json:"what"`
 }
 
+// marks are what somebody writes who thinks a page's words are HTML or
+// Markdown. A page shows its words as they are written, so a reader sees the
+// marks. links are Markdown's, which only running text takes.
+var (
+	tags  = lazyre.New(`(?i)</?(?:a|b|blockquote|br|button|code|div|em|font|h[1-6]|hr|i|iframe|img|li|mark|ol|p|pre|script|small|span|strong|style|sub|sup|svg|table|td|th|tr|u|ul|video)(?:\s[^<>]*)?/?>`)
+	stars = lazyre.New(`\*\*[^*\s](?:[^*\n]*[^*\s])?\*\*|\[[^\[\]\n]+\]\((?:https?://|/|#|mailto:)[^()\s]*\)`)
+	coded = lazyre.New("(?s)```.*?```|`[^`\n]*`")
+)
+
+// Marks lists the words on a page a reader would see markup in.
+func Marks(body any) []Blank {
+	var out []Blank
+	walk("", body, func(path, s string) {
+		m := tags.FindString(coded.ReplaceAllString(s, ""))
+		if m == "" && path != "body" && !strings.HasSuffix(path, "prose.body") {
+			m = stars.FindString(s)
+		}
+		if m != "" {
+			out = append(out, Blank{Field: path, What: m})
+		}
+	})
+	return out
+}
+
 // Mark is the blank for what, as the builder writes it.
 func Mark(what string) string { return "[[" + what + "]]" }
 
@@ -54,42 +78,45 @@ func Left(words any) []Blank { return blanksIn(words, true) }
 
 func blanksIn(body any, tight bool) []Blank {
 	var out []Blank
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		switch t := v.(type) {
-		case string:
-			for _, m := range blank.FindAllStringSubmatch(t, -1) {
-				if tight && strings.TrimLeft(m[1], " \t") != m[1] {
-					continue
-				}
-				out = append(out, Blank{Field: path, What: strings.TrimSpace(m[1])})
+	walk("", body, func(path, s string) {
+		for _, m := range blank.FindAllStringSubmatch(s, -1) {
+			if tight && strings.TrimLeft(m[1], " \t") != m[1] {
+				continue
 			}
-		case map[string]any:
-			keys := make([]string, 0, len(t))
-			for k := range t {
-				keys = append(keys, k)
+			out = append(out, Blank{Field: path, What: strings.TrimSpace(m[1])})
+		}
+	})
+	return out
+}
+
+// walk calls each for every text in v, in the order somebody reads it.
+func walk(path string, v any, each func(path, s string)) {
+	switch t := v.(type) {
+	case string:
+		each(path, t)
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			fi, fj := first[keys[i]], first[keys[j]]
+			switch {
+			case fi > 0 && fj > 0:
+				return fi < fj
+			case fi > 0 || fj > 0:
+				return fi > 0
 			}
-			sort.Slice(keys, func(i, j int) bool {
-				fi, fj := first[keys[i]], first[keys[j]]
-				switch {
-				case fi > 0 && fj > 0:
-					return fi < fj
-				case fi > 0 || fj > 0:
-					return fi > 0
-				}
-				return keys[i] < keys[j]
-			})
-			for _, k := range keys {
-				walk(join(path, k), t[k])
-			}
-		case []any:
-			for i, e := range t {
-				walk(join(path, strconv.Itoa(i)), e)
-			}
+			return keys[i] < keys[j]
+		})
+		for _, k := range keys {
+			walk(join(path, k), t[k], each)
+		}
+	case []any:
+		for i, e := range t {
+			walk(join(path, strconv.Itoa(i)), e, each)
 		}
 	}
-	walk("", body)
-	return out
 }
 
 // Fill writes values in for blanks, by what each blank says goes there, in

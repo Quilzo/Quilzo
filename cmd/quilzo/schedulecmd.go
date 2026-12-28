@@ -544,7 +544,7 @@ type scheduler struct {
 // starts, so a restart over nine o'clock publishes at once rather than
 // never.
 func runScheduler(ctx context.Context, root string, sc scheduler) {
-	lastErr := ""
+	lastErr, lastRemind := "", ""
 	for {
 		var fired []firing
 		var err error
@@ -567,6 +567,11 @@ func runScheduler(ctx context.Context, root string, sc scheduler) {
 					sc.report(f, nil)
 				}
 			}
+		}
+
+		if _, err := remindDue(ctx, root, time.Now()); err != nil && err.Error() != lastRemind {
+			lastRemind = err.Error()
+			sc.report(firing{}, err)
 		}
 
 		wait := sc.poll

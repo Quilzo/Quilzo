@@ -19,6 +19,7 @@ import (
 // fakeModel returns whatever it was given, and records what it was asked.
 type fakeModel struct {
 	reply        string
+	replies      []string // One for each call, where there are any.
 	err          error
 	system, user string
 	calls        int
@@ -28,6 +29,9 @@ func (f *fakeModel) Name() string { return "fake" }
 func (f *fakeModel) Complete(_ context.Context, system, user string) (string, error) {
 	f.calls++
 	f.system, f.user = system, user
+	if len(f.replies) > 0 {
+		f.reply, f.replies = f.replies[0], f.replies[1:]
+	}
 	return f.reply, f.err
 }
 
@@ -113,16 +117,38 @@ func TestFinishingDoesNotNeedToBeDeclared(t *testing.T) {
 	}
 }
 
-// An unreadable answer spends the turn and is not retried.
-func TestAnUnreadableAnswerIsRefusedAndNotRetried(t *testing.T) {
+// An answer that cannot be read is asked for once more, and no more.
+func TestAnUnreadableAnswerIsAskedForOnceMore(t *testing.T) {
 	m := &fakeModel{reply: "I think you should probably read the homepage first."}
 	_, err := decide(t, m, "read_page")(context.Background(), "look", nil)
 	if err == nil {
 		t.Fatal("prose was accepted as an action")
 	}
-	if m.calls != 1 {
+	if m.calls != 2 {
 		t.Errorf("the model was called %d times; retrying until the JSON "+
 			"parses is how a budget disappears", m.calls)
+	}
+
+	// One that is right but for the words before it is not the end of a job.
+	right := `{"op":"read_page","input":{"page":"index"}}`
+	n := &fakeModel{replies: []string{"Sure! Here is the next action:\n```json\n" + right + "\n```", right, "Of course. " + right, right, "Yes. " + right, "Here: " + right, right}}
+	next := decide(t, n, "read_page")
+	a, err := next(context.Background(), "look", nil)
+	if err != nil || a.Op != "read_page" || a.Input["page"] != "index" || !strings.Contains(n.user, "nothing else") {
+		t.Fatalf("%+v %v after %q", a, err, n.user)
+	}
+	// It is told from then on, and twice running ends the run.
+	if a, err = next(context.Background(), "look", nil); err != nil || a.Op != "read_page" || n.calls != 4 {
+		t.Errorf("%+v %v after %d calls", a, err, n.calls)
+	}
+	if _, err = next(context.Background(), "look", nil); err == nil || n.calls != 6 {
+		t.Errorf("%v after %d calls", err, n.calls)
+	}
+
+	// Asking for what it does not hold is no slip.
+	p := &fakeModel{reply: `{"op":"publish"}`}
+	if _, err := decide(t, p, "read_page")(context.Background(), "look", nil); err == nil || p.calls != 1 {
+		t.Errorf("%v after %d calls", err, p.calls)
 	}
 }
 
@@ -429,8 +455,8 @@ func TestAnOversizedAnswerIsRefusedAsOversized(t *testing.T) {
 // that may not: a description of an operation it does not hold is an
 // invitation to ask for it.
 func TestOnlyAModelThatMayWriteIsToldHowAWriteIsShaped(t *testing.T) {
-	holds := systemPrompt(map[string]bool{"read_page": true, "write_page": true})
-	lacks := systemPrompt(map[string]bool{"read_page": true})
+	holds := systemPrompt(map[string]bool{"read_page": true, "write_page": true}, nil)
+	lacks := systemPrompt(map[string]bool{"read_page": true}, map[string]Operation{"read_page": {Does: "reads a page", Takes: "page (its name)"}})
 	if !strings.Contains(holds, `"fields"`) {
 		t.Error("a model holding write_page is not told a write carries fields")
 	}
@@ -556,5 +582,33 @@ func TestAnActionIsTakenWholeOrRefused(t *testing.T) {
 		if a, err := decide(t, &fakeModel{reply: reply}, "read_page")(t.Context(), "look", nil); err == nil {
 			t.Errorf("%s ended the run as done: %+v", reply, a)
 		}
+	}
+}
+
+// A model is told what an operation takes beside its name, and an input
+// written as text where a number goes is the number.
+func TestAModelIsToldWhatAnOperationTakes(t *testing.T) {
+	about := map[string]Operation{"form_note": {Does: "put a note beside a message", Takes: "form (the form's name), limit (how many)",
+		Types: map[string]string{"limit": "number", "reply": "boolean"}}}
+	if p := systemPrompt(map[string]bool{"form_note": true, "write_page": true}, about); !strings.Contains(p,
+		"form_note — put a note beside a message. Input: form (the form's name), limit (how many)\n") {
+		t.Errorf("the prompt does not say it:\n%s", p)
+	}
+	v := vocab{ops: map[string]bool{"form_note": true}, about: about,
+		withholds: func(op string) bool { return op == "write_page" }}
+	a, err := v.parse(`{"op": "form_note", "input": {"form": "7", "limit": " 5 ", "reply": "true"}}`)
+	if err != nil || a.Input["limit"] != 5.0 || a.Input["reply"] != true || a.Input["form"] != "7" {
+		t.Errorf("%v %v", a.Input, err)
+	}
+	if a, _ := v.parse(`{"op": "form_note", "input": {"limit": "NaN"}}`); a.Input["limit"] != "NaN" {
+		t.Errorf("no number was taken for one: %v", a.Input)
+	}
+	// One the declaration has and this run does not goes to the gate, which
+	// says why; one nobody declared ends the run.
+	if a, err := v.parse(`{"op": "write_page", "input": {"page": "x"}}`); err != nil || a.Op != "write_page" || a.Input != nil {
+		t.Errorf("%+v %v", a, err)
+	}
+	if _, err := v.parse(`{"op": "publish"}`); err == nil {
+		t.Error("an operation nobody declared was taken")
 	}
 }

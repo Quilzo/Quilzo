@@ -9,8 +9,9 @@ import runner from './go.js';
 import program from './quilzo.wasm';
 import table from './table.js';
 import { disk } from './disk.js';
-import { part, lines, whoFrom, sorry } from './part.js';
+import { part, lines, whoFrom, sealed, sorry } from './part.js';
 import { arrival } from './move.js';
+import { used } from './used.js';
 import { STORE, both, changes, isFronts, isGiven, isPiece, session, shown } from './share.js';
 
 const DOOR = '127.0.0.1:8080';
@@ -18,7 +19,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const AT_ONCE = 4 * 1024 * 1024; // of a file, or of all of them, in one call
 const the = (env) => env.OFFICE.getByName('office');
 
-export default { fetch: (req, env) => the(env).fetch(req) };
+export default { fetch: (req, env) => sealed(req, () => the(env).fetch(req)) };
 
 // ForFront is all the front may ask, and nothing on the internet reaches it.
 // None of it hands over a file by name, says what there is, or changes any.
@@ -29,11 +30,12 @@ export class ForFront extends WorkerEntrypoint {
 }
 
 export class Office extends DurableObject {
-  #disk; #part; #files; #next; #sending; #soon; #arrival;
+  #disk; #part; #used; #files; #next; #sending; #soon; #arrival;
 
   constructor(ctx, env) {
     super(ctx, env);
-    const { sql } = ctx.storage;
+    this.#used = used(ctx.storage.sql);
+    const { sql } = this.#used;
     this.#disk = disk(sql, { print: lines((l) => console.log(l)), wrote: (p) => this.#wrote(p) });
     // One that is moved into waits for its files (move.js).
     this.#arrival = arrival({
@@ -57,14 +59,20 @@ export class Office extends DurableObject {
       runner, program, table, doors: [DOOR],
       ops: both(this.#disk.ops, isFronts, this.#files.call),
       env: Object.fromEntries(['ADMIN_URL', 'SITE_URL', 'BEGIN', 'BEGIN_FOR'].filter((k) => env[k]).map((k) => [k, env[k]])),
-      world: { due: (f) => { this.#next = () => new Promise((say) => f(say)); } },
-      quietly: () => ctx.waitUntil(this.#rest()),
+      world: {
+        due: (f) => { this.#next = () => new Promise((say) => f(say)); },
+        // What both parts have used today, as JSON.
+        used: async () => JSON.stringify([this.#used.today(), await env.FRONT.used()]),
+      },
+      stirred: () => this.#used.stirred(),
+      quietly: () => { this.#used.rests(); ctx.waitUntil(this.#rest()); },
       stopped: (why) => { console.error('the office stopped: ' + why); setTimeout(() => ctx.abort(why), 100); },
     });
   }
 
   async fetch(req) {
     try {
+      this.#used.asked();
       const moved = new URL(req.url).pathname === '/move' && await this.#arrival.answer(req);
       if (moved) return moved;
       if (this.#arrival.waiting) return sorry();
@@ -81,7 +89,7 @@ export class Office extends DurableObject {
   #wrote(p) {
     const also = changes(p);
     if (!isGiven(p) && !also) return;
-    for (const x of [isGiven(p) && p, also]) if (x) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO owed(p) VALUES(?)', x);
+    for (const x of [isGiven(p) && p, also]) if (x) this.#used.sql.exec('INSERT OR REPLACE INTO owed(p) VALUES(?)', x);
     this.#soon ??= setTimeout(() => { this.#soon = null; this.ctx.waitUntil(this.#send()); }, 20);
   }
 
@@ -89,7 +97,7 @@ export class Office extends DurableObject {
 
   async #sendAll() {
     if (this.#arrival.waiting) return;
-    const { sql } = this.ctx.storage, { ops, whole } = this.#disk;
+    const { sql } = this.#used, { ops, whole } = this.#disk;
     const read = (p) => (whole.exists(p) ? whole.get(p) : null);
     for (;;) {
       const owed = sql.exec('SELECT n,p FROM owed ORDER BY n LIMIT 500').toArray();

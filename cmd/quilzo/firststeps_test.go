@@ -36,7 +36,7 @@ import (
 
 // The first things anybody does with Quilzo, run as they are written.
 //
-// README's Quickstart, INSTALL's "A first site", CONTRIBUTING's two-minute
+// README's Download, INSTALL's "A first site", CONTRIBUTING's two-minute
 // path, the sign-in page's own instructions and the container recipes are
 // the first thing somebody does with this program, and each of them stopped
 // short of what it promised. The Quickstart made nobody an administrator,
@@ -64,10 +64,7 @@ type walk struct {
 	// where cd has left them.
 	fs, dir, home string
 	env           map[string]string
-	// keepToken does what the prose after a `token issue` says, where the
-	// code does not: keeps the token it printed for the commands after it.
-	keepToken bool
-	token     string
+	token         string
 	// links is every enrolment link the commands printed.
 	links []string
 	// ports is each port a document names and the one it is served on here,
@@ -285,6 +282,9 @@ func readDoc(t *testing.T, name string) string {
 func (f *walk) run(line string) {
 	f.t.Helper()
 	fmt.Fprintf(&f.log, "$ %s\n", line)
+	if start := installed(f.t, line); start != "" {
+		line = start
+	}
 	words := shellWords(line)
 	for len(words) > 0 {
 		one, rest := words, []string(nil)
@@ -299,6 +299,24 @@ func (f *walk) run(line string) {
 		}
 		words = rest
 	}
+}
+
+// installed is what the installer a line fetches starts once the program is
+// there, or "" for a line that fetches none. scripts/desktop puts each one in
+// on the system it is for.
+func installed(t *testing.T, line string) string {
+	t.Helper()
+	of := map[string][2]string{
+		"curl -fsSL https://quilzo.io/install.sh | sh": {"install.sh", `then exec "$dir/quilzo" start; fi`},
+		"irm https://quilzo.io/install.ps1 | iex":      {"install.ps1", `Start-Process $link`},
+	}[line]
+	if of[0] == "" {
+		return ""
+	}
+	if !strings.Contains(readDoc(t, "scripts/"+of[0]), of[1]) {
+		t.Fatalf("scripts/%s no longer opens Quilzo with %s", of[0], of[1])
+	}
+	return "quilzo start"
 }
 
 func (f *walk) runAll(blocks [][]string) {
@@ -547,9 +565,6 @@ func (f *walk) quilzo(line, dir string, args []string, to string) {
 		f.token = strings.TrimSpace(firstLines(o.String(), 1))
 		if !strings.HasPrefix(f.token, "qz_") {
 			f.t.Fatalf("`%s` printed no token first:\n%s", line, o.String())
-		}
-		if f.keepToken {
-			f.env["QUILZO_TOKEN"] = f.token
 		}
 	}
 }
@@ -832,60 +847,48 @@ func (f *walk) siteHome() string {
 	return string(body)
 }
 
-// The README's Quickstart ends at an admin its reader is signed in to.
+// Each line under the README's Download that installs Quilzo opens it, and
+// ends at an admin its reader is signed in to.
 //
-// It made nobody an administrator, so `quilzo auth enrol` refused the
-// person it was run for and nobody could be given a passkey; and `serve
-// --open` opened http://127.0.0.1:8080, which serve itself says to open as
-// localhost, because a browser refuses an address as the name a passkey
-// belongs to.
-func TestTheReadmeQuickstartReachesASignedInAdmin(t *testing.T) {
+// It is one command now, and was eight, which once made nobody an
+// administrator, so nobody could be given a passkey. What `serve --open`
+// opens is held by TestServeOpensTheAdminWhereAPasskeyWorks, and the
+// command line's own token by the manual's Getting a token, below.
+func TestTheReadmesDownloadReachesASignedInAdmin(t *testing.T) {
+	var starts []string
+	for _, block := range mdBlocks(t, readDoc(t, "README.md"), "Download") {
+		for _, l := range block {
+			if start := installed(t, l); start != "" {
+				starts = append(starts, start)
+			} else if !strings.HasPrefix(l, "docker run ") {
+				t.Fatalf("not a line that puts Quilzo there and opens it: %s", l)
+			}
+		}
+	}
+	if len(starts) != 2 {
+		t.Fatalf("Windows, and a Mac and Linux, have a line each: %v", starts)
+	}
 	f := newWalk(t)
-	f.keepToken = true
-	for _, b := range mdBlocks(t, readDoc(t, "README.md"), "Quickstart") {
-		// Pointing it at a model needs a model, which a test does not have.
-		if strings.Contains(strings.Join(b, "\n"), "QUILZO_MODEL_URL") {
-			continue
-		}
-		f.runAll([][]string{b})
-	}
-	admin, ok := f.serving["admin"]
-	if !ok {
-		t.Fatalf("the Quickstart never starts the admin\n%s", f.log.String())
-	}
-	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-		opened := f.browsed()
-		if len(opened) == 0 {
-			t.Fatalf("serve --open opened nothing\n%s", f.log.String())
-		}
-		u := f.moved(opened[0])
-		if net.ParseIP(u.Hostname()) != nil {
-			t.Errorf("serve --open opened %s: an address, where every passkey is refused", opened[0])
-		}
-		if _, port, _ := net.SplitHostPort(admin); u.Port() != port {
-			t.Errorf("serve --open opened %s, and the admin is on %s", opened[0], admin)
+	f.run(starts[0])
+	for _, surface := range []string{"admin", "site"} {
+		if _, ok := f.serving[surface]; !ok {
+			t.Errorf("the README's line never starts the %s\n%s", surface, f.log.String())
 		}
 	}
 	if len(f.links) == 0 {
-		t.Fatalf("nothing in the Quickstart gives its reader a passkey\n%s", f.log.String())
+		t.Fatalf("nothing under Download gives its reader a passkey\n%s", f.log.String())
 	}
 	if body := f.enrolAndSignIn(f.links[len(f.links)-1]); !strings.Contains(body, "Get started") {
-		t.Errorf("signed in, the first screen is not Get started: %.300s", body)
+		t.Errorf("signed in, Get started is not what it says: %.300s", body)
 	}
-	// And the command line still answers to its reader, with the token the
-	// Quickstart had them keep.
-	f.run("./quilzo agent runs")
 }
 
 // `quilzo help` says what Quilzo is, in the README's words.
 //
 // It is the first thing anybody at the command line reads of it, and an
-// agent finding its way around the command line reads it whole, and it
-// introduced a content store: "content is immutable, publishing moves a
-// pointer, and templates cannot execute anything", of what is an agent
-// platform first, as the sign-in page and Get started did.
+// agent finding its way around the command line reads it whole.
 func TestHelpSaysWhatQuilzoIs(t *testing.T) {
-	m := regexp.MustCompile(`<strong>(The self-hosted [^<]+)</strong>`).FindStringSubmatch(readDoc(t, "README.md"))
+	m := regexp.MustCompile(`<strong>([^<]+?)\.?</strong>`).FindStringSubmatch(readDoc(t, "README.md"))
 	if m == nil {
 		t.Fatal("the README no longer says what Quilzo is where this looks for it")
 	}
@@ -903,9 +906,12 @@ func TestHelpSaysWhatQuilzoIs(t *testing.T) {
 // They were the Quickstart's: a store with nobody in it and `serve --open`,
 // which opened an admin with nobody to sign in to it.
 func TestTheReferencesFirstLinesReachASignedInAdmin(t *testing.T) {
-	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "The content platform")
+	blocks := mdBlocks(t, readDoc(t, "docs/cms.md"), "Start here")
 	one := newWalk(t)
-	one.runAll(blocks[:1])
+	if installed(t, blocks[0][0]) == "" || installed(t, blocks[1][0]) == "" {
+		t.Fatalf("it does not start with a line for each system: %q", blocks[:2])
+	}
+	one.runAll(blocks[2:3])
 	if len(one.links) == 0 {
 		t.Fatalf("the one command gives its reader no link\n%s", one.log.String())
 	}
@@ -913,7 +919,7 @@ func TestTheReferencesFirstLinesReachASignedInAdmin(t *testing.T) {
 
 	// And a step at a time.
 	f := newWalk(t)
-	f.runAll(blocks[1:2])
+	f.runAll(blocks[3:4])
 	if _, ok := f.serving["admin"]; !ok {
 		t.Fatalf("the reference's first lines never start the admin\n%s", f.log.String())
 	}

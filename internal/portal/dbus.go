@@ -418,20 +418,6 @@ func (e *encoder) dictSV(key string, v Variant) {
 	e.variant(v)
 }
 
-// dictSVArray writes a whole a{sv} body.
-func (e *encoder) dictSVArray(pairs ...struct {
-	key string
-	val Variant
-}) {
-	var inner encoder
-	for _, p := range pairs {
-		inner.dictSV(p.key, p.val)
-	}
-	e.u32(uint32(len(inner.b)))
-	e.align(8)
-	e.raw(inner.b)
-}
-
 // decoder walks wire bytes; it errors on what it does not know, which is
 // the whole safety argument of reading a desktop's answers.
 type decoder struct {

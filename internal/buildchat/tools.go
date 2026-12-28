@@ -110,10 +110,11 @@ func Tools(h Has) []assist.ChatTool {
 	add(ToolFind, "Finds words in every page of the site, and answers with the page, the section and the field each is in. Use it when something may be in many places, such as a phone number or an old name.",
 		object1("words", str("the words to look for; capitals do not matter"), true))
 	if h.Try {
-		add(ToolTry, "Uses a page the way a visitor does, in a copy of the site that is thrown away: opens it, fills fields and presses buttons and links, by the names on the page, and answers with what is on the page after. Nothing is sent to anybody. Use it before you say that something works.",
-			obj(map[string]any{"page": str("a page's name"),
+		add(ToolTry, "Uses a page the way a visitor does, in a copy of the site that is thrown away: opens it, fills fields and presses buttons and links, by the names on the page, and answers with what is on the page after. Nothing is sent to anybody. Use it before you say that something works. The copy has nobody's records in it: what is not there yet is added first, and an app is tried by one who adds and then by one who works on it.",
+			obj(map[string]any{"page": str("a page's name"), "as": str("who opens it: \"member\" for a page people sign in to, or a role the app has; a visitor when it is not said"),
 				"steps": listOf(obj(map[string]any{"fill": str("a field, by its name or its reference"), "value": str("what to write in it"),
-					"press": str("a button or a link, by its name or its reference")}))}, "page"))
+					"press": str("a button or a link, by its name or its reference"), "open": str("another page, by its name, in the same copy"),
+					"as": str("go on as somebody else: \"member\", \"another member\", a role, or \"visitor\"")}))}, "page"))
 	}
 	if h.See {
 		add(ToolSee, "Shows you a picture of a page as it is drawn, from the top; a long page comes in parts. Look at one after a change to how something looks, and at a phone's width too when it is laid out anew.",
@@ -250,6 +251,8 @@ type Doing struct {
 	Fill  string `json:"fill,omitempty"`
 	Value string `json:"value,omitempty"`
 	Press string `json:"press,omitempty"`
+	Open  string `json:"open,omitempty"`
+	As    string `json:"as,omitempty"`
 }
 
 // The states a step may be in.

@@ -121,12 +121,9 @@ func TestTheHelpTextAndTheProgramAgree(t *testing.T) {
 
 // The help opens by saying what the program is, in the README's words.
 //
-// It opened "content is immutable, publishing moves a pointer, and
-// templates cannot execute anything", the line from when Quilzo was a CMS
-// and nothing more, while the README and this package's own doc called it
-// the self-hosted AI agent platform. `quilzo help` is the first thing a
-// person or an agent asks the binary about itself, and it described a
-// product that is now one part of this one.
+// `quilzo help` is the first thing a person or an agent asks the program
+// about itself, and twice it went on describing an older product after the
+// README had changed.
 func TestTheHelpSaysWhatQuilzoIs(t *testing.T) {
 	want := whatQuilzoIs(t)
 	opening, _, _ := strings.Cut(usageText, "\n\n")

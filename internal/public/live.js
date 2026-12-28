@@ -231,7 +231,13 @@
         form.requestSubmit(form.querySelector("button"));
       }
     });
+    prints();
+    document.addEventListener("app:drawn", prints);
     document.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-app-print]")) {
+        print();
+        return;
+      }
       var a = e.target.closest && e.target.closest("[data-app] a[data-app-go]");
       if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
           a.pathname !== location.pathname || a.origin !== location.origin) {
@@ -240,6 +246,14 @@
       e.preventDefault();
       load(a.closest("[data-app]"), a.href, null, true);
     });
+    document.addEventListener("app:again", function (e) {
+      var app = document.getElementById(e.detail.id);
+      if (busy(app)) {
+        tell(app, e.detail.says);
+      } else {
+        load(app, location.pathname + location.search, null, false, false, e.detail.says);
+      }
+    });
     addEventListener("popstate", function () {
       document.querySelectorAll("[data-app]").forEach(function (app) {
         load(app, location.pathname + location.search, null, false);
@@ -247,16 +261,27 @@
     });
   }
 
+  function prints() {
+    document.querySelectorAll("[data-app-print]").forEach(function (b) { b.hidden = !window.print; });
+  }
+
   // load asks for the page and puts this one part of it in place. body is
   // what is sent, move whether the address becomes this one, and more
-  // whether somebody is adding several.
-  function load(app, url, body, move, more) {
+  // whether somebody is adding several. says is what to say of it.
+  function load(app, url, body, move, more, says) {
     var id = app.id;
     var held = focused(app);
     app.setAttribute("aria-busy", "true");
     fetch(url, body ? { method: "POST", body: body, credentials: "same-origin" } : { credentials: "same-origin" })
       .then(function (r) {
         return r.text().then(function (html) {
+          var away = r.headers.get("Quilzo-Away");
+          if (away) {
+            // There was no connection, and this device has it (appaway.js).
+            app.removeAttribute("aria-busy");
+            document.dispatchEvent(new CustomEvent("app:away", { detail: { id: id, kept: away === "kept", why: html } }));
+            return;
+          }
           var to = new URL(r.url);
           var next = parse(html).getElementById(id);
           if (!next) {
@@ -283,7 +308,11 @@
           }
           here.querySelectorAll("[data-live]").forEach(listen);
           cards(here);
+          if (says) {
+            tell(here, says);
+          }
           say(here);
+          document.dispatchEvent(new CustomEvent("app:drawn"));
           var add = here.querySelector(".qz-app-add");
           if (more && r.ok && add) {
             add.open = true;

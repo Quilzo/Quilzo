@@ -24,10 +24,16 @@
 
 {{if .Unread}}<p class="notice bad">{{.Unread}}</p>{{end}}
 {{if .Rows}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Last seen</th><th scope="col">Passkeys</th><th scope="col">Signed in on</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Last seen</th><th scope="col">Passkeys</th><th scope="col">Signed in on</th><th scope="col">Roles</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{{range .Rows}}<tr>
     <th scope="row">{{.Name}}<br><span class="hint mono">{{.ID}}</span></th>
     <td>{{.Joined}}</td><td>{{.Seen}}</td><td>{{.Passkeys}}</td><td>{{plural .Sessions "browser" "browsers"}}</td>
+    <td>{{if .Has}}{{.Has}}{{else}}<span class="hint">none</span>{{end}}
+      {{if .Roles}}<details class="inline-remove"><summary>Change<span class="visually-hidden"> the roles of {{.Name}}</span><span class="chev">{{icon "expand_more"}}</span></summary>
+        <form method="post" action="/members/act"><input type="hidden" name="id" value="{{.ID}}">
+          <fieldset><legend>What {{.Name}} is here</legend>{{$id := .ID}}{{range .Roles}}<label class="check"><input type="checkbox" name="role" value="{{.Name}}"{{if .On}} checked{{end}}> {{.Name}}</label>{{end}}</fieldset>
+          <button type="submit" name="do" value="roles">Save</button>
+        </form></details>{{end}}</td>
     <td>{{if .Disabled}}<span class="wf-word warning">disabled</span>{{else}}<span class="wf-word good">active</span>{{end}}</td>
     <td><form method="post" action="/members/act" class="inline">
         <input type="hidden" name="id" value="{{.ID}}">
@@ -53,12 +59,15 @@
   <div class="field"><label for="people">How many people it is for</label>
     <input id="people" name="people" type="number" min="1" max="200" value="1" aria-describedby="people-help">
     <p id="people-help" class="help">One link for a whole team, or one for each person.</p></div>
+  {{if .Roles}}<fieldset class="field"><legend>What they are here</legend>
+    {{range .Roles}}<label class="check"><input type="checkbox" name="role" value="{{.Name}}"> {{.Name}}</label>{{end}}
+    <p class="help">Your apps have rules for these. Somebody with none sees what everybody with an account sees.</p></fieldset>{{end}}
   <button type="submit">Make an invitation</button>
 </form>
 {{if .Invites}}<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th><th scope="col">Accounts left</th><th scope="col">Made by</th><th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr><th scope="col">Invitation</th><th scope="col">For</th><th scope="col">Roles</th><th scope="col">Accounts left</th><th scope="col">Made by</th><th scope="col">Until</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{{range .Invites}}<tr>
-    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td><td>{{.People}}</td><td>{{.By}}</td><td>{{.Until}}</td>
+    <th scope="row"><span class="mono">{{.Short}}</span></th><td>{{.Note}}</td><td>{{.Roles}}</td><td>{{.People}}</td><td>{{.By}}</td><td>{{.Until}}</td>
     <td><form method="post" action="/members/act"><input type="hidden" name="do" value="revoke"><input type="hidden" name="hash" value="{{.Hash}}">
       <button type="submit" class="quiet">Withdraw<span class="visually-hidden"> {{.Short}}</span></button></form></td>
   </tr>{{end}}</tbody></table></div>{{else}}<p>No unused invitations.</p>{{end}}

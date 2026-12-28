@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: 2026 Rashik Adhikari
+// SPDX-License-Identifier: Apache-2.0
+
+package admin
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/quilzo/quilzo/internal/auth"
+)
+
+// A copy of everything, to keep: one encrypted file, in the browser of
+// whoever may let others in, from wherever Quilzo runs.
+//
+// The key is made for the one file and shown to the person beside it. It is on
+// the page they pressed the button on and in what that page sends back, and
+// kept nowhere: the program may be put away between the two, and a key it had
+// kept would open every copy to whoever reached it.
+
+// Copy makes a copy of everything.
+type Copy struct {
+	// Key is a new key, and Name what the file is called.
+	Key  func() (string, error)
+	Name func(now time.Time) string
+	// Write writes the file, encrypted with key, and records that it was.
+	Write func(w io.Writer, key string, by Actor) error
+}
+
+func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.postFrom(w, r, auth.ActGrant)
+	if !ok {
+		return
+	}
+	if s.Copy == nil {
+		http.Error(w, "a copy cannot be made here", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	key := r.PostFormValue("key")
+	if key == "" {
+		key, err := s.Copy.Key()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		s.render(w, r, "copy.html", map[string]any{"Nav": "transfer", "Title": "A copy of everything", "Principal": p,
+			"Key": key, "File": s.Copy.Name(time.Now())})
+		return
+	}
+	out := &download{w: w, rc: http.NewResponseController(w), name: s.Copy.Name(time.Now())}
+	if err := s.Copy.Write(out, key, p.actor()); err != nil {
+		if !out.begun {
+			w.Header().Del("Content-Disposition")
+			http.Redirect(w, r, "/transfer?"+url.Values{"e": {asNotice(err.Error())}}.Encode(), http.StatusSeeOther)
+			return
+		}
+		// Half a file must not pass for one: the line is cut, and the browser
+		// says that the download failed.
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// download is an answer that is a file, however long it takes, for as long as
+// somebody is taking it.
+type download struct {
+	w     http.ResponseWriter
+	rc    *http.ResponseController
+	name  string
+	begun bool
+}
+
+func (d *download) Write(b []byte) (int, error) {
+	if !d.begun {
+		d.begun = true
+		h := d.w.Header()
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", `attachment; filename="`+d.name+`"`)
+	}
+	_ = d.rc.SetWriteDeadline(time.Now().Add(time.Minute))
+	return d.w.Write(b)
+}

@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -29,12 +30,6 @@ const (
 	kindAppPart = "app-part"
 )
 
-// appPartOf is the collection an addition is to, by its block's name.
-func appPartOf(name string) string {
-	_, of, _ := strings.Cut(name, "/")
-	return of
-}
-
 // appParts are the additions to app data the installed features made, but
 // for except's, by the feature.
 func appParts(root string, installed map[string]*feature.Installed, except string) (map[string][]feature.AppPart, error) {
@@ -52,6 +47,20 @@ func appParts(root string, installed map[string]*feature.Installed, except strin
 	return out, nil
 }
 
+// partsOf are the features' additions to one collection, by the features'
+// names.
+func partsOf(parts map[string][]feature.AppPart, coll string) []feature.AppPart {
+	var out []feature.AppPart
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		for _, a := range parts[name] {
+			if a.Of == coll {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
 // appDataState is each collection as whoever declared it did, and each
 // feature's additions, for a plan.
 func appDataState(root string, installed map[string]*feature.Installed, put func(kind, name string, v any)) error {
@@ -64,14 +73,7 @@ func appDataState(root string, installed map[string]*feature.Installed, put func
 		return err
 	}
 	for _, c := range set.Collections {
-		for _, theirs := range parts {
-			for _, a := range theirs {
-				if a.Of == c.Name {
-					c = a.Without(c, nil)
-				}
-			}
-		}
-		put(kindAppData, c.Name, c)
+		put(kindAppData, c.Name, feature.Apart(c, partsOf(parts, c.Name)))
 	}
 	for name, theirs := range parts {
 		for _, a := range theirs {
@@ -165,20 +167,12 @@ func appDataChange(root string, p *feature.Package, plan feature.Plan, prev *fea
 			if !is(add, kindAppData, c.Name) {
 				continue
 			}
-			for _, theirs := range others {
-				for _, a := range theirs {
-					if a.Of != c.Name {
-						continue
-					}
-					with, err := a.With(c)
-					if err != nil {
-						return err
-					}
-					c = with
-				}
+			with, err := feature.Together(c, partsOf(others, c.Name))
+			if err != nil {
+				return err
 			}
 			names[c.Name] = true
-			if err := set.Put(c); err != nil {
+			if err := set.Put(with); err != nil {
 				return err
 			}
 		}
@@ -259,6 +253,31 @@ func turnOnAccounts(root string, p *feature.Package, caller *Caller) error {
 		map[string]string{"mode": p.Accounts, "why": "feature " + p.Name}))
 }
 
+// turnOnReminders has a site offer notifications when a package has people
+// reminded of a day, which is how they are.
+func turnOnReminders(root string, p *feature.Package, caller *Caller) error {
+	if !slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Remind != nil }) &&
+		!slices.ContainsFunc(p.AppParts, func(a feature.AppPart) bool { return a.Remind != nil }) {
+		return nil
+	}
+	cfg, err := loadConfig(root)
+	if err != nil || cfg.Bool("app.push") {
+		return err
+	}
+	if err := cfg.Set("app.push", "true", "feature "+p.Name, caller.Name); err != nil {
+		return err
+	}
+	if err := saveConfig(root, cfg); err != nil {
+		return err
+	}
+	// The key is the owner's to make, and the public site only reads it.
+	if _, err := pushKey(root); err != nil {
+		return err
+	}
+	return recordE(root, caller.auditRecord("app.push", "/", audit.Success,
+		map[string]string{"set": "true", "why": "feature " + p.Name}))
+}
+
 // appDataHere is what this site makes of a package's app data, beside what
 // its card says anywhere: who has accounts here already, and whether they
 // can be signed in to at this address.
@@ -272,7 +291,7 @@ func appDataHere(root string, p *feature.Package) []feature.Line {
 	}
 	var out []feature.Line
 	shared := slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool {
-		return len(c.Shared(true)) > len(c.Shared(false)) || c.Allows(memberdata.Who{Kind: memberdata.Member}, memberdata.Change)
+		return len(c.Others()) > len(c.Shared(false)) || c.Allows(memberdata.Who{Kind: memberdata.Member}, memberdata.Change)
 	})
 	if mode := membersMode(cfg); mode == "open" && shared {
 		out = append(out, feature.Line{Text: "Anybody may make an account on this site as it is now, so anybody who does sees " +

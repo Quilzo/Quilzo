@@ -92,6 +92,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/a11y"
 	"github.com/quilzo/quilzo/internal/api"
+	"github.com/quilzo/quilzo/internal/art"
 	"github.com/quilzo/quilzo/internal/atomicfile"
 	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/authzen"
@@ -344,6 +345,8 @@ type Server struct {
 
 	// Transfer moves whole sites in and out, and applies starters.
 	Transfer *Transfer
+	// Copy makes a copy of everything, to keep.
+	Copy *Copy
 	// Online puts this store on its owner's own account elsewhere.
 	Online *Online
 	// Decentralised renders the published site so its IPFS identifier can be
@@ -490,6 +493,9 @@ type Server struct {
 	// Empty means the preview is unstyled and says so, rather than 404ing a
 	// stylesheet and leaving somebody to work out why.
 	SiteCSS string
+	// ArtColours is the palette the pictures that come with the program are
+	// painted in, as the design is now.
+	ArtColours func(mood string) art.Palette
 	// live is the design as the host last read it, when it reads it again
 	// while serving (SetDesign); nil until then, and Layouts and SiteCSS are
 	// the design. See livedesign.go.
@@ -566,8 +572,9 @@ type Server struct {
 	// through Audit, and asks nothing first.
 	AuditRecord func(audit.Record) error
 	AuditReady  func() error
-	// OnSignIn records an authentication. Separate from the handler so the
-	// audit log stays the host's concern.
+	// OnSignIn records a sign-in through the identity provider, and no
+	// other: a passkey's is session.start. It was called for both, so the
+	// log said the provider had vouched for somebody it never saw.
 	OnSignIn func(principal, tokenID string)
 	// OnBadToken is told every credential a request presented that did not
 	// authenticate, and why: the shield checks it against its decoys and
@@ -1379,6 +1386,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string,
 	if s.Online != nil && s.Online.Moved != nil {
 		data["MovedTo"] = s.Online.Moved()
 	}
+	// And one whose day's allowance is running out says so while there is time
+	// to do something about it.
+	if s.Online != nil && s.Online.Used != nil {
+		if m, err := s.Online.Used(r.Context()); err == nil && m.Near() {
+			data["Allowance"] = m
+		}
+	}
 
 	// Where the preference toggles come back to.
 	//
@@ -1985,6 +1999,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/online/do", s.handleOnlineDo)
 	mux.HandleFunc("/transfer", s.handleTransfer)
 	mux.HandleFunc("/transfer/export", s.handleExport)
+	mux.HandleFunc("/transfer/copy", s.handleCopy)
 	mux.HandleFunc("/transfer/import", s.handleImport)
 	mux.HandleFunc("/transfer/starter", s.handleStarter)
 	mux.HandleFunc("/assist", s.handleAssist)
@@ -2063,6 +2078,7 @@ func (s *Server) Handler() http.Handler {
 	// The site's stylesheet, for the framed preview and nothing else. Not the
 	// interface's own — that is /style.css, and the two must not be confused.
 	mux.HandleFunc("/site.css", s.siteCSS)
+	mux.HandleFunc(art.Prefix, s.artFile)
 	mux.HandleFunc("/app.css", s.appCSS)
 	mux.HandleFunc("/signin", s.handleSignIn)
 	// Passkeys. The two GET routes here are the only pages in this program
@@ -3989,6 +4005,11 @@ func (s *Server) handleRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		// What was refused is shown at this address, and opened again.
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
@@ -4513,6 +4534,11 @@ func (s *Server) deniedChanges(p principal, draft string) []string {
 }
 
 func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		// What was refused is shown at this address, and opened again.
+		http.Redirect(w, r, "/review", http.StatusSeeOther)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
@@ -4999,28 +5025,6 @@ func (s *Server) publishDesign(checked string) (bool, func(), error) {
 	return s.DesignSet.Published(checked)
 }
 
-// recordPublished records a publish and tells whoever listens: Review →
-// Publish, and a promotion into production, which is the same act.
-//
-// It is recorded, which it was not.
-//
-// Publishing in the browser wrote nothing to the audit log at all: not the publish, not
-// the override, not the reason. The CLI has always recorded all three. So
-// the audit log held every publish made from a script and none made from
-// the browser — which is the interface an ordinary editor uses, and the
-// only one most people ever touch.
-//
-// The override field mattered most. review.html labels the reason box
-// "Recorded." and it was not: the text went into the confirmation page and
-// nowhere else, and site.Publish is not even given it. One free-text field
-// waives four separate gates — unmarked AI content, blocking accessibility
-// failures, expired pages and broken menu links — so what it waived is
-// recorded next to it rather than left to be inferred from what happened
-// to be failing at the time.
-func (s *Server) recordPublished(p principal, pub site.Publication, waived []string, reason string) {
-	s.recordPublishedDesign(p, pub, waived, reason, false)
-}
-
 // recordPublishedDesign is recordPublished for a publish that may have
 // changed the design, which the record says.
 func (s *Server) recordPublishedDesign(p principal, pub site.Publication, waived []string, reason string, design bool) {
@@ -5312,6 +5316,12 @@ func (s *Server) handleProvenanceSet(w http.ResponseWriter, r *http.Request) {
 	hash, exists := tree[page]
 	if !exists {
 		http.NotFound(w, r)
+		return
+	}
+	// The mark goes with the words. Where these are the words visitors read
+	// now, their page says it at once, so it takes the right to publish.
+	if live, err := site.PageIDsAt(s.Store, s.Store.GetRef(site.RefLive)); err == nil && live[page] == hash &&
+		!s.can(w, r, p, auth.ActPublish, "/"+page) {
 		return
 	}
 
@@ -5809,6 +5819,15 @@ func (s *Server) siteCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, css)
+}
+
+// artFile is one of the pictures that come with the program, in the draft's
+// colours, for a preview of a page that shows one.
+func (s *Server) artFile(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAuth(w, r); !ok {
+		return
+	}
+	art.Serve(w, r, s.ArtColours, "private, no-cache")
 }
 
 // appCSS is the stylesheet a page with an app's data links, for its preview.

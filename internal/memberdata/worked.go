@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/form"
 	"github.com/quilzo/quilzo/internal/formula"
 )
@@ -49,7 +50,10 @@ const (
 
 // asAsked is a field as a form asks it, without what only a record has.
 func asAsked(fl form.Field) form.Field {
-	fl.When, fl.Unit, fl.Decimals = nil, "", nil
+	fl.When, fl.Unit, fl.Decimals, fl.By = nil, "", nil, ""
+	if fl.Kind == form.Record {
+		fl.Kind, fl.In = form.Line, "" // which it names; Linked looks whether it is there
+	}
 	return fl
 }
 
@@ -87,11 +91,22 @@ func (c *Collection) checkWorked(fl form.Field, above map[string]formula.Field) 
 	if fl.Kind != form.Formula && fl.Kind != form.Number && (fl.Unit != "" || fl.Decimals != nil) {
 		return errors.New("has a unit or decimals, which only a number has")
 	}
+	if err := checkBy(fl); err != nil {
+		return err
+	}
 	if u := fl.Unit; utf8.RuneCountInString(u) > maxUnit || strings.TrimSpace(u) != u || strings.ContainsFunc(u, unicode.IsControl) {
 		return fmt.Errorf("has the unit %q; a unit is a few letters or a sign, such as £, kg or hours", u)
 	}
 	if d := fl.Decimals; d != nil && (*d < 0 || *d > formula.MaxDecimals) {
 		return fmt.Errorf("shows %d decimals; it is between 0 and %d", *d, formula.MaxDecimals)
+	}
+	if fl.Kind != form.Record && fl.In != "" {
+		return fmt.Errorf("chooses from %s and is of the kind %s; what names another record is of the kind record", fl.In, fl.Kind)
+	}
+	if fl.Kind == form.Record {
+		if err := collection.ValidName(fl.In); err != nil {
+			return fmt.Errorf("does not say which records it chooses from (in): %w", err)
+		}
 	}
 	if fl.Kind != form.Formula {
 		if gives, ok := typed(fl); ok {
@@ -231,8 +246,11 @@ func (c *Collection) validateReads() error {
 				return fmt.Errorf("%s, rule %d lets %s write %s, which is worked out; nobody writes it", c.Name, i+1, r.Who, f)
 			case Read:
 				reads := c.FieldsFor(who, Read)
-				if who.Kind == Member {
+				switch who.Kind {
+				case Member:
 					reads = c.Shared(true)
+				case Role:
+					reads = c.Among(Reader{ID: "x", Roles: []string{who.Name}}, Read)
 				}
 				for _, x := range c.From(f) {
 					if !slices.Contains(reads, x) {

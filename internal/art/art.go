@@ -50,10 +50,6 @@ var Scenes = []Scene{
 	{"petals", "A flower opening, seen from above", "beauty, charity, weddings, health, gardens"},
 }
 
-// Moods are the ways each is painted: day on the site's own page colour,
-// bright on its accent, and night on a deep shade of it.
-var Moods = []string{"day", "bright", "night"}
-
 // Widths are the sizes each is served in, the widest first.
 var Widths = []int{1600, 1000, 640}
 
@@ -258,6 +254,6 @@ func paint(r Ref, p Palette) ([]byte, error) {
 		}
 	}
 	var buf bytes.Buffer
-	err = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 84})
+	err = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 88})
 	return buf.Bytes(), err
 }

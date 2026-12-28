@@ -322,9 +322,9 @@ func TestAPageIsToldOfWhatItsReaderCanSee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := func(v *visitor) string { return st.appVersion(&c, v.memberID(t)) }
+	at := func(v *visitor) string { return st.appVersion(&c, memberdata.Reader{ID: v.memberID(t)}) }
 	a, b := at(ana), at(bo)
-	if r, err = store.Rewrite(&c, r, ana.memberID(t), []string{"note"}, map[string]string{"note": "two"}, ""); err != nil {
+	if r, err = store.Rewrite(&c, r, memberdata.Reader{ID: ana.memberID(t)}, []string{"note"}, map[string]string{"note": "two"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if at(ana) == a {

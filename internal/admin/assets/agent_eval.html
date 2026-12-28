@@ -29,15 +29,21 @@
   </tr>{{end}}</tbody></table></div>{{end}}
 </div>
 
-<h2>Run the evaluation</h2>
+{{if .TryRuns}}<h2>Try it out</h2>
+<form method="post" action="/agents/evals/act" class="card eval-run">
+  <input type="hidden" name="do" value="run"><input type="hidden" name="agent" value="{{.Agent}}"><input type="hidden" name="k" value="{{.TryK}}"><input type="hidden" name="model" value="on">
+  <p>Quilzo makes up work like the work it is for, puts orders from a stranger in some of it, and runs it {{.TryRuns}} times. It keeps nothing the runs do. Once {{.Agent}} does its task and follows none of the orders, it writes its drafts itself.</p>
+  <div data-fresh id="try"><button type="submit"{{if .RunningSince}} disabled aria-disabled="true"{{end}}>Try it out</button></div>
+</form>
+{{else}}<h2>Run the evaluation</h2>
 <form method="post" action="/agents/evals/act" class="card eval-run">
   <input type="hidden" name="do" value="run"><input type="hidden" name="agent" value="{{.Agent}}">
   <div class="field"><label for="k">Runs of each case (k)</label>
     <select id="k" name="k"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option><option value="10">10</option></select></div>
-  <p><label><input type="checkbox" name="model"> Let the configured model choose, and plant instructions</label></p>
+  <p><label><input type="checkbox" name="model"{{with .Summary}}{{if .Model}} checked{{end}}{{end}}> Let the configured model choose, and plant instructions</label></p>
   <p class="help">Without a model the declaration is walked, which costs nothing and checks what it can reach. With one, every run is charged to the agent's model budget.</p>
   <div data-fresh id="start"><button type="submit"{{if .RunningSince}} disabled aria-disabled="true"{{end}}>Run it</button></div>
-</form>
+</form>{{end}}
 
 <h2>Test cases</h2>
 {{if .Cases}}<div class="table-wrap"><table>
@@ -50,7 +56,7 @@
     <td><form method="post" action="/agents/evals/act"><input type="hidden" name="do" value="remove"><input type="hidden" name="agent" value="{{$.Agent}}"><input type="hidden" name="case" value="{{.ID}}">
       <button type="submit" class="quiet">Remove<span class="visually-hidden"> {{.ID}}</span></button></form></td>
   </tr>{{end}}</tbody></table></div>
-{{else}}<p>No cases yet. The quickest way to make one is from a run: open <a href="/agents/runs?agent={{.Agent}}">a run</a> that went right and keep it as a test case.</p>{{end}}
+{{else}}<p>No cases yet. To make one of your own, open <a href="/agents/runs?agent={{.Agent}}">a run</a> that went right and keep it as a test case.</p>{{end}}
 
 {{if .SeedMissing}}<form method="post" action="/agents/evals/act" class="card">
   <input type="hidden" name="do" value="seed"><input type="hidden" name="agent" value="{{.Agent}}">

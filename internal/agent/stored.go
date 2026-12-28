@@ -84,6 +84,9 @@ type Record struct {
 	// administrator let read went on offered, and making, a post to
 	// another system.
 	ReadOnly bool `json:"read_only,omitempty"`
+	// Less is why a model drove it below its declared autonomy, when it did:
+	// it has not been tried out, or no longer passes.
+	Less string `json:"less,omitempty"`
 	// Bound is how far whoever started it reached, kept for the same
 	// reason: a run dana started, confined to /docs, that sam answered
 	// went on bounded by sam alone, and wrote wherever sam may.

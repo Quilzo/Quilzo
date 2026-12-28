@@ -104,3 +104,41 @@ func TestTheThemeExportsForTailwind(t *testing.T) {
 		}
 	}
 }
+
+// An opening without a picture is laid out by no .hero-split: a style that
+// takes the room from round every opening gives that one its own, or its
+// words are at the window's edge and under the menu.
+func TestAnOpeningWithoutAPictureHasRoom(t *testing.T) {
+	const bare = ".hero:where(:not(.hero-plain):not(:has(> .hero-split)))"
+	seen := 0
+	for _, name := range []string{"studio", "atelier", "poster", "signal"} {
+		css := look(name)
+		if !strings.Contains(css, "margin: 0; padding: 0;") {
+			continue
+		}
+		seen++
+		if _, rule, ok := strings.Cut(css, bare+" { padding: "); !ok || !strings.Contains(rule[:strings.Index(rule, "}")], "var(--edge)") {
+			t.Errorf("%s leaves an opening without a picture no room", name)
+		}
+	}
+	if seen != 4 {
+		t.Errorf("%d of the 4 take it away; the test looks for the wrong thing", seen)
+	}
+}
+
+// The colour somebody chose keeps its strength where it is made lighter or
+// darker to be read: an orange was brown, and a slate grey bright blue.
+func TestAColourKeepsItsStrength(t *testing.T) {
+	for _, seed := range []string{"#e8500a", "#1d4ed8", "#e11d48", "#4a5568", "#8b5e3c"} {
+		got, err := Generate(seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, want, _, _ := toHSL(seed)
+		for _, name := range []string{"primary.light", "primary.dark"} {
+			if _, s, _, _ := toHSL(got[name]); s < want-.06 || s > want+.06 {
+				t.Errorf("%s has strength %.2f and its %s, %s, has %.2f", seed, want, name, got[name], s)
+			}
+		}
+	}
+}

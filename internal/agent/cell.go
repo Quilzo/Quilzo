@@ -78,13 +78,3 @@ func narrowCell(parent, by *Cell) *Cell {
 	}
 	return &Cell{Pictures: parent.Pictures && by.Pictures}
 }
-
-// cellHolds is used by the runner's vocabulary helpers.
-func cellHolds(caps []string) bool {
-	for _, c := range caps {
-		if IsDesktop(c) {
-			return true
-		}
-	}
-	return false
-}

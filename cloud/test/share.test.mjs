@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { disk, O, LOCK } from '../disk.js';
-import { reach, both, confined, isFronts, isGiven, isPiece, FRONT, shown, changes, session } from '../share.js';
+import { reach, both, confined, isFronts, isGiven, isPiece, FRONT, shown, changes, session, news, STORE } from '../share.js';
 import { sql } from './sql.mjs';
 
 const S = '/app/.quilzo/', text = (s) => new TextEncoder().encode(s), str = (b) => new TextDecoder().decode(b);
@@ -197,4 +197,30 @@ test('the other part going away in between is waited out, and nothing is done tw
   // Never there: some seconds, and then an error rather than for ever.
   const never = session(async () => { throw new Error('no'); }, () => {}, async () => {});
   assert.deepEqual(await never.call('stat', [S]), [null, 'EIO']);
+});
+
+test('the office is woken by what a visitor did, and never by itself', () => {
+  let clock = 1_000_000, said = 0; const set = [];
+  const n = news(() => { said++; n.told(); }, (at) => set.push(at - clock), () => clock);
+  const D = STORE + 'chatact/';
+  // The office says it is there: a file under another name first, then its own.
+  for (let i = 0; i < 100; i++) { n.own(() => { n.wrote(D + '.dispatcher.beat.123'); n.wrote(D + 'dispatcher.beat'); }); clock += 15_000; }
+  n.own(() => n.wrote(STORE + 'logbox/records.jsonl'));
+  assert.deepEqual([said, set], [0, []]);
+  // Somebody asks a chatbot for something: at once, and once for one request.
+  n.wrote(D + '.new-1');
+  assert.equal(said, 1);
+  n.wrote(D + 'req-1'); n.wrote(D + 'req-1.lock');
+  assert.deepEqual([said, set], [1, [5_000]]);
+  // A form's answer waits a minute, and what is due sooner is not put off.
+  clock += 5_000; n.told();
+  n.wrote(STORE + 'events/site/a');
+  assert.equal(set.at(-1), 600_000);
+  n.wrote(STORE + 'logbox/records.jsonl');
+  assert.equal(set.length, 2);
+  n.wrote(STORE + 'members/x');
+  assert.deepEqual([said, set.length], [1, 2]);
+  assert.throws(() => n.own(() => { throw new Error('a disk'); }));
+  n.told(); clock += 600_000; n.wrote(D + 'req-2');
+  assert.equal(said, 2);
 });

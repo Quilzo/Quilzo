@@ -195,6 +195,9 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		for _, b := range section.Unfilled(pages[name]) {
 			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true, Detail: "needs " + b.What + ", which only you can fill in"}})
 		}
+		for _, m := range section.Marks(pages[name]) {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Detail: "shows " + strconv.Quote(m.What) + " as it is written, in " + m.Field + ": a page's words are plain, with no HTML or Markdown"}, Fix: true})
+		}
 	}
 	for _, c := range contentGates(root, s, cid, tplDir) {
 		if c.Name == gate.Blanks {
@@ -325,10 +328,17 @@ func (r *tryResult) words() string {
 		if p.Why != "" {
 			out += ": " + p.Why
 		}
+		if p.Said != "" {
+			out += ", and says " + strconv.Quote(p.Said)
+		}
 		return out
 	}
 	last := r.Start
-	b.WriteString("Opened: " + at(r.Start) + "\n")
+	b.WriteString("Opened")
+	if r.As != "" {
+		b.WriteString(" as " + tryWho(r.As))
+	}
+	b.WriteString(": " + at(r.Start) + "\n")
 	for i, s := range r.Steps {
 		fmt.Fprintf(&b, "%d. %s", i+1, s.Did)
 		switch {
@@ -428,6 +438,8 @@ func appDataForChat(c *memberdata.Collection) string {
 			s += ": " + strings.Join(f.Choices, ", ")
 		} else if f.Formula != "" {
 			s += ": " + f.Formula
+		} else if f.In != "" {
+			s += " of " + f.In
 		}
 		fields = append(fields, s+")")
 	}
@@ -436,6 +448,29 @@ func appDataForChat(c *memberdata.Collection) string {
 		seen = "everybody sees " + strings.Join(open, ", ")
 	} else if members := c.Shared(true); len(members) > 0 {
 		seen = "people with an account see " + strings.Join(members, ", ")
+	}
+	for _, r := range c.Rules {
+		if role, ok := strings.CutPrefix(r.Who, memberdata.Role+":"); ok {
+			seen += "; the role " + role + " may " + r.May + " " + strings.Join(r.Fields, ", ")
+		}
+	}
+	if c.History {
+		seen += "; keeps what each said before"
+	}
+	if c.Offline {
+		seen += "; can be added to without a connection"
+	}
+	if r := c.Remind; r != nil {
+		seen += fmt.Sprintf("; reminds people of %s, %d days before", r.On, r.Before)
+	}
+	if p := c.Places; p != nil {
+		seen += fmt.Sprintf("; places: %d", p.Most)
+		if p.Of != "" {
+			seen += " of " + p.Of
+		}
+		if len(p.Per) > 0 {
+			seen += " per " + strings.Join(p.Per, ", ")
+		}
 	}
 	if totals := c.Totalled(true); len(totals) > 0 {
 		seen += "; others see totals of " + strings.Join(totals, ", ")

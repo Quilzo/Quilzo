@@ -48,8 +48,6 @@ type onlineKept struct {
 	There time.Time `json:"there,omitzero"`
 }
 
-const onlineFile = "online.json"
-
 func onlinePath(root string) string { return filepath.Join(root, onlineFile) }
 
 func loadOnline(root string) (*onlineKept, error) {
@@ -77,16 +75,6 @@ func cannotMove(root string) string {
 			"Make it with `go run ./cloud/build`, and start Quilzo with " + cloudEnv + " naming the folder."
 	}
 	return ""
-}
-
-// stays are the files that do not move: what only this computer has a use
-// for, or only its address.
-func stays(rel string) bool {
-	switch rel {
-	case onlineFile, "passkeys.json", "tokens.json", "enrolments.json", "lockout.json", "auditlog.dir":
-		return true
-	}
-	return rel == "browser" || strings.HasPrefix(rel, "browser/")
 }
 
 // movingFiles is the store as it goes there, and how much that is. A passkey

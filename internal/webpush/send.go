@@ -26,6 +26,13 @@ type Subscription struct {
 	Auth   string `json:"auth"`
 	// Since is when it was given.
 	Since time.Time `json:"since"`
+	// Session names the session somebody asked in to be reminded of what is
+	// theirs in an app, and only that is sent with it: not what a person
+	// sends everybody. It says nothing once they have signed out.
+	Session string `json:"session,omitempty"`
+	// Only is a browser that asked for those and not for what a person sends
+	// everybody.
+	Only bool `json:"only,omitempty"`
 }
 
 // Check says whether a subscription is one a message can be encrypted to:
@@ -136,6 +143,16 @@ type Message struct {
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
 	URL   string `json:"url,omitempty"`
+}
+
+// Without is the subscription with its owner's reminders stopped, or nil when
+// it was for nothing else.
+func (s Subscription) Without() *Subscription {
+	if s.Only {
+		return nil
+	}
+	s.Session = ""
+	return &s
 }
 
 // Outcome is what became of one message.

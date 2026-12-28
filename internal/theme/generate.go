@@ -192,7 +192,7 @@ func GenerateWith(seed string, opt Options) (map[string]string, error) {
 		// So this repeats until nothing more can be produced, and a token
 		// whose backgrounds never all arrive is an error rather than a token
 		// quietly chosen against fewer constraints than it has.
-		fg := foregroundHues(h, roles)
+		fg := foregroundHues(h, s, roles)
 		produced := map[string]bool{}
 		for name := range surfaces {
 			produced[name] = true
@@ -226,7 +226,7 @@ func GenerateWith(seed string, opt Options) (map[string]string, error) {
 				}
 				hue := fg[name].hue
 				fsat := fg[name].sat * sp.text
-				if fg[name].sat >= 0.6 {
+				if fg[name].accent {
 					fsat = fg[name].sat * sp.accent
 				}
 				fsat = sat(fsat)
@@ -317,13 +317,16 @@ func veilFor(out map[string]string, level string) (string, bool) {
 }
 
 // role carries the hue and saturation a foreground is drawn from.
-type role struct{ hue, sat float64 }
+type role struct {
+	hue, sat float64
+	accent   bool // takes the scheme's accent strength, and not its text's
+}
 
 // foregroundHues names every foreground token the pair table mentions.
 //
 // Read from the table rather than listed, so a pair added later is generated
 // for rather than silently left at its default and then failing the gate.
-func foregroundHues(h float64, roles map[string]float64) map[string]role {
+func foregroundHues(h, s float64, roles map[string]float64) map[string]role {
 	out := map[string]role{}
 	for _, p := range pairs {
 		if _, done := out[p.Foreground]; done {
@@ -338,7 +341,10 @@ func foregroundHues(h float64, roles map[string]float64) map[string]role {
 		case name == "outline":
 			out[name] = role{hue: h, sat: 0.10}
 		case name == "focus-ring", name == "primary":
-			out[name] = role{hue: h, sat: 0.65}
+			// As strong as the colour somebody chose. At one strength for
+			// all, an orange that had to be darkened for white letters came
+			// out brown, and a slate grey bright blue in the dark.
+			out[name] = role{hue: h, sat: s, accent: true}
 		case strings.HasPrefix(name, "on-"):
 			base := strings.TrimSuffix(strings.TrimPrefix(name, "on-"),
 				"-container")

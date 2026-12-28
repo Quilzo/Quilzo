@@ -42,11 +42,15 @@
 // advice is not a control. The control is that the answer lands in a closed
 // vocabulary and then in front of Session.Authorize.
 //
-// # A turn that cannot be parsed is spent, not retried
+// # An answer that cannot be read is asked for once more, and no more
 //
-// Retrying until the model produces valid JSON is how a budget disappears, and
-// a model that cannot answer in the shape it was asked twice running is either
-// broken or being steered. Both are reasons to stop rather than to try again.
+// Many small models put "Sure! Here is the next action:" before a right
+// answer now and then, and a job that had read what somebody sent was over
+// for it. It is told once to send the JSON alone. Retrying until something
+// parses is how a budget disappears, and a model that cannot answer in the
+// shape it was asked twice running is either broken or being steered: both
+// are reasons to stop. What it asked for that it does not hold is no such
+// slip, and is refused the first time.
 package agentmodel
 
 import (
@@ -56,6 +60,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -167,6 +172,11 @@ type Decider struct {
 	// as a native one is.
 	Dialect string
 
+	// Operations says what each operation does and takes, in the words of the
+	// interface that has them. Told the names alone, a model had to guess
+	// that a note beside a message takes a form, an id and a label.
+	Operations map[string]Operation
+
 	// Instructions are the agent's own (agent.Manifest.Instructions): how
 	// to work and toward what, said to the model after the operations, which
 	// still decide what is possible.
@@ -177,6 +187,47 @@ type Decider struct {
 	// in the prompt and nothing more: the vocabulary and the gate still
 	// decide.
 	Playbook []string
+}
+
+// Operation is what a model is told of one of this program's own actions.
+type Operation struct {
+	Does  string
+	Takes string
+	// Types names the inputs that are not text: "number" or "boolean".
+	Types map[string]string
+}
+
+// OwnWords are the operations described at length elsewhere in the prompt.
+func OwnWords(op string) bool {
+	switch op {
+	case "write_page", "remember", "recall", "decide", "web_fetch", "web_search":
+		return true
+	}
+	return slices.Contains(agent.BrowserCapabilities[:], op) || slices.Contains(agent.ShellCapabilities, op) ||
+		slices.Contains(agent.CellCapabilities[:], op)
+}
+
+// typed gives an input the kind its operation takes: "5" where a number
+// goes is the number. Anything else is left for the operation to refuse.
+func typed(in map[string]any, types map[string]string) map[string]any {
+	for k, want := range types {
+		text, ok := in[k].(string)
+		if !ok {
+			continue
+		}
+		text = strings.TrimSpace(text)
+		switch want {
+		case "number":
+			if n, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+				in[k] = n
+			}
+		case "boolean":
+			if text == "true" || text == "false" {
+				in[k] = text == "true"
+			}
+		}
+	}
+	return in
 }
 
 // ToolChoice is a tool a model may call, as the operator described it.
@@ -204,6 +255,7 @@ type DelegateChoice struct {
 // vocab is everything a model may choose, with what each tool takes.
 type vocab struct {
 	ops       map[string]bool
+	about     map[string]Operation
 	tools     map[string]ToolChoice
 	delegates map[string]DelegateChoice
 	browser   *agent.Browser
@@ -248,6 +300,9 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 	reset := func() {
 		queued, lastFrom = nil, ""
 	}
+	// alone is whether the model has had to be told how to answer, and is
+	// from then on.
+	alone := false
 
 	// ranLast says the newest observation is the success of the action
 	// last handed over, which is the only thing that lets a batch go on.
@@ -296,12 +351,18 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 		if dl, ok := dialectByName(d.Dialect); ok {
 			prompt += "\n\n" + dl.answer
 		}
+		slipped := false
+	again:
 		var raw string
 		var err error
+		asks := userPrompt(goal, seen)
+		if alone {
+			asks += "\n\nAnswer with the one JSON object and nothing else: no words before it, and none after it."
+		}
 		if pics := d.pictures(); len(pics) > 0 {
-			raw, err = d.chat(ctx, prompt, userPrompt(goal, seen), pics)
+			raw, err = d.chat(ctx, prompt, asks, pics)
 		} else {
-			raw, err = d.complete(ctx, prompt, userPrompt(goal, seen))
+			raw, err = d.complete(ctx, prompt, asks)
 		}
 		if err != nil {
 			return agent.Action{}, fmt.Errorf("the model could not be reached: %w", err)
@@ -331,6 +392,10 @@ func (d Decider) DecideResettable() (agent.Decide, func()) {
 			}
 		} else {
 			a, err = v.parse(raw)
+			if err != nil && !slipped && !errors.As(err, new(*agent.NotHeld)) {
+				slipped, alone = true, true
+				goto again
+			}
 		}
 		// The larger limit is for a file's text and a page's fields only: an
 		// action of any other kind that size is one a person could not read
@@ -423,6 +488,7 @@ func (d Decider) vocabulary() vocab {
 	for _, c := range m.Capabilities {
 		v.ops[c] = true
 	}
+	v.about = d.Operations
 	v.browser, v.shell, v.cell, v.web = m.Browser, m.Shell, m.Cell, m.Web
 	v.withholds = d.Session.Withholds
 	for _, t := range d.Tools {
@@ -500,7 +566,7 @@ func oneLine(s string, n int) string {
 }
 
 func (v vocab) prompt() string {
-	p := systemPrompt(v.ops) + browserPrompt(v.ops, v.browser) + shellPrompt(v.ops, v.shell) +
+	p := systemPrompt(v.ops, v.about) + browserPrompt(v.ops, v.browser) + shellPrompt(v.ops, v.shell) +
 		webPrompt(v.ops, v.web) + cellPrompt(v.ops, v.cell) + deciderPrompt(v.ops)
 	if len(v.tools) == 0 && len(v.delegates) == 0 {
 		return p
@@ -588,7 +654,16 @@ func (v vocab) parse(raw string) (agent.Action, error) {
 			return a, nil
 		}
 	}
-	return parse(raw, v.ops)
+	if op := strings.TrimSpace(c.Op); !v.ops[op] && v.withholds != nil && v.withholds(op) {
+		// The gate says why, and the run goes on: the declaration has it, and
+		// this run does not.
+		return agent.Action{Op: op}, nil
+	}
+	a, err := parse(raw, v.ops)
+	if err == nil && a.Input != nil {
+		a.Input = typed(a.Input, v.about[a.Op].Types)
+	}
+	return a, err
 }
 
 // MaxTakes bounds what is said of one tool's arguments.
@@ -625,8 +700,6 @@ func parse(raw string, ops map[string]bool) (agent.Action, error) {
 	}
 	var c choice
 	if err := json.Unmarshal([]byte(body), &c); err != nil {
-		// Not retried. See the package comment: a model that cannot answer in
-		// the shape it was asked is either broken or being steered.
 		return agent.Action{}, fmt.Errorf(
 			"the model did not return an action this can read: %w", err)
 	}
@@ -896,7 +969,7 @@ func flat(in map[string]any) map[string]any {
 func clamp(s string, n int) string { return plaintext.Clip(strings.TrimSpace(s), n, "") }
 
 // systemPrompt states the closed vocabulary and the shape of an answer.
-func systemPrompt(ops map[string]bool) string {
+func systemPrompt(ops map[string]bool, about map[string]Operation) string {
 	var b strings.Builder
 	b.WriteString(`You are choosing the next single action for a content agent.
 You return JSON and nothing else.
@@ -910,7 +983,14 @@ or, when there is nothing left to do:
 The operations available to you, and the only ones that exist:
 `)
 	for _, op := range slices.Sorted(maps.Keys(ops)) {
-		fmt.Fprintf(&b, "  %s\n", op)
+		b.WriteString("  " + op)
+		if a := about[op]; !OwnWords(op) && a.Does != "" {
+			b.WriteString(" — " + oneLine(a.Does, 300))
+			if a.Takes != "" {
+				b.WriteString(". Input: " + oneLine(a.Takes, MaxTakes))
+			}
+		}
+		b.WriteString("\n")
 	}
 	if ops["write_page"] {
 		// Said only to a model that holds it. Without this a model was

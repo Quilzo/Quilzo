@@ -928,7 +928,7 @@ func (st *Site) renderAccount(w http.ResponseWriter, v accountView, status int) 
 	}
 	if v.SignedIn {
 		v.MemberPages = st.memberPages()
-		v.Records = st.ownedCollections()
+		v.Records = st.ownedCollections(readerOf(v.Member))
 		for _, c := range v.Member.Passkeys {
 			row := passkeyRow{ID: b64(c.ID), Label: c.Label,
 				Added: time.Unix(c.CreatedAt, 0).UTC().Format("2 January 2006")}
@@ -1145,5 +1145,6 @@ var gateTemplate = template.Must(template.New("gate").Parse(`<!doctype html>
 <body class="qz-ask"><main>
 <p class="qz-home"><a href="/">{{.Site}}</a></p>
 <h1>This page is for members</h1>
+<p class="qz-small">Sign in with your passkey: your fingerprint, your face or a PIN. If you have no account yet, the next page says how to get one.</p>
 <p><a class="qz-button" href="/account?next={{.Next}}">Sign in</a></p>
 </main></body></html>`))

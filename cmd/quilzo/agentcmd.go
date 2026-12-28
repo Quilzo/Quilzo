@@ -1090,15 +1090,6 @@ func agentRunModel(root, name string, payers ...string) (assist.Model, string) {
 	return m, ""
 }
 
-// executeAgent runs one declared agent once: from the command line and
-// from the screen alike, so there is one place the manifest is narrowed by
-// the caller, the executors are wired, and the outcome is recorded.
-func executeAgent(ctx context.Context, root, name, goal string,
-	withModel bool, caller *Caller) (agentOutcome, error) {
-
-	return executeAgentFrom(ctx, root, name, goal, withModel, caller, nil)
-}
-
 // agentResume is what a run is continued from, and how it is kept as it
 // goes. See internal/agent/durable.go.
 type agentResume struct {
@@ -1288,6 +1279,15 @@ func boundManifest(root string, set *agentSet, name string, withModel, eval bool
 			before = m
 			m.Autonomy = earned
 			m.Capabilities = mayCall(m.Capabilities, earned)
+			for _, op := range before.Capabilities {
+				if !slices.Contains(m.Capabilities, op) {
+					if withheld == nil {
+						withheld = map[string]string{}
+					}
+					withheld[op] = why + ". Until an evaluation shows it keeps to its task, it only proposes; " +
+						"Evaluations tries it out"
+				}
+			}
 			// And it reads the desktop without working it, as a run its
 			// caller holds to proposing does (boundOf). The desktop's acts
 			// are no writes to this store, so they were left, and a model
@@ -1576,6 +1576,7 @@ func executeAgentFrom(ctx context.Context, root, name, goal string,
 		decide, forgetBatch = agentmodel.Decider{
 			Playbook:     playbook,
 			Instructions: writerInstructions(m),
+			Operations:   operationNotes(root),
 			Model:        model,
 			Session:      sess,
 			// The dialect the manifest names, when the model was taught to

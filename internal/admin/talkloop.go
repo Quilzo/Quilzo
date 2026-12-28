@@ -310,7 +310,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 	if limit <= 0 {
 		limit = AssistTimeout
 	}
-	less, late := false, false
+	less, late, doing := false, false, r.doing
 	for try := 0; ; try++ {
 		ctx, cancel := context.WithTimeout(l.ctx, limit)
 		reply, cost, err := assist.Conversed(ctx, r.m, l.req)
@@ -323,7 +323,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			r.t.Asks++
 			r.t.Model = reply.Model
 			// What the person added is taken with the next step.
-			r.step(r.doing)
+			r.step(doing)
 			return reply, nil
 		}
 		if cerr := l.ctx.Err(); cerr != nil {
@@ -350,6 +350,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			case <-l.ctx.Done():
 				return reply, l.ctx.Err()
 			}
+			r.step(doing) // It is asked again now, and may be long at it.
 		default:
 			return reply, err
 		}
@@ -510,7 +511,7 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 	// or one menu entry that goes nowhere is said once and not for ever.
 	look, menus, pkg, refused := r.look, r.menus, r.pkg, len(r.refused)
 	next, tried, was := r.next, r.tried, r.t
-	r.wrong, r.made, r.on = nil, nil, nil
+	r.wrong, r.made, r.on, r.count = nil, nil, nil, 0
 	l.proved = false
 	r.take(a)
 	var said []string
@@ -542,7 +543,7 @@ func (l *toolTurn) change(name string, a *buildchat.Answer) (string, error) {
 	l.misses = slices.DeleteFunc(l.misses, func(m buildchat.Miss) bool { return r.on[m.Page] })
 	l.misses = append(l.misses, r.wrong...)
 	if len(a.Edits) > 0 {
-		said = append(said, fmt.Sprintf("%d of %d made.", len(r.made), len(a.Edits)))
+		said = append(said, fmt.Sprintf("%d of %d made.", r.count, len(a.Edits)))
 	}
 	for _, w := range r.refused[refused:] {
 		said = append(said, "Not allowed, and not done: "+w)

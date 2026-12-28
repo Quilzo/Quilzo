@@ -97,19 +97,37 @@ const measured = `function(most){
   };
   const paints = s => s.backgroundImage !== 'none' || rgba(s.backgroundColor)[3] > 0;
   // What is behind an element's words, or null when it is not one colour.
+  const isPlain = (el, s) => s.backgroundImage === 'none' && s.opacity === '1' && s.filter === 'none' && s.mixBlendMode === 'normal' &&
+      !['::before', '::after'].some(p => { const q = getComputedStyle(el, p); return q.content !== 'none' && q.position === 'absolute' && paints(q); });
   const behind = el => {
     if (!el) return [255, 255, 255];
     if (back.has(el)) return back.get(el);
     const s = getComputedStyle(el), own = rgba(s.backgroundColor);
     let at = null;
-    const plain = s.backgroundImage === 'none' && s.opacity === '1' && s.filter === 'none' && s.mixBlendMode === 'normal' &&
-      !['::before', '::after'].some(p => { const q = getComputedStyle(el, p); return q.content !== 'none' && q.position === 'absolute' && paints(q); });
-    if (plain) {
+    if (isPlain(el, s)) {
       const under = own[3] === 255 ? [0, 0, 0] : behind(el.parentElement);
       if (under) at = on(own, under);
     }
     back.set(el, at);
     return at;
+  };
+  // Words lifted off the page, such as a menu laid over the opening, have
+  // under them what is painted there, and not what they are inside of.
+  const lifts = new Map(), lifted = el => {
+    if (!el || el === root) return false;
+    if (!lifts.has(el)) lifts.set(el, /absolute|fixed|sticky/.test(getComputedStyle(el).position) || lifted(el.parentElement));
+    return lifts.get(el);
+  };
+  const painted = (el, stack) => {
+    const over = [];
+    for (const e of stack.slice(stack.findIndex(e => e === el || el.contains(e)))) {
+      if (e !== el && el.contains(e)) continue;
+      const s = getComputedStyle(e), own = rgba(s.backgroundColor);
+      if (e.matches('img,video,canvas,svg') || !isPlain(e, s)) return null;
+      over.push(own);
+      if (own[3] === 255) break;
+    }
+    return over.reduceRight((under, top) => on(top, under), [255, 255, 255]);
   };
   const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
   for (let n, i = 0; (n = words.nextNode()) && i < 5000; i++) {
@@ -117,20 +135,36 @@ const measured = `function(most){
     if (!n.data.trim() || !el || el.closest('svg,[aria-hidden=true],[inert],:disabled,script,style,noscript,option') || !seen(el)) continue;
     const box = el.getBoundingClientRect(), s = getComputedStyle(el);
     if (box.width <= 1 || box.height <= 1 || box.right <= 0 || s.backgroundClip === 'text') continue;
-    const under = behind(el);
-    if (!under) continue;
     const ink = rgba(s.webkitTextFillColor || s.color);
     if (!ink[3]) continue;
+    const there = () => {
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      return document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    };
+    const up = lifted(el);
+    let under, stack;
+    if (up) {
+      scrollTo({top: 0, behavior: 'instant'});
+      stack = there();
+      if (!stack.length) { el.scrollIntoView({block: 'center', behavior: 'instant'}); stack = there(); }
+      if (!stack.some(e => e === el || el.contains(e))) continue;
+      under = painted(el, stack);
+    } else {
+      under = behind(el);
+    }
+    if (!under) continue;
     const two = [light(on(ink, under)), light(under)].sort((a, b) => b - a), ratio = (two[0] + 0.05) / (two[1] + 0.05);
     const size = parseFloat(s.fontSize), need = size >= 24 || size >= 18.66 && s.fontWeight >= 700 ? 3 : 4.5;
     if (ratio >= need - 0.05) continue;
-    // Words laid over something that is not around them in the page have
-    // that behind them, and words under something are not seen at all.
-    el.scrollIntoView({block: 'center', behavior: 'instant'});
-    range.selectNodeContents(n);
-    const r = range.getBoundingClientRect(), stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    // Words with something else behind them are not judged by what is around
+    // them, and words under something are not seen at all.
+    if (!up) {
+      el.scrollIntoView({block: 'center', behavior: 'instant'});
+      stack = there();
+    }
     if (!stack.some(e => e === el || el.contains(e))) continue;
-    if (stack.some(e => !e.contains(el) && !el.contains(e) && (e.matches('img,video,canvas,svg') || paints(getComputedStyle(e))))) continue;
+    if (!up && stack.some(e => !e.contains(el) && !el.contains(e) && (e.matches('img,video,canvas,svg') || paints(getComputedStyle(e))))) continue;
     add('faint', short(n.data), Math.round(ratio * 10) / 10, need);
   }
   return out;

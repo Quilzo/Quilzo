@@ -1,0 +1,21 @@
+{{template "head" .}}
+<h1>A copy of everything</h1>
+<ol class="steps-list">
+  <li class="step"><div class="step-head"><h2>Keep this key</h2></div>
+  <p>It opens this copy, and nothing else does. Put it in your password manager, apart from the file. Quilzo does not keep it.</p>
+  <div class="field"><label for="c-key">Key</label>
+    <input id="c-key" class="mono" value="{{.Key}}" readonly spellcheck="false" autocomplete="off"></div></li>
+  <li class="step"><div class="step-head"><h2>Download the file</h2></div>
+  <p>Your site, your apps, what people sent, and every version of it, as it is at this moment.</p>
+  <form method="post" action="/transfer/copy">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <button type="submit">Download {{.File}}</button>
+  </form></li>
+</ol>
+<details><summary>Open it on a computer<span class="chev">{{icon "expand_more"}}</span></summary>
+  <p>In an empty folder with the file in it, and give the key when it asks:</p>
+  <pre><code>quilzo start --from {{.File}}</code></pre>
+  <p>It opens as it was, with a link to sign in by. Accounts you had connected are connected again there: their passwords are not in the copy. From there, <strong>Put it online</strong> takes it to a Cloudflare account again.</p>
+</details>
+<p><a href="/transfer">Back to Transfer</a></p>
+{{template "foot" .}}

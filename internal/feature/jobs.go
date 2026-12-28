@@ -4,6 +4,7 @@
 package feature
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -71,7 +72,8 @@ type Job struct {
 type JobWhen struct {
 	On string `json:"on"`
 	Of string `json:"of"`
-	// Every is hour, day or week, or a number of them: "2 hours".
+	// Every is hour, day or week, or a number of them: "2 hours"; or a day
+	// of the week: "monday".
 	Every string `json:"every"`
 	At    string `json:"at"`
 }
@@ -137,7 +139,7 @@ const jobManner = `How to work:
 // JobsPrompt is how a model is told to write jobs.
 const JobsPrompt = `- jobs: what the app does by itself, with nobody asking: [{name, title, does, when, goal, reads_forms: [FORM], reads_records: [COLLECTION], writes_records: [COLLECTION], reads_app_data: [NAME], sets_app_data: {NAME: [FIELD]}, can: [...], tools: [...], skills: [...]}].
   does is one sentence for the person deciding on it. goal is what each run is to do, step by step, for the one doing it.
-  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, or a number of them such as "2 weeks". Leave when out for a job a person starts.
+  when is {"on": "form", "of": FORM}, {"on": "booking"}, {"on": "cancelled booking"}, {"on": "record", "of": COLLECTION}, {"on": "app data", "of": NAME} (somebody adds one), {"on": "app data changed", "of": NAME}, {"on": "page"} (one is published), {"on": "unanswered question"} (the chatbot could not answer), {"on": "person wanted"} (a visitor asked the chatbot for a person) or {"on": "subscriber"}; or a time, {"every": "day", "at": "08:00"}, with every one of hour, day or week, a number of them such as "2 weeks", or a day such as "friday". Leave when out for a job a person starts.
   Name only the forms and records it needs. A job that reads a form may also write notes beside each message, such as what it is about, or a drafted reply that somebody then sends with one press. A drafted reply goes there, never in a record.
   A job that starts from one of the app's data reads and fills in that one and no other. It fills in only the fields named in sets_app_data; whoever the app shows them to sees what it wrote.
   can is any of "read pages", "draft pages", "translate pages", "check the site", "read figures", "propose newsletter" and "propose app message". A person publishes and sends what it drafts or proposes.
@@ -390,9 +392,16 @@ func (w JobWhen) trigger(forms, records []string, zone string) (*agent.Trigger, 
 		}
 		return &agent.Trigger{On: string(t), Where: of, PerDay: jobEventsDay}, reads, nil
 	}
+	if day := strings.TrimSuffix(strings.TrimPrefix(every, "every "), "s"); day != "" {
+		if _, ok := agent.Weekday(day); ok {
+			t := &agent.Trigger{On: agent.OnSchedule, Every: agent.Duration(7 * 24 * time.Hour), Day: day,
+				At: cmp.Or(strings.TrimSpace(w.At), "09:00"), Zone: zone}
+			return t, reads, nil
+		}
+	}
 	parts := reJobEvery.FindStringSubmatch(every)
 	if parts == nil {
-		return nil, reads, fmt.Errorf("%q is not how often; that is hour, day or week, or a number of them", clip(every, 40))
+		return nil, reads, fmt.Errorf("%q is not how often; that is hour, day or week, a number of them, or a day such as monday", clip(every, 40))
 	}
 	n := 1
 	if parts[1] != "" {

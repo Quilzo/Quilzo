@@ -996,13 +996,16 @@ func buildMCP(root string, s *store.Store, caller *Caller, tplDir string) *mcp.S
 		Summary: "use the site's forms as a visitor would: fill fields, press buttons, follow links; nothing is kept or sent",
 		Detail: "Starts at a path, published or (draft true) as the draft would publish, and takes steps in order: " +
 			`{"fill": NAME, "value": TEXT} fills a field, {"press": NAME} presses a button or follows a link, ` +
-			"each named as the outline names it or by its reference there. A browser with no scripts does it, as " +
+			"each named as the outline names it or by its reference there. " +
+			`{"as": WHO} goes on as somebody made up for the try: "member", "another member", a role the app has, ` +
+			`or "visitor"; {"open": PATH} opens another page in the same copy, so one can book and the desk can ` +
+			"see it. A browser with no scripts does it, as " +
 			"the site needs none: what a form sends is what its markup says to. Contact forms, bookings, the " +
 			"newsletter's sign-up and the boards write to a copy made for the try, and what the site would have " +
 			"sent (webhooks, mail) is listed and sent nowhere. Each step's page comes back as an outline; a step " +
 			"that cannot be done says why, and the try stops there.",
 		Args: map[string]string{"path": "the page to start at, such as /contact", "draft": "true for the draft",
-			"steps": `the steps, in order: {"fill": NAME, "value": TEXT} or {"press": NAME}`},
+			"steps": `the steps, in order: {"fill": NAME, "value": TEXT}, {"press": NAME}, {"as": WHO} or {"open": PATH}`},
 		Types:    map[string]string{"draft": "boolean", "steps": "array"},
 		Keywords: []string{"try", "submit", "fill", "form", "press", "click", "sign", "book", "booking", "works", "test", "send"},
 	}, func(_ context.Context, a map[string]any) (any, error) {

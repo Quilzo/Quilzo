@@ -548,3 +548,21 @@ func TestAFormOfferedOnlyWhereNobodyCanReachItIsNotOffered(t *testing.T) {
 	st.Members = &Members{Store: members, Mode: "open", Party: memberSiteParty}
 	answers("membership open", map[string]bool{"club": true, "unlaunched": false})
 }
+
+// Pressed twice, or sent again by a browser that got no answer: thanked both
+// times, kept and told of once.
+func TestTheSameSubmissionTwiceIsOne(t *testing.T) {
+	st, fs := withForm(t)
+	told := 0
+	st.Forms.Notify = func(string, string) { told++ }
+	sent := url.Values{"name": {"Dana"}, "email": {"dana@example.com"}, "message": {"hello"},
+		form.StampField: {signed(time.Now().Add(-time.Minute))}}
+	for range 2 {
+		if w := post(t, st, "/form/contact", sent); w.Code != http.StatusOK && w.Code != http.StatusSeeOther {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+	}
+	if subs, _ := fs.List("contact"); len(subs) != 1 || told != 1 {
+		t.Errorf("%d kept and told %d times", len(subs), told)
+	}
+}

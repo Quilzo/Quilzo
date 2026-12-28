@@ -272,6 +272,21 @@ func TestTheFirstQuestionConnectsAModelToo(t *testing.T) {
 	if !strings.Contains(page, "Already running on this computer") || !strings.Contains(page, "Nothing you write leaves this computer") {
 		t.Error("a model found here is not offered first")
 	}
+	// None found: somebody with no key is told what would be, but not on
+	// Cloudflare, where none is looked for.
+	look, free := srv.Models.Here, "With Ollama or LM Studio running on this computer"
+	for _, c := range []struct {
+		look func(context.Context) []ModelService
+		says bool
+	}{{func(context.Context) []ModelService { return nil }, true}, {nil, false}} {
+		srv.Models.Here = c.look
+		page := get(t, srv, "/assist", admin).Body.String()
+		whole(t, page)
+		if strings.Contains(page, free) != c.says || strings.Contains(page, "Nothing you write leaves this computer") {
+			t.Errorf("looked for %v, and told of a free one: %v", c.look != nil, !c.says)
+		}
+	}
+	srv.Models.Here = look
 	ask := func(key string) *httptest.ResponseRecorder {
 		return postForm(t, srv, "/assist", admin, url.Values{"asked": {"A site for our bakery"}, "service": {"example"}, "key": {key}}.Encode())
 	}

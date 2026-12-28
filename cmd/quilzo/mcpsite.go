@@ -83,7 +83,7 @@ func registerSiteOps(srv *mcp.Server, root string, caller *Caller) {
 		Keywords: []string{"website", "site", "build", "create", "new site", "landing", "homepage", "make"},
 		Required: []string{"description"},
 	}, func(ctx context.Context, a map[string]any) (any, error) {
-		ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
+		ctx, cancel := drafting(ctx)
 		defer cancel()
 		brief := feature.SiteBrief{Description: str(a, "description"), Name: str(a, "name"),
 			Kind: str(a, "kind"), Style: str(a, "style"), Colour: str(a, "colour"), Scheme: str(a, "scheme")}

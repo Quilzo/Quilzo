@@ -1040,6 +1040,8 @@ const askCSS = `.qz-ask main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3
 .qz-button-quiet{font:inherit;padding:.4rem .9rem;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit;cursor:pointer;text-decoration:none;display:inline-block}
 .qz-end{margin-top:1.5rem}
 .qz-home{margin:0 0 .75rem;font-size:.9em}
+.qz-ask main>h1{margin-block-end:1.25rem}
+.qz-ask main>p:has(>.qz-button){margin-block-start:1.5rem}
 .qz-log{display:grid}
 .qz-log .qz-q-turn{justify-self:end;max-width:85%;background:color-mix(in srgb,currentColor 7%,transparent)}
 .qz-sources-title{font-size:1em;margin:.8rem 0 .2rem}

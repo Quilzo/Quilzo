@@ -271,7 +271,7 @@ func TestAnAppGrowsAndIsNotTakenAwayWithPeoplesWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Rewrite(c, r, anaID, []string{"urgent"}, map[string]string{"urgent": "Yes"}, ""); err != nil {
+	if _, err := st.Rewrite(c, r, memberdata.Reader{ID: anaID}, []string{"urgent"}, map[string]string{"urgent": "Yes"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	// The app is not taken off under the addition, or under people's work.

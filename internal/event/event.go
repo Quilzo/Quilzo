@@ -172,17 +172,6 @@ func Describe(t Type) string {
 	return string(t)
 }
 
-// VisitorCaused reports whether an event is something a visitor did, so
-// anything it starts treats what it reads about it as untrusted.
-func VisitorCaused(t Type) bool {
-	switch t {
-	case FormSubmitted, HandoffRequested, ChatbotUnanswered, BookingMade, BookingCancelled,
-		SubscriberJoined, SubscriberLeft, MemberRecordAdded, MemberRecordChanged:
-		return true
-	}
-	return false
-}
-
 // MaxChain is how many agents' runs may lead one to the next before an
 // event starts nothing more. One agent publishing because of another is
 // work; a fourth is a loop nobody designed.

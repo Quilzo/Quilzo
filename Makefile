@@ -49,6 +49,7 @@ build:
 # cross-compiled — with it on, every target but the host needs a toolchain.
 build-all:
 	@mkdir -p bin
+	$(GO) run ./scripts/desktop resource $(VERSION)
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		ext=""; [ "$$os" = "windows" ] && ext=".exe"; \

@@ -165,12 +165,6 @@ func (s *Store) UnbindCollection(collection string) {
 	delete(s.Collections, collection)
 }
 
-// CollectionType names the type a collection's records must satisfy, if any.
-func (s *Store) CollectionType(collection string) (string, bool) {
-	t, ok := s.Collections[collection]
-	return t, ok
-}
-
 // CheckRecord validates one record's fields against its collection's type.
 //
 // Nil when the collection is unbound, which is every collection until somebody

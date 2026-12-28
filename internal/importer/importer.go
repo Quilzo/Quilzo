@@ -147,19 +147,6 @@ func Import(src Source, r io.Reader, now time.Time) (*Report, error) {
 	return nil, fmt.Errorf("unknown source %q; try wordpress, markdown or json", src)
 }
 
-// jsonCollection reads the shape the JSON exporter writes for a collection,
-// and false for anything else.
-//
-// The export reads its own files now (export.ReadCollection), so this is a
-// wrapper over it, kept for whatever in this package reaches for it.
-func jsonCollection(body []byte) (*Report, bool) {
-	c, ok := export.ReadCollection(body)
-	if !ok {
-		return nil, false
-	}
-	return jsonReport(c), true
-}
-
 // Detect guesses the format from the bytes, so the common case needs no flag.
 func Detect(body []byte) (Source, bool) {
 	head := body
@@ -606,17 +593,6 @@ func jsonReport(c *export.Content) *Report {
 		rep.Records = append(rep.Records, Record(r))
 	}
 	return rep
-}
-
-// jsonPage converts one object. authoritative says whether the given name is
-// the page's identity — true when it came from a map key, false when it is a
-// positional placeholder for an array element.
-//
-// A wrapper over export.ReadPage, which the export's reader names its pages
-// with, kept for whatever in this package reaches for it.
-func jsonPage(item map[string]any, given string, authoritative bool) (Page, error) {
-	p, err := export.ReadPage(item, given, authoritative)
-	return Page(p), err
 }
 
 // -- shared ------------------------------------------------------------------

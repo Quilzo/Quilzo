@@ -35,7 +35,7 @@ const MaxBrought = 10000
 // Brings is the fields a row may fill in, in the collection's order: a file
 // is not one a spreadsheet holds.
 func (c *Collection) Brings() []string {
-	may := append(c.FieldsFor(Who{Kind: Owner}, Create), c.FieldsFor(Who{Kind: Staff}, Change)...)
+	may := append(c.Creatable(), c.FieldsFor(Who{Kind: Staff}, Change)...)
 	var out []string
 	for _, fl := range c.Fields {
 		if fl.Kind != form.File && slices.Contains(may, fl.Name) {
@@ -132,6 +132,11 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
+	for _, row := range rows {
+		if err := s.checkLinks(c, Taken{Values: row.Values}, nil); err != nil {
+			return nil, fmt.Errorf("line %d: %w", row.Line, err)
+		}
+	}
 	b := batch{Collection: c.Name}
 	if b.ID, err = collection.NewID(); err != nil {
 		return nil, err
@@ -147,11 +152,21 @@ func (s *Store) Bring(c *Collection, rows []Row) ([]Record, error) {
 	}
 	slices.Sort(ids)
 	now := s.now().UTC()
+	var taken map[string]int
+	if c.Places != nil {
+		taken = c.Places.taken(have, "")
+	}
 	out := make([]Record, 0, len(rows))
 	for i, row := range rows {
 		r := Record{ID: ids[i], Collection: c.Name, Owner: row.Owner, Values: maps.Clone(row.Values), Created: now, Updated: now, Brought: b.ID}
 		r.written(c)
 		r.Held = false
+		if c.Places != nil {
+			if err := c.fits(taken, r); err != nil {
+				return nil, fmt.Errorf("line %d: %w", row.Line, err)
+			}
+			taken[c.Places.spot(r)] += c.Places.takes(r)
+		}
 		out = append(out, r)
 	}
 	if err = s.begin(b); err == nil {

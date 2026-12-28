@@ -10,7 +10,9 @@
 //
 //	go run ./internal/art/gen [-w 1600] [-only blocks] DIR
 //
-// It writes DIR/NAME.png; the shelf keeps them as JPEGs without subsampling.
+// It writes DIR/NAME.png, with those three in its red, green and blue. The
+// shelf keeps them as JPEGs without subsampling, at quality 90: the first as
+// Y, and the others as Cb and Cr from 16 to 240.
 package main
 
 import (

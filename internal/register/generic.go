@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quilzo/quilzo/internal/auth"
 	"github.com/quilzo/quilzo/internal/collection"
 	"github.com/quilzo/quilzo/internal/sheet"
 )
@@ -391,22 +390,6 @@ func plainOf(v json.RawMessage) string {
 // out from the two typed numbers; nobody types it, and nothing a model
 // wrote is in it.
 func (r Risk) rating() int64 { return r.Likelihood * r.Impact }
-
-// Eligible is how many of a policy's principals may do act on resource:
-// how many people may decide something, for the N of M an approval
-// records.
-func Eligible(p *auth.Policy, act auth.Action, resource string) int {
-	if p == nil {
-		return 0
-	}
-	n := 0
-	for _, who := range p.Principals() {
-		if p.Evaluate(who, act, resource).Allowed {
-			n++
-		}
-	}
-	return n
-}
 
 // FilterFields is the fields of a kind a filter may name, in the order of
 // its schema: every field that holds one value or a list of them.

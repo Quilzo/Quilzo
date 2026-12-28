@@ -2,7 +2,13 @@
    and spacing are the site's; what follows a comma is for one that names
    none of them. */
 /* The page's title, clear of what is above it. */
-main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
+main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem);margin-bottom:var(--space-5,1.5rem)}
+/* What follows the title of a page people work on begins under it, and not a
+   screen further down as on a page that is read. */
+main>.wrap:first-child:has(+.section .qz-app)+.section{padding-top:0}
+main>.wrap:first-child:has(+.section .qz-app)>.section-head :is(h1,h2){font-size:clamp(1.875rem,1.5rem + 1.6vw,2.75rem);margin-bottom:0}
+main>.section:has(.qz-app)>.wrap>.section-head{margin-bottom:var(--space-4,1rem)}
+main>.section:has(.qz-app)>.wrap>.section-head>h2{font-size:clamp(1.375rem,1.25rem + .7vw,1.75rem)}
 /* Right under the page's title, which is its heading too. */
 .qz-app-first>.wrap>.section-head{margin-bottom:0}
 .qz-app-first>.wrap>.section-head>.lead{margin-bottom:var(--space-5,1.5rem)}
@@ -35,11 +41,20 @@ main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
 .qz-app-list,.qz-app-grid,.qz-app-cards{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3,.75rem)}
 .qz-app-grid{grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr))}
 .qz-app-card{display:grid;gap:var(--space-2,.5rem);padding:var(--space-4,1rem);align-content:start;position:relative;min-width:0}
-.qz-app-title{margin:0;font-size:var(--text-base,1rem);overflow-wrap:anywhere}
+/* A record is a card people work with, and not one that sells something: no
+   taller than what it says, its name no larger than a name in a list, and its
+   words at its left, whatever a design does with the cards of its pages. */
+.card.qz-app-card,.card.qz-app-one,.card.qz-app-form,.card.qz-fig-tile{min-height:0;justify-content:normal;isolation:auto;overflow:visible}
+.card.qz-app-card,.card.qz-app-card:hover{border-radius:var(--radius-lg,16px)}
+.card.qz-app-one,.card.qz-app-form{padding:clamp(1rem,3vw,1.75rem)}
+.qz-app-title{overflow-wrap:anywhere}
+.card.qz-app-card>h3.qz-app-title{margin:0;font-size:var(--text-base,1rem);line-height:1.35;letter-spacing:normal;font-weight:650}
+.card.qz-app-one>h3{margin:0;font-size:clamp(1.25rem,1.1rem + .8vw,1.625rem);line-height:1.2}
+.qz-app-title a{display:inline-block;min-height:24px}
 .qz-app-title a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}
 .qz-app-facts{margin:0;display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:var(--text-sm,.875rem)}
 .qz-app-facts div{display:flex;gap:.4rem;align-items:baseline;min-width:0}
-.qz-app-facts dt{color:var(--on-surface-variant,inherit);flex:none;max-width:50%}
+.qz-app-facts dt{color:var(--on-surface-variant,inherit);flex:none;max-width:12rem}
 .qz-app-facts dt::after{content:":"}
 .qz-app-facts dd{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .qz-app-cover{display:block;margin:calc(-1*var(--space-4,1rem)) calc(-1*var(--space-4,1rem)) var(--space-3,.75rem);border-radius:inherit}
@@ -78,6 +93,19 @@ main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
 .qz-app-table td,.qz-app-table th{vertical-align:middle}
 .qz-app-one{display:grid;gap:var(--space-4,1rem);max-width:52rem}
 .qz-app-one h3{margin:0;overflow-wrap:anywhere}
+.qz-app-under{border-top:1px solid var(--outline-variant,#ddd);padding-top:var(--space-4,1rem)}
+.qz-app-under h4{margin:0 0 var(--space-2,.5rem)}
+.qz-app-under ul{list-style:none;margin:0 0 var(--space-3,.75rem);padding:0;display:grid}
+.qz-app-under li{display:flex;flex-wrap:wrap;gap:var(--space-2,.5rem);align-items:center;min-height:44px;border-bottom:1px solid var(--outline-variant,#ddd)}
+.qz-app-under li a{flex:1 1 12rem;overflow-wrap:anywhere}
+.qz-app-under p{margin:0;display:flex;flex-wrap:wrap;gap:var(--space-3,.75rem);align-items:center}
+.qz-app-past ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3,.75rem)}
+.qz-app-past p,.qz-app-past dl,.qz-app-past dd{margin:0}
+.qz-app-past dl>div{display:flex;flex-wrap:wrap;gap:0 var(--space-2,.5rem)}
+.qz-app-past ins{text-decoration:none;font-weight:600}
+.qz-app-past dd{overflow-wrap:anywhere}
+.qz-app-of{margin:0}
+.qz-app-waits{background:var(--primary-container,#e8def8);color:var(--on-primary-container,#1d192b)}
 .qz-app-all{display:grid;grid-template-columns:minmax(7rem,auto) 1fr;gap:.6rem 1.25rem;margin:var(--space-4,1rem) 0 0}
 .qz-app-all dt{color:var(--on-surface-variant,inherit)}
 .qz-app-all dd{margin:0;overflow-wrap:anywhere}
@@ -147,3 +175,34 @@ main>.wrap:first-child>.section-head{padding-top:var(--space-6,2rem)}
 @media (forced-colors:active){.qz-fig{--ground:Canvas;--on-surface:CanvasText;--dim:CanvasText;--outline-variant:color-mix(in srgb,CanvasText 45%,Canvas)}}
 .qz-fig td{font-variant-numeric:tabular-nums}
 @container (max-width:34rem){.qz-fig-row{grid-template-columns:minmax(0,1fr)}.qz-fig-x.wide{display:none}}
+/* What waits on this device to be sent, over what is there already. */
+.qz-app-waiting{display:grid;gap:var(--space-3,.75rem);margin-block:var(--space-4,1rem)}
+.qz-app-waiting[hidden]{display:none}
+.qz-app-waiting-says{margin:0;font-size:var(--text-base,1rem);font-weight:650}
+.qz-app-waiting .qz-app-card{border-inline-start:3px solid var(--primary,currentColor)}
+.qz-app-waiting .qz-app-card p{margin:0}
+.qz-app-acts{display:flex;flex-wrap:wrap;gap:var(--space-2,.5rem)}
+/* A hand with a field: a code read, a place found, a signature drawn. */
+.qz-by-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2,.5rem)}
+.qz-by-row>input{flex:1 1 12rem;min-width:0}
+.qz-by-sign{display:grid;gap:var(--space-2,.5rem)}
+.qz-by-sign[hidden]{display:none}
+.qz-by-sign canvas{width:100%;max-width:36rem;height:auto;background:#fff;border:1px solid var(--outline,currentColor);border-radius:var(--radius,8px);touch-action:none;cursor:crosshair}
+.qz-by-scan{border:0;border-radius:var(--radius-lg,16px);padding:var(--space-4,1rem);max-width:min(92vw,32rem);background:var(--surface,#fff);color:var(--on-surface,#111)}
+.qz-by-scan::backdrop{background:rgb(0 0 0/.6)}
+.qz-by-scan video{display:block;width:100%;max-height:60vh;border-radius:var(--radius,8px);background:#000;margin-block:var(--space-3,.75rem)}
+.qz-app-print{margin:0}
+.qz-app-remind:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
+@media print{
+.qz-app-print,.qz-app-remind,.qz-app-back,.qz-app-bar,.qz-app-edit,.qz-app-waiting,.qz-app-said,.qz-app-told,.qz-app-quick,.qz-app-under .btn,.qz-app-one>p>a{display:none!important}
+main:has(.qz-app-one,button[data-app-print])>.section:not(:has(.qz-app-one,button[data-app-print])){display:none}
+.qz-app time,.qz-app .chip,.qz-app-table td:has(time){white-space:nowrap}
+.qz-app a::after{content:none!important}
+.qz-app a{color:inherit;text-decoration:none}
+.card.qz-app-one,.card.qz-app-card{border:0;padding:0;background:none;color:#000;box-shadow:none}
+.qz-app-table{overflow:visible}
+.qz-app-table table{width:100%;font-size:9.5pt}
+.qz-app-table thead{display:table-header-group}
+.qz-app-table tr,.qz-app-card,.qz-app-under li{break-inside:avoid}
+.qz-app-all img,.qz-by-sign canvas{max-height:9cm;width:auto}
+}

@@ -35,7 +35,6 @@
 package codescan
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -257,8 +256,6 @@ func looksSecret(match string) bool {
 	}
 	return entropy(value) > 3.5
 }
-
-func fmtRule(id string) string { return fmt.Sprintf("codescan.%s", id) }
 
 // SecretSpans are where credentials are in text, as byte offsets: the
 // secret rules' matches, confirmed as Scan confirms them. For a caller that

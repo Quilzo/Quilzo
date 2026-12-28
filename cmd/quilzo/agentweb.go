@@ -31,11 +31,14 @@ func holdsWeb(m agent.Manifest) bool {
 	return false
 }
 
+// webClient reaches the web for an agent, and only the public one.
+func webClient() *fetch.Client { return fetch.For("agent-web") }
+
 // webGet reads an address for an agent: a variable so a test can stand in
 // for the web. Every address a redirect leads to is put to hop, which holds
 // it to the agent's declaration, before anything is sent there.
 var webGet = func(ctx context.Context, address string, hop func(*url.URL) error) (web.Page, error) {
-	c := fetch.For("agent-web")
+	c := webClient()
 	c.Limits = fetch.Limits{MaxBytes: web.MaxFetched, Timeout: 20 * time.Second, MaxRedirects: 3}
 	c.Redirect = hop
 	r, err := c.Get(ctx, address)

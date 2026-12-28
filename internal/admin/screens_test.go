@@ -196,6 +196,9 @@ var notAScreen = map[string]string{
 	"/newsletter/export.csv":      "is a download of the list as CSV; Newsletter explains a site with none",
 	"/records/export": "is a download of a collection as CSV, linked from the Records screen beside each " +
 		"collection; records_typed_test.go downloads one",
+	"/publish": "is where the button that publishes posts to; opened, as after signing in again, it goes to what " +
+		"would be published. TestAnAddressThatTakesAChangeOpensItsScreen opens it",
+	"/save": "is where the editor posts to; opened, it goes to the site's pages, by the same test",
 	"/pages/new": "is where the New page form on Pages goes: it turns an address into a page name " +
 		"and redirects to the editor, so there is nothing to render",
 	"/security/controls/component": "is a download of OSCAL JSON",

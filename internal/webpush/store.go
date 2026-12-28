@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,9 @@ import (
 type Store interface {
 	// Add keeps a subscription, replacing one with the same address.
 	Add(Subscription) error
+	// Change is one step over the one with this address, which is nil when
+	// there is none: what fn answers is kept in its place, and nil drops it.
+	Change(endpoint string, fn func(had *Subscription) *Subscription) error
 	// Remove drops the subscription with this address, and says whether
 	// there was one.
 	Remove(endpoint string) (bool, error)
@@ -39,6 +43,8 @@ type Store interface {
 	Count() (int, error)
 	// Has says whether a subscription with this address is kept.
 	Has(endpoint string) (bool, error)
+	// Get is the one with this address, or nil.
+	Get(endpoint string) (*Subscription, error)
 }
 
 // MaxSubscriptions is the most subscriptions a site keeps. Anybody may
@@ -86,6 +92,57 @@ func (d Dir) Add(s Subscription) error {
 	}
 	defer done()
 	return atomicfile.Write(d.file(s.Endpoint), b, 0o600)
+}
+
+// Change is one step over a subscription.
+func (d Dir) Change(endpoint string, fn func(had *Subscription) *Subscription) error {
+	if strings.TrimSpace(endpoint) == "" {
+		return errors.New("a subscription has an address")
+	}
+	done, err := d.hold()
+	if err != nil {
+		return err
+	}
+	defer done()
+	path := d.file(endpoint)
+	had, err := d.Get(endpoint)
+	if err != nil {
+		return err
+	}
+	next := fn(had)
+	if next == nil {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	b, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(path, b, 0o600)
+}
+
+// Get is the subscription with an address, or nil. One that cannot be read is
+// as good as none: its browser asks again.
+func (d Dir) Get(endpoint string) (*Subscription, error) {
+	b, err := atomicfile.Read(d.file(endpoint))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var s Subscription
+	if json.Unmarshal(b, &s) != nil || s.Endpoint != endpoint {
+		return nil, nil
+	}
+	return &s, nil
+}
+
+// ForAll is the browsers that asked for what a person sends everybody.
+func ForAll(subs []Subscription) []Subscription {
+	return slices.DeleteFunc(subs, func(s Subscription) bool { return s.Only })
 }
 
 // Remove drops a subscription.

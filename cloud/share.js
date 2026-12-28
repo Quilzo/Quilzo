@@ -245,3 +245,34 @@ export function confined(ops, piece) {
   for (const name of ['rename', 'link']) out[name] = (a, b) => { a = clean(a); b = clean(b); may(a); may(b); return ops[name](a, b); };
   return out;
 }
+
+// How soon the office is told of what a visitor did, by where it was written.
+// An agent somebody is waiting for starts at once; what staff are told of, and
+// agents that start by themselves, within a minute, and then every ten at the
+// most, so that a busy form does not keep the office up all day; the log's box
+// within the hour. While the office is awake it looks by itself.
+const TELL = [
+  { dir: STORE + 'chatact/', after: 0, every: 5_000 },
+  { dir: STORE + 'events/site/', after: 60_000, every: 600_000 },
+  { dir: STORE + 'logbox/', after: 3_600_000, every: 3_600_000 },
+];
+
+// news is when the office is told: say tells it now, and later sets the clock
+// for it. What the office writes itself, inside own, is no news to it. It says
+// every quarter of a minute that it is there, in one of these folders, and
+// waking it for that kept both parts up all day for nobody.
+export function news(say, later, now = Date.now) {
+  let told = 0, due = 0, office = 0;
+  return {
+    own(f) { office++; try { return f(); } finally { office--; } },
+    told() { told = now(); due = 0; },
+    wrote(p) {
+      const t = !office && TELL.find((t) => p.startsWith(t.dir) && !p.endsWith('.lock'));
+      if (!t) return;
+      const at = Math.max(now() + t.after, told + t.every);
+      if (due && due <= at) return;
+      due = at;
+      if (at <= now()) say(); else later(at);
+    },
+  };
+}

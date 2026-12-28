@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Quilzo/quilzo",
   "title": "Quilzo",
-  "description": "Self-hosted AI agent platform: each call held to a declaration, risky ones approved, all logged.",
+  "description": "One AI agent builds your web app, then does its daily work, within limits you set. Self-hosted.",
   "repository": {
     "url": "https://github.com/Quilzo/Quilzo",
     "source": "github"
   },
   "websiteUrl": "https://quilzo.github.io",
-  "version": "0.1.1",
+  "version": "0.4.1",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/quilzo/quilzo:0.1.1",
+      "identifier": "ghcr.io/quilzo/quilzo:0.4.1",
       "transport": {
         "type": "stdio"
       },
