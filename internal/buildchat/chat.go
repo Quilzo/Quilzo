@@ -313,6 +313,9 @@ type Offer struct {
 	Told   []Told `json:"told,omitempty"`
 	// Invites says the app is for people who are invited to it.
 	Invites bool `json:"invites,omitempty"`
+	// Unseen are the chatbots it adds that no visitor meets until somebody
+	// has tried them and said so.
+	Unseen []string `json:"unseen,omitempty"`
 }
 
 // Told is what one job is told to do, in full.

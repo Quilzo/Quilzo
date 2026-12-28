@@ -44,29 +44,47 @@ your own Cloudflare account, with the AI model you choose.
 
 ## Download
 
+Paste one line. It gets the program, checks it against the release, puts it with your
+other programs and opens it.
+
+**Windows:** open *Terminal* or *PowerShell* from the Start menu, and paste:
+
+```powershell
+irm https://quilzo.io/install.ps1 | iex
+```
+
+**Mac or Linux:** open *Terminal*, and paste:
+
+```bash
+curl -fsSL https://quilzo.io/install.sh | sh
+```
+
+**A server:**
+
+```bash
+docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv ghcr.io/quilzo/quilzo
+```
+
+It asks for no administrator and no password, and you can
+[read what it does](scripts/install.sh) first. The same line again gets a newer version,
+and [another takes it away](INSTALL).
+
+<details>
+<summary><b>Or take the file yourself</b></summary>
+
+It is one file, with nothing to install beside it.
+
 | Your computer | The file |
 |---|---|
 | **Windows** | [Download for Windows](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-windows-amd64.exe) · [on ARM](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-windows-arm64.exe) |
 | **Mac** | [Download for Apple silicon](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64) · [for Intel](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-amd64) |
 | **Linux** | [Download for Linux](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64) · [on ARM](https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-arm64) |
-| **A server** | `docker run -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -v quilzo:/srv ghcr.io/quilzo/quilzo` |
 
-It is one file, with nothing to install beside it.
+Windows and a Mac warn about a file a browser brought until its maker is known to
+Microsoft or Apple, and Quilzo's is not yet. The line above brings it another way and
+checks it itself. [How to check a file](INSTALL) you took by hand.
 
-**On Windows,** open the file. Windows warns about any new program that few people have
-opened yet; [check the file](INSTALL) first, then choose *More info* and *Run anyway*.
-
-**On a Mac or Linux,** paste one line into a terminal. It fetches the file and starts it:
-
-```bash
-# A Mac with Apple silicon. Intel: quilzo-darwin-amd64
-curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-darwin-arm64 -o quilzo && chmod +x quilzo && ./quilzo start
-```
-
-```bash
-# Linux. On ARM: quilzo-linux-arm64
-curl -fL https://github.com/Quilzo/Quilzo/releases/latest/download/quilzo-linux-amd64 -o quilzo && chmod +x quilzo && ./quilzo start
-```
+</details>
 
 Your browser opens. Then:
 

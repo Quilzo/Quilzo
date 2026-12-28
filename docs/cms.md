@@ -35,17 +35,28 @@ Every screen of the admin has a Help link that opens the page about it in the
 
 ## Start here
 
-Download the program from the
-[latest release](https://github.com/Quilzo/Quilzo/releases/latest)
-([INSTALL](../INSTALL) says how to check it), then run:
+Paste one line. On Windows, in Terminal or PowerShell:
+
+```powershell
+irm https://quilzo.io/install.ps1 | iex
+```
+
+On a Mac or Linux, in a terminal:
+
+```bash
+curl -fsSL https://quilzo.io/install.sh | sh
+```
+
+It gets the program, checks it, puts it with your other programs and opens it.
+[INSTALL](../INSTALL) says what goes where, how to take it away, and how to take
+the file from the [latest release](https://github.com/Quilzo/Quilzo/releases/latest)
+yourself. From then on, open Quilzo as you open any program, or run:
 
 ```bash
 quilzo start              # makes what is missing, runs the admin and the site, and prints a link
 ```
 
-On Windows, opening the downloaded file does the same.
-
-Open the link it prints. It adds your passkey, once, and signs you in. A passkey
+Open the link it prints, if your browser did not. It adds your passkey, once, and signs you in. A passkey
 is how your phone or computer proves it is you, with a fingerprint, a face or a
 PIN. There is no password to remember.
 
@@ -1933,6 +1944,41 @@ a record says once nobody need be.
   and the day itself cannot be one.
 - It goes through the browser maker's push service, encrypted for that browser.
 - It goes once. A day the program was not running is not made up for.
+
+### Only so many places
+
+Twenty climbers in a session, one booking of a court at an hour, forty at an
+event:
+
+```json
+"places": {"most": 20, "per": ["day", "starts"], "of": "climbers", "unless": {"status": ["Cancelled"]}}
+```
+
+`most` is how many fit among the records that say the same in every field of
+`per`; without `per`, among all of them. `of` is the number field that says how
+many one record takes, such as how many people come; without it each takes one.
+A record that says what `unless` names takes none, so a cancelled booking gives
+its places back.
+
+- The next one too many is refused, and the page says how many places are left.
+  What was typed stays in the form.
+- Two people who send at the same moment are not both given the last place: it
+  is counted while the store is held.
+- It holds for whoever writes, through the page, the device's own copy of the
+  app, or a job, and when somebody moves a record to another time.
+- A field marked sensitive cannot be counted by, since being told that it is
+  full says that somebody else wrote the same.
+
+Ask for it in your own words: "no more than twenty climbers in a session".
+
+### Changing the questions of an app in use
+
+"Sessions start at 8 now, and ask for a phone number too." The assistant offers
+the change as one card, in plain words, and it goes in when you press for it. A
+field can be called something else, have other choices, or no longer have to be
+answered, and new ones can be added. What people wrote stays as they wrote it,
+also where it was a choice that is gone. Taking the change off again under
+**Make** puts the questions back.
 
 ### Files and photographs in a record
 
