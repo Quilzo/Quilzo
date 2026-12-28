@@ -169,15 +169,6 @@ jobs:
             from the download itself: `gh attestation verify FILE --repo
             Quilzo/Quilzo --bundle quilzo.intoto.jsonl`.
 
-  # The image, published where somebody can actually pull it.
-  #
-  # A self-hosted CMS whose only installation route is "clone it and have a Go
-  # toolchain" has no distribution. The Dockerfile has existed since the start
-  # and nothing ever pushed what it built, so the image was real and
-  # unobtainable — which is the same as not having one.
-  #
-  # Multi-arch, because arm64 is where a lot of self-hosting actually happens
-  # and an amd64-only image is an image half the audience cannot run.
   # What the site tells people to paste, from the release as it is now, on
   # each system it is for.
   installers:
@@ -210,7 +201,26 @@ jobs:
           $got = & "$env:LOCALAPPDATA\Programs\Quilzo\quilzo.exe" version | Out-String
           $got
           if ($got -notlike "*$($env:WANT.TrimStart('v'))*") { throw "it is not $env:WANT" }
+      # The newer PowerShell, which many have beside the one of Windows, and
+      # over the one that is there already.
+      - name: And in the newer PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          irm "$env:FROM/install.ps1" | iex
+          $got = & "$env:LOCALAPPDATA\Programs\Quilzo\quilzo.exe" version | Out-String
+          if ($got -notlike "*$($env:WANT.TrimStart('v'))*") { throw "it is not $env:WANT" }
 
+  # The image, published where somebody can actually pull it.
+  #
+  # A self-hosted CMS whose only installation route is "clone it and have a Go
+  # toolchain" has no distribution. The Dockerfile has existed since the start
+  # and nothing ever pushed what it built, so the image was real and
+  # unobtainable — which is the same as not having one.
+  #
+  # Multi-arch, because arm64 is where a lot of self-hosting actually happens
+  # and an amd64-only image is an image half the audience cannot run.
   image:
     runs-on: ubuntu-latest
     needs: release
