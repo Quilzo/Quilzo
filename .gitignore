@@ -7,6 +7,8 @@ bin/
 # perfectly normal in `git status`.
 /quilzo
 *.exe
+# The icon and version a Windows build links in, written by scripts/desktop.
+*.syso
 
 # A store, which is data and not source. `quilzo init` makes one in the
 # working directory, so this is the file every contributor would otherwise

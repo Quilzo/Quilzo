@@ -2012,7 +2012,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 			return "", o.Secrets, err
 		},
 		Draft: func(description string, by admin.Actor) ([]byte, []string, string, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)
+			ctx, cancel := drafting(context.Background())
 			defer cancel()
 			d, err := draftFeature(ctx, root, description, signedIn(by))
 			if err != nil {
@@ -2053,7 +2053,7 @@ func featureHooks(root string, signedIn func(admin.Actor) *Caller) *admin.Featur
 		},
 		Design: ownDesign,
 		Site: func(ctx context.Context, b feature.SiteBrief, useModel bool, by admin.Actor) (admin.BuiltSite, error) {
-			ctx, cancel := context.WithTimeout(ctx, featureDraftTimeout)
+			ctx, cancel := drafting(ctx)
 			defer cancel()
 			return forAdmin(buildSite(ctx, root, b, useModel, signedIn(by)))
 		},

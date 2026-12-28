@@ -89,6 +89,9 @@ type Applied struct {
 	// Made is what was done, in the words a miss is named by, and On the
 	// pages it was done to.
 	Made, On map[string]bool
+	// Count is how many were made. Several can go by the same words, such
+	// as three sections of one page.
+	Count int
 }
 
 // Miss is an edit that could not be made, to which page, and why.
@@ -129,6 +132,7 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 			continue
 		}
 		out.Made[e.words()], out.On[e.Page] = true, true
+		out.Count++
 	}
 	return out
 }

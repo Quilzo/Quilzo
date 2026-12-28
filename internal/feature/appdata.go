@@ -40,6 +40,17 @@ type AppPart struct {
 	// Remind has people reminded of a day in what is theirs, from now on, in
 	// place of any other day they were reminded of.
 	Remind *memberdata.Remind `json:"remind,omitempty"`
+	// Changes are fields it has already, asked differently from now on.
+	Changes []FieldChange `json:"changes,omitempty"`
+	// Places is how many there is room for from now on, in place of any
+	// other number, which was PlacesWas.
+	Places    *memberdata.Places `json:"places,omitempty"`
+	PlacesWas *memberdata.Places `json:"places_was,omitempty"`
+}
+
+// empty reports whether it adds and changes nothing.
+func (a AppPart) empty() bool {
+	return len(a.Fields) == 0 && len(a.Rules) == 0 && len(a.Changes) == 0 && !a.History && !a.Offline && a.Remind == nil && a.Places == nil
 }
 
 // The accounts an app needs: whoever likes makes one, or those invited.
@@ -81,7 +92,7 @@ func validateAppData(p *Package, bad func(string, ...any), unique func(kind, nam
 		if slices.ContainsFunc(p.AppData, func(c memberdata.Collection) bool { return c.Name == a.Of }) {
 			bad("app data %q is declared here, so what is added to it is written there", a.Of)
 		}
-		if len(a.Fields) == 0 && len(a.Rules) == 0 && !a.History && !a.Offline && a.Remind == nil {
+		if a.empty() {
 			bad("the addition to app data %q adds nothing", a.Of)
 		}
 		named(fmt.Sprintf("the addition to app data %q", a.Of), a.Rules)
@@ -106,6 +117,9 @@ func (a AppPart) With(c memberdata.Collection) (memberdata.Collection, error) {
 		}
 		c.Fields = append(c.Fields, f)
 	}
+	if err := ask(&c, a.Changes); err != nil {
+		return c, err
+	}
 	for _, r := range a.Rules {
 		if !hasRule(c.Rules, r) {
 			c.Rules = append(c.Rules, r)
@@ -115,6 +129,9 @@ func (a AppPart) With(c memberdata.Collection) (memberdata.Collection, error) {
 	c.Offline = c.Offline || a.Offline
 	if a.Remind != nil {
 		c.Remind = a.Remind
+	}
+	if a.Places != nil {
+		c.Places = a.Places
 	}
 	return c, c.Validate()
 }
@@ -134,6 +151,11 @@ func (a AppPart) Without(c memberdata.Collection, kept func(field string) bool) 
 		}
 	}
 	c.Fields = fields
+	unask(&c, a.Changes)
+	if a.Places != nil && reflect.DeepEqual(c.Places, a.Places) {
+		c.Places = a.PlacesWas
+	}
+	c.Places = placesWithout(c.Places, gone)
 	var rules []memberdata.Rule
 	for _, r := range c.Rules {
 		added := hasRule(a.Rules, r)
@@ -163,6 +185,21 @@ func (a AppPart) Without(c memberdata.Collection, kept func(field string) bool) 
 		c.Remind = &still
 	}
 	return c
+}
+
+// placesWithout is how many there is room for once some fields are gone: by
+// a day that is no longer kept, there is nothing to count.
+func placesWithout(p *memberdata.Places, gone map[string]bool) *memberdata.Places {
+	if p == nil {
+		return nil
+	}
+	if gone[p.Of] || slices.ContainsFunc(p.Per, func(f string) bool { return gone[f] }) {
+		return nil
+	}
+	still := *p
+	still.Unless = maps.Clone(p.Unless)
+	maps.DeleteFunc(still.Unless, func(f string, _ []string) bool { return gone[f] })
+	return &still
 }
 
 func hasRule(rules []memberdata.Rule, r memberdata.Rule) bool {
@@ -230,6 +267,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		if c.Remind != nil {
 			text += " " + remindsOf(c, c.Remind) + "."
 		}
+		if c.Places != nil {
+			text += " T" + placesOf(c, c.Places)[1:] + "."
+		}
 		if may := c.FieldsFor(who(memberdata.Member), memberdata.Change); len(may) > 0 {
 			text += " Other people with an account can change " + labelled(c, may) + "."
 		}
@@ -265,6 +305,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		if len(a.Fields) > 0 {
 			says = append(says, "adds "+quoted(a.Fields)+" to it")
 			because = append(because, "people keep their own data in it")
+		}
+		for _, ch := range a.Changes {
+			says = append(says, ch.says())
 		}
 		for _, r := range a.Rules {
 			whom, does := "", map[string]string{memberdata.Read: "read", memberdata.Change: "change", memberdata.Create: "add", memberdata.Approve: "decide"}[r.May]
@@ -302,6 +345,9 @@ func (p *Package) appLines() (lines []Line, because []string) {
 		}
 		if a.Remind != nil {
 			says = append(says, remindsOf(&memberdata.Collection{Fields: a.Fields}, a.Remind))
+		}
+		if a.Places != nil {
+			says = append(says, placesOf(&memberdata.Collection{Fields: a.Fields}, a.Places))
 		}
 		lines = append(lines, Line{Text: fmt.Sprintf("What people keep in %s: %s", a.Of, strings.Join(says, "; ")), Flag: "personal"})
 	}
@@ -401,6 +447,11 @@ type AppDraft struct {
 	Offline bool `json:"offline,omitempty"`
 	// Remind has people reminded of a day in what is theirs.
 	Remind *memberdata.Remind `json:"remind,omitempty"`
+	// Places is how many there is room for.
+	Places *memberdata.Places `json:"places,omitempty"`
+	// Optional are fields app data has already that no longer have to be
+	// answered.
+	Optional []string `json:"optional,omitempty"`
 }
 
 // waitsOnADevice is what adding without a connection comes to, for whoever
@@ -521,7 +572,8 @@ const AppDataPrompt = `- app_data: what the people who use the app keep in it, s
   A field may also be worked out from the others of the same record, and is asked of nobody: {name, label, kind: "formula", formula, unit, decimals}. A formula has numbers, "words", the names of fields declared above it (number, date, choice, agree), + - * / ( ), = != < <= > >=, and, or, not, if(condition, value, otherwise), sum, average, min, max, round(x, 2), abs, days(from, to) and today(): price * quantity, or if(score >= 15, "High", "Low"). unit, such as £, kg or hours, and decimals are for a number and for a formula that comes to one.
   Figures and charts of it are the same section with another view: "figures" with figures: [{label, show, of, where, last_days}]; "bars" with group a choice field, or a record field for one bar each, such as hours by project; "columns" or "line" with group a date field, or "added" for the day each was added, and every: "day", "week" or "month". show is count, sum, average, lowest or highest, of is the number or formula it is of, split is a second choice drawn in colours, where is {FIELD: VALUE or [VALUES]}, last_days counts back from today by date, a date field, or by the day each was added.
   They are worked out from what whoever looks may read, so somebody who sees only their own sees their own figures. Only when the person asks that people see figures of records they may not read, say totals: {seen_by: "members" or "everybody", fields: [every FIELD those figures use, and "added"], smallest_group: 5} with the app data, and whose: "totals" in the section. No total is shown of fewer people than smallest_group.
-  To add to app data the site already has, name it and give only its new fields and what is new about who may change them.
+  places: {most: 20, per: [FIELD], of: a number field, unless: {CHOICE FIELD: [CHOICES that free the place again]}} is how many there is room for: no more than most among those with the same answer in every field of per. Twenty climbers in one session is most: 20, per: ["day", "time"], of: "climbers"; one booking of a court at an hour is most: 1, per: ["court", "day", "time"]; forty at an event is most: 40. The program holds everybody to it, also two who send at the same moment, and tells them when it is full. Say it for whatever can fill up or be taken twice, make those fields required, and never promise a limit without it.
+  To add to app data the site already has, name it and give only what is new: new fields, places, who may change them. A field it has already is named again only to change its label, its choices (all of them) or that it is required; its kind stays, and what people wrote stays.
 - accounts: who may make an account when the app needs them: "open" (anybody) or "invite" (those the owner invites). Say "invite" for a team, a class or a club.
 `
 
@@ -748,7 +800,7 @@ func asDrafted(c *memberdata.Collection) AppDraft {
 		SeenBy: "nobody", KeepDays: c.RetentionDays, Named: c.Signed, Review: c.Review,
 		MembersChange: c.FieldsFor(memberdata.Who{Kind: memberdata.Member}, memberdata.Change),
 		StaffChange:   c.FieldsFor(memberdata.Who{Kind: memberdata.Staff}, memberdata.Change)}
-	d.History, d.Offline, d.Remind = c.History, c.Offline, c.Remind
+	d.History, d.Offline, d.Remind, d.Places = c.History, c.Offline, c.Remind, c.Places
 	for _, role := range c.Roles() {
 		may := func(what string) []string {
 			return c.FieldsFor(memberdata.Who{Kind: memberdata.Role, Name: role}, what)
@@ -796,7 +848,7 @@ func (d AppDraft) collection() (memberdata.Collection, error) {
 	c := memberdata.Collection{Name: d.Name, Title: strings.TrimSpace(plaintext.Clean(d.Title)), Intro: d.Intro,
 		Notice: strings.TrimSpace(d.Notice), Purpose: strings.TrimSpace(d.Purpose), Basis: d.Basis,
 		RetentionDays: d.KeepDays, UntilErased: d.KeepDays == 0, Signed: d.Named && (member || len(d.Roles) > 0), Review: d.Review && member, History: d.History,
-		Offline: d.Offline, Remind: d.Remind}
+		Offline: d.Offline, Remind: d.Remind, Places: d.Places}
 	for _, f := range d.Fields {
 		c.Fields = append(c.Fields, drafted(f))
 	}
@@ -850,7 +902,10 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 			if old.Kind != f.Kind {
 				return part, fmt.Errorf("%s is %s there, and what people wrote in it is not made %s", f.Name, old.Kind, f.Kind)
 			}
-			continue // said again, and not new
+			if ch, differs := d.changed(old, f); differs {
+				part.Changes = append(part.Changes, ch)
+			}
+			continue
 		}
 		f.Required = false
 		part.Fields = append(part.Fields, f)
@@ -863,6 +918,16 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 			}
 		}
 		return out
+	}
+	for _, name := range d.Optional {
+		old, there := have.Field(name)
+		if !there {
+			return part, fmt.Errorf("optional names %q, which is not one of its fields", clip(name, 48))
+		}
+		if ch, differs := d.changed(old, form.Field{Name: name}); differs &&
+			!slices.ContainsFunc(part.Changes, func(c FieldChange) bool { return c.Name == name }) {
+			part.Changes = append(part.Changes, ch)
+		}
 	}
 	d.Private, d.MembersChange, d.StaffChange = fresh(d.Private), fresh(d.MembersChange), fresh(d.StaffChange)
 	member, anyone := len(have.Shared(true)) > 0, len(have.Shared(false)) > 0
@@ -879,8 +944,12 @@ func (d AppDraft) addition(have *memberdata.Collection) (AppPart, error) {
 	if d.Remind != nil && !reflect.DeepEqual(d.Remind, have.Remind) {
 		part.Remind = d.Remind
 	}
-	if err == nil && len(part.Fields) == 0 && len(part.Rules) == 0 && !part.History && !part.Offline && part.Remind == nil {
-		err = errors.New("nothing in it is new")
+	if d.Places != nil && !reflect.DeepEqual(d.Places, have.Places) {
+		part.Places, part.PlacesWas = d.Places, have.Places
+	}
+	if err == nil && part.empty() {
+		err = errors.New("it says nothing the site does not have already. What can change is: more fields; the label, the choices and " +
+			"required of a field there is (optional: [FIELD] for one that need not be answered any more); places; remind; history; offline; totals; and roles")
 	}
 	return part, err
 }

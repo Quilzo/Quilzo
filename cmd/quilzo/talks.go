@@ -453,6 +453,15 @@ func appDataForChat(c *memberdata.Collection) string {
 	if r := c.Remind; r != nil {
 		seen += fmt.Sprintf("; reminds people of %s, %d days before", r.On, r.Before)
 	}
+	if p := c.Places; p != nil {
+		seen += fmt.Sprintf("; places: %d", p.Most)
+		if p.Of != "" {
+			seen += " of " + p.Of
+		}
+		if len(p.Per) > 0 {
+			seen += " per " + strings.Join(p.Per, ", ")
+		}
+	}
 	if totals := c.Totalled(true); len(totals) > 0 {
 		seen += "; others see totals of " + strings.Join(totals, ", ")
 	}

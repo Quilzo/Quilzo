@@ -94,7 +94,7 @@ func modelGateway(root string) (*gateway.Gateway, *gateway.Config, error) {
 			m.Params.MaxTokensField = providerMaxTokens(root, r)
 		}
 		if timeout > 0 {
-			m.Client.Timeout = timeout
+			m.Client.Timeout, m.Timed = timeout, true
 		}
 		return m, nil
 	}, ledger)

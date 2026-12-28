@@ -80,7 +80,15 @@ jobs:
           echo 'TEMP=D:\t' >> "$GITHUB_ENV"
       - name: The program, from a new store to a page read back
         if: matrix.part == 'program'
-        run: bash scripts/windows/firstrun.sh
+        run: bash scripts/desktop/firstrun.sh
+      - name: What Windows shows of it, the installer and the Store's package
+        if: matrix.part == 'program'
+        shell: powershell
+        run: |
+          go run ./scripts/desktop resource v0.0.1
+          $env:CGO_ENABLED = '0'
+          go build -trimpath -o D:\t\quilzo.exe ./cmd/quilzo
+          .\scripts\desktop\windows.ps1 D:\t\quilzo.exe
       - name: The packages
         if: matrix.part == 'internal'
         run: go test -timeout=20m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
@@ -91,6 +99,46 @@ jobs:
           set -o pipefail
           cmd=./cmd/quilzo
           names=$(go test -list '.*' "$cmd" | tr -d '\r' | grep -E '^(Test|Example|Fuzz)' | sort | awk -v n="$PARTS" -v p="$PART" 'NR % n == p % n')
+          test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
+          go test -count=1 -timeout=15m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
+
+  # The same on a Mac, which has rules of its own: what a program may be
+  # opened by, how files are locked, and names that differ by case alone.
+  mac:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-latest]
+        part: [program, internal, "1", "2", "3", "4"]
+        include:
+          - on: macos-15-intel
+            part: program
+    env:
+      PART: ${{ matrix.part }}
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The program, from a new store to a page read back
+        if: matrix.part == 'program'
+        run: bash scripts/desktop/firstrun.sh
+      - name: The installer, and the app it makes
+        if: matrix.part == 'program'
+        run: bash scripts/desktop/mac.sh
+      - name: The packages
+        if: matrix.part == 'internal'
+        run: go test -timeout=20m -count=1 $(go list ./... | grep -v '/cmd/quilzo$')
+      # As the race job splits them.
+      - name: The commands
+        if: matrix.part != 'program' && matrix.part != 'internal'
+        run: |
+          set -o pipefail
+          cmd=./cmd/quilzo
+          names=$(go test -list '.*' "$cmd" | grep -E '^(Test|Example|Fuzz)' | sort | awk -v n="$PARTS" -v p="$PART" 'NR % n == p % n')
           test -n "$names" || { echo "listed no tests in cmd/quilzo for part $PART"; exit 1; }
           go test -count=1 -timeout=15m -run="^($(echo $names | tr ' ' '|'))\$" "$cmd"
 

@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -46,6 +47,20 @@ func appParts(root string, installed map[string]*feature.Installed, except strin
 	return out, nil
 }
 
+// partsOf are the features' additions to one collection, by the features'
+// names.
+func partsOf(parts map[string][]feature.AppPart, coll string) []feature.AppPart {
+	var out []feature.AppPart
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		for _, a := range parts[name] {
+			if a.Of == coll {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
 // appDataState is each collection as whoever declared it did, and each
 // feature's additions, for a plan.
 func appDataState(root string, installed map[string]*feature.Installed, put func(kind, name string, v any)) error {
@@ -58,14 +73,7 @@ func appDataState(root string, installed map[string]*feature.Installed, put func
 		return err
 	}
 	for _, c := range set.Collections {
-		for _, theirs := range parts {
-			for _, a := range theirs {
-				if a.Of == c.Name {
-					c = a.Without(c, nil)
-				}
-			}
-		}
-		put(kindAppData, c.Name, c)
+		put(kindAppData, c.Name, feature.Apart(c, partsOf(parts, c.Name)))
 	}
 	for name, theirs := range parts {
 		for _, a := range theirs {
@@ -159,20 +167,12 @@ func appDataChange(root string, p *feature.Package, plan feature.Plan, prev *fea
 			if !is(add, kindAppData, c.Name) {
 				continue
 			}
-			for _, theirs := range others {
-				for _, a := range theirs {
-					if a.Of != c.Name {
-						continue
-					}
-					with, err := a.With(c)
-					if err != nil {
-						return err
-					}
-					c = with
-				}
+			with, err := feature.Together(c, partsOf(others, c.Name))
+			if err != nil {
+				return err
 			}
 			names[c.Name] = true
-			if err := set.Put(c); err != nil {
+			if err := set.Put(with); err != nil {
 				return err
 			}
 		}

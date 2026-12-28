@@ -141,10 +141,10 @@ func (t Trouble) words() string {
 const (
 	// AssistTimeout is how long one call to a model may take. A bound rather
 	// than none, because the model is on the other side of a network.
-	AssistTimeout = 3 * time.Minute
+	AssistTimeout = assist.LengthTimeout + time.Minute
 	// turnTimeout bounds a whole turn: the calls, the reading, the trying
 	// and any time spent waiting for the person.
-	turnTimeout = 40 * time.Minute
+	turnTimeout = time.Hour
 	// maxTalking bounds the turns one person has under way at once.
 	maxTalking = 2
 	// maxRounds bounds the times a model may ask to be shown more pages.
@@ -274,7 +274,7 @@ func (s *Server) mayEdit(p principal, name string, body any) string {
 // startTurn answers a turn in the background. The page that asked is
 // answered at once and shows the answer when it comes.
 func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Model) error {
-	ctx, cancel := context.WithTimeout(context.Background(), turnTimeout)
+	ctx, cancel := context.WithTimeout(assist.AtLength(context.Background()), turnTimeout)
 	if err := s.Assist.begin(p.Name, talk.ID, cancel); err != nil {
 		cancel()
 		return err
@@ -292,7 +292,7 @@ func (s *Server) startTurn(p principal, talk *buildchat.Talk, n int, m assist.Mo
 			// What the person said too late for one answer is the next thing
 			// to answer, in the same place.
 			talk, n = next, len(next.Turns)
-			ctx, cancel = context.WithTimeout(context.Background(), turnTimeout)
+			ctx, cancel = context.WithTimeout(assist.AtLength(context.Background()), turnTimeout)
 			s.Assist.again(talk.ID, cancel)
 			s.Assist.tell(talk.ID)
 		}
@@ -322,7 +322,7 @@ func (s *Server) TalkOnce(ctx context.Context, by Actor, mode buildchat.Mode, as
 	if err := s.Assist.Talks.Create(talk); err != nil {
 		return buildchat.Turn{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, turnTimeout)
+	ctx, cancel := context.WithTimeout(assist.AtLength(ctx), turnTimeout)
 	defer cancel()
 	if err := s.Assist.begin(p.Name, talk.ID, cancel); err != nil {
 		return buildchat.Turn{}, err
@@ -426,6 +426,7 @@ type turnRun struct {
 	refused, missed []string
 	wrong           []buildchat.Miss
 	made, on        map[string]bool
+	count           int // the edits made
 	tried           Tried
 	// was is what was found wrong before the turn changed anything, by the
 	// pages opened to find it.
@@ -630,7 +631,7 @@ func (r *turnRun) work(ctx context.Context) (err error) {
 // better. What it cost stays spent.
 func (r *turnRun) back(to turnRun) {
 	r.next, r.menus, r.look, r.pkg, r.tried = to.next, to.menus, to.look, to.pkg, to.tried
-	r.refused, r.wrong, r.missed, r.made, r.on = to.refused, to.wrong, to.missed, to.made, to.on
+	r.refused, r.wrong, r.missed, r.made, r.on, r.count = to.refused, to.wrong, to.missed, to.made, to.on, to.count
 	r.t.Look, r.t.Menus, r.t.Offer, r.t.Say, r.t.Model = to.t.Look, to.t.Menus, to.t.Offer, to.t.Say, to.t.Model
 	r.t.Mended, r.t.Drawn = to.t.Mended, to.t.Drawn
 }
@@ -750,6 +751,7 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 	did := buildchat.Apply(r.next, ans.Edits, lim)
 	next := did.Pages
 	r.refused, r.wrong, r.made, r.on = append(r.refused, did.Refused...), append(r.wrong, did.Wrong...), did.Made, did.On
+	r.count = did.Count
 	// As the page would be, since a credential may be limited to a kind of
 	// page or a language, and an edit can change which one a page is.
 	for _, c := range buildchat.Diff(r.next, next) {
@@ -1377,7 +1379,7 @@ func (r *turnRun) redesigned(ctx context.Context) (*feature.Design, []string, er
 }
 
 // designTime bounds the deciding of a look: two answers of a slow model.
-const designTime = 4 * time.Minute
+const designTime = 12 * time.Minute
 
 // siteInWords is what the site is, for somebody who has not seen it: the
 // titles and first lines of its pages.

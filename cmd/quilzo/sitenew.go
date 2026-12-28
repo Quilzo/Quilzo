@@ -350,7 +350,7 @@ func siteNewCmd(root string, args []string) error {
 			return fmt.Errorf("--install installs a feature, which needs whoever may install them: %w", err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), featureDraftTimeout)
+	ctx, cancel := drafting(context.Background())
 	defer cancel()
 	var own *feature.OwnDesign
 	var err error
