@@ -69,6 +69,29 @@ func ParseDocument(page string, at *url.URL) *Document {
 	return d
 }
 
+// Said is what the page tells whoever came to it, beside what it holds:
+// that something was taken, or why it was not.
+func (d *Document) Said() string {
+	var out []string
+	var walk func(n *hnode)
+	walk = func(n *hnode) {
+		for _, k := range n.kids {
+			if hidden(k) {
+				continue
+			}
+			if role := k.attr("role"); role == "alert" || role == "status" {
+				if text := strings.TrimSpace(textOf(k, nil)); text != "" {
+					out = append(out, text)
+				}
+				continue
+			}
+			walk(k)
+		}
+	}
+	walk(d.root)
+	return strings.Join(out, " ")
+}
+
 func unfold(n *hnode) {
 	for _, k := range n.kids {
 		if k.tag == "details" && !k.has("open") {

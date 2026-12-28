@@ -8,7 +8,7 @@ h3 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.75rem); line-height: .96; font
 .brand { font-weight: 800; font-size: 1.5rem; }
 .btn { font-weight: 700; font-size: 1.1875rem; border-radius: var(--radius-pill); }
 .site-header:has(+ main .hero:not(.hero-plain)) { background: transparent; color: var(--on-primary); position: absolute; inset-inline: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.site-header:has(+ main .hero:not(.hero-plain)) :is(.brand, .nav a) { color: inherit; }
+.site-header:has(+ main .hero:not(.hero-plain)) :is(.brand, .nav a, .btn-quiet) { color: inherit; }
 .site-header:has(+ main .hero:not(.hero-plain)) .nav a[aria-current="page"] { background: transparent; text-decoration: underline; }
 .wrap:has(> .hero:not(.hero-plain)) { padding-inline: 0; }
 .hero { background: var(--primary); color: var(--on-primary); border-radius: 0; margin: 0; padding: 0; overflow: hidden; }

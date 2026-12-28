@@ -195,6 +195,9 @@ func trySite(root string, s *store.Store, tplDir string, pages map[string]any, o
 		for _, b := range section.Unfilled(pages[name]) {
 			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Blocks: true, Detail: "needs " + b.What + ", which only you can fill in"}})
 		}
+		for _, m := range section.Marks(pages[name]) {
+			add(admin.Trouble{Finding: buildchat.Finding{Page: name, Detail: "shows " + strconv.Quote(m.What) + " as it is written, in " + m.Field + ": a page's words are plain, with no HTML or Markdown"}, Fix: true})
+		}
 	}
 	for _, c := range contentGates(root, s, cid, tplDir) {
 		if c.Name == gate.Blanks {
@@ -324,6 +327,9 @@ func (r *tryResult) words() string {
 		}
 		if p.Why != "" {
 			out += ": " + p.Why
+		}
+		if p.Said != "" {
+			out += ", and says " + strconv.Quote(p.Said)
 		}
 		return out
 	}

@@ -8,6 +8,7 @@
 .hero-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; }
 .hero-split .stack { grid-area: 1 / 1; z-index: 1; padding: calc(4.25rem + clamp(3rem, 7vh, 6rem)) var(--edge) 0; display: grid; justify-items: center; text-align: center; gap: 1.5rem; }
 .hero-split .stack > * + * { margin-top: 0; }
+.hero:where(:not(.hero-plain)) > .chip { align-self: center; }
 .hero h1 { max-width: 11em; }
 .hero .lead { color: var(--on-surface-variant); }
 .hero .actions { justify-content: center; margin-top: .5rem; }

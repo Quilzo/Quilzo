@@ -29,6 +29,9 @@ func TestAPageIsMeasuredAsItIsDrawn(t *testing.T) {
 			<h1>Welcome</h1><p class=big>Large words need less</p><div class=over><img src="/dot.svg" alt="A dot"><p>Over a picture</p></div>
 			<p class=dark>On something dark</p><p class=shade>On a shade</p><p class=sr>Only heard</p><button disabled style="color:#ddd">Not yet</button>
 			<img src="https://elsewhere.example/x.png" alt="Somewhere else">`,
+		// A menu laid over the opening is read against the opening.
+		"/over": `<style>body{margin:0;background:#fff;color:#222}header{position:absolute;top:0;padding:20px}section{background:#bc4108;color:#fff;padding:90px 20px}
+			header a{color:#bc4108}header .ok{color:#fff}</style><header><a class=ok href="/">Ledge</a> <a href="/account">Account</a></header><section><h1>Get on the wall</h1></section>`,
 		"/bad": `<style>body{background:#fff;color:#222}.row{width:600px}.faint{color:#ccc}</style>
 			<h1>Prices</h1><p class=faint>Forty a night</p><div class=row>Too wide for a phone</div>`,
 	}
@@ -65,6 +68,9 @@ func TestAPageIsMeasuredAsItIsDrawn(t *testing.T) {
 	for _, phone := range []bool{false, true} {
 		if got := look("/good", phone); len(got) != 0 {
 			t.Errorf("a page that is right, phone %v: %q", phone, got)
+		}
+		if got := look("/over", phone); len(got) != 1 || !strings.Contains(got[0], "“Account”, at 1.0 to 1") {
+			t.Errorf("a menu nobody can see over the opening, phone %v: %q", phone, got)
 		}
 		got := look("/bad", phone)
 		has := func(words string) bool {

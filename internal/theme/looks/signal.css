@@ -14,6 +14,7 @@ h2 { font-weight: 600; letter-spacing: -.035em; }
 .hero-split { width: 100%; grid-template-columns: minmax(0, 1fr); gap: clamp(2.5rem, 5vw, 4.5rem); }
 .hero-split .stack { padding: calc(4.25rem + clamp(3.5rem, 9vh, 7rem)) var(--edge) 0; display: grid; justify-items: center; text-align: center; gap: 1.5rem; }
 .hero-split .stack > * + * { margin-top: 0; }
+.hero:where(:not(.hero-plain)) > .chip { align-self: center; }
 .hero h1 { max-width: 12em; }
 .hero .actions { justify-content: center; }
 .hero-media { padding-inline: var(--edge); }

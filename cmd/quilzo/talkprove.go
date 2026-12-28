@@ -204,7 +204,7 @@ func usedByMember(root, tplDir, path, commit string, by admin.Actor, model strin
 	}
 	var out []string
 	for _, a := range res.Start.doc.Answers(time.Now()) {
-		if !strings.HasPrefix(a.Action, "/my/") || a.Not != "" {
+		if !strings.HasPrefix(a.Action, "/app/") && !strings.HasPrefix(a.Action, "/my/") || a.Not != "" {
 			continue // The account's own, or what only a person can give.
 		}
 		said, err := formTaken(root, tplDir, path, commit, asMember, a, by, model)
@@ -241,8 +241,11 @@ func formTaken(root, tplDir, path, commit, as string, a browser.Answer, by admin
 	case last.Refused != "":
 		return last.Refused, nil
 	case last.Page != nil && last.Page.Status >= 400:
-		said := fmt.Sprintf("sending it answers %d", last.Page.Status)
-		if words := strings.Join(strings.Fields(last.Page.Outline), " "); words != "" {
+		said, words := fmt.Sprintf("sending it answers %d", last.Page.Status), last.Page.Said
+		if words == "" {
+			words = strings.Join(strings.Fields(last.Page.Outline), " ")
+		}
+		if words != "" {
 			said += ", " + clip(words, 200)
 		}
 		return said, nil

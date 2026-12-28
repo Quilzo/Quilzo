@@ -24,9 +24,13 @@
     function Set-OnPath([bool]$on) {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
         $kept = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-        $list = @($kept -split ';' | Where-Object { $_ -and $_ -ne $dir })
-        if ($on) { $list += $dir }
-        $next = $list -join ';'
+        # The rest stays to the letter, with the ; it ends in when it has one.
+        $list = @($kept -split ';')
+        if (-not $on) { $next = @($list | Where-Object { $_ -ne $dir }) -join ';' }
+        elseif ($list -contains $dir) { $next = $kept }
+        elseif (-not $kept) { $next = $dir }
+        elseif ($kept.EndsWith(';')) { $next = "$kept$dir;" }
+        else { $next = "$kept;$dir" }
         if ($next -ne $kept) {
             $key.SetValue('Path', $next, 'ExpandString')
             # Said to Windows, so the next terminal knows it.

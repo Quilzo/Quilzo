@@ -124,6 +124,7 @@ type tryPage struct {
 	Location string        `json:"location,omitempty"`
 	Type     string        `json:"type,omitempty"`
 	Why      string        `json:"why,omitempty"`
+	Said     string        `json:"said,omitempty"`
 	Title    string        `json:"title,omitempty"`
 	Outline  string        `json:"outline,omitempty"`
 	Elements []viewElement `json:"elements,omitempty"`
@@ -498,7 +499,7 @@ func trySiteAt(root, tplDir, path string, opt siteOpts, steps []tryStep, by tryB
 		}
 		v.Type = ""
 		doc := browser.ParseDocument(rec.Body.String(), at)
-		v.doc = doc
+		v.doc, v.Said = doc, clip(doc.Said(), 300)
 		v.Title, v.Outline, v.Scripts = doc.Title, doc.Outline.Text, public.ScriptsIn(rec.Body.String())
 		for _, e := range doc.Outline.Elements {
 			v.Elements = append(v.Elements, viewElement{Ref: e.Ref, Role: e.Role, Name: e.Name, Consequential: e.Consequential})
@@ -661,8 +662,14 @@ func (p *tryPeople) become(as string) error {
 		p.token = token
 		return nil
 	}
-	s := p.st.Members.Store
-	m, _, err := s.Create("Made up for a try", webauthn.Credential{ID: []byte(as), PublicKey: []byte("nobody's"), CreatedAt: p.now().Unix()})
+	s, name := p.st.Members.Store, "The "+as+", made up"
+	switch as {
+	case asMember:
+		name = "A member, made up"
+	case asAnother:
+		name = "Another member, made up"
+	}
+	m, _, err := s.Create(name, webauthn.Credential{ID: []byte(as), PublicKey: []byte("nobody's"), CreatedAt: p.now().Unix()})
 	if err != nil {
 		return err
 	}
@@ -841,6 +848,9 @@ func printSiteTry(r *tryResult) {
 		w.Human("%s%s%s  %d", bold, p.Path, reset, p.Status)
 		if p.Title != "" {
 			w.Human(" · %s", p.Title)
+		}
+		if p.Said != "" {
+			w.Human(" · it says %q", p.Said)
 		}
 		w.Human("\n")
 		for _, sc := range p.Scripts {

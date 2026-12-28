@@ -346,6 +346,14 @@ func TestAConversationsAddressIsThePersons(t *testing.T) {
 	if why := k.asks(none)(made); why != madeAddress {
 		t.Errorf("not asked about a made-up address: %q", why)
 	}
+	for _, never := range []string{"http://169.254.169.254/latest/meta-data/", "https://10.0.0.1/", "https://localhost:8443/audit", "https://[::1]/", "ftp://evil.example/"} {
+		if why := k.asks(none)(fetch(never)); why != "" {
+			t.Errorf("a person is asked about %s, which is refused either way", never)
+		}
+		if _, err := webClient().Get(t.Context(), never); err == nil || !strings.Contains(err.Error(), "refus") && !strings.Contains(err.Error(), "only https") {
+			t.Errorf("%s was not refused: %v", never, err)
+		}
+	}
 	if !k.pressed(agent.Pending{Action: made}) {
 		t.Error("a press is not enough with nothing private read")
 	}

@@ -59,6 +59,9 @@ func TestAnAppIsTriedByWhoeverUsesIt(t *testing.T) {
 			t.Errorf("%d, %s, shows no %q: %s\n%s", i, s.Did, want, s.Refused, s.Page.Outline)
 		}
 	}
+	if said := res.Steps[2].Page.Said + "|" + res.Steps[6].Page.Said; said != "Added.|There is room for 1 more for that “Starts at”, and this asks for 2." {
+		t.Errorf("the page says %s", said)
+	}
 	if another := res.Steps[3].Page.Outline; strings.Contains(another, "Take back") || strings.Contains(another, "listitem") {
 		t.Errorf("one member sees another's booking:\n%s", another)
 	}
@@ -88,9 +91,25 @@ func TestAnAppIsTriedByWhoeverUsesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sent := func() (n int) {
+		events, err := auditEntries(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range events {
+			if e.Action == "site.try" {
+				n++
+			}
+		}
+		return n
+	}
+	before := sent()
 	who := admin.Actor{Name: "dana", Role: auth.RoleAdmin, Scope: "/"}
 	got, err := proveSite(context.Background(), root, s, tpl, pages, []string{"wallbook"}, who, "stand-in")
 	if err != nil || len(got.Found) != 0 {
 		t.Errorf("%+v %v", got.Found, err)
+	}
+	if n := sent() - before; n != 2 {
+		t.Errorf("the page was used %d times, and is opened once and booked on once", n)
 	}
 }

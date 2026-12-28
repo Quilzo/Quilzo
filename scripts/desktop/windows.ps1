@@ -35,7 +35,9 @@ Check ($blue -gt 100) "it has Quilzo's icon ($blue blue points of $($drawn.Width
 # The installer, as somebody pastes it.
 $there = Join-Path $env:LOCALAPPDATA 'Programs\Quilzo\quilzo.exe'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Quilzo.lnk'
-$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+$user = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+function Kept { [string]$user.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+$path = Kept
 $script = Get-Content -Raw (Join-Path $PSScriptRoot '..\install.ps1')
 $env:QUILZO_INSTALL = 'only'
 Invoke-Expression $script
@@ -54,7 +56,7 @@ $open.WaitForExit()
 $env:QUILZO_INSTALL = 'remove'
 Invoke-Expression $script
 Check (-not (Test-Path $link) -and -not (Test-Path (Split-Path $there))) 'and it is gone when asked'
-Check ([Environment]::GetEnvironmentVariable('Path', 'User') -eq $path) 'with the PATH as it was'
+Check ((Kept) -ceq $path) "with the PATH as it was: $path, and now $(Kept)"
 
 # The Store's package. The Store signs it with its own certificate; here one
 # is made for the test.

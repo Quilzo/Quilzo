@@ -236,6 +236,9 @@ func (t *talkRun) asks(then func(agent.Action) string) func(agent.Action) string
 		if t.work.Given != nil && gaveAddress(t.work.Given(), address) {
 			return ""
 		}
+		if _, err := webClient().ValidateURL(address); err != nil {
+			return "" // It is refused when it is tried, whatever anybody says.
+		}
 		return madeAddress
 	}
 }
