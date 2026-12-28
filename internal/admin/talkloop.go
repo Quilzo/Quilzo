@@ -310,7 +310,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 	if limit <= 0 {
 		limit = AssistTimeout
 	}
-	less, late := false, false
+	less, late, doing := false, false, r.doing
 	for try := 0; ; try++ {
 		ctx, cancel := context.WithTimeout(l.ctx, limit)
 		reply, cost, err := assist.Conversed(ctx, r.m, l.req)
@@ -323,7 +323,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			r.t.Asks++
 			r.t.Model = reply.Model
 			// What the person added is taken with the next step.
-			r.step(r.doing)
+			r.step(doing)
 			return reply, nil
 		}
 		if cerr := l.ctx.Err(); cerr != nil {
@@ -350,6 +350,7 @@ func (l *toolTurn) asked() (assist.ChatReply, error) {
 			case <-l.ctx.Done():
 				return reply, l.ctx.Err()
 			}
+			r.step(doing) // It is asked again now, and may be long at it.
 		default:
 			return reply, err
 		}

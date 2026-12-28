@@ -113,6 +113,7 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 			out.Refused = append(out.Refused, fmt.Sprintf("%d more edits, past the %d one answer may make", len(edits)-MaxEdits, MaxEdits))
 			break
 		}
+		e = e.inSection(next)
 		if why := lim.refuse(e); why != "" {
 			out.Refused = append(out.Refused, why)
 			continue
@@ -135,6 +136,28 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 		out.Count++
 	}
 	return out
+}
+
+// inSection is a set of a page's field that names a section by where it
+// stands, sections.0.faq.items.2.a, as the change to that section it means.
+// It is one before the limits are looked at, which know a section by its id.
+func (e Edit) inSection(pages map[string]any) Edit {
+	part := strings.SplitN(e.Field, ".", 4)
+	if e.Do != SetField || len(part) != 4 || part[0] != section.Field {
+		return e
+	}
+	page, _ := pages[e.Page].(map[string]any)
+	list := sectionsOf(page)
+	n, err := strconv.Atoi(part[1])
+	if err != nil || n < 0 || n >= len(list) {
+		return e
+	}
+	sec, _ := list[n].(map[string]any)
+	id := section.IDOf(sec)
+	if kind, _ := kindOf(sec); kind != part[2] || id == "" {
+		return e
+	}
+	return Edit{Do: ChangeSection, Page: e.Page, Section: id, Fields: map[string]any{part[3]: e.Value}}
 }
 
 // words is an edit named the way a person would.
@@ -336,7 +359,7 @@ func keep(pages map[string]any, name string, page map[string]any) error {
 func setOnPage(page map[string]any, path string, v any) error {
 	first, _, _ := strings.Cut(path, ".")
 	if first == section.Field {
-		return fmt.Errorf("sections are changed by their own edits")
+		return fmt.Errorf("a section is changed with %s, which names it by its id", ChangeSection)
 	}
 	return setPath(page, path, v)
 }

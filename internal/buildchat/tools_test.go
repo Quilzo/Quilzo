@@ -89,6 +89,15 @@ func TestACallIsReadAsItWasMeant(t *testing.T) {
 		!slices.Equal(c.Steps, []Step{{"Look at it", StepDoing}, {"Try it", StepTodo}}) {
 		t.Errorf("%+v %v", c, err)
 	}
+	if c, err = read(ToolTry, `{"page":"book","as":"member","steps":[{"press":"Add"},{"open":"desk","as":"desk"}]}`); err != nil ||
+		!slices.Equal(c.Do, []Doing{{As: "member"}, {Press: "Add"}, {Open: "desk", As: "desk"}}) {
+		t.Errorf("%+v %v", c, err)
+	}
+	for _, steps := range []string{`{}`, `{"press":"Send","value":"x"}`, `{"open":"desk","press":"Send"}`, `{"fill":"Name","as":"desk"}`} {
+		if c, err := read(ToolTry, `{"page":"index","steps":[`+steps+`]}`); err == nil {
+			t.Errorf("%s was read as %+v", steps, c)
+		}
+	}
 	for name, args := range map[string]string{
 		ToolTry: `{"page":"index","steps":[{"fill":"Name","press":"Send"}]}`, ToolFind: `{"words":" "}`, ToolSteps: `{"steps":[]}`,
 		ToolEdits: `{"pages":["index"]}`, ToolRead: ``, ToolSee: `{"page":"index","height":3}`,

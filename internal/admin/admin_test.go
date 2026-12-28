@@ -1241,3 +1241,21 @@ func TestADraftThatCannotBeReadIsNotShownAsNoPages(t *testing.T) {
 		}
 	}
 }
+
+// A refused change is shown at the address it was sent to, and somebody who
+// opens that address again gets the screen and not two words in a blank page.
+func TestAnAddressThatTakesAChangeOpensItsScreen(t *testing.T) {
+	srv, _ := admins(t, "dana")
+	h := srv.Handler()
+	for at, to := range map[string]string{"/publish": "/review", "/save": "/"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, at, nil))
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != to {
+			t.Errorf("%s answers %d, to %q", at, w.Code, w.Header().Get("Location"))
+		}
+		w = httptest.NewRecorder()
+		if h.ServeHTTP(w, httptest.NewRequest(http.MethodPut, at, nil)); w.Code == http.StatusSeeOther && w.Header().Get("Location") == to {
+			t.Errorf("%s takes a PUT for an opening", at)
+		}
+	}
+}

@@ -190,6 +190,17 @@ func readParts(name string, raw json.RawMessage) (*Call, error) {
 		if c.Page == "" {
 			c.Page = "index"
 		}
+		for i, d := range c.Do {
+			does := 0
+			for _, v := range []string{d.Fill, d.Press, d.Open + d.As} {
+				if v != "" {
+					does++
+				}
+			}
+			if does != 1 || d.Fill == "" && d.Value != "" {
+				return nil, fmt.Errorf(`step %d does one thing: {"fill", "value"}, {"press"}, {"open"}, {"as"}, or {"open", "as"}`, i+1)
+			}
+		}
 		if in.As != "" {
 			c.Do = append([]Doing{{As: in.As}}, c.Do...)
 		}

@@ -19,6 +19,7 @@ import (
 // fakeModel returns whatever it was given, and records what it was asked.
 type fakeModel struct {
 	reply        string
+	replies      []string // One for each call, where there are any.
 	err          error
 	system, user string
 	calls        int
@@ -28,6 +29,9 @@ func (f *fakeModel) Name() string { return "fake" }
 func (f *fakeModel) Complete(_ context.Context, system, user string) (string, error) {
 	f.calls++
 	f.system, f.user = system, user
+	if len(f.replies) > 0 {
+		f.reply, f.replies = f.replies[0], f.replies[1:]
+	}
 	return f.reply, f.err
 }
 
@@ -113,16 +117,38 @@ func TestFinishingDoesNotNeedToBeDeclared(t *testing.T) {
 	}
 }
 
-// An unreadable answer spends the turn and is not retried.
-func TestAnUnreadableAnswerIsRefusedAndNotRetried(t *testing.T) {
+// An answer that cannot be read is asked for once more, and no more.
+func TestAnUnreadableAnswerIsAskedForOnceMore(t *testing.T) {
 	m := &fakeModel{reply: "I think you should probably read the homepage first."}
 	_, err := decide(t, m, "read_page")(context.Background(), "look", nil)
 	if err == nil {
 		t.Fatal("prose was accepted as an action")
 	}
-	if m.calls != 1 {
+	if m.calls != 2 {
 		t.Errorf("the model was called %d times; retrying until the JSON "+
 			"parses is how a budget disappears", m.calls)
+	}
+
+	// One that is right but for the words before it is not the end of a job.
+	right := `{"op":"read_page","input":{"page":"index"}}`
+	n := &fakeModel{replies: []string{"Sure! Here is the next action:\n```json\n" + right + "\n```", right, "Of course. " + right, right, "Yes. " + right, "Here: " + right, right}}
+	next := decide(t, n, "read_page")
+	a, err := next(context.Background(), "look", nil)
+	if err != nil || a.Op != "read_page" || a.Input["page"] != "index" || !strings.Contains(n.user, "nothing else") {
+		t.Fatalf("%+v %v after %q", a, err, n.user)
+	}
+	// It is told from then on, and twice running ends the run.
+	if a, err = next(context.Background(), "look", nil); err != nil || a.Op != "read_page" || n.calls != 4 {
+		t.Errorf("%+v %v after %d calls", a, err, n.calls)
+	}
+	if _, err = next(context.Background(), "look", nil); err == nil || n.calls != 6 {
+		t.Errorf("%v after %d calls", err, n.calls)
+	}
+
+	// Asking for what it does not hold is no slip.
+	p := &fakeModel{reply: `{"op":"publish"}`}
+	if _, err := decide(t, p, "read_page")(context.Background(), "look", nil); err == nil || p.calls != 1 {
+		t.Errorf("%v after %d calls", err, p.calls)
 	}
 }
 

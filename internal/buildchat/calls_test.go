@@ -58,7 +58,7 @@ func TestAWrongCallIsToldWhatIsWrong(t *testing.T) {
 		{ToolEdits, `{"edits":[{"do":"set","pa`, "cut off"},
 		{ToolEdits, `[]`, "not a complete JSON object"},
 		{ToolLook, `{"color":"#123456"}`, "it takes colour, corner"},
-		{ToolTry, `{"page":"index","steps":[{"click":"Send"}]}`, "it takes fill, press, value"},
+		{ToolTry, `{"page":"index","steps":[{"click":"Send"}]}`, "it takes as, fill, open, press, value"},
 		{ToolUse, `{"do":"read_minds"}`, "site_analytics"},
 		{ToolMenus, `{"menus":[{"menu":"main","do":"append"}]}`, "add"},
 		{ToolFind, `{"words":""}`, "say which words"},
