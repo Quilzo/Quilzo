@@ -4,6 +4,13 @@ Newest first. Only what somebody running this would notice; the commit log
 has the rest.
 
 
+Unreleased
+==========
+
+** Whoever the log's writer refuses is told why.  A site under an account that
+   may not write to the log was sometimes told of a broken connection.
+
+
 0.4.1 (2026-12-28)
 ==================
 
