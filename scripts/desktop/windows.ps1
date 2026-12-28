@@ -70,8 +70,8 @@ $msix = Join-Path $work 'quilzo.msix'
 Check ($LASTEXITCODE -eq 0) 'makeappx takes the manifest and its pictures'
 $cert = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' `
     -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-Export-Certificate $cert -FilePath (Join-Path $work 'test.cer') | Out-Null
-Import-Certificate (Join-Path $work 'test.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+Export-Certificate -Cert $cert -FilePath (Join-Path $work 'test.cer') | Out-Null
+Import-Certificate -FilePath (Join-Path $work 'test.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
 & (Join-Path $kit.DirectoryName 'signtool.exe') sign /fd SHA256 /sha1 $cert.Thumbprint $msix
 Check ($LASTEXITCODE -eq 0) 'it is signed'
 Add-AppxPackage $msix
