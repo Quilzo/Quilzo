@@ -299,6 +299,14 @@ func (s *Server) refuse(conn net.Conn, reason string, uid int) {
 		s.OnRefusal(reason, uid)
 	}
 	_ = json.NewEncoder(conn).Encode(Response{Error: reason})
+	// What was sent is taken and dropped before the connection is closed, a
+	// few records of it and for a second at most. Closed with some of it
+	// unread, the connection breaks, and the reason is lost with it.
+	if c, ok := conn.(interface{ CloseWrite() error }); ok {
+		_ = c.CloseWrite()
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	_, _ = io.CopyN(io.Discard, conn, 4*MaxRecordBytes)
 }
 
 // Listen creates the socket with a mode that decides who may submit.
@@ -374,12 +382,15 @@ func exchange(path string, v any, timeout time.Duration) (*Response, error) {
 		return nil, fmt.Errorf("this record is %d bytes, past the limit",
 			len(body))
 	}
-	if _, err := conn.Write(append(body, '\n')); err != nil {
-		return nil, err
-	}
+	_, unsent := conn.Write(append(body, '\n'))
 
+	// Read even when not all of it was taken: a writer that refuses says why
+	// before it has read the record.
 	var resp Response
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		if unsent != nil {
+			return nil, unsent
+		}
 		return nil, fmt.Errorf("the writer did not answer: %w", err)
 	}
 	if resp.Error != "" {

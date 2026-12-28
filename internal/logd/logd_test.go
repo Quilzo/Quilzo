@@ -17,7 +17,7 @@ import (
 	"github.com/quilzo/quilzo/internal/audit"
 )
 
-func writer(t *testing.T) (string, *audit.Log, string) {
+func writer(t *testing.T, allow ...int) (string, *audit.Log, string) {
 	t.Helper()
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "audit.jsonl")
@@ -30,7 +30,7 @@ func writer(t *testing.T) (string, *audit.Log, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Log: l}
+	s := &Server{Log: l, AllowUID: allow}
 	go func() { _ = s.Serve(ln) }()
 	t.Cleanup(func() { _ = ln.Close() })
 	// The listener is ready before Listen returns, so no sleep is needed; this
@@ -238,9 +238,7 @@ func TestASubmissionPastTheLimitIsRefusedBeforeItIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	// The answer may come before the last of it is taken, and on some systems
-	// the write then says that nobody reads any more. The answer is what counts.
-	if _, err := conn.Write([]byte(strings.Repeat("x", MaxRecordBytes+1))); err != nil && !strings.Contains(err.Error(), "broken pipe") {
+	if _, err := conn.Write([]byte(strings.Repeat("x", MaxRecordBytes+1))); err != nil {
 		t.Fatal(err)
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(SubmitTimeout / 2))
@@ -282,6 +280,20 @@ func TestASubmissionPastTheLimitIsRefusedBeforeItIsRead(t *testing.T) {
 	}
 	if events, err := audit.Read(path); err != nil || len(events) != 1 {
 		t.Errorf("%d entries, %v", len(events), err)
+	}
+}
+
+// Whoever is refused is told why, also when the refusal comes before the
+// record was read. The connection was closed with the rest of it unread, and
+// the sender was told of a broken connection, some of the time.
+func TestARefusalIsHeardByWhoSent(t *testing.T) {
+	sock, _, _ := writer(t, os.Getuid()+1)
+	for i := range 200 {
+		_, err := Submit(sock, Submission{Action: "publish", Resource: "/", Outcome: "success",
+			Principal: "dana", Kind: "human", Verified: true, Detail: map[string]string{"why": strings.Repeat("x", 60<<10)}})
+		if err == nil || !strings.Contains(err.Error(), "the writer refused: ") {
+			t.Fatalf("the %d. time: %v", i+1, err)
+		}
 	}
 }
 
