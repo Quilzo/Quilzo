@@ -110,10 +110,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        on: [macos-latest]
+        # The suite runs where a machine is to be had: GitHub has few of
+        # Apple's own processor, and gives up on a job after a quarter of an
+        # hour. The program and its installer are tried on both.
+        on: [macos-15-intel]
         part: [program, internal, "1", "2"]
         include:
-          - on: macos-15-intel
+          - on: macos-latest
             part: program
     env:
       PART: ${{ matrix.part }}
