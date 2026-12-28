@@ -14,6 +14,10 @@ And what a day of using it by hand, as the assistant would, showed.
    `curl -fsSL https://quilzo.io/install.sh | sh` on a Mac or Linux.  The
    program is checked against the release and put with your other programs.
 ** The Windows file says who made it and which version it is, with the icon.
+** Quilzo that was run as administrator on Windows once opens from the Start
+   menu the next time too.  It said that the store was somebody else's.
+** Somebody with no key is told, when they choose who answers, that a model
+   on their own computer costs nothing.
 ** An app can have only so many places: twenty climbers in a session.
 ** The questions of an app that is in use can be changed by asking.
 ** The assistant tries an app as its members and staff do, signed in, before

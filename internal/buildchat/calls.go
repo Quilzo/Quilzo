@@ -62,6 +62,23 @@ var editsRight = map[string]string{
 	RemoveSection: `{"do":"remove_section","page":"index","section":"s2"}`,
 }
 
+// anEdit refuses an edit of a kind there is none of, by that and not by the
+// first part it lacks. Changing the whole look is most often sent as one.
+func anEdit(e any) error {
+	m, _ := e.(map[string]any)
+	do, _ := m["do"].(string)
+	if _, ok := editsRight[do]; ok || do == "" {
+		return nil
+	}
+	if _, tool := examples[do]; tool || do == "redesign" {
+		if do == "redesign" {
+			do = ToolLook
+		}
+		return fmt.Errorf("that is not an edit but the tool %s: %s", do, examples[do])
+	}
+	return fmt.Errorf("there is no edit called %q; there are %s", quote(do), strings.Join(slices.Sorted(maps.Keys(editsRight)), ", "))
+}
+
 // lacking says which part of an edit was not sent. One that is guessed at
 // goes wrong further on: a field set to nothing sent is a field taken out.
 func lacking(e any) error {
@@ -123,6 +140,10 @@ func readArgs(name string, schema json.RawMessage, args string) (*Call, error) {
 		good := []any{}
 		for i, e := range list {
 			at := fmt.Sprintf("%s.%d", name, i)
+			if err := anEdit(e); name == ToolEdits && err != nil {
+				left = append(left, at+".do: "+err.Error())
+				continue
+			}
 			if err := jsonschema.CheckNamed(one, sectionMeant(e), at); err != nil {
 				left = append(left, err.Error())
 				continue

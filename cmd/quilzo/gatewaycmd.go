@@ -654,7 +654,7 @@ func budgetWords(b gateway.Budget) string {
 func gatewayCapability(root, addr string) *admin.Models {
 	return &admin.Models{
 		Services: func() []provider.Provider { return connectableModels(root) },
-		Here:     func(ctx context.Context) []admin.ModelService { return modelsHere(ctx, root, addr) },
+		Here:     lookHere(root, addr),
 		Offers: func(ctx context.Context, service, key string) ([]assist.Served, error) {
 			return modelOffers(ctx, root, service, key)
 		},

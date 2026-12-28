@@ -25,11 +25,11 @@ func startOf(t *testing.T, b SiteBrief) *Package {
 // part alone.
 func TestADesignIsHeldToWhatASiteMayBe(t *testing.T) {
 	d, notes, err := ReadDesign("Here it is:\n" + `{"idea":"a drawing pinned to a wall","style":"studio","colour":"#1f5c4a","scheme":"sideways","motion":"subtle",
-"tokens":{"font-display":"quilzo-serif","radius":"4px","page-width":"9px;}body{display:none","surface":"#000"},"picture":"/art/blocks.night.jpg","css":".site-footer{display:none}"}` + "\nDone.")
+"tokens":{"font-display":"quilzo-serif","--radius":"4px","page-width":"9px;}body{display:none","surface":"#000"},"picture":"/art/blocks.night.jpg","css":".site-footer{display:none}"}` + "\nDone.")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Style != "studio" || d.Scheme != "" || d.Tokens["font-display"] != "quilzo-serif" || d.Tokens["page-width"] != "" || d.Tokens["surface"] != "" ||
+	if d.Style != "studio" || d.Scheme != "" || d.Tokens["font-display"] != "quilzo-serif" || d.Tokens["radius"] != "4px" || d.Tokens["page-width"] != "" || d.Tokens["surface"] != "" ||
 		d.CSS != "" || len(d.Refused) == 0 || d.Picture != "/art/blocks.night.jpg" {
 		t.Errorf("%+v", d)
 	}

@@ -211,6 +211,14 @@ func (d *Design) Settle() []string {
 		}
 	}
 	for name, v := range d.Tokens {
+		// As the style rules write it: --radius is radius.
+		if bare := strings.TrimPrefix(name, "--"); bare != name {
+			delete(d.Tokens, name)
+			if _, there := d.Tokens[bare]; there {
+				continue
+			}
+			d.Tokens[bare], name = v, bare
+		}
 		if !slices.ContainsFunc(designTokens, func(t [2]string) bool { return t[0] == name }) {
 			out(plaintext.Clip(name, 40, "…"), "a design does not set it")
 			delete(d.Tokens, name)
