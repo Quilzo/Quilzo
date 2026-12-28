@@ -294,6 +294,26 @@ func TestSchemeDetectionMatchesTheGrammar(t *testing.T) {
 	}
 }
 
+// A target written as a path stays on this site: no browser may read what goes
+// into the Location header as another site's name.
+func TestATargetWrittenAsAPathStaysOnThisSite(t *testing.T) {
+	for _, to := range []string{"//evil.example", "///evil.example", `/\evil.example`, `\\evil.example`, `/\/evil.example`,
+		" //evil.example", "/%5cevil.example", "/%2f%2fevil.example", "//evil.example/%2e%2e", "/.//evil.example"} {
+		got, err := normaliseTarget(to)
+		if err != nil {
+			continue
+		}
+		u, err := url.Parse("https://site.example/page")
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, err := u.Parse(got)
+		if err != nil || at.Host != "site.example" || strings.HasPrefix(got, "//") || strings.Contains(got, `\`) {
+			t.Errorf("%q goes out as %q, which leads to %v (%v)", to, got, at, err)
+		}
+	}
+}
+
 // A path that happens to contain a colon is still a path.
 func TestRelativeTargetsWithColonsStillWork(t *testing.T) {
 	m, err := NewMap([]Redirect{{From: "/old", To: "/notes/10:30-standup"}})
