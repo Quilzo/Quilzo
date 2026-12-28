@@ -37,7 +37,12 @@ ML-DSA needs openssl 3.5 or later. With an older one the check fails and
 says why, unless --ed25519-only is given, which checks the rest and reports
 that the post-quantum half was not checked.
 
-Exit status: 0 verified, 1 not verified, 2 misused or unreadable.
+The openssl that comes with a Mac cannot check an Ed25519 signature. The one
+of Homebrew is used where it is there, and OPENSSL=/path/to/openssl names
+another. With none that can, nothing is said of the bundle.
+
+Exit status: 0 verified, 1 not verified, 2 misused, unreadable, or no
+openssl here that can check it.
 It reads the bundle and the keys and writes nothing.
 """
 
@@ -48,6 +53,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -446,6 +452,38 @@ def key_id(ed, ml):
     return h.hexdigest()[:16]
 
 
+OPENSSL = "openssl"
+
+
+def says(*cmd):
+    """What a command prints, on either stream; nothing if it does not run."""
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return ""
+    return p.stdout + p.stderr
+
+
+def find_openssl():
+    """The openssl to check with: the one OPENSSL names, or the first here
+    that can check both kinds of signature, or else Ed25519's. The one a Mac
+    comes with can check neither, and that is no verdict on a signature."""
+    named = os.environ.get("OPENSSL")
+    places = [named] if named else [
+        shutil.which("openssl"),
+        "/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl",
+        os.path.join(os.environ.get("ProgramFiles", ""), "Git", "mingw64", "bin", "openssl.exe")]
+    able = [p for p in places if p and "-rawin" in says(p, "pkeyutl", "-help")]
+    if not able:
+        raise ValueError("%s an Ed25519 signature, so nothing was checked: install OpenSSL 3, "
+                         "or name one with OPENSSL=/path/to/openssl"
+                         % (("%s cannot check" % named) if named else "no openssl here can check"))
+    for p in able:
+        if has_mldsa(p):
+            return p
+    return able[0]
+
+
 def openssl_verify(pub_der, msg, sig, context=None):
     with tempfile.TemporaryDirectory() as d:
         paths = {}
@@ -453,7 +491,7 @@ def openssl_verify(pub_der, msg, sig, context=None):
             paths[name] = os.path.join(d, name)
             with open(paths[name], "wb") as f:
                 f.write(data)
-        cmd = ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", paths["pub.der"], "-keyform", "DER",
+        cmd = [OPENSSL, "pkeyutl", "-verify", "-pubin", "-inkey", paths["pub.der"], "-keyform", "DER",
                "-rawin", "-in", paths["msg"], "-sigfile", paths["sig"]]
         if context is not None:
             cmd += ["-pkeyopt", "context-string:" + context]
@@ -461,12 +499,12 @@ def openssl_verify(pub_der, msg, sig, context=None):
         return p.returncode == 0, (p.stdout + p.stderr).strip()
 
 
+def has_mldsa(path):
+    return "ML-DSA-65" in says(path, "list", "-signature-algorithms")
+
+
 def openssl_has_mldsa():
-    try:
-        p = subprocess.run(["openssl", "list", "-signature-algorithms"], capture_output=True, text=True)
-    except FileNotFoundError:
-        return False
-    return "ML-DSA-65" in p.stdout
+    return has_mldsa(OPENSSL)
 
 
 # --- checkpoints and witnesses ------------------------------------------------
@@ -681,11 +719,11 @@ def openssl_ts_verify(token, data, ca_file):
             f.write(token)
         with open(dat, "wb") as f:
             f.write(data)
-        p = subprocess.run(["openssl", "ts", "-verify", "-token_in", "-in", tok, "-data", dat, "-CAfile", ca_file],
+        p = subprocess.run([OPENSSL, "ts", "-verify", "-token_in", "-in", tok, "-data", dat, "-CAfile", ca_file],
                            capture_output=True, text=True)
         if p.returncode != 0 or "Verification: OK" not in p.stdout:
             return False, ""
-        q = subprocess.run(["openssl", "ts", "-reply", "-token_in", "-in", tok, "-text"], capture_output=True, text=True)
+        q = subprocess.run([OPENSSL, "ts", "-reply", "-token_in", "-in", tok, "-text"], capture_output=True, text=True)
         at = ""
         for line in q.stdout.splitlines():
             if line.startswith("Time stamp:"):
@@ -909,6 +947,7 @@ def missing_steps(steps):
 
 
 def main(argv):
+    global OPENSSL
     ap = argparse.ArgumentParser(description="Check a Quilzo proof bundle without Quilzo.")
     ap.add_argument("bundle")
     ap.add_argument("--keys", help="the public keys you were given (head.pub.json); without it, the file's own")
@@ -936,6 +975,7 @@ def main(argv):
         if a.keys:
             with open(a.keys, "rb") as f:
                 keys = shape_keys(load_strict(f.read()))
+        OPENSSL = find_openssl()
         report, problems = check(doc, keys, a.ed25519_only, witnesses, a.quorum, a.tsa_ca)
     except (OSError, ValueError) as err:
         print("verify.py: %s" % shown(err), file=sys.stderr)

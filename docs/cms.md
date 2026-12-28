@@ -5368,7 +5368,9 @@ python3 scripts/verify/verify.py FILE --keys head.pub.json [--tsa-ca CHAIN.pem]
   the inclusion proof (RFC 9162) and both signatures. ML-DSA-65 needs
   openssl 3.5 or later; with an older one it fails and says so, and
   `--ed25519-only` checks the rest and says the post-quantum half was not
-  checked.
+  checked. The openssl a Mac comes with can check neither: install Homebrew's
+  (`brew install openssl@3`), which is found by itself, or name another with
+  `OPENSSL=/path/to/openssl`.
 - Both read a file strictly and by the same rules: a file Go's decoder and
   Python's would read differently is refused by both, as unreadable (a key
   twice, `"Action"` for `action`, a byte that is not UTF-8). The rules are in

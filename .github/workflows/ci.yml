@@ -114,13 +114,13 @@ jobs:
         # Apple's own processor, and gives up on a job after a quarter of an
         # hour. The program and its installer are tried on both.
         on: [macos-15-intel]
-        part: [program, internal, "1", "2"]
+        part: [program, internal, "1", "2", "3", "4"]
         include:
           - on: macos-latest
             part: program
     env:
       PART: ${{ matrix.part }}
-      PARTS: "2"
+      PARTS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -130,12 +130,13 @@ jobs:
       # temporary folder has most of them. /tmp is short, but is a link on a
       # Mac, where a folder is asked for by its own name. And a Mac answers on
       # 127.0.0.1 and no other loopback address until it is told to.
-      - name: A short temporary folder, and a second address
+      - name: A short temporary folder, and more addresses
         run: |
           sudo mkdir -p /opt/q
           sudo chown "$USER" /opt/q
           echo 'TMPDIR=/opt/q' >> "$GITHUB_ENV"
           sudo ifconfig lo0 alias 127.0.0.2
+          sudo ifconfig lo0 alias 127.0.0.3
       - name: The program, from a new store to a page read back
         if: matrix.part == 'program'
         run: bash scripts/desktop/firstrun.sh

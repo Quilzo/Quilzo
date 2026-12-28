@@ -367,6 +367,54 @@ func stampFixtures(t *testing.T, write func(string, any)) []fixtureCase {
 	return cases
 }
 
+// offers says whether a command prints a word.
+func offers(program, word string, args ...string) bool {
+	out, _ := exec.Command(program, args...).CombinedOutput()
+	return bytes.Contains(out, []byte(word))
+}
+
+// ableOpenssl is an openssl that can check an Ed25519 signature, looked for
+// where verify.py looks, or "".
+func ableOpenssl(t *testing.T) string {
+	t.Helper()
+	onPath, _ := exec.LookPath("openssl")
+	able := ""
+	for _, p := range []string{onPath, "/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl",
+		filepath.Join(os.Getenv("ProgramFiles"), "Git", "mingw64", "bin", "openssl.exe")} {
+		if p == "" || !offers(p, "-rawin", "pkeyutl", "-help") {
+			continue
+		}
+		if offers(p, "ML-DSA-65", "list", "-signature-algorithms") {
+			return p
+		}
+		if able == "" {
+			able = p
+		}
+	}
+	return able
+}
+
+// An openssl that cannot check a signature is no verdict on it: the check
+// says that it did not happen, and never that a good bundle is bad.
+func TestAnOpensslThatCannotCheckIsNoVerdict(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs python3 and a script as a program")
+	}
+	old := filepath.Join(t.TempDir(), "openssl")
+	// Its usage names no such option, as the one of a Mac does not.
+	if err := os.WriteFile(old, []byte("#!/bin/sh\necho 'usage: pkeyutl [-asn1parse]' >&2\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(python, "../../scripts/verify/verify.py", filepath.Join(testdata, "approval.json"))
+	cmd.Env = append(os.Environ(), "OPENSSL="+old)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !bytes.Contains(out, []byte("nothing was checked")) || bytes.Contains(out, []byte("does not verify")) {
+		t.Errorf("with an openssl that cannot check: %v\n%s", err, out)
+	}
+}
+
 // localTSA is a timestamp authority for the fixtures: a root and the
 // authority's certificate under it, made here (its extended key usage is
 // timeStamping and critical, as RFC 3161 has it), and openssl ts -reply to
@@ -648,12 +696,8 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 		t.Fatalf("expected.json lists %d cases", len(cases))
 	}
 	python, pyErr := exec.LookPath("python3")
-	_, sslErr := exec.LookPath("openssl")
-	mldsa := false
-	if sslErr == nil {
-		out, _ := exec.Command("openssl", "list", "-signature-algorithms").Output()
-		mldsa = bytes.Contains(out, []byte("ML-DSA-65"))
-	}
+	ssl := ableOpenssl(t)
+	mldsa := ssl != "" && offers(ssl, "ML-DSA-65", "list", "-signature-algorithms")
 	for _, c := range cases {
 		name := c.File
 		if c.Keys == "" {
@@ -697,8 +741,8 @@ func TestTheFixturesGiveTheirVerdicts(t *testing.T) {
 				t.Errorf("Check lists %d missing steps for %s, not %d", len(r.Missing), c.File, c.Missing)
 			}
 
-			if pyErr != nil || sslErr != nil {
-				t.Skip("python3 or openssl is not on this machine, so verify.py was not run")
+			if pyErr != nil || ssl == "" {
+				t.Skip("no python3, or no openssl that can check Ed25519, on this machine, so verify.py was not run")
 			}
 			if c.MLDSA44 && !mldsa {
 				t.Skip("this openssl has no ML-DSA, so verify.py cannot check an ML-DSA-44 cosignature")

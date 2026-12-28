@@ -32,6 +32,8 @@ And what a day of using it by hand, as the assistant would, showed.
    can be read.
 ** `quilzo auth recover` says who can still sign in, and `--end-sign-ins` ends
    what is open.
+** A proof checked on a Mac with `verify.py` no longer comes out as bad because
+   the openssl of a Mac cannot check it.  It uses Homebrew's, or says so.
 
 
 0.4.0 (2026-12-27)
