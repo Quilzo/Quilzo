@@ -442,6 +442,9 @@
   "syscall/js": [
    "*"
   ],
+  "text/template": [
+   "*"
+  ],
   "time": [
    "*",
    "api",

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -58,6 +59,7 @@ func cmdRecover(root string, args []string) error {
 	principalFlag := fs.String("principal", "", "who the new administrator token is for")
 	reasonFlag := fs.String("reason", "", "why, for the audit log")
 	confirmedFlag := fs.Bool("i-have-filesystem-access", false, "say that you can already edit the store's files")
+	endFlag := fs.Bool("end-sign-ins", false, "end the administrators' sign-ins still open in browsers, when those are gone too")
 	if err := parseFlags(fs, args, nil, 0); err != nil {
 		return err
 	}
@@ -81,7 +83,7 @@ func cmdRecover(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	usable := 0
+	var usable, ended []*auth.Token
 	now := time.Now()
 	lock, locked := shield.Find(root, shield.Lockdown, "", now)
 	for i := range toks.Tokens {
@@ -95,27 +97,27 @@ func cmdRecover(root string, args []string) error {
 		if locked && shield.LockedOut(lock, t.CreatedAt, t.Session) {
 			continue
 		}
-		usable++
+		// A sign-in goes with its browser. Whoever has lost that as well is
+		// not made to wait the hours it has left.
+		if *endFlag && t.IsSession() && confirmed && strings.TrimSpace(reason) != "" && principal != "" {
+			ended = append(ended, t)
+			continue
+		}
+		usable = append(usable, t)
 	}
-	if locked && usable == 0 {
+	if locked && len(usable) == 0 {
 		fmt.Fprintf(os.Stderr, "the admin is locked down until about %s; lifting it is quicker than this:\n"+
 			"    quilzo shield lift %s\n", lock.Until.UTC().Format("15:04 UTC"), lock.ID)
 	}
 
-	if usable > 0 {
+	if len(usable) > 0 {
 		// Refused, and this is the important half of the command.
 		//
 		// A break-glass that works while an ordinary path exists is not a
 		// break-glass, it is a second front door. While one admin token is
 		// alive, recovery is somebody with that token issuing another — which
 		// is authenticated, authorised and takes half a minute.
-		return fmt.Errorf(
-			"%d admin token(s) are still usable, so this is not needed.\n"+
-				"  Ask whoever holds one to issue you another:\n"+
-				"    quilzo auth grant you admin\n"+
-				"    quilzo token issue you --principal you --role admin\n"+
-				"  This command exists only for a store nobody can administer "+
-				"at all", usable)
+		return notNeeded(usable)
 	}
 
 	if !confirmed || strings.TrimSpace(reason) == "" || principal == "" {
@@ -130,6 +132,12 @@ func cmdRecover(root string, args []string) error {
 				"different account.\n\n" +
 				"    quilzo auth recover --principal WHO --reason \"why\" " +
 				"--i-have-filesystem-access\n")}
+	}
+
+	for _, t := range ended {
+		if _, err := toks.Revoke(t.ID); err != nil {
+			return err
+		}
 	}
 
 	// The grant, and a token to use it with. Both, because granting a role to
@@ -202,6 +210,7 @@ func cmdRecover(root string, args []string) error {
 		Detail: map[string]string{
 			"granted": principal,
 			"why":     reason,
+			"ended":   fmt.Sprintf("%d sign-ins in browsers", len(ended)),
 			"note": "no usable admin token remained; recovered by an account " +
 				"with filesystem access to the store",
 		},
@@ -212,8 +221,8 @@ func cmdRecover(root string, args []string) error {
 	fmt.Fprintf(os.Stderr, "\n  %sid %s · admin on / · expires in %s%s\n",
 		noteDim, tok.ID, ttl, noteReset)
 	fmt.Fprintf(os.Stderr, "  %sthis is the only time it is shown%s\n", noteDim, noteReset)
-	fmt.Fprintf(os.Stderr, "\n  %sit is deliberately short-lived: use it to "+
-		"issue a proper token%s\n", noteYellow, noteReset)
+	fmt.Fprintf(os.Stderr, "\n  %sit is deliberately short-lived. A link that adds a new passkey, with it:%s\n"+
+		"    quilzo auth enrol %s --token THE-TOKEN-ABOVE\n", noteYellow, noteReset, principal)
 	fmt.Fprintf(os.Stderr, "  %sand to find out why every admin credential "+
 		"was lost%s\n", noteYellow, noteReset)
 	fmt.Fprintf(os.Stderr, "  %sthe recovery is in the audit log, where it cannot "+
@@ -241,4 +250,36 @@ func tellOfRecovery(root, principal, reason string, ttl time.Duration) {
 		record(root, audit.Record{Action: "auth.told", Resource: "/", Outcome: outcome,
 			Principal: "quilzo", Kind: audit.KindService, Verified: true, Detail: detail})
 	})
+}
+
+// notNeeded says who can still administer the store, and what to do about
+// it. It said that a token was still usable, and to ask whoever held it: to
+// somebody alone on their computer whose passkey had gone, that was their own
+// browser, signed in the day before, and nothing said so.
+func notNeeded(usable []*auth.Token) error {
+	var b strings.Builder
+	b.WriteString("this store can still be administered, so this is not needed:\n")
+	browsers := true
+	for _, t := range usable {
+		until := "with no end"
+		if t.ExpiresAt > 0 {
+			until = "until " + time.Unix(t.ExpiresAt, 0).Format("2 Jan 15:04")
+		}
+		if t.IsSession() {
+			fmt.Fprintf(&b, "    %s is signed in to it in a browser, %s (%s)\n", t.Principal, until, t.ID)
+			continue
+		}
+		browsers = false
+		fmt.Fprintf(&b, "    %s has the token %q, %s (%s)\n", t.Principal, t.Name, until, t.ID)
+	}
+	if browsers {
+		b.WriteString("  In that browser, add a passkey under Passkeys. If it is gone as well, run\n" +
+			"  this again with --end-sign-ins, which signs it out\n")
+	} else {
+		b.WriteString("  With that token, another is issued:\n" +
+			"    quilzo auth grant you admin\n" +
+			"    quilzo token issue you --principal you --role admin\n")
+	}
+	b.WriteString("  This command is for a store nobody can administer at all")
+	return errors.New(b.String())
 }

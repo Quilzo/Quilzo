@@ -59,11 +59,23 @@ type Field struct{ Name, Value string }
 // ErrNotTried is an action a browser with no scripts cannot take.
 var ErrNotTried = errors.New("only a script does that, and scripts are not run")
 
-// ParseDocument is the page at the address it was answered from.
+// ParseDocument is the page at the address it was answered from, with what
+// is folded away on it unfolded: a person does that with one press, which
+// asks the site for nothing, and what is in there is part of using the page.
 func ParseDocument(page string, at *url.URL) *Document {
 	d := &Document{URL: at, root: parseMarkup(plaintext.Clip(page, MaxMarkup, ""))}
+	unfold(d.root)
 	d.build()
 	return d
+}
+
+func unfold(n *hnode) {
+	for _, k := range n.kids {
+		if k.tag == "details" && !k.has("open") {
+			k.attrs["open"] = ""
+		}
+		unfold(k)
+	}
 }
 
 func (d *Document) build() {

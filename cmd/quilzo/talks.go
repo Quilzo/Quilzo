@@ -328,7 +328,11 @@ func (r *tryResult) words() string {
 		return out
 	}
 	last := r.Start
-	b.WriteString("Opened: " + at(r.Start) + "\n")
+	b.WriteString("Opened")
+	if r.As != "" {
+		b.WriteString(" as " + tryWho(r.As))
+	}
+	b.WriteString(": " + at(r.Start) + "\n")
 	for i, s := range r.Steps {
 		fmt.Fprintf(&b, "%d. %s", i+1, s.Did)
 		switch {

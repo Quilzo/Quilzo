@@ -108,11 +108,77 @@ func TestARecoveryIsNotRefusedOverATokenThatCanNoLongerAdminister(t *testing.T) 
 	_, printed := captureStdout(t)
 	err := cmdRecover(root, []string{"--principal", "owner", "--reason", "locked out", "--i-have-filesystem-access"})
 	_ = printed()
-	if err != nil && strings.Contains(err.Error(), "still usable") {
+	if err != nil && strings.Contains(err.Error(), "can still be administered") {
 		t.Fatalf("the recovery counted a token that administers nothing: %v", err)
 	}
 	if !administers(t, root, "owner") {
 		t.Fatalf("the recovery did not give the store an administrator back: %v", err)
+	}
+}
+
+// Somebody alone on their computer whose passkey is gone was told to ask
+// whoever held the token still usable: their own browser, signed in the day
+// before.
+func TestARecoverySaysWhoCanStillSignIn(t *testing.T) {
+	root := onlyOwner(t)
+	toks, err := loadTokens(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range toks.Tokens {
+		toks.Tokens[i].Revoked = true
+	}
+	_, own, err := toks.Issue("a sign-in", "owner", auth.RoleAdmin, "/", time.Hour, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range toks.Tokens {
+		if toks.Tokens[i].ID == own.ID {
+			toks.Tokens[i].Session = true
+		}
+	}
+	if err := saveTokens(root, toks); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUILZO_TOKEN", "")
+	sure := []string{"--principal", "owner", "--reason", "lost the passkey", "--i-have-filesystem-access"}
+	err = cmdRecover(root, sure)
+	if err == nil || !strings.Contains(err.Error(), "owner is signed in to it in a browser, until ") || !strings.Contains(err.Error(), "--end-sign-ins") {
+		t.Fatalf("%v", err)
+	}
+	usable := func() (sessions, tokens int) {
+		toks, err := loadTokens(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range toks.Tokens {
+			if ok, _ := toks.Tokens[i].Usable(time.Now()); ok && toks.Tokens[i].IsSession() {
+				sessions++
+			} else if ok {
+				tokens++
+			}
+		}
+		return sessions, tokens
+	}
+	// Ended by nobody who has not said they may, and why.
+	if err := cmdRecover(root, []string{"--end-sign-ins", "--principal", "owner"}); err == nil {
+		t.Fatal("ended a sign-in for no reason given")
+	}
+	if n, _ := usable(); n != 1 {
+		t.Fatal("a recovery that was refused ended the sign-in")
+	}
+	_, printed := captureStdout(t)
+	err = cmdRecover(root, append(sure, "--end-sign-ins"))
+	_ = printed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessions, tokens := usable(); sessions != 0 || tokens != 1 {
+		t.Errorf("%d sign-ins and %d tokens are left", sessions, tokens)
+	}
+	// A token is somebody's, and is not ended by this.
+	if err := cmdRecover(root, append(sure, "--end-sign-ins")); err == nil || !strings.Contains(err.Error(), `owner has the token "break-glass"`) {
+		t.Errorf("%v", err)
 	}
 }
 

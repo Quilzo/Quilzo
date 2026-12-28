@@ -3658,6 +3658,16 @@ quilzo site try /contact --fill "Your name=Ada" \
   --fill "Your message=The tap drips." --press Send
 ```
 
+What people do once they are signed in is tried by somebody made up for it.
+`--as member` goes on as one, `--as "another member"` as a second, `--as desk`
+as somebody with the role `desk`, and `--open` opens another page in the same
+copy, so that one of them can book and the desk can see it:
+
+```bash
+quilzo site try /book --as member --fill "Day=2027-01-04" \
+  --fill "How many of you=2" --press Add --open /desk --as desk
+```
+
 Each step fills a field, presses a button or follows a link, named as the
 outline names it or by its reference there, in the order given; each page it
 comes to is outlined, and the next step names things on that page. A browser
@@ -4933,7 +4943,9 @@ else.
 Too many wrong tries slow down, and then wait (`auth.throttle.*`).
 `quilzo auth unlock WHO` ends the wait for one person. If every administrator's
 token is lost, `quilzo auth recover`, on the machine itself, asks for a reason,
-makes a new one and says so in the log. A sign-in lasts eight hours at most (`session.max`), and ends
+makes a new one and says so in the log. While somebody can still sign in it
+says who instead; where that is a browser that is gone as well,
+`--end-sign-ins` signs it out. A sign-in lasts eight hours at most (`session.max`), and ends
 sooner when nobody is using it (`session.idle`).
 
 ### Reviewing who has access

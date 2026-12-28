@@ -37,9 +37,13 @@
     }
 
     if ($env:QUILZO_INSTALL -eq 'remove') {
-        if (Get-Process quilzo -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
-            throw 'Quilzo is open. Close its window, and run this again.'
+        # One that was closed just now takes a moment to go.
+        foreach ($i in 1..20) {
+            $open = @(Get-Process 'quilzo*' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" })
+            if (-not $open) { break }
+            Start-Sleep -Milliseconds 500
         }
+        if ($open) { throw 'Quilzo is open. Close its window, and run this again.' }
         if (Test-Path $link) { Remove-Item $link }
         foreach ($f in 'quilzo.exe', 'quilzo.old.exe', 'quilzo.new.exe') {
             $f = Join-Path $dir $f

@@ -178,6 +178,7 @@ func readParts(name string, raw json.RawMessage) (*Call, error) {
 	case ToolTry, ToolSee:
 		var in struct {
 			Page  string  `json:"page"`
+			As    string  `json:"as"`
 			Steps []Doing `json:"steps"`
 			Width string  `json:"width"`
 			Part  int     `json:"part"`
@@ -189,10 +190,8 @@ func readParts(name string, raw json.RawMessage) (*Call, error) {
 		if c.Page == "" {
 			c.Page = "index"
 		}
-		for i, d := range c.Do {
-			if (d.Fill == "") == (d.Press == "") || d.Press != "" && d.Value != "" {
-				return nil, fmt.Errorf(`step %d fills a field or presses something: {"fill", "value"} or {"press"}`, i+1)
-			}
+		if in.As != "" {
+			c.Do = append([]Doing{{As: in.As}}, c.Do...)
 		}
 		return c, nil
 	case ToolSteps:
