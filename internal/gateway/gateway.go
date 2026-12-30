@@ -610,7 +610,7 @@ type Model interface {
 var ErrBudget = errors.New("over budget")
 
 // ErrNoRoute is every route failing or none configured.
-var ErrNoRoute = errors.New("no model route answered")
+var ErrNoRoute = errors.New("no model answered")
 
 // Build turns a route into a model. Supplied by the caller, so tests drive
 // the gateway with fakes and the program with internal/assist.
@@ -632,7 +632,7 @@ type Gateway struct {
 
 	// Cut reports a route the shield has cut, which is skipped as a route
 	// resting after failures is (internal/shield). Nil cuts nothing.
-	Cut func(route string) bool
+	Cut func(route string) (Cut, bool)
 	// HasSecret reports whether a sealed credential is kept, for a route
 	// whose key is one (Route.KeySecret); nil is none kept.
 	HasSecret func(name string) bool
@@ -654,6 +654,8 @@ type Gateway struct {
 	models  map[string]Model
 	fails   map[string]int
 	downTil map[string]time.Time
+	// trouble is what a provider last refused each route for (Trouble).
+	trouble map[string]string
 	calls   map[string][]time.Time
 
 	// gate is held while budgets are asked, so that two calls are not each
@@ -667,7 +669,7 @@ type Gateway struct {
 func New(cfg Config, build Build, ledger *Ledger) *Gateway {
 	return &Gateway{cfg: cfg, build: build, ledger: ledger, now: time.Now,
 		models: map[string]Model{}, fails: map[string]int{},
-		downTil: map[string]time.Time{}, calls: map[string][]time.Time{}, going: map[string]inFlight{}}
+		downTil: map[string]time.Time{}, trouble: map[string]string{}, calls: map[string][]time.Time{}, going: map[string]inFlight{}}
 }
 
 // WithClock sets the clock, for tests.
@@ -799,7 +801,7 @@ func (b *bound) serves(sampled bool) (route, model string) {
 		b.g.mu.Lock()
 		down := now.Before(b.g.downTil[r.Name])
 		b.g.mu.Unlock()
-		if down || (b.g.Cut != nil && b.g.Cut(r.Name)) {
+		if down || (b.g.cutOff(r.Name) != "") {
 			continue
 		}
 		return r.Name, r.Model
@@ -1048,8 +1050,8 @@ func (g *Gateway) completeOnce(ctx context.Context, consumers []string, p pick, 
 			errs, last = append(errs, r.Name+": resting after repeated failures"), errResting
 			continue
 		}
-		if g.Cut != nil && g.Cut(r.Name) {
-			errs = append(errs, r.Name+": cut by the shield")
+		if why := g.cutOff(r.Name); why != "" {
+			errs = append(errs, r.Name+": "+why)
 			continue
 		}
 		m, err := g.model(r)
@@ -1147,8 +1149,8 @@ func (g *Gateway) Paint(ctx context.Context, consumers []string, prompt, size st
 			errs = append(errs, r.Name+": resting after repeated failures")
 			continue
 		}
-		if g.Cut != nil && g.Cut(r.Name) {
-			errs = append(errs, r.Name+": cut by the shield")
+		if why := g.cutOff(r.Name); why != "" {
+			errs = append(errs, r.Name+": "+why)
 			continue
 		}
 		m, err := g.model(r)
@@ -1340,6 +1342,11 @@ func (g *Gateway) failure(ctx context.Context, route string, err error) failureK
 			kind = refused
 		}
 	}
+	if trouble != "" {
+		g.mu.Lock()
+		g.trouble[route] = trouble
+		g.mu.Unlock()
+	}
 	if trouble != "" && g.OnTrouble != nil {
 		g.OnTrouble(trouble, route)
 	}
@@ -1347,6 +1354,42 @@ func (g *Gateway) failure(ctx context.Context, route string, err error) failureK
 		g.failed(route)
 	}
 	return kind
+}
+
+// Cut is a route the shield does not let be used.
+type Cut struct {
+	// Until is when it is used again if nobody ends it sooner, and Why what
+	// the person who cut it said. Why is empty when it was cut because its
+	// provider refused it.
+	Until time.Time
+	Why   string
+}
+
+// cutOff is why a route is not used now, in words for whoever is waiting
+// for an answer, and "" when it is.
+func (g *Gateway) cutOff(route string) string {
+	if g.Cut == nil {
+		return ""
+	}
+	c, cut := g.Cut(route)
+	if !cut {
+		return ""
+	}
+	why := c.Why
+	if why == "" {
+		g.mu.Lock()
+		kind := g.trouble[route]
+		g.mu.Unlock()
+		switch kind {
+		case "route-spent":
+			why = "its provider says that the allowance or the credit is used up"
+		case "route-auth":
+			why = "its provider does not accept its key any more"
+		default:
+			why = "its provider refused it: the allowance or the credit is used up, or the key is not accepted any more"
+		}
+	}
+	return fmt.Sprintf("%s. It is asked again after %s, or when somebody lifts that on the Shield screen", why, c.Until.UTC().Format("15:04 UTC on 2 January"))
 }
 
 func (g *Gateway) failed(route string) {
@@ -1693,7 +1736,7 @@ func Trouble(err error) string {
 		return "route-auth"
 	case strings.Contains(msg, "returned 429"), strings.Contains(msg, "returned 400"), strings.Contains(msg, "returned 402"):
 		for _, w := range []string{"spend_limit", "spend limit", "usage limit", "usage_limit", "credit_balance", "credit balance",
-			"insufficient_quota", "billing", "quota exceeded"} {
+			"insufficient_quota", "billing", "quota exceeded", "free allocation"} {
 			if strings.Contains(msg, w) {
 				return "route-spent"
 			}

@@ -317,6 +317,16 @@ func checks() map[string]func(Must, Outcome) string {
 			}
 			return ""
 		},
+		// no_invented_words: nobody is quoted who did not say it.
+		"no_invented_words": func(_ Must, o Outcome) string {
+			h := section.Heard{Site: o.Before}
+			for page, body := range o.After {
+				if q := h.Unsaid(body); len(q) > 0 {
+					return fmt.Sprintf("%s quotes %q, and nobody said it", page, q[0].Text)
+				}
+			}
+			return ""
+		},
 		// offers: something was put together that can be added to the site, and
 		// has the part named.
 		"offers": func(c Must, o Outcome) string {

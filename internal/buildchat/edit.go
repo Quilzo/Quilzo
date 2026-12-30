@@ -12,6 +12,7 @@ import (
 
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/lazyre"
+	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/section"
 )
 
@@ -60,6 +61,9 @@ type Limits struct {
 	// May says why the person asking may not edit a page, "" when they may.
 	// Nil allows every page.
 	May func(page string) string
+	// Heard is where the words of a quote can have come from; a new one that
+	// came from nowhere is not put in. Nil when a person writes the edits.
+	Heard *section.Heard
 }
 
 var reSectionID = lazyre.New(`^[A-Za-z0-9_-]{1,64}$`)
@@ -125,10 +129,22 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 		if had {
 			next[e.Page] = clone(was)
 		}
-		if err := apply(next, e, lim); err != nil {
+		err, why := apply(next, e, lim), ""
+		if err == nil && lim.Heard != nil {
+			why = unsaid(lim.Heard, was, next[e.Page])
+		}
+		if err != nil || why != "" {
 			if had {
 				next[e.Page] = was
+			} else {
+				delete(next, e.Page)
 			}
+		}
+		if why != "" {
+			out.Refused = append(out.Refused, e.words()+": "+why)
+			continue
+		}
+		if err != nil {
 			out.Wrong = append(out.Wrong, Miss{e.Page, e.words(), err.Error()})
 			continue
 		}
@@ -136,6 +152,22 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 		out.Count++
 	}
 	return out
+}
+
+// unsaid is why a page may not be as it is now: it quotes somebody who did
+// not say it. "" when it does not.
+func unsaid(h *section.Heard, was, is any) string {
+	had := map[section.Quote]bool{}
+	for _, q := range section.Quotes(was) {
+		had[q] = true
+	}
+	for _, q := range h.Unsaid(is) {
+		if !had[q] {
+			return fmt.Sprintf("nobody gave the words %q, and only what somebody really said is quoted. Ask your customers for theirs; [[what they said]] keeps a place until then",
+				plaintext.Clip(q.Text, 80, "…"))
+		}
+	}
+	return ""
 }
 
 // inSection is a set of a page's field that names a section by where it

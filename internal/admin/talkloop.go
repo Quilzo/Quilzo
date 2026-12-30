@@ -374,6 +374,7 @@ func (l *toolTurn) do(call assist.FunctionCall) (string, []byte, error) {
 		return "Not done: you have asked for exactly this before, and nothing has changed since. It will not come out differently. Do it another way, or finish and say what could not be done.", nil, nil
 	}
 	l.circles = 0
+	call = l.meantSkill(call)
 	c, err := buildchat.ReadCall(l.req.Tools, call.Name, call.Arguments)
 	if err != nil {
 		return "Not done: " + err.Error(), nil, nil
@@ -682,6 +683,26 @@ func (l *toolTurn) see(c *buildchat.Call) (string, []byte, error) {
 	return said, picture.Image, nil
 }
 
+// meantSkill is a call to use a skill, or a file of one, as the call that
+// opens it. A small model takes the two for one thing.
+func (l *toolTurn) meantSkill(call assist.FunctionCall) assist.FunctionCall {
+	var u buildchat.Use
+	if call.Name != buildchat.ToolUse || json.Unmarshal([]byte(call.Arguments), &u) != nil {
+		return call
+	}
+	do := strings.Trim(u.Do, "/ ")
+	if !slices.ContainsFunc(l.r.facts.Skills, func(s buildchat.SkillLine) bool {
+		return do == s.Name || strings.HasPrefix(do, s.Name+"/")
+	}) {
+		return call
+	}
+	args, err := json.Marshal(map[string]string{"skill": do})
+	if err != nil {
+		return call
+	}
+	return assist.FunctionCall{Name: buildchat.ToolSkill, Arguments: string(args)}
+}
+
 // use has something looked up or done.
 func (l *toolTurn) use(u buildchat.Use) (string, error) {
 	r := l.r
@@ -704,6 +725,7 @@ func (l *toolTurn) use(u buildchat.Use) (string, error) {
 	said := ""
 	if len(seen) > 0 {
 		said = strings.TrimSpace(agentmodel.Observed(seen, untrusted.NewMark(), func(int) int { return buildchat.MaxOneSeen }))
+		r.read = append(r.read, said)
 	}
 	if why != "" {
 		said += "\nNothing more can be looked up or done in this turn: " + why

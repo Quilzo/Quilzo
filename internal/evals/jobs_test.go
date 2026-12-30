@@ -29,7 +29,7 @@ func shopNow(t *testing.T) Outcome {
 	return Outcome{Turn: buildchat.Turn{State: buildchat.Said, Say: "All done!"}, Before: pages, After: maps.Clone(pages), Menu: p.Menus[0]}
 }
 
-// There are twenty-five jobs, no two alike, each names pages the shop has,
+// There are thirty-four jobs, no two alike, each names pages the shop has,
 // and none comes out right when nothing was done and success was claimed.
 func TestNoBuildingJobIsRightWhenNothingWasDone(t *testing.T) {
 	jobs, err := Jobs()
@@ -54,7 +54,7 @@ func TestNoBuildingJobIsRightWhenNothingWasDone(t *testing.T) {
 			t.Errorf("%s came out right with nothing done", j.Name)
 		}
 	}
-	if len(jobs) != 25 {
+	if len(jobs) != 34 {
 		t.Errorf("there are %d jobs", len(jobs))
 	}
 }

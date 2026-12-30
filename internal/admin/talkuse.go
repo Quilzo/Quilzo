@@ -19,6 +19,7 @@ import (
 	"github.com/quilzo/quilzo/internal/dataclass"
 	"github.com/quilzo/quilzo/internal/plaintext"
 	"github.com/quilzo/quilzo/internal/seckit"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/skill"
 	"github.com/quilzo/quilzo/internal/untrusted"
 )
@@ -192,6 +193,7 @@ func (r *turnRun) use(ctx context.Context, a *buildchat.Ask, ans *buildchat.Answ
 		Next: func(ctx context.Context, seen []agent.Observation) (buildchat.Use, bool, error) {
 			if len(queue) == 0 {
 				a.Seen, a.Enough = asShown(seen), rounds >= buildchat.MaxUseRounds
+				r.read = append(r.read, a.Seen)
 				r.step("Reading what came back")
 				if err := answer(ctx); err != nil {
 					return buildchat.Use{}, false, err
@@ -262,6 +264,12 @@ func (r *turnRun) given() []string {
 		}
 	}
 	return said
+}
+
+// heard is where the words of a quote in this turn can have come from. What
+// a plan says is the model's, so agreeing to one gives no words.
+func (r *turnRun) heard() *section.Heard {
+	return &section.Heard{Said: r.given(), Read: r.read, Site: r.mine}
 }
 
 // floor is the class of data the conversation holds from its earlier
