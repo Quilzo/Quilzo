@@ -1,0 +1,15 @@
+# Rules of selling
+
+Not legal advice. The rules differ by country and change. Say which question it is, and have it checked where they and their customers live.
+
+- **Letters by email.** In the United States a commercial letter has a true sender and subject, says that it is an advertisement, holds a postal address, and has a way out that is honoured within ten working days. In the UK and the European Union a person mostly has to have said yes first, with a narrow exception for your own customers and things like those they bought. Everywhere: one press to leave, and leaving is final. A bought list is against the rules of nearly every mail service and gets your letters thrown away.
+- **Reviews.** In the United States the rules forbid reviews that are invented, written by a machine as if by a customer, or bought on condition that they are good, and praise from staff or family who do not say who they are. Asking all your customers is allowed. A thank-you gift for a review is allowed there only if any review earns it, good or bad, and it is said; many review sites forbid it all the same. Asking only the happy ones misleads. So does hiding the bad ones. The UK and the European Union forbid fake reviews as well.
+- **Claims.** Have the proof before you say it: best, safest, cures, guaranteed, natural, number one. About health, money and children the bar is much higher. What a customer says about you counts as your claim.
+- **The price.** The whole price, with every cost that cannot be avoided, from the first time a price is shown. "Was £40" only if it really was, for a real time. "Only today" only if tomorrow is different.
+- **Subscriptions.** Before paying: how much, how often, from when, until when. A reminder before a free trial turns into money. Leaving is as easy as joining, in the same place.
+- **Changing their mind.** In the UK and the European Union somebody who buys at a distance mostly has 14 days, with exceptions such as things made for them, food that spoils and a seat on a date. Faulty things are put right everywhere. A clear, generous rule on returns sells more than it costs in most trades: work it out for yours.
+- **Their details.** Ask for what you need, say why, keep it for as long as you need it, show it to them and delete it when asked. More care for health, children and money.
+- **Everybody can use it.** Many countries require shops and services to work for people who cannot see, hear or use a mouse. It also sells to them.
+- **Food, childcare, health, finance, transport, alcohol, building.** There is a licence, a register or an inspection. Find it before the first sale, and put its number on the page: it is proof too.
+- **Tax.** Selling above a certain sum, or into another country, brings a duty to register and to charge it. Find the sum before you reach it, because it comes out of your price if you find it afterwards.
+- **Their work, their names.** No pictures, words or marks of others without leave. Say in writing who owns what somebody makes for you.

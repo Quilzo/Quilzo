@@ -435,6 +435,8 @@ type turnRun struct {
 	// cost what its model calls came to, in millionths of the currency.
 	private []string
 	cost    int64
+	// read is what tools brought back in this turn, as the model was shown it.
+	read []string
 
 	// tools is the turn while it is answered with tools (talkloop.go), doing
 	// what it is at, and unread what the person has added that the model has
@@ -742,7 +744,7 @@ func (r *turnRun) take(ans *buildchat.Answer) {
 			return why
 		}
 		return r.s.mayEdit(r.p, page, nil)
-	}}
+	}, Heard: r.heard()}
 	if !r.t.Anywhere {
 		for _, m := range r.t.Marks {
 			lim.Only = append(lim.Only, buildchat.Spot{Page: m.Page, Section: m.Section})
@@ -1522,6 +1524,7 @@ func (r *turnRun) offer(raw json.RawMessage) *buildchat.Offer {
 	if err != nil {
 		return &buildchat.Offer{Title: "New building blocks", Notes: notes, Invalid: plaintext.Clip(err.Error(), 1000, "…")}
 	}
+	notes = append(notes, pkg.LeaveOutUnsaid(*r.heard())...)
 	body, err := json.MarshalIndent(pkg, "", "  ")
 	if err != nil {
 		return &buildchat.Offer{Title: pkg.Title, Invalid: err.Error()}

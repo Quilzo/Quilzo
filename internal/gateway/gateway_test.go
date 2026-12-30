@@ -268,7 +268,7 @@ func TestTheShieldCutsARouteAndHearsWhatItShould(t *testing.T) {
 	local := &fake{name: "local"}
 	hosted := &fake{name: "hosted"}
 	g, _, _ := rig(t, two, map[string]*fake{"hosted": hosted, "local": local})
-	g.Cut = func(route string) bool { return route == "hosted" }
+	g.Cut = func(route string) (Cut, bool) { return Cut{Until: time.Unix(0, 0)}, route == "hosted" }
 	var told []string
 	g.OnTrouble = func(kind, subject string) { told = append(told, kind+" "+subject) }
 	if out, err := g.For("assist").Complete(context.Background(), "s", "u"); err != nil || out != "answer from local" || hosted.calls != 0 {
@@ -338,7 +338,7 @@ func TestABindingSaysWhichModelServesIt(t *testing.T) {
 		t.Errorf("with the first route resting, it serves %s", got)
 	}
 	c.t = c.t.Add(Cooldown + time.Second)
-	g.Cut = func(route string) bool { return route == "hosted" }
+	g.Cut = func(route string) (Cut, bool) { return Cut{Until: c.t.Add(time.Hour)}, route == "hosted" }
 	if got := serves(m); got != "local/small" {
 		t.Errorf("with the first route cut, it serves %s", got)
 	}
@@ -470,5 +470,29 @@ func TestAFirstDeclarationIsNotWrittenOverAnother(t *testing.T) {
 	}
 	if now, err := Load(path); err != nil || len(now.Routes) != 1 || now.Routes[0].Name != "one" {
 		t.Fatalf("%v %+v", err, now)
+	}
+}
+
+// Somebody whose free allowance ran out is told that, and when it is asked
+// again: not a word about a shield, which says nothing to them.
+func TestWhyAModelIsNotAskedIsSaidInWords(t *testing.T) {
+	alone := Config{Routes: []Route{two.Routes[0]}}
+	for _, c := range []struct{ refusal, by, says string }{
+		{"the model endpoint returned 402: insufficient_quota", "", "hosted: its provider says that the allowance or the credit is used up. It is asked again after 18:00 UTC on 30 December, or when somebody lifts that on the Shield screen"},
+		{"the model endpoint returned 429: you have used up your daily free allocation of 10,000 neurons", "", "the allowance or the credit is used up"},
+		{"the model endpoint returned 401: bad key", "", "does not accept its key any more"},
+		{"", "", "the allowance or the credit is used up, or the key is not accepted any more"},
+		{"", "it costs too much this week", "hosted: it costs too much this week. It is asked again"},
+	} {
+		g, _, _ := rig(t, alone, map[string]*fake{alone.Routes[0].Name: {name: "hosted"}})
+		if c.refusal != "" {
+			g.failure(context.Background(), "hosted", errors.New(c.refusal))
+		}
+		g.Cut = func(string) (Cut, bool) {
+			return Cut{Until: time.Date(2026, 12, 30, 18, 0, 0, 0, time.UTC), Why: c.by}, true
+		}
+		if _, err := g.For("assist").Complete(context.Background(), "s", "u"); !errors.Is(err, ErrNoRoute) || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "shield") {
+			t.Errorf("%q: told %v", c.refusal, err)
+		}
 	}
 }

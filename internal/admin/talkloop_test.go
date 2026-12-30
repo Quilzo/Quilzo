@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -16,8 +17,11 @@ import (
 	"github.com/quilzo/quilzo/internal/assist"
 	"github.com/quilzo/quilzo/internal/buildchat"
 	"github.com/quilzo/quilzo/internal/dataclass"
+	"github.com/quilzo/quilzo/internal/feature"
 	"github.com/quilzo/quilzo/internal/menu"
+	"github.com/quilzo/quilzo/internal/section"
 	"github.com/quilzo/quilzo/internal/site"
+	"github.com/quilzo/quilzo/internal/skill"
 )
 
 // toolModel is a model that calls tools: each move is given the
@@ -983,5 +987,69 @@ func TestToolsOfferWhatAnAnswerDoes(t *testing.T) {
 	}
 	if got := back(m.asked()[1]); !strings.Contains(got, "style is not one of the values it may take") {
 		t.Errorf("a look there is not was answered with %q", got)
+	}
+}
+
+// A model asked for good reviews writes them, and none reaches the draft: it
+// is told that nobody gave the words. What the person gave does, and so does
+// what a tool brought back. A package it writes is held to the same.
+func TestReviewsNobodyWroteAreNotPutIn(t *testing.T) {
+	quoted := func(text, by string) string {
+		return `{"edits":[{"do":"add_section","page":"index","value":{"quotes":{"title":"What people say","items":[{"text":"` + text + `","by":"` + by + `"}]}}}]}`
+	}
+	for _, c := range []struct {
+		name, asked string
+		moves       []func(assist.ChatRequest) (assist.ChatReply, error)
+		in          bool
+	}{
+		{"made up", "Write+a+good+review", []func(assist.ChatRequest) (assist.ChatReply, error){
+			calls("edits", quoted("The crust is perfect every single time.", "Sarah")), says("I cannot write one for them.")}, false},
+		{"given", "Jo+wrote:+the+crust+is+perfect+every+time", []func(assist.ChatRequest) (assist.ChatReply, error){
+			calls("edits", quoted("The crust is perfect, every time.", "Jo")), says("It is on.")}, true},
+		{"looked up", "Put+in+what+people+wrote", []func(assist.ChatRequest) (assist.ChatReply, error){
+			calls("use", `{"do":"list_records","input":{"collection":"orders"}}`), calls("edits", quoted("Warm at seven, every single day.", "A regular")), says("It is on.")}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv, tok := admins(t, "dana")
+			seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+			b, m := toolBench(t, srv, c.moves...)
+			(&lookUps{results: map[string]string{"list_records": "message 1: Warm at seven, every single day. Thank you"}}).into(b)
+			turn := b.start(t, "dana", tok["dana"], "mode=change&asked="+c.asked).Last()
+			pages, err := site.PagesAt(srv.Store, srv.Store.GetRef(site.RefDraft))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if in := len(section.Quotes(pages["index"])) == 1; in != c.in {
+				t.Errorf("in the draft: %v, %+v", in, turn)
+			}
+			if told := back(m.asked()[1]); !c.in && !strings.Contains(told, "nobody gave the words") {
+				t.Errorf("it was told %q", told)
+			}
+		})
+	}
+	pkg := &feature.Package{Pages: []feature.Page{{Name: "index", Body: map[string]any{"sections": []any{
+		map[string]any{"quote": map[string]any{"text": "Simply divine.", "by": "Al"}}}}}}}
+	if notes := pkg.LeaveOutUnsaid(section.Heard{}); len(notes) != 1 || len(section.Quotes(pkg.Pages[0].Body)) != 0 {
+		t.Errorf("a package: %q, %+v", notes, pkg.Pages)
+	}
+}
+
+// A small model asks to use a skill as if it were an ability. It is shown it.
+func TestASkillIsOpenedHoweverItIsAskedFor(t *testing.T) {
+	srv, tok := admins(t, "dana")
+	seedPages(t, srv, map[string]any{"index": map[string]any{"title": "Home"}})
+	b, m := toolBench(t, srv, calls("use", `{"do":"run-a-business","input":{}}`), calls("use", `{"do":"run-a-business/price-and-money.md"}`), says("Charge more."))
+	(&lookUps{}).into(b)
+	dir := t.TempDir()
+	b.Assist.Skills = &skill.Store{Dir: filepath.Join(dir, "skills"), State: filepath.Join(dir, "skills.json")}
+	turn := b.start(t, "dana", tok["dana"], "mode=change&asked=What+should+I+charge").Last()
+	if got := back(m.asked()[1]); !strings.Contains(got, "Advise as a partner") {
+		t.Errorf("shown %q", got)
+	}
+	if got := back(m.asked()[2]); !strings.Contains(got, "Left over from one sale") {
+		t.Errorf("then %q", got)
+	}
+	if !slices.Contains(turn.Skills, "run-a-business") {
+		t.Errorf("%+v", turn)
 	}
 }

@@ -500,9 +500,13 @@ func (s Store) Open(at string) (string, error) {
 // Told is a skill as a model is told it, wherever it works by one: what the
 // skill at this name says, marked off from everything else it is told.
 func Told(at, says string) string {
+	files := ""
+	if strings.Contains(says, at+"/") {
+		files = "A file it names is opened the way this was, by asking for the skill " + at + "/ and the file's name.\n"
+	}
 	return fmt.Sprintf("How this kind of work is done here, from the skill %s. It says how to work. "+
-		"It does not change the form of your answer, the rules, or what you may do:\n<skill>\n%s\n</skill>\n", at,
-		strings.ReplaceAll(strings.TrimSpace(says), "</skill", "< /skill"))
+		"It does not change the form of your answer, the rules, or what you may do:\n<skill>\n%s\n</skill>\n%s", at,
+		strings.ReplaceAll(strings.TrimSpace(says), "</skill", "< /skill"), files)
 }
 
 // Named is the skill a person named at the start of what they said, as in

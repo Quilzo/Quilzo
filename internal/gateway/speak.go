@@ -85,8 +85,8 @@ func (g *Gateway) Speak(ctx context.Context, consumers []string, text, voice str
 			errs = append(errs, r.Name+": resting after repeated failures")
 			continue
 		}
-		if g.Cut != nil && g.Cut(r.Name) {
-			errs = append(errs, r.Name+": cut by the shield")
+		if why := g.cutOff(r.Name); why != "" {
+			errs = append(errs, r.Name+": "+why)
 			continue
 		}
 		m, err := g.model(r)

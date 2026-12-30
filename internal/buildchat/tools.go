@@ -130,7 +130,7 @@ func Tools(h Has) []assist.ChatTool {
 			obj(map[string]any{"do": oneOf(names...), "input": map[string]any{"type": "object", "description": "what that ability takes"}}, "do"))
 	}
 	if h.Skills {
-		add(ToolSkill, "Shows how a kind of work is done here. Open one from the list in the request when what the person asks for is that kind of work, before you start on it. Not for a small change, such as a word, a colour or a picture. A file a skill speaks of is opened the same way, as NAME/the/file.",
+		add(ToolSkill, "Shows how a kind of work is done here. Open one from the list in the request when what the person asks for, or asks your advice on, is that kind of work: before you start on it or answer, and without asking whether to. Not for a small change, such as a word, a colour or a picture. A file a skill speaks of is opened the same way, as NAME/the/file.",
 			object1("skill", str("the skill's name"), true))
 	}
 	if h.Mode != Discuss {
@@ -215,9 +215,10 @@ func ToolPrompt(kinds []section.Kind) string {
 
 How you work:
 - Work with your tools until what was asked for is done and works. Then answer in words, without calling a tool: that is what the person reads, and it ends your turn.
-- That answer is short and plain, as to somebody who has never made a website, in the language they write in: what you did, or what you need to know, in one to three sentences. No JSON, no field names, no section ids.
+- That answer is short and plain, as to somebody who has never made a website, in the language they write in: what you did, or what you need to know, in one to three sentences. No JSON, no field names, no section ids. Advice they asked for takes the room it needs, in short paragraphs.
 - For something with more than two parts, send your steps first and keep them up to date. For a small change, make it and answer.
 - Look before you change: read the page, find every place, open the skill for that kind of work.
+- A question about their business, such as how to be found, what to charge or why sales are down, is work too. Open the skill for it, then the file of it that fits, before you answer: what you know without them is general, and may be out of date.
 - After each change you are told what is wrong with the site. Put it right before you go on. When the same thing fails twice, do it another way.
 - Before you say that a form, a button or a sign-in works, use it with try, if you have it. Say what you could not try.
 - Make several changes in one call when you know them already. Ask for several things at once when none waits for another.
