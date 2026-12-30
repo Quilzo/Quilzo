@@ -1,0 +1,42 @@
+{{template "head" .}}
+<h1>Mail</h1>
+<p class="lead">The mail server your letters go out by: sign-up links, codes, newsletters and alerts. Any mail service that gives you SMTP settings will do, and it is where the four things below are written.</p>
+{{if .Message}}<p class="notice ok" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="notice bad" role="alert">{{.Error}}</p>{{end}}
+{{with .Now.Problem}}<p class="notice bad">{{.}}</p>{{end}}
+
+{{if .Now.On}}<section aria-labelledby="mail-test">
+<h2 id="mail-test">Try it</h2>
+<form method="post" action="/mail/do" class="param-form">
+<label for="mail-to">Send a test to {{template "req"}}</label>
+<input id="mail-to" name="to" type="email" maxlength="254" autocomplete="email" required>
+<div class="auto-controls"><button type="submit" name="do" value="test" class="btn-tonal">Send a test</button></div>
+</form>
+</section>{{end}}
+
+<section aria-labelledby="mail-server">
+<h2 id="mail-server">Your mail server</h2>
+<form method="post" action="/mail/do" class="param-form">
+<label for="mail-host">Server {{template "req"}}</label>
+<input id="mail-host" name="host" value="{{.Now.Host}}" placeholder="smtp.example.org" maxlength="253" spellcheck="false" autocapitalize="none" autocomplete="off" required>
+<label for="mail-port">Port</label>
+<select id="mail-port" name="port">{{range .Now.Ports}}<option value="{{.}}"{{if eq . $.Now.Port}} selected{{end}}>{{.}}</option>{{end}}</select>
+<p class="hint">587 is the usual one. A letter goes out encrypted or not at all.</p>
+<label for="mail-from">Letters come from {{template "req"}}</label>
+<input id="mail-from" name="from" type="email" value="{{.Now.From}}" placeholder="hello@example.org" maxlength="254" autocomplete="off" required>
+<p class="hint">An address your mail service lets you send as.</p>
+<label for="mail-user">User name</label>
+<input id="mail-user" name="username" value="{{.Now.Username}}" maxlength="320" spellcheck="false" autocapitalize="none" autocomplete="off">
+<label for="mail-password">Password</label>
+<input id="mail-password" name="password" type="password" maxlength="4096" autocomplete="new-password">
+<p class="hint">{{if .Now.Password}}One is kept, and shown to nobody. Leave this empty to go on with it.{{else}}Many services want one made for this, called an app password or an SMTP key, and not the one you sign in with.{{end}}</p>
+<div class="auto-controls"><button type="submit" name="do" value="save">Save</button></div>
+</form>
+</section>
+
+{{if .Now.On}}<section aria-labelledby="mail-off">
+<h2 id="mail-off">Stop sending mail</h2>
+<p>The server and its password are forgotten. Nothing is sent after that, alerts included, until you give one again.</p>
+<form method="post" action="/mail/do"><button type="submit" name="do" value="off" class="btn-text">Stop sending mail</button></form>
+</section>{{end}}
+{{template "foot" .}}

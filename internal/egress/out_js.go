@@ -78,7 +78,7 @@ func dialOut(ctx context.Context, network, address string) (net.Conn, error) {
 }
 
 // conn is a connection the platform holds: read gives its next piece, or null
-// at its end, write takes one, and close ends it.
+// at its end, write takes one, seal encrypts it from here on, and close ends it.
 type conn struct {
 	c    js.Value
 	at   string
@@ -124,6 +124,15 @@ func (c *conn) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+// Seal has the platform encrypt the connection and check whose it is. There is
+// no list here of who may vouch for a server, and the platform keeps one.
+func (c *conn) Seal() error {
+	ctx, done := c.until()
+	defer done()
+	_, err := settled(ctx, c.c.Call("seal"))
+	return err
 }
 
 func (c *conn) Close() error { c.c.Call("close"); return nil }

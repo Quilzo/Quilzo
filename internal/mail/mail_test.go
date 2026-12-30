@@ -19,6 +19,7 @@ import (
 	"mime/multipart"
 	"net"
 	netmail "net/mail"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +42,10 @@ type fakeSMTP struct {
 	// hangsUp closes the connection once it has a message, with no answer
 	// to QUIT.
 	hangsUp bool
+	// early encrypts from the first byte, as port 465 is, and slips says
+	// something in the clear behind the answer to STARTTLS.
+	early bool
+	slips string
 }
 
 func certFor(t *testing.T, host string) tls.Certificate {
@@ -111,7 +116,13 @@ func (f *fakeSMTP) serve() {
 }
 
 func (f *fakeSMTP) handle(conn net.Conn) {
-	defer conn.Close()
+	defer func() { conn.Close() }()
+	if f.early {
+		conn = tls.Server(conn, f.tlsConf)
+		f.mu.Lock()
+		f.overTLS = true
+		f.mu.Unlock()
+	}
 	r := bufio.NewReader(conn)
 	say := func(s string) { fmt.Fprintf(conn, "%s\r\n", s) }
 	say("220 fake ESMTP")
@@ -156,7 +167,7 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 				say("502 not implemented")
 				continue
 			}
-			say("220 Ready")
+			fmt.Fprintf(conn, "220 Ready\r\n%s", f.slips)
 			tconn := tls.Server(conn, f.tlsConf)
 			if err := tconn.Handshake(); err != nil {
 				return
@@ -421,5 +432,87 @@ func TestAListsNameIsEncoded(t *testing.T) {
 	}
 	if name, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("List-Id")); err != nil || name != "Café <newsletter.cafe.example>" {
 		t.Errorf("the list is %q, %v", name, err)
+	}
+}
+
+// sealing is a connection the platform holds and encrypts, as the copy of
+// Quilzo on somebody's Cloudflare account has (internal/egress/out_js.go).
+type sealing struct {
+	net.Conn
+	conf   *tls.Config
+	sealed int
+}
+
+func (s *sealing) Seal() error {
+	s.sealed++
+	c := tls.Client(s.Conn, s.conf)
+	s.Conn = c
+	return c.Handshake()
+}
+
+// Where the platform encrypts, the same is held to: nothing but the asking
+// for encryption goes before it, and there is no letter without it.
+func TestMailGoesWhereThePlatformEncrypts(t *testing.T) {
+	for _, early := range []bool{false, true} {
+		f := newFakeSMTP(t, !early)
+		f.early = early
+		m := mailerFor(t, f)
+		var made *sealing
+		if early {
+			m.Host = "relay.example.test:465"
+		}
+		m.Dial = func(network, _ string) (net.Conn, error) {
+			c, err := net.Dial(network, f.addr())
+			if err != nil {
+				return nil, err
+			}
+			made = &sealing{Conn: c, conf: m.TLS}
+			if early {
+				err = made.Seal()
+			}
+			return made, err
+		}
+		if err := m.Send("ann@example.test", "Booked", "See you on Tuesday."); err != nil {
+			t.Fatalf("early %v: %v", early, err)
+		}
+		f.mu.Lock()
+		if len(f.delivered) != 1 || !f.overTLS || !f.sawAuth || made.sealed != 1 || !slices.Equal(f.rcpts, []string{"ann@example.test"}) {
+			t.Errorf("early %v: %d letters to %v, encrypted %v (%d times), signed in %v", early, len(f.delivered), f.rcpts, f.overTLS, made.sealed, f.sawAuth)
+		}
+		f.mu.Unlock()
+	}
+}
+
+func TestNothingGoesWhereThePlatformCannotEncrypt(t *testing.T) {
+	for name, c := range map[string]struct {
+		offers bool
+		slips  string
+		other  bool // a server that is not the one it says
+		says   string
+	}{
+		"no encryption offered": {says: "does not offer STARTTLS"},
+		"words slipped in":      {offers: true, slips: "250 and one more\r\n", says: "said more than it was asked"},
+		"another's certificate": {offers: true, other: true, says: "certificate"},
+	} {
+		f := newFakeSMTP(t, c.offers)
+		f.slips = c.slips
+		m := mailerFor(t, f)
+		m.Dial = func(network, address string) (net.Conn, error) {
+			nc, err := net.Dial(network, address)
+			conf := m.TLS.Clone()
+			if c.other {
+				conf.ServerName = "relay.example.test"
+			}
+			return &sealing{Conn: nc, conf: conf}, err
+		}
+		err := m.Send("ann@example.test", "Booked", "See you on Tuesday.")
+		if err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+		f.mu.Lock()
+		if f.sawAuth || len(f.rcpts)+len(f.delivered) > 0 {
+			t.Errorf("%s: a password or a letter went all the same", name)
+		}
+		f.mu.Unlock()
 	}
 }

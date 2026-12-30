@@ -28,8 +28,7 @@ import (
 // customers and reminders to a workforce are a security team's tools, and
 // left Quilzo with them.
 //
-// A file rather than flags. The credentials for a mail relay on a command
-// line end up in a shell history and in the process table.
+// The Mail screen and `quilzo mail` write it (mailcmd.go).
 
 // mailConfig is mail.json.
 type mailConfig struct {
@@ -109,7 +108,7 @@ func tell(root, to, summary string) (string, error) {
 		return "", err
 	}
 	if m == nil {
-		return "", errors.New("no mail is set up (mail.json), so nobody was told; it is in the audit log")
+		return "", errors.New("no mail is set up (Settings, Mail), so nobody was told; it is in the audit log")
 	}
 	// One line: a name with a line break in it must not cost the message
 	// (mail refuses broken headers). Through deliverMail, which is what

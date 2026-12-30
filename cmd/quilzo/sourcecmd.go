@@ -473,7 +473,7 @@ func sourceJobs(root string) []upkeep.Job {
 						return err
 					}
 					if m == nil {
-						return errors.New("no mail relay is set up (mail.json)")
+						return errNoMail
 					}
 					return m.Send(to, subject, body)
 				},

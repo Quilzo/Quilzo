@@ -375,6 +375,8 @@ type Server struct {
 	// Bookings reach who booked and how the site takes bookings. Nil
 	// shows the screen saying so.
 	Bookings *BookingHooks
+	// Mail is which server mail goes out by. Nil shows the screen saying so.
+	Mail *MailHooks
 	// Newsletter reaches the mailing list and its issues. Nil shows the
 	// screen saying so.
 	Newsletter *NewsletterHooks
@@ -1910,6 +1912,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/bookings", s.handleBookings)
 	mux.HandleFunc("/bookings/act", s.handleBookingsAct)
 	mux.HandleFunc("/bookings/calendar.ics", s.handleBookingsCalendar)
+	mux.HandleFunc("/mail", s.handleMail)
+	mux.HandleFunc("/mail/do", s.handleMailDo)
 	mux.HandleFunc("/newsletter", s.handleNewsletter)
 	mux.HandleFunc("/newsletter/act", s.handleNewsletterAct)
 	mux.HandleFunc("/newsletter/export.csv", s.handleNewsletterExport)
