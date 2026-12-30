@@ -34,13 +34,13 @@ func TestWordsNobodySaidAreNotPutIn(t *testing.T) {
 		{"by a person", more(one("Perfect every single time.", "Sarah")), nil, true},
 	} {
 		did := Apply(pages, []Edit{c.e}, Limits{Heard: c.h})
-		if (did.Count == 1) != c.made || len(did.Refused) > 0 {
+		if (did.Count == 1) != c.made || len(did.Wrong) > 0 {
 			t.Errorf("%s: %+v", c.name, did)
 			continue
 		}
 		if !c.made {
-			if len(did.Wrong) != 1 || !strings.Contains(did.Wrong[0].Why, "nobody gave the words") {
-				t.Errorf("%s: told %+v", c.name, did.Wrong)
+			if len(did.Refused) != 1 || !strings.Contains(did.Refused[0], "nobody gave the words") {
+				t.Errorf("%s: told %+v", c.name, did.Refused)
 			}
 			if len(Diff(pages, did.Pages)) > 0 {
 				t.Errorf("%s: the pages changed", c.name)

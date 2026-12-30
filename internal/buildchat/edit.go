@@ -129,16 +129,22 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 		if had {
 			next[e.Page] = clone(was)
 		}
-		err := apply(next, e, lim)
+		err, why := apply(next, e, lim), ""
 		if err == nil && lim.Heard != nil {
-			err = unsaid(lim.Heard, was, next[e.Page])
+			why = unsaid(lim.Heard, was, next[e.Page])
 		}
-		if err != nil {
+		if err != nil || why != "" {
 			if had {
 				next[e.Page] = was
 			} else {
 				delete(next, e.Page)
 			}
+		}
+		if why != "" {
+			out.Refused = append(out.Refused, e.words()+": "+why)
+			continue
+		}
+		if err != nil {
 			out.Wrong = append(out.Wrong, Miss{e.Page, e.words(), err.Error()})
 			continue
 		}
@@ -148,19 +154,20 @@ func Apply(pages map[string]any, edits []Edit, lim Limits) Applied {
 	return out
 }
 
-// unsaid refuses a page that now quotes somebody who did not say it.
-func unsaid(h *section.Heard, was, is any) error {
+// unsaid is why a page may not be as it is now: it quotes somebody who did
+// not say it. "" when it does not.
+func unsaid(h *section.Heard, was, is any) string {
 	had := map[section.Quote]bool{}
 	for _, q := range section.Quotes(was) {
 		had[q] = true
 	}
 	for _, q := range h.Unsaid(is) {
 		if !had[q] {
-			return fmt.Errorf("nobody gave the words %q, so they are not put in as what somebody said. Quote only what the person gave you or what you looked up. "+
-				"Tell them so, and offer to ask their customers for real ones; [[what they said]] keeps a place", plaintext.Clip(q.Text, 80, "…"))
+			return fmt.Sprintf("nobody gave the words %q, and only what somebody really said is quoted. Ask your customers for theirs; [[what they said]] keeps a place until then",
+				plaintext.Clip(q.Text, 80, "…"))
 		}
 	}
-	return nil
+	return ""
 }
 
 // inSection is a set of a page's field that names a section by where it
