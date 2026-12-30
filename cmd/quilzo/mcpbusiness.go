@@ -30,7 +30,11 @@ func registerBusinessOps(srv *mcp.Server, root string, caller *Caller) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := mcpJSON(map[string]any{"points": foundpkg.Look(s), "business": s.Business})
+		out := map[string]any{"points": foundpkg.Look(s)}
+		if s.Business != nil {
+			out["business"] = s.Business
+		}
+		b, err := mcpJSON(out)
 		return string(b), err
 	})
 	args := map[string]string{}
